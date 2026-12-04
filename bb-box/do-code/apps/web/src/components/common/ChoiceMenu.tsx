@@ -124,7 +124,9 @@ function sheetEnd(endContent: ReactNode, chosen: boolean): ReactNode {
 }
 
 /** The groups as the sheet's sections: each choice a row, the chosen one checked. */
-function sheetItems(groups: ReadonlyArray<ChoiceMenuGroup>): DropdownMenuOption[] {
+function sheetItems(
+  groups: ReadonlyArray<ChoiceMenuGroup>,
+): DropdownMenuOption[] {
   const items: DropdownMenuOption[] = [];
   for (const group of groups) {
     if (group.kind === "heading") continue;
@@ -143,14 +145,26 @@ function sheetItems(groups: ReadonlyArray<ChoiceMenuGroup>): DropdownMenuOption[
       const rows = group.actions.map((action) => ({
         id: action.id,
         label: action.label,
-        ...(action.description === undefined ? {} : { description: action.description }),
+        ...(action.description === undefined
+          ? {}
+          : { description: action.description }),
         ...(action.icon === undefined ? {} : { icon: action.icon }),
-        ...(action.endContent === undefined ? {} : { endContent: action.endContent }),
-        ...(action.isDisabled === undefined ? {} : { isDisabled: action.isDisabled }),
+        ...(action.endContent === undefined
+          ? {}
+          : { endContent: action.endContent }),
+        ...(action.isDisabled === undefined
+          ? {}
+          : { isDisabled: action.isDisabled }),
         onClick: action.onClick,
       }));
       if (group.title === undefined) items.push(...rows);
-      else items.push({ type: "section", id: group.id, title: group.title, items: rows });
+      else
+        items.push({
+          type: "section",
+          id: group.id,
+          title: group.title,
+          items: rows,
+        });
       continue;
     }
     if (group.kind === "info") {
@@ -167,16 +181,22 @@ function sheetItems(groups: ReadonlyArray<ChoiceMenuGroup>): DropdownMenuOption[
       id: group.id,
       title: group.title ?? group.label,
       items: [
-        ...(group.note === undefined ? [] : [{ label: group.note, isDisabled: true }]),
+        ...(group.note === undefined
+          ? []
+          : [{ label: group.note, isDisabled: true }]),
         ...group.options.map((option) => {
           const chosen = option.value === group.value;
           return {
             id: option.value,
             label: sheetLabel(option.label, chosen),
-            ...(option.description === undefined ? {} : { description: option.description }),
+            ...(option.description === undefined
+              ? {}
+              : { description: option.description }),
             ...(option.icon === undefined ? {} : { icon: option.icon }),
             endContent: sheetEnd(option.endContent, chosen),
-            ...(option.isDisabled === undefined ? {} : { isDisabled: option.isDisabled }),
+            ...(option.isDisabled === undefined
+              ? {}
+              : { isDisabled: option.isDisabled }),
             ...(group.hasCloseOnSelect === undefined
               ? {}
               : { hasCloseOnSelect: group.hasCloseOnSelect }),
@@ -191,7 +211,10 @@ function sheetItems(groups: ReadonlyArray<ChoiceMenuGroup>): DropdownMenuOption[
   return items;
 }
 
-function groupHeading(title: string | undefined, note: string | undefined): ReactNode {
+function groupHeading(
+  title: string | undefined,
+  note: string | undefined,
+): ReactNode {
   if (note === undefined) return title;
   return (
     <span className="flex flex-col gap-0.5">
@@ -202,7 +225,11 @@ function groupHeading(title: string | undefined, note: string | undefined): Reac
 }
 
 /** The groups as the popover's rows, divided. */
-export function ChoiceMenuRows({ groups }: { groups: ReadonlyArray<ChoiceMenuGroup> }) {
+export function ChoiceMenuRows({
+  groups,
+}: {
+  groups: ReadonlyArray<ChoiceMenuGroup>;
+}) {
   return groups.map((group, index) => {
     const divider = index > 0 ? <DropdownMenuDivider /> : null;
     if (group.kind === "heading") {
@@ -232,10 +259,16 @@ export function ChoiceMenuRows({ groups }: { groups: ReadonlyArray<ChoiceMenuGro
           key={action.id}
           {...action.attributes}
           label={action.label}
-          {...(action.description === undefined ? {} : { description: action.description })}
+          {...(action.description === undefined
+            ? {}
+            : { description: action.description })}
           {...(action.icon === undefined ? {} : { icon: action.icon })}
-          {...(action.endContent === undefined ? {} : { endContent: action.endContent })}
-          {...(action.isDisabled === undefined ? {} : { isDisabled: action.isDisabled })}
+          {...(action.endContent === undefined
+            ? {}
+            : { endContent: action.endContent })}
+          {...(action.isDisabled === undefined
+            ? {}
+            : { isDisabled: action.isDisabled })}
           onClick={action.onClick}
         />
       ));
@@ -275,10 +308,16 @@ export function ChoiceMenuRows({ groups }: { groups: ReadonlyArray<ChoiceMenuGro
             {...option.attributes}
             value={option.value}
             label={option.label}
-            {...(option.description === undefined ? {} : { description: option.description })}
+            {...(option.description === undefined
+              ? {}
+              : { description: option.description })}
             {...(option.icon === undefined ? {} : { icon: option.icon })}
-            {...(option.endContent === undefined ? {} : { endContent: option.endContent })}
-            {...(option.isDisabled === undefined ? {} : { isDisabled: option.isDisabled })}
+            {...(option.endContent === undefined
+              ? {}
+              : { endContent: option.endContent })}
+            {...(option.isDisabled === undefined
+              ? {}
+              : { isDisabled: option.isDisabled })}
           />
         ))}
       </DropdownMenuRadioGroup>

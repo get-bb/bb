@@ -34,14 +34,22 @@ describe("authorization grants", () => {
     },
     {
       label: "a permission absent from the legacy presentation",
-      session: { authenticated: true, scopes: [], permissions: ["filesystem:read"] },
+      session: {
+        authenticated: true,
+        scopes: [],
+        permissions: ["filesystem:read"],
+      },
       scope: "filesystem:read",
       expected: true,
     },
 
     {
       label: "the parent on a server that predates the split",
-      session: { authenticated: true, scopes: ["orchestration:operate"], auth: {} },
+      session: {
+        authenticated: true,
+        scopes: ["orchestration:operate"],
+        auth: {},
+      },
       scope: "settings:write",
       expected: true,
     },
@@ -63,17 +71,28 @@ describe("authorization grants", () => {
     },
     {
       label: "nothing for an unauthenticated session",
-      session: { authenticated: false, scopes: ["orchestration:operate"], auth: {} },
+      session: {
+        authenticated: false,
+        scopes: ["orchestration:operate"],
+        auth: {},
+      },
       scope: "settings:write",
       expected: false,
     },
     {
       label: "no parent for scopes that were never split",
-      session: { authenticated: true, scopes: ["orchestration:operate"], auth: {} },
+      session: {
+        authenticated: true,
+        scopes: ["orchestration:operate"],
+        auth: {},
+      },
       scope: "access:write",
       expected: false,
     },
-  ] as const)("sessionGrantsScope accepts $label", ({ session, scope, expected }) => {
-    expect(sessionGrantsScope(session, scope)).toBe(expected);
-  });
+  ] as const)(
+    "sessionGrantsScope accepts $label",
+    ({ session, scope, expected }) => {
+      expect(sessionGrantsScope(session, scope)).toBe(expected);
+    },
+  );
 });

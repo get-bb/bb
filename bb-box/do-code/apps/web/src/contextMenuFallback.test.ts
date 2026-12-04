@@ -1,6 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
-import { dismissContextMenu, showContextMenuFallback } from "./contextMenuFallback";
+import {
+  dismissContextMenu,
+  showContextMenuFallback,
+} from "./contextMenuFallback";
 
 type FakeListener = (event: FakeDomEvent) => void;
 
@@ -249,12 +259,17 @@ describe("showContextMenuFallback", () => {
 
   it("ignores a click from the gesture that opened the menu", async () => {
     let enablePointerSelection: ((time: number) => void) | undefined;
-    vi.stubGlobal("requestAnimationFrame", (callback: (time: number) => void) => {
-      enablePointerSelection = callback;
-      return 0;
-    });
+    vi.stubGlobal(
+      "requestAnimationFrame",
+      (callback: (time: number) => void) => {
+        enablePointerSelection = callback;
+        return 0;
+      },
+    );
 
-    const selectionPromise = showContextMenuFallback([{ id: "rename", label: "Rename" }]);
+    const selectionPromise = showContextMenuFallback([
+      { id: "rename", label: "Rename" },
+    ]);
     const renameButton = findButton("Rename");
 
     renameButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -278,7 +293,9 @@ describe("showContextMenuFallback", () => {
 
     const parentButton = findButton("Rename project");
     expect(parentButton).toBeTruthy();
-    parentButton?.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+    parentButton?.dispatchEvent(
+      new MouseEvent("mouseenter", { bubbles: true }),
+    );
 
     const childButton = findButton("/tmp/project-b");
     expect(childButton).toBeTruthy();
@@ -288,7 +305,9 @@ describe("showContextMenuFallback", () => {
   });
 
   it("opens and focuses nested submenus when the parent is activated", async () => {
-    const invoker = (document as unknown as FakeDocument).createElement("button");
+    const invoker = (document as unknown as FakeDocument).createElement(
+      "button",
+    );
     (document as unknown as FakeDocument).body.appendChild(invoker);
     invoker.focus();
     const selectionPromise = showContextMenuFallback([
@@ -316,7 +335,9 @@ describe("showContextMenuFallback", () => {
     expect(childButton?.focused).toBe(true);
     expect(childButton?.style.background).toBe("var(--accent)");
     expect(childButton?.style.color).toBe("var(--contrast-accent-foreground)");
-    siblingButton?.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+    siblingButton?.dispatchEvent(
+      new MouseEvent("mouseenter", { bubbles: true }),
+    );
     expect(childButton?.focused).toBe(false);
     expect(childButton?.style.background).toBe("transparent");
     expect(siblingButton?.focused).toBe(true);
@@ -348,10 +369,14 @@ describe("dismissContextMenu", () => {
   });
 
   it("dismisses the prior menu when a new one opens", async () => {
-    const firstPromise = showContextMenuFallback([{ id: "first", label: "First" }]);
+    const firstPromise = showContextMenuFallback([
+      { id: "first", label: "First" },
+    ]);
     expect(findButton("First")).toBeTruthy();
 
-    const secondPromise = showContextMenuFallback([{ id: "second", label: "Second" }]);
+    const secondPromise = showContextMenuFallback([
+      { id: "second", label: "Second" },
+    ]);
 
     await expect(firstPromise).resolves.toBeNull();
     expect(findButton("First")).toBeUndefined();

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createDeploymentModels, echoUsage } from "../src/models.ts";
 
-type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
+type Usage = {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+};
 
 /** Ask the echo model once, as a thread does: the whole conversation, under the thread's name. */
 async function ask(
@@ -15,7 +20,9 @@ async function ask(
       ? { role: "user", content: text, timestamp: 0 }
       : { role: "assistant", content: [{ type: "text", text }], timestamp: 0 },
   );
-  const stream = deployment.models.streamSimple(model, { messages } as never, { sessionId });
+  const stream = deployment.models.streamSimple(model, { messages } as never, {
+    sessionId,
+  });
   const partials: Usage[] = [];
   for await (const event of stream) {
     if ("partial" in event) partials.push(event.partial.usage);
@@ -27,15 +34,19 @@ async function ask(
 }
 
 /** The echo model's prompt: each message as `role:text`, joined with blank lines. */
-const promptTokens = (parts: string[]) => Math.ceil(parts.join("\n\n").length / 4);
-const tokensIn = (usage: Usage) => usage.input + usage.cacheRead + usage.cacheWrite;
+const promptTokens = (parts: string[]) =>
+  Math.ceil(parts.join("\n\n").length / 4);
+const tokensIn = (usage: Usage) =>
+  usage.input + usage.cacheRead + usage.cacheWrite;
 
 describe("the echo model's usage", () => {
   it("counts a request's prompt once: four characters a token, the whole conversation", async () => {
     const deployment = createDeploymentModels({});
 
     // A thread's first request. Nothing of it was seen before: all of it is new.
-    const first = await ask(deployment, "thread-1", ["hello there, echo model"]);
+    const first = await ask(deployment, "thread-1", [
+      "hello there, echo model",
+    ]);
     const prompt = promptTokens(["user:hello there, echo model"]);
     expect(prompt).toBe(7);
     expect(first).toMatchObject({ input: 0, cacheRead: 0, cacheWrite: prompt });
@@ -44,8 +55,16 @@ describe("the echo model's usage", () => {
     // The next request carries the conversation again, and is counted for all of it again:
     // what the last request held is read from the cache, and only the rest is new.
     const reply = "You said: hello there, echo model";
-    const second = await ask(deployment, "thread-1", ["hello there, echo model", reply, "more"]);
-    const whole = promptTokens(["user:hello there, echo model", `assistant:${reply}`, "user:more"]);
+    const second = await ask(deployment, "thread-1", [
+      "hello there, echo model",
+      reply,
+      "more",
+    ]);
+    const whole = promptTokens([
+      "user:hello there, echo model",
+      `assistant:${reply}`,
+      "user:more",
+    ]);
     expect(second.cacheRead).toBe(prompt);
     expect(second.input).toBe(0);
     // Each part is rounded up by itself, so the sum is the prompt or one token more.
@@ -53,7 +72,9 @@ describe("the echo model's usage", () => {
     expect(tokensIn(second) - whole).toBeLessThanOrEqual(1);
 
     // Another thread shares nothing with the first: its first request is all new again.
-    const other = await ask(deployment, "thread-2", ["hello there, echo model"]);
+    const other = await ask(deployment, "thread-2", [
+      "hello there, echo model",
+    ]);
     expect(other).toMatchObject({ input: 0, cacheRead: 0, cacheWrite: prompt });
   });
 

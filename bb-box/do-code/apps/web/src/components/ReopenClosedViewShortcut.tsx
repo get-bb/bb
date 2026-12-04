@@ -12,12 +12,18 @@ import { isEditableFocused } from "../lib/editableFocus";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { planNextReopen, reopenClosedView } from "../reopenClosedView";
-import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
+import {
+  selectThreadRightPanelState,
+  useRightPanelStore,
+} from "../rightPanelStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readProject, readThreadShell } from "../state/entities";
 import { keybindingsAtom } from "../state/server";
 import { shellStatusAtom } from "../state/shell";
-import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
+import {
+  selectThreadTerminalUiState,
+  useTerminalUiStateStore,
+} from "../terminalUiStateStore";
 import {
   buildDraftThreadRouteParams,
   buildThreadRouteParams,
@@ -40,7 +46,8 @@ export function ReopenClosedViewShortcut() {
         : null;
   const terminalOpen = useTerminalUiStateStore(
     (state) =>
-      selectThreadTerminalUiState(state.terminalUiStateByThreadKey, threadRef).terminalOpen,
+      selectThreadTerminalUiState(state.terminalUiStateByThreadKey, threadRef)
+        .terminalOpen,
   );
   const keybindings = useAtomValue(keybindingsAtom);
   const pending = useRef(Promise.resolve());
@@ -49,17 +56,22 @@ export function ReopenClosedViewShortcut() {
     const server = appAtomRegistry.get(pageServerAtom);
     const drafts = useComposerDraftStore.getState();
     const panelsByThread = useRightPanelStore.getState().byThreadKey;
-    const { drop, restore } = planNextReopen(useClosedViewStore.getState().entries, (entry) => {
-      const ref = entry.threadRef;
-      const panel = selectThreadRightPanelState(panelsByThread, ref);
-      return {
-        environmentKnown: server.server !== null,
-        catalogReady: server.isReady,
-        ownerExists: readThreadShell(ref) !== null || drafts.getDraftThreadByRef(ref) !== null,
-        shellLive: appAtomRegistry.get(shellStatusAtom) === "live",
-        panel,
-      };
-    });
+    const { drop, restore } = planNextReopen(
+      useClosedViewStore.getState().entries,
+      (entry) => {
+        const ref = entry.threadRef;
+        const panel = selectThreadRightPanelState(panelsByThread, ref);
+        return {
+          environmentKnown: server.server !== null,
+          catalogReady: server.isReady,
+          ownerExists:
+            readThreadShell(ref) !== null ||
+            drafts.getDraftThreadByRef(ref) !== null,
+          shellLive: appAtomRegistry.get(shellStatusAtom) === "live",
+          panel,
+        };
+      },
+    );
     for (const entry of drop) useClosedViewStore.getState().remove(entry.id);
     if (!restore) return;
 
@@ -67,15 +79,23 @@ export function ReopenClosedViewShortcut() {
     const thread = readThreadShell(ref);
     const owner = thread ?? drafts.getDraftThreadByRef(ref);
     const project = owner ? readProject() : null;
-    if (!(await reopenClosedView(restore, { workspaceAvailable: project !== null }))) {
+    if (
+      !(await reopenClosedView(restore, {
+        workspaceAvailable: project !== null,
+      }))
+    ) {
       useClosedViewStore.getState().defer(restore.id);
       return;
     }
     useClosedViewStore.getState().remove(restore.id);
     const draftId = thread === null ? drafts.getDraftIdByRef(ref) : null;
     if (draftId !== null)
-      await navigate({ to: "/draft/$draftId", params: buildDraftThreadRouteParams(draftId) });
-    else await navigate({ to: "/$threadId", params: buildThreadRouteParams(ref) });
+      await navigate({
+        to: "/draft/$draftId",
+        params: buildDraftThreadRouteParams(draftId),
+      });
+    else
+      await navigate({ to: "/$threadId", params: buildThreadRouteParams(ref) });
   });
 
   const enqueueReopen = useEffectEvent(() => {
@@ -96,7 +116,8 @@ export function ReopenClosedViewShortcut() {
         event.defaultPrevented ||
         isCommandPaletteOpen() ||
         useClosedViewStore.getState().entries.length === 0 ||
-        (event.target instanceof HTMLElement && event.target.closest("[data-keybinding-capture]"))
+        (event.target instanceof HTMLElement &&
+          event.target.closest("[data-keybinding-capture]"))
       )
         return;
       const command = resolveShortcutCommand(event, keybindings, {

@@ -10,19 +10,28 @@
 import type { Browser, Locator, Page } from "playwright-core";
 import { afterAll, describe, type ExpectStatic, test } from "vitest";
 import { engines, launch } from "../../platform/test/browsers.ts";
-import { cleanUp, packageDir, startPlatform, tempDir } from "../../platform/test/platform.ts";
+import {
+  cleanUp,
+  packageDir,
+  startPlatform,
+  tempDir,
+} from "../../platform/test/platform.ts";
 
-if (packageDir === undefined) throw new Error("Run these with pnpm check:package.");
+if (packageDir === undefined)
+  throw new Error("Run these with pnpm check:package.");
 
 /** The scenario's name, which check.ts looks for once in each engine. */
-const scenario = "Ada invites Bea; a thread in Do Code reaches each of them live";
+const scenario =
+  "Ada invites Bea; a thread in Do Code reaches each of them live";
 
 afterAll(cleanUp);
 
 type Someone = { page: Page; errors: string[] };
 
 const rail = (page: Page, name: string) =>
-  page.getByRole("navigation", { name: "Apps" }).getByRole("link", { name, exact: true });
+  page
+    .getByRole("navigation", { name: "Apps" })
+    .getByRole("link", { name, exact: true });
 const app = (one: Someone) => one.page.frameLocator("iframe.app-frame");
 const composer = (one: Someone) => app(one).getByRole("textbox").first();
 
@@ -36,7 +45,9 @@ const send = async (expect: ExpectStatic, one: Someone, text: string) => {
   for (let tries = 0; tries < 5; tries++) {
     await one.page.keyboard.press("Enter");
     const sent = await expect
-      .poll(async () => (await composer(one).innerText()).trim(), { timeout: 5_000 })
+      .poll(async () => (await composer(one).innerText()).trim(), {
+        timeout: 5_000,
+      })
       .toBe("")
       .then(
         () => true,
@@ -55,7 +66,8 @@ const signUp = async (page: Page, name: string, email: string) => {
   await page.getByRole("button", { name: "Create account" }).click();
 };
 
-const shows = (where: Locator, timeout = 30_000) => where.first().waitFor({ timeout });
+const shows = (where: Locator, timeout = 30_000) =>
+  where.first().waitFor({ timeout });
 
 // The engines side by side: each its own platform, on a block of ports of its own, and its own
 // browser.
@@ -65,14 +77,20 @@ for (const engine of engines) {
     test(scenario, async ({ expect }) => {
       // The package's own apps, on the echo model whatever this machine's environment holds.
       const platform = await startPlatform({
-        env: { OPENROUTER_API_KEY: "", ANTHROPIC_API_KEY: "", HOME: tempDir("home") },
+        env: {
+          OPENROUTER_API_KEY: "",
+          ANTHROPIC_API_KEY: "",
+          HOME: tempDir("home"),
+        },
       });
       let browser: Browser | undefined;
       try {
         await platform.waitFor(/\[do-code\] ready/, 60_000);
         browser = await launch(engine);
         const someone = async (): Promise<Someone> => {
-          const context = await browser!.newContext({ viewport: { width: 1280, height: 800 } });
+          const context = await browser!.newContext({
+            viewport: { width: 1280, height: 800 },
+          });
           const one: Someone = { page: await context.newPage(), errors: [] };
           one.page.on("pageerror", (error) => one.errors.push(error.message));
           return one;
@@ -85,18 +103,28 @@ for (const engine of engines) {
         // A new workspace opens on its first app: Do Code, first on the rail (Machines after it).
         await shows(app(ada).getByText("What should we work on?"));
         // Where in the app is the app's own business (Do Code moves on to a draft's address).
-        expect(new URL(ada.page.url()).pathname.startsWith("/a/do-code/")).toBe(true);
+        expect(new URL(ada.page.url()).pathname.startsWith("/a/do-code/")).toBe(
+          true,
+        );
         await rail(ada.page, "Settings").click();
-        await ada.page.getByRole("button", { name: "Create an invitation link" }).click();
+        await ada.page
+          .getByRole("button", { name: "Create an invitation link" })
+          .click();
         const link = await ada.page.getByLabel("Invitation link").inputValue();
         await bea.page.goto(link);
-        await bea.page.getByRole("heading", { name: "Join Ada's workspace" }).waitFor();
+        await bea.page
+          .getByRole("heading", { name: "Join Ada's workspace" })
+          .waitFor();
         await signUp(bea.page, "Bea", "bea@example.com");
-        await bea.page.getByRole("button", { name: "Bea (member)", exact: true }).waitFor();
+        await bea.page
+          .getByRole("button", { name: "Bea (member)", exact: true })
+          .waitFor();
 
         // Bea lands on Do Code as she joins; Ada goes back to it from Settings.
         await shows(app(bea).getByText("No threads yet"));
-        expect(new URL(bea.page.url()).pathname.startsWith("/a/do-code/")).toBe(true);
+        expect(new URL(bea.page.url()).pathname.startsWith("/a/do-code/")).toBe(
+          true,
+        );
         await rail(ada.page, "Do Code").click();
         await shows(app(ada).getByText("What should we work on?"));
         await shows(app(ada).getByText("Echo", { exact: true }));
@@ -120,7 +148,9 @@ for (const engine of engines) {
         await shows(app(bea).getByText("What should we work on?"));
         await send(expect, bea, "Hello from Bea");
         await shows(app(bea).getByText("You said: Hello from Bea"));
-        const beas = app(ada).locator("[data-thread-item]", { hasText: "Hello from Bea" });
+        const beas = app(ada).locator("[data-thread-item]", {
+          hasText: "Hello from Bea",
+        });
         await shows(beas);
         await beas.click();
         await shows(app(ada).getByText("You said: Hello from Bea"));
@@ -132,7 +162,9 @@ for (const engine of engines) {
           .getByRole("alertdialog", { name: "Remove Bea?" })
           .getByRole("button", { name: "Remove" })
           .click();
-        await bea.page.getByRole("heading", { name: "Sign in" }).waitFor({ timeout: 30_000 });
+        await bea.page
+          .getByRole("heading", { name: "Sign in" })
+          .waitFor({ timeout: 30_000 });
 
         expect(ada.errors).toEqual([]);
         expect(bea.errors).toEqual([]);

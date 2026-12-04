@@ -35,7 +35,9 @@ export function mediaFileReference(
   workspaceRoot?: string | null,
 ): Extract<MediaReference, { kind: "file" }> {
   const target = absolutePathParts(path);
-  const workspace = workspaceRoot ? absolutePathParts(workspaceRoot) : undefined;
+  const workspace = workspaceRoot
+    ? absolutePathParts(workspaceRoot)
+    : undefined;
   if (
     !target ||
     !workspace ||
@@ -73,16 +75,21 @@ export function mediaUrlReference(
 }
 
 /** Local paths are already decoded; URL filename escapes are decoded exactly once. */
-export function mediaReferenceFileName(reference: MediaReference): string | undefined {
+export function mediaReferenceFileName(
+  reference: MediaReference,
+): string | undefined {
   if (reference.kind === "file") {
-    const windows = isWindowsAbsolutePath(reference.path) || reference.path.startsWith("//");
+    const windows =
+      isWindowsAbsolutePath(reference.path) || reference.path.startsWith("//");
     return reference.path.split(windows ? /[\\/]/ : "/").at(-1) || undefined;
   }
 
   let basename: string | undefined;
   try {
     const url = reference.url;
-    basename = new URL(url.startsWith("//") ? `https:${url}` : url).pathname.split("/").at(-1);
+    basename = new URL(url.startsWith("//") ? `https:${url}` : url).pathname
+      .split("/")
+      .at(-1);
   } catch {
     return undefined;
   }

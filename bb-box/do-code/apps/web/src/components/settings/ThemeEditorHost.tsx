@@ -11,7 +11,9 @@ import { stackedThreadToast, toastManager } from "~/toasts";
 import { useThemeEditorStore } from "./themeEditorStore";
 
 const ThemeEditorPanel = lazy(() =>
-  import("./ThemeEditorPanel").then((module) => ({ default: module.ThemeEditorPanel })),
+  import("./ThemeEditorPanel").then((module) => ({
+    default: module.ThemeEditorPanel,
+  })),
 );
 
 function useThemeDefinition(id: string | null | undefined) {
@@ -24,14 +26,19 @@ function useThemeDefinition(id: string | null | undefined) {
 
 export function ThemeEditorHost() {
   const session = useThemeEditorStore((store) => store.session);
-  const closeThemeEditor = useThemeEditorStore((store) => store.closeThemeEditor);
+  const closeThemeEditor = useThemeEditorStore(
+    (store) => store.closeThemeEditor,
+  );
   const { theme, setTheme, themeHalves, refreshTheme } = useTheme();
   const editingTheme = useThemeDefinition(session?.editingThemeId);
   const seedTheme = useThemeDefinition(session?.seedThemeId);
 
   const handleSaved = (
     savedTheme: ThemeDefinition,
-    { created, mergedAppearance }: { created: boolean; mergedAppearance?: ThemeAppearance },
+    {
+      created,
+      mergedAppearance,
+    }: { created: boolean; mergedAppearance?: ThemeAppearance },
   ) => {
     if (mergedAppearance) {
       if (!setTheme(savedTheme.id)) {
@@ -39,7 +46,8 @@ export function ThemeEditorHost() {
           stackedThreadToast({
             type: "error",
             title: "Could not save your theme",
-            description: "Browser storage is unavailable, so the change was not kept.",
+            description:
+              "Browser storage is unavailable, so the change was not kept.",
           }),
         );
         return false;
@@ -66,7 +74,9 @@ export function ThemeEditorHost() {
         stackedThreadToast({
           type: "success",
           title: `${savedTheme.label} saved`,
-          description: wasActive ? "Your changes are now active." : "Your changes are saved.",
+          description: wasActive
+            ? "Your changes are now active."
+            : "Your changes are saved.",
         }),
       );
       return true;
@@ -77,7 +87,8 @@ export function ThemeEditorHost() {
         stackedThreadToast({
           type: "error",
           title: "Could not save your theme",
-          description: "Browser storage is unavailable, so the change was not kept.",
+          description:
+            "Browser storage is unavailable, so the change was not kept.",
         }),
       );
       return false;

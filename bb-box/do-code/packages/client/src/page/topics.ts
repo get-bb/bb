@@ -90,7 +90,8 @@ const isUnavailable = (error: unknown) =>
 export const isAccessLost = (error: unknown) =>
   error instanceof CallError && (error.status === 403 || error.status === 404);
 
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const wait = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
  * Follow a thread on its topic. The thread's state is read once subscribed, and handed out as
@@ -178,7 +179,9 @@ export function threadEventsByTopic(
      * starting) is asked again in a moment, a few times, and said to nobody. Undefined: the
      * follow is over, and the answer is not to be taken.
      */
-    const read = async (): Promise<{ state: ThreadState; at: ThreadMark } | undefined> => {
+    const read = async (): Promise<
+      { state: ThreadState; at: ThreadMark } | undefined
+    > => {
       for (let tries = 1; ; tries++) {
         try {
           const { at, ...state } = (await viewer.call(
@@ -187,7 +190,8 @@ export function threadEventsByTopic(
             { signal },
           )) as ThreadStateAt;
           if (over) return undefined;
-          if (at === null) throw new CallError("threads.state", 422, "", "Unavailable");
+          if (at === null)
+            throw new CallError("threads.state", 422, "", "Unavailable");
           return { state, at };
         } catch (error) {
           if (over) return undefined;
@@ -198,7 +202,9 @@ export function threadEventsByTopic(
       }
     };
     /** Take a read: its state replaces what was handed out, and what waited is placed after it. */
-    const took = (answer: { state: ThreadState; at: ThreadMark } | undefined) => {
+    const took = (
+      answer: { state: ThreadState; at: ThreadMark } | undefined,
+    ) => {
       if (over || answer === undefined) return;
       held = answer.at;
       out.length = 0;
@@ -232,7 +238,8 @@ export function threadEventsByTopic(
         } catch (error) {
           if (over) return;
           if (isAccessLost(error)) return lose();
-          if (!(error instanceof Unreached) && !isUnavailable(error)) return end();
+          if (!(error instanceof Unreached) && !isUnavailable(error))
+            return end();
           // The backend is starting again: read once more in a moment.
           if (error instanceof Unreached) options.unreachable?.();
           if (tries >= READ_TRIES) return end();
@@ -243,7 +250,13 @@ export function threadEventsByTopic(
     };
     /** The status a follow that did not begin ends with: the refusal's own where access is lost. */
     const statusNow = (error?: unknown) =>
-      isAccessLost(error) ? statusOf(error) : lost ? 403 : signal.aborted ? 0 : statusOf(error);
+      isAccessLost(error)
+        ? statusOf(error)
+        : lost
+          ? 403
+          : signal.aborted
+            ? 0
+            : statusOf(error);
     try {
       const stopping = await host.subscribe("thread", threadId, {
         event: (raw) => {

@@ -5,7 +5,11 @@ import { cn } from "~/lib/utils";
 
 import { resolvePullRequestState } from "./pullRequest/pullRequestPresentation";
 
-export function PullRequestContextDetails({ metadata }: { metadata: PullRequestContextMetadata }) {
+export function PullRequestContextDetails({
+  metadata,
+}: {
+  metadata: PullRequestContextMetadata;
+}) {
   const state = resolvePullRequestState(metadata);
   return (
     <div className="max-w-80 space-y-1 overflow-hidden py-0.5 text-left">

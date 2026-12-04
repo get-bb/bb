@@ -11,7 +11,9 @@ import {
   respondToConfirmDialog,
 } from "./confirmDialog";
 
-function requireConfirmation(confirmation: Promise<boolean> | undefined): Promise<boolean> {
+function requireConfirmation(
+  confirmation: Promise<boolean> | undefined,
+): Promise<boolean> {
   if (!confirmation) {
     throw new Error("Expected a registered confirmation host.");
   }
@@ -35,7 +37,10 @@ describe("confirm dialog coordinator", () => {
       option: { label: "Remove worktree", checked: true },
     });
     respondToConfirmDialog(true, false);
-    await expect(confirmation).resolves.toEqual({ confirmed: true, checked: false });
+    await expect(confirmation).resolves.toEqual({
+      confirmed: true,
+      checked: false,
+    });
     unregister();
   });
 
@@ -73,8 +78,12 @@ describe("confirm dialog coordinator", () => {
 
   it("serializes concurrent confirmations", async () => {
     const unregister = registerConfirmDialogHost();
-    const first = requireConfirmation(requestConfirmDialog("Delete the project?"));
-    const second = requireConfirmation(requestConfirmDialog("Delete the worktree too?"));
+    const first = requireConfirmation(
+      requestConfirmDialog("Delete the project?"),
+    );
+    const second = requireConfirmation(
+      requestConfirmDialog("Delete the worktree too?"),
+    );
 
     respondToConfirmDialog(false);
     await expect(first).resolves.toBe(false);
@@ -100,12 +109,19 @@ describe("confirm dialog coordinator", () => {
 
   it("cancels active and queued confirmations if the last host unmounts", async () => {
     const unregister = registerConfirmDialogHost();
-    const active = requireConfirmation(requestConfirmDialog("Delete the thread?"));
-    const queued = requireConfirmation(requestConfirmDialog("Delete the worktree too?"));
+    const active = requireConfirmation(
+      requestConfirmDialog("Delete the thread?"),
+    );
+    const queued = requireConfirmation(
+      requestConfirmDialog("Delete the worktree too?"),
+    );
 
     unregister();
 
-    await expect(Promise.all([active, queued])).resolves.toEqual([false, false]);
+    await expect(Promise.all([active, queued])).resolves.toEqual([
+      false,
+      false,
+    ]);
     expect(readConfirmDialogState()).toEqual({ status: "idle" });
   });
 

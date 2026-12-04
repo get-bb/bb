@@ -39,14 +39,16 @@ export function createLooks(): Looks {
   let provided: ((threadId: string) => Known) | undefined;
   return {
     tell(threadId, why) {
-      for (const listener of [...(listeners.get(threadId) ?? [])]) listener(why);
+      for (const listener of [...(listeners.get(threadId) ?? [])])
+        listener(why);
     },
     heed(threadId, listener) {
       const set = listeners.get(threadId) ?? new Set();
       listeners.set(threadId, set.add(listener));
       return () => {
         set.delete(listener);
-        if (set.size === 0 && listeners.get(threadId) === set) listeners.delete(threadId);
+        if (set.size === 0 && listeners.get(threadId) === set)
+          listeners.delete(threadId);
       };
     },
     known: (threadId) => provided?.(threadId) ?? {},

@@ -20,7 +20,9 @@ const server = createServer((request, response) => {
 });
 server.on("upgrade", (request, socket) => {
   const accept = createHash("sha1")
-    .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+    .update(
+      `${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`,
+    )
     .digest("base64");
   socket.write(
     [
@@ -35,4 +37,6 @@ server.on("upgrade", (request, socket) => {
   );
   socket.on("error", () => undefined);
 });
-server.listen(Number(process.env["PORT"]), "127.0.0.1", () => console.log("ready"));
+server.listen(Number(process.env["PORT"]), "127.0.0.1", () =>
+  console.log("ready"),
+);

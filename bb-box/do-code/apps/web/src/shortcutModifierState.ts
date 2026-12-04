@@ -27,7 +27,9 @@ export function areShortcutModifierStatesEqual(
   );
 }
 
-export function useShortcutModifierState(ignoreEditable = false): ShortcutModifierState {
+export function useShortcutModifierState(
+  ignoreEditable = false,
+): ShortcutModifierState {
   const [state, setState] = useState(EMPTY_SHORTCUT_MODIFIER_STATE);
   const stateRef = useRef(EMPTY_SHORTCUT_MODIFIER_STATE);
 
@@ -115,5 +117,7 @@ export function shortcutModifierStateAfterKeyboardEvent(
     };
   }
 
-  return areShortcutModifierStatesEqual(currentState, nextState) ? currentState : nextState;
+  return areShortcutModifierStatesEqual(currentState, nextState)
+    ? currentState
+    : nextState;
 }

@@ -2,7 +2,11 @@
 // answered (K18, K25): the read is called off at the press, before the delete is sent, so the
 // backend's "no such thread" to it is never taken, nor logged by the browser; and no read of it
 // is made ahead while its delete is on its way. A delete heard from elsewhere calls off the same.
-import type { MemberEvent, ThreadState, ThreadSummary } from "@do-code/protocol";
+import type {
+  MemberEvent,
+  ThreadState,
+  ThreadSummary,
+} from "@do-code/protocol";
 import { describe, expect, it } from "vitest";
 import { createThreads } from "../src/thread.ts";
 import { createThreadRows } from "../src/threadRows.ts";
@@ -85,7 +89,8 @@ function page() {
   const rows = createThreadRows({
     me: "me",
     call: async (op, input) => {
-      if (op === "threads.list") return { threads: input.archived === true ? [] : [row("a")] };
+      if (op === "threads.list")
+        return { threads: input.archived === true ? [] : [row("a")] };
       if (op === "threads.get") return row(String(input.threadId));
       said.push(`${op} ${String(input.threadId)}`);
       if (op === "threads.delete") deleted.add(String(input.threadId));
@@ -119,7 +124,11 @@ describe("a thread read ahead and then deleted", () => {
     // Pressed while it was on its way: the delete waits for nothing, the read goes first.
     expect(await read).toBe("skipped");
     await deleting;
-    expect(said).toEqual(["threads.state a", "called off a", "threads.delete a"]);
+    expect(said).toEqual([
+      "threads.state a",
+      "called off a",
+      "threads.delete a",
+    ]);
     answer();
     expect(rows.state().rows.has("a")).toBe(false);
   });

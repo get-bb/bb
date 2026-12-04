@@ -17,7 +17,9 @@ import { warmLazyEntries } from "../vite/warmBundledDev";
 const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
 
 it("initializes React refresh before a shared UI chunk runs in bundled dev", async () => {
-  const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "do-code-bootstrap-"));
+  const root = await NodeFSP.mkdtemp(
+    NodePath.join(NodeOS.tmpdir(), "do-code-bootstrap-"),
+  );
   const output = NodePath.join(root, "output");
   let resolveBundle!: (files: Map<string, string>) => void;
   let rejectBundle!: (error: unknown) => void;
@@ -29,9 +31,19 @@ it("initializes React refresh before a shared UI chunk runs in bundled dev", asy
 
   try {
     await NodeFSP.mkdir(NodePath.join(root, "src/lib"), { recursive: true });
-    await NodeFSP.writeFile(NodePath.join(root, "package.json"), '{"type":"module"}');
-    for (const file of ["index.html", "src/bootstrap.ts", "src/lib/bootError.ts"]) {
-      await NodeFSP.copyFile(new URL(`../${file}`, import.meta.url), NodePath.join(root, file));
+    await NodeFSP.writeFile(
+      NodePath.join(root, "package.json"),
+      '{"type":"module"}',
+    );
+    for (const file of [
+      "index.html",
+      "src/bootstrap.ts",
+      "src/lib/bootError.ts",
+    ]) {
+      await NodeFSP.copyFile(
+        new URL(`../${file}`, import.meta.url),
+        NodePath.join(root, file),
+      );
     }
     await NodeFSP.writeFile(
       NodePath.join(root, "src/shared.tsx"),
@@ -49,7 +61,11 @@ export const startup = Promise.resolve().then(() => globalThis.onStarted(Shared(
       publicDir: NodeURL.fileURLToPath(new URL("../public", import.meta.url)),
       logLevel: "silent",
       resolve: {
-        alias: { react: NodePath.dirname(NodeURL.fileURLToPath(import.meta.resolve("react"))) },
+        alias: {
+          react: NodePath.dirname(
+            NodeURL.fileURLToPath(import.meta.resolve("react")),
+          ),
+        },
       },
       experimental: { bundledDev: true },
       plugins: [
@@ -76,8 +92,16 @@ export const startup = Promise.resolve().then(() => globalThis.onStarted(Shared(
           output: {
             codeSplitting: {
               groups: [
-                { name: "vendor", test: /node_modules|@react-refresh/, priority: 10 },
-                { name: "shared-ui", test: /shared\.tsx$/, includeDependenciesRecursively: false },
+                {
+                  name: "vendor",
+                  test: /node_modules|@react-refresh/,
+                  priority: 10,
+                },
+                {
+                  name: "shared-ui",
+                  test: /shared\.tsx$/,
+                  includeDependenciesRecursively: false,
+                },
               ],
             },
           },
@@ -124,7 +148,9 @@ console.log("App started with React refresh ready.");`,
 });
 
 it("hot updates Tailwind classes when a source file changes in bundled dev", async () => {
-  const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "do-code-tailwind-"));
+  const root = await NodeFSP.mkdtemp(
+    NodePath.join(NodeOS.tmpdir(), "do-code-tailwind-"),
+  );
   const events = new NodeEvents.EventEmitter();
   let server: Awaited<ReturnType<typeof createServer>> | undefined;
   let socket: WebSocket | undefined;
@@ -176,7 +202,8 @@ it("hot updates Tailwind classes when a source file changes in bundled dev", asy
     });
     await server.listen();
     const address = server.httpServer?.address();
-    if (!address || typeof address === "string") throw new Error("Vite did not bind a port");
+    if (!address || typeof address === "string")
+      throw new Error("Vite did not bind a port");
 
     server.ws.on("vite:client-connected", () => events.emit("connected"));
     socket = new WebSocket(
@@ -194,7 +221,11 @@ it("hot updates Tailwind classes when a source file changes in bundled dev", asy
     });
     socket.addEventListener("message", ({ data }) => {
       const message: unknown = JSON.parse(String(data));
-      if (message !== null && typeof message === "object" && "type" in message) {
+      if (
+        message !== null &&
+        typeof message === "object" &&
+        "type" in message
+      ) {
         // generateBundle runs before Vite stores the files for HTTP requests.
         if (
           message.type === "full-reload" &&
@@ -209,12 +240,17 @@ it("hot updates Tailwind classes when a source file changes in bundled dev", asy
     });
     await connected;
     await ready;
-    const entry = await fetch(`http://127.0.0.1:${address.port}/assets/index.js`);
+    const entry = await fetch(
+      `http://127.0.0.1:${address.port}/assets/index.js`,
+    );
     expect(entry.headers.get("content-type")).toContain("javascript");
     await entry.text();
 
     const updated = NodeEvents.EventEmitter.once(events, "updated");
-    await NodeFSP.writeFile(NodePath.join(root, "main.ts"), source.replace("13px", "137px"));
+    await NodeFSP.writeFile(
+      NodePath.join(root, "main.ts"),
+      source.replace("13px", "137px"),
+    );
     await updated;
     expect(css).toContain("margin: 137px");
   } finally {
@@ -225,7 +261,9 @@ it("hot updates Tailwind classes when a source file changes in bundled dev", asy
 });
 
 it("warms the wanted lazy chunk chain and nothing else", async () => {
-  const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "do-code-warm-"));
+  const root = await NodeFSP.mkdtemp(
+    NodePath.join(NodeOS.tmpdir(), "do-code-warm-"),
+  );
   let server: Awaited<ReturnType<typeof createServer>> | undefined;
 
   try {
@@ -234,13 +272,22 @@ it("warms the wanted lazy chunk chain and nothing else", async () => {
       NodePath.join(root, "index.html"),
       '<html><body><script type="module" src="/src/bootstrap.ts"></script></body></html>',
     );
-    await NodeFSP.writeFile(NodePath.join(root, "src/bootstrap.ts"), 'void import("./main");');
+    await NodeFSP.writeFile(
+      NodePath.join(root, "src/bootstrap.ts"),
+      'void import("./main");',
+    );
     await NodeFSP.writeFile(
       NodePath.join(root, "src/main.ts"),
       'export const route = () => import("./route"); export const rare = () => import("./rare");',
     );
-    await NodeFSP.writeFile(NodePath.join(root, "src/route.ts"), "export const route = 1;");
-    await NodeFSP.writeFile(NodePath.join(root, "src/rare.ts"), "export const rare = 1;");
+    await NodeFSP.writeFile(
+      NodePath.join(root, "src/route.ts"),
+      "export const route = 1;",
+    );
+    await NodeFSP.writeFile(
+      NodePath.join(root, "src/rare.ts"),
+      "export const rare = 1;",
+    );
 
     server = await createServer({
       configFile: false,
@@ -252,11 +299,13 @@ it("warms the wanted lazy chunk chain and nothing else", async () => {
     await server.listen();
 
     // The route is only discoverable after main compiles, so this also covers the pass walk.
-    const warmed = await warmLazyEntries(server, ["src/main.ts", "src/route.ts"]);
-    expect(warmed.map((id) => NodePath.relative(root, id.split("?")[0] ?? id))).toEqual([
+    const warmed = await warmLazyEntries(server, [
       "src/main.ts",
       "src/route.ts",
     ]);
+    expect(
+      warmed.map((id) => NodePath.relative(root, id.split("?")[0] ?? id)),
+    ).toEqual(["src/main.ts", "src/route.ts"]);
   } finally {
     await server?.close();
     await NodeFSP.rm(root, { recursive: true, force: true });

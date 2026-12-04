@@ -59,22 +59,37 @@ const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
   IRIS_THEME,
 ];
 
-function collectionVariantLabels(themes: ReadonlyArray<ThemeDefinition>): ReadonlyArray<string> {
+function collectionVariantLabels(
+  themes: ReadonlyArray<ThemeDefinition>,
+): ReadonlyArray<string> {
   if (themes.length === 0) return [];
   const words = themes.map((theme) => theme.label.trim().split(/\s+/));
   const firstWords = words[0]!;
   const sharedWordCount = firstWords.findIndex((word, index) =>
-    words.some((labelWords) => labelWords[index]?.toLocaleLowerCase() !== word.toLocaleLowerCase()),
+    words.some(
+      (labelWords) =>
+        labelWords[index]?.toLocaleLowerCase() !== word.toLocaleLowerCase(),
+    ),
   );
-  const prefixLength = sharedWordCount === -1 ? firstWords.length - 1 : sharedWordCount;
+  const prefixLength =
+    sharedWordCount === -1 ? firstWords.length - 1 : sharedWordCount;
 
   return themes.map((theme, index) => {
-    const shortLabel = words[index]?.slice(Math.max(0, prefixLength)).join(" ").trim();
+    const shortLabel = words[index]
+      ?.slice(Math.max(0, prefixLength))
+      .join(" ")
+      .trim();
     return shortLabel || theme.label;
   });
 }
 
-function ThemeVariantTooltip({ label, children }: { label: string; children: ReactElement }) {
+function ThemeVariantTooltip({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactElement;
+}) {
   return (
     <Tooltip content={label} hasHoverIndication={false}>
       {children}
@@ -115,7 +130,9 @@ function ThemeLibraryCard({
   };
 }) {
   const cardModes = theme.previews.map((preview) => preview.mode);
-  const [radialModeOpen, setRadialModeOpen] = useState<ThemeAppearance | null>(null);
+  const [radialModeOpen, setRadialModeOpen] = useState<ThemeAppearance | null>(
+    null,
+  );
   const radialModeGroups = (["light", "dark"] as const).map((mode) => {
     const options =
       variantNavigation?.options.flatMap((option) => {
@@ -125,7 +142,9 @@ function ThemeLibraryCard({
     return {
       mode,
       options,
-      selected: options.find(({ option }) => option.activeModes.includes(mode)) ?? options[0],
+      selected:
+        options.find(({ option }) => option.activeModes.includes(mode)) ??
+        options[0],
     };
   });
   return (
@@ -155,7 +174,10 @@ function ThemeLibraryCard({
               role="group"
               onBlurCapture={(event) => {
                 const nextTarget = event.relatedTarget;
-                if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
+                if (
+                  !(nextTarget instanceof Node) ||
+                  !event.currentTarget.contains(nextTarget)
+                ) {
                   setRadialModeOpen(null);
                 }
               }}
@@ -172,7 +194,9 @@ function ThemeLibraryCard({
                 const modeLabel = mode === "light" ? "Light" : "Dark";
                 return (
                   <div className="contents" key={mode}>
-                    <ThemeVariantTooltip label={`${modeLabel}: ${selected.option.label}`}>
+                    <ThemeVariantTooltip
+                      label={`${modeLabel}: ${selected.option.label}`}
+                    >
                       <button
                         aria-label={
                           options.length > 1
@@ -187,7 +211,10 @@ function ThemeLibraryCard({
                         type="button"
                         onClick={(event) => {
                           event.stopPropagation();
-                          variantNavigation.onSelectAndUse(selected.option.themeIndex, mode);
+                          variantNavigation.onSelectAndUse(
+                            selected.option.themeIndex,
+                            mode,
+                          );
                         }}
                         onFocus={() => setRadialModeOpen(mode)}
                         onMouseEnter={() => setRadialModeOpen(mode)}
@@ -226,10 +253,12 @@ function ThemeLibraryCard({
                     </span>
                     {options.length > 1
                       ? options.map(({ option, preview }, optionIndex) => {
-                          const progress = optionIndex / (options.length - 1) - 0.5;
+                          const progress =
+                            optionIndex / (options.length - 1) - 0.5;
                           const childOffsetX = rootOffsetX + progress * 68;
                           const childOffsetY = Math.abs(progress) * 10;
-                          const optionIsActive = option.activeModes.includes(mode);
+                          const optionIsActive =
+                            option.activeModes.includes(mode);
                           return (
                             <ThemeVariantTooltip
                               key={option.label}
@@ -248,18 +277,26 @@ function ThemeLibraryCard({
                                   opacity: isOpen ? 1 : 0,
                                   pointerEvents: isOpen ? "auto" : "none",
                                   transform: `translate(calc(-50% + ${isOpen ? childOffsetX : rootOffsetX}px), ${isOpen ? childOffsetY : 28}px) scale(${isOpen ? 1 : 0.55})`,
-                                  transitionDelay: isOpen ? `${optionIndex * 35}ms` : "0ms",
+                                  transitionDelay: isOpen
+                                    ? `${optionIndex * 35}ms`
+                                    : "0ms",
                                 }}
                                 type="button"
                                 onClick={(event) => {
                                   event.stopPropagation();
-                                  variantNavigation.onSelectAndUse(option.themeIndex, mode);
+                                  variantNavigation.onSelectAndUse(
+                                    option.themeIndex,
+                                    mode,
+                                  );
                                 }}
                                 onFocus={() => setRadialModeOpen(mode)}
                                 onMouseEnter={() => setRadialModeOpen(mode)}
                               >
                                 <span className="pointer-events-none scale-[0.43]">
-                                  <ThemePreviewCircle colors={preview.colors} mode={preview.mode} />
+                                  <ThemePreviewCircle
+                                    colors={preview.colors}
+                                    mode={preview.mode}
+                                  />
                                 </span>
                               </button>
                             </ThemeVariantTooltip>
@@ -382,7 +419,9 @@ function CustomThemeCollectionCard({
   onRemove: (theme: ThemeDefinition) => void;
 }) {
   const [variantIndex, setVariantIndex] = useState(() => {
-    const activeIndex = themes.findIndex((theme) => activeModesFor(theme.id).length > 0);
+    const activeIndex = themes.findIndex(
+      (theme) => activeModesFor(theme.id).length > 0,
+    );
     return activeIndex < 0 ? 0 : activeIndex;
   });
   const safeIndex = Math.min(variantIndex, themes.length - 1);
@@ -393,8 +432,12 @@ function CustomThemeCollectionCard({
   if (!theme) return null;
   const collectionLabel = theme.collection?.label ?? theme.label;
   const variantLabels = collectionVariantLabels(themes);
-  const defaultLightTheme = themes.find((candidate) => getThemeModes(candidate).includes("light"));
-  const defaultDarkTheme = themes.find((candidate) => getThemeModes(candidate).includes("dark"));
+  const defaultLightTheme = themes.find((candidate) =>
+    getThemeModes(candidate).includes("light"),
+  );
+  const defaultDarkTheme = themes.find((candidate) =>
+    getThemeModes(candidate).includes("dark"),
+  );
   const selectCollectionDefaults = () => {
     if (themes.length === 1) {
       onUse(theme);
@@ -464,7 +507,10 @@ export function ThemeLibrary({
   isImportOpen: boolean;
   onImportOpenChange: (open: boolean) => void;
   themeHalves: ThemeHalves | null;
-  setThemeHalf: (appearance: ThemeAppearance, themeId: string | null) => boolean;
+  setThemeHalf: (
+    appearance: ThemeAppearance,
+    themeId: string | null,
+  ) => boolean;
 }) {
   const openThemeEditor = useThemeEditorStore((store) => store.openThemeEditor);
   const environmentThemes = useEnvironmentThemeDefinitions();
@@ -473,10 +519,13 @@ export function ThemeLibrary({
     collectionThemes: ReadonlyArray<ThemeDefinition>;
   } | null>(null);
   const [isThemeRemovalOpen, setIsThemeRemovalOpen] = useState(false);
-  const [themeIdsToRemove, setThemeIdsToRemove] = useState<ReadonlyArray<string>>([]);
+  const [themeIdsToRemove, setThemeIdsToRemove] = useState<
+    ReadonlyArray<string>
+  >([]);
   const themeIdsToRemoveSet = new Set(themeIdsToRemove);
   const removeDialogTheme = themeRemovalTarget?.theme;
-  const removeDialogCollectionThemes = themeRemovalTarget?.collectionThemes ?? [];
+  const removeDialogCollectionThemes =
+    themeRemovalTarget?.collectionThemes ?? [];
   const canRemoveCollection = removeDialogCollectionThemes.length > 1;
   const removeDialogCollectionLabel =
     removeDialogTheme?.collection?.label ?? removeDialogTheme?.label;
@@ -525,13 +574,17 @@ export function ThemeLibrary({
     // published theme whose set has not streamed in yet is pruned from the
     // `themeHalves` prop, and rebuilding from that would drop it.
     const storedHalves = readThemeHalvesRaw();
-    if (removesBase && !persistTheme(appearanceMode === "system" ? "system" : appearanceMode)) {
+    if (
+      removesBase &&
+      !persistTheme(appearanceMode === "system" ? "system" : appearanceMode)
+    ) {
       return;
     }
     for (const appearance of ["light", "dark"] as const) {
       const half = storedHalves[appearance];
       if (half === undefined) continue;
-      const next = half && removedIds.has(half) ? null : removesBase ? half : undefined;
+      const next =
+        half && removedIds.has(half) ? null : removesBase ? half : undefined;
       if (next !== undefined && !setThemeHalf(appearance, next)) {
         notifyThemeRemovalFailure();
         return;
@@ -560,7 +613,10 @@ export function ThemeLibrary({
       // name a published theme that has not streamed in yet, and falling
       // back to the base would silently rewrite it.
       const otherOwner = readThemeHalvesRaw()[otherAppearance] ?? baseCardId;
-      if (!persistTheme(appearanceMode === "system" ? "system" : appearanceMode)) return;
+      if (
+        !persistTheme(appearanceMode === "system" ? "system" : appearanceMode)
+      )
+        return;
       if (!setThemeHalf(otherAppearance, otherOwner)) {
         setTheme(theme);
         notifyThemeSaveFailure();
@@ -573,12 +629,16 @@ export function ThemeLibrary({
   };
 
   const activeThemeForAppearance =
-    getThemeDefinition((initialAppearance === "light" ? lightOwner : darkOwner) ?? "") ?? null;
+    getThemeDefinition(
+      (initialAppearance === "light" ? lightOwner : darkOwner) ?? "",
+    ) ?? null;
 
   const cardDefById = (id: string | null): ThemeCardDefinition => {
     if (id === null) return STANDARD_THEME_CARDS[0]!;
     const definition = getThemeDefinition(id);
-    return definition ? getThemeCardDefinition(definition) : STANDARD_THEME_CARDS[0]!;
+    return definition
+      ? getThemeCardDefinition(definition)
+      : STANDARD_THEME_CARDS[0]!;
   };
 
   const pickColors = (id: string | null, appearance: ThemeAppearance) => {
@@ -620,12 +680,20 @@ export function ThemeLibrary({
   );
 
   const renderModeTiles = () => (
-    <div aria-label="Appearance mode" className="grid w-full grid-cols-3 gap-3" role="group">
+    <div
+      aria-label="Appearance mode"
+      className="grid w-full grid-cols-3 gap-3"
+      role="group"
+    >
       {(["system", "light", "dark"] as const).map((mode) => {
         const isActive = appearanceMode === mode;
         return (
           <button
-            aria-label={mode === "system" ? "Follow the system appearance" : `Use ${mode} mode`}
+            aria-label={
+              mode === "system"
+                ? "Follow the system appearance"
+                : `Use ${mode} mode`
+            }
             aria-pressed={isActive}
             className={cn(
               "flex cursor-pointer flex-col items-stretch gap-1.5 rounded-xl border bg-card p-2 outline-none transition-colors focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-(--focus-outline-color)",
@@ -642,7 +710,11 @@ export function ThemeLibrary({
                 isActive ? "text-foreground" : "text-muted-foreground",
               )}
             >
-              {mode === "system" ? "System" : mode === "light" ? "Light" : "Dark"}
+              {mode === "system"
+                ? "System"
+                : mode === "light"
+                  ? "Light"
+                  : "Dark"}
             </span>
           </button>
         );
@@ -667,7 +739,9 @@ export function ThemeLibrary({
   const renderPairGrid = () => (
     <div
       className="grid w-full gap-2"
-      style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 16rem), 1fr))" }}
+      style={{
+        gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 16rem), 1fr))",
+      }}
     >
       {STANDARD_THEME_CARDS.map((standardTheme) => (
         <ThemeLibraryCard
@@ -682,7 +756,11 @@ export function ThemeLibrary({
               initialAppearance,
             })
           }
-          onUse={() => persistTheme(appearanceMode === "system" ? "system" : appearanceMode)}
+          onUse={() =>
+            persistTheme(
+              appearanceMode === "system" ? "system" : appearanceMode,
+            )
+          }
           onUseMode={handlePairPick(null)}
           theme={standardTheme}
         />
@@ -712,7 +790,8 @@ export function ThemeLibrary({
         .filter(
           // A saved theme with the same id wins resolution, so its card is
           // the one that must show; rendering both would also collide keys.
-          (environmentTheme) => !customThemes.some((theme) => theme.id === environmentTheme.id),
+          (environmentTheme) =>
+            !customThemes.some((theme) => theme.id === environmentTheme.id),
         )
         .map((environmentTheme) => (
           <ThemeLibraryCard
@@ -751,7 +830,9 @@ export function ThemeLibrary({
                   type: "error",
                   title: "Could not export theme",
                   description:
-                    error instanceof Error ? error.message : "An error occurred while saving.",
+                    error instanceof Error
+                      ? error.message
+                      : "An error occurred while saving.",
                 }),
               ),
             )
@@ -778,7 +859,9 @@ export function ThemeLibrary({
             if (modes.length === 1) assignHalf(modes[0]!, customTheme.id);
             else persistTheme(customTheme.id);
           }}
-          onUseMode={(customTheme, mode) => handlePairPick(customTheme.id)(mode)}
+          onUseMode={(customTheme, mode) =>
+            handlePairPick(customTheme.id)(mode)
+          }
           themes={themes}
         />
       ))}
@@ -829,7 +912,9 @@ export function ThemeLibrary({
                 importedThemes.length === 1
                   ? `${importedThemes[0]!.label} ${verb}`
                   : `${importedThemes.length} themes ${verb}`,
-              description: importedThemes.map((imported) => imported.label).join(", "),
+              description: importedThemes
+                .map((imported) => imported.label)
+                .join(", "),
             }),
           );
         }}
@@ -860,7 +945,11 @@ export function ThemeLibrary({
         open={isImportOpen}
       />
       {canRemoveCollection ? (
-        <Dialog isOpen={isThemeRemovalOpen} onOpenChange={setIsThemeRemovalOpen} width={520}>
+        <Dialog
+          isOpen={isThemeRemovalOpen}
+          onOpenChange={setIsThemeRemovalOpen}
+          width={520}
+        >
           <DialogHeader
             title={`Remove themes from “${removeDialogCollectionLabel}”?`}
             subtitle="Select the variants you want to remove. You can restore them by importing the extension again."
@@ -880,7 +969,9 @@ export function ThemeLibrary({
                 <div
                   className={cn(
                     "relative flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border p-3 transition-colors",
-                    checked ? "border-foreground bg-accent" : "border-border hover:bg-accent",
+                    checked
+                      ? "border-foreground bg-accent"
+                      : "border-border hover:bg-accent",
                   )}
                   key={customTheme.id}
                   onClick={() => toggle(!checked)}
@@ -903,7 +994,10 @@ export function ThemeLibrary({
                         key={preview.mode}
                       >
                         <span className="flex scale-75">
-                          <ThemePreviewCircle colors={preview.colors} mode={preview.mode} />
+                          <ThemePreviewCircle
+                            colors={preview.colors}
+                            mode={preview.mode}
+                          />
                         </span>
                       </span>
                     ))}
@@ -916,7 +1010,11 @@ export function ThemeLibrary({
             })}
           </div>
           <div className="flex justify-end gap-2 border-t border-border pt-4">
-            <Button variant="ghost" label="Cancel" onClick={() => setIsThemeRemovalOpen(false)} />
+            <Button
+              variant="ghost"
+              label="Cancel"
+              onClick={() => setIsThemeRemovalOpen(false)}
+            />
             <Button
               variant="destructive"
               isDisabled={themeIdsToRemove.length === 0}

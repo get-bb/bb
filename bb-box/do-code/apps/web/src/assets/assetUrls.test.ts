@@ -24,10 +24,14 @@ vi.mock("@effect/atom-react", () => ({
       : AsyncResult.initial(false),
 }));
 vi.mock("~/state/session", () => ({
-  usePreparedConnection: () => ({ label: "Do Code", httpBaseUrl: "https://host.test" }),
+  usePreparedConnection: () => ({
+    label: "Do Code",
+    httpBaseUrl: "https://host.test",
+  }),
 }));
 vi.mock("~/state/filesystem", async () => {
-  const { resolveFilesystemReadAccess } = await import("~/model/state/filesystem");
+  const { resolveFilesystemReadAccess } =
+    await import("~/model/state/filesystem");
   return {
     useFilesystemReadAccess: () =>
       resolveFilesystemReadAccess({
@@ -41,12 +45,18 @@ vi.mock("~/state/filesystem", async () => {
 vi.mock("~/state/pages", () => ({
   pageLink: state.assetQuery,
 }));
-vi.mock("~/state/use-atom-query-runner", () => ({ useAtomQueryRunner: () => state.mint }));
+vi.mock("~/state/use-atom-query-runner", () => ({
+  useAtomQueryRunner: () => state.mint,
+}));
 
 import { useAssetUrlRefresh, useAssetUrlState } from "./assetUrls";
 
 const threadId = ThreadId.make("asset-thread");
-const resource = { _tag: "media-file", threadId, path: "/repo/image.png" } as const;
+const resource = {
+  _tag: "media-file",
+  threadId,
+  path: "/repo/image.png",
+} as const;
 
 beforeEach(() => {
   state.session = null;
@@ -54,13 +64,17 @@ beforeEach(() => {
   state.assetQuery.mockReset().mockReturnValue(state.assetAtom);
   state.mint
     .mockReset()
-    .mockResolvedValue(AsyncResult.success({ url: "/api/assets/image.png", expiresAt: 1 }));
+    .mockResolvedValue(
+      AsyncResult.success({ url: "/api/assets/image.png", expiresAt: 1 }),
+    );
 });
 
 it.each(["workspace-file", "media-file"] as const)(
   "keeps %s loading until its file grant resolves",
   (_tag) => {
-    expect(useAssetUrlState({ ...resource, _tag })).toEqual({ _tag: "Loading" });
+    expect(useAssetUrlState({ ...resource, _tag })).toEqual({
+      _tag: "Loading",
+    });
     expect(state.assetQuery).not.toHaveBeenCalled();
 
     state.session = { authenticated: true, scopes: [AuthFilesystemReadScope] };
@@ -79,7 +93,9 @@ it("hides host assets with a denied grant while preserving attachments", () => {
     reason: "missing-file-access",
   });
   expect(state.assetQuery).not.toHaveBeenCalled();
-  expect(useAssetUrlState({ _tag: "attachment", attachmentId: "upload" })).toEqual({
+  expect(
+    useAssetUrlState({ _tag: "attachment", attachmentId: "upload" }),
+  ).toEqual({
     _tag: "Success",
     expiresAt: 1,
     url: "https://host.test/api/assets/image.png",

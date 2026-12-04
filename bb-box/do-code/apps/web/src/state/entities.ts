@@ -1,9 +1,19 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentProject, EnvironmentThreadShell } from "~/model/state/shell";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "~/model/state/shell";
 import type { EnvironmentThreadStatus } from "~/model/state/threads";
-import { arrayElementsEqual, parseThreadKey, threadKey } from "~/model/state/entities";
+import {
+  arrayElementsEqual,
+  parseThreadKey,
+  threadKey,
+} from "~/model/state/entities";
 import type { ScopedThreadRef } from "@do-code/shared/types";
-import type { OrchestrationV2ProjectedTurnItem, ThreadId } from "@do-code/shared/types";
+import type {
+  OrchestrationV2ProjectedTurnItem,
+  ThreadId,
+} from "@do-code/shared/types";
 import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentProjects } from "./projects";
@@ -26,20 +36,21 @@ import type { Subthread } from "../threadSubthreads";
 import { waitForAtomValue } from "./waitForAtomValue";
 
 const EMPTY_THREAD_REFS: ReadonlyArray<ScopedThreadRef> = Object.freeze([]);
-const EMPTY_VISIBLE_TURN_ITEMS: ReadonlyArray<OrchestrationV2ProjectedTurnItem> = Object.freeze([]);
+const EMPTY_VISIBLE_TURN_ITEMS: ReadonlyArray<OrchestrationV2ProjectedTurnItem> =
+  Object.freeze([]);
 
 const EMPTY_THREAD_REFS_ATOM = Atom.make(EMPTY_THREAD_REFS).pipe(
   Atom.withLabel("web-thread-refs:empty"),
 );
-const EMPTY_THREAD_SHELLS_ATOM = Atom.make<ReadonlyArray<EnvironmentThreadShell>>(
-  Object.freeze([]),
-).pipe(Atom.withLabel("web-thread-shells:empty"));
-const EMPTY_THREAD_SHELL_ATOM = Atom.make<EnvironmentThreadShell | null>(null).pipe(
-  Atom.withLabel("web-thread-shell:empty"),
-);
-const EMPTY_THREAD_STATUS_ATOM = Atom.make<EnvironmentThreadStatus>("empty").pipe(
-  Atom.withLabel("web-thread-status:empty"),
-);
+const EMPTY_THREAD_SHELLS_ATOM = Atom.make<
+  ReadonlyArray<EnvironmentThreadShell>
+>(Object.freeze([])).pipe(Atom.withLabel("web-thread-shells:empty"));
+const EMPTY_THREAD_SHELL_ATOM = Atom.make<EnvironmentThreadShell | null>(
+  null,
+).pipe(Atom.withLabel("web-thread-shell:empty"));
+const EMPTY_THREAD_STATUS_ATOM = Atom.make<EnvironmentThreadStatus>(
+  "empty",
+).pipe(Atom.withLabel("web-thread-status:empty"));
 const EMPTY_VISIBLE_TURN_ITEMS_ATOM = Atom.make(EMPTY_VISIBLE_TURN_ITEMS).pipe(
   Atom.withLabel("web-thread-visible-turn-items:empty"),
 );
@@ -48,16 +59,22 @@ const EMPTY_THREAD_HISTORY_ATOM = Atom.make(NO_TIMELINE_HISTORY).pipe(
 );
 
 export function useThreadRefs(enabled = true): ReadonlyArray<ScopedThreadRef> {
-  return useAtomValue(enabled ? environmentThreadShells.threadRefsAtom : EMPTY_THREAD_REFS_ATOM);
+  return useAtomValue(
+    enabled ? environmentThreadShells.threadRefsAtom : EMPTY_THREAD_REFS_ATOM,
+  );
 }
 
 export function useEnvironmentThreadRefs(): ReadonlyArray<ScopedThreadRef> {
   return useAtomValue(environmentThreadShells.environmentThreadRefsAtom);
 }
 
-export function useThreadShells(enabled = true): ReadonlyArray<EnvironmentThreadShell> {
+export function useThreadShells(
+  enabled = true,
+): ReadonlyArray<EnvironmentThreadShell> {
   return useAtomValue(
-    enabled ? environmentThreadShells.threadShellsAtom : EMPTY_THREAD_SHELLS_ATOM,
+    enabled
+      ? environmentThreadShells.threadShellsAtom
+      : EMPTY_THREAD_SHELLS_ATOM,
   );
 }
 
@@ -70,22 +87,34 @@ export function useProject(): EnvironmentProject | null {
   return useAtomValue(environmentProjects.projectAtom);
 }
 
-export function useThreadShell(ref: ScopedThreadRef | null): EnvironmentThreadShell | null {
+export function useThreadShell(
+  ref: ScopedThreadRef | null,
+): EnvironmentThreadShell | null {
   return useAtomValue(
-    ref === null ? EMPTY_THREAD_SHELL_ATOM : environmentThreadShells.threadShellAtom(ref),
+    ref === null
+      ? EMPTY_THREAD_SHELL_ATOM
+      : environmentThreadShells.threadShellAtom(ref),
   );
 }
 
 /** The shell without its streaming timestamps; see quietThreadShellAtom. */
-export function useQuietThreadShell(ref: ScopedThreadRef | null): EnvironmentThreadShell | null {
+export function useQuietThreadShell(
+  ref: ScopedThreadRef | null,
+): EnvironmentThreadShell | null {
   return useAtomValue(
-    ref === null ? EMPTY_THREAD_SHELL_ATOM : environmentThreadShells.quietThreadShellAtom(ref),
+    ref === null
+      ? EMPTY_THREAD_SHELL_ATOM
+      : environmentThreadShells.quietThreadShellAtom(ref),
   );
 }
 
-export function useThreadStatus(ref: ScopedThreadRef | null): EnvironmentThreadStatus {
+export function useThreadStatus(
+  ref: ScopedThreadRef | null,
+): EnvironmentThreadStatus {
   return useAtomValue(
-    ref === null ? EMPTY_THREAD_STATUS_ATOM : environmentThreadDetails.statusAtom(ref),
+    ref === null
+      ? EMPTY_THREAD_STATUS_ATOM
+      : environmentThreadDetails.statusAtom(ref),
   );
 }
 
@@ -96,7 +125,9 @@ export function resolveThreadDetailRef(
     waitForShell: boolean;
   },
 ): ScopedThreadRef | null {
-  return ref !== null && (!options.waitForShell || options.shellExists) ? ref : null;
+  return ref !== null && (!options.waitForShell || options.shellExists)
+    ? ref
+    : null;
 }
 
 /**
@@ -111,7 +142,10 @@ const windowFamily = Atom.family((threadId: string) =>
 );
 /** How many times the reader paged in rows before the window (`loadEarlierThreadHistory`). */
 const pagedInFamily = Atom.family((threadId: string) =>
-  Atom.make(0).pipe(Atom.setIdleTTL(0), Atom.withLabel(`web-thread-paged-in:${threadId}`)),
+  Atom.make(0).pipe(
+    Atom.setIdleTTL(0),
+    Atom.withLabel(`web-thread-paged-in:${threadId}`),
+  ),
 );
 
 /**
@@ -120,8 +154,12 @@ const pagedInFamily = Atom.family((threadId: string) =>
  * they change. Nothing else reads them.
  */
 type TimelineTap = (threadId: string, items: string) => void;
-function tapTimeline(threadId: string, rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>) {
-  const taps = (globalThis as { __doCodeTimelineTaps?: TimelineTap[] }).__doCodeTimelineTaps;
+function tapTimeline(
+  threadId: string,
+  rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>,
+) {
+  const taps = (globalThis as { __doCodeTimelineTaps?: TimelineTap[] })
+    .__doCodeTimelineTaps;
   if (taps === undefined || taps.length === 0) return;
   const items = JSON.stringify(rows.map((row) => row.item));
   for (const tap of taps) tap(threadId, items);
@@ -144,7 +182,10 @@ const threadTimelineFamily = Atom.family((threadId: string) => {
     if (timeline.rows !== rows) tapTimeline(threadId, timeline.rows);
     rows = timeline.rows;
     return timeline;
-  }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`web-thread-timeline:${threadId}`));
+  }).pipe(
+    Atom.setIdleTTL(0),
+    Atom.withLabel(`web-thread-timeline:${threadId}`),
+  );
 });
 
 const threadTimelineRowsFamily = Atom.family((threadId: string) =>
@@ -164,13 +205,19 @@ export function useThreadVisibleTurnItems(
   ref: ScopedThreadRef | null,
 ): ReadonlyArray<OrchestrationV2ProjectedTurnItem> {
   return useAtomValue(
-    ref === null ? EMPTY_VISIBLE_TURN_ITEMS_ATOM : threadTimelineRowsFamily(ref.threadId),
+    ref === null
+      ? EMPTY_VISIBLE_TURN_ITEMS_ATOM
+      : threadTimelineRowsFamily(ref.threadId),
   );
 }
 
-export function useThreadHistory(ref: ScopedThreadRef | null): ThreadTimelineHistory {
+export function useThreadHistory(
+  ref: ScopedThreadRef | null,
+): ThreadTimelineHistory {
   return useAtomValue(
-    ref === null ? EMPTY_THREAD_HISTORY_ATOM : threadTimelineHistoryFamily(ref.threadId),
+    ref === null
+      ? EMPTY_THREAD_HISTORY_ATOM
+      : threadTimelineHistoryFamily(ref.threadId),
   );
 }
 
@@ -199,7 +246,9 @@ export function readProject(): EnvironmentProject | null {
   return appAtomRegistry.get(environmentProjects.projectAtom);
 }
 
-export function waitForProject(timeoutMs = 10_000): Promise<EnvironmentProject> {
+export function waitForProject(
+  timeoutMs = 10_000,
+): Promise<EnvironmentProject> {
   const current = readProject();
   if (current !== null) return Promise.resolve(current);
 
@@ -215,16 +264,24 @@ export function waitForProject(timeoutMs = 10_000): Promise<EnvironmentProject> 
       unsubscribe?.();
       resolve(project);
     };
-    unsubscribe = appAtomRegistry.subscribe(environmentProjects.projectAtom, finish);
+    unsubscribe = appAtomRegistry.subscribe(
+      environmentProjects.projectAtom,
+      finish,
+    );
     finish(readProject());
   });
 }
 
-export function readThreadShell(ref: ScopedThreadRef): EnvironmentThreadShell | null {
+export function readThreadShell(
+  ref: ScopedThreadRef,
+): EnvironmentThreadShell | null {
   return appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref));
 }
 
-export function waitForThreadShell(ref: ScopedThreadRef, timeoutMs = 5_000): Promise<boolean> {
+export function waitForThreadShell(
+  ref: ScopedThreadRef,
+  timeoutMs = 5_000,
+): Promise<boolean> {
   return waitForAtomValue({
     registry: appAtomRegistry,
     atom: environmentThreadShells.threadShellAtom(ref),
@@ -241,7 +298,9 @@ export function readThreadShells(): ReadonlyArray<EnvironmentThreadShell> {
   return appAtomRegistry.get(environmentThreadShells.threadShellsAtom);
 }
 
-function shellParentThreadId(thread: Pick<EnvironmentThreadShell, "lineage">): ThreadId | null {
+function shellParentThreadId(
+  thread: Pick<EnvironmentThreadShell, "lineage">,
+): ThreadId | null {
   return thread.lineage.parentThreadId;
 }
 
@@ -262,10 +321,12 @@ export function selectThreadRelationshipShells(
   if (ownParentThreadId != null) named.add(ownParentThreadId);
   for (const subthread of subthreads) named.add(subthread.childThreadId);
   const current = threads.find((thread) => thread.id === threadId);
-  const currentParentId = current === undefined ? null : shellParentThreadId(current);
+  const currentParentId =
+    current === undefined ? null : shellParentThreadId(current);
   if (currentParentId !== null) named.add(currentParentId);
   return threads.filter(
-    (thread) => named.has(thread.id) || shellParentThreadId(thread) === threadId,
+    (thread) =>
+      named.has(thread.id) || shellParentThreadId(thread) === threadId,
   );
 }
 

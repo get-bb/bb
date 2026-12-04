@@ -28,7 +28,8 @@ export interface UiPullRequestState {
   pullRequestMergeMethod: PullRequestMergeMethod;
 }
 
-export interface UiState extends UiThreadState, UiEndpointState, UiPullRequestState {}
+export interface UiState
+  extends UiThreadState, UiEndpointState, UiPullRequestState {}
 
 const initialState: UiState = {
   threadLastVisitedAtById: {},
@@ -56,7 +57,9 @@ function sanitizeTimestampRecord(value: unknown): Record<string, string> {
   );
 }
 
-function isPullRequestMergeMethod(value: unknown): value is PullRequestMergeMethod {
+function isPullRequestMergeMethod(
+  value: unknown,
+): value is PullRequestMergeMethod {
   return value === "merge" || value === "squash" || value === "rebase";
 }
 
@@ -66,13 +69,20 @@ export function parsePersistedState(parsed: PersistedUiState): UiState {
       sanitizeTimestampRecord(parsed.threadLastVisitedAtById),
     ),
     threadChangedFilesExpandedById:
-      parsed.threadChangedFilesExpansionVersion === THREAD_CHANGED_FILES_EXPANSION_VERSION
+      parsed.threadChangedFilesExpansionVersion ===
+      THREAD_CHANGED_FILES_EXPANSION_VERSION
         ? withoutLegacyEnvironmentKeys(
-            sanitizePersistedThreadChangedFilesExpanded(parsed.threadChangedFilesExpandedById),
+            sanitizePersistedThreadChangedFilesExpanded(
+              parsed.threadChangedFilesExpandedById,
+            ),
           )
         : {},
-    defaultAdvertisedEndpointKey: sanitizeOptionalKey(parsed.defaultAdvertisedEndpointKey),
-    pullRequestMergeMethod: isPullRequestMergeMethod(parsed.pullRequestMergeMethod)
+    defaultAdvertisedEndpointKey: sanitizeOptionalKey(
+      parsed.defaultAdvertisedEndpointKey,
+    ),
+    pullRequestMergeMethod: isPullRequestMergeMethod(
+      parsed.pullRequestMergeMethod,
+    )
       ? parsed.pullRequestMergeMethod
       : initialState.pullRequestMergeMethod,
   };
@@ -131,7 +141,8 @@ export function persistState(state: UiState): void {
       JSON.stringify({
         threadLastVisitedAtById: state.threadLastVisitedAtById,
         defaultAdvertisedEndpointKey: state.defaultAdvertisedEndpointKey,
-        threadChangedFilesExpansionVersion: THREAD_CHANGED_FILES_EXPANSION_VERSION,
+        threadChangedFilesExpansionVersion:
+          THREAD_CHANGED_FILES_EXPANSION_VERSION,
         threadChangedFilesExpandedById: state.threadChangedFilesExpandedById,
         pullRequestMergeMethod: state.pullRequestMergeMethod,
       } satisfies PersistedUiState),
@@ -141,13 +152,19 @@ export function persistState(state: UiState): void {
 
 const debouncedPersistState = new Debouncer(persistState, { wait: 500 });
 
-export function markThreadVisited(state: UiState, threadId: string, visitedAt: string): UiState {
+export function markThreadVisited(
+  state: UiState,
+  threadId: string,
+  visitedAt: string,
+): UiState {
   const visitedAtMs = Date.parse(visitedAt);
   if (!Number.isFinite(visitedAtMs)) {
     return state;
   }
   const previousVisitedAt = state.threadLastVisitedAtById[threadId];
-  const previousVisitedAtMs = previousVisitedAt ? Date.parse(previousVisitedAt) : NaN;
+  const previousVisitedAtMs = previousVisitedAt
+    ? Date.parse(previousVisitedAt)
+    : NaN;
   if (
     Number.isFinite(previousVisitedAtMs) &&
     Number.isFinite(visitedAtMs) &&
@@ -195,7 +212,8 @@ export function setThreadChangedFilesExpanded(
   turnId: string,
   expanded: boolean,
 ): UiState {
-  const currentThreadState = state.threadChangedFilesExpandedById[threadId] ?? {};
+  const currentThreadState =
+    state.threadChangedFilesExpandedById[threadId] ?? {};
   if (currentThreadState[turnId] === expanded) {
     return state;
   }
@@ -212,7 +230,10 @@ export function setThreadChangedFilesExpanded(
   };
 }
 
-export function setDefaultAdvertisedEndpointKey(state: UiState, key: string | null): UiState {
+export function setDefaultAdvertisedEndpointKey(
+  state: UiState,
+  key: string | null,
+): UiState {
   const nextKey = key && key.length > 0 ? key : null;
   if (state.defaultAdvertisedEndpointKey === nextKey) {
     return state;
@@ -223,7 +244,10 @@ export function setDefaultAdvertisedEndpointKey(state: UiState, key: string | nu
   };
 }
 
-function setPullRequestMergeMethod(state: UiState, method: PullRequestMergeMethod): UiState {
+function setPullRequestMergeMethod(
+  state: UiState,
+  method: PullRequestMergeMethod,
+): UiState {
   return state.pullRequestMergeMethod === method
     ? state
     : { ...state, pullRequestMergeMethod: method };
@@ -231,8 +255,15 @@ function setPullRequestMergeMethod(state: UiState, method: PullRequestMergeMetho
 
 interface UiStateStore extends UiState {
   markThreadVisited: (threadId: string, visitedAt: string) => void;
-  markThreadUnread: (threadId: string, latestTurnCompletedAt: string | null | undefined) => void;
-  setThreadChangedFilesExpanded: (threadId: string, turnId: string, expanded: boolean) => void;
+  markThreadUnread: (
+    threadId: string,
+    latestTurnCompletedAt: string | null | undefined,
+  ) => void;
+  setThreadChangedFilesExpanded: (
+    threadId: string,
+    turnId: string,
+    expanded: boolean,
+  ) => void;
   setDefaultAdvertisedEndpointKey: (key: string | null) => void;
   setPullRequestMergeMethod: (method: PullRequestMergeMethod) => void;
 }
@@ -244,15 +275,21 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
   markThreadUnread: (threadId, latestTurnCompletedAt) =>
     set((state) => markThreadUnread(state, threadId, latestTurnCompletedAt)),
   setThreadChangedFilesExpanded: (threadId, turnId, expanded) =>
-    set((state) => setThreadChangedFilesExpanded(state, threadId, turnId, expanded)),
+    set((state) =>
+      setThreadChangedFilesExpanded(state, threadId, turnId, expanded),
+    ),
   setDefaultAdvertisedEndpointKey: (key) =>
     set((state) => setDefaultAdvertisedEndpointKey(state, key)),
-  setPullRequestMergeMethod: (method) => set((state) => setPullRequestMergeMethod(state, method)),
+  setPullRequestMergeMethod: (method) =>
+    set((state) => setPullRequestMergeMethod(state, method)),
 }));
 
 useUiStateStore.subscribe((state) => debouncedPersistState.maybeExecute(state));
 
-if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+if (
+  typeof window !== "undefined" &&
+  typeof window.addEventListener === "function"
+) {
   window.addEventListener("beforeunload", () => {
     debouncedPersistState.flush();
   });

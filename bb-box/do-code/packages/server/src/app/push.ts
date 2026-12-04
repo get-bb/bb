@@ -17,7 +17,12 @@ import {
  */
 
 /** What became of a thread that a person would want to hear of. */
-export type PushEvent = "completed" | "failed" | "limited" | "approval" | "input";
+export type PushEvent =
+  | "completed"
+  | "failed"
+  | "limited"
+  | "approval"
+  | "input";
 
 /** The words of a notification, which are the ones the app's own alerts use. */
 export const PUSH_TITLES: Record<PushEvent, string> = {
@@ -29,7 +34,11 @@ export const PUSH_TITLES: Record<PushEvent, string> = {
 };
 
 /** What a device is sent: the words, and the thread a tap opens. */
-export type PushNotice = { title: string; body: string; threadId: string | null };
+export type PushNotice = {
+  title: string;
+  body: string;
+  threadId: string | null;
+};
 
 /**
  * How long a person counts as looking at the app after a tab of theirs last said it was in
@@ -44,7 +53,10 @@ export const ATTENTION_MS = 45_000;
  * speak of (it is new, or it is an old one being loaded), and a run a person stopped is not
  * news to anyone.
  */
-export function pushEventOf(before: ThreadFacts | undefined, after: ThreadFacts): PushEvent | null {
+export function pushEventOf(
+  before: ThreadFacts | undefined,
+  after: ThreadFacts,
+): PushEvent | null {
   if (before === undefined) return null;
   if (after.pending !== null) {
     if (after.pending.id === before.pending?.id) return null;
@@ -53,14 +65,20 @@ export function pushEventOf(before: ThreadFacts | undefined, after: ThreadFacts)
   const run = after.latestRun;
   if (run === null) return null;
   const was = before.latestRun;
-  if (was !== null && was.id === run.id && was.status === run.status) return null;
+  if (was !== null && was.id === run.id && was.status === run.status)
+    return null;
   if (run.status === "failed")
     return after.lastError?.class === "usage_limit" ? "limited" : "failed";
   if (run.status === "completed" && after.queued === 0) return "completed";
   return null;
 }
 
-type Device = { endpoint: string; user_id: string; p256dh: string; auth: string };
+type Device = {
+  endpoint: string;
+  user_id: string;
+  p256dh: string;
+  auth: string;
+};
 
 /** Keep a browser's subscription, for the account signed in to it now. */
 export async function registerDevice(
@@ -174,10 +192,16 @@ async function sendToDevices(
 ): Promise<WebPushResult[]> {
   if (devices.length === 0) return [];
   const { db, config } = platform;
-  const vapid = { ...(await vapidKeys(db)), subject: vapidSubject(config.baseUrl) };
+  const vapid = {
+    ...(await vapidKeys(db)),
+    subject: vapidSubject(config.baseUrl),
+  };
   const payload = JSON.stringify(notice);
   // The address came from a browser: it is called under the rule for any address a person gives.
-  const guarded = guardedFetch(fetcher ?? fetch, config.allowPrivateHosts) as typeof fetch;
+  const guarded = guardedFetch(
+    fetcher ?? fetch,
+    config.allowPrivateHosts,
+  ) as typeof fetch;
   return Promise.all(
     devices.map(async (device) => {
       const result = await withTimeout(SEND_TIMEOUT_MS, (signal) =>
@@ -185,7 +209,10 @@ async function sendToDevices(
           guarded(input, { ...init, signal })) as typeof fetch),
       );
       if (result === "gone") {
-        await db.run("DELETE FROM docode_push_devices WHERE endpoint = ?", device.endpoint);
+        await db.run(
+          "DELETE FROM docode_push_devices WHERE endpoint = ?",
+          device.endpoint,
+        );
       }
       return result;
     }),
@@ -209,7 +236,12 @@ export async function sendTestPush(
     body: "Notifications are on. This is what one looks like.",
     threadId: null,
   };
-  const [result] = await sendToDevices(platform, devices, notice, fetcher).catch(() => []);
+  const [result] = await sendToDevices(
+    platform,
+    devices,
+    notice,
+    fetcher,
+  ).catch(() => []);
   return result === "sent";
 }
 
@@ -246,7 +278,8 @@ export async function notifyThread(
       "SELECT title, parent_id, archived_at, owner_id, created_by FROM docode_threads WHERE id = ?",
       threadId,
     );
-    if (row === undefined || row.parent_id !== null || row.archived_at !== null) return 0;
+    if (row === undefined || row.parent_id !== null || row.archived_at !== null)
+      return 0;
     if (event === "completed") {
       const busy = await db.get<{ id: string }>(
         `SELECT id FROM docode_threads
@@ -258,7 +291,10 @@ export async function notifyThread(
     const creator = row.owner_id ?? row.created_by;
     const people = new Set(creator === null ? [] : [creator]);
     // Who watches it too, while it is shared: a private thread is its creator's alone.
-    if (event === "completed" && (await readersOfThread(db, threadId))?.only === null) {
+    if (
+      event === "completed" &&
+      (await readersOfThread(db, threadId))?.only === null
+    ) {
       const watching = await db.all<{ user_id: string }>(
         `SELECT user_id FROM docode_thread_users
           WHERE thread_id = ? AND (role = 'watcher' OR (role IS NULL AND inbox_at IS NOT NULL))`,

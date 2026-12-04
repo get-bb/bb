@@ -13,7 +13,10 @@ import { CallError } from "@do-code/client/page";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { useTheme } from "~/hooks/useTheme";
-import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
+import {
+  selectThreadRightPanelState,
+  useRightPanelStore,
+} from "~/rightPanelStore";
 import type { ChatFileAttachment } from "~/types";
 
 import { PierreEntryIcon } from "../chat/PierreEntryIcon";
@@ -44,7 +47,11 @@ const NO_ACTIONS: ReadonlyArray<ExtraSurfaceAction> = [];
 /** A list is taken again once its links have less than this left of their quarter of an hour. */
 const LINK_MIN_LIFE_MS = 5 * 60_000;
 const PANEL_PREFIX = "do-code-panel-";
-const unlinked = ({ url: _url, expiresAt: _expiresAt, ...panel }: DoCodeThreadPanel) => panel;
+const unlinked = ({
+  url: _url,
+  expiresAt: _expiresAt,
+  ...panel
+}: DoCodeThreadPanel) => panel;
 
 /**
  * The tab a right-panel attachment stands for (a panel of the agent's), as `DoCodePanelFrame`
@@ -82,7 +89,9 @@ const seenByThread = new Map<string, Set<string>>();
 function readSeen(): Record<string, string[]> {
   try {
     const kept: unknown = JSON.parse(frameStorage.getItem(SEEN_KEY) ?? "{}");
-    return kept !== null && typeof kept === "object" ? (kept as Record<string, string[]>) : {};
+    return kept !== null && typeof kept === "object"
+      ? (kept as Record<string, string[]>)
+      : {};
   } catch {
     return {};
   }
@@ -112,8 +121,12 @@ function keepSeen(threadId: string, seen: ReadonlySet<string>) {
 // The latest question asked about each thread: an answer to an earlier one is not kept.
 const begun = new Map<string, number>();
 
-const linksLast = (items: ReadonlyArray<{ url: string | null; expiresAt: number }>) =>
-  items.every((one) => one.url !== null && one.expiresAt - Date.now() > LINK_MIN_LIFE_MS);
+const linksLast = (
+  items: ReadonlyArray<{ url: string | null; expiresAt: number }>,
+) =>
+  items.every(
+    (one) => one.url !== null && one.expiresAt - Date.now() > LINK_MIN_LIFE_MS,
+  );
 
 /**
  * Ask what is beside a thread. `panelsMark` is the thread's `doCodeBeside.panels` where known:
@@ -135,9 +148,11 @@ async function askBeside(threadId: string, panelsMark?: string): Promise<void> {
   // run are the list as it is known, so nothing is drawn again for it.
   if (
     known !== undefined &&
-    JSON.stringify(known.panels.map(unlinked)) === JSON.stringify(next.panels.map(unlinked)) &&
+    JSON.stringify(known.panels.map(unlinked)) ===
+      JSON.stringify(next.panels.map(unlinked)) &&
     known.panels.every(
-      (panel) => panel.url !== null && panel.expiresAt - Date.now() > LINK_MIN_LIFE_MS,
+      (panel) =>
+        panel.url !== null && panel.expiresAt - Date.now() > LINK_MIN_LIFE_MS,
     )
   ) {
     return;
@@ -162,7 +177,8 @@ function syncTabs(ref: ScopedThreadRef, beside: Beside) {
   const wanted = tabsOf(beside);
   const ids = new Set(wanted.map((tab) => tab.attachment.id));
   const open = new Set<string>();
-  for (const surface of selectThreadRightPanelState(store.byThreadKey, ref).surfaces) {
+  for (const surface of selectThreadRightPanelState(store.byThreadKey, ref)
+    .surfaces) {
     if (surface.kind !== "file" || surface.attachment === undefined) continue;
     if (doCodePanelOfAttachment(surface.attachment.id) === null) continue;
     if (ids.has(surface.attachment.id)) open.add(surface.attachment.id);
@@ -200,11 +216,16 @@ export function useDoCodePanelTabs(
     threadId === null ? undefined : listed.get(threadId),
   );
   const panelsMark = signal?.panels;
-  const signalKey = signal === null ? null : `${signal.run}:${signal.panels ?? "?"}`;
+  const signalKey =
+    signal === null ? null : `${signal.run}:${signal.panels ?? "?"}`;
   useEffect(() => {
     if (threadId === null || signalKey === null) return;
     const known = listed.get(threadId);
-    if (askedAt.get(threadId) === signalKey && known !== undefined && linksLast(known.panels)) {
+    if (
+      askedAt.get(threadId) === signalKey &&
+      known !== undefined &&
+      linksLast(known.panels)
+    ) {
       return;
     }
     askedAt.set(threadId, signalKey);
@@ -243,7 +264,8 @@ export function useDoCodeClosedTabs(
     threadId === null ? undefined : listed.get(threadId),
   );
   const surfaces = useRightPanelStore(
-    (state) => selectThreadRightPanelState(state.byThreadKey, threadRef).surfaces,
+    (state) =>
+      selectThreadRightPanelState(state.byThreadKey, threadRef).surfaces,
   );
   const { resolvedTheme } = useTheme();
   return useMemo(() => {
@@ -251,23 +273,28 @@ export function useDoCodeClosedTabs(
     const ref = { threadId } satisfies ScopedThreadRef;
     const open = new Set(
       surfaces.flatMap((surface) =>
-        surface.kind === "file" && surface.attachment !== undefined ? [surface.attachment.id] : [],
+        surface.kind === "file" && surface.attachment !== undefined
+          ? [surface.attachment.id]
+          : [],
       ),
     );
     // What was seen changes only as the list or the tabs do (`syncTabs`), so it is read here.
-    return closedTabsOf(tabsOf(beside), open, seenOf(threadId)).map(({ id, attachment }) => ({
-      id,
-      label: attachment.name,
-      icon: (className?: string) => (
-        <PierreEntryIcon
-          pathValue={attachment.name}
-          kind="file"
-          theme={resolvedTheme}
-          {...(className === undefined ? {} : { className })}
-        />
-      ),
-      onClick: () => useRightPanelStore.getState().putDoCodeTab(ref, attachment, true),
-    }));
+    return closedTabsOf(tabsOf(beside), open, seenOf(threadId)).map(
+      ({ id, attachment }) => ({
+        id,
+        label: attachment.name,
+        icon: (className?: string) => (
+          <PierreEntryIcon
+            pathValue={attachment.name}
+            kind="file"
+            theme={resolvedTheme}
+            {...(className === undefined ? {} : { className })}
+          />
+        ),
+        onClick: () =>
+          useRightPanelStore.getState().putDoCodeTab(ref, attachment, true),
+      }),
+    );
   }, [threadId, beside, surfaces, resolvedTheme]);
 }
 
@@ -275,13 +302,20 @@ const BUTTON =
   "inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-60";
 
 /** What a tab of `doCodePanelOfAttachment` shows: the agent's panel. */
-export function DoCodePanelFrame(props: { threadRef: ScopedThreadRef; panelId: string }) {
+export function DoCodePanelFrame(props: {
+  threadRef: ScopedThreadRef;
+  panelId: string;
+}) {
   const { threadId } = props.threadRef;
   const beside = useSyncExternalStore(subscribe, () => listed.get(threadId));
   // A link lasts a quarter of an hour and the list is not asked for by the clock: a tab that
   // is shown once its link has run out asks for the list again, once.
-  const shown = beside?.panels.find((one) => one.id === props.panelId.slice(PANEL_PREFIX.length));
-  const ranOut = shown !== undefined && !(shown.url !== null && shown.expiresAt > Date.now());
+  const shown = beside?.panels.find(
+    (one) => one.id === props.panelId.slice(PANEL_PREFIX.length),
+  );
+  const ranOut =
+    shown !== undefined &&
+    !(shown.url !== null && shown.expiresAt > Date.now());
   useEffect(() => {
     if (ranOut) void askBeside(threadId).catch(() => undefined);
   }, [threadId, props.panelId, ranOut]);
@@ -297,15 +331,22 @@ export function DoCodePanelFrame(props: { threadRef: ScopedThreadRef; panelId: s
  * One panel's page with what a person can do with it: close it, for everyone, if the thread is
  * theirs to change. A reader may still close its tab for themselves, in the tab bar.
  */
-function AgentPanelFrame(props: { threadRef: ScopedThreadRef; panelId: string }) {
+function AgentPanelFrame(props: {
+  threadRef: ScopedThreadRef;
+  panelId: string;
+}) {
   const { threadId } = props.threadRef;
   const reads = usePeopleReads(threadId);
-  const panels = useSyncExternalStore(subscribe, () => listed.get(threadId))?.panels;
+  const panels = useSyncExternalStore(subscribe, () =>
+    listed.get(threadId),
+  )?.panels;
   const panel = panels?.find((one) => one.id === props.panelId);
   const [problem, setProblem] = useState<string | null>(null);
   // The page keeps the link it was loaded from until the agent rewrites it: a link is signed
   // anew each time the list is asked for, and a new address alone must not load the page again.
-  const [shown, setShown] = useState<{ updatedAt: number; url: string } | null>(null);
+  const [shown, setShown] = useState<{ updatedAt: number; url: string } | null>(
+    null,
+  );
   // A link that ran out while the window was hidden is not loaded: a new list is on its way.
   if (
     panel &&
@@ -327,7 +368,11 @@ function AgentPanelFrame(props: { threadRef: ScopedThreadRef; panelId: string })
     try {
       await thisPage().call("panels.close", { threadId, panelId: panel.id });
     } catch (error) {
-      setProblem(error instanceof CallError ? error.message : "The panel could not be closed.");
+      setProblem(
+        error instanceof CallError
+          ? error.message
+          : "The panel could not be closed.",
+      );
       return;
     }
     await askBeside(threadId).catch(() => undefined);

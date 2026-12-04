@@ -16,8 +16,16 @@ import {
  */
 function asShells(threads: ReadonlyArray<Record<string, unknown>>): never {
   return threads.map((thread) => {
-    const { activityRunStatus, status, latestRunId, createdAt, updatedAt, ...rest } = thread;
-    const hasRun = latestRunId != null || (status !== undefined && status !== "idle");
+    const {
+      activityRunStatus,
+      status,
+      latestRunId,
+      createdAt,
+      updatedAt,
+      ...rest
+    } = thread;
+    const hasRun =
+      latestRunId != null || (status !== undefined && status !== "idle");
     const runtimeStatus = activityRunStatus ?? (hasRun ? status : undefined);
     return {
       ...rest,
@@ -25,7 +33,10 @@ function asShells(threads: ReadonlyArray<Record<string, unknown>>): never {
       runtime:
         runtimeStatus === undefined
           ? null
-          : { status: runtimeStatus, activeRunId: activityRunStatus == null ? null : "run-active" },
+          : {
+              status: runtimeStatus,
+              activeRunId: activityRunStatus == null ? null : "run-active",
+            },
       ...(createdAt === undefined
         ? {}
         : { createdAt: DateTime.formatIso(createdAt as DateTime.Utc) }),
@@ -63,11 +74,17 @@ describe("thread relationships", () => {
       ]),
       owner: null,
     });
-    expect(threadRelationshipRowStatus(graph, immediateThreadRelationships(graph, child)[0]!)).toBe(
-      parentStatus,
-    );
     expect(
-      threadRelationshipRowStatus(graph, immediateThreadRelationships(graph, parent)[0]!),
+      threadRelationshipRowStatus(
+        graph,
+        immediateThreadRelationships(graph, child)[0]!,
+      ),
+    ).toBe(parentStatus);
+    expect(
+      threadRelationshipRowStatus(
+        graph,
+        immediateThreadRelationships(graph, parent)[0]!,
+      ),
     ).toBe(childStatus);
   });
 
@@ -85,7 +102,10 @@ describe("thread relationships", () => {
       owner: null,
     });
     expect(
-      threadRelationshipRowStatus(graph, immediateThreadRelationships(graph, child)[0]!),
+      threadRelationshipRowStatus(
+        graph,
+        immediateThreadRelationships(graph, child)[0]!,
+      ),
     ).toBeNull();
   });
 
@@ -126,7 +146,11 @@ describe("thread relationships", () => {
           status: "completed",
           archivedAt: null,
           forkedFrom: null,
-          lineage: { rootThreadId: parent, parentThreadId: null, relationshipToParent: null },
+          lineage: {
+            rootThreadId: parent,
+            parentThreadId: null,
+            relationshipToParent: null,
+          },
         },
         {
           id: child,
@@ -175,14 +199,22 @@ describe("thread relationships", () => {
       const child = ThreadId.make("thread-child");
       const graph = deriveThreadRelationshipGraph({
         threads: asShells([
-          { id: parent, status: "completed", forkedFrom: null, lineage: { parentThreadId: null } },
+          {
+            id: parent,
+            status: "completed",
+            forkedFrom: null,
+            lineage: { parentThreadId: null },
+          },
           {
             id: child,
             status: childStatus,
             activityRunStatus: childActivity,
             latestRunId: "run-child-followup",
             forkedFrom: null,
-            lineage: { parentThreadId: parent, relationshipToParent: "subagent" },
+            lineage: {
+              parentThreadId: parent,
+              relationshipToParent: "subagent",
+            },
           },
         ]),
         owner: {
@@ -262,14 +294,23 @@ function forkShell(input: {
     forkedFrom:
       input.parentThreadId === null
         ? null
-        : { type: "run", threadId: input.parentThreadId, runId: `run-${input.id}` },
+        : {
+            type: "run",
+            threadId: input.parentThreadId,
+            runId: `run-${input.id}`,
+          },
     lineage: {
       rootThreadId: input.parentThreadId ?? input.id,
       parentThreadId: input.parentThreadId,
       relationshipToParent: input.parentThreadId === null ? null : "fork",
     },
-    createdAt: input.createdAt === undefined ? undefined : DateTime.makeUnsafe(input.createdAt),
-    updatedAt: DateTime.makeUnsafe(input.updatedAt ?? "2026-06-20T00:00:00.000Z"),
+    createdAt:
+      input.createdAt === undefined
+        ? undefined
+        : DateTime.makeUnsafe(input.createdAt),
+    updatedAt: DateTime.makeUnsafe(
+      input.updatedAt ?? "2026-06-20T00:00:00.000Z",
+    ),
   };
 }
 
@@ -299,7 +340,11 @@ describe("web thread lineage ordering", () => {
     expect(
       orderedLineageIds({
         threads: [
-          forkShell({ id: current, parentThreadId: null, createdAt: "2026-06-01T00:00:00.000Z" }),
+          forkShell({
+            id: current,
+            parentThreadId: null,
+            createdAt: "2026-06-01T00:00:00.000Z",
+          }),
           forkShell({
             id: oldest,
             parentThreadId: current,
@@ -326,10 +371,26 @@ describe("web thread lineage ordering", () => {
     const third = ThreadId.make("thread-fork-c");
     const before = orderedLineageIds({
       threads: [
-        forkShell({ id: current, parentThreadId: null, createdAt: "2026-06-01T00:00:00.000Z" }),
-        forkShell({ id: first, parentThreadId: current, createdAt: "2026-06-02T00:00:00.000Z" }),
-        forkShell({ id: second, parentThreadId: current, createdAt: "2026-06-03T00:00:00.000Z" }),
-        forkShell({ id: third, parentThreadId: current, createdAt: "2026-06-04T00:00:00.000Z" }),
+        forkShell({
+          id: current,
+          parentThreadId: null,
+          createdAt: "2026-06-01T00:00:00.000Z",
+        }),
+        forkShell({
+          id: first,
+          parentThreadId: current,
+          createdAt: "2026-06-02T00:00:00.000Z",
+        }),
+        forkShell({
+          id: second,
+          parentThreadId: current,
+          createdAt: "2026-06-03T00:00:00.000Z",
+        }),
+        forkShell({
+          id: third,
+          parentThreadId: current,
+          createdAt: "2026-06-04T00:00:00.000Z",
+        }),
       ],
     });
 
@@ -342,8 +403,16 @@ describe("web thread lineage ordering", () => {
           updatedAt: "2026-07-30T00:00:00.000Z",
           status: "running",
         }),
-        forkShell({ id: third, parentThreadId: current, createdAt: "2026-06-04T00:00:00.000Z" }),
-        forkShell({ id: current, parentThreadId: null, createdAt: "2026-06-01T00:00:00.000Z" }),
+        forkShell({
+          id: third,
+          parentThreadId: current,
+          createdAt: "2026-06-04T00:00:00.000Z",
+        }),
+        forkShell({
+          id: current,
+          parentThreadId: null,
+          createdAt: "2026-06-01T00:00:00.000Z",
+        }),
         forkShell({
           id: first,
           parentThreadId: current,
@@ -366,7 +435,11 @@ describe("web thread lineage ordering", () => {
     expect(
       orderedLineageIds({
         threads: [
-          forkShell({ id: parent, parentThreadId: null, createdAt: "2026-06-01T00:00:00.000Z" }),
+          forkShell({
+            id: parent,
+            parentThreadId: null,
+            createdAt: "2026-06-01T00:00:00.000Z",
+          }),
           forkShell({
             id: current,
             parentThreadId: parent,
@@ -396,9 +469,17 @@ describe("web thread lineage ordering", () => {
     expect(
       orderedLineageIds({
         threads: [
-          forkShell({ id: current, parentThreadId: null, createdAt: "2026-06-01T00:00:00.000Z" }),
+          forkShell({
+            id: current,
+            parentThreadId: null,
+            createdAt: "2026-06-01T00:00:00.000Z",
+          }),
           forkShell({ id: undated, parentThreadId: current }),
-          forkShell({ id: dated, parentThreadId: current, createdAt: "2026-06-02T00:00:00.000Z" }),
+          forkShell({
+            id: dated,
+            parentThreadId: current,
+            createdAt: "2026-06-02T00:00:00.000Z",
+          }),
         ],
         owner: {
           threadId: current,
@@ -416,10 +497,26 @@ describe("web thread lineage ordering", () => {
     expect(
       orderedLineageIds({
         threads: [
-          forkShell({ id: current, parentThreadId: null, createdAt: "2026-06-01T00:00:00.000Z" }),
-          forkShell({ id: third, parentThreadId: current, createdAt: "2026-06-02T00:00:00.000Z" }),
-          forkShell({ id: first, parentThreadId: current, createdAt: "2026-06-02T00:00:00.000Z" }),
-          forkShell({ id: second, parentThreadId: current, createdAt: "2026-06-02T00:00:00.000Z" }),
+          forkShell({
+            id: current,
+            parentThreadId: null,
+            createdAt: "2026-06-01T00:00:00.000Z",
+          }),
+          forkShell({
+            id: third,
+            parentThreadId: current,
+            createdAt: "2026-06-02T00:00:00.000Z",
+          }),
+          forkShell({
+            id: first,
+            parentThreadId: current,
+            createdAt: "2026-06-02T00:00:00.000Z",
+          }),
+          forkShell({
+            id: second,
+            parentThreadId: current,
+            createdAt: "2026-06-02T00:00:00.000Z",
+          }),
         ],
       }),
     ).toEqual([first, second, third]);

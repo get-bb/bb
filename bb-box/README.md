@@ -83,16 +83,16 @@ different bases.
 From source, without packing: `pnpm build`, then `pnpm start` in `platform/` (it runs the
 TypeScript directly, with `hello` beside Do Code).
 
-| Folder | What |
-|---|---|
-| [platform/](platform/) | Sign-in, members, running apps, the router, events, the shell |
-| [apps/do-code/](apps/do-code/) | Do Code as an app: its backend (`../do-code/`) and its page |
-| [do-code/](do-code/) | Do Code's own packages, carried from its repository |
-| [apps/hello/](apps/hello/) | The proof app the platform's tests use; not in the package |
-| [packages/app-kit/](packages/app-kit/) | For apps in TypeScript: declare an API, check identity, typed calls and events |
-| [packages/ui/](packages/ui/) | bb box's look for a page, the shell's and every app's: Astryx set up once, and the pieces they share |
-| [package/](package/) | The npm package: how it is built, and its tests |
-| [spikes/](spikes/) | Experiments that answer one question each |
+| Folder                                 | What                                                                                                 |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| [platform/](platform/)                 | Sign-in, members, running apps, the router, events, the shell                                        |
+| [apps/do-code/](apps/do-code/)         | Do Code as an app: its backend (`../do-code/`) and its page                                          |
+| [do-code/](do-code/)                   | Do Code's own packages, carried from its repository                                                  |
+| [apps/hello/](apps/hello/)             | The proof app the platform's tests use; not in the package                                           |
+| [packages/app-kit/](packages/app-kit/) | For apps in TypeScript: declare an API, check identity, typed calls and events                       |
+| [packages/ui/](packages/ui/)           | bb box's look for a page, the shell's and every app's: Astryx set up once, and the pieces they share |
+| [package/](package/)                   | The npm package: how it is built, and its tests                                                      |
+| [spikes/](spikes/)                     | Experiments that answer one question each                                                            |
 
 The package's name is in one place, `package/package.json`; its command is the same name.
 
@@ -103,5 +103,6 @@ The package's name is in one place, `package/package.json`; its command is the s
 - [docs/protocol/](docs/protocol/): the contract between the platform and apps, in four pages
 - [docs/app-page.md](docs/app-page.md): an app's page, with `@bb-box/ui` and app-kit's React hooks
 
-The repository's root `oxfmt` check skips this folder, which has its own `.oxfmtrc.json`.
-Markdown is left out of the format check.
+This folder follows the repository's formatting: the same `oxfmt` version and options as the
+root (80 columns, Markdown included), so the root's format check and `pnpm format:check` here
+agree. Its `.oxfmtrc.json` repeats the root's options and adds this folder's generated files.

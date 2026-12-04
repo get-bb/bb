@@ -8,7 +8,9 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 
 const icon = (glyph: IconSvgElement) =>
   function Icon() {
-    return <HugeiconsIcon icon={glyph} size={16} data-app-icon="" aria-hidden />;
+    return (
+      <HugeiconsIcon icon={glyph} size={16} data-app-icon="" aria-hidden />
+    );
   };
 
 export const LogOutIcon = icon(LogOutGlyph);

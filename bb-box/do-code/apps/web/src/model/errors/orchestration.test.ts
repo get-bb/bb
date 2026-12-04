@@ -15,7 +15,9 @@ describe("wasBootstrapThreadDeleted", () => {
     ).toBe(true);
     expect(
       wasBootstrapThreadDeleted(
-        new OrchestrationDispatchCommandError({ message: "Failed to create worktree." }),
+        new OrchestrationDispatchCommandError({
+          message: "Failed to create worktree.",
+        }),
       ),
     ).toBe(false);
     expect(wasBootstrapThreadDeleted(new Error("connection lost"))).toBe(false);

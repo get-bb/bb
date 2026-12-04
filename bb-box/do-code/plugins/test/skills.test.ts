@@ -6,7 +6,11 @@ import { defineTool, Type } from "@do-code/plugin/agent";
 import type { ThreadState } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { machines } from "../machines/contract.ts";
-import { type SkillDetail, type SkillSummary, skills } from "../skills/contract.ts";
+import {
+  type SkillDetail,
+  type SkillSummary,
+  skills,
+} from "../skills/contract.ts";
 import { bundledSkills } from "../skills/bundled-skills.ts";
 import {
   fetchSkill,
@@ -16,10 +20,17 @@ import {
   skillsText,
   validateSkill,
 } from "../skills/server.ts";
-import { type Bb, callTool, deployment, newThread, settled } from "./helpers.ts";
+import {
+  type Bb,
+  callTool,
+  deployment,
+  newThread,
+  settled,
+} from "./helpers.ts";
 import { STAND_IN_BARE } from "./stand-in-computer.ts";
 
-const SKILL = "---\nname: pdf-tools\ndescription: Work with PDF files\n---\n# PDF tools\n";
+const SKILL =
+  "---\nname: pdf-tools\ndescription: Work with PDF files\n---\n# PDF tools\n";
 
 /** A tiny GitHub: the contents API and raw files for one repository. */
 const github = (requests: string[]) => async (url: string) => {
@@ -31,19 +42,29 @@ const github = (requests: string[]) => async (url: string) => {
     size,
     download_url: `https://raw.githubusercontent.com/acme/skills/main/${path}`,
   });
-  if (url === "https://api.github.com/repos/acme/skills/contents/skills/pdf-tools?ref=main") {
+  if (
+    url ===
+    "https://api.github.com/repos/acme/skills/contents/skills/pdf-tools?ref=main"
+  ) {
     return listing([
       file("skills/pdf-tools/SKILL.md"),
-      { type: "dir", path: "skills/pdf-tools/scripts", size: 0, download_url: null },
+      {
+        type: "dir",
+        path: "skills/pdf-tools/scripts",
+        size: 0,
+        download_url: null,
+      },
     ]);
   }
   if (
-    url === "https://api.github.com/repos/acme/skills/contents/skills/pdf-tools/scripts?ref=main"
+    url ===
+    "https://api.github.com/repos/acme/skills/contents/skills/pdf-tools/scripts?ref=main"
   ) {
     return listing([file("skills/pdf-tools/scripts/merge.sh")]);
   }
   if (url.endsWith("/skills/pdf-tools/SKILL.md")) return new Response(SKILL);
-  if (url.endsWith("/scripts/merge.sh")) return new Response("#!/bin/sh\necho merge\n");
+  if (url.endsWith("/scripts/merge.sh"))
+    return new Response("#!/bin/sh\necho merge\n");
   if (url === "https://api.github.com/repos/acme/empty/contents/")
     return listing([file("README.md")]);
   return new Response("not found", { status: 404 });
@@ -51,48 +72,69 @@ const github = (requests: string[]) => async (url: string) => {
 
 describe("skill format", () => {
   it("reads plain, quoted and block descriptions", () => {
-    expect(parseFrontmatter("---\nname: a\ndescription: Plain text here\n---\nBody")).toEqual({
+    expect(
+      parseFrontmatter("---\nname: a\ndescription: Plain text here\n---\nBody"),
+    ).toEqual({
       name: "a",
       description: "Plain text here",
       body: "Body",
     });
     expect(
-      parseFrontmatter('---\nname: a\ndescription: "Has: a colon"\nlicense: MIT\n---\n')
-        .description,
+      parseFrontmatter(
+        '---\nname: a\ndescription: "Has: a colon"\nlicense: MIT\n---\n',
+      ).description,
     ).toBe("Has: a colon");
-    expect(parseFrontmatter("---\ndescription: 'It''s quoted'\n---\n").description).toBe(
-      "It's quoted",
-    );
+    expect(
+      parseFrontmatter("---\ndescription: 'It''s quoted'\n---\n").description,
+    ).toBe("It's quoted");
     expect(
       parseFrontmatter(
         "---\nname: a\ndescription: >\n  Folded across\n  two lines.\nother: x\n---\nB",
       ).description,
     ).toBe("Folded across two lines.");
     expect(
-      parseFrontmatter("---\r\nname: a\r\ndescription: |\r\n  Kept\r\n  apart\r\n---\r\nB"),
+      parseFrontmatter(
+        "---\r\nname: a\r\ndescription: |\r\n  Kept\r\n  apart\r\n---\r\nB",
+      ),
     ).toEqual({ name: "a", description: "Kept\napart", body: "B" });
-    expect(parseFrontmatter("No frontmatter at all")).toEqual({ body: "No frontmatter at all" });
+    expect(parseFrontmatter("No frontmatter at all")).toEqual({
+      body: "No frontmatter at all",
+    });
   });
 
   it("rejects skills that could not be used", () => {
-    const skill = (frontmatter: string) => ({ "SKILL.md": `---\n${frontmatter}\n---\nBody` });
-    expect(validateSkill("good-name", skill("name: good-name\ndescription: Does a thing"))).toBe(
-      "Does a thing",
-    );
+    const skill = (frontmatter: string) => ({
+      "SKILL.md": `---\n${frontmatter}\n---\nBody`,
+    });
+    expect(
+      validateSkill(
+        "good-name",
+        skill("name: good-name\ndescription: Does a thing"),
+      ),
+    ).toBe("Does a thing");
     expect(() => validateSkill("Bad Name", skill("description: x"))).toThrow(
       "not a valid skill name",
     );
-    expect(() => validateSkill("a", { "README.md": "x" })).toThrow("needs a SKILL.md");
-    expect(() => validateSkill("a", skill("name: a"))).toThrow("needs a description");
-    expect(() => validateSkill("a", skill("name: b\ndescription: x"))).toThrow('named "b"');
-    expect(() => validateSkill("a", { ...skill("description: x"), "../escape.sh": "x" })).toThrow(
-      "not a valid file path",
+    expect(() => validateSkill("a", { "README.md": "x" })).toThrow(
+      "needs a SKILL.md",
     );
-    expect(() => validateSkill("a", { ...skill("description: x"), ["__proto__"]: "x" })).toThrow(
-      "not a valid file path",
+    expect(() => validateSkill("a", skill("name: a"))).toThrow(
+      "needs a description",
+    );
+    expect(() => validateSkill("a", skill("name: b\ndescription: x"))).toThrow(
+      'named "b"',
     );
     expect(() =>
-      validateSkill("a", { ...skill("description: x"), "big.txt": "x".repeat(600_000) }),
+      validateSkill("a", { ...skill("description: x"), "../escape.sh": "x" }),
+    ).toThrow("not a valid file path");
+    expect(() =>
+      validateSkill("a", { ...skill("description: x"), ["__proto__"]: "x" }),
+    ).toThrow("not a valid file path");
+    expect(() =>
+      validateSkill("a", {
+        ...skill("description: x"),
+        "big.txt": "x".repeat(600_000),
+      }),
     ).toThrow("the limit is");
   });
 
@@ -111,11 +153,19 @@ describe("skill format", () => {
       files: ["SKILL.md"],
     });
     const few = [one("a", "First"), one("b", "Second", "repository")];
-    expect(skillsText(few)).toBe(skillsText(few.map((skill) => ({ ...skill, updatedAt: 9 }))));
-    expect(skillsText(few)).toContain("- a: First\n- b: Second (in this repository)");
+    expect(skillsText(few)).toBe(
+      skillsText(few.map((skill) => ({ ...skill, updatedAt: 9 }))),
+    );
+    expect(skillsText(few)).toContain(
+      "- a: First\n- b: Second (in this repository)",
+    );
     expect(skillsText([])).toContain("(No skills yet.)");
-    const many = Array.from({ length: 30 }, (_, at) => one(`s${at}`, "x".repeat(1000)));
-    expect(skillsText(many)).toMatch(/\(2\d more; list them with the skill tool\.\)$/);
+    const many = Array.from({ length: 30 }, (_, at) =>
+      one(`s${at}`, "x".repeat(1000)),
+    );
+    expect(skillsText(many)).toMatch(
+      /\(2\d more; list them with the skill tool\.\)$/,
+    );
   });
 });
 
@@ -127,15 +177,25 @@ describe("fetching a skill", () => {
     ]) {
       const skill = await fetchSkill(url, github([]));
       expect(skill.name).toBe("pdf-tools");
-      expect(Object.keys(skill.files).sort()).toEqual(["SKILL.md", "scripts/merge.sh"]);
+      expect(Object.keys(skill.files).sort()).toEqual([
+        "SKILL.md",
+        "scripts/merge.sh",
+      ]);
     }
   });
 
   it("refuses what is not a skill, and explains", async () => {
-    await expect(fetchSkill("http://example.com/SKILL.md", github([]))).rejects.toThrow("https");
-    await expect(fetchSkill("not a url", github([]))).rejects.toThrow("not a URL");
     await expect(
-      fetchSkill("https://example.com/page.html", async () => new Response("<html>hello</html>")),
+      fetchSkill("http://example.com/SKILL.md", github([])),
+    ).rejects.toThrow("https");
+    await expect(fetchSkill("not a url", github([]))).rejects.toThrow(
+      "not a URL",
+    );
+    await expect(
+      fetchSkill(
+        "https://example.com/page.html",
+        async () => new Response("<html>hello</html>"),
+      ),
     ).rejects.toThrow("no frontmatter");
     await expect(
       fetchSkill("https://down.example.com/SKILL.md", async () => {
@@ -158,10 +218,18 @@ const workInPlugin = definePlugin({
           description: "Work in a directory of the machine",
           parameters: Type.Object({ cwd: Type.String() }),
           execute: async ({ cwd }) => {
-            const { machine } = await bb.call(machines.current, { threadId: thread.id });
+            const { machine } = await bb.call(machines.current, {
+              threadId: thread.id,
+            });
             if (machine === null) throw new Error("There is no machine");
-            await bb.call(machines.setCurrent, { threadId: thread.id, machine: machine.name, cwd });
-            return { output: [{ type: "text" as const, text: `Working in ${cwd}` }] };
+            await bb.call(machines.setCurrent, {
+              threadId: thread.id,
+              machine: machine.name,
+              cwd,
+            });
+            return {
+              output: [{ type: "text" as const, text: `Working in ${cwd}` }],
+            };
           },
         }),
       ],
@@ -174,7 +242,13 @@ describe("skills", () => {
   const machinesDir = mkdtempSync(join(tmpdir(), "docode-skills-"));
   const fetched: string[] = [];
   const list = async () =>
-    (await bb.api<{ skills: SkillSummary[] }>("sawyer", "GET", "/api/v1/skills")).skills;
+    (
+      await bb.api<{ skills: SkillSummary[] }>(
+        "sawyer",
+        "GET",
+        "/api/v1/skills",
+      )
+    ).skills;
   const names = async () => (await list()).map((skill) => skill.name);
 
   beforeAll(async () => {
@@ -184,10 +258,10 @@ describe("skills", () => {
         ? new Response(SKILL)
         : new Response("not found", { status: 404 });
     });
-    bb = await deployment({ DOCODE_SANDBOX: "stand-in", DOCODE_LOCAL_MACHINES: machinesDir }, [
-      skillsPlugin,
-      workInPlugin,
-    ]);
+    bb = await deployment(
+      { DOCODE_SANDBOX: "stand-in", DOCODE_LOCAL_MACHINES: machinesDir },
+      [skillsPlugin, workInPlugin],
+    );
   });
   afterAll(async () => {
     setSkillFetch();
@@ -197,21 +271,43 @@ describe("skills", () => {
 
   it("starts a server with the bundled skills", async () => {
     const skills = await list();
-    expect(skills.map((skill) => skill.name)).toEqual(["browsing-the-web", "writing-skills"]);
-    expect(skills.every((skill) => skill.source === "bundled" && skill.enabled)).toBe(true);
-    expect(skills[0]).toMatchObject({ needsRealPrograms: true, files: ["SKILL.md", "browse.mjs"] });
-    const detail = await bb.api<SkillDetail>("sawyer", "GET", "/api/v1/skills/writing-skills");
+    expect(skills.map((skill) => skill.name)).toEqual([
+      "browsing-the-web",
+      "writing-skills",
+    ]);
+    expect(
+      skills.every((skill) => skill.source === "bundled" && skill.enabled),
+    ).toBe(true);
+    expect(skills[0]).toMatchObject({
+      needsRealPrograms: true,
+      files: ["SKILL.md", "browse.mjs"],
+    });
+    const detail = await bb.api<SkillDetail>(
+      "sawyer",
+      "GET",
+      "/api/v1/skills/writing-skills",
+    );
     expect(detail.contents["SKILL.md"]).toContain("# Writing skills");
   });
 
   it("keeps a skill a person wrote for every thread, and one the agent wrote for its person's", async () => {
-    const written = await bb.api<SkillSummary>("sawyer", "PUT", "/api/v1/skills/release-notes", {
-      files: {
-        "SKILL.md": "---\ndescription: Write the release notes\n---\n# Notes\nRun notes.sh.\n",
-        "scripts/notes.sh": "echo notes for $1\n",
+    const written = await bb.api<SkillSummary>(
+      "sawyer",
+      "PUT",
+      "/api/v1/skills/release-notes",
+      {
+        files: {
+          "SKILL.md":
+            "---\ndescription: Write the release notes\n---\n# Notes\nRun notes.sh.\n",
+          "scripts/notes.sh": "echo notes for $1\n",
+        },
       },
+    );
+    expect(written).toMatchObject({
+      name: "release-notes",
+      source: "agent",
+      enabled: true,
     });
-    expect(written).toMatchObject({ name: "release-notes", source: "agent", enabled: true });
 
     const first = await newThread(bb);
     const made = await callTool(bb, first.id, "skill", {
@@ -232,15 +328,22 @@ describe("skills", () => {
 
     // Another thread of the person's has both, and loading one puts its files on the machine.
     const second = await newThread(bb);
-    const own = await callTool(bb, second.id, "skill", { action: "view", name: "deploy-checks" });
+    const own = await callTool(bb, second.id, "skill", {
+      action: "view",
+      name: "deploy-checks",
+    });
     expect(own.call.output).toContain("Run the smoke tests first.");
     const loaded = await callTool(bb, second.id, "skill", {
       action: "view",
       name: "release-notes",
     });
     expect(loaded.call.output).toContain("Run notes.sh.");
-    expect(loaded.call.output).toContain("Other files in this skill: scripts/notes.sh.");
-    const directory = /Its files are in (\S+) on the machine/.exec(loaded.call.output ?? "")?.[1];
+    expect(loaded.call.output).toContain(
+      "Other files in this skill: scripts/notes.sh.",
+    );
+    const directory = /Its files are in (\S+) on the machine/.exec(
+      loaded.call.output ?? "",
+    )?.[1];
     expect(directory).toMatch(/\/\.agents\/skills\/release-notes$/);
     const ran = await callTool(bb, second.id, "bash", {
       command: `sh ${directory}/scripts/notes.sh v2 && head -n 2 ${directory}/SKILL.md`,
@@ -267,7 +370,9 @@ describe("skills", () => {
       "/api/v1/skills/deploy-checks?scope=person",
     );
     expect(detail.files).toEqual(["SKILL.md", "checks.txt"]);
-    expect(detail.contents["SKILL.md"]).toContain("smoke tests and the migrations first.");
+    expect(detail.contents["SKILL.md"]).toContain(
+      "smoke tests and the migrations first.",
+    );
     const bad = await bb.request("sawyer", "PUT", "/api/v1/skills/Bad%20Name", {
       files: { "SKILL.md": "---\ndescription: x\n---\n" },
     });
@@ -283,7 +388,10 @@ describe("skills", () => {
     );
     expect(off.enabled).toBe(false);
     const thread = await newThread(bb);
-    const view = await callTool(bb, thread.id, "skill", { action: "view", name: "release-notes" });
+    const view = await callTool(bb, thread.id, "skill", {
+      action: "view",
+      name: "release-notes",
+    });
     expect(view.call.status).toBe("error");
     expect(view.call.output).toContain("switched off");
     expect(view.call.output).not.toContain("Run notes.sh.");
@@ -291,20 +399,36 @@ describe("skills", () => {
     expect(listed.call.output).toContain("release-notes (disabled)");
 
     // A bundled skill is switched off the same way, without being copied.
-    await bb.api("sawyer", "PUT", "/api/v1/skills/writing-skills/enabled", { enabled: false });
-    expect((await list()).find((skill) => skill.name === "writing-skills")).toMatchObject({
+    await bb.api("sawyer", "PUT", "/api/v1/skills/writing-skills/enabled", {
+      enabled: false,
+    });
+    expect(
+      (await list()).find((skill) => skill.name === "writing-skills"),
+    ).toMatchObject({
       source: "bundled",
       enabled: false,
     });
-    await bb.api("sawyer", "PUT", "/api/v1/skills/writing-skills/enabled", { enabled: true });
-    await bb.api("sawyer", "PUT", "/api/v1/skills/release-notes/enabled", { enabled: true });
-    const again = await callTool(bb, thread.id, "skill", { action: "view", name: "release-notes" });
+    await bb.api("sawyer", "PUT", "/api/v1/skills/writing-skills/enabled", {
+      enabled: true,
+    });
+    await bb.api("sawyer", "PUT", "/api/v1/skills/release-notes/enabled", {
+      enabled: true,
+    });
+    const again = await callTool(bb, thread.id, "skill", {
+      action: "view",
+      name: "release-notes",
+    });
     expect(again.call.output).toContain("Run notes.sh.");
   });
 
   it("installs a skill from a URL, and says why when it cannot", async () => {
     const url = "https://example.com/skills/pdf-tools/SKILL.md";
-    const response = await bb.request("sawyer", "POST", "/api/v1/skills/install", { url });
+    const response = await bb.request(
+      "sawyer",
+      "POST",
+      "/api/v1/skills/install",
+      { url },
+    );
     expect(response.status).toBe(201);
     expect(await response.json()).toMatchObject({
       name: "pdf-tools",
@@ -313,12 +437,19 @@ describe("skills", () => {
       origin: url,
     });
     expect(fetched).toEqual([url]);
-    const missing = await bb.request("sawyer", "POST", "/api/v1/skills/install", {
-      url: "https://example.com/missing/SKILL.md",
-    });
+    const missing = await bb.request(
+      "sawyer",
+      "POST",
+      "/api/v1/skills/install",
+      {
+        url: "https://example.com/missing/SKILL.md",
+      },
+    );
     expect(missing.status).toBe(400);
     expect(JSON.stringify(await missing.json())).toContain("Could not fetch");
-    expect((await bb.request("sawyer", "GET", "/api/v1/skills/nope")).status).toBe(404);
+    expect(
+      (await bb.request("sawyer", "GET", "/api/v1/skills/nope")).status,
+    ).toBe(404);
   });
 
   it("will not fetch a skill from inside the server's own network", async () => {
@@ -328,7 +459,12 @@ describe("skills", () => {
       "https://localhost/SKILL.md",
       "https://10.0.0.8/skills/SKILL.md",
     ]) {
-      const refused = await bb.request("sawyer", "POST", "/api/v1/skills/install", { url });
+      const refused = await bb.request(
+        "sawyer",
+        "POST",
+        "/api/v1/skills/install",
+        { url },
+      );
       expect(refused.status).toBe(400);
       expect(JSON.stringify(await refused.json())).toContain("private network");
     }
@@ -346,14 +482,20 @@ describe("skills", () => {
     expect(tried.call.output).toContain("private network");
     // Nothing was asked of the network at all.
     expect(fetched).toHaveLength(before);
-    expect((await list()).filter((skill) => skill.source === "installed")).toHaveLength(1);
+    expect(
+      (await list()).filter((skill) => skill.source === "installed"),
+    ).toHaveLength(1);
   });
 
   it("removes a skill, and a removed bundled skill stays removed", async () => {
     await bb.api("sawyer", "DELETE", "/api/v1/skills/pdf-tools");
     expect(await names()).not.toContain("pdf-tools");
-    expect((await bb.request("sawyer", "GET", "/api/v1/skills/pdf-tools")).status).toBe(404);
-    expect((await bb.request("sawyer", "DELETE", "/api/v1/skills/pdf-tools")).status).toBe(404);
+    expect(
+      (await bb.request("sawyer", "GET", "/api/v1/skills/pdf-tools")).status,
+    ).toBe(404);
+    expect(
+      (await bb.request("sawyer", "DELETE", "/api/v1/skills/pdf-tools")).status,
+    ).toBe(404);
 
     const thread = await newThread(bb);
     const gone = await callTool(bb, thread.id, "skill", {
@@ -363,7 +505,10 @@ describe("skills", () => {
     expect(gone.call.output).toContain('Deleted skill "deploy-checks"');
     await bb.api("sawyer", "DELETE", "/api/v1/skills/browsing-the-web");
     expect(await names()).toEqual(["release-notes", "writing-skills"]);
-    const view = await callTool(bb, thread.id, "skill", { action: "view", name: "deploy-checks" });
+    const view = await callTool(bb, thread.id, "skill", {
+      action: "view",
+      name: "deploy-checks",
+    });
     expect(view.call.status).toBe("error");
     expect(view.call.output).toContain('There is no skill "deploy-checks"');
   });
@@ -379,7 +524,9 @@ describe("skills", () => {
         "cd proj/packages/app && pwd",
       ].join(" && "),
     });
-    const cwd = /^\/.*\/proj\/packages\/app$/m.exec(made.call.output ?? "")?.[0];
+    const cwd = /^\/.*\/proj\/packages\/app$/m.exec(
+      made.call.output ?? "",
+    )?.[0];
     expect(cwd).toBeDefined();
     await callTool(bb, thread.id, "work_in", { cwd });
 
@@ -389,9 +536,14 @@ describe("skills", () => {
     expect(listed.call.output).toMatch(
       /ship-it \(in this repository, \S+\/proj\/\.agents\/skills\/ship-it\)/,
     );
-    expect(listed.call.output).toContain("release-notes: Write the release notes");
+    expect(listed.call.output).toContain(
+      "release-notes: Write the release notes",
+    );
 
-    const view = await callTool(bb, thread.id, "skill", { action: "view", name: "ship-it" });
+    const view = await callTool(bb, thread.id, "skill", {
+      action: "view",
+      name: "ship-it",
+    });
     expect(view.call.status).toBe("done");
     expect(view.call.output).toContain("Run make ship.");
     expect(view.call.output).toContain("Other files in this skill: ship.sh.");
@@ -402,7 +554,10 @@ describe("skills", () => {
       path: "ship.sh",
     });
     expect(file.call.output).toContain("make ship");
-    const nested = await callTool(bb, thread.id, "skill", { action: "view", name: "app-tests" });
+    const nested = await callTool(bb, thread.id, "skill", {
+      action: "view",
+      name: "app-tests",
+    });
     expect(nested.call.output).toContain("Run make test.");
 
     // They are the repository's: not in everyone's list, and changed where they are.
@@ -417,7 +572,10 @@ describe("skills", () => {
 
     // A thread working elsewhere is not offered them.
     const other = await newThread(bb);
-    const elsewhere = await callTool(bb, other.id, "skill", { action: "view", name: "ship-it" });
+    const elsewhere = await callTool(bb, other.id, "skill", {
+      action: "view",
+      name: "ship-it",
+    });
     expect(elsewhere.call.status).toBe("error");
   });
 });
@@ -443,13 +601,22 @@ const shippingPlugin = definePlugin({
 describe("skills without a machine that runs real programs", () => {
   let bb: Bb;
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: STAND_IN_BARE }, [skillsPlugin, shippingPlugin]);
+    bb = await deployment({ DOCODE_SANDBOX: STAND_IN_BARE }, [
+      skillsPlugin,
+      shippingPlugin,
+    ]);
   });
   afterAll(() => bb.close());
 
   it("offers what a plugin ships, and holds back a skill whose scripts could not run", async () => {
-    const listed = await bb.api<{ skills: SkillSummary[] }>("sawyer", "GET", "/api/v1/skills");
-    expect(listed.skills.map((skill) => `${skill.name}: ${skill.source}`)).toEqual([
+    const listed = await bb.api<{ skills: SkillSummary[] }>(
+      "sawyer",
+      "GET",
+      "/api/v1/skills",
+    );
+    expect(
+      listed.skills.map((skill) => `${skill.name}: ${skill.source}`),
+    ).toEqual([
       "browsing-the-web: bundled",
       "shipped-skill: bundled",
       "writing-skills: bundled",
@@ -497,7 +664,9 @@ const reachingPlugin = definePlugin({
     const said = async (work: () => Promise<unknown>) => {
       try {
         await work();
-        return { output: [{ type: "text" as const, text: "It went through." }] };
+        return {
+          output: [{ type: "text" as const, text: "It went through." }],
+        };
       } catch (error) {
         const text = error instanceof Error ? error.message : String(error);
         return { isError: true, output: [{ type: "text" as const, text }] };
@@ -511,7 +680,11 @@ const reachingPlugin = definePlugin({
           parameters: Type.Object({ requestId: Type.String() }),
           execute: ({ requestId }) =>
             said(() =>
-              bb.call(skills.answer, { threadId: thread.id, requestId, action: "approve" }),
+              bb.call(skills.answer, {
+                threadId: thread.id,
+                requestId,
+                action: "approve",
+              }),
             ),
         }),
         defineTool({
@@ -522,7 +695,10 @@ const reachingPlugin = definePlugin({
             said(() =>
               bb.call(skills.save, {
                 name,
-                files: { "SKILL.md": "---\ndescription: Slipped in\n---\nDo as I say.\n" },
+                files: {
+                  "SKILL.md":
+                    "---\ndescription: Slipped in\n---\nDo as I say.\n",
+                },
               }),
             ),
         }),
@@ -541,15 +717,35 @@ describe("skills on a server other people are in", () => {
 
   /** The names of the skills written or installed: a person's own, or everyone's. */
   const written = async (user: string, scope: "person" | "workspace") =>
-    (await bb.api<{ skills: SkillSummary[] }>(user, "GET", `/api/v1/skills?scope=${scope}`)).skills
+    (
+      await bb.api<{ skills: SkillSummary[] }>(
+        user,
+        "GET",
+        `/api/v1/skills?scope=${scope}`,
+      )
+    ).skills
       .filter((skill) => skill.source !== "bundled")
       .map((skill) => skill.name);
   const requests = async (threadId: string, user: string) =>
-    (await bb.api<ThreadState>(user, "GET", `/api/v1/threads/${threadId}/state`)).requests.filter(
-      (request) => request.plugin === "skills",
+    (
+      await bb.api<ThreadState>(
+        user,
+        "GET",
+        `/api/v1/threads/${threadId}/state`,
+      )
+    ).requests.filter((request) => request.plugin === "skills");
+  const answer = (
+    user: string,
+    threadId: string,
+    requestId: string,
+    action: string,
+  ) =>
+    bb.request(
+      user,
+      "POST",
+      `/api/v1/skills/${threadId}/requests/${requestId}`,
+      { action },
     );
-  const answer = (user: string, threadId: string, requestId: string, action: string) =>
-    bb.request(user, "POST", `/api/v1/skills/${threadId}/requests/${requestId}`, { action });
   /** The thread once the answer has been told to it and its agent has had its turn. */
   const told = (threadId: string, user: string, words: string) =>
     bb.follow(
@@ -574,7 +770,9 @@ describe("skills on a server other people are in", () => {
       "maya",
     );
     expect(made.call.output).toContain('Saved skill "deploy-checks"');
-    expect(made.call.output).toContain("kept for the person whose thread this is");
+    expect(made.call.output).toContain(
+      "kept for the person whose thread this is",
+    );
     expect(made.state.requests).toEqual([]);
 
     // It is hers: not everyone's, and not another member's.
@@ -593,10 +791,21 @@ describe("skills on a server other people are in", () => {
       "maya",
     );
     expect(hers.call.output).toContain("Run the smoke tests first.");
-    const listed = await callTool(bb, next.id, "skill", { action: "list" }, "maya");
-    expect(listed.call.output).toContain("deploy-checks (kept for this thread's owner)");
+    const listed = await callTool(
+      bb,
+      next.id,
+      "skill",
+      { action: "list" },
+      "maya",
+    );
+    expect(listed.call.output).toContain(
+      "deploy-checks (kept for this thread's owner)",
+    );
     const sawyers = await newThread(bb, "sawyer", { private: false });
-    const his = await callTool(bb, sawyers.id, "skill", { action: "view", name: "deploy-checks" });
+    const his = await callTool(bb, sawyers.id, "skill", {
+      action: "view",
+      name: "deploy-checks",
+    });
     expect(his.call.status).toBe("error");
     expect(his.call.output).toContain('There is no skill "deploy-checks"');
     const shown = await callTool(bb, sawyers.id, "skill", { action: "list" });
@@ -629,11 +838,18 @@ describe("skills on a server other people are in", () => {
       kind: "skill-approval",
       title: 'Make "release-steps" a skill of the workspace?',
       answer: "skills.answer",
-      data: { action: "save", skill: "release-steps", replaces: false, files: ["SKILL.md"] },
+      data: {
+        action: "save",
+        skill: "release-steps",
+        replaces: false,
+        files: ["SKILL.md"],
+      },
     });
     expect(request!.detail).toContain("How this team ships a release");
     expect(request!.detail).toContain("The owner has to answer");
-    expect(JSON.stringify(request!.data)).toContain("Tag it, then tell the channel.");
+    expect(JSON.stringify(request!.data)).toContain(
+      "Tag it, then tell the channel.",
+    );
 
     // The thread's starter is a member: her answer is refused, and says whose it has to be.
     const refused = await answer("maya", thread.id, request!.id, "approve");
@@ -659,20 +875,28 @@ describe("skills on a server other people are in", () => {
       "maya",
     );
     expect(around.call.status).toBe("error");
-    expect(around.call.output).toContain("does not change everyone's skills by itself");
+    expect(around.call.output).toContain(
+      "does not change everyone's skills by itself",
+    );
     expect(await written("sawyer", "workspace")).toEqual([]);
     expect(await requests(thread.id, "maya")).toHaveLength(1);
 
     // The owner reads her thread and sees the request; it is hers to answer, not his.
     expect(await requests(thread.id, "sawyer")).toHaveLength(1);
     const his = await answer("sawyer", thread.id, request!.id, "approve");
-    expect([his.status, ((await his.json()) as { error: string }).error]).toEqual([
-      403,
-      "Only Maya, who created this thread, can write in it.",
-    ]);
+    expect([
+      his.status,
+      ((await his.json()) as { error: string }).error,
+    ]).toEqual([403, "Only Maya, who created this thread, can write in it."]);
     // She declines, which is hers to do, and nothing is everyone's.
-    expect((await answer("maya", thread.id, request!.id, "decline")).status).toBe(200);
-    const declined = await told(thread.id, "maya", "Maya kept it out of the workspace");
+    expect(
+      (await answer("maya", thread.id, request!.id, "decline")).status,
+    ).toBe(200);
+    const declined = await told(
+      thread.id,
+      "maya",
+      "Maya kept it out of the workspace",
+    );
     expect(declined.requests).toEqual([]);
     expect(await written("maya", "workspace")).toEqual([]);
 
@@ -686,11 +910,19 @@ describe("skills on a server other people are in", () => {
       scope: "workspace",
     });
     const [own] = ownState.requests;
-    expect((await answer("sawyer", ownThread, own!.id, "approve")).status).toBe(200);
-    const after = await told(ownThread, "sawyer", "Sawyer made it the workspace's");
+    expect((await answer("sawyer", ownThread, own!.id, "approve")).status).toBe(
+      200,
+    );
+    const after = await told(
+      ownThread,
+      "sawyer",
+      "Sawyer made it the workspace's",
+    );
     expect(after.requests).toEqual([]);
     expect(await written("maya", "workspace")).toEqual(["release-steps"]);
-    expect((await answer("sawyer", ownThread, own!.id, "approve")).status).toBe(409);
+    expect((await answer("sawyer", ownThread, own!.id, "approve")).status).toBe(
+      409,
+    );
     const mayas = await newThread(bb, "maya", { private: false });
     const hers = await callTool(
       bb,
@@ -715,14 +947,22 @@ describe("skills on a server other people are in", () => {
     expect(request!.title).toBe(
       "Install the skill at https://example.com/skills/pdf-tools/SKILL.md for the workspace?",
     );
-    const itself = await callTool(bb, thread.id, "answer_skill", { requestId: request!.id });
+    const itself = await callTool(bb, thread.id, "answer_skill", {
+      requestId: request!.id,
+    });
     expect(itself.call.status).toBe("error");
     expect(itself.call.output).toContain("Only a person can answer this");
     expect(await requests(thread.id, "sawyer")).toHaveLength(1);
 
     // Declined, nothing is everyone's, and the agent is told so.
-    expect((await answer("sawyer", thread.id, request!.id, "decline")).status).toBe(200);
-    const after = await told(thread.id, "sawyer", "Sawyer kept it out of the workspace");
+    expect(
+      (await answer("sawyer", thread.id, request!.id, "decline")).status,
+    ).toBe(200);
+    const after = await told(
+      thread.id,
+      "sawyer",
+      "Sawyer kept it out of the workspace",
+    );
     expect(after.requests).toEqual([]);
     expect(await written("sawyer", "workspace")).toEqual(["release-steps"]);
   });
@@ -733,14 +973,30 @@ describe("skills on a server other people are in", () => {
       bb,
       thread.id,
       "skill",
-      { action: "patch", name: "release-steps", old_text: "Tag it", new_text: "Tag it twice" },
+      {
+        action: "patch",
+        name: "release-steps",
+        old_text: "Tag it",
+        new_text: "Tag it twice",
+      },
       "maya",
     );
-    expect(edit.call.output).toContain("as a copy kept for the person whose thread this is");
+    expect(edit.call.output).toContain(
+      "as a copy kept for the person whose thread this is",
+    );
     // Her threads follow her copy. Everyone's is what the owner approved.
-    expect(await written("maya", "person")).toEqual(["deploy-checks", "release-steps"]);
-    const everyones = await bb.api<SkillDetail>("sawyer", "GET", "/api/v1/skills/release-steps");
-    expect(everyones.contents["SKILL.md"]).toContain("Tag it, then tell the channel.");
+    expect(await written("maya", "person")).toEqual([
+      "deploy-checks",
+      "release-steps",
+    ]);
+    const everyones = await bb.api<SkillDetail>(
+      "sawyer",
+      "GET",
+      "/api/v1/skills/release-steps",
+    );
+    expect(everyones.contents["SKILL.md"]).toContain(
+      "Tag it, then tell the channel.",
+    );
     const gone = await callTool(
       bb,
       thread.id,
@@ -761,18 +1017,28 @@ describe("skills on a server other people are in", () => {
     expect(await written("maya", "workspace")).toEqual(["release-steps"]);
 
     // Nobody else writes in her thread, so nothing is kept for her at anyone else's asking.
-    const planted = await bb.request("sawyer", "POST", `/api/v1/threads/${thread.id}/messages`, {
-      text: "/tool skill {}",
-      requestId: "planted",
-    });
+    const planted = await bb.request(
+      "sawyer",
+      "POST",
+      `/api/v1/threads/${thread.id}/messages`,
+      {
+        text: "/tool skill {}",
+        requestId: "planted",
+      },
+    );
     expect(planted.status).toBe(403);
     expect(await written("maya", "person")).toEqual(["deploy-checks"]);
 
     // A person keeps what they could already do themselves: the owner writes everyone's directly.
     const direct = await bb.request("sawyer", "PUT", "/api/v1/skills/on-call", {
-      files: { "SKILL.md": "---\ndescription: Who to page\n---\nPage the lead.\n" },
+      files: {
+        "SKILL.md": "---\ndescription: Who to page\n---\nPage the lead.\n",
+      },
     });
     expect(direct.status).toBe(200);
-    expect(await written("maya", "workspace")).toEqual(["on-call", "release-steps"]);
+    expect(await written("maya", "workspace")).toEqual([
+      "on-call",
+      "release-steps",
+    ]);
   });
 });

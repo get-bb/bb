@@ -6,7 +6,9 @@ import { matchComposerThreadItems } from "./composerThreadItems.ts";
 const shell = (
   id: string,
   title: string,
-  overrides: Partial<Parameters<typeof matchComposerThreadItems>[0]["shells"][number]> = {},
+  overrides: Partial<
+    Parameters<typeof matchComposerThreadItems>[0]["shells"][number]
+  > = {},
 ) => ({
   id: ThreadId.make(id),
   title,
@@ -30,9 +32,13 @@ describe("matchComposerThreadItems", () => {
     const items = matchComposerThreadItems({
       shells: [
         shell("old", "Login flow", { updatedAt: "2026-01-01T00:00:00.000Z" }),
-        shell("new", "Login redesign", { updatedAt: "2026-02-01T00:00:00.000Z" }),
+        shell("new", "Login redesign", {
+          updatedAt: "2026-02-01T00:00:00.000Z",
+        }),
         shell("self", "Login self"),
-        shell("gone", "Login archived", { archivedAt: "2026-01-02T00:00:00.000Z" }),
+        shell("gone", "Login archived", {
+          archivedAt: "2026-01-02T00:00:00.000Z",
+        }),
         shell("nope", "Unrelated"),
       ],
       excludeThreadId: ThreadId.make("self"),

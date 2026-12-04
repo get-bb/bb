@@ -2,15 +2,24 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { sourceControlClients } from "./sourceControlClients.ts";
 
-import { parsePullRequestReference, resolveLinkPullRequestInput } from "./pullRequestLinkInput.ts";
+import {
+  parsePullRequestReference,
+  resolveLinkPullRequestInput,
+} from "./pullRequestLinkInput.ts";
 
-const changeRequestWebUrl = (kind: string, host: string, repository: string, number: number) =>
+const changeRequestWebUrl = (
+  kind: string,
+  host: string,
+  repository: string,
+  number: number,
+) =>
   sourceControlClients.get(kind).changeRequestUrl({ host, repository, number });
 
 const project = {
   host: "github.com",
   repository: "acme/web",
-  webUrl: (number: number) => changeRequestWebUrl("github", "github.com", "acme/web", number),
+  webUrl: (number: number) =>
+    changeRequestWebUrl("github", "github.com", "acme/web", number),
 };
 
 describe("resolveLinkPullRequestInput", () => {
@@ -30,21 +39,28 @@ describe("resolveLinkPullRequestInput", () => {
 
   it("validates the full Azure repository when resolving a browser URL", () => {
     const hasProject = (reference: { host: string; repository: string }) =>
-      reference.host === "dev.azure.com" && reference.repository === "org-a/project/_git/web";
+      reference.host === "dev.azure.com" &&
+      reference.repository === "org-a/project/_git/web";
     expect(
       resolveLinkPullRequestInput({
-        reference: "https://dev.azure.com/org-a/project/_git/web/pullrequest/42",
+        reference:
+          "https://dev.azure.com/org-a/project/_git/web/pullrequest/42",
         project: null,
         hasProject,
       }),
-    ).toMatchObject({ link: { repository: "org-a/project/_git/web", number: 42 } });
+    ).toMatchObject({
+      link: { repository: "org-a/project/_git/web", number: 42 },
+    });
     expect(
       resolveLinkPullRequestInput({
-        reference: "https://dev.azure.com/org-b/project/_git/web/pullrequest/42",
+        reference:
+          "https://dev.azure.com/org-b/project/_git/web/pullrequest/42",
         project: null,
         hasProject,
       }),
-    ).toMatchObject({ error: expect.stringContaining("org-b/project/_git/web") });
+    ).toMatchObject({
+      error: expect.stringContaining("org-b/project/_git/web"),
+    });
   });
 
   it("resolves bare Azure numbers into canonical browser URLs", () => {
@@ -55,7 +71,12 @@ describe("resolveLinkPullRequestInput", () => {
           host: "ssh.dev.azure.com",
           repository: "v3/org/project/web",
           webUrl: (number) =>
-            changeRequestWebUrl("azure-devops", "ssh.dev.azure.com", "v3/org/project/web", number),
+            changeRequestWebUrl(
+              "azure-devops",
+              "ssh.dev.azure.com",
+              "v3/org/project/web",
+              number,
+            ),
         },
         hasProject: () => true,
       }),
@@ -71,13 +92,21 @@ describe("resolveLinkPullRequestInput", () => {
 
   it("returns null for input that is not a reference", () => {
     expect(
-      resolveLinkPullRequestInput({ reference: "hello", project, hasProject: () => true }),
+      resolveLinkPullRequestInput({
+        reference: "hello",
+        project,
+        hasProject: () => true,
+      }),
     ).toBeNull();
   });
 
   it("resolves a bare number against the thread's own repository", () => {
     expect(
-      resolveLinkPullRequestInput({ reference: "#42", project, hasProject: () => true }),
+      resolveLinkPullRequestInput({
+        reference: "#42",
+        project,
+        hasProject: () => true,
+      }),
     ).toEqual({
       link: {
         host: "github.com",
@@ -111,14 +140,20 @@ describe("resolveLinkPullRequestInput", () => {
       project,
       hasProject: () => false,
     });
-    expect(result).toMatchObject({ error: expect.stringContaining("gitlab.com") });
+    expect(result).toMatchObject({
+      error: expect.stringContaining("gitlab.com"),
+    });
   });
 
   it.each(["12", "#12"])(
     "names the missing repository when resolving bare number %s",
     (reference) => {
       expect(
-        resolveLinkPullRequestInput({ reference, project: null, hasProject: () => true }),
+        resolveLinkPullRequestInput({
+          reference,
+          project: null,
+          hasProject: () => true,
+        }),
       ).toEqual({
         error:
           "Paste the full pull request URL; this thread has no repository to resolve the number against.",
@@ -148,21 +183,25 @@ describe("changeRequestWebUrl", () => {
 
 describe("parsePullRequestReference", () => {
   it("accepts GitHub pull request URLs", () => {
-    expect(parsePullRequestReference("https://github.com/acme/widgets/pull/42")).toBe(
-      "https://github.com/acme/widgets/pull/42",
-    );
+    expect(
+      parsePullRequestReference("https://github.com/acme/widgets/pull/42"),
+    ).toBe("https://github.com/acme/widgets/pull/42");
   });
 
   it("accepts Azure DevOps pull request URLs", () => {
     expect(
-      parsePullRequestReference("https://dev.azure.com/acme/project/_git/widgets/pullrequest/42"),
+      parsePullRequestReference(
+        "https://dev.azure.com/acme/project/_git/widgets/pullrequest/42",
+      ),
     ).toBe("https://dev.azure.com/acme/project/_git/widgets/pullrequest/42");
   });
 
   it("accepts GitLab merge request URLs", () => {
-    expect(parsePullRequestReference("https://gitlab.com/group/project/-/merge_requests/42")).toBe(
-      "https://gitlab.com/group/project/-/merge_requests/42",
-    );
+    expect(
+      parsePullRequestReference(
+        "https://gitlab.com/group/project/-/merge_requests/42",
+      ),
+    ).toBe("https://gitlab.com/group/project/-/merge_requests/42");
   });
 
   it("accepts legacy Azure DevOps pull request URLs", () => {
@@ -191,7 +230,9 @@ describe("parsePullRequestReference", () => {
 
   it("accepts gh pr checkout commands with GitHub pull request URLs", () => {
     expect(
-      parsePullRequestReference("gh pr checkout https://github.com/acme/widgets/pull/42"),
+      parsePullRequestReference(
+        "gh pr checkout https://github.com/acme/widgets/pull/42",
+      ),
     ).toBe("https://github.com/acme/widgets/pull/42");
   });
 
@@ -200,17 +241,23 @@ describe("parsePullRequestReference", () => {
   });
 
   it("accepts az repos pr checkout commands with raw numbers", () => {
-    expect(parsePullRequestReference("az repos pr checkout --id 42")).toBe("42");
+    expect(parsePullRequestReference("az repos pr checkout --id 42")).toBe(
+      "42",
+    );
   });
 
   it("accepts az repos pr checkout commands with equals-style ids", () => {
-    expect(parsePullRequestReference("az repos pr checkout --id=42")).toBe("42");
+    expect(parsePullRequestReference("az repos pr checkout --id=42")).toBe(
+      "42",
+    );
   });
 
   it("accepts az repos pr checkout commands with extra flags", () => {
-    expect(parsePullRequestReference("az repos pr checkout --id 42 --remote-name origin")).toBe(
-      "42",
-    );
+    expect(
+      parsePullRequestReference(
+        "az repos pr checkout --id 42 --remote-name origin",
+      ),
+    ).toBe("42");
   });
 
   it("rejects non-pull-request input", () => {

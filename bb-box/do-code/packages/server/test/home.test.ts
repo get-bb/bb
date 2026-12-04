@@ -25,47 +25,83 @@ describe("whether a person's next thread starts private", () => {
     const privately = async (who: string) =>
       (await bb.api<Current>(who, "GET", "/api/v1/users/me")).defaults.private;
     expect(await privately("ada")).toBe(false);
-    await bb.api("ada", "PATCH", "/api/v1/users/me/defaults", { private: true });
+    await bb.api("ada", "PATCH", "/api/v1/users/me/defaults", {
+      private: true,
+    });
     expect(await privately("ada")).toBe(true);
     // Somebody else's choice is their own.
     expect(await privately("eve")).toBe(false);
     // A thread started without saying is what they chose.
-    const thread = await bb.api<ThreadSummary>("ada", "POST", "/api/v1/threads", {});
+    const thread = await bb.api<ThreadSummary>(
+      "ada",
+      "POST",
+      "/api/v1/threads",
+      {},
+    );
     expect(thread.private).toBe(true);
-    await bb.api("ada", "PATCH", "/api/v1/users/me/defaults", { private: false });
+    await bb.api("ada", "PATCH", "/api/v1/users/me/defaults", {
+      private: false,
+    });
     expect(await privately("ada")).toBe(false);
-    expect((await bb.request(null, "GET", "/api/v1/users/me")).status).toBe(401);
+    expect((await bb.request(null, "GET", "/api/v1/users/me")).status).toBe(
+      401,
+    );
     // Where a person started is gone, and nothing is left to answer for it.
-    expect((await bb.request("ada", "GET", "/api/v1/users/me/home")).status).toBe(404);
+    expect(
+      (await bb.request("ada", "GET", "/api/v1/users/me/home")).status,
+    ).toBe(404);
   });
 });
 
 describe("whether a thread about to be started is private", () => {
   it("is what was said for its first message, and nothing once a thread of that id is made", async () => {
     const path = "/api/v1/threads/thr_draft_1/destination";
-    expect(await bb.api<Said>("ada", "PUT", path, { private: true, messageId: "msg_a" })).toEqual({
+    expect(
+      await bb.api<Said>("ada", "PUT", path, {
+        private: true,
+        messageId: "msg_a",
+      }),
+    ).toEqual({
       private: true,
     });
     // Another tab's start of the same draft says its own.
     await bb.api("ada", "PUT", path, { private: false, messageId: "msg_b" });
-    expect(await bb.api<Said>("ada", "GET", `${path}?messageId=msg_a`)).toEqual({ private: true });
-    expect((await bb.api<Said>("ada", "GET", `${path}?messageId=msg_b`)).private).toBe(false);
+    expect(await bb.api<Said>("ada", "GET", `${path}?messageId=msg_a`)).toEqual(
+      { private: true },
+    );
+    expect(
+      (await bb.api<Said>("ada", "GET", `${path}?messageId=msg_b`)).private,
+    ).toBe(false);
     // A command's statement is apart from any message's.
-    expect((await bb.api<Said>("ada", "GET", `${path}?command=true`)).private).toBe(false);
+    expect(
+      (await bb.api<Said>("ada", "GET", `${path}?command=true`)).private,
+    ).toBe(false);
     // Nobody else reads it.
-    expect((await bb.api<Said>("eve", "GET", `${path}?messageId=msg_a`)).private).toBe(false);
+    expect(
+      (await bb.api<Said>("eve", "GET", `${path}?messageId=msg_a`)).private,
+    ).toBe(false);
 
-    await bb.api<ThreadSummary>("ada", "POST", "/api/v1/threads", { id: "thr_draft_1" });
-    expect((await bb.api<Said>("ada", "GET", `${path}?messageId=msg_a`)).private).toBe(false);
+    await bb.api<ThreadSummary>("ada", "POST", "/api/v1/threads", {
+      id: "thr_draft_1",
+    });
+    expect(
+      (await bb.api<Said>("ada", "GET", `${path}?messageId=msg_a`)).private,
+    ).toBe(false);
   });
 
   it("needs the start it is for", async () => {
     const path = "/api/v1/threads/thr_draft_2/destination";
-    expect((await bb.request("ada", "PUT", path, { private: true })).status).toBe(400);
-    expect(await bb.api<Said>("ada", "PUT", path, { private: true, command: true })).toEqual({
+    expect(
+      (await bb.request("ada", "PUT", path, { private: true })).status,
+    ).toBe(400);
+    expect(
+      await bb.api<Said>("ada", "PUT", path, { private: true, command: true }),
+    ).toEqual({
       private: true,
     });
-    expect(await bb.api<Said>("ada", "GET", `${path}?command=true`)).toEqual({ private: true });
+    expect(await bb.api<Said>("ada", "GET", `${path}?command=true`)).toEqual({
+      private: true,
+    });
   });
 });
 
@@ -93,9 +129,14 @@ describe("what the protocol front kept of where people start", () => {
       "people:place:ada:thr:m:msg",
       JSON.stringify({ workspaceId: "ws_team", private: false }),
     );
-    await app.run("INSERT INTO docode_user_settings (user_id, default_model) VALUES ('eve', 'm')");
+    await app.run(
+      "INSERT INTO docode_user_settings (user_id, default_model) VALUES ('eve', 'm')",
+    );
     await migrateAppDatabase(app);
-    const rows = await app.all<{ user_id: string; default_private: number | null }>(
+    const rows = await app.all<{
+      user_id: string;
+      default_private: number | null;
+    }>(
       "SELECT user_id, default_private FROM docode_user_settings ORDER BY user_id",
     );
     expect(rows).toEqual([
@@ -107,13 +148,21 @@ describe("what the protocol front kept of where people start", () => {
 
 describe("what a person wrote, counted by the hour", () => {
   type Activity = { since: number; hours: [number, number][] };
-  const total = (activity: Activity) => activity.hours.reduce((sum, [, count]) => sum + count, 0);
+  const total = (activity: Activity) =>
+    activity.hours.reduce((sum, [, count]) => sum + count, 0);
 
   it("counts each message they send themselves, in the hour it was sent, and only for them", async () => {
-    const before = total(await bb.api<Activity>("ada", "GET", "/api/v1/users/me/activity"));
-    const thread = await bb.api<ThreadSummary>("ada", "POST", "/api/v1/threads", {
-      text: "counted",
-    });
+    const before = total(
+      await bb.api<Activity>("ada", "GET", "/api/v1/users/me/activity"),
+    );
+    const thread = await bb.api<ThreadSummary>(
+      "ada",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "counted",
+      },
+    );
     await bb.api("ada", "POST", `/api/v1/threads/${thread.id}/messages`, {
       text: "and this one",
       requestId: "activity-1",
@@ -123,12 +172,18 @@ describe("what a person wrote, counted by the hour", () => {
       text: "and this one",
       requestId: "activity-1",
     });
-    const after = await bb.api<Activity>("ada", "GET", "/api/v1/users/me/activity");
+    const after = await bb.api<Activity>(
+      "ada",
+      "GET",
+      "/api/v1/users/me/activity",
+    );
     expect(total(after) - before).toBe(2);
     const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
     expect(after.hours.at(-1)![0]).toBeLessThanOrEqual(hour);
     expect(after.hours.at(-1)![0] % 3_600_000).toBe(0);
-    expect(total(await bb.api<Activity>("eve", "GET", "/api/v1/users/me/activity"))).toBe(0);
+    expect(
+      total(await bb.api<Activity>("eve", "GET", "/api/v1/users/me/activity")),
+    ).toBe(0);
     // Asked from after now, nothing; asked from long ago, a year and a little at most.
     const later = await bb.api<Activity>(
       "ada",
@@ -136,7 +191,11 @@ describe("what a person wrote, counted by the hour", () => {
       `/api/v1/users/me/activity?since=${Date.now() + 7_200_000}`,
     );
     expect(later.hours).toEqual([]);
-    const long = await bb.api<Activity>("ada", "GET", "/api/v1/users/me/activity?since=0");
+    const long = await bb.api<Activity>(
+      "ada",
+      "GET",
+      "/api/v1/users/me/activity?since=0",
+    );
     expect(long.since).toBeGreaterThan(Date.now() - 401 * 86_400_000);
   });
 });

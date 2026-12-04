@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { codexFileCitationMarkdown, resolveCodexFileCitationLink } from "./codexFileCitations.ts";
+import {
+  codexFileCitationMarkdown,
+  resolveCodexFileCitationLink,
+} from "./codexFileCitations.ts";
 
 describe("resolveCodexFileCitationLink", () => {
   it("resolves the attributes emitted by Codex", () => {
@@ -35,7 +38,10 @@ describe("resolveCodexFileCitationLink", () => {
   it("rejects missing paths and invalid line numbers", () => {
     expect(resolveCodexFileCitationLink({ purpose: "output" })).toBeNull();
     expect(
-      resolveCodexFileCitationLink({ path: "src/main.ts", line_range_start: "not-a-line" }),
+      resolveCodexFileCitationLink({
+        path: "src/main.ts",
+        line_range_start: "not-a-line",
+      }),
     ).toEqual({
       path: "src/main.ts",
       href: "src/main.ts",
@@ -60,7 +66,9 @@ describe("resolveCodexFileCitationLink", () => {
 
 describe("codexFileCitationMarkdown", () => {
   it("produces a portable Markdown link", () => {
-    const citation = resolveCodexFileCitationLink({ path: "reports/profit and loss.xlsx" });
+    const citation = resolveCodexFileCitationLink({
+      path: "reports/profit and loss.xlsx",
+    });
     expect(citation && codexFileCitationMarkdown(citation)).toBe(
       "[profit and loss.xlsx](<reports/profit and loss.xlsx>)",
     );

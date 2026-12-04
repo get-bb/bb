@@ -14,15 +14,21 @@ describe("shouldReserveContextWindowMeter", () => {
   });
 
   it("reserves nothing once the detail is in", () => {
-    expect(shouldReserveContextWindowMeter({ ...loadingStartedThread, detailLoading: false })).toBe(
-      false,
-    );
+    expect(
+      shouldReserveContextWindowMeter({
+        ...loadingStartedThread,
+        detailLoading: false,
+      }),
+    ).toBe(false);
   });
 
   it("reserves nothing for a thread that never ran a turn", () => {
-    expect(shouldReserveContextWindowMeter({ ...loadingStartedThread, threadStarted: false })).toBe(
-      false,
-    );
+    expect(
+      shouldReserveContextWindowMeter({
+        ...loadingStartedThread,
+        threadStarted: false,
+      }),
+    ).toBe(false);
   });
 
   it("reserves while the thread's provider is not in the catalog yet", () => {
@@ -44,8 +50,11 @@ describe("shouldReserveContextWindowMeter", () => {
   });
 
   it("reserves nothing while the meter is switched off", () => {
-    expect(shouldReserveContextWindowMeter({ ...loadingStartedThread, meterEnabled: false })).toBe(
-      false,
-    );
+    expect(
+      shouldReserveContextWindowMeter({
+        ...loadingStartedThread,
+        meterEnabled: false,
+      }),
+    ).toBe(false);
   });
 });

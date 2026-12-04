@@ -65,12 +65,17 @@ function canonicalModelSelectionOptions(
       [rightId, rightValue]: readonly [id: string, value: string | boolean],
     ) => {
       const idOrder = leftId.localeCompare(rightId);
-      return idOrder !== 0 ? idOrder : String(leftValue).localeCompare(String(rightValue));
+      return idOrder !== 0
+        ? idOrder
+        : String(leftValue).localeCompare(String(rightValue));
     },
   );
 }
 
-export function modelSelectionsEqual(left: ModelSelection, right: ModelSelection): boolean {
+export function modelSelectionsEqual(
+  left: ModelSelection,
+  right: ModelSelection,
+): boolean {
   if (left.instanceId !== right.instanceId || left.model !== right.model) {
     return false;
   }
@@ -79,7 +84,8 @@ export function modelSelectionsEqual(left: ModelSelection, right: ModelSelection
   return (
     leftOptions.length === rightOptions.length &&
     leftOptions.every(
-      ([id, value], index) => id === rightOptions[index]?.[0] && value === rightOptions[index]?.[1],
+      ([id, value], index) =>
+        id === rightOptions[index]?.[0] && value === rightOptions[index]?.[1],
     )
   );
 }
@@ -90,7 +96,10 @@ function resolveDescriptorChoiceValue(
 ): string | undefined {
   const trimmed = trimOrNull(raw);
   if (!trimmed) {
-    return descriptor.currentValue ?? descriptor.options.find((option) => option.isDefault)?.id;
+    return (
+      descriptor.currentValue ??
+      descriptor.options.find((option) => option.isDefault)?.id
+    );
   }
   if (descriptor.options.length === 0) {
     return trimmed;
@@ -104,10 +113,15 @@ function resolveDescriptorChoiceValue(
   if (descriptor.options.some((option) => option.id === trimmed)) {
     return trimmed;
   }
-  return descriptor.currentValue ?? descriptor.options.find((option) => option.isDefault)?.id;
+  return (
+    descriptor.currentValue ??
+    descriptor.options.find((option) => option.isDefault)?.id
+  );
 }
 
-function cloneDescriptor(descriptor: ProviderOptionDescriptor): ProviderOptionDescriptor {
+function cloneDescriptor(
+  descriptor: ProviderOptionDescriptor,
+): ProviderOptionDescriptor {
   return descriptor.type === "select"
     ? {
         ...descriptor,
@@ -119,7 +133,9 @@ function cloneDescriptor(descriptor: ProviderOptionDescriptor): ProviderOptionDe
     : { ...descriptor };
 }
 
-function cloneSelection(selection: ProviderOptionSelection): ProviderOptionSelection {
+function cloneSelection(
+  selection: ProviderOptionSelection,
+): ProviderOptionSelection {
   return { ...selection };
 }
 
@@ -160,7 +176,8 @@ export function getProviderOptionDescriptors(input: {
   return baseDescriptors.map((descriptor) =>
     withDescriptorCurrentValue(
       descriptor,
-      getRawSelectionValueById(selections, descriptor.id) ?? descriptor.currentValue,
+      getRawSelectionValueById(selections, descriptor.id) ??
+        descriptor.currentValue,
     ),
   );
 }
@@ -189,11 +206,18 @@ export function getProviderOptionCurrentValue(
   if (!descriptor) {
     return undefined;
   }
-  const hasExplicitOption = selection?.options?.some((option) => option.id === descriptor.id);
+  const hasExplicitOption = selection?.options?.some(
+    (option) => option.id === descriptor.id,
+  );
   // Reported values are display-only; callers that build dispatch options omit this context.
-  const reportedValue = getReportedOptionValue(descriptor.id, selection, reportedSelection);
+  const reportedValue = getReportedOptionValue(
+    descriptor.id,
+    selection,
+    reportedSelection,
+  );
   if (reportedValue !== undefined) return reportedValue;
-  if (descriptor.id === "variant" && selection && !hasExplicitOption) return undefined;
+  if (descriptor.id === "variant" && selection && !hasExplicitOption)
+    return undefined;
   if (descriptor.type === "boolean") {
     return descriptor.currentValue;
   }
@@ -223,7 +247,9 @@ export function buildProviderOptionSelectionsFromDescriptors(
 }
 
 export function formatCodexModelName(name: string): string {
-  return name.replace(/^gpt/i, "GPT").replace(/-([a-z])/g, (_, c) => "-" + c.toUpperCase());
+  return name
+    .replace(/^gpt/i, "GPT")
+    .replace(/-([a-z])/g, (_, c) => "-" + c.toUpperCase());
 }
 
 export function formatModelSlugName(slug: string): string {
@@ -231,7 +257,10 @@ export function formatModelSlugName(slug: string): string {
   const prefix = slug.slice(0, separator);
   const name = slug.slice(separator);
   if (/^gpt-\d/i.test(name)) return prefix + formatCodexModelName(name);
-  if (!/^(claude-(opus|sonnet|haiku|fable)|gemini|grok|composer)-\d/i.test(name)) return slug;
+  if (
+    !/^(claude-(opus|sonnet|haiku|fable)|gemini|grok|composer)-\d/i.test(name)
+  )
+    return slug;
   return (
     prefix +
     name
@@ -259,7 +288,9 @@ export function normalizeModelSlug(
 }
 
 /** Custom model identifiers are provider-owned, so only trim them; never expand aliases. */
-export function normalizeCustomModelSlug(model: string | null | undefined): string | null {
+export function normalizeCustomModelSlug(
+  model: string | null | undefined,
+): string | null {
   if (typeof model !== "string") {
     return null;
   }
@@ -273,9 +304,12 @@ export interface CustomModelDefinition {
   readonly capabilities: ModelCapabilities | null;
 }
 
-const decodeCustomModelCapabilities = Schema.decodeUnknownOption(ModelCapabilities);
+const decodeCustomModelCapabilities =
+  Schema.decodeUnknownOption(ModelCapabilities);
 
-export function readCustomModelEntries(value: unknown): CustomModelDefinition[] {
+export function readCustomModelEntries(
+  value: unknown,
+): CustomModelDefinition[] {
   if (!Array.isArray(value)) return [];
   const entries: CustomModelDefinition[] = [];
   const seen = new Set<string>();
@@ -287,11 +321,15 @@ export function readCustomModelEntries(value: unknown): CustomModelDefinition[] 
           ? (raw as { slug?: unknown; name?: unknown; capabilities?: unknown })
           : null;
     if (!record) continue;
-    const slug = normalizeCustomModelSlug(typeof record.slug === "string" ? record.slug : null);
+    const slug = normalizeCustomModelSlug(
+      typeof record.slug === "string" ? record.slug : null,
+    );
     if (!slug || seen.has(slug)) continue;
     seen.add(slug);
     const name =
-      (typeof record.name === "string" ? normalizeCustomModelSlug(record.name) : null) ?? slug;
+      (typeof record.name === "string"
+        ? normalizeCustomModelSlug(record.name)
+        : null) ?? slug;
     const capabilities =
       record.capabilities === undefined || record.capabilities === null
         ? null
@@ -300,7 +338,9 @@ export function readCustomModelEntries(value: unknown): CustomModelDefinition[] 
       slug,
       name,
       capabilities: capabilities
-        ? createModelCapabilities({ optionDescriptors: capabilities.optionDescriptors ?? [] })
+        ? createModelCapabilities({
+            optionDescriptors: capabilities.optionDescriptors ?? [],
+          })
         : null,
     });
   }

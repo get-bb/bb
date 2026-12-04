@@ -6,17 +6,22 @@ import { useClientSettings } from "./hooks/useSettings";
 
 const PanelAnimationSuppressionContext = createContext(false);
 
-export const PanelAnimationSuppressionProvider = PanelAnimationSuppressionContext.Provider;
+export const PanelAnimationSuppressionProvider =
+  PanelAnimationSuppressionContext.Provider;
 
 export function usePanelNavigationSuppression(navigationKey: string): boolean {
-  const [paintedNavigationKey, setPaintedNavigationKey] = useState<string | null>(null);
+  const [paintedNavigationKey, setPaintedNavigationKey] = useState<
+    string | null
+  >(null);
   const suppressed = paintedNavigationKey !== navigationKey;
 
   useEffect(() => {
     if (!suppressed) return;
     let releaseFrame = 0;
     const paintFrame = window.requestAnimationFrame(() => {
-      releaseFrame = window.requestAnimationFrame(() => setPaintedNavigationKey(navigationKey));
+      releaseFrame = window.requestAnimationFrame(() =>
+        setPaintedNavigationKey(navigationKey),
+      );
     });
     return () => {
       window.cancelAnimationFrame(paintFrame);
@@ -31,10 +36,17 @@ export function usePanelAnimationSettings(): {
   active: boolean;
   durationMs: PanelAnimationDurationMs;
 } {
-  const durationMs = useClientSettings((settings) => settings.panelAnimationDurationMs);
-  const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const durationMs = useClientSettings(
+    (settings) => settings.panelAnimationDurationMs,
+  );
+  const prefersReducedMotion = useMediaQuery(
+    "(prefers-reduced-motion: reduce)",
+  );
   const suppressed = useContext(PanelAnimationSuppressionContext);
-  return { active: durationMs > 0 && !prefersReducedMotion && !suppressed, durationMs };
+  return {
+    active: durationMs > 0 && !prefersReducedMotion && !suppressed,
+    durationMs,
+  };
 }
 
 export function usePanelPresence<T>(
@@ -45,9 +57,10 @@ export function usePanelPresence<T>(
   durationMs: PanelAnimationDurationMs,
 ): { present: boolean; value: T | null } {
   const [present, setPresent] = useState(open);
-  const [retained, setRetained] = useState<{ scopeKey: string | null; value: T | null } | null>(
-    open ? { scopeKey, value } : null,
-  );
+  const [retained, setRetained] = useState<{
+    scopeKey: string | null;
+    value: T | null;
+  } | null>(open ? { scopeKey, value } : null);
   if (open && (retained?.scopeKey !== scopeKey || retained.value !== value)) {
     setRetained({ scopeKey, value });
   }
@@ -62,6 +75,10 @@ export function usePanelPresence<T>(
   }, [animated, durationMs, open]);
 
   const retainedValue = retained?.scopeKey === scopeKey ? retained.value : null;
-  const visible = open || (animated && present && retained?.scopeKey === scopeKey);
-  return { present: visible, value: open ? value : visible ? retainedValue : null };
+  const visible =
+    open || (animated && present && retained?.scopeKey === scopeKey);
+  return {
+    present: visible,
+    value: open ? value : visible ? retainedValue : null,
+  };
 }

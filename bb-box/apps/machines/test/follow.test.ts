@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { followFresh, LAST_RETRY_MS, type Seen } from "../src/page/follow.ts";
 
 function page(shown = true) {
-  const listeners = { focus: new Set<() => void>(), shown: new Set<() => void>() };
+  const listeners = {
+    focus: new Set<() => void>(),
+    shown: new Set<() => void>(),
+  };
   const seen: Seen = {
     visible: () => shown,
     on(event, then) {
@@ -36,7 +39,8 @@ function topic(failures: number) {
     change: () => changed(),
     subscribe: (onChange: () => void) => {
       tries += 1;
-      if (tries <= failures) return Promise.reject(new Error("the platform is away"));
+      if (tries <= failures)
+        return Promise.reject(new Error("the platform is away"));
       changed = onChange;
       const one = tries;
       return Promise.resolve(() => void stopped.push(one));

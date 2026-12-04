@@ -10,7 +10,12 @@ import {
   pullRequestTrackedAt,
   pullRequestTrackedBy,
 } from "~/pullRequests";
-import { ArrowUpRightIcon, LinkIcon, MoreHorizontalIcon, PlusIcon } from "~/lib/icons";
+import {
+  ArrowUpRightIcon,
+  LinkIcon,
+  MoreHorizontalIcon,
+  PlusIcon,
+} from "~/lib/icons";
 import { LegendList } from "@legendapp/list/react";
 import { memo, type MouseEvent } from "react";
 
@@ -27,7 +32,10 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { RelativeTime } from "~/components/RelativeTime";
 import { Button } from "@astryxdesign/core/Button";
 import { ContextMenu } from "@astryxdesign/core/ContextMenu";
-import { DropdownMenu, type DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
+import {
+  DropdownMenu,
+  type DropdownMenuOption,
+} from "@astryxdesign/core/DropdownMenu";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { MiddleTruncate } from "~/components/common/MiddleTruncate";
@@ -90,7 +98,8 @@ function LinkRowImpl({
     {
       icon: ArrowUpRightIcon,
       label: "Open",
-      onClick: (event) => openPrLink(event as MouseEvent<HTMLElement>, link.url, threadRef),
+      onClick: (event) =>
+        openPrLink(event as MouseEvent<HTMLElement>, link.url, threadRef),
     },
     {
       icon: PullRequestGlyph.unlink,
@@ -109,7 +118,9 @@ function LinkRowImpl({
         className={cn(PULL_REQUEST_ROW_CLASS, "relative hover:bg-accent")}
         style={{ paddingLeft: `${0.5 + Math.min(depth, 3) * 1.25}rem` }}
       >
-        {depth > 0 ? <span aria-hidden className="-ml-2 h-6 w-px shrink-0 bg-border" /> : null}
+        {depth > 0 ? (
+          <span aria-hidden className="-ml-2 h-6 w-px shrink-0 bg-border" />
+        ) : null}
         {snapshot === null ? (
           <PullRequestGlyph.pullRequest
             aria-label="Waiting for host state"
@@ -156,25 +167,41 @@ function LinkRowImpl({
                   </>
                 }
               >
-                <span className={PULL_REQUEST_ROW_NUMBER_CLASS}>#{link.number}</span>
+                <span className={PULL_REQUEST_ROW_NUMBER_CLASS}>
+                  #{link.number}
+                </span>
               </Tooltip>
             }
             title={snapshot?.title ?? repository}
             signals={
               open ? (
                 <>
-                  {snapshot?.checksState ? <ChecksGlyph state={snapshot.checksState} /> : null}
+                  {snapshot?.checksState ? (
+                    <ChecksGlyph state={snapshot.checksState} />
+                  ) : null}
                   {snapshot?.reviewDecision ? (
-                    <PullRequestReviewDecisionGlyph decision={snapshot.reviewDecision} />
+                    <PullRequestReviewDecisionGlyph
+                      decision={snapshot.reviewDecision}
+                    />
                   ) : null}
                 </>
               ) : null
             }
-            status={<PullRequestDiffStat additions={0} deletions={0} className="font-mono" />}
+            status={
+              <PullRequestDiffStat
+                additions={0}
+                deletions={0}
+                className="font-mono"
+              />
+            }
             meta={
               <>
                 {stack ? (
-                  <Tooltip content={<>{`${stack.size} pull requests chained by base branch.`}</>}>
+                  <Tooltip
+                    content={
+                      <>{`${stack.size} pull requests chained by base branch.`}</>
+                    }
+                  >
                     <span className="inline-flex shrink-0 items-center gap-0.5 text-muted-foreground">
                       <PullRequestGlyph.stack aria-hidden className="size-3" />
                       {stack.size}
@@ -188,7 +215,10 @@ function LinkRowImpl({
                         <MiddleTruncate value={repository} showTitle={false} />
                       </span>
                     </Tooltip>
-                    <PullRequestRowBranches head={snapshot.headBranch} base={snapshot.baseBranch} />
+                    <PullRequestRowBranches
+                      head={snapshot.headBranch}
+                      base={snapshot.baseBranch}
+                    />
                   </>
                 ) : (
                   <span className="truncate font-mono">
@@ -251,7 +281,11 @@ function latestSyncedAt(links: ReadonlyArray<PullRequestFact>): string | null {
 const lineKey = (line: PullRequestListLine) =>
   `${pullRequestHost(line.pr)}/${pullRequestRepository(line.pr)}#${line.pr.number}`;
 
-export function ThreadPullRequestsPanel({ threadRef }: { threadRef: ScopedThreadRef }) {
+export function ThreadPullRequestsPanel({
+  threadRef,
+}: {
+  threadRef: ScopedThreadRef;
+}) {
   const thread = useThreadShell(threadRef);
   // LegendList re-renders its rows when `data` changes identity. `links` and values derived
   // from it go through plain functions only here, before the next hook, so the compiler keeps
@@ -279,7 +313,9 @@ export function ThreadPullRequestsPanel({ threadRef }: { threadRef: ScopedThread
     return (
       <div className="flex h-full items-center justify-center p-6">
         <EmptyState
-          icon={<PullRequestGlyph.link className="size-6 text-muted-foreground" />}
+          icon={
+            <PullRequestGlyph.link className="size-6 text-muted-foreground" />
+          }
           title="No linked pull requests"
           description="Pull requests the agent opens from this thread land here. Link one yourself from a URL or a number."
           actions={

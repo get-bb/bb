@@ -36,13 +36,15 @@ describe("searchSlashCommandItems", () => {
         description: "Create distinctive, production-grade frontend interfaces",
       },
     ] satisfies Array<
-      Extract<ComposerCommandItem, { type: "slash-command" | "provider-slash-command" | "skill" }>
+      Extract<
+        ComposerCommandItem,
+        { type: "slash-command" | "provider-slash-command" | "skill" }
+      >
     >;
 
-    expect(searchSlashCommandItems(items, "thread").map((item) => item.id)).toEqual([
-      "provider-slash-command:claudeAgent:thread",
-      "slash:model",
-    ]);
+    expect(
+      searchSlashCommandItems(items, "thread").map((item) => item.id),
+    ).toEqual(["provider-slash-command:claudeAgent:thread", "slash:model"]);
   });
 
   it("supports fuzzy provider command matches", () => {
@@ -64,12 +66,15 @@ describe("searchSlashCommandItems", () => {
         description: "General GitHub help",
       },
     ] satisfies Array<
-      Extract<ComposerCommandItem, { type: "slash-command" | "provider-slash-command" | "skill" }>
+      Extract<
+        ComposerCommandItem,
+        { type: "slash-command" | "provider-slash-command" | "skill" }
+      >
     >;
 
-    expect(searchSlashCommandItems(items, "gfc").map((item) => item.id)).toEqual([
-      "provider-slash-command:claudeAgent:gh-fix-ci",
-    ]);
+    expect(
+      searchSlashCommandItems(items, "gfc").map((item) => item.id),
+    ).toEqual(["provider-slash-command:claudeAgent:gh-fix-ci"]);
   });
 
   it("includes skills by name and description", () => {
@@ -89,12 +94,12 @@ describe("searchSlashCommandItems", () => {
       },
     ] satisfies Array<Extract<ComposerCommandItem, { type: "skill" }>>;
 
-    expect(searchSlashCommandItems(items, "browser").map((item) => item.id)).toEqual([
-      "skill:claudeAgent:browser",
-    ]);
-    expect(searchSlashCommandItems(items, "control").map((item) => item.id)).toEqual([
-      "skill:claudeAgent:browser",
-    ]);
+    expect(
+      searchSlashCommandItems(items, "browser").map((item) => item.id),
+    ).toEqual(["skill:claudeAgent:browser"]);
+    expect(
+      searchSlashCommandItems(items, "control").map((item) => item.id),
+    ).toEqual(["skill:claudeAgent:browser"]);
   });
 
   it("matches skills by display name", () => {
@@ -115,12 +120,12 @@ describe("searchSlashCommandItems", () => {
       },
     ] satisfies Array<Extract<ComposerCommandItem, { type: "skill" }>>;
 
-    expect(searchSlashCommandItems(items, "ask matt").map((item) => item.id)).toEqual([
-      "skill:claudeAgent:ask-matt",
-    ]);
-    expect(searchSlashCommandItems(items, "/skill:ask-matt").map((item) => item.id)).toEqual([
-      "skill:claudeAgent:ask-matt",
-    ]);
+    expect(
+      searchSlashCommandItems(items, "ask matt").map((item) => item.id),
+    ).toEqual(["skill:claudeAgent:ask-matt"]);
+    expect(
+      searchSlashCommandItems(items, "/skill:ask-matt").map((item) => item.id),
+    ).toEqual(["skill:claudeAgent:ask-matt"]);
   });
 
   it("matches skills by their rendered prefix", () => {
@@ -139,12 +144,12 @@ describe("searchSlashCommandItems", () => {
       },
     ] satisfies Array<Extract<ComposerCommandItem, { type: "skill" }>>;
 
-    expect(searchSlashCommandItems(items, "/skill:brow").map((item) => item.id)).toEqual([
-      "skill:claudeAgent:browser",
-    ]);
-    expect(searchSlashCommandItems(items, "/sk").map((item) => item.id)).toEqual([
-      "skill:claudeAgent:browser",
-    ]);
+    expect(
+      searchSlashCommandItems(items, "/skill:brow").map((item) => item.id),
+    ).toEqual(["skill:claudeAgent:browser"]);
+    expect(
+      searchSlashCommandItems(items, "/sk").map((item) => item.id),
+    ).toEqual(["skill:claudeAgent:browser"]);
     expect(searchSlashCommandItems(items, "/ill")).toEqual([]);
   });
 
@@ -169,7 +174,9 @@ describe("searchSlashCommandItems", () => {
         label: "/skill:unslop",
         description: "Cut AI tells from writing",
       },
-    ] satisfies Array<Extract<ComposerCommandItem, { type: "slash-command" | "skill" }>>;
+    ] satisfies Array<
+      Extract<ComposerCommandItem, { type: "slash-command" | "skill" }>
+    >;
 
     expect(searchSlashCommandItems(items, "").map((item) => item.id)).toEqual([
       "slash:model",
@@ -207,14 +214,18 @@ describe("searchSlashCommandItems", () => {
         description: "Cut AI tells from writing",
       },
     ] satisfies Array<
-      Extract<ComposerCommandItem, { type: "slash-command" | "provider-slash-command" | "skill" }>
+      Extract<
+        ComposerCommandItem,
+        { type: "slash-command" | "provider-slash-command" | "skill" }
+      >
     >;
 
-    expect(slashCommandItemsForPromptPosition(items, false).map((item) => item.id)).toEqual([
-      "slash:model",
-      "skill:claudeAgent:unslop",
-    ]);
-    expect(slashCommandItemsForPromptPosition(items, true).map((item) => item.id)).toEqual([
+    expect(
+      slashCommandItemsForPromptPosition(items, false).map((item) => item.id),
+    ).toEqual(["slash:model", "skill:claudeAgent:unslop"]);
+    expect(
+      slashCommandItemsForPromptPosition(items, true).map((item) => item.id),
+    ).toEqual([
       "slash:model",
       "provider-slash-command:claudeAgent:compact",
       "skill:claudeAgent:unslop",

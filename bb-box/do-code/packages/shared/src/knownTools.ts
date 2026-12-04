@@ -14,7 +14,12 @@ export type KnownToolSummaryAction = "secret-request" | "html-render";
 
 export interface KnownToolDefinition {
   readonly displayName: string;
-  readonly labels: readonly [action: string, running: string, completed: string, detail: string];
+  readonly labels: readonly [
+    action: string,
+    running: string,
+    completed: string,
+    detail: string,
+  ];
   readonly icon: KnownToolLogo;
   readonly summaryAction: KnownToolSummaryAction;
 }
@@ -23,15 +28,28 @@ function tool(
   labels: KnownToolDefinition["labels"],
   summaryAction: KnownToolSummaryAction,
 ): KnownToolDefinition {
-  return { displayName: `${labels[0]} ${labels[3]}`, labels, icon: "do-code", summaryAction };
+  return {
+    displayName: `${labels[0]} ${labels[3]}`,
+    labels,
+    icon: "do-code",
+    summaryAction,
+  };
 }
 
 const KNOWN_TOOLS: Readonly<Record<string, KnownToolDefinition>> = {
-  request_secret: tool(["Ask for", "Asking for", "Asked for", "a secret"], "secret-request"),
-  html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
+  request_secret: tool(
+    ["Ask for", "Asking for", "Asked for", "a secret"],
+    "secret-request",
+  ),
+  html_render: tool(
+    ["Render", "Rendering", "Rendered", "an HTML page"],
+    "html-render",
+  ),
 };
 
-export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set(Object.keys(KNOWN_TOOLS));
+export const KNOWN_TOOL_NAMES: ReadonlySet<string> = new Set(
+  Object.keys(KNOWN_TOOLS),
+);
 
 /** A call's name as a tool's, without the " completed" some titles end with. */
 function knownToolName(value: string): string | null {
@@ -39,7 +57,9 @@ function knownToolName(value: string): string | null {
   return Object.hasOwn(KNOWN_TOOLS, name) ? name : null;
 }
 
-export function resolveKnownToolId(toolName: string | null | undefined): string | null {
+export function resolveKnownToolId(
+  toolName: string | null | undefined,
+): string | null {
   return toolName == null ? null : knownToolName(toolName);
 }
 
@@ -54,5 +74,7 @@ export function resolveKnownToolPresentation(
   toolName: string | null | undefined,
 ): KnownToolPresentation | null {
   const definition = resolveKnownToolDefinition(toolName);
-  return definition === null ? null : { displayName: definition.displayName, logo: "do-code" };
+  return definition === null
+    ? null
+    : { displayName: definition.displayName, logo: "do-code" };
 }

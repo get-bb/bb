@@ -48,7 +48,10 @@ function parseEntries(block: string): ParsedEntry[] | null {
   let current: { header: string; bodyLines: string[] } | null = null;
   const commit = () => {
     if (!current) return;
-    entries.push({ header: current.header, body: current.bodyLines.join("\n").trimEnd() });
+    entries.push({
+      header: current.header,
+      body: current.bodyLines.join("\n").trimEnd(),
+    });
     current = null;
   };
   for (const line of block.split("\n")) {
@@ -79,7 +82,10 @@ function legacyId(kind: string, index: number): ComposerContextId {
   return `legacy_${kind}_${index}` as ComposerContextId;
 }
 
-function terminalRecord(entry: ParsedEntry, index: number): TerminalContextRecord | null {
+function terminalRecord(
+  entry: ParsedEntry,
+  index: number,
+): TerminalContextRecord | null {
   const header = /^(.*?) (?:line (\d+)|lines (\d+)-(\d+))$/.exec(entry.header);
   if (!header) return null;
   const terminalLabel = header[1]!.trim();
@@ -114,7 +120,10 @@ function parseSource(location: string): ElementContextRecord["source"] {
   };
 }
 
-function elementRecord(entry: ParsedEntry, index: number): ElementContextRecord | null {
+function elementRecord(
+  entry: ParsedEntry,
+  index: number,
+): ElementContextRecord | null {
   const header = /^<([^>]+)>/.exec(entry.header);
   if (!header) return null;
   const inner = header[1]!;
@@ -154,13 +163,22 @@ function elementRecord(entry: ParsedEntry, index: number): ElementContextRecord 
   };
 }
 
-function previewRecord(body: string, index: number): PreviewAnnotationContextRecord | null {
+function previewRecord(
+  body: string,
+  index: number,
+): PreviewAnnotationContextRecord | null {
   const lines = body.split("\n");
   // A legacy comment was written verbatim, so it can run over several lines and hold blank
   // lines and markup of its own. Its value is every line up to the next field or the block that
   // follows it — anything else is text the author typed, and dropping it loses instructions the
   // chip that replaces this block cannot show.
-  const FIELD_PREFIXES = ["Preview annotation:", "Id: ", "Page: ", "Comment: ", "Targets: "];
+  const FIELD_PREFIXES = [
+    "Preview annotation:",
+    "Id: ",
+    "Page: ",
+    "Comment: ",
+    "Targets: ",
+  ];
   const BLOCK_DELIMITER =
     /^<\/?(?:terminal_context|element_context|preview_annotation|review_comment)\b/;
   const isFieldStart = (line: string) =>
@@ -173,7 +191,9 @@ function previewRecord(body: string, index: number): PreviewAnnotationContextRec
     if (start < 0) return "";
     let end = start + 1;
     while (end < lines.length && !isFieldStart(lines[end]!)) end += 1;
-    return [lines[start]!.slice(prefix.length), ...lines.slice(start + 1, end)].join("\n").trim();
+    return [lines[start]!.slice(prefix.length), ...lines.slice(start + 1, end)]
+      .join("\n")
+      .trim();
   };
   const styleHeading = lines.indexOf("Requested visual changes:");
   const styleChanges: string[] = [];
@@ -185,8 +205,12 @@ function previewRecord(body: string, index: number): PreviewAnnotationContextRec
   }
   const page = read("Page: ");
   const pageIsUrl = /^https?:\/\//i.test(page);
-  const elements: NonNullable<PreviewAnnotationContextRecord["elements"]>[number][] = [];
-  for (const match of body.matchAll(/<element_context>\n([\s\S]*?)\n<\/element_context>/g)) {
+  const elements: NonNullable<
+    PreviewAnnotationContextRecord["elements"]
+  >[number][] = [];
+  for (const match of body.matchAll(
+    /<element_context>\n([\s\S]*?)\n<\/element_context>/g,
+  )) {
     const entries = parseEntries(match[1] ?? "");
     if (entries === null) return null;
     for (const entry of entries) {
@@ -238,7 +262,12 @@ function reviewRecord(
   const sectionId = attributes.sectionId?.trim();
   const startIndex = attributes.startIndex;
   const endIndex = attributes.endIndex;
-  if (!filePath || !sectionId || !/^\d+$/.test(startIndex ?? "") || !/^\d+$/.test(endIndex ?? "")) {
+  if (
+    !filePath ||
+    !sectionId ||
+    !/^\d+$/.test(startIndex ?? "") ||
+    !/^\d+$/.test(endIndex ?? "")
+  ) {
     return null;
   }
   const fences = Array.from(rawBody.matchAll(REVIEW_FENCE));
@@ -279,17 +308,26 @@ function replaceReviewBlocks(
   const parts: string[] = [];
   const openings = new RegExp(REVIEW_OR_CONTEXT_BLOCK);
   let consumed = 0;
-  for (let opening = openings.exec(text); opening; opening = openings.exec(text)) {
+  for (
+    let opening = openings.exec(text);
+    opening;
+    opening = openings.exec(text)
+  ) {
     // Other context blocks own their payload, including any review-shaped source text.
     if (opening[2]) continue;
     const bodyStart = openings.lastIndex;
     const boundaries = /^(`{3,})([^\n]*)$|<\/review_comment>/gm;
     boundaries.lastIndex = bodyStart;
     let fenceLength = 0;
-    for (let boundary = boundaries.exec(text); boundary; boundary = boundaries.exec(text)) {
+    for (
+      let boundary = boundaries.exec(text);
+      boundary;
+      boundary = boundaries.exec(text)
+    ) {
       if (boundary[1]) {
         if (fenceLength === 0) fenceLength = boundary[1].length;
-        else if (boundary[1].length >= fenceLength && !boundary[2]?.trim()) fenceLength = 0;
+        else if (boundary[1].length >= fenceLength && !boundary[2]?.trim())
+          fenceLength = 0;
       } else if (fenceLength === 0) {
         parts.push(text.slice(consumed, opening.index));
         consumed = boundaries.lastIndex;
@@ -310,7 +348,9 @@ function replaceReviewBlocks(
   return parts.join("");
 }
 
-export function upgradeLegacyContextMessage(text: string): UpgradedLegacyContext {
+export function upgradeLegacyContextMessage(
+  text: string,
+): UpgradedLegacyContext {
   if (!LEGACY_MARKERS.test(text)) return { text, records: [] };
 
   const terminalEntries: ParsedEntry[] = [];
@@ -321,8 +361,13 @@ export function upgradeLegacyContextMessage(text: string): UpgradedLegacyContext
   // A literal private-use token in the message must never be mistaken for our placeholder.
   let reviewToken = REVIEW_TOKEN;
   while (text.includes(reviewToken)) reviewToken += reviewToken;
-  const reviewTokenPattern = new RegExp(`${reviewToken}(\\d+)${reviewToken}`, "g");
-  const trailingReviewTokenPattern = new RegExp(`(?:\\s*${reviewToken}\\d+${reviewToken})+\\s*$`);
+  const reviewTokenPattern = new RegExp(
+    `${reviewToken}(\\d+)${reviewToken}`,
+    "g",
+  );
+  const trailingReviewTokenPattern = new RegExp(
+    `(?:\\s*${reviewToken}\\d+${reviewToken})+\\s*$`,
+  );
 
   let rest = replaceReviewBlocks(text, (whole, attributes, rawBody) => {
     const record = reviewRecord(attributes, rawBody, reviews.length + 1);
@@ -345,7 +390,9 @@ export function upgradeLegacyContextMessage(text: string): UpgradedLegacyContext
       TRAILING_TERMINAL.test(preceding)
     ) {
       trailingReviewTokens.push(
-        ...Array.from(tokens[0].matchAll(reviewTokenPattern), (m) => Number(m[1])),
+        ...Array.from(tokens[0].matchAll(reviewTokenPattern), (m) =>
+          Number(m[1]),
+        ),
       );
       rest = preceding;
     }
@@ -360,7 +407,10 @@ export function upgradeLegacyContextMessage(text: string): UpgradedLegacyContext
     const element = stripTrailing(rest, TRAILING_ELEMENT);
     if (element) {
       const entries = parseEntries(element.match[1] ?? "");
-      if (!entries?.length || entries.some((entry) => elementRecord(entry, 1) === null))
+      if (
+        !entries?.length ||
+        entries.some((entry) => elementRecord(entry, 1) === null)
+      )
         return { text, records: [] };
       rest = element.text;
       elementEntries.unshift(...entries);
@@ -369,7 +419,10 @@ export function upgradeLegacyContextMessage(text: string): UpgradedLegacyContext
     const terminal = stripTrailing(rest, TRAILING_TERMINAL);
     if (terminal) {
       const entries = parseEntries(terminal.match[1] ?? "");
-      if (!entries?.length || entries.some((entry) => terminalRecord(entry, 1) === null))
+      if (
+        !entries?.length ||
+        entries.some((entry) => terminalRecord(entry, 1) === null)
+      )
         return { text, records: [] };
       rest = terminal.text;
       terminalEntries.unshift(...entries);
@@ -414,7 +467,9 @@ export function upgradeLegacyContextMessage(text: string): UpgradedLegacyContext
     while (
       at !== -1 &&
       (/(?:\p{L}|\p{N}|\p{M}|[_@.-])$/u.test(body.slice(0, at)) ||
-        /^(?:[\p{L}\p{N}\p{M}_-]|[.@]+[\p{L}\p{N}\p{M}_-])/u.test(body.slice(at + label.length)))
+        /^(?:[\p{L}\p{N}\p{M}_-]|[.@]+[\p{L}\p{N}\p{M}_-])/u.test(
+          body.slice(at + label.length),
+        ))
     ) {
       at = body.indexOf(label, at + 1);
     }

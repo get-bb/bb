@@ -1,6 +1,9 @@
 import { useEffect } from "react";
 import { act, render } from "../../../test/render";
-import { DEFAULT_UNIFIED_SETTINGS, type UnifiedSettings } from "~/hooks/useSettings";
+import {
+  DEFAULT_UNIFIED_SETTINGS,
+  type UnifiedSettings,
+} from "~/hooks/useSettings";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
@@ -65,19 +68,24 @@ describe("restoring V2 settings", () => {
     ["persistComposerContextStrip", true, "Composer context"],
     ["followUp", "queue", "Follow-up behaviour"],
     ["responseStreaming", "turn", "Response streaming"],
-  ] as const)("restores %s when it is the only changed setting", async (key, value, label) => {
-    setup();
-    state.settings = { ...DEFAULT_UNIFIED_SETTINGS, [key]: value };
-    await using screen = await renderRestore();
-    const { restore } = screen;
+  ] as const)(
+    "restores %s when it is the only changed setting",
+    async (key, value, label) => {
+      setup();
+      state.settings = { ...DEFAULT_UNIFIED_SETTINGS, [key]: value };
+      await using screen = await renderRestore();
+      const { restore } = screen;
 
-    expect(restore.changedSettingLabels).toEqual([label]);
-    await act(() => restore.restoreDefaults());
+      expect(restore.changedSettingLabels).toEqual([label]);
+      await act(() => restore.restoreDefaults());
 
-    expect(state.confirm.mock.calls[0]?.[0]).toContain(label);
-    expect(state.update).toHaveBeenCalledOnce();
-    expect(state.update.mock.calls[0]?.[0][key]).toBe(DEFAULT_UNIFIED_SETTINGS[key]);
-  });
+      expect(state.confirm.mock.calls[0]?.[0]).toContain(label);
+      expect(state.update).toHaveBeenCalledOnce();
+      expect(state.update.mock.calls[0]?.[0][key]).toBe(
+        DEFAULT_UNIFIED_SETTINGS[key],
+      );
+    },
+  );
 
   it("does not reset settings after cancellation", async () => {
     setup();

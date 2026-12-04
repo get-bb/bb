@@ -24,7 +24,11 @@ export type ConnectorAppDetail = {
   /** What the tool was called with. */
   input: Record<string, unknown>;
   /** What it answered, as MCP has it. Absent when it was too long to keep twice. */
-  result?: { content: unknown[]; isError: boolean; structuredContent?: unknown };
+  result?: {
+    content: unknown[];
+    isError: boolean;
+    structuredContent?: unknown;
+  };
 };
 
 /** A connector as it is listed: what it is and how it is doing. Holds nothing secret. */
@@ -42,7 +46,9 @@ export const ConnectorShape = Type.Object({
   /** Why it is not connected, when `status` is `error`. */
   error: Type.Union([Type.String(), Type.Null()]),
   /** The tools it offers, as the agent sees them. */
-  tools: Type.Array(Type.Object({ name: Type.String(), description: Type.String() })),
+  tools: Type.Array(
+    Type.Object({ name: Type.String(), description: Type.String() }),
+  ),
   addedAt: Type.Number(),
 });
 export type Connector = Static<typeof ConnectorShape>;
@@ -88,18 +94,25 @@ export const connectors = contract("connectors", {
     kind: "write",
     input: Type.Object({
       name: Type.String(),
-      url: Type.String({ description: "The address of the service's MCP server" }),
+      url: Type.String({
+        description: "The address of the service's MCP server",
+      }),
       token: Type.Optional(
-        Type.String({ description: "A fixed access token, for a service that issues one" }),
+        Type.String({
+          description: "A fixed access token, for a service that issues one",
+        }),
       ),
       clientId: Type.Optional(
-        Type.String({ description: "An app registered with the service by hand" }),
+        Type.String({
+          description: "An app registered with the service by hand",
+        }),
       ),
       clientSecret: Type.Optional(Type.String()),
     }),
     output: ConnectorResultShape,
     secret: ["token", "clientSecret"],
-    description: "Add a connector by the address of its MCP server, and try to connect",
+    description:
+      "Add a connector by the address of its MCP server, and try to connect",
     doors: { http: { method: "POST", path: "/connectors", status: 201 } },
   }),
   connect: op({
@@ -110,7 +123,9 @@ export const connectors = contract("connectors", {
     description:
       "Connect again and refresh the tools. Starts a sign-in where the service wants one: " +
       "`authorizationUrl` is where to send the person",
-    doors: { http: { method: "POST", path: "/connectors/:connectorId/connect" } },
+    doors: {
+      http: { method: "POST", path: "/connectors/:connectorId/connect" },
+    },
   }),
   authorize: op({
     scope: "store",
@@ -118,7 +133,8 @@ export const connectors = contract("connectors", {
     input: Type.Object({ code: Type.String(), state: Type.String() }),
     output: ConnectorResultShape,
     secret: ["code", "state"],
-    description: "Finish a sign-in with the code and state the service sent the person back with",
+    description:
+      "Finish a sign-in with the code and state the service sent the person back with",
     doors: { http: { method: "POST", path: "/connectors/authorize" } },
   }),
   /** Where a service sends the person's browser back to. */
@@ -186,7 +202,8 @@ export const connectors = contract("connectors", {
     scope: "store",
     input: Type.Object({ connectorId, uri: Type.String() }),
     output: Type.Object({ html: Type.String() }),
-    description: "The HTML of an MCP App a connector's tool declares, by its ui:// address",
+    description:
+      "The HTML of an MCP App a connector's tool declares, by its ui:// address",
     doors: { http: { method: "GET", path: "/connectors/:connectorId/app" } },
   }),
   /**
@@ -210,7 +227,9 @@ export const connectors = contract("connectors", {
     }),
     description:
       "Call a connector's tool from its MCP App, where the server's rules allow the tool",
-    doors: { http: { method: "POST", path: "/connectors/:connectorId/app/call" } },
+    doors: {
+      http: { method: "POST", path: "/connectors/:connectorId/app/call" },
+    },
   }),
   /**
    * Answer what the agent asked a person for about a connector: a sign-in to the service, which
@@ -232,8 +251,14 @@ export const connectors = contract("connectors", {
       values: Type.Optional(Type.Record(Type.String(), Type.String())),
     }),
     output: Type.Object({ ok: Type.Literal(true) }),
-    description: "Give the access token the agent asked for, or decline a sign-in or a token",
-    doors: { http: { method: "POST", path: "/connectors/threads/:threadId/requests/:requestId" } },
+    description:
+      "Give the access token the agent asked for, or decline a sign-in or a token",
+    doors: {
+      http: {
+        method: "POST",
+        path: "/connectors/threads/:threadId/requests/:requestId",
+      },
+    },
   }),
   /**
    * A sign-in the agent asked for from a thread was finished, on the service's page: the thread

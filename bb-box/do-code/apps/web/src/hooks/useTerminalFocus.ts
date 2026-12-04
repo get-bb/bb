@@ -2,7 +2,9 @@ import { useSyncExternalStore } from "react";
 
 import { isTerminalFocused } from "../lib/terminalFocus";
 
-export function subscribeToTerminalFocusChanges(listener: () => void): () => void {
+export function subscribeToTerminalFocusChanges(
+  listener: () => void,
+): () => void {
   window.addEventListener("focusin", listener, true);
   window.addEventListener("focusout", listener, true);
   return () => {
@@ -12,5 +14,9 @@ export function subscribeToTerminalFocusChanges(listener: () => void): () => voi
 }
 
 export function useTerminalFocus(): boolean {
-  return useSyncExternalStore(subscribeToTerminalFocusChanges, isTerminalFocused, () => false);
+  return useSyncExternalStore(
+    subscribeToTerminalFocusChanges,
+    isTerminalFocused,
+    () => false,
+  );
 }

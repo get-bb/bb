@@ -49,7 +49,8 @@ export function AgentElapsed({
           Date.now(),
         );
         const text = elapsedMs === null ? "" : format(elapsedMs / 1000);
-        if (textRef.current.textContent !== text) textRef.current.textContent = text;
+        if (textRef.current.textContent !== text)
+          textRef.current.textContent = text;
       }
     };
     update();

@@ -24,7 +24,8 @@ interface TestNode {
   readonly children?: readonly TestNode[];
 }
 
-const FILE_CITATION = ':codex-file-citation{path="outputs/report.xlsx" purpose="output"}';
+const FILE_CITATION =
+  ':codex-file-citation{path="outputs/report.xlsx" purpose="output"}';
 const FOLLOW_UP =
   ':codex-followup[Prepare print version]{prompt="Prepare the document for printing."}';
 const ARTIFACT_TEMPLATE =
@@ -32,7 +33,9 @@ const ARTIFACT_TEMPLATE =
 
 function parse(markdown: string): TestNode {
   const processor = unified().use(remarkParse).use(remarkCodexDirectives);
-  return processor.runSync(processor.parse(markdown), { value: markdown }) as TestNode;
+  return processor.runSync(processor.parse(markdown), {
+    value: markdown,
+  }) as TestNode;
 }
 
 function parseOrdinaryMarkdown(markdown: string): TestNode {
@@ -105,8 +108,14 @@ describe("remarkCodexDirectives", () => {
 });
 
 describe.each([
-  { name: "renderCodexDirectivesForCopy", render: renderCodexDirectivesForCopy },
-  { name: "renderCodexInlineDirectivesAsMarkdown", render: renderCodexInlineDirectivesAsMarkdown },
+  {
+    name: "renderCodexDirectivesForCopy",
+    render: renderCodexDirectivesForCopy,
+  },
+  {
+    name: "renderCodexInlineDirectivesAsMarkdown",
+    render: renderCodexInlineDirectivesAsMarkdown,
+  },
 ])("$name file citation round trips", ({ render }) => {
   it.each([
     "C:\\Users\\test\\[draft]\\report.md",
@@ -114,7 +123,9 @@ describe.each([
     "outputs/report.md",
     "/tmp/report%5C.md",
   ])("preserves the literal path and line: %s", (path) => {
-    const markdown = render(`:codex-file-citation{path="${path}" line_range_start="7"}`);
+    const markdown = render(
+      `:codex-file-citation{path="${path}" line_range_start="7"}`,
+    );
     const link = parseOrdinaryMarkdown(markdown).children?.[0]?.children?.[0];
 
     expect(link?.type).toBe("link");
@@ -124,9 +135,9 @@ describe.each([
 
 describe("native Markdown adapters", () => {
   it("uses the same parser to render file citations as portable links", () => {
-    expect(renderCodexInlineDirectivesAsMarkdown(`Created ${FILE_CITATION}.`)).toBe(
-      "Created [report.xlsx](<outputs/report.xlsx>).",
-    );
+    expect(
+      renderCodexInlineDirectivesAsMarkdown(`Created ${FILE_CITATION}.`),
+    ).toBe("Created [report.xlsx](<outputs/report.xlsx>).");
   });
 
   it("renders follow-up suggestions as their label Markdown", () => {

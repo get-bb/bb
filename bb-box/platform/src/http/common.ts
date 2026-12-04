@@ -1,5 +1,10 @@
 import { ByteSize, Effect, Option } from "effect";
-import { Cookies, HttpIncomingMessage, HttpServerRequest, HttpServerResponse } from "effect/http";
+import {
+  Cookies,
+  HttpIncomingMessage,
+  HttpServerRequest,
+  HttpServerResponse,
+} from "effect/http";
 import { forbidden, invalidInput, Refused } from "../errors.ts";
 import { remoteAddress } from "../remote.ts";
 import { originFor, type SettingsShape } from "../settings.ts";
@@ -14,9 +19,15 @@ export const refusal = (error: Refused, headers?: Record<string, string>) =>
 export const answer = <R>(
   effect: Effect.Effect<HttpServerResponse.HttpServerResponse, Refused, R>,
   headers?: Record<string, string>,
-) => Effect.catchTag(effect, "Refused", (error) => Effect.succeed(refusal(error, headers)));
+) =>
+  Effect.catchTag(effect, "Refused", (error) =>
+    Effect.succeed(refusal(error, headers)),
+  );
 
-export const header = (request: HttpServerRequest.HttpServerRequest, name: string) => {
+export const header = (
+  request: HttpServerRequest.HttpServerRequest,
+  name: string,
+) => {
   const value = request.headers[name];
   return typeof value === "string" && value !== "" ? value : undefined;
 };
@@ -26,7 +37,10 @@ export const urlOf = (request: HttpServerRequest.HttpServerRequest) =>
   new URL(request.url, "http://platform");
 
 /** Where a request comes from, as every limit counts it (remote.ts). */
-export const clientAddress = (request: HttpServerRequest.HttpServerRequest, trustProxy: boolean) =>
+export const clientAddress = (
+  request: HttpServerRequest.HttpServerRequest,
+  trustProxy: boolean,
+) =>
   remoteAddress(
     Option.getOrUndefined(request.remoteAddress),
     header(request, "x-forwarded-for"),
@@ -60,14 +74,17 @@ export const readBody = (
       ByteSize.bytes(limitBytes),
     ),
     () =>
-      invalidInput(`The request body could not be read, or is larger than ${sizeOf(limitBytes)}.`),
+      invalidInput(
+        `The request body could not be read, or is larger than ${sizeOf(limitBytes)}.`,
+      ),
   );
 
 /** Whether every number in a parsed JSON value is finite (`1e999` parses to infinity). */
 const finite = (value: unknown, depth = 0): boolean => {
   if (depth > 256) return false;
   if (typeof value === "number") return Number.isFinite(value);
-  if (Array.isArray(value)) return value.every((item) => finite(item, depth + 1));
+  if (Array.isArray(value))
+    return value.every((item) => finite(item, depth + 1));
   if (typeof value === "object" && value !== null) {
     return Object.values(value).every((item) => finite(item, depth + 1));
   }
@@ -84,13 +101,21 @@ export const readJsonBytes = (
     try {
       // A byte order mark is kept (`ignoreBOM`), so JSON.parse refuses it here as a backend
       // reading the same bytes would.
-      value = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes));
+      value = JSON.parse(
+        new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+          bytes,
+        ),
+      );
     } catch {
       return Effect.fail(invalidInput("The body must be JSON."));
     }
     return finite(value)
       ? Effect.succeed({ value, bytes: new Uint8Array(bytes) })
-      : Effect.fail(invalidInput("Every number must be finite, and nesting at most 256 deep."));
+      : Effect.fail(
+          invalidInput(
+            "Every number must be finite, and nesting at most 256 deep.",
+          ),
+        );
   });
 
 export const readJson = (
@@ -108,7 +133,10 @@ export const withCookies = (
 ) =>
   setCookies.length === 0
     ? response
-    : HttpServerResponse.mergeCookies(response, Cookies.fromSetCookie(setCookies));
+    : HttpServerResponse.mergeCookies(
+        response,
+        Cookies.fromSetCookie(setCookies),
+      );
 
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -128,8 +156,12 @@ export const shellRoute =
   (request: HttpServerRequest.HttpServerRequest) =>
     Effect.map(
       !safeMethods.has(request.method) &&
-        header(request, "origin") !== originFor(settings, header(request, "host"))
-        ? Effect.succeed(refusal(forbidden("Requests from other origins are refused.")))
+        header(request, "origin") !==
+          originFor(settings, header(request, "host"))
+        ? Effect.succeed(
+            refusal(forbidden("Requests from other origins are refused.")),
+          )
         : handle(request),
-      (response) => HttpServerResponse.setHeader(response, "cache-control", "no-store"),
+      (response) =>
+        HttpServerResponse.setHeader(response, "cache-control", "no-store"),
     );

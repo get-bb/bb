@@ -44,7 +44,9 @@ describe("usePanelNavigationSuppression", () => {
     await paintPendingFrame();
     expect(observed.at(-1)).toBe(false);
 
-    await screen.rerender(<SuppressionProbe navigationKey="/thread/two" observed={observed} />);
+    await screen.rerender(
+      <SuppressionProbe navigationKey="/thread/two" observed={observed} />,
+    );
     expect(observed.at(-1)).toBe(true);
 
     await paintPendingFrame();

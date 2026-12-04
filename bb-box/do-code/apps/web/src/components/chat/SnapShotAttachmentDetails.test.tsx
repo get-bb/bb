@@ -48,7 +48,9 @@ describe("SnapShotAttachmentDetails", () => {
     expect(snapShotIncludesAccessibility(source)).toBe(true);
     const details = snapShotAccessibilityDetails(source);
     expect(details?.format).toBe("json");
-    expect(details?.content).toBe(JSON.stringify(source.accessibility, null, 2));
+    expect(details?.content).toBe(
+      JSON.stringify(source.accessibility, null, 2),
+    );
     expect(JSON.parse(details?.content ?? "")).toEqual(source.accessibility);
   });
 

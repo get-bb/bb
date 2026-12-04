@@ -9,7 +9,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-async function until(what: () => boolean | Promise<boolean>, ms = 10_000): Promise<void> {
+async function until(
+  what: () => boolean | Promise<boolean>,
+  ms = 10_000,
+): Promise<void> {
   const end = Date.now() + ms;
   while (!(await what())) {
     if (Date.now() > end) throw new Error("Waited too long");
@@ -38,7 +41,9 @@ const plugin = definePlugin({
           name: "quick",
           description: "Answers at once",
           parameters: Type.Object({}),
-          execute: async () => ({ output: [{ type: "text" as const, text: "quick answer" }] }),
+          execute: async () => ({
+            output: [{ type: "text" as const, text: "quick answer" }],
+          }),
         }),
       ],
     });
@@ -62,7 +67,9 @@ const send = (threadId: string, text: string) =>
     requestId: crypto.randomUUID(),
   });
 
-async function deployment(env: Record<string, string> = {}): Promise<TestDeployment> {
+async function deployment(
+  env: Record<string, string> = {},
+): Promise<TestDeployment> {
   bb = await createTestDeployment({
     plugins: [plugin],
     dataDir: mkdtempSync(join(tmpdir(), "docode-stuck-")),
@@ -75,9 +82,14 @@ async function deployment(env: Record<string, string> = {}): Promise<TestDeploym
 describe("a run held by a tool call that never ends and does not listen for a stop", () => {
   it("is ended by Stop, which answers, and the next message runs", async () => {
     await deployment({ DOCODE_STOP_WAIT_MS: "300" });
-    const thread = await bb!.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-      text: "/tool hang {}",
-    });
+    const thread = await bb!.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "/tool hang {}",
+      },
+    );
     await until(() => held.holding === 1);
     const before = await state(thread.id);
     expect(before.busy).toBe(true);
@@ -89,7 +101,9 @@ describe("a run held by a tool call that never ends and does not listen for a st
       return !found.busy && found.status !== "working";
     });
     const stopped = await state(thread.id);
-    const reply = stopped.messages.findLast((message) => message.role === "assistant");
+    const reply = stopped.messages.findLast(
+      (message) => message.role === "assistant",
+    );
     expect(reply?.status).toBe("aborted");
     // The call was not run again by the actor that took over.
     expect(held.holding).toBe(1);
@@ -98,35 +112,63 @@ describe("a run held by a tool call that never ends and does not listen for a st
     await until(async () => {
       const found = await state(thread.id);
       const last = found.messages.at(-1);
-      return !found.busy && last?.role === "assistant" && last.status === "done";
+      return (
+        !found.busy && last?.role === "assistant" && last.status === "done"
+      );
     });
     const after = await state(thread.id);
-    expect(JSON.stringify(after.messages.at(-1)?.parts)).toContain("hello again");
+    expect(JSON.stringify(after.messages.at(-1)?.parts)).toContain(
+      "hello again",
+    );
     expect(held.holding).toBe(1);
   }, 30_000);
 
   it("says what is unfinished and how its latest tasks ended, and nothing that was said", async () => {
     await deployment({ DOCODE_STOP_WAIT_MS: "300" });
-    const thread = await bb!.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-      text: "/tool hang {}",
-      private: true,
-    });
+    const thread = await bb!.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "/tool hang {}",
+        private: true,
+      },
+    );
     await until(() => held.holding === 1);
     const flight = () =>
-      bb!.api<ThreadFlight>("sawyer", "GET", `/api/v1/threads/${thread.id}/flight`);
+      bb!.api<ThreadFlight>(
+        "sawyer",
+        "GET",
+        `/api/v1/threads/${thread.id}/flight`,
+      );
     const during = await flight();
-    expect(during).toMatchObject({ scheduling: "running", live: true, running: true, stall: null });
+    expect(during).toMatchObject({
+      scheduling: "running",
+      live: true,
+      running: true,
+      stall: null,
+    });
     // The tool call is a task of its own that is running, and the model's step waits on it.
     expect(during.tasks.join("\n")).toMatch(/pi\.tool running/);
     expect(during.tasks.join("\n")).toMatch(/pi\.generation waiting>\d+/);
-    expect(during.submissions).toMatchObject([{ status: "placed", type: "input" }]);
-    expect(during.recent[0]).toMatchObject({ kind: "pi.tool", status: "running" });
+    expect(during.submissions).toMatchObject([
+      { status: "placed", type: "input" },
+    ]);
+    expect(during.recent[0]).toMatchObject({
+      kind: "pi.tool",
+      status: "running",
+    });
     expect(JSON.stringify(during)).not.toContain("/tool hang");
 
     await bb!.api("sawyer", "POST", `/api/v1/threads/${thread.id}/stop`);
     await until(async () => !(await state(thread.id)).busy);
     const after = await flight();
-    expect(after).toMatchObject({ live: false, running: false, tasks: [], submissions: [] });
+    expect(after).toMatchObject({
+      live: false,
+      running: false,
+      tasks: [],
+      submissions: [],
+    });
     expect(after.recent.every((task) => task.status === "terminal")).toBe(true);
     // The message that started the run is among the inputs, settled now.
     const input = after.inputs.find((one) => one.type === "input");
@@ -134,7 +176,11 @@ describe("a run held by a tool call that never ends and does not listen for a st
     expect(input?.status).not.toBe("queued");
     // Somebody who may not read the thread is told nothing of it.
     await bb!.person("mallory");
-    const refused = await bb!.request("mallory", "GET", `/api/v1/threads/${thread.id}/flight`);
+    const refused = await bb!.request(
+      "mallory",
+      "GET",
+      `/api/v1/threads/${thread.id}/flight`,
+    );
     expect(refused.status).toBeGreaterThanOrEqual(403);
   }, 30_000);
 });
@@ -143,11 +189,20 @@ describe("a message that arrives while a reply is being written, when that reply
   it("is not left waiting for a run that is over: it starts the next one", async () => {
     // At the pace a person sees, so that the reply is still being written when the next arrives.
     await deployment({ DOCODE_ECHO_TOKENS_PER_SECOND: "60" });
-    const thread = await bb!.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-      text: "/tool quick {}\n/then-fail The provider broke off",
-    });
+    const thread = await bb!.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "/tool quick {}\n/then-fail The provider broke off",
+      },
+    );
     const flight = () =>
-      bb!.api<ThreadFlight>("sawyer", "GET", `/api/v1/threads/${thread.id}/flight`);
+      bb!.api<ThreadFlight>(
+        "sawyer",
+        "GET",
+        `/api/v1/threads/${thread.id}/flight`,
+      );
     // The reply after the tool's result is being written: it takes a second or two to fail.
     await until(async () => {
       const found = await state(thread.id);
@@ -178,7 +233,13 @@ describe("a message that arrives while a reply is being written, when that reply
     // The message that waited is answered by a run of its own.
     const after = await state(thread.id);
     expect(after.busy).toBe(false);
-    expect(JSON.stringify(after.messages.at(-1)?.parts)).toContain("and another thing");
-    expect(await flight()).toMatchObject({ live: false, tasks: [], submissions: [] });
+    expect(JSON.stringify(after.messages.at(-1)?.parts)).toContain(
+      "and another thing",
+    );
+    expect(await flight()).toMatchObject({
+      live: false,
+      tasks: [],
+      submissions: [],
+    });
   }, 30_000);
 });

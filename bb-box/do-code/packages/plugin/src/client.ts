@@ -17,7 +17,11 @@ export interface OpClientOptions {
 }
 
 export interface OpClient {
-  call<O extends Op>(op: O, input: In<O>, options?: OpCallOptions): Promise<Out<O>>;
+  call<O extends Op>(
+    op: O,
+    input: In<O>,
+    options?: OpCallOptions,
+  ): Promise<Out<O>>;
 }
 
 export interface OpCallOptions {
@@ -26,12 +30,21 @@ export interface OpCallOptions {
 }
 
 /** The address and request an operation is called with: its REST door when it has one. */
-export function opRequest(op: Op, input: unknown): { method: string; path: string; body?: string } {
+export function opRequest(
+  op: Op,
+  input: unknown,
+): { method: string; path: string; body?: string } {
   const door = op.doors.http;
   if (door === undefined) {
-    return { method: "POST", path: `${OPS_PREFIX}${op.name}`, body: JSON.stringify(input ?? {}) };
+    return {
+      method: "POST",
+      path: `${OPS_PREFIX}${op.name}`,
+      body: JSON.stringify(input ?? {}),
+    };
   }
-  const rest: Record<string, unknown> = { ...(input as Record<string, unknown> | undefined) };
+  const rest: Record<string, unknown> = {
+    ...(input as Record<string, unknown> | undefined),
+  };
   const path = door.path
     .split("/")
     .filter(Boolean)
@@ -52,7 +65,11 @@ export function opRequest(op: Op, input: unknown): { method: string; path: strin
     const search = query.size === 0 ? "" : `?${query}`;
     return { method: door.method, path: `${API_PREFIX}/${path}${search}` };
   }
-  return { method: door.method, path: `${API_PREFIX}/${path}`, body: JSON.stringify(rest) };
+  return {
+    method: door.method,
+    path: `${API_PREFIX}/${path}`,
+    body: JSON.stringify(rest),
+  };
 }
 
 /**
@@ -72,7 +89,9 @@ export function createOpClient(options: OpClientOptions = {}): OpClient {
         credentials: "include",
         headers: {
           ...(body === undefined ? {} : { "content-type": "application/json" }),
-          ...(options.door === undefined ? {} : { [DOOR_HEADER]: options.door }),
+          ...(options.door === undefined
+            ? {}
+            : { [DOOR_HEADER]: options.door }),
           ...(plugin === undefined ? {} : { [APP_PLUGIN_HEADER]: plugin }),
           ...options.headers?.(),
         },

@@ -18,12 +18,16 @@ describe("the machine kinds a deployment names", () => {
     const answer = await kindsWith({ DOCODE_SANDBOX: "stand-in" });
     expect(answer.default).toBe("stand-in");
     expect(answer.misnamed).toBeUndefined();
-    expect((await kindsWith({ DOCODE_SANDBOX: "none" })).misnamed).toBeUndefined();
+    expect(
+      (await kindsWith({ DOCODE_SANDBOX: "none" })).misnamed,
+    ).toBeUndefined();
   });
 
   it("say which name no connector has, and the server starts all the same", async () => {
     const answer = await kindsWith({ DOCODE_SANDBOX: "daytonna" });
-    expect(answer.misnamed).toMatch(/^DOCODE_SANDBOX is "daytonna", which no machine kind/);
+    expect(answer.misnamed).toMatch(
+      /^DOCODE_SANDBOX is "daytonna", which no machine kind/,
+    );
     expect(answer.misnamed).toContain("stand-in");
     const kinds = await kindsWith({
       DOCODE_SANDBOX: "none",
@@ -49,7 +53,9 @@ describe("the machine kinds a deployment names", () => {
     const bb = await deployment({ DOCODE_SANDBOX: "none" });
     try {
       const thread = await newThread(bb);
-      const listed = await callTool(bb, thread.id, "machines", { action: "list" });
+      const listed = await callTool(bb, thread.id, "machines", {
+        action: "list",
+      });
       expect(listed.call.output).toBe(
         "There are no computers this thread may use or ask for. A person pairs a computer of their own, or has one shared with them, in the Machines app.",
       );

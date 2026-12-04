@@ -120,7 +120,9 @@ describe("theme failure handling", () => {
     const themeGetItem = vi.fn((): string | null => {
       throw cause;
     });
-    const getItem = vi.fn((key: string) => (key === "do-code:theme" ? themeGetItem() : null));
+    const getItem = vi.fn((key: string) =>
+      key === "do-code:theme" ? themeGetItem() : null,
+    );
     const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
     let readSnapshot: (() => unknown) | undefined;
     let subscribeToTheme: ((listener: () => void) => () => void) | undefined;
@@ -138,7 +140,10 @@ describe("theme failure handling", () => {
       },
     }));
     vi.stubGlobal("window", {
-      addEventListener: (type: string, listener: (event: StorageEvent) => void) => {
+      addEventListener: (
+        type: string,
+        listener: (event: StorageEvent) => void,
+      ) => {
         if (type === "storage") storageHandler = listener;
       },
       localStorage: createStorage({ getItem }),

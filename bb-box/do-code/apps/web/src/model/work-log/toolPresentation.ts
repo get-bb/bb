@@ -1,5 +1,8 @@
 import { isWorkspaceImagePreviewPath } from "@do-code/shared/filePreview";
-import { COMPUTER_USE_TOOL_SOURCE, dynamicToolSurface } from "@do-code/shared/toolActivity";
+import {
+  COMPUTER_USE_TOOL_SOURCE,
+  dynamicToolSurface,
+} from "@do-code/shared/toolActivity";
 import type {
   ToolActivityIcon,
   ToolActivityNativeAppReference,
@@ -31,7 +34,9 @@ function imageUrl(value: unknown): string | undefined {
   if (!raw) return undefined;
   try {
     const url = new URL(raw);
-    return url.protocol === "http:" || url.protocol === "https:" || url.protocol === "data:"
+    return url.protocol === "http:" ||
+      url.protocol === "https:" ||
+      url.protocol === "data:"
       ? url.href
       : undefined;
   } catch {
@@ -44,13 +49,17 @@ function pageUrl(value: unknown): string | undefined {
   if (!raw) return undefined;
   try {
     const url = new URL(raw);
-    return url.protocol === "http:" || url.protocol === "https:" ? url.href : undefined;
+    return url.protocol === "http:" || url.protocol === "https:"
+      ? url.href
+      : undefined;
   } catch {
     return undefined;
   }
 }
 
-function nativeAppReference(value: unknown): ToolActivityNativeAppReference | undefined {
+function nativeAppReference(
+  value: unknown,
+): ToolActivityNativeAppReference | undefined {
   const app = asRecord(value);
   const appId = trimmedString(app?.appId, 512);
   if (app?._tag === "app-id" && appId && /^[A-Za-z0-9._-]+$/u.test(appId)) {
@@ -101,7 +110,11 @@ function activitySource(value: unknown): ToolActivitySource | undefined {
   const key = trimmedString(source?.key, 512);
   const name = trimmedString(source?.name, 160);
   const kind = source?.kind;
-  if (!key || !name || (kind !== "browser" && kind !== "computer" && kind !== "integration")) {
+  if (
+    !key ||
+    !name ||
+    (kind !== "browser" && kind !== "computer" && kind !== "integration")
+  ) {
     return undefined;
   }
   const icon = activityIcon(source?.icon);
@@ -116,11 +129,14 @@ export function extractToolActivityPresentation(
   const toolSurface =
     payload?.toolSurface === "browser" || payload?.toolSurface === "computer"
       ? payload.toolSurface
-      : retainedSource?.kind === "computer" || retainedSource?.kind === "browser"
+      : retainedSource?.kind === "computer" ||
+          retainedSource?.kind === "browser"
         ? retainedSource.kind
         : payload?.type === "dynamic_tool"
           ? dynamicToolSurface(
-              typeof payload.toolName === "string" ? payload.toolName : undefined,
+              typeof payload.toolName === "string"
+                ? payload.toolName
+                : undefined,
               payload.input,
             )
           : undefined;

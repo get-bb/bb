@@ -8,5 +8,7 @@
 export const catalogOperationName = (name: string): string =>
   name
     .split(".")
-    .map((part) => part.replace(/-+([a-z0-9])/gi, (_, next: string) => next.toUpperCase()))
+    .map((part) =>
+      part.replace(/-+([a-z0-9])/gi, (_, next: string) => next.toUpperCase()),
+    )
     .join(".");

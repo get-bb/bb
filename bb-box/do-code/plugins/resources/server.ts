@@ -1,13 +1,20 @@
-import { type Caller, definePlugin, doc, fail, type ServerApi, threadHost } from "@do-code/plugin";
+import {
+  type Caller,
+  definePlugin,
+  doc,
+  fail,
+  type ServerApi,
+  threadHost,
+} from "@do-code/plugin";
 import { defineTool, section, Type } from "@do-code/plugin/agent";
 import type { Json, Resource } from "@do-code/protocol";
 import { type ResourceKind, resources } from "./contract.ts";
 
 /** The thread's list. Kept in order of when each thing was first put on it. */
-const ListDoc = doc<{ items: Record<string, Resource & { key?: string }>; order: string[] }>(
-  "resources.list",
-  () => ({ items: {}, order: [] }),
-);
+const ListDoc = doc<{
+  items: Record<string, Resource & { key?: string }>;
+  order: string[];
+}>("resources.list", () => ({ items: {}, order: [] }));
 
 const MAX_RESOURCES = 200;
 
@@ -22,7 +29,8 @@ function randomId(): string {
 function addedBy(caller: Caller): Resource["addedBy"] {
   // A plugin's tool that made the thing is what tracked it.
   const plugin = caller.via.findLast((id) => !id.startsWith("app:"));
-  if (plugin !== undefined && plugin !== "resources") return { type: "tool", id: plugin };
+  if (plugin !== undefined && plugin !== "resources")
+    return { type: "tool", id: plugin };
   if (caller.door === "agent" || caller.user === null) return { type: "agent" };
   return { type: "user", id: caller.user };
 }
@@ -37,7 +45,8 @@ export const resourcesPlugin = definePlugin({
   manifest: {
     id: "resources",
     name: "Resources",
-    description: "The list of what a thread is working on, which the info sidebar shows.",
+    description:
+      "The list of what a thread is working on, which the info sidebar shows.",
     core: true,
   },
   contracts: [resources],
@@ -52,7 +61,8 @@ export const resourcesPlugin = definePlugin({
     const threadId = thread.id;
     const list = thread.doc(ListDoc);
     const context = { threadId };
-    const kindOf = (kind: string): ResourceKind | null => bb.find(resources.kind, kind);
+    const kindOf = (kind: string): ResourceKind | null =>
+      bb.find(resources.kind, kind);
 
     const all = async (): Promise<Resource[]> => {
       const { items, order } = await list.get();
@@ -164,9 +174,13 @@ export const resourcesPlugin = definePlugin({
 
     bb.implement(resources.act, async ({ resourceId, action }) => {
       const resource = (await all()).find((one) => one.id === resourceId);
-      if (resource === undefined) fail("not_found", "That is not on this thread's list");
+      if (resource === undefined)
+        fail("not_found", "That is not on this thread's list");
       const kind = kindOf(resource!.kind);
-      if (kind?.act === undefined || !(kind.actions ?? []).some((one) => one.id === action)) {
+      if (
+        kind?.act === undefined ||
+        !(kind.actions ?? []).some((one) => one.id === action)
+      ) {
         fail("invalid", `There is no "${action}" for a ${resource!.kind}`);
       }
       const message = await kind!.act!(resource!, action, context);
@@ -178,16 +192,22 @@ export const resourcesPlugin = definePlugin({
     const undoable = async () =>
       (await all()).filter(
         (resource) =>
-          resource.ownership === "owned" && kindOf(resource.kind)?.cleanup !== undefined,
+          resource.ownership === "owned" &&
+          kindOf(resource.kind)?.cleanup !== undefined,
       );
-    bb.implement(resources.owned, async () => ({ resources: await undoable() }));
+    bb.implement(resources.owned, async () => ({
+      resources: await undoable(),
+    }));
     bb.implement(resources.cleanup, async () => {
       const cleaned: string[] = [];
       const failed: { title: string; reason: string }[] = [];
       for (const resource of await undoable()) {
         try {
           await kindOf(resource.kind)!.cleanup!(resource, context);
-          await bb.call(resources.untrack, { threadId, resourceId: resource.id });
+          await bb.call(resources.untrack, {
+            threadId,
+            resourceId: resource.id,
+          });
           cleaned.push(resource.title);
         } catch (error) {
           // One that cannot be undone stays on the list, and the rest are still tried.
@@ -200,7 +220,9 @@ export const resourcesPlugin = definePlugin({
       return { cleaned, failed };
     });
 
-    const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] });
+    const text = (value: string) => ({
+      output: [{ type: "text" as const, text: value }],
+    });
     const describe = (resource: Resource) =>
       `- ${resource.id} [${resource.kind}, ${resource.ownership}] ${resource.title}${
         resource.detail === undefined ? "" : ` (${resource.detail})`
@@ -236,36 +258,57 @@ export const resourcesPlugin = definePlugin({
                   "For track: what it is. One of the kinds the deployment knows, such as folder, machine or thread; plugins add more.",
               }),
             ),
-            title: Type.Optional(Type.String({ description: "For track: what to call it." })),
+            title: Type.Optional(
+              Type.String({ description: "For track: what to call it." }),
+            ),
             detail: Type.Optional(
-              Type.String({ description: "For track: a line about it, such as a path." }),
+              Type.String({
+                description: "For track: a line about it, such as a path.",
+              }),
             ),
             machine: Type.Optional(
-              Type.String({ description: "For track: the machine it is on, by name." }),
+              Type.String({
+                description: "For track: the machine it is on, by name.",
+              }),
             ),
-            path: Type.Optional(Type.String({ description: "For track: where it is." })),
-            id: Type.Optional(Type.String({ description: "For untrack: the resource's id." })),
+            path: Type.Optional(
+              Type.String({ description: "For track: where it is." }),
+            ),
+            id: Type.Optional(
+              Type.String({ description: "For untrack: the resource's id." }),
+            ),
           }),
           replay: "safe",
           execute: async (args) => {
             if (args.action === "list") {
               const tracked = await all();
               return text(
-                tracked.length === 0 ? "Nothing is tracked." : tracked.map(describe).join("\n"),
+                tracked.length === 0
+                  ? "Nothing is tracked."
+                  : tracked.map(describe).join("\n"),
               );
             }
             if (args.action === "untrack") {
-              if (args.id === undefined) return { ...text("untrack needs an id"), isError: true };
-              await bb.call(resources.untrack, { threadId, resourceId: args.id });
+              if (args.id === undefined)
+                return { ...text("untrack needs an id"), isError: true };
+              await bb.call(resources.untrack, {
+                threadId,
+                resourceId: args.id,
+              });
               return text(`Stopped tracking ${args.id}.`);
             }
             if (args.kind === undefined || args.title === undefined) {
-              return { ...text("track needs a kind and a title"), isError: true };
+              return {
+                ...text("track needs a kind and a title"),
+                isError: true,
+              };
             }
             if (kindOf(args.kind) === null) {
               const known = bb.read(resources.kind).map((kind) => kind.kind);
               return {
-                ...text(`There is no kind "${args.kind}". The kinds: ${known.join(", ")}.`),
+                ...text(
+                  `There is no kind "${args.kind}". The kinds: ${known.join(", ")}.`,
+                ),
                 isError: true,
               };
             }
@@ -275,10 +318,14 @@ export const resourcesPlugin = definePlugin({
               title: args.title,
               ...(args.detail === undefined ? {} : { detail: args.detail }),
               data: {
-                ...(args.machine === undefined ? {} : { machine: args.machine }),
+                ...(args.machine === undefined
+                  ? {}
+                  : { machine: args.machine }),
                 ...(args.path === undefined ? {} : { path: args.path }),
               },
-              ...(args.path === undefined ? {} : { key: `${args.machine ?? ""}:${args.path}` }),
+              ...(args.path === undefined
+                ? {}
+                : { key: `${args.machine ?? ""}:${args.path}` }),
             });
             return text(`Tracking ${resource.id}: ${resource.title}.`);
           },

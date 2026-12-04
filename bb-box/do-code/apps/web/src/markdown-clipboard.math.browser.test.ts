@@ -2,7 +2,12 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { chatMarkdownClipboardPayload } from "./markdown-clipboard";
 
-function select(start: Node, startOffset: number, end: Node, endOffset: number) {
+function select(
+  start: Node,
+  startOffset: number,
+  end: Node,
+  endOffset: number,
+) {
   const range = document.createRange();
   range.setStart(start, startOffset);
   range.setEnd(end, endOffset);
@@ -19,8 +24,12 @@ describe("copying rendered math", () => {
     const glyphs = document.querySelector(".katex-mathml")!.firstChild!;
 
     expect(
-      chatMarkdownClipboardPayload(select(paragraph.firstChild!, 0, paragraph.lastChild!, 7))?.text,
+      chatMarkdownClipboardPayload(
+        select(paragraph.firstChild!, 0, paragraph.lastChild!, 7),
+      )?.text,
     ).toBe("Area $\\pi r^2$ grows.");
-    expect(chatMarkdownClipboardPayload(select(glyphs, 0, glyphs, 1))?.text).toBe("$\\pi r^2$");
+    expect(
+      chatMarkdownClipboardPayload(select(glyphs, 0, glyphs, 1))?.text,
+    ).toBe("$\\pi r^2$");
   });
 });

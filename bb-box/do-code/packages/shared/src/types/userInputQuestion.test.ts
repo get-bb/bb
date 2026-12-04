@@ -4,11 +4,19 @@ import { describe, expect, it } from "vite-plus/test";
 import { OrchestrationV2UserInputQuestion } from "./orchestrationV2.ts";
 import { UserInputQuestion } from "./providerRuntime.ts";
 
-const question = { id: "editor", header: "Message", question: "Edit message", options: [] };
+const question = {
+  id: "editor",
+  header: "Message",
+  question: "Edit message",
+  options: [],
+};
 
 describe("initial user input answers", () => {
   it("keeps existing question payloads compatible and preserves exact initial text", () => {
-    for (const schema of [UserInputQuestion, OrchestrationV2UserInputQuestion]) {
+    for (const schema of [
+      UserInputQuestion,
+      OrchestrationV2UserInputQuestion,
+    ]) {
       const decode = Schema.decodeUnknownSync(schema);
       expect(decode(question).initialAnswer).toBeUndefined();
       for (const initialAnswer of [
@@ -16,7 +24,9 @@ describe("initial user input answers", () => {
         "  fix(server): keep whitespace\n\n",
         "detail\n".repeat(500),
       ]) {
-        expect(decode({ ...question, initialAnswer }).initialAnswer).toBe(initialAnswer);
+        expect(decode({ ...question, initialAnswer }).initialAnswer).toBe(
+          initialAnswer,
+        );
       }
     }
   });

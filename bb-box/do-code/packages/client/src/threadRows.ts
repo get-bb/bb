@@ -84,10 +84,14 @@ export function createThreadRows(options: ThreadRowsOptions) {
   const { me } = options;
   /** Whether a thread with no parent is a row of the Inbox. */
   const ofInbox = (summary: ThreadSummary) =>
-    options.everyThread === true ? summary.parentId === null : inInbox(summary, me);
+    options.everyThread === true
+      ? summary.parentId === null
+      : inInbox(summary, me);
   /** What the Inbox is listed with. */
   const inboxList = (archived: boolean) =>
-    options.everyThread === true ? { scope: "all", archived } : { scope: "inbox", archived };
+    options.everyThread === true
+      ? { scope: "all", archived }
+      : { scope: "inbox", archived };
   /** Every summary heard of, shown or not: a thread's projection needs its summary. */
   const summaries = new Map<string, ThreadSummary>();
   /** The threads the person lost while the page had them, until a row of theirs comes back. */
@@ -172,7 +176,8 @@ export function createThreadRows(options: ThreadRowsOptions) {
     options.storage?.write(rows);
   };
 
-  const isOpen = (threadId: string) => opened.has(threadId) || reading.has(threadId);
+  const isOpen = (threadId: string) =>
+    opened.has(threadId) || reading.has(threadId);
 
   const put = (summary: ThreadSummary) => {
     lostHere.delete(summary.id);
@@ -181,7 +186,8 @@ export function createThreadRows(options: ThreadRowsOptions) {
     // is kept as the object it was and nobody is told, so that no list is sorted again, no
     // open thread drawn again and nothing stored for it.
     const held = summaries.get(summary.id);
-    const same = held !== undefined && JSON.stringify(held) === JSON.stringify(summary);
+    const same =
+      held !== undefined && JSON.stringify(held) === JSON.stringify(summary);
     const wasShown = shown.has(summary.id);
     if (!same) summaries.set(summary.id, summary);
     touched.set(summary.id, Date.now());
@@ -229,9 +235,14 @@ export function createThreadRows(options: ThreadRowsOptions) {
    * that is here started it (a page opens a sub-thread from its parent's card).
    */
   const arrive = async (threadId: string) => {
-    const summary = await ask<ThreadSummary>("threads.get", { threadId }).catch(() => undefined);
+    const summary = await ask<ThreadSummary>("threads.get", { threadId }).catch(
+      () => undefined,
+    );
     if (summary === undefined) return;
-    if (ofInbox(summary) || (summary.parentId !== null && summaries.has(summary.parentId)))
+    if (
+      ofInbox(summary) ||
+      (summary.parentId !== null && summaries.has(summary.parentId))
+    )
       put(summary);
   };
 
@@ -253,7 +264,8 @@ export function createThreadRows(options: ThreadRowsOptions) {
   };
 
   const follow = async () => {
-    if (options.follow === undefined || following !== undefined || closed) return;
+    if (options.follow === undefined || following !== undefined || closed)
+      return;
     following = () => {};
     const stop = await options
       .follow({
@@ -268,15 +280,25 @@ export function createThreadRows(options: ThreadRowsOptions) {
             const known = summaries.get(event.threadId);
             // One lost here that they have no part in now is not asked for: the person is told
             // their part changed as they are taken out, after the page lost it.
-            if (known === undefined && lostHere.has(event.threadId) && event.viewer.role === null)
+            if (
+              known === undefined &&
+              lostHere.has(event.threadId) &&
+              event.viewer.role === null
+            )
               return;
             if (known === undefined) void arrive(event.threadId);
-            else put({ ...known, viewer: event.viewer, pinnedAt: event.viewer.pinnedAt });
+            else
+              put({
+                ...known,
+                viewer: event.viewer,
+                pinnedAt: event.viewer.pinnedAt,
+              });
           } else if (event.type === "thread.deleted") {
             // do-code people: deleted, or made private. One open here is asked again whether
             // it is still theirs to read: a writer's row returns, a reader's view ends. One the
             // page lost already (they were taken out of it) is not theirs: nothing to ask.
-            const open = isOpen(event.threadId) && !lostHere.has(event.threadId);
+            const open =
+              isOpen(event.threadId) && !lostHere.has(event.threadId);
             options.deleting?.(event.threadId)();
             remove(event.threadId);
             if (open) void refresh(event.threadId).catch(() => {});
@@ -321,18 +343,28 @@ export function createThreadRows(options: ThreadRowsOptions) {
       else remove(threadId);
     }
     // Kept rows the list no longer has, and that were never put since, go too.
-    for (const threadId of [...shown]) if (!summaries.has(threadId)) shown.delete(threadId);
+    for (const threadId of [...shown])
+      if (!summaries.has(threadId)) shown.delete(threadId);
     // The list is newest first, and a thread's row is what lets the threads it started be
     // shown (see `put`): threads nobody started go first, then each generation under them.
-    const depthOf = (summary: ThreadSummary, seen = new Set<string>()): number => {
+    const depthOf = (
+      summary: ThreadSummary,
+      seen = new Set<string>(),
+    ): number => {
       const parent =
         summary.parentId === null || seen.has(summary.id)
           ? undefined
           : listed.find((one) => one.id === summary.parentId);
-      return parent === undefined ? 0 : 1 + depthOf(parent, seen.add(summary.id));
+      return parent === undefined
+        ? 0
+        : 1 + depthOf(parent, seen.add(summary.id));
     };
-    const depths = new Map(listed.map((summary) => [summary.id, depthOf(summary)]));
-    for (const summary of listed.toSorted((a, b) => depths.get(a.id)! - depths.get(b.id)!)) {
+    const depths = new Map(
+      listed.map((summary) => [summary.id, depthOf(summary)]),
+    );
+    for (const summary of listed.toSorted(
+      (a, b) => depths.get(a.id)! - depths.get(b.id)!,
+    )) {
       // A row put while the list was on its way is newer than the list.
       if ((touched.get(summary.id) ?? 0) < began) put(summary);
     }
@@ -357,7 +389,10 @@ export function createThreadRows(options: ThreadRowsOptions) {
     (listing ??= (async () => {
       await relist().catch(notListed);
       if (options.follow === undefined && !closed) {
-        poll = setInterval(() => void relist().catch(() => {}), options.pollMs ?? 2000);
+        poll = setInterval(
+          () => void relist().catch(() => {}),
+          options.pollMs ?? 2000,
+        );
       }
     })());
   void listed();
@@ -433,7 +468,8 @@ export function createThreadRows(options: ThreadRowsOptions) {
       if (known !== undefined) put(known);
       const reading = ask<unknown>("threads.state", { threadId });
       reading.catch(() => {});
-      if (summaries.get(threadId) === undefined) await refresh(threadId).catch(() => {});
+      if (summaries.get(threadId) === undefined)
+        await refresh(threadId).catch(() => {});
       if (summaries.get(threadId) === undefined) return false;
       return reading.then(
         () => true,
@@ -441,7 +477,8 @@ export function createThreadRows(options: ThreadRowsOptions) {
       );
     },
     /** A thread is being launched with this first message: its row names the run after it. */
-    launching: (threadId: string, messageId: string) => void launched.set(threadId, messageId),
+    launching: (threadId: string, messageId: string) =>
+      void launched.set(threadId, messageId),
     firstMessageOf: (threadId: string) => launched.get(threadId),
     /**
      * A command on a thread: `change` is shown at once, the operation is called (after the
@@ -462,18 +499,26 @@ export function createThreadRows(options: ThreadRowsOptions) {
       }
       const unchange = () => {
         if (change === undefined) return;
-        const left = (pending.get(threadId) ?? []).filter((one) => one !== change);
+        const left = (pending.get(threadId) ?? []).filter(
+          (one) => one !== change,
+        );
         if (left.length === 0) pending.delete(threadId);
         else pending.set(threadId, left);
         changed();
       };
       const run = async () => {
         let answer: unknown;
-        const deleted = op === "threads.delete" ? options.deleting?.(threadId) : undefined;
+        const deleted =
+          op === "threads.delete" ? options.deleting?.(threadId) : undefined;
         try {
-          answer = await options.call(op, { ...input, threadId }, { keepalive: true });
+          answer = await options.call(
+            op,
+            { ...input, threadId },
+            { keepalive: true },
+          );
         } catch (error) {
-          if (!(op === "threads.delete" && options.statusOf(error) === 404)) throw error;
+          if (!(op === "threads.delete" && options.statusOf(error) === 404))
+            throw error;
         } finally {
           deleted?.();
         }

@@ -21,7 +21,9 @@ export function updateComposerTypingGuard(
   switch (event.type) {
     case "requests": {
       const seen = new Set(state.seen);
-      const held = new Set([...state.held].filter((id) => event.requestIds.includes(id)));
+      const held = new Set(
+        [...state.held].filter((id) => event.requestIds.includes(id)),
+      );
       for (const id of event.requestIds) {
         if (
           !seen.has(id) &&

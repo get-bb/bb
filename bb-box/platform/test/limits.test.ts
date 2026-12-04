@@ -7,7 +7,13 @@ import { maxOpenAddresses, maxOpenTotal } from "../src/live/front.ts";
 import { defaultOpenPerAddress, readSettings } from "../src/settings.ts";
 import { addressKey, openLimits } from "../src/live/limits.ts";
 
-const caps = { perAddress: 3, burst: 5, refillPerSecond: 1, total: 7, addresses: 4 };
+const caps = {
+  perAddress: 3,
+  burst: 5,
+  refillPerSecond: 1,
+  total: 7,
+  addresses: 4,
+};
 
 test("an address may hold so many open, and make so many in a burst", () => {
   let clock = 0;
@@ -39,7 +45,8 @@ test("so many addresses are remembered; a quiet one makes room, a busy one does 
   let clock = 0;
   const limits = openLimits(caps, () => clock);
   const busy = limits.admit("10.0.3.1");
-  for (const address of ["10.0.3.2", "10.0.3.3", "10.0.3.4"]) limits.admit(address)!();
+  for (const address of ["10.0.3.2", "10.0.3.3", "10.0.3.4"])
+    limits.admit(address)!();
   expect(limits.admit("10.0.3.5")).toBeUndefined();
   expect(limits.held().addresses).toBe(4);
   // Once the quiet ones have their burst back, they are forgotten for the new one.
@@ -51,7 +58,9 @@ test("so many addresses are remembered; a quiet one makes room, a busy one does 
 
 test("an IPv6 address counts as its /64", () => {
   expect(addressKey("2001:db8:1:2:aaaa::1")).toBe("2001:db8:1:2::/64");
-  expect(addressKey("2001:0db8:0001:0002:ffff:0:0:9")).toBe("2001:db8:1:2::/64");
+  expect(addressKey("2001:0db8:0001:0002:ffff:0:0:9")).toBe(
+    "2001:db8:1:2::/64",
+  );
   expect(addressKey("::1")).toBe("0:0:0:0::/64");
   expect(addressKey("::ffff:192.0.2.7")).toBe("192.0.2.7");
   expect(addressKey("192.0.2.7")).toBe("192.0.2.7");
@@ -81,13 +90,20 @@ test("an address counts the same however it is written", () => {
 
 test("the platform's own caps", () => {
   const { bodyMs, publishIdleMs, openAnswerMs } = readSettings([], {});
-  expect([bodyMs, publishIdleMs, openAnswerMs]).toEqual([30_000, 30_000, 60_000]);
-  expect([defaultOpenPerAddress, maxOpenTotal, maxOpenAddresses]).toEqual([50, 256, 10_000]);
+  expect([bodyMs, publishIdleMs, openAnswerMs]).toEqual([
+    30_000, 30_000, 60_000,
+  ]);
+  expect([defaultOpenPerAddress, maxOpenTotal, maxOpenAddresses]).toEqual([
+    50, 256, 10_000,
+  ]);
 });
 
 test("the limit per address is a setting: BB_BOX_OPEN_PER_ADDRESS, from 1 to the total", () => {
   const read = (value?: string) =>
-    readSettings([], value === undefined ? {} : { BB_BOX_OPEN_PER_ADDRESS: value }).openPerAddress;
+    readSettings(
+      [],
+      value === undefined ? {} : { BB_BOX_OPEN_PER_ADDRESS: value },
+    ).openPerAddress;
   expect(read()).toBe(50);
   expect(read("")).toBe(50);
   expect(read("1")).toBe(1);

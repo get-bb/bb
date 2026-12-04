@@ -98,7 +98,9 @@ serve(
     "oauth.start": ({ provider }) => {
       oauthState = randomBytes(8).toString("hex");
       const back = encodeURIComponent(`${openUrl}/oauth/return`);
-      return { url: `${provider}/oauth/provider?state=${oauthState}&redirect_uri=${back}` };
+      return {
+        url: `${provider}/oauth/provider?state=${oauthState}&redirect_uri=${back}`,
+      };
     },
     "oauth.status": () => ({ connected, cookieSeen }),
   },
@@ -110,11 +112,17 @@ serve(
           const name = path.slice(1);
           if (request.headers.cookie !== undefined) cookieSeen = true;
           if (!validSignature(name, url.searchParams)) {
-            return answer(response, 403, "text/plain", "That link is not signed, or has expired.");
+            return answer(
+              response,
+              403,
+              "text/plain",
+              "That link is not signed, or has expired.",
+            );
           }
           if (name === "echo") {
             const chunks: Buffer[] = [];
-            for await (const chunk of request as AsyncIterable<Buffer>) chunks.push(chunk);
+            for await (const chunk of request as AsyncIterable<Buffer>)
+              chunks.push(chunk);
             return answer(
               response,
               200,
@@ -131,7 +139,8 @@ serve(
                 "strict-transport-security": "max-age=31536000",
                 "alt-svc": 'h3=":4433"',
                 nel: '{"report_to":"x","max_age":1}',
-                "report-to": '{"group":"x","max_age":1,"endpoints":[{"url":"https://elsewhere"}]}',
+                "report-to":
+                  '{"group":"x","max_age":1,"endpoints":[{"url":"https://elsewhere"}]}',
                 "access-control-allow-origin": "*",
                 "service-worker-allowed": "/",
                 link: "</x>; rel=preload",
@@ -154,18 +163,23 @@ serve(
             response.writeHead(200);
             return void response.end("<script>no type</script>");
           }
-          const picture = Object.hasOwn(pictures, name) ? pictures[name] : undefined;
-          if (picture === undefined) return answer(response, 404, "text/plain", "No such thing.");
+          const picture = Object.hasOwn(pictures, name)
+            ? pictures[name]
+            : undefined;
+          if (picture === undefined)
+            return answer(response, 404, "text/plain", "No such thing.");
           answer(response, 200, picture.type, picture.body);
         },
       },
       "/computers": {
         http: (request, response, caller, path) => {
           // Answers at once, without reading what is being sent.
-          if (path === "/early") return answer(response, 200, "text/plain", "early");
+          if (path === "/early")
+            return answer(response, 200, "text/plain", "early");
           // An app's own sign-in, asked for in each way a challenge can be written.
           const challenges: Record<string, string | string[]> = {
-            "/bearer": 'Bearer realm="door", error="invalid_token", error_description="a, b"',
+            "/bearer":
+              'Bearer realm="door", error="invalid_token", error_description="a, b"',
             "/basic": 'Basic realm="door"',
             "/mixed": 'Bearer realm="door", Basic realm="door"',
             "/twice": ['Bearer realm="door"', "Negotiate"],
@@ -178,7 +192,8 @@ serve(
             return void response.end();
           }
           // Its own BB_APP_TOKEN, for the test that it never comes back in to an open route.
-          if (path === "/own-token") return answer(response, 200, "text/plain", appToken());
+          if (path === "/own-token")
+            return answer(response, 200, "text/plain", appToken());
           // Answers any method itself, with CORS headers of its own the platform must drop.
           if (path === "/cors") {
             response.writeHead(200, {
@@ -190,7 +205,12 @@ serve(
           }
           // What reached it, for the tests of what is passed on.
           if (path === "/headers") {
-            return answer(response, 200, "application/json", JSON.stringify(request.headers));
+            return answer(
+              response,
+              200,
+              "application/json",
+              JSON.stringify(request.headers),
+            );
           }
           // Starts its answer and holds it open, reading nothing, for longer than the platform
           // waits for a body.
@@ -203,11 +223,18 @@ serve(
             response.on("close", () => clearTimeout(end));
             return;
           }
-          if (path !== "/install.sh") return answer(response, 404, "text/plain", "No such thing.");
-          answer(response, 200, "text/x-shellscript", `#!/bin/sh\nconnect ${openUrl}/computers\n`);
+          if (path !== "/install.sh")
+            return answer(response, 404, "text/plain", "No such thing.");
+          answer(
+            response,
+            200,
+            "text/x-shellscript",
+            `#!/bin/sh\nconnect ${openUrl}/computers\n`,
+          );
         },
         // A daemon's WebSocket: only with this computer's own token.
-        allow: (request) => request.headers.authorization === "Bearer computer-secret",
+        allow: (request) =>
+          request.headers.authorization === "Bearer computer-secret",
         websocket: (socket, caller, path, request) => {
           socket.send(
             JSON.stringify({
@@ -231,7 +258,12 @@ serve(
       "/uploads": {
         http: (request, response, caller, path) => {
           if (path === "/last") {
-            return answer(response, 200, "application/json", JSON.stringify({ bytes: lastUpload }));
+            return answer(
+              response,
+              200,
+              "application/json",
+              JSON.stringify({ bytes: lastUpload }),
+            );
           }
           if (path === "/file") {
             if (request.headers["if-none-match"] === '"f1"') {
@@ -253,14 +285,19 @@ serve(
             });
             return void response.end("the file's bytes");
           }
-          if (request.method === "OPTIONS") return answer(response, 200, "text/plain", "backend");
+          if (request.method === "OPTIONS")
+            return answer(response, 200, "text/plain", "backend");
           let bytes = 0;
           lastUpload = 0;
           request.on("data", (chunk: Buffer) => {
             const before = bytes;
             bytes += chunk.length;
             lastUpload = bytes;
-            if (path === "/first" && before < 2 * 1024 * 1024 && bytes >= 2 * 1024 * 1024) {
+            if (
+              path === "/first" &&
+              before < 2 * 1024 * 1024 &&
+              bytes >= 2 * 1024 * 1024
+            ) {
               response.writeHead(200, { "content-type": "text/plain" });
               response.write(`first ${bytes}\n`);
             }
@@ -269,7 +306,12 @@ serve(
           request.on("end", () =>
             path === "/first"
               ? response.end(`all ${bytes}\n`)
-              : answer(response, 200, "application/json", JSON.stringify({ bytes })),
+              : answer(
+                  response,
+                  200,
+                  "application/json",
+                  JSON.stringify({ bytes }),
+                ),
           );
         },
       },
@@ -281,20 +323,37 @@ serve(
             // "Another site": it sends the browser back where it was told, if that is the door.
             const back = url.searchParams.get("redirect_uri") ?? "";
             if (!back.startsWith(`${openUrl}/oauth/`)) {
-              return answer(response, 400, "text/plain", "Not a known return address.");
+              return answer(
+                response,
+                400,
+                "text/plain",
+                "Not a known return address.",
+              );
             }
             const state = url.searchParams.get("state") ?? "";
-            response.writeHead(302, { location: `${back}?code=c0de&state=${state}` });
+            response.writeHead(302, {
+              location: `${back}?code=c0de&state=${state}`,
+            });
             return void response.end();
           }
           if (path === "/return") {
-            if (oauthState === undefined || url.searchParams.get("state") !== oauthState) {
-              return answer(response, 400, "text/plain", "This sign-in was not started here.");
+            if (
+              oauthState === undefined ||
+              url.searchParams.get("state") !== oauthState
+            ) {
+              return answer(
+                response,
+                400,
+                "text/plain",
+                "This sign-in was not started here.",
+              );
             }
             oauthState = undefined;
             connected = url.searchParams.get("code") === "c0de";
             // On into the app, on the platform's own address.
-            response.writeHead(302, { location: `${publicUrl}/a/door/connected` });
+            response.writeHead(302, {
+              location: `${publicUrl}/a/door/connected`,
+            });
             return void response.end();
           }
           answer(response, 404, "text/plain", "No such thing.");

@@ -32,7 +32,9 @@ export function projectScriptRuntimeEnv(
   return env;
 }
 
-export function setupProjectScript(scripts: readonly ProjectScript[]): ProjectScript | null {
+export function setupProjectScript(
+  scripts: readonly ProjectScript[],
+): ProjectScript | null {
   return scripts.find((script) => script.runOnWorktreeCreate) ?? null;
 }
 
@@ -41,10 +43,14 @@ export function projectScriptMenuLabel(script: ProjectScript): string {
     ...(script.runOnWorktreeCreate ? ["setup"] : []),
     ...(script.runOnSettle ? ["on settle"] : []),
   ];
-  return roles.length === 0 ? script.name : `${script.name} (${roles.join(", ")})`;
+  return roles.length === 0
+    ? script.name
+    : `${script.name} (${roles.join(", ")})`;
 }
 
-export function settleProjectScript(scripts: readonly ProjectScript[]): ProjectScript | null {
+export function settleProjectScript(
+  scripts: readonly ProjectScript[],
+): ProjectScript | null {
   return scripts.find((script) => script.runOnSettle === true) ?? null;
 }
 

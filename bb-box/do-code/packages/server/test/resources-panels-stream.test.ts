@@ -44,7 +44,8 @@ function shelf<Item extends { id: string }>() {
     service: {
       list: async () => {
         const value = held.items;
-        if (held.slow) await new Promise<void>((finish) => held.readings.push({ finish }));
+        if (held.slow)
+          await new Promise<void>((finish) => held.readings.push({ finish }));
         return value;
       },
       watch: async (listener: () => void) => {
@@ -76,9 +77,12 @@ let thread: ThreadSummary;
  * next one begins one): every list of one kind it shows, in order, the first being the read.
  */
 async function open(kind: "resources" | "panels") {
-  await vi.waitFor(async () => expect(await bb.evictThread(thread.id)).toBe(true));
+  await vi.waitFor(async () =>
+    expect(await bb.evictThread(thread.id)).toBe(true),
+  );
   const view = await bb.view("sawyer", thread.id);
-  const said = () => view.states().map((state) => state[kind].map((one) => one.id));
+  const said = () =>
+    view.states().map((state) => state[kind].map((one) => one.id));
   return {
     get said() {
       return said();
@@ -90,7 +94,9 @@ async function open(kind: "resources" | "panels") {
 beforeAll(async () => {
   bb = await createTestDeployment({ plugins: [shelfPlugin] });
   await bb.person("sawyer");
-  thread = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", { title: "Shelf" });
+  thread = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
+    title: "Shelf",
+  });
 });
 afterAll(() => bb?.close());
 
@@ -107,52 +113,55 @@ const cases = [
   },
 ];
 
-describe.each(cases)("a thread's stream and its $kind", ({ kind, held, make }) => {
-  it("says one that was added between its snapshot and its watch being set", async () => {
-    held.items = [];
-    // Added after the snapshot was read and before anything listens: nobody is told.
-    held.watching = () => {
-      held.watching = () => {};
-      held.items = [make("a1")];
-    };
-    const stream = await open(kind);
-    await vi.waitFor(() => expect(stream.said.at(-1)).toEqual(["a1"]));
-    stream.stop();
-  });
-
-  it("says that one was taken away between its snapshot and its watch being set", async () => {
-    held.items = [make("a2")];
-    held.watching = () => {
-      held.watching = () => {};
+describe.each(cases)(
+  "a thread's stream and its $kind",
+  ({ kind, held, make }) => {
+    it("says one that was added between its snapshot and its watch being set", async () => {
       held.items = [];
-    };
-    const stream = await open(kind);
-    await vi.waitFor(() => expect(stream.said.at(-1)).toEqual([]));
-    stream.stop();
-  });
+      // Added after the snapshot was read and before anything listens: nobody is told.
+      held.watching = () => {
+        held.watching = () => {};
+        held.items = [make("a1")];
+      };
+      const stream = await open(kind);
+      await vi.waitFor(() => expect(stream.said.at(-1)).toEqual(["a1"]));
+      stream.stop();
+    });
 
-  it("ends on the list as it is when an older reading of it finishes last", async () => {
-    held.items = [];
-    const stream = await open(kind);
-    held.slow = true;
-    held.readings.length = 0;
-    try {
-      // Added, then taken away at once: two changes, and two readings unless they take turns.
-      held.change([make("a3")]);
-      held.change([]);
-      // Whatever was begun is finished newest first, for as long as readings are begun.
-      for (let quiet = 0; quiet < 20;) {
-        const reading = held.readings.pop();
-        if (reading === undefined) quiet += 1;
-        else quiet = 0;
-        reading?.finish();
-        await new Promise((resolve) => setTimeout(resolve, 5));
+    it("says that one was taken away between its snapshot and its watch being set", async () => {
+      held.items = [make("a2")];
+      held.watching = () => {
+        held.watching = () => {};
+        held.items = [];
+      };
+      const stream = await open(kind);
+      await vi.waitFor(() => expect(stream.said.at(-1)).toEqual([]));
+      stream.stop();
+    });
+
+    it("ends on the list as it is when an older reading of it finishes last", async () => {
+      held.items = [];
+      const stream = await open(kind);
+      held.slow = true;
+      held.readings.length = 0;
+      try {
+        // Added, then taken away at once: two changes, and two readings unless they take turns.
+        held.change([make("a3")]);
+        held.change([]);
+        // Whatever was begun is finished newest first, for as long as readings are begun.
+        for (let quiet = 0; quiet < 20;) {
+          const reading = held.readings.pop();
+          if (reading === undefined) quiet += 1;
+          else quiet = 0;
+          reading?.finish();
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+      } finally {
+        held.slow = false;
+        for (const reading of held.readings.splice(0)) reading.finish();
       }
-    } finally {
-      held.slow = false;
-      for (const reading of held.readings.splice(0)) reading.finish();
-    }
-    expect(stream.said.at(-1)).toEqual([]);
-    stream.stop();
-  });
-});
+      expect(stream.said.at(-1)).toEqual([]);
+      stream.stop();
+    });
+  },
+);

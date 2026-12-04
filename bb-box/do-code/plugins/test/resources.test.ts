@@ -38,18 +38,35 @@ describe("a thread's resources", () => {
       "GET",
       `/api/v1/resources/${thread.id}`,
     );
-    expect(resources.map((resource) => resource.title)).toEqual(["bb-150k (main)"]);
+    expect(resources.map((resource) => resource.title)).toEqual([
+      "bb-150k (main)",
+    ]);
 
     // A person adds one too, and takes the agent's off.
-    const mine = await bb.api<Resource>("sawyer", "POST", `/api/v1/resources/${thread.id}`, {
-      kind: "folder",
-      title: "notes",
-      data: { path: "/workspace/notes" },
-    });
+    const mine = await bb.api<Resource>(
+      "sawyer",
+      "POST",
+      `/api/v1/resources/${thread.id}`,
+      {
+        kind: "folder",
+        title: "notes",
+        data: { path: "/workspace/notes" },
+      },
+    );
     expect(mine.addedBy).toEqual({ type: "user", id: "sawyer" });
-    await bb.api("sawyer", "DELETE", `/api/v1/resources/${thread.id}/${resources[0]!.id}`);
-    const state = await bb.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${thread.id}/state`);
-    expect(state.resources.map((resource) => resource.title)).toEqual(["notes"]);
+    await bb.api(
+      "sawyer",
+      "DELETE",
+      `/api/v1/resources/${thread.id}/${resources[0]!.id}`,
+    );
+    const state = await bb.api<ThreadState>(
+      "sawyer",
+      "GET",
+      `/api/v1/threads/${thread.id}/state`,
+    );
+    expect(state.resources.map((resource) => resource.title)).toEqual([
+      "notes",
+    ]);
   });
 
   it("refuses a kind nothing defines", async () => {

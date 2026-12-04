@@ -1,5 +1,12 @@
 import { type RunId } from "@do-code/shared/types";
-import { type MouseEvent, type ReactNode, memo, useLayoutEffect, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  memo,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { type TurnDiffFileChange } from "../../types";
 import {
   buildTurnDiffTree,
@@ -7,7 +14,12 @@ import {
   type TurnDiffTreeNode,
 } from "../../lib/turnDiffTree";
 import { ChevronRightIcon, FileDiffIcon } from "~/lib/icons";
-import { ChevronsDownUp, ChevronsUpDown, Folder, FolderClosed } from "~/lib/iconNodes";
+import {
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Folder,
+  FolderClosed,
+} from "~/lib/iconNodes";
 import { cn } from "~/lib/utils";
 import { DiffStatLabel, hasNonZeroStat } from "./DiffStatLabel";
 import { PierreEntryIcon } from "./PierreEntryIcon";
@@ -27,7 +39,10 @@ interface ChangedFileRow {
   depth: number;
 }
 
-export type ChangedFileContextMenuHandler = (filePath: string, event: MouseEvent) => void;
+export type ChangedFileContextMenuHandler = (
+  filePath: string,
+  event: MouseEvent,
+) => void;
 
 export const ChangedFilesCard = memo(function ChangedFilesCard(props: {
   runId: RunId;
@@ -75,10 +90,18 @@ export const ChangedFilesCard = memo(function ChangedFilesCard(props: {
         <div className="flex shrink-0 items-center gap-1">
           {hasDirectories && (
             <LazyTooltip
-              content={allDirectoriesExpanded ? "Collapse all folders" : "Expand all folders"}
+              content={
+                allDirectoriesExpanded
+                  ? "Collapse all folders"
+                  : "Expand all folders"
+              }
             >
               <IconButton
-                label={allDirectoriesExpanded ? "Collapse all folders" : "Expand all folders"}
+                label={
+                  allDirectoriesExpanded
+                    ? "Collapse all folders"
+                    : "Expand all folders"
+                }
                 size="sm"
                 variant="ghost"
                 data-scroll-anchor-ignore
@@ -86,7 +109,9 @@ export const ChangedFilesCard = memo(function ChangedFilesCard(props: {
                 icon={
                   <MorphIcon
                     className="size-3.5"
-                    icon={allDirectoriesExpanded ? ChevronsDownUp : ChevronsUpDown}
+                    icon={
+                      allDirectoriesExpanded ? ChevronsDownUp : ChevronsUpDown
+                    }
                   />
                 }
               />
@@ -100,7 +125,9 @@ export const ChangedFilesCard = memo(function ChangedFilesCard(props: {
               icon={<FileDiffIcon className="size-3.5" />}
               onClick={() => onOpenTurnDiff(runId, files[0]?.path)}
             >
-              <span className="hidden @[24rem]/changed-files:inline">Open diff</span>
+              <span className="hidden @[24rem]/changed-files:inline">
+                Open diff
+              </span>
             </Button>
           </LazyTooltip>
         </div>
@@ -126,8 +153,14 @@ export const ChangedFilesTree = memo(function ChangedFilesTree(props: {
   onOpenTurnDiff: (runId: RunId, filePath?: string) => void;
   onFileContextMenu?: ChangedFileContextMenuHandler | undefined;
 }) {
-  const { files, allDirectoriesExpanded, onOpenTurnDiff, resolvedTheme, runId, onFileContextMenu } =
-    props;
+  const {
+    files,
+    allDirectoriesExpanded,
+    onOpenTurnDiff,
+    resolvedTheme,
+    runId,
+    onFileContextMenu,
+  } = props;
   // Overrides apply only while their key matches the current one, so starting from no key is
   // the same as starting with no overrides. That lets this hook run before the tree is built,
   // and the compiler caches the tree on `files`.
@@ -146,7 +179,8 @@ export const ChangedFilesTree = memo(function ChangedFilesTree(props: {
 
   const toggleDirectory = (pathValue: string) => {
     setDirectoryExpansionState((current) => {
-      const nextOverrides = current.key === expansionStateKey ? current.overrides : {};
+      const nextOverrides =
+        current.key === expansionStateKey ? current.overrides : {};
       return {
         key: expansionStateKey,
         overrides: {
@@ -157,13 +191,18 @@ export const ChangedFilesTree = memo(function ChangedFilesTree(props: {
     });
   };
 
-  const rows = collectExpandedRows(treeNodes, expandedDirectories, allDirectoriesExpanded);
+  const rows = collectExpandedRows(
+    treeNodes,
+    expandedDirectories,
+    allDirectoriesExpanded,
+  );
   const virtualized = rows.length > VIRTUALIZE_AFTER_ROWS;
 
   const renderRow = ({ node, depth }: ChangedFileRow) => {
     const leftPadding = 8 + depth * 14;
     if (node.kind === "directory") {
-      const isExpanded = expandedDirectories[node.path] ?? allDirectoriesExpanded;
+      const isExpanded =
+        expandedDirectories[node.path] ?? allDirectoriesExpanded;
       return (
         <button
           key={`dir:${node.path}`}
@@ -190,7 +229,10 @@ export const ChangedFilesTree = memo(function ChangedFilesTree(props: {
           </span>
           {hasNonZeroStat(node.stat) && (
             <span className="ml-auto shrink-0 font-mono text-3xs tabular-nums">
-              <DiffStatLabel additions={node.stat.additions} deletions={node.stat.deletions} />
+              <DiffStatLabel
+                additions={node.stat.additions}
+                deletions={node.stat.deletions}
+              />
             </span>
           )}
         </button>
@@ -227,14 +269,23 @@ export const ChangedFilesTree = memo(function ChangedFilesTree(props: {
         </span>
         {node.stat && (
           <span className="ml-auto shrink-0 font-mono text-3xs tabular-nums">
-            <DiffStatLabel additions={node.stat.additions} deletions={node.stat.deletions} />
+            <DiffStatLabel
+              additions={node.stat.additions}
+              deletions={node.stat.deletions}
+            />
           </span>
         )}
       </button>
     );
   };
 
-  return <ChangedFilesRows rows={rows} renderRow={renderRow} virtualized={virtualized} />;
+  return (
+    <ChangedFilesRows
+      rows={rows}
+      renderRow={renderRow}
+      virtualized={virtualized}
+    />
+  );
 });
 
 function ChangedFilesRows({
@@ -260,7 +311,11 @@ function ChangedFilesRows({
     // Observe its ancestors too: streaming text and timeline layout can move the card.
     const ancestors: HTMLElement[] = [container, rowSize];
     let scrollElement: HTMLElement | null = null;
-    for (let parent = container.parentElement; parent; parent = parent.parentElement) {
+    for (
+      let parent = container.parentElement;
+      parent;
+      parent = parent.parentElement
+    ) {
       ancestors.push(parent);
       if (/auto|scroll/.test(getComputedStyle(parent).overflowY)) {
         scrollElement = parent;
@@ -275,20 +330,27 @@ function ChangedFilesRows({
       const viewportTop = scrollElement
         ? scrollElement.getBoundingClientRect().top + scrollElement.clientTop
         : 0;
-      const viewportHeight = scrollElement?.clientHeight ?? document.documentElement.clientHeight;
+      const viewportHeight =
+        scrollElement?.clientHeight ?? document.documentElement.clientHeight;
       const start = Math.max(
         0,
-        Math.min(rows.length, Math.floor((viewportTop - listTop) / rowHeight) - ROW_OVERSCAN),
+        Math.min(
+          rows.length,
+          Math.floor((viewportTop - listTop) / rowHeight) - ROW_OVERSCAN,
+        ),
       );
       const end = Math.max(
         start,
         Math.min(
           rows.length,
-          Math.ceil((viewportTop + viewportHeight - listTop) / rowHeight) + ROW_OVERSCAN,
+          Math.ceil((viewportTop + viewportHeight - listTop) / rowHeight) +
+            ROW_OVERSCAN,
         ),
       );
       setRange((current) =>
-        current.start === start && current.end === end && current.rowHeight === rowHeight
+        current.start === start &&
+        current.end === end &&
+        current.rowHeight === rowHeight
           ? current
           : { start, end, rowHeight },
       );
@@ -315,10 +377,15 @@ function ChangedFilesRows({
   }, [virtualized, rows.length]);
 
   const focusedIndex =
-    focusedPath === null ? -1 : rows.findIndex((row) => row.node.path === focusedPath);
+    focusedPath === null
+      ? -1
+      : rows.findIndex((row) => row.node.path === focusedPath);
   const start = virtualized ? range.start : 0;
   const end = virtualized ? Math.min(rows.length, range.end) : rows.length;
-  const indices = Array.from({ length: Math.max(0, end - start) }, (_, index) => start + index);
+  const indices = Array.from(
+    { length: Math.max(0, end - start) },
+    (_, index) => start + index,
+  );
   // Keep keyboard focus on its row when mouse scrolling moves it outside the render window.
   if (focusedIndex >= 0 && focusedIndex < start) indices.unshift(focusedIndex);
   if (focusedIndex >= end) indices.push(focusedIndex);
@@ -327,13 +394,18 @@ function ChangedFilesRows({
       <div
         ref={containerRef}
         className="relative"
-        style={virtualized ? { height: rows.length * range.rowHeight } : undefined}
+        style={
+          virtualized ? { height: rows.length * range.rowHeight } : undefined
+        }
         onFocusCapture={(event) => {
-          const row = event.target.closest<HTMLElement>("[data-changed-file-row]");
+          const row = event.target.closest<HTMLElement>(
+            "[data-changed-file-row]",
+          );
           setFocusedPath(row?.dataset.changedFileRow ?? null);
         }}
         onBlurCapture={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setFocusedPath(null);
+          if (!event.currentTarget.contains(event.relatedTarget))
+            setFocusedPath(null);
         }}
       >
         {virtualized && (
@@ -370,14 +442,25 @@ function collectExpandedRows(
 ): ChangedFileRow[] {
   for (const node of nodes) {
     rows.push({ node, depth });
-    if (node.kind === "directory" && (overrides[node.path] ?? allDirectoriesExpanded)) {
-      collectExpandedRows(node.children, overrides, allDirectoriesExpanded, depth + 1, rows);
+    if (
+      node.kind === "directory" &&
+      (overrides[node.path] ?? allDirectoriesExpanded)
+    ) {
+      collectExpandedRows(
+        node.children,
+        overrides,
+        allDirectoriesExpanded,
+        depth + 1,
+        rows,
+      );
     }
   }
   return rows;
 }
 
-function collectDirectoryPaths(nodes: ReadonlyArray<TurnDiffTreeNode>): string[] {
+function collectDirectoryPaths(
+  nodes: ReadonlyArray<TurnDiffTreeNode>,
+): string[] {
   const paths: string[] = [];
   for (const node of nodes) {
     if (node.kind !== "directory") continue;

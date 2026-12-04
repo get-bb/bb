@@ -57,14 +57,19 @@ async function call<T>(
   const response = await fetch(path, {
     method,
     signal,
-    headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
+    headers: {
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+      ...headers,
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const message = data?.error?.message ?? data?.message ?? "Something went wrong.";
+    const message =
+      data?.error?.message ?? data?.message ?? "Something went wrong.";
     // A member removed from the workspace is told so once (the platform says it once).
-    if (response.status === 401 && data?.error?.name === "Removed") notice = message;
+    if (response.status === 401 && data?.error?.name === "Removed")
+      notice = message;
     throw new CallFailed(response.status, message);
   }
   return data as T;
@@ -76,7 +81,10 @@ export const api = {
       "GET",
       `/shell/sign-up${link ? `?${link.kind}=${encodeURIComponent(link.token)}` : ""}`,
     ),
-  signUp: (input: { name: string; email: string; password: string }, link: Link | undefined) =>
+  signUp: (
+    input: { name: string; email: string; password: string },
+    link: Link | undefined,
+  ) =>
     call(
       "POST",
       "/shell/auth/sign-up/email",
@@ -99,10 +107,18 @@ export const api = {
       undefined,
       signal,
     ),
-  invite: () => call<{ token: string; path: string }>("POST", "/shell/invitations"),
-  remove: (id: string) => call("DELETE", `/shell/members/${encodeURIComponent(id)}`),
+  invite: () =>
+    call<{ token: string; path: string }>("POST", "/shell/invitations"),
+  remove: (id: string) =>
+    call("DELETE", `/shell/members/${encodeURIComponent(id)}`),
   apps: () => call<{ apps: AppInfo[] }>("GET", "/shell/apps"),
   /** Given up on after ten seconds, as a platform that cannot be reached is. */
   frameToken: (app: string) =>
-    call<FrameToken>("POST", "/shell/token", { app }, undefined, AbortSignal.timeout(10_000)),
+    call<FrameToken>(
+      "POST",
+      "/shell/token",
+      { app },
+      undefined,
+      AbortSignal.timeout(10_000),
+    ),
 };

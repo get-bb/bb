@@ -18,7 +18,8 @@ export const THREAD_JUMP_KEYBINDING_COMMANDS = [
   "thread.jump.8",
   "thread.jump.9",
 ] as const;
-export type ThreadJumpKeybindingCommand = (typeof THREAD_JUMP_KEYBINDING_COMMANDS)[number];
+export type ThreadJumpKeybindingCommand =
+  (typeof THREAD_JUMP_KEYBINDING_COMMANDS)[number];
 
 export const MODEL_PICKER_JUMP_KEYBINDING_COMMANDS = [
   "modelPicker.jump.1",
@@ -194,7 +195,7 @@ export type ResolvedKeybindingRule = typeof ResolvedKeybindingRule.Type;
  * rejecting the config would take down the connection over a shortcut the
  * client couldn't dispatch anyway.
  */
-export const ResolvedKeybindingsConfig = ForwardCompatibleArray(ResolvedKeybindingRule).check(
-  Schema.isMaxLength(MAX_KEYBINDINGS_COUNT),
-);
+export const ResolvedKeybindingsConfig = ForwardCompatibleArray(
+  ResolvedKeybindingRule,
+).check(Schema.isMaxLength(MAX_KEYBINDINGS_COUNT));
 export type ResolvedKeybindingsConfig = typeof ResolvedKeybindingsConfig.Type;

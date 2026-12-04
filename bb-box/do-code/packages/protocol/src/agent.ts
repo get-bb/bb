@@ -1,7 +1,15 @@
 import type { ThreadKind } from "./thread.ts";
 import type { ChatUsage } from "./chat.ts";
 /** How hard an agent thinks before it answers, from not at all to a lot. */
-export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+export const THINKING_LEVELS = [
+  "off",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const;
 export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
 /** What an agent that has not been told otherwise uses. */
 export const DEFAULT_THINKING: ThinkingLevel = "medium";
@@ -155,7 +163,10 @@ export type ConnectSlackRequest = {
 };
 
 /** The answer to adding or reconnecting a connector: where to send the user if they must sign in. */
-export type ConnectorResult = { connector: ConnectorSummary; authorizationUrl?: string };
+export type ConnectorResult = {
+  connector: ConnectorSummary;
+  authorizationUrl?: string;
+};
 
 /** A file in a library: something an agent made for the people it works for, or they gave it. */
 export type LibraryFile = {
@@ -193,7 +204,10 @@ export type LibraryVersion = {
 };
 
 /** A library file that was deleted and can still be brought back. */
-export type DeletedLibraryFile = LibraryFile & { deletedAt: number; deletedBy: "agent" | "user" };
+export type DeletedLibraryFile = LibraryFile & {
+  deletedAt: number;
+  deletedBy: "agent" | "user";
+};
 
 /** What `GET /library` answers with. */
 export type LibraryListing = {
@@ -268,7 +282,12 @@ export type UpdateScheduleRequest = {
 export type MessageImage = { mimeType: string; data: string };
 
 /** The kinds of picture a model can be shown. */
-export const MESSAGE_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
+export const MESSAGE_IMAGE_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+] as const;
 /** How many pictures a message can carry. */
 export const MAX_MESSAGE_IMAGES = 4;
 /**
@@ -329,13 +348,16 @@ export function messageFilesOf(value: unknown): MessageFile[] {
     const { id, name, mimeType, size } = one as Record<string, unknown>;
     if (typeof id !== "string" || !MESSAGE_FILE_ID.test(id)) return [];
     if (typeof name !== "string" || name.trim() === "") return [];
-    if (typeof size !== "number" || !Number.isFinite(size) || size < 0) return [];
+    if (typeof size !== "number" || !Number.isFinite(size) || size < 0)
+      return [];
     return [
       {
         id,
         name: name.slice(0, 255),
         mimeType:
-          typeof mimeType === "string" && mimeType !== "" ? mimeType : "application/octet-stream",
+          typeof mimeType === "string" && mimeType !== ""
+            ? mimeType
+            : "application/octet-stream",
         size,
       },
     ];

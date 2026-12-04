@@ -1,12 +1,15 @@
 import type { GitFile, GitState } from "./contract.ts";
 
 /** Quote one argument for a POSIX shell, whatever is in it. */
-export const q = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;
+export const q = (value: string): string =>
+  `'${value.replaceAll("'", `'\\''`)}'`;
 
 /** A path on a machine, made absolute against `base`. Machines are POSIX: no node `path` here. */
 export function resolvePath(base: string, path: string): string {
   const parts: string[] = [];
-  for (const part of (path.startsWith("/") ? path : `${base}/${path}`).split("/")) {
+  for (const part of (path.startsWith("/") ? path : `${base}/${path}`).split(
+    "/",
+  )) {
     if (part === "" || part === ".") continue;
     if (part === "..") parts.pop();
     else parts.push(part);
@@ -15,11 +18,13 @@ export function resolvePath(base: string, path: string): string {
 }
 
 export const dirname = (path: string): string => resolvePath(path, "..");
-export const basename = (path: string): string => path.split("/").filter(Boolean).at(-1) ?? "";
+export const basename = (path: string): string =>
+  path.split("/").filter(Boolean).at(-1) ?? "";
 
 /** Whether `repository` is somewhere to clone from, as opposed to a path on the machine. */
 export const isAddress = (repository: string): boolean =>
-  /^[a-z][a-z0-9+.-]*:\/\//i.test(repository) || /^[\w.-]+@[\w.-]+:/.test(repository);
+  /^[a-z][a-z0-9+.-]*:\/\//i.test(repository) ||
+  /^[\w.-]+@[\w.-]+:/.test(repository);
 
 /** What a clone of `address` is called: its last segment without `.git`. */
 export function nameOfAddress(address: string): string {
@@ -78,7 +83,10 @@ const dropIndex = `rm -f "$idx"`;
 const against = `git -c core.quotepath=off diff --cached --no-renames --no-color --src-prefix=a/ --dst-prefix=b/`;
 
 /** One script that prints everything `parseInspection` reads. `files` adds the list of files. */
-export function inspectScript(base: string | undefined, files: boolean): string {
+export function inspectScript(
+  base: string | undefined,
+  files: boolean,
+): string {
   return [
     `{`,
     `git rev-parse --is-inside-work-tree >/dev/null || { echo "missing=1"; exit 0; }`,
@@ -150,7 +158,12 @@ export function diffScript(
  * Prints `exists=`, `binary=` and then, after a `--content` line, a file as it was at `rev`,
  * cut after `limit` bytes. `rev` is a commit, or one of base, head, staged and worktree.
  */
-export function fileAtScript(base: string | undefined, path: string, rev: string, limit: number) {
+export function fileAtScript(
+  base: string | undefined,
+  path: string,
+  rev: string,
+  limit: number,
+) {
   const show =
     rev === "worktree"
       ? `cat -- ${q(path)}`
@@ -188,7 +201,10 @@ const named = (text: string): string | null =>
  * it was cloned from, else the directory it is kept in. `common` is git's own directory:
  * `<checkout>/.git` for a clone and for every worktree of it, or the bare repository itself.
  */
-export function repositoryName(origin: string | null, common: string | null): string | null {
+export function repositoryName(
+  origin: string | null,
+  common: string | null,
+): string | null {
   const cloned = origin === null ? null : named(origin);
   if (cloned !== null) return cloned;
   if (common === null || !common.startsWith("/")) return null;
@@ -201,7 +217,10 @@ export function repositoryName(origin: string | null, common: string | null): st
   return named(basename(dirname(common)));
 }
 
-export function parseInspection(output: string): { state: GitState; files: GitFile[] } {
+export function parseInspection(output: string): {
+  state: GitState;
+  files: GitFile[];
+} {
   const fields = new Map<string, string>();
   const numstat: string[] = [];
   const statuses = new Map<string, GitFile["status"]>();
@@ -240,14 +259,21 @@ export function parseInspection(output: string): { state: GitState; files: GitFi
     .map(Number);
   const state: GitState = {
     missing: fields.has("missing"),
-    repository: fields.has("missing") ? null : repositoryName(text("origin"), text("common")),
-    remote: fields.has("missing") || text("remote") === null ? null : named(text("remote")!),
+    repository: fields.has("missing")
+      ? null
+      : repositoryName(text("origin"), text("common")),
+    remote:
+      fields.has("missing") || text("remote") === null
+        ? null
+        : named(text("remote")!),
     branch: text("branch"),
     base: text("base"),
     head: text("head"),
     ahead,
     behind,
-    changed: fields.has("changed") ? Number(fields.get("changed")) : files.length,
+    changed: fields.has("changed")
+      ? Number(fields.get("changed"))
+      : files.length,
     dirty: Number(fields.get("dirty") ?? 0) > 0,
   };
   return { state, files };
@@ -292,7 +318,9 @@ export function removeScript(
   return [
     `p=${q(path)}`,
     `if [ ! -e "$p" ]; then`,
-    repository === undefined ? `  :` : `  git -C ${q(repository)} worktree prune 2>/dev/null`,
+    repository === undefined
+      ? `  :`
+      : `  git -C ${q(repository)} worktree prune 2>/dev/null`,
     `  ${tidy}`,
     `  echo "outcome=removed"; exit 0`,
     `fi`,
@@ -374,7 +402,9 @@ export function surveyScript(
   given: readonly { path: string; base?: string | null }[],
   options: { sizes: boolean },
 ): string {
-  const lines = given.map(({ path, base }) => `printf '%s\\t%s\\n' ${q(path)} ${q(base ?? "")}`);
+  const lines = given.map(
+    ({ path, base }) => `printf '%s\\t%s\\n' ${q(path)} ${q(base ?? "")}`,
+  );
   return [
     `cwds=""`,
     `if [ -r /proc/self/cwd ]; then cwds=$(for d in /proc/[0-9]*; do readlink "$d/cwd" 2>/dev/null; done)`,
@@ -410,7 +440,9 @@ export function parseSurvey(output: string): Survey[] {
       const text = fields.get(name) ?? "";
       return /^\d+$/.test(text) ? Number(text) : null;
     };
-    const times = [number("commit"), number("index")].filter((one): one is number => one !== null);
+    const times = [number("commit"), number("index")].filter(
+      (one): one is number => one !== null,
+    );
     found.push({
       path,
       missing: fields.has("missing"),

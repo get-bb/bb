@@ -17,18 +17,34 @@ export function resolveSelectionActionPosition(options: {
   return {
     x: Math.max(
       8,
-      Math.min(Math.max(bounds.left, preferred.x), bounds.left + bounds.width, viewport.width - 8),
+      Math.min(
+        Math.max(bounds.left, preferred.x),
+        bounds.left + bounds.width,
+        viewport.width - 8,
+      ),
     ),
     y: Math.max(
       8,
-      Math.min(Math.max(bounds.top, preferred.y), bounds.top + bounds.height, viewport.height - 8),
+      Math.min(
+        Math.max(bounds.top, preferred.y),
+        bounds.top + bounds.height,
+        viewport.height - 8,
+      ),
     ),
   };
 }
 
-type SelectionRect = { left: number; top: number; right: number; bottom: number };
+type SelectionRect = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+};
 
-export function isSelectionRectVisible(rect: SelectionRect, clips: readonly SelectionRect[]) {
+export function isSelectionRectVisible(
+  rect: SelectionRect,
+  clips: readonly SelectionRect[],
+) {
   let { left, top, right, bottom } = rect;
   for (const clip of clips) {
     left = Math.max(left, clip.left);
@@ -67,7 +83,8 @@ export function observeSelectionActions({
   let frame: number | null = null;
 
   const isActionTarget = (target: EventTarget | null) =>
-    target !== null && (getActionElement?.()?.contains(target as Node) ?? false);
+    target !== null &&
+    (getActionElement?.()?.contains(target as Node) ?? false);
 
   const cancelPending = () => {
     if (timer !== null) view.clearTimeout(timer);
@@ -155,7 +172,8 @@ export function observeSelectionActions({
     // Autoscroll during a drag must not cancel that gesture's eventual release.
     if (!pointerDown) {
       pointer = null;
-      if (restoreAfterScroll && !dismissed && restorable) schedule(SELECTION_SCROLL_SETTLE_MS);
+      if (restoreAfterScroll && !dismissed && restorable)
+        schedule(SELECTION_SCROLL_SETTLE_MS);
       else dismissed = true;
     }
     onDismiss("cancel");

@@ -61,10 +61,14 @@ export const AppFiles = HttpRouter.use((router) =>
     yield* router.add("GET", "/apps/*", (request) =>
       Effect.sync(() => {
         // The path was checked to be in plain form (guard.ts).
-        const [path, query] = request.url.split("?") as [string, string | undefined];
+        const [path, query] = request.url.split("?") as [
+          string,
+          string | undefined,
+        ];
         const [, , id, ...rest] = path.split("/");
         const app = apps.byId(id ?? "");
-        if (app?.frontend === undefined) return refusal(notFound("There is no such app here."));
+        if (app?.frontend === undefined)
+          return refusal(notFound("There is no such app here."));
         if (header(request, "sec-fetch-dest") === "document") {
           const target = `/a/${app.id}/${rest.join("/")}${query === undefined ? "" : `?${query}`}`;
           return HttpServerResponse.redirect(target, { status: 302 });
@@ -75,7 +79,11 @@ export const AppFiles = HttpRouter.use((router) =>
         } catch {
           return noFile();
         }
-        if (segments.some((s) => s.includes("/") || s.includes("\\") || s === "..")) {
+        if (
+          segments.some(
+            (s) => s.includes("/") || s.includes("\\") || s === "..",
+          )
+        ) {
           return noFile();
         }
         // Links are followed only within the app's own folder.
@@ -90,9 +98,16 @@ export const AppFiles = HttpRouter.use((router) =>
     // of the app's like any other, with the same headers.
     yield* router.add("GET", "/icons/:id", (request) =>
       Effect.sync(() => {
-        const app = apps.byId(request.url.split("?")[0]!.slice("/icons/".length));
-        const file = app?.icon === undefined ? undefined : realFileInside(app.realDir, app.icon);
-        return file === undefined ? refusal(notFound("This app has no icon.")) : appFile(file);
+        const app = apps.byId(
+          request.url.split("?")[0]!.slice("/icons/".length),
+        );
+        const file =
+          app?.icon === undefined
+            ? undefined
+            : realFileInside(app.realDir, app.icon);
+        return file === undefined
+          ? refusal(notFound("This app has no icon."))
+          : appFile(file);
       }),
     );
   }),
@@ -133,9 +148,10 @@ export const ShellPage = Layer.unwrap(
     const settings = yield* Settings;
     return HttpRouter.use((router) =>
       Effect.gen(function* () {
-        const serve = (yield* HttpStaticServer.make({ root: settings.shellDir, spa: true })).pipe(
-          Effect.catch(HttpServerRespondable.toResponse),
-        );
+        const serve = (yield* HttpStaticServer.make({
+          root: settings.shellDir,
+          spa: true,
+        })).pipe(Effect.catch(HttpServerRespondable.toResponse));
         const withPolicy = (response: HttpServerResponse.HttpServerResponse) =>
           String(response.headers["content-type"] ?? "").startsWith("text/html")
             ? HttpServerResponse.setHeaders(response, shellHeaders)
@@ -156,7 +172,9 @@ export const ShellPage = Layer.unwrap(
         );
         yield* router.add("GET", "/*", () =>
           Effect.map(serve, (response) =>
-            String(response.headers["content-type"] ?? "").startsWith("text/html")
+            String(response.headers["content-type"] ?? "").startsWith(
+              "text/html",
+            )
               ? HttpServerResponse.setHeaders(response, shellHeaders)
               : response,
           ),

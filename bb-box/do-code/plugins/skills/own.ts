@@ -11,7 +11,9 @@ export function own<T>(
   record: Readonly<Record<string, T>> | undefined,
   key: string,
 ): T | undefined {
-  return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
+  return record !== undefined && Object.hasOwn(record, key)
+    ? record[key]
+    : undefined;
 }
 
 /** Whether `name` is something every object inherits, and so can never be an id or a name. */

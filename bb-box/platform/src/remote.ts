@@ -18,7 +18,11 @@ export const remoteAddress = (
   trustProxy: boolean,
 ) => {
   const connection = peer ?? "unknown";
-  if (!trustProxy || !loopback.includes(connection) || forwardedFor === undefined) {
+  if (
+    !trustProxy ||
+    !loopback.includes(connection) ||
+    forwardedFor === undefined
+  ) {
     return connection;
   }
   const last = forwardedFor.split(",").at(-1)!.trim();

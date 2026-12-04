@@ -10,11 +10,26 @@ import {
   server,
   type StoredAuditRecord,
 } from "@do-code/plugin";
-import type { Json, MemberEvent, Presence, PresenceUpdate } from "@do-code/protocol";
-import type { Actor, ActorHost, ActorNamespace, ActorSocket, BlobStore } from "@do-code/runtime";
+import type {
+  Json,
+  MemberEvent,
+  Presence,
+  PresenceUpdate,
+} from "@do-code/protocol";
+import type {
+  Actor,
+  ActorHost,
+  ActorNamespace,
+  ActorSocket,
+  BlobStore,
+} from "@do-code/runtime";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
-import { createRegistry, Harness, type Report } from "@earendil-works/pi-durable";
+import {
+  createRegistry,
+  Harness,
+  type Report,
+} from "@earendil-works/pi-durable";
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { readCaller } from "../caller.ts";
 import { DocStore, serveDocs } from "../docs.ts";
@@ -41,14 +56,21 @@ const KEEPALIVE_MS = 20_000;
 const SLOW_ANSWER_MS = 100;
 
 const id = (value: unknown): string | null =>
-  typeof value === "string" && value !== "" && value.length <= MAX_ID_CHARS ? value : null;
+  typeof value === "string" && value !== "" && value.length <= MAX_ID_CHARS
+    ? value
+    : null;
 
 /** How many threads' readers are kept in memory before they are asked for again. */
 const MAX_READERS_KEPT = 500;
 /** How long what the app database said of a thread's readers is used before it is asked again. */
 const READERS_KEPT_MS = 30_000;
 
-type HereRow = { socket: string; user_id: string; thread_id: string | null; typing: number };
+type HereRow = {
+  socket: string;
+  user_id: string;
+  thread_id: string | null;
+  typing: number;
+};
 
 type AuditRow = {
   id: number;
@@ -78,13 +100,16 @@ export type StoreActorOptions = {
    * Who may be told of a thread, as the app database has it: `only` the people named when it is
    * private (null when every member reads it). Undefined when there is none.
    */
-  readonly readers: (threadId: string) => Promise<{ only: readonly string[] | null } | undefined>;
+  readonly readers: (
+    threadId: string,
+  ) => Promise<{ only: readonly string[] | null } | undefined>;
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Looks a person up by id, for a plugin that names who did something. */
   readonly person?: (
     userId: string,
   ) => Promise<
-    { id: string; name: string; member?: boolean; role?: "owner" | "member" } | undefined
+    | { id: string; name: string; member?: boolean; role?: "owner" | "member" }
+    | undefined
   >;
   readonly onReport?: (error: unknown) => void;
   /**
@@ -101,7 +126,9 @@ export type StoreActorOptions = {
 };
 
 /** When the server's store last let go of the uploads whose time was up. */
-const UploadsSwept = doc<{ at: number }>("core.uploadsSwept", () => ({ at: 0 }));
+const UploadsSwept = doc<{ at: number }>("core.uploadsSwept", () => ({
+  at: 0,
+}));
 
 type Opened = {
   harness: Harness;
@@ -236,23 +263,40 @@ export class StoreActor implements Actor {
           home: (op) => op.scope === "store",
           forward: async (op, input, call) => {
             if (op.scope === "app") {
-              return this.#options.app().call(call.caller, op, input, call.signal);
+              return this.#options
+                .app()
+                .call(call.caller, op, input, call.signal);
             }
             const threadId = (input as { threadId?: unknown } | null)?.threadId;
-            if (typeof threadId !== "string") fail("invalid", `${op.name} needs a threadId`);
-            return callActor(this.#options.threads().get(threadId as string), op, input, call);
+            if (typeof threadId !== "string")
+              fail("invalid", `${op.name} needs a threadId`);
+            return callActor(
+              this.#options.threads().get(threadId as string),
+              op,
+              input,
+              call,
+            );
           },
-          changed: (name, audience) => void this.#sendTo({ type: "changed", name }, audience),
+          changed: (name, audience) =>
+            void this.#sendTo({ type: "changed", name }, audience),
           emitted: (event, payload, audience) =>
             void this.#sendTo(
               { type: "event", name: event.name, payload: payload as Json },
               audience,
             ),
-          store: { id: this.#host.name, person: this.#person, doc: (def) => docs.handle(def) },
+          store: {
+            id: this.#host.name,
+            person: this.#person,
+            doc: (def) => docs.handle(def),
+          },
           harness: () => ready.promise,
           actor: { name: this.#host.name, sql: this.#host.sql },
-          ...(this.#options.person === undefined ? {} : { person: this.#options.person }),
-          ...(this.#options.env === undefined ? {} : { env: this.#options.env }),
+          ...(this.#options.person === undefined
+            ? {}
+            : { person: this.#options.person }),
+          ...(this.#options.env === undefined
+            ? {}
+            : { env: this.#options.env }),
         });
         this.#implement(realm, docs);
         await realm.start();
@@ -316,12 +360,18 @@ export class StoreActor implements Actor {
     core.implement(server.presence, async (_input, { caller }) => {
       const seen = await this.#presence(await this.#here());
       // The host is nobody's tab: it is told where everyone is.
-      return { here: caller.role === "system" ? seen(undefined) : seen(caller.user) };
+      return {
+        here: caller.role === "system" ? seen(undefined) : seen(caller.user),
+      };
     });
     core.implement(audit.list, async (input, { caller }) => {
       // The server's log is the owner's to read. They are shown who did what, but not what was
       // said in a thread they may not read.
-      if (this.#person === null && caller.role !== "owner" && caller.role !== "system") {
+      if (
+        this.#person === null &&
+        caller.role !== "owner" &&
+        caller.role !== "system"
+      ) {
         deny("Only the owner reads the server's audit log.");
       }
       const closed = new Map<string, boolean>();
@@ -330,13 +380,20 @@ export class StoreActor implements Actor {
         let known = closed.get(threadId);
         if (known === undefined) {
           const only = await this.#readersOf(threadId);
-          known = !(only === null || (only !== undefined && only.includes(caller.user ?? "")));
+          known = !(
+            only === null ||
+            (only !== undefined && only.includes(caller.user ?? ""))
+          );
           closed.set(threadId, known);
         }
         return !known;
       };
-      if (input.threadId !== undefined && !(await mayRead(input.threadId))) return { records: [] };
-      const limit = Math.min(Math.max(Math.trunc(input.limit ?? AUDIT_PAGE), 1), 500);
+      if (input.threadId !== undefined && !(await mayRead(input.threadId)))
+        return { records: [] };
+      const limit = Math.min(
+        Math.max(Math.trunc(input.limit ?? AUDIT_PAGE), 1),
+        500,
+      );
       const rows = await this.#host.sql.all<AuditRow>(
         `SELECT * FROM docode_audit WHERE id < ? AND (? IS NULL OR thread_id = ?)
           ORDER BY id DESC LIMIT ?`,
@@ -347,9 +404,13 @@ export class StoreActor implements Actor {
       );
       // Every thread of the page is asked about at once, not one after another.
       await Promise.all(
-        [...new Set(rows.flatMap((row) => (row.thread_id === null ? [] : [row.thread_id])))].map(
-          mayRead,
-        ),
+        [
+          ...new Set(
+            rows.flatMap((row) =>
+              row.thread_id === null ? [] : [row.thread_id],
+            ),
+          ),
+        ].map(mayRead),
       );
       const hidden = new Set<number>();
       for (const row of rows) {
@@ -435,11 +496,16 @@ export class StoreActor implements Actor {
     await this.#prepare();
     const open = new Set(this.#host.sockets().map((socket) => socket.id));
     if (closing !== undefined) open.delete(closing);
-    const rows = await this.#host.sql.all<HereRow>("SELECT * FROM docode_here ORDER BY rowid");
+    const rows = await this.#host.sql.all<HereRow>(
+      "SELECT * FROM docode_here ORDER BY rowid",
+    );
     const present: HereRow[] = [];
     for (const row of rows) {
       if (!open.has(row.socket)) {
-        await this.#host.sql.run("DELETE FROM docode_here WHERE socket = ?", row.socket);
+        await this.#host.sql.run(
+          "DELETE FROM docode_here WHERE socket = ?",
+          row.socket,
+        );
         continue;
       }
       present.push(row);
@@ -458,7 +524,9 @@ export class StoreActor implements Actor {
     let known = this.#readers.get(threadId);
     if (known === undefined || now - known.at > READERS_KEPT_MS) {
       if (this.#readers.size >= MAX_READERS_KEPT) this.#readers.clear();
-      const found = this.#options.readers(threadId).then((found) => found?.only);
+      const found = this.#options
+        .readers(threadId)
+        .then((found) => found?.only);
       // What could not be asked is asked again next time, and until then nobody is told.
       found.catch(() => this.#readers.delete(threadId));
       known = { at: now, found };
@@ -480,11 +548,16 @@ export class StoreActor implements Actor {
   ): Promise<(userId: string | null | undefined) => Presence[]> {
     // Asked for every thread at once: what is not kept is a question to the app database each.
     const threadIds = [
-      ...new Set(rows.flatMap((row) => (row.thread_id === null ? [] : [row.thread_id]))),
+      ...new Set(
+        rows.flatMap((row) => (row.thread_id === null ? [] : [row.thread_id])),
+      ),
     ];
     const readers = new Map<string, readonly string[] | null | undefined>(
       await Promise.all(
-        threadIds.map(async (threadId) => [threadId, await this.#readersOf(threadId)] as const),
+        threadIds.map(
+          async (threadId) =>
+            [threadId, await this.#readersOf(threadId)] as const,
+        ),
       ),
     );
     const reads = (userId: string, threadId: string) => {
@@ -496,7 +569,9 @@ export class StoreActor implements Actor {
         const shown =
           row.thread_id !== null &&
           (userId === undefined ||
-            (userId !== null && reads(row.user_id, row.thread_id) && reads(userId, row.thread_id)));
+            (userId !== null &&
+              reads(row.user_id, row.thread_id) &&
+              reads(userId, row.thread_id)));
         return {
           userId: row.user_id,
           threadId: shown ? row.thread_id : null,
@@ -518,7 +593,10 @@ export class StoreActor implements Actor {
       if (userId === undefined) continue;
       let frame = frames.get(userId);
       if (frame === undefined) {
-        frame = JSON.stringify({ type: "presence", here: seen(userId) } satisfies MemberEvent);
+        frame = JSON.stringify({
+          type: "presence",
+          here: seen(userId),
+        } satisfies MemberEvent);
         frames.set(userId, frame);
       }
       socket.send(frame);
@@ -532,7 +610,10 @@ export class StoreActor implements Actor {
    * `owners`, the server's owners hear it too.
    */
   async #sendTo(event: MemberEvent, audience: Audience): Promise<void> {
-    const named = event.type === "event" ? (event.payload as { threadId?: unknown } | null) : null;
+    const named =
+      event.type === "event"
+        ? (event.payload as { threadId?: unknown } | null)
+        : null;
     const threadIds = [audience.threadId, named?.threadId].filter(
       (one): one is string => typeof one === "string",
     );
@@ -541,7 +622,8 @@ export class StoreActor implements Actor {
     for (const threadId of new Set(threadIds)) {
       const only = await this.#readersOf(threadId);
       if (only === undefined) people = [];
-      else if (only !== null) people = (people ?? only).filter((one) => only.includes(one));
+      else if (only !== null)
+        people = (people ?? only).filter((one) => only.includes(one));
     }
     if (audience.owners === true && people !== undefined) {
       const owners = (await this.#options.owners?.()) ?? [];
@@ -552,7 +634,11 @@ export class StoreActor implements Actor {
 
   /** An event about a thread that does not say who may hear it is told to nobody, and logged. */
   #noAudience(what: string, threadId: string): Response {
-    this.#report(new Error(`/${what} for thread ${threadId} named no audience; nobody was told.`));
+    this.#report(
+      new Error(
+        `/${what} for thread ${threadId} named no audience; nobody was told.`,
+      ),
+    );
     return Response.json(
       { error: "An audience is needed: `only`, or null for everyone." },
       { status: 400 },
@@ -565,7 +651,10 @@ export class StoreActor implements Actor {
    */
   #send(
     event: MemberEvent,
-    only: { userId?: string | readonly string[] | undefined; except?: string } = {},
+    only: {
+      userId?: string | readonly string[] | undefined;
+      except?: string;
+    } = {},
   ): void {
     const frame = JSON.stringify(event);
     this.#tellMembers(event, only.userId);
@@ -577,7 +666,8 @@ export class StoreActor implements Actor {
       }
     };
     if (only.userId === undefined) return deliver();
-    const people = typeof only.userId === "string" ? [only.userId] : only.userId;
+    const people =
+      typeof only.userId === "string" ? [only.userId] : only.userId;
     if (people.length === 0) return;
     void this.#prepare()
       .then(() =>
@@ -596,9 +686,15 @@ export class StoreActor implements Actor {
    * one event after the other, as the sockets were told, by one loop. At most
    * `MAX_MEMBER_EVENTS` wait: past that, what waits is dropped and everyone is told `reread`.
    */
-  #toTell: { event: MemberEvent; userId: string | readonly string[] | undefined }[] = [];
+  #toTell: {
+    event: MemberEvent;
+    userId: string | readonly string[] | undefined;
+  }[] = [];
   #tellingMembers = false;
-  #tellMembers(event: MemberEvent, userId: string | readonly string[] | undefined): void {
+  #tellMembers(
+    event: MemberEvent,
+    userId: string | readonly string[] | undefined,
+  ): void {
     if (this.#options.tell === undefined) return;
     if (this.#toTell.length >= MAX_MEMBER_EVENTS) {
       this.#toTell = [{ event: { type: "reread" }, userId: undefined }];
@@ -608,7 +704,11 @@ export class StoreActor implements Actor {
     void (async () => {
       const { tell, people } = this.#options;
       try {
-        for (let next = this.#toTell.shift(); next !== undefined; next = this.#toTell.shift()) {
+        for (
+          let next = this.#toTell.shift();
+          next !== undefined;
+          next = this.#toTell.shift()
+        ) {
           try {
             const named =
               next.userId === undefined
@@ -618,7 +718,8 @@ export class StoreActor implements Actor {
                 : typeof next.userId === "string"
                   ? [next.userId]
                   : next.userId;
-            for (const one of named) await tell!(one, next.event).catch(this.#report);
+            for (const one of named)
+              await tell!(one, next.event).catch(this.#report);
           } catch (error) {
             this.#report(error);
           }
@@ -663,7 +764,11 @@ export class StoreActor implements Actor {
     const url = new URL(request.url);
     const segments = url.pathname.split("/").filter(Boolean);
     const body = async <T>() => (await request.json().catch(() => ({}))) as T;
-    if (segments[0] === "ops" && segments[1] !== undefined && request.method === "POST") {
+    if (
+      segments[0] === "ops" &&
+      segments[1] !== undefined &&
+      request.method === "POST"
+    ) {
       const { realm } = await this.#open();
       return serveOp(realm, request, decodeURIComponent(segments[1]));
     }
@@ -671,7 +776,8 @@ export class StoreActor implements Actor {
       const { docs } = await this.#open();
       return serveDocs(docs, request, decodeURIComponent(segments[1]));
     }
-    if (request.method !== "POST") return Response.json({ error: "Not found" }, { status: 404 });
+    if (request.method !== "POST")
+      return Response.json({ error: "Not found" }, { status: 404 });
     switch (segments[0]) {
       // A thread was made or changed, as far as a list shows it.
       case "thread": {
@@ -699,8 +805,12 @@ export class StoreActor implements Actor {
           threadId: string;
           only?: string | string[] | null;
         }>();
-        if (only === undefined) return this.#noAudience("thread-deleted", threadId);
-        this.#send({ type: "thread.deleted", threadId }, { userId: only ?? undefined });
+        if (only === undefined)
+          return this.#noAudience("thread-deleted", threadId);
+        this.#send(
+          { type: "thread.deleted", threadId },
+          { userId: only ?? undefined },
+        );
         return Response.json({ ok: true });
       }
       // Who may read a thread changed: it was made private or open, or it is gone. Who is shown to be in which thread is said again.
@@ -717,7 +827,11 @@ export class StoreActor implements Actor {
       }
       // A live value for one person's tabs.
       case "live": {
-        const { name, value, userId } = await body<{ name: string; value: Json; userId: string }>();
+        const { name, value, userId } = await body<{
+          name: string;
+          value: Json;
+          userId: string;
+        }>();
         this.#send({ type: "live", name, value }, { userId });
         return Response.json({ ok: true });
       }
@@ -750,7 +864,10 @@ export class StoreActor implements Actor {
         for (const socket of this.#host.sockets()) {
           if (theirs.has(socket.id)) socket.close(4403, "No longer a member");
         }
-        await this.#host.sql.run("DELETE FROM docode_here WHERE user_id = ?", String(userId));
+        await this.#host.sql.run(
+          "DELETE FROM docode_here WHERE user_id = ?",
+          String(userId),
+        );
         await this.#announcePresence();
         return Response.json({ ok: true });
       }
@@ -796,7 +913,8 @@ export class StoreActor implements Actor {
         const asked = (await wake.next?.()) ?? null;
         // Just woken and due again at once: a while later (`overdue-wake.ts`).
         const at = ticked ? afterTick(asked, this.#host.now()) : asked;
-        if (at !== null && (scheduled === null || at < scheduled)) scheduled = at;
+        if (at !== null && (scheduled === null || at < scheduled))
+          scheduled = at;
       } catch (error) {
         this.#report(error);
       }
@@ -810,7 +928,8 @@ export class StoreActor implements Actor {
           : Math.min(keepAlive, scheduled);
     // Work in flight wakes the actor as soon as a server starts again (`ActorHost.setAlarm`).
     if (wake !== null) await this.#host.setAlarm(wake, { live });
-    else if ((await this.#host.getAlarm()) !== null) await this.#host.setAlarm(null);
+    else if ((await this.#host.getAlarm()) !== null)
+      await this.#host.setAlarm(null);
   }
 
   async close(): Promise<void> {
@@ -859,11 +978,17 @@ export class StoreActor implements Actor {
 
   async socketClose(socket: ActorSocket): Promise<void> {
     await this.#prepare();
-    await this.#host.sql.run("DELETE FROM docode_here WHERE socket = ?", socket.id);
+    await this.#host.sql.run(
+      "DELETE FROM docode_here WHERE socket = ?",
+      socket.id,
+    );
     await this.#announcePresence({ closing: socket.id });
   }
 }
 
-export function createStoreActor(host: ActorHost, options: StoreActorOptions): Actor {
+export function createStoreActor(
+  host: ActorHost,
+  options: StoreActorOptions,
+): Actor {
   return new StoreActor(host, options);
 }

@@ -37,7 +37,9 @@ export const sandboxAttribute = sandboxFlags.join(" ");
 export const frameSandbox = (secure: boolean) =>
   secure
     ? sandboxAttribute
-    : sandboxFlags.filter((flag) => flag !== "allow-popups-to-escape-sandbox").join(" ");
+    : sandboxFlags
+        .filter((flag) => flag !== "allow-popups-to-escape-sandbox")
+        .join(" ");
 
 /** The flags as a `Content-Security-Policy` directive. */
 export const sandboxPolicy = `sandbox ${sandboxAttribute}`;
@@ -55,4 +57,6 @@ export const framePermissions = ["clipboard-write", "fullscreen"] as const;
  * document has an opaque origin, which `'src'` does not match in every browser; and nothing but
  * the platform's own pages can load in the frame (`frame-src 'self'`).
  */
-export const allowAttribute = framePermissions.map((name) => `${name} *`).join("; ");
+export const allowAttribute = framePermissions
+  .map((name) => `${name} *`)
+  .join("; ");

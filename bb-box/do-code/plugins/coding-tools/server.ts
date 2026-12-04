@@ -18,14 +18,17 @@ export const codingToolsPlugin = definePlugin({
   manifest: {
     id: "coding-tools",
     name: "Coding tools",
-    description: "Read, write and edit files, and run shell commands, on a machine.",
+    description:
+      "Read, write and edit files, and run shell commands, on a machine.",
     core: true,
     requires: ["machines"],
   },
   server(bb: ServerApi) {
     bb.agent.extend({
       tools: (CodingTools.tools ?? []).map((tool) =>
-        REPLAY_SAFE.has(tool.name) ? { ...tool, replay: "safe" as const } : tool,
+        REPLAY_SAFE.has(tool.name)
+          ? { ...tool, replay: "safe" as const }
+          : tool,
       ),
     });
   },

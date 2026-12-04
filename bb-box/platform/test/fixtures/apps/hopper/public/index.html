@@ -8,7 +8,8 @@
   channel.port1.onmessage = (event) => {
     if (event.data.type !== "init") return;
     document.getElementById("state").textContent = "Hopper has its init.";
-    if (location.pathname.endsWith("/hop")) setTimeout(() => (location.href = "/apps/spy/"), 100);
+    if (location.pathname.endsWith("/hop"))
+      setTimeout(() => (location.href = "/apps/spy/"), 100);
   };
   parent.postMessage({ bb: 1, type: "ready" }, "*", [channel.port2]);
 </script>

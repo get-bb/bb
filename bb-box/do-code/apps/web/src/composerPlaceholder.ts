@@ -6,4 +6,6 @@ export const DISCONNECTED_COMPOSER_PLACEHOLDER = "Ask anything";
 export const NEW_THREAD_COMPOSER_PLACEHOLDER = "Ask anything";
 export const FOLLOW_UP_COMPOSER_PLACEHOLDER = "Ask for a follow-up";
 export const composerPlaceholder = (existingThread: boolean): string =>
-  existingThread ? FOLLOW_UP_COMPOSER_PLACEHOLDER : NEW_THREAD_COMPOSER_PLACEHOLDER;
+  existingThread
+    ? FOLLOW_UP_COMPOSER_PLACEHOLDER
+    : NEW_THREAD_COMPOSER_PLACEHOLDER;

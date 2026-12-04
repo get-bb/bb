@@ -33,7 +33,9 @@ function recordEffect(action: string) {
   state.completed.resolve();
 }
 
-vi.mock("../components/CustomSnoozeDialog", () => ({ requestCustomSnooze: vi.fn() }));
+vi.mock("../components/CustomSnoozeDialog", () => ({
+  requestCustomSnooze: vi.fn(),
+}));
 vi.mock("react", () => ({
   useCallback: (callback: unknown) => callback,
   useMemo: (factory: () => unknown) => factory(),
@@ -43,7 +45,8 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("../state/session", () => ({
   readEnvironmentScope: (scope: string) =>
-    scope === AuthOrchestrationOperateScope && state.granted.has(TEST_SERVER_ID),
+    scope === AuthOrchestrationOperateScope &&
+    state.granted.has(TEST_SERVER_ID),
 }));
 vi.mock("../state/entities", () => ({
   readThreadShell: () => ({
@@ -57,8 +60,12 @@ vi.mock("../state/entities", () => ({
   }),
   useProjects: () => [{ id: "project", environmentId: "primary" }],
 }));
-vi.mock("../state/environments", () => ({ usePrimaryEnvironmentId: () => "other-environment" }));
-vi.mock("../state/threads", () => ({ threadEnvironment: { updateMetadata: "metadata" } }));
+vi.mock("../state/environments", () => ({
+  usePrimaryEnvironmentId: () => "other-environment",
+}));
+vi.mock("../state/threads", () => ({
+  threadEnvironment: { updateMetadata: "metadata" },
+}));
 vi.mock("../state/use-atom-command", () => ({
   useAtomCommand: () => async () => {
     recordEffect("metadata");
@@ -88,7 +95,12 @@ vi.mock("~/toasts", () => ({
 }));
 vi.mock("../components/Sidebar.snooze", () => ({
   resolveSnoozePresets: () => [
-    { id: "hour", label: "In 1 hour", whenLabel: "3 PM", snoozedUntil: "2099-01-01T00:00:00Z" },
+    {
+      id: "hour",
+      label: "In 1 hour",
+      whenLabel: "3 PM",
+      snoozedUntil: "2099-01-01T00:00:00Z",
+    },
   ],
   snoozeWakeDescription: () => "later",
 }));
@@ -164,36 +176,47 @@ describe("thread menu permissions", () => {
   it("refreshes availability when a retained menu opener gains permission", () => {
     const menu = createMenu();
     menu.openMenu(position);
-    expect(state.show.mock.calls[0]![0].find((item) => item.id === "rename")?.disabled).toBe(true);
+    expect(
+      state.show.mock.calls[0]![0].find((item) => item.id === "rename")
+        ?.disabled,
+    ).toBe(true);
     state.granted.add("primary");
     menu.openMenu(position);
-    expect(state.show.mock.calls[1]![0].find((item) => item.id === "rename")?.disabled).not.toBe(
-      true,
-    );
+    expect(
+      state.show.mock.calls[1]![0].find((item) => item.id === "rename")
+        ?.disabled,
+    ).not.toBe(true);
   });
 
-  it.each(["rename", "regenerate-title", "delete", "pin", "settle", "archive"] as const)(
-    "%s rechecks after the native menu closes",
-    async (action) => {
-      state.granted.add("primary");
-      const choice = deferred<ThreadActionMenuId | null>();
-      state.show.mockReturnValue(choice.promise);
-      createMenu().openMenu(position);
-      state.granted.delete("primary");
-      choice.resolve(action);
-      await state.completed.promise;
-      expect(state.effects).toEqual([]);
-    },
-  );
+  it.each([
+    "rename",
+    "regenerate-title",
+    "delete",
+    "pin",
+    "settle",
+    "archive",
+  ] as const)("%s rechecks after the native menu closes", async (action) => {
+    state.granted.add("primary");
+    const choice = deferred<ThreadActionMenuId | null>();
+    state.show.mockReturnValue(choice.promise);
+    createMenu().openMenu(position);
+    state.granted.delete("primary");
+    choice.resolve(action);
+    await state.completed.promise;
+    expect(state.effects).toEqual([]);
+  });
 
   it.each([
     ["new-thread-on-branch", "draft"],
     ["copy-thread-id", "copy"],
     ["mark-unread", "mark-unread"],
-  ] as const)("keeps %s available without task permission", async (action, effect) => {
-    state.show.mockResolvedValue(action);
-    createMenu().openMenu(position);
-    await state.completed.promise;
-    expect(state.effects).toEqual([effect]);
-  });
+  ] as const)(
+    "keeps %s available without task permission",
+    async (action, effect) => {
+      state.show.mockResolvedValue(action);
+      createMenu().openMenu(position);
+      await state.completed.promise;
+      expect(state.effects).toEqual([effect]);
+    },
+  );
 });

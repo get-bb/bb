@@ -100,7 +100,9 @@ describe("buildExpandedImagePreview", () => {
   });
 
   it("builds a video preview for a local video attachment", () => {
-    const file = new File([new Uint8Array([1, 2, 3])], "demo.mp4", { type: "video/mp4" });
+    const file = new File([new Uint8Array([1, 2, 3])], "demo.mp4", {
+      type: "video/mp4",
+    });
     const attachment: ComposerFileAttachment = {
       type: "file",
       id: "video-1",
@@ -122,7 +124,9 @@ describe("buildExpandedImagePreview", () => {
 
   it("releases a video thumbnail URL when detached", async () => {
     const video = { src: "" } as HTMLVideoElement;
-    const file = new File([new Uint8Array([1, 2, 3])], "demo.mp4", { type: "video/mp4" });
+    const file = new File([new Uint8Array([1, 2, 3])], "demo.mp4", {
+      type: "video/mp4",
+    });
 
     const detach = attachVideoThumbnail(video, file);
     const url = video.src;
@@ -136,7 +140,10 @@ describe("buildExpandedImagePreview", () => {
 it("keeps backward media navigation visible beyond a complete cycle", () => {
   const images = ["first", "second"];
   expect(
-    Array.from({ length: 7 }, (_, step) => images[wrapExpandedImageIndex(-step, images.length)]),
+    Array.from(
+      { length: 7 },
+      (_, step) => images[wrapExpandedImageIndex(-step, images.length)],
+    ),
   ).toEqual(["first", "second", "first", "second", "first", "second", "first"]);
   let index = 0;
   for (let step = 1; step <= 7; step++) {

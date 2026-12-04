@@ -1,7 +1,11 @@
 // The search of what was said in a person's threads (`createThreadSearch`): what is asked of the
 // history plugin, and which of its hits are matches the page can show.
 import { describe, expect, it } from "vitest";
-import { createThreadSearch, searchMatches, type HistoryHit } from "../src/search.ts";
+import {
+  createThreadSearch,
+  searchMatches,
+  type HistoryHit,
+} from "../src/search.ts";
 
 const T0 = 1_700_000_000_000;
 const hit = (
@@ -31,7 +35,9 @@ describe("what a search found", () => {
       [{ threadId: "a", role: "user", at: null, snippet: "x".repeat(400) }],
       [{ id: "a", parentId: null }],
     );
-    expect(matches).toMatchObject([{ threadId: "a", source: "user", at: null }]);
+    expect(matches).toMatchObject([
+      { threadId: "a", source: "user", at: null },
+    ]);
     expect(matches[0]!.snippet).toHaveLength(240);
     expect(matches[0]!.snippet.endsWith("…")).toBe(true);
   });
@@ -42,9 +48,9 @@ describe("what a search found", () => {
       { id: "child", parentId: "top" },
       { id: "grandchild", parentId: "child" },
     ];
-    expect(searchMatches([hit("grandchild")], rows).map((match) => match.threadId)).toEqual([
-      "top",
-    ]);
+    expect(
+      searchMatches([hit("grandchild")], rows).map((match) => match.threadId),
+    ).toEqual(["top"]);
   });
 });
 
@@ -83,9 +89,16 @@ describe("searching", () => {
       rows,
     });
     expect(await search.search("  walrus ", 5)).toEqual([
-      { threadId: "thr_new", source: "assistant", snippet: "said it in thr_new", at: T0 },
+      {
+        threadId: "thr_new",
+        source: "assistant",
+        snippet: "said it in thr_new",
+        at: T0,
+      },
     ]);
-    expect(calls).toEqual([{ op: "history.search", input: { query: "walrus", limit: 5 } }]);
+    expect(calls).toEqual([
+      { op: "history.search", input: { query: "walrus", limit: 5 } },
+    ]);
     await search.search("walrus");
     expect(calls.at(-1)!.input).toEqual({ query: "walrus" });
   });

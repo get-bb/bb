@@ -32,7 +32,12 @@ export function parseExtraModels(entries: readonly string[]): ExtraModel[] {
     const found = ENTRY.exec(entry.trim());
     if (found === null) return [];
     return [
-      { provider: found[1]!, id: found[2]!, longContext: found[3] !== undefined, like: found[4] },
+      {
+        provider: found[1]!,
+        id: found[2]!,
+        longContext: found[3] !== undefined,
+        like: found[4],
+      },
     ];
   });
 }
@@ -50,7 +55,9 @@ function askingForLongContext(inner: FetchFunction | undefined): FetchFunction {
     const named = headers.get("anthropic-beta");
     headers.set(
       "anthropic-beta",
-      named === null || named === "" ? LONG_CONTEXT_BETA : `${named},${LONG_CONTEXT_BETA}`,
+      named === null || named === ""
+        ? LONG_CONTEXT_BETA
+        : `${named},${LONG_CONTEXT_BETA}`,
     );
     const next = { ...init, headers };
     return inner === undefined ? fetch(input, next) : inner(input, next);
@@ -75,11 +82,14 @@ export function withExtraModels(
     if (known.some((model) => model.id === entry.id)) continue;
     const like =
       entry.like === undefined
-        ? (preferred.flatMap((id) => known.find((model) => model.id === id) ?? [])[0] ?? known[0])
+        ? (preferred.flatMap(
+            (id) => known.find((model) => model.id === id) ?? [],
+          )[0] ?? known[0])
         : known.find((model) => model.id === entry.like);
     if (like === undefined) continue;
     // The models another may answer in its place are that model's own, and not this one's.
-    const { allowedFallbackModels: _, ...compat } = (like.compat ?? {}) as Record<string, unknown>;
+    const { allowedFallbackModels: _, ...compat } = (like.compat ??
+      {}) as Record<string, unknown>;
     const model = {
       ...like,
       id: entry.id,
@@ -89,16 +99,21 @@ export function withExtraModels(
     } as Model<Api>;
     added.add(model);
     mine.set(entry.id, model);
-    if (entry.longContext && model.api === "anthropic-messages") long.add(entry.id);
+    if (entry.longContext && model.api === "anthropic-messages")
+      long.add(entry.id);
   }
   if (mine.size === 0) return provider;
 
   /** A provider's list with the extra models after it, less any it has come to have itself. */
-  const all = <T extends { id: string; type?: string }>(theirs: readonly T[]): T[] => [
+  const all = <T extends { id: string; type?: string }>(
+    theirs: readonly T[],
+  ): T[] => [
     ...theirs,
     ...([...mine.values()] as unknown as T[]).filter(
       (model) =>
-        !theirs.some((other) => (other.type ?? "chat") === "chat" && other.id === model.id),
+        !theirs.some(
+          (other) => (other.type ?? "chat") === "chat" && other.id === model.id,
+        ),
     ),
   ];
   const sent = <T extends { fetch?: FetchFunction }>(
@@ -112,8 +127,11 @@ export function withExtraModels(
   return {
     ...provider,
     getModels: () => all(provider.getModels()),
-    ...(getAllModels === undefined ? {} : { getAllModels: () => all(getAllModels()) }),
-    stream: (model, context, options) => provider.stream(model, context, sent(model, options)),
+    ...(getAllModels === undefined
+      ? {}
+      : { getAllModels: () => all(getAllModels()) }),
+    stream: (model, context, options) =>
+      provider.stream(model, context, sent(model, options)),
     streamSimple: (model, context, options) =>
       provider.streamSimple(model, context, sent(model, options)),
   };

@@ -84,7 +84,9 @@ export function createPages(options: {
     return { url: signed.url, expiresAt: signed.expiresAt };
   };
   /** Whatever goes wrong making it, the attachment is missing for this person. */
-  const missingUnless = async (make: () => Promise<PageLink>): Promise<PageLink> => {
+  const missingUnless = async (
+    make: () => Promise<PageLink>,
+  ): Promise<PageLink> => {
     try {
       return await make();
     } catch {
@@ -94,23 +96,35 @@ export function createPages(options: {
 
   return {
     async link(resource) {
-      const attachmentId = resource._tag === "attachment" ? resource.attachmentId : undefined;
+      const attachmentId =
+        resource._tag === "attachment" ? resource.attachmentId : undefined;
       const download = resource.disposition === "attachment";
       // A picture of a message: the link names it, and serving it checks that this person may
       // read the thread then; nothing is asked now.
-      const image = attachmentId === undefined ? undefined : imageOfAttachmentId(attachmentId);
+      const image =
+        attachmentId === undefined
+          ? undefined
+          : imageOfAttachmentId(attachmentId);
       if (image !== undefined && attachmentId !== undefined) {
-        return missingUnless(() => sign("image", image.threadId, attachmentId, download));
+        return missingUnless(() =>
+          sign("image", image.threadId, attachmentId, download),
+        );
       }
       // A file a thread keeps: the link names it, and serving it checks that this person may
       // read the thread then, as for a picture.
-      const file = attachmentId === undefined ? undefined : fileOfAttachmentId(attachmentId);
-      if (file !== undefined) return missingUnless(() => sign("file", file.threadId, file.id));
+      const file =
+        attachmentId === undefined
+          ? undefined
+          : fileOfAttachmentId(attachmentId);
+      if (file !== undefined)
+        return missingUnless(() => sign("file", file.threadId, file.id));
       // A file this person uploaded and has not sent: the composer asks whether it is still here
       // before it sends a draft that names it, and plays a video from it.
       if (attachmentId !== undefined && isUploadId(attachmentId)) {
         return missingUnless(async () => {
-          const about = (await options.call("uploads.about", { id: attachmentId })) as {
+          const about = (await options.call("uploads.about", {
+            id: attachmentId,
+          })) as {
             upload: unknown;
           };
           if (about.upload === null || about.upload === undefined)
@@ -134,15 +148,21 @@ export function createPages(options: {
           throw new PageNotKeptError();
         }
       }
-      const visual = attachmentId === undefined ? undefined : visualOfAttachmentId(attachmentId);
+      const visual =
+        attachmentId === undefined
+          ? undefined
+          : visualOfAttachmentId(attachmentId);
       // Any other asset is something Do Code does not keep.
       if (visual === undefined) throw new PageNotKeptError();
       return missingUnless(async () => {
         // Asked as this person, so a thread they may not read has no visuals for them.
-        const listed = (await options.call("visuals.list", { threadId: visual.threadId })) as {
+        const listed = (await options.call("visuals.list", {
+          threadId: visual.threadId,
+        })) as {
           visuals: { id: string }[];
         };
-        if (!listed.visuals.some((one) => one.id === visual.id)) throw new Error("no such visual");
+        if (!listed.visuals.some((one) => one.id === visual.id))
+          throw new Error("no such visual");
         return sign("visual", visual.threadId, visual.id);
       });
     },

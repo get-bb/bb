@@ -25,7 +25,9 @@ function decodeGamma(value: number): number {
 
 function encodeGamma(value: number): number {
   const clamped = Math.max(0, Math.min(1, value));
-  return clamped <= 0.0031308 ? clamped * 12.92 : 1.055 * clamped ** (1 / 2.4) - 0.055;
+  return clamped <= 0.0031308
+    ? clamped * 12.92
+    : 1.055 * clamped ** (1 / 2.4) - 0.055;
 }
 
 function parseColorFunction(value: string): VsCodeRgba | null {
@@ -36,8 +38,16 @@ function parseColorFunction(value: string): VsCodeRgba | null {
   const channels = channelPart!
     .trim()
     .split(/\s+/)
-    .map((part) => (part.endsWith("%") ? Number.parseFloat(part) / 100 : Number.parseFloat(part)));
-  if (channels.length !== 3 || channels.some((channel) => !Number.isFinite(channel))) return null;
+    .map((part) =>
+      part.endsWith("%")
+        ? Number.parseFloat(part) / 100
+        : Number.parseFloat(part),
+    );
+  if (
+    channels.length !== 3 ||
+    channels.some((channel) => !Number.isFinite(channel))
+  )
+    return null;
   const alphaRaw = alphaPart?.trim();
   const alpha =
     alphaRaw === undefined
@@ -49,19 +59,29 @@ function parseColorFunction(value: string): VsCodeRgba | null {
 
   const [red, green, blue] = channels as [number, number, number];
   if (space === "srgb") {
-    return { r: red * 255, g: green * 255, b: blue * 255, a: Math.max(0, Math.min(1, alpha)) };
+    return {
+      r: red * 255,
+      g: green * 255,
+      b: blue * 255,
+      a: Math.max(0, Math.min(1, alpha)),
+    };
   }
-  const [linearRed, linearGreen, linearBlue] = [red, green, blue].map(decodeGamma) as [
-    number,
-    number,
-    number,
-  ];
+  const [linearRed, linearGreen, linearBlue] = [red, green, blue].map(
+    decodeGamma,
+  ) as [number, number, number];
   const srgb = [
     1.2249401762805 * linearRed - 0.2249401762805 * linearGreen,
     -0.042056961239 * linearRed + 1.042056961239 * linearGreen,
-    -0.0196375547643 * linearRed - 0.0786360655012 * linearGreen + 1.0982736202656 * linearBlue,
+    -0.0196375547643 * linearRed -
+      0.0786360655012 * linearGreen +
+      1.0982736202656 * linearBlue,
   ].map((channel) => encodeGamma(channel) * 255) as [number, number, number];
-  return { r: srgb[0], g: srgb[1], b: srgb[2], a: Math.max(0, Math.min(1, alpha)) };
+  return {
+    r: srgb[0],
+    g: srgb[1],
+    b: srgb[2],
+    a: Math.max(0, Math.min(1, alpha)),
+  };
 }
 
 function parseVsCodeColor(value: unknown): VsCodeRgba | null {
@@ -71,7 +91,9 @@ function parseVsCodeColor(value: unknown): VsCodeRgba | null {
   const hex = trimmed.replace(/^#/, "");
   if (!/^(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(hex)) return null;
   const expand = (part: string) =>
-    part.length === 1 ? Number.parseInt(part + part, 16) : Number.parseInt(part, 16);
+    part.length === 1
+      ? Number.parseInt(part + part, 16)
+      : Number.parseInt(part, 16);
   if (hex.length <= 4) {
     return {
       r: expand(hex[0]!),
@@ -112,7 +134,11 @@ function relativeLuminance(color: VsCodeRgb): number {
     const ratio = value / 255;
     return ratio <= 0.03928 ? ratio / 12.92 : ((ratio + 0.055) / 1.055) ** 2.4;
   };
-  return 0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b);
+  return (
+    0.2126 * channel(color.r) +
+    0.7152 * channel(color.g) +
+    0.0722 * channel(color.b)
+  );
 }
 
 function contrastRatio(first: VsCodeRgb, second: VsCodeRgb): number {
@@ -122,18 +148,29 @@ function contrastRatio(first: VsCodeRgb, second: VsCodeRgb): number {
 }
 
 function hexToRgb(value: string): VsCodeRgb {
-  return parseVsCodeColor(themeColorToHex(value) ?? value) ?? { r: 0, g: 0, b: 0, a: 1 };
+  return (
+    parseVsCodeColor(themeColorToHex(value) ?? value) ?? {
+      r: 0,
+      g: 0,
+      b: 0,
+      a: 1,
+    }
+  );
 }
 
 export function isVsCodeThemeFile(value: unknown): boolean {
   if (!isRecord(value)) return false;
   if (value.version === THEME_FILE_VERSION) return false;
   const hasWorkbenchColors =
-    isRecord(value.colors) && Object.keys(value.colors).some((key) => key.includes("."));
+    isRecord(value.colors) &&
+    Object.keys(value.colors).some((key) => key.includes("."));
   return hasWorkbenchColors || Array.isArray(value.tokenColors);
 }
 
-function resolveAppearance(value: Record<string, unknown>, canvas: VsCodeRgb): ThemeAppearance {
+function resolveAppearance(
+  value: Record<string, unknown>,
+  canvas: VsCodeRgb,
+): ThemeAppearance {
   const type = typeof value.type === "string" ? value.type.toLowerCase() : null;
   if (type === "light" || type === "hc-light") return "light";
   if (type === "dark" || type === "hc-black") return "dark";
@@ -160,7 +197,8 @@ function resolveName(value: Record<string, unknown>): string {
 }
 
 export function parseVsCodeThemeFile(value: unknown): ThemeDefinition {
-  if (!isRecord(value)) throw new Error("Theme files must contain a JSON object.");
+  if (!isRecord(value))
+    throw new Error("Theme files must contain a JSON object.");
   const colors = isRecord(value.colors) ? value.colors : {};
 
   const pick = (...keys: ReadonlyArray<string>): VsCodeRgba | null => {
@@ -170,7 +208,10 @@ export function parseVsCodeThemeFile(value: unknown): ThemeDefinition {
     }
     return null;
   };
-  const solidOver = (base: VsCodeRgb, ...keys: ReadonlyArray<string>): string | null => {
+  const solidOver = (
+    base: VsCodeRgb,
+    ...keys: ReadonlyArray<string>
+  ): string | null => {
     const parsed = pick(...keys);
     return parsed ? flattenOver(parsed, base) : null;
   };
@@ -209,7 +250,8 @@ export function parseVsCodeThemeFile(value: unknown): ThemeDefinition {
     const candidateHex = flattenOver(candidate, canvas);
     if (
       !standsApart(candidateHex, canvasHex) ||
-      (raisedSurfaceCandidateHex !== null && !standsApart(candidateHex, raisedSurfaceCandidateHex))
+      (raisedSurfaceCandidateHex !== null &&
+        !standsApart(candidateHex, raisedSurfaceCandidateHex))
     )
       continue;
     accentColor = candidate;
@@ -217,12 +259,15 @@ export function parseVsCodeThemeFile(value: unknown): ThemeDefinition {
     break;
   }
   if (!accentColor || !accentHex) {
-    const standardAccentHex = themeColorToHex(getStandardThemeColors(appearance).accent)!;
+    const standardAccentHex = themeColorToHex(
+      getStandardThemeColors(appearance).accent,
+    )!;
     accentHex =
       [standardAccentHex, "#ffffff", "#000000"].find(
         (candidate) =>
           standsApart(candidate, canvasHex) &&
-          (raisedSurfaceCandidateHex === null || standsApart(candidate, raisedSurfaceCandidateHex)),
+          (raisedSurfaceCandidateHex === null ||
+            standsApart(candidate, raisedSurfaceCandidateHex)),
       ) ?? standardAccentHex;
     accentColor = parseVsCodeColor(accentHex)!;
   }
@@ -233,10 +278,12 @@ export function parseVsCodeThemeFile(value: unknown): ThemeDefinition {
   );
   const derived = createVividThemeColors(appearance, canvasHex, mutedAccentHex);
   const sidebarHex =
-    solidOver(canvas, "sideBar.background", "activityBar.background") ?? derived.sidebar;
+    solidOver(canvas, "sideBar.background", "activityBar.background") ??
+    derived.sidebar;
   const sidebar = hexToRgb(sidebarHex);
   const terminalHex =
-    solidOver(canvas, "terminal.background", "panel.background") ?? derived.terminalBackground;
+    solidOver(canvas, "terminal.background", "panel.background") ??
+    derived.terminalBackground;
   const terminal = hexToRgb(terminalHex);
 
   const readableOn = (
@@ -245,7 +292,8 @@ export function parseVsCodeThemeFile(value: unknown): ThemeDefinition {
     ...keys: ReadonlyArray<string>
   ): string => {
     const surfaceRgb = hexToRgb(surface);
-    const isReadable = (candidate: string) => contrastRatio(hexToRgb(candidate), surfaceRgb) >= 4.5;
+    const isReadable = (candidate: string) =>
+      contrastRatio(hexToRgb(candidate), surfaceRgb) >= 4.5;
     const specified = solidOver(surfaceRgb, ...keys);
     if (specified && isReadable(specified)) return specified;
     if (isReadable(fallback)) return fallback;
@@ -257,7 +305,9 @@ export function parseVsCodeThemeFile(value: unknown): ThemeDefinition {
   // choosing the input role used by the unchecked track.
   const buttonHex = solidOver(canvas, "button.background");
   const actionHex =
-    buttonHex && standsApart(buttonHex, canvasHex) && standsApart(buttonHex, surfaceRaisedHex)
+    buttonHex &&
+    standsApart(buttonHex, canvasHex) &&
+    standsApart(buttonHex, surfaceRaisedHex)
       ? buttonHex
       : accentHex;
   const inputCandidates = [
@@ -270,23 +320,35 @@ export function parseVsCodeThemeFile(value: unknown): ThemeDefinition {
   ];
   let inputHex =
     inputCandidates.find(
-      (candidate) => standsApart(candidate, canvasHex) && standsApart(candidate, actionHex),
+      (candidate) =>
+        standsApart(candidate, canvasHex) && standsApart(candidate, actionHex),
     ) ?? "#808080";
   for (const key of ["input.background", "input.border"]) {
     const candidate = solidOver(canvas, key);
-    if (candidate && standsApart(candidate, canvasHex) && standsApart(candidate, actionHex)) {
+    if (
+      candidate &&
+      standsApart(candidate, canvasHex) &&
+      standsApart(candidate, actionHex)
+    ) {
       inputHex = candidate;
       break;
     }
   }
   const searchMatchBackground =
-    solidOver(canvas, "editor.findMatchHighlightBackground") ?? derived.searchMatchBackground;
+    solidOver(canvas, "editor.findMatchHighlightBackground") ??
+    derived.searchMatchBackground;
   const searchMatchActiveBackground =
-    solidOver(canvas, "editor.findMatchBackground") ?? derived.searchMatchActiveBackground;
+    solidOver(canvas, "editor.findMatchBackground") ??
+    derived.searchMatchActiveBackground;
 
   const overrides: Partial<Record<ThemeColorRole, string>> = {
     canvas: canvasHex,
-    text: readableOn(canvasHex, derived.text, "editor.foreground", "foreground"),
+    text: readableOn(
+      canvasHex,
+      derived.text,
+      "editor.foreground",
+      "foreground",
+    ),
     textMuted: readableOn(
       canvasHex,
       derived.textMuted,
@@ -296,18 +358,40 @@ export function parseVsCodeThemeFile(value: unknown): ThemeDefinition {
     surface: solidOver(canvas, "editorWidget.background") ?? derived.surface,
     surfaceRaised: surfaceRaisedHex,
     surfaceOverlay:
-      solidOver(canvas, "menu.background", "quickInput.background", "dropdown.background") ??
-      derived.surfaceOverlay,
+      solidOver(
+        canvas,
+        "menu.background",
+        "quickInput.background",
+        "dropdown.background",
+      ) ?? derived.surfaceOverlay,
     border:
-      solidOver(canvas, "panel.border", "editorGroup.border", "contrastBorder") ?? derived.border,
+      solidOver(
+        canvas,
+        "panel.border",
+        "editorGroup.border",
+        "contrastBorder",
+      ) ?? derived.border,
     input: inputHex,
-    placeholder: readableOn(surfaceRaisedHex, derived.placeholder, "input.placeholderForeground"),
-    error: readableOn(canvasHex, derived.error, "editorError.foreground", "errorForeground"),
+    placeholder: readableOn(
+      surfaceRaisedHex,
+      derived.placeholder,
+      "input.placeholderForeground",
+    ),
+    error: readableOn(
+      canvasHex,
+      derived.error,
+      "editorError.foreground",
+      "errorForeground",
+    ),
     warning: readableOn(canvasHex, derived.warning, "editorWarning.foreground"),
     accentSurface:
-      solidOver(canvas, "list.activeSelectionBackground", "list.hoverBackground") ??
-      derived.accentSurface,
-    codeBackground: solidOver(canvas, "textCodeBlock.background") ?? derived.codeBackground,
+      solidOver(
+        canvas,
+        "list.activeSelectionBackground",
+        "list.hoverBackground",
+      ) ?? derived.accentSurface,
+    codeBackground:
+      solidOver(canvas, "textCodeBlock.background") ?? derived.codeBackground,
     searchMatchBackground,
     searchMatchForeground: readableOn(
       searchMatchBackground,
@@ -325,24 +409,45 @@ export function parseVsCodeThemeFile(value: unknown): ThemeDefinition {
       "foreground",
     ),
     sidebar: sidebarHex,
-    sidebarForeground: readableOn(sidebarHex, derived.sidebarForeground, "sideBar.foreground"),
-    sidebarBorder: solidOver(sidebar, "sideBar.border") ?? derived.sidebarBorder,
-    sidebarRowHover: solidOver(sidebar, "list.hoverBackground") ?? derived.sidebarRowHover,
+    sidebarForeground: readableOn(
+      sidebarHex,
+      derived.sidebarForeground,
+      "sideBar.foreground",
+    ),
+    sidebarBorder:
+      solidOver(sidebar, "sideBar.border") ?? derived.sidebarBorder,
+    sidebarRowHover:
+      solidOver(sidebar, "list.hoverBackground") ?? derived.sidebarRowHover,
     sidebarRowActive:
-      solidOver(sidebar, "list.inactiveSelectionBackground", "list.hoverBackground") ??
-      derived.sidebarRowActive,
+      solidOver(
+        sidebar,
+        "list.inactiveSelectionBackground",
+        "list.hoverBackground",
+      ) ?? derived.sidebarRowActive,
     sidebarRowSelected:
-      solidOver(sidebar, "list.activeSelectionBackground") ?? derived.sidebarRowSelected,
+      solidOver(sidebar, "list.activeSelectionBackground") ??
+      derived.sidebarRowSelected,
     terminalBackground: terminalHex,
-    terminalForeground: readableOn(terminalHex, derived.terminalForeground, "terminal.foreground"),
+    terminalForeground: readableOn(
+      terminalHex,
+      derived.terminalForeground,
+      "terminal.foreground",
+    ),
     terminalCursor:
-      solidOver(terminal, "terminalCursor.foreground", "editorCursor.foreground") ??
-      derived.terminalCursor,
+      solidOver(
+        terminal,
+        "terminalCursor.foreground",
+        "editorCursor.foreground",
+      ) ?? derived.terminalCursor,
     terminalSelection:
-      solidOver(terminal, "terminal.selectionBackground", "editor.selectionBackground") ??
-      derived.terminalSelection,
+      solidOver(
+        terminal,
+        "terminal.selectionBackground",
+        "editor.selectionBackground",
+      ) ?? derived.terminalSelection,
     terminalScrollbar:
-      solidOver(terminal, "scrollbarSlider.background") ?? derived.terminalScrollbar,
+      solidOver(terminal, "scrollbarSlider.background") ??
+      derived.terminalScrollbar,
   };
   overrides.accent = accentHex;
   overrides.focus = accentHex;
@@ -352,7 +457,11 @@ export function parseVsCodeThemeFile(value: unknown): ThemeDefinition {
     derived.messageActionForeground,
     "button.foreground",
   );
-  overrides.accentForeground = readableOn(accentHex, derived.accentForeground, "button.foreground");
+  overrides.accentForeground = readableOn(
+    accentHex,
+    derived.accentForeground,
+    "button.foreground",
+  );
 
   const name = resolveName(value);
   const generatedId = themeIdFromName(name);
@@ -377,12 +486,20 @@ export function pairVsCodeThemes(
       .replace(/\s+/g, " ")
       .trim();
 
-  type Group = { light: ThemeDefinition[]; dark: ThemeDefinition[]; order: number };
+  type Group = {
+    light: ThemeDefinition[];
+    dark: ThemeDefinition[];
+    order: number;
+  };
   const groups = new Map<string, Group>();
   const passthrough: Array<{ theme: ThemeDefinition; order: number }> = [];
   themes.forEach((theme, order) => {
     const key = stripAppearance(theme.label);
-    if (getThemeModes(theme).length !== 1 || key === theme.label || !/[a-z0-9]/i.test(key)) {
+    if (
+      getThemeModes(theme).length !== 1 ||
+      key === theme.label ||
+      !/[a-z0-9]/i.test(key)
+    ) {
       passthrough.push({ theme, order });
       return;
     }
@@ -399,7 +516,9 @@ export function pairVsCodeThemes(
           order: group.order,
           theme: parseThemeFile({
             version: THEME_FILE_VERSION,
-            ...(options?.pairedId ? { id: options.pairedId(group.light[0]!, group.dark[0]!) } : {}),
+            ...(options?.pairedId
+              ? { id: options.pairedId(group.light[0]!, group.dark[0]!) }
+              : {}),
             name: key,
             appearance: "light",
             colors: group.light[0]!.colors,
@@ -414,7 +533,9 @@ export function pairVsCodeThemes(
     }
   }
 
-  return [...passthrough, ...paired].sort((a, b) => a.order - b.order).map((entry) => entry.theme);
+  return [...passthrough, ...paired]
+    .sort((a, b) => a.order - b.order)
+    .map((entry) => entry.theme);
 }
 
 /**
@@ -422,9 +543,15 @@ export function pairVsCodeThemes(
  * dracula.json and dracula-soft.json that both say "Dracula".
  */
 export function resolveThemeLabelCollisions(
-  entries: ReadonlyArray<{ theme: ThemeDefinition; sourceName?: string | undefined }>,
+  entries: ReadonlyArray<{
+    theme: ThemeDefinition;
+    sourceName?: string | undefined;
+  }>,
 ): ReadonlyArray<ThemeDefinition> {
-  const rename = (theme: ThemeDefinition, name: string): ThemeDefinition | null => {
+  const rename = (
+    theme: ThemeDefinition,
+    name: string,
+  ): ThemeDefinition | null => {
     try {
       return parseThemeFile({
         version: THEME_FILE_VERSION,

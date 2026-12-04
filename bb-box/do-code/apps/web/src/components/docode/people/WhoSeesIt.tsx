@@ -36,7 +36,10 @@ export function WhoSeesIt({
           data-people-private={hidden ? "" : undefined}
           aria-label="Who sees this thread"
         >
-          <ComposerControlIcon icon={hidden ? LockIcon : UsersIcon} size={size} />
+          <ComposerControlIcon
+            icon={hidden ? LockIcon : UsersIcon}
+            size={size}
+          />
           <span data-composer-control-label className="max-w-32 truncate">
             {hidden ? "Private" : "Shared"}
           </span>
@@ -50,7 +53,8 @@ export function WhoSeesIt({
           label: "Who sees it",
           value: hidden ? "private" : "shared",
           hasCloseOnSelect: false,
-          onChange: (value: string) => setDraftPrivate(draftThreadId, value === "private"),
+          onChange: (value: string) =>
+            setDraftPrivate(draftThreadId, value === "private"),
           options: SHARE_CHOICES.map((choice) => ({
             value: choice.which,
             label: choice.label,

@@ -1,7 +1,14 @@
-import { AuthTerminalOperateScope, AuthTerminalReadScope, ThreadId } from "@do-code/shared/types";
+import {
+  AuthTerminalOperateScope,
+  AuthTerminalReadScope,
+  ThreadId,
+} from "@do-code/shared/types";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { EMPTY_TERMINAL_SCREEN, type TerminalScreen } from "@do-code/client/panels";
+import {
+  EMPTY_TERMINAL_SCREEN,
+  type TerminalScreen,
+} from "@do-code/client/panels";
 
 import { useEnvironmentQuery } from "./query";
 import {
@@ -29,7 +36,9 @@ const NO_SCREEN = Atom.make<TerminalScreen>(EMPTY_TERMINAL_SCREEN).pipe(
   Atom.withLabel("do-code-terminal:none"),
 );
 
-const EMPTY_KNOWN_TERMINAL_SESSIONS = Object.freeze<ReadonlyArray<KnownTerminalSession>>([]);
+const EMPTY_KNOWN_TERMINAL_SESSIONS = Object.freeze<
+  ReadonlyArray<KnownTerminalSession>
+>([]);
 
 interface TerminalMetadataIndex {
   readonly all: ReadonlyArray<TerminalSummary>;
@@ -37,7 +46,10 @@ interface TerminalMetadataIndex {
   readonly views: Map<ThreadId | null, ReadonlyArray<KnownTerminalSession>>;
 }
 
-const metadataIndexes = new WeakMap<ReadonlyArray<TerminalSummary>, TerminalMetadataIndex>();
+const metadataIndexes = new WeakMap<
+  ReadonlyArray<TerminalSummary>,
+  TerminalMetadataIndex
+>();
 const sessionsBySummary = new WeakMap<TerminalSummary, KnownTerminalSession>();
 // Reuse groups a consumer still holds without keeping old group members alive
 // merely because their first summary remains in a newer metadata snapshot.
@@ -63,11 +75,15 @@ function knownSession(summary: TerminalSummary): KnownTerminalSession {
   return session;
 }
 
-function terminalMetadataIndex(metadata: ReadonlyArray<TerminalSummary>): TerminalMetadataIndex {
+function terminalMetadataIndex(
+  metadata: ReadonlyArray<TerminalSummary>,
+): TerminalMetadataIndex {
   let index = metadataIndexes.get(metadata);
   if (!index) {
     const compare = new Intl.Collator(undefined, { numeric: true }).compare;
-    const all = metadata.toSorted((left, right) => compare(left.terminalId, right.terminalId));
+    const all = metadata.toSorted((left, right) =>
+      compare(left.terminalId, right.terminalId),
+    );
     const byThreadId = new Map<string, TerminalSummary[]>();
     for (const summary of all) {
       const group = byThreadId.get(summary.threadId);
@@ -91,8 +107,10 @@ export function selectKnownTerminalSessions(
   const views = index.views;
   const cached = views.get(threadId);
   if (cached) return cached;
-  const summaries = threadId === null ? index.all : index.byThreadId.get(threadId);
-  if (!summaries || summaries.length === 0) return EMPTY_KNOWN_TERMINAL_SESSIONS;
+  const summaries =
+    threadId === null ? index.all : index.byThreadId.get(threadId);
+  if (!summaries || summaries.length === 0)
+    return EMPTY_KNOWN_TERMINAL_SESSIONS;
 
   const anchor = summaries[0]!;
   const kind = threadId === null ? "all" : "thread";
@@ -100,11 +118,16 @@ export function selectKnownTerminalSessions(
   const previous = previousGroups?.[kind]?.deref();
   const sessions =
     previous?.length === summaries.length &&
-    previous.every((session, index) => session.state.summary === summaries[index])
+    previous.every(
+      (session, index) => session.state.summary === summaries[index],
+    )
       ? previous
       : summaries.map((summary) => knownSession(summary));
   if (sessions !== previous) {
-    groupsByAnchor.set(anchor, { ...previousGroups, [kind]: new WeakRef(sessions) });
+    groupsByAnchor.set(anchor, {
+      ...previousGroups,
+      [kind]: new WeakRef(sessions),
+    });
   }
   views.set(threadId, sessions);
   return sessions;

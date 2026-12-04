@@ -1,4 +1,10 @@
-const SKIPPED_TAGS = new Set(["BUTTON", "INPUT", "SCRIPT", "STYLE", "TEMPLATE"]);
+const SKIPPED_TAGS = new Set([
+  "BUTTON",
+  "INPUT",
+  "SCRIPT",
+  "STYLE",
+  "TEMPLATE",
+]);
 const SKIPPED_CLASS_NAMES = ["select-none", "sr-only"];
 const SANITIZED_HTML_SELECTOR = [
   "button",
@@ -16,9 +22,12 @@ export interface MarkdownClipboardPayload {
 }
 
 function isSkippedElement(element: Element): boolean {
-  if (SKIPPED_TAGS.has(element.tagName) || element.localName === "svg") return true;
+  if (SKIPPED_TAGS.has(element.tagName) || element.localName === "svg")
+    return true;
   if (element.getAttribute("aria-hidden") === "true") return true;
-  return SKIPPED_CLASS_NAMES.some((className) => element.classList.contains(className));
+  return SKIPPED_CLASS_NAMES.some((className) =>
+    element.classList.contains(className),
+  );
 }
 
 function wrapInlineMarker(content: string, marker: string): string {
@@ -35,7 +44,10 @@ function wrapInlineMarker(content: string, marker: string): string {
 function isBlockCodeElement(element: Element, content: string): boolean {
   if (content.includes("\n")) return true;
   for (const child of element.childNodes) {
-    if (child.nodeType === Node.ELEMENT_NODE && (child as Element).classList.contains("line")) {
+    if (
+      child.nodeType === Node.ELEMENT_NODE &&
+      (child as Element).classList.contains("line")
+    ) {
       return true;
     }
   }
@@ -63,28 +75,42 @@ function codeFenceFor(code: string): string {
 function resolveCodeBlockLanguage(pre: Element): string | null {
   const declared =
     pre.closest("[data-language]")?.getAttribute("data-language") ??
-    /(?:^|\s)language-(\S+)/.exec(pre.querySelector("code")?.className ?? "")?.[1] ??
+    /(?:^|\s)language-(\S+)/.exec(
+      pre.querySelector("code")?.className ?? "",
+    )?.[1] ??
     null;
   return declared && declared !== "text" ? declared : null;
 }
 
-export function serializeCodeBlockToMarkdown(source: string, language: string | null): string {
+export function serializeCodeBlockToMarkdown(
+  source: string,
+  language: string | null,
+): string {
   const code = source.replace(/\n$/, "");
   const fence = codeFenceFor(code);
   return `${fence}${language ?? ""}\n${code}\n${fence}\n\n`;
 }
 
 function serializeCodeBlock(pre: Element): string {
-  return serializeCodeBlockToMarkdown(pre.textContent ?? "", resolveCodeBlockLanguage(pre));
+  return serializeCodeBlockToMarkdown(
+    pre.textContent ?? "",
+    resolveCodeBlockLanguage(pre),
+  );
 }
 
 function serializeTableCell(cell: Element): string {
-  return serializeChildren(cell).replace(/\n+/g, " ").trim().replaceAll("|", "\\|");
+  return serializeChildren(cell)
+    .replace(/\n+/g, " ")
+    .trim()
+    .replaceAll("|", "\\|");
 }
 
 function tableSeparatorFor(headerCells: Element[]): string {
   const markers = headerCells.map((cell) => {
-    const align = (cell as HTMLElement).style?.textAlign ?? cell.getAttribute("align") ?? "";
+    const align =
+      (cell as HTMLElement).style?.textAlign ??
+      cell.getAttribute("align") ??
+      "";
     if (align === "center") return ":---:";
     if (align === "right") return "---:";
     return "---";
@@ -93,7 +119,11 @@ function tableSeparatorFor(headerCells: Element[]): string {
 }
 
 function serializeTable(table: Element): string {
-  const rows = [...table.querySelectorAll(":scope > thead > tr, :scope > tbody > tr, :scope > tr")];
+  const rows = [
+    ...table.querySelectorAll(
+      ":scope > thead > tr, :scope > tbody > tr, :scope > tr",
+    ),
+  ];
   if (rows.length === 0) return "";
   const lines: string[] = [];
   let emittedSeparator = false;
@@ -102,7 +132,9 @@ function serializeTable(table: Element): string {
       (cell) => cell.tagName === "TH" || cell.tagName === "TD",
     );
     if (cells.length === 0) continue;
-    lines.push(`| ${cells.map((cell) => serializeTableCell(cell)).join(" | ")} |`);
+    lines.push(
+      `| ${cells.map((cell) => serializeTableCell(cell)).join(" | ")} |`,
+    );
     if (!emittedSeparator) {
       lines.push(tableSeparatorFor(cells));
       emittedSeparator = true;
@@ -111,11 +143,17 @@ function serializeTable(table: Element): string {
   return `${lines.join("\n")}\n\n`;
 }
 
-function serializeListItem(item: Element, ordered: boolean, index: number): string {
+function serializeListItem(
+  item: Element,
+  ordered: boolean,
+  index: number,
+): string {
   const checkbox = item.querySelector(
     ':scope > input[type="checkbox"], :scope > p > input[type="checkbox"]',
   );
-  const task = checkbox ? `[${(checkbox as HTMLInputElement).checked ? "x" : " "}] ` : "";
+  const task = checkbox
+    ? `[${(checkbox as HTMLInputElement).checked ? "x" : " "}] `
+    : "";
   const bullet = ordered ? `${index}. ` : "- ";
   const marker = `${bullet}${task}`;
   let content = serializeChildren(item)
@@ -130,7 +168,9 @@ function serializeListItem(item: Element, ordered: boolean, index: number): stri
   const [first = "", ...rest] = content.split("\n");
   return [
     `${marker}${first}`,
-    ...rest.map((line) => (line.length > 0 ? `${continuationIndent}${line}` : line)),
+    ...rest.map((line) =>
+      line.length > 0 ? `${continuationIndent}${line}` : line,
+    ),
   ].join("\n");
 }
 
@@ -155,11 +195,17 @@ function serializeBlockquote(quote: Element): string {
 
 function serializeDetails(details: Element): string {
   const summary =
-    details.querySelector(":scope > [data-markdown-details-summary]")?.textContent?.trim() ??
-    "Details";
-  const contentNode = details.querySelector(":scope > * [data-markdown-details-content]");
+    details
+      .querySelector(":scope > [data-markdown-details-summary]")
+      ?.textContent?.trim() ?? "Details";
+  const contentNode = details.querySelector(
+    ":scope > * [data-markdown-details-content]",
+  );
   const content = contentNode ? serializeChildren(contentNode).trim() : "";
-  const open = details.getAttribute("data-markdown-details-open") === "true" ? " open" : "";
+  const open =
+    details.getAttribute("data-markdown-details-open") === "true"
+      ? " open"
+      : "";
   return `<details${open}>\n<summary>${summary}</summary>${content ? `\n\n${content}` : ""}\n</details>\n\n`;
 }
 
@@ -214,7 +260,9 @@ function serializeNode(node: Node): string {
       return serializeCodeBlock(element);
     case "CODE": {
       const content = element.textContent ?? "";
-      return isBlockCodeElement(element, content) ? content : wrapInlineCode(content);
+      return isBlockCodeElement(element, content)
+        ? content
+        : wrapInlineCode(content);
     }
     case "STRONG":
     case "B":
@@ -312,7 +360,9 @@ function tidyMarkdown(markdown: string): string {
   return markdown
     .split(/(```[\s\S]*?(?:```|$))/)
     .map((part, index) =>
-      index % 2 === 1 ? part : part.replace(/[ \t]+(?=\n)/g, "").replace(/\n{3,}/g, "\n\n"),
+      index % 2 === 1
+        ? part
+        : part.replace(/[ \t]+(?=\n)/g, "").replace(/\n{3,}/g, "\n\n"),
     )
     .join("")
     .trim();
@@ -341,18 +391,26 @@ function csvCellText(cell: Element): string {
   if (!cell.querySelector(MATH_SELECTOR)) return cell.textContent ?? "";
   const copy = cell.cloneNode(true) as Element;
   for (const wrapper of copy.querySelectorAll(MATH_SELECTOR)) {
-    wrapper.replaceWith(wrapper.getAttribute("data-markdown-copy")?.trim() ?? "");
+    wrapper.replaceWith(
+      wrapper.getAttribute("data-markdown-copy")?.trim() ?? "",
+    );
   }
   return copy.textContent ?? "";
 }
 
 function csvCell(value: string): string {
   const normalized = value.replace(/\s+/g, " ").trim();
-  return /[",\n]/.test(normalized) ? `"${normalized.replaceAll('"', '""')}"` : normalized;
+  return /[",\n]/.test(normalized)
+    ? `"${normalized.replaceAll('"', '""')}"`
+    : normalized;
 }
 
 export function serializeTableElementToCsv(table: Element): string {
-  const rows = [...table.querySelectorAll(":scope > thead > tr, :scope > tbody > tr, :scope > tr")];
+  const rows = [
+    ...table.querySelectorAll(
+      ":scope > thead > tr, :scope > tbody > tr, :scope > tr",
+    ),
+  ];
   const lines: string[] = [];
   for (const row of rows) {
     const cells = [...row.children].filter(
@@ -394,7 +452,10 @@ function sanitizedHtmlFrom(container: Element): string {
       node.classList.contains("chat-markdown-file-link") ||
       node.closest(".chat-markdown-file-link")
     ) {
-      if (node.getAttribute("aria-hidden") === "true" || node.localName === "svg") {
+      if (
+        node.getAttribute("aria-hidden") === "true" ||
+        node.localName === "svg"
+      ) {
         node.remove();
       }
       continue;
@@ -416,7 +477,9 @@ export function chatMarkdownClipboardPayload(
     container.appendChild(range.cloneContents());
     const ancestor = range.commonAncestorContainer;
     const ancestorElement =
-      ancestor.nodeType === Node.ELEMENT_NODE ? (ancestor as Element) : ancestor.parentElement;
+      ancestor.nodeType === Node.ELEMENT_NODE
+        ? (ancestor as Element)
+        : ancestor.parentElement;
     const diagramSource = ancestorElement
       ?.closest("[data-markdown-mermaid]")
       ?.getAttribute("data-markdown-copy");

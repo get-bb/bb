@@ -17,7 +17,9 @@ const HELLO_WORLD_TEMPLATE: CodexArtifactTemplate = {
 
 describe("artifact template presentation", () => {
   it("shares labels and copy text across clients", () => {
-    expect(codexArtifactTemplatePresentationLabel("document")).toBe("Document template");
+    expect(codexArtifactTemplatePresentationLabel("document")).toBe(
+      "Document template",
+    );
   });
 });
 
@@ -27,7 +29,8 @@ describe("resolveCodexArtifactTemplate", () => {
       resolveCodexArtifactTemplate({
         artifact_kind: "document",
         display_name: "  Hello World  ",
-        skill_directory: "/Users/test/.codex/skills/artifact-template-hello-world",
+        skill_directory:
+          "/Users/test/.codex/skills/artifact-template-hello-world",
         skill_name: "artifact-template-hello-world",
       }),
     ).toEqual(HELLO_WORLD_TEMPLATE);
@@ -91,29 +94,37 @@ describe("codexArtifactTemplateUsePrompt", () => {
 });
 
 describe("appendCodexArtifactTemplateUsePrompt", () => {
-  const prompt = "Create a document using this $artifact-template-hello-world about…";
+  const prompt =
+    "Create a document using this $artifact-template-hello-world about…";
 
   it("adds the prompt to an empty draft", () => {
-    expect(appendCodexArtifactTemplateUsePrompt("", HELLO_WORLD_TEMPLATE)).toBe(prompt);
+    expect(appendCodexArtifactTemplateUsePrompt("", HELLO_WORLD_TEMPLATE)).toBe(
+      prompt,
+    );
   });
 
   it("preserves existing draft text", () => {
-    expect(appendCodexArtifactTemplateUsePrompt("Write about otters", HELLO_WORLD_TEMPLATE)).toBe(
-      `Write about otters ${prompt}`,
-    );
+    expect(
+      appendCodexArtifactTemplateUsePrompt(
+        "Write about otters",
+        HELLO_WORLD_TEMPLATE,
+      ),
+    ).toBe(`Write about otters ${prompt}`);
   });
 
   it.each([prompt, `${prompt}\n`, `Notes\n\n${prompt}`])(
     "does not append the same final prompt twice: %s",
     (draft) => {
-      expect(appendCodexArtifactTemplateUsePrompt(draft, HELLO_WORLD_TEMPLATE)).toBe(draft);
+      expect(
+        appendCodexArtifactTemplateUsePrompt(draft, HELLO_WORLD_TEMPLATE),
+      ).toBe(draft);
     },
   );
 
   it("does not mistake text containing the prompt for a final prompt", () => {
     const draft = `${prompt}\nAdditional instructions`;
-    expect(appendCodexArtifactTemplateUsePrompt(draft, HELLO_WORLD_TEMPLATE)).toBe(
-      `${draft} ${prompt}`,
-    );
+    expect(
+      appendCodexArtifactTemplateUsePrompt(draft, HELLO_WORLD_TEMPLATE),
+    ).toBe(`${draft} ${prompt}`);
   });
 });

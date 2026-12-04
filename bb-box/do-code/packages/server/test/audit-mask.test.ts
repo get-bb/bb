@@ -30,11 +30,16 @@ const never = (error: unknown) => {
 
 describe("a line of the audit log before it is kept", () => {
   it("has stored values replaced in its input and its detail by what the realm provides", async () => {
-    const mask = async () => (text: string) => text.replaceAll("hunter2-hunter2", "‹PASSWORD›");
+    const mask = async () => (text: string) =>
+      text.replaceAll("hunter2-hunter2", "‹PASSWORD›");
     const kept = await maskedRecord(entry, realm(mask), never);
     expect(kept.input).toBe('{"notes":"the password is ‹PASSWORD›"}');
     expect(kept.detail).toBe("could not save ‹PASSWORD›");
-    expect(kept).toMatchObject({ op: entry.op, caller: entry.caller, outcome: "error" });
+    expect(kept).toMatchObject({
+      op: entry.op,
+      caller: entry.caller,
+      outcome: "error",
+    });
   });
   it("is kept as it is where nothing keeps credentials, or there is no realm yet", async () => {
     expect(await maskedRecord(entry, realm(null), never)).toBe(entry);

@@ -9,7 +9,11 @@ import {
   type FileContents,
 } from "@pierre/diffs";
 import { useWorkerPool, type CodeViewProps } from "@pierre/diffs/react";
-import { WorkerPoolManager, type WorkerRequest, type WorkerResponse } from "@pierre/diffs/worker";
+import {
+  WorkerPoolManager,
+  type WorkerRequest,
+  type WorkerResponse,
+} from "@pierre/diffs/worker";
 import DiffsWorker from "@pierre/diffs/worker/worker.js?worker";
 import { getDiffLineStat } from "../../lib/diffRendering";
 import { getRenderablePatch } from "../../lib/renderablePatch";
@@ -48,11 +52,18 @@ const RENDERED = { timeout: 10_000 };
 vi.mock(import("@pierre/diffs/worker"), async (original) => {
   const actual = await original();
   class TestWorkerPoolManager extends actual.WorkerPoolManager {
-    constructor(...[options, render]: ConstructorParameters<typeof actual.WorkerPoolManager>) {
+    constructor(
+      ...[options, render]: ConstructorParameters<
+        typeof actual.WorkerPoolManager
+      >
+    ) {
       super(
         testState.initializationTimeout === undefined
           ? options
-          : { workerInitializationTimeout: testState.initializationTimeout, ...options },
+          : {
+              workerInitializationTimeout: testState.initializationTimeout,
+              ...options,
+            },
         render,
       );
     }
@@ -78,7 +89,10 @@ vi.mock("@pierre/diffs/worker/worker.js?worker", async (original) => {
       const addEventListener = worker.addEventListener.bind(worker);
       const postMessage = worker.postMessage.bind(worker);
       const terminate = worker.terminate.bind(worker);
-      worker.addEventListener = (type: string, listener: EventListenerOrEventListenerObject) => {
+      worker.addEventListener = (
+        type: string,
+        listener: EventListenerOrEventListenerObject,
+      ) => {
         if (type !== "message" || typeof listener !== "function") {
           addEventListener(type, listener);
           return;
@@ -92,7 +106,8 @@ vi.mock("@pierre/diffs/worker/worker.js?worker", async (original) => {
             data.requestType === "initialize"
           ) {
             testState.heldResponses.push(deliver);
-            if (testState.heldResponses.length === 2) testState.onInitializationHeld?.();
+            if (testState.heldResponses.length === 2)
+              testState.onInitializationHeld?.();
           } else {
             deliver();
           }
@@ -117,7 +132,9 @@ vi.mock(import("@pierre/diffs/react"), async (original) => ({
   ...(await original()),
   CodeView: ((props: CodeViewProps<undefined, undefined>) =>
     props.items?.map((item) =>
-      item.type === "file" ? <FileOutput key={item.id} file={item.file} /> : null,
+      item.type === "file" ? (
+        <FileOutput key={item.id} file={item.file} />
+      ) : null,
     )) as never,
 }));
 
@@ -146,8 +163,16 @@ function FileOutput({ file }: { file: FileContents }) {
 }
 
 const files = [
-  { name: "notes.txt", contents: "Plain text is ready.\n", cacheKey: "plain-text" },
-  { name: "answer.ts", contents: "const answer = 42;\n", cacheKey: "typescript" },
+  {
+    name: "notes.txt",
+    contents: "Plain text is ready.\n",
+    cacheKey: "plain-text",
+  },
+  {
+    name: "answer.ts",
+    contents: "const answer = 42;\n",
+    cacheKey: "typescript",
+  },
 ] satisfies FileContents[];
 
 function Views({ count }: { count: number }) {
@@ -156,7 +181,10 @@ function Views({ count }: { count: number }) {
     <>
       <button onClick={() => setDraft("Edited draft")}>{draft}</button>
       {files.slice(0, count).map((file) => (
-        <StyledDiffCodeView key={file.name} items={[{ type: "file", id: file.name, file }]} />
+        <StyledDiffCodeView
+          key={file.name}
+          items={[{ type: "file", id: file.name, file }]}
+        />
       ))}
     </>
   );
@@ -189,21 +217,23 @@ describe("code-view worker lifecycle", () => {
   }
   // Worker startup runs on real time, so only the idle expiry checks use this clock.
   // Faking startup too would let advancing the idle clock time out a worker startup.
-  const idleClock = () => fakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const idleClock = () =>
+    fakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   async function workerEnvironment() {
     await using stack = new AsyncDisposableStack();
     // Pins the pool at two workers whatever machine runs the suite.
-    stack.use(vi.spyOn(navigator, "hardwareConcurrency", "get").mockReturnValue(2));
+    stack.use(
+      vi.spyOn(navigator, "hardwareConcurrency", "get").mockReturnValue(2),
+    );
     const initialize = WorkerPoolManager.prototype.initialize;
     stack.use(
-      vi.spyOn(WorkerPoolManager.prototype, "initialize").mockImplementation(function (
-        this: WorkerPoolManager,
-        ...args
-      ) {
-        const pending = initialize.apply(this, args);
-        testState.pools.set(this, pending);
-        return pending;
-      }),
+      vi
+        .spyOn(WorkerPoolManager.prototype, "initialize")
+        .mockImplementation(function (this: WorkerPoolManager, ...args) {
+          const pending = initialize.apply(this, args);
+          testState.pools.set(this, pending);
+          return pending;
+        }),
     );
     // Runs out the idle timer each view's unmount scheduled, releasing its pool.
     stack.defer(async () => {
@@ -242,7 +272,9 @@ describe("code-view worker lifecycle", () => {
       () => expect(codeFile("notes.txt")).toContain("Plain text is ready."),
       RENDERED,
     );
-    expect(testState.requests.filter((request) => request.type === "file")).toHaveLength(0);
+    expect(
+      testState.requests.filter((request) => request.type === "file"),
+    ).toHaveLength(0);
 
     await view.rerender(renderViews(2));
     await act(async () => pool.primeFileHighlightCache(files[1]!));
@@ -250,7 +282,10 @@ describe("code-view worker lifecycle", () => {
     expect(testState.workers).toHaveLength(2);
     expect(new Set(testState.renderPools)).toEqual(new Set([pool]));
     expect(pool.getFileResultCache(files[1]!)).toBeDefined();
-    await vi.waitFor(() => expect(codeFile("answer.ts")).toContain("answer"), RENDERED);
+    await vi.waitFor(
+      () => expect(codeFile("answer.ts")).toContain("answer"),
+      RENDERED,
+    );
 
     {
       using _idleClock = idleClock();
@@ -297,7 +332,9 @@ describe("code-view worker lifecycle", () => {
     await workers.render(renderViews(1));
     const pool = [...testState.pools.keys()][0]!;
     await act(async () => {
-      await expect(testState.pools.get(pool)).rejects.toMatchObject({ _tag: "DiffWorkerError" });
+      await expect(testState.pools.get(pool)).rejects.toMatchObject({
+        _tag: "DiffWorkerError",
+      });
       await getSharedHighlighter({
         themes: ["pierre-dark"],
         langs: ["text"],
@@ -336,7 +373,9 @@ describe("code-view worker lifecycle", () => {
     expect(testState.terminations).toBe(0);
     await view.rerender(renderViews(0));
     // Pierre gives up on a held startup after 10 seconds; the idle timer then tears the pool down.
-    const timedOut = expect(pending).rejects.toThrow("worker initialization timed out");
+    const timedOut = expect(pending).rejects.toThrow(
+      "worker initialization timed out",
+    );
     await vi.advanceTimersByTimeAsync(30_000);
     await timedOut;
     await act(async () => {
@@ -367,12 +406,15 @@ describe("collapsed diff content", () => {
       ].join("\n"),
       "collapsed-content",
     );
-    if (parsed?.kind !== "files" || !parsed.files[0]) throw new Error("Expected diff");
+    if (parsed?.kind !== "files" || !parsed.files[0])
+      throw new Error("Expected diff");
     return parsed.files[0];
   };
   const codeIn = (container: HTMLElement) =>
     [...container.querySelectorAll("diffs-container")]
-      .flatMap((element) => [...(element.shadowRoot?.querySelectorAll("[data-line]") ?? [])])
+      .flatMap((element) => [
+        ...(element.shadowRoot?.querySelectorAll("[data-line]") ?? []),
+      ])
       .map((line) => line.textContent)
       .join("\n");
 
@@ -383,7 +425,11 @@ describe("collapsed diff content", () => {
     testState.holdInitialization = false;
     const pool = new WorkerPoolManager(
       { workerFactory: () => new DiffsWorker(), poolSize: 1 },
-      { theme: "pierre-dark", langs: ["typescript"], preferredHighlighter: "shiki-wasm" },
+      {
+        theme: "pierre-dark",
+        langs: ["typescript"],
+        preferredHighlighter: "shiki-wasm",
+      },
     );
     stack.defer(() => pool.terminate());
     await pool.initialize();
@@ -406,7 +452,11 @@ describe("collapsed diff content", () => {
     const fileDiff = loadedDiff();
     using highlight = vi.spyOn(pool, "highlightDiffAST");
     using plainAST = vi.spyOn(pool, "getPlainDiffAST");
-    const options = { theme: "pierre-dark", collapsed: true, disableErrorHandling: true } as const;
+    const options = {
+      theme: "pierre-dark",
+      collapsed: true,
+      disableErrorHandling: true,
+    } as const;
     const file = new FileDiff<string>(options, pool);
     using _viewer = { [Symbol.dispose]: () => file.cleanUp() };
     file.render({ fileDiff, containerWrapper: container });
@@ -414,9 +464,9 @@ describe("collapsed diff content", () => {
     expect.soft(highlight.mock.calls.length).toBe(0);
     expect.soft(plainAST.mock.calls.length).toBe(0);
     expect(code()).toBe("");
-    expect(container.querySelector("diffs-container")?.shadowRoot?.textContent).toContain(
-      "after.ts",
-    );
+    expect(
+      container.querySelector("diffs-container")?.shadowRoot?.textContent,
+    ).toContain("after.ts");
 
     file.setOptions({ ...options, collapsed: false });
     file.render({ fileDiff, forceRender: true });
@@ -424,7 +474,9 @@ describe("collapsed diff content", () => {
     await pool.primeDiffHighlightCache(fileDiff);
     await vi.waitFor(() => expect(code()).toContain("const after = 3;"));
     expect(code()).toContain("const before = 2;");
-    expect(testState.requests.filter((request) => request.type === "diff")).toHaveLength(1);
+    expect(
+      testState.requests.filter((request) => request.type === "diff"),
+    ).toHaveLength(1);
   });
 
   it("finds newly loaded collapsed lines and unfolds the match with its annotation and header", async () => {
@@ -436,14 +488,18 @@ describe("collapsed diff content", () => {
       id: "renamed",
       fileDiff,
       collapsed: true,
-      annotations: [{ side: "additions", lineNumber: 2, metadata: "Review this change" }],
+      annotations: [
+        { side: "additions", lineNumber: 2, metadata: "Review this change" },
+      ],
     };
     const view = new CodeView<string>(
       {
         theme: "pierre-dark",
         disableErrorHandling: true,
         onRevealSearchMatch: (match) =>
-          view.setItems([{ ...match, collapsed: false, version: (match.version ?? 0) + 1 }]),
+          view.setItems([
+            { ...match, collapsed: false, version: (match.version ?? 0) + 1 },
+          ]),
         renderHeaderMetadata: (file) => {
           if (!("hunks" in file)) return;
           const metadata = document.createElement("span");
@@ -472,31 +528,39 @@ describe("collapsed diff content", () => {
     expect(search.textContent).toContain("1 results");
     expect(container.textContent).toContain("+1 / -1");
 
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
     view.render(true);
     await vi.waitFor(() => expect(code()).toContain("const after = 3;"));
     expect(search.textContent).toContain("1 of 1");
     expect(container.textContent).toContain("Review this change");
     expect(container.textContent).toContain("+1 / -1");
-    expect(container.querySelector("diffs-container")?.shadowRoot?.textContent).toContain(
-      "after.ts",
-    );
+    expect(
+      container.querySelector("diffs-container")?.shadowRoot?.textContent,
+    ).toContain("after.ts");
 
     await pool.primeDiffHighlightCache(fileDiff);
     view.render(true);
     using highlight = vi.spyOn(pool, "highlightDiffAST");
     using plainAST = vi.spyOn(pool, "getPlainDiffAST");
-    const updatedDiff = { ...fileDiff, name: "updated.ts", cacheKey: "collapsed-update" };
+    const updatedDiff = {
+      ...fileDiff,
+      name: "updated.ts",
+      cacheKey: "collapsed-update",
+    };
     view.setItems([{ ...item, fileDiff: updatedDiff, version: 2 }]);
     view.render(true);
     expect(highlight).not.toHaveBeenCalled();
     expect(plainAST).not.toHaveBeenCalled();
     expect(code()).toBe("");
     expect(search.textContent).toContain("1 of 1");
-    expect(container.querySelector("diffs-container")?.shadowRoot?.textContent).toContain(
-      "updated.ts",
+    expect(
+      container.querySelector("diffs-container")?.shadowRoot?.textContent,
+    ).toContain("updated.ts");
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
     );
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     view.render(true);
     await vi.waitFor(() => expect(code()).toContain("const after = 3;"));
     expect(container.textContent).toContain("Review this change");
@@ -584,13 +648,22 @@ function RevealViews({
   const { selectedRequest } = revealScope;
   useEffect(() => {
     if (!selectedRequest.selectedFile || !viewer?.getInstance()) return;
-    viewer.scrollTo({ type: "item", id: selectedRequest.selectedFile, align: "start" });
+    viewer.scrollTo({
+      type: "item",
+      id: selectedRequest.selectedFile,
+      align: "start",
+    });
   }, [selectedRequest, viewer]);
   const requestReveal = useCodeViewFileReveal(viewer, revealScope);
   return (
     <>
       {visible && (
-        <RevealViewer key={scope} viewerRef={setViewer} scope={scope} collapsed={collapsed} />
+        <RevealViewer
+          key={scope}
+          viewerRef={setViewer}
+          scope={scope}
+          collapsed={collapsed}
+        />
       )}
       <button
         onClick={() => {
@@ -605,7 +678,8 @@ function RevealViews({
 }
 
 describe("code-view file reveals", () => {
-  const reveal = () => act(async () => document.querySelector("button")!.click());
+  const reveal = () =>
+    act(async () => document.querySelector("button")!.click());
 
   function setup() {
     revealCalls.length = 0;
@@ -621,10 +695,20 @@ describe("code-view file reveals", () => {
     revealCalls.length = 0;
 
     await view.rerender(
-      <RevealViews scope="second" visible selectedFile="external-b" requestId={1} />,
+      <RevealViews
+        scope="second"
+        visible
+        selectedFile="external-b"
+        requestId={1}
+      />,
     );
     expect(revealCalls).toEqual([
-      { scope: "second", fileKey: "external-b", mounted: true, collapsed: false },
+      {
+        scope: "second",
+        fileKey: "external-b",
+        mounted: true,
+        collapsed: false,
+      },
     ]);
   });
 
@@ -636,11 +720,20 @@ describe("code-view file reveals", () => {
     await reveal();
     expect(revealCalls).toEqual([]);
 
-    await view.rerender(<RevealViews scope="diff" visible selectedFile="external" />);
-    expect(revealCalls.map((call) => call.fileKey)).toEqual(["external", "tree-file"]);
+    await view.rerender(
+      <RevealViews scope="diff" visible selectedFile="external" />,
+    );
+    expect(revealCalls.map((call) => call.fileKey)).toEqual([
+      "external",
+      "tree-file",
+    ]);
     revealCalls.length = 0;
-    await view.rerender(<RevealViews scope="diff" visible={false} selectedFile="external" />);
-    await view.rerender(<RevealViews scope="diff" visible selectedFile="external" />);
+    await view.rerender(
+      <RevealViews scope="diff" visible={false} selectedFile="external" />,
+    );
+    await view.rerender(
+      <RevealViews scope="diff" visible selectedFile="external" />,
+    );
     expect(revealCalls).toEqual([
       { scope: "diff", fileKey: "external", mounted: true, collapsed: false },
     ]);
@@ -649,10 +742,14 @@ describe("code-view file reveals", () => {
     // A click that lands in the same update that hides the viewer waits for it to return.
     await act(async () => {
       document.querySelector("button")!.click();
-      await view.rerender(<RevealViews scope="diff" visible={false} selectedFile="external" />);
+      await view.rerender(
+        <RevealViews scope="diff" visible={false} selectedFile="external" />,
+      );
     });
     expect(revealCalls).toEqual([]);
-    await view.rerender(<RevealViews scope="diff" visible selectedFile="external" />);
+    await view.rerender(
+      <RevealViews scope="diff" visible selectedFile="external" />,
+    );
     expect(revealCalls).toEqual([
       { scope: "diff", fileKey: "external", mounted: true, collapsed: false },
       { scope: "diff", fileKey: "tree-file", mounted: true, collapsed: false },
@@ -666,7 +763,12 @@ describe("code-view file reveals", () => {
     );
     await reveal();
     await view.rerender(
-      <RevealViews scope="first" visible selectedFile="external-b" requestId={1} />,
+      <RevealViews
+        scope="first"
+        visible
+        selectedFile="external-b"
+        requestId={1}
+      />,
     );
     expect(revealCalls.map((call) => call.fileKey)).toEqual(["external-b"]);
     revealCalls.length = 0;

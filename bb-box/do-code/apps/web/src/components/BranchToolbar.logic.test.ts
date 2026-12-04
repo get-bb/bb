@@ -36,11 +36,18 @@ describe("resolvePreviousWorktreeSeed", () => {
             worktreePath: "/repo/.do-code/worktrees/newer",
             updatedAt: "2026-07-22T00:00:00.000Z",
           },
-          { branch: "main", worktreePath: null, updatedAt: "2026-07-23T00:00:00.000Z" },
+          {
+            branch: "main",
+            worktreePath: null,
+            updatedAt: "2026-07-23T00:00:00.000Z",
+          },
         ],
         currentWorktreePath: null,
       }),
-    ).toEqual({ branch: "wt/newer", worktreePath: "/repo/.do-code/worktrees/newer" });
+    ).toEqual({
+      branch: "wt/newer",
+      worktreePath: "/repo/.do-code/worktrees/newer",
+    });
   });
 
   it("skips the worktree the composer already points at", () => {
@@ -61,7 +68,13 @@ describe("resolvePreviousWorktreeSeed", () => {
   it("returns null when no thread has a worktree", () => {
     expect(
       resolvePreviousWorktreeSeed({
-        threads: [{ branch: "main", worktreePath: null, updatedAt: "2026-07-22T00:00:00.000Z" }],
+        threads: [
+          {
+            branch: "main",
+            worktreePath: null,
+            updatedAt: "2026-07-22T00:00:00.000Z",
+          },
+        ],
         currentWorktreePath: null,
       }),
     ).toBeNull();
@@ -91,18 +104,24 @@ describe("resolvePreviousWorktreeSeed", () => {
         ],
         currentWorktreePath: null,
       }),
-    ).toEqual({ branch: "wt/live", worktreePath: "/repo/.do-code/worktrees/live" });
+    ).toEqual({
+      branch: "wt/live",
+      worktreePath: "/repo/.do-code/worktrees/live",
+    });
   });
 });
 
 describe("resolvePreviousWorktreeLabel", () => {
   it("includes the branch when known", () => {
-    expect(resolvePreviousWorktreeLabel({ branch: "wt/fix-thing", worktreePath: "/wt" })).toBe(
-      "Previous worktree (wt/fix-thing)",
-    );
-    expect(resolvePreviousWorktreeLabel({ branch: null, worktreePath: "/wt" })).toBe(
-      "Previous worktree",
-    );
+    expect(
+      resolvePreviousWorktreeLabel({
+        branch: "wt/fix-thing",
+        worktreePath: "/wt",
+      }),
+    ).toBe("Previous worktree (wt/fix-thing)");
+    expect(
+      resolvePreviousWorktreeLabel({ branch: null, worktreePath: "/wt" }),
+    ).toBe("Previous worktree");
   });
 });
 
@@ -378,10 +397,18 @@ describe("shouldShowComposerContextStrip", () => {
         showEnvironmentIndicator: true,
         hostsRestingComposerControls,
       };
-      expect(shouldShowComposerContextStrip({ ...input, persistInActiveThreads: false })).toBe(
-        false,
-      );
-      expect(shouldShowComposerContextStrip({ ...input, persistInActiveThreads: true })).toBe(true);
+      expect(
+        shouldShowComposerContextStrip({
+          ...input,
+          persistInActiveThreads: false,
+        }),
+      ).toBe(false);
+      expect(
+        shouldShowComposerContextStrip({
+          ...input,
+          persistInActiveThreads: true,
+        }),
+      ).toBe(true);
     },
   );
 
@@ -491,9 +518,9 @@ describe("resolveCurrentWorkspaceLabel", () => {
   });
 
   it("describes the active checkout as a worktree when one is attached", () => {
-    expect(resolveCurrentWorkspaceLabel("/repo/.do-code/worktrees/feature-a")).toBe(
-      "Current worktree",
-    );
+    expect(
+      resolveCurrentWorkspaceLabel("/repo/.do-code/worktrees/feature-a"),
+    ).toBe("Current worktree");
   });
 });
 
@@ -503,9 +530,12 @@ describe("resolveLockedWorkspaceLabel", () => {
   });
 
   it("uses a shorter label for an attached worktree", () => {
-    expect(resolveLockedWorkspaceLabel("/repo/.do-code/worktrees/feature-a", "worktree")).toBe(
-      "Worktree",
-    );
+    expect(
+      resolveLockedWorkspaceLabel(
+        "/repo/.do-code/worktrees/feature-a",
+        "worktree",
+      ),
+    ).toBe("Worktree");
   });
 
   it("describes a worktree that is still being created as a new worktree", () => {
@@ -515,18 +545,22 @@ describe("resolveLockedWorkspaceLabel", () => {
 
 describe("deriveLocalBranchNameFromRemoteRef", () => {
   it("strips the remote prefix from a remote ref", () => {
-    expect(deriveLocalBranchNameFromRemoteRef("origin/feature/demo")).toBe("feature/demo");
+    expect(deriveLocalBranchNameFromRemoteRef("origin/feature/demo")).toBe(
+      "feature/demo",
+    );
   });
 
   it("supports remote names that contain slashes", () => {
-    expect(deriveLocalBranchNameFromRemoteRef("my-org/upstream/feature/demo")).toBe(
-      "upstream/feature/demo",
-    );
+    expect(
+      deriveLocalBranchNameFromRemoteRef("my-org/upstream/feature/demo"),
+    ).toBe("upstream/feature/demo");
   });
 
   it("returns the original name when ref is malformed", () => {
     expect(deriveLocalBranchNameFromRemoteRef("origin/")).toBe("origin/");
-    expect(deriveLocalBranchNameFromRemoteRef("/feature/demo")).toBe("/feature/demo");
+    expect(deriveLocalBranchNameFromRemoteRef("/feature/demo")).toBe(
+      "/feature/demo",
+    );
   });
 });
 
@@ -557,10 +591,9 @@ describe("dedupeRemoteBranchesWithLocalMatches", () => {
       },
     ];
 
-    expect(dedupeRemoteBranchesWithLocalMatches(input).map((ref) => ref.name)).toEqual([
-      "feature/demo",
-      "origin/feature/remote-only",
-    ]);
+    expect(
+      dedupeRemoteBranchesWithLocalMatches(input).map((ref) => ref.name),
+    ).toEqual(["feature/demo", "origin/feature/remote-only"]);
   });
 
   it("keeps all entries when no local match exists for a remote ref", () => {
@@ -581,10 +614,9 @@ describe("dedupeRemoteBranchesWithLocalMatches", () => {
       },
     ];
 
-    expect(dedupeRemoteBranchesWithLocalMatches(input).map((ref) => ref.name)).toEqual([
-      "feature/local",
-      "origin/feature/remote-only",
-    ]);
+    expect(
+      dedupeRemoteBranchesWithLocalMatches(input).map((ref) => ref.name),
+    ).toEqual(["feature/local", "origin/feature/remote-only"]);
   });
 
   it("keeps non-origin remote refs visible even when a matching local ref exists", () => {
@@ -605,10 +637,9 @@ describe("dedupeRemoteBranchesWithLocalMatches", () => {
       },
     ];
 
-    expect(dedupeRemoteBranchesWithLocalMatches(input).map((ref) => ref.name)).toEqual([
-      "feature/demo",
-      "my-org/upstream/feature/demo",
-    ]);
+    expect(
+      dedupeRemoteBranchesWithLocalMatches(input).map((ref) => ref.name),
+    ).toEqual(["feature/demo", "my-org/upstream/feature/demo"]);
   });
 
   it("keeps non-origin remote refs visible when git tracks with first-slash local naming", () => {
@@ -629,10 +660,9 @@ describe("dedupeRemoteBranchesWithLocalMatches", () => {
       },
     ];
 
-    expect(dedupeRemoteBranchesWithLocalMatches(input).map((ref) => ref.name)).toEqual([
-      "upstream/feature",
-      "my-org/upstream/feature",
-    ]);
+    expect(
+      dedupeRemoteBranchesWithLocalMatches(input).map((ref) => ref.name),
+    ).toEqual(["upstream/feature", "my-org/upstream/feature"]);
   });
 });
 

@@ -1,6 +1,11 @@
 import { mkdirSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { type ExecOptions, type ExecOutcome, type Sandbox, SandboxError } from "../index.ts";
+import {
+  type ExecOptions,
+  type ExecOutcome,
+  type Sandbox,
+  SandboxError,
+} from "../index.ts";
 import { shellJobs } from "../jobs.ts";
 import { spawnShell, workingDirectoryProblem } from "../node-shell.ts";
 import { shellFs } from "../shell-fs.ts";
@@ -20,7 +25,10 @@ export type LocalSandboxOptions = {
 export function localSandbox(options: LocalSandboxOptions): Sandbox {
   const { home } = options;
   mkdirSync(home, { recursive: true });
-  const exec = async (command: string, options: ExecOptions = {}): Promise<ExecOutcome> => {
+  const exec = async (
+    command: string,
+    options: ExecOptions = {},
+  ): Promise<ExecOutcome> => {
     const cwd = options.cwd ?? home;
     // Node says a missing directory is a missing shell ("spawn sh ENOENT"): it is said here.
     const problem = await workingDirectoryProblem(cwd);
@@ -95,7 +103,8 @@ export function localSandbox(options: LocalSandboxOptions): Sandbox {
     jobs: (scope) => shellJobs({ exec, home }, scope),
     flush: async () => {},
     fs: shellFs(exec, {
-      readFile: (path) => node(path, async () => new Uint8Array(await readFile(path))),
+      readFile: (path) =>
+        node(path, async () => new Uint8Array(await readFile(path))),
       writeFile: (path, data) => node(path, () => writeFile(path, data)),
     }),
   };

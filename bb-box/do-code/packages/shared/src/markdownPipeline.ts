@@ -21,9 +21,15 @@ type MarkdownImageHastNode = {
   children?: MarkdownImageHastNode[];
 };
 
-function meaningfulHastChildren(node: MarkdownImageHastNode): MarkdownImageHastNode[] {
+function meaningfulHastChildren(
+  node: MarkdownImageHastNode,
+): MarkdownImageHastNode[] {
   return (node.children ?? []).filter(
-    (child) => !(child.type === "text" && (child as { value?: string }).value?.trim() === ""),
+    (child) =>
+      !(
+        child.type === "text" &&
+        (child as { value?: string }).value?.trim() === ""
+      ),
   );
 }
 
@@ -38,19 +44,26 @@ const STANDALONE_IMAGE_BLOCKS = new Set([
   "blockquote",
 ]);
 
-function soleImageDescendant(node: MarkdownImageHastNode): MarkdownImageHastNode | undefined {
+function soleImageDescendant(
+  node: MarkdownImageHastNode,
+): MarkdownImageHastNode | undefined {
   const children = meaningfulHastChildren(node);
   if (children.length !== 1) return undefined;
   const only = children[0];
   if (only?.type !== "element") return undefined;
   if (only.tagName === "img") return only;
-  return only.tagName === "a" || only.tagName === "strong" || only.tagName === "em"
+  return only.tagName === "a" ||
+    only.tagName === "strong" ||
+    only.tagName === "em"
     ? soleImageDescendant(only)
     : undefined;
 }
 
 function markStandaloneImages(node: MarkdownImageHastNode) {
-  if (node.type === "root" || (node.tagName && STANDALONE_IMAGE_BLOCKS.has(node.tagName))) {
+  if (
+    node.type === "root" ||
+    (node.tagName && STANDALONE_IMAGE_BLOCKS.has(node.tagName))
+  ) {
     const image = soleImageDescendant(node);
     if (image) image.properties = { ...image.properties, dataStandalone: true };
   }
@@ -67,11 +80,14 @@ function rehypePreserveBareAnchorPlaceholders() {
       if (node.type === "raw" && typeof node.value === "string") {
         // Raw blocks can contain several tags. Consume whole tags, quoted attributes,
         // and comments so text resembling a closing anchor cannot pair a placeholder.
-        const tags = /<!--[\s\S]*?(?:-->|$)|<\/?[A-Za-z](?:[^"'<>]|"[^"]*"|'[^']*')*>/g;
+        const tags =
+          /<!--[\s\S]*?(?:-->|$)|<\/?[A-Za-z](?:[^"'<>]|"[^"]*"|'[^']*')*>/g;
         let offset = 0;
         while (rawTextTag !== "plaintext") {
           // Raw text ends at its closing tag even inside comment-looking text.
-          const matcher = rawTextTag ? new RegExp(`</${rawTextTag}\\s*>`, "gi") : tags;
+          const matcher = rawTextTag
+            ? new RegExp(`</${rawTextTag}\\s*>`, "gi")
+            : tags;
           matcher.lastIndex = offset;
           const match = matcher.exec(node.value);
           if (!match) break;
@@ -83,14 +99,20 @@ function rehypePreserveBareAnchorPlaceholders() {
           }
           if (tag.startsWith("<!--")) continue;
           const closing = /^<\/([a-z]+)\s*>$/i.exec(tag)?.[1]?.toLowerCase();
-          const opening = /^<([a-z]+)(?:\s|\/?>)/i.exec(tag)?.[1]?.toLowerCase();
+          const opening = /^<([a-z]+)(?:\s|\/?>)/i
+            .exec(tag)?.[1]
+            ?.toLowerCase();
           if (
             opening &&
-            /^(?:script|style|textarea|title|xmp|iframe|noembed|noframes|plaintext)$/.test(opening)
+            /^(?:script|style|textarea|title|xmp|iframe|noembed|noframes|plaintext)$/.test(
+              opening,
+            )
           ) {
             rawTextTag = opening;
           } else if (opening === "a") {
-            anchors.push(node.value === tag && /^<a\s*\/?>$/i.test(tag) ? node : null);
+            anchors.push(
+              node.value === tag && /^<a\s*\/?>$/i.test(tag) ? node : null,
+            );
           } else if (closing === "a") {
             anchors.pop();
           }
@@ -114,7 +136,9 @@ function rehypePreserveImageSourceMeta() {
       if (node.type === "element" && node.tagName === "img") {
         node.properties = {
           ...node.properties,
-          ...(typeof src === "string" && isWindowsDrivePathHref(src) ? { dataLocalSrc: src } : {}),
+          ...(typeof src === "string" && isWindowsDrivePathHref(src)
+            ? { dataLocalSrc: src }
+            : {}),
           ...(typeof title === "string" ? { dataMarkdownTitle: title } : {}),
         };
       }
@@ -130,7 +154,9 @@ const CHAT_MARKDOWN_SANITIZE_SCHEMA = {
   ...defaultSchema,
   attributes: {
     ...defaultSchema.attributes,
-    "*": (defaultSchema.attributes?.["*"] ?? []).filter((attribute) => attribute !== "title"),
+    "*": (defaultSchema.attributes?.["*"] ?? []).filter(
+      (attribute) => attribute !== "title",
+    ),
     // Fence languages plus the two math classes the web chat's math plugin emits.
     code: [
       ["className", /^language-./, "math-inline", "math-display"],
@@ -138,7 +164,10 @@ const CHAT_MARKDOWN_SANITIZE_SCHEMA = {
       "dataInlineCode",
     ],
     blockquote: [...(defaultSchema.attributes?.blockquote ?? []), "dataAlert"],
-    div: [...(defaultSchema.attributes?.div ?? []), ...CODEX_ARTIFACT_TEMPLATE_HAST_PROPERTIES],
+    div: [
+      ...(defaultSchema.attributes?.div ?? []),
+      ...CODEX_ARTIFACT_TEMPLATE_HAST_PROPERTIES,
+    ],
     a: [...(defaultSchema.attributes?.a ?? []), "dataPullRequestAutolink"],
     img: [
       ...(defaultSchema.attributes?.img ?? []),
@@ -206,7 +235,11 @@ type MarkdownAstNode = {
 function remarkPreserveCodeMeta() {
   return (tree: MarkdownAstNode) => {
     const visit = (node: MarkdownAstNode) => {
-      if (node.type === "code" && typeof node.meta === "string" && node.meta.trim().length > 0) {
+      if (
+        node.type === "code" &&
+        typeof node.meta === "string" &&
+        node.meta.trim().length > 0
+      ) {
         node.data = {
           ...node.data,
           hProperties: {
@@ -241,7 +274,8 @@ function remarkNormalizeLinksAndTagInlineCode() {
           },
         };
       }
-      const childInsideLink = insideLink || node.type === "link" || node.type === "linkReference";
+      const childInsideLink =
+        insideLink || node.type === "link" || node.type === "linkReference";
       node.children?.forEach((child) => visit(child, childInsideLink));
     };
 
@@ -255,13 +289,19 @@ interface DestinationCompileContext {
   sliceSerialize(token: unknown): string;
 }
 
-function keepWindowsPathDestination(this: DestinationCompileContext, token: unknown) {
+function keepWindowsPathDestination(
+  this: DestinationCompileContext,
+  token: unknown,
+) {
   const decoded = this.resume();
   const authored = this.sliceSerialize(token);
   const node = this.stack.at(-1);
   // Character references still need decoding, so those destinations keep the parsed URL.
   if (node)
-    node.url = isWindowsAbsolutePath(authored) && !authored.includes("&") ? authored : decoded;
+    node.url =
+      isWindowsAbsolutePath(authored) && !authored.includes("&")
+        ? authored
+        : decoded;
 }
 
 // A drive path that has not reached whitespace yet: `C:`, `C:\Users\me`, `C:/work`.
@@ -278,7 +318,8 @@ function keepWindowsPathEscape(this: EscapeCompileContext) {
   const text = this.stack.at(-1)?.children?.at(-1);
   if (text?.type !== "text" || text.value === undefined) return;
   const before = text.value.slice(0, -1);
-  if (UNFINISHED_DRIVE_PATH.test(before)) text.value = `${before}\\${text.value.slice(-1)}`;
+  if (UNFINISHED_DRIVE_PATH.test(before))
+    text.value = `${before}\\${text.value.slice(-1)}`;
 }
 
 /**

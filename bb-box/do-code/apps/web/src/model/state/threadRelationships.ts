@@ -10,14 +10,20 @@ import type { EnvironmentThreadShell, ThreadRuntimeSummary } from "./models.ts";
 export const threadActivityStatusOf = (
   thread: Pick<EnvironmentThreadShell, "runtime">,
 ): ThreadRuntimeSummary["status"] | null =>
-  thread.runtime != null && thread.runtime.activeRunId !== null ? thread.runtime.status : null;
+  thread.runtime != null && thread.runtime.activeRunId !== null
+    ? thread.runtime.status
+    : null;
 
 /** How the thread's work stands: its active run's status, else its latest run's, else idle. */
 const threadStatusOf = (
   thread: Pick<EnvironmentThreadShell, "runtime">,
 ): ThreadRuntimeSummary["status"] => thread.runtime?.status ?? "idle";
 
-export type ThreadRelationshipKind = "parent" | "fork" | "subagent" | "transfer";
+export type ThreadRelationshipKind =
+  | "parent"
+  | "fork"
+  | "subagent"
+  | "transfer";
 
 export interface ThreadRelationshipNode {
   readonly threadId: ThreadId;
@@ -70,7 +76,10 @@ export function deriveThreadRelationshipGraph(input: {
   }
   const threads = [...threadsById.values()];
   const nodes = new Map<ThreadId, ThreadRelationshipNode>(
-    threads.map((thread) => [thread.id, { threadId: thread.id, thread, missing: false }]),
+    threads.map((thread) => [
+      thread.id,
+      { threadId: thread.id, thread, missing: false },
+    ]),
   );
   const edgesByKey = new Map<string, ThreadRelationshipEdge>();
   const ensureNode = (threadId: ThreadId) => {
@@ -95,7 +104,10 @@ export function deriveThreadRelationshipGraph(input: {
     addEdge({
       sourceThreadId: parentThreadId,
       targetThreadId: thread.id,
-      kind: thread.lineage.relationshipToParent === "subagent" ? "subagent" : "fork",
+      kind:
+        thread.lineage.relationshipToParent === "subagent"
+          ? "subagent"
+          : "fork",
       status: threadStatusOf(thread),
     });
   }
@@ -111,7 +123,8 @@ export function deriveThreadRelationshipGraph(input: {
         kind: "subagent",
         status:
           (child === undefined ? null : threadActivityStatusOf(child)) ??
-          (child?.latestRun != null && !isOrchestrationV2WorkActive(subagent.status)
+          (child?.latestRun != null &&
+          !isOrchestrationV2WorkActive(subagent.status)
             ? child.latestRun.status
             : subagent.status),
       });
@@ -154,14 +167,19 @@ export function threadRelationshipRowStatus(
   graph: ThreadRelationshipGraph,
   row: Pick<ThreadRelationshipWalkRow, "threadId" | "edge">,
 ): string | null {
-  if (row.edge.kind === "transfer" || row.threadId === row.edge.targetThreadId) {
+  if (
+    row.edge.kind === "transfer" ||
+    row.threadId === row.edge.targetThreadId
+  ) {
     return row.edge.status;
   }
   const thread = graph.nodes.get(row.threadId)?.thread;
   return thread == null ? null : threadStatusOf(thread);
 }
 
-function threadCreatedAtMillis(node: ThreadRelationshipNode | undefined): number | null {
+function threadCreatedAtMillis(
+  node: ThreadRelationshipNode | undefined,
+): number | null {
   const createdAt = node?.thread?.createdAt;
   if (typeof createdAt !== "string") return null;
   const millis = Date.parse(createdAt);
@@ -190,13 +208,21 @@ export function orderWebThreadLineageRows(input: {
   return [...input.rows].sort((left, right) => {
     const rankDelta = pinRank(left) - pinRank(right);
     if (rankDelta !== 0) return rankDelta;
-    const leftCreatedAt = threadCreatedAtMillis(input.graph.nodes.get(left.threadId));
-    const rightCreatedAt = threadCreatedAtMillis(input.graph.nodes.get(right.threadId));
+    const leftCreatedAt = threadCreatedAtMillis(
+      input.graph.nodes.get(left.threadId),
+    );
+    const rightCreatedAt = threadCreatedAtMillis(
+      input.graph.nodes.get(right.threadId),
+    );
     if (leftCreatedAt !== rightCreatedAt) {
       if (leftCreatedAt === null) return 1;
       if (rightCreatedAt === null) return -1;
       return rightCreatedAt - leftCreatedAt;
     }
-    return left.threadId < right.threadId ? -1 : left.threadId > right.threadId ? 1 : 0;
+    return left.threadId < right.threadId
+      ? -1
+      : left.threadId > right.threadId
+        ? 1
+        : 0;
   });
 }

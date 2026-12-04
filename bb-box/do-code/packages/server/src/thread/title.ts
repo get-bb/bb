@@ -2,7 +2,10 @@
 // its first message, at once; this replaces that with a few words that say what it is about.
 import { withTimeout } from "@do-code/runtime";
 import type { Api, Message, Model } from "@earendil-works/pi-ai";
-import { getSupportedThinkingLevels, type Models } from "@earendil-works/pi-ai/models";
+import {
+  getSupportedThinkingLevels,
+  type Models,
+} from "@earendil-works/pi-ai/models";
 import type { ModelRef } from "@earendil-works/pi-durable";
 
 /** The longest title a model's answer is kept as. The prompt asks for much less. */
@@ -19,7 +22,8 @@ export const TITLE_TIMEOUT_MS = 30_000;
 const NEAR_CHEAPEST = 3;
 
 /** Models that are a provider's own but answer some other way than a chat does. */
-const NOT_A_CHAT = /:|batch|image|audio|live|realtime|tts|embed|computer-use|research|picker/i;
+const NOT_A_CHAT =
+  /:|batch|image|audio|live|realtime|tts|embed|computer-use|research|picker/i;
 
 const RULES = `Editorial rules:
 - 3-8 words, fewer than 40 characters.
@@ -55,7 +59,9 @@ function familyOf(id: string): string {
 
 /** The first number in a model's name, as its version: 5.5 of `claude-haiku-5-5`, 4 of `gpt-4o-mini`. */
 function versionOf(id: string): number {
-  const found = /(\d+)(?:[.-](\d)(?!\d))?/.exec(id.slice(id.lastIndexOf("/") + 1));
+  const found = /(\d+)(?:[.-](\d)(?!\d))?/.exec(
+    id.slice(id.lastIndexOf("/") + 1),
+  );
   return found === null ? 0 : Number(`${found[1]}.${found[2] ?? 0}`);
 }
 
@@ -68,7 +74,10 @@ const priceOf = (model: Model<Api>) => model.cost.input + model.cost.output;
  * less than the thread's own, it is the newest of those priced near the cheapest. Undefined
  * where there is none, and the thread's own model is then the one to ask.
  */
-export function smallSibling(models: Models, ref: ModelRef): Model<Api> | undefined {
+export function smallSibling(
+  models: Models,
+  ref: ModelRef,
+): Model<Api> | undefined {
   const own = models.getModel(ref.provider, ref.modelId);
   if (own === undefined) return undefined;
   const family = familyOf(own.id);
@@ -86,7 +95,9 @@ export function smallSibling(models: Models, ref: ModelRef): Model<Api> | undefi
   const cheapest = Math.min(...candidates.map(priceOf));
   return candidates
     .filter((model) => priceOf(model) <= cheapest * NEAR_CHEAPEST)
-    .sort((a, b) => versionOf(b.id) - versionOf(a.id) || priceOf(a) - priceOf(b))[0];
+    .sort(
+      (a, b) => versionOf(b.id) - versionOf(a.id) || priceOf(a) - priceOf(b),
+    )[0];
 }
 
 /** A model's answer as a title: its first line with words in it, bare, and no longer than a title is. */
@@ -122,7 +133,10 @@ export type TitleSource =
   | { readonly message: string }
   | {
       readonly previous: string;
-      readonly conversation: readonly { role: "user" | "assistant"; text: string }[];
+      readonly conversation: readonly {
+        role: "user" | "assistant";
+        text: string;
+      }[];
     };
 
 function promptOf(source: TitleSource): { system: string; text: string } {
@@ -134,7 +148,10 @@ function promptOf(source: TitleSource): { system: string; text: string } {
   }
   const said = source.conversation
     .filter((one) => one.text.trim() !== "")
-    .map((one) => `${one.role === "user" ? "USER" : "ASSISTANT"}:\n${one.text.trim()}`);
+    .map(
+      (one) =>
+        `${one.role === "user" ? "USER" : "ASSISTANT"}:\n${one.text.trim()}`,
+    );
   // The beginning, where the goal was stated, and the end, where it may have changed.
   const whole = said.join("\n\n");
   const half = MAX_SOURCE_CHARS / 2;
@@ -142,7 +159,10 @@ function promptOf(source: TitleSource): { system: string; text: string } {
     whole.length <= MAX_SOURCE_CHARS
       ? whole
       : `${whole.slice(0, half)}\n\n[... earlier content left out ...]\n\n${whole.slice(-half)}`;
-  return { system: againPrompt(source.previous), text: `Thread contents:\n${shown}` };
+  return {
+    system: againPrompt(source.previous),
+    text: `Thread contents:\n${shown}`,
+  };
 }
 
 async function ask(
@@ -152,9 +172,13 @@ async function ask(
   signal: AbortSignal,
 ): Promise<string | undefined> {
   const { system, text } = promptOf(source);
-  const messages: Message[] = [{ role: "user", content: text, timestamp: Date.now() }];
+  const messages: Message[] = [
+    { role: "user", content: text, timestamp: Date.now() },
+  ];
   // A title needs no thinking over: the least the model can do, where it thinks at all.
-  const reasoning = model.reasoning ? getSupportedThinkingLevels(model)[0] : undefined;
+  const reasoning = model.reasoning
+    ? getSupportedThinkingLevels(model)[0]
+    : undefined;
   // Through `streamSimple`, which is where a thread's models work out whose sign-in a request
   // is made with.
   const answer = await withTimeout(
@@ -166,15 +190,20 @@ async function ask(
           { systemPrompt: system, messages },
           {
             signal: limited,
-            ...(reasoning === undefined || reasoning === "off" ? {} : { reasoning }),
+            ...(reasoning === undefined || reasoning === "off"
+              ? {}
+              : { reasoning }),
           },
         )
         .result(),
     signal,
   );
-  if (answer.stopReason === "error" || answer.stopReason === "aborted") return undefined;
+  if (answer.stopReason === "error" || answer.stopReason === "aborted")
+    return undefined;
   return cleanTitle(
-    answer.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join(""),
+    answer.content
+      .flatMap((block) => (block.type === "text" ? [block.text] : []))
+      .join(""),
   );
 }
 

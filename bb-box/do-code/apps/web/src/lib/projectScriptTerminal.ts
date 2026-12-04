@@ -11,8 +11,10 @@ export function findReusableProjectScriptTerminal(input: {
 }): string | null {
   const idleDrawerTerminalIds = input.drawerTerminalIds.filter(
     (terminalId) =>
-      !input.panelTerminalIds.has(terminalId) && !input.runningTerminalIds.includes(terminalId),
+      !input.panelTerminalIds.has(terminalId) &&
+      !input.runningTerminalIds.includes(terminalId),
   );
-  if (idleDrawerTerminalIds.includes(input.activeTerminalId)) return input.activeTerminalId;
+  if (idleDrawerTerminalIds.includes(input.activeTerminalId))
+    return input.activeTerminalId;
   return idleDrawerTerminalIds[0] ?? null;
 }

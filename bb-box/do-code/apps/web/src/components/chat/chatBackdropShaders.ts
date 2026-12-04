@@ -310,7 +310,11 @@ export interface ChatBackdropPainter {
 // About 2 MP.
 const MAX_PIXEL_COUNT = 1920 * 1080;
 
-function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader | null {
+function compile(
+  gl: WebGL2RenderingContext,
+  type: number,
+  source: string,
+): WebGLShader | null {
   const shader = gl.createShader(type);
   if (!shader) return null;
   gl.shaderSource(shader, source);
@@ -336,7 +340,11 @@ export function createChatBackdropPainter(
   });
   if (!gl) return null;
   const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
-  const fragment = compile(gl, gl.FRAGMENT_SHADER, HEADER + CHAT_BACKDROP_SHADERS[shader]);
+  const fragment = compile(
+    gl,
+    gl.FRAGMENT_SHADER,
+    HEADER + CHAT_BACKDROP_SHADERS[shader],
+  );
   const program = gl.createProgram();
   if (!vertex || !fragment || !program) return null;
   gl.attachShader(program, vertex);
@@ -347,7 +355,11 @@ export function createChatBackdropPainter(
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   // One triangle over the whole canvas.
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.bufferData(
+    gl.ARRAY_BUFFER,
+    new Float32Array([-1, -1, 3, -1, -1, 3]),
+    gl.STATIC_DRAW,
+  );
   const position = gl.getAttribLocation(program, "aPosition");
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);

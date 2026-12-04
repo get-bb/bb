@@ -1,4 +1,10 @@
-import { contract, definePlugin, op, SYSTEM_CALLER, Type } from "@do-code/plugin";
+import {
+  contract,
+  definePlugin,
+  op,
+  SYSTEM_CALLER,
+  Type,
+} from "@do-code/plugin";
 import type { RowPart, ThreadState, ThreadSummary } from "@do-code/protocol";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,8 +47,14 @@ const NOW = Date.parse("2026-03-02T10:00:00Z"); // a Monday
 
 describe("the schedule grammar", () => {
   it("reads the four shapes", () => {
-    expect(parseSchedule("30m", NOW)).toEqual({ kind: "once", runAt: NOW + 30 * 60_000 });
-    expect(parseSchedule("every 2h", NOW)).toEqual({ kind: "interval", everyMs: 7_200_000 });
+    expect(parseSchedule("30m", NOW)).toEqual({
+      kind: "once",
+      runAt: NOW + 30 * 60_000,
+    });
+    expect(parseSchedule("every 2h", NOW)).toEqual({
+      kind: "interval",
+      everyMs: 7_200_000,
+    });
     expect(parseSchedule("0 9 * * 1-5", NOW, "Europe/Vienna")).toEqual({
       kind: "cron",
       expression: "0 9 * * 1-5",
@@ -56,14 +68,24 @@ describe("the schedule grammar", () => {
 
   it("refuses what it cannot read", () => {
     expect(() => parseSchedule("", NOW)).toThrow("A schedule is required.");
-    expect(() => parseSchedule("whenever", NOW)).toThrow("Could not parse schedule");
-    expect(() => parseSchedule("2020-01-01T00:00:00Z", NOW)).toThrow("is in the past");
-    expect(() => parseSchedule("99 9 * * *", NOW)).toThrow("Invalid cron expression");
-    expect(() => parseSchedule("0 9 * * *", NOW, "Mars/Olympus")).toThrow("not an IANA timezone");
+    expect(() => parseSchedule("whenever", NOW)).toThrow(
+      "Could not parse schedule",
+    );
+    expect(() => parseSchedule("2020-01-01T00:00:00Z", NOW)).toThrow(
+      "is in the past",
+    );
+    expect(() => parseSchedule("99 9 * * *", NOW)).toThrow(
+      "Invalid cron expression",
+    );
+    expect(() => parseSchedule("0 9 * * *", NOW, "Mars/Olympus")).toThrow(
+      "not an IANA timezone",
+    );
   });
 
   it("says when a schedule runs next", () => {
-    expect(nextRunAt({ kind: "interval", everyMs: 60_000 }, NOW)).toBe(NOW + 60_000);
+    expect(nextRunAt({ kind: "interval", everyMs: 60_000 }, NOW)).toBe(
+      NOW + 60_000,
+    );
     expect(nextRunAt({ kind: "once", runAt: NOW - 1 }, NOW)).toBeNull();
     // 9:00 in Vienna is 8:00 UTC in winter: the next one is tomorrow's.
     const vienna = parseSchedule("0 9 * * 1-5", NOW, "Europe/Vienna");
@@ -73,7 +95,9 @@ describe("the schedule grammar", () => {
     expect(nextRunAt(parseSchedule("0 9 * * 1-5", friday), friday)).toBe(
       Date.parse("2026-03-09T09:00:00Z"),
     );
-    expect(nextRunAt(parseSchedule("*/15 * * * *", NOW), NOW + 1)).toBe(NOW + 900_000);
+    expect(nextRunAt(parseSchedule("*/15 * * * *", NOW), NOW + 1)).toBe(
+      NOW + 900_000,
+    );
     // A day that never comes has no next run.
     expect(nextRunAt(parseSchedule("0 0 30 2 *", NOW), NOW)).toBeNull();
     expect(formatTime(NOW, "Europe/Vienna")).toContain("11:00");
@@ -81,16 +105,24 @@ describe("the schedule grammar", () => {
 
   it("spends a one-off by running it, and moves a repeating one on", () => {
     expect(afterFiring({ schedule: "1m", timezone: null }, NOW)).toBeNull();
-    expect(afterFiring({ schedule: "every 1h", timezone: null }, NOW)).toBe(NOW + 3_600_000);
+    expect(afterFiring({ schedule: "every 1h", timezone: null }, NOW)).toBe(
+      NOW + 3_600_000,
+    );
   });
 });
 
 describe("a check's result", () => {
-  const output = { command: "ls inbox", computer: null, wake: "output" as const };
+  const output = {
+    command: "ls inbox",
+    computer: null,
+    wake: "output" as const,
+  };
   const change = { ...output, wake: "change" as const };
 
   it("starts the agent only when the check prints something", async () => {
-    expect((await weigh(output, { ok: true, output: " \n" }, {})).context).toBeNull();
+    expect(
+      (await weigh(output, { ok: true, output: " \n" }, {})).context,
+    ).toBeNull();
     const found = await weigh(output, { ok: true, output: "a.txt\n" }, {});
     expect(found.failed).toBe(false);
     expect(found.context).toContain("It is why you were started.");
@@ -100,9 +132,17 @@ describe("a check's result", () => {
   it("starts the agent when what the check prints changes, and not on the first look", async () => {
     const first = await weigh(change, { ok: true, output: "a\nb" }, {});
     expect(first.context).toBeNull();
-    const same = await weigh(change, { ok: true, output: "a\nb\n" }, { seen: first.seen! });
+    const same = await weigh(
+      change,
+      { ok: true, output: "a\nb\n" },
+      { seen: first.seen! },
+    );
     expect(same.context).toBeNull();
-    const moved = await weigh(change, { ok: true, output: "a\nc" }, { seen: first.seen! });
+    const moved = await weigh(
+      change,
+      { ok: true, output: "a\nc" },
+      { seen: first.seen! },
+    );
     expect(moved.context).toContain("- b\n+ c");
     expect(changes("a\nb", "a\nc")).toBe("- b\n+ c");
   });
@@ -111,30 +151,52 @@ describe("a check's result", () => {
     const first = await weigh(output, { ok: false, error: "no such file" }, {});
     expect(first.failed).toBe(true);
     expect(first.context).toContain("could not be run");
-    const again = await weigh(output, { ok: false, error: "no such file" }, { checkFailures: 1 });
-    expect(again).toMatchObject({ failed: true, context: null, reason: "no such file" });
+    const again = await weigh(
+      output,
+      { ok: false, error: "no such file" },
+      { checkFailures: 1 },
+    );
+    expect(again).toMatchObject({
+      failed: true,
+      context: null,
+      reason: "no such file",
+    });
   });
 
   it("is made, changed and taken away by what is said about it", () => {
     expect(checkOf({}, output)).toBeUndefined();
-    expect(checkOf({ check: " ls " }, undefined)).toEqual({ ...output, command: "ls" });
+    expect(checkOf({ check: " ls " }, undefined)).toEqual({
+      ...output,
+      command: "ls",
+    });
     expect(checkOf({ wakeOn: "change" }, output)).toEqual(change);
     expect(checkOf({ check: "" }, output)).toBeNull();
-    expect(() => checkOf({ wakeOn: "change" }, undefined)).toThrow("this task has none");
+    expect(() => checkOf({ wakeOn: "change" }, undefined)).toThrow(
+      "this task has none",
+    );
   });
 });
 
 describe("schedules", () => {
   let bb: Bb;
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "stand-in" }, [schedulesPlugin, probePlugin]);
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in" }, [
+      schedulesPlugin,
+      probePlugin,
+    ]);
   });
   afterAll(() => bb.close());
 
   const listOf = async (user = "sawyer", query = "") =>
-    (await bb.api<{ schedules: ScheduleSummary[] }>(user, "GET", `/api/v1/schedules${query}`))
-      .schedules;
-  const one = async (id: string) => (await listOf()).find((schedule) => schedule.id === id)!;
+    (
+      await bb.api<{ schedules: ScheduleSummary[] }>(
+        user,
+        "GET",
+        `/api/v1/schedules${query}`,
+      )
+    ).schedules;
+  const one = async (id: string) =>
+    (await listOf()).find((schedule) => schedule.id === id)!;
   const stateOf = (threadId: string) =>
     bb.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${threadId}/state`);
   const rowsOf = (state: ThreadState): RowPart[] =>
@@ -149,7 +211,10 @@ describe("schedules", () => {
       message.parts.some((part) => part.type === "row"),
     );
     return (
-      row >= 0 && state.messages.slice(row + 1).some((message) => message.role === "assistant")
+      row >= 0 &&
+      state.messages
+        .slice(row + 1)
+        .some((message) => message.role === "assistant")
     );
   };
   /**
@@ -162,23 +227,41 @@ describe("schedules", () => {
     bb.follow(
       "sawyer",
       threadId,
-      (next) => rowsOf(next).length === rows && answeredAfterRow(next) && !next.busy,
+      (next) =>
+        rowsOf(next).length === rows && answeredAfterRow(next) && !next.busy,
     );
   /** Make a schedule from a thread, and say which it is. */
   /** A thread every member reads: what its agent lists is every schedule of such a thread. */
   const shared = () => newThread(bb, "sawyer", { private: false });
-  const make = async (threadId: string, args: Record<string, unknown>, user = "sawyer") => {
-    const before = new Set((await listOf(user, "")).map((schedule) => schedule.id));
-    const { call } = await callTool(bb, threadId, "schedule", { action: "create", ...args }, user);
+  const make = async (
+    threadId: string,
+    args: Record<string, unknown>,
+    user = "sawyer",
+  ) => {
+    const before = new Set(
+      (await listOf(user, "")).map((schedule) => schedule.id),
+    );
+    const { call } = await callTool(
+      bb,
+      threadId,
+      "schedule",
+      { action: "create", ...args },
+      user,
+    );
     return { call, before };
   };
-  const until = async (id: string, done: (schedule: ScheduleSummary) => boolean) => {
+  const until = async (
+    id: string,
+    done: (schedule: ScheduleSummary) => boolean,
+  ) => {
     for (let tries = 0; tries < 200; tries++) {
       const schedule = await one(id);
       if (done(schedule)) return schedule;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    throw new Error(`Schedule ${id} did not get there: ${JSON.stringify(await one(id))}`);
+    throw new Error(
+      `Schedule ${id} did not get there: ${JSON.stringify(await one(id))}`,
+    );
   };
 
   it("lets the agent make a schedule, which is listed with its next run", async () => {
@@ -201,15 +284,23 @@ describe("schedules", () => {
       check: null,
     });
     expect(made!.nextRunAt).toBeGreaterThan(Date.now() + 7_000_000);
-    const refused = await make(thread.id, { schedule: "every 10s", prompt: "Too often" });
+    const refused = await make(thread.id, {
+      schedule: "every 10s",
+      prompt: "Too often",
+    });
     expect(refused.call.status).toBe("error");
     expect(await listOf()).toHaveLength(1);
   });
 
   it("runs one now in a thread of its own, whose answer comes back as a row and a turn", async () => {
     const thread = await shared();
-    await make(thread.id, { schedule: "every 1d", prompt: "Count the open issues" });
-    const made = (await listOf()).find((schedule) => schedule.threadId === thread.id)!;
+    await make(thread.id, {
+      schedule: "every 1d",
+      prompt: "Count the open issues",
+    });
+    const made = (await listOf()).find(
+      (schedule) => schedule.threadId === thread.id,
+    )!;
     const fired = await bb.api<ScheduleSummary>(
       "sawyer",
       "POST",
@@ -224,12 +315,19 @@ describe("schedules", () => {
     expect(data.text).toContain("Count the open issues");
 
     const after = await until(made.id, (schedule) => !schedule.running);
-    expect(after.lastRun).toMatchObject({ outcome: "delivered", threadId: data.runThreadId });
+    expect(after.lastRun).toMatchObject({
+      outcome: "delivered",
+      threadId: data.runThreadId,
+    });
     expect(after.runCount).toBe(1);
     // Running it now leaves when it runs on its own as it was.
     expect(after.nextRunAt).toBe(made.nextRunAt);
     // The run is a thread under the one that asked, and cannot make schedules itself.
-    const run = await bb.api<ThreadSummary>("sawyer", "GET", `/api/v1/threads/${data.runThreadId}`);
+    const run = await bb.api<ThreadSummary>(
+      "sawyer",
+      "GET",
+      `/api/v1/threads/${data.runThreadId}`,
+    );
     expect(run).toMatchObject({ kind: "schedule", parentId: thread.id });
     expect(JSON.stringify((await stateOf(run.id)).messages)).toContain(
       'You are running the scheduled task \\"Count the open issues\\"',
@@ -237,16 +335,28 @@ describe("schedules", () => {
   });
 
   it("does not let a run's thread make schedules", async () => {
-    const run = (await listOf()).find((schedule) => schedule.lastRun?.threadId != null)!;
+    const run = (await listOf()).find(
+      (schedule) => schedule.lastRun?.threadId != null,
+    )!;
     const count = (await listOf()).length;
     // Nobody can write in a run's thread to have its agent call the tool, so the thread asks
     // as the tool would.
-    const refused = await bb.request("sawyer", "POST", `/api/v1/probe/${run.lastRun!.threadId}`);
+    const refused = await bb.request(
+      "sawyer",
+      "POST",
+      `/api/v1/probe/${run.lastRun!.threadId}`,
+    );
     expect(refused.status).toBe(409);
-    expect(await refused.text()).toContain("A scheduled run cannot change schedules.");
+    expect(await refused.text()).toContain(
+      "A scheduled run cannot change schedules.",
+    );
     expect(await listOf()).toHaveLength(count);
     // The thread that asked for the run still can.
-    const allowed = await bb.request("sawyer", "POST", `/api/v1/probe/${run.threadId}`);
+    const allowed = await bb.request(
+      "sawyer",
+      "POST",
+      `/api/v1/probe/${run.threadId}`,
+    );
     expect(allowed.ok).toBe(true);
     expect(await listOf()).toHaveLength(count + 1);
   });
@@ -261,26 +371,48 @@ describe("schedules", () => {
     );
     expect(paused.enabled).toBe(false);
     const thread = await shared();
-    const listed = await callTool(bb, thread.id, "schedule", { action: "list" });
+    const listed = await callTool(bb, thread.id, "schedule", {
+      action: "list",
+    });
     expect(listed.call.output ?? "").toContain(`${first!.id}: `);
     expect(listed.call.output ?? "").toContain("paused");
-    const resumed = await callTool(bb, thread.id, "schedule", { action: "resume", id: first!.id });
+    const resumed = await callTool(bb, thread.id, "schedule", {
+      action: "resume",
+      id: first!.id,
+    });
     expect(resumed.call.output ?? "").toContain("next run");
     expect((await one(first!.id)).enabled).toBe(true);
 
-    const removed = await bb.request("sawyer", "DELETE", `/api/v1/schedules/${first!.id}`);
-    expect(removed.status).toBe(200);
-    expect((await listOf()).some((schedule) => schedule.id === first!.id)).toBe(false);
-    expect((await bb.request("sawyer", "DELETE", `/api/v1/schedules/${first!.id}`)).status).toBe(
-      404,
+    const removed = await bb.request(
+      "sawyer",
+      "DELETE",
+      `/api/v1/schedules/${first!.id}`,
     );
+    expect(removed.status).toBe(200);
+    expect((await listOf()).some((schedule) => schedule.id === first!.id)).toBe(
+      false,
+    );
+    expect(
+      (await bb.request("sawyer", "DELETE", `/api/v1/schedules/${first!.id}`))
+        .status,
+    ).toBe(404);
   });
 
   it("starts no run when a check prints nothing, and one when it prints something", async () => {
     const thread = await shared();
-    await make(thread.id, { schedule: "every 1d", prompt: "Deal with the inbox", check: "true" });
-    const made = (await listOf()).find((schedule) => schedule.threadId === thread.id)!;
-    expect(made.check).toEqual({ command: "true", computer: null, wake: "output" });
+    await make(thread.id, {
+      schedule: "every 1d",
+      prompt: "Deal with the inbox",
+      check: "true",
+    });
+    const made = (await listOf()).find(
+      (schedule) => schedule.threadId === thread.id,
+    )!;
+    expect(made.check).toEqual({
+      command: "true",
+      computer: null,
+      wake: "output",
+    });
 
     const quiet = await bb.api<ScheduleSummary>(
       "sawyer",
@@ -297,7 +429,10 @@ describe("schedules", () => {
       check: "echo two letters",
     });
     expect(tried.call.status).not.toBe("error");
-    const said = await callTool(bb, thread.id, "schedule", { action: "check", id: made.id });
+    const said = await callTool(bb, thread.id, "schedule", {
+      action: "check",
+      id: made.id,
+    });
     expect(said.call.output ?? "").toContain("A run now would start you");
 
     await bb.api("sawyer", "POST", `/api/v1/schedules/${made.id}/run`);
@@ -308,7 +443,9 @@ describe("schedules", () => {
     expect(data.text).toContain("Deal with the inbox");
 
     // A check that fails counts as broken, and the first time the agent is started to say so.
-    await bb.api("sawyer", "PATCH", `/api/v1/schedules/${made.id}`, { check: "exit 3" });
+    await bb.api("sawyer", "PATCH", `/api/v1/schedules/${made.id}`, {
+      check: "exit 3",
+    });
     await bb.api("sawyer", "POST", `/api/v1/schedules/${made.id}/run`);
     await reported(thread.id, 2);
     const broken = await bb.api<ScheduleSummary>(
@@ -316,20 +453,35 @@ describe("schedules", () => {
       "POST",
       `/api/v1/schedules/${made.id}/run`,
     );
-    expect(broken.lastRun).toMatchObject({ outcome: "check-failed", threadId: null });
+    expect(broken.lastRun).toMatchObject({
+      outcome: "check-failed",
+      threadId: null,
+    });
     expect(broken.lastRun!.reason).toContain("exit code 3");
   }, 60_000);
 
   it("shows a schedule of a shared thread to every member and lets only its creator change it, and keeps one of a private thread to its creator", async () => {
     await bb.person("maya");
     const thread = await newThread(bb, "sawyer", { private: false });
-    await make(thread.id, { schedule: "0 9 * * 1-5", prompt: "Morning summary" });
-    const made = (await listOf()).find((schedule) => schedule.threadId === thread.id)!;
+    await make(thread.id, {
+      schedule: "0 9 * * 1-5",
+      prompt: "Morning summary",
+    });
+    const made = (await listOf()).find(
+      (schedule) => schedule.threadId === thread.id,
+    )!;
     const hidden = await newThread(bb, "sawyer");
-    await make(hidden.id, { schedule: "0 8 * * 1-5", prompt: "Private summary" });
-    const kept = (await listOf()).find((schedule) => schedule.threadId === hidden.id)!;
+    await make(hidden.id, {
+      schedule: "0 8 * * 1-5",
+      prompt: "Private summary",
+    });
+    const kept = (await listOf()).find(
+      (schedule) => schedule.threadId === hidden.id,
+    )!;
 
-    const seen = (await listOf("maya")).filter((schedule) => schedule.id === made.id);
+    const seen = (await listOf("maya")).filter(
+      (schedule) => schedule.id === made.id,
+    );
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({
       title: "Morning summary",
@@ -337,27 +489,43 @@ describe("schedules", () => {
       timezone: null,
     });
     // A private thread's schedule is its creator's alone.
-    expect((await listOf("maya")).some((schedule) => schedule.id === kept.id)).toBe(false);
-    expect((await listOf()).some((schedule) => schedule.id === kept.id)).toBe(true);
     expect(
-      (await bb.request("maya", "PATCH", `/api/v1/schedules/${kept.id}`, { enabled: false }))
-        .status,
+      (await listOf("maya")).some((schedule) => schedule.id === kept.id),
+    ).toBe(false);
+    expect((await listOf()).some((schedule) => schedule.id === kept.id)).toBe(
+      true,
+    );
+    expect(
+      (
+        await bb.request("maya", "PATCH", `/api/v1/schedules/${kept.id}`, {
+          enabled: false,
+        })
+      ).status,
     ).toBe(404);
 
     // She sees the shared one, and pauses, runs, changes and removes none of it.
     for (const [method, path, body] of [
       ["PATCH", `/api/v1/schedules/${made.id}`, { enabled: false }],
-      ["PATCH", `/api/v1/schedules/${made.id}`, { prompt: "Delete everything" }],
+      [
+        "PATCH",
+        `/api/v1/schedules/${made.id}`,
+        { prompt: "Delete everything" },
+      ],
       ["POST", `/api/v1/schedules/${made.id}/run`, undefined],
       ["DELETE", `/api/v1/schedules/${made.id}`, undefined],
     ] as const) {
       const refused = await bb.request("maya", method, path, body);
-      expect([refused.status, ((await refused.json()) as { error: string }).error]).toEqual([
+      expect([
+        refused.status,
+        ((await refused.json()) as { error: string }).error,
+      ]).toEqual([
         403,
         "Only Sawyer, who created this thread, can change its tasks.",
       ]);
     }
-    expect((await listOf()).find((schedule) => schedule.id === made.id)).toMatchObject({
+    expect(
+      (await listOf()).find((schedule) => schedule.id === made.id),
+    ).toMatchObject({
       enabled: true,
       prompt: "Morning summary",
       runCount: 0,
@@ -379,13 +547,18 @@ describe("schedules", () => {
   it("pauses a schedule whose thread's creator is no longer a member, with why, before its check runs", async () => {
     await bb.person("ann");
     const thread = await newThread(bb, "ann", { private: false });
-    const mark = join(mkdtempSync(join(tmpdir(), "dc-schedule-gone-")), "checked");
+    const mark = join(
+      mkdtempSync(join(tmpdir(), "dc-schedule-gone-")),
+      "checked",
+    );
     await make(
       thread.id,
       { schedule: "every 1d", prompt: "Look again", check: `touch ${mark}` },
       "ann",
     );
-    const made = (await listOf()).find((schedule) => schedule.threadId === thread.id)!;
+    const made = (await listOf()).find(
+      (schedule) => schedule.threadId === thread.id,
+    )!;
     await bb.remove("ann");
     // It comes due, as the host fires it.
     await bb.app.call(SYSTEM_CALLER, schedules.run, { id: made.id });

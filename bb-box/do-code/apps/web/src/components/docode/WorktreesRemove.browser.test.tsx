@@ -19,7 +19,11 @@ const worktree: Worktree = {
   lastActivity: null,
   inUse: false,
 };
-const listed: WorktreeList = { worktrees: [worktree], unreachable: [], lastRun: null };
+const listed: WorktreeList = {
+  worktrees: [worktree],
+  unreachable: [],
+  lastRun: null,
+};
 
 // The list answers at once the first time; a reload never answers (a slow computer), so what the
 // page shows after a remove comes from the remove's own answer. A remove answers when told.
@@ -34,7 +38,8 @@ vi.mock(import("./WorktreesModel"), async (original) => {
     ...actual,
     worktreesApi: {
       ...actual.worktreesApi,
-      list: async () => (calls.list++ === 0 ? listed : new Promise<never>(() => {})),
+      list: async () =>
+        calls.list++ === 0 ? listed : new Promise<never>(() => {}),
       remove: () => {
         calls.removes++;
         return new Promise<{ results: WorktreeOutcome[] }>((resolve) => {
@@ -47,7 +52,10 @@ vi.mock(import("./WorktreesModel"), async (original) => {
 
 import { WorktreesSettings } from "./WorktreesSettings";
 
-const outcome = (result: "removed" | "kept", reason: string): WorktreeOutcome => ({
+const outcome = (
+  result: "removed" | "kept",
+  reason: string,
+): WorktreeOutcome => ({
   machineId: worktree.machineId,
   machine: worktree.machine,
   path: worktree.path,
@@ -59,17 +67,25 @@ const outcome = (result: "removed" | "kept", reason: string): WorktreeOutcome =>
 beforeEach(() => {
   calls.list = 0;
   calls.removes = 0;
-  useMeStore.setState({ status: "ready", error: null, me: { id: "user_1" } as never });
+  useMeStore.setState({
+    status: "ready",
+    error: null,
+    me: { id: "user_1" } as never,
+  });
 });
 
 async function removeOne(container: HTMLElement) {
-  await expect.poll(() => container.querySelector("[data-worktree-row]")).not.toBeNull();
+  await expect
+    .poll(() => container.querySelector("[data-worktree-row]"))
+    .not.toBeNull();
   const button = (name: RegExp) =>
     [...document.querySelectorAll<HTMLButtonElement>("button")].find((one) =>
       name.test(one.textContent?.trim() ?? ""),
     );
   container
-    .querySelector<HTMLElement>("[data-worktree-row] input, [data-worktree-row] [role=checkbox]")!
+    .querySelector<HTMLElement>(
+      "[data-worktree-row] input, [data-worktree-row] [role=checkbox]",
+    )!
     .click();
   await expect.poll(() => button(/^Remove 1$/)).toBeTruthy();
   button(/^Remove 1$/)!.click();
@@ -108,16 +124,21 @@ describe("Removing a worktree", () => {
     await expect.poll(() => button(/^Removing/)).toBeTruthy();
     const removing = button(/^Removing/)!;
     const words = [...removing.querySelectorAll("span")].find(
-      (one) => one.children.length === 0 && one.textContent?.startsWith("Removing"),
+      (one) =>
+        one.children.length === 0 && one.textContent?.startsWith("Removing"),
     )!;
     expect(getComputedStyle(words).color).not.toBe("rgba(0, 0, 0, 0)");
-    expect(removing.disabled || removing.getAttribute("aria-disabled") === "true").toBe(true);
+    expect(
+      removing.disabled || removing.getAttribute("aria-disabled") === "true",
+    ).toBe(true);
     removing.click();
     expect(calls.removes).toBe(1);
 
     // The answer: the row goes, though the list's own reload has not answered.
     await act(async () => calls.answer({ results: [outcome("removed", "")] }));
-    await expect.poll(() => container.querySelector("[data-worktree-row]")).toBeNull();
+    await expect
+      .poll(() => container.querySelector("[data-worktree-row]"))
+      .toBeNull();
     expect(button(/^Removing/)).toBeUndefined();
   });
 
@@ -128,8 +149,12 @@ describe("Removing a worktree", () => {
       router: "/settings/worktrees",
     });
     await removeOne(container);
-    await act(async () => calls.answer({ results: [outcome("kept", "uncommitted changes")] }));
-    await expect.poll(() => container.textContent).toContain("uncommitted changes");
+    await act(async () =>
+      calls.answer({ results: [outcome("kept", "uncommitted changes")] }),
+    );
+    await expect
+      .poll(() => container.textContent)
+      .toContain("uncommitted changes");
     expect(container.querySelector("[data-worktree-row]")).not.toBeNull();
   });
 });

@@ -24,7 +24,11 @@ function pauseAfterMs(): number {
   }
 }
 
-export function HiddenPause({ afterMs = pauseAfterMs() }: { afterMs?: number }) {
+export function HiddenPause({
+  afterMs = pauseAfterMs(),
+}: {
+  afterMs?: number;
+}) {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let paused = false;

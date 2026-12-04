@@ -1,9 +1,16 @@
 import { memo, useRef } from "react";
 import { describe, expect, it } from "vite-plus/test";
-import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@do-code/shared/types";
+import type {
+  EnvironmentId,
+  ScopedThreadRef,
+  ThreadId,
+} from "@do-code/shared/types";
 
 import { act, render } from "../../../test/render";
-import { THREAD_CONTEXT_DROP_EVENT, useThreadContextDrop } from "./threadContextDrag";
+import {
+  THREAD_CONTEXT_DROP_EVENT,
+  useThreadContextDrop,
+} from "./threadContextDrag";
 
 const ENVIRONMENT_ID = "environment-local" as EnvironmentId;
 
@@ -45,8 +52,12 @@ describe("useThreadContextDrop", () => {
       ["thread-b", []],
     ]);
 
-    await using screen = await render(<ComposerDropTarget draftKey="thread-a" drafts={drafts} />);
-    await screen.rerender(<ComposerDropTarget draftKey="thread-b" drafts={drafts} />);
+    await using screen = await render(
+      <ComposerDropTarget draftKey="thread-a" drafts={drafts} />,
+    );
+    await screen.rerender(
+      <ComposerDropTarget draftKey="thread-b" drafts={drafts} />,
+    );
 
     const dropped: ScopedThreadRef = {
       threadId: "thread-dropped" as ThreadId,
@@ -54,7 +65,9 @@ describe("useThreadContextDrop", () => {
     const target = screen.container.querySelector("[data-drop-target]");
     expect(target).not.toBeNull();
     await act(() => {
-      target!.dispatchEvent(new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: [dropped] }));
+      target!.dispatchEvent(
+        new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: [dropped] }),
+      );
     });
 
     expect(drafts.get("thread-b")).toEqual(["thread-dropped"]);
@@ -73,7 +86,12 @@ describe("useThreadContextDrop", () => {
     await act(() => {
       target!.dispatchEvent(
         new CustomEvent(THREAD_CONTEXT_DROP_EVENT, {
-          detail: [{ environmentId: ENVIRONMENT_ID, threadId: "thread-dropped" as ThreadId }],
+          detail: [
+            {
+              environmentId: ENVIRONMENT_ID,
+              threadId: "thread-dropped" as ThreadId,
+            },
+          ],
         }),
       );
     });

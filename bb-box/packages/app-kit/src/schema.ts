@@ -21,8 +21,14 @@ export type Infer<S> = S extends Schema<infer T> ? T : never;
 
 type Simplify<T> = { [K in keyof T]: T[K] } & {};
 type ObjectOf<P extends Record<string, Schema<unknown>>> = Simplify<
-  { -readonly [K in keyof P as P[K] extends Optional<unknown> ? never : K]: Infer<P[K]> } & {
-    -readonly [K in keyof P as P[K] extends Optional<unknown> ? K : never]?: Infer<P[K]>;
+  {
+    -readonly [
+      K in keyof P as P[K] extends Optional<unknown> ? never : K
+    ]: Infer<P[K]>;
+  } & {
+    -readonly [
+      K in keyof P as P[K] extends Optional<unknown> ? K : never
+    ]?: Infer<P[K]>;
   }
 >;
 
@@ -46,12 +52,17 @@ export const s = {
   object: <P extends Record<string, Schema<unknown>>>(properties: P) =>
     make<ObjectOf<P>>({
       type: "object",
-      properties: Object.fromEntries(Object.entries(properties).map(([k, v]) => [k, v.json])),
+      properties: Object.fromEntries(
+        Object.entries(properties).map(([k, v]) => [k, v.json]),
+      ),
       required: Object.entries(properties)
         .filter(([, v]) => !("optional" in v))
         .map(([k]) => k),
     }),
   oneOf: <const S extends ReadonlyArray<Schema<unknown>>>(...options: S) =>
     make<Infer<S[number]>>({ oneOf: options.map((option) => option.json) }),
-  optional: <T>(schema: Schema<T>): Optional<T> => ({ ...schema, optional: true }),
+  optional: <T>(schema: Schema<T>): Optional<T> => ({
+    ...schema,
+    optional: true,
+  }),
 };

@@ -5,19 +5,32 @@
  * finishing its work does. What fails is said, unless it is app-kit's `PlatformStopping`, which
  * is counted; the counts are said as it ends.
  */
-import { call, members, PlatformStopping, publish, revoke, serve } from "@bb-box/app-kit";
+import {
+  call,
+  members,
+  PlatformStopping,
+  publish,
+  revoke,
+  serve,
+} from "@bb-box/app-kit";
 import { tellerApi } from "./api.ts";
 
 serve(tellerApi, { ping: () => ({}) });
 
 const asks = {
-  publish: () => publish(tellerApi, "ticks", undefined, { type: "tick", n: n++ }),
+  publish: () =>
+    publish(tellerApi, "ticks", undefined, { type: "tick", n: n++ }),
   members: () => members(),
   call: () => call(tellerApi, "ping", {}),
   revoke: () => revoke(tellerApi, "ticks", undefined),
 };
 let n = 0;
-const stoppingAnswers: Record<string, number> = { publish: 0, members: 0, call: 0, revoke: 0 };
+const stoppingAnswers: Record<string, number> = {
+  publish: 0,
+  members: 0,
+  call: 0,
+  revoke: 0,
+};
 const tick = () => {
   for (const [name, ask] of Object.entries(asks)) {
     ask().catch((error: unknown) => {
@@ -32,7 +45,8 @@ asks.publish().then(
     console.log("teller: ticking");
     timer = setInterval(tick, 20);
   },
-  (error: unknown) => console.log(`teller: the first publish failed: ${String(error)}`),
+  (error: unknown) =>
+    console.log(`teller: the first publish failed: ${String(error)}`),
 );
 
 process.on("SIGTERM", () => {
@@ -40,7 +54,9 @@ process.on("SIGTERM", () => {
     clearInterval(timer);
     // What is still in flight is answered, or not, within a moment.
     setTimeout(() => {
-      console.log(`teller: told the platform is stopping ${JSON.stringify(stoppingAnswers)}`);
+      console.log(
+        `teller: told the platform is stopping ${JSON.stringify(stoppingAnswers)}`,
+      );
       process.exit(0);
     }, 100);
   }, 300);

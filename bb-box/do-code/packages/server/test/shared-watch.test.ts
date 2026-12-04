@@ -1,4 +1,8 @@
-import type { WatchCall, WatchEnd, WatchHandle } from "@earendil-works/chord/watch";
+import type {
+  WatchCall,
+  WatchEnd,
+  WatchHandle,
+} from "@earendil-works/chord/watch";
 import { expect, it } from "vitest";
 import { SharedWatch } from "../src/thread/shared-watch.ts";
 
@@ -120,7 +124,10 @@ it("folds what passes while one follower is slow, without holding up the others"
   });
   quick.listen(async (value) => void quickSeen.push(value.entries.length));
   for (let n = 1; n <= 5; n++)
-    await opened[0]!.push({ head: 0, entries: Array.from({ length: n }, (_, i) => i) });
+    await opened[0]!.push({
+      head: 0,
+      entries: Array.from({ length: n }, (_, i) => i),
+    });
   await settle();
   expect(quickSeen).toEqual([1, 2, 3, 4, 5]);
   expect(slowSeen).toEqual([1]);

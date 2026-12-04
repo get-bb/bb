@@ -11,5 +11,8 @@ import { Atom } from "effect/reactivity";
  */
 export const keybindingsAtom = Atom.make(
   (): ResolvedKeybindingsConfig =>
-    withoutDoCodeHiddenCommands(DEFAULT_RESOLVED_KEYBINDINGS, serves) as ResolvedKeybindingsConfig,
+    withoutDoCodeHiddenCommands(
+      DEFAULT_RESOLVED_KEYBINDINGS,
+      serves,
+    ) as ResolvedKeybindingsConfig,
 ).pipe(Atom.withLabel("web-keybindings"));

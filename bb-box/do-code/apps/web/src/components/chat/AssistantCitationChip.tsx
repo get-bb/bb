@@ -23,7 +23,11 @@ import {
   assistantCitationNavigation,
 } from "../../lib/assistantCitationNavigation";
 import { cn } from "~/lib/utils";
-import { ContextChip, ContextChipAction, ContextChipLabel } from "../ContextChip";
+import {
+  ContextChip,
+  ContextChipAction,
+  ContextChipLabel,
+} from "../ContextChip";
 import { ContextChipPopover, outsideEditor } from "../contextChipParts";
 import { Button } from "@astryxdesign/core/Button";
 import { Popover } from "@astryxdesign/core/Popover";
@@ -61,7 +65,8 @@ export function AssistantCitationChip({
     useState<AssistantCitationSourceAnchor | null>(null);
   const commentOpen = commentEditor?.open ?? false;
   const sourceAnchor = commentEditor?.sourceAnchor;
-  const activeSourceAnchor = sourceAnchor === unavailableSourceAnchor ? undefined : sourceAnchor;
+  const activeSourceAnchor =
+    sourceAnchor === unavailableSourceAnchor ? undefined : sourceAnchor;
   useEffect(() => {
     if (!commentOpen) draftCommentRef.current = null;
   }, [commentOpen]);
@@ -71,7 +76,8 @@ export function AssistantCitationChip({
       draft: draftCommentRef.current,
       savedComment: citation.comment,
     });
-    if (dismissal.kind === "commit") return commentEditor?.onSave(dismissal.comment) ?? true;
+    if (dismissal.kind === "commit")
+      return commentEditor?.onSave(dismissal.comment) ?? true;
     return dismissal.kind !== "keep-open";
   };
   const onSourceUnavailable = useEffectEvent(() => {
@@ -84,7 +90,8 @@ export function AssistantCitationChip({
   });
   useEffect(() => {
     if (!commentOpen || sourceAnchor === unavailableSourceAnchor) return;
-    const anchor = sourceAnchor ?? findAssistantCitationSourceAnchor(document, citation);
+    const anchor =
+      sourceAnchor ?? findAssistantCitationSourceAnchor(document, citation);
     if (!anchor) return;
     return observeAssistantCitationCommentSource({
       anchor,
@@ -95,7 +102,9 @@ export function AssistantCitationChip({
   // The editor hangs off the cited text while it is on screen, else off the chip's pencil.
   const triggerRef = useRef<HTMLButtonElement>(null);
   const sourceAnchorRef = useRef<HTMLSpanElement>(null);
-  const sourceRect = useSourceRangeRect(commentOpen ? activeSourceAnchor : undefined);
+  const sourceRect = useSourceRangeRect(
+    commentOpen ? activeSourceAnchor : undefined,
+  );
   const settleOnOutsidePress = useEffectEvent(() => {
     if (settleDraftOnClose("outside-press")) commentEditor?.onOpenChange(false);
   });
@@ -107,12 +116,21 @@ export function AssistantCitationChip({
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
-      if (commentPopupRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
-      if (target instanceof Element && target.closest("[popover], [role='menu'], dialog")) return;
+      if (
+        commentPopupRef.current?.contains(target) ||
+        triggerRef.current?.contains(target)
+      )
+        return;
+      if (
+        target instanceof Element &&
+        target.closest("[popover], [role='menu'], dialog")
+      )
+        return;
       settleOnOutsidePress();
     };
     document.addEventListener("pointerdown", onPointerDown, true);
-    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+    return () =>
+      document.removeEventListener("pointerdown", onPointerDown, true);
   }, [commentOpen]);
   // Focus goes to the comment on open, and back to the composer on close when it was left
   // in the editor (or nowhere).
@@ -141,7 +159,13 @@ export function AssistantCitationChip({
     "data-markdown-copy": serializeAssistantCitation(citation),
     resetScroll: false,
     onClick: (event: ReactMouseEvent<HTMLAnchorElement>) => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      if (
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
         return;
       }
       event.preventDefault();
@@ -192,12 +216,17 @@ export function AssistantCitationChip({
         <>
           <ContextChipAction
             ref={triggerRef}
-            aria-label={citation.comment ? "Edit citation comment" : "Add comment to citation"}
+            aria-label={
+              citation.comment
+                ? "Edit citation comment"
+                : "Add comment to citation"
+            }
             aria-expanded={commentEditor.open}
             data-citation-comment-trigger="true"
             onClick={() => {
               if (!commentEditor.open) commentEditor.onOpenChange(true);
-              else if (settleDraftOnClose("trigger-press")) commentEditor.onOpenChange(false);
+              else if (settleDraftOnClose("trigger-press"))
+                commentEditor.onOpenChange(false);
             }}
           >
             <PencilIcon aria-hidden="true" />
@@ -220,7 +249,11 @@ export function AssistantCitationChip({
             : null}
           {outsideEditor(
             <Popover
-              anchorRef={(sourceRect ? sourceAnchorRef : triggerRef) as RefObject<HTMLElement>}
+              anchorRef={
+                (sourceRect
+                  ? sourceAnchorRef
+                  : triggerRef) as RefObject<HTMLElement>
+              }
               isOpen={commentEditor.open}
               onOpenChange={(open) => {
                 if (!open && !settleDraftOnClose("escape-key")) return;
@@ -257,7 +290,8 @@ export function AssistantCitationChip({
                       {...(commentEditor.onSaveAndSend
                         ? {
                             onSubmitAndSend: (comment: string) => {
-                              if (!commentEditor.onSaveAndSend?.(comment)) return false;
+                              if (!commentEditor.onSaveAndSend?.(comment))
+                                return false;
                               commentEditor.onOpenChange(false);
                               return true;
                             },
@@ -286,9 +320,12 @@ function AssistantCitationQuote({ citation }: { citation: AssistantCitation }) {
   const [fade, setFade] = useState({ top: false, bottom: false });
   const updateFade = (element: HTMLElement) => {
     const top = element.scrollTop > 1;
-    const bottom = element.scrollHeight - element.clientHeight - element.scrollTop > 1;
+    const bottom =
+      element.scrollHeight - element.clientHeight - element.scrollTop > 1;
     setFade((current) =>
-      current.top === top && current.bottom === bottom ? current : { top, bottom },
+      current.top === top && current.bottom === bottom
+        ? current
+        : { top, bottom },
     );
   };
   const observeFade = (element: HTMLDivElement | null) =>
@@ -320,10 +357,15 @@ function useSourceRangeRect(anchor: AssistantCitationSourceAnchor | undefined) {
     }
     const measure = () => {
       const rects = anchor.range.getClientRects();
-      setRect(rects.item(rects.length - 1) ?? anchor.range.getBoundingClientRect());
+      setRect(
+        rects.item(rects.length - 1) ?? anchor.range.getBoundingClientRect(),
+      );
     };
     measure();
-    window.addEventListener("scroll", measure, { capture: true, passive: true });
+    window.addEventListener("scroll", measure, {
+      capture: true,
+      passive: true,
+    });
     window.addEventListener("resize", measure);
     return () => {
       window.removeEventListener("scroll", measure, { capture: true });

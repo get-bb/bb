@@ -1,4 +1,9 @@
-import { RunId, ThreadId, TurnItemId, type OrchestrationV2TurnItem } from "@do-code/shared/types";
+import {
+  RunId,
+  ThreadId,
+  TurnItemId,
+  type OrchestrationV2TurnItem,
+} from "@do-code/shared/types";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -67,14 +72,20 @@ describe("runtime diagnostics in the v2 work log", () => {
   it("shows the retained error message in place of a generic row label", () => {
     const entry = workEntry(errorItem());
 
-    expect(entry).toMatchObject({ label: "Runtime error", detail: retainedMessage });
+    expect(entry).toMatchObject({
+      label: "Runtime error",
+      detail: retainedMessage,
+    });
     expect(workEntryDisplayLabel(entry, undefined)).toBe(retainedMessage);
   });
 
   it("shows the retained diagnostic message beyond its truncated title", () => {
     const entry = workEntry(errorItem({ title: warningSummary }));
 
-    expect(entry).toMatchObject({ label: warningSummary, detail: retainedMessage });
+    expect(entry).toMatchObject({
+      label: warningSummary,
+      detail: retainedMessage,
+    });
     expect(workEntryDisplayLabel(entry, undefined)).toBe(retainedMessage);
   });
 
@@ -93,13 +104,22 @@ describe("runtime diagnostics in the v2 work log", () => {
 
   // do-code: a plugin's row is a system notice, and only a failed one is a warning.
   it("draws a system notice as a warning only when it failed", () => {
-    const notice = { ...baseItem, type: "system_notice" as const, title: "Row", message: "Row" };
+    const notice = {
+      ...baseItem,
+      type: "system_notice" as const,
+      title: "Row",
+      message: "Row",
+    };
 
     const done = workEntry({ ...notice, status: "completed" });
     expect(done.sourceActivityKind).toBeUndefined();
     expect(done.tone).toBe("info");
-    expect(workEntry({ ...notice, status: "running" }).sourceActivityKind).toBeUndefined();
-    expect(workEntry({ ...notice, status: "failed" }).sourceActivityKind).toBe("runtime.warning");
+    expect(
+      workEntry({ ...notice, status: "running" }).sourceActivityKind,
+    ).toBeUndefined();
+    expect(workEntry({ ...notice, status: "failed" }).sourceActivityKind).toBe(
+      "runtime.warning",
+    );
   });
 
   it("keeps retry progress visible while retaining its diagnostic detail", () => {
@@ -111,7 +131,9 @@ describe("runtime diagnostics in the v2 work log", () => {
       }),
     );
 
-    expect(workEntryDisplayLabel(entry, undefined)).toBe("Retrying provider (2/5)");
+    expect(workEntryDisplayLabel(entry, undefined)).toBe(
+      "Retrying provider (2/5)",
+    );
     expect(entry.detail).toBe(`${retainedMessage} Retrying in 1.5s.`);
   });
 
@@ -159,10 +181,13 @@ describe("runtime diagnostics in the v2 work log", () => {
     const diagnostic = rows.find((row) => row.id === baseItem.id);
 
     expect(diagnostic?.kind).toBe("work");
-    if (diagnostic?.kind !== "work") throw new Error("Expected a diagnostic row");
+    if (diagnostic?.kind !== "work")
+      throw new Error("Expected a diagnostic row");
     expect(diagnostic.isExpandedToolGroup).toBe(false);
     expect(diagnostic.groupedEntries).toHaveLength(1);
-    expect(workEntryDisplayLabel(diagnostic.groupedEntries[0]!, undefined)).toBe(retainedMessage);
+    expect(
+      workEntryDisplayLabel(diagnostic.groupedEntries[0]!, undefined),
+    ).toBe(retainedMessage);
   });
 
   it("does not turn an unrelated tool payload message into a diagnostic", () => {

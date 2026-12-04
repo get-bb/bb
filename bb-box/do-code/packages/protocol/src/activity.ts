@@ -9,10 +9,13 @@ const text = (value: unknown): string | undefined =>
 /** One line, short enough to sit beside a spinner. */
 function clip(value: string): string {
   const line = value.split("\n")[0]!.trim();
-  return line.length > MAX_DETAIL ? `${line.slice(0, MAX_DETAIL - 1).trimEnd()}…` : line;
+  return line.length > MAX_DETAIL
+    ? `${line.slice(0, MAX_DETAIL - 1).trimEnd()}…`
+    : line;
 }
 
-const fileName = (path: string) => path.split("/").filter(Boolean).at(-1) ?? path;
+const fileName = (path: string) =>
+  path.split("/").filter(Boolean).at(-1) ?? path;
 
 /**
  * What a tool call is doing, in the present tense and in the user's terms: "Running: git status",
@@ -20,10 +23,9 @@ const fileName = (path: string) => path.split("/").filter(Boolean).at(-1) ?? pat
  * detail is optional and the line degrades to the bare activity.
  */
 export function toolActivity(part: Pick<ToolPart, "name" | "args">): string {
-  const args = (typeof part.args === "object" && part.args !== null ? part.args : {}) as Record<
-    string,
-    unknown
-  >;
+  const args = (
+    typeof part.args === "object" && part.args !== null ? part.args : {}
+  ) as Record<string, unknown>;
   const where = text(args.computer);
   const on = where === undefined ? "" : ` on ${where}`;
   const withDetail = (activity: string, detail: string | undefined) =>
@@ -33,35 +35,52 @@ export function toolActivity(part: Pick<ToolPart, "name" | "args">): string {
   switch (part.name) {
     case "bash": {
       const command = text(args.command);
-      const how = args.run_in_background === true ? "Starting in the background" : "Running";
+      const how =
+        args.run_in_background === true
+          ? "Starting in the background"
+          : "Running";
       return command === undefined
         ? `${how === "Running" ? "Running a command" : "Starting a command in the background"}${on}`
         : `${how}${on}: ${clip(command)}`;
     }
     case "background": {
       const id = text(args.id);
-      if (args.action === "stop") return `Stopping ${id ?? "a background command"}`;
-      if (args.action === "output") return `Reading what ${id ?? "a background command"} printed`;
+      if (args.action === "stop")
+        return `Stopping ${id ?? "a background command"}`;
+      if (args.action === "output")
+        return `Reading what ${id ?? "a background command"} printed`;
       return "Checking its background commands";
     }
     case "read":
-      return path === undefined ? `Reading a file${on}` : `Reading ${fileName(path)}${on}`;
+      return path === undefined
+        ? `Reading a file${on}`
+        : `Reading ${fileName(path)}${on}`;
     case "write":
-      return path === undefined ? `Writing a file${on}` : `Writing ${fileName(path)}${on}`;
+      return path === undefined
+        ? `Writing a file${on}`
+        : `Writing ${fileName(path)}${on}`;
     case "edit":
-      return path === undefined ? `Editing a file${on}` : `Editing ${fileName(path)}${on}`;
+      return path === undefined
+        ? `Editing a file${on}`
+        : `Editing ${fileName(path)}${on}`;
     case "web_search":
       return withDetail("Searching the web", text(args.query));
     case "send_file":
-      return path === undefined ? "Sending you a file" : `Sending you ${fileName(path)}`;
+      return path === undefined
+        ? "Sending you a file"
+        : `Sending you ${fileName(path)}`;
     case "schedule":
       if (args.action === "create")
         return withDetail("Scheduling", text(args.title) ?? text(args.prompt));
-      return args.action === "list" ? "Checking its schedule" : "Updating its schedule";
+      return args.action === "list"
+        ? "Checking its schedule"
+        : "Updating its schedule";
     case "skill": {
       const name = text(args.name);
       if (args.action === "view")
-        return name === undefined ? "Reading a skill" : `Reading its ${name} skill`;
+        return name === undefined
+          ? "Reading a skill"
+          : `Reading its ${name} skill`;
       if (args.action === "list") return "Looking through its skills";
       if (args.action === "install") return "Installing a skill";
       if (args.action === "delete") return "Removing a skill";
@@ -69,9 +88,14 @@ export function toolActivity(part: Pick<ToolPart, "name" | "args">): string {
     }
     case "subagent": {
       if (args.action === "start")
-        return withDetail("Starting a sub-agent", text(args.title) ?? text(args.task));
+        return withDetail(
+          "Starting a sub-agent",
+          text(args.title) ?? text(args.task),
+        );
       if (args.action === "message") return "Sending more to a sub-agent";
-      return args.action === "stop" ? "Stopping a sub-agent" : "Checking on its sub-agents";
+      return args.action === "stop"
+        ? "Stopping a sub-agent"
+        : "Checking on its sub-agents";
     }
     case "memory":
       return "Updating its memory";
@@ -90,26 +114,34 @@ export function toolActivity(part: Pick<ToolPart, "name" | "args">): string {
     case "computers": {
       const name = text(args.name);
       if (args.action === "add") return withDetail("Adding a machine", name);
-      if (args.action === "remove") return withDetail("Removing a machine", name);
-      if (args.action === "request") return withDetail("Asking to use a computer", name);
+      if (args.action === "remove")
+        return withDetail("Removing a machine", name);
+      if (args.action === "request")
+        return withDetail("Asking to use a computer", name);
       return "Looking at the computers";
     }
     case "connectors": {
       const name = text(args.name);
       if (args.action === "add") return withDetail("Adding a connector", name);
-      if (args.action === "remove") return withDetail("Removing a connector", name);
+      if (args.action === "remove")
+        return withDetail("Removing a connector", name);
       if (args.action === "list") return "Looking at its connectors";
       return withDetail("Updating a connector", name);
     }
     case "request_secret":
       return "Asking you for a secret";
     case "settings":
-      return args.action === "set" ? "Updating its settings" : "Checking its settings";
+      return args.action === "set"
+        ? "Updating its settings"
+        : "Checking its settings";
     case "agents":
-      if (args.action === "create") return withDetail("Making a new agent", text(args.name));
+      if (args.action === "create")
+        return withDetail("Making a new agent", text(args.name));
       if (args.action === "message") {
         const to = text(args.to);
-        return to === undefined ? "Writing to another agent" : `Writing to ${clip(to)}`;
+        return to === undefined
+          ? "Writing to another agent"
+          : `Writing to ${clip(to)}`;
       }
       return "Looking at the other agents";
     default: {
@@ -169,7 +201,8 @@ export function chatActivity(state: ChatState): string | null {
   if (last === undefined || last.role !== "assistant") return "Thinking";
   const active = last.parts.findLast(
     (part): part is ToolPart =>
-      part.type === "tool" && (part.status === "pending" || part.status === "running"),
+      part.type === "tool" &&
+      (part.status === "pending" || part.status === "running"),
   );
   if (active !== undefined) return toolActivity(active);
   const tail = last.parts.at(-1);
@@ -223,17 +256,27 @@ export function toolKind(name: string): WorkKind {
 export function chatMood(state: ChatState): Mood {
   const last = state.messages.at(-1);
   if (!state.busy) {
-    return { state: last?.role === "assistant" && last.status === "error" ? "error" : "idle" };
+    return {
+      state:
+        last?.role === "assistant" && last.status === "error"
+          ? "error"
+          : "idle",
+    };
   }
-  if (last === undefined || last.role !== "assistant") return { state: "thinking" };
+  if (last === undefined || last.role !== "assistant")
+    return { state: "thinking" };
   const active = last.parts.findLast(
     (part): part is ToolPart =>
-      part.type === "tool" && (part.status === "pending" || part.status === "running"),
+      part.type === "tool" &&
+      (part.status === "pending" || part.status === "running"),
   );
-  if (active !== undefined) return { state: "working", variant: toolKind(active.name) };
+  if (active !== undefined)
+    return { state: "working", variant: toolKind(active.name) };
   const tail = last.parts.at(-1);
-  if (tail === undefined || tail.type === "thinking") return { state: "thinking" };
-  if (tail.type === "text" && last.status === "streaming") return { state: "speaking" };
+  if (tail === undefined || tail.type === "thinking")
+    return { state: "thinking" };
+  if (tail.type === "text" && last.status === "streaming")
+    return { state: "speaking" };
   // Between steps it is still at the work it just did.
   return tail.type === "tool"
     ? { state: "working", variant: toolKind(tail.name) }
@@ -283,7 +326,8 @@ export function isSubagentStart(part: MessagePart): part is ToolPart {
     part.name === "subagent" &&
     part.status === "done" &&
     (part.args as { action?: unknown } | null)?.action === "start" &&
-    typeof (part.details as { chatId?: unknown } | null | undefined)?.chatId === "string"
+    typeof (part.details as { chatId?: unknown } | null | undefined)?.chatId ===
+      "string"
   );
 }
 
@@ -292,10 +336,17 @@ export function isSubagentStart(part: MessagePart): part is ToolPart {
  * into the conversation the two of them are having.
  */
 export function isAgentMessage(part: MessagePart): part is ToolPart {
-  if (part.type !== "tool" || part.name !== "agents" || part.status !== "done") return false;
-  if ((part.args as { action?: unknown } | null)?.action !== "message") return false;
-  const details = part.details as { agentId?: unknown; chatId?: unknown } | null | undefined;
-  return typeof details?.agentId === "string" && typeof details.chatId === "string";
+  if (part.type !== "tool" || part.name !== "agents" || part.status !== "done")
+    return false;
+  if ((part.args as { action?: unknown } | null)?.action !== "message")
+    return false;
+  const details = part.details as
+    | { agentId?: unknown; chatId?: unknown }
+    | null
+    | undefined;
+  return (
+    typeof details?.agentId === "string" && typeof details.chatId === "string"
+  );
 }
 
 /**
@@ -308,7 +359,8 @@ export function isJobStart(part: MessagePart): part is ToolPart {
     part.type === "tool" &&
     part.name === "bash" &&
     part.status === "done" &&
-    typeof (part.details as { job?: unknown } | null | undefined)?.job === "string"
+    typeof (part.details as { job?: unknown } | null | undefined)?.job ===
+      "string"
   );
 }
 

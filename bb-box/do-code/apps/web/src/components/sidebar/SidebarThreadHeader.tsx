@@ -57,7 +57,8 @@ export function SidebarThreadHeader({
   // Results shrink as the query narrows, so the active index can outrun the
   // list; pointing aria-activedescendant at a removed option strands the
   // screen reader on nothing.
-  const activeResultExists = resultsVisible && activeSearchResultIndex < searchResultCount;
+  const activeResultExists =
+    resultsVisible && activeSearchResultIndex < searchResultCount;
   const closeSearch = () => {
     onClearSearch();
     setSearchOpen(false);
@@ -65,7 +66,10 @@ export function SidebarThreadHeader({
 
   if (showSearch) {
     return (
-      <div ref={searchFieldRef} className="flex min-w-0 flex-1 items-center gap-1">
+      <div
+        ref={searchFieldRef}
+        className="flex min-w-0 flex-1 items-center gap-1"
+      >
         <div className="min-w-0 flex-1">
           <TextInput
             ref={searchInputRef}
@@ -93,7 +97,9 @@ export function SidebarThreadHeader({
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={resultsVisible}
-            aria-controls={resultsVisible ? "sidebar-thread-search-results" : undefined}
+            aria-controls={
+              resultsVisible ? "sidebar-thread-search-results" : undefined
+            }
             aria-activedescendant={
               activeResultExists
                 ? `sidebar-thread-search-result-${activeSearchResultIndex}`

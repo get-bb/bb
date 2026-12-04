@@ -31,9 +31,12 @@ const commands: Record<string, [string, string[]]> = {
   docode: ["node", ["do-code/check.ts"]],
   web: ["node", ["do-code/check-web.ts", "--built"]],
 };
-const selected = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(commands);
+const selected =
+  process.argv.length > 2 ? process.argv.slice(2) : Object.keys(commands);
 for (const name of selected)
   if (!Object.hasOwn(commands, name)) throw new Error(`Unknown suite: ${name}`);
 if (await run("build", "pnpm", ["build"])) process.exit(1);
-const results = await Promise.all(selected.map((name) => run(name, ...commands[name]!)));
+const results = await Promise.all(
+  selected.map((name) => run(name, ...commands[name]!)),
+);
 process.exitCode = results.some((code) => code !== 0) ? 1 : 0;

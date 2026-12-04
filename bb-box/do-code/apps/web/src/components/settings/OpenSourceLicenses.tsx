@@ -42,14 +42,18 @@ async function fetchLicenseManifest(): Promise<ThirdPartyLicenseManifest> {
     return decodeThirdPartyLicenseManifest((await response.json()) as unknown);
   } catch (error) {
     if (signal.aborted) {
-      throw new Error("The license manifest took too long to load.", { cause: error });
+      throw new Error("The license manifest took too long to load.", {
+        cause: error,
+      });
     }
     throw error;
   }
 }
 
 /** A license and where it ships, in words: "MIT in Web and Server". */
-export function licenseLine(entry: Pick<ThirdPartyLicenseEntry, "license" | "bundles">): string {
+export function licenseLine(
+  entry: Pick<ThirdPartyLicenseEntry, "license" | "bundles">,
+): string {
   if (entry.bundles.length === 0) return entry.license;
   const where = new Intl.ListFormat("en", { type: "conjunction" }).format(
     entry.bundles.map((bundle) => formatLicenseBundles([bundle])),
@@ -173,7 +177,13 @@ function LicenseSearch({
   );
 }
 
-function LicenseManifestError({ message, onRetry }: { message: string; onRetry: () => void }) {
+function LicenseManifestError({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
   return (
     <div className="py-8">
       <EmptyState
@@ -187,7 +197,9 @@ function LicenseManifestError({ message, onRetry }: { message: string; onRetry: 
 }
 
 export function OpenSourceLicensesPanel() {
-  const [state, setState] = useState<LicenseManifestState>({ status: "loading" });
+  const [state, setState] = useState<LicenseManifestState>({
+    status: "loading",
+  });
   const [query, setQuery] = useState("");
   const [openEntryKey, setOpenEntryKey] = useState<string | null>(null);
   const loading = state.status === "loading";
@@ -203,7 +215,10 @@ export function OpenSourceLicensesPanel() {
         if (cancelled) return;
         setState({
           status: "error",
-          message: error instanceof Error ? error.message : "The license manifest could not load.",
+          message:
+            error instanceof Error
+              ? error.message
+              : "The license manifest could not load.",
         });
       },
     );
@@ -226,7 +241,10 @@ export function OpenSourceLicensesPanel() {
         headerAction={
           state.status === "ready" ? (
             <>
-              <LicenseCount filteredCount={filteredEntries.length} totalCount={entries.length} />
+              <LicenseCount
+                filteredCount={filteredEntries.length}
+                totalCount={entries.length}
+              />
               <LicenseSearch query={query} onQueryChange={setQuery} />
             </>
           ) : null
@@ -241,7 +259,9 @@ export function OpenSourceLicensesPanel() {
                   key={entryKey}
                   entry={entry}
                   open={openEntryKey === entryKey}
-                  onOpenChange={(open) => setOpenEntryKey(open ? entryKey : null)}
+                  onOpenChange={(open) =>
+                    setOpenEntryKey(open ? entryKey : null)
+                  }
                 />
               );
             })

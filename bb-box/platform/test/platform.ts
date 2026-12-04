@@ -47,7 +47,9 @@ const isBundled = (apps: string) => {
 };
 export const fixture = (...parts: string[]) =>
   fileURLToPath(new URL(["fixtures", ...parts].join("/"), import.meta.url));
-export const helloApp = fileURLToPath(new URL("../../apps/hello", import.meta.url));
+export const helloApp = fileURLToPath(
+  new URL("../../apps/hello", import.meta.url),
+);
 
 /**
  * The tests use sixty ports from here (`BB_BOX_TEST_PORT`, default 20900), so two checkouts can
@@ -93,7 +95,8 @@ const ticketsFor = (port: number) => {
 
 /** Whether a test other than this process's holds or waits for this port. */
 const heldByAnother = (port: number) =>
-  !held.has(port) && ticketsFor(port).some((name) => name.split("-")[1] !== String(process.pid));
+  !held.has(port) &&
+  ticketsFor(port).some((name) => name.split("-")[1] !== String(process.pid));
 
 /**
  * Holds a port for the test running now, across processes, waiting for those that asked first;
@@ -119,7 +122,9 @@ const holdPort = async (port: number, until: number, wait = true) => {
       release();
       return false;
     }
-    await new Promise((resolve) => setTimeout(resolve, 250 + Math.random() * 250));
+    await new Promise((resolve) =>
+      setTimeout(resolve, 250 + Math.random() * 250),
+    );
   }
   held.set(port, release);
   try {
@@ -150,8 +155,11 @@ try {
         said.set(platform, output.length);
         if (lines.join("").trim() === "") continue;
         const shown = lines.slice(-SAID_LINES).join("\n");
-        const left = lines.length > SAID_LINES ? ` (its last ${SAID_LINES} lines)` : "";
-        console.error(`\n--- The platform at ${platform.url} printed${left}:\n${shown}\n---`);
+        const left =
+          lines.length > SAID_LINES ? ` (its last ${SAID_LINES} lines)` : "";
+        console.error(
+          `\n--- The platform at ${platform.url} printed${left}:\n${shown}\n---`,
+        );
       }
     });
   });
@@ -169,13 +177,15 @@ export const cleanUp = async () => {
   await Promise.all(running.splice(0).map((platform) => platform.stop()));
   await Promise.all(spawned.splice(0).map((stop) => stop()));
   for (const release of held.values()) release();
-  for (const dir of temporary.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of temporary.splice(0))
+    rmSync(dir, { recursive: true, force: true });
 };
 
 /** An apps directory holding these app folders (as links). */
 export const appsDir = (...folders: string[]) => {
   const dir = tempDir("apps");
-  for (const folder of folders) symlinkSync(folder, join(dir, basename(folder)));
+  for (const folder of folders)
+    symlinkSync(folder, join(dir, basename(folder)));
   return dir;
 };
 
@@ -189,7 +199,10 @@ export interface Running {
   /** Everything the platform has printed so far. */
   readonly output: () => string;
   /** Waits until the output matches, and returns the match. */
-  readonly waitFor: (pattern: RegExp, timeoutMs?: number) => Promise<RegExpMatchArray>;
+  readonly waitFor: (
+    pattern: RegExp,
+    timeoutMs?: number,
+  ) => Promise<RegExpMatchArray>;
   readonly stop: (signal?: NodeJS.Signals) => Promise<void>;
 }
 
@@ -231,24 +244,39 @@ export const freeStartPort = async (
   wanted: number | undefined,
   until: number,
   // The packed package's check has thirty ports (`portBase` 20960): four blocks of six.
-  blocks = Array.from({ length: packageDir === undefined ? 8 : 4 }, (_, i) => portBase + 6 * i),
+  blocks = Array.from(
+    { length: packageDir === undefined ? 8 : 4 },
+    (_, i) => portBase + 6 * i,
+  ),
 ) => {
   while (Date.now() < until) {
-    const candidates = wanted !== undefined ? [wanted] : blocks.toSorted(() => Math.random() - 0.5);
+    const candidates =
+      wanted !== undefined
+        ? [wanted]
+        : blocks.toSorted(() => Math.random() - 0.5);
     for (const port of candidates) {
-      if ((wanted !== undefined || !heldByAnother(port)) && (await portFree(port))) return port;
+      if (
+        (wanted !== undefined || !heldByAnother(port)) &&
+        (await portFree(port))
+      )
+        return port;
     }
-    await new Promise((resolve) => setTimeout(resolve, 250 + Math.random() * 250));
+    await new Promise((resolve) =>
+      setTimeout(resolve, 250 + Math.random() * 250),
+    );
   }
   return undefined;
 };
 
 /** Starts the platform; waits for a block of ports nobody is on, and tries again if one is taken. */
-export async function startPlatform(options: StartOptions = {}): Promise<Running> {
+export async function startPlatform(
+  options: StartOptions = {},
+): Promise<Running> {
   const dataDir = options.dataDir ?? tempDir("data");
   // The package runs its own apps unless it is given others.
   const apps =
-    packageDir !== undefined && (options.apps === undefined || isBundled(options.apps))
+    packageDir !== undefined &&
+    (options.apps === undefined || isBundled(options.apps))
       ? undefined
       : (options.apps ?? appsDir());
   let lastOutput = "";
@@ -260,7 +288,9 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
     (wanted === restartPort || heldByAnother(wanted)) &&
     !(await holdPort(wanted, until))
   ) {
-    throw new Error(`Port ${wanted} was held by another test for ${startWaitMs / 1000} s.`);
+    throw new Error(
+      `Port ${wanted} was held by another test for ${startWaitMs / 1000} s.`,
+    );
   }
   for (;;) {
     // Ports come in blocks of six (base, base + 6, ... base + 42): the platform takes the first and
@@ -269,10 +299,17 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
     // base + 54 to base + 59 for the tests' own listeners.
     const port = await freeStartPort(wanted, until);
     if (port === undefined) {
-      throw new Error(`No block of ports was free for ${startWaitMs / 1000} s:\n${lastOutput}`);
+      throw new Error(
+        `No block of ports was free for ${startWaitMs / 1000} s:\n${lastOutput}`,
+      );
     }
     // Another start may have asked for the block since it was looked at: then another block.
-    if (options.hold && wanted === undefined && !(await holdPort(port, until, false))) continue;
+    if (
+      options.hold &&
+      wanted === undefined &&
+      !(await holdPort(port, until, false))
+    )
+      continue;
     const env: Record<string, string | undefined> = {
       ...process.env,
       BB_BOX_DATA: dataDir,
@@ -285,7 +322,11 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
       packageDir === undefined
         ? spawn(
             process.execPath,
-            [options.shortDeadlines ? fixture("deadlines.ts") : main, "--port", String(port)],
+            [
+              options.shortDeadlines ? fixture("deadlines.ts") : main,
+              "--port",
+              String(port),
+            ],
             {
               env,
               stdio: ["ignore", "pipe", "pipe"],
@@ -302,7 +343,8 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
     const ended = () =>
       packageDir === undefined
         ? new Promise<void>((resolve) => {
-            if (child.exitCode !== null || child.signalCode !== null) return resolve();
+            if (child.exitCode !== null || child.signalCode !== null)
+              return resolve();
             child.once("exit", () => resolve());
           })
         : waitUntil(() => !groupKill(child.pid!, 0), 20_000);
@@ -340,7 +382,9 @@ export async function startPlatform(options: StartOptions = {}): Promise<Running
       });
     const started = await Promise.race([
       waitFor(/bb box platform at .*\n/).then(() => true),
-      new Promise<boolean>((resolve) => child.once("exit", () => resolve(false))),
+      new Promise<boolean>((resolve) =>
+        child.once("exit", () => resolve(false)),
+      ),
     ]).catch(() => false);
     if (!started) {
       await stopChild();
@@ -396,10 +440,17 @@ export class Person {
   }
 
   cookieHeader() {
-    return [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; ");
+    return [...this.cookies]
+      .map(([name, value]) => `${name}=${value}`)
+      .join("; ");
   }
 
-  async call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+  async call(
+    method: string,
+    path: string,
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ) {
     const response = await fetch(this.url + path, {
       method,
       headers: {
@@ -408,7 +459,12 @@ export class Person {
         ...(this.cookies.size > 0 ? { cookie: this.cookieHeader() } : {}),
         ...headers,
       },
-      body: body === undefined ? null : typeof body === "string" ? body : JSON.stringify(body),
+      body:
+        body === undefined
+          ? null
+          : typeof body === "string"
+            ? body
+            : JSON.stringify(body),
     });
     for (const line of response.headers.getSetCookie()) {
       const [pair] = line.split(";");
@@ -426,14 +482,20 @@ export class Person {
     return { status: response.status, body: parsed, response };
   }
 
-  signUp(name: string, email: string, link: { setup?: string; invitation?: string } = {}) {
+  signUp(
+    name: string,
+    email: string,
+    link: { setup?: string; invitation?: string } = {},
+  ) {
     return this.call(
       "POST",
       "/shell/auth/sign-up/email",
       { name, email, password: "correct horse" },
       {
         ...(link.setup === undefined ? {} : { "bb-setup": link.setup }),
-        ...(link.invitation === undefined ? {} : { "bb-invitation": link.invitation }),
+        ...(link.invitation === undefined
+          ? {}
+          : { "bb-invitation": link.invitation }),
       },
     );
   }
@@ -444,7 +506,8 @@ export class Person {
 
   async frameToken(app: string): Promise<string> {
     const { status, body } = await this.call("POST", "/shell/token", { app });
-    if (status !== 200) throw new Error(`No frame token for ${app}: ${JSON.stringify(body)}`);
+    if (status !== 200)
+      throw new Error(`No frame token for ${app}: ${JSON.stringify(body)}`);
     return body.token;
   }
 }
@@ -453,13 +516,18 @@ export class Person {
 export const withTwo = async (options: StartOptions = {}) => {
   const platform = await startPlatform(options);
   const ada = new Person(platform.url);
-  const signUp = await ada.signUp("Ada", "ada@example.com", { setup: platform.setupToken! });
+  const signUp = await ada.signUp("Ada", "ada@example.com", {
+    setup: platform.setupToken!,
+  });
   if (signUp.status !== 200) throw new Error(JSON.stringify(signUp.body));
   const { body: invitation } = await ada.call("POST", "/shell/invitations");
   const bea = new Person(platform.url);
-  const joined = await bea.signUp("Bea", "bea@example.com", { invitation: invitation.token });
+  const joined = await bea.signUp("Bea", "bea@example.com", {
+    invitation: invitation.token,
+  });
   if (joined.status !== 200) throw new Error(JSON.stringify(joined.body));
-  const workspace = (await ada.call("GET", "/shell/me")).body.workspace.id as string;
+  const workspace = (await ada.call("GET", "/shell/me")).body.workspace
+    .id as string;
   return { platform, ada, bea, workspace };
 };
 
@@ -510,7 +578,10 @@ export const alive = (pid: number) => {
   }
 };
 
-export const waitUntil = async (check: () => boolean | Promise<boolean>, timeoutMs = 15_000) => {
+export const waitUntil = async (
+  check: () => boolean | Promise<boolean>,
+  timeoutMs = 15_000,
+) => {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await check()) return;
@@ -536,7 +607,13 @@ export const raw = (
     body: any;
   }>((resolve, reject) => {
     const request = httpRequest(
-      { host: "127.0.0.1", port, method, path, headers: { host: `127.0.0.1:${port}`, ...headers } },
+      {
+        host: "127.0.0.1",
+        port,
+        method,
+        path,
+        headers: { host: `127.0.0.1:${port}`, ...headers },
+      },
       (response) => {
         let text = "";
         response.on("data", (chunk) => (text += chunk));
@@ -547,7 +624,11 @@ export const raw = (
           } catch {
             parsed = { text };
           }
-          resolve({ status: response.statusCode!, headers: response.headers, body: parsed });
+          resolve({
+            status: response.statusCode!,
+            headers: response.headers,
+            body: parsed,
+          });
         });
       },
     );

@@ -21,7 +21,8 @@ import {
   withTwo,
 } from "../../platform/test/platform.ts";
 
-if (packageDir === undefined) throw new Error("Run these with pnpm check:package.");
+if (packageDir === undefined)
+  throw new Error("Run these with pnpm check:package.");
 const installed = packageDir;
 
 afterAll(cleanUp);
@@ -31,7 +32,12 @@ const doCode = (platform: Running, person: Person, workspace: string) => {
   let token: string | undefined;
   return async (op: string, input: unknown) => {
     token ??= await person.frameToken("do-code");
-    return frameCall(platform.url, token, `/api/w/${workspace}/app.bb.docode/${op}`, input);
+    return frameCall(
+      platform.url,
+      token,
+      `/api/w/${workspace}/app.bb.docode/${op}`,
+      input,
+    );
   };
 };
 
@@ -44,9 +50,11 @@ type State = {
 };
 
 test("the daemon is in the tarball, beside Machines", () => {
-  expect(existsSync(join(installed, "node_modules", packageName, "apps/machines/daemon.cjs"))).toBe(
-    true,
-  );
+  expect(
+    existsSync(
+      join(installed, "node_modules", packageName, "apps/machines/daemon.cjs"),
+    ),
+  ).toBe(true);
 });
 
 test("the server's computer is the owner's, and her thread runs a command there as the server's user", async () => {
@@ -64,7 +72,9 @@ test("the server's computer is the owner's, and her thread runs a command there 
     await waitUntil(async () => {
       const { status, body } = await asAda("machines.list", {});
       if (status !== 200) return false;
-      server = (body.machines as Listed[]).find((one) => one.name === "server" && one.online);
+      server = (body.machines as Listed[]).find(
+        (one) => one.name === "server" && one.online,
+      );
       return server?.report !== undefined;
     }, 60_000);
     expect(server!.report?.home).toBe(home);
@@ -85,7 +95,11 @@ test("the server's computer is the owner's, and her thread runs a command there 
     await waitUntil(async () => {
       const { body } = await asAda("threads.state", { threadId });
       const state = body as State;
-      if (state.busy || state.status === "working" || state.messages.at(-1)?.role !== "assistant")
+      if (
+        state.busy ||
+        state.status === "working" ||
+        state.messages.at(-1)?.role !== "assistant"
+      )
         return false;
       ran = state.messages
         .flatMap((message) => message.parts)

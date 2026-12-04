@@ -26,7 +26,10 @@ export interface CurrentUser {
   readonly image: string | null;
   /** Their linked GitHub account's picture, which they can go back to; null with none linked. */
   readonly githubImage: string | null;
-  readonly defaults: { readonly model: string | null; readonly thinking: string | null };
+  readonly defaults: {
+    readonly model: string | null;
+    readonly thinking: string | null;
+  };
 }
 
 interface MeStore {
@@ -46,7 +49,10 @@ export const useMeStore = create<MeStore>((set, get) => ({
       const me = await api.get<CurrentUser>("/users/me");
       set({ status: "ready", error: null, me });
     } catch (cause) {
-      set({ status: get().me !== null ? "ready" : "error", error: errorMessage(cause) });
+      set({
+        status: get().me !== null ? "ready" : "error",
+        error: errorMessage(cause),
+      });
     }
   },
 }));

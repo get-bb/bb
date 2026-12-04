@@ -1,5 +1,8 @@
 import type { ScopedThreadRef } from "@do-code/shared/types";
-import { parseThreadLinkPrompt, withoutPromptLinkParams } from "@do-code/shared/promptLinks";
+import {
+  parseThreadLinkPrompt,
+  withoutPromptLinkParams,
+} from "@do-code/shared/promptLinks";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 
@@ -9,7 +12,11 @@ import { placeLinkedPrompt } from "./linkedPrompt";
 
 const handledLinkKeys = new Set<string>();
 
-export function ThreadLinkPrompt({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
+export function ThreadLinkPrompt({
+  threadRef,
+}: {
+  readonly threadRef: ScopedThreadRef;
+}) {
   const navigate = useNavigate();
   const location = useLocation({
     select: (current) => ({

@@ -6,7 +6,9 @@ import { describe, expect, it, vi } from "vite-plus/test";
 vi.mock("../../state/entities", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../state/entities")>()),
   useThreadShell: (ref: { threadId: string } | null) =>
-    ref?.threadId === "child" ? { model: { model: "anthropic/claude-opus-4-7" } } : null,
+    ref?.threadId === "child"
+      ? { model: { model: "anthropic/claude-opus-4-7" } }
+      : null,
 }));
 
 import { SubagentAvatar } from "./V2LifecycleRow";
@@ -49,7 +51,15 @@ describe("SubagentAvatar", () => {
 
 describe("subagentModelLabel", () => {
   const catalog = {
-    models: [{ id: "acme/x", name: "X Model", reasoning: false, inputCost: 0, outputCost: 0 }],
+    models: [
+      {
+        id: "acme/x",
+        name: "X Model",
+        reasoning: false,
+        inputCost: 0,
+        outputCost: 0,
+      },
+    ],
     defaultModel: "acme/x",
   };
 

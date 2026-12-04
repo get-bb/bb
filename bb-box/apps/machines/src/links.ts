@@ -136,7 +136,10 @@ type Link = {
 };
 
 const json = (response: ServerResponse, status: number, value: unknown) => {
-  response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+  response.writeHead(status, {
+    "content-type": "application/json",
+    "cache-control": "no-store",
+  });
   response.end(JSON.stringify(value));
 };
 
@@ -150,7 +153,11 @@ const bodyOf = (request: IncomingMessage, limit = 64 * 1024) =>
     });
     request.on("end", () => {
       try {
-        resolve(size > limit ? undefined : JSON.parse(Buffer.concat(chunks).toString("utf8")));
+        resolve(
+          size > limit
+            ? undefined
+            : JSON.parse(Buffer.concat(chunks).toString("utf8")),
+        );
       } catch {
         resolve(undefined);
       }
@@ -164,9 +171,13 @@ const bearer = (request: IncomingMessage) => {
 };
 
 const text = (value: unknown, limit: number) =>
-  typeof value === "string" && value !== "" && value.length <= limit ? value : undefined;
+  typeof value === "string" && value !== "" && value.length <= limit
+    ? value
+    : undefined;
 
-export class Links extends Context.Service<Links, LinksShape>()("machines/Links") {
+export class Links extends Context.Service<Links, LinksShape>()(
+  "machines/Links",
+) {
   static readonly layer = Layer.effect(
     Links,
     Effect.gen(function* () {
@@ -187,7 +198,8 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
 
       const send = (link: Link, frame: string) => {
         const socket = link.socket;
-        if (socket === undefined || socket.readyState !== WebSocket.OPEN) return false;
+        if (socket === undefined || socket.readyState !== WebSocket.OPEN)
+          return false;
         socket.send(frame);
         return true;
       };
@@ -200,7 +212,9 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
             ready: false,
             stops: Promise.resolve(),
           };
-          (made as { core: LinkCore }).core = new LinkCore((frame) => send(made, frame));
+          (made as { core: LinkCore }).core = new LinkCore((frame) =>
+            send(made, frame),
+          );
           link = made;
           links.set(machineId, link);
         }
@@ -208,21 +222,24 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
       };
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
-          for (const link of links.values()) link.socket?.close(1001, "Machines is stopping");
+          for (const link of links.values())
+            link.socket?.close(1001, "Machines is stopping");
         }),
       );
 
       /** The machine a daemon's bearer token is, if it is one. */
       const byToken = (token: string) =>
         token.startsWith(TOKEN_PREFIX) && !token.startsWith(ENROLL_PREFIX)
-          ? store.get<{ id: string }>("select id from machine where token_hash = ?", sha256(token))
+          ? store.get<{ id: string }>(
+              "select id from machine where token_hash = ?",
+              sha256(token),
+            )
           : undefined;
 
       const enroll = (input: unknown) => {
-        const said = (typeof input === "object" && input !== null ? input : {}) as Record<
-          string,
-          unknown
-        >;
+        const said = (
+          typeof input === "object" && input !== null ? input : {}
+        ) as Record<string, unknown>;
         const token = typeof said["token"] === "string" ? said["token"] : "";
         if (!token.startsWith(ENROLL_PREFIX)) return undefined;
         const linkToken = `${TOKEN_PREFIX}${randomToken()}`;
@@ -243,7 +260,10 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
             found.id,
           );
           // A daemon of the machine's from before holds a token that is no longer good.
-          linkOf(found.id).socket?.close(SUPERSEDED_CLOSE_CODE, "Enrolled again");
+          linkOf(found.id).socket?.close(
+            SUPERSEDED_CLOSE_CODE,
+            "Enrolled again",
+          );
           return { computerId: found.id, name: found.name, token: linkToken };
         });
       };
@@ -252,15 +272,24 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
        * A frame that does not fit the protocol: dropped, the first of a connection's said in the
        * log, and a connection that sends `MAX_BAD_FRAMES` of them is closed.
        */
-      const refuseFrame = (machineId: string, socket: WebSocket, count: number) => {
+      const refuseFrame = (
+        machineId: string,
+        socket: WebSocket,
+        count: number,
+      ) => {
         if (count === 1) {
-          console.error(`A frame from ${machineId} does not fit the protocol: it is dropped.`);
+          console.error(
+            `A frame from ${machineId} does not fit the protocol: it is dropped.`,
+          );
         }
         if (count === MAX_BAD_FRAMES) {
           console.error(
             `${machineId} sent ${count} frames that do not fit: its connection is closed.`,
           );
-          socket.close(POLICY_CLOSE_CODE, "Too many frames that do not fit the protocol");
+          socket.close(
+            POLICY_CLOSE_CODE,
+            "Too many frames that do not fit the protocol",
+          );
           setTimeout(() => socket.terminate(), SUPERSEDED_GRACE_MS).unref();
         }
       };
@@ -273,10 +302,15 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
         );
         const byScope = new Map<string, string[]>();
         for (const row of rows)
-          byScope.set(row.on_machine, [...(byScope.get(row.on_machine) ?? []), row.job]);
+          byScope.set(row.on_machine, [
+            ...(byScope.get(row.on_machine) ?? []),
+            row.job,
+          ]);
         for (const [scope, jobs] of byScope) {
           for (let at = 0; at < jobs.length; at += 100) {
-            void core.job({ op: "watch", scope, jobs: jobs.slice(at, at + 100) }).catch(() => {});
+            void core
+              .job({ op: "watch", scope, jobs: jobs.slice(at, at + 100) })
+              .catch(() => {});
           }
         }
       };
@@ -305,8 +339,12 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
             scope: row.scope,
             job: end.job,
             state: value.state ?? "exited",
-            ...(typeof value.exitCode === "number" ? { exitCode: value.exitCode } : {}),
-            ...(typeof value.timedOut === "boolean" ? { timedOut: value.timedOut } : {}),
+            ...(typeof value.exitCode === "number"
+              ? { exitCode: value.exitCode }
+              : {}),
+            ...(typeof value.timedOut === "boolean"
+              ? { timedOut: value.timedOut }
+              : {}),
             ...(typeof value.ranMs === "number" ? { ranMs: value.ranMs } : {}),
           });
         } catch {
@@ -350,7 +388,11 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
        */
       const runStops = (machineId: string, link: Link) => {
         const run = async () => {
-          const rows = store.all<{ rowid: number; member: string; why: string }>(
+          const rows = store.all<{
+            rowid: number;
+            member: string;
+            why: string;
+          }>(
             "select rowid, member, why from stop where machine = ? order by at",
             machineId,
           );
@@ -375,7 +417,9 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
         link.stops = done.catch(() => {});
         return Promise.race([
           link.stops,
-          new Promise<void>((resolve) => setTimeout(resolve, STOPS_WITHIN_MS).unref()),
+          new Promise<void>((resolve) =>
+            setTimeout(resolve, STOPS_WITHIN_MS).unref(),
+          ),
         ]);
       };
 
@@ -400,7 +444,8 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
           tell(store, machineId);
           // Requests about jobs asked over the connection before are asked again over this one.
           link.core.onOnline((frame) => send(link, frame));
-          if (said) for (const wake of helloWaiters.get(machineId) ?? []) wake();
+          if (said)
+            for (const wake of helloWaiters.get(machineId) ?? []) wake();
         });
         let refused = 0;
         socket.on("message", (data, binary) => {
@@ -411,7 +456,8 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
             const raw = data.toString();
             if (raw === PING_FRAME) return void socket.send(PONG_FRAME);
             const frame = decodeDaemonFrame(raw);
-            if (frame === null) return void refuseFrame(machineId, socket, ++refused);
+            if (frame === null)
+              return void refuseFrame(machineId, socket, ++refused);
             if (frame.t === "hello") {
               const { t: _t, ...info } = frame;
               store.run(
@@ -436,12 +482,16 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
             }
             if (frame.t === "job_end") {
               return void ended(machineId, frame).catch((error: unknown) =>
-                console.error(`A job's end on ${machineId} was not passed on: ${String(error)}`),
+                console.error(
+                  `A job's end on ${machineId} was not passed on: ${String(error)}`,
+                ),
               );
             }
             link.core.onFrame(raw);
           } catch (error) {
-            console.error(`A frame from ${machineId} could not be taken: ${String(error)}`);
+            console.error(
+              `A frame from ${machineId} could not be taken: ${String(error)}`,
+            );
           }
         });
         socket.on("close", () => {
@@ -461,10 +511,13 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
       const startsWithinHour = (key: string, now: number) => {
         if (startsByAddress.size > 1000) {
           for (const [one, times] of startsByAddress) {
-            if (times.every((at) => at <= now - HOUR_MS)) startsByAddress.delete(one);
+            if (times.every((at) => at <= now - HOUR_MS))
+              startsByAddress.delete(one);
           }
         }
-        const recent = (startsByAddress.get(key) ?? []).filter((at) => at > now - HOUR_MS);
+        const recent = (startsByAddress.get(key) ?? []).filter(
+          (at) => at > now - HOUR_MS,
+        );
         if (recent.length === 0) startsByAddress.delete(key);
         else startsByAddress.set(key, recent);
         return recent;
@@ -476,15 +529,21 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
        * places of everyone; `address` is who connected, as the platform tells an open route.
        */
       const pairStart = (input: unknown, address: string) => {
-        const said = (typeof input === "object" && input !== null ? input : {}) as Record<
-          string,
-          unknown
-        >;
+        const said = (
+          typeof input === "object" && input !== null ? input : {}
+        ) as Record<string, unknown>;
         const hostname = text(said["hostname"], 200);
         const platform = text(said["platform"], 40);
         const home = text(said["home"], 1000);
-        if (hostname === undefined || platform === undefined || home === undefined) {
-          return { status: 400, body: { error: "hostname, platform and home are required" } };
+        if (
+          hostname === undefined ||
+          platform === undefined ||
+          home === undefined
+        ) {
+          return {
+            status: 400,
+            body: { error: "hostname, platform and home are required" },
+          };
         }
         const now = Date.now();
         store.run("delete from pairing where expires_at < ?", now);
@@ -513,12 +572,14 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
             },
           };
         }
-        const waiting = store.get<{ n: number }>("select count(*) as n from pairing")?.n ?? 0;
+        const waiting =
+          store.get<{ n: number }>("select count(*) as n from pairing")?.n ?? 0;
         if (waiting >= MAX_PENDING_PAIRINGS) {
           return {
             status: 503,
             body: {
-              error: "Too many computers are waiting to be paired. Try again in a few minutes.",
+              error:
+                "Too many computers are waiting to be paired. Try again in a few minutes.",
             },
           };
         }
@@ -552,11 +613,11 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
 
       /** Whether a member confirmed, or cancelled: then its token, handed over once. */
       const pairPoll = (input: unknown) => {
-        const said = (typeof input === "object" && input !== null ? input : {}) as Record<
-          string,
-          unknown
-        >;
-        const pollToken = typeof said["pollToken"] === "string" ? said["pollToken"] : "";
+        const said = (
+          typeof input === "object" && input !== null ? input : {}
+        ) as Record<string, unknown>;
+        const pollToken =
+          typeof said["pollToken"] === "string" ? said["pollToken"] : "";
         return store.transaction(() => {
           const row = store.get<{
             code: string;
@@ -567,7 +628,8 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
             "select code, expires_at, machine, refused from pairing where poll_hash = ?",
             sha256(pollToken),
           );
-          if (row === undefined || row.expires_at < Date.now()) return { status: "expired" };
+          if (row === undefined || row.expires_at < Date.now())
+            return { status: "expired" };
           if (row.refused === 1) {
             store.run("delete from pairing where code = ?", row.code);
             return { status: "refused" };
@@ -581,22 +643,41 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
           // Removed meanwhile: there is nothing to collect.
           if (machine === undefined) return { status: "expired" };
           const token = `${TOKEN_PREFIX}${randomToken()}`;
-          store.run("update machine set token_hash = ? where id = ?", sha256(token), machine.id);
-          return { status: "approved", computerId: machine.id, name: machine.name, token };
+          store.run(
+            "update machine set token_hash = ? where id = ?",
+            sha256(token),
+            machine.id,
+          );
+          return {
+            status: "approved",
+            computerId: machine.id,
+            name: machine.name,
+            token,
+          };
         });
       };
 
       /** The daemon this Machines serves: read once, at start, its version asked within 10 s. */
-      const served = ((): { version: string; sha256: string; bundle: Buffer } | undefined => {
+      const served = (():
+        | { version: string; sha256: string; bundle: Buffer }
+        | undefined => {
         if (!existsSync(settings.daemonBundle)) return undefined;
         try {
           const bundle = readFileSync(settings.daemonBundle);
-          const version = execFileSync(process.execPath, [settings.daemonBundle, "--version"], {
-            encoding: "utf8",
-            timeout: 10_000,
-            stdio: ["ignore", "pipe", "ignore"],
-          }).trim();
-          return { version, sha256: createHash("sha256").update(bundle).digest("hex"), bundle };
+          const version = execFileSync(
+            process.execPath,
+            [settings.daemonBundle, "--version"],
+            {
+              encoding: "utf8",
+              timeout: 10_000,
+              stdio: ["ignore", "pipe", "ignore"],
+            },
+          ).trim();
+          return {
+            version,
+            sha256: createHash("sha256").update(bundle).digest("hex"),
+            bundle,
+          };
         } catch (error) {
           console.error(
             `The daemon at ${settings.daemonBundle} did not say its version, so none is served: ${(error as Error).message}`,
@@ -631,22 +712,32 @@ export class Links extends Context.Service<Links, LinksShape>()("machines/Links"
             if (request.method === "GET" && path === "/computers/connect") {
               // The daemon asks whether this link holds its connection (`liveness.ts`).
               const machine = byToken(bearer(request));
-              if (machine === undefined) return json(response, 401, { error: "Unauthorized" });
-              return json(response, 200, { online: links.get(machine.id)?.socket !== undefined });
+              if (machine === undefined)
+                return json(response, 401, { error: "Unauthorized" });
+              return json(response, 200, {
+                online: links.get(machine.id)?.socket !== undefined,
+              });
             }
             if (request.method === "GET" && path === "/daemon-version") {
               const found = daemon();
               if (found === undefined)
-                return json(response, 404, { error: "No daemon is served here." });
-              return json(response, 200, { version: found.version, sha256: found.sha256 });
+                return json(response, 404, {
+                  error: "No daemon is served here.",
+                });
+              return json(response, 200, {
+                version: found.version,
+                sha256: found.sha256,
+              });
             }
             return json(response, 404, { error: "Not found" });
           },
           allow: (request, path) =>
-            path === "/computers/connect" && byToken(bearer(request)) !== undefined,
+            path === "/computers/connect" &&
+            byToken(bearer(request)) !== undefined,
           websocket: (socket, _caller, _path, request) => {
             const machine = byToken(bearer(request));
-            if (machine === undefined) return void socket.close(REVOKED_CLOSE_CODE, "Unknown");
+            if (machine === undefined)
+              return void socket.close(REVOKED_CLOSE_CODE, "Unknown");
             attach(machine.id, socket);
           },
         },
@@ -681,7 +772,11 @@ BB_BOX_DAEMON_DIR="$DIR" exec node "$DIR/daemon.cjs" "${server}" "$@"
         "/daemon.js": {
           http: (request, response, _caller, path) => {
             const found = daemon();
-            if (request.method !== "GET" || path !== "" || found === undefined) {
+            if (
+              request.method !== "GET" ||
+              path !== "" ||
+              found === undefined
+            ) {
               return json(response, 404, { error: "Not found" });
             }
             response.writeHead(200, {
@@ -704,7 +799,9 @@ BB_BOX_DAEMON_DIR="$DIR" exec node "$DIR/daemon.cjs" "${server}" "$@"
           if (link === undefined || link.ready) return;
           await Promise.race([
             link.stops,
-            new Promise<void>((resolve) => setTimeout(resolve, STOPS_WITHIN_MS).unref()),
+            new Promise<void>((resolve) =>
+              setTimeout(resolve, STOPS_WITHIN_MS).unref(),
+            ),
           ]);
         },
         doStops: async (machineId) => {
@@ -717,7 +814,8 @@ BB_BOX_DAEMON_DIR="$DIR" exec node "$DIR/daemon.cjs" "${server}" "$@"
         },
         whenOnline: (machineId, ms) => {
           const link = links.get(machineId);
-          if (link?.socket !== undefined && link.ready) return Promise.resolve(true);
+          if (link?.socket !== undefined && link.ready)
+            return Promise.resolve(true);
           return new Promise<boolean>((resolve) => {
             const all = helloWaiters.get(machineId) ?? new Set();
             helloWaiters.set(machineId, all);
@@ -752,7 +850,11 @@ BB_BOX_DAEMON_DIR="$DIR" exec node "$DIR/daemon.cjs" "${server}" "$@"
           const updates =
             said?.hello != null &&
             (JSON.parse(said.hello) as { updates?: boolean }).updates === true;
-          return link !== undefined && updates && send(link, JSON.stringify({ t: "update" }));
+          return (
+            link !== undefined &&
+            updates &&
+            send(link, JSON.stringify({ t: "update" }))
+          );
         },
         revoke: (machineId) => {
           const link = links.get(machineId);

@@ -43,14 +43,17 @@ export function searchMatches(
   }
   const topOf = (threadId: string): string => {
     let top = threadId;
-    for (let hops = 0; hops < 8 && parents.has(top); hops++) top = parents.get(top)!;
+    for (let hops = 0; hops < 8 && parents.has(top); hops++)
+      top = parents.get(top)!;
     return top;
   };
   return hits.flatMap((hit) => {
     const threadId = topOf(hit.threadId);
     if (!known.has(threadId)) return [];
     const snippet =
-      hit.snippet.length <= SNIPPET_MAX ? hit.snippet : `${hit.snippet.slice(0, SNIPPET_MAX - 1)}…`;
+      hit.snippet.length <= SNIPPET_MAX
+        ? hit.snippet
+        : `${hit.snippet.slice(0, SNIPPET_MAX - 1)}…`;
     return [{ threadId, source: hit.role, snippet, at: hit.at }];
   });
 }

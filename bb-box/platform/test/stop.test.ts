@@ -94,11 +94,13 @@ const statOf = (pid: number) => {
 };
 const parentOf = (pid: number) => statOf(pid)?.parent ?? 0;
 /** Whether the process runs: a zombie waiting for its parent to notice has ended. */
-const running = (pid: number) => !["Z", "X", undefined].includes(statOf(pid)?.state);
+const running = (pid: number) =>
+  !["Z", "X", undefined].includes(statOf(pid)?.state);
 /** The supervisor of a backend: the child of the platform that it runs under. */
 const supervisorOf = (platform: Running, pid: number) => {
   let supervisor = pid;
-  while (parentOf(supervisor) !== platform.child.pid) supervisor = parentOf(supervisor);
+  while (parentOf(supervisor) !== platform.child.pid)
+    supervisor = parentOf(supervisor);
   return supervisor;
 };
 
@@ -127,8 +129,8 @@ const free = (port: number) =>
 /** The ports the platform and its backends listen on, by what it said as they came up. */
 const portsOf = (platform: Running) => [
   platform.port,
-  ...[...platform.output().matchAll(/\] ready on 127\.0\.0\.1:(\d+)/g)].map((match) =>
-    Number(match[1]),
+  ...[...platform.output().matchAll(/\] ready on 127\.0\.0\.1:(\d+)/g)].map(
+    (match) => Number(match[1]),
   ),
 ];
 
@@ -162,7 +164,8 @@ const stopWedged = async (stop: (platform: Running) => Promise<void>) => {
     await stop(platform);
     // Killed before the platform exits: the wait is for the kernel to finish them, no more.
     await waitUntil(() => !processes.some(running), 20_000);
-    for (const port of ports) expect(await free(port), `port ${port}`).toBe(true);
+    for (const port of ports)
+      expect(await free(port), `port ${port}`).toBe(true);
   } finally {
     for (const pid of processes) if (running(pid)) process.kill(pid, "SIGKILL");
   }
@@ -200,7 +203,9 @@ test("a supervisor that dies takes its backend with it: one runs after the start
 });
 
 test("a connection that has sent nothing yet does not hold the stop", async () => {
-  const platform = await startPlatform({ apps: appsDir(fixture("apps", "plain")) });
+  const platform = await startPlatform({
+    apps: appsDir(fixture("apps", "plain")),
+  });
   await platform.waitFor(/\[plain\] ready/);
   // As a backend's HTTP client opens one for a request it sends a moment later: sent once the
   // platform is stopping, it would be taken, and a follow of the members held for 20 s.
@@ -216,7 +221,9 @@ test("a connection that has sent nothing yet does not hold the stop", async () =
 });
 
 test("a request on a connection kept from before the stop is refused, and the connection closed", async () => {
-  const platform = await startPlatform({ apps: appsDir(fixture("apps", "plain")) });
+  const platform = await startPlatform({
+    apps: appsDir(fixture("apps", "plain")),
+  });
   await platform.waitFor(/\[plain\] ready/);
   const socket = connect(platform.port, "127.0.0.1");
   socket.on("error", () => {});
@@ -224,7 +231,10 @@ test("a request on a connection kept from before the stop is refused, and the co
   let got = "";
   socket.on("data", (chunk) => (got += chunk.toString("latin1")));
   const closed = new Promise((resolve) => socket.once("close", resolve));
-  const body = JSON.stringify({ email: "nobody@example.com", password: "wrong" });
+  const body = JSON.stringify({
+    email: "nobody@example.com",
+    password: "wrong",
+  });
   const host = `127.0.0.1:${platform.port}`;
   // A request in flight across the stop keeps its connection: Node sends `100 Continue` just
   // before the platform takes the request, so once it is here the request is counted.

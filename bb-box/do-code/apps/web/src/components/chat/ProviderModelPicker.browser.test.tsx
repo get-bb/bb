@@ -23,7 +23,11 @@ const model = (id: string, name: string) => ({
 
 function renderPicker(input: { catalog: ModelCatalog | null; model: string }) {
   return triggerText(
-    <ProviderModelPicker catalog={input.catalog} model={input.model} onModelChange={() => {}} />,
+    <ProviderModelPicker
+      catalog={input.catalog}
+      model={input.model}
+      onModelChange={() => {}}
+    />,
   );
 }
 
@@ -58,8 +62,12 @@ describe("ProviderModelPicker", () => {
   });
 
   it("shows the model's id while the models are not known", async () => {
-    expect(await renderPicker({ catalog: null, model: "acme/pending" })).toContain("acme/pending");
-    expect(await renderPicker({ catalog: null, model: "" })).toContain("Choose model");
+    expect(
+      await renderPicker({ catalog: null, model: "acme/pending" }),
+    ).toContain("acme/pending");
+    expect(await renderPicker({ catalog: null, model: "" })).toContain(
+      "Choose model",
+    );
   });
 
   it("draws the initials of a model of no known maker in the resting trigger", async () => {

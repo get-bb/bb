@@ -15,9 +15,11 @@ const testState = vi.hoisted(() => {
       location: { href: "/" },
       matches: [{ params: {} }],
     },
-    navigate: vi.fn(async (request: { readonly params: { readonly draftId: string } }) => {
-      router.state.location.href = `/draft/${request.params.draftId}`;
-    }),
+    navigate: vi.fn(
+      async (request: { readonly params: { readonly draftId: string } }) => {
+        router.state.location.href = `/draft/${request.params.draftId}`;
+      },
+    ),
   };
   const draftStore = {
     getComposerDraft: vi.fn(() => ({})),
@@ -75,7 +77,9 @@ vi.mock("react", () => ({
   useCallback: <T>(callback: T) => callback,
   useMemo: <T>(factory: () => T) => factory(),
 }));
-vi.mock("../components/Sidebar.logic", () => ({ orderItemsByPreferredIds: () => [] }));
+vi.mock("../components/Sidebar.logic", () => ({
+  orderItemsByPreferredIds: () => [],
+}));
 vi.mock("../composerDraftStore", () => {
   const useComposerDraftStore = Object.assign(() => null, {
     getState: () => testState.draftStore,

@@ -15,7 +15,8 @@ let mainAppHref: string | null = null;
 
 export function MainAppLocationTracker() {
   const href = useLocation({
-    select: (location) => (isSidebarUtilityPage(location.pathname) ? null : location.href),
+    select: (location) =>
+      isSidebarUtilityPage(location.pathname) ? null : location.href,
   });
   useEffect(() => {
     if (href !== null) mainAppHref = href;

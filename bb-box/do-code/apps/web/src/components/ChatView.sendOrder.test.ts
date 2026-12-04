@@ -8,7 +8,10 @@ import * as NodeURL from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 
 const source = NodeFS.readFileSync(
-  NodePath.join(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "ChatView.tsx"),
+  NodePath.join(
+    NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)),
+    "ChatView.tsx",
+  ),
   "utf8",
 );
 
@@ -27,7 +30,9 @@ describe("ChatView's send", () => {
     // told to refuse any send then ("Messages loading"), and Enter left the words where they were.
     expect(source).not.toContain('"Messages loading"');
     // It waits in the send line instead, and is made once they are in.
-    const whenFree = source.slice(source.indexOf("const onComposerSendWhenFree"));
+    const whenFree = source.slice(
+      source.indexOf("const onComposerSendWhenFree"),
+    );
     const holds = whenFree.slice(0, whenFree.indexOf("];"));
     expect(holds).toContain("threadLoadingRef");
     expect(source).toMatch(/threadLoadingRef\.current = threadDetailLoading;/u);
@@ -64,7 +69,9 @@ describe("ChatView's Resume", () => {
     // It sent "Continue where you left off." as the person's words, then let the held queue go:
     // four messages for three. How it resumes is resumeThread's, tested there.
     expect(body).not.toContain("Continue where you left off.");
-    expect(body).toMatch(/\bhowToResume\(\{ resumableRunId, hasHeldQueuedRuns \}\)/u);
+    expect(body).toMatch(
+      /\bhowToResume\(\{ resumableRunId, hasHeldQueuedRuns \}\)/u,
+    );
     expect(body).toMatch(/\bresumeThread\(how,/u);
   });
 });

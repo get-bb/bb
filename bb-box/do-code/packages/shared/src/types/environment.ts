@@ -11,7 +11,9 @@ const ENVIRONMENT_MACHINE_KINDS = [
   "mac-mini",
   "mac-studio",
 ] as const;
-export const EnvironmentMachineKind = Schema.Literals(ENVIRONMENT_MACHINE_KINDS);
+export const EnvironmentMachineKind = Schema.Literals(
+  ENVIRONMENT_MACHINE_KINDS,
+);
 export type EnvironmentMachineKind = typeof EnvironmentMachineKind.Type;
 
 /**
@@ -21,7 +23,11 @@ export type EnvironmentMachineKind = typeof EnvironmentMachineKind.Type;
 export const ThreadEnvMode = Schema.Literals(["local", "worktree"]);
 export type ThreadEnvMode = typeof ThreadEnvMode.Type;
 
-export const WorktreeSubmodules = Schema.Literals(["recursive", "top-level", "none"]);
+export const WorktreeSubmodules = Schema.Literals([
+  "recursive",
+  "top-level",
+  "none",
+]);
 export type WorktreeSubmodules = typeof WorktreeSubmodules.Type;
 
 const RepositoryIdentityLocator = Schema.Struct({

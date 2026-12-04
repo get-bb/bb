@@ -59,7 +59,11 @@ export type ComposerCommands = {
    * sees. Said by the tab that sends it, for that one launch.
    */
   sayPlace(threadId: string, what: PlaceFor, hidden: boolean): void;
-  queueEdit(input: { threadId: string; queuedId: string; text: string }): Promise<void>;
+  queueEdit(input: {
+    threadId: string;
+    queuedId: string;
+    text: string;
+  }): Promise<void>;
   queueRemove(input: { threadId: string; queuedId: string }): Promise<void>;
   queueReorder(input: {
     threadId: string;
@@ -102,7 +106,10 @@ const refused = (calls: Call[] | { reject: string }): Call[] => {
   return calls;
 };
 const requestId = () => crypto.randomUUID();
-const NO_FACTS: Omit<NonNullable<ThreadSummary["facts"]>, "lastUserMessageAt"> = {
+const NO_FACTS: Omit<
+  NonNullable<ThreadSummary["facts"]>,
+  "lastUserMessageAt"
+> = {
   latestRun: null,
   pending: null,
   latestMessage: null,
@@ -112,7 +119,9 @@ const NO_FACTS: Omit<NonNullable<ThreadSummary["facts"]>, "lastUserMessageAt"> =
   pullRequests: [],
 };
 
-export function createThreadCommands(deps: ThreadCommandsDeps): ComposerCommands {
+export function createThreadCommands(
+  deps: ThreadCommandsDeps,
+): ComposerCommands {
   /** Messages sent and not answered yet, by their request id, for `flush`. */
   const unanswered = new Map<string, Call>();
 
@@ -130,13 +139,18 @@ export function createThreadCommands(deps: ThreadCommandsDeps): ComposerCommands
       const id = requestId();
       const { model: _model, ...message } = input;
       const plain =
-        input.attachments.length === 0 ? sending({ ...message, requestId: id }) : undefined;
-      const pending = plain === undefined || "reject" in plain ? undefined : plain.at(-1);
+        input.attachments.length === 0
+          ? sending({ ...message, requestId: id })
+          : undefined;
+      const pending =
+        plain === undefined || "reject" in plain ? undefined : plain.at(-1);
       if (pending !== undefined) unanswered.set(id, pending);
       try {
         await deps.ready();
         const sent =
-          input.attachments.length === 0 ? undefined : await deps.attached(input.attachments);
+          input.attachments.length === 0
+            ? undefined
+            : await deps.attached(input.attachments);
         const calls = refused(
           sending(
             {
@@ -163,7 +177,9 @@ export function createThreadCommands(deps: ThreadCommandsDeps): ComposerCommands
     async launch(input) {
       await deps.ready();
       const sent =
-        input.attachments.length === 0 ? undefined : await deps.attached(input.attachments);
+        input.attachments.length === 0
+          ? undefined
+          : await deps.attached(input.attachments);
       const calls = refused(
         launching({
           ...input,
@@ -186,27 +202,34 @@ export function createThreadCommands(deps: ThreadCommandsDeps): ComposerCommands
           ...deps.place(input.threadId, { messageId: input.messageId }),
         },
       };
-      for (const call of [create, ...calls.slice(1)]) await deps.call(call, { keepalive: true });
+      for (const call of [create, ...calls.slice(1)])
+        await deps.call(call, { keepalive: true });
       await sent?.sent();
       await deps.refresh(input.threadId);
       const summary = deps.summary(input.threadId);
-      if (summary === undefined) throw new Error("The thread could not be started.");
+      if (summary === undefined)
+        throw new Error("The thread could not be started.");
       // The route leaves the draft once the row says a person wrote. The backend writes that
       // fact a moment after the message, so it is said here first.
       if ((summary.facts?.lastUserMessageAt ?? null) === null) {
         deps.put({
           ...summary,
-          facts: { ...(summary.facts ?? NO_FACTS), lastUserMessageAt: Date.now() },
+          facts: {
+            ...(summary.facts ?? NO_FACTS),
+            lastUserMessageAt: Date.now(),
+          },
         });
       }
     },
 
     queueEdit: ({ threadId, queuedId, text }) =>
       one(threadId, queue.edit(threadId, queuedId, text)),
-    queueRemove: ({ threadId, queuedId }) => one(threadId, queue.remove(threadId, queuedId)),
+    queueRemove: ({ threadId, queuedId }) =>
+      one(threadId, queue.remove(threadId, queuedId)),
     queueReorder: ({ threadId, queuedId, beforeId }) =>
       one(threadId, queue.reorder(threadId, queuedId, beforeId)),
-    queuePromote: ({ threadId, queuedId }) => one(threadId, queue.promote(threadId, queuedId)),
+    queuePromote: ({ threadId, queuedId }) =>
+      one(threadId, queue.promote(threadId, queuedId)),
     queueResume: ({ threadId }) => one(threadId, queue.resume(threadId)),
 
     flush() {

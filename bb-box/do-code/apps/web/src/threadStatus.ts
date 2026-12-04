@@ -9,7 +9,10 @@ import { toolTitle } from "@do-code/client/toolTitles";
 import type { ThreadState, ThreadSummary } from "@do-code/protocol";
 import { formatSubagentDisplayTitle } from "~/model/state/subagentDisplay";
 import { formatDuration } from "@do-code/shared/orchestrationTiming";
-import type { ThreadRunSummary, ThreadRuntimeSummary } from "~/model/state/shell";
+import type {
+  ThreadRunSummary,
+  ThreadRuntimeSummary,
+} from "~/model/state/shell";
 import type {
   MessageId,
   OrchestrationV2ExecutionNode,
@@ -55,7 +58,10 @@ export const NO_THREAD_WORK: ThreadWork = {
   backgroundTasks: [],
 };
 
-type Failure = { readonly class: OrchestrationV2ProviderFailureClass; readonly message: string };
+type Failure = {
+  readonly class: OrchestrationV2ProviderFailureClass;
+  readonly message: string;
+};
 
 const ERROR_CLASSES = new Set([
   "usage_limit",
@@ -64,15 +70,22 @@ const ERROR_CLASSES = new Set([
   "permission_error",
   "validation_error",
 ]);
-const errorClassOf = (value: string | undefined): OrchestrationV2ProviderFailureClass =>
+const errorClassOf = (
+  value: string | undefined,
+): OrchestrationV2ProviderFailureClass =>
   (value !== undefined && ERROR_CLASSES.has(value)
     ? value
     : "unknown") as OrchestrationV2ProviderFailureClass;
-const failureOf = (text: string | undefined, errorClass: string | undefined): Failure => {
+const failureOf = (
+  text: string | undefined,
+  errorClass: string | undefined,
+): Failure => {
   const trimmed = (text ?? "").trim();
   return {
     class: errorClassOf(errorClass),
-    message: (trimmed === "" ? "The run failed." : trimmed).slice(0, 4096).trim(),
+    message: (trimmed === "" ? "The run failed." : trimmed)
+      .slice(0, 4096)
+      .trim(),
   };
 };
 
@@ -81,13 +94,18 @@ const startedAtOf = (run: ThreadRun): number | null =>
   run.queued === undefined ? (run.startedAt ?? run.requestedAt) : null;
 
 /** When a run ended, for ordering: one still open is the latest. */
-const endOf = (run: ThreadRun): number => run.endedAt ?? Number.POSITIVE_INFINITY;
+const endOf = (run: ThreadRun): number =>
+  run.endedAt ?? Number.POSITIVE_INFINITY;
 
 /**
  * Why a failed run failed: its latest error (by time, then place), from an error notice of its
  * own or the reply that failed.
  */
-function failureOfRun(state: ThreadState, runs: ThreadRuns, run: ThreadRun | null): Failure | null {
+function failureOfRun(
+  state: ThreadState,
+  runs: ThreadRuns,
+  run: ThreadRun | null,
+): Failure | null {
   if (run?.status !== "failed") return null;
   let latest: { at: number; failure: Failure } | null = null;
   for (const index of run.members) {
@@ -102,7 +120,10 @@ function failureOfRun(state: ThreadState, runs: ThreadRuns, run: ThreadRun | nul
     if (message.role === "assistant" && message.status === "error") {
       const end = message.endedAt ?? at;
       if (latest === null || end >= latest.at)
-        latest = { at: end, failure: failureOf(message.error, message.errorClass) };
+        latest = {
+          at: end,
+          failure: failureOf(message.error, message.errorClass),
+        };
     }
   }
   return latest?.failure ?? null;
@@ -139,7 +160,14 @@ const named = (text: string | null | undefined): string | undefined => {
   return trimmed === undefined || trimmed === "" ? undefined : trimmed;
 };
 /** Searches and edits are rows that never go on in the background. */
-const NOT_BACKGROUND = new Set(["write", "edit", "grep", "find", "glob", "web_search"]);
+const NOT_BACKGROUND = new Set([
+  "write",
+  "edit",
+  "grep",
+  "find",
+  "glob",
+  "web_search",
+]);
 
 /**
  * What the thread left going once its latest run ended: the commands it left running, then, in
@@ -173,7 +201,11 @@ function backgroundTasksOf(
       if (part.type !== "tool") return;
       const taskId = `${idOf(message.id)}:${partIndex}`;
       if (tasks.has(taskId)) return;
-      if ((part.name === "plan" || part.name === "todo") && plans.has(part.toolCallId)) return;
+      if (
+        (part.name === "plan" || part.name === "todo") &&
+        plans.has(part.toolCallId)
+      )
+        return;
       const facts = subthreads.get(part.toolCallId);
       if (facts !== undefined) {
         if (facts.status !== "running" && facts.status !== "waiting") return;
@@ -188,12 +220,18 @@ function backgroundTasksOf(
       }
       // A call that is still running: its message was neither stopped nor failed.
       if (part.status !== "running" && part.status !== "pending") return;
-      if (part.aborted === true || message.status === "aborted" || message.status === "error")
+      if (
+        part.aborted === true ||
+        message.status === "aborted" ||
+        message.status === "error"
+      )
         return;
       if (part.name === "todo" || NOT_BACKGROUND.has(part.name)) return;
       const args = record(part.args);
       if (part.name === "bash") {
-        const description = named(typeof args.command === "string" ? args.command : "");
+        const description = named(
+          typeof args.command === "string" ? args.command : "",
+        );
         tasks.set(taskId, {
           taskId,
           kind: "command",
@@ -204,7 +242,9 @@ function backgroundTasksOf(
       if (args.persistent === true) return;
       const path = ["path", "file_path", "filePath", "file"]
         .map((key) => args[key])
-        .find((value): value is string => typeof value === "string" && value !== "");
+        .find(
+          (value): value is string => typeof value === "string" && value !== "",
+        );
       const title =
         part.name === "read"
           ? `Read ${path ?? "a file"}`
@@ -232,7 +272,8 @@ export function threadWorkOf(
   runs: ThreadRuns | undefined,
   idOf: (messageId: string) => string = (id) => id,
 ): ThreadWork {
-  if (state === undefined || summary === undefined || runs === undefined) return NO_THREAD_WORK;
+  if (state === undefined || summary === undefined || runs === undefined)
+    return NO_THREAD_WORK;
   const all = runs.runs;
   const summarize = (run: ThreadRun): ThreadRunSummary => {
     const startedAt = startedAtOf(run);
@@ -262,7 +303,9 @@ export function threadWorkOf(
     all.indexOf(executed) < all.length - 1
       ? executed
       : null;
-  const unheld = all.findLast((run) => !(run.status === "queued" && run.queued?.held === true));
+  const unheld = all.findLast(
+    (run) => !(run.status === "queued" && run.queued?.held === true),
+  );
   const latest = usageLimited ?? unheld ?? null;
   const live = all.findLast((run) => run.status === "running") ?? null;
   const activity = live ?? latest;
@@ -284,7 +327,8 @@ export function threadWorkOf(
         };
   let updatedAt = summary.updatedAt;
   for (const at of runs.times) updatedAt = Math.max(updatedAt, at);
-  for (const message of state.messages) updatedAt = Math.max(updatedAt, message.endedAt ?? 0);
+  for (const message of state.messages)
+    updatedAt = Math.max(updatedAt, message.endedAt ?? 0);
   const runtime: ThreadRuntimeSummary | null =
     latest === null
       ? null
@@ -322,7 +366,9 @@ export function threadWorkOf(
         ? subthread.startedAt
         : null,
     resumableRunId: (resumable?.id ?? null) as RunId | null,
-    hasHeldQueuedRuns: all.some((run) => run.status === "queued" && run.queued?.held === true),
+    hasHeldQueuedRuns: all.some(
+      (run) => run.status === "queued" && run.queued?.held === true,
+    ),
     backgroundTasks,
   };
 }
@@ -330,7 +376,10 @@ export function threadWorkOf(
 const isLive = (status: SubthreadStatus["status"]): boolean =>
   status === "pending" || status === "running" || status === "waiting";
 
-const SUBAGENT_STATUS_LABELS: Record<OrchestrationV2ExecutionNode["status"], string> = {
+const SUBAGENT_STATUS_LABELS: Record<
+  OrchestrationV2ExecutionNode["status"],
+  string
+> = {
   idle: "Idle",
   pending: "Working",
   running: "Working",
@@ -343,19 +392,25 @@ const SUBAGENT_STATUS_LABELS: Record<OrchestrationV2ExecutionNode["status"], str
 };
 
 /** What a sub-thread's bar says of its work: "Working 2m", "Completed in 5m", "Starting". */
-export function formatSubthreadStatus(status: SubthreadStatus | null, nowMs: number): string {
+export function formatSubthreadStatus(
+  status: SubthreadStatus | null,
+  nowMs: number,
+): string {
   if (status === null) return "Starting";
   const label = SUBAGENT_STATUS_LABELS[status.status];
   const live = isLive(status.status);
   if (!live && status.status !== "completed") return label;
-  const start = status.startedAt === null ? Number.NaN : Date.parse(status.startedAt);
+  const start =
+    status.startedAt === null ? Number.NaN : Date.parse(status.startedAt);
   const end = live
     ? nowMs
     : status.completedAt === null
       ? Number.NaN
       : Date.parse(status.completedAt);
   if (!Number.isFinite(start) || !Number.isFinite(end)) return label;
-  const elapsed = formatDuration(Math.max(1_000, Math.floor((end - start) / 1_000) * 1_000));
+  const elapsed = formatDuration(
+    Math.max(1_000, Math.floor((end - start) / 1_000) * 1_000),
+  );
   return live ? `${label} ${elapsed}` : `${label} in ${elapsed}`;
 }
 
@@ -368,7 +423,11 @@ const BACKGROUND_WORK_KINDS: Record<
   subagent: { order: 0, singular: "subagent", plural: "subagents" },
   command: { order: 1, singular: "command", plural: "commands" },
   monitor: { order: 2, singular: "monitor", plural: "monitors" },
-  background_task: { order: 3, singular: "background task", plural: "background tasks" },
+  background_task: {
+    order: 3,
+    singular: "background task",
+    plural: "background tasks",
+  },
 };
 
 export interface PendingBackgroundWorkItem {
@@ -409,13 +468,15 @@ export function presentBackgroundWork(
           label === undefined || label.length === 0
             ? BACKGROUND_WORK_KINDS[task.kind].singular
             : label,
-        childThreadId: task.kind === "subagent" ? task.childThreadId : undefined,
+        childThreadId:
+          task.kind === "subagent" ? task.childThreadId : undefined,
       };
     })
     // `map` returned a new array; Hermes has no `toSorted`.
     .sort(
       (left, right) =>
-        BACKGROUND_WORK_KINDS[left.kind].order - BACKGROUND_WORK_KINDS[right.kind].order,
+        BACKGROUND_WORK_KINDS[left.kind].order -
+        BACKGROUND_WORK_KINDS[right.kind].order,
     );
   const [only] = items;
   if (items.length === 1 && only !== undefined) {
@@ -431,12 +492,17 @@ export function presentBackgroundWork(
     return { title, items, waiting };
   }
   const counts = new Map<BackgroundWorkKind, number>();
-  for (const item of items) counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1);
+  for (const item of items)
+    counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1);
   const groups = Array.from(counts, ([kind, count]) => {
     const { singular, plural } = BACKGROUND_WORK_KINDS[kind];
     return `${count} ${count === 1 ? singular : plural}`;
   });
-  return { title: `${waiting ? "Waiting on" : "Running"} ${joinWithAnd(groups)}`, items, waiting };
+  return {
+    title: `${waiting ? "Waiting on" : "Running"} ${joinWithAnd(groups)}`,
+    items,
+    waiting,
+  };
 }
 
 const workByChat = new WeakMap<object, ThreadWork>();

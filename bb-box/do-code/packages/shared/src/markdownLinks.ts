@@ -1,4 +1,7 @@
-import { isWindowsAbsolutePath, stripSlashPrefixedWindowsDrive } from "./path.ts";
+import {
+  isWindowsAbsolutePath,
+  stripSlashPrefixedWindowsDrive,
+} from "./path.ts";
 import {
   type FilePathPosition,
   formatFilePathPosition,
@@ -164,9 +167,12 @@ function looksLikeHostname(segment: string, hasPosition: boolean): boolean {
 
 export function inlineCodeFilePathCandidate(codeText: string): string | null {
   const trimmed = codeText.trim();
-  if (trimmed.length === 0 || INLINE_CODE_DISQUALIFIER_PATTERN.test(trimmed)) return null;
+  if (trimmed.length === 0 || INLINE_CODE_DISQUALIFIER_PATTERN.test(trimmed))
+    return null;
 
-  const candidate = isWindowsAbsolutePath(trimmed) ? trimmed : trimmed.replaceAll("\\", "/");
+  const candidate = isWindowsAbsolutePath(trimmed)
+    ? trimmed
+    : trimmed.replaceAll("\\", "/");
   const hasPosition = POSITION_SUFFIX_PATTERN.test(candidate);
   if (!hasPosition && !PATH_SEPARATOR_PATTERN.test(candidate)) return null;
 
@@ -199,7 +205,9 @@ export function safeDecodeURIComponent(value: string): string {
 
 export function normalizeMarkdownLinkDestination(value: string): string {
   const trimmed = value.trim();
-  return trimmed.startsWith("<") && trimmed.endsWith(">") ? trimmed.slice(1, -1) : trimmed;
+  return trimmed.startsWith("<") && trimmed.endsWith(">")
+    ? trimmed.slice(1, -1)
+    : trimmed;
 }
 
 export function splitMarkdownLinkSearchAndHash(value: string): {
@@ -211,7 +219,8 @@ export function splitMarkdownLinkSearchAndHash(value: string): {
   const hash = hashIndex >= 0 ? value.slice(hashIndex) : "";
   const queryIndex = pathWithSearch.indexOf("?");
   return {
-    path: queryIndex >= 0 ? pathWithSearch.slice(0, queryIndex) : pathWithSearch,
+    path:
+      queryIndex >= 0 ? pathWithSearch.slice(0, queryIndex) : pathWithSearch,
     hash,
   };
 }
@@ -223,8 +232,10 @@ export function isMarkdownFileLinkLabel(label: string, href: string): boolean {
     path.replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/+$/, "");
   const labelPosition = splitFilePathPosition(label.trim());
   if (
-    (labelPosition.line !== undefined && labelPosition.line !== destination.line) ||
-    (labelPosition.column !== undefined && labelPosition.column !== destination.column)
+    (labelPosition.line !== undefined &&
+      labelPosition.line !== destination.line) ||
+    (labelPosition.column !== undefined &&
+      labelPosition.column !== destination.column)
   ) {
     return false;
   }
@@ -235,7 +246,9 @@ export function isMarkdownFileLinkLabel(label: string, href: string): boolean {
     labelPath = labelPath.toLowerCase();
     destinationPath = destinationPath.toLowerCase();
   }
-  return destinationPath === labelPath || destinationPath.endsWith(`/${labelPath}`);
+  return (
+    destinationPath === labelPath || destinationPath.endsWith(`/${labelPath}`)
+  );
 }
 
 export function isRelativeFilePath(path: string): boolean {
@@ -247,17 +260,25 @@ export function isRelativeFilePath(path: string): boolean {
 
 function looksLikePosixFilesystemPath(path: string): boolean {
   if (!path.startsWith("/")) return false;
-  if (POSIX_FILE_ROOT_PREFIXES.some((prefix) => path.startsWith(prefix))) return true;
+  if (POSIX_FILE_ROOT_PREFIXES.some((prefix) => path.startsWith(prefix)))
+    return true;
   if (POSITION_SUFFIX_PATTERN.test(path)) return true;
   const basename = path.slice(path.lastIndexOf("/") + 1);
-  return EXTENSIONLESS_FILE_NAMES.has(basename) || FILE_EXTENSION_PATTERN.test(basename);
+  return (
+    EXTENSIONLESS_FILE_NAMES.has(basename) ||
+    FILE_EXTENSION_PATTERN.test(basename)
+  );
 }
 
 function looksLikeFilePath(path: string, authoredPath: string): boolean {
-  if (isWindowsAbsolutePath(path) || RELATIVE_PATH_PREFIX_PATTERN.test(path)) return true;
+  if (isWindowsAbsolutePath(path) || RELATIVE_PATH_PREFIX_PATTERN.test(path))
+    return true;
   if (path.startsWith("/")) return looksLikePosixFilesystemPath(authoredPath);
   if (EXTENSIONLESS_FILE_NAMES.has(path)) return true;
-  return RELATIVE_FILE_PATH_PATTERN.test(authoredPath) || RELATIVE_FILE_NAME_PATTERN.test(path);
+  return (
+    RELATIVE_FILE_PATH_PATTERN.test(authoredPath) ||
+    RELATIVE_FILE_NAME_PATTERN.test(path)
+  );
 }
 
 function hasExternalScheme(path: string): boolean {
@@ -271,14 +292,21 @@ function hasExternalScheme(path: string): boolean {
 
 export function parseMarkdownFileLink(href: string): FilePathPosition | null {
   const normalized = normalizeMarkdownLinkDestination(href);
-  if (normalized.length === 0 || normalized.startsWith("#") || normalized.startsWith("//")) {
+  if (
+    normalized.length === 0 ||
+    normalized.startsWith("#") ||
+    normalized.startsWith("//")
+  ) {
     return null;
   }
 
   const source =
-    (normalized.toLowerCase().startsWith("file:") ? parseFileUrlHref(normalized) : null) ??
-    splitMarkdownLinkSearchAndHash(normalized);
-  const path = stripSlashPrefixedWindowsDrive(safeDecodeURIComponent(source.path.trim()));
+    (normalized.toLowerCase().startsWith("file:")
+      ? parseFileUrlHref(normalized)
+      : null) ?? splitMarkdownLinkSearchAndHash(normalized);
+  const path = stripSlashPrefixedWindowsDrive(
+    safeDecodeURIComponent(source.path.trim()),
+  );
   const hash = safeDecodeURIComponent(source.hash.trim());
   if (path.length === 0 || hasExternalScheme(path)) return null;
 
@@ -294,7 +322,9 @@ export function extractInlineCodeSpans(text: string): string[] {
   const spans: string[] = [];
   const segments = text.split(FENCED_CODE_SEGMENT_PATTERN);
   for (let index = 0; index < segments.length; index += 2) {
-    for (const match of (segments[index] ?? "").matchAll(INLINE_CODE_SPAN_PATTERN)) {
+    for (const match of (segments[index] ?? "").matchAll(
+      INLINE_CODE_SPAN_PATTERN,
+    )) {
       const span = match[1]?.trim();
       if (span) spans.push(span);
     }
@@ -321,7 +351,8 @@ function markdownLinkTailScanner(markdown: string) {
   return (start: number) => {
     const end = whitespaceEnd(start);
     if (markdown[end] === ")") return end + 1;
-    if (end === start || (markdown[end] !== '"' && markdown[end] !== "'")) return null;
+    if (end === start || (markdown[end] !== '"' && markdown[end] !== "'"))
+      return null;
     const quoteEnd = titleEnd(end + 1);
     if (quoteEnd === markdown.length) return null;
     const close = titleWhitespaceEnd(quoteEnd + 1);
@@ -370,7 +401,9 @@ export function extractMarkdownLinkHrefs(markdown: string): string[] {
     const destination = scanDestination(cursor);
     if (!destination) continue;
     cursor = destination.end;
-    const href = markdown.slice(destination.hrefStart, destination.hrefEnd).trim();
+    const href = markdown
+      .slice(destination.hrefStart, destination.hrefEnd)
+      .trim();
     if (href) hrefs.push(href);
   }
   return hrefs;

@@ -43,7 +43,8 @@ export function HighlightedTokens({
   wordClassName?: string;
 }) {
   const highlighter = use(getSyntaxHighlighterPromise(language));
-  for (const script of embedded) use(getSyntaxHighlighterPromise(script.language));
+  for (const script of embedded)
+    use(getSyntaxHighlighterPromise(script.language));
   const themeName = resolveDiffThemeName(theme);
   const tokenize = (text: string, lang: string) =>
     highlighter.codeToTokens(text, { lang, theme: themeName }).tokens;
@@ -65,7 +66,10 @@ export function HighlightedTokens({
                 ) : (
                   <span key={part.key} className={wordClassName}>
                     {part.pieces.map((piece) => (
-                      <span key={piece.key} style={syntaxTokenStyle(piece.token)}>
+                      <span
+                        key={piece.key}
+                        style={syntaxTokenStyle(piece.token)}
+                      >
                         {piece.text}
                       </span>
                     ))}
@@ -73,7 +77,10 @@ export function HighlightedTokens({
                 ),
               )
             : tokens.map((token) => (
-                <span key={`${token.offset}:${token.content}`} style={syntaxTokenStyle(token)}>
+                <span
+                  key={`${token.offset}:${token.content}`}
+                  style={syntaxTokenStyle(token)}
+                >
                   {token.content}
                 </span>
               ))}
@@ -168,7 +175,9 @@ interface Word {
   readonly pieces: Array<{ key: string; text: string; token: SyntaxToken }>;
 }
 
-export function wordsOf(tokens: ReadonlyArray<SyntaxToken>): Array<string | Word> {
+export function wordsOf(
+  tokens: ReadonlyArray<SyntaxToken>,
+): Array<string | Word> {
   const parts: Array<string | Word> = [];
   let word: Word | null = null;
   for (const token of tokens) {

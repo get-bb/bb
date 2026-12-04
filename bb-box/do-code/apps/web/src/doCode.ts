@@ -19,7 +19,10 @@ export const DO_CODE_MAX_IMAGE_BYTES = 170_000;
  * agent reads on a machine the same size: `IMAGE_MAX_EDGE` in `@do-code/protocol`). A larger
  * edge would be pixels the model never sees, and would leave fewer bytes for each pixel.
  */
-export const DO_CODE_IMAGE_SIZE_LIMITS = { maxDimension: 1568, maxPixels: 1_150_000 } as const;
+export const DO_CODE_IMAGE_SIZE_LIMITS = {
+  maxDimension: 1568,
+  maxPixels: 1_150_000,
+} as const;
 
 // The terminal drawer, the right panel and the diff tab are served from a thread's machine, so
 // their shortcuts are on. There is no in-app browser, so the preview shortcuts (zoom, the
@@ -52,7 +55,9 @@ const COMMAND_OPERATION: Readonly<Record<string, string>> = {
  * operation its backend does not serve here (`serves`), so that a shortcut does not reach a
  * dead panel or a refusal and the Keybindings page does not list it.
  */
-export function withoutDoCodeHiddenCommands<T extends { readonly command: string }>(
+export function withoutDoCodeHiddenCommands<
+  T extends { readonly command: string },
+>(
   keybindings: ReadonlyArray<T>,
   serves: (op: string) => boolean = () => true,
 ): ReadonlyArray<T> {
@@ -60,7 +65,9 @@ export function withoutDoCodeHiddenCommands<T extends { readonly command: string
     const op = COMMAND_OPERATION[binding.command];
     return (
       !HIDDEN_COMMANDS.has(binding.command) &&
-      !HIDDEN_COMMAND_PREFIXES.some((prefix) => binding.command.startsWith(prefix)) &&
+      !HIDDEN_COMMAND_PREFIXES.some((prefix) =>
+        binding.command.startsWith(prefix),
+      ) &&
       (op === undefined || serves(op))
     );
   });

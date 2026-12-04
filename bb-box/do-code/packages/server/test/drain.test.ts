@@ -24,13 +24,19 @@ import { Drain } from "../src/drain.ts";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-async function until<T>(what: () => T | Promise<T>, done: (value: T) => boolean, ms = 15_000) {
+async function until<T>(
+  what: () => T | Promise<T>,
+  done: (value: T) => boolean,
+  ms = 15_000,
+) {
   const end = Date.now() + ms;
   for (;;) {
     const value = await what();
     if (done(value)) return value;
     if (Date.now() > end)
-      throw new Error(`Waited too long: ${JSON.stringify(value).slice(0, 400)}`);
+      throw new Error(
+        `Waited too long: ${JSON.stringify(value).slice(0, 400)}`,
+      );
     await sleep(20);
   }
 }
@@ -41,7 +47,10 @@ describe("a request or call held when pi-durable closes", () => {
   const context = BACKGROUND_CONTEXT;
 
   async function heldAt(where: "request" | "tool" | "execute") {
-    const file = join(mkdtempSync(join(tmpdir(), "docode-drain-")), "thread.sqlite");
+    const file = join(
+      mkdtempSync(join(tmpdir(), "docode-drain-")),
+      "thread.sqlite",
+    );
     const drain = new Drain();
     const faux = fauxProvider();
     let requests = 0;
@@ -74,7 +83,9 @@ describe("a request or call held when pi-durable closes", () => {
           holdInside = false;
           reachedInside.resolve();
           await new Promise((_, reject) =>
-            c.abortSignal?.addEventListener("abort", () => reject(new Error("closed"))),
+            c.abortSignal?.addEventListener("abort", () =>
+              reject(new Error("closed")),
+            ),
           );
         }
         executed++;
@@ -88,7 +99,8 @@ describe("a request or call held when pi-durable closes", () => {
         { models, registry },
         context,
       );
-      if (drain !== undefined) registry.install(drain.join(harness, context).extension);
+      if (drain !== undefined)
+        registry.install(drain.join(harness, context).extension);
       registry.install(defineExtension({ name: "work", tools: [work] }));
       return harness;
     };
@@ -109,7 +121,8 @@ describe("a request or call held when pi-durable closes", () => {
     if (where === "tool") {
       // The answer asking for the call is in; the drain begins as the call is about to start.
       await until(
-        async () => (await first.inspect(context)).tasks.map((task) => task.record.kind),
+        async () =>
+          (await first.inspect(context)).tasks.map((task) => task.record.kind),
         (kinds) => kinds.includes("pi.tool"),
       );
     }
@@ -120,25 +133,36 @@ describe("a request or call held when pi-durable closes", () => {
     const second = await open();
     second.resume();
     await second.waitForIdle(context);
-    const page = await (await second.root(context)).entries({}, 50, undefined, context);
-    const said = [...page.items]
-      .reverse()
-      .flatMap((entry) =>
+    const page = await (
+      await second.root(context)
+    ).entries({}, 50, undefined, context);
+    const said = [...page.items].reverse().flatMap((entry) =>
+      (
         (
-          (entry as { model?: { role: string; content: unknown; stopReason?: string }[] }).model ??
-          []
-        ).map((message) =>
-          `${message.role}${message.stopReason === undefined ? "" : `[${message.stopReason}]`}: ${
-            typeof message.content === "string"
-              ? message.content
-              : (message.content as { type: string; text?: string; name?: string }[])
-                  .map((part) =>
-                    part.type === "toolCall" ? `call ${part.name}` : (part.text ?? ""),
-                  )
-                  .join(" ")
-          }`.trim(),
-        ),
-      );
+          entry as {
+            model?: { role: string; content: unknown; stopReason?: string }[];
+          }
+        ).model ?? []
+      ).map((message) =>
+        `${message.role}${message.stopReason === undefined ? "" : `[${message.stopReason}]`}: ${
+          typeof message.content === "string"
+            ? message.content
+            : (
+                message.content as {
+                  type: string;
+                  text?: string;
+                  name?: string;
+                }[]
+              )
+                .map((part) =>
+                  part.type === "toolCall"
+                    ? `call ${part.name}`
+                    : (part.text ?? ""),
+                )
+                .join(" ")
+        }`.trim(),
+      ),
+    );
     await second.close(context);
     return { before, after: { requests, executed }, said };
   }
@@ -163,12 +187,18 @@ describe("a request or call held when pi-durable closes", () => {
   it("calls a call held inside it interrupted, which is why the drain holds before", async () => {
     const { after, said } = await heldAt("execute");
     expect(after.executed).toBe(0);
-    expect(said.join("\n")).toContain("Tool work was interrupted and may have partially run");
+    expect(said.join("\n")).toContain(
+      "Tool work was interrupted and may have partially run",
+    );
   });
 });
 
 // The drain of a whole server, through the gateway, with a restart after it.
-const tool = { release: Promise.withResolvers<void>(), started: 0, finished: 0 };
+const tool = {
+  release: Promise.withResolvers<void>(),
+  started: 0,
+  finished: 0,
+};
 const plugin = definePlugin({
   manifest: { id: "slow", name: "slow", core: true },
   server(bb: ServerApi) {
@@ -214,14 +244,18 @@ async function deployment(dataDir: string): Promise<TestDeployment> {
   faux.setResponses(
     Array.from({ length: 50 }, () => (context: ModelContext) => {
       // A title has a system prompt of its own.
-      if (context.systemPrompt !== undefined) return fauxAssistantMessage("A title");
+      if (context.systemPrompt !== undefined)
+        return fauxAssistantMessage("A title");
       asked.chat++;
       const last = context.messages.at(-1);
       return last?.role === "toolResult"
         ? fauxAssistantMessage("Done.")
-        : fauxAssistantMessage([{ type: "text", text: LONG }, fauxToolCall("slow", {})], {
-            stopReason: "toolUse",
-          });
+        : fauxAssistantMessage(
+            [{ type: "text", text: LONG }, fauxToolCall("slow", {})],
+            {
+              stopReason: "toolUse",
+            },
+          );
     }),
   );
   await bb.person("sawyer");
@@ -230,11 +264,17 @@ async function deployment(dataDir: string): Promise<TestDeployment> {
 
 const state = (threadId: string) =>
   bb!.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${threadId}/state`);
-const atRest = (found: ThreadState) => !found.busy && found.status !== "working";
+const atRest = (found: ThreadState) =>
+  !found.busy && found.status !== "working";
 const toolParts = (found: ThreadState) =>
-  found.messages.flatMap((message) => message.parts).filter((part) => part.type === "tool");
+  found.messages
+    .flatMap((message) => message.parts)
+    .filter((part) => part.type === "tool");
 
-async function restartAndFinish(dataDir: string, threadId: string): Promise<ThreadState> {
+async function restartAndFinish(
+  dataDir: string,
+  threadId: string,
+): Promise<ThreadState> {
   await bb!.close();
   await deployment(dataDir);
   // Taken up again by its wake-up; woken here so as not to wait for it.
@@ -244,7 +284,9 @@ async function restartAndFinish(dataDir: string, threadId: string): Promise<Thre
     (found) =>
       atRest(found) &&
       found.messages.some((message) =>
-        message.parts.some((part) => part.type === "text" && part.text === "Done."),
+        message.parts.some(
+          (part) => part.type === "text" && part.text === "Done.",
+        ),
       ),
   );
 }
@@ -254,9 +296,14 @@ describe("a server's drain", () => {
     asked.chat = 0;
     const dataDir = mkdtempSync(join(tmpdir(), "docode-drain-"));
     await deployment(dataDir);
-    const thread = await bb!.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-      text: "Do the slow thing",
-    });
+    const thread = await bb!.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "Do the slow thing",
+      },
+    );
     await until(
       () => asked.chat,
       (count) => count === 1,
@@ -274,18 +321,23 @@ describe("a server's drain", () => {
     expect(toolParts(found)).toMatchObject([
       { name: "slow", status: "done", output: "slow is done" },
     ]);
-    expect(found.messages.filter((message) => message.role === "assistant")).not.toContainEqual(
-      expect.objectContaining({ status: "aborted" }),
-    );
+    expect(
+      found.messages.filter((message) => message.role === "assistant"),
+    ).not.toContainEqual(expect.objectContaining({ status: "aborted" }));
   }, 60_000);
 
   it("lets a call under way finish and holds the request after it", async () => {
     asked.chat = 0;
     const dataDir = mkdtempSync(join(tmpdir(), "docode-drain-"));
     await deployment(dataDir);
-    const thread = await bb!.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-      text: "Do the slow thing",
-    });
+    const thread = await bb!.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "Do the slow thing",
+      },
+    );
     await until(
       () => tool.started,
       (count) => count === 1,

@@ -52,8 +52,12 @@ describe("path helpers", () => {
   it("normalizes a bare Windows drive root the same as one with a trailing separator", () => {
     expect(normalizeProjectPathForDispatch("C:")).toBe("C:\\");
     expect(normalizeProjectPathForComparison("C:")).toBe("c:\\");
-    expect(normalizeProjectPathForComparison("C:")).toBe(normalizeProjectPathForComparison("C:\\"));
-    expect(normalizeProjectPathForComparison("C:")).toBe(normalizeProjectPathForComparison("C:/"));
+    expect(normalizeProjectPathForComparison("C:")).toBe(
+      normalizeProjectPathForComparison("C:\\"),
+    );
+    expect(normalizeProjectPathForComparison("C:")).toBe(
+      normalizeProjectPathForComparison("C:/"),
+    );
     expect(normalizeProjectPathForDispatch("C:\\repo\\")).toBe("C:\\repo");
   });
 });
@@ -74,15 +78,27 @@ describe("workspaceRelativeFilePath", () => {
   it.each([
     ["/repo/project/src/main.ts", "/repo/project", "src/main.ts"],
     ["/repo/project/src/main.ts", "/repo/project/", "src/main.ts"],
-    ["C:\\Users\\mike\\widgets\\apps\\web\\a.ts", "C:/Users/mike/widgets", "apps/web/a.ts"],
-    ["/C:/Users/mike/widgets/apps/web/a.ts", "C:/Users/mike/widgets", "apps/web/a.ts"],
+    [
+      "C:\\Users\\mike\\widgets\\apps\\web\\a.ts",
+      "C:/Users/mike/widgets",
+      "apps/web/a.ts",
+    ],
+    [
+      "/C:/Users/mike/widgets/apps/web/a.ts",
+      "C:/Users/mike/widgets",
+      "apps/web/a.ts",
+    ],
     ["/Repo/Project/src/main.ts", "/repo/project", null],
     ["/tmp/case/project/probe.txt", "/tmp/case/Project", null],
     ["//tmp/case/project/probe.txt", "//tmp/case/Project", null],
     ["/tmp/case/Project/probe.txt", "/tmp/case/Project", "probe.txt"],
     ["C:/USERS/mike/widgets/main.ts", "c:/users/MIKE/widgets", "main.ts"],
     ["/C:/USERS/mike/widgets/main.ts", "/c:/users/MIKE/widgets", "main.ts"],
-    ["\\\\server\\share\\PROJECT\\main.ts", "\\\\Server\\Share\\Project", "main.ts"],
+    [
+      "\\\\server\\share\\PROJECT\\main.ts",
+      "\\\\Server\\Share\\Project",
+      "main.ts",
+    ],
     ["/tmp/repo/file.ts", "/", "tmp/repo/file.ts"],
     ["C:/Users/MIKE/main.ts", "c:/", "Users/MIKE/main.ts"],
     ["\\\\server\\SHARE\\file.ts", "\\\\Server\\Share\\", "file.ts"],

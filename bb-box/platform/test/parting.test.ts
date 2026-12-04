@@ -67,21 +67,36 @@ test.each(engines)(
       const workspace = (await ada.call("GET", "/shell/me")).body.workspace.id;
       const token = await ada.frameToken("parting");
       const ask = (operation: string) =>
-        frameCall(platform.url, token, `/api/w/${workspace}/test.bb.parting/${operation}`);
+        frameCall(
+          platform.url,
+          token,
+          `/api/w/${workspace}/test.bb.parting/${operation}`,
+        );
       const notes = async () => (await ask("notes")).body.notes as string[];
 
       /** A tab with the parting page, and its frame once app-kit has connected. */
       const open = async () => {
         const page = await context.newPage();
         await page.goto(`${platform.url}/a/parting`);
-        await page.frameLocator("iframe.app-frame").getByText("Ready.").waitFor();
-        return { page, frame: page.frames().find((f) => f.url().includes("/apps/parting/"))! };
+        await page
+          .frameLocator("iframe.app-frame")
+          .getByText("Ready.")
+          .waitFor();
+        return {
+          page,
+          frame: page.frames().find((f) => f.url().includes("/apps/parting/"))!,
+        };
       };
       /** Starts a keepalive call of `note` and returns once its request has been made. */
-      const leave = (frame: Awaited<ReturnType<typeof open>>["frame"], text: string) =>
+      const leave = (
+        frame: Awaited<ReturnType<typeof open>>["frame"],
+        text: string,
+      ) =>
         frame.evaluate((text) => {
           const kit = (window as any).parting;
-          void kit.call("note", { text }, { keepalive: true }).catch(() => undefined);
+          void kit
+            .call("note", { text }, { keepalive: true })
+            .catch(() => undefined);
           // The call's fetch is made within the promises of this turn.
           return new Promise((resolve) => setTimeout(resolve, 0));
         }, text);
@@ -92,15 +107,21 @@ test.each(engines)(
         await leave(closing.frame, "the tab closed");
         await closing.page.close();
       });
-      await expect.poll(notes, { timeout: 10_000 }).toContain("the tab closed (14)");
+      await expect
+        .poll(notes, { timeout: 10_000 })
+        .toContain("the tab closed (14)");
 
       // The frame removed from the shell at once.
       const removing = await open();
       await whileStopped(platform, async () => {
         await leave(removing.frame, "the frame removed");
-        await removing.page.evaluate(() => document.querySelector("iframe.app-frame")!.remove());
+        await removing.page.evaluate(() =>
+          document.querySelector("iframe.app-frame")!.remove(),
+        );
       });
-      await expect.poll(notes, { timeout: 10_000 }).toContain("the frame removed (17)");
+      await expect
+        .poll(notes, { timeout: 10_000 })
+        .toContain("the frame removed (17)");
       await removing.page.close();
 
       const { page, frame } = await open();
@@ -108,10 +129,14 @@ test.each(engines)(
       expect(
         await frame.evaluate(async () => {
           const kit = (window as any).parting;
-          const call = (text: string) => kit.call("note", { text }, { keepalive: true });
+          const call = (text: string) =>
+            kit.call("note", { text }, { keepalive: true });
           await call("a".repeat(70_000));
           // Two that fit alone, not together.
-          await Promise.all([call("b".repeat(40_000)), call("c".repeat(40_000))]);
+          await Promise.all([
+            call("b".repeat(40_000)),
+            call("c".repeat(40_000)),
+          ]);
           return "answered";
         }),
       ).toBe("answered");
@@ -131,7 +156,9 @@ test.each(engines)(
           const held = kit.call("hold", {}, { signal: caller.signal }).then(
             () => "answered",
             (error: unknown) =>
-              error === caller.signal.reason ? `${(error as Error).name}` : String(error),
+              error === caller.signal.reason
+                ? `${(error as Error).name}`
+                : String(error),
           );
           // Once its request has been made.
           await new Promise((resolve) => setTimeout(resolve, 0));

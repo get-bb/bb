@@ -6,7 +6,14 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ScheduleSummary } from "../schedules/contract.ts";
-import { type Bb, callTool, deployment, newThread, settled, toolsOf } from "./helpers.ts";
+import {
+  type Bb,
+  callTool,
+  deployment,
+  newThread,
+  settled,
+  toolsOf,
+} from "./helpers.ts";
 import { ownComputer } from "./stand-in-computer.ts";
 
 describe("what is saved about a computer is its id", () => {
@@ -23,7 +30,10 @@ describe("what is saved about a computer is its id", () => {
    */
   const rename = async (id: string, name: string, threadId: string) => {
     await bb.platform.db.batch([
-      { sql: "UPDATE docode_computers SET name = ? WHERE id = ?", params: [name, id] },
+      {
+        sql: "UPDATE docode_computers SET name = ? WHERE id = ?",
+        params: [name, id],
+      },
     ]);
     const until = Date.now() + 30_000;
     while (!(await bb.evictThread(threadId))) {
@@ -33,8 +43,12 @@ describe("what is saved about a computer is its id", () => {
   };
   const stateOf = (threadId: string) =>
     bb.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${threadId}/state`);
-  const bash = (threadId: string, command: string, machine: string, user = "sawyer") =>
-    callTool(bb, threadId, "bash", { command, machine }, user);
+  const bash = (
+    threadId: string,
+    command: string,
+    machine: string,
+    user = "sawyer",
+  ) => callTool(bb, threadId, "bash", { command, machine }, user);
 
   it("a command that was refused, or had no computer to run on, says it did not run", async () => {
     const desk = await ownComputer(bb, "desk-r");
@@ -50,7 +64,10 @@ describe("what is saved about a computer is its id", () => {
 
     // A read-only computer refuses it.
     await bb.platform.db.batch([
-      { sql: "UPDATE docode_computers SET read_only = 1 WHERE id = ?", params: [desk.machine.id] },
+      {
+        sql: "UPDATE docode_computers SET read_only = 1 WHERE id = ?",
+        params: [desk.machine.id],
+      },
     ]);
     await rename(desk.machine.id, "desk-r", thread.id);
     const refused = await bash(thread.id, "touch written", "desk-r");
@@ -73,10 +90,18 @@ describe("what is saved about a computer is its id", () => {
       computer: "desk-s",
     });
     const list = async () =>
-      (await bb.api<{ schedules: ScheduleSummary[] }>("sawyer", "GET", "/api/v1/schedules"))
-        .schedules;
+      (
+        await bb.api<{ schedules: ScheduleSummary[] }>(
+          "sawyer",
+          "GET",
+          "/api/v1/schedules",
+        )
+      ).schedules;
     const made = (await list()).find((one) => one.threadId === thread.id)!;
-    expect(made.check).toMatchObject({ computer: "desk-s", computerId: desk.machine.id });
+    expect(made.check).toMatchObject({
+      computer: "desk-s",
+      computerId: desk.machine.id,
+    });
 
     await rename(desk.machine.id, "desk-s2", thread.id);
     const tried = await bb.api<{ text: string }>(
@@ -86,7 +111,9 @@ describe("what is saved about a computer is its id", () => {
     );
     expect(tried.text).toContain("The check ran and printed");
     expect(tried.text).toContain("here");
-    expect((await list()).find((one) => one.id === made.id)!.check).toMatchObject({
+    expect(
+      (await list()).find((one) => one.id === made.id)!.check,
+    ).toMatchObject({
       computer: "desk-s2",
       computerId: desk.machine.id,
     });
@@ -100,13 +127,21 @@ describe("what is saved about a computer is its id", () => {
       run_in_background: true,
       machine: "desk-c",
     });
-    expect(started.call.output).toContain('Started in the background as b1 on "desk-c"');
+    expect(started.call.output).toContain(
+      'Started in the background as b1 on "desk-c"',
+    );
 
     await rename(desk.machine.id, "desk-c2", thread.id);
-    const shown = await callTool(bb, thread.id, "background", { action: "output", id: "b1" });
+    const shown = await callTool(bb, thread.id, "background", {
+      action: "output",
+      id: "b1",
+    });
     expect(shown.call.status).toBe("done");
     expect(shown.call.output).toContain("b1 is still running");
-    const stopped = await callTool(bb, thread.id, "background", { action: "stop", id: "b1" });
+    const stopped = await callTool(bb, thread.id, "background", {
+      action: "stop",
+      id: "b1",
+    });
     expect(stopped.call.status).toBe("done");
     expect(stopped.call.output).toContain("Stopped b1");
   });
@@ -114,7 +149,10 @@ describe("what is saved about a computer is its id", () => {
   it("a secret asked for is saved on its computer after a rename", async () => {
     const desk = await ownComputer(bb, "desk-k");
     const thread = await newThread(bb);
-    await callTool(bb, thread.id, "machines", { action: "use", name: "desk-k" });
+    await callTool(bb, thread.id, "machines", {
+      action: "use",
+      name: "desk-k",
+    });
     await callTool(bb, thread.id, "request_secret", {
       secrets: [{ name: "API_KEY", description: "The key" }],
       purpose: "To call the API.",
@@ -129,7 +167,9 @@ describe("what is saved about a computer is its id", () => {
       { keep: false, values: { API_KEY: "sk-renamed" } },
     );
     expect(answered.status, await answered.clone().text()).toBe(200);
-    expect(readFileSync(join(desk.home, ".env"), "utf8")).toContain("API_KEY='sk-renamed'");
+    expect(readFileSync(join(desk.home, ".env"), "utf8")).toContain(
+      "API_KEY='sk-renamed'",
+    );
   });
 
   it("an access request is answered for its computer after a rename", async () => {
@@ -174,7 +214,12 @@ describe("what is saved about a computer is its id", () => {
         branch: "same-path",
         machine: desk.machine.name,
       });
-      made.push(JSON.parse(String(tool.call.output)) as { resourceId: string; path: string });
+      made.push(
+        JSON.parse(String(tool.call.output)) as {
+          resourceId: string;
+          path: string;
+        },
+      );
     }
     const [first, second] = made;
     expect(second!.path).toBe(first!.path);
@@ -198,7 +243,10 @@ describe("what is saved about a computer is its id", () => {
     );
     // The stand-ins share one disk: the other's worktree is put back where it was, as it would
     // still be on a computer of its own (from its home: the thread stood in it).
-    await callTool(bb, thread.id, "machines", { action: "use", name: two.machine.name });
+    await callTool(bb, thread.id, "machines", {
+      action: "use",
+      name: two.machine.name,
+    });
     await bash(
       thread.id,
       `git -C ${join(two.home, "same")} worktree add -q ${first!.path} -b again`,
@@ -223,25 +271,38 @@ describe("what is saved about a computer is its id", () => {
         branch: "kept-path",
         machine: desk.machine.name,
       });
-      made.push(JSON.parse(String(tool.call.output)) as { resourceId: string; path: string });
+      made.push(
+        JSON.parse(String(tool.call.output)) as {
+          resourceId: string;
+          path: string;
+        },
+      );
     }
     const [first, second] = made;
     expect(second!.path).toBe(first!.path);
     // The second is taken off the list, a person keeping it; work left in the first keeps it
     // when the thread goes.
-    await bb.api("sawyer", "DELETE", `/api/v1/resources/${thread.id}/${second!.resourceId}`);
-    await bash(thread.id, `echo draft > ${first!.path}/draft.txt`, one.machine.name);
+    await bb.api(
+      "sawyer",
+      "DELETE",
+      `/api/v1/resources/${thread.id}/${second!.resourceId}`,
+    );
+    await bash(
+      thread.id,
+      `echo draft > ${first!.path}/draft.txt`,
+      one.machine.name,
+    );
     await bb.api("sawyer", "DELETE", `/api/v1/threads/${thread.id}`);
 
     const listed = (
-      await bb.api<{ worktrees: { machineId: string; path: string; kept?: boolean }[] }>(
-        "sawyer",
-        "GET",
-        "/api/v1/worktrees",
-      )
+      await bb.api<{
+        worktrees: { machineId: string; path: string; kept?: boolean }[];
+      }>("sawyer", "GET", "/api/v1/worktrees")
     ).worktrees.filter((worktree) => worktree.path === first!.path);
     expect(
-      Object.fromEntries(listed.map((worktree) => [worktree.machineId, worktree.kept ?? false])),
+      Object.fromEntries(
+        listed.map((worktree) => [worktree.machineId, worktree.kept ?? false]),
+      ),
     ).toEqual({ [one.machine.id]: false, [two.machine.id]: true });
   });
 
@@ -250,12 +311,21 @@ describe("what is saved about a computer is its id", () => {
     const thread = await newThread(bb);
     mkdirSync(join(desk.home, "project"));
     await rename(desk.machine.id, "desk-p2", thread.id);
-    const sent = await bb.request("sawyer", "POST", `/api/v1/threads/${thread.id}/messages`, {
-      text: `/tool bash ${JSON.stringify({ command: "pwd" })}`,
-      requestId: "picked",
-      // The page knew it as desk-p; it is called something else now.
-      where: { machineId: desk.machine.id, machine: "desk-p", path: join(desk.home, "project") },
-    });
+    const sent = await bb.request(
+      "sawyer",
+      "POST",
+      `/api/v1/threads/${thread.id}/messages`,
+      {
+        text: `/tool bash ${JSON.stringify({ command: "pwd" })}`,
+        requestId: "picked",
+        // The page knew it as desk-p; it is called something else now.
+        where: {
+          machineId: desk.machine.id,
+          machine: "desk-p",
+          path: join(desk.home, "project"),
+        },
+      },
+    );
     expect(sent.status, await sent.clone().text()).toBeLessThan(300);
     const state = await bb.follow(
       "sawyer",
@@ -271,11 +341,16 @@ describe("what is saved about a computer is its id", () => {
 
     // One the person cannot use is said so, and the message is not sent.
     const other = await newThread(bb);
-    const gone = await bb.request("sawyer", "POST", `/api/v1/threads/${other.id}/messages`, {
-      text: "here",
-      requestId: "gone",
-      where: { machineId: "own-nothing", machine: "old-box" },
-    });
+    const gone = await bb.request(
+      "sawyer",
+      "POST",
+      `/api/v1/threads/${other.id}/messages`,
+      {
+        text: "here",
+        requestId: "gone",
+        where: { machineId: "own-nothing", machine: "old-box" },
+      },
+    );
     expect(gone.status).toBe(503);
     expect(((await gone.json()) as { error: string }).error).toContain(
       'This thread can no longer use "old-box"',
@@ -285,12 +360,21 @@ describe("what is saved about a computer is its id", () => {
   describe("the computer picked is taken with the thread's first message alone", () => {
     const on = async (threadId: string) =>
       (
-        await bb.op<{ machine: { name: string } | null }>("sawyer", "machines.current", {
-          threadId,
-        })
+        await bb.op<{ machine: { name: string } | null }>(
+          "sawyer",
+          "machines.current",
+          {
+            threadId,
+          },
+        )
       ).machine?.name ?? null;
     const send = (threadId: string, body: object) =>
-      bb.request("sawyer", "POST", `/api/v1/threads/${threadId}/messages`, body);
+      bb.request(
+        "sawyer",
+        "POST",
+        `/api/v1/threads/${threadId}/messages`,
+        body,
+      );
     /** A new thread's first message, picking `name`'s computer, run to its end. */
     const launch = async (name: string) => {
       const desk = await ownComputer(bb, name);
@@ -302,7 +386,11 @@ describe("what is saved about a computer is its id", () => {
       };
       const sent = await send(thread.id, body);
       expect(sent.status, await sent.clone().text()).toBeLessThan(300);
-      await bb.follow("sawyer", thread.id, (next) => settled(next) && toolsOf(next).length > 0);
+      await bb.follow(
+        "sawyer",
+        thread.id,
+        (next) => settled(next) && toolsOf(next).length > 0,
+      );
       expect(await on(thread.id)).toBe(name);
       return { thread, desk, body, answer: await sent.json() };
     };
@@ -318,11 +406,22 @@ describe("what is saved about a computer is its id", () => {
         text: "here",
         requestId: "refused",
         where,
-        files: [{ id: `u${"f".repeat(32)}`, name: "plan.md", mimeType: "text/markdown", size: 3 }],
+        files: [
+          {
+            id: `u${"f".repeat(32)}`,
+            name: "plan.md",
+            mimeType: "text/markdown",
+            size: 3,
+          },
+        ],
       });
       expect(refused.status).toBe(400);
       expect(await on(thread.id)).toBe(before);
-      const first = await send(thread.id, { text: "here", requestId: "first", where });
+      const first = await send(thread.id, {
+        text: "here",
+        requestId: "first",
+        where,
+      });
       expect(first.status, await first.clone().text()).toBeLessThan(300);
       expect(await on(thread.id)).toBe("desk-b1");
     });
@@ -330,7 +429,10 @@ describe("what is saved about a computer is its id", () => {
     it("not from the first sent again after its agent moved it", async () => {
       const { thread, body, answer } = await launch("desk-b2");
       await ownComputer(bb, "desk-b3");
-      await callTool(bb, thread.id, "machines", { action: "use", name: "desk-b3" });
+      await callTool(bb, thread.id, "machines", {
+        action: "use",
+        name: "desk-b3",
+      });
       expect(await on(thread.id)).toBe("desk-b3");
       const again = await send(thread.id, body);
       expect(await again.json()).toEqual(answer);
@@ -360,13 +462,22 @@ describe("what is saved about a computer is its id", () => {
         lost: { id: string; name: string | null; reason: string } | null;
       }>(user, "machines.current", { threadId });
     /** A thread of `user`'s put on `desk` with its first message, which runs `pwd` there. */
-    const launch = async (user: string, desk: { id: string; name: string }, home: string) => {
+    const launch = async (
+      user: string,
+      desk: { id: string; name: string },
+      home: string,
+    ) => {
       const thread = await newThread(bb, user);
-      const sent = await bb.request(user, "POST", `/api/v1/threads/${thread.id}/messages`, {
-        text: `/tool bash ${JSON.stringify({ command: "pwd" })}`,
-        requestId: `on-${desk.name}`,
-        where: { machineId: desk.id, machine: desk.name },
-      });
+      const sent = await bb.request(
+        user,
+        "POST",
+        `/api/v1/threads/${thread.id}/messages`,
+        {
+          text: `/tool bash ${JSON.stringify({ command: "pwd" })}`,
+          requestId: `on-${desk.name}`,
+          where: { machineId: desk.id, machine: desk.name },
+        },
+      );
       expect(sent.status, await sent.clone().text()).toBeLessThan(300);
       const state = await bb.follow(
         user,
@@ -380,13 +491,25 @@ describe("what is saved about a computer is its id", () => {
     it("not when the computer it is on stops being shared with whoever started it", async () => {
       const lab = await ownComputer(bb, "lab-u");
       await bb.platform.db.batch([
-        { sql: "UPDATE docode_computers SET shared = 1 WHERE id = ?", params: [lab.machine.id] },
+        {
+          sql: "UPDATE docode_computers SET shared = 1 WHERE id = ?",
+          params: [lab.machine.id],
+        },
       ]);
       const thread = await launch("maya", lab.machine, lab.home);
       await bb.platform.db.batch([
-        { sql: "UPDATE docode_computers SET shared = 0 WHERE id = ?", params: [lab.machine.id] },
+        {
+          sql: "UPDATE docode_computers SET shared = 0 WHERE id = ?",
+          params: [lab.machine.id],
+        },
       ]);
-      const after = await callTool(bb, thread.id, "bash", { command: "pwd" }, "maya");
+      const after = await callTool(
+        bb,
+        thread.id,
+        "bash",
+        { command: "pwd" },
+        "maya",
+      );
       expect(after.call).toMatchObject({ status: "error", notRun: true });
       expect(after.call.output).toBe(
         'Nothing ran. This thread works on "lab-u", which is no longer shared with Maya. A thread does not move to another computer by itself: tell the person, who can have it shared or paired again, or start a thread on another.',
@@ -397,9 +520,18 @@ describe("what is saved about a computer is its id", () => {
       });
       // Shared again, it is the thread's computer again.
       await bb.platform.db.batch([
-        { sql: "UPDATE docode_computers SET shared = 1 WHERE id = ?", params: [lab.machine.id] },
+        {
+          sql: "UPDATE docode_computers SET shared = 1 WHERE id = ?",
+          params: [lab.machine.id],
+        },
       ]);
-      const back = await callTool(bb, thread.id, "bash", { command: "pwd" }, "maya");
+      const back = await callTool(
+        bb,
+        thread.id,
+        "bash",
+        { command: "pwd" },
+        "maya",
+      );
       expect(back.call.output).toContain(lab.home);
       expect(await current("maya", thread.id)).toMatchObject({
         machine: { name: "lab-u" },
@@ -414,7 +546,10 @@ describe("what is saved about a computer is its id", () => {
       const renamed = await callTool(bb, thread.id, "bash", { command: "pwd" });
       expect(renamed.call.output).toContain(desk.home);
       await bb.platform.db.batch([
-        { sql: "DELETE FROM docode_computers WHERE id = ?", params: [desk.machine.id] },
+        {
+          sql: "DELETE FROM docode_computers WHERE id = ?",
+          params: [desk.machine.id],
+        },
       ]);
       const after = await callTool(bb, thread.id, "bash", { command: "pwd" });
       expect(after.call).toMatchObject({ status: "error", notRun: true });
@@ -446,13 +581,14 @@ describe("what is saved about a computer is its id", () => {
     });
     const placeOf = async () =>
       (
-        await bb.api<{ places: { name: string; machine?: string; machineId?: string }[] }>(
-          "sawyer",
-          "GET",
-          "/api/v1/memory?scope=person",
-        )
+        await bb.api<{
+          places: { name: string; machine?: string; machineId?: string }[];
+        }>("sawyer", "GET", "/api/v1/memory?scope=person")
       ).places.find((one) => one.name === "desk-repo");
-    expect(await placeOf()).toMatchObject({ machine: "desk-m", machineId: desk.machine.id });
+    expect(await placeOf()).toMatchObject({
+      machine: "desk-m",
+      machineId: desk.machine.id,
+    });
 
     await rename(desk.machine.id, "desk-m2", thread.id);
     const made = await callTool(bb, thread.id, "worktree", {
@@ -462,6 +598,9 @@ describe("what is saved about a computer is its id", () => {
     });
     expect(made.call.status).toBe("done");
     expect(made.call.output).toContain("The setup command");
-    expect(await placeOf()).toMatchObject({ machine: "desk-m2", machineId: desk.machine.id });
+    expect(await placeOf()).toMatchObject({
+      machine: "desk-m2",
+      machineId: desk.machine.id,
+    });
   });
 });

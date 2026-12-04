@@ -31,7 +31,10 @@ function luminance([r, g, b]: [number, number, number]): number {
   return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 }
 
-function contrast(a: [number, number, number], b: [number, number, number]): number {
+function contrast(
+  a: [number, number, number],
+  b: [number, number, number],
+): number {
   const [la, lb] = [luminance(a), luminance(b)];
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
@@ -45,12 +48,19 @@ const hex = (rgb: [number, number, number]) =>
  */
 export function readableOn(color: string, scheme: "light" | "dark"): string {
   const raw = channels(color);
-  const background = channels(scheme === "light" ? LIGHT_CODE_BACKGROUND : DARK_CODE_BACKGROUND)!;
+  const background = channels(
+    scheme === "light" ? LIGHT_CODE_BACKGROUND : DARK_CODE_BACKGROUND,
+  )!;
   if (raw === null) return color;
   // A fifth less saturated than the editor theme, so code sits under the prose around it.
   const grey = 0.299 * raw[0] + 0.587 * raw[1] + 0.114 * raw[2];
-  const rgb = raw.map((c) => grey + (c - grey) * (1 - DESATURATE)) as [number, number, number];
-  if (contrast(rgb, background) >= MINIMUM_CONTRAST) return hex(rgb) + color.slice(7);
+  const rgb = raw.map((c) => grey + (c - grey) * (1 - DESATURATE)) as [
+    number,
+    number,
+    number,
+  ];
+  if (contrast(rgb, background) >= MINIMUM_CONTRAST)
+    return hex(rgb) + color.slice(7);
   let step = 0;
   let next = rgb;
   while (step < 1 && contrast(next, background) < MINIMUM_CONTRAST) {
@@ -78,16 +88,29 @@ function withReadableTokens<T extends TokenRule>(
       ? rule
       : {
           ...rule,
-          settings: { ...rule.settings, foreground: readableOn(rule.settings.foreground, scheme) },
+          settings: {
+            ...rule.settings,
+            foreground: readableOn(rule.settings.foreground, scheme),
+          },
         },
   );
 }
 
-function register(name: string, base: "pierre-light" | "pierre-dark", scheme: "light" | "dark") {
+function register(
+  name: string,
+  base: "pierre-light" | "pierre-dark",
+  scheme: "light" | "dark",
+) {
   registerCustomTheme(name, async () => {
     const theme = await resolveTheme(base);
-    const settings = withReadableTokens(theme.settings as TokenRule[] | undefined, scheme);
-    const tokenColors = withReadableTokens(theme.tokenColors as TokenRule[] | undefined, scheme);
+    const settings = withReadableTokens(
+      theme.settings as TokenRule[] | undefined,
+      scheme,
+    );
+    const tokenColors = withReadableTokens(
+      theme.tokenColors as TokenRule[] | undefined,
+      scheme,
+    );
     return {
       ...theme,
       name,

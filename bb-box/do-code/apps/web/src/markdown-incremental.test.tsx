@@ -11,7 +11,11 @@ import { remarkGithubAlerts } from "@do-code/shared/markdownGithubAlerts";
 import { createIncrementalMarkdownPlugin } from "./markdown-incremental";
 import { remarkNormalizeListItemIndentation } from "@do-code/shared/markdownListIndentation";
 
-function render(source: string, incremental?: Plugin<[], Root>, parsedSources?: string[]) {
+function render(
+  source: string,
+  incremental?: Plugin<[], Root>,
+  parsedSources?: string[],
+) {
   let tree: Root | undefined;
   const observeParsing: Plugin<[], Root> = function () {
     const original = this.parser;
@@ -58,9 +62,11 @@ describe("incremental Markdown parsing", () => {
     const next = source + " more";
     expect(render(next, incremental, parsedSources)).toEqual(render(next));
     expect(parsedSources).not.toContain(next);
-    expect(parsedSources.some((text) => text.startsWith("do-code-markdown-inline-prefix:"))).toBe(
-      true,
-    );
+    expect(
+      parsedSources.some((text) =>
+        text.startsWith("do-code-markdown-inline-prefix:"),
+      ),
+    ).toBe(true);
   });
 
   it.each([
@@ -76,17 +82,25 @@ describe("incremental Markdown parsing", () => {
     "text <https://example.com> *bold*",
     "> [!NOTE]\n> alert\n\n- [ ] task",
     "\uFEFFtext after a byte-order mark",
-  ])("preserves the parse tree, positions, and HTML while streaming %j", (tail) => {
-    const source = prefix + tail;
-    const incremental = createIncrementalMarkdownPlugin();
-    for (let end = 0; end <= source.length; end++) {
-      const text = source.slice(0, end);
-      expect(render(text, incremental), `prefix ${end}`).toEqual(render(text));
-    }
-  });
+  ])(
+    "preserves the parse tree, positions, and HTML while streaming %j",
+    (tail) => {
+      const source = prefix + tail;
+      const incremental = createIncrementalMarkdownPlugin();
+      for (let end = 0; end <= source.length; end++) {
+        const text = source.slice(0, end);
+        expect(render(text, incremental), `prefix ${end}`).toEqual(
+          render(text),
+        );
+      }
+    },
+  );
 
   it.each(["\r\n", "\r"])("preserves partial %j line endings", (newline) => {
-    const source = (prefix + "next\n\n```\nlast\n```\n\nend").replaceAll("\n", newline);
+    const source = (prefix + "next\n\n```\nlast\n```\n\nend").replaceAll(
+      "\n",
+      newline,
+    );
     const incremental = createIncrementalMarkdownPlugin();
     for (let end = 0; end <= source.length; end++) {
       const text = source.slice(0, end);
@@ -97,7 +111,11 @@ describe("incremental Markdown parsing", () => {
   it("updates earlier references when definitions arrive after the cached prefix", () => {
     const before = "[later] and footnote[^note]\n\n" + prefix;
     const incremental = createIncrementalMarkdownPlugin();
-    for (const tail of ["text", "[later]: /target", "[later]: /target\n\n[^note]: a note"]) {
+    for (const tail of [
+      "text",
+      "[later]: /target",
+      "[later]: /target\n\n[^note]: a note",
+    ]) {
       expect(render(before + tail, incremental)).toEqual(render(before + tail));
     }
   });

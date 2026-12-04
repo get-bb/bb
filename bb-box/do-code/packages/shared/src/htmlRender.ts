@@ -26,7 +26,11 @@ export const HTML_RENDER_COLUMN_WIDTH = 728;
 const MAX_MEASURED_HEIGHTS = 24;
 
 function readMeasuredHeights(value: unknown) {
-  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_MEASURED_HEIGHTS) {
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    value.length > MAX_MEASURED_HEIGHTS
+  ) {
     return undefined;
   }
   const heights = value.flatMap((entry) =>
@@ -45,9 +49,14 @@ function readMeasuredHeights(value: unknown) {
     : undefined;
 }
 
-export function readHtmlRenderReference(value: unknown): HtmlRenderReference | undefined {
+export function readHtmlRenderReference(
+  value: unknown,
+): HtmlRenderReference | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const { attachmentId, title, height, heights } = value as Record<string, unknown>;
+  const { attachmentId, title, height, heights } = value as Record<
+    string,
+    unknown
+  >;
   if (
     typeof attachmentId !== "string" ||
     attachmentId.length === 0 ||
@@ -67,7 +76,10 @@ export function readHtmlRenderReference(value: unknown): HtmlRenderReference | u
   };
 }
 
-export function htmlRenderReferencesEqual(left: HtmlRenderReference, right: HtmlRenderReference) {
+export function htmlRenderReferencesEqual(
+  left: HtmlRenderReference,
+  right: HtmlRenderReference,
+) {
   return (
     left.attachmentId === right.attachmentId &&
     left.title === right.title &&
@@ -75,14 +87,18 @@ export function htmlRenderReferencesEqual(left: HtmlRenderReference, right: Html
     (left.heights ?? []).length === (right.heights ?? []).length &&
     (left.heights ?? []).every(
       ([width, height], index) =>
-        right.heights?.[index]?.[0] === width && right.heights[index][1] === height,
+        right.heights?.[index]?.[0] === width &&
+        right.heights[index][1] === height,
     )
   );
 }
 
 // The taller of the heights measured at the nearest widths on each side. A
 // breakpoint between two measured widths can make the page as tall as either.
-function measuredHeight(heights: NonNullable<HtmlRenderReference["heights"]>, width: number) {
+function measuredHeight(
+  heights: NonNullable<HtmlRenderReference["heights"]>,
+  width: number,
+) {
   const above = heights.findIndex(([measuredWidth]) => measuredWidth >= width);
   const high = above === -1 ? heights.length - 1 : above;
   const low = heights[high]![0] === width ? high : Math.max(0, high - 1);
@@ -128,7 +144,10 @@ export function htmlRenderFileName(title: string) {
 }
 
 export function clampHtmlRenderHeight(height: number): number {
-  return Math.min(HTML_RENDER_MAX_HEIGHT, Math.max(HTML_RENDER_MIN_HEIGHT, Math.round(height)));
+  return Math.min(
+    HTML_RENDER_MAX_HEIGHT,
+    Math.max(HTML_RENDER_MIN_HEIGHT, Math.round(height)),
+  );
 }
 
 export interface HtmlRenderFonts {
@@ -219,7 +238,9 @@ export function htmlRenderTheme(
       "--code-background": colors.codeBackground,
       "--code-foreground": colors.codeForeground,
       "--chart-1": colors.accent,
-      ...Object.fromEntries(fixed.chart.map((color, index) => [`--chart-${index + 2}`, color])),
+      ...Object.fromEntries(
+        fixed.chart.map((color, index) => [`--chart-${index + 2}`, color]),
+      ),
       "--radius": "0.625rem",
       "--font-sans": fonts.sans,
       "--font-mono": fonts.mono,
@@ -246,7 +267,9 @@ export function readHtmlRenderContentHeight(data: unknown): number | undefined {
     typeof params === "object" && params !== null
       ? (params as { height?: unknown }).height
       : undefined;
-  return typeof height === "number" && Number.isFinite(height) && height > 0 ? height : undefined;
+  return typeof height === "number" && Number.isFinite(height) && height > 0
+    ? height
+    : undefined;
 }
 
 export function readHtmlRenderLinkRequest(data: unknown):
@@ -281,8 +304,12 @@ export function readHtmlRenderImageRequest(
   if (jsonrpc !== "2.0" || method !== OPEN_IMAGE_METHOD) return undefined;
   if (typeof params !== "object" || params === null) return undefined;
   const { src, name } = params as Record<string, unknown>;
-  if (typeof src !== "string" || !/^(?:https?:\/\/|data:image\/)/i.test(src)) return undefined;
-  const label = typeof name === "string" ? name.trim().slice(0, HTML_RENDER_MAX_TITLE_LENGTH) : "";
+  if (typeof src !== "string" || !/^(?:https?:\/\/|data:image\/)/i.test(src))
+    return undefined;
+  const label =
+    typeof name === "string"
+      ? name.trim().slice(0, HTML_RENDER_MAX_TITLE_LENGTH)
+      : "";
   return { src, name: label || "Image" };
 }
 
@@ -302,10 +329,8 @@ export function readHtmlRenderKeyDown(data: unknown):
   const { jsonrpc, method, params } = data as Record<string, unknown>;
   if (jsonrpc !== "2.0" || method !== KEY_DOWN_METHOD) return undefined;
   if (typeof params !== "object" || params === null) return undefined;
-  const { key, code, metaKey, ctrlKey, shiftKey, altKey, repeat } = params as Record<
-    string,
-    unknown
-  >;
+  const { key, code, metaKey, ctrlKey, shiftKey, altKey, repeat } =
+    params as Record<string, unknown>;
   if (typeof key !== "string" || typeof code !== "string") return undefined;
   return {
     key,
@@ -330,7 +355,11 @@ export function htmlRenderShortcutsMessage(
   shortcuts: ReadonlyArray<HtmlRenderShortcut>,
   blocked: ReadonlyArray<HtmlRenderShortcut>,
 ) {
-  return { jsonrpc: "2.0", method: SHORTCUTS_METHOD, params: { shortcuts, blocked } } as const;
+  return {
+    jsonrpc: "2.0",
+    method: SHORTCUTS_METHOD,
+    params: { shortcuts, blocked },
+  } as const;
 }
 
 export function htmlRenderResult(id: string | number) {
@@ -388,7 +417,9 @@ function bootstrapMarkup(markup: string): string {
   const light = htmlRenderTheme(DEFAULT_LIGHT_THEME_COLORS, "light");
   const defaultCss = `${rootRule(dark)}@media (prefers-color-scheme: light){${rootRule(light)}}${BASE_CSS}`;
   return [
-    /<meta\s[^>]*charset/i.test(markup.slice(0, 4096)) ? "" : '<meta charset="utf-8">',
+    /<meta\s[^>]*charset/i.test(markup.slice(0, 4096))
+      ? ""
+      : '<meta charset="utf-8">',
     /<meta\s[^>]*name\s*=\s*["']?viewport/i.test(markup)
       ? ""
       : '<meta name="viewport" content="width=device-width, initial-scale=1">',

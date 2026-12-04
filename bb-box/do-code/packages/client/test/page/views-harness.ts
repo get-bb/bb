@@ -2,9 +2,17 @@
 // (threadViews.ts): what the timeline is drawn from, each time it changes, with when.
 import { CallError } from "../../src/page/calls.ts";
 import type { Viewer } from "../../src/page/viewer.ts";
-import { createPersonHubs, type PersonHubsOptions, type ThreadEvents } from "../../src/page/hub.ts";
+import {
+  createPersonHubs,
+  type PersonHubsOptions,
+  type ThreadEvents,
+} from "../../src/page/hub.ts";
 import type { FollowedThread } from "../../src/page/threadViews.ts";
-import type { ThreadEvent, ThreadState, ThreadSummary } from "@do-code/protocol";
+import type {
+  ThreadEvent,
+  ThreadState,
+  ThreadSummary,
+} from "@do-code/protocol";
 import { summaryOf, T0 } from "./harness.ts";
 
 export type Gateway = {
@@ -44,7 +52,8 @@ export function openThread(threadId: string, gateway: Gateway = {}) {
               : op === "threads.state"
                 ? gateway.state
                 : { ok: true };
-      if (body === undefined) throw new CallError(op, 404, "No such thread", "NotFound");
+      if (body === undefined)
+        throw new CallError(op, 404, "No such thread", "NotFound");
       return body;
     },
   } as unknown as Viewer;
@@ -52,7 +61,9 @@ export function openThread(threadId: string, gateway: Gateway = {}) {
   const threadEvents: ThreadEvents = async (_viewer, _threadId, signal) => {
     open.events++;
     const held: ThreadEvent[] =
-      gateway.state === undefined ? [] : [{ type: "snapshot", state: gateway.state }];
+      gateway.state === undefined
+        ? []
+        : [{ type: "snapshot", state: gateway.state }];
     let wake: (() => void) | undefined;
     say = (event) => {
       held.push(event as ThreadEvent);

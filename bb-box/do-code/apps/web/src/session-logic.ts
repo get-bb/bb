@@ -166,7 +166,9 @@ export function workEntryIndicatesToolSuccess(entry: WorkLogEntry): boolean {
   );
 }
 
-export function workEntryIndicatesToolNeutralStatus(entry: WorkLogEntry): boolean {
+export function workEntryIndicatesToolNeutralStatus(
+  entry: WorkLogEntry,
+): boolean {
   return (
     workLogEntryIsToolLike(entry) &&
     !workEntryIndicatesToolFailure(entry) &&
@@ -175,7 +177,10 @@ export function workEntryIndicatesToolNeutralStatus(entry: WorkLogEntry): boolea
 }
 
 export function isLatestRunSettled(
-  latestRun: Pick<ThreadRunSummary, "runId" | "startedAt" | "completedAt" | "status"> | null,
+  latestRun: Pick<
+    ThreadRunSummary,
+    "runId" | "startedAt" | "completedAt" | "status"
+  > | null,
   runtime: Pick<ThreadRuntimeSummary, "status" | "activeRunId"> | null,
 ): boolean {
   if (latestRun === null) return false;
@@ -195,14 +200,19 @@ export function deriveActiveWorkStartedAt(
     ThreadRunSummary,
     "runId" | "startedAt" | "requestedAt" | "completedAt" | "status"
   > | null,
-  runtime: Pick<ThreadRuntimeSummary, "status" | "activeRunId" | "activityStartedAt"> | null,
+  runtime: Pick<
+    ThreadRuntimeSummary,
+    "status" | "activeRunId" | "activityStartedAt"
+  > | null,
   sendStartedAt: string | null,
 ): string | null {
   const startedAt = resolveThreadWorkingStartedAt({ latestRun, runtime });
   return startedAt ?? (runtime?.activeRunId == null ? sendStartedAt : null);
 }
 
-const STANDALONE_V2_ITEM_TYPES = new Set<OrchestrationV2ProjectedTurnItem["item"]["type"]>([
+const STANDALONE_V2_ITEM_TYPES = new Set<
+  OrchestrationV2ProjectedTurnItem["item"]["type"]
+>([
   "fork",
   "handoff",
   "run_interrupt_request",
@@ -211,16 +221,21 @@ const STANDALONE_V2_ITEM_TYPES = new Set<OrchestrationV2ProjectedTurnItem["item"
   "subagent",
 ]);
 
-const PERSISTENT_RESOURCE_V2_ITEM_TYPES = new Set<OrchestrationV2TurnItem["type"]>([
+const PERSISTENT_RESOURCE_V2_ITEM_TYPES = new Set<
+  OrchestrationV2TurnItem["type"]
+>([
   "fork",
   "thread_created",
   // Still answerable after a steer supersedes the attempt that asked.
   "secret_request",
 ]);
 
-export function timelineEntryIsPersistentResourceCard(entry: TimelineEntry): boolean {
+export function timelineEntryIsPersistentResourceCard(
+  entry: TimelineEntry,
+): boolean {
   return (
-    entry.kind === "event" && PERSISTENT_RESOURCE_V2_ITEM_TYPES.has(entry.projectedItem.item.type)
+    entry.kind === "event" &&
+    PERSISTENT_RESOURCE_V2_ITEM_TYPES.has(entry.projectedItem.item.type)
   );
 }
 
@@ -250,7 +265,9 @@ function projectedWorkEntryStatus(
   }
 }
 
-function projectedWorkEntryTone(item: OrchestrationV2TurnItem): WorkLogEntry["tone"] {
+function projectedWorkEntryTone(
+  item: OrchestrationV2TurnItem,
+): WorkLogEntry["tone"] {
   if (item.type === "error") return "info";
   if (item.type === "reasoning") return "thinking";
   switch (item.type) {
@@ -294,7 +311,9 @@ export function providerErrorPresentation(
           ? `${item.failure.class === "usage_limit" ? "Usage limit reached" : "Provider error"} after ${progress} retries`
           : `Provider retry stopped (${progress})`;
   const retryDelay =
-    item.status === "running" && item.retry.retryDelayMs !== null && item.retry.retryDelayMs > 0
+    item.status === "running" &&
+    item.retry.retryDelayMs !== null &&
+    item.retry.retryDelayMs > 0
       ? item.retry.retryDelayMs < 1_000
         ? ` Retrying in ${item.retry.retryDelayMs}ms.`
         : ` Retrying in ${(item.retry.retryDelayMs / 1_000).toFixed(1).replace(/\.0$/u, "")}s.`
@@ -305,7 +324,9 @@ export function providerErrorPresentation(
   };
 }
 
-function projectedWorkEntry(row: OrchestrationV2ProjectedTurnItem): WorkLogEntry {
+function projectedWorkEntry(
+  row: OrchestrationV2ProjectedTurnItem,
+): WorkLogEntry {
   const { item } = row;
   const title = item.title?.trim() || null;
   const common = {
@@ -356,7 +377,9 @@ function projectedWorkEntry(row: OrchestrationV2ProjectedTurnItem): WorkLogEntry
           (item.changes !== undefined && item.changes.length > 1
             ? `Changed ${item.changes.length} files`
             : `Changed ${item.fileName}`),
-        changedFiles: item.changes?.map((change) => change.path) ?? [item.fileName],
+        changedFiles: item.changes?.map((change) => change.path) ?? [
+          item.fileName,
+        ],
         toolTitle: title ?? "File change",
         toolData: item,
       };
@@ -422,7 +445,9 @@ function projectedWorkEntry(row: OrchestrationV2ProjectedTurnItem): WorkLogEntry
           (classified === "read"
             ? formatReadToolLabel(readPath ?? "")
             : classified === "search"
-              ? (formatSearchToolLabel({ input: item.input }) ?? item.toolName ?? "Tool call")
+              ? (formatSearchToolLabel({ input: item.input }) ??
+                item.toolName ??
+                "Tool call")
               : (item.toolName ?? "Tool call")),
         toolTitle: title ?? item.toolName ?? "Tool",
         toolData: { input: item.input, output: item.output },
@@ -438,7 +463,9 @@ function projectedWorkEntry(row: OrchestrationV2ProjectedTurnItem): WorkLogEntry
     case "user_input_request":
       return {
         ...common,
-        label: title ?? (item.questionAnswer ? "Answered questions" : "Input requested"),
+        label:
+          title ??
+          (item.questionAnswer ? "Answered questions" : "Input requested"),
         ...(item.questionAnswer ? { questionAnswer: item.questionAnswer } : {}),
         toolData: item,
       };
@@ -475,12 +502,16 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
   const committedMessageIds = new Set<string>();
   const entries: TimelineEntry[] = [];
   const attemptByRootNodeId = new Map(
-    (input.attempts ?? []).map((attempt) => [attempt.rootNodeId, attempt] as const),
+    (input.attempts ?? []).map(
+      (attempt) => [attempt.rootNodeId, attempt] as const,
+    ),
   );
 
   // do-code: a row of a run's work is on the run's root node, or on none (a thread's nodes are
   // its sub-threads', on which no row is).
-  const resolveAttempt = (item: OrchestrationV2TurnItem): TimelineAttempt | undefined => {
+  const resolveAttempt = (
+    item: OrchestrationV2TurnItem,
+  ): TimelineAttempt | undefined => {
     if (item.nodeId === null || item.runId === null) return undefined;
     const attempt = attemptByRootNodeId.get(item.nodeId);
     return attempt?.runId === item.runId ? attempt : undefined;
@@ -497,7 +528,11 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
     const { item } = row;
     if (turnItemIsWorkspacePreparation(item)) continue;
     if (item.type === "todo_list" || item.type === "checkpoint") continue;
-    if (item.type === "user_message" && foldedAnswerMessageIds.has(item.messageId)) continue;
+    if (
+      item.type === "user_message" &&
+      foldedAnswerMessageIds.has(item.messageId)
+    )
+      continue;
     const createdAt = projectedItemCreatedAt(row);
     const attempt = resolveAttempt(item);
     const attemptMetadata = attempt === undefined ? {} : { attempt };
@@ -525,7 +560,9 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
         id: item.messageId,
         role: item.type === "user_message" ? "user" : "assistant",
         text: item.text,
-        ...(item.type === "user_message" && item.context ? { context: item.context } : {}),
+        ...(item.type === "user_message" && item.context
+          ? { context: item.context }
+          : {}),
         ...((item.attachments?.length ?? 0) > 0
           ? {
               attachments: (item.attachments ?? []).map((attachment) => {
@@ -540,7 +577,9 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
           ? {
               createdBy: item.createdBy,
               creationSource: item.creationSource,
-              ...(item.senderThreadId !== undefined ? { senderThreadId: item.senderThreadId } : {}),
+              ...(item.senderThreadId !== undefined
+                ? { senderThreadId: item.senderThreadId }
+                : {}),
               ...(item.scheduledTaskId !== undefined
                 ? { scheduledTaskId: item.scheduledTaskId }
                 : {}),
@@ -548,7 +587,9 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
           : {}),
         createdAt,
         updatedAt: DateTime.formatIso(item.updatedAt),
-        ...(item.type === "user_message" ? { inputIntent: item.inputIntent } : {}),
+        ...(item.type === "user_message"
+          ? { inputIntent: item.inputIntent }
+          : {}),
         // do-code: where its sender would have the thread work.
         ...(item.type === "user_message" && item.doCodeWhere
           ? { doCodeWhere: item.doCodeWhere }
@@ -602,7 +643,10 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
     });
   }
 
-  const retainedMessageIds = new Set([...committedMessageIds, ...foldedAnswerMessageIds]);
+  const retainedMessageIds = new Set([
+    ...committedMessageIds,
+    ...foldedAnswerMessageIds,
+  ]);
   for (const message of input.anchoredMessages ?? []) {
     if (retainedMessageIds.has(message.id)) continue;
     retainedMessageIds.add(message.id);
@@ -623,7 +667,10 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
   }
 
   for (const message of input.optimisticMessages) {
-    if (message.inputIntent !== "queued_turn" && !retainedMessageIds.has(message.id)) {
+    if (
+      message.inputIntent !== "queued_turn" &&
+      !retainedMessageIds.has(message.id)
+    ) {
       retainedMessageIds.add(message.id);
       entries.push({
         id: message.id,
@@ -637,8 +684,13 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
   return entries;
 }
 
-type AttachmentResource = Extract<AssetResource, { readonly _tag: "attachment" }>;
-const EMPTY_IMAGE_RESOURCES = Object.freeze<ReadonlyArray<AttachmentResource>>([]);
+type AttachmentResource = Extract<
+  AssetResource,
+  { readonly _tag: "attachment" }
+>;
+const EMPTY_IMAGE_RESOURCES = Object.freeze<ReadonlyArray<AttachmentResource>>(
+  [],
+);
 
 export function selectMessageImageResources(
   attachments: ChatMessage["attachments"],
@@ -647,16 +699,22 @@ export function selectMessageImageResources(
   for (const attachment of attachments ?? []) {
     if (!isImageAttachment(attachment)) continue;
     const previewUrl = attachment.previewUrl;
-    if (previewUrl?.startsWith("blob:") || previewUrl?.startsWith("data:")) continue;
+    if (previewUrl?.startsWith("blob:") || previewUrl?.startsWith("data:"))
+      continue;
     attachmentIds.add(attachment.id);
   }
   return attachmentIds.size === 0
     ? EMPTY_IMAGE_RESOURCES
-    : Array.from(attachmentIds, (attachmentId) => ({ _tag: "attachment", attachmentId }));
+    : Array.from(attachmentIds, (attachmentId) => ({
+        _tag: "attachment",
+        attachmentId,
+      }));
 }
 
 export function selectHandoffImageResources(
-  messages: ReadonlyArray<Pick<ChatMessage, "id" | "role" | "attachments">> | undefined,
+  messages:
+    | ReadonlyArray<Pick<ChatMessage, "id" | "role" | "attachments">>
+    | undefined,
   handoffs: Readonly<Record<string, ReadonlyArray<string>>>,
 ): ReadonlyArray<AttachmentResource> {
   if (Object.keys(handoffs).length === 0) return EMPTY_IMAGE_RESOURCES;
@@ -669,7 +727,10 @@ export function selectHandoffImageResources(
   }
   return attachmentIds.size === 0
     ? EMPTY_IMAGE_RESOURCES
-    : Array.from(attachmentIds, (attachmentId) => ({ _tag: "attachment", attachmentId }));
+    : Array.from(attachmentIds, (attachmentId) => ({
+        _tag: "attachment",
+        attachmentId,
+      }));
 }
 
 export function createMessageAttachmentPreviewProjector() {
@@ -689,10 +750,13 @@ export function createMessageAttachmentPreviewProjector() {
     let hasOverrides = false;
     for (const [index, attachment] of source.entries()) {
       const previewUrl = previewUrlFor(attachment);
-      const sourceUrl = "previewUrl" in attachment ? attachment.previewUrl : undefined;
+      const sourceUrl =
+        "previewUrl" in attachment ? attachment.previewUrl : undefined;
       const previousAttachment = previous[index]!;
       const previousUrl =
-        "previewUrl" in previousAttachment ? previousAttachment.previewUrl : undefined;
+        "previewUrl" in previousAttachment
+          ? previousAttachment.previewUrl
+          : undefined;
       const next =
         !previewUrl || previewUrl === sourceUrl
           ? attachment
@@ -719,7 +783,10 @@ export function createMessageAttachmentPreviewProjector() {
   };
 }
 
-export function isStreamingMessageTextUpdate(previous: ChatMessage, next: ChatMessage): boolean {
+export function isStreamingMessageTextUpdate(
+  previous: ChatMessage,
+  next: ChatMessage,
+): boolean {
   if (
     previous.role !== "assistant" ||
     next.role !== "assistant" ||
@@ -728,7 +795,11 @@ export function isStreamingMessageTextUpdate(previous: ChatMessage, next: ChatMe
   ) {
     return false;
   }
-  const { text: _previousText, updatedAt: _previousUpdatedAt, ...previousMetadata } = previous;
+  const {
+    text: _previousText,
+    updatedAt: _previousUpdatedAt,
+    ...previousMetadata
+  } = previous;
   const { text: _nextText, updatedAt: _nextUpdatedAt, ...nextMetadata } = next;
   return shallow(previousMetadata, nextMetadata);
 }
@@ -749,8 +820,16 @@ export function isStreamingTurnItemTextUpdate(
   ) {
     return false;
   }
-  const { text: _previousText, updatedAt: _previousUpdatedAt, ...previousMetadata } = previousItem;
-  const { text: _nextText, updatedAt: _nextUpdatedAt, ...nextMetadata } = nextItem;
+  const {
+    text: _previousText,
+    updatedAt: _previousUpdatedAt,
+    ...previousMetadata
+  } = previousItem;
+  const {
+    text: _nextText,
+    updatedAt: _nextUpdatedAt,
+    ...nextMetadata
+  } = nextItem;
   // Wire decoding can recreate timestamps and attachments on each update.
   // Compare only the changed item's metadata, never the entire transcript.
   return Equal.equals(previousMetadata, nextMetadata);
@@ -770,12 +849,14 @@ function reuseTimelineEntries(
   ) {
     return null;
   }
-  const appended = input.visibleTurnItems.length > before.visibleTurnItems.length;
+  const appended =
+    input.visibleTurnItems.length > before.visibleTurnItems.length;
   // Anchored and optimistic messages need to be interleaved/deduplicated when
   // committed items arrive. Keep the full projection for that transition.
   if (
     appended &&
-    (input.optimisticMessages.length > 0 || (input.anchoredMessages?.length ?? 0) > 0)
+    (input.optimisticMessages.length > 0 ||
+      (input.anchoredMessages?.length ?? 0) > 0)
   ) {
     return null;
   }
@@ -786,8 +867,10 @@ function reuseTimelineEntries(
       .slice(before.visibleTurnItems.length)
       .some(
         ({ item }) =>
-          (item.type === "user_input_request" && item.questionAnswer !== undefined) ||
-          (item.type === "user_message" && item.messageId.startsWith("async-answer:")),
+          (item.type === "user_input_request" &&
+            item.questionAnswer !== undefined) ||
+          (item.type === "user_message" &&
+            item.messageId.startsWith("async-answer:")),
       )
   )
     return null;
@@ -807,7 +890,8 @@ function reuseTimelineEntries(
       entry.kind === "message" && entry.projectedItem !== undefined
         ? replacements.get(entry.projectedItem)
         : undefined;
-    if (entry.kind !== "message" || row?.item.type !== "assistant_message") return entry;
+    if (entry.kind !== "message" || row?.item.type !== "assistant_message")
+      return entry;
     return {
       ...entry,
       projectedItem: row,
@@ -822,7 +906,9 @@ function reuseTimelineEntries(
     entries.push(
       ...deriveTimelineEntriesFromVisibleTurnItems({
         ...input,
-        visibleTurnItems: input.visibleTurnItems.slice(before.visibleTurnItems.length),
+        visibleTurnItems: input.visibleTurnItems.slice(
+          before.visibleTurnItems.length,
+        ),
       }),
     );
   }
@@ -833,10 +919,14 @@ export function deriveTimelineEntriesFromVisibleTurnItemsWithState(
   input: TimelineEntriesInput,
   previous: TimelineEntriesProjection | null = null,
 ): TimelineEntriesProjection {
-  const reused = previous === null ? null : reuseTimelineEntries(input, previous);
+  const reused =
+    previous === null ? null : reuseTimelineEntries(input, previous);
   if (reused !== null) return { input, entries: reused };
   const entries = deriveTimelineEntriesFromVisibleTurnItems(input);
-  if (previous === null || !shallow(input.attachmentUrlById, previous.input.attachmentUrlById)) {
+  if (
+    previous === null ||
+    !shallow(input.attachmentUrlById, previous.input.attachmentUrlById)
+  ) {
     return { input, entries };
   }
   const previousMessages = new Map(
@@ -847,15 +937,20 @@ export function deriveTimelineEntriesFromVisibleTurnItemsWithState(
   return {
     input,
     entries: entries.map((entry) => {
-      if (entry.kind !== "message" || entry.projectedItem === undefined) return entry;
+      if (entry.kind !== "message" || entry.projectedItem === undefined)
+        return entry;
       const before = previousMessages.get(entry.id);
       if (before?.projectedItem !== entry.projectedItem) return entry;
-      return before.attempt === entry.attempt ? before : { ...entry, message: before.message };
+      return before.attempt === entry.attempt
+        ? before
+        : { ...entry, message: before.message };
     }),
   };
 }
 
-export function derivePhase(runtime: ThreadRuntimeSummary | null): SessionPhase {
+export function derivePhase(
+  runtime: ThreadRuntimeSummary | null,
+): SessionPhase {
   if (runtime === null) return "disconnected";
   if (
     runtime.status === "preparing" ||
@@ -863,7 +958,8 @@ export function derivePhase(runtime: ThreadRuntimeSummary | null): SessionPhase 
     runtime.status === "queued"
   )
     return "connecting";
-  if (runtime.status === "running" || runtime.status === "waiting") return "running";
+  if (runtime.status === "running" || runtime.status === "waiting")
+    return "running";
   return "ready";
 }
 
@@ -888,7 +984,8 @@ export function deriveCanInterruptRunningThread(
 ): boolean {
   return (
     hasActiveThread &&
-    (derivePhase(runtime) === "running" || threadRuntimeHasInterruptibleRun(runtime))
+    (derivePhase(runtime) === "running" ||
+      threadRuntimeHasInterruptibleRun(runtime))
   );
 }
 

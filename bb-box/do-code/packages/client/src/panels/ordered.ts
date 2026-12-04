@@ -21,7 +21,11 @@ export function createOrderedWrites() {
   const drain = async (key: string) => {
     busy.add(key);
     try {
-      for (let batch = waiting.get(key); batch !== undefined; batch = waiting.get(key)) {
+      for (
+        let batch = waiting.get(key);
+        batch !== undefined;
+        batch = waiting.get(key)
+      ) {
         waiting.delete(key);
         await batch.send(batch.data).then(batch.resolve, batch.reject);
       }
@@ -31,7 +35,11 @@ export function createOrderedWrites() {
   };
 
   /** Send `data` after everything written for `key` before it. Settles as its own send does. */
-  return (key: string, data: string, send: (data: string) => Promise<void>): Promise<void> => {
+  return (
+    key: string,
+    data: string,
+    send: (data: string) => Promise<void>,
+  ): Promise<void> => {
     let batch = waiting.get(key);
     if (batch === undefined) {
       let resolve!: () => void;

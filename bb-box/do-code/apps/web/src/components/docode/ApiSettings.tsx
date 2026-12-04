@@ -72,7 +72,11 @@ const EVENTS: ReadonlyArray<{ id: string; label: string }> = [
 ];
 
 const day = (at: number) =>
-  new Date(at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  new Date(at).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
 
 /** A secret shown once: one line to select or copy, and the sentence that says it is the only time. */
 function ShownOnce({
@@ -89,14 +93,18 @@ function ShownOnce({
   const [copyError, setCopyError] = useState<string | null>(null);
   const { copyToClipboard, isCopied: copied } = useCopyToClipboard<void>({
     onCopy: () => setCopyError(null),
-    onError: () => setCopyError("Could not copy. Select the line and copy it yourself."),
+    onError: () =>
+      setCopyError("Could not copy. Select the line and copy it yourself."),
   });
   return (
     <div className="grid gap-2 bg-muted/40 px-3 py-3 sm:px-4" data-shown-once>
       <Text type="body">{children}</Text>
       <div className="flex items-center gap-2">
         <SecretLine label={label} value={secret} />
-        <CopyButton copied={copied} onCopy={() => copyToClipboard(secret, undefined)} />
+        <CopyButton
+          copied={copied}
+          onCopy={() => copyToClipboard(secret, undefined)}
+        />
         <Button size="sm" variant="primary" label="Done" onClick={onDone} />
       </div>
       {copyError === null ? null : (
@@ -109,7 +117,13 @@ function ShownOnce({
 }
 
 /** A value to read or copy, in a read-only field that selects itself when focused. */
-function SecretLine({ label, value }: { readonly label: string; readonly value: string }) {
+function SecretLine({
+  label,
+  value,
+}: {
+  readonly label: string;
+  readonly value: string;
+}) {
   return (
     <TextInput
       isReadOnly
@@ -125,12 +139,24 @@ function SecretLine({ label, value }: { readonly label: string; readonly value: 
 }
 
 /** Copy, which says "Copied" for a moment once it has. */
-function CopyButton({ copied, onCopy }: { readonly copied: boolean; readonly onCopy: () => void }) {
+function CopyButton({
+  copied,
+  onCopy,
+}: {
+  readonly copied: boolean;
+  readonly onCopy: () => void;
+}) {
   return (
     <Button
       size="sm"
       label={copied ? "Copied" : "Copy"}
-      icon={copied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
+      icon={
+        copied ? (
+          <CheckIcon className="size-4" />
+        ) : (
+          <CopyIcon className="size-4" />
+        )
+      }
       onClick={onCopy}
     />
   );
@@ -145,13 +171,16 @@ function Tokens({ state }: { readonly state: DoCodeMe }) {
   const [scope, setScope] = useState<TokenScope>("read");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [made, setMade] = useState<{ token: ApiToken; secret: string } | null>(null);
+  const [made, setMade] = useState<{ token: ApiToken; secret: string } | null>(
+    null,
+  );
   const [revoking, setRevoking] = useState<ApiToken | null>(null);
   const list = tokens.data?.tokens ?? [];
   const who = (userId: string) =>
     userId === state.me?.id
       ? "you"
-      : (members.find((member) => member.id === userId)?.name ?? "someone no longer here");
+      : (members.find((member) => member.id === userId)?.name ??
+        "someone no longer here");
 
   const create = async () => {
     setBusy(true);
@@ -187,7 +216,9 @@ function Tokens({ state }: { readonly state: DoCodeMe }) {
               data-token={token.name}
               label={token.name}
               description={`${SCOPE_LABEL[token.scope]}. Made by ${who(token.createdBy)} on ${day(token.createdAt)}. ${
-                token.lastUsedAt === null ? "Never used" : `Last used ${day(token.lastUsedAt)}`
+                token.lastUsedAt === null
+                  ? "Never used"
+                  : `Last used ${day(token.lastUsedAt)}`
               }${token.expiresAt === null ? "" : `. Expires ${day(token.expiresAt)}`}`}
               endContent={
                 <Button
@@ -204,7 +235,11 @@ function Tokens({ state }: { readonly state: DoCodeMe }) {
         </SettingsList>
       )}
       {made === null ? null : (
-        <ShownOnce label="New API token" secret={made.secret} onDone={() => setMade(null)}>
+        <ShownOnce
+          label="New API token"
+          secret={made.secret}
+          onDone={() => setMade(null)}
+        >
           {`This is the token "${made.token.name}". Copy it now: it is shown this once and cannot be read again.`}
         </ShownOnce>
       )}
@@ -270,11 +305,17 @@ function Webhooks({ state }: { readonly state: DoCodeMe }) {
   );
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
-  const [events, setEvents] = useState<ReadonlyArray<string>>(EVENTS.map((event) => event.id));
+  const [events, setEvents] = useState<ReadonlyArray<string>>(
+    EVENTS.map((event) => event.id),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [made, setMade] = useState<{ webhook: Webhook; secret: string } | null>(null);
-  const [tested, setTested] = useState<Readonly<Record<string, Delivery | "sending">>>({});
+  const [made, setMade] = useState<{ webhook: Webhook; secret: string } | null>(
+    null,
+  );
+  const [tested, setTested] = useState<
+    Readonly<Record<string, Delivery | "sending">>
+  >({});
   const [removing, setRemoving] = useState<Webhook | null>(null);
   const list = webhooks.data?.webhooks ?? [];
   const reason = state.ownerOnlyReason;
@@ -316,7 +357,9 @@ function Webhooks({ state }: { readonly state: DoCodeMe }) {
     }
   };
 
-  const testLine = (outcome: Delivery | "sending" | undefined): string | null => {
+  const testLine = (
+    outcome: Delivery | "sending" | undefined,
+  ): string | null => {
     if (outcome === undefined) return null;
     if (outcome === "sending") return "Sending a test";
     if (outcome.status === "delivered") return "The test was delivered.";
@@ -329,7 +372,9 @@ function Webhooks({ state }: { readonly state: DoCodeMe }) {
   return (
     <SettingsSection title="Webhooks">
       {!state.isOwner ? (
-        <SettingsEmptyRow>Only the owner can see and change the webhooks.</SettingsEmptyRow>
+        <SettingsEmptyRow>
+          Only the owner can see and change the webhooks.
+        </SettingsEmptyRow>
       ) : webhooks.data === undefined ? (
         <SettingsEmptyRow>
           {webhooks.error ? webhooks.error.message : "Loading webhooks"}
@@ -341,7 +386,8 @@ function Webhooks({ state }: { readonly state: DoCodeMe }) {
           {list.map((webhook) => {
             const line = testLine(tested[webhook.id]);
             const failed =
-              typeof tested[webhook.id] === "object" && line !== "The test was delivered.";
+              typeof tested[webhook.id] === "object" &&
+              line !== "The test was delivered.";
             return (
               <ListItem
                 key={webhook.id}
@@ -356,7 +402,11 @@ function Webhooks({ state }: { readonly state: DoCodeMe }) {
                         ? "Every event"
                         : webhook.events
                             .filter((event) => event !== "ping")
-                            .map((event) => EVENTS.find((one) => one.id === event)?.label ?? event)
+                            .map(
+                              (event) =>
+                                EVENTS.find((one) => one.id === event)?.label ??
+                                event,
+                            )
                             .join(", ") || "Tests only"}
                       {". "}
                       {webhook.disabled
@@ -370,7 +420,9 @@ function Webhooks({ state }: { readonly state: DoCodeMe }) {
                         role="status"
                         data-webhook-test
                         className={
-                          failed ? "break-words text-destructive-foreground" : "text-foreground"
+                          failed
+                            ? "break-words text-destructive-foreground"
+                            : "text-foreground"
                         }
                       >
                         {line}
@@ -405,7 +457,11 @@ function Webhooks({ state }: { readonly state: DoCodeMe }) {
         </SettingsList>
       )}
       {made === null ? null : (
-        <ShownOnce label="Webhook signing secret" secret={made.secret} onDone={() => setMade(null)}>
+        <ShownOnce
+          label="Webhook signing secret"
+          secret={made.secret}
+          onDone={() => setMade(null)}
+        >
           {`This is the signing secret of "${made.webhook.name}". Copy it now: it is shown this once. Each request carries an x-docode-signature header made with it.`}
         </ShownOnce>
       )}
@@ -413,7 +469,8 @@ function Webhooks({ state }: { readonly state: DoCodeMe }) {
         className="grid gap-3 px-3 py-3 sm:px-4"
         onSubmit={(event) => {
           event.preventDefault();
-          if (name.trim() && url.trim() && !busy && reason === null) void create();
+          if (name.trim() && url.trim() && !busy && reason === null)
+            void create();
         }}
       >
         <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
@@ -451,7 +508,10 @@ function Webhooks({ state }: { readonly state: DoCodeMe }) {
                 onChange={(checked) =>
                   setEvents((previous) =>
                     checked
-                      ? [...previous.filter((one) => one !== event.id), event.id]
+                      ? [
+                          ...previous.filter((one) => one !== event.id),
+                          event.id,
+                        ]
                       : previous.filter((one) => one !== event.id),
                   )
                 }
@@ -516,33 +576,40 @@ function McpServer({ state }: { readonly state: DoCodeMe }) {
   const [copyError, setCopyError] = useState<string | null>(null);
   const { copyToClipboard, isCopied: copied } = useCopyToClipboard<void>({
     onCopy: () => setCopyError(null),
-    onError: () => setCopyError("Could not copy. Select the address and copy it yourself."),
+    onError: () =>
+      setCopyError("Could not copy. Select the address and copy it yourself."),
   });
   const address = mcpAddress();
   const list = clients.data?.clients ?? [];
   const who = (userId: string) =>
     userId === state.me?.id
       ? "you"
-      : (members.find((member) => member.id === userId)?.name ?? "someone no longer here");
+      : (members.find((member) => member.id === userId)?.name ??
+        "someone no longer here");
 
   return (
     <SettingsSection title="MCP server">
       <div className="grid gap-2 px-3 py-3 sm:px-4" data-mcp-address>
         <Text type="body">
-          Claude Code, Codex, ChatGPT and other MCP clients can start, message and read the
-          workspace&apos;s threads. Add this address to one; it opens Do Code to sign in, and you
-          choose what it may do.
+          Claude Code, Codex, ChatGPT and other MCP clients can start, message
+          and read the workspace&apos;s threads. Add this address to one; it
+          opens Do Code to sign in, and you choose what it may do.
         </Text>
         <div className="flex items-center gap-2">
           <SecretLine label="MCP server address" value={address} />
-          <CopyButton copied={copied} onCopy={() => copyToClipboard(address, undefined)} />
+          <CopyButton
+            copied={copied}
+            onCopy={() => copyToClipboard(address, undefined)}
+          />
         </div>
         <p className="text-xs text-muted-foreground">
           In Claude Code:{" "}
           <code className="rounded-md bg-muted px-1 py-px font-mono">
             claude mcp add --transport http do-code {address}
           </code>
-          , then <code className="rounded-md bg-muted px-1 py-px font-mono">/mcp</code> to sign in.
+          , then{" "}
+          <code className="rounded-md bg-muted px-1 py-px font-mono">/mcp</code>{" "}
+          to sign in.
         </p>
         {copyError === null ? null : (
           <p role="alert" className="text-xs text-destructive-foreground">
@@ -566,7 +633,9 @@ function McpServer({ state }: { readonly state: DoCodeMe }) {
               description={`${ACCESS_LABEL[client.access]}, through ${client.redirectHost}. Signed in by ${who(
                 client.createdBy,
               )} on ${day(client.createdAt)}. ${
-                client.lastUsedAt === null ? "Never used" : `Last used ${day(client.lastUsedAt)}`
+                client.lastUsedAt === null
+                  ? "Never used"
+                  : `Last used ${day(client.lastUsedAt)}`
               }`}
               endContent={
                 <Button
@@ -619,8 +688,8 @@ export function ApiSettings() {
       {(state) =>
         none ? (
           <SettingsNote>
-            Programs outside a browser cannot reach Do Code here yet: it has no MCP server, API
-            tokens or webhooks here.
+            Programs outside a browser cannot reach Do Code here yet: it has no
+            MCP server, API tokens or webhooks here.
           </SettingsNote>
         ) : (
           <>
@@ -643,7 +712,10 @@ export function ApiSettings() {
 }
 
 /** `record` without `key`, as a new object. */
-function withoutKey<T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> {
+function withoutKey<T>(
+  record: Readonly<Record<string, T>>,
+  key: string,
+): Record<string, T> {
   const { [key]: _dropped, ...rest } = record;
   return rest;
 }

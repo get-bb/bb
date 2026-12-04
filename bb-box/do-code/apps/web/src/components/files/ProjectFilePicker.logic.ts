@@ -25,7 +25,11 @@ function findMatchIndices(value: string, query: string): number[] | null {
   const indices: number[] = [];
   let queryIndex = 0;
 
-  for (let valueIndex = 0; valueIndex < normalizedValue.length; valueIndex += 1) {
+  for (
+    let valueIndex = 0;
+    valueIndex < normalizedValue.length;
+    valueIndex += 1
+  ) {
     if (normalizedValue[valueIndex] !== query[queryIndex]) continue;
     indices.push(valueIndex);
     queryIndex += 1;

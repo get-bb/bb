@@ -11,9 +11,13 @@ const CODEX_ARTIFACT_TEMPLATE_KINDS = [
   "slack",
 ] as const;
 
-export type CodexArtifactTemplateKind = (typeof CODEX_ARTIFACT_TEMPLATE_KINDS)[number];
+export type CodexArtifactTemplateKind =
+  (typeof CODEX_ARTIFACT_TEMPLATE_KINDS)[number];
 
-const CODEX_ARTIFACT_TEMPLATE_GALLERY_KINDS = ["imagegen", "product-design"] as const;
+const CODEX_ARTIFACT_TEMPLATE_GALLERY_KINDS = [
+  "imagegen",
+  "product-design",
+] as const;
 
 export type CodexArtifactTemplateGalleryKind =
   (typeof CODEX_ARTIFACT_TEMPLATE_GALLERY_KINDS)[number];
@@ -39,12 +43,16 @@ const CODEX_ARTIFACT_TEMPLATE_LABEL_BY_KIND = {
   slack: "Slack template",
 } satisfies Record<CodexArtifactTemplateKind, string>;
 
-export type CodexArtifactTemplateAttributes = Readonly<Record<string, string | null | undefined>>;
+export type CodexArtifactTemplateAttributes = Readonly<
+  Record<string, string | null | undefined>
+>;
 
 const WINDOWS_DRIVE_PATH_REGEX = /^[A-Za-z]:[\\/]/;
 const WINDOWS_UNC_PATH_REGEX = /^(?:\\\\[^\\]+\\[^\\]+|\/\/[^/]+\/[^/]+)/;
 
-function isCodexArtifactTemplateKind(value: unknown): value is CodexArtifactTemplateKind {
+function isCodexArtifactTemplateKind(
+  value: unknown,
+): value is CodexArtifactTemplateKind {
   return CODEX_ARTIFACT_TEMPLATE_KINDS.some((kind) => kind === value);
 }
 
@@ -67,7 +75,8 @@ export function resolveCodexArtifactTemplate(
 ): CodexArtifactTemplate | null {
   const artifactKind = attributes?.artifact_kind;
   const displayNameValue = attributes?.display_name;
-  const displayName = typeof displayNameValue === "string" ? displayNameValue.trim() : undefined;
+  const displayName =
+    typeof displayNameValue === "string" ? displayNameValue.trim() : undefined;
   const galleryKind = attributes?.gallery_kind;
   const skillDirectory = attributes?.skill_directory;
   const skillName = attributes?.skill_name;
@@ -79,7 +88,8 @@ export function resolveCodexArtifactTemplate(
     !isAbsoluteSkillDirectory(skillDirectory) ||
     typeof skillName !== "string" ||
     !skillName.startsWith("artifact-template-") ||
-    (galleryKind !== undefined && !isCodexArtifactTemplateGalleryKind(galleryKind))
+    (galleryKind !== undefined &&
+      !isCodexArtifactTemplateGalleryKind(galleryKind))
   ) {
     return null;
   }
@@ -93,24 +103,34 @@ export function resolveCodexArtifactTemplate(
   };
 }
 
-const USE_PROMPT_BY_KIND: Record<CodexArtifactTemplateKind, (skill: string) => string> = {
+const USE_PROMPT_BY_KIND: Record<
+  CodexArtifactTemplateKind,
+  (skill: string) => string
+> = {
   document: (skill) => `Create a document using this ${skill} about…`,
-  presentation: (skill) => `Create a presentation using the ${skill} template about…`,
+  presentation: (skill) =>
+    `Create a presentation using the ${skill} template about…`,
   spreadsheet: (skill) => `Create a spreadsheet using this ${skill} about…`,
   site: (skill) => `Create a Site using this ${skill} about…`,
   "google-docs": (skill) => `Create a Google Doc using this ${skill} about…`,
-  "google-slides": (skill) => `Create a Google Slides presentation using this ${skill} about…`,
-  "google-sheets": (skill) => `Create a Google Sheet using this ${skill} about…`,
+  "google-slides": (skill) =>
+    `Create a Google Slides presentation using this ${skill} about…`,
+  "google-sheets": (skill) =>
+    `Create a Google Sheet using this ${skill} about…`,
   image: (skill) => `Create an image using this ${skill} of…`,
   email: (skill) => `Draft an email using this ${skill} about…`,
   slack: (skill) => `Draft a Slack message using this ${skill} about…`,
 };
 
-export function codexArtifactTemplateUsePrompt(template: CodexArtifactTemplate): string {
+export function codexArtifactTemplateUsePrompt(
+  template: CodexArtifactTemplate,
+): string {
   return USE_PROMPT_BY_KIND[template.artifactKind](`$${template.skillName}`);
 }
 
-export function codexArtifactTemplatePresentationLabel(kind: CodexArtifactTemplateKind): string {
+export function codexArtifactTemplatePresentationLabel(
+  kind: CodexArtifactTemplateKind,
+): string {
   return CODEX_ARTIFACT_TEMPLATE_LABEL_BY_KIND[kind];
 }
 

@@ -1,7 +1,11 @@
 // The composer's commands (`@do-code/client/threadCommands`): what each says to the gateway, held
 // to snapshots taken while they were equal to what the front's Do Code commands (`planCommand`,
 // `planLaunch`) said for the same; see docs/backend-for-front.md, "Messages, queue, steer, stop".
-import type { MessageFile, MessageImage, ThreadSummary } from "@do-code/protocol";
+import type {
+  MessageFile,
+  MessageImage,
+  ThreadSummary,
+} from "@do-code/protocol";
 import { describe, expect, it } from "vitest";
 import {
   configuring,
@@ -25,7 +29,12 @@ const now = (model: string, thinking: string) =>
   ({ model, thinking }) as Pick<ThreadSummary, "model" | "thinking">;
 type Case = { name: string; ours: () => Call[] | Call | Refusal };
 
-const message = { threadId: T, messageId: "msg_1", text: "hello", requestId: "req_1" };
+const message = {
+  threadId: T,
+  messageId: "msg_1",
+  text: "hello",
+  requestId: "req_1",
+};
 
 const cases: Case[] = [
   {
@@ -36,7 +45,11 @@ const cases: Case[] = [
     name: "a message for the thread's own model asks no change",
     ours: () =>
       sending(
-        { ...message, delivery: "auto", model: { model: "echo/echo-1", thinking: "high" } },
+        {
+          ...message,
+          delivery: "auto",
+          model: { model: "echo/echo-1", thinking: "high" },
+        },
         now("echo/echo-1", "high"),
       ),
   },
@@ -52,7 +65,11 @@ const cases: Case[] = [
     name: "a message for another thinking configures the thread first",
     ours: () =>
       sending(
-        { ...message, delivery: "auto", model: { model: "echo/echo-1", thinking: "high" } },
+        {
+          ...message,
+          delivery: "auto",
+          model: { model: "echo/echo-1", thinking: "high" },
+        },
         now("echo/echo-1", "low"),
       ),
   },
@@ -83,11 +100,13 @@ const cases: Case[] = [
   },
   {
     name: "a message with pictures and files",
-    ours: () => sending({ ...message, delivery: "auto", images: [image], files: [file] }),
+    ours: () =>
+      sending({ ...message, delivery: "auto", images: [image], files: [file] }),
   },
   {
     name: "a message with empty lists of pictures and files names none",
-    ours: () => sending({ ...message, delivery: "auto", images: [], files: [] }),
+    ours: () =>
+      sending({ ...message, delivery: "auto", images: [], files: [] }),
   },
   {
     name: "a message of blanks is refused",

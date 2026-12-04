@@ -39,7 +39,10 @@ const accessOf = (world: World) =>
         providers: () => [],
         resolve: async (providerId) =>
           providerId === "openrouter" && world.signedIn
-            ? { credential: { type: "api_key", key: "sk-or-sawyer" }, missing: "" }
+            ? {
+                credential: { type: "api_key", key: "sk-or-sawyer" },
+                missing: "",
+              }
             : { missing: "" },
       });
     },
@@ -68,14 +71,22 @@ async function open(
         judge: {
           model: "tiny/judge",
           fetch: async (_url, init) => {
-            world.keys.push(new Headers(init.headers).get("authorization") ?? "");
+            world.keys.push(
+              new Headers(init.headers).get("authorization") ?? "",
+            );
             const sent = JSON.parse(String(init.body)) as {
               messages: { role: string; content: string }[];
             };
             world.judged.push(sent.messages[1]!.content);
-            const next = world.verdicts.length > 1 ? world.verdicts.shift()! : world.verdicts[0]!;
+            const next =
+              world.verdicts.length > 1
+                ? world.verdicts.shift()!
+                : world.verdicts[0]!;
             if (next instanceof Error) {
-              return Response.json({ error: { message: next.message } }, { status: 500 });
+              return Response.json(
+                { error: { message: next.message } },
+                { status: 500 },
+              );
             }
             return reply(next);
           },
@@ -102,10 +113,15 @@ const saidBy = (state: ThreadState): string[] =>
     .filter((message) => message.role === "assistant")
     .flatMap((message) =>
       message.parts.flatMap((part) =>
-        part.type === "text" ? [part.text] : part.type === "tool" ? ["tool"] : [],
+        part.type === "text"
+          ? [part.text]
+          : part.type === "tool"
+            ? ["tool"]
+            : [],
       ),
     );
-const count = (said: string[], text: string) => said.filter((entry) => entry === text).length;
+const count = (said: string[], text: string) =>
+  said.filter((entry) => entry === text).length;
 
 let sent = 0;
 
@@ -120,11 +136,19 @@ async function converse(
     text,
     requestId: `keep-going-${++sent}`,
   });
-  return world.bb.follow("sawyer", threadId, (state) => settled(state) && done(state));
+  return world.bb.follow(
+    "sawyer",
+    threadId,
+    (state) => settled(state) && done(state),
+  );
 }
 
 const stateOf = (world: World, threadId: string) =>
-  world.bb.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${threadId}/state`);
+  world.bb.api<ThreadState>(
+    "sawyer",
+    "GET",
+    `/api/v1/threads/${threadId}/state`,
+  );
 
 /**
  * The echo model stands in for the agent. Told to call a tool, it calls it and then says what
@@ -140,7 +164,9 @@ describe("an agent that stops on what could be a progress update", () => {
     const thread = await newThread(world.bb);
     world.verdicts = ["CONTINUE", "DONE"];
     const asked = step("echo a-is-made");
-    const state = await converse(world, thread.id, asked, (next) => saidBy(next).includes(NOTED));
+    const state = await converse(world, thread.id, asked, (next) =>
+      saidBy(next).includes(NOTED),
+    );
 
     const said = saidBy(state);
     expect(said[0]).toBe("tool");
@@ -150,14 +176,18 @@ describe("an agent that stops on what could be a progress update", () => {
     expect(said.slice(2)).toEqual([NOTED]);
     // The agent was told why it is going again. Nobody said that in the thread, so it is not
     // in it.
-    expect(state.messages.filter((message) => message.role === "user")).toHaveLength(1);
+    expect(
+      state.messages.filter((message) => message.role === "user"),
+    ).toHaveLength(1);
     expect(JSON.stringify(state.messages)).not.toContain("<meta");
     // The small model was shown what was asked, what was done, and the message in question.
     expect(world.judged).toHaveLength(2);
     expect(world.judged[0]).toContain(`Asked: ${asked}`);
     expect(world.judged[0]).toContain("Steps so far (1):");
     expect(world.judged[0]).toContain("1. Ran: echo a-is-made");
-    expect(world.judged[0]).toContain("The message it just sent: The tool returned:");
+    expect(world.judged[0]).toContain(
+      "The message it just sent: The tool returned:",
+    );
     expect(world.judged[1]).toContain(`The message it just sent: ${NOTED}`);
     // What the asking cost is counted as the thread's, under the model that was asked.
     await expect
@@ -168,7 +198,9 @@ describe("an agent that stops on what could be a progress update", () => {
           `/api/v1/keepGoing/${thread.id}/spent`,
         );
         const row = spent.judged["openrouter/tiny/judge"];
-        return row === undefined ? undefined : [row.input, row.output, row.cost.toFixed(5)];
+        return row === undefined
+          ? undefined
+          : [row.input, row.output, row.cost.toFixed(5)];
       })
       .toEqual([300, 4, "0.00004"]);
   });
@@ -224,7 +256,9 @@ describe("an agent that stops on what could be a progress update", () => {
     await pause(200);
     expect(saidBy(await stateOf(none, thread.id))).toEqual(saidBy(ended));
     expect(saidBy(ended).at(-1)).toContain("a-is-made");
-    expect(fetched.mock.calls.filter(([url]) => String(url).includes("openrouter"))).toEqual([]);
+    expect(
+      fetched.mock.calls.filter(([url]) => String(url).includes("openrouter")),
+    ).toEqual([]);
 
     const reports = vi.spyOn(console, "error").mockImplementation(() => {});
     const failing = await open();
@@ -234,9 +268,9 @@ describe("an agent that stops on what could be a progress update", () => {
     // The answer is not lost to a failed check. It is reported, and the run ends.
     expect(saidBy(kept).at(-1)).toContain("a-is-made");
     expect(failing.judged).toHaveLength(1);
-    expect(reports.mock.calls.map((call) => call.map(String).join(" ")).join("\n")).toContain(
-      "Could not check whether the agent meant to stop: overloaded",
-    );
+    expect(
+      reports.mock.calls.map((call) => call.map(String).join(" ")).join("\n"),
+    ).toContain("Could not check whether the agent meant to stop: overloaded");
   });
 
   it("is asked with the creator's own sign-in, and not at all without one", async () => {
@@ -252,7 +286,9 @@ describe("an agent that stops on what could be a progress update", () => {
 
     world.signedIn = true;
     const other = await newThread(world.bb);
-    await converse(world, other.id, step("echo b-is-made"), (next) => saidBy(next).includes(NOTED));
+    await converse(world, other.id, step("echo b-is-made"), (next) =>
+      saidBy(next).includes(NOTED),
+    );
     expect(world.keys).toEqual(["Bearer sk-or-sawyer", "Bearer sk-or-sawyer"]);
   });
 
@@ -260,7 +296,11 @@ describe("an agent that stops on what could be a progress update", () => {
     const world = await open();
     const thread = await newThread(world.bb);
     world.verdicts = ["CONTINUE"];
-    const state = await converse(world, thread.id, step("echo 'Which folder should I use?'"));
+    const state = await converse(
+      world,
+      thread.id,
+      step("echo 'Which folder should I use?'"),
+    );
     await pause(200);
     expect(saidBy(state).at(-1)).toMatch(/Which folder should I use\?\s*$/);
     expect(saidBy(await stateOf(world, thread.id))).not.toContain(NOTED);
@@ -287,7 +327,10 @@ describe("an agent that stops on what could be a progress update", () => {
 
   it("is not asked about while a command it left running will give it a turn", async () => {
     // A machine with real programs, where a command can be left running.
-    const world = await open(true, { DOCODE_SANDBOX: "stand-in", DOCODE_COMMANDS_LOOK_MS: "250" });
+    const world = await open(true, {
+      DOCODE_SANDBOX: "stand-in",
+      DOCODE_COMMANDS_LOOK_MS: "250",
+    });
     const thread = await newThread(world.bb);
     world.verdicts = ["DONE"];
     const state = await converse(
@@ -304,7 +347,12 @@ describe("an agent that stops on what could be a progress update", () => {
     expect(jobs.map((job) => job.status)).toEqual(["running"]);
     // It stopped to wait for the command, which is not stopping by accident.
     expect(world.judged).toEqual([]);
-    await world.bb.api("sawyer", "POST", `/api/v1/commands/${thread.id}/${jobs[0]!.id}/stop`, {});
+    await world.bb.api(
+      "sawyer",
+      "POST",
+      `/api/v1/commands/${thread.id}/${jobs[0]!.id}/stop`,
+      {},
+    );
   });
 });
 
@@ -333,10 +381,14 @@ describe("an agent whose last message has nothing in it", () => {
     expect(saidBy(state)).toEqual([NOTED]);
     expect(saidBy(rested)).toEqual([NOTED]);
     // The note was for the model alone, and it spoke, so the thread has no row about silence.
-    expect(rested.messages.filter((message) => message.role === "user")).toHaveLength(1);
+    expect(
+      rested.messages.filter((message) => message.role === "user"),
+    ).toHaveLength(1);
     expect(JSON.stringify(rested.messages)).not.toContain("<meta");
     expect(silences(rested)).toEqual([]);
-    expect(fetched.mock.calls.filter(([url]) => String(url).includes("openrouter"))).toEqual([]);
+    expect(
+      fetched.mock.calls.filter(([url]) => String(url).includes("openrouter")),
+    ).toEqual([]);
   });
 
   it("is said to have stopped silent when it is empty again, and is not told again", async () => {
@@ -344,15 +396,21 @@ describe("an agent whose last message has nothing in it", () => {
     const thread = await newThread(world.bb);
     // A judge that would always carry on: it is never asked about silence.
     world.verdicts = ["CONTINUE"];
-    await world.bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/messages`, {
-      text: "/empty 2",
-      requestId: `keep-going-${++sent}`,
-    });
+    await world.bb.api(
+      "sawyer",
+      "POST",
+      `/api/v1/threads/${thread.id}/messages`,
+      {
+        text: "/empty 2",
+        requestId: `keep-going-${++sent}`,
+      },
+    );
     // Nothing the agent said is in the thread, so it comes to rest on the row.
     const state = await world.bb.follow(
       "sawyer",
       thread.id,
-      (next) => !next.busy && next.status !== "working" && silences(next).length > 0,
+      (next) =>
+        !next.busy && next.status !== "working" && silences(next).length > 0,
     );
     expect(silences(state).map((row) => row.title)).toEqual([SILENT_TITLE]);
     await pause(300);
@@ -363,7 +421,9 @@ describe("an agent whose last message has nothing in it", () => {
     expect(rested.busy).toBe(false);
     expect(silences(rested)).toHaveLength(1);
     expect(saidBy(rested)).toEqual([]);
-    expect(rested.messages.filter((message) => message.role === "user")).toHaveLength(1);
+    expect(
+      rested.messages.filter((message) => message.role === "user"),
+    ).toHaveLength(1);
     expect(JSON.stringify(rested.messages)).not.toContain("<meta");
     expect(world.judged).toEqual([]);
 
@@ -376,14 +436,19 @@ describe("an agent whose last message has nothing in it", () => {
   });
 
   it("counts thinking and blank space as nothing, and any words as something", () => {
-    const message = (content: unknown[]) => ({ content }) as Parameters<typeof saidNothing>[0];
+    const message = (content: unknown[]) =>
+      ({ content }) as Parameters<typeof saidNothing>[0];
     expect(saidNothing(message([]))).toBe(true);
     expect(saidNothing(message([{ type: "text", text: " \n" }]))).toBe(true);
-    expect(saidNothing(message([{ type: "thinking", thinking: "What now?" }]))).toBe(true);
+    expect(
+      saidNothing(message([{ type: "thinking", thinking: "What now?" }])),
+    ).toBe(true);
     expect(saidNothing(message([{ type: "text", text: "Done." }]))).toBe(false);
-    expect(saidNothing(message([{ type: "toolCall", id: "1", name: "bash", arguments: {} }]))).toBe(
-      false,
-    );
+    expect(
+      saidNothing(
+        message([{ type: "toolCall", id: "1", name: "bash", arguments: {} }]),
+      ),
+    ).toBe(false);
   });
 });
 
@@ -412,7 +477,9 @@ describe("an agent that says how the work is going with the progress tool", () =
 
 describe("which final messages are worth asking about", () => {
   it("asks about a short message after some work, or one that says what comes next", () => {
-    expect(mightBeMidway("b.txt done, waiting 3s then making c.txt next.", 2)).toBe(true);
+    expect(
+      mightBeMidway("b.txt done, waiting 3s then making c.txt next.", 2),
+    ).toBe(true);
     expect(mightBeMidway("On it, I'll look into that now.", 0)).toBe(true);
     expect(mightBeMidway("Let me check the logs.", 0)).toBe(true);
   });

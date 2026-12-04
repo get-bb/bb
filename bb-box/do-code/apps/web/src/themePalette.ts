@@ -21,23 +21,41 @@ import {
   type ThemeVariants,
 } from "@do-code/shared/themePalettes";
 
-export { EMBER_THEME, GROVE_THEME, IRIS_THEME, OCEAN_THEME, ORCHID_THEME, THEME_COLOR_ROLES };
-export type { ThemeAppearance, ThemeColorRole, ThemeColors, ThemeDefinition, ThemeVariants };
+export {
+  EMBER_THEME,
+  GROVE_THEME,
+  IRIS_THEME,
+  OCEAN_THEME,
+  ORCHID_THEME,
+  THEME_COLOR_ROLES,
+};
+export type {
+  ThemeAppearance,
+  ThemeColorRole,
+  ThemeColors,
+  ThemeDefinition,
+  ThemeVariants,
+};
 
 export const ORCHID_THEME_ID = "orchid" as const;
 export const OCEAN_THEME_ID = "ocean" as const;
 export const THEME_FILE_VERSION = 1 as const;
 export const CUSTOM_THEMES_STORAGE_KEY = "do-code:themes:v1";
 export const THEME_FOLLOW_SYSTEM_STORAGE_KEY = "do-code:theme-follow-system";
-export const THEME_APPEARANCE_MODE_STORAGE_KEY = "do-code:theme-appearance-mode";
+export const THEME_APPEARANCE_MODE_STORAGE_KEY =
+  "do-code:theme-appearance-mode";
 export const THEME_HALVES_STORAGE_KEY = "do-code:theme-halves:v1";
 
 export const ThemePreference = Schema.String;
 export type ThemePreference = typeof ThemePreference.Type;
 
 const THEME_COLOR_ROLE_SET: ReadonlySet<string> = new Set(THEME_COLOR_ROLES);
-export type ThemeColorOverrides = Readonly<Partial<Record<ThemeColorRole, string>>>;
-export type ThemeVariantOverrides = Readonly<Partial<Record<ThemeAppearance, ThemeColorOverrides>>>;
+export type ThemeColorOverrides = Readonly<
+  Partial<Record<ThemeColorRole, string>>
+>;
+export type ThemeVariantOverrides = Readonly<
+  Partial<Record<ThemeAppearance, ThemeColorOverrides>>
+>;
 export type ThemePreferenceMode = ThemeAppearance | "system";
 export type ThemeCollection = Readonly<{ id: string; label: string }>;
 export type ThemeFile = Readonly<{
@@ -65,7 +83,11 @@ type CustomThemeLibrarySnapshot =
       themes: ReadonlyArray<ThemeDefinition>;
     }>
   | Readonly<{ status: "unavailable"; reason: "malformed" }>
-  | Readonly<{ status: "unavailable"; reason: "storage-unavailable"; cause: unknown }>;
+  | Readonly<{
+      status: "unavailable";
+      reason: "storage-unavailable";
+      cause: unknown;
+    }>;
 
 let customThemeLibrarySnapshot: CustomThemeLibrarySnapshot | null = null;
 const themePreviewListeners = new Set<() => void>();
@@ -103,11 +125,17 @@ export function isThemeColor(value: unknown): value is string {
 }
 
 function isThemeId(value: unknown): value is string {
-  return typeof value === "string" && /^[a-z0-9](?:[a-z0-9-]{0,47})$/.test(value);
+  return (
+    typeof value === "string" && /^[a-z0-9](?:[a-z0-9-]{0,47})$/.test(value)
+  );
 }
 
 function isThemeLabel(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length > 0 && value.trim().length <= 48;
+  return (
+    typeof value === "string" &&
+    value.trim().length > 0 &&
+    value.trim().length <= 48
+  );
 }
 
 function parseThemeCollection(value: unknown): ThemeCollection | undefined {
@@ -132,9 +160,15 @@ export function lenientThemeColorOverrides(
   return overrides;
 }
 
-function parseStoredThemeColors(value: unknown, appearance: ThemeAppearance): ThemeColors | null {
+function parseStoredThemeColors(
+  value: unknown,
+  appearance: ThemeAppearance,
+): ThemeColors | null {
   if (!isRecord(value)) return null;
-  return { ...getDefaultThemeColors(appearance), ...lenientThemeColorOverrides(value) };
+  return {
+    ...getDefaultThemeColors(appearance),
+    ...lenientThemeColorOverrides(value),
+  };
 }
 
 function parseStoredThemeVariants(
@@ -160,7 +194,8 @@ function parseStoredThemeVariants(
 function parseStoredTheme(value: unknown): ThemeDefinition | null {
   if (!isRecord(value)) return null;
   if (!isThemeId(value.id) || RESERVED_THEME_IDS.has(value.id)) return null;
-  if (!isThemeLabel(value.label) || !isThemeAppearance(value.appearance)) return null;
+  if (!isThemeLabel(value.label) || !isThemeAppearance(value.appearance))
+    return null;
   const colors = parseStoredThemeColors(value.colors, value.appearance);
   if (!colors) return null;
   const variants = parseStoredThemeVariants(value.variants, value.appearance);
@@ -178,7 +213,9 @@ function parseStoredTheme(value: unknown): ThemeDefinition | null {
   };
 }
 
-function parseStoredThemes(storedThemes: ReadonlyArray<unknown>): ReadonlyArray<ThemeDefinition> {
+function parseStoredThemes(
+  storedThemes: ReadonlyArray<unknown>,
+): ReadonlyArray<ThemeDefinition> {
   const themes: ThemeDefinition[] = [];
   for (const value of storedThemes) {
     const theme = parseStoredTheme(value);
@@ -208,9 +245,14 @@ function readCustomThemeLibrarySnapshot(): CustomThemeLibrarySnapshot {
   } catch {
     return { status: "unavailable", reason: "malformed" };
   }
-  if (!Array.isArray(parsed)) return { status: "unavailable", reason: "malformed" };
+  if (!Array.isArray(parsed))
+    return { status: "unavailable", reason: "malformed" };
 
-  return { status: "ready", storedThemes: parsed, themes: parseStoredThemes(parsed) };
+  return {
+    status: "ready",
+    storedThemes: parsed,
+    themes: parseStoredThemes(parsed),
+  };
 }
 
 function getCustomThemeLibrarySnapshot(): CustomThemeLibrarySnapshot {
@@ -245,7 +287,9 @@ export function getEnvironmentThemes(): ReadonlyArray<ThemeDefinition> {
  * fresh arrays on every reconnect, and a repaint for identical colors is the
  * kind of wasted work users of this product notice.
  */
-export function setEnvironmentThemes(themes: ReadonlyArray<ThemeDefinition>): boolean {
+export function setEnvironmentThemes(
+  themes: ReadonlyArray<ThemeDefinition>,
+): boolean {
   if (Equal.equals(environmentThemeDefinitions, themes)) return false;
   environmentThemeDefinitions = themes;
   notifyCustomThemeListeners();
@@ -282,11 +326,17 @@ export function subscribeToCustomThemes(listener: () => void): () => void {
   };
 }
 
-export function getStandardThemeColors(appearance: ThemeAppearance): ThemeColors {
+export function getStandardThemeColors(
+  appearance: ThemeAppearance,
+): ThemeColors {
   if (appearance === "dark") {
-    return (standardDarkThemeColors ??= decodeThemeColors(DEFAULT_DARK_THEME_COLORS));
+    return (standardDarkThemeColors ??= decodeThemeColors(
+      DEFAULT_DARK_THEME_COLORS,
+    ));
   }
-  return (standardLightThemeColors ??= decodeThemeColors(DEFAULT_LIGHT_THEME_COLORS));
+  return (standardLightThemeColors ??= decodeThemeColors(
+    DEFAULT_LIGHT_THEME_COLORS,
+  ));
 }
 
 type ThemeRgbColor = {
@@ -333,13 +383,17 @@ function parseThemeColor(value: unknown): ParsedThemeColor | null {
 
 function formatThemeColorNumber(value: number, precision: number): string {
   const rounded = Math.abs(value) < 10 ** -precision / 2 ? 0 : value;
-  return rounded.toFixed(precision).replace(/(?:\.0+|(?:(\.[0-9]*?)0+))$/, "$1");
+  return rounded
+    .toFixed(precision)
+    .replace(/(?:\.0+|(?:(\.[0-9]*?)0+))$/, "$1");
 }
 
 function formatOklchThemeColor(color: ThemeOklch, alpha = 1): string {
   const normalizedHue = color.C < 0.0000005 ? 0 : ((color.h % 360) + 360) % 360;
   const body = `${formatThemeColorNumber(color.L, 6)} ${formatThemeColorNumber(color.C, 6)} ${formatThemeColorNumber(normalizedHue, 3)}`;
-  return alpha < 1 ? `oklch(${body} / ${formatThemeColorNumber(alpha, 4)})` : `oklch(${body})`;
+  return alpha < 1
+    ? `oklch(${body} / ${formatThemeColorNumber(alpha, 4)})`
+    : `oklch(${body})`;
 }
 
 export function toCanonicalThemeColor(value: unknown): string | null {
@@ -349,7 +403,9 @@ export function toCanonicalThemeColor(value: unknown): string | null {
 
 export function themeColorToHex(value: string): string | null {
   const color = parseThemeColor(value);
-  const parsed = color ? { rgb: themeOklchToRgb(color.color), alpha: color.alpha } : null;
+  const parsed = color
+    ? { rgb: themeOklchToRgb(color.color), alpha: color.alpha }
+    : null;
   if (!parsed) return null;
 
   const opaque = themeRgbToHexColor(parsed.rgb);
@@ -360,7 +416,10 @@ export function themeColorToHex(value: string): string | null {
   return `${opaque}${alpha}`;
 }
 
-function parseThemeRgbColor(value: string, fallback: ThemeRgbColor): ThemeRgbColor {
+function parseThemeRgbColor(
+  value: string,
+  fallback: ThemeRgbColor,
+): ThemeRgbColor {
   const parsed = parseThemeColor(value);
   return parsed ? themeOklchToRgb(parsed.color) : fallback;
 }
@@ -425,10 +484,16 @@ function mixThemeRgbColors(
 function themeRelativeLuminance(color: ThemeRgbColor): number {
   const linearize = (channel: number) => {
     const normalized = channel / 255;
-    return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+    return normalized <= 0.03928
+      ? normalized / 12.92
+      : ((normalized + 0.055) / 1.055) ** 2.4;
   };
 
-  return 0.2126 * linearize(color.r) + 0.7152 * linearize(color.g) + 0.0722 * linearize(color.b);
+  return (
+    0.2126 * linearize(color.r) +
+    0.7152 * linearize(color.g) +
+    0.0722 * linearize(color.b)
+  );
 }
 
 function srgbChannelToLinear(channel: number): number {
@@ -437,7 +502,10 @@ function srgbChannelToLinear(channel: number): number {
 }
 
 function linearChannelToSrgb(channel: number): number {
-  const c = channel <= 0.0031308 ? channel * 12.92 : 1.055 * channel ** (1 / 2.4) - 0.055;
+  const c =
+    channel <= 0.0031308
+      ? channel * 12.92
+      : 1.055 * channel ** (1 / 2.4) - 0.055;
   return Math.round(Math.min(1, Math.max(0, c)) * 255);
 }
 
@@ -454,7 +522,11 @@ function themeRgbToOklch(color: ThemeRgbColor): ThemeOklch {
   return { L, C: Math.hypot(a, bb), h: (Math.atan2(bb, a) * 180) / Math.PI };
 }
 
-function oklchToRgbUnclamped({ L, C, h }: ThemeOklch): { r: number; g: number; b: number } {
+function oklchToRgbUnclamped({ L, C, h }: ThemeOklch): {
+  r: number;
+  g: number;
+  b: number;
+} {
   const hr = (h * Math.PI) / 180;
   const a = C * Math.cos(hr);
   const bb = C * Math.sin(hr);
@@ -482,7 +554,10 @@ function mapThemeOklchToSrgbGamut(color: ThemeOklch): ThemeOklch {
   const chromaResolution = 0.000001;
   const steps = Math.max(
     1,
-    Math.ceil(Math.log2(Math.max(color.C, chromaResolution)) - Math.log2(chromaResolution)),
+    Math.ceil(
+      Math.log2(Math.max(color.C, chromaResolution)) -
+        Math.log2(chromaResolution),
+    ),
   );
   for (let step = 0; step < steps; step += 1) {
     const mid = (low + high) / 2;
@@ -514,7 +589,8 @@ function solveOklchLightness(
   let low = direction === "lighter" ? base.L : 0;
   let high = direction === "lighter" ? 1 : base.L;
   let candidate = { ...base };
-  if (themeContrastRatio(themeOklchToRgb(candidate), against) >= minContrast) return candidate;
+  if (themeContrastRatio(themeOklchToRgb(candidate), against) >= minContrast)
+    return candidate;
   for (let step = 0; step < 18; step += 1) {
     const mid = (low + high) / 2;
     candidate = { ...base, L: mid };
@@ -553,7 +629,8 @@ function standardStatusColors(canvas: ThemeRgbColor): {
   warningForeground: string;
   warningSurface: string;
 } {
-  const appearance: ThemeAppearance = themeRelativeLuminance(canvas) < 0.179 ? "dark" : "light";
+  const appearance: ThemeAppearance =
+    themeRelativeLuminance(canvas) < 0.179 ? "dark" : "light";
   const standard = STANDARD_STATUS_COLORS[appearance];
   const surfaceMix = appearance === "dark" ? 0.16 : 0.08;
   const surfaceOf = (value: string) =>
@@ -587,7 +664,9 @@ export function createVividThemeColors(
   const defaults = getDefaultThemeColors(appearance);
   const canvasRgb = parseThemeRgbColor(
     backgroundValue,
-    appearance === "dark" ? { r: 24, g: 15, b: 27 } : { r: 250, g: 245, b: 250 },
+    appearance === "dark"
+      ? { r: 24, g: 15, b: 27 }
+      : { r: 250, g: 245, b: 250 },
   );
   const accentRgb = parseThemeRgbColor(accentValue, { r: 168, g: 67, b: 112 });
   const canvas = themeRgbToOklch(canvasRgb);
@@ -611,7 +690,12 @@ export function createVividThemeColors(
     C: Math.min(0.035, accent.C * 0.25),
     h: hue,
   };
-  const text = solveOklchLightness(textBase, canvasRgb, 7, dark ? "lighter" : "darker");
+  const text = solveOklchLightness(
+    textBase,
+    canvasRgb,
+    7,
+    dark ? "lighter" : "darker",
+  );
   const textRgb = themeOklchToRgb(text);
   const textMutedRgb = standardMutedThemeText(canvasRgb, textRgb);
 
@@ -632,28 +716,56 @@ export function createVividThemeColors(
   const surfaceOverlay = surfaceAt(0.075);
   const border = surfaceAt(dark ? 0.16 : 0.12, Math.min(0.07, accent.C * 0.35));
   const input = surfaceAt(dark ? 0.21 : 0.16, Math.min(0.08, accent.C * 0.4));
-  const secondary = surfaceAt(dark ? 0.1 : 0.06, Math.min(0.09, accent.C * 0.5));
+  const secondary = surfaceAt(
+    dark ? 0.1 : 0.06,
+    Math.min(0.09, accent.C * 0.5),
+  );
   const secondaryRgb = themeOklchToRgb(secondary);
   const muted = surfaceAt(dark ? 0.06 : 0.04, Math.min(0.06, accent.C * 0.35));
   const mutedRgb = themeOklchToRgb(muted);
-  const accentSurface = surfaceAt(dark ? 0.13 : 0.08, Math.min(0.11, accent.C * 0.55));
+  const accentSurface = surfaceAt(
+    dark ? 0.13 : 0.08,
+    Math.min(0.11, accent.C * 0.55),
+  );
   const accentSurfaceRgb = themeOklchToRgb(accentSurface);
-  const messageSurface = surfaceAt(dark ? 0.16 : 0.1, Math.min(0.13, accent.C * 0.6));
+  const messageSurface = surfaceAt(
+    dark ? 0.16 : 0.1,
+    Math.min(0.13, accent.C * 0.6),
+  );
   const messageSurfaceRgb = themeOklchToRgb(messageSurface);
   const codeBackground = surfaceAt(0.035, tintC * 0.8);
-  const updateSurface = surfaceAt(dark ? 0.14 : 0.09, Math.min(0.12, accent.C * 0.55));
+  const updateSurface = surfaceAt(
+    dark ? 0.14 : 0.09,
+    Math.min(0.12, accent.C * 0.55),
+  );
 
   const foregroundOn = (surfaceRgb: ThemeRgbColor): string =>
     themeOklchToThemeColor(
-      solveOklchLightness(textBase, surfaceRgb, 4.6, dark ? "lighter" : "darker"),
+      solveOklchLightness(
+        textBase,
+        surfaceRgb,
+        4.6,
+        dark ? "lighter" : "darker",
+      ),
     );
-  const mutedForeground = themeRgbToThemeColor(readableThemeText(mutedRgb, textRgb, 1, 4.6));
-  const placeholder = themeRgbToThemeColor(readableThemeText(surfaceRaisedRgb, textRgb, 1, 4.6));
+  const mutedForeground = themeRgbToThemeColor(
+    readableThemeText(mutedRgb, textRgb, 1, 4.6),
+  );
+  const placeholder = themeRgbToThemeColor(
+    readableThemeText(surfaceRaisedRgb, textRgb, 1, 4.6),
+  );
 
-  const searchMatch = themeOklchToRgb(surfaceAt(0.22, Math.min(0.12, accent.C)));
-  const searchMatchActive = themeOklchToRgb(surfaceAt(0.4, Math.min(0.18, accent.C)));
+  const searchMatch = themeOklchToRgb(
+    surfaceAt(0.22, Math.min(0.12, accent.C)),
+  );
+  const searchMatchActive = themeOklchToRgb(
+    surfaceAt(0.4, Math.min(0.18, accent.C)),
+  );
 
-  const actionHover: ThemeOklch = { ...action, L: action.L + (dark ? 0.06 : -0.06) };
+  const actionHover: ThemeOklch = {
+    ...action,
+    L: action.L + (dark ? 0.06 : -0.06),
+  };
 
   return {
     ...defaults,
@@ -662,7 +774,9 @@ export function createVividThemeColors(
     chrome: themeRgbToThemeColor(canvasRgb),
     toolbar: themeRgbToThemeColor(canvasRgb),
     toolbarForeground: themeRgbToThemeColor(textRgb),
-    toolbarBorder: themeColor(surfaceAt(dark ? 0.14 : 0.1, Math.min(0.08, accent.C * 0.4))),
+    toolbarBorder: themeColor(
+      surfaceAt(dark ? 0.14 : 0.1, Math.min(0.08, accent.C * 0.4)),
+    ),
     toolbarControl: themeColor(surfaceAt(dark ? 0.09 : 0.05, tintC * 1.3)),
     toolbarControlForeground: themeRgbToThemeColor(textRgb),
     toolbarControlHover: themeColor(surfaceAt(dark ? 0.14 : 0.09, tintC * 1.6)),
@@ -696,27 +810,48 @@ export function createVividThemeColors(
     codeBackground: themeColor(codeBackground),
     codeForeground: themeRgbToThemeColor(textRgb),
     searchMatchBackground: themeRgbToThemeColor(searchMatch),
-    searchMatchForeground: themeRgbToThemeColor(readableThemeForeground(searchMatch)),
+    searchMatchForeground: themeRgbToThemeColor(
+      readableThemeForeground(searchMatch),
+    ),
     searchMatchActiveBackground: themeRgbToThemeColor(searchMatchActive),
-    searchMatchActiveForeground: themeRgbToThemeColor(readableThemeForeground(searchMatchActive)),
+    searchMatchActiveForeground: themeRgbToThemeColor(
+      readableThemeForeground(searchMatchActive),
+    ),
     sidebar: themeColor(sidebar),
     sidebarForeground: foregroundOn(sidebarRgb),
-    sidebarMutedForeground: themeRgbToThemeColor(standardMutedThemeText(sidebarRgb, textRgb)),
-    sidebarControlSurface: themeColor(surfaceAt(dark ? 0.1 : 0.07, tintC * 1.5)),
-    sidebarRowHover: themeColor(surfaceAt(dark ? 0.08 : 0.06, Math.min(0.08, accent.C * 0.45))),
-    sidebarRowActive: themeColor(surfaceAt(dark ? 0.12 : 0.09, Math.min(0.1, accent.C * 0.55))),
-    sidebarRowSelected: themeColor(surfaceAt(dark ? 0.14 : 0.1, Math.min(0.11, accent.C * 0.6))),
-    sidebarBorder: themeColor(surfaceAt(dark ? 0.17 : 0.12, Math.min(0.08, accent.C * 0.4))),
+    sidebarMutedForeground: themeRgbToThemeColor(
+      standardMutedThemeText(sidebarRgb, textRgb),
+    ),
+    sidebarControlSurface: themeColor(
+      surfaceAt(dark ? 0.1 : 0.07, tintC * 1.5),
+    ),
+    sidebarRowHover: themeColor(
+      surfaceAt(dark ? 0.08 : 0.06, Math.min(0.08, accent.C * 0.45)),
+    ),
+    sidebarRowActive: themeColor(
+      surfaceAt(dark ? 0.12 : 0.09, Math.min(0.1, accent.C * 0.55)),
+    ),
+    sidebarRowSelected: themeColor(
+      surfaceAt(dark ? 0.14 : 0.1, Math.min(0.11, accent.C * 0.6)),
+    ),
+    sidebarBorder: themeColor(
+      surfaceAt(dark ? 0.17 : 0.12, Math.min(0.08, accent.C * 0.4)),
+    ),
     terminalBackground: themeRgbToThemeColor(canvasRgb),
     terminalForeground: themeRgbToThemeColor(textRgb),
     terminalCursor: themeRgbToThemeColor(accentRgb),
-    terminalSelection: themeColor(surfaceAt(dark ? 0.18 : 0.12, Math.min(0.12, accent.C * 0.55))),
+    terminalSelection: themeColor(
+      surfaceAt(dark ? 0.18 : 0.12, Math.min(0.12, accent.C * 0.55)),
+    ),
     terminalScrollbar: themeColor(surfaceAt(dark ? 0.22 : 0.16, tintC)),
     terminalScrollbarHover: themeColor(surfaceAt(dark ? 0.3 : 0.22, tintC)),
   };
 }
 
-function themeContrastRatio(first: ThemeRgbColor, second: ThemeRgbColor): number {
+function themeContrastRatio(
+  first: ThemeRgbColor,
+  second: ThemeRgbColor,
+): number {
   const firstLuminance = themeRelativeLuminance(first);
   const secondLuminance = themeRelativeLuminance(second);
   const lighter = Math.max(firstLuminance, secondLuminance);
@@ -728,7 +863,9 @@ function readableThemeForeground(background: ThemeRgbColor): ThemeRgbColor {
   const lightContrast = themeContrastRatio(background, THEME_LIGHT_FOREGROUND);
   const darkContrast = themeContrastRatio(background, THEME_DARK_FOREGROUND);
   if (Math.max(lightContrast, darkContrast) >= 4.5) {
-    return lightContrast >= darkContrast ? THEME_LIGHT_FOREGROUND : THEME_DARK_FOREGROUND;
+    return lightContrast >= darkContrast
+      ? THEME_LIGHT_FOREGROUND
+      : THEME_DARK_FOREGROUND;
   }
 
   return themeContrastRatio(background, THEME_WHITE_FOREGROUND) >=
@@ -751,7 +888,11 @@ function readableThemeText(
   let upperAmount = amount;
   for (let index = 0; index < 12; index += 1) {
     const candidateAmount = (lowerAmount + upperAmount) / 2;
-    const candidate = mixThemeRgbColors(foreground, background, candidateAmount);
+    const candidate = mixThemeRgbColors(
+      foreground,
+      background,
+      candidateAmount,
+    );
     if (themeContrastRatio(candidate, background) >= minimumRatio) {
       readable = candidate;
       lowerAmount = candidateAmount;
@@ -776,8 +917,12 @@ function standardMutedThemeText(
   return readableThemeText(background, foreground, 1, target);
 }
 
-export function getDefaultThemeColors(appearance: ThemeAppearance): ThemeColors {
-  return appearance === "dark" ? ORCHID_THEME.variants!.dark! : ORCHID_THEME.colors;
+export function getDefaultThemeColors(
+  appearance: ThemeAppearance,
+): ThemeColors {
+  return appearance === "dark"
+    ? ORCHID_THEME.variants!.dark!
+    : ORCHID_THEME.colors;
 }
 
 export function updateThemeColorFamily(
@@ -788,11 +933,16 @@ export function updateThemeColorFamily(
 ): ThemeColors {
   const parsedSelected = parseThemeColor(value);
   if (!parsedSelected) return { ...colors, [role]: value };
-  const normalized = formatOklchThemeColor(parsedSelected.color, parsedSelected.alpha);
+  const normalized = formatOklchThemeColor(
+    parsedSelected.color,
+    parsedSelected.alpha,
+  );
 
   const canvas = parseThemeRgbColor(
     colors.canvas,
-    appearance === "dark" ? { r: 24, g: 15, b: 27 } : { r: 250, g: 245, b: 250 },
+    appearance === "dark"
+      ? { r: 24, g: 15, b: 27 }
+      : { r: 250, g: 245, b: 250 },
   );
   const selected = themeOklchToRgb(parsedSelected.color);
   const selectedOn = (background: ThemeRgbColor) =>
@@ -802,7 +952,8 @@ export function updateThemeColorFamily(
   const canvasIsDark = themeRelativeLuminance(canvas) < 0.179;
   const terminalIsDark = themeRelativeLuminance(selectedOnCanvas) < 0.179;
   const colorOf = (color: ThemeRgbColor) => themeRgbToThemeColor(color);
-  const foregroundOn = (background: ThemeRgbColor) => colorOf(readableThemeForeground(background));
+  const foregroundOn = (background: ThemeRgbColor) =>
+    colorOf(readableThemeForeground(background));
   const selectedToneOn = (background: ThemeRgbColor) =>
     themeOklchToThemeColor(
       solveOklchLightness(
@@ -813,7 +964,11 @@ export function updateThemeColorFamily(
       ),
     );
   const statusColors = () => {
-    const surface = mixThemeRgbColors(canvas, selectedOnCanvas, canvasIsDark ? 0.16 : 0.08);
+    const surface = mixThemeRgbColors(
+      canvas,
+      selectedOnCanvas,
+      canvasIsDark ? 0.16 : 0.08,
+    );
     return {
       foreground: selectedToneOn(surface),
       surface: colorOf(surface),
@@ -822,7 +977,12 @@ export function updateThemeColorFamily(
 
   switch (role) {
     case "canvas":
-      return { ...colors, canvas: normalized, chrome: normalized, toolbar: normalized };
+      return {
+        ...colors,
+        canvas: normalized,
+        chrome: normalized,
+        toolbar: normalized,
+      };
     case "surface":
     case "surfaceRaised":
     case "surfaceOverlay":
@@ -869,7 +1029,11 @@ export function updateThemeColorFamily(
         toolbarControlHover: normalized,
       };
     case "accent": {
-      const updateSurface = mixThemeRgbColors(canvas, selectedOnCanvas, canvasIsDark ? 0.32 : 0.16);
+      const updateSurface = mixThemeRgbColors(
+        canvas,
+        selectedOnCanvas,
+        canvasIsDark ? 0.32 : 0.16,
+      );
       return {
         ...colors,
         accent: normalized,
@@ -884,7 +1048,8 @@ export function updateThemeColorFamily(
     case "messageAction": {
       const actionForeground = readableThemeForeground(selectedOnCanvas);
       const towardOpposite =
-        actionForeground === THEME_LIGHT_FOREGROUND || actionForeground === THEME_WHITE_FOREGROUND
+        actionForeground === THEME_LIGHT_FOREGROUND ||
+        actionForeground === THEME_WHITE_FOREGROUND
           ? THEME_BLACK_FOREGROUND
           : THEME_WHITE_FOREGROUND;
       const actionHover = mixThemeRgbColors(selected, towardOpposite, 0.12);
@@ -933,8 +1098,12 @@ export function updateThemeColorFamily(
       const selectedOnSidebar = selectedOn(sidebar);
       return {
         ...colors,
-        sidebarRowHover: colorOf(mixThemeRgbColors(sidebar, selectedOnSidebar, 0.5)),
-        sidebarRowActive: colorOf(mixThemeRgbColors(sidebar, selectedOnSidebar, 0.8)),
+        sidebarRowHover: colorOf(
+          mixThemeRgbColors(sidebar, selectedOnSidebar, 0.5),
+        ),
+        sidebarRowActive: colorOf(
+          mixThemeRgbColors(sidebar, selectedOnSidebar, 0.8),
+        ),
         sidebarRowSelected: normalized,
       };
     }
@@ -945,13 +1114,25 @@ export function updateThemeColorFamily(
         terminalBackground: normalized,
         terminalForeground: colorOf(terminalForeground),
         terminalSelection: colorOf(
-          mixThemeRgbColors(selectedOnCanvas, accent, terminalIsDark ? 0.35 : 0.18),
+          mixThemeRgbColors(
+            selectedOnCanvas,
+            accent,
+            terminalIsDark ? 0.35 : 0.18,
+          ),
         ),
         terminalScrollbar: colorOf(
-          mixThemeRgbColors(selectedOnCanvas, terminalForeground, terminalIsDark ? 0.42 : 0.22),
+          mixThemeRgbColors(
+            selectedOnCanvas,
+            terminalForeground,
+            terminalIsDark ? 0.42 : 0.22,
+          ),
         ),
         terminalScrollbarHover: colorOf(
-          mixThemeRgbColors(selectedOnCanvas, terminalForeground, terminalIsDark ? 0.55 : 0.32),
+          mixThemeRgbColors(
+            selectedOnCanvas,
+            terminalForeground,
+            terminalIsDark ? 0.55 : 0.32,
+          ),
         ),
       };
     }
@@ -978,14 +1159,21 @@ export function updateThemeColorFamily(
   }
 }
 
-const BUILT_IN_THEME_DEFINITIONS: ReadonlyArray<ThemeDefinition> = BUILT_IN_THEMES;
+const BUILT_IN_THEME_DEFINITIONS: ReadonlyArray<ThemeDefinition> =
+  BUILT_IN_THEMES;
 
-export function getThemeDefinition(theme: ThemePreference): ThemeDefinition | null {
+export function getThemeDefinition(
+  theme: ThemePreference,
+): ThemeDefinition | null {
   const themeId = theme;
   return (
-    BUILT_IN_THEME_DEFINITIONS.find((definition) => definition.id === themeId) ??
+    BUILT_IN_THEME_DEFINITIONS.find(
+      (definition) => definition.id === themeId,
+    ) ??
     getCustomThemes().find((definition) => definition.id === themeId) ??
-    environmentThemeDefinitions.find((definition) => definition.id === themeId) ??
+    environmentThemeDefinitions.find(
+      (definition) => definition.id === themeId,
+    ) ??
     null
   );
 }
@@ -993,8 +1181,8 @@ export function getThemeDefinition(theme: ThemePreference): ThemeDefinition | nu
 export function themeAllowsSidebarArtwork(theme: ThemePreference): boolean {
   const themeId = theme;
   return (
-    BUILT_IN_THEME_DEFINITIONS.find((definition) => definition.id === themeId)?.sidebarArtwork ===
-    true
+    BUILT_IN_THEME_DEFINITIONS.find((definition) => definition.id === themeId)
+      ?.sidebarArtwork === true
   );
 }
 
@@ -1003,7 +1191,9 @@ export function themeAllowsSidebarArtwork(theme: ThemePreference): boolean {
  * light/dark mix and leave the appearance tiles disagreeing with what is on
  * screen, so every path that selects a theme has to make the same call.
  */
-export function singleAppearanceOf(theme: ThemeDefinition): ThemeAppearance | null {
+export function singleAppearanceOf(
+  theme: ThemeDefinition,
+): ThemeAppearance | null {
   const modes = getThemeModes(theme);
   return modes.length === 1 ? modes[0]! : null;
 }
@@ -1016,11 +1206,17 @@ export function getThemeColorsForMode(
   return theme.variants?.[mode] ?? null;
 }
 
-export function getThemeModes(theme: ThemeDefinition): ReadonlyArray<ThemeAppearance> {
-  return (["light", "dark"] as const).filter((mode) => getThemeColorsForMode(theme, mode) !== null);
+export function getThemeModes(
+  theme: ThemeDefinition,
+): ReadonlyArray<ThemeAppearance> {
+  return (["light", "dark"] as const).filter(
+    (mode) => getThemeColorsForMode(theme, mode) !== null,
+  );
 }
 
-export function getThemePreferenceMode(theme: ThemePreference): ThemeAppearance | null {
+export function getThemePreferenceMode(
+  theme: ThemePreference,
+): ThemeAppearance | null {
   if (theme === "system") return null;
   if (theme === "light" || theme === "dark") return theme;
   return getThemeDefinition(theme)?.appearance ?? null;
@@ -1057,7 +1253,10 @@ function saveCustomThemes(
 ): void {
   if (typeof window === "undefined") return;
   try {
-    frameStorage.setItem(CUSTOM_THEMES_STORAGE_KEY, JSON.stringify(storedThemes));
+    frameStorage.setItem(
+      CUSTOM_THEMES_STORAGE_KEY,
+      JSON.stringify(storedThemes),
+    );
     customThemeLibrarySnapshot = { status: "ready", storedThemes, themes };
   } catch (cause) {
     throw new ThemeLibraryStorageError({
@@ -1084,7 +1283,10 @@ function requireWritableCustomThemeLibrary(
   return snapshot;
 }
 
-function getWritableCustomThemeLibrary(): Extract<CustomThemeLibrarySnapshot, { status: "ready" }> {
+function getWritableCustomThemeLibrary(): Extract<
+  CustomThemeLibrarySnapshot,
+  { status: "ready" }
+> {
   return requireWritableCustomThemeLibrary(getCustomThemeLibrarySnapshot());
 }
 
@@ -1099,7 +1301,10 @@ function storedThemeHasId(storedTheme: unknown, themeId: string): boolean {
   return isRecord(storedTheme) && storedTheme.id === themeId;
 }
 
-function storedThemeHasCollectionId(storedTheme: unknown, collectionId: string): boolean {
+function storedThemeHasCollectionId(
+  storedTheme: unknown,
+  collectionId: string,
+): boolean {
   return (
     isRecord(storedTheme) &&
     isRecord(storedTheme.collection) &&
@@ -1114,7 +1319,9 @@ export function installCustomTheme(theme: ThemeDefinition): ThemeDefinition {
   const library = getWritableCustomThemeLibrary();
   if (
     BUILT_IN_THEME_DEFINITIONS.some((existing) => existing.id === theme.id) ||
-    library.storedThemes.some((storedTheme) => storedThemeHasId(storedTheme, theme.id))
+    library.storedThemes.some((storedTheme) =>
+      storedThemeHasId(storedTheme, theme.id),
+    )
   ) {
     throw new Error(`A theme named "${theme.label}" is already installed.`);
   }
@@ -1159,11 +1366,14 @@ export function replaceCustomThemeCollection(
   themes: ReadonlyArray<ThemeDefinition>,
   options?: { expectedCollection?: ReadonlyArray<ThemeDefinition> },
 ): ReadonlyArray<ThemeDefinition> {
-  if (themes.length === 0) throw new Error("A theme collection cannot be empty.");
+  if (themes.length === 0)
+    throw new Error("A theme collection cannot be empty.");
 
   const validated = themes.map((theme) => parseStoredTheme(theme));
   if (
-    validated.some((theme) => theme === null || theme.collection?.id !== collectionId) ||
+    validated.some(
+      (theme) => theme === null || theme.collection?.id !== collectionId,
+    ) ||
     new Set(validated.map((theme) => theme?.id)).size !== validated.length
   ) {
     throw new Error("That theme collection is invalid.");
@@ -1171,14 +1381,21 @@ export function replaceCustomThemeCollection(
   const replacement = validated as ThemeDefinition[];
   const library = readWritableCustomThemeLibrary();
   const current = library.themes;
-  const currentCollection = current.filter((theme) => theme.collection?.id === collectionId);
+  const currentCollection = current.filter(
+    (theme) => theme.collection?.id === collectionId,
+  );
   if (
     options?.expectedCollection &&
-    JSON.stringify(currentCollection) !== JSON.stringify(options.expectedCollection)
+    JSON.stringify(currentCollection) !==
+      JSON.stringify(options.expectedCollection)
   ) {
-    throw new Error("Your installed themes changed while this package was downloading. Try again.");
+    throw new Error(
+      "Your installed themes changed while this package was downloading. Try again.",
+    );
   }
-  const occupiedIds = new Set(BUILT_IN_THEME_DEFINITIONS.map((theme) => theme.id));
+  const occupiedIds = new Set(
+    BUILT_IN_THEME_DEFINITIONS.map((theme) => theme.id),
+  );
   for (const storedTheme of library.storedThemes) {
     if (
       !storedThemeHasCollectionId(storedTheme, collectionId) &&
@@ -1192,7 +1409,9 @@ export function replaceCustomThemeCollection(
     (theme) => RESERVED_THEME_IDS.has(theme.id) || occupiedIds.has(theme.id),
   );
   if (conflictingTheme) {
-    throw new Error(`A theme named "${conflictingTheme.label}" is already installed.`);
+    throw new Error(
+      `A theme named "${conflictingTheme.label}" is already installed.`,
+    );
   }
 
   const nextStoredThemes: unknown[] = [];
@@ -1219,7 +1438,9 @@ export function removeCustomThemes(themeIds: ReadonlyArray<string>): void {
   const removedIds = new Set(themeIds);
   if (removedIds.size === 0) return;
   const library = getWritableCustomThemeLibrary();
-  const nextThemes = library.themes.filter((theme) => !removedIds.has(theme.id));
+  const nextThemes = library.themes.filter(
+    (theme) => !removedIds.has(theme.id),
+  );
   if (nextThemes.length === library.themes.length) return;
   saveCustomThemes(
     library.storedThemes.filter(
@@ -1259,21 +1480,27 @@ export function parseThemeFile(value: unknown): ThemeDefinition {
     throw new Error("Theme files must contain a JSON object.");
   }
   if (value.version !== THEME_FILE_VERSION) {
-    throw new Error(`This theme file uses an unsupported version. Expected ${THEME_FILE_VERSION}.`);
+    throw new Error(
+      `This theme file uses an unsupported version. Expected ${THEME_FILE_VERSION}.`,
+    );
   }
 
   const name = value.name;
   const appearance = value.appearance;
   const rawColors = value.colors;
-  if (!isThemeLabel(name)) throw new Error("Theme files need a name (48 characters or fewer).");
+  if (!isThemeLabel(name))
+    throw new Error("Theme files need a name (48 characters or fewer).");
   if (!isThemeAppearance(appearance)) {
     throw new Error('Theme files need an appearance of "light" or "dark".');
   }
-  if (!isRecord(rawColors)) throw new Error("Theme files need a colors object.");
+  if (!isRecord(rawColors))
+    throw new Error("Theme files need a colors object.");
 
   const id = value.id === undefined ? themeIdFromName(name) : value.id;
   if (!isThemeId(id)) {
-    throw new Error("Theme ids may only contain lowercase letters, numbers, and hyphens.");
+    throw new Error(
+      "Theme ids may only contain lowercase letters, numbers, and hyphens.",
+    );
   }
   if (RESERVED_THEME_IDS.has(id)) {
     throw new Error(`The theme id "${id}" is reserved.`);
@@ -1288,13 +1515,18 @@ export function parseThemeFile(value: unknown): ThemeDefinition {
   const fallback = getDefaultThemeColors(appearance);
   const variants: Partial<Record<ThemeAppearance, ThemeColors>> = {};
   if (value.variants !== undefined) {
-    if (!isRecord(value.variants)) throw new Error("Theme variants must be an object.");
-    for (const [variantAppearance, variantColors] of Object.entries(value.variants)) {
+    if (!isRecord(value.variants))
+      throw new Error("Theme variants must be an object.");
+    for (const [variantAppearance, variantColors] of Object.entries(
+      value.variants,
+    )) {
       if (!isThemeAppearance(variantAppearance)) {
         throw new Error('Theme variants may only be named "light" or "dark".');
       }
       if (variantAppearance === appearance) {
-        throw new Error(`Theme variants must not repeat the base appearance "${appearance}".`);
+        throw new Error(
+          `Theme variants must not repeat the base appearance "${appearance}".`,
+        );
       }
       const variantFallback = getDefaultThemeColors(variantAppearance);
       variants[variantAppearance] = {
@@ -1324,7 +1556,9 @@ export function serializeThemeFile(theme: ThemeDefinition): string {
     appearance: canonicalTheme.appearance,
     colors: canonicalTheme.colors,
     ...(canonicalTheme.variants ? { variants: canonicalTheme.variants } : {}),
-    ...(canonicalTheme.collection ? { collection: canonicalTheme.collection } : {}),
+    ...(canonicalTheme.collection
+      ? { collection: canonicalTheme.collection }
+      : {}),
     ...(canonicalTheme.managed ? { managed: true } : {}),
   };
   return `${JSON.stringify(file, null, 2)}\n`;
@@ -1403,7 +1637,10 @@ export const THEME_PREVIEW_ID = "__preview";
 /**
  * Callers restore the stored theme (refreshTheme) when the draft goes away.
  */
-export function applyThemeColorPreview(colors: ThemeColors, appearance: ThemeAppearance): void {
+export function applyThemeColorPreview(
+  colors: ThemeColors,
+  appearance: ThemeAppearance,
+): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   if (!root?.style) return;
@@ -1411,13 +1648,19 @@ export function applyThemeColorPreview(colors: ThemeColors, appearance: ThemeApp
   root.dataset.themeId = THEME_PREVIEW_ID;
   root.classList.toggle("dark", appearance === "dark");
   root.dataset.theme = appearance;
-  for (const [role, value] of Object.entries(colors) as Array<[ThemeColorRole, string]>) {
-    if (isThemeColor(value)) root.style.setProperty(APP_THEME_VARIABLES[role], value);
+  for (const [role, value] of Object.entries(colors) as Array<
+    [ThemeColorRole, string]
+  >) {
+    if (isThemeColor(value))
+      root.style.setProperty(APP_THEME_VARIABLES[role], value);
   }
   setThemePreviewAppearance(appearance);
 }
 
-export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppearance): void {
+export function applyThemePalette(
+  theme: ThemePreference,
+  appearance?: ThemeAppearance,
+): void {
   if (typeof document === "undefined") return;
 
   const root = document.documentElement;
@@ -1430,7 +1673,9 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
     root.dataset.themeId = palette.id;
     const mode = appearance ?? palette.appearance;
     const colors = getThemeColorsForMode(palette, mode) ?? palette.colors;
-    for (const [role, value] of Object.entries(colors) as Array<[ThemeColorRole, string]>) {
+    for (const [role, value] of Object.entries(colors) as Array<
+      [ThemeColorRole, string]
+    >) {
       root.style.setProperty(APP_THEME_VARIABLES[role], value);
     }
     return;
@@ -1450,11 +1695,13 @@ export function resolveThemeAppearance(
   halves?: ThemeHalves | null,
 ): "light" | "dark" {
   const systemAppearance = systemDark ? "dark" : "light";
-  const mode = appearanceMode ?? ((followSystem ?? theme === "system") ? "system" : null);
+  const mode =
+    appearanceMode ?? ((followSystem ?? theme === "system") ? "system" : null);
   if (mode === "system") {
     if (halves?.[systemAppearance]) return systemAppearance;
     const definition = getThemeDefinition(theme);
-    return definition && getThemeColorsForMode(definition, systemAppearance) === null
+    return definition &&
+      getThemeColorsForMode(definition, systemAppearance) === null
       ? definition.appearance
       : systemAppearance;
   }
@@ -1474,16 +1721,21 @@ export function resolveDesktopTheme(
   appearanceMode?: ThemePreferenceMode,
   halves?: ThemeHalves | null,
 ): "light" | "dark" | "system" {
-  const mode = appearanceMode ?? ((followSystem ?? theme === "system") ? "system" : null);
+  const mode =
+    appearanceMode ?? ((followSystem ?? theme === "system") ? "system" : null);
   if (mode === "system") {
     const definition = getThemeDefinition(theme);
     const hasLightMode =
       halves?.light !== undefined ||
-      (definition !== null && getThemeColorsForMode(definition, "light") !== null);
+      (definition !== null &&
+        getThemeColorsForMode(definition, "light") !== null);
     const hasDarkMode =
       halves?.dark !== undefined ||
-      (definition !== null && getThemeColorsForMode(definition, "dark") !== null);
-    return definition && (!hasLightMode || !hasDarkMode) ? definition.appearance : "system";
+      (definition !== null &&
+        getThemeColorsForMode(definition, "dark") !== null);
+    return definition && (!hasLightMode || !hasDarkMode)
+      ? definition.appearance
+      : "system";
   }
   if (mode === "light" || mode === "dark") {
     if (halves?.[mode]) return mode;
@@ -1512,11 +1764,16 @@ export function parseThemeHalves(raw: string | null): ThemeHalves | null {
       const themeId = value[appearance];
       if (typeof themeId !== "string") continue;
       const definition = getThemeDefinition(themeId);
-      if (definition && getThemeColorsForMode(definition, appearance) !== null) {
+      if (
+        definition &&
+        getThemeColorsForMode(definition, appearance) !== null
+      ) {
         halves[appearance] = definition.id;
       }
     }
-    return halves.light !== undefined || halves.dark !== undefined ? halves : null;
+    return halves.light !== undefined || halves.dark !== undefined
+      ? halves
+      : null;
   } catch {
     return null;
   }

@@ -34,25 +34,34 @@ describe("describeWork", () => {
   });
 
   it("joins two files with and", () => {
-    expect(describeWork([edit("a/one.ts", "b/two.ts")])?.text).toBe("Edited one.ts and two.ts");
+    expect(describeWork([edit("a/one.ts", "b/two.ts")])?.text).toBe(
+      "Edited one.ts and two.ts",
+    );
   });
 
   it("leads with edits and counts the next kind of work", () => {
-    const headline = describeWork([command("ls"), edit("x.ts"), command("pnpm test")]);
+    const headline = describeWork([
+      command("ls"),
+      edit("x.ts"),
+      command("pnpm test"),
+    ]);
     expect(headline?.text).toBe("Edited x.ts, ran 2 commands");
     expect(headline?.action).toBe("edit");
   });
 
   it("counts commands", () => {
-    expect(describeWork([command("ls"), command("pwd"), command("git status")])?.text).toBe(
-      "Ran 3 commands",
-    );
+    expect(
+      describeWork([command("ls"), command("pwd"), command("git status")])
+        ?.text,
+    ).toBe("Ran 3 commands");
     expect(describeWork([command("ls")])?.text).toBe("Ran 1 command");
   });
 
   it("says a turn of only thinking was thought", () => {
     expect(
-      describeWork([entry({ itemType: "reasoning", tone: "thinking", detail: "Hm" })]),
+      describeWork([
+        entry({ itemType: "reasoning", tone: "thinking", detail: "Hm" }),
+      ]),
     ).toMatchObject({ action: "reasoning", text: "Thought" });
   });
 

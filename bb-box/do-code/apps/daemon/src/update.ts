@@ -31,7 +31,11 @@ export type UpdateOutcome =
   | { readonly outcome: "current" }
   /** The server offers the version that would not start. */
   | { readonly outcome: "skipped"; readonly version: string }
-  | { readonly outcome: "installed"; readonly from: string; readonly version: string };
+  | {
+      readonly outcome: "installed";
+      readonly from: string;
+      readonly version: string;
+    };
 
 /** The file a new daemon is written to before it takes the place of the one that is running. */
 export const incomingPath = (script: string) => `${script}.new`;
@@ -56,24 +60,31 @@ const run = (file: string, args: string[]) =>
 export async function update(options: UpdateOptions): Promise<UpdateOutcome> {
   const get = options.fetch ?? fetch;
   const answered = await get(`${options.server}/api/daemon-version`);
-  if (!answered.ok) throw new Error(`The server answered ${answered.status} for its version.`);
+  if (!answered.ok)
+    throw new Error(`The server answered ${answered.status} for its version.`);
   const offered = (await answered.json()) as Partial<Offered>;
   if (typeof offered.version !== "string" || offered.version === "") {
     throw new Error("The server did not say which version it serves.");
   }
   if (offered.version === options.current) return { outcome: "current" };
-  if (offered.version === options.bad) return { outcome: "skipped", version: offered.version };
+  if (offered.version === options.bad)
+    return { outcome: "skipped", version: offered.version };
   // A server from before daemons updated themselves says no more than the version.
   if (typeof offered.sha256 !== "string") {
-    throw new Error("The server does not say what its daemon should add up to.");
+    throw new Error(
+      "The server does not say what its daemon should add up to.",
+    );
   }
 
   const downloaded = await get(`${options.server}/daemon.js`);
-  if (!downloaded.ok) throw new Error(`The server answered ${downloaded.status} for the daemon.`);
+  if (!downloaded.ok)
+    throw new Error(`The server answered ${downloaded.status} for the daemon.`);
   const bundle = new Uint8Array(await downloaded.arrayBuffer());
   const sum = createHash("sha256").update(bundle).digest("hex");
   if (sum !== offered.sha256) {
-    throw new Error("What was downloaded is not what the server said it would send.");
+    throw new Error(
+      "What was downloaded is not what the server said it would send.",
+    );
   }
 
   const incoming = incomingPath(options.script);
@@ -81,7 +92,9 @@ export async function update(options: UpdateOptions): Promise<UpdateOutcome> {
   try {
     const says = (await run(options.node, [incoming, "--version"])).trim();
     if (says !== offered.version) {
-      throw new Error(`The new daemon says it is "${says}", not ${offered.version}.`);
+      throw new Error(
+        `The new daemon says it is "${says}", not ${offered.version}.`,
+      );
     }
     await fs.copyFile(options.script, previousPath(options.script));
     // In one step, so that there is never half a daemon where the service looks for one.
@@ -90,7 +103,11 @@ export async function update(options: UpdateOptions): Promise<UpdateOutcome> {
     await fs.rm(incoming, { force: true });
     throw error;
   }
-  return { outcome: "installed", from: options.current, version: offered.version };
+  return {
+    outcome: "installed",
+    from: options.current,
+    version: offered.version,
+  };
 }
 
 /** Put back the daemon that the running one replaced. Resolves with whether there was one. */

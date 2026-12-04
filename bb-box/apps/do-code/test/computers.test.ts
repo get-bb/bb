@@ -39,7 +39,11 @@ type Machine = {
 };
 
 beforeAll(async () => {
-  ({ platform, workspace: ws, ...people } = await withTwo(withComputer(echoEnv)));
+  ({
+    platform,
+    workspace: ws,
+    ...people
+  } = await withTwo(withComputer(echoEnv)));
   await platform.waitFor(/\[do-code\] ready/, 60_000);
   await serversComputer(platform, people.ada, ws);
   ada = new Client(platform, people.ada, ws);
@@ -59,7 +63,12 @@ const named = async (client: Client, name: string) =>
   (await listed(client)).find((one) => one.name === name);
 
 /** Run one tool in a thread by the echo model's `/tool`, and the call once it has ended. */
-async function tool(client: Client, threadId: string, name: string, args: unknown) {
+async function tool(
+  client: Client,
+  threadId: string,
+  name: string,
+  args: unknown,
+) {
   const view = await client.follow(threadId);
   const before = toolsOf(view.state!).length;
   await client.ok("threads.send", {
@@ -74,7 +83,9 @@ async function tool(client: Client, threadId: string, name: string, args: unknow
   return toolsOf(state).at(-1)!;
 }
 async function thread(client: Client) {
-  const made = (await client.ok("threads.create", { requestId: requestId() })) as { id: string };
+  const made = (await client.ok("threads.create", {
+    requestId: requestId(),
+  })) as { id: string };
   return made.id;
 }
 
@@ -98,14 +109,20 @@ describe("a member's own computer", () => {
 
     laptop = await pairDaemon(install.server, "--name", "bea-laptop");
     // The page it sends her to is Machines', in the shell.
-    expect(laptop.verifyUrl).toBe(`${platform.url}/a/machines/pair?code=${laptop.code}`);
-    expect(await page("bea").pageOk("pairing.get", { code: laptop.code })).toMatchObject({
+    expect(laptop.verifyUrl).toBe(
+      `${platform.url}/a/machines/pair?code=${laptop.code}`,
+    );
+    expect(
+      await page("bea").pageOk("pairing.get", { code: laptop.code }),
+    ).toMatchObject({
       code: laptop.code,
       name: "bea-laptop",
       home: laptop.home,
       readOnly: false,
     });
-    expect(await page("bea").pageOk("pairing.confirm", { code: laptop.code })).toMatchObject({
+    expect(
+      await page("bea").pageOk("pairing.confirm", { code: laptop.code }),
+    ).toMatchObject({
       name: "bea-laptop",
       owner: beaId,
       shared: false,
@@ -114,11 +131,19 @@ describe("a member's own computer", () => {
     machine = (await named(bea, "bea-laptop"))!;
     expect(machine).toMatchObject({ owner: `user:${beaId}`, shared: false });
     // A code works once.
-    expect((await page("bea").page("pairing.get", { code: laptop.code })).body).toMatchObject({
-      error: { name: "NotFound", message: "That code is not valid or has expired." },
+    expect(
+      (await page("bea").page("pairing.get", { code: laptop.code })).body,
+    ).toMatchObject({
+      error: {
+        name: "NotFound",
+        message: "That code is not valid or has expired.",
+      },
     });
     // Its daemon collects its token and connects.
-    await waitUntil(async () => (await named(bea, "bea-laptop"))?.online === true, 30_000);
+    await waitUntil(
+      async () => (await named(bea, "bea-laptop"))?.online === true,
+      30_000,
+    );
     expect(await named(bea, "bea-laptop")).toMatchObject({
       report: { home: laptop.home },
       sharedWith: [],
@@ -145,9 +170,14 @@ describe("a member's own computer", () => {
       });
     }
     const adas = await thread(ada);
-    const refused = await tool(ada, adas, "bash", { command: "pwd", machine: "bea-laptop" });
+    const refused = await tool(ada, adas, "bash", {
+      command: "pwd",
+      machine: "bea-laptop",
+    });
     expect(refused.status).toBe("error");
-    expect(String(refused.output)).toContain('There is no machine called "bea-laptop"');
+    expect(String(refused.output)).toContain(
+      'There is no machine called "bea-laptop"',
+    );
 
     // Shared with Ada: what it means, said to Bea as she shares it.
     const shared = await page("bea").pageOk("share", {
@@ -156,17 +186,29 @@ describe("a member's own computer", () => {
       shared: true,
     });
     expect(shared.sharedWith).toEqual([adaId]);
-    expect((await named(bea, "bea-laptop"))?.sharedWith).toEqual([{ id: adaId, name: "Ada" }]);
+    expect((await named(bea, "bea-laptop"))?.sharedWith).toEqual([
+      { id: adaId, name: "Ada" },
+    ]);
     expect(shared.sharing).toBe(
       `Sharing bea-laptop lets whoever it is shared with run commands there, through the apps they use, as the user its program was started by (home ${laptop.home}): they can read and change whatever that user can.`,
     );
     // Ada sees it, is not told whom else it is shared with, and may not change it.
-    expect(await named(ada, "bea-laptop")).toMatchObject({ sharedWith: [], shared: false });
-    expect((await page("ada").page("update", { machine: key(), name: "mine" })).body).toMatchObject(
-      { error: { name: "Denied", message: "Only whoever bea-laptop belongs to may change it." } },
-    );
+    expect(await named(ada, "bea-laptop")).toMatchObject({
+      sharedWith: [],
+      shared: false,
+    });
+    expect(
+      (await page("ada").page("update", { machine: key(), name: "mine" })).body,
+    ).toMatchObject({
+      error: {
+        name: "Denied",
+        message: "Only whoever bea-laptop belongs to may change it.",
+      },
+    });
     // Her thread works there when it names it; her threads still work on her own by default.
-    expect(await tool(ada, adas, "bash", { command: "pwd", machine: "bea-laptop" })).toMatchObject({
+    expect(
+      await tool(ada, adas, "bash", { command: "pwd", machine: "bea-laptop" }),
+    ).toMatchObject({
       status: "done",
       output: `${laptop.home}\n`,
     });
@@ -176,7 +218,11 @@ describe("a member's own computer", () => {
     const adas = await thread(ada);
     const on = { machine: "bea-laptop" };
     expect(
-      await tool(ada, adas, "write", { path: "note.txt", content: "kept\n", ...on }),
+      await tool(ada, adas, "write", {
+        path: "note.txt",
+        content: "kept\n",
+        ...on,
+      }),
     ).toMatchObject({ status: "done" });
     await page("bea").pageOk("update", { machine: key(), readOnly: true });
     // Through Do Code's tools, in Ada's thread.
@@ -196,7 +242,10 @@ describe("a member's own computer", () => {
     const at = (path: string) => `${laptop.home}/${path}`;
     const writing: [string, Record<string, unknown>][] = [
       ["exec.start", { run: "ro", command: "true", waitMs: 0 }],
-      ["jobs.start", { scope: "ro", id: "ro", command: "true", lifeMs: 60_000, waitMs: 0 }],
+      [
+        "jobs.start",
+        { scope: "ro", id: "ro", command: "true", lifeMs: 60_000, waitMs: 0 },
+      ],
       ["files.write", { path: at("ro.txt"), data: "" }],
       ["files.mkdir", { path: at("ro"), recursive: true }],
       ["files.remove", { path: at(".bb-box"), recursive: true, force: true }],
@@ -204,44 +253,75 @@ describe("a member's own computer", () => {
       ["files.stage", { path: at("ro.txt"), size: 1 }],
     ];
     for (const [op, input] of writing) {
-      expect(await viaAda.call(op, { machine: key(), ...input }), op).toMatchObject({
+      expect(
+        await viaAda.call(op, { machine: key(), ...input }),
+        op,
+      ).toMatchObject({
         error: { name: "ReadOnly", message: "bea-laptop is read-only." },
       });
     }
     expect(
-      (await viaAda.ok("files.stat", { machine: key(), path: laptop.home })).stat,
+      (await viaAda.ok("files.stat", { machine: key(), path: laptop.home }))
+        .stat,
     ).toMatchObject({ kind: "directory" });
     await page("bea").pageOk("update", { machine: key(), readOnly: false });
-    expect(await tool(ada, adas, "bash", { command: "echo writable", ...on })).toMatchObject({
+    expect(
+      await tool(ada, adas, "bash", { command: "echo writable", ...on }),
+    ).toMatchObject({
       status: "done",
       output: "writable\n",
     });
 
     // A daemon started read-only: so it pairs, and nobody here can lift it.
     const install = await page("bea").pageOk("install", {});
-    const reader = await pairDaemon(install.server, "--name", "bea-reader", "--read-only");
-    expect(await page("bea").pageOk("pairing.get", { code: reader.code })).toMatchObject({
+    const reader = await pairDaemon(
+      install.server,
+      "--name",
+      "bea-reader",
+      "--read-only",
+    );
+    expect(
+      await page("bea").pageOk("pairing.get", { code: reader.code }),
+    ).toMatchObject({
       readOnly: true,
     });
-    const paired = await page("bea").pageOk("pairing.confirm", { code: reader.code });
+    const paired = await page("bea").pageOk("pairing.confirm", {
+      code: reader.code,
+    });
     expect(paired.readOnly).toBe(true);
-    await waitUntil(async () => (await named(bea, "bea-reader"))?.online === true, 30_000);
+    await waitUntil(
+      async () => (await named(bea, "bea-reader"))?.online === true,
+      30_000,
+    );
     await page("bea").pageOk("update", { machine: paired.id, readOnly: false });
     expect((await named(bea, "bea-reader"))?.readOnly).toBe(true);
     const hers = await thread(bea);
-    const ran = await tool(bea, hers, "bash", { command: "true", machine: "bea-reader" });
+    const ran = await tool(bea, hers, "bash", {
+      command: "true",
+      machine: "bea-reader",
+    });
     expect(ran.status).toBe("error");
     expect(String(ran.output)).toContain("read-only");
   });
 
   test("removing Bea from the workspace revokes her computers", async () => {
-    expect((await people.ada.call("DELETE", `/shell/members/${beaId}`)).status).toBe(200);
+    expect(
+      (await people.ada.call("DELETE", `/shell/members/${beaId}`)).status,
+    ).toBe(200);
     // Her daemon is told, and forgets its credentials.
-    await waitUntil(() => /removed from your account/.test(laptop.output()), 30_000);
+    await waitUntil(
+      () => /removed from your account/.test(laptop.output()),
+      30_000,
+    );
     expect(await named(ada, "bea-laptop")).toBe(undefined);
     const adas = await thread(ada);
-    const refused = await tool(ada, adas, "bash", { command: "pwd", machine: "bea-laptop" });
+    const refused = await tool(ada, adas, "bash", {
+      command: "pwd",
+      machine: "bea-laptop",
+    });
     expect(refused.status).toBe("error");
-    expect(String(refused.output)).toContain('There is no machine called "bea-laptop"');
+    expect(String(refused.output)).toContain(
+      'There is no machine called "bea-laptop"',
+    );
   });
 });

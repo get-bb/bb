@@ -65,7 +65,12 @@ function summary(
       distinctSessions: source.distinctSessions ?? 1,
       message: null,
     })),
-    pricing: { status: "fresh", source: "litellm", fetchedAt: null, knownModels: 10 },
+    pricing: {
+      status: "fresh",
+      source: "litellm",
+      fetchedAt: null,
+      knownModels: 10,
+    },
     scanDurationMs: 1,
   };
 }
@@ -84,6 +89,8 @@ describe("mergeUsage", () => {
   });
 
   it("still rejects a malformed summary envelope", () => {
-    expect(() => decodeSummary({ ...summary([], []), buckets: null })).toThrow();
+    expect(() =>
+      decodeSummary({ ...summary([], []), buckets: null }),
+    ).toThrow();
   });
 });

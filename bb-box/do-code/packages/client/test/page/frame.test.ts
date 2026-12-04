@@ -3,7 +3,13 @@
 // theirs" (404, 403) is told apart from "try again".
 import { describe, expect, it } from "vitest";
 import { BbError, type Session } from "@bb-box/app-kit/frontend";
-import { CallError, GivenUp, isNotServed, NotServed, Unreached } from "../../src/page/calls.ts";
+import {
+  CallError,
+  GivenUp,
+  isNotServed,
+  NotServed,
+  Unreached,
+} from "../../src/page/calls.ts";
 import { frameHost, NOT_AVAILABLE_YET } from "../../src/page/frame.ts";
 
 const sessionRefusing = (error: unknown) =>
@@ -11,7 +17,11 @@ const sessionRefusing = (error: unknown) =>
     me: { id: "user_1", name: "Ada", email: "ada@example.com" },
     home: "ws_1",
     workspaces: [
-      { id: "ws_1", name: "Ada's", apis: { "app.bb.docode": { operations: ["threads.state"] } } },
+      {
+        id: "ws_1",
+        name: "Ada's",
+        apis: { "app.bb.docode": { operations: ["threads.state"] } },
+      },
     ],
     api: () => ({
       call: async () => {
@@ -40,7 +50,10 @@ describe("the frame's host", () => {
     ] as const) {
       const refused = await refusal(new BbError(name, "Said.", 422, "app"));
       expect(refused).toBeInstanceOf(CallError);
-      expect([(refused as CallError).status, (refused as CallError).code]).toEqual([status, name]);
+      expect([
+        (refused as CallError).status,
+        (refused as CallError).code,
+      ]).toEqual([status, name]);
     }
   });
 
@@ -53,17 +66,19 @@ describe("the frame's host", () => {
     );
     expect(refused).toBeInstanceOf(NotServed);
     expect(isNotServed(refused)).toBe(true);
-    expect([(refused as CallError).status, (refused as CallError).code]).toEqual([
-      501,
-      "NotServed",
-    ]);
+    expect([
+      (refused as CallError).status,
+      (refused as CallError).code,
+    ]).toEqual([501, "NotServed"]);
     expect((refused as CallError).message).toBe(NOT_AVAILABLE_YET);
     // Nor when the platform says the backend does not know it.
-    const unknown = await refusal(new BbError("UnknownOperation", "No.", 404, "platform"));
-    expect([(unknown as CallError).status, (unknown as CallError).code]).toEqual([
-      501,
-      "NotServed",
-    ]);
+    const unknown = await refusal(
+      new BbError("UnknownOperation", "No.", 404, "platform"),
+    );
+    expect([
+      (unknown as CallError).status,
+      (unknown as CallError).code,
+    ]).toEqual([501, "NotServed"]);
   });
 
   it("calls an operation whose name has a dash by its name in the catalog", async () => {
@@ -74,7 +89,11 @@ describe("the frame's host", () => {
         {
           id: "ws_1",
           name: "Ada's",
-          apis: { "app.bb.docode": { operations: ["modelAccess.list", "threads.state"] } },
+          apis: {
+            "app.bb.docode": {
+              operations: ["modelAccess.list", "threads.state"],
+            },
+          },
         },
       ],
       api: () => ({
@@ -85,7 +104,10 @@ describe("the frame's host", () => {
       }),
     } as unknown as Session);
     const serves = (op: string) => host.serves?.(op);
-    expect([serves("model-access.list"), serves("threads.state")]).toEqual([true, true]);
+    expect([serves("model-access.list"), serves("threads.state")]).toEqual([
+      true,
+      true,
+    ]);
     expect(serves("model-access.startSignIn")).toBe(false);
     await host.call("model-access.list", { scope: "personal" });
     await host.call("threads.state", { threadId: "t1" });
@@ -97,10 +119,16 @@ describe("the frame's host", () => {
     const host = frameHost({
       ...sessionRefusing(undefined),
       api: () => ({
-        call: (_op: string, _input: unknown, options: { signal?: AbortSignal }) => {
+        call: (
+          _op: string,
+          _input: unknown,
+          options: { signal?: AbortSignal },
+        ) => {
           asked.push(options);
           return new Promise((_, reject) =>
-            options.signal?.addEventListener("abort", () => reject(options.signal?.reason)),
+            options.signal?.addEventListener("abort", () =>
+              reject(options.signal?.reason),
+            ),
           );
         },
       }),
@@ -120,14 +148,18 @@ describe("the frame's host", () => {
   });
 
   it("keeps the platform's own refusals as the platform gave them", async () => {
-    const forbidden = await refusal(new BbError("Forbidden", "No.", 403, "platform"));
-    expect([(forbidden as CallError).status, (forbidden as CallError).code]).toEqual([
-      403,
-      "Forbidden",
-    ]);
+    const forbidden = await refusal(
+      new BbError("Forbidden", "No.", 403, "platform"),
+    );
+    expect([
+      (forbidden as CallError).status,
+      (forbidden as CallError).code,
+    ]).toEqual([403, "Forbidden"]);
     // Not reached at all: the backend is starting again.
     expect(
-      await refusal(new BbError("BackendUnavailable", "Away.", 503, "platform")),
+      await refusal(
+        new BbError("BackendUnavailable", "Away.", 503, "platform"),
+      ),
     ).toBeInstanceOf(Unreached);
   });
 
@@ -143,7 +175,10 @@ describe("the frame's host", () => {
             id: "ws_1",
             name: "Ada's",
             apis: {
-              "app.bb.docode": { operations: ["threads.state"], topics: ["member", "thread"] },
+              "app.bb.docode": {
+                operations: ["threads.state"],
+                topics: ["member", "thread"],
+              },
               ...(topics === undefined
                 ? {}
                 : { "app.bb.machines": { operations: ["list"], topics } }),

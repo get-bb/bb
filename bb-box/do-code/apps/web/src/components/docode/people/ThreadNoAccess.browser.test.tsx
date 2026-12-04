@@ -17,7 +17,9 @@ describe("A thread one may not open", () => {
   });
 
   it("says it was archived where the page knows", async () => {
-    await using screen = await render(<ThreadNoAccess reason="archived" />, { router: false });
+    await using screen = await render(<ThreadNoAccess reason="archived" />, {
+      router: false,
+    });
     expect(screen.container.textContent).toContain(
       "It was archived. Only the person who created it can open it.",
     );

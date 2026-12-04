@@ -2,13 +2,20 @@ import type { SnapShotSource } from "@do-code/shared/types";
 import { imageOfAttachmentId } from "@do-code/protocol"; // do-code
 
 import type { ComposerFileAttachment } from "../../composerDraftStore";
-import { type ChatFileAttachment, type ChatImageAttachment, isVideoAttachment } from "../../types";
+import {
+  type ChatFileAttachment,
+  type ChatImageAttachment,
+  isVideoAttachment,
+} from "../../types";
 import type { AssetResource, ScopedThreadRef } from "@do-code/shared/types";
 import { videoMimeType } from "@do-code/shared/video";
 import { resolveMediaSource } from "~/model/mediaSource";
 import { resolveAssetUrl } from "../../assets/resolveAssetUrl";
 import type { PageLink } from "../../state/pages";
-import { squashAtomCommandFailure, type AtomCommandResult } from "~/model/state/atomCommand";
+import {
+  squashAtomCommandFailure,
+  type AtomCommandResult,
+} from "~/model/state/atomCommand";
 import { resolveExternalWebLinkHost } from "./externalLinkContextMenu";
 import type { MediaActionSource } from "../media/MediaActions";
 import { resolveProtocolRelativeMediaUrl } from "../media/mediaContent";
@@ -32,7 +39,10 @@ export interface ExpandedImagePreview {
   index: number;
 }
 
-export function wrapExpandedImageIndex(index: number, imageCount: number): number {
+export function wrapExpandedImageIndex(
+  index: number,
+  imageCount: number,
+): number {
   return imageCount > 0 ? ((index % imageCount) + imageCount) % imageCount : 0;
 }
 
@@ -54,21 +64,29 @@ export async function resolveMarkdownMediaPreview(input: {
   });
   if (media === null) return null;
   const { kind, name, reference } = media;
-  const relativePath = reference?.kind === "file" ? reference.relativePath : undefined;
+  const relativePath =
+    reference?.kind === "file" ? reference.relativePath : undefined;
 
   let src: string;
   let asset: MediaActionSource["asset"];
   if (media.access === "direct") {
     src = resolveProtocolRelativeMediaUrl(media.uri);
   } else {
-    if (media.access === "unavailable" || !input.threadRef || !input.httpBaseUrl) {
-      throw new Error("Reconnect to this environment and open the media again.");
+    if (
+      media.access === "unavailable" ||
+      !input.threadRef ||
+      !input.httpBaseUrl
+    ) {
+      throw new Error(
+        "Reconnect to this environment and open the media again.",
+      );
     }
     asset = { resource: media.resource };
     const result = await input.createAssetUrl({ resource: asset.resource });
     if (result._tag === "Failure") throw squashAtomCommandFailure(result);
     const assetUrl = resolveAssetUrl(input.httpBaseUrl, result.value.url);
-    if (assetUrl === null) throw new Error("The environment returned an invalid media URL.");
+    if (assetUrl === null)
+      throw new Error("The environment returned an invalid media URL.");
     src = assetUrl + media.srcFragment;
   }
   return {
@@ -77,7 +95,8 @@ export async function resolveMarkdownMediaPreview(input: {
         src,
         name,
         ...(kind === "video" ? { type: "video", autoPlay: false } : {}),
-        ...(media.access === "direct" && resolveExternalWebLinkHost(media.uri) !== null
+        ...(media.access === "direct" &&
+        resolveExternalWebLinkHost(media.uri) !== null
           ? { originalUrl: media.uri }
           : {}),
         ...(media.srcFragment ? { srcFragment: media.srcFragment } : {}),
@@ -116,7 +135,9 @@ export function buildAttachmentVideoPreview(
   if (!isVideoAttachment(attachment)) return null;
   const src = attachment.previewUrl ?? null;
   const asset =
-    attachment.downloadable === false ? undefined : buildAttachmentVideoAsset(attachment);
+    attachment.downloadable === false
+      ? undefined
+      : buildAttachmentVideoAsset(attachment);
   if (src === null && asset === undefined) return null;
   return {
     images: [
@@ -142,7 +163,10 @@ export function expandedImageKey(preview: ExpandedImagePreview): string {
   return `${item?.src ?? (asset ? JSON.stringify([asset.resource]) : "image")}:${preview.index}`;
 }
 
-export function attachVideoThumbnail(video: HTMLVideoElement, file: File): () => void {
+export function attachVideoThumbnail(
+  video: HTMLVideoElement,
+  file: File,
+): () => void {
   const url = URL.createObjectURL(file);
   video.src = url;
   return () => URL.revokeObjectURL(url);
@@ -153,7 +177,11 @@ export function buildExpandedImagePreview(
   selectedImageId: string,
 ): ExpandedImagePreview | null {
   const selected = images.find((image) => image.id === selectedImageId);
-  if (selected?.type === "file" && selected.file && isVideoAttachment(selected)) {
+  if (
+    selected?.type === "file" &&
+    selected.file &&
+    isVideoAttachment(selected)
+  ) {
     return {
       images: [
         {
@@ -182,7 +210,9 @@ export function buildExpandedImagePreview(
   if (previewableImages.length === 0) {
     return null;
   }
-  const selectedIndex = previewableImages.findIndex((image) => image.id === selectedImageId);
+  const selectedIndex = previewableImages.findIndex(
+    (image) => image.id === selectedImageId,
+  );
   if (selectedIndex < 0) {
     return null;
   }
@@ -201,7 +231,12 @@ export function buildExpandedImagePreview(
               kind: "image" as const,
               name: image.name,
               src: image.src,
-              asset: { resource: { _tag: "attachment" as const, attachmentId: image.id } },
+              asset: {
+                resource: {
+                  _tag: "attachment" as const,
+                  attachmentId: image.id,
+                },
+              },
             },
           }),
     })),

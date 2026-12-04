@@ -2,12 +2,18 @@ import type { FileReadError } from "@do-code/client/panels";
 import type { AssetResource, ScopedThreadRef } from "@do-code/shared/types";
 import { isHostPath, workspaceRelativeFilePath } from "@do-code/shared/path";
 
-export function resolveFilePreviewPath(path: string | null, cwd: string): string | null {
+export function resolveFilePreviewPath(
+  path: string | null,
+  cwd: string,
+): string | null {
   if (path === null) return null;
-  return path === "." || workspaceRelativeFilePath(path, cwd) === "." ? null : path;
+  return path === "." || workspaceRelativeFilePath(path, cwd) === "."
+    ? null
+    : path;
 }
 
-export const isMarkdownPreviewFile = (path: string): boolean => /\.(?:md|mdx)$/i.test(path);
+export const isMarkdownPreviewFile = (path: string): boolean =>
+  /\.(?:md|mdx)$/i.test(path);
 
 export function filePreviewReadErrorMessage(error: FileReadError): string {
   switch (error.reason) {
@@ -28,7 +34,10 @@ export function shouldShowFileExplorer(input: {
   readonly explorerOpen: boolean;
   readonly attachmentOpen: boolean;
 }): boolean {
-  if (input.attachmentOpen || (input.relativePath && isHostPath(input.relativePath))) {
+  if (
+    input.attachmentOpen ||
+    (input.relativePath && isHostPath(input.relativePath))
+  ) {
     return false;
   }
   return input.explorerOpen || input.relativePath === null;
@@ -59,7 +68,15 @@ export function workspaceAssetResource(input: {
   readonly absolutePath: string;
 }): AssetResource {
   if (input.draft) {
-    return { _tag: "draft-workspace-file", cwd: input.workspaceRoot, path: input.absolutePath };
+    return {
+      _tag: "draft-workspace-file",
+      cwd: input.workspaceRoot,
+      path: input.absolutePath,
+    };
   }
-  return { _tag: input.kind, threadId: input.threadRef.threadId, path: input.absolutePath };
+  return {
+    _tag: input.kind,
+    threadId: input.threadRef.threadId,
+    path: input.absolutePath,
+  };
 }

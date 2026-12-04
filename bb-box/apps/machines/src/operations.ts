@@ -15,7 +15,13 @@
  * Runs (`exec.*`) are kept in memory: after Machines starts again one is `Lost`. Jobs are the
  * daemon's, kept on the machine. Nothing here logs an input, an environment or an output.
  */
-import { AppError, type AppCaller, type Caller, type Handlers, members } from "@bb-box/app-kit";
+import {
+  AppError,
+  type AppCaller,
+  type Caller,
+  type Handlers,
+  members,
+} from "@bb-box/app-kit";
 import { RemoteError } from "@do-code/computers/link";
 import { Context, Effect, Layer } from "effect";
 import { pairingCode } from "./code.ts";
@@ -78,32 +84,41 @@ const tail = (text: string) => {
   };
 };
 
-const envOf = (given: ReadonlyArray<{ name: string; value: string }> | undefined) => {
+const envOf = (
+  given: ReadonlyArray<{ name: string; value: string }> | undefined,
+) => {
   if (given === undefined) return undefined;
   if (given.length > LIMITS.envEntries) {
-    throw new AppError("Invalid", `At most ${LIMITS.envEntries} variables may be given.`);
+    throw new AppError(
+      "Invalid",
+      `At most ${LIMITS.envEntries} variables may be given.`,
+    );
   }
   let size = 0;
   for (const { name, value } of given) size += name.length + value.length;
-  if (size > LIMITS.envBytes) throw new AppError("Invalid", "The variables given are too large.");
+  if (size > LIMITS.envBytes)
+    throw new AppError("Invalid", "The variables given are too large.");
   return Object.fromEntries(given.map(({ name, value }) => [name, value]));
 };
 
 /** A scope as it is on the machine: no two apps' keys meet in a folder name. */
 export const scopeOnMachine = (app: string, key: string) => {
-  if (!/^[A-Za-z0-9._~-]{1,100}$/.test(key)) throw new AppError("Invalid", "That is not a scope.");
+  if (!/^[A-Za-z0-9._~-]{1,100}$/.test(key))
+    throw new AppError("Invalid", "That is not a scope.");
   return sha256(`${app}\0${key}`).slice(0, 32);
 };
 
 /** A terminal scope on the machine: the member's own, so no two members' terminals meet. */
 const terminalScope = (app: string, member: string, key: string) => {
-  if (!/^[A-Za-z0-9._~-]{1,100}$/.test(key)) throw new AppError("Invalid", "That is not a scope.");
+  if (!/^[A-Za-z0-9._~-]{1,100}$/.test(key))
+    throw new AppError("Invalid", "That is not a scope.");
   return sha256(`${app}\0${member}\0${key}`).slice(0, 32);
 };
 
-export class Operations extends Context.Service<Operations, Handlers<MachinesApi>>()(
-  "machines/Operations",
-) {
+export class Operations extends Context.Service<
+  Operations,
+  Handlers<MachinesApi>
+>()("machines/Operations") {
   static readonly layer = Layer.effect(
     Operations,
     Effect.gen(function* () {
@@ -127,10 +142,14 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
               updates?: boolean;
               jobsDir?: string;
             });
-      const readOnly = (row: MachineRow) => row.read_only === 1 || hello(row).readOnly === true;
+      const readOnly = (row: MachineRow) =>
+        row.read_only === 1 || hello(row).readOnly === true;
       const sharedWith = (id: string) =>
         store
-          .all<{ member: string }>("select member from share where machine = ? order by member", id)
+          .all<{ member: string }>(
+            "select member from share where machine = ? order by member",
+            id,
+          )
           .map((one) => one.member);
       /** What sharing it means, said plainly: commands run as the user its program (daemon) was started by. */
       const sharing = (row: MachineRow) =>
@@ -140,7 +159,9 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         const served = links.servedVersion();
         if (said.version === undefined || served === undefined) return null;
         if (said.version === served) return "current" as const;
-        return said.updates === true ? ("updating" as const) : ("outdated" as const);
+        return said.updates === true
+          ? ("updating" as const)
+          : ("outdated" as const);
       };
       const view = (row: MachineRow, who?: Who) => {
         const said = hello(row);
@@ -151,7 +172,8 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           ...(row.app === null ? {} : { app: row.app }),
           server: row.server === 1,
           shared: row.shared === 1,
-          sharedWith: who !== undefined && mayChange(row, who) ? sharedWith(row.id) : [],
+          sharedWith:
+            who !== undefined && mayChange(row, who) ? sharedWith(row.id) : [],
           sharing: sharing(row),
           readOnly: readOnly(row),
           platform: said.platform ?? null,
@@ -161,14 +183,20 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           home: row.home,
           jobsDir: typeof said.jobsDir === "string" ? said.jobsDir : null,
           online: links.online(row.id),
-          capabilities: { jobs: said.jobs === true, terminals: said.terminals === true },
+          capabilities: {
+            jobs: said.jobs === true,
+            terminals: said.terminals === true,
+          },
           createdAt: row.created_at,
         };
       };
 
       const sharedWithThem = (row: MachineRow, member: string) =>
-        store.get("select 1 from share where machine = ? and member = ?", row.id, member) !==
-        undefined;
+        store.get(
+          "select 1 from share where machine = ? and member = ?",
+          row.id,
+          member,
+        ) !== undefined;
       const sees = (row: MachineRow, who: Who) =>
         who.id === undefined
           ? row.app === who.app
@@ -181,13 +209,19 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         if (row === undefined || !sees(row, who)) {
           throw new AppError(
             "NotFound",
-            work.whyGone(id, who.id) ?? "There is no such computer that you may use.",
+            work.whyGone(id, who.id) ??
+              "There is no such computer that you may use.",
           );
         }
         return row;
       };
       /** The machine an app's backend works on for a member, ready, or why not. */
-      const usable = (id: string, who: Who, change: boolean, asItself = false) => {
+      const usable = (
+        id: string,
+        who: Who,
+        change: boolean,
+        asItself = false,
+      ) => {
         if (who.via === "browser") {
           throw new AppError(
             "Denied",
@@ -196,7 +230,10 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         }
         const row = seen(id, who);
         if (who.id === undefined && !asItself) {
-          throw new AppError("Denied", "An app works on a computer for a member it names.");
+          throw new AppError(
+            "Denied",
+            "An app works on a computer for a member it names.",
+          );
         }
         if (change && readOnly(row)) {
           throw new AppError("ReadOnly", `${row.name} is read-only.`);
@@ -207,7 +244,12 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
        * As `usable`, once what was written down to stop on the computer is done: nothing is
        * asked of a daemon that just connected before that.
        */
-      const reach = async (id: string, who: Who, change: boolean, asItself = false) => {
+      const reach = async (
+        id: string,
+        who: Who,
+        change: boolean,
+        asItself = false,
+      ) => {
         const found = usable(id, who, change, asItself);
         await links.stopped(found.row.id);
         return found;
@@ -233,11 +275,16 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         const losing = [...work.working(row.id)].filter(
           (member) => (only === undefined || member === only) && !still(member),
         );
-        if (only !== undefined && !still(only)) work.lost(row.id, only, row.name);
+        if (only !== undefined && !still(only))
+          work.lost(row.id, only, row.name);
         await Promise.all(
           losing.map((member) => {
             work.lost(row.id, member, row.name);
-            return work.stop(row.id, member, `${row.name} is no longer shared with you.`);
+            return work.stop(
+              row.id,
+              member,
+              `${row.name} is no longer shared with you.`,
+            );
           }),
         );
       };
@@ -256,8 +303,10 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
       /** A member has at most `MAX_COMPUTERS_PER_MEMBER`, however they came by them. */
       const atMost = (member: string) => {
         const owned =
-          store.get<{ n: number }>("select count(*) as n from machine where owner = ?", member)
-            ?.n ?? 0;
+          store.get<{ n: number }>(
+            "select count(*) as n from machine where owner = ?",
+            member,
+          )?.n ?? 0;
         if (owned >= MAX_COMPUTERS_PER_MEMBER) {
           throw new AppError(
             "Invalid",
@@ -270,7 +319,9 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
       const wrongCodes = new Map<string, number[]>();
       const guessing = (member: string) => {
         const now = Date.now();
-        const recent = (wrongCodes.get(member) ?? []).filter((at) => at > now - 60_000);
+        const recent = (wrongCodes.get(member) ?? []).filter(
+          (at) => at > now - 60_000,
+        );
         if (recent.length === 0) wrongCodes.delete(member);
         else wrongCodes.set(member, recent);
         return recent;
@@ -287,7 +338,10 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
       /** The computer waiting under a code, for a member: an app as itself pairs nothing. */
       const pending = (code: string, who: Who): PairingRow => {
         if (who.id === undefined) {
-          throw new AppError("Denied", "A computer is paired by a member, not by an app.");
+          throw new AppError(
+            "Denied",
+            "A computer is paired by a member, not by an app.",
+          );
         }
         const missed = guessing(who.id);
         if (missed.length >= MAX_WRONG_CODES) {
@@ -303,15 +357,26 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         );
         if (row === undefined) {
           wrongCodes.set(who.id, [...missed, Date.now()]);
-          throw new AppError("NotFound", "That code is not valid or has expired.");
+          throw new AppError(
+            "NotFound",
+            "That code is not valid or has expired.",
+          );
         }
         return row;
       };
 
       /** A machine's terminals of one scope, for an app's backend acting for a member. */
-      const terminalOf = async (machine: string, key: string, who: Who, change: boolean) => {
+      const terminalOf = async (
+        machine: string,
+        key: string,
+        who: Who,
+        change: boolean,
+      ) => {
         const { row, core } = await reach(machine, who, change);
-        if ((hello(row) as { terminals?: boolean }).terminals !== true && links.online(row.id)) {
+        if (
+          (hello(row) as { terminals?: boolean }).terminals !== true &&
+          links.online(row.id)
+        ) {
           throw new AppError(
             "Unsupported",
             `${row.name} has no terminals: the program on it cannot open one.`,
@@ -337,9 +402,13 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         if (run.settled === undefined) {
           await Promise.race([run.done.catch(() => undefined), sleep(waitMs)]);
         }
-        if (run.settled === undefined) return { done: false, output: "", omitted: 0 };
+        if (run.settled === undefined)
+          return { done: false, output: "", omitted: 0 };
         // Kept a while for an answer that was lost on its way, then forgotten.
-        setTimeout(() => runs.get(key) === run && runs.delete(key), KEEP_MS).unref();
+        setTimeout(
+          () => runs.get(key) === run && runs.delete(key),
+          KEEP_MS,
+        ).unref();
         if ("error" in run.settled) throw run.settled.error;
         const { ran } = run.settled;
         return {
@@ -366,7 +435,8 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         );
         return row === undefined || row.member === who.id;
       };
-      const jobKey = (machine: string, scope: string, id: string) => `${machine}\0${scope}\0${id}`;
+      const jobKey = (machine: string, scope: string, id: string) =>
+        `${machine}\0${scope}\0${id}`;
 
       type Followed = {
         state: "running" | "exited" | "lost";
@@ -392,11 +462,21 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           const wait = early ? Math.min(EARLY_STEP_MS, left) : left;
           return first !== undefined && from === -1
             ? first(wait)
-            : (core.job({ ...ask, op: "follow", from, waitMs: wait }) as Promise<Followed>);
+            : (core.job({
+                ...ask,
+                op: "follow",
+                from,
+                waitMs: wait,
+              }) as Promise<Followed>);
         };
         let got = await step(first === undefined ? from : -1).catch(fromRemote);
         let output = got.output;
-        while (early && got.state === "running" && output === "" && Date.now() < until) {
+        while (
+          early &&
+          got.state === "running" &&
+          output === "" &&
+          Date.now() < until
+        ) {
           got = await step(got.next).catch(fromRemote);
           output += got.output;
         }
@@ -439,8 +519,15 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
       const holder = (who: Who) => `${who.app}\0${who.id ?? ""}`;
       const handleOf = (handle: string, who: Who, machine: string) => {
         const held = handles.get(handle);
-        if (held === undefined || held.who !== holder(who) || held.machine !== machine) {
-          throw new AppError("NotFound", "That file handle is not open (they are kept 60 s).");
+        if (
+          held === undefined ||
+          held.who !== holder(who) ||
+          held.machine !== machine
+        ) {
+          throw new AppError(
+            "NotFound",
+            "That file handle is not open (they are kept 60 s).",
+          );
         }
         return keepHandle(handle);
       };
@@ -469,14 +556,18 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         get: ({ machine }, who) => view(seen(machine, who), who),
 
         enroll: ({ name, requestId }, who) => {
-          const caller = who.id === undefined ? `app:${who.app}` : `member:${who.id}`;
+          const caller =
+            who.id === undefined ? `app:${who.app}` : `member:${who.id}`;
           const id = store.transaction(() => {
             const asked = store.get<{ machine: string }>(
               "select machine from request where caller = ? and request_id = ?",
               caller,
               requestId,
             );
-            if (asked !== undefined && store.machine(asked.machine) !== undefined)
+            if (
+              asked !== undefined &&
+              store.machine(asked.machine) !== undefined
+            )
               return asked.machine;
             if (who.id !== undefined) atMost(who.id);
             const id = newId("mch");
@@ -498,12 +589,19 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           });
           const token = links.enrollToken(id);
           tell(store, id);
-          return { machine: view(store.machine(id)!, who), token, server: settings.openUrl };
+          return {
+            machine: view(store.machine(id)!, who),
+            token,
+            server: settings.openUrl,
+          };
         },
         update: async ({ machine, name, shared, readOnly: only }, who) => {
           const row = seen(machine, who);
           if (!mayChange(row, who)) {
-            throw new AppError("Denied", `Only whoever ${row.name} belongs to may change it.`);
+            throw new AppError(
+              "Denied",
+              `Only whoever ${row.name} belongs to may change it.`,
+            );
           }
           const before = seers(store, row);
           store.run(
@@ -517,7 +615,11 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           tell(store, row.id, before);
           // Made read-only: what runs there was started to change things, and is stopped.
           if (row.read_only === 0 && now.read_only === 1) {
-            await work.stop(row.id, undefined, `${now.name} was made read-only.`);
+            await work.stop(
+              row.id,
+              undefined,
+              `${now.name} was made read-only.`,
+            );
           }
           if (row.shared === 1 && now.shared === 0) await taken(now);
           return view(now, who);
@@ -525,7 +627,10 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         share: async ({ machine, member, shared }, who) => {
           const row = seen(machine, who);
           if (!mayChange(row, who)) {
-            throw new AppError("Denied", `Only whoever ${row.name} belongs to may share it.`);
+            throw new AppError(
+              "Denied",
+              `Only whoever ${row.name} belongs to may share it.`,
+            );
           }
           if (member === row.owner) {
             throw new AppError("Invalid", `${row.name} is theirs already.`);
@@ -534,7 +639,10 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           if (shared) {
             const all = await members();
             if (!all.some((one) => one.id === member)) {
-              throw new AppError("Invalid", "There is no such member here to share it with.");
+              throw new AppError(
+                "Invalid",
+                "There is no such member here to share it with.",
+              );
             }
             store.run(
               "insert or ignore into share (machine, member) values (?, ?)",
@@ -542,7 +650,11 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
               member,
             );
           } else {
-            store.run("delete from share where machine = ? and member = ?", row.id, member);
+            store.run(
+              "delete from share where machine = ? and member = ?",
+              row.id,
+              member,
+            );
             await taken(row, member);
           }
           tell(store, row.id, before);
@@ -606,7 +718,11 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
             );
             return true;
           });
-          if (!made) throw new AppError("NotFound", "That code is not valid or has expired.");
+          if (!made)
+            throw new AppError(
+              "NotFound",
+              "That code is not valid or has expired.",
+            );
           tell(store, id);
           return view(store.machine(id)!, who);
         },
@@ -619,7 +735,10 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
             );
           }
           const row = pending(code, who);
-          store.run("update pairing set refused = 1 where code = ? and machine is null", row.code);
+          store.run(
+            "update pairing set refused = 1 where code = ? and machine is null",
+            row.code,
+          );
           return {};
         },
         delete: ({ machine }, who) => {
@@ -633,7 +752,10 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
             row.owner !== who.id &&
             (row.shared === 1 || sharedWithThem(row, who.id));
           if (!mayChange(row, who) && !ownerOfShared) {
-            throw new AppError("Denied", `Only whoever ${row.name} belongs to may remove it.`);
+            throw new AppError(
+              "Denied",
+              `Only whoever ${row.name} belongs to may remove it.`,
+            );
           }
           work.forget(row.id);
           return {};
@@ -654,7 +776,9 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
                 .exec(input.command, {
                   ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
                   ...(env === undefined ? {} : { env }),
-                  ...(input.timeoutMs === undefined ? {} : { timeoutMs: input.timeoutMs }),
+                  ...(input.timeoutMs === undefined
+                    ? {}
+                    : { timeoutMs: input.timeoutMs }),
                   requestId,
                 })
                 .then(
@@ -715,7 +839,10 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           const scope = scopeOnMachine(who.app, input.scope);
           const key = jobKey(row.id, scope, input.id);
           if ((stops.get(key) ?? 0) > Date.now()) {
-            throw new AppError("Cancelled", "The command was stopped before it started.");
+            throw new AppError(
+              "Cancelled",
+              "The command was stopped before it started.",
+            );
           }
           if (!mine(row.id, scope, input.id, who)) {
             throw new AppError("Invalid", `The job id ${input.id} is in use.`);
@@ -724,7 +851,9 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           const ask = {
             scope,
             job: input.id,
-            ...(input.removeUnder === undefined ? {} : { removeUnder: input.removeUnder }),
+            ...(input.removeUnder === undefined
+              ? {}
+              : { removeUnder: input.removeUnder }),
           };
           // A start that cannot reach the daemon is not one: nothing is written down.
           if (!links.online(row.id)) {
@@ -754,7 +883,10 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
                   })) as Followed;
                 } catch (error) {
                   // Never sent: the next start with this id starts it.
-                  if (error instanceof RemoteError && error.code === "offline") {
+                  if (
+                    error instanceof RemoteError &&
+                    error.code === "offline"
+                  ) {
                     store.run(
                       "delete from job where machine = ? and scope = ? and id = ?",
                       row.id,
@@ -766,7 +898,14 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
                 }
               }
             : undefined;
-          return follow(core, ask, 0, input.waitMs, input.early === true, first);
+          return follow(
+            core,
+            ask,
+            0,
+            input.waitMs,
+            input.early === true,
+            first,
+          );
         },
         "jobs.follow": async (input, who) => {
           const { row, core } = await reach(input.machine, who, false);
@@ -780,7 +919,9 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
             {
               scope,
               job: input.id,
-              ...(input.removeUnder === undefined ? {} : { removeUnder: input.removeUnder }),
+              ...(input.removeUnder === undefined
+                ? {}
+                : { removeUnder: input.removeUnder }),
             },
             input.from,
             input.waitMs,
@@ -795,32 +936,50 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           // A start that arrives after this is not run.
           stops.set(key, Date.now() + STOP_MARK_MS);
           setTimeout(() => stops.delete(key), STOP_MARK_MS).unref();
-          await core.job({ op: "stop", scope: onMachine, job: id }).catch(fromRemote);
+          await core
+            .job({ op: "stop", scope: onMachine, job: id })
+            .catch(fromRemote);
           return {};
         },
         "jobs.check": async ({ machine, scope, ids }, who) => {
           const { row, core } = await reach(machine, who, false);
           if (ids.length > LIMITS.idsAtOnce)
-            throw new AppError("Invalid", `At most ${LIMITS.idsAtOnce} at once.`);
+            throw new AppError(
+              "Invalid",
+              `At most ${LIMITS.idsAtOnce} at once.`,
+            );
           if (ids.length === 0) return { jobs: [] };
           const onMachine = scopeOnMachine(who.app, scope);
           const theirs = ids.filter((id) => mine(row.id, onMachine, id, who));
           const found = (
             theirs.length === 0
               ? {}
-              : await core.job({ op: "check", scope: onMachine, jobs: theirs }).catch(fromRemote)
-          ) as Record<string, Omit<Followed, "output" | "next" | "kept"> & { size: number }>;
+              : await core
+                  .job({ op: "check", scope: onMachine, jobs: theirs })
+                  .catch(fromRemote)
+          ) as Record<
+            string,
+            Omit<Followed, "output" | "next" | "kept"> & { size: number }
+          >;
           return {
             jobs: ids.flatMap((id) => {
-              const one = theirs.includes(id) ? found[id] : { state: "lost" as const, size: 0 };
+              const one = theirs.includes(id)
+                ? found[id]
+                : { state: "lost" as const, size: 0 };
               if (one === undefined) return [];
               return [
                 {
                   id,
                   state: one.state,
-                  ...(one.exitCode === undefined ? {} : { exitCode: one.exitCode }),
-                  ...(one.timedOut === undefined ? {} : { timedOut: one.timedOut }),
-                  ...(one.ranMs === undefined ? {} : { ranMs: Math.round(one.ranMs) }),
+                  ...(one.exitCode === undefined
+                    ? {}
+                    : { exitCode: one.exitCode }),
+                  ...(one.timedOut === undefined
+                    ? {}
+                    : { timedOut: one.timedOut }),
+                  ...(one.ranMs === undefined
+                    ? {}
+                    : { ranMs: Math.round(one.ranMs) }),
                   size: one.size,
                 },
               ];
@@ -831,7 +990,10 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           // Removing a job removes its folder: a change, refused on a read-only computer.
           const { row, core } = await reach(machine, who, true, true);
           if (ids.length > LIMITS.idsAtOnce)
-            throw new AppError("Invalid", `At most ${LIMITS.idsAtOnce} at once.`);
+            throw new AppError(
+              "Invalid",
+              `At most ${LIMITS.idsAtOnce} at once.`,
+            );
           const onMachine = scopeOnMachine(who.app, scope);
           const theirs = ids.filter((id) => mine(row.id, onMachine, id, who));
           if (theirs.length === 0) return {};
@@ -846,7 +1008,9 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
               `${running.length === 1 ? `The job ${running[0]} is` : `The jobs ${running.join(", ")} are`} still running: stop ${running.length === 1 ? "it" : "them"} first.`,
             );
           }
-          await core.job({ op: "remove", scope: onMachine, jobs: theirs }).catch(fromRemote);
+          await core
+            .job({ op: "remove", scope: onMachine, jobs: theirs })
+            .catch(fromRemote);
           for (const id of theirs) {
             store.run(
               "delete from job where machine = ? and scope = ? and id = ?",
@@ -861,8 +1025,12 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         "jobs.watch": async ({ machine, scope, ids }, who) => {
           const { row, core } = await reach(machine, who, false);
           if (ids.length > LIMITS.idsAtOnce)
-            throw new AppError("Invalid", `At most ${LIMITS.idsAtOnce} at once.`);
-          if ((hello(row) as { jobEnds?: boolean }).jobEnds !== true) return { watching: false };
+            throw new AppError(
+              "Invalid",
+              `At most ${LIMITS.idsAtOnce} at once.`,
+            );
+          if ((hello(row) as { jobEnds?: boolean }).jobEnds !== true)
+            return { watching: false };
           const onMachine = scopeOnMachine(who.app, scope);
           const theirs = ids.filter((id) => mine(row.id, onMachine, id, who));
           for (const id of theirs) {
@@ -878,13 +1046,20 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
             );
           }
           if (theirs.length > 0) {
-            await core.job({ op: "watch", scope: onMachine, jobs: theirs }).catch(fromRemote);
+            await core
+              .job({ op: "watch", scope: onMachine, jobs: theirs })
+              .catch(fromRemote);
           }
           return { watching: true };
         },
 
         "terminals.open": async (input, who) => {
-          const { term, scope } = await terminalOf(input.machine, input.scope, who, true);
+          const { term, scope } = await terminalOf(
+            input.machine,
+            input.scope,
+            who,
+            true,
+          );
           const env = envOf(input.env);
           return (await term({
             op: "open",
@@ -901,7 +1076,10 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           await term({ op: "write", scope, term: id, data });
           return {};
         },
-        "terminals.resize": async ({ machine, scope: key, id, cols, rows }, who) => {
+        "terminals.resize": async (
+          { machine, scope: key, id, cols, rows },
+          who,
+        ) => {
           const { term, scope } = await terminalOf(machine, key, who, false);
           await term({ op: "resize", scope, term: id, cols, rows });
           return {};
@@ -911,9 +1089,18 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           await term({ op: "close", scope, term: id });
           return {};
         },
-        "terminals.read": async ({ machine, scope: key, id, from, waitMs }, who) => {
+        "terminals.read": async (
+          { machine, scope: key, id, from, waitMs },
+          who,
+        ) => {
           const { term, scope } = await terminalOf(machine, key, who, false);
-          return (await term({ op: "read", scope, term: id, from, waitMs })) as never;
+          return (await term({
+            op: "read",
+            scope,
+            term: id,
+            from,
+            waitMs,
+          })) as never;
         },
         "terminals.list": async ({ machine, scope: key }, who) => {
           const { term, scope } = await terminalOf(machine, key, who, false);
@@ -927,19 +1114,27 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
 
         "files.stat": async ({ machine, path }, who) => {
           const { core } = await reach(machine, who, false);
-          const stat = (await core.fs({ op: "stat", path }).catch(fromRemote)) as {
+          const stat = (await core
+            .fs({ op: "stat", path })
+            .catch(fromRemote)) as {
             kind: "file" | "directory" | "symlink";
             size: number;
             mtimeMs: number;
           } | null;
           return {
             stat:
-              stat === null ? null : { kind: stat.kind, size: stat.size, mtimeMs: stat.mtimeMs },
+              stat === null
+                ? null
+                : { kind: stat.kind, size: stat.size, mtimeMs: stat.mtimeMs },
           };
         },
         "files.realpath": async ({ machine, path }, who) => {
           const { core } = await reach(machine, who, false);
-          return { path: (await core.fs({ op: "realpath", path }).catch(fromRemote)) as string };
+          return {
+            path: (await core
+              .fs({ op: "realpath", path })
+              .catch(fromRemote)) as string,
+          };
         },
         "files.list": async ({ machine, path, after }, who) => {
           const { core } = await reach(machine, who, false);
@@ -951,9 +1146,17 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
               mtimeMs: number;
             }>
           )
-            .map(({ name, kind, size, mtimeMs }) => ({ name, kind, size, mtimeMs }))
+            .map(({ name, kind, size, mtimeMs }) => ({
+              name,
+              kind,
+              size,
+              mtimeMs,
+            }))
             .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-          const rest = after === undefined ? all : all.filter((entry) => entry.name > after);
+          const rest =
+            after === undefined
+              ? all
+              : all.filter((entry) => entry.name > after);
           const entries = rest.slice(0, LIMITS.listPage);
           return rest.length > entries.length
             ? { entries, next: entries.at(-1)!.name }
@@ -966,7 +1169,9 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         },
         "files.remove": async ({ machine, path, recursive, force }, who) => {
           const { core } = await reach(machine, who, true);
-          await core.fs({ op: "remove", path, recursive, force }).catch(fromRemote);
+          await core
+            .fs({ op: "remove", path, recursive, force })
+            .catch(fromRemote);
           return {};
         },
         "files.rename": async ({ machine, path, to }, who) => {
@@ -976,8 +1181,13 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         },
         "files.read": async ({ machine, path }, who) => {
           const { core } = await reach(machine, who, false);
-          const bytes = await core.readFile(path, LIMITS.fileBytes).catch(fromRemote);
-          return { data: Buffer.from(bytes).toString("base64"), size: bytes.length };
+          const bytes = await core
+            .readFile(path, LIMITS.fileBytes)
+            .catch(fromRemote);
+          return {
+            data: Buffer.from(bytes).toString("base64"),
+            size: bytes.length,
+          };
         },
         "files.open": async ({ machine, path }, who) => {
           const { core } = await reach(machine, who, false);
@@ -998,7 +1208,11 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
         "files.chunk": ({ machine, handle, offset, length }, who) => {
           usable(machine, who, false);
           const held = handleOf(handle, who, machine);
-          return { data: held.bytes.subarray(offset, offset + length).toString("base64") };
+          return {
+            data: held.bytes
+              .subarray(offset, offset + length)
+              .toString("base64"),
+          };
         },
         "files.write": async ({ machine, path, data }, who) => {
           const { core } = await reach(machine, who, true);
@@ -1028,7 +1242,8 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           const at = seq * LIMITS.fileBytes;
           // Every part is whole: 1 MiB, the last what is left.
           const expected = Math.min(LIMITS.fileBytes, held.bytes.length - at);
-          if (expected <= 0) throw new AppError("Invalid", "That part is past the end.");
+          if (expected <= 0)
+            throw new AppError("Invalid", "That part is past the end.");
           if (bytes.length !== expected) {
             throw new AppError(
               "Invalid",
@@ -1048,7 +1263,10 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           }
           // Claimed before it is written: a second commit of the same handle is refused.
           if (held.committing === true) {
-            throw new AppError("Invalid", "That file is being written already.");
+            throw new AppError(
+              "Invalid",
+              "That file is being written already.",
+            );
           }
           held.committing = true;
           try {

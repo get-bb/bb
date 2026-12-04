@@ -4,7 +4,10 @@
 // case's snapshot is what the composer's queue strip read of Do Code's projection (`projectThread`,
 // its `deriveThreadQueueWorkflowState` and `threadSupportsProviderHandoff`), taken while that was
 // still made; it was deleted with step 2.3.
-import { createIdAliases, threadRunsOfAliases } from "@do-code/client/page/aliases";
+import {
+  createIdAliases,
+  threadRunsOfAliases,
+} from "@do-code/client/page/aliases";
 import type { ChatMessage, QueuedInput, ThreadState } from "@do-code/protocol";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -12,7 +15,11 @@ import { NO_QUEUE, threadQueueOf } from "./threadQueue";
 
 const T0 = Date.UTC(2026, 10, 10);
 const at = (seconds: number) => T0 + seconds * 1_000;
-const user = (id: string, s: number, extra: Partial<ChatMessage> = {}): ChatMessage => ({
+const user = (
+  id: string,
+  s: number,
+  extra: Partial<ChatMessage> = {},
+): ChatMessage => ({
   id: `entry_${id}`,
   clientId: id,
   role: "user",
@@ -21,7 +28,11 @@ const user = (id: string, s: number, extra: Partial<ChatMessage> = {}): ChatMess
   createdAt: at(s),
   ...extra,
 });
-const reply = (id: string, s: number, status: ChatMessage["status"] = "done"): ChatMessage => ({
+const reply = (
+  id: string,
+  s: number,
+  status: ChatMessage["status"] = "done",
+): ChatMessage => ({
   id,
   role: "assistant",
   parts: [{ type: "text", text: "ok" }],
@@ -29,7 +40,11 @@ const reply = (id: string, s: number, status: ChatMessage["status"] = "done"): C
   createdAt: at(s),
   ...(status === "streaming" ? {} : { endedAt: at(s + 1) }),
 });
-const queued = (id: string, position: number, extra: Partial<QueuedInput> = {}): QueuedInput => ({
+const queued = (
+  id: string,
+  position: number,
+  extra: Partial<QueuedInput> = {},
+): QueuedInput => ({
   id,
   mode: "followUp",
   text: `queued ${id}`,
@@ -37,7 +52,11 @@ const queued = (id: string, position: number, extra: Partial<QueuedInput> = {}):
   position,
   ...extra,
 });
-const stateOf = (messages: ChatMessage[], queue: QueuedInput[], busy: boolean) =>
+const stateOf = (
+  messages: ChatMessage[],
+  queue: QueuedInput[],
+  busy: boolean,
+) =>
   ({
     messages,
     busy,
@@ -71,7 +90,10 @@ type Case = {
 
 const CASES: Case[] = [
   { name: "an empty thread", state: stateOf([], [], false) },
-  { name: "at rest, nothing queued", state: stateOf([user("u1", 1), reply("a1", 2)], [], false) },
+  {
+    name: "at rest, nothing queued",
+    state: stateOf([user("u1", 1), reply("a1", 2)], [], false),
+  },
   {
     name: "at work, two queued out of order",
     state: stateOf(
@@ -108,7 +130,14 @@ const CASES: Case[] = [
             { type: "text", text: "with a picture" },
             { type: "image", data: PNG, mimeType: "image/png" },
           ],
-          files: [{ id: "file_1", name: "notes.txt", mimeType: "text/plain", size: 12 }],
+          files: [
+            {
+              id: "file_1",
+              name: "notes.txt",
+              mimeType: "text/plain",
+              size: 12,
+            },
+          ],
         }),
       ],
       [queued("q1", 0), queued("q2", 1, { text: "" })],
@@ -123,7 +152,11 @@ const CASES: Case[] = [
   {
     name: "a run with no message of a person's (a wake) at work",
     state: stateOf(
-      [user("u1", 1), reply("a1", 2), { ...reply("w1", 3, "streaming"), wake: true }],
+      [
+        user("u1", 1),
+        reply("a1", 2),
+        { ...reply("w1", 3, "streaming"), wake: true },
+      ],
       [queued("q1", 0)],
       true,
     ),
@@ -154,7 +187,9 @@ describe("threadQueueOf", () => {
   it("is made once for each moment of the thread", () => {
     const one = CASES[2]!;
     const runs = threadRunsOfAliases(one.state, summary, undefined);
-    expect(threadQueueOf("thr_1", one.state, runs)).toBe(threadQueueOf("thr_1", one.state, runs));
+    expect(threadQueueOf("thr_1", one.state, runs)).toBe(
+      threadQueueOf("thr_1", one.state, runs),
+    );
     expect(threadQueueOf("thr_1", undefined, runs)).toBe(NO_QUEUE);
     expect(threadQueueOf("thr_1", one.state, undefined)).toBe(NO_QUEUE);
   });

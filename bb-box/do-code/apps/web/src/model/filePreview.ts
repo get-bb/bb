@@ -1,4 +1,7 @@
-import { decodeFilePreviewText, FILE_TEXT_PREVIEW_MAX_BYTES } from "@do-code/shared/filePreview";
+import {
+  decodeFilePreviewText,
+  FILE_TEXT_PREVIEW_MAX_BYTES,
+} from "@do-code/shared/filePreview";
 
 /** Consume only a bounded prefix, even when a host ignores the requested HTTP range. */
 export async function readFilePreviewResponse(
@@ -13,7 +16,8 @@ export async function readFilePreviewResponse(
   if (signal.aborted) throw new Error("Preview cancelled.");
   const limit = FILE_TEXT_PREVIEW_MAX_BYTES + 1;
   const reader = response.body?.getReader();
-  if (!reader) throw new Error("Streaming file previews are unavailable in this runtime.");
+  if (!reader)
+    throw new Error("Streaming file previews are unavailable in this runtime.");
   const cancel = () => {
     void reader.cancel().catch(() => undefined);
   };

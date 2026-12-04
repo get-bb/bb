@@ -68,11 +68,17 @@ export function observeResize(
   if (typeof ResizeObserver === "undefined") return () => {};
   const shared = (observer ??= new ResizeObserver(deliver));
   const subscription: Subscription = { callback, active: true };
-  const observed: readonly Element[] = Array.isArray(elements) ? elements : [elements as Element];
+  const observed: readonly Element[] = Array.isArray(elements)
+    ? elements
+    : [elements as Element];
   for (const element of observed) {
     const target = targets.get(element);
     if (!target) {
-      targets.set(element, { subscriptions: new Set([subscription]), waiting: null, last: null });
+      targets.set(element, {
+        subscriptions: new Set([subscription]),
+        waiting: null,
+        last: null,
+      });
       shared.observe(element);
       continue;
     }

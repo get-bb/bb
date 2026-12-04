@@ -63,5 +63,7 @@ export function giveBackToComposer(
     ...(now?.threadContexts ?? []),
   ]);
   // The store keeps a chip's reference in the words, so the words are read back from it.
-  return useComposerDraftStore.getState().getComposerDraft(target)?.prompt ?? prompt;
+  return (
+    useComposerDraftStore.getState().getComposerDraft(target)?.prompt ?? prompt
+  );
 }

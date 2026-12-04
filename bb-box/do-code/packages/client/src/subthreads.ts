@@ -38,7 +38,8 @@ const record = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
-const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
+const str = (value: unknown): string | undefined =>
+  typeof value === "string" ? value : undefined;
 
 /**
  * The sub-threads a thread started, by the tool call that started each. How one is getting on
@@ -55,12 +56,18 @@ export function subagentsOf(state: ThreadState): Map<string, SubagentFacts> {
   // has returned, and its row can then stand before the call in what a live thread holds.
   for (const message of state.messages) {
     for (const part of message.parts) {
-      if (part.type !== "tool" || part.name !== SUBTHREAD_TOOL || part.status !== "done") continue;
+      if (
+        part.type !== "tool" ||
+        part.name !== SUBTHREAD_TOOL ||
+        part.status !== "done"
+      )
+        continue;
       const args = record(part.args);
       if (args.action !== "start") continue;
       const details = record(part.details);
       const childId =
-        str(details.childId) ?? /^Started sub-thread (\S+),/.exec(part.output ?? "")?.[1];
+        str(details.childId) ??
+        /^Started sub-thread (\S+),/.exec(part.output ?? "")?.[1];
       if (childId === undefined) continue;
       const facts: SubagentFacts = {
         childId,
@@ -93,7 +100,12 @@ export function subagentsOf(state: ThreadState): Map<string, SubagentFacts> {
         facts.completedAt = facts.at;
         continue;
       }
-      if (part.type !== "tool" || part.name !== SUBTHREAD_TOOL || part.status !== "done") continue;
+      if (
+        part.type !== "tool" ||
+        part.name !== SUBTHREAD_TOOL ||
+        part.status !== "done"
+      )
+        continue;
       const args = record(part.args);
       if (args.action === "message") {
         // More to do: it is at work again, and its last word is no longer its result.
@@ -110,7 +122,8 @@ export function subagentsOf(state: ThreadState): Map<string, SubagentFacts> {
   }
   for (const request of state.requests) {
     const facts = byChild.get(request.threadId ?? "");
-    if (facts !== undefined && facts.status === "running") facts.status = "waiting";
+    if (facts !== undefined && facts.status === "running")
+      facts.status = "waiting";
   }
   return found;
 }
@@ -122,7 +135,13 @@ const whenOf = (
 
 /** How a sub-thread's own work stands: what a parent's card and the child's bar say of it. */
 export type SubthreadWork = {
-  status: "pending" | "running" | "waiting" | "completed" | "interrupted" | "failed";
+  status:
+    | "pending"
+    | "running"
+    | "waiting"
+    | "completed"
+    | "interrupted"
+    | "failed";
   /** When it was first asked to work: its first message, else when it was made. */
   startedAt: number;
   /** When it came to rest; undefined while it works. */
@@ -139,7 +158,9 @@ export function subthreadWorkOf(
   thread: { parentId: string | null; createdAt: number; updatedAt: number },
 ): SubthreadWork | undefined {
   if (thread.parentId === null) return undefined;
-  const last = state.messages.findLast((message) => message.role === "assistant");
+  const last = state.messages.findLast(
+    (message) => message.role === "assistant",
+  );
   const status: SubthreadWork["status"] =
     state.busy || state.status === "working" || last?.status === "streaming"
       ? "running"
@@ -152,10 +173,13 @@ export function subthreadWorkOf(
             : last.status === "error"
               ? "failed"
               : "completed";
-  const live = status === "running" || status === "waiting" || status === "pending";
+  const live =
+    status === "running" || status === "waiting" || status === "pending";
   return {
     status,
     startedAt: state.messages[0]?.createdAt ?? thread.createdAt,
-    ...(live ? {} : { endedAt: last?.endedAt ?? last?.createdAt ?? thread.updatedAt }),
+    ...(live
+      ? {}
+      : { endedAt: last?.endedAt ?? last?.createdAt ?? thread.updatedAt }),
   };
 }

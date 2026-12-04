@@ -49,10 +49,12 @@ const isEmojiPart = (codePoint: number | undefined) =>
 export function sanitizeLinkedPrompt(raw: string): LinkedPrompt {
   let hiddenCharacters = 0;
   const visible = Array.from(
-    raw.replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(HIDDEN_CHARACTERS, () => {
-      hiddenCharacters++;
-      return "";
-    }),
+    raw
+      .replace(/\r\n?|[\u2028\u2029]/g, "\n")
+      .replace(HIDDEN_CHARACTERS, () => {
+        hiddenCharacters++;
+        return "";
+      }),
   );
   const text = visible
     .filter((character, index) => {
@@ -70,21 +72,36 @@ export function sanitizeLinkedPrompt(raw: string): LinkedPrompt {
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const NAME = /^[A-Za-z0-9._-]{1,100}$/;
 
-function repositoryOf(owner: string, name: string): PromptLinkRepository | null {
+function repositoryOf(
+  owner: string,
+  name: string,
+): PromptLinkRepository | null {
   const trimmedName = name.replace(/\.git$/i, "");
-  if (!OWNER.test(owner) || !NAME.test(trimmedName) || /^\.+$/.test(trimmedName)) return null;
+  if (
+    !OWNER.test(owner) ||
+    !NAME.test(trimmedName) ||
+    /^\.+$/.test(trimmedName)
+  )
+    return null;
   return { owner, name: trimmedName };
 }
 
-export function parsePromptLinkRepository(value: string): PromptLinkRepository | null {
+export function parsePromptLinkRepository(
+  value: string,
+): PromptLinkRepository | null {
   const trimmed = value.trim();
-  const url = /^https?:\/\/(?:www\.)?github\.com\/([^/?#]+)\/([^/?#]+)\/?$/i.exec(trimmed);
+  const url =
+    /^https?:\/\/(?:www\.)?github\.com\/([^/?#]+)\/([^/?#]+)\/?$/i.exec(
+      trimmed,
+    );
   const short = /^([^/\s]+)\/([^/\s]+)$/.exec(trimmed);
   const match = url ?? short;
   return match?.[1] && match[2] ? repositoryOf(match[1], match[2]) : null;
 }
 
-function parsePromptLinkPullRequest(value: string): PromptLinkPullRequest | null {
+function parsePromptLinkPullRequest(
+  value: string,
+): PromptLinkPullRequest | null {
   const trimmed = value.trim();
   const match =
     /^https?:\/\/(?:www\.)?github\.com\/([^/?#]+)\/([^/?#]+)\/pull\/(\d+)(?:[/?#].*)?$/i.exec(
@@ -98,11 +115,15 @@ function parsePromptLinkPullRequest(value: string): PromptLinkPullRequest | null
     : null;
 }
 
-export function promptLinkPullRequestUrl(pullRequest: PromptLinkPullRequest): string {
+export function promptLinkPullRequestUrl(
+  pullRequest: PromptLinkPullRequest,
+): string {
   return `https://github.com/${pullRequest.owner}/${pullRequest.name}/pull/${pullRequest.number}`;
 }
 
-function readPrompt(params: URLSearchParams): PromptLinkResult<LinkedPrompt | null> {
+function readPrompt(
+  params: URLSearchParams,
+): PromptLinkResult<LinkedPrompt | null> {
   const raw = params.get("prompt");
   if (raw === null) return { ok: true, value: null };
   if (raw.length > PROMPT_LINK_MAX_PROMPT_LENGTH) {
@@ -122,9 +143,12 @@ function readPrompt(params: URLSearchParams): PromptLinkResult<LinkedPrompt | nu
   return { ok: true, value: prompt.text.length > 0 ? prompt : null };
 }
 
-const optionalParam = (params: URLSearchParams, key: string) => params.get(key)?.trim() || null;
+const optionalParam = (params: URLSearchParams, key: string) =>
+  params.get(key)?.trim() || null;
 
-export function parseNewThreadLink(search: string): PromptLinkResult<NewThreadLink> {
+export function parseNewThreadLink(
+  search: string,
+): PromptLinkResult<NewThreadLink> {
   const params = new URLSearchParams(search);
   const prompt = readPrompt(params);
   if (!prompt.ok) return prompt;
@@ -132,15 +156,25 @@ export function parseNewThreadLink(search: string): PromptLinkResult<NewThreadLi
   if (pr !== null) {
     const pullRequest = parsePromptLinkPullRequest(pr);
     if (pullRequest === null) {
-      return { ok: false, error: "This link names a pull request Do Code cannot read." };
+      return {
+        ok: false,
+        error: "This link names a pull request Do Code cannot read.",
+      };
     }
-    return { ok: true, value: { kind: "pull-request", pullRequest, prompt: prompt.value } };
+    return {
+      ok: true,
+      value: { kind: "pull-request", pullRequest, prompt: prompt.value },
+    };
   }
-  if (prompt.value === null) return { ok: false, error: "This link has no prompt." };
+  if (prompt.value === null)
+    return { ok: false, error: "This link has no prompt." };
   const repo = params.get("repo");
   const repository = repo === null ? null : parsePromptLinkRepository(repo);
   if (repo !== null && repository === null) {
-    return { ok: false, error: "This link names a repository Do Code cannot read." };
+    return {
+      ok: false,
+      error: "This link names a repository Do Code cannot read.",
+    };
   }
   return {
     ok: true,
@@ -154,13 +188,16 @@ export function parseNewThreadLink(search: string): PromptLinkResult<NewThreadLi
   };
 }
 
-export function parseThreadLinkPrompt(search: string): PromptLinkResult<LinkedPrompt | null> {
+export function parseThreadLinkPrompt(
+  search: string,
+): PromptLinkResult<LinkedPrompt | null> {
   return readPrompt(new URLSearchParams(search));
 }
 
 export function withoutPromptLinkParams(search: string): string {
   const params = new URLSearchParams(search);
-  for (const key of ["prompt", "repo", "pr", "provider", "model"]) params.delete(key);
+  for (const key of ["prompt", "repo", "pr", "provider", "model"])
+    params.delete(key);
   const rest = params.toString();
   return rest ? `?${rest}` : "";
 }

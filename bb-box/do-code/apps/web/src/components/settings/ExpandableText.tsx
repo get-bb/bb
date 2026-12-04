@@ -18,7 +18,8 @@ export function ExpandableText({
 }) {
   const textId = useId();
   const [expanded, setExpanded] = useState(false);
-  const canExpand = collapsedText !== text || text.length > 180 || text.includes("\n");
+  const canExpand =
+    collapsedText !== text || text.length > 180 || text.includes("\n");
 
   return (
     <div className={cn("min-w-0", className)}>

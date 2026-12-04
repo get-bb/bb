@@ -1,4 +1,8 @@
-import { EnvironmentId, RuntimeRequestId, ThreadId } from "@do-code/shared/types";
+import {
+  EnvironmentId,
+  RuntimeRequestId,
+  ThreadId,
+} from "@do-code/shared/types";
 import { expect, it, vi } from "vite-plus/test";
 
 vi.mock(import("../ChatMarkdown"), async (importOriginal) => ({
@@ -9,7 +13,10 @@ vi.mock(import("../ChatMarkdown"), async (importOriginal) => ({
 import { act, fakeTimers, render } from "../../../test/render";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 
-const threadRef = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("thread") };
+const threadRef = {
+  environmentId: EnvironmentId.make("env"),
+  threadId: ThreadId.make("thread"),
+};
 
 it("cancels an answer's pending auto-submit on revocation and resumes after a new grant", async () => {
   using _timers = fakeTimers();
@@ -24,7 +31,9 @@ it("cancels an answer's pending auto-submit on revocation and resumes after a ne
         id: "approach",
         header: "Approach",
         question: "Which approach?",
-        options: [{ label: "Incremental", description: "One module at a time" }],
+        options: [
+          { label: "Incremental", description: "One module at a time" },
+        ],
         multiSelect: false,
       },
     ],

@@ -26,14 +26,14 @@ exit code 1. The same code, built, is in the npm package
 
 ## Settings
 
-| Setting | How | Default |
-|---|---|---|
-| Data directory | `BB_BOX_DATA` | `~/.bb-box` |
-| Port | `--port <n>`, else `PORT` | `4500`, on `127.0.0.1` only |
-| Public address | `BB_BOX_URL` | `http://127.0.0.1:<port>` |
-| More host names | `BB_BOX_HOSTS`, comma-separated | none |
-| A proxy in front | `BB_BOX_TRUST_PROXY=1`: every request comes through a proxy on this machine that puts the caller's address last in `X-Forwarded-For` (`tailscale serve`, Caddy, nginx with `$proxy_add_x_forwarded_for`) | `0`: the connection's address counts |
-| Apps | `BB_BOX_APPS`, a folder of app folders | `bb-box/apps/`; in the package, its bundled apps |
+| Setting          | How                                                                                                                                                                                                      | Default                                          |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Data directory   | `BB_BOX_DATA`                                                                                                                                                                                            | `~/.bb-box`                                      |
+| Port             | `--port <n>`, else `PORT`                                                                                                                                                                                | `4500`, on `127.0.0.1` only                      |
+| Public address   | `BB_BOX_URL`                                                                                                                                                                                             | `http://127.0.0.1:<port>`                        |
+| More host names  | `BB_BOX_HOSTS`, comma-separated                                                                                                                                                                          | none                                             |
+| A proxy in front | `BB_BOX_TRUST_PROXY=1`: every request comes through a proxy on this machine that puts the caller's address last in `X-Forwarded-For` (`tailscale serve`, Caddy, nginx with `$proxy_add_x_forwarded_for`) | `0`: the connection's address counts             |
+| Apps             | `BB_BOX_APPS`, a folder of app folders                                                                                                                                                                   | `bb-box/apps/`; in the package, its bundled apps |
 
 - The public address is the `iss` of every token, and its scheme decides whether the session
   cookie is `Secure`. Backends always reach the platform at `http://127.0.0.1:<port>`.
@@ -75,21 +75,21 @@ exit code 1. The same code, built, is in the npm package
 
 ## Addresses
 
-| Address | What |
-|---|---|
-| `/`, `/a/<app-id>/<path>`, `/setup/<token>`, `/join/<token>` | The shell |
-| `/apps/<app-id>/<path>` | An app's frontend files, sandboxed (page 4) |
-| `/icons/<app-id>` | An app's icon, served as its files are (page 1) |
-| `/shell/...` | The shell's own calls, with the session cookie, from the shell's origin only |
-| `/api/w/<workspace>/<api>/<operation>` | The router (page 2), with a frame token |
-| `/api/w/<workspace>/catalog/<api>` | An API's catalog |
-| `/api/w/<workspace>/events`, `.../subscribe`, `.../unsubscribe` | A frame's one event connection and its subscriptions (page 3) |
-| `/api/w/<workspace>/raw/<app-id>/<prefix>/...` | A raw route: HTTP or a WebSocket, passed through (page 3) |
-| `/open/<app-id>/<prefix>/...` | An open route: anyone, passed to the backend with no caller, sandboxed (page 3) |
-| `/bb/publish` | A backend publishes, on `127.0.0.1:<port>` only, with its `BB_APP_TOKEN` |
-| `/bb/revoke` | A backend ends members' subscriptions to a key, the same way |
-| `/bb/members`, `/bb/members/removed` | A backend lists the members, and learns of removals from a cursor, the same way (page 2) |
-| `/.well-known/jwks.json` | The public key backends verify caller tokens with |
+| Address                                                         | What                                                                                     |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `/`, `/a/<app-id>/<path>`, `/setup/<token>`, `/join/<token>`    | The shell                                                                                |
+| `/apps/<app-id>/<path>`                                         | An app's frontend files, sandboxed (page 4)                                              |
+| `/icons/<app-id>`                                               | An app's icon, served as its files are (page 1)                                          |
+| `/shell/...`                                                    | The shell's own calls, with the session cookie, from the shell's origin only             |
+| `/api/w/<workspace>/<api>/<operation>`                          | The router (page 2), with a frame token                                                  |
+| `/api/w/<workspace>/catalog/<api>`                              | An API's catalog                                                                         |
+| `/api/w/<workspace>/events`, `.../subscribe`, `.../unsubscribe` | A frame's one event connection and its subscriptions (page 3)                            |
+| `/api/w/<workspace>/raw/<app-id>/<prefix>/...`                  | A raw route: HTTP or a WebSocket, passed through (page 3)                                |
+| `/open/<app-id>/<prefix>/...`                                   | An open route: anyone, passed to the backend with no caller, sandboxed (page 3)          |
+| `/bb/publish`                                                   | A backend publishes, on `127.0.0.1:<port>` only, with its `BB_APP_TOKEN`                 |
+| `/bb/revoke`                                                    | A backend ends members' subscriptions to a key, the same way                             |
+| `/bb/members`, `/bb/members/removed`                            | A backend lists the members, and learns of removals from a cursor, the same way (page 2) |
+| `/.well-known/jwks.json`                                        | The public key backends verify caller tokens with                                        |
 
 ## Code
 

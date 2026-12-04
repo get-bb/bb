@@ -18,11 +18,15 @@ export function panelQueryFamily<Input, A>(options: {
     const input = JSON.parse(key) as Input;
     return Atom.make((get) => {
       const previous = Option.getOrUndefined(
-        Option.flatMap(get.self<AsyncResult.AsyncResult<A, Error>>(), AsyncResult.value),
+        Option.flatMap(
+          get.self<AsyncResult.AsyncResult<A, Error>>(),
+          AsyncResult.value,
+        ),
       );
       return withThreadPanels((panels) => options.run(panels, input)).pipe(
         Effect.map((value) =>
-          previous !== undefined && JSON.stringify(previous) === JSON.stringify(value)
+          previous !== undefined &&
+          JSON.stringify(previous) === JSON.stringify(value)
             ? previous
             : value,
         ),

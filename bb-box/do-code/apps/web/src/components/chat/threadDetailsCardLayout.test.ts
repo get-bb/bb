@@ -43,7 +43,11 @@ describe("card content fitting", () => {
     expect(resolveThreadDetailsCardDensity(570, content)).toBe("full");
   });
   it("measures unseen content before deciding to fold it", () => {
-    expect(resolveThreadDetailsCardDensity(300, { full: 0, compact: 0 })).toBe("full");
-    expect(resolveThreadDetailsCardDensity(300, { full: 570, compact: 0 })).toBe("compact");
+    expect(resolveThreadDetailsCardDensity(300, { full: 0, compact: 0 })).toBe(
+      "full",
+    );
+    expect(
+      resolveThreadDetailsCardDensity(300, { full: 570, compact: 0 }),
+    ).toBe("compact");
   });
 });

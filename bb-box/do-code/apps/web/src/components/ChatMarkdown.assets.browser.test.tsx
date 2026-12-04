@@ -17,7 +17,8 @@ vi.mock(import("../state/pages"), async (original) => {
     Atom.make(
       Effect.tryPromise({
         try: () => mint(),
-        catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+        catch: (error) =>
+          error instanceof Error ? error : new Error(String(error)),
       }),
     ).pipe(Atom.keepAlive),
   );
@@ -28,7 +29,11 @@ vi.mock(import("../state/pages"), async (original) => {
 });
 vi.mock(import("../state/filesystem"), async (original) => ({
   ...(await original()),
-  useFilesystemReadAccess: () => ({ canReadFiles: true, isPending: false, error: null }),
+  useFilesystemReadAccess: () => ({
+    canReadFiles: true,
+    isPending: false,
+    error: null,
+  }),
 }));
 vi.mock(import("../state/session"), async (original) => ({
   ...(await original()),
@@ -71,12 +76,17 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-async function renderInRegistry(registry: AtomRegistry.AtomRegistry, ui: ReactNode) {
+async function renderInRegistry(
+  registry: AtomRegistry.AtomRegistry,
+  ui: ReactNode,
+) {
   const wrap = (node: ReactNode) => (
     <RegistryContext.Provider value={registry}>{node}</RegistryContext.Provider>
   );
   const screen = await render(wrap(ui));
-  return Object.assign(screen, { update: (node: ReactNode) => screen.rerender(wrap(node)) });
+  return Object.assign(screen, {
+    update: (node: ReactNode) => screen.rerender(wrap(node)),
+  });
 }
 
 it("opens host media through server authorization before the client grant loads", async () => {
@@ -95,11 +105,17 @@ it("opens host media through server authorization before the client grant loads"
       onImageExpand={onImageExpand}
     />,
   );
-  const link = screen.container.querySelector<HTMLAnchorElement>('a[href="/tmp/image.png"]');
+  const link = screen.container.querySelector<HTMLAnchorElement>(
+    'a[href="/tmp/image.png"]',
+  );
   expect(link).not.toBeNull();
   await act(async () => link!.click());
   expect(await expanded.promise).toMatchObject({
-    images: [expect.objectContaining({ src: "https://host.test/api/assets/image.png" })],
+    images: [
+      expect.objectContaining({
+        src: "https://host.test/api/assets/image.png",
+      }),
+    ],
   });
 });
 
@@ -122,10 +138,16 @@ it("reports a media failure in the refusal's own words", async () => {
     return "media-toast";
   });
   const content = (
-    <ChatMarkdown cwd="/repo" threadRef={threadRef} text="[Open image](~/Downloads/image.png)" />
+    <ChatMarkdown
+      cwd="/repo"
+      threadRef={threadRef}
+      text="[Open image](~/Downloads/image.png)"
+    />
   );
   await using screen = await renderInRegistry(env.registry, content);
-  const link = screen.container.querySelector<HTMLAnchorElement>('a[href="~/Downloads/image.png"]');
+  const link = screen.container.querySelector<HTMLAnchorElement>(
+    'a[href="~/Downloads/image.png"]',
+  );
   expect(link).not.toBeNull();
   await act(async () => {
     link!.click();
@@ -154,7 +176,9 @@ function markdown(workspaceMutationId?: string | null) {
 }
 
 function renderedImage(container: HTMLElement) {
-  return container.querySelector<HTMLImageElement>('img[alt="Diagram"]')?.getAttribute("src");
+  return container
+    .querySelector<HTMLImageElement>('img[alt="Diagram"]')
+    ?.getAttribute("src");
 }
 
 it("ordinary chat keeps its embedded asset URL across renders and reopening", async () => {
@@ -175,10 +199,13 @@ it.each(["URL", "failure"] as const)(
   "reopening a file preview with no workspace mutation replaces its cached %s",
   async (cached) => {
     using env = setup();
-    if (cached === "failure") mint.mockRejectedValueOnce(new Error("Image missing"));
+    if (cached === "failure")
+      mint.mockRejectedValueOnce(new Error("Image missing"));
     else mint.mockResolvedValueOnce(assetResult("stale"));
     await using screen = await renderInRegistry(env.registry, markdown(null));
-    expect(renderedImage(screen.container)).toBe(cached === "URL" ? imageUrl("stale") : undefined);
+    expect(renderedImage(screen.container)).toBe(
+      cached === "URL" ? imageUrl("stale") : undefined,
+    );
     await screen.update(null);
 
     mint.mockResolvedValue(assetResult("updated"));
@@ -230,15 +257,24 @@ it("lays a picture it has shown before out at its size while it loads", async ()
     url: `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"/>`,
     expiresAt: 1,
   });
-  const content = <ChatMarkdown cwd="/repo" threadRef={threadRef} text="![shot](/tmp/shot.png)" />;
+  const content = (
+    <ChatMarkdown
+      cwd="/repo"
+      threadRef={threadRef}
+      text="![shot](/tmp/shot.png)"
+    />
+  );
   {
     await using screen = await renderInRegistry(env.registry, content);
     // Nothing says how big it is until it arrives: the slot is a guess.
-    const slot = screen.container.querySelector<HTMLElement>('[aria-label="Loading image"]');
+    const slot = screen.container.querySelector<HTMLElement>(
+      '[aria-label="Loading image"]',
+    );
     expect(slot?.style.aspectRatio ?? "").toBe("");
     await vi.waitFor(() =>
       expect(
-        screen.container.querySelector<HTMLImageElement>("img[alt=shot]")?.style.aspectRatio,
+        screen.container.querySelector<HTMLImageElement>("img[alt=shot]")?.style
+          .aspectRatio,
       ).toBe("300 / 100"),
     );
   }
@@ -248,6 +284,8 @@ it("lays a picture it has shown before out at its size while it loads", async ()
   using reloaded = setup();
   mint.mockReturnValue(new Promise(() => {}));
   await using screen = await renderInRegistry(reloaded.registry, content);
-  const slot = screen.container.querySelector<HTMLElement>('[aria-label="Loading image"]');
+  const slot = screen.container.querySelector<HTMLElement>(
+    '[aria-label="Loading image"]',
+  );
   expect(slot?.style.aspectRatio).toBe("300 / 100");
 });

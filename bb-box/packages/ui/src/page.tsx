@@ -16,7 +16,9 @@ export function Sheet({ children }: { readonly children: ReactNode }) {
 }
 
 /** `data-*` attributes a piece puts on its element, for a page's tests to find it by. */
-export type DataAttributes = { readonly [data: `data-${string}`]: string | undefined };
+export type DataAttributes = {
+  readonly [data: `data-${string}`]: string | undefined;
+};
 
 /**
  * A page's title (a level-1 heading) and a line under it, over its sections, scrolling.
@@ -158,7 +160,9 @@ export function ListRow({
   /** The menu's items, as Astryx's `MoreMenu` takes them; its label is "More actions for <name>". */
   readonly menu?: MoreMenuProps["items"];
 } & DataAttributes) {
-  const shown = lines.filter((line) => line !== null && line !== undefined && line !== false);
+  const shown = lines.filter(
+    (line) => line !== null && line !== undefined && line !== false,
+  );
   return (
     <ListItem
       {...data}
@@ -192,7 +196,12 @@ export function ListRow({
           <span className="bbx-row-end">
             {end}
             {menu !== undefined && (
-              <MoreMenu size="sm" label={`More actions for ${name}`} alignment="end" items={menu} />
+              <MoreMenu
+                size="sm"
+                label={`More actions for ${name}`}
+                alignment="end"
+                items={menu}
+              />
             )}
           </span>
         )
@@ -206,7 +215,13 @@ export function EmptyRow({ children }: { readonly children: ReactNode }) {
   return (
     // A block, as a row is: Text is inline unless told, and an inline line takes none of the
     // row's room round it.
-    <Text as="p" type="body" color="secondary" display="block" className="bbx-empty">
+    <Text
+      as="p"
+      type="body"
+      color="secondary"
+      display="block"
+      className="bbx-empty"
+    >
       {children}
     </Text>
   );

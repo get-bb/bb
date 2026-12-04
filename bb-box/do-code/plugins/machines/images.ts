@@ -1,5 +1,12 @@
-import type { ToolExecutionApi, ToolExecutionResult } from "@do-code/plugin/agent";
-import { IMAGE_MAX_EDGE, IMAGE_MAX_PIXELS, type ImageLimits } from "@do-code/protocol";
+import type {
+  ToolExecutionApi,
+  ToolExecutionResult,
+} from "@do-code/plugin/agent";
+import {
+  IMAGE_MAX_EDGE,
+  IMAGE_MAX_PIXELS,
+  type ImageLimits,
+} from "@do-code/protocol";
 import type { Sandbox } from "@do-code/sandbox";
 import type { Context } from "@earendil-works/chord/context";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
@@ -54,10 +61,17 @@ async function imageModel(
   context: Context,
 ): Promise<{ vision: boolean; limits: ImageLimits }> {
   const ref = (await api.agent(context)).model;
-  const model = ref === undefined ? undefined : api.models.getModel(ref.provider, ref.modelId);
+  const model =
+    ref === undefined
+      ? undefined
+      : api.models.getModel(ref.provider, ref.modelId);
   const resize = (
     model as
-      | { inputLimits?: { images?: { resize?: Record<string, number | undefined> } } }
+      | {
+          inputLimits?: {
+            images?: { resize?: Record<string, number | undefined> };
+          };
+        }
       | undefined
   )?.inputLimits?.images?.resize;
   return {
@@ -93,7 +107,8 @@ export async function readPreparedImage(
   context: Context,
 ): Promise<ToolExecutionResult | undefined> {
   const readImage = sandbox.fs.readImage;
-  if (readImage === undefined || typeof args.path !== "string") return undefined;
+  if (readImage === undefined || typeof args.path !== "string")
+    return undefined;
   const spaced = args.path.replace(UNICODE_SPACES, " ");
   const path = spaced.startsWith("@") ? spaced.slice(1) : spaced;
   if (!PREPARED_IMAGE_FILE.test(path)) return undefined;
@@ -108,7 +123,10 @@ export async function readPreparedImage(
     if (image.from.mimeType !== image.mimeType) {
       notes.push(`Converted from ${image.from.mimeType} to ${image.mimeType}.`);
     }
-    if (image.from.width !== image.width || image.from.height !== image.height) {
+    if (
+      image.from.width !== image.width ||
+      image.from.height !== image.height
+    ) {
       const scale = (image.from.width / image.width).toFixed(2);
       notes.push(
         `Resized from ${image.from.width}x${image.from.height} to ${image.width}x${image.height}. Multiply coordinates by ${scale} to map them to the original.`,
@@ -116,7 +134,9 @@ export async function readPreparedImage(
     }
     return {
       output: [{ type: "image", data: image.data, mimeType: image.mimeType }],
-      diagnostics: [{ severity: "info", code: "image", message: notes.join(" ") }],
+      diagnostics: [
+        { severity: "info", code: "image", message: notes.join(" ") },
+      ],
     };
   } catch {
     return undefined;

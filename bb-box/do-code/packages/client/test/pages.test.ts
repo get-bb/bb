@@ -26,9 +26,19 @@ const asked = () => {
 describe("a link to save", () => {
   it("is asked for with `download` for a picture of a message and an upload not yet sent", async () => {
     const { calls, pages } = asked();
-    await pages.link({ _tag: "attachment", attachmentId: picture, disposition: "attachment" });
-    await pages.link({ _tag: "attachment", attachmentId: UPLOAD, disposition: "attachment" });
-    expect(calls.filter((one) => one.op === "pages.link").map((one) => one.input)).toEqual([
+    await pages.link({
+      _tag: "attachment",
+      attachmentId: picture,
+      disposition: "attachment",
+    });
+    await pages.link({
+      _tag: "attachment",
+      attachmentId: UPLOAD,
+      disposition: "attachment",
+    });
+    expect(
+      calls.filter((one) => one.op === "pages.link").map((one) => one.input),
+    ).toEqual([
       { kind: "image", threadId: THREAD, id: picture, download: true },
       { kind: "upload", id: UPLOAD, download: true },
     ]);
@@ -36,12 +46,26 @@ describe("a link to save", () => {
 
   it("is not asked for to show them, nor for a file a thread keeps, which the gateway refuses it", async () => {
     const { calls, pages } = asked();
-    await pages.link({ _tag: "attachment", attachmentId: picture, disposition: "inline" });
+    await pages.link({
+      _tag: "attachment",
+      attachmentId: picture,
+      disposition: "inline",
+    });
     await pages.link({ _tag: "attachment", attachmentId: UPLOAD });
-    await pages.link({ _tag: "attachment", attachmentId: file, disposition: "attachment" });
+    await pages.link({
+      _tag: "attachment",
+      attachmentId: file,
+      disposition: "attachment",
+    });
     expect(
-      calls.filter((one) => one.op === "pages.link").map((one) => "download" in one.input),
+      calls
+        .filter((one) => one.op === "pages.link")
+        .map((one) => "download" in one.input),
     ).toEqual([false, false, false]);
-    expect([picture, UPLOAD, file].map(savesByLink)).toEqual([true, true, false]);
+    expect([picture, UPLOAD, file].map(savesByLink)).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 });

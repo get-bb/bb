@@ -48,7 +48,9 @@ export interface ModelAccounts {
 }
 
 /** The provider of a Do Code model id: `anthropic` of `anthropic/claude-sonnet-4-5`. */
-export const providerOfModel = (model: string | null | undefined): string | null => {
+export const providerOfModel = (
+  model: string | null | undefined,
+): string | null => {
   if (!model) return null;
   const slash = model.indexOf("/");
   return slash <= 0 ? null : model.slice(0, slash);
@@ -62,7 +64,9 @@ export const providerOfModel = (model: string | null | undefined): string | null
 let signInProviders: Promise<ReadonlySet<string>> | undefined;
 const readSignInProviders = () =>
   (signInProviders ??= api
-    .get<{ providers: ReadonlyArray<{ id: string }> }>("/model-access/providers")
+    .get<{ providers: ReadonlyArray<{ id: string }> }>(
+      "/model-access/providers",
+    )
     .then(
       ({ providers }) => new Set(providers.map((provider) => provider.id)),
       (error: unknown) => {
@@ -93,7 +97,10 @@ function useSignInProvider(provider: string | null, served: boolean): boolean {
 const DEFAULT = "default";
 const keyOf = (ref: AccountRef) => `${ref.scope}:${ref.accountId}`;
 const same = (a: AccountRef | null, b: AccountRef | null) =>
-  a !== null && b !== null && a.scope === b.scope && a.accountId === b.accountId;
+  a !== null &&
+  b !== null &&
+  a.scope === b.scope &&
+  a.accountId === b.accountId;
 
 /** What an account is, shown at the end of its row. */
 function Detail({ children }: { readonly children: string | null }) {
@@ -118,10 +125,16 @@ export function ModelAccountPicker({
 }) {
   const provider = providerOfModel(model);
   // A thread's accounts; for a new thread's draft, the person's for their new threads.
-  const where = threadId !== null ? `thread:${threadId}` : draftThreadId !== null ? "new" : null;
+  const where =
+    threadId !== null
+      ? `thread:${threadId}`
+      : draftThreadId !== null
+        ? "new"
+        : null;
   // do-code: asked only where the backend serves it, for a provider one signs in to.
   const served =
-    servesDoor("GET", "/model-access/accounts") && servesDoor("GET", "/model-access/providers");
+    servesDoor("GET", "/model-access/accounts") &&
+    servesDoor("GET", "/model-access/providers");
   const signsIn = useSignInProvider(provider, served);
   const query = useApiQuery<ModelAccounts>(
     !signsIn || where === null ? null : `model-accounts:${provider}:${where}`,
@@ -136,12 +149,15 @@ export function ModelAccountPicker({
   );
   const [saving, setSaving] = useState(false);
   const data = query.data?.provider === provider ? query.data : undefined;
-  if (data === undefined || !data.canChoose || data.accounts.length < 2) return null;
+  if (data === undefined || !data.canChoose || data.accounts.length < 2)
+    return null;
 
   const used = data.accounts.find((account) => same(account, data.inUse));
   const label = used?.label ?? "Not signed in";
   const mine = data.accounts.filter((account) => account.scope === "personal");
-  const theirs = data.accounts.filter((account) => account.scope === "workspace");
+  const theirs = data.accounts.filter(
+    (account) => account.scope === "workspace",
+  );
   // For new threads there is no default beside the accounts: the one chosen is the default.
   const draft = threadId === null;
   const value = draft
@@ -151,19 +167,25 @@ export function ModelAccountPicker({
     : data.via === "parent" || data.chosen === null
       ? DEFAULT
       : keyOf(data.chosen);
-  const defaultUse = data.accounts.find((account) => same(account, data.byDefault))?.label ?? null;
+  const defaultUse =
+    data.accounts.find((account) => same(account, data.byDefault))?.label ??
+    null;
 
   const choose = async (next: string) => {
     const account =
       next === DEFAULT
         ? null
-        : (data.accounts.find((candidate) => keyOf(candidate) === next) ?? null);
+        : (data.accounts.find((candidate) => keyOf(candidate) === next) ??
+          null);
     setSaving(true);
     try {
       await api.put("/model-access/accounts", {
         provider: data.provider,
         ...(threadId !== null ? { threadId } : {}),
-        account: account === null ? null : { scope: account.scope, accountId: account.accountId },
+        account:
+          account === null
+            ? null
+            : { scope: account.scope, accountId: account.accountId },
       });
       await query.reload();
     } catch (cause) {
@@ -178,7 +200,11 @@ export function ModelAccountPicker({
     attributes: { "data-model-account": account.label },
     endContent: (
       <Detail>
-        {account.kind === "key" ? "Key" : account.subscription ? "Subscription" : "Account"}
+        {account.kind === "key"
+          ? "Key"
+          : account.subscription
+            ? "Subscription"
+            : "Account"}
       </Detail>
     ),
   });
@@ -227,10 +253,17 @@ export function ModelAccountPicker({
                 options: [
                   {
                     value: DEFAULT,
-                    label: data.via === "parent" ? "Same as the parent thread" : "Default",
+                    label:
+                      data.via === "parent"
+                        ? "Same as the parent thread"
+                        : "Default",
                     attributes: { "data-model-account": "default" },
                     endContent: (
-                      <Detail>{data.via === "parent" ? (used?.label ?? null) : defaultUse}</Detail>
+                      <Detail>
+                        {data.via === "parent"
+                          ? (used?.label ?? null)
+                          : defaultUse}
+                      </Detail>
                     ),
                   },
                 ],

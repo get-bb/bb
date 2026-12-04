@@ -35,10 +35,14 @@ const shots = process.env["BB_BOX_WEB_SHOTS"] === "1";
 
 /** The app as the platform installs it: its manifest, and a copy of the build beside it. */
 function doCodeApp(): string {
-  if (!existsSync(join(dist, "index.html"))) throw new Error(`Build the web app first: ${dist}`);
+  if (!existsSync(join(dist, "index.html")))
+    throw new Error(`Build the web app first: ${dist}`);
   const dir = join(tempDir("do-code-web"), "do-code");
   mkdirSync(dir);
-  cpSync(dist, join(dir, "dist"), { recursive: true, filter: (path) => !path.endsWith(".map") });
+  cpSync(dist, join(dir, "dist"), {
+    recursive: true,
+    filter: (path) => !path.endsWith(".map"),
+  });
   writeFileSync(
     join(dir, "app.json"),
     JSON.stringify({
@@ -52,7 +56,9 @@ function doCodeApp(): string {
 }
 
 const rail = (page: Page, name: string) =>
-  page.getByRole("navigation", { name: "Apps" }).getByRole("link", { name, exact: true });
+  page
+    .getByRole("navigation", { name: "Apps" })
+    .getByRole("link", { name, exact: true });
 
 afterAll(cleanUp);
 
@@ -70,7 +76,9 @@ for (const engine of engines) {
     const appFrame = (): Frame => {
       const found = page
         .frames()
-        .find((one) => new URL(one.url()).pathname.startsWith("/apps/do-code/"));
+        .find((one) =>
+          new URL(one.url()).pathname.startsWith("/apps/do-code/"),
+        );
       if (found === undefined) throw new Error("The app's frame is not there.");
       return found;
     };
@@ -91,15 +99,19 @@ for (const engine of engines) {
      * leaving, and waited on it after it was hidden.
      */
     const openDrawer = async () => {
-      const shown = app().getByRole("button", { name: "Toggle main sidebar" }).filter({
-        visible: true,
-      });
+      const shown = app()
+        .getByRole("button", { name: "Toggle main sidebar" })
+        .filter({
+          visible: true,
+        });
       await expect.poll(() => shown.count()).toBe(1);
       expect(await shown.getAttribute("aria-pressed")).toBe("false");
       await shown.click();
       await expect
         .poll(() =>
-          app().locator("[data-slot=sidebar][data-mobile=true]").getAttribute("data-open"),
+          app()
+            .locator("[data-slot=sidebar][data-mobile=true]")
+            .getAttribute("data-open"),
         )
         .toBe("");
     };
@@ -107,7 +119,9 @@ for (const engine of engines) {
     beforeAll(async () => {
       platform = await startPlatform({ apps: appsDir(doCodeApp()), port });
       browser = await launch(engine);
-      context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      context = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+      });
       storage = await watchStorage(context);
       page = await context.newPage();
       requests = watchRequests(page);
@@ -116,7 +130,9 @@ for (const engine of engines) {
           errors.push(`console: ${message.text()} (${message.location().url})`);
       };
       page.on("console", said);
-      page.on("pageerror", (error) => errors.push(`uncaught: ${error.message}`));
+      page.on("pageerror", (error) =>
+        errors.push(`uncaught: ${error.message}`),
+      );
     });
     afterAll(async () => {
       await browser?.close();
@@ -138,17 +154,28 @@ for (const engine of engines) {
 
       // The Inbox's chrome. Who is signed in is the shell's rail's, not the sidebar's. Do Code's
       // own Settings is in its footer, a gear and the word (the rail's gear is the workspace's).
-      await app().getByRole("navigation", { name: "Inbox" }).waitFor({ timeout: 30_000 });
-      await page.getByRole("button", { name: "Ada (owner)", exact: true }).waitFor();
+      await app()
+        .getByRole("navigation", { name: "Inbox" })
+        .waitFor({ timeout: 30_000 });
+      await page
+        .getByRole("button", { name: "Ada (owner)", exact: true })
+        .waitFor();
       expect(await app().locator("[data-sidebar-person]").count()).toBe(0);
-      const footerSettings = app().locator("[data-sidebar-footer] a[data-sidebar-settings]");
+      const footerSettings = app().locator(
+        "[data-sidebar-footer] a[data-sidebar-settings]",
+      );
       await footerSettings.waitFor();
       expect(await footerSettings.innerText()).toBe("Settings");
       // Nothing else in the foot: no avatar, no name.
-      expect((await app().locator("[data-sidebar-footer]").innerText()).trim()).toBe("Settings");
+      expect(
+        (await app().locator("[data-sidebar-footer]").innerText()).trim(),
+      ).toBe("Settings");
       expect(await footerSettings.locator("svg").count()).toBe(1);
       // Do Code's server is not there: said as it is, in the sidebar and on the page.
-      await app().getByText("Can’t reach the server").first().waitFor({ timeout: 30_000 });
+      await app()
+        .getByText("Can’t reach the server")
+        .first()
+        .waitFor({ timeout: 30_000 });
       await shot("1-inbox-light");
       await settled();
     });
@@ -161,7 +188,9 @@ for (const engine of engines) {
         // Back to the desktop, whatever happened: the tests after this one are on it.
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto(`${platform.url}/a/do-code/`);
-        await app().getByRole("navigation", { name: "Inbox" }).waitFor({ timeout: 30_000 });
+        await app()
+          .getByRole("navigation", { name: "Inbox" })
+          .waitFor({ timeout: 30_000 });
         await settled();
       }
     });
@@ -187,25 +216,45 @@ for (const engine of engines) {
         )
         .toBe(0);
       // No tooltip of the toggle's, shown or waiting to be.
-      expect(await app().locator("[role=tooltip]", { hasText: "Toggle sidebar" }).count()).toBe(0);
+      expect(
+        await app()
+          .locator("[role=tooltip]", { hasText: "Toggle sidebar" })
+          .count(),
+      ).toBe(0);
       await page.keyboard.press("Escape");
       await expect.poll(() => drawer.getAttribute("data-open")).toBeNull();
       await settled();
 
       // The drawer's foot has Do Code's Settings too: it opens them, and the drawer closes.
       await openDrawer();
-      await drawer.locator("[data-sidebar-footer] a[data-sidebar-settings]").click();
-      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/do-code/settings/general");
+      await drawer
+        .locator("[data-sidebar-footer] a[data-sidebar-settings]")
+        .click();
+      await expect
+        .poll(() => new URL(page.url()).pathname)
+        .toBe("/a/do-code/settings/general");
       await expect.poll(() => drawer.getAttribute("data-open")).toBeNull();
-      await app().getByText("Response streaming").first().waitFor({ timeout: 30_000 });
+      await app()
+        .getByText("Response streaming")
+        .first()
+        .waitFor({ timeout: 30_000 });
       await settled();
     };
 
     test("opens its settings from the footer's link, and Back returns to the threads", async () => {
-      const frameDocument = await appFrame().evaluate(() => performance.timeOrigin);
-      await app().locator("[data-sidebar-footer] a[data-sidebar-settings]").click();
-      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/do-code/settings/general");
-      await app().getByText("Response streaming").first().waitFor({ timeout: 30_000 });
+      const frameDocument = await appFrame().evaluate(
+        () => performance.timeOrigin,
+      );
+      await app()
+        .locator("[data-sidebar-footer] a[data-sidebar-settings]")
+        .click();
+      await expect
+        .poll(() => new URL(page.url()).pathname)
+        .toBe("/a/do-code/settings/general");
+      await app()
+        .getByText("Response streaming")
+        .first()
+        .waitFor({ timeout: 30_000 });
       // In Settings the footer has the way back, and no Settings link.
       expect(await app().locator("[data-sidebar-settings]").count()).toBe(0);
       await app()
@@ -213,20 +262,28 @@ for (const engine of engines) {
         .getByRole("button", { name: "Back" })
         .click();
       await expect.poll(() => new URL(page.url()).pathname).toBe("/a/do-code/");
-      await app().locator("[data-sidebar-footer] a[data-sidebar-settings]").waitFor();
-      expect(await appFrame().evaluate(() => performance.timeOrigin)).toBe(frameDocument);
+      await app()
+        .locator("[data-sidebar-footer] a[data-sidebar-settings]")
+        .waitFor();
+      expect(await appFrame().evaluate(() => performance.timeOrigin)).toBe(
+        frameDocument,
+      );
       await settled();
     });
 
     test("opens its settings from the palette, and walks Back and Forward without a reload", async () => {
-      const frameDocument = await appFrame().evaluate(() => performance.timeOrigin);
+      const frameDocument = await appFrame().evaluate(
+        () => performance.timeOrigin,
+      );
       // Do Code's own settings are reached from its palette (and by their addresses).
       await app()
         .getByRole("navigation", { name: "Inbox" })
         .click({ position: { x: 5, y: 5 } });
       await page.keyboard.press("ControlOrMeta+k");
       await app().getByText("Open settings", { exact: true }).click();
-      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/do-code/settings/general");
+      await expect
+        .poll(() => new URL(page.url()).pathname)
+        .toBe("/a/do-code/settings/general");
       await app()
         .getByRole("link", { name: "Back" })
         .or(app().getByRole("button", { name: "Back" }))
@@ -238,35 +295,50 @@ for (const engine of engines) {
       await expect.poll(() => new URL(page.url()).pathname).toBe("/a/do-code/");
       await app().getByRole("navigation", { name: "Inbox" }).waitFor();
       await page.goForward();
-      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/do-code/settings/general");
+      await expect
+        .poll(() => new URL(page.url()).pathname)
+        .toBe("/a/do-code/settings/general");
       await app()
         .getByRole("link", { name: "Back" })
         .or(app().getByRole("button", { name: "Back" }))
         .first()
         .waitFor();
       // The same document all along: no reload of the frame.
-      expect(await appFrame().evaluate(() => performance.timeOrigin)).toBe(frameDocument);
+      expect(await appFrame().evaluate(() => performance.timeOrigin)).toBe(
+        frameDocument,
+      );
     });
 
     test("General settings: every select sits in its row, on one line", async () => {
-      await app().getByText("Response streaming").first().waitFor({ timeout: 30_000 });
+      await app()
+        .getByText("Response streaming")
+        .first()
+        .waitFor({ timeout: 30_000 });
       const misplaced = await appFrame().evaluate(() =>
-        [...document.querySelectorAll("[data-slot=settings-row]")].flatMap((row) => {
-          const title = row.querySelector("h3")?.textContent ?? "";
-          const within = row.getBoundingClientRect();
-          return [...row.querySelectorAll(".astryx-selector")].flatMap((select) => {
-            const box = select.getBoundingClientRect();
-            const field = select.closest(".astryx-field")?.getBoundingClientRect() ?? box;
-            const value = select.querySelector("button")!;
-            const lines =
-              value.getBoundingClientRect().height / parseFloat(getComputedStyle(value).lineHeight);
-            const wrong: string[] = [];
-            if (box.right > within.right || box.right > field.right + 0.5)
-              wrong.push(`${title}: out of its row`);
-            if (lines >= 1.5) wrong.push(`${title}: on ${Math.round(lines)} lines`);
-            return wrong;
-          });
-        }),
+        [...document.querySelectorAll("[data-slot=settings-row]")].flatMap(
+          (row) => {
+            const title = row.querySelector("h3")?.textContent ?? "";
+            const within = row.getBoundingClientRect();
+            return [...row.querySelectorAll(".astryx-selector")].flatMap(
+              (select) => {
+                const box = select.getBoundingClientRect();
+                const field =
+                  select.closest(".astryx-field")?.getBoundingClientRect() ??
+                  box;
+                const value = select.querySelector("button")!;
+                const lines =
+                  value.getBoundingClientRect().height /
+                  parseFloat(getComputedStyle(value).lineHeight);
+                const wrong: string[] = [];
+                if (box.right > within.right || box.right > field.right + 0.5)
+                  wrong.push(`${title}: out of its row`);
+                if (lines >= 1.5)
+                  wrong.push(`${title}: on ${Math.round(lines)} lines`);
+                return wrong;
+              },
+            );
+          },
+        ),
       );
       // Time format once stuck out of its row, and Response streaming wrapped onto two lines.
       expect(misplaced).toEqual([]);
@@ -274,15 +346,25 @@ for (const engine of engines) {
 
     test("comes back to a deep address with a query after a reload", async () => {
       await settled();
-      await page.goto(`${platform.url}/a/do-code/settings/appearance?from=test#top`);
+      await page.goto(
+        `${platform.url}/a/do-code/settings/appearance?from=test#top`,
+      );
       await expect
         .poll(() => page.url())
         .toBe(`${platform.url}/a/do-code/settings/appearance?from=test#top`);
-      await app().getByRole("heading", { name: "Appearance" }).first().waitFor({ timeout: 30_000 });
+      await app()
+        .getByRole("heading", { name: "Appearance" })
+        .first()
+        .waitFor({ timeout: 30_000 });
       await settled();
       await page.reload();
-      await app().getByRole("heading", { name: "Appearance" }).first().waitFor({ timeout: 30_000 });
-      expect(page.url()).toBe(`${platform.url}/a/do-code/settings/appearance?from=test#top`);
+      await app()
+        .getByRole("heading", { name: "Appearance" })
+        .first()
+        .waitFor({ timeout: 30_000 });
+      expect(page.url()).toBe(
+        `${platform.url}/a/do-code/settings/appearance?from=test#top`,
+      );
       await settled();
     });
 
@@ -290,7 +372,10 @@ for (const engine of engines) {
       if (!shots || engine !== "chromium") return;
       await page.emulateMedia({ colorScheme: "dark" });
       await page.goto(`${platform.url}/a/do-code/`);
-      await app().getByText("Can’t reach the server").first().waitFor({ timeout: 30_000 });
+      await app()
+        .getByText("Can’t reach the server")
+        .first()
+        .waitFor({ timeout: 30_000 });
       await shot("2-inbox-dark");
       await page.emulateMedia({ colorScheme: "light" });
       await page.setViewportSize({ width: 390, height: 844 });
@@ -302,14 +387,18 @@ for (const engine of engines) {
       await shot("4-phone");
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(`${platform.url}/a/do-code/`);
-      await app().locator("[data-server-unreached=page]").waitFor({ timeout: 30_000 });
+      await app()
+        .locator("[data-server-unreached=page]")
+        .waitFor({ timeout: 30_000 });
       await shot("5-cannot-reach");
     });
 
     test("said no error, asked nothing of another host or an old address, was given no storage", async () => {
       expect(errors).toEqual([]);
       expect(requests.elsewhere(platform.url)).toEqual([]);
-      expect(requests.paths().filter((path) => /^\/api\/(v1|account)\//.test(path))).toEqual([]);
+      expect(
+        requests.paths().filter((path) => /^\/api\/(v1|account)\//.test(path)),
+      ).toEqual([]);
       // Every document of the frame was watched, and none was given the browser's storage.
       expect(storage.unwatched).toEqual([]);
       expect(storage.documents.length).toBeGreaterThan(0);

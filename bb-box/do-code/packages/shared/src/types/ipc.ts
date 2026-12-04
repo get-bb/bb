@@ -25,21 +25,24 @@ interface ContextMenuItemSchemaType {
   readonly children?: readonly ContextMenuItemSchemaType[];
 }
 
-const ContextMenuItemSchema: Schema.Codec<ContextMenuItemSchemaType> = Schema.Struct({
-  id: Schema.String,
-  label: Schema.String,
-  destructive: Schema.optionalKey(Schema.Boolean),
-  disabled: Schema.optionalKey(Schema.Boolean),
-  header: Schema.optionalKey(Schema.Boolean),
-  icon: Schema.optionalKey(Schema.String),
-  separatorBefore: Schema.optionalKey(Schema.Boolean),
-  checked: Schema.optionalKey(Schema.Boolean),
-  children: Schema.optionalKey(
-    Schema.Array(
-      Schema.suspend((): Schema.Codec<ContextMenuItemSchemaType> => ContextMenuItemSchema),
+const ContextMenuItemSchema: Schema.Codec<ContextMenuItemSchemaType> =
+  Schema.Struct({
+    id: Schema.String,
+    label: Schema.String,
+    destructive: Schema.optionalKey(Schema.Boolean),
+    disabled: Schema.optionalKey(Schema.Boolean),
+    header: Schema.optionalKey(Schema.Boolean),
+    icon: Schema.optionalKey(Schema.String),
+    separatorBefore: Schema.optionalKey(Schema.Boolean),
+    checked: Schema.optionalKey(Schema.Boolean),
+    children: Schema.optionalKey(
+      Schema.Array(
+        Schema.suspend(
+          (): Schema.Codec<ContextMenuItemSchemaType> => ContextMenuItemSchema,
+        ),
+      ),
     ),
-  ),
-});
+  });
 type DesktopAppStageLabel = "Alpha" | "Beta" | "Dev" | "Nightly";
 
 export interface DesktopAppBranding {
@@ -68,12 +71,13 @@ export interface PickedElementStackFrame {
   columnNumber: number | null;
 }
 
-const PickedElementStackFrameSchema: Schema.Codec<PickedElementStackFrame> = Schema.Struct({
-  functionName: Schema.NullOr(Schema.String),
-  fileName: Schema.NullOr(Schema.String),
-  lineNumber: Schema.NullOr(Schema.Number),
-  columnNumber: Schema.NullOr(Schema.Number),
-});
+const PickedElementStackFrameSchema: Schema.Codec<PickedElementStackFrame> =
+  Schema.Struct({
+    functionName: Schema.NullOr(Schema.String),
+    fileName: Schema.NullOr(Schema.String),
+    lineNumber: Schema.NullOr(Schema.Number),
+    columnNumber: Schema.NullOr(Schema.Number),
+  });
 
 export interface PickedElementPayload {
   pageUrl: string;
@@ -88,18 +92,19 @@ export interface PickedElementPayload {
   pickedAt: string;
 }
 
-const PickedElementPayloadSchema: Schema.Codec<PickedElementPayload> = Schema.Struct({
-  pageUrl: Schema.String,
-  pageTitle: Schema.NullOr(Schema.String),
-  tagName: Schema.String,
-  selector: Schema.NullOr(Schema.String),
-  htmlPreview: Schema.String,
-  componentName: Schema.NullOr(Schema.String),
-  source: Schema.NullOr(PickedElementStackFrameSchema),
-  stack: Schema.Array(PickedElementStackFrameSchema),
-  styles: Schema.String,
-  pickedAt: Schema.String,
-});
+const PickedElementPayloadSchema: Schema.Codec<PickedElementPayload> =
+  Schema.Struct({
+    pageUrl: Schema.String,
+    pageTitle: Schema.NullOr(Schema.String),
+    tagName: Schema.String,
+    selector: Schema.NullOr(Schema.String),
+    htmlPreview: Schema.String,
+    componentName: Schema.NullOr(Schema.String),
+    source: Schema.NullOr(PickedElementStackFrameSchema),
+    stack: Schema.Array(PickedElementStackFrameSchema),
+    styles: Schema.String,
+    pickedAt: Schema.String,
+  });
 
 interface PreviewAnnotationRect {
   x: number;
@@ -108,22 +113,24 @@ interface PreviewAnnotationRect {
   height: number;
 }
 
-const PreviewAnnotationRectSchema: Schema.Codec<PreviewAnnotationRect> = Schema.Struct({
-  x: Schema.Number,
-  y: Schema.Number,
-  width: Schema.Number,
-  height: Schema.Number,
-});
+const PreviewAnnotationRectSchema: Schema.Codec<PreviewAnnotationRect> =
+  Schema.Struct({
+    x: Schema.Number,
+    y: Schema.Number,
+    width: Schema.Number,
+    height: Schema.Number,
+  });
 
 interface PreviewAnnotationPoint {
   x: number;
   y: number;
 }
 
-const PreviewAnnotationPointSchema: Schema.Codec<PreviewAnnotationPoint> = Schema.Struct({
-  x: Schema.Number,
-  y: Schema.Number,
-});
+const PreviewAnnotationPointSchema: Schema.Codec<PreviewAnnotationPoint> =
+  Schema.Struct({
+    x: Schema.Number,
+    y: Schema.Number,
+  });
 
 interface PreviewAnnotationElementTarget {
   id: string;
@@ -190,12 +197,13 @@ interface PreviewAnnotationScreenshot {
   cropRect: PreviewAnnotationRect;
 }
 
-const PreviewAnnotationScreenshotSchema: Schema.Codec<PreviewAnnotationScreenshot> = Schema.Struct({
-  dataUrl: Schema.String,
-  width: Schema.Number,
-  height: Schema.Number,
-  cropRect: PreviewAnnotationRectSchema,
-});
+const PreviewAnnotationScreenshotSchema: Schema.Codec<PreviewAnnotationScreenshot> =
+  Schema.Struct({
+    dataUrl: Schema.String,
+    width: Schema.Number,
+    height: Schema.Number,
+    cropRect: PreviewAnnotationRectSchema,
+  });
 
 export interface PreviewAnnotationPayload {
   id: string;
@@ -210,8 +218,8 @@ export interface PreviewAnnotationPayload {
   createdAt: string;
 }
 
-export const PreviewAnnotationPayloadSchema: Schema.Codec<PreviewAnnotationPayload> = Schema.Struct(
-  {
+export const PreviewAnnotationPayloadSchema: Schema.Codec<PreviewAnnotationPayload> =
+  Schema.Struct({
     id: Schema.String,
     pageUrl: Schema.String,
     pageTitle: Schema.NullOr(Schema.String),
@@ -222,8 +230,7 @@ export const PreviewAnnotationPayloadSchema: Schema.Codec<PreviewAnnotationPaylo
     styleChanges: Schema.Array(PreviewAnnotationStyleChangeSchema),
     screenshot: Schema.NullOr(PreviewAnnotationScreenshotSchema),
     createdAt: Schema.String,
-  },
-);
+  });
 
 const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
@@ -237,7 +244,10 @@ export interface ConfirmDialogOptions {
 export interface LocalApi {
   dialogs: {
     pickFolder: (options?: PickFolderOptions) => Promise<string | null>;
-    confirm: (message: string, options?: ConfirmDialogOptions) => Promise<boolean>;
+    confirm: (
+      message: string,
+      options?: ConfirmDialogOptions,
+    ) => Promise<boolean>;
   };
   shell: {
     openExternal: (url: string) => Promise<void>;

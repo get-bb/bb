@@ -32,7 +32,11 @@ describe("a terminal's writes", () => {
       write("b", "x", broken),
       write("a", "2", ok),
     ]);
-    expect(results.map((result) => result.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
+    expect(results.map((result) => result.status)).toEqual([
+      "fulfilled",
+      "rejected",
+      "fulfilled",
+    ]);
     expect(arrived.join("")).toBe("12");
     // A terminal whose write failed takes the next one.
     await write("b", "y", ok);

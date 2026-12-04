@@ -31,7 +31,8 @@ function fnv1a64(value: string): string {
 }
 
 export function toComposerContextId(producerId: string): ComposerContextId {
-  if (CONTEXT_ID_PATTERN.test(producerId)) return producerId as ComposerContextId;
+  if (CONTEXT_ID_PATTERN.test(producerId))
+    return producerId as ComposerContextId;
   const slug = producerId
     .replace(/[^a-z0-9_-]+/gi, "-")
     .replace(/^-+|-+$/g, "")
@@ -47,7 +48,10 @@ export function toKindScopedComposerContextId(
   return toComposerContextId(`${prefix}${producerId}`);
 }
 
-export function formatComposerContextHref(kind: ComposerContextKind, contextId: ComposerContextId) {
+export function formatComposerContextHref(
+  kind: ComposerContextKind,
+  contextId: ComposerContextId,
+) {
   return `${COMPOSER_CONTEXT_HREF_PREFIX}${kind}/${contextId}`;
 }
 
@@ -59,11 +63,15 @@ export function parseComposerContextHref(
   const parts = rest.split("/");
   if (parts.length !== 2) return null;
   const [kind, contextId] = parts as [string, string];
-  if (!CONTEXT_KIND_PATTERN.test(kind) || !CONTEXT_ID_PATTERN.test(contextId)) return null;
+  if (!CONTEXT_KIND_PATTERN.test(kind) || !CONTEXT_ID_PATTERN.test(contextId))
+    return null;
   return { kind, contextId: contextId as ComposerContextId };
 }
 
-export function sanitizeComposerContextLabel(label: string, kind: ComposerContextKind): string {
+export function sanitizeComposerContextLabel(
+  label: string,
+  kind: ComposerContextKind,
+): string {
   const cleaned = label
     .replace(/[[\]\\\r\n]/g, " ")
     .replace(/\s+/g, " ")

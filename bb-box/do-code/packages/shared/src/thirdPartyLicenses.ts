@@ -18,7 +18,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isStringArray(value: unknown): value is ReadonlyArray<string> {
-  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+  return (
+    Array.isArray(value) && value.every((entry) => typeof entry === "string")
+  );
 }
 
 function isHttpUrl(value: unknown): value is string {
@@ -58,16 +60,26 @@ function decodeEntry(value: unknown, index: number): ThirdPartyLicenseEntry {
   };
 }
 
-export function decodeThirdPartyLicenseManifest(value: unknown): ThirdPartyLicenseManifest {
-  if (!isRecord(value) || value.schemaVersion !== 1 || !Array.isArray(value.entries)) {
-    throw new Error("The open-source license manifest has an unsupported format.");
+export function decodeThirdPartyLicenseManifest(
+  value: unknown,
+): ThirdPartyLicenseManifest {
+  if (
+    !isRecord(value) ||
+    value.schemaVersion !== 1 ||
+    !Array.isArray(value.entries)
+  ) {
+    throw new Error(
+      "The open-source license manifest has an unsupported format.",
+    );
   }
   const entries = value.entries.map(decodeEntry);
   const entryKeys = new Set<string>();
   for (const entry of entries) {
     const key = thirdPartyLicenseEntryKey(entry);
     if (entryKeys.has(key)) {
-      throw new Error(`The open-source license manifest contains a duplicate entry: ${key}`);
+      throw new Error(
+        `The open-source license manifest contains a duplicate entry: ${key}`,
+      );
     }
     entryKeys.add(key);
   }
@@ -88,7 +100,12 @@ export function filterThirdPartyLicenseEntries(
     .filter((term) => term.length > 0);
   if (terms.length === 0) return entries;
   return entries.filter((entry) => {
-    const searchable = [entry.name, entry.version, entry.license, ...entry.bundles]
+    const searchable = [
+      entry.name,
+      entry.version,
+      entry.license,
+      ...entry.bundles,
+    ]
       .filter((value): value is string => value !== null)
       .join(" ")
       .toLowerCase();
@@ -110,11 +127,17 @@ const BUNDLE_LABELS: Readonly<Record<string, string>> = {
 export function formatLicenseBundles(bundles: ReadonlyArray<string>): string {
   return bundles
     .map((bundle) =>
-      Object.prototype.hasOwnProperty.call(BUNDLE_LABELS, bundle) ? BUNDLE_LABELS[bundle] : bundle,
+      Object.prototype.hasOwnProperty.call(BUNDLE_LABELS, bundle)
+        ? BUNDLE_LABELS[bundle]
+        : bundle,
     )
     .join(", ");
 }
 
-export function thirdPartyLicenseEntryKey(entry: ThirdPartyLicenseEntry): string {
-  return encodeURIComponent(JSON.stringify([entry.kind, entry.name, entry.version]));
+export function thirdPartyLicenseEntryKey(
+  entry: ThirdPartyLicenseEntry,
+): string {
+  return encodeURIComponent(
+    JSON.stringify([entry.kind, entry.name, entry.version]),
+  );
 }

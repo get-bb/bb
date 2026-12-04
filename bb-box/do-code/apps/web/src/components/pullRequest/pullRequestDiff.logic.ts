@@ -14,7 +14,9 @@ export function isLineInFileDiff(
 ): boolean {
   return file.hunks.some((hunk) =>
     side === "left"
-      ? line >= hunk.deletionStart && line < hunk.deletionStart + hunk.deletionCount
-      : line >= hunk.additionStart && line < hunk.additionStart + hunk.additionCount,
+      ? line >= hunk.deletionStart &&
+        line < hunk.deletionStart + hunk.deletionCount
+      : line >= hunk.additionStart &&
+        line < hunk.additionStart + hunk.additionCount,
   );
 }

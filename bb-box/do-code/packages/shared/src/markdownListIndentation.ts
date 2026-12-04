@@ -56,7 +56,10 @@ function isSameLineOverIndentedCode(
   return sourceCharacter !== "`" && sourceCharacter !== "~";
 }
 
-function parseRecoveredMarkdown(value: string, parser: MarkdownParser): RecoveredMarkdown {
+function parseRecoveredMarkdown(
+  value: string,
+  parser: MarkdownParser,
+): RecoveredMarkdown {
   // A text prefix forces block-looking input into a paragraph while preserving
   // the processor's configured inline extensions (for example, GFM syntax).
   // Later root children are kept as blocks so blank-line-separated content is
@@ -65,7 +68,8 @@ function parseRecoveredMarkdown(value: string, parser: MarkdownParser): Recovere
   const document = parser.parse(source) as MarkdownAstNode;
   const blocks = document.children;
   const paragraph = blocks?.[0];
-  const children = paragraph?.type === "paragraph" ? paragraph.children : undefined;
+  const children =
+    paragraph?.type === "paragraph" ? paragraph.children : undefined;
   const first = children?.[0];
   if (
     !blocks ||
@@ -83,7 +87,10 @@ function parseRecoveredMarkdown(value: string, parser: MarkdownParser): Recovere
       {
         ...paragraph,
         type: "paragraph",
-        children: [...(firstValue ? [{ ...first, value: firstValue }] : []), ...children.slice(1)],
+        children: [
+          ...(firstValue ? [{ ...first, value: firstValue }] : []),
+          ...children.slice(1),
+        ],
       },
       ...blocks.slice(1),
     ],
@@ -91,7 +98,10 @@ function parseRecoveredMarkdown(value: string, parser: MarkdownParser): Recovere
   };
 }
 
-function blocksFromIndentedCode(node: MarkdownAstNode, parser: MarkdownParser): RecoveredMarkdown {
+function blocksFromIndentedCode(
+  node: MarkdownAstNode,
+  parser: MarkdownParser,
+): RecoveredMarkdown {
   const value = typeof node.value === "string" ? node.value.trim() : "";
   const recovered = parseRecoveredMarkdown(value, parser);
   const first = recovered.blocks[0];
@@ -136,4 +146,5 @@ function attachListItemIndentationNormalizer(this: MarkdownParser) {
   };
 }
 
-export const remarkNormalizeListItemIndentation = attachListItemIndentationNormalizer;
+export const remarkNormalizeListItemIndentation =
+  attachListItemIndentationNormalizer;

@@ -10,7 +10,8 @@ export function subagentGroupSummary(
   members: ReadonlyArray<{ readonly status: OrchestrationV2TurnItemStatus }>,
 ) {
   const active = members.some(
-    ({ status }) => status === "pending" || status === "running" || status === "waiting",
+    ({ status }) =>
+      status === "pending" || status === "running" || status === "waiting",
   );
   return {
     label: `${active ? "Kicked off" : "Ran"} ${members.length} ${members.length === 1 ? "subagent" : "subagents"}`,
@@ -24,7 +25,8 @@ export function summarizeSubagentStatuses(
 ): string {
   const counts = { working: 0, done: 0, failed: 0, stopped: 0, idle: 0 };
   for (const status of statuses) {
-    if (status === "pending" || status === "running" || status === "waiting") counts.working += 1;
+    if (status === "pending" || status === "running" || status === "waiting")
+      counts.working += 1;
     else if (status === "completed") counts.done += 1;
     else if (status === "failed") counts.failed += 1;
     else if (status === "idle") counts.idle += 1;
@@ -42,18 +44,34 @@ export function formatSubagentDisplayTitle(title: string): string {
   if (path === null) return displayTitle;
 
   const name = path[1]!.replace(/[_\s]+/gu, " ").trim();
-  return name.replace(/(^|\s)\S/gu, (letter) => letter.toUpperCase()) || displayTitle;
+  return (
+    name.replace(/(^|\s)\S/gu, (letter) => letter.toUpperCase()) || displayTitle
+  );
 }
 
 /** Where a sub-thread works, where that is not where its parent does. */
 export function resolveSubagentWorkspace(input: {
-  readonly parentThread?: Pick<EnvironmentThreadShell, "worktreePath"> | null | undefined;
-  readonly childThread?: Pick<EnvironmentThreadShell, "branch" | "worktreePath"> | null | undefined;
-  readonly parentProject?: Pick<OrchestrationProjectShell, "workspaceRoot"> | null | undefined;
-  readonly childProject?: Pick<OrchestrationProjectShell, "workspaceRoot"> | null | undefined;
+  readonly parentThread?:
+    | Pick<EnvironmentThreadShell, "worktreePath">
+    | null
+    | undefined;
+  readonly childThread?:
+    | Pick<EnvironmentThreadShell, "branch" | "worktreePath">
+    | null
+    | undefined;
+  readonly parentProject?:
+    | Pick<OrchestrationProjectShell, "workspaceRoot">
+    | null
+    | undefined;
+  readonly childProject?:
+    | Pick<OrchestrationProjectShell, "workspaceRoot">
+    | null
+    | undefined;
 }) {
-  const parentWorkspace = input.parentThread?.worktreePath ?? input.parentProject?.workspaceRoot;
-  const childWorkspace = input.childThread?.worktreePath ?? input.childProject?.workspaceRoot;
+  const parentWorkspace =
+    input.parentThread?.worktreePath ?? input.parentProject?.workspaceRoot;
+  const childWorkspace =
+    input.childThread?.worktreePath ?? input.childProject?.workspaceRoot;
   const workspace = [
     ...(parentWorkspace && childWorkspace && parentWorkspace !== childWorkspace
       ? [
@@ -79,7 +97,11 @@ export function subagentDetailPreview(input: {
   const result = input.result?.trim();
   const progress = input.progress?.trim();
   const detail =
-    (isTerminalSubagentStatus(input.status) ? result || progress : progress || result) || "";
+    (isTerminalSubagentStatus(input.status)
+      ? result || progress
+      : progress || result) || "";
   const compact = detail.replace(/\s+/gu, " ");
-  return compact.length > 280 ? `${compact.slice(0, 280).trimEnd()}…` : compact || null;
+  return compact.length > 280
+    ? `${compact.slice(0, 280).trimEnd()}…`
+    : compact || null;
 }

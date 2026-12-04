@@ -20,7 +20,8 @@ export type Manifest = Static<typeof Manifest>;
 
 export function parseManifest(value: unknown): Manifest {
   const parsed = accept<Manifest>(Manifest, value);
-  if (!parsed.ok) throw new Error(`The manifest is not valid: ${parsed.message}`);
+  if (!parsed.ok)
+    throw new Error(`The manifest is not valid: ${parsed.message}`);
   return parsed.value;
 }
 
@@ -33,7 +34,9 @@ export interface PluginDefinition {
    * The contracts this feature declares. Listed so that every place knows the feature's
    * operations, including places where its server part registers nothing.
    */
-  readonly contracts?: readonly Readonly<Record<string, import("./contract.ts").ContractMember>>[];
+  readonly contracts?: readonly Readonly<
+    Record<string, import("./contract.ts").ContractMember>
+  >[];
   /**
    * Where its hooks stand: a `policy` feature's run outermost, before anyone else's, which is
    * what a guard needs.
@@ -41,10 +44,14 @@ export interface PluginDefinition {
   readonly tier?: import("./kernel.ts").Tier;
 }
 
-export function definePlugin<Api extends import("./server-api.ts").ServerApi>(definition: {
+export function definePlugin<
+  Api extends import("./server-api.ts").ServerApi,
+>(definition: {
   manifest: Manifest;
   server?: (bb: Api) => void | Promise<void>;
-  contracts?: readonly Readonly<Record<string, import("./contract.ts").ContractMember>>[];
+  contracts?: readonly Readonly<
+    Record<string, import("./contract.ts").ContractMember>
+  >[];
   tier?: import("./kernel.ts").Tier;
 }): PluginDefinition {
   return {

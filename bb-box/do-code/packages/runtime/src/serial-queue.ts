@@ -22,7 +22,8 @@ export class SerialQueue {
     if (this.pending > 0) return this.enqueue(operation);
     this.pending++;
     // Publish the barrier before the operation starts, so calls it makes synchronously wait behind it.
-    const { promise: barrier, resolve: release } = Promise.withResolvers<void>();
+    const { promise: barrier, resolve: release } =
+      Promise.withResolvers<void>();
     this.tail = barrier;
     let started: Promise<T>;
     try {

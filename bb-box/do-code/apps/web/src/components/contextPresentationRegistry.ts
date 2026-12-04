@@ -1,4 +1,7 @@
-import { COMPOSER_CONTEXT_KINDS, type KnownComposerContextKind } from "@do-code/shared/types";
+import {
+  COMPOSER_CONTEXT_KINDS,
+  type KnownComposerContextKind,
+} from "@do-code/shared/types";
 
 export interface ContextPresentationCapability {
   details: "none" | "tooltip" | "popover";
@@ -14,49 +17,90 @@ export interface ContextPresentationDefinition {
 const DEFINITIONS = [
   {
     kind: "image",
-    capabilities: { details: "tooltip", expanded: "modal", defaultDraftView: "compact" },
+    capabilities: {
+      details: "tooltip",
+      expanded: "modal",
+      defaultDraftView: "compact",
+    },
   },
   {
     kind: "file",
-    capabilities: { details: "tooltip", expanded: "modal", defaultDraftView: "compact" },
+    capabilities: {
+      details: "tooltip",
+      expanded: "modal",
+      defaultDraftView: "compact",
+    },
   },
   {
     kind: "terminal",
-    capabilities: { details: "popover", expanded: "none", defaultDraftView: "compact" },
+    capabilities: {
+      details: "popover",
+      expanded: "none",
+      defaultDraftView: "compact",
+    },
   },
   {
     kind: "element",
-    capabilities: { details: "popover", expanded: "none", defaultDraftView: "compact" },
+    capabilities: {
+      details: "popover",
+      expanded: "none",
+      defaultDraftView: "compact",
+    },
   },
   {
     kind: "preview-annotation",
-    capabilities: { details: "popover", expanded: "modal", defaultDraftView: "compact" },
+    capabilities: {
+      details: "popover",
+      expanded: "modal",
+      defaultDraftView: "compact",
+    },
   },
   {
     kind: "review-comment",
-    capabilities: { details: "popover", expanded: "none", defaultDraftView: "compact" },
+    capabilities: {
+      details: "popover",
+      expanded: "none",
+      defaultDraftView: "compact",
+    },
   },
   {
     kind: "mention",
-    capabilities: { details: "none", expanded: "none", defaultDraftView: "compact" },
+    capabilities: {
+      details: "none",
+      expanded: "none",
+      defaultDraftView: "compact",
+    },
   },
   {
     kind: "skill",
-    capabilities: { details: "tooltip", expanded: "none", defaultDraftView: "compact" },
+    capabilities: {
+      details: "tooltip",
+      expanded: "none",
+      defaultDraftView: "compact",
+    },
   },
   {
     kind: "thread",
-    capabilities: { details: "tooltip", expanded: "none", defaultDraftView: "compact" },
+    capabilities: {
+      details: "tooltip",
+      expanded: "none",
+      defaultDraftView: "compact",
+    },
   },
 ] as const satisfies ReadonlyArray<ContextPresentationDefinition>;
 
 function buildDefinitionRegistry(
   definitions: ReadonlyArray<ContextPresentationDefinition>,
 ): ReadonlyMap<KnownComposerContextKind, ContextPresentationDefinition> {
-  const registry = new Map<KnownComposerContextKind, ContextPresentationDefinition>();
+  const registry = new Map<
+    KnownComposerContextKind,
+    ContextPresentationDefinition
+  >();
   for (const definition of definitions) {
     if (registry.has(definition.kind)) {
-      throw new Error(`Duplicate context presentation definition: ${definition.kind}`);
+      throw new Error(
+        `Duplicate context presentation definition: ${definition.kind}`,
+      );
     }
     registry.set(definition.kind, definition);
   }
@@ -68,7 +112,8 @@ function buildDefinitionRegistry(
   return registry;
 }
 
-export const CONTEXT_PRESENTATION_DEFINITIONS = buildDefinitionRegistry(DEFINITIONS);
+export const CONTEXT_PRESENTATION_DEFINITIONS =
+  buildDefinitionRegistry(DEFINITIONS);
 
 export function contextPresentationDefinition(
   kind: KnownComposerContextKind,
@@ -88,13 +133,27 @@ export interface ContextPresentationHandler<TRecord, TRenderContext, TResult> {
 
 export interface ContextPresentationRegistry<TRecord, TRenderContext, TResult> {
   definition(kind: KnownComposerContextKind): ContextPresentationDefinition;
-  render(kind: string, record: TRecord | undefined, context: TRenderContext): TResult;
+  render(
+    kind: string,
+    record: TRecord | undefined,
+    context: TRenderContext,
+  ): TResult;
 }
 
-export function createContextPresentationRegistry<TRecord, TRenderContext, TResult>(options: {
-  handlers: ReadonlyArray<ContextPresentationHandler<TRecord, TRenderContext, TResult>>;
+export function createContextPresentationRegistry<
+  TRecord,
+  TRenderContext,
+  TResult,
+>(options: {
+  handlers: ReadonlyArray<
+    ContextPresentationHandler<TRecord, TRenderContext, TResult>
+  >;
   requiredKinds?: ReadonlyArray<KnownComposerContextKind>;
-  fallback: (kind: string, record: TRecord | undefined, context: TRenderContext) => TResult;
+  fallback: (
+    kind: string,
+    record: TRecord | undefined,
+    context: TRenderContext,
+  ) => TResult;
 }): ContextPresentationRegistry<TRecord, TRenderContext, TResult> {
   const handlers = new Map<
     KnownComposerContextKind,
@@ -102,7 +161,9 @@ export function createContextPresentationRegistry<TRecord, TRenderContext, TResu
   >();
   for (const handler of options.handlers) {
     if (handlers.has(handler.kind)) {
-      throw new Error(`Duplicate context presentation handler: ${handler.kind}`);
+      throw new Error(
+        `Duplicate context presentation handler: ${handler.kind}`,
+      );
     }
     handlers.set(handler.kind, handler);
   }
@@ -116,10 +177,18 @@ export function createContextPresentationRegistry<TRecord, TRenderContext, TResu
     definition: contextPresentationDefinition,
     render(kind, record, context) {
       const handler = handlers.get(kind as KnownComposerContextKind);
-      if (!handler || record === undefined || handler.canRender?.(record, context) === false) {
+      if (
+        !handler ||
+        record === undefined ||
+        handler.canRender?.(record, context) === false
+      ) {
         return options.fallback(kind, record, context);
       }
-      return handler.render(record, context, contextPresentationDefinition(handler.kind));
+      return handler.render(
+        record,
+        context,
+        contextPresentationDefinition(handler.kind),
+      );
     },
   };
 }

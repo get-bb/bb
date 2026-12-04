@@ -27,7 +27,9 @@ export interface TerminalContextReferenceSource {
   lineEnd: number;
 }
 
-export function formatTerminalContextReference(context: TerminalContextReferenceSource): string {
+export function formatTerminalContextReference(
+  context: TerminalContextReferenceSource,
+): string {
   return formatComposerContextReference({
     kind: "terminal",
     contextId: toKindScopedComposerContextId("terminal", context.id),
@@ -53,7 +55,10 @@ export function filterTerminalContextsWithText<T extends { text: string }>(
   return contexts.filter((context) => hasTerminalContextText(context));
 }
 
-function formatTerminalContextRange(selection: { lineStart: number; lineEnd: number }): string {
+function formatTerminalContextRange(selection: {
+  lineStart: number;
+  lineEnd: number;
+}): string {
   return selection.lineStart === selection.lineEnd
     ? `line ${selection.lineStart}`
     : `lines ${selection.lineStart}-${selection.lineEnd}`;

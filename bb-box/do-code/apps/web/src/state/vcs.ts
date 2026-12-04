@@ -26,7 +26,9 @@ const statusFamily = Atom.family((key: string) => {
       if (!alive) return;
       if (panels === undefined) {
         return get.setSelf(
-          AsyncResult.failure(Cause.fail(new Error("You are signed out. Sign in again."))),
+          AsyncResult.failure(
+            Cause.fail(new Error("You are signed out. Sign in again.")),
+          ),
         );
       }
       stop = panels.repository.follow(place, follower, (status) =>
@@ -34,12 +36,17 @@ const statusFamily = Atom.family((key: string) => {
       );
     });
     return AsyncResult.initial(true);
-  }).pipe(Atom.setIdleTTL(STATUS_IDLE_TTL_MS), Atom.withLabel(`do-code-repository:${key}`));
+  }).pipe(
+    Atom.setIdleTTL(STATUS_IDLE_TTL_MS),
+    Atom.withLabel(`do-code-repository:${key}`),
+  );
 });
 
 /**
  * The state of the repository at a thread's place (its `worktreePath`), as the open thread
  * follows it or, with `panel`, as an open Diff panel does. Refreshing the atom looks again.
  */
-export const repositoryStatusAtom = (place: string, follower: Follower = "thread") =>
-  statusFamily(JSON.stringify([place, follower]));
+export const repositoryStatusAtom = (
+  place: string,
+  follower: Follower = "thread",
+) => statusFamily(JSON.stringify([place, follower]));

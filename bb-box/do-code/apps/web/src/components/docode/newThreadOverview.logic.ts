@@ -44,7 +44,9 @@ export const PULL_REQUEST_TABS: ReadonlyArray<{
 /** Open counts drafts: both are still to be done. */
 export const inTab = (tab: PullRequestTab, pull: MyPullRequest): boolean =>
   tab === "all" ||
-  (tab === "open" ? pull.state === "open" || pull.state === "draft" : pull.state === tab);
+  (tab === "open"
+    ? pull.state === "open" || pull.state === "draft"
+    : pull.state === tab);
 
 const startOfDay = (at: number): number => {
   const day = new Date(at);
@@ -71,7 +73,10 @@ export function dayGroup(at: number, now: number): string {
 export function groupByDay(
   pulls: ReadonlyArray<MyPullRequest>,
   now: number,
-): ReadonlyArray<{ readonly label: string; readonly pulls: ReadonlyArray<MyPullRequest> }> {
+): ReadonlyArray<{
+  readonly label: string;
+  readonly pulls: ReadonlyArray<MyPullRequest>;
+}> {
   const groups: { label: string; pulls: MyPullRequest[] }[] = [];
   for (const pull of pulls) {
     const label = dayGroup(pull.updatedAt, now);
@@ -91,12 +96,22 @@ export function shortAge(at: number, now: number): string {
   if (hours < 24) return `${hours}h`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d`;
-  return new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return new Date(at).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
 }
 
 /** Messages written from `from` (inclusive) to `to` (exclusive). */
-export const messagesBetween = (activity: UserActivity, from: number, to: number): number =>
-  activity.hours.reduce((sum, [hour, count]) => (hour >= from && hour < to ? sum + count : sum), 0);
+export const messagesBetween = (
+  activity: UserActivity,
+  from: number,
+  to: number,
+): number =>
+  activity.hours.reduce(
+    (sum, [hour, count]) => (hour >= from && hour < to ? sum + count : sum),
+    0,
+  );
 
 /**
  * This month's messages, and how that compares with as far into last month. No comparison
@@ -114,5 +129,8 @@ export function monthOfMessages(
     lastMonth,
     Math.min(thisMonth, lastMonth + (now - thisMonth) + 1),
   );
-  return { count, change: before === 0 ? null : Math.round(((count - before) / before) * 100) };
+  return {
+    count,
+    change: before === 0 ? null : Math.round(((count - before) / before) * 100),
+  };
 }

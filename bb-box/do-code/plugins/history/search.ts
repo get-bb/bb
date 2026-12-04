@@ -25,7 +25,9 @@ const FILLER = new Set(
 /** The part of `text` around its first match, on one line. */
 export function snippet(text: string, terms: readonly string[]): string {
   const lower = text.toLowerCase();
-  const first = Math.min(...terms.map((term) => lower.indexOf(term)).filter((at) => at !== -1));
+  const first = Math.min(
+    ...terms.map((term) => lower.indexOf(term)).filter((at) => at !== -1),
+  );
   const start = Math.max(0, first - SNIPPET_BEFORE);
   const end = Math.min(text.length, start + SNIPPET_LENGTH);
   return `${start > 0 ? "…" : ""}${text.slice(start, end).replace(/\s+/g, " ").trim()}${end < text.length ? "…" : ""}`;
@@ -36,11 +38,16 @@ export function snippet(text: string, terms: readonly string[]): string {
  * telling ones it has. A question is seldom phrased in the words of the answer, so a message with
  * some of the words is kept in case none has them all. Empty when the message does not match.
  */
-export function matchedTerms(text: string, terms: readonly string[]): readonly string[] {
+export function matchedTerms(
+  text: string,
+  terms: readonly string[],
+): readonly string[] {
   const lower = text.toLowerCase();
   if (terms.every((term) => lower.includes(term))) return terms;
   // Words worth matching on their own when no message has them all.
-  return terms.filter((term) => !FILLER.has(term) && term.length > 1 && lower.includes(term));
+  return terms.filter(
+    (term) => !FILLER.has(term) && term.length > 1 && lower.includes(term),
+  );
 }
 
 export const hitLimit = (limit: number | undefined) =>
@@ -64,7 +71,11 @@ export function rank(
   const kept = hits
     .filter((hit) => hit.matched >= (partial ? Math.max(1, best - 1) : best))
     .sort((a, b) => b.matched - a.matched || (b.at ?? 0) - (a.at ?? 0));
-  return { hits: kept.slice(0, limit), complete: kept.length <= limit, partial };
+  return {
+    hits: kept.slice(0, limit),
+    complete: kept.length <= limit,
+    partial,
+  };
 }
 
 type Content = string | readonly { type: string; text?: string }[];
@@ -77,14 +88,20 @@ type Content = string | readonly { type: string; text?: string }[];
  */
 export function entryText(
   entry: EntryRecord,
-): { role: "user" | "assistant"; text: string; at: number | undefined } | undefined {
+):
+  | { role: "user" | "assistant"; text: string; at: number | undefined }
+  | undefined {
   const first = entry.model?.[0];
   switch (entry.kind) {
     case "pi.user":
     // A message a person sent through `threads.send`, which carries its id and how it was delivered.
     case "docode.message":
       return first?.role === "user"
-        ? { role: "user", text: contentText(first.content), at: first.timestamp }
+        ? {
+            role: "user",
+            text: contentText(first.content),
+            at: first.timestamp,
+          }
         : undefined;
     case "pi.assistant": {
       if (first?.role !== "assistant") return undefined;
@@ -110,7 +127,9 @@ function contentText(content: Content): string {
   // The last block may be the server's note about who sent the message, which nobody wrote.
   const last = content.at(-1);
   const written =
-    last?.type === "text" && last.text?.startsWith("<meta ") ? content.slice(0, -1) : content;
+    last?.type === "text" && last.text?.startsWith("<meta ")
+      ? content.slice(0, -1)
+      : content;
   return written
     .filter((block) => block.type === "text")
     .map((block) => block.text ?? "")
@@ -118,8 +137,12 @@ function contentText(content: Content): string {
 }
 
 /** What a call to the progress tool says: the agent's own words to its user. */
-function progressText(block: { name: string; arguments?: unknown }): string | undefined {
+function progressText(block: {
+  name: string;
+  arguments?: unknown;
+}): string | undefined {
   if (block.name !== "progress") return undefined;
-  const message = (block.arguments as { message?: unknown } | undefined)?.message;
+  const message = (block.arguments as { message?: unknown } | undefined)
+    ?.message;
   return typeof message === "string" ? message : "";
 }

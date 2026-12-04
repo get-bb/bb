@@ -31,13 +31,23 @@ const keywords = new Set([
   "maxLength",
   "$ref",
 ]);
-const types = new Set(["object", "array", "string", "number", "integer", "boolean", "null"]);
+const types = new Set([
+  "object",
+  "array",
+  "string",
+  "number",
+  "integer",
+  "boolean",
+  "null",
+]);
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const refName = (value: unknown) =>
-  typeof value === "string" ? /^#\/\$defs\/([^/]+)$/.exec(value)?.[1] : undefined;
+  typeof value === "string"
+    ? /^#\/\$defs\/([^/]+)$/.exec(value)?.[1]
+    : undefined;
 
 /** A sentence naming what is wrong at `at`, or undefined when the schema is in the language. */
 export const checkSchema = (
@@ -46,21 +56,32 @@ export const checkSchema = (
   defs: Defs,
   depth = 0,
 ): string | undefined => {
-  if (depth > maxSchemaDepth) return `${at} nests deeper than ${maxSchemaDepth}.`;
+  if (depth > maxSchemaDepth)
+    return `${at} nests deeper than ${maxSchemaDepth}.`;
   if (!isObject(schema)) return `${at} must be a schema (an object).`;
   for (const [key, value] of Object.entries(schema)) {
-    if (!keywords.has(key)) return `${at} has "${key}", which the schema language does not have.`;
+    if (!keywords.has(key))
+      return `${at} has "${key}", which the schema language does not have.`;
     const problem = checkKeyword(key, value, `${at}.${key}`, defs, depth);
     if (problem !== undefined) return problem;
   }
   return undefined;
 };
 
-const checkKeyword = (key: string, value: unknown, at: string, defs: Defs, depth: number) => {
+const checkKeyword = (
+  key: string,
+  value: unknown,
+  at: string,
+  defs: Defs,
+  depth: number,
+) => {
   switch (key) {
     case "type": {
       const list = Array.isArray(value) ? value : [value];
-      if (list.length === 0 || !list.every((t) => typeof t === "string" && types.has(t))) {
+      if (
+        list.length === 0 ||
+        !list.every((t) => typeof t === "string" && types.has(t))
+      ) {
         return `${at} must be one of ${[...types].join(", ")}, or a list of them.`;
       }
       return undefined;
@@ -85,7 +106,8 @@ const checkKeyword = (key: string, value: unknown, at: string, defs: Defs, depth
     case "const":
       return undefined;
     case "oneOf":
-      if (!Array.isArray(value) || value.length === 0) return `${at} must be a list of schemas.`;
+      if (!Array.isArray(value) || value.length === 0)
+        return `${at} must be a list of schemas.`;
       for (const [i, sub] of value.entries()) {
         const problem = checkSchema(sub, `${at}[${i}]`, defs, depth + 1);
         if (problem !== undefined) return problem;
@@ -189,7 +211,11 @@ const join = (at: string, key: string | number) =>
   typeof key === "number" ? `${at}[${key}]` : at === "" ? key : `${at}.${key}`;
 
 /** A sentence naming the first field of `value` that does not fit, or undefined. */
-export const validate = (schema: JsonSchema, value: unknown, defs: Defs): string | undefined => {
+export const validate = (
+  schema: JsonSchema,
+  value: unknown,
+  defs: Defs,
+): string | undefined => {
   const budget = { left: maxValidationSteps };
   const problem = check(schema, value, defs, "", 0, budget);
   return budget.left < 0 ? "The input takes too much work to check." : problem;
@@ -209,11 +235,20 @@ const check = (
   if (depth > maxInputDepth) return `${name(at)} is nested too deeply.`;
   const ref = refName(schema["$ref"]);
   if (ref !== undefined && Object.hasOwn(defs, ref)) {
-    const problem = check(defs[ref] as JsonSchema, value, defs, at, depth + 1, budget);
+    const problem = check(
+      defs[ref] as JsonSchema,
+      value,
+      defs,
+      at,
+      depth + 1,
+      budget,
+    );
     if (problem !== undefined) return problem;
   }
   if (schema["type"] !== undefined) {
-    const list = (Array.isArray(schema["type"]) ? schema["type"] : [schema["type"]]) as string[];
+    const list = (
+      Array.isArray(schema["type"]) ? schema["type"] : [schema["type"]]
+    ) as string[];
     if (!list.some((type) => fits(type, value))) {
       return `${name(at)} must be ${list.map((t) => (t === "integer" ? "a whole number" : `${/^[aeiou]/.test(t) ? "an" : "a"} ${t}`)).join(" or ")}.`;
     }
@@ -230,16 +265,25 @@ const check = (
   if (Object.hasOwn(schema, "const") && !same(schema["const"], value)) {
     return `${name(at)} must be ${JSON.stringify(schema["const"])}.`;
   }
-  if (Array.isArray(schema["enum"]) && !schema["enum"].some((option) => same(option, value))) {
+  if (
+    Array.isArray(schema["enum"]) &&
+    !schema["enum"].some((option) => same(option, value))
+  ) {
     return `${name(at)} must be one of ${schema["enum"].map((v) => JSON.stringify(v)).join(", ")}.`;
   }
   if (typeof value === "string") {
     // Lengths count characters (code points), not UTF-16 units.
     const length = [...value].length;
-    if (typeof schema["minLength"] === "number" && length < schema["minLength"]) {
+    if (
+      typeof schema["minLength"] === "number" &&
+      length < schema["minLength"]
+    ) {
       return `${name(at)} must be at least ${schema["minLength"]} characters.`;
     }
-    if (typeof schema["maxLength"] === "number" && length > schema["maxLength"]) {
+    if (
+      typeof schema["maxLength"] === "number" &&
+      length > schema["maxLength"]
+    ) {
       return `${name(at)} must be at most ${schema["maxLength"]} characters.`;
     }
   }
@@ -254,32 +298,51 @@ const check = (
   }
   if (isObject(value)) {
     for (const key of (schema["required"] as string[] | undefined) ?? []) {
-      if (!Object.hasOwn(value, key)) return `${name(join(at, key))} is required.`;
+      if (!Object.hasOwn(value, key))
+        return `${name(join(at, key))} is required.`;
     }
-    const properties = (isObject(schema["properties"]) ? schema["properties"] : {}) as Record<
-      string,
-      JsonSchema
-    >;
+    const properties = (
+      isObject(schema["properties"]) ? schema["properties"] : {}
+    ) as Record<string, JsonSchema>;
     for (const [key, sub] of Object.entries(properties)) {
       if (!Object.hasOwn(value, key)) continue;
-      const problem = check(sub, value[key], defs, join(at, key), depth + 1, budget);
+      const problem = check(
+        sub,
+        value[key],
+        defs,
+        join(at, key),
+        depth + 1,
+        budget,
+      );
       if (problem !== undefined) return problem;
     }
   }
   if (Array.isArray(value) && isObject(schema["items"])) {
     for (const [i, item] of value.entries()) {
-      const problem = check(schema["items"], item, defs, join(at, i), depth + 1, budget);
+      const problem = check(
+        schema["items"],
+        item,
+        defs,
+        join(at, i),
+        depth + 1,
+        budget,
+      );
       if (problem !== undefined) return problem;
     }
   }
   if (Array.isArray(schema["oneOf"])) {
     let matches = 0;
     for (const sub of schema["oneOf"]) {
-      if (check(sub as JsonSchema, value, defs, at, depth + 1, budget) === undefined) matches++;
+      if (
+        check(sub as JsonSchema, value, defs, at, depth + 1, budget) ===
+        undefined
+      )
+        matches++;
       if (budget.left < 0) return "out of budget";
       if (matches > 1) break;
     }
-    if (matches !== 1) return `${name(at)} must match exactly one of its allowed shapes.`;
+    if (matches !== 1)
+      return `${name(at)} must match exactly one of its allowed shapes.`;
   }
   return undefined;
 };

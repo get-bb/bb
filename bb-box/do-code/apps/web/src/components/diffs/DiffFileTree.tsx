@@ -1,5 +1,9 @@
 import type { GitStatusEntry } from "@pierre/trees";
-import { FileTree, useFileTree, useFileTreeSelector } from "@pierre/trees/react";
+import {
+  FileTree,
+  useFileTree,
+  useFileTreeSelector,
+} from "@pierre/trees/react";
 import { ChevronsDownUp, ChevronsUpDown } from "~/lib/iconNodes";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -8,7 +12,10 @@ import { useTheme } from "~/hooks/useTheme";
 import { cn } from "~/lib/utils";
 import { PIERRE_TREE_UNSAFE_CSS, pierreTreeStyle } from "~/pierre-tree-theme";
 
-import { areAllDirectoriesExpanded, setAllDirectoriesExpanded } from "../files/fileTreeExpansion";
+import {
+  areAllDirectoriesExpanded,
+  setAllDirectoriesExpanded,
+} from "../files/fileTreeExpansion";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { MorphIcon } from "~/components/MorphIcon";
 import {
@@ -68,16 +75,20 @@ export function DiffFileTree({
     path: string;
     revealRequestId: number;
   } | null>(null);
-  const mountedPresentationRef = useRef<ReturnType<typeof diffFileTreeModel> | null>(null);
+  const mountedPresentationRef = useRef<ReturnType<
+    typeof diffFileTreeModel
+  > | null>(null);
 
   // The tree model keeps the first selection handler it was given.
-  const handleSelectionChange = useStableCallback((selectedPaths: ReadonlyArray<string>) => {
-    if (syncingSelectionRef.current) return;
-    const modelPath = selectedPaths.at(-1);
-    if (modelPath && modelPaths.includes(modelPath)) {
-      onSelectFile(presented.selectionPath(modelPath));
-    }
-  });
+  const handleSelectionChange = useStableCallback(
+    (selectedPaths: ReadonlyArray<string>) => {
+      if (syncingSelectionRef.current) return;
+      const modelPath = selectedPaths.at(-1);
+      if (modelPath && modelPaths.includes(modelPath)) {
+        onSelectFile(presented.selectionPath(modelPath));
+      }
+    },
+  );
 
   const { model } = useFileTree({
     density: "compact",
@@ -105,7 +116,9 @@ export function DiffFileTree({
     mountedPresentationRef.current = presented;
     if (mounted === null) {
       model.resetPaths(modelPaths);
-    } else if (mounted.paths.every((path, index) => modelPaths[index] === path)) {
+    } else if (
+      mounted.paths.every((path, index) => modelPaths[index] === path)
+    ) {
       const updates = buildDiffFileTreeUpdates(mounted.paths, modelPaths);
       if (updates.length > 0) model.batch(updates);
     } else {
@@ -113,18 +126,25 @@ export function DiffFileTree({
       // through real paths so paging keeps the same file without revealing it again.
       const focusedPath = model.getFocusedPath();
       const nextFocusedPath =
-        focusedPath === null ? null : presented.modelPath(mounted.selectionPath(focusedPath));
+        focusedPath === null
+          ? null
+          : presented.modelPath(mounted.selectionPath(focusedPath));
       const selectedPaths = model
         .getSelectedPaths()
         .map((path) => presented.modelPath(mounted.selectionPath(path)))
         .filter((path) => path.endsWith("/") || modelPaths.includes(path));
       const collapsedDirectories = directoryPaths.filter((path) => {
         const directory = model.getItem(path);
-        return directory !== null && "isExpanded" in directory && !directory.isExpanded();
+        return (
+          directory !== null &&
+          "isExpanded" in directory &&
+          !directory.isExpanded()
+        );
       });
       syncingSelectionRef.current = true;
       model.resetPaths(modelPaths);
-      for (const path of model.getSelectedPaths()) model.getItem(path)?.deselect();
+      for (const path of model.getSelectedPaths())
+        model.getItem(path)?.deselect();
       for (const path of selectedPaths) model.getItem(path)?.select();
       queueMicrotask(() => {
         syncingSelectionRef.current = false;
@@ -135,13 +155,22 @@ export function DiffFileTree({
       }
       if (
         nextFocusedPath !== null &&
-        (modelPaths.includes(nextFocusedPath) || directoryPaths.includes(nextFocusedPath))
+        (modelPaths.includes(nextFocusedPath) ||
+          directoryPaths.includes(nextFocusedPath))
       ) {
         model.focusPath(nextFocusedPath);
       }
     }
     model.setGitStatus(gitStatus);
-  }, [directoryPaths, gitStatus, model, modelPaths, ordering, positions, presented]);
+  }, [
+    directoryPaths,
+    gitStatus,
+    model,
+    modelPaths,
+    ordering,
+    positions,
+    presented,
+  ]);
 
   useEffect(() => {
     if (selectedPath === null) {
@@ -155,7 +184,10 @@ export function DiffFileTree({
       return;
     }
     const handled = handledRevealRef.current;
-    if (handled?.path === selectedPath && handled.revealRequestId === revealRequestId) {
+    if (
+      handled?.path === selectedPath &&
+      handled.revealRequestId === revealRequestId
+    ) {
       return;
     }
     handledRevealRef.current = { path: selectedPath, revealRequestId };
@@ -177,7 +209,9 @@ export function DiffFileTree({
   }, [model, presented, revealRequestId, selectedPath]);
 
   return (
-    <div className={cn("flex min-h-0 flex-1 flex-col bg-background", className)}>
+    <div
+      className={cn("flex min-h-0 flex-1 flex-col bg-background", className)}
+    >
       <div
         className="flex h-10 min-h-10 shrink-0 items-center gap-1 border-b border-border bg-background px-2 text-xs text-muted-foreground in-data-[preview-panel-mode=inline]:mb-3 in-data-[preview-panel-mode=inline]:h-7 in-data-[preview-panel-mode=inline]:min-h-7 in-data-[preview-panel-mode=inline]:border-b-transparent"
         data-surface-subheader
@@ -187,12 +221,24 @@ export function DiffFileTree({
         {headerAccessory}
         {directoryPaths.length > 0 ? (
           <IconButton
-            label={allDirectoriesExpanded ? "Collapse all folders" : "Expand all folders"}
-            tooltip={allDirectoriesExpanded ? "Collapse all folders" : "Expand all folders"}
+            label={
+              allDirectoriesExpanded
+                ? "Collapse all folders"
+                : "Expand all folders"
+            }
+            tooltip={
+              allDirectoriesExpanded
+                ? "Collapse all folders"
+                : "Expand all folders"
+            }
             size="sm"
             variant="ghost"
             onClick={() =>
-              setAllDirectoriesExpanded(model, directoryPaths, !allDirectoriesExpanded)
+              setAllDirectoriesExpanded(
+                model,
+                directoryPaths,
+                !allDirectoriesExpanded,
+              )
             }
             icon={
               <MorphIcon
@@ -225,7 +271,9 @@ export function DiffFileTree({
           const clickedSelectedRow = event.nativeEvent
             .composedPath()
             .some(
-              (node) => node instanceof HTMLElement && node.getAttribute("data-item-path") === path,
+              (node) =>
+                node instanceof HTMLElement &&
+                node.getAttribute("data-item-path") === path,
             );
           if (clickedSelectedRow) onSelectFile(presented.selectionPath(path));
         }}

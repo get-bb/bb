@@ -46,10 +46,20 @@ export const MarkdownMath = memo(function MarkdownMath(props: {
               : "Scroll inline equation"
         }
       >
-        <span className={props.display ? "inline-block w-max min-w-full" : "inline-block w-max"}>
+        <span
+          className={
+            props.display
+              ? "inline-block w-max min-w-full"
+              : "inline-block w-max"
+          }
+        >
           <RenderErrorBoundary resetKeys={[tex]} fallback={fallback}>
             <Suspense fallback={fallback}>
-              <MathTypeset tex={tex} display={props.display} fallback={fallback} />
+              <MathTypeset
+                tex={tex}
+                display={props.display}
+                fallback={fallback}
+              />
             </Suspense>
           </RenderErrorBoundary>
         </span>

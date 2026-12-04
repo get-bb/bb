@@ -6,7 +6,11 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { resolveFileDiffPath, type RenderablePatch } from "~/lib/diffRendering";
 import { getRenderablePatch } from "~/lib/renderablePatch";
-import { diffFilePatchAtom, type DiffFileTarget, type RepositoryDiff } from "~/state/review";
+import {
+  diffFilePatchAtom,
+  type DiffFileTarget,
+  type RepositoryDiff,
+} from "~/state/review";
 
 const filePathCollator = new Intl.Collator(undefined, {
   numeric: true,
@@ -29,7 +33,10 @@ export function useReviewFilePatches({
 }) {
   const registry = useContext(RegistryContext);
   const scope = JSON.stringify([place, source?.kind, source?.hash]);
-  const [requested, setRequested] = useState(() => ({ scope, indices: DEFAULT_INDICES }));
+  const [requested, setRequested] = useState(() => ({
+    scope,
+    indices: DEFAULT_INDICES,
+  }));
   const queries = reviewFileQueries({
     place,
     source,
@@ -37,14 +44,22 @@ export function useReviewFilePatches({
     requested,
   });
   const queriedPatchesAtom = reviewPatchesAtom(
-    JSON.stringify([theme, queries.map(({ index, target }) => [index, target])]),
+    JSON.stringify([
+      theme,
+      queries.map(({ index, target }) => [index, target]),
+    ]),
   );
-  const previousPreview = useRef({ scope, revision, queries: [] as typeof queries });
+  const previousPreview = useRef({
+    scope,
+    revision,
+    queries: [] as typeof queries,
+  });
   useEffect(() => {
     const previous = previousPreview.current;
     previousPreview.current = { scope, revision, queries };
     for (const { query } of queries) {
-      const changed = previous.scope === scope && previous.revision !== revision;
+      const changed =
+        previous.scope === scope && previous.revision !== revision;
       const cached =
         !previous.queries.some((entry) => entry.query === query) &&
         registry.get(query)._tag !== "Initial" &&
@@ -55,7 +70,9 @@ export function useReviewFilePatches({
   const patches = useAtomValue(queriedPatchesAtom);
   const retry = useStableCallback((path: string) => {
     const files = sortedReviewFiles(source);
-    const query = queries.find(({ index }) => files[index]?.path === path)?.query;
+    const query = queries.find(
+      ({ index }) => files[index]?.path === path,
+    )?.query;
     if (query) registry.refresh(query);
   });
   const files = sortedReviewFiles(source);
@@ -74,15 +91,22 @@ export function useReviewFilePatches({
     setRequested((current) => {
       const previous = current.scope === scope ? current.indices : [0, 1, 2, 3];
       const added = indices.filter((index) => !previous.includes(index));
-      return added.length === 0 ? current : { scope, indices: [...previous, ...added] };
+      return added.length === 0
+        ? current
+        : { scope, indices: [...previous, ...added] };
     });
   const loadNextFiles = () =>
-    requestFiles(Array.from({ length: 4 }, (_, index) => settledFileCount + index));
+    requestFiles(
+      Array.from({ length: 4 }, (_, index) => settledFileCount + index),
+    );
   const requestFile = (index: number) => requestFiles([index]);
   const renderableFiles = source
     ? files.map((file, index): FileDiffMetadata => {
         const result = patches.get(index);
-        if (result?._tag === "Success" && result.value.patch?.kind === "files") {
+        if (
+          result?._tag === "Success" &&
+          result.value.patch?.kind === "files"
+        ) {
           const loaded = result.value.patch.files.find(
             (candidate) => resolveFileDiffPath(candidate) === file.path,
           );
@@ -102,7 +126,10 @@ export function useReviewFilePatches({
         };
       })
     : (preview?.kind === "files" ? preview.files : []).toSorted((a, b) =>
-        filePathCollator.compare(resolveFileDiffPath(a), resolveFileDiffPath(b)),
+        filePathCollator.compare(
+          resolveFileDiffPath(a),
+          resolveFileDiffPath(b),
+        ),
       );
   const fileStates = new Map(
     files.map((file, index) => {
@@ -133,7 +160,9 @@ export function useReviewFilePatches({
   return {
     scope,
     fileStates,
-    isPending: [...patches.values()].some((patch) => patch._tag === "Initial" || patch.waiting),
+    isPending: [...patches.values()].some(
+      (patch) => patch._tag === "Initial" || patch.waiting,
+    ),
     retry,
     requestFile,
     readyFilePaths,
@@ -155,7 +184,8 @@ function reviewFileQueries({
   scope: string;
   requested: { scope: string; indices: number[] };
 }) {
-  const indices = requested.scope === scope ? requested.indices : DEFAULT_INDICES;
+  const indices =
+    requested.scope === scope ? requested.indices : DEFAULT_INDICES;
   const files = sortedReviewFiles(source);
   const queries =
     !place || !source
@@ -175,7 +205,11 @@ function reviewFileQueries({
 }
 
 function sortedReviewFiles(source: RepositoryDiff | null) {
-  return source?.files?.toSorted((a, b) => filePathCollator.compare(a.path, b.path)) ?? [];
+  return (
+    source?.files?.toSorted((a, b) =>
+      filePathCollator.compare(a.path, b.path),
+    ) ?? []
+  );
 }
 
 // Derived atoms parse each query result once, even when another file finishes loading.
@@ -186,7 +220,11 @@ const parsedPatchAtom = Atom.family((key: string) => {
       let patch = getRenderablePatch(source.patch, `diff-panel:${theme}`, {
         compactPartialHunkOffsets: true,
       });
-      if (patch?.kind === "files" && patch.files.length === 1 && source.files?.length === 1) {
+      if (
+        patch?.kind === "files" &&
+        patch.files.length === 1 &&
+        source.files?.length === 1
+      ) {
         const stat = source.files[0]!;
         const file = { ...patch.files[0]!, name: stat.path };
         if (stat.previousPath !== null) file.prevName = stat.previousPath;
@@ -205,7 +243,10 @@ const reviewPatchesAtom = Atom.family((key: string) => {
     ReadonlyArray<readonly [number, DiffFileTarget]>,
   ];
   const parsed = entries.map(
-    ([index, target]) => [index, parsedPatchAtom(JSON.stringify([theme, target]))] as const,
+    ([index, target]) =>
+      [index, parsedPatchAtom(JSON.stringify([theme, target]))] as const,
   );
-  return Atom.make((get) => new Map(parsed.map(([index, atom]) => [index, get(atom)])));
+  return Atom.make(
+    (get) => new Map(parsed.map(([index, atom]) => [index, get(atom)])),
+  );
 });

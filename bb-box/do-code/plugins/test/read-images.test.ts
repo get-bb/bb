@@ -16,7 +16,10 @@ const PREPARED: PreparedImage = {
  * A machine whose daemon prepares pictures as `answer` says, remembering what it was asked. It
  * has the `files` named, and every file where none are.
  */
-function machine(answer: (path: string) => Promise<PreparedImage | undefined>, files?: string[]) {
+function machine(
+  answer: (path: string) => Promise<PreparedImage | undefined>,
+  files?: string[],
+) {
   const asked: { path: string; limits: ImageLimits }[] = [];
   const sandbox = {
     id: "box",
@@ -43,7 +46,9 @@ const api = (input: string[], resize?: Record<string, number>) =>
     models: {
       getModel: () => ({
         input,
-        ...(resize === undefined ? {} : { inputLimits: { images: { resize } } }),
+        ...(resize === undefined
+          ? {}
+          : { inputLimits: { images: { resize } } }),
       }),
     },
   }) as never;
@@ -80,7 +85,8 @@ describe("a picture read on a machine", () => {
   it("is found by the name macOS gave it, which a model writes with a plain space", async () => {
     // macOS puts a narrow no-break space before AM or PM; spaces are made plain first, as `read`
     // does, and the name then tried as `read` tries it.
-    const shot = "/home/me/Desktop/Screenshot 2026-10-20 at 9.41.07\u202FPM.png";
+    const shot =
+      "/home/me/Desktop/Screenshot 2026-10-20 at 9.41.07\u202FPM.png";
     for (const written of [
       "~/Desktop/Screenshot 2026-10-20 at 9.41.07 PM.png",
       "/home/me/Desktop/Screenshot 2026-10-20 at 9.41.07\u202FPM.png",
@@ -106,10 +112,18 @@ describe("a picture read on a machine", () => {
       { path: "a.jpg" },
       env,
       sandbox,
-      api(["text", "image"], { maxWidth: 1000, maxHeight: 1200, maxBytes: 400_000 }),
+      api(["text", "image"], {
+        maxWidth: 1000,
+        maxHeight: 1200,
+        maxBytes: 400_000,
+      }),
       BACKGROUND_CONTEXT,
     );
-    expect(asked[0]!.limits).toEqual({ maxEdge: 1000, maxPixels: 1_150_000, maxBytes: 300_000 });
+    expect(asked[0]!.limits).toEqual({
+      maxEdge: 1000,
+      maxPixels: 1_150_000,
+      maxBytes: 300_000,
+    });
   });
 
   it("is left to `read` where the machine does not prepare it, or anything goes wrong", async () => {
@@ -119,7 +133,13 @@ describe("a picture read on a machine", () => {
       input = ["image"],
     ) => {
       const { sandbox, env } = machine(answer);
-      return readPreparedImage({ path }, env, sandbox, api(input), BACKGROUND_CONTEXT);
+      return readPreparedImage(
+        { path },
+        env,
+        sandbox,
+        api(input),
+        BACKGROUND_CONTEXT,
+      );
     };
     // Not a PNG or JPEG by its name; a model that does not look at pictures.
     expect(await read("notes.txt", async () => PREPARED)).toBeUndefined();
@@ -133,7 +153,10 @@ describe("a picture read on a machine", () => {
       }),
     ).toBeUndefined();
     // A machine that prepares no pictures at all.
-    const bare = { ...machine(async () => PREPARED).sandbox, fs: {} } as unknown as Sandbox;
+    const bare = {
+      ...machine(async () => PREPARED).sandbox,
+      fs: {},
+    } as unknown as Sandbox;
     expect(
       await readPreparedImage(
         { path: "a.png" },

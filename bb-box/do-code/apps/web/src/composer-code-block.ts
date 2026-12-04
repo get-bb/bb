@@ -3,7 +3,11 @@ import type { EditorState, Transaction } from "@tiptap/pm/state";
 import { TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 
-import { isClosingFence, parseOpeningFence, serializeSelection } from "~/composer-rich-text-doc";
+import {
+  isClosingFence,
+  parseOpeningFence,
+  serializeSelection,
+} from "~/composer-rich-text-doc";
 
 export const CODE_BLOCK_INDENT = "  ";
 
@@ -12,15 +16,20 @@ export function leadingWhitespace(line: string): string {
 }
 
 export function outdentLine(line: string): string {
-  if (line.startsWith(CODE_BLOCK_INDENT)) return line.slice(CODE_BLOCK_INDENT.length);
+  if (line.startsWith(CODE_BLOCK_INDENT))
+    return line.slice(CODE_BLOCK_INDENT.length);
   if (line.startsWith("\t")) return line.slice(1);
   if (line.startsWith(" ")) return line.slice(1);
   return line;
 }
 
-export function indentLines(lines: ReadonlyArray<string>, direction: "in" | "out"): string[] {
+export function indentLines(
+  lines: ReadonlyArray<string>,
+  direction: "in" | "out",
+): string[] {
   return lines.map((line) => {
-    if (direction === "in") return line.length === 0 ? line : `${CODE_BLOCK_INDENT}${line}`;
+    if (direction === "in")
+      return line.length === 0 ? line : `${CODE_BLOCK_INDENT}${line}`;
     return outdentLine(line);
   });
 }
@@ -30,9 +39,11 @@ export function selectionInOneCodeBlock(state: EditorState): boolean {
   return $from.parent.type.spec.code === true && $from.sameParent($to);
 }
 
-function codeBlockRange(
-  state: EditorState,
-): { readonly from: number; readonly to: number; readonly text: string } | null {
+function codeBlockRange(state: EditorState): {
+  readonly from: number;
+  readonly to: number;
+  readonly text: string;
+} | null {
   const { $from, $to } = state.selection;
   const parent = $from.parent;
   if (parent.type.spec.code !== true) return null;
@@ -73,11 +84,18 @@ export function exitCodeBlockOnTrailingBlankLines(view: EditorView): boolean {
   if ($from.parentOffset !== $from.parent.content.size) return false;
   const trailing = /\n[ \t]*\n[ \t]*$/.exec($from.parent.textContent);
   if (!trailing) return false;
-  const transaction = view.state.tr.delete($from.pos - trailing[0].length, $from.pos);
+  const transaction = view.state.tr.delete(
+    $from.pos - trailing[0].length,
+    $from.pos,
+  );
   // An unclosed fence runs to the end of the draft; the prose after it would
   // be read back as code, so leaving it writes the closing fence.
   if (!$from.parent.attrs.close) {
-    transaction.setNodeAttribute($from.before(), "close", `\n${$from.parent.attrs.fence}`);
+    transaction.setNodeAttribute(
+      $from.before(),
+      "close",
+      `\n${$from.parent.attrs.fence}`,
+    );
   }
   view.dispatch(transaction);
   return exitCode(view.state, (tr) => view.dispatch(tr.scrollIntoView()));
@@ -95,14 +113,16 @@ export function exitCodeBlockOnClosingFence(
   const lineEnd = newlineAfter === -1 ? block.text.length : newlineAfter;
   const line = block.text.slice(lineStart, lineEnd);
   const node = state.selection.$from.parent;
-  if (caret !== lineEnd || !isClosingFence(line, String(node.attrs.fence))) return false;
+  if (caret !== lineEnd || !isClosingFence(line, String(node.attrs.fence)))
+    return false;
 
   if (dispatch) {
     const { schema } = state;
     const paragraph = (text: string) =>
       schema.nodes.paragraph!.create(null, text ? schema.text(text) : null);
     const code = block.text.slice(0, Math.max(0, lineStart - 1));
-    const rest = newlineAfter === -1 ? [] : block.text.slice(newlineAfter + 1).split("\n");
+    const rest =
+      newlineAfter === -1 ? [] : block.text.slice(newlineAfter + 1).split("\n");
     const closed = node.type.create(
       { ...node.attrs, close: `\n${line}` },
       code ? schema.text(code) : null,
@@ -113,7 +133,9 @@ export function exitCodeBlockOnClosingFence(
       paragraph(""),
       ...rest.map(paragraph),
     ]);
-    transaction.setSelection(TextSelection.create(transaction.doc, start + closed.nodeSize + 1));
+    transaction.setSelection(
+      TextSelection.create(transaction.doc, start + closed.nodeSize + 1),
+    );
     dispatch(transaction.scrollIntoView());
   }
   return true;
@@ -139,8 +161,12 @@ export function indentCodeBlock(
     return true;
   }
 
-  const lineStart = block.text.lastIndexOf("\n", Math.max(0, startOffset - 1)) + 1;
-  const newlineAfter = block.text.indexOf("\n", Math.max(startOffset, endOffset - 1));
+  const lineStart =
+    block.text.lastIndexOf("\n", Math.max(0, startOffset - 1)) + 1;
+  const newlineAfter = block.text.indexOf(
+    "\n",
+    Math.max(startOffset, endOffset - 1),
+  );
   const lineEnd = newlineAfter === -1 ? block.text.length : newlineAfter;
 
   const originalLines = block.text.slice(lineStart, lineEnd).split("\n");
@@ -153,11 +179,15 @@ export function indentCodeBlock(
       block.from + lineStart,
       block.from + lineEnd,
     );
-    const firstDelta = (nextLines[0]?.length ?? 0) - (originalLines[0]?.length ?? 0);
-    const totalDelta = nextLines.join("\n").length - originalLines.join("\n").length;
+    const firstDelta =
+      (nextLines[0]?.length ?? 0) - (originalLines[0]?.length ?? 0);
+    const totalDelta =
+      nextLines.join("\n").length - originalLines.join("\n").length;
     const nextFrom = Math.max(block.from + lineStart, from + firstDelta);
     const nextTo = Math.max(nextFrom, to + totalDelta);
-    transaction.setSelection(TextSelection.create(transaction.doc, nextFrom, nextTo));
+    transaction.setSelection(
+      TextSelection.create(transaction.doc, nextFrom, nextTo),
+    );
     dispatch(transaction.scrollIntoView());
   }
   return true;
@@ -174,9 +204,12 @@ export function convertCodeFenceOnEnter(
   const { $from, empty } = state.selection;
   // Top-level paragraphs only: the list and quote serializers have no line
   // to write a fence into, so one created inside them would vanish.
-  if (!empty || $from.parent.type.name !== "paragraph" || $from.depth !== 1) return false;
+  if (!empty || $from.parent.type.name !== "paragraph" || $from.depth !== 1)
+    return false;
   if ($from.parentOffset !== $from.parent.content.size) return false;
-  const opening = parseOpeningFence(serializeSelection(state.doc, $from.start(), $from.end()));
+  const opening = parseOpeningFence(
+    serializeSelection(state.doc, $from.start(), $from.end()),
+  );
   const codeBlock = state.schema.nodes.codeBlock;
   if (!opening || !codeBlock) return false;
 
@@ -188,7 +221,9 @@ export function convertCodeFenceOnEnter(
       blockStart + $from.parent.nodeSize,
       codeBlock.create({ language, fence, close: `\n${fence}` }),
     );
-    transaction.setSelection(TextSelection.create(transaction.doc, blockStart + 1));
+    transaction.setSelection(
+      TextSelection.create(transaction.doc, blockStart + 1),
+    );
     dispatch(transaction.scrollIntoView());
   }
   return true;

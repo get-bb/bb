@@ -1,4 +1,10 @@
-import { type PointerEvent, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import {
+  type PointerEvent,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+} from "react";
 
 interface ResizeSession {
   width: number;
@@ -26,7 +32,9 @@ export function useResizeDrag<T extends HTMLElement>(
   const flush = () => {
     const active = drag.current;
     if (!active) return;
-    const delta = (active.pendingX - active.startX) * (active.session.edge === "left" ? -1 : 1);
+    const delta =
+      (active.pendingX - active.startX) *
+      (active.session.edge === "left" ? -1 : 1);
     if (Math.abs(delta) > 2) active.moved = true;
     active.width = active.session.resize(active.session.width + delta);
   };

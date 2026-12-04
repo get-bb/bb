@@ -44,7 +44,8 @@ const same = (a: Subthread, b: Subthread): boolean =>
   (a.completedAt === null
     ? b.completedAt === null
     : b.completedAt !== null &&
-      DateTime.toEpochMillis(a.completedAt) === DateTime.toEpochMillis(b.completedAt)) &&
+      DateTime.toEpochMillis(a.completedAt) ===
+        DateTime.toEpochMillis(b.completedAt)) &&
   DateTime.toEpochMillis(a.updatedAt) === DateTime.toEpochMillis(b.updatedAt);
 
 const utc = (ms: number) => DateTime.makeUnsafe(ms);
@@ -60,7 +61,8 @@ export function subthreadsOf(
   runs: ThreadRuns | undefined,
   previous: ReadonlyArray<Subthread> = [],
 ): ReadonlyArray<Subthread> {
-  if (state === undefined || runs === undefined) return previous.length === 0 ? previous : [];
+  if (state === undefined || runs === undefined)
+    return previous.length === 0 ? previous : [];
   const facts = subagentsOf(state);
   if (facts.size === 0) return previous.length === 0 ? previous : [];
   const before = new Map(previous.map((one) => [one.id, one]));
@@ -89,7 +91,8 @@ export function subthreadsOf(
       out.push(kept !== undefined && same(kept, next) ? kept : next);
     }
   });
-  return out.length === previous.length && out.every((one, i) => one === previous[i])
+  return out.length === previous.length &&
+    out.every((one, i) => one === previous[i])
     ? previous
     : out;
 }

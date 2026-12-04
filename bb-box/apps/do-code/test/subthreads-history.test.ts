@@ -4,7 +4,12 @@
  * the thread; a search finds only what the person searching may read.
  */
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { cleanUp, type Person, type Running, withTwo } from "../../../platform/test/platform.ts";
+import {
+  cleanUp,
+  type Person,
+  type Running,
+  withTwo,
+} from "../../../platform/test/platform.ts";
 import { serversComputer, withComputer } from "./computer.ts";
 import { Client, echoEnv, requestId, settled } from "./helpers.ts";
 
@@ -16,7 +21,11 @@ let bea: Client;
 
 beforeAll(async () => {
   // A sub-thread's command runs on the server's computer, shared with Bea, who asks for it.
-  ({ platform, workspace: ws, ...people } = await withTwo(withComputer(echoEnv)));
+  ({
+    platform,
+    workspace: ws,
+    ...people
+  } = await withTwo(withComputer(echoEnv)));
   await serversComputer(platform, people.ada, ws, true);
   await platform.waitFor(/\[do-code\] ready/);
   ada = new Client(platform, people.ada, ws);
@@ -29,7 +38,11 @@ afterAll(async () => {
 
 type SubThread = { id: string; title: string; status: string; reports: number };
 const subthreadsOf = async (client: Client, threadId: string) =>
-  ((await client.ok("subthreads.list", { threadId })) as { subthreads: SubThread[] }).subthreads;
+  (
+    (await client.ok("subthreads.list", { threadId })) as {
+      subthreads: SubThread[];
+    }
+  ).subthreads;
 
 /** A thread of Ada's, answered: shared, or private. */
 async function thread(text: string, options: { private?: boolean } = {}) {
@@ -48,7 +61,8 @@ async function until(threadId: string, done: (subs: SubThread[]) => boolean) {
   for (;;) {
     const subs = await subthreadsOf(ada, threadId);
     if (done(subs)) return subs;
-    if (Date.now() > deadline) throw new Error(`Not there: ${JSON.stringify(subs)}`);
+    if (Date.now() > deadline)
+      throw new Error(`Not there: ${JSON.stringify(subs)}`);
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
 }
@@ -77,13 +91,19 @@ describe("sub-threads", () => {
     await view.until(settled);
     await ada.ok("threads.send", {
       threadId: parent,
-      text: start("Slow", `/tool bash ${JSON.stringify({ command: "sleep 120" })}`),
+      text: start(
+        "Slow",
+        `/tool bash ${JSON.stringify({ command: "sleep 120" })}`,
+      ),
       requestId: requestId(),
     });
     await view.until(settled);
     const subs = await until(
       parent,
-      (all) => all.length === 2 && all[0]!.status === "done" && all[1]!.status === "working",
+      (all) =>
+        all.length === 2 &&
+        all[0]!.status === "done" &&
+        all[1]!.status === "working",
     );
     expect(subs.map(({ title, status }) => ({ title, status }))).toEqual([
       { title: "Quick", status: "done" },
@@ -92,8 +112,14 @@ describe("sub-threads", () => {
     expect(await subthreadsOf(bea, parent)).toEqual(subs);
 
     // Bea may not stop it; Ada stops the slow one: it is kept, with what it did.
-    const refused = await bea.call("subthreads.stop", { threadId: parent, childId: subs[1]!.id });
-    expect([refused.status, refused.body.error.message]).toEqual([422, ONLY_ADA]);
+    const refused = await bea.call("subthreads.stop", {
+      threadId: parent,
+      childId: subs[1]!.id,
+    });
+    expect([refused.status, refused.body.error.message]).toEqual([
+      422,
+      ONLY_ADA,
+    ]);
     const stopped = (await ada.ok("subthreads.stop", {
       threadId: parent,
       childId: subs[1]!.id,
@@ -104,7 +130,10 @@ describe("sub-threads", () => {
 
   test("a private thread's sub-threads are not another member's to list or stop", async () => {
     const parent = await thread(start("Mine", "Say hello"), { private: true });
-    const [sub] = await until(parent, (all) => all.length === 1 && all[0]!.status === "done");
+    const [sub] = await until(
+      parent,
+      (all) => all.length === 1 && all[0]!.status === "done",
+    );
     for (const [op, input] of [
       ["subthreads.list", { threadId: parent }],
       ["subthreads.stop", { threadId: parent, childId: sub!.id }],
@@ -118,12 +147,14 @@ describe("sub-threads", () => {
 describe("history search", () => {
   test("finds what was said in the threads the person may read, and nothing of another's private thread", async () => {
     const shared = await thread("the zebra crossing on Main Street");
-    const hidden = await thread("a zebra in the private garden", { private: true });
+    const hidden = await thread("a zebra in the private garden", {
+      private: true,
+    });
     type Search = { hits: { threadId: string; snippet: string }[] };
     const found = async (client: Client) =>
-      ((await client.ok("history.search", { query: "zebra" })) as Search).hits.map(
-        (hit) => hit.threadId,
-      );
+      (
+        (await client.ok("history.search", { query: "zebra" })) as Search
+      ).hits.map((hit) => hit.threadId);
     expect(new Set(await found(ada))).toEqual(new Set([shared, hidden]));
     expect(new Set(await found(bea))).toEqual(new Set([shared]));
 

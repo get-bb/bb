@@ -56,7 +56,9 @@ export function InitialsStack({
           key={person.id}
           name={person.name}
           size={size}
-          className={size === "md" ? "ring-2 ring-background" : "ring-1 ring-background"}
+          className={
+            size === "md" ? "ring-2 ring-background" : "ring-1 ring-background"
+          }
         />
       ))}
       {people.length > 3 ? (

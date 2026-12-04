@@ -1,6 +1,9 @@
 import type { PullRequestFact } from "@do-code/protocol";
 import type { ScopedThreadRef } from "@do-code/shared/types";
-import { isAtomCommandInterrupted, squashAtomCommandFailure } from "~/model/state/atomCommand";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "~/model/state/atomCommand";
 import { canonicalRepositoryKey } from "@do-code/shared/sourceControl";
 import { parseChangeRequestUrl } from "~/lib/openPullRequestLink";
 import { isPullRequest } from "~/pullRequests";
@@ -19,9 +22,16 @@ export function usePullRequestLinking() {
   ) => {
     if (thread === null) return false;
     const parsed = parseChangeRequestUrl(url);
-    return parsed !== null && (thread.pullRequests ?? []).some((pr) => isPullRequest(pr, parsed));
+    return (
+      parsed !== null &&
+      (thread.pullRequests ?? []).some((pr) => isPullRequest(pr, parsed))
+    );
   };
-  const changeLink = async (threadRef: ScopedThreadRef, url: string, linked: boolean) => {
+  const changeLink = async (
+    threadRef: ScopedThreadRef,
+    url: string,
+    linked: boolean,
+  ) => {
     const parsed = parseChangeRequestUrl(url);
     if (parsed === null || (linked && !canLink(url)))
       throw new Error("The pull request is not available in this environment.");
@@ -39,7 +49,8 @@ export function usePullRequestLinking() {
           number: parsed.number,
         }));
     if (result._tag === "Failure") {
-      if (isAtomCommandInterrupted(result)) throw new Error("Link update interrupted.");
+      if (isAtomCommandInterrupted(result))
+        throw new Error("Link update interrupted.");
       throw squashAtomCommandFailure(result);
     }
   };

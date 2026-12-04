@@ -1,8 +1,16 @@
 // The page's rows (`createThreadRows`): what is a row, how the gateway's events change them, what
 // a command shows before its answer, and what is kept between visits.
-import type { ThreadSummary, ThreadViewer, MemberEvent } from "@do-code/protocol";
+import type {
+  ThreadSummary,
+  ThreadViewer,
+  MemberEvent,
+} from "@do-code/protocol";
 import { describe, expect, it } from "vitest";
-import { createThreadRows, inInbox, type ThreadRowsOptions } from "../src/threadRows.ts";
+import {
+  createThreadRows,
+  inInbox,
+  type ThreadRowsOptions,
+} from "../src/threadRows.ts";
 
 const T0 = 1_700_000_000_000;
 
@@ -54,12 +62,18 @@ class Refused extends Error {
 }
 
 /** One person's gateway: threads the test keeps, and the member's events it sends. */
-function gateway(listed: ThreadSummary[], options: Partial<ThreadRowsOptions> = {}) {
+function gateway(
+  listed: ThreadSummary[],
+  options: Partial<ThreadRowsOptions> = {},
+) {
   const kept = new Map(listed.map((summary) => [summary.id, summary]));
   const calls: { op: string; input: Record<string, unknown> }[] = [];
   let send: ((event: MemberEvent) => void) | undefined;
   let unreachable = false;
-  const answers = new Map<string, (input: Record<string, unknown>) => unknown>();
+  const answers = new Map<
+    string,
+    (input: Record<string, unknown>) => unknown
+  >();
   const rows = createThreadRows({
     me: "me",
     call: async (op, input) => {
@@ -106,14 +120,22 @@ describe("the inbox", () => {
     expect(inInbox(summaryOf({ ownerId: "me" }), "me")).toBe(true);
     expect(
       inInbox(
-        summaryOf({ ownerId: "other", viewer: viewerOf({ inboxAt: null, role: null }) }),
+        summaryOf({
+          ownerId: "other",
+          viewer: viewerOf({ inboxAt: null, role: null }),
+        }),
         "me",
       ),
     ).toBe(false);
     expect(
-      inInbox(summaryOf({ ownerId: "other", viewer: viewerOf({ role: "watcher" }) }), "me"),
+      inInbox(
+        summaryOf({ ownerId: "other", viewer: viewerOf({ role: "watcher" }) }),
+        "me",
+      ),
     ).toBe(true);
-    expect(inInbox(summaryOf({ ownerId: "me", parentId: "p" }), "me")).toBe(false);
+    expect(inInbox(summaryOf({ ownerId: "me", parentId: "p" }), "me")).toBe(
+      false,
+    );
   });
 });
 
@@ -153,7 +175,11 @@ describe("the rows", () => {
     expect(ids()).toEqual(["a", "child", "theirs"]);
     expect(rows.ofInbox(rows.get("theirs")!)).toBe(true);
     expect(rows.ofInbox(rows.get("child")!)).toBe(false);
-    expect(calls.filter((call) => call.op === "threads.list").map((call) => call.input)).toEqual([
+    expect(
+      calls
+        .filter((call) => call.op === "threads.list")
+        .map((call) => call.input),
+    ).toEqual([
       { scope: "all", archived: false },
       { scope: "all", archived: true },
     ]);
@@ -164,11 +190,21 @@ describe("the rows", () => {
       summaryOf({ id: "a", viewer: viewerOf({ pinnedAt: 5 }) }),
     ]);
     await rows.listed();
-    const { viewer: _viewer, ...told } = summaryOf({ id: "a", title: "Renamed" });
+    const { viewer: _viewer, ...told } = summaryOf({
+      id: "a",
+      title: "Renamed",
+    });
     event({ type: "thread", thread: told });
     await settle();
-    expect(rows.state().rows.get("a")).toMatchObject({ title: "Renamed", viewer: { pinnedAt: 5 } });
-    event({ type: "thread.viewer", threadId: "a", viewer: viewerOf({ settledAt: 9 }) });
+    expect(rows.state().rows.get("a")).toMatchObject({
+      title: "Renamed",
+      viewer: { pinnedAt: 5 },
+    });
+    event({
+      type: "thread.viewer",
+      threadId: "a",
+      viewer: viewerOf({ settledAt: 9 }),
+    });
     expect(rows.state().rows.get("a")?.viewer?.settledAt).toBe(9);
     event({ type: "thread.deleted", threadId: "a" });
     expect(rows.state().rows.has("a")).toBe(false);
@@ -179,12 +215,23 @@ describe("the rows", () => {
   });
 
   it("tell their listeners once for many changes at a time", async () => {
-    const { rows, event } = gateway([summaryOf({ id: "a" }), summaryOf({ id: "b" })]);
+    const { rows, event } = gateway([
+      summaryOf({ id: "a" }),
+      summaryOf({ id: "b" }),
+    ]);
     await rows.listed();
     let told = 0;
     rows.subscribe(() => told++);
-    event({ type: "thread.viewer", threadId: "a", viewer: viewerOf({ pinnedAt: 1 }) });
-    event({ type: "thread.viewer", threadId: "b", viewer: viewerOf({ pinnedAt: 2 }) });
+    event({
+      type: "thread.viewer",
+      threadId: "a",
+      viewer: viewerOf({ pinnedAt: 1 }),
+    });
+    event({
+      type: "thread.viewer",
+      threadId: "b",
+      viewer: viewerOf({ pinnedAt: 2 }),
+    });
     await settle();
     expect(told).toBe(1);
   });
@@ -247,7 +294,9 @@ describe("a teammate's thread open here", () => {
   });
 
   it("opened, is a row when its summary and its state are the person's to read, until let go", async () => {
-    const { rows, kept, calls, answers, ids } = gateway([summaryOf({ id: "mine" })]);
+    const { rows, kept, calls, answers, ids } = gateway([
+      summaryOf({ id: "mine" }),
+    ]);
     await rows.listed();
     kept.set("theirs", theirs);
     answers.set("threads.state", (input) => {
@@ -256,7 +305,10 @@ describe("a teammate's thread open here", () => {
     });
     const before = calls.length;
     expect(await rows.open("theirs")).toBe(true);
-    expect(calls.slice(before).map((call) => call.op)).toEqual(["threads.state", "threads.get"]);
+    expect(calls.slice(before).map((call) => call.op)).toEqual([
+      "threads.state",
+      "threads.get",
+    ]);
     expect(ids()).toEqual(["mine", "theirs"]);
     // A page that read it and lets go of it lets go of the row.
     rows.read("theirs")();
@@ -271,7 +323,10 @@ describe("a teammate's thread open here", () => {
 describe("a thread the person lost here", () => {
   it("is not asked for when they are told they have no part in it now, and is when they have one again", async () => {
     const secret = summaryOf({ id: "secret", private: true, ownerId: "other" });
-    const { rows, kept, calls, event, ids } = gateway([summaryOf({ id: "mine" }), secret]);
+    const { rows, kept, calls, event, ids } = gateway([
+      summaryOf({ id: "mine" }),
+      secret,
+    ]);
     await rows.listed();
     // Open here when they are taken out of it.
     const release = rows.read("secret");
@@ -305,7 +360,10 @@ describe("a command", () => {
     let answer: () => void = () => {};
     answers.set(
       "threads.pin",
-      () => new Promise<unknown>((resolve) => (answer = () => resolve({ ok: true }))),
+      () =>
+        new Promise<unknown>(
+          (resolve) => (answer = () => resolve({ ok: true })),
+        ),
     );
     const acted = rows.act("a", "threads.pin", { pinned: true }, (row) => ({
       ...row,
@@ -338,10 +396,16 @@ describe("a command", () => {
     let first: () => void = () => {};
     answers.set(
       "threads.pin",
-      () => new Promise<unknown>((resolve) => (first = () => resolve({ ok: true }))),
+      () =>
+        new Promise<unknown>(
+          (resolve) => (first = () => resolve({ ok: true })),
+        ),
     );
     const pinned = rows.act("a", "threads.pin", { pinned: true });
-    const reordered = rows.act("a", "threads.reorder", { shelf: "pinned", orderKey: "b" });
+    const reordered = rows.act("a", "threads.reorder", {
+      shelf: "pinned",
+      orderKey: "b",
+    });
     await settle();
     expect(calls.map((call) => call.op)).not.toContain("threads.reorder");
     first();
@@ -349,7 +413,12 @@ describe("a command", () => {
     expect(
       calls
         .map((call) => call.op)
-        .filter((op) => op.startsWith("threads.") && op !== "threads.list" && op !== "threads.get"),
+        .filter(
+          (op) =>
+            op.startsWith("threads.") &&
+            op !== "threads.list" &&
+            op !== "threads.get",
+        ),
     ).toEqual(["threads.pin", "threads.reorder"]);
   });
 
@@ -380,7 +449,10 @@ describe("rows kept between visits", () => {
     first.rows.close();
 
     let unreachable = 0;
-    const second = gateway([], { storage: store, unreachable: () => unreachable++ });
+    const second = gateway([], {
+      storage: store,
+      unreachable: () => unreachable++,
+    });
     second.offline(true);
     expect(second.rows.state()).toMatchObject({ status: "cached" });
     expect(second.ids()).toEqual(["a"]);

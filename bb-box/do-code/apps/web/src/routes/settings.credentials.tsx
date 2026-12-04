@@ -2,4 +2,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CredentialsSettings } from "../components/docode/CredentialsSettings";
 
-export const Route = createFileRoute("/settings/credentials")({ component: CredentialsSettings });
+export const Route = createFileRoute("/settings/credentials")({
+  component: CredentialsSettings,
+});

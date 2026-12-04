@@ -20,7 +20,11 @@ export const unauthenticated = (message = "Sign in first.") =>
   new Refused({ status: 401, name: "Unauthenticated", message });
 /** A request from a session that ended because its member was removed (asked once). */
 export const removed = (workspace: string) =>
-  new Refused({ status: 401, name: "Removed", message: `You were removed from ${workspace}.` });
+  new Refused({
+    status: 401,
+    name: "Removed",
+    message: `You were removed from ${workspace}.`,
+  });
 export const forbidden = (message: string) =>
   new Refused({ status: 403, name: "Forbidden", message });
 /** A backend named a member (`BB-Member`) who is not in the workspace, or is being removed. */
@@ -41,7 +45,11 @@ export const tooManyCalls = (message: string) =>
  * answered so (app-kit's `PlatformStopping`).
  */
 export const platformStopping = () =>
-  new Refused({ status: 503, name: "Unavailable", message: "The platform is stopping." });
+  new Refused({
+    status: 503,
+    name: "Unavailable",
+    message: "The platform is stopping.",
+  });
 export const backendUnavailable = (message: string) =>
   new Refused({ status: 502, name: "BackendUnavailable", message });
 export const backendFailed = (message: string) =>

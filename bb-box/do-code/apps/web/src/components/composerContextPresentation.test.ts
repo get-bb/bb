@@ -23,7 +23,9 @@ describe("composerContextRecordsFromDraft", () => {
       files: [file],
     }).get("file_file-1");
 
-    expect(draftRecord && uploadedContextRecordFromDraft(draftRecord)).toMatchObject({
+    expect(
+      draftRecord && uploadedContextRecordFromDraft(draftRecord),
+    ).toMatchObject({
       kind: "file",
       contextId: "file_file-1",
       attachmentId: "attachment-1",

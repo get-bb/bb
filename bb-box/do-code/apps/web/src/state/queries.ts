@@ -9,14 +9,18 @@ import { useEffect, useState } from "react";
 import { useFilesystemReadAccess } from "./filesystem";
 import { projectEnvironment } from "./projects";
 import { useEnvironmentQuery } from "./query";
-import { threadSearchResultsAtom, type ThreadSearchMatch } from "./threadSearch";
+import {
+  threadSearchResultsAtom,
+  type ThreadSearchMatch,
+} from "./threadSearch";
 import { wholeThreadItem } from "./threadViews";
 
 const PROJECT_PATH_SEARCH_DEBOUNCE_MS = 120;
 const COMPOSER_PATH_SEARCH_LIMIT = 80;
 const THREAD_SEARCH_DEBOUNCE_MS = 200;
 const EMPTY_PROJECT_ENTRIES: ReadonlyArray<PlaceEntry> = [];
-const EMPTY_THREAD_SEARCH_MATCHES: ReadonlyArray<ThreadSearchMatch> = Object.freeze([]);
+const EMPTY_THREAD_SEARCH_MATCHES: ReadonlyArray<ThreadSearchMatch> =
+  Object.freeze([]);
 const EMPTY_THREAD_SEARCH_ATOM = Atom.make({
   matches: EMPTY_THREAD_SEARCH_MATCHES,
   isLoading: false,
@@ -47,11 +51,17 @@ export function useThreadSearch(
   readonly isPending: boolean;
 } {
   const normalizedQuery = query.trim();
-  const debouncedQuery = useDebouncedValue(normalizedQuery, THREAD_SEARCH_DEBOUNCE_MS);
+  const debouncedQuery = useDebouncedValue(
+    normalizedQuery,
+    THREAD_SEARCH_DEBOUNCE_MS,
+  );
   const canSearch = connected && normalizedQuery.length >= 2;
-  const settledQuery = canSearch && normalizedQuery === debouncedQuery ? debouncedQuery : null;
+  const settledQuery =
+    canSearch && normalizedQuery === debouncedQuery ? debouncedQuery : null;
   const result = useAtomValue(
-    settledQuery === null ? EMPTY_THREAD_SEARCH_ATOM : threadSearchResultsAtom(settledQuery),
+    settledQuery === null
+      ? EMPTY_THREAD_SEARCH_ATOM
+      : threadSearchResultsAtom(settledQuery),
   );
   const isDebouncing = canSearch && normalizedQuery !== debouncedQuery;
   return {
@@ -90,7 +100,10 @@ export function useProjectPathSearch(
     kind: target.kind,
     imageOnly: target.imageOnly,
   };
-  const debouncedTarget = useDebouncedValue(normalizedTarget, PROJECT_PATH_SEARCH_DEBOUNCE_MS);
+  const debouncedTarget = useDebouncedValue(
+    normalizedTarget,
+    PROJECT_PATH_SEARCH_DEBOUNCE_MS,
+  );
   const fileAccess = useFilesystemReadAccess();
   const { canReadFiles } = fileAccess;
   const searchTarget =
@@ -106,7 +119,9 @@ export function useProjectPathSearch(
         }
       : null;
   const result = useEnvironmentQuery(
-    canReadFiles && searchTarget !== null ? projectEnvironment.searchEntries(searchTarget) : null,
+    canReadFiles && searchTarget !== null
+      ? projectEnvironment.searchEntries(searchTarget)
+      : null,
   );
   const hasTarget = searchTarget !== null;
 
@@ -137,10 +152,15 @@ export function useComposerPathSearch(target: ComposerPathSearchTarget) {
  * from the thread's state with nothing withheld. Mounted only while the row is open.
  */
 const turnItemDetailFamily = Atom.family((key: string) => {
-  const { threadId, itemId } = JSON.parse(key) as { threadId: string; itemId: string };
+  const { threadId, itemId } = JSON.parse(key) as {
+    threadId: string;
+    itemId: string;
+  };
   return Atom.make(
     Effect.promise(async () => {
-      const item = await wholeThreadItem(threadId, itemId).catch(() => undefined);
+      const item = await wholeThreadItem(threadId, itemId).catch(
+        () => undefined,
+      );
       return { item: item ?? null };
     }),
   ).pipe(Atom.setIdleTTL(60_000), Atom.withLabel(`do-code-turn-item:${key}`));

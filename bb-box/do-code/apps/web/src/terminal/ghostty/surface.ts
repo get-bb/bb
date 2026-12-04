@@ -1,6 +1,9 @@
 import { isMacPlatform } from "../../lib/utils";
 import { SELECTION_MULTI_CLICK_INTERVAL_MS } from "../../lib/selectionActions";
-import { collectWrappedTerminalLinkLine, extractTerminalLinks } from "../../terminal-links";
+import {
+  collectWrappedTerminalLinkLine,
+  extractTerminalLinks,
+} from "../../terminal-links";
 import {
   GhosttyTerminalCore,
   type GhosttyScrollbar,
@@ -29,7 +32,8 @@ const TERMINAL_GLYPH_FALLBACKS =
 // unknown keyword (like ui-monospace) makes canvas font shorthand parsing
 // reject the whole string.
 export const DEFAULT_TERMINAL_FONT_FAMILY =
-  '"SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", ' + TERMINAL_GLYPH_FALLBACKS;
+  '"SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", ' +
+  TERMINAL_GLYPH_FALLBACKS;
 const CONTENT_PADDING = 4;
 const MIN_SCROLLBAR_THUMB_HEIGHT = 18;
 const CURSOR_BLINK_INTERVAL_MS = 500;
@@ -54,7 +58,10 @@ function ensureTerminalSymbolsFont(): Promise<void> {
   if (symbolsFontLoad !== null) return symbolsFontLoad;
   symbolsFontLoad = (async () => {
     try {
-      const face = new FontFace("Symbols Nerd Font Mono", `url(${symbolsFontUrl})`);
+      const face = new FontFace(
+        "Symbols Nerd Font Mono",
+        `url(${symbolsFontUrl})`,
+      );
       document.fonts.add(await face.load());
     } catch {}
   })();
@@ -101,7 +108,8 @@ export async function loadTerminalFontFamily(
 ): Promise<string> {
   const candidate = uncheckedTerminalFontFamily(family);
   const load =
-    environment?.load ?? ((font: string, text: string) => document.fonts.load(font, text));
+    environment?.load ??
+    ((font: string, text: string) => document.fonts.load(font, text));
   try {
     await Promise.all(
       TERMINAL_FONT_LOAD_VARIANTS.map((variant) =>
@@ -113,8 +121,12 @@ export async function loadTerminalFontFamily(
 }
 
 export function terminalFontSize(size?: number): number {
-  if (size === undefined || !Number.isFinite(size)) return DEFAULT_TERMINAL_FONT_SIZE;
-  return Math.max(MIN_TERMINAL_FONT_SIZE, Math.min(MAX_TERMINAL_FONT_SIZE, Math.round(size)));
+  if (size === undefined || !Number.isFinite(size))
+    return DEFAULT_TERMINAL_FONT_SIZE;
+  return Math.max(
+    MIN_TERMINAL_FONT_SIZE,
+    Math.min(MAX_TERMINAL_FONT_SIZE, Math.round(size)),
+  );
 }
 
 export function shouldBlinkTerminalCursor(state: {
@@ -123,7 +135,12 @@ export function shouldBlinkTerminalCursor(state: {
   readonly cursorVisible: boolean;
   readonly reducedMotion: boolean;
 }): boolean {
-  return state.focused && state.cursorBlinking && state.cursorVisible && !state.reducedMotion;
+  return (
+    state.focused &&
+    state.cursorBlinking &&
+    state.cursorVisible &&
+    !state.reducedMotion
+  );
 }
 
 export function terminalContentOriginY(
@@ -189,10 +206,16 @@ export function terminalGridCellAt(options: {
   padding: number;
   originY: number;
 }): { x: number; y: number } | null {
-  const { bounds, clientX, clientY, cols, rows, metrics, padding, originY } = options;
+  const { bounds, clientX, clientY, cols, rows, metrics, padding, originY } =
+    options;
   const gridX = clientX - bounds.left - padding;
   const gridY = clientY - bounds.top - originY;
-  if (gridX < 0 || gridY < 0 || gridX >= cols * metrics.width || gridY >= rows * metrics.height) {
+  if (
+    gridX < 0 ||
+    gridY < 0 ||
+    gridX >= cols * metrics.width ||
+    gridY >= rows * metrics.height
+  ) {
     return null;
   }
   return {
@@ -201,12 +224,18 @@ export function terminalGridCellAt(options: {
   };
 }
 
-function terminalRowText(row: GhosttySnapshot["rowData"][number], trimRight: boolean): string {
+function terminalRowText(
+  row: GhosttySnapshot["rowData"][number],
+  trimRight: boolean,
+): string {
   const text = row.cells.map((cell) => cell.text || " ").join("");
   return trimRight ? text.trimEnd() : text;
 }
 
-function terminalColumnOffset(row: GhosttySnapshot["rowData"][number], column: number): number {
+function terminalColumnOffset(
+  row: GhosttySnapshot["rowData"][number],
+  column: number,
+): number {
   let offset = 0;
   for (let cellIndex = 0; cellIndex < column; cellIndex += 1) {
     offset += row.cells[cellIndex]?.text.length || 1;
@@ -232,7 +261,10 @@ function isSameTerminalLink(
   );
 }
 
-function terminalColumnAtOffset(row: GhosttySnapshot["rowData"][number], offset: number): number {
+function terminalColumnAtOffset(
+  row: GhosttySnapshot["rowData"][number],
+  offset: number,
+): number {
   for (let column = 0; column < row.cells.length; column += 1) {
     const nextOffset = terminalColumnOffset(row, column + 1);
     if (offset < nextOffset) return column;
@@ -257,37 +289,57 @@ export function terminalLinkAtPositionWithRange(
   // Only viewport rows are available: a wrapped line whose head scrolled above
   // the viewport would resolve a truncated match into a wrong link.
   const firstSegment = wrappedLine.segments[0];
-  if (firstSegment && rows[firstSegment.bufferLineNumber - 1]?.isWrapContinuation) {
+  if (
+    firstSegment &&
+    rows[firstSegment.bufferLineNumber - 1]?.isWrapContinuation
+  ) {
     return null;
   }
-  const segment = wrappedLine.segments.find((value) => value.bufferLineNumber === rowIndex + 1);
+  const segment = wrappedLine.segments.find(
+    (value) => value.bufferLineNumber === rowIndex + 1,
+  );
   const row = rows[rowIndex];
   if (!segment || !row) return null;
   const lastSegment = wrappedLine.segments.at(-1);
-  const lastRow = lastSegment ? rows[lastSegment.bufferLineNumber - 1] : undefined;
+  const lastRow = lastSegment
+    ? rows[lastSegment.bufferLineNumber - 1]
+    : undefined;
   const continuesBelowViewport = lastRow !== undefined && lastRow.wrapsToNext;
   const offset = segment.startIndex + terminalColumnOffset(row, column);
   for (const match of extractTerminalLinks(wrappedLine.text)) {
     if (offset >= match.start && offset < match.end) {
-      if (match.end === wrappedLine.text.length && continuesBelowViewport) return null;
+      if (match.end === wrappedLine.text.length && continuesBelowViewport)
+        return null;
       const startSegment = wrappedLine.segments.find(
-        (value) => match.start >= value.startIndex && match.start < value.endIndex,
+        (value) =>
+          match.start >= value.startIndex && match.start < value.endIndex,
       );
       const endSegment = wrappedLine.segments.find(
-        (value) => match.end - 1 >= value.startIndex && match.end - 1 < value.endIndex,
+        (value) =>
+          match.end - 1 >= value.startIndex && match.end - 1 < value.endIndex,
       );
-      const startRow = startSegment ? rows[startSegment.bufferLineNumber - 1] : undefined;
-      const endRow = endSegment ? rows[endSegment.bufferLineNumber - 1] : undefined;
+      const startRow = startSegment
+        ? rows[startSegment.bufferLineNumber - 1]
+        : undefined;
+      const endRow = endSegment
+        ? rows[endSegment.bufferLineNumber - 1]
+        : undefined;
       if (!startSegment || !endSegment || !startRow || !endRow) return null;
       return {
         text: match.text,
         range: {
           start: {
-            x: terminalColumnAtOffset(startRow, match.start - startSegment.startIndex),
+            x: terminalColumnAtOffset(
+              startRow,
+              match.start - startSegment.startIndex,
+            ),
             y: startSegment.bufferLineNumber - 1,
           },
           end: {
-            x: terminalColumnAtOffset(endRow, match.end - 1 - endSegment.startIndex),
+            x: terminalColumnAtOffset(
+              endRow,
+              match.end - 1 - endSegment.startIndex,
+            ),
             y: endSegment.bufferLineNumber - 1,
           },
         },
@@ -334,7 +386,10 @@ export function clearPrimedTerminalCopyInput(
 
 export function applyTerminalCopyEvent(
   selection: string,
-  clipboardData: { setData: (type: string, data: string) => void } | null | undefined,
+  clipboardData:
+    | { setData: (type: string, data: string) => void }
+    | null
+    | undefined,
 ): { preventDefault: boolean; claimWriteFallback: boolean } {
   if (selection.length === 0 || !clipboardData) {
     return { preventDefault: false, claimWriteFallback: false };
@@ -352,7 +407,9 @@ export function isTerminalPasteShortcut(
     return event.shiftKey && !event.ctrlKey && !event.metaKey;
   }
   if (key !== "v") return false;
-  return isMacPlatform(platform) ? event.metaKey : event.ctrlKey && event.shiftKey;
+  return isMacPlatform(platform)
+    ? event.metaKey
+    : event.ctrlKey && event.shiftKey;
 }
 
 /**
@@ -364,7 +421,9 @@ function isMiddleClickPastePlatform(): boolean {
   return /linux|bsd/i.test(navigator.platform);
 }
 
-export function isTerminalCompositionCommitInput(event: Pick<InputEvent, "inputType">): boolean {
+export function isTerminalCompositionCommitInput(
+  event: Pick<InputEvent, "inputType">,
+): boolean {
   return (
     event.inputType === "" ||
     event.inputType === "insertCompositionText" ||
@@ -376,7 +435,12 @@ export function isTerminalCompositionKey(
   event: Pick<KeyboardEvent, "isComposing" | "key" | "keyCode">,
   composing: boolean,
 ): boolean {
-  return event.isComposing || composing || event.key === "Process" || event.keyCode === 229;
+  return (
+    event.isComposing ||
+    composing ||
+    event.key === "Process" ||
+    event.keyCode === 229
+  );
 }
 
 export function isTerminalAltGraphText(
@@ -401,7 +465,8 @@ export function resolveTerminalMouseData(
 ): { readonly send: boolean; readonly nextMotionData: string } {
   const nextMotionData = action === "motion" ? data : "";
   return {
-    send: data.length > 0 && (action !== "motion" || data !== previousMotionData),
+    send:
+      data.length > 0 && (action !== "motion" || data !== previousMotionData),
     nextMotionData,
   };
 }
@@ -434,7 +499,10 @@ export function terminalWheelDeltaRows(
   return { rows, remainder: total - rows };
 }
 
-export function terminalWheelArrowData(rows: number, applicationCursorKeys: boolean): string {
+export function terminalWheelArrowData(
+  rows: number,
+  applicationCursorKeys: boolean,
+): string {
   if (rows === 0) return "";
   const sequence =
     rows < 0
@@ -591,7 +659,8 @@ export class GhosttyTerminalSurface {
   private pasteShortcutToken = 0;
   // Chromium can deliver native paste after the clipboard read resolves.
   // Suppress its duplicate only for the current shortcut gesture.
-  private pasteShortcutGesture: { code: string; readText: string } | null = null;
+  private pasteShortcutGesture: { code: string; readText: string } | null =
+    null;
   private copyShortcutToken = 0;
   private clearSelectionAfterCopy = false;
   private primedCopySelection = "";
@@ -609,7 +678,9 @@ export class GhosttyTerminalSurface {
   private dprMedia: MediaQueryList | null = null;
   // Read live on every blink decision, and watched so that dropping the
   // preference restarts a blink cycle that has no timer left to notice it.
-  private readonly reducedMotionMedia = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  private readonly reducedMotionMedia = window.matchMedia?.(
+    "(prefers-reduced-motion: reduce)",
+  );
   private inputLeft = -1;
   private inputTop = -1;
 
@@ -642,7 +713,10 @@ export class GhosttyTerminalSurface {
     this.fontSize = terminalFontSize(options.font?.size);
     this.installEvents();
     this.watchDevicePixelRatio();
-    this.reducedMotionMedia?.addEventListener("change", this.onReducedMotionChange);
+    this.reducedMotionMedia?.addEventListener(
+      "change",
+      this.onReducedMotionChange,
+    );
     document.fonts.addEventListener("loadingdone", this.onFontsLoaded);
     this.stopObservingResize = observeResize(mount, () => this.fit());
   }
@@ -689,9 +763,17 @@ export class GhosttyTerminalSurface {
       // the bundled webfonts load would size the grid from a fallback font.
       await ensureTerminalSymbolsFont();
     } catch {}
-    const fontFamily = await loadTerminalFontFamily(options.font?.family, fontSize);
+    const fontFamily = await loadTerminalFontFamily(
+      options.font?.family,
+      fontSize,
+    );
     const metrics = measureGhosttyCell(context, fontSize, fontFamily);
-    const grid = terminalGridSize(mount.clientWidth, mount.clientHeight, metrics, CONTENT_PADDING);
+    const grid = terminalGridSize(
+      mount.clientWidth,
+      mount.clientHeight,
+      metrics,
+      CONTENT_PADDING,
+    );
     const core = await GhosttyTerminalCore.create(
       grid.cols,
       grid.rows,
@@ -786,8 +868,17 @@ export class GhosttyTerminalSurface {
   }
 
   private applyFontMetrics(): void {
-    this.metrics = measureGhosttyCell(this.context, this.fontSize, this.fontFamily);
-    this.core.resize(this.cols, this.rows, this.metrics.width, this.metrics.height);
+    this.metrics = measureGhosttyCell(
+      this.context,
+      this.fontSize,
+      this.fontFamily,
+    );
+    this.core.resize(
+      this.cols,
+      this.rows,
+      this.metrics.width,
+      this.metrics.height,
+    );
     this.inputLeft = -1;
     this.inputTop = -1;
     this.forceFullRender = true;
@@ -815,7 +906,11 @@ export class GhosttyTerminalSurface {
       this.applyFontMetrics();
       return;
     }
-    const metrics = measureGhosttyCell(this.context, this.fontSize, this.fontFamily);
+    const metrics = measureGhosttyCell(
+      this.context,
+      this.fontSize,
+      this.fontFamily,
+    );
     if (
       metrics.width === this.metrics.width &&
       metrics.height === this.metrics.height &&
@@ -857,7 +952,11 @@ export class GhosttyTerminalSurface {
     ) {
       // A backing-size change clears the canvas. Apply it with the gated paint
       // so a DPR change cannot erase a frame while synchronized output is open.
-      this.pendingCanvasConfiguration = { width: pixelWidth, height: pixelHeight, ratio };
+      this.pendingCanvasConfiguration = {
+        width: pixelWidth,
+        height: pixelHeight,
+        ratio,
+      };
       this.forceFullRender = true;
       this.scrollbarDirty = true;
       shouldRender = true;
@@ -869,10 +968,19 @@ export class GhosttyTerminalSurface {
     this.mountHeight = height;
     // onResize is the only PTY resize channel, so the first successful fit must
     // notify even when the measured grid equals the 1x1 construction sentinel.
-    if (grid.cols !== this.cols || grid.rows !== this.rows || !this.resizeNotified) {
+    if (
+      grid.cols !== this.cols ||
+      grid.rows !== this.rows ||
+      !this.resizeNotified
+    ) {
       this.cols = grid.cols;
       this.rows = grid.rows;
-      this.core.resize(grid.cols, grid.rows, this.metrics.width, this.metrics.height);
+      this.core.resize(
+        grid.cols,
+        grid.rows,
+        this.metrics.width,
+        this.metrics.height,
+      );
       this.notifyResize();
       this.forceFullRender = true;
       this.scrollbarDirty = true;
@@ -892,7 +1000,8 @@ export class GhosttyTerminalSurface {
    */
   private notifyResize(): void {
     this.resizeNotified = true;
-    if (this.resizeNotifyTimer !== null) window.clearTimeout(this.resizeNotifyTimer);
+    if (this.resizeNotifyTimer !== null)
+      window.clearTimeout(this.resizeNotifyTimer);
     this.resizeNotifyTimer = window.setTimeout(() => {
       this.resizeNotifyTimer = null;
       if (!this.disposed) this.options.onResize(this.cols, this.rows);
@@ -929,7 +1038,8 @@ export class GhosttyTerminalSurface {
   ): Promise<void> {
     const token = ++this.pasteShortcutToken;
     const text = await readText();
-    if (this.disposed || this.pasteShortcutToken !== token || !isCurrent()) return;
+    if (this.disposed || this.pasteShortcutToken !== token || !isCurrent())
+      return;
     this.pasteShortcutToken += 1;
     if (text.length === 0) return;
     const encoded = this.core.encodePaste(text);
@@ -959,7 +1069,9 @@ export class GhosttyTerminalSurface {
     const range = this.core.selectAll();
     this.selectionAnchorScreen = range?.start ?? null;
     this.selectionEndScreen = range?.end ?? null;
-    this.selectionEnd = range ? this.core.screenPointToViewport(range.end.x, range.end.y) : null;
+    this.selectionEnd = range
+      ? this.core.screenPointToViewport(range.end.x, range.end.y)
+      : null;
     this.selectionMode = "cell";
     this.selectionBase = null;
     this.setSelectionAutoscroll(0);
@@ -969,7 +1081,11 @@ export class GhosttyTerminalSurface {
   }
 
   getSelectionPosition(): GhosttySelectionPosition | null {
-    if (!this.selectionAnchorScreen || !this.selectionEndScreen || !this.hasSelection())
+    if (
+      !this.selectionAnchorScreen ||
+      !this.selectionEndScreen ||
+      !this.hasSelection()
+    )
       return null;
     const before =
       this.selectionAnchorScreen.y < this.selectionEndScreen.y ||
@@ -980,10 +1096,16 @@ export class GhosttyTerminalSurface {
       : { start: this.selectionEndScreen, end: this.selectionAnchorScreen };
   }
 
-  getSelectionEndClientRect(): { readonly right: number; readonly bottom: number } | null {
+  getSelectionEndClientRect(): {
+    readonly right: number;
+    readonly bottom: number;
+  } | null {
     const position = this.getSelectionPosition();
     if (!position) return null;
-    const viewportEnd = this.core.screenPointToViewport(position.end.x, position.end.y);
+    const viewportEnd = this.core.screenPointToViewport(
+      position.end.x,
+      position.end.y,
+    );
     if (
       !viewportEnd ||
       viewportEnd.x < 0 ||
@@ -995,8 +1117,12 @@ export class GhosttyTerminalSurface {
     }
     const bounds = this.canvas.getBoundingClientRect();
     return {
-      right: bounds.left + CONTENT_PADDING + (viewportEnd.x + 1) * this.metrics.width,
-      bottom: bounds.top + this.originY + (viewportEnd.y + 1) * this.metrics.height,
+      right:
+        bounds.left +
+        CONTENT_PADDING +
+        (viewportEnd.x + 1) * this.metrics.width,
+      bottom:
+        bounds.top + this.originY + (viewportEnd.y + 1) * this.metrics.height,
     };
   }
 
@@ -1033,8 +1159,12 @@ export class GhosttyTerminalSurface {
     document.fonts.removeEventListener("loadingdone", this.onFontsLoaded);
     this.dprMedia?.removeEventListener("change", this.onDevicePixelRatioChange);
     this.dprMedia = null;
-    this.reducedMotionMedia?.removeEventListener("change", this.onReducedMotionChange);
-    if (this.selectionScrollTimer !== null) window.clearInterval(this.selectionScrollTimer);
+    this.reducedMotionMedia?.removeEventListener(
+      "change",
+      this.onReducedMotionChange,
+    );
+    if (this.selectionScrollTimer !== null)
+      window.clearInterval(this.selectionScrollTimer);
     if (this.resizeNotifyTimer !== null) {
       window.clearTimeout(this.resizeNotifyTimer);
       this.resizeNotifyTimer = null;
@@ -1067,7 +1197,9 @@ export class GhosttyTerminalSurface {
       return;
     }
     const mac = isMacPlatform(navigator.platform);
-    const primaryModifier = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    const primaryModifier = mac
+      ? event.metaKey && !event.ctrlKey
+      : event.ctrlKey && !event.metaKey;
     const selectAllShortcut =
       event.key.toLowerCase() === "a" &&
       primaryModifier &&
@@ -1118,7 +1250,8 @@ export class GhosttyTerminalSurface {
       } else {
         // A plain Ctrl+C is also SIGINT on non-mac: clear the selection once it
         // copies so the next Ctrl+C reaches the shell.
-        this.clearSelectionAfterCopy = !event.shiftKey && !isMacPlatform(navigator.platform);
+        this.clearSelectionAfterCopy =
+          !event.shiftKey && !isMacPlatform(navigator.platform);
         const clipboard = navigator.clipboard;
         if (typeof clipboard?.writeText === "function") {
           // Defer the write past the default action: the native copy event
@@ -1234,7 +1367,9 @@ export class GhosttyTerminalSurface {
     this.dprMedia?.removeEventListener("change", this.onDevicePixelRatioChange);
     // A resolution media query only fires once for the ratio it was created at,
     // so re-arm it after every change (monitor moves, browser zoom).
-    this.dprMedia = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    this.dprMedia = window.matchMedia(
+      `(resolution: ${window.devicePixelRatio}dppx)`,
+    );
     this.dprMedia.addEventListener("change", this.onDevicePixelRatioChange);
   }
 
@@ -1249,7 +1384,9 @@ export class GhosttyTerminalSurface {
   }
 
   private readonly onCopyEvent = (event: ClipboardEvent) => {
-    const selection = this.hasSelection() ? this.getSelection() : this.input.value;
+    const selection = this.hasSelection()
+      ? this.getSelection()
+      : this.input.value;
     // Menu-role Copy never hits the keydown primer. The native action reads
     // this.input, so park the current selection first — including when
     // clipboardData is missing and we must not preventDefault.
@@ -1307,7 +1444,10 @@ export class GhosttyTerminalSurface {
     const inputEvent = event as InputEvent;
     if (this.composing || inputEvent.isComposing) return;
     const data = this.input.value || inputEvent.data || "";
-    if (data === this.compositionInputToSuppress && isTerminalCompositionCommitInput(inputEvent)) {
+    if (
+      data === this.compositionInputToSuppress &&
+      isTerminalCompositionCommitInput(inputEvent)
+    ) {
       this.clearCompositionInputSuppression();
       this.input.value = "";
       return;
@@ -1391,10 +1531,14 @@ export class GhosttyTerminalSurface {
     return this.selectionClickSequence.count;
   }
 
-  private beginSelection(event: { clientX: number; clientY: number }, clickCount: number): void {
+  private beginSelection(
+    event: { clientX: number; clientY: number },
+    clickCount: number,
+  ): void {
     const cell = this.cellAt(event.clientX, event.clientY);
     this.selectionMoved = false;
-    this.selectionMode = clickCount >= 3 ? "line" : clickCount === 2 ? "word" : "cell";
+    this.selectionMode =
+      clickCount >= 3 ? "line" : clickCount === 2 ? "word" : "cell";
     const range =
       this.selectionMode === "line"
         ? this.core.selectLine(cell.x, cell.y)
@@ -1480,7 +1624,10 @@ export class GhosttyTerminalSurface {
       return;
     }
     this.lastMouseMotionData = "";
-    if (!this.selectionAnchorScreen || !this.canvas.hasPointerCapture(event.pointerId)) {
+    if (
+      !this.selectionAnchorScreen ||
+      !this.canvas.hasPointerCapture(event.pointerId)
+    ) {
       this.updateHoverCursor(event);
       return;
     }
@@ -1488,10 +1635,14 @@ export class GhosttyTerminalSurface {
     this.selectionPointer = { x: event.clientX, y: event.clientY };
     const bounds = this.canvas.getBoundingClientRect();
     const top = Math.max(bounds.top, 0) + CONTENT_PADDING;
-    const bottom = Math.min(bounds.bottom, window.innerHeight) - CONTENT_PADDING;
-    this.setSelectionAutoscroll(event.clientY < top ? -1 : event.clientY > bottom ? 1 : 0);
+    const bottom =
+      Math.min(bounds.bottom, window.innerHeight) - CONTENT_PADDING;
+    this.setSelectionAutoscroll(
+      event.clientY < top ? -1 : event.clientY > bottom ? 1 : 0,
+    );
     const cell = this.cellAt(event.clientX, event.clientY);
-    if (cell.x === this.selectionEnd?.x && cell.y === this.selectionEnd.y) return;
+    if (cell.x === this.selectionEnd?.x && cell.y === this.selectionEnd.y)
+      return;
     this.extendSelectionTo(event.clientX, event.clientY);
   };
 
@@ -1514,8 +1665,14 @@ export class GhosttyTerminalSurface {
       base !== null &&
       (cellScreen.y < base.start.y ||
         (cellScreen.y === base.start.y && cellScreen.x < base.start.x));
-    const anchor = base === null ? anchorScreen : beforeBase ? base.end : base.start;
-    const end = range === null ? cellScreen : beforeBase ? range.screen.start : range.screen.end;
+    const anchor =
+      base === null ? anchorScreen : beforeBase ? base.end : base.start;
+    const end =
+      range === null
+        ? cellScreen
+        : beforeBase
+          ? range.screen.start
+          : range.screen.end;
     this.selectionAnchorScreen = anchor;
     this.selectionEndScreen = end;
     this.core.setSelection({ ...anchor, tag: 2 }, { ...end, tag: 2 });
@@ -1612,7 +1769,10 @@ export class GhosttyTerminalSurface {
         this.canvas.releasePointerCapture(event.pointerId);
       }
       if (event.type !== "pointercancel") {
-        if (link && isSameTerminalLink(link, this.linkAt(event.clientX, event.clientY))) {
+        if (
+          link &&
+          isSameTerminalLink(link, this.linkAt(event.clientX, event.clientY))
+        ) {
           this.options.onLinkActivate(link.text, event);
         }
       }
@@ -1675,14 +1835,19 @@ export class GhosttyTerminalSurface {
     if (this.core.isAlternateScreen()) {
       // The alternate screen has no scrollback: translate wheel motion into
       // arrow keys so full-screen apps like vim and less scroll, matching xterm.
-      this.options.onData(terminalWheelArrowData(rows, this.core.isApplicationCursorKeys()));
+      this.options.onData(
+        terminalWheelArrowData(rows, this.core.isApplicationCursorKeys()),
+      );
       return;
     }
     this.scrollViewport(rows);
   }
 
   private readonly onMouseDown = (event: MouseEvent) => {
-    if (event.button === 0 || (event.button === 1 && isMiddleClickPastePlatform())) {
+    if (
+      event.button === 0 ||
+      (event.button === 1 && isMiddleClickPastePlatform())
+    ) {
       event.preventDefault();
     }
     this.focus();
@@ -1694,7 +1859,8 @@ export class GhosttyTerminalSurface {
    * a second paste through onPaste on top of the one onPointerDown sent.
    */
   private readonly onMouseUp = (event: MouseEvent) => {
-    if (event.button === 1 && isMiddleClickPastePlatform()) event.preventDefault();
+    if (event.button === 1 && isMiddleClickPastePlatform())
+      event.preventDefault();
   };
 
   private readonly onContextMenu = (event: MouseEvent) => {
@@ -1724,9 +1890,16 @@ export class GhosttyTerminalSurface {
   };
 
   private readonly onScrollbarPointerMove = (event: PointerEvent) => {
-    if (event.pointerId !== this.scrollbarPointerId || this.scrollbarState === null) return;
+    if (
+      event.pointerId !== this.scrollbarPointerId ||
+      this.scrollbarState === null
+    )
+      return;
     event.preventDefault();
-    this.scrollbarToPointer(event.clientY, this.scrollbar.getBoundingClientRect());
+    this.scrollbarToPointer(
+      event.clientY,
+      this.scrollbar.getBoundingClientRect(),
+    );
   };
 
   private readonly onScrollbarPointerUp = (event: PointerEvent) => {
@@ -1804,7 +1977,9 @@ export class GhosttyTerminalSurface {
     this.input.removeEventListener("keydown", this.onKeyDown);
     this.input.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("keyup", this.onWindowKeyUp, { capture: true });
-    window.removeEventListener("keydown", this.onWindowKeyDown, { capture: true });
+    window.removeEventListener("keydown", this.onWindowKeyDown, {
+      capture: true,
+    });
     this.input.removeEventListener("focus", this.onFocus);
     this.input.removeEventListener("blur", this.onBlur);
     this.input.removeEventListener("input", this.onInput);
@@ -1821,10 +1996,19 @@ export class GhosttyTerminalSurface {
     this.canvas.removeEventListener("mousedown", this.onMouseDown);
     this.canvas.removeEventListener("mouseup", this.onMouseUp);
     this.canvas.removeEventListener("contextmenu", this.onContextMenu);
-    this.scrollbar.removeEventListener("pointerdown", this.onScrollbarPointerDown);
-    this.scrollbar.removeEventListener("pointermove", this.onScrollbarPointerMove);
+    this.scrollbar.removeEventListener(
+      "pointerdown",
+      this.onScrollbarPointerDown,
+    );
+    this.scrollbar.removeEventListener(
+      "pointermove",
+      this.onScrollbarPointerMove,
+    );
     this.scrollbar.removeEventListener("pointerup", this.onScrollbarPointerUp);
-    this.scrollbar.removeEventListener("pointercancel", this.onScrollbarPointerUp);
+    this.scrollbar.removeEventListener(
+      "pointercancel",
+      this.onScrollbarPointerUp,
+    );
     this.scrollbar.removeEventListener("keydown", this.onScrollbarKeyDown);
     window.removeEventListener("pointerup", this.onWindowPointerRelease);
     window.removeEventListener("pointercancel", this.onWindowPointerRelease);
@@ -1954,7 +2138,14 @@ export class GhosttyTerminalSurface {
       this.pendingCanvasConfiguration = null;
       this.canvas.width = canvasConfiguration.width;
       this.canvas.height = canvasConfiguration.height;
-      this.context.setTransform(canvasConfiguration.ratio, 0, 0, canvasConfiguration.ratio, 0, 0);
+      this.context.setTransform(
+        canvasConfiguration.ratio,
+        0,
+        0,
+        canvasConfiguration.ratio,
+        0,
+        0,
+      );
       this.canvasConfigured = true;
       this.canvasDevicePixelRatio = canvasConfiguration.ratio;
     }
@@ -1964,7 +2155,8 @@ export class GhosttyTerminalSurface {
     // dirty-row redraws must never composite rows at a shifted origin over rows
     // painted at the previous one.
     const scrollState = this.readScrollbarState();
-    const anchorBottom = scrollState !== null && scrollState.total > scrollState.len;
+    const anchorBottom =
+      scrollState !== null && scrollState.total > scrollState.len;
     const nextOriginY = terminalContentOriginY(
       this.mountHeight,
       CONTENT_PADDING,
@@ -2031,7 +2223,12 @@ export class GhosttyTerminalSurface {
 
   private positionInput(): void {
     const snapshot = this.snapshot;
-    if (!snapshot || !snapshot.cursorVisible || snapshot.cursorX < 0 || snapshot.cursorY < 0) {
+    if (
+      !snapshot ||
+      !snapshot.cursorVisible ||
+      snapshot.cursorX < 0 ||
+      snapshot.cursorY < 0
+    ) {
       return;
     }
     const left = CONTENT_PADDING + snapshot.cursorX * this.metrics.width;
@@ -2051,25 +2248,37 @@ export class GhosttyTerminalSurface {
         0,
         Math.min(
           this.cols - 1,
-          Math.floor((clientX - bounds.left - CONTENT_PADDING) / this.metrics.width),
+          Math.floor(
+            (clientX - bounds.left - CONTENT_PADDING) / this.metrics.width,
+          ),
         ),
       ),
       y: Math.max(
         0,
         Math.min(
           this.rows - 1,
-          Math.floor((clientY - bounds.top - this.originY) / this.metrics.height),
+          Math.floor(
+            (clientY - bounds.top - this.originY) / this.metrics.height,
+          ),
         ),
       ),
     };
   }
 
-  private linkAt(clientX: number, clientY: number): TerminalLinkWithRange | null {
+  private linkAt(
+    clientX: number,
+    clientY: number,
+  ): TerminalLinkWithRange | null {
     const link = this.findLinkAt(clientX, clientY);
-    return link && this.options.canActivateLink?.(link.text) !== false ? link : null;
+    return link && this.options.canActivateLink?.(link.text) !== false
+      ? link
+      : null;
   }
 
-  private findLinkAt(clientX: number, clientY: number): TerminalLinkWithRange | null {
+  private findLinkAt(
+    clientX: number,
+    clientY: number,
+  ): TerminalLinkWithRange | null {
     if (!this.snapshot) return null;
     const cell = terminalGridCellAt({
       bounds: this.canvas.getBoundingClientRect(),
@@ -2093,7 +2302,11 @@ export class GhosttyTerminalSurface {
             : start.y > 0 && this.snapshot.rowData[start.y]?.isWrapContinuation
               ? { x: this.cols - 1, y: start.y - 1 }
               : null;
-        if (!previous || this.core.hyperlinkAt(previous.x, previous.y) !== explicitHyperlink) break;
+        if (
+          !previous ||
+          this.core.hyperlinkAt(previous.x, previous.y) !== explicitHyperlink
+        )
+          break;
         start.x = previous.x;
         start.y = previous.y;
       }
@@ -2104,7 +2317,11 @@ export class GhosttyTerminalSurface {
             : end.y + 1 < this.rows && this.snapshot.rowData[end.y]?.wrapsToNext
               ? { x: 0, y: end.y + 1 }
               : null;
-        if (!next || this.core.hyperlinkAt(next.x, next.y) !== explicitHyperlink) break;
+        if (
+          !next ||
+          this.core.hyperlinkAt(next.x, next.y) !== explicitHyperlink
+        )
+          break;
         end.x = next.x;
         end.y = next.y;
       }
@@ -2113,10 +2330,18 @@ export class GhosttyTerminalSurface {
         range: { start, end },
       };
     }
-    return terminalLinkAtPositionWithRange(this.snapshot.rowData, cell.y, cell.x);
+    return terminalLinkAtPositionWithRange(
+      this.snapshot.rowData,
+      cell.y,
+      cell.x,
+    );
   }
 
-  private sendMouse(action: TerminalMouseAction, button: number | null, event: MouseEvent): void {
+  private sendMouse(
+    action: TerminalMouseAction,
+    button: number | null,
+    event: MouseEvent,
+  ): void {
     const bounds = this.canvas.getBoundingClientRect();
     const data = this.core.encodeMouse({
       action,
@@ -2135,10 +2360,17 @@ export class GhosttyTerminalSurface {
       paddingLeft: CONTENT_PADDING,
       paddingRight: CONTENT_PADDING,
       paddingTop: this.originY,
-      paddingBottom: Math.max(0, bounds.height - this.originY - this.rows * this.metrics.height),
+      paddingBottom: Math.max(
+        0,
+        bounds.height - this.originY - this.rows * this.metrics.height,
+      ),
       anyButtonPressed: event.buttons !== 0,
     });
-    const resolution = resolveTerminalMouseData(action, data, this.lastMouseMotionData);
+    const resolution = resolveTerminalMouseData(
+      action,
+      data,
+      this.lastMouseMotionData,
+    );
     this.lastMouseMotionData = resolution.nextMotionData;
     if (resolution.send) this.options.onData(data);
   }

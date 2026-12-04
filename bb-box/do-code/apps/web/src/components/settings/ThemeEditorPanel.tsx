@@ -1,6 +1,16 @@
-import { MousePointer2Icon, PaintbrushIcon, PlusIcon, XIcon } from "~/lib/icons";
+import {
+  MousePointer2Icon,
+  PaintbrushIcon,
+  PlusIcon,
+  XIcon,
+} from "~/lib/icons";
 import { ChevronDown, ChevronUp } from "~/lib/iconNodes";
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   applyThemeColorPreview,
   THEME_COLOR_ROLES,
@@ -27,7 +37,10 @@ import { MorphIcon } from "~/components/MorphIcon";
 import { Button } from "@astryxdesign/core/Button";
 import { OutlineHeading } from "../common/OutlineHeading";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@astryxdesign/core/SegmentedControl";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -43,7 +56,10 @@ import {
   type ThemeElementInspection,
 } from "./themeInspector";
 
-const THEME_EDITOR_SIMPLE_ROLES: ReadonlyArray<ThemeColorRole> = ["canvas", "accent"];
+const THEME_EDITOR_SIMPLE_ROLES: ReadonlyArray<ThemeColorRole> = [
+  "canvas",
+  "accent",
+];
 
 type ThemeEditorColorFamily = Readonly<{
   id: string;
@@ -122,7 +138,11 @@ const THEME_EDITOR_ROLE_GROUPS: ReadonlyArray<{
         id: "highlight-surface",
         label: "Highlight surface",
         role: "accentSurface",
-        roles: ["accentSurface", "accentSurfaceForeground", "toolbarControlHover"],
+        roles: [
+          "accentSurface",
+          "accentSurfaceForeground",
+          "toolbarControlHover",
+        ],
       },
       {
         id: "accent",
@@ -142,7 +162,11 @@ const THEME_EDITOR_ROLE_GROUPS: ReadonlyArray<{
         id: "action",
         label: "Action",
         role: "messageAction",
-        roles: ["messageAction", "messageActionForeground", "messageActionHover"],
+        roles: [
+          "messageAction",
+          "messageActionForeground",
+          "messageActionHover",
+        ],
       },
       {
         id: "message-surface",
@@ -232,21 +256,27 @@ const THEME_EDITOR_ROLE_GROUPS: ReadonlyArray<{
   },
 ];
 
-const THEME_EDITOR_COLOR_FAMILIES = THEME_EDITOR_ROLE_GROUPS.flatMap((group) => group.families);
+const THEME_EDITOR_COLOR_FAMILIES = THEME_EDITOR_ROLE_GROUPS.flatMap(
+  (group) => group.families,
+);
 const THEME_EDITOR_COLOR_FAMILY_BY_ROLE = new Map(
   THEME_EDITOR_COLOR_FAMILIES.flatMap((family) =>
     family.roles.map((role) => [role, family] as const),
   ),
 );
 
-function getThemeEditorColorFamily(role: ThemeColorRole): ThemeEditorColorFamily | null {
+function getThemeEditorColorFamily(
+  role: ThemeColorRole,
+): ThemeEditorColorFamily | null {
   return THEME_EDITOR_COLOR_FAMILY_BY_ROLE.get(role) ?? null;
 }
 
 type ThemeEditorColors = ThemeColors;
 type ThemeEditorColorsByAppearance = Record<ThemeAppearance, ThemeEditorColors>;
 
-function getThemeEditorDefaults(appearance: ThemeAppearance): ThemeEditorColors {
+function getThemeEditorDefaults(
+  appearance: ThemeAppearance,
+): ThemeEditorColors {
   return { ...getStandardThemeColors(appearance) };
 }
 
@@ -284,13 +314,19 @@ function clampPanelPosition(
   // still reports the old one until React commits.
   const width = widthOverride ?? panel?.offsetWidth ?? 0;
   return {
-    x: Math.min(Math.max(x, margin), Math.max(margin, window.innerWidth - width - margin)),
+    x: Math.min(
+      Math.max(x, margin),
+      Math.max(margin, window.innerWidth - width - margin),
+    ),
     y: Math.min(Math.max(y, margin), Math.max(margin, window.innerHeight - 48)),
   };
 }
 
 // Kept out of the component: the compiler cannot lower a throw inside try/catch.
-function retireMergedTheme(retired: ThemeDefinition, mergeTarget: ThemeDefinition) {
+function retireMergedTheme(
+  retired: ThemeDefinition,
+  mergeTarget: ThemeDefinition,
+) {
   try {
     removeCustomTheme(retired.id);
   } catch (cause) {
@@ -343,23 +379,29 @@ export function ThemeEditorPanel({
 }) {
   const isEditing = editingTheme !== null;
   const [name, setName] = useState("");
-  const [activeAppearance, setActiveAppearance] = useState<ThemeAppearance>(initialAppearance);
+  const [activeAppearance, setActiveAppearance] =
+    useState<ThemeAppearance>(initialAppearance);
   const [isAdvanced, setIsAdvanced] = useState(false);
-  const [colorsByAppearance, setColorsByAppearance] = useState<ThemeEditorColorsByAppearance>(() =>
-    getThemeEditorColorsByAppearance(),
-  );
-  const [simpleColorsDirtyByAppearance, setSimpleColorsDirtyByAppearance] = useState<
-    Record<ThemeAppearance, boolean>
-  >({ light: false, dark: false });
-  const [shouldRegenerateGuidedColors, setShouldRegenerateGuidedColors] = useState(false);
+  const [colorsByAppearance, setColorsByAppearance] =
+    useState<ThemeEditorColorsByAppearance>(() =>
+      getThemeEditorColorsByAppearance(),
+    );
+  const [simpleColorsDirtyByAppearance, setSimpleColorsDirtyByAppearance] =
+    useState<Record<ThemeAppearance, boolean>>({ light: false, dark: false });
+  const [shouldRegenerateGuidedColors, setShouldRegenerateGuidedColors] =
+    useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isMinimized, setIsMinimized] = useState(false);
   const [roleQuery, setRoleQuery] = useState("");
   const [isInspecting, setIsInspecting] = useState(false);
   const [selectedRole, setSelectedRole] = useState<ThemeColorRole | null>(null);
   const [usageCount, setUsageCount] = useState<number | null>(null);
-  const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const [position, setPosition] = useState<{ x: number; y: number } | null>(
+    null,
+  );
+  const [size, setSize] = useState<{ width: number; height: number } | null>(
+    null,
+  );
   const panelRef = useRef<HTMLDivElement>(null);
   const dragOffsetRef = useRef<{ dx: number; dy: number } | null>(null);
   const resizeStartRef = useRef<{
@@ -378,13 +420,24 @@ export function ThemeEditorPanel({
       let clampedHeight: number | undefined;
       setSize((current) => {
         if (!current) return current;
-        clampedWidth = Math.max(280, Math.min(current.width, window.innerWidth - margin * 2));
-        clampedHeight = Math.max(220, Math.min(current.height, window.innerHeight - margin * 2));
+        clampedWidth = Math.max(
+          280,
+          Math.min(current.width, window.innerWidth - margin * 2),
+        );
+        clampedHeight = Math.max(
+          220,
+          Math.min(current.height, window.innerHeight - margin * 2),
+        );
         return { width: clampedWidth, height: clampedHeight };
       });
       setPosition((current) => {
         if (!current) return current;
-        const clamped = clampPanelPosition(panelRef.current, current.x, current.y, clampedWidth);
+        const clamped = clampPanelPosition(
+          panelRef.current,
+          current.x,
+          current.y,
+          clampedWidth,
+        );
         const height = isMinimized
           ? (panelRef.current?.offsetHeight ?? 0)
           : (clampedHeight ?? panelRef.current?.offsetHeight ?? 0);
@@ -425,7 +478,9 @@ export function ThemeEditorPanel({
       // guided regeneration cannot silently discard hand-tuned colors.
       setIsAdvanced(sourceTheme !== null && sourceTheme.managed !== true);
       setSimpleColorsDirtyByAppearance({ light: false, dark: false });
-      setShouldRegenerateGuidedColors(sourceTheme !== null && sourceTheme.managed !== true);
+      setShouldRegenerateGuidedColors(
+        sourceTheme !== null && sourceTheme.managed !== true,
+      );
       setColorsByAppearance(nextColors);
       setSelectedRole(null);
       setUsageCount(null);
@@ -442,7 +497,8 @@ export function ThemeEditorPanel({
       : (getCustomThemes().find(
           (theme) =>
             theme.id !== editingTheme?.id &&
-            (theme.id === nameTargetId || theme.label.trim().toLowerCase() === normalizedName),
+            (theme.id === nameTargetId ||
+              theme.label.trim().toLowerCase() === normalizedName),
         ) ?? null);
   const takenAppearances = mergeTarget ? getThemeModes(mergeTarget) : [];
   const editableAppearances = editingTheme ? getThemeModes(editingTheme) : null;
@@ -459,7 +515,9 @@ export function ThemeEditorPanel({
 
   // Moves off a palette the merge target already has, once per target change.
   const mergeKey =
-    isEditing || mergeTarget === null ? null : `${mergeTarget.id}:${takenAppearances.join(",")}`;
+    isEditing || mergeTarget === null
+      ? null
+      : `${mergeTarget.id}:${takenAppearances.join(",")}`;
   const [appliedMergeKey, setAppliedMergeKey] = useState<string | null>(null);
   if (appliedMergeKey !== mergeKey) {
     setAppliedMergeKey(mergeKey);
@@ -474,7 +532,10 @@ export function ThemeEditorPanel({
 
   useEffect(() => {
     if (!open) return;
-    applyThemeColorPreview(colorsByAppearance[activeAppearance], activeAppearance);
+    applyThemeColorPreview(
+      colorsByAppearance[activeAppearance],
+      activeAppearance,
+    );
   }, [activeAppearance, colorsByAppearance, open]);
 
   useEffect(() => {
@@ -488,18 +549,29 @@ export function ThemeEditorPanel({
     setColorsByAppearance((current) => {
       const nextColors = { ...current[activeAppearance], [role]: value };
       const shouldManageColors =
-        !isAdvanced && THEME_EDITOR_SIMPLE_ROLES.includes(role) && isThemeEditorColor(value);
+        !isAdvanced &&
+        THEME_EDITOR_SIMPLE_ROLES.includes(role) &&
+        isThemeEditorColor(value);
 
       return {
         ...current,
         [activeAppearance]: isAdvanced
-          ? updateThemeColorFamily(activeAppearance, current[activeAppearance], role, value)
+          ? updateThemeColorFamily(
+              activeAppearance,
+              current[activeAppearance],
+              role,
+              value,
+            )
           : shouldManageColors
             ? getManagedEditorColors(activeAppearance, nextColors)
             : nextColors,
       };
     });
-    if (!isAdvanced && THEME_EDITOR_SIMPLE_ROLES.includes(role) && isThemeEditorColor(value)) {
+    if (
+      !isAdvanced &&
+      THEME_EDITOR_SIMPLE_ROLES.includes(role) &&
+      isThemeEditorColor(value)
+    ) {
       setSimpleColorsDirtyByAppearance((current) => ({
         ...current,
         [activeAppearance]: true,
@@ -518,10 +590,15 @@ export function ThemeEditorPanel({
     if (!reveal) return;
 
     requestAnimationFrame(() => {
-      panelRef.current?.querySelector(`[data-theme-color-role="${visibleRole}"]`)?.scrollIntoView({
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-        block: "nearest",
-      });
+      panelRef.current
+        ?.querySelector(`[data-theme-color-role="${visibleRole}"]`)
+        ?.scrollIntoView({
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)")
+            .matches
+            ? "auto"
+            : "smooth",
+          block: "nearest",
+        });
     });
   };
 
@@ -541,8 +618,12 @@ export function ThemeEditorPanel({
       : THEME_EDITOR_SIMPLE_ROLES.includes(selectedRole)
         ? THEME_COLOR_ROLES.filter(
             (role) =>
-              colorsByAppearance[activeAppearance][role].trim().toLowerCase() ===
-              colorsByAppearance[activeAppearance][selectedRole].trim().toLowerCase(),
+              colorsByAppearance[activeAppearance][role]
+                .trim()
+                .toLowerCase() ===
+              colorsByAppearance[activeAppearance][selectedRole]
+                .trim()
+                .toLowerCase(),
           )
         : [selectedRole]
     : [];
@@ -552,8 +633,11 @@ export function ThemeEditorPanel({
     clearThemeInspectorHighlights();
     if (!open || selectedRole === null || isInspecting) return;
 
-    const highlightedRoles = selectedHighlightRolesKey.split(",") as Array<ThemeColorRole>;
-    const refreshHighlights = () => setUsageCount(highlightThemeRoleUsage(highlightedRoles));
+    const highlightedRoles = selectedHighlightRolesKey.split(
+      ",",
+    ) as Array<ThemeColorRole>;
+    const refreshHighlights = () =>
+      setUsageCount(highlightThemeRoleUsage(highlightedRoles));
     refreshHighlights();
     // A refresh snapshots computed styles for the whole tree twice, so it is
     // throttled rather than run per frame: a streaming reply or a virtualized
@@ -565,7 +649,10 @@ export function ThemeEditorPanel({
     let lastRefreshAt = performance.now();
     const scheduleRefresh = () => {
       if (refreshFrame !== null || refreshTimer !== null) return;
-      const wait = Math.max(0, MIN_REFRESH_INTERVAL_MS - (performance.now() - lastRefreshAt));
+      const wait = Math.max(
+        0,
+        MIN_REFRESH_INTERVAL_MS - (performance.now() - lastRefreshAt),
+      );
       const run = () => {
         refreshFrame = null;
         refreshTimer = null;
@@ -637,12 +724,16 @@ export function ThemeEditorPanel({
       hoverInspection = inspection;
       showThemeInspectorHover(
         inspection,
-        getThemeEditorColorFamily(inspection.role)?.label ?? getThemeRoleLabel(inspection.role),
+        getThemeEditorColorFamily(inspection.role)?.label ??
+          getThemeRoleLabel(inspection.role),
       );
     };
     const handlePointerOver = (event: PointerEvent) => {
       const target = event.target;
-      if (!(target instanceof Element) || target.closest("[data-theme-editor-panel]")) {
+      if (
+        !(target instanceof Element) ||
+        target.closest("[data-theme-editor-panel]")
+      ) {
         clearHover();
         return;
       }
@@ -669,7 +760,11 @@ export function ThemeEditorPanel({
     };
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target;
-      if (!(target instanceof Element) || target.closest("[data-theme-editor-panel]")) return;
+      if (
+        !(target instanceof Element) ||
+        target.closest("[data-theme-editor-panel]")
+      )
+        return;
       event.preventDefault();
       event.stopPropagation();
       clearHoverTimer();
@@ -684,7 +779,11 @@ export function ThemeEditorPanel({
     };
     const blockInspectedClick = (event: MouseEvent) => {
       const target = event.target;
-      if (!(target instanceof Element) || target.closest("[data-theme-editor-panel]")) return;
+      if (
+        !(target instanceof Element) ||
+        target.closest("[data-theme-editor-panel]")
+      )
+        return;
       event.preventDefault();
       event.stopPropagation();
       if (shouldDisarmAfterClick) setIsInspecting(false);
@@ -752,7 +851,10 @@ export function ThemeEditorPanel({
     setColorsByAppearance((current) => {
       const next = { ...current };
       for (const appearance of managedAppearances) {
-        next[appearance] = getManagedEditorColors(appearance, current[appearance]);
+        next[appearance] = getManagedEditorColors(
+          appearance,
+          current[appearance],
+        );
       }
       return next;
     });
@@ -782,9 +884,13 @@ export function ThemeEditorPanel({
       let retiredTheme: ThemeDefinition | null = null;
       if (editingTheme && mergeTarget) {
         const editedModes = getThemeModes(editingTheme);
-        const collision = editedModes.find((mode) => takenAppearances.includes(mode));
+        const collision = editedModes.find((mode) =>
+          takenAppearances.includes(mode),
+        );
         if (collision) {
-          setError(`“${mergeTarget.label}” already has a ${collision} palette. Pick another name.`);
+          setError(
+            `“${mergeTarget.label}” already has a ${collision} palette. Pick another name.`,
+          );
           return;
         }
         mergedAppearance = editedModes[0] ?? null;
@@ -797,11 +903,17 @@ export function ThemeEditorPanel({
             colors: mergeTarget.colors,
             variants: {
               ...mergeTarget.variants,
-              ...Object.fromEntries(editedModes.map((mode) => [mode, colorsForSave[mode]])),
+              ...Object.fromEntries(
+                editedModes.map((mode) => [mode, colorsForSave[mode]]),
+              ),
             },
-            ...(mergeTarget.managed === true && !isAdvanced ? { managed: true } : {}),
+            ...(mergeTarget.managed === true && !isAdvanced
+              ? { managed: true }
+              : {}),
           }),
-          ...(mergeTarget.collection ? { collection: mergeTarget.collection } : {}),
+          ...(mergeTarget.collection
+            ? { collection: mergeTarget.collection }
+            : {}),
         });
         retiredTheme = editingTheme;
         retireMergedTheme(editingTheme, mergeTarget);
@@ -816,11 +928,17 @@ export function ThemeEditorPanel({
             appearance: baseAppearance,
             colors: colorsForSave[baseAppearance],
             ...(getThemeModes(editingTheme).length > 1
-              ? { variants: { [variantAppearance]: colorsForSave[variantAppearance] } }
+              ? {
+                  variants: {
+                    [variantAppearance]: colorsForSave[variantAppearance],
+                  },
+                }
               : {}),
             ...(isAdvanced ? {} : { managed: true }),
           }),
-          ...(editingTheme.collection ? { collection: editingTheme.collection } : {}),
+          ...(editingTheme.collection
+            ? { collection: editingTheme.collection }
+            : {}),
         });
       } else if (mergeTarget) {
         if (takenAppearances.includes(activeAppearance)) {
@@ -841,9 +959,13 @@ export function ThemeEditorPanel({
               ...mergeTarget.variants,
               [activeAppearance]: colorsForSave[activeAppearance],
             },
-            ...(mergeTarget.managed === true && !isAdvanced ? { managed: true } : {}),
+            ...(mergeTarget.managed === true && !isAdvanced
+              ? { managed: true }
+              : {}),
           }),
-          ...(mergeTarget.collection ? { collection: mergeTarget.collection } : {}),
+          ...(mergeTarget.collection
+            ? { collection: mergeTarget.collection }
+            : {}),
         });
       } else {
         savedTheme = installCustomTheme(
@@ -926,8 +1048,16 @@ export function ThemeEditorPanel({
             }
           }}
         >
-          <SegmentedControlItem value="light" label="Light" isDisabled={lightLockReason !== null} />
-          <SegmentedControlItem value="dark" label="Dark" isDisabled={darkLockReason !== null} />
+          <SegmentedControlItem
+            value="light"
+            label="Light"
+            isDisabled={lightLockReason !== null}
+          />
+          <SegmentedControlItem
+            value="dark"
+            label="Dark"
+            isDisabled={darkLockReason !== null}
+          />
         </SegmentedControl>
         {(lightLockReason ?? darkLockReason) ? (
           <Text type="supporting">{lightLockReason ?? darkLockReason}</Text>
@@ -942,7 +1072,9 @@ export function ThemeEditorPanel({
         <OutlineHeading level={3} look={5}>
           Colors
         </OutlineHeading>
-        {isAdvanced ? null : <Text type="supporting">Two colors, rest derived</Text>}
+        {isAdvanced ? null : (
+          <Text type="supporting">Two colors, rest derived</Text>
+        )}
       </div>
       <div className="flex min-w-0 items-start gap-3">
         {isAdvanced ? (
@@ -1006,11 +1138,15 @@ export function ThemeEditorPanel({
       <div className="space-y-5">
         {groups.map((group) => (
           <section className="space-y-2" key={group.id}>
-            <h4 className="text-sm font-medium text-foreground">{group.title}</h4>
+            <h4 className="text-sm font-medium text-foreground">
+              {group.title}
+            </h4>
             {renderRoleFields(group.families, "grid gap-1")}
           </section>
         ))}
-        {groups.length === 0 ? <p className="text-xs text-muted-foreground">No matches.</p> : null}
+        {groups.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No matches.</p>
+        ) : null}
       </div>
     ) : (
       <div className="grid gap-1">
@@ -1030,27 +1166,35 @@ export function ThemeEditorPanel({
     );
   };
 
-  const clampPosition = (x: number, y: number) => clampPanelPosition(panelRef.current, x, y);
+  const clampPosition = (x: number, y: number) =>
+    clampPanelPosition(panelRef.current, x, y);
 
   const handleDragPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("button, input, a")) return;
     const rect = panelRef.current?.getBoundingClientRect();
     if (!rect) return;
-    dragOffsetRef.current = { dx: event.clientX - rect.x, dy: event.clientY - rect.y };
+    dragOffsetRef.current = {
+      dx: event.clientX - rect.x,
+      dy: event.clientY - rect.y,
+    };
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
   const handleDragPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const offset = dragOffsetRef.current;
     if (!offset) return;
-    setPosition(clampPosition(event.clientX - offset.dx, event.clientY - offset.dy));
+    setPosition(
+      clampPosition(event.clientX - offset.dx, event.clientY - offset.dy),
+    );
   };
 
   const endDrag = () => {
     dragOffsetRef.current = null;
   };
 
-  const handleResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+  const handleResizePointerDown = (
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
     const rect = panelRef.current?.getBoundingClientRect();
     if (!rect) return;
     event.preventDefault();
@@ -1069,16 +1213,27 @@ export function ThemeEditorPanel({
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
-  const handleResizePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+  const handleResizePointerMove = (
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
     const start = resizeStartRef.current;
     if (!start) return;
     const margin = 8;
     const MIN_WIDTH = 280;
     const MIN_HEIGHT = 220;
-    const maxWidth = Math.max(MIN_WIDTH, window.innerWidth - margin - start.left);
-    const maxHeight = Math.max(MIN_HEIGHT, window.innerHeight - margin - start.top);
+    const maxWidth = Math.max(
+      MIN_WIDTH,
+      window.innerWidth - margin - start.left,
+    );
+    const maxHeight = Math.max(
+      MIN_HEIGHT,
+      window.innerHeight - margin - start.top,
+    );
     setSize({
-      width: Math.min(Math.max(start.width + event.clientX - start.pointerX, MIN_WIDTH), maxWidth),
+      width: Math.min(
+        Math.max(start.width + event.clientX - start.pointerX, MIN_WIDTH),
+        maxWidth,
+      ),
       height: Math.min(
         Math.max(start.height + event.clientY - start.pointerY, MIN_HEIGHT),
         maxHeight,
@@ -1104,7 +1259,9 @@ export function ThemeEditorPanel({
       style={{
         ...(position ? { left: position.x, top: position.y } : {}),
         ...(size ? { width: size.width } : {}),
-        ...(size && !isMinimized ? { height: size.height, maxHeight: "calc(100dvh - 1rem)" } : {}),
+        ...(size && !isMinimized
+          ? { height: size.height, maxHeight: "calc(100dvh - 1rem)" }
+          : {}),
       }}
     >
       <div
@@ -1134,12 +1291,18 @@ export function ThemeEditorPanel({
           )}
         </div>
         <Button
-          aria-label={isInspecting ? "Cancel inspecting app colors" : "Inspect app colors"}
+          aria-label={
+            isInspecting ? "Cancel inspecting app colors" : "Inspect app colors"
+          }
           aria-pressed={isInspecting}
           size="sm"
           variant={isInspecting ? "secondary" : "ghost"}
           label={isInspecting ? "Cancel" : "Inspect"}
-          tooltip={isInspecting ? "Cancel and clear the selection" : "Pick a color from the app"}
+          tooltip={
+            isInspecting
+              ? "Cancel and clear the selection"
+              : "Pick a color from the app"
+          }
           icon={<MousePointer2Icon className="size-3.5" />}
           onClick={() => {
             if (isInspecting) {
@@ -1150,7 +1313,11 @@ export function ThemeEditorPanel({
           }}
         />
         <IconButton
-          label={isMinimized ? "Expand the theme editor" : "Minimize the theme editor"}
+          label={
+            isMinimized
+              ? "Expand the theme editor"
+              : "Minimize the theme editor"
+          }
           size="sm"
           variant="ghost"
           icon={<MorphIcon icon={isMinimized ? ChevronUp : ChevronDown} />}
@@ -1181,7 +1348,12 @@ export function ThemeEditorPanel({
             </div>
           </div>
           <div className="flex items-center justify-end gap-2 border-t border-border px-3 py-2">
-            <Button size="sm" variant="ghost" label="Cancel" onClick={() => onOpenChange(false)} />
+            <Button
+              size="sm"
+              variant="ghost"
+              label="Cancel"
+              onClick={() => onOpenChange(false)}
+            />
             <Button
               size="sm"
               variant="primary"

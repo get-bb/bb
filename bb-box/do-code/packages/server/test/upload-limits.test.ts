@@ -5,7 +5,11 @@ import { openNodeAppDatabase } from "@do-code/runtime/node";
 import { expect, it } from "vitest";
 import { removeMember } from "../src/app/access.ts";
 import { migrateAppDatabase } from "../src/app/schema.ts";
-import { MAX_UNSENT_BYTES, receiveUpload, signUploadPlace } from "../src/uploads.ts";
+import {
+  MAX_UNSENT_BYTES,
+  receiveUpload,
+  signUploadPlace,
+} from "../src/uploads.ts";
 
 const secret = "only-for-these-tests-0123456789abcdef";
 const id = `u${"a".repeat(32)}`;
@@ -162,9 +166,14 @@ it("keeps nothing past what a person may have waiting for a message, in words", 
     expiresAt: Date.now() + 60_000,
   });
   // What waits already comes to 10 bytes short of the most.
-  const { put, platform: given } = await platform([{ size: MAX_UNSENT_BYTES - 10 }]);
+  const { put, platform: given } = await platform([
+    { size: MAX_UNSENT_BYTES - 10 },
+  ]);
   const answer = await receiveUpload(
-    new Request(`http://docode.test${place}`, { method: "POST", body: new Uint8Array(16) }),
+    new Request(`http://docode.test${place}`, {
+      method: "POST",
+      body: new Uint8Array(16),
+    }),
     given,
   );
   expect([answer?.status, await answer?.text()]).toEqual([

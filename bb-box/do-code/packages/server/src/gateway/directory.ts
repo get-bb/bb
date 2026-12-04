@@ -88,11 +88,17 @@ export const THREAD_COLUMNS = `t.id, t.kind, t.title, t.status, t.private, t.cre
   t.parent_id, t.place, t.model, t.thinking, t.created_at, t.updated_at, t.archived_at, t.facts,
   t.owner_id, t.settled_at, t.settled_by, t.unsettled_at, t.auto_settle_disabled_at, t.last_person_message_at`;
 
-type SharedSummary = Omit<ThreadSummary, "unread" | "pinnedAt" | "lastReadAt" | "viewer">;
+type SharedSummary = Omit<
+  ThreadSummary,
+  "unread" | "pinnedAt" | "lastReadAt" | "viewer"
+>;
 
 /** A row of the directory as a list shows it, without what is one person's own. */
 export const sharedSummary = (row: ThreadRow): SharedSummary => {
-  const facts = row.facts === null || row.facts === undefined ? undefined : readFacts(row.facts);
+  const facts =
+    row.facts === null || row.facts === undefined
+      ? undefined
+      : readFacts(row.facts);
   return {
     id: row.id,
     title: row.title,
@@ -135,9 +141,14 @@ export async function announceThread(
   /** Who may be told, where the caller asked `readersOfThread` already. */
   known?: { readers: Awaited<ReturnType<typeof readersOfThread>> },
 ): Promise<void> {
-  const readers = known !== undefined ? known.readers : await readersOfThread(platform.db, row.id);
+  const readers =
+    known !== undefined
+      ? known.readers
+      : await readersOfThread(platform.db, row.id);
   if (readers === undefined) {
-    platform.onReport?.(new Error(`Thread ${row.id} has no readers to be told of it; nobody is.`));
+    platform.onReport?.(
+      new Error(`Thread ${row.id} has no readers to be told of it; nobody is.`),
+    );
     return;
   }
   await tell(
@@ -153,7 +164,12 @@ export async function announceThread(
  * no longer know.
  */
 export async function announceReaders(platform: Platform): Promise<void> {
-  await tell(platform.stores.get(SERVER_STORE), "/readers", {}, platform.onReport);
+  await tell(
+    platform.stores.get(SERVER_STORE),
+    "/readers",
+    {},
+    platform.onReport,
+  );
 }
 
 /** Tell one person's open pages what their own row for a thread now is. */
@@ -179,11 +195,15 @@ export async function announceViewer(
 }
 
 /** What the server has chosen for all its threads. */
-export async function serverSettings(platform: Platform): Promise<ServerSettings> {
+export async function serverSettings(
+  platform: Platform,
+): Promise<ServerSettings> {
   const row = await platform.db.get<{
     auto_settle_after_days: number | null;
     auto_settle_on_merge: number;
-  }>("SELECT auto_settle_after_days, auto_settle_on_merge FROM docode_server_settings");
+  }>(
+    "SELECT auto_settle_after_days, auto_settle_on_merge FROM docode_server_settings",
+  );
   if (row === undefined) return DEFAULT_SERVER_SETTINGS;
   return {
     autoSettleAfterDays: row.auto_settle_after_days,
@@ -200,18 +220,29 @@ const DAY_MS = 24 * 60 * 60_000;
  * it, or its owner brought it back and nobody has written since. Whether it is at rest is the
  * thread's own to say.
  */
-export async function settleTime(platform: Platform, row: ThreadRow): Promise<number | null> {
+export async function settleTime(
+  platform: Platform,
+  row: ThreadRow,
+): Promise<number | null> {
   if (row.archived_at !== null || row.settled_at !== null) return null;
-  if (row.auto_settle_disabled_at !== null || row.parent_id !== null) return null;
+  if (row.auto_settle_disabled_at !== null || row.parent_id !== null)
+    return null;
   const wrote = row.last_person_message_at ?? 0;
   if (row.unsettled_at !== null && row.unsettled_at >= wrote) return null;
-  const { autoSettleAfterDays, autoSettleOnMerge } = await serverSettings(platform);
+  const { autoSettleAfterDays, autoSettleOnMerge } =
+    await serverSettings(platform);
   const facts = sharedSummary(row).facts;
   // Its pull requests are all merged or closed, each after the last thing a person wrote here:
   // the work is over, and the thread is due at once. A person writing again, or bringing the
   // thread back, puts that off until something new is merged.
-  const merged = autoSettleOnMerge ? pullRequestsOverAt(facts?.pullRequests, wrote) : null;
-  if (merged !== null && (row.unsettled_at === null || merged > row.unsettled_at)) return merged;
+  const merged = autoSettleOnMerge
+    ? pullRequestsOverAt(facts?.pullRequests, wrote)
+    : null;
+  if (
+    merged !== null &&
+    (row.unsettled_at === null || merged > row.unsettled_at)
+  )
+    return merged;
   if (autoSettleAfterDays === null) return null;
   // A deployment may say how long that is outright, which is how it is tested without waiting.
   const after = platform.config.autoSettleMs ?? autoSettleAfterDays * DAY_MS;
@@ -223,7 +254,10 @@ export async function settleTime(platform: Platform, row: ThreadRow): Promise<nu
  * Whether a thread has sub-threads still at work (or waiting on a person), however deep and not
  * archived. A thread is not settled by itself under them: their reports are still to come.
  */
-export async function subthreadsAtWork(platform: Platform, threadId: string): Promise<boolean> {
+export async function subthreadsAtWork(
+  platform: Platform,
+  threadId: string,
+): Promise<boolean> {
   const row = await platform.db.get<{ id: string }>(
     `WITH RECURSIVE below (id) AS (
        SELECT id FROM docode_threads WHERE parent_id = ? AND archived_at IS NULL
@@ -254,7 +288,10 @@ export function threadDirectory(platform: () => Platform): ThreadDirectory {
     async update(threadId, change) {
       const sets: string[] = [];
       const params: (string | number | null)[] = [];
-      const set = (column: string, value: string | number | null | undefined) => {
+      const set = (
+        column: string,
+        value: string | number | null | undefined,
+      ) => {
         if (value === undefined) return;
         sets.push(`${column} = ?`);
         params.push(value);
@@ -264,17 +301,26 @@ export function threadDirectory(platform: () => Platform): ThreadDirectory {
       set("model", change.model);
       set("thinking", change.thinking);
       set("updated_at", change.updatedAt);
-      set("facts", change.facts === undefined ? undefined : JSON.stringify(change.facts));
+      set(
+        "facts",
+        change.facts === undefined ? undefined : JSON.stringify(change.facts),
+      );
       if (sets.length === 0) return;
       const { db } = platform();
       // Whoever just wrote in a thread has seen it as it now stands.
       const readBy =
-        change.readBy !== undefined && change.updatedAt !== undefined ? change.readBy : undefined;
+        change.readBy !== undefined && change.updatedAt !== undefined
+          ? change.readBy
+          : undefined;
       // The thread's row and the reader's are written together, and what is told of them is
       // read together once both are written: a thread waits for this before it answers a
       // message.
       await Promise.all([
-        db.run(`UPDATE docode_threads SET ${sets.join(", ")} WHERE id = ?`, ...params, threadId),
+        db.run(
+          `UPDATE docode_threads SET ${sets.join(", ")} WHERE id = ?`,
+          ...params,
+          threadId,
+        ),
         readBy === undefined
           ? undefined
           : db.run(
@@ -291,18 +337,26 @@ export function threadDirectory(platform: () => Platform): ThreadDirectory {
             ),
       ]);
       await Promise.all([
-        readBy === undefined ? undefined : announceViewer(platform(), threadId, readBy),
+        readBy === undefined
+          ? undefined
+          : announceViewer(platform(), threadId, readBy),
         (async () => {
           const [row, readers] = await Promise.all([
             threadRow(platform(), threadId),
             readersOfThread(db, threadId),
           ]);
-          if (row !== undefined) await announceThread(platform(), row, { readers });
+          if (row !== undefined)
+            await announceThread(platform(), row, { readers });
         })(),
       ]);
       // After the open tabs: the devices of the people it concerns, if what changed is news.
       if (change.facts !== undefined) {
-        await notifyThread(platform(), threadId, change.factsWere, change.facts);
+        await notifyThread(
+          platform(),
+          threadId,
+          change.factsWere,
+          change.facts,
+        );
       }
     },
     async member(userId) {
@@ -345,8 +399,10 @@ export function threadDirectory(platform: () => Platform): ThreadDirectory {
     },
     async exists(threadId) {
       return (
-        (await platform().db.get("SELECT 1 AS one FROM docode_threads WHERE id = ?", threadId)) !==
-        undefined
+        (await platform().db.get(
+          "SELECT 1 AS one FROM docode_threads WHERE id = ?",
+          threadId,
+        )) !== undefined
       );
     },
   };

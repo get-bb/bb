@@ -2,7 +2,10 @@ import { isOrchestrationV2WorkActive } from "@do-code/shared/types";
 import { ArrowUpLeftIcon } from "~/lib/icons";
 import { useLayoutEffect, useRef } from "react";
 
-import { formatSubthreadStatus, type SubthreadStatus } from "../../threadStatus";
+import {
+  formatSubthreadStatus,
+  type SubthreadStatus,
+} from "../../threadStatus";
 import { Button } from "@astryxdesign/core/Button";
 import { ComposerSurface } from "./ComposerSurface";
 import { ModelIcon } from "./ModelIcon";
@@ -20,7 +23,9 @@ export function ProviderSubagentBar(props: {
   const { status } = props;
   const live = status !== null && isOrchestrationV2WorkActive(status.status);
   const modelDescription =
-    props.effortLabel === null ? props.modelLabel : `${props.modelLabel}, ${props.effortLabel}`;
+    props.effortLabel === null
+      ? props.modelLabel
+      : `${props.modelLabel}, ${props.effortLabel}`;
   const announcement = formatSubthreadStatus(
     status === null ? null : { ...status, startedAt: null },
     0,
@@ -31,7 +36,10 @@ export function ProviderSubagentBar(props: {
   useLayoutEffect(() => {
     const update = () => {
       if (statusRef.current) {
-        statusRef.current.textContent = formatSubthreadStatus(status, Date.now());
+        statusRef.current.textContent = formatSubthreadStatus(
+          status,
+          Date.now(),
+        );
       }
     };
     update();
@@ -56,9 +64,13 @@ export function ProviderSubagentBar(props: {
             iconClassName="size-4"
           />
         ) : null}
-        <span className="min-w-0 truncate font-medium text-foreground">{props.modelLabel}</span>
+        <span className="min-w-0 truncate font-medium text-foreground">
+          {props.modelLabel}
+        </span>
         {props.effortLabel === null ? null : (
-          <span className="shrink-0 text-muted-foreground">{props.effortLabel}</span>
+          <span className="shrink-0 text-muted-foreground">
+            {props.effortLabel}
+          </span>
         )}
       </span>
       <span

@@ -22,8 +22,13 @@ function formatValue(key: keyof AppSettings, value: unknown): string {
   if (typeof value === "boolean") return value ? "On" : "Off";
   if (typeof value === "number") return String(value);
   if (typeof value === "string") return value === "" ? "Empty" : value;
-  if (Array.isArray(value)) return `${value.length} ${value.length === 1 ? "item" : "items"}`;
-  if (typeof value === "object" && "model" in value && typeof value.model === "string") {
+  if (Array.isArray(value))
+    return `${value.length} ${value.length === 1 ? "item" : "items"}`;
+  if (
+    typeof value === "object" &&
+    "model" in value &&
+    typeof value.model === "string"
+  ) {
     return value.model;
   }
   return "Custom";
@@ -38,7 +43,10 @@ export function settingInheritanceLayers(
   key: keyof AppSettings,
 ): readonly InheritanceLayer[] {
   const environmentValue = environmentSettings[key];
-  const environmentSet = !Equal.equals(environmentValue, DEFAULT_APP_SETTINGS[key]);
+  const environmentSet = !Equal.equals(
+    environmentValue,
+    DEFAULT_APP_SETTINGS[key],
+  );
   const builtIn = DEFAULT_APP_SETTINGS[key];
   return [
     {
@@ -95,7 +103,11 @@ export function SettingInheritance({
         <div className="divide-y divide-(--color-border)">
           <section className="px-3 py-2.5">
             <h4 className="flex items-center gap-1.5 pb-1.5 text-xs font-medium text-muted-foreground">
-              <EnvironmentMachineIcon aria-hidden kind={machine} className="size-3.5 shrink-0" />
+              <EnvironmentMachineIcon
+                aria-hidden
+                kind={machine}
+                className="size-3.5 shrink-0"
+              />
               <span className="min-w-0 truncate">{environmentLabel}</span>
             </h4>
             <ol role="list" className="text-sm">
@@ -110,7 +122,9 @@ export function SettingInheritance({
                   <span
                     className={cn(
                       "min-w-0 truncate",
-                      layer.effective ? "font-medium text-foreground" : "text-muted-foreground",
+                      layer.effective
+                        ? "font-medium text-foreground"
+                        : "text-muted-foreground",
                     )}
                   >
                     {layer.key === "environment" ? "Environment" : layer.label}
@@ -127,7 +141,10 @@ export function SettingInheritance({
                   >
                     <span className="max-w-32 truncate">{layer.value}</span>
                     {layer.effective ? (
-                      <CheckIcon aria-hidden className="size-3.5 shrink-0 text-foreground" />
+                      <CheckIcon
+                        aria-hidden
+                        className="size-3.5 shrink-0 text-foreground"
+                      />
                     ) : (
                       <span aria-hidden className="size-3.5 shrink-0" />
                     )}

@@ -38,7 +38,9 @@ const program = Effect.gen(function* () {
   const server = serve(machinesApi, Context.get(context, Operations), {
     open: links.open,
     // The ends of an app's watched jobs are that app's backend's alone, as itself.
-    maySubscribe: { jobs: (key, caller) => caller.id === undefined && caller.app === key },
+    maySubscribe: {
+      jobs: (key, caller) => caller.id === undefined && caller.app === key,
+    },
   });
   yield* Effect.addFinalizer(() => Effect.sync(() => server.close()));
   const unfollow = followRemovals({
@@ -53,7 +55,9 @@ const program = Effect.gen(function* () {
         await Promise.allSettled(
           machines
             .filter((row) => row.owner !== id && work.working(row.id).has(id))
-            .map((row) => work.stop(row.id, id, "You are no longer a member here.")),
+            .map((row) =>
+              work.stop(row.id, id, "You are no longer a member here."),
+            ),
         );
         // Theirs: forgotten, and each daemon stops everything, forgets its token and exits.
         for (const row of machines) if (row.owner === id) work.forget(row.id);

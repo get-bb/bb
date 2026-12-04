@@ -29,12 +29,25 @@ const notes = contract("notes", {
     doors: { http: { method: "POST", path: "/notes", status: 201 } },
   }),
   get: op({
-    input: Type.Object({ noteId: Type.String(), limit: Type.Optional(Type.Number()) }),
+    input: Type.Object({
+      noteId: Type.String(),
+      limit: Type.Optional(Type.Number()),
+    }),
     output: Type.Union([Note, Type.Null()]),
     doors: { http: { method: "GET", path: "/notes/:noteId" } },
   }),
-  purge: op({ input: Type.Object({}), output: Type.Null(), kind: "write", allow: "owner" }),
-  spend: op({ input: Type.Object({}), output: Type.Null(), kind: "write", person: true }),
+  purge: op({
+    input: Type.Object({}),
+    output: Type.Null(),
+    kind: "write",
+    allow: "owner",
+  }),
+  spend: op({
+    input: Type.Object({}),
+    output: Type.Null(),
+    kind: "write",
+    person: true,
+  }),
   inThread: op({
     input: Type.Object({ threadId: Type.String() }),
     output: Type.String(),
@@ -54,7 +67,10 @@ const member: Caller = {
   via: [],
 };
 
-function setup(caller: Caller = member, extra: Partial<Parameters<typeof createKernel>[0]> = {}) {
+function setup(
+  caller: Caller = member,
+  extra: Partial<Parameters<typeof createKernel>[0]> = {},
+) {
   const storage = new AsyncLocalStorage<Caller>();
   const records: AuditRecord[] = [];
   const warnings: string[] = [];
@@ -74,22 +90,33 @@ describe("the kernel", () => {
   it("runs an operation through its one implementation and records a write", async () => {
     const { kernel, records } = setup();
     const core = kernel.scope("notes", "product");
-    core.implement(notes.create, ({ text }, { caller }) => ({ id: `by-${caller.user}`, text }));
+    core.implement(notes.create, ({ text }, { caller }) => ({
+      id: `by-${caller.user}`,
+      text,
+    }));
     expect(await kernel.call(notes.create, { text: "hello" })).toEqual({
       id: "by-u1",
       text: "hello",
     });
     expect(records).toHaveLength(1);
-    expect(records[0]).toMatchObject({ op: "notes.create", kind: "write", outcome: "ok" });
+    expect(records[0]).toMatchObject({
+      op: "notes.create",
+      kind: "write",
+      outcome: "ok",
+    });
     expect(records[0]!.caller.user).toBe("u1");
   });
 
   it("refuses an input that does not fit, and an operation nothing implements", async () => {
     const { kernel } = setup();
-    await expect(kernel.call(notes.create, { text: 5 } as never)).rejects.toMatchObject({
+    await expect(
+      kernel.call(notes.create, { text: 5 } as never),
+    ).rejects.toMatchObject({
       code: "invalid_input",
     });
-    await expect(kernel.call(notes.create, { text: "x" })).rejects.toMatchObject({
+    await expect(
+      kernel.call(notes.create, { text: "x" }),
+    ).rejects.toMatchObject({
       code: "unimplemented",
     });
   });
@@ -99,12 +126,16 @@ describe("the kernel", () => {
     const core = kernel.scope("notes", "product");
     core.implement(notes.purge, () => null);
     core.implement(notes.spend, () => null);
-    await expect(kernel.call(notes.purge, {})).rejects.toMatchObject({ code: "forbidden" });
+    await expect(kernel.call(notes.purge, {})).rejects.toMatchObject({
+      code: "forbidden",
+    });
     const owner = setup({ ...member, role: "owner" });
     owner.kernel.scope("notes", "product").implement(notes.purge, () => null);
     expect(await owner.kernel.call(notes.purge, {})).toBeNull();
     const scheduled = setup({ ...member, person: false });
-    scheduled.kernel.scope("notes", "product").implement(notes.spend, () => null);
+    scheduled.kernel
+      .scope("notes", "product")
+      .implement(notes.spend, () => null);
     await expect(scheduled.kernel.call(notes.spend, {})).rejects.toMatchObject({
       code: "forbidden",
     });
@@ -134,31 +165,45 @@ describe("the kernel", () => {
       })
       .failClosed();
     const other = kernel.scope("other", "product");
-    expect(await other.call(notes.create, { text: "hi" })).toEqual({ id: "1", text: "HI" });
+    expect(await other.call(notes.create, { text: "hi" })).toEqual({
+      id: "1",
+      text: "HI",
+    });
     expect(seen).toEqual(["policy", "product", "impl via other"]);
-    await expect(kernel.call(notes.create, { text: "secret" })).rejects.toMatchObject({
+    await expect(
+      kernel.call(notes.create, { text: "secret" }),
+    ).rejects.toMatchObject({
       code: "denied",
       plugin: "guard",
     });
     expect(records.at(-1)).toMatchObject({ outcome: "denied" });
-    expect(records[0]!.hooks).toEqual([{ plugin: "shout", action: "rewrote-input" }]);
+    expect(records[0]!.hooks).toEqual([
+      { plugin: "shout", action: "rewrote-input" },
+    ]);
   });
 
   it("lets a failing hook through unless it fails closed, and stops one that overruns", async () => {
     const { kernel, warnings } = setup();
-    kernel.scope("notes", "product").implement(notes.create, ({ text }) => ({ id: "1", text }));
+    kernel
+      .scope("notes", "product")
+      .implement(notes.create, ({ text }) => ({ id: "1", text }));
     const flaky = kernel.scope("flaky", "product");
     flaky.on(notes.create, () => {
       throw new Error("boom");
     });
-    expect(await kernel.call(notes.create, { text: "a" })).toEqual({ id: "1", text: "a" });
+    expect(await kernel.call(notes.create, { text: "a" })).toEqual({
+      id: "1",
+      text: "a",
+    });
     expect(warnings).toContain("A plugin hook failed");
     flaky.dispose();
     kernel
       .scope("slow", "policy")
       .on(notes.create, () => new Promise(() => {}))
       .failClosed();
-    await expect(kernel.call(notes.create, { text: "a" })).rejects.toMatchObject({
+    await expect(
+      kernel.call(notes.create, { text: "a" }),
+    ).rejects.toMatchObject({
       code: "denied",
       plugin: "slow",
     });
@@ -166,18 +211,23 @@ describe("the kernel", () => {
 
   it("gives a refusal from an implementation its code and its plugin", async () => {
     const { kernel } = setup();
-    kernel.scope("notes", "product").implement(notes.get, () => fail("not_found", "No such note"));
-    await expect(kernel.call(notes.get, { noteId: "x" })).rejects.toMatchObject({
-      code: "not_found",
-      plugin: "notes",
-    });
+    kernel
+      .scope("notes", "product")
+      .implement(notes.get, () => fail("not_found", "No such note"));
+    await expect(kernel.call(notes.get, { noteId: "x" })).rejects.toMatchObject(
+      {
+        code: "not_found",
+        plugin: "notes",
+      },
+    );
   });
 
   it("hands a call that belongs somewhere else on, untouched", async () => {
     const forwarded: unknown[] = [];
     const { kernel, records } = setup(member, {
       home: (target, input) =>
-        target.scope !== "thread" || (input as { threadId: string }).threadId === "t1",
+        target.scope !== "thread" ||
+        (input as { threadId: string }).threadId === "t1",
       forward: async (target, input) => {
         forwarded.push([target.name, input]);
         return "from afar";
@@ -185,7 +235,9 @@ describe("the kernel", () => {
     });
     kernel.scope("notes", "product").implement(notes.inThread, () => "here");
     expect(await kernel.call(notes.inThread, { threadId: "t1" })).toBe("here");
-    expect(await kernel.call(notes.inThread, { threadId: "t2" })).toBe("from afar");
+    expect(await kernel.call(notes.inThread, { threadId: "t2" })).toBe(
+      "from afar",
+    );
     expect(forwarded).toEqual([["notes.inThread", { threadId: "t2" }]]);
     expect(records).toHaveLength(0);
   });
@@ -211,9 +263,13 @@ describe("the kernel", () => {
     expect(kernel.value(notes.count)).toBe(2);
     expect(changed).toEqual(["notes.count"]);
     b.dispose();
-    expect(kernel.read(notes.exporter).map((item) => item.label)).toEqual(["CSV"]);
+    expect(kernel.read(notes.exporter).map((item) => item.label)).toEqual([
+      "CSV",
+    ]);
     expect(kernel.value(notes.count)).toBeUndefined();
-    expect(() => b.add(notes.exporter, { id: "x", label: "x" })).toThrow(/unloaded/);
+    expect(() => b.add(notes.exporter, { id: "x", label: "x" })).toThrow(
+      /unloaded/,
+    );
   });
 });
 
@@ -234,8 +290,14 @@ describe("the HTTP door", () => {
     const { kernel } = setup();
     kernel
       .scope("notes", "product")
-      .implement(notes.get, ({ noteId, limit }) => ({ id: noteId, text: String(limit) }));
-    expect(await kernel.call(notes.get, input as never)).toEqual({ id: "abc d", text: "5" });
+      .implement(notes.get, ({ noteId, limit }) => ({
+        id: noteId,
+        text: String(limit),
+      }));
+    expect(await kernel.call(notes.get, input as never)).toEqual({
+      id: "abc d",
+      text: "5",
+    });
   });
 
   it("builds the request a client sends for an operation", () => {

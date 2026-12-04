@@ -15,7 +15,13 @@ const worktree = (change: Partial<Worktree>): Worktree => ({
   repository: "/home/me/app",
   branch: "one",
   threadId: "thr_1",
-  thread: { id: "thr_1", title: "One", status: "idle", archivedAt: null, settledAt: null },
+  thread: {
+    id: "thr_1",
+    title: "One",
+    status: "idle",
+    archivedAt: null,
+    settledAt: null,
+  },
   dirty: 0,
   ahead: 0,
   size: null,
@@ -34,10 +40,9 @@ describe("worktrees", () => {
     const dirtyOrphan = worktree({ path: "/c", thread: null, dirty: 2 });
     const busyOrphan = worktree({ path: "/d", thread: null, inUse: true });
     const live = worktree({ path: "/e" });
-    expect(mergedOrOrphaned([merged, orphan, dirtyOrphan, busyOrphan, live])).toEqual([
-      merged,
-      orphan,
-    ]);
+    expect(
+      mergedOrOrphaned([merged, orphan, dirtyOrphan, busyOrphan, live]),
+    ).toEqual([merged, orphan]);
   });
 
   it("groups by computer, in order, two computers of one name apart", () => {

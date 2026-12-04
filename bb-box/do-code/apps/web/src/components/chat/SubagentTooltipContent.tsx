@@ -4,7 +4,10 @@ import type {
   OrchestrationProjectShell,
   OrchestrationV2Subagent,
 } from "@do-code/shared/types";
-import { resolveSubagentWorkspace, subagentDetailPreview } from "~/model/state/subagentDisplay";
+import {
+  resolveSubagentWorkspace,
+  subagentDetailPreview,
+} from "~/model/state/subagentDisplay";
 import { formatModelSlugName } from "@do-code/shared/model";
 import type { ReactNode } from "react";
 import {
@@ -19,7 +22,11 @@ import { ThreadHoverCard } from "../ThreadHoverCard";
 import { MiddleTruncate } from "~/components/common/MiddleTruncate";
 import { ModelIcon } from "./ModelIcon";
 import { cn } from "~/lib/utils";
-import { DO_CODE_PROVIDER_NAME, type ModelCatalog, type ModelOption } from "../../models";
+import {
+  DO_CODE_PROVIDER_NAME,
+  type ModelCatalog,
+  type ModelOption,
+} from "../../models";
 
 /** The catalog's model a sub-agent reported, by its id or its name. */
 function reportedModelOf(
@@ -29,7 +36,9 @@ function reportedModelOf(
   if (!catalog || !model) return undefined;
   return (
     catalog.models.find((candidate) => candidate.id === model) ??
-    catalog.models.find((candidate) => candidate.name.toLowerCase() === model.toLowerCase())
+    catalog.models.find(
+      (candidate) => candidate.name.toLowerCase() === model.toLowerCase(),
+    )
   );
 }
 
@@ -40,7 +49,11 @@ export function subagentModelLabel(
 ): string {
   const reported = model?.trim();
   const known = reportedModelOf(catalog, reported);
-  return known ? known.name : reported ? formatModelSlugName(reported) : "Not reported";
+  return known
+    ? known.name
+    : reported
+      ? formatModelSlugName(reported)
+      : "Not reported";
 }
 
 /** Geometry and preview limits stay identical in lineage and timeline tooltips. */
@@ -52,9 +65,13 @@ export function SubagentTooltipContent(props: {
   catalog: ModelCatalog | null | undefined;
   elapsed?: ReactNode;
   parentThread?: Pick<EnvironmentThreadShell, "worktreePath"> | undefined;
-  childThread?: Pick<EnvironmentThreadShell, "branch" | "worktreePath" | "model"> | undefined;
+  childThread?:
+    | Pick<EnvironmentThreadShell, "branch" | "worktreePath" | "model">
+    | undefined;
   parentProject?: Pick<OrchestrationProjectShell, "workspaceRoot"> | undefined;
-  childProject?: Pick<OrchestrationProjectShell, "id" | "title" | "workspaceRoot"> | undefined;
+  childProject?:
+    | Pick<OrchestrationProjectShell, "id" | "title" | "workspaceRoot">
+    | undefined;
   status: OrchestrationV2TurnItemStatus;
   result?: string | null | undefined;
   progress?: string | null | undefined;
@@ -65,12 +82,16 @@ export function SubagentTooltipContent(props: {
   const model = props.model?.trim();
   const reportedId = reportedModelOf(props.catalog, model)?.id ?? model;
   // The sub-thread's own thinking, where it runs the model the sub-agent reported.
-  const childModel = props.origin === "app_owned" ? props.childThread?.model : undefined;
+  const childModel =
+    props.origin === "app_owned" ? props.childThread?.model : undefined;
   const childId = childModel
-    ? (reportedModelOf(props.catalog, childModel.model.trim())?.id ?? childModel.model.trim())
+    ? (reportedModelOf(props.catalog, childModel.model.trim())?.id ??
+      childModel.model.trim())
     : undefined;
   const effort = childId === reportedId ? childModel?.thinking : undefined;
-  const working = ["running", "in_progress", "pending", "waiting"].includes(props.status);
+  const working = ["running", "in_progress", "pending", "waiting"].includes(
+    props.status,
+  );
   const failed = ["failed", "error"].includes(props.status);
   const StatusIcon = working
     ? CircleDashedIcon
@@ -88,7 +109,11 @@ export function SubagentTooltipContent(props: {
         />
         <span className="inline-flex min-w-0 items-center gap-1 text-foreground/75">
           <span className="min-w-0 truncate">{modelLabel}</span>
-          {effort ? <span className="inline-flex shrink-0 items-center">({effort})</span> : null}
+          {effort ? (
+            <span className="inline-flex shrink-0 items-center">
+              ({effort})
+            </span>
+          ) : null}
         </span>
       </div>
       <div className="flex min-w-0 items-center justify-between gap-4">

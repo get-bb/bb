@@ -41,7 +41,8 @@ const URI_SCHEME_REGEX = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const WINDOWS_DRIVE_PATH_REGEX = /^[A-Za-z]:[\\/]/;
 const SCOPED_PACKAGE_REFERENCE_REGEX =
   /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*(?:\/[^\s@"]+)*$/;
-const DECORATOR_CALL_REFERENCE_REGEX = /^[\p{ID_Start}_$][\p{ID_Continue}.$\u200c\u200d]*\(/u;
+const DECORATOR_CALL_REFERENCE_REGEX =
+  /^[\p{ID_Start}_$][\p{ID_Continue}.$\u200c\u200d]*\(/u;
 
 function collectMentionTokens(text: string): ComposerInlineToken[] {
   const matches: ComposerInlineToken[] = [];
@@ -55,9 +56,14 @@ function collectMentionTokens(text: string): ComposerInlineToken[] {
     try {
       path = decodeURIComponent(encodedPath);
     } catch {}
-    const separatorIndex = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-    const basename = separatorIndex >= 0 ? path.slice(separatorIndex + 1) : path;
-    const hasExternalScheme = URI_SCHEME_REGEX.test(path) && !WINDOWS_DRIVE_PATH_REGEX.test(path);
+    const separatorIndex = Math.max(
+      path.lastIndexOf("/"),
+      path.lastIndexOf("\\"),
+    );
+    const basename =
+      separatorIndex >= 0 ? path.slice(separatorIndex + 1) : path;
+    const hasExternalScheme =
+      URI_SCHEME_REGEX.test(path) && !WINDOWS_DRIVE_PATH_REGEX.test(path);
     if (!path || hasExternalScheme || label !== basename) {
       continue;
     }
@@ -76,11 +82,15 @@ function collectMentionTokens(text: string): ComposerInlineToken[] {
     const fullMatch = match[0];
     const prefix = match[1] ?? "";
     const quotedPath = match[2];
-    const path = quotedPath !== undefined ? quotedPath.replace(/\\(.)/g, "$1") : (match[3] ?? "");
+    const path =
+      quotedPath !== undefined
+        ? quotedPath.replace(/\\(.)/g, "$1")
+        : (match[3] ?? "");
     if (
       !path ||
       (quotedPath === undefined &&
-        (SCOPED_PACKAGE_REFERENCE_REGEX.test(path) || DECORATOR_CALL_REFERENCE_REGEX.test(path)))
+        (SCOPED_PACKAGE_REFERENCE_REGEX.test(path) ||
+          DECORATOR_CALL_REFERENCE_REGEX.test(path)))
     ) {
       continue;
     }
@@ -128,7 +138,9 @@ export function collectComposerInlineTokens(
       text.slice(token.start, token.end) === token.source &&
       !matches.some(
         (match) =>
-          match.type === token.type && match.start === token.start && match.end === token.end,
+          match.type === token.type &&
+          match.start === token.start &&
+          match.end === token.end,
       )
     ) {
       matches.push(token);
@@ -140,7 +152,10 @@ export function collectComposerInlineTokens(
   const math = matches.length > 0 ? markdownMathRanges(text) : [];
   return matches
     .filter(
-      (match) => !math.some((formula) => match.start < formula.end && match.end > formula.start),
+      (match) =>
+        !math.some(
+          (formula) => match.start < formula.end && match.end > formula.start,
+        ),
     )
     .sort((left, right) => left.start - right.start);
 }

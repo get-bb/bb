@@ -5,8 +5,10 @@ import { resolveThreadDetailsCardLayout } from "./threadDetailsCardLayout";
 describe("chat canvas layout", () => {
   it("centers chat in the whole container", () => {
     expect(
-      resolveChatCanvasLayout({ container: { width: 1344, height: 900 }, composerHeight: 180 })
-        .chat,
+      resolveChatCanvasLayout({
+        container: { width: 1344, height: 900 },
+        composerHeight: 180,
+      }).chat,
     ).toEqual({ left: 288, width: 768, insetStart: 0, insetEnd: 0 });
     expect(
       resolveChatCanvasLayout({
@@ -28,7 +30,12 @@ describe("workspace card beside chat", () => {
       detailsCard: { left: width - 252, right: width - 12, bottom: 400 },
     });
   it("keeps chat centered while the card fits beside it", () => {
-    expect(withCard(1272).chat).toEqual({ left: 268, width: 736, insetStart: 0, insetEnd: 0 });
+    expect(withCard(1272).chat).toEqual({
+      left: 268,
+      width: 736,
+      insetStart: 0,
+      insetEnd: 0,
+    });
   });
   it("narrows chat on the panel's centre line rather than moving it", () => {
     expect(withCard(1271).chat).toEqual({

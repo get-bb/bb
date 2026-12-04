@@ -30,11 +30,15 @@ describe("secretRequestDisplay", () => {
   });
 
   it("never offers the form for a request inherited from another thread", () => {
-    expect(secretRequestDisplay({ secretStatus: "pending" }, "inherited")).toEqual({
+    expect(
+      secretRequestDisplay({ secretStatus: "pending" }, "inherited"),
+    ).toEqual({
       kind: "pending-elsewhere",
       label: "Waiting for an answer in the original thread",
     });
-    expect(secretRequestDisplay({ secretStatus: "saved" }, "inherited")).toMatchObject({
+    expect(
+      secretRequestDisplay({ secretStatus: "saved" }, "inherited"),
+    ).toMatchObject({
       outcome: "saved",
     });
   });
@@ -62,9 +66,11 @@ describe("secretRequestFailureMessage", () => {
         }),
       ),
     ).toBe("This secret request was already answered.");
-    expect(secretRequestFailureMessage(new Error('Expected string, got "whsec_1"'))).toBe(
+    expect(
+      secretRequestFailureMessage(new Error('Expected string, got "whsec_1"')),
+    ).toBe("Could not answer the request. Try again.");
+    expect(secretRequestFailureMessage(undefined)).toBe(
       "Could not answer the request. Try again.",
     );
-    expect(secretRequestFailureMessage(undefined)).toBe("Could not answer the request. Try again.");
   });
 });

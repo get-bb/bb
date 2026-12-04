@@ -28,7 +28,11 @@ export const ModelsUnavailableBanner = memo(function ModelsUnavailableBanner({
         title={MODELS_UNAVAILABLE_TITLE}
         description={
           <Tooltip
-            content={<span className="whitespace-pre-wrap">{MODELS_UNAVAILABLE_MESSAGE}</span>}
+            content={
+              <span className="whitespace-pre-wrap">
+                {MODELS_UNAVAILABLE_MESSAGE}
+              </span>
+            }
           >
             <div className="line-clamp-3">{MODELS_UNAVAILABLE_MESSAGE}</div>
           </Tooltip>

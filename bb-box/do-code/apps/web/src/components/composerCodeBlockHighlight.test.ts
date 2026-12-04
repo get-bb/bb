@@ -2,7 +2,14 @@ import { Editor } from "@tiptap/core";
 import { EditorState, type Plugin, type Transaction } from "@tiptap/pm/state";
 import type { DecorationSet, EditorView } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import {
+  afterEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vite-plus/test";
 
 import { ComposerCodeBlockExtension } from "~/composer-rich-text-doc";
 import type { DiffThemeName } from "~/lib/diffRendering";
@@ -15,7 +22,9 @@ import {
   tokenizeBlock,
 } from "./composerCodeBlockHighlight";
 
-vi.mock("~/lib/syntaxHighlighting", () => ({ getSyntaxHighlighterPromise: vi.fn() }));
+vi.mock("~/lib/syntaxHighlighting", () => ({
+  getSyntaxHighlighterPromise: vi.fn(),
+}));
 
 const THEME = "pierre-dark" as DiffThemeName;
 
@@ -36,15 +45,24 @@ function fakeHighlighter(colorFor: (content: string) => string | undefined) {
 
 describe("composer code block highlighting", () => {
   it("maps token offsets to positions within the block text", () => {
-    const highlighter = fakeHighlighter((content) => (content === "const" ? "#ff0000" : undefined));
+    const highlighter = fakeHighlighter((content) =>
+      content === "const" ? "#ff0000" : undefined,
+    );
 
-    const decorations = tokenizeBlock(highlighter, "const answer = 42", "ts", THEME);
+    const decorations = tokenizeBlock(
+      highlighter,
+      "const answer = 42",
+      "ts",
+      THEME,
+    );
 
     expect(decorations).toEqual([{ from: 0, to: 5, color: "#ff0000" }]);
   });
 
   it("accounts for the newline between lines", () => {
-    const highlighter = fakeHighlighter((content) => (content === "two" ? "#00ff00" : undefined));
+    const highlighter = fakeHighlighter((content) =>
+      content === "two" ? "#00ff00" : undefined,
+    );
 
     const decorations = tokenizeBlock(highlighter, "one\ntwo", "ts", THEME);
 
@@ -52,7 +70,9 @@ describe("composer code block highlighting", () => {
   });
 
   it("accounts for both characters of a CRLF line break", () => {
-    const highlighter = fakeHighlighter((content) => (content === "two" ? "#00ff00" : undefined));
+    const highlighter = fakeHighlighter((content) =>
+      content === "two" ? "#00ff00" : undefined,
+    );
 
     const decorations = tokenizeBlock(highlighter, "one\r\ntwo", "ts", THEME);
 
@@ -74,17 +94,25 @@ describe("composer code block highlighting", () => {
       },
     } as unknown as Parameters<typeof tokenizeBlock>[0];
 
-    expect(tokenizeBlock(throwing, "const answer = 42", "nope", THEME)).toEqual([]);
+    expect(tokenizeBlock(throwing, "const answer = 42", "nope", THEME)).toEqual(
+      [],
+    );
   });
 });
 
 describe("the highlighting size cap", () => {
   it("highlights a fence up to the cap", () => {
-    expect(shouldHighlightCodeBlock("x".repeat(MAX_HIGHLIGHTED_CODE_BLOCK_LENGTH))).toBe(true);
+    expect(
+      shouldHighlightCodeBlock("x".repeat(MAX_HIGHLIGHTED_CODE_BLOCK_LENGTH)),
+    ).toBe(true);
   });
 
   it("leaves a fence past the cap plain", () => {
-    expect(shouldHighlightCodeBlock("x".repeat(MAX_HIGHLIGHTED_CODE_BLOCK_LENGTH + 1))).toBe(false);
+    expect(
+      shouldHighlightCodeBlock(
+        "x".repeat(MAX_HIGHLIGHTED_CODE_BLOCK_LENGTH + 1),
+      ),
+    ).toBe(false);
   });
 });
 
@@ -108,8 +136,16 @@ describe("a highlighter that fails to load", () => {
       content: {
         type: "doc",
         content: [
-          { type: "codeBlock", attrs: { language: "ts" }, content: [{ type: "text", text: "a" }] },
-          { type: "codeBlock", attrs: { language: "py" }, content: [{ type: "text", text: "b" }] },
+          {
+            type: "codeBlock",
+            attrs: { language: "ts" },
+            content: [{ type: "text", text: "a" }],
+          },
+          {
+            type: "codeBlock",
+            attrs: { language: "py" },
+            content: [{ type: "text", text: "b" }],
+          },
         ],
       },
     });
@@ -124,7 +160,9 @@ describe("a highlighter that fails to load", () => {
     );
     // ProseMirror names each plugin after its key, though it does not type it.
     const plugin = editor.extensionManager.plugins.find((candidate) =>
-      (candidate as unknown as { key: string }).key.startsWith("composerCodeBlockHighlight"),
+      (candidate as unknown as { key: string }).key.startsWith(
+        "composerCodeBlockHighlight",
+      ),
     );
     const repainted = new Promise<void>((resolve) => {
       const view = {
@@ -162,7 +200,11 @@ describe("highlighting edited fences", () => {
       content: {
         type: "doc",
         content: [
-          { type: "codeBlock", attrs: { language: "ts" }, content: [{ type: "text", text }] },
+          {
+            type: "codeBlock",
+            attrs: { language: "ts" },
+            content: [{ type: "text", text }],
+          },
         ],
       },
     });
@@ -175,12 +217,19 @@ describe("highlighting edited fences", () => {
       },
     );
     const plugin = editor.extensionManager.plugins.find((candidate) =>
-      (candidate as unknown as { key: string }).key.startsWith("composerCodeBlockHighlight"),
+      (candidate as unknown as { key: string }).key.startsWith(
+        "composerCodeBlockHighlight",
+      ),
     ) as Plugin<DecorationSet>;
     // A headless editor holds no plugins in its state, so give this one its own.
-    let state = EditorState.create({ doc: editor.state.doc, plugins: [plugin] });
+    let state = EditorState.create({
+      doc: editor.state.doc,
+      plugins: [plugin],
+    });
     // Like a real view, every dispatch updates the plugin's view.
-    let pluginView: ReturnType<NonNullable<typeof plugin.spec.view>> | undefined;
+    let pluginView:
+      | ReturnType<NonNullable<typeof plugin.spec.view>>
+      | undefined;
     const view = {
       get state() {
         return state;
@@ -212,7 +261,9 @@ describe("highlighting edited fences", () => {
         plugin
           .getState(state)!
           .find()
-          .map((decoration) => state.doc.textBetween(decoration.from, decoration.to)),
+          .map((decoration) =>
+            state.doc.textBetween(decoration.from, decoration.to),
+          ),
     };
   }
 
@@ -270,7 +321,10 @@ describe("highlighting edited fences", () => {
     await fence.edit((tr) => tr.setMeta("theme", true));
 
     expect(fence.tokenize).toHaveBeenCalledTimes(2);
-    expect(fence.tokenize).toHaveBeenLastCalledWith(expect.any(String), { lang: "ts", theme });
+    expect(fence.tokenize).toHaveBeenLastCalledWith(expect.any(String), {
+      lang: "ts",
+      theme,
+    });
     expect(fence.colored()).toEqual(["x", "x"]);
     await vi.advanceTimersByTimeAsync(300);
     expect(fence.tokenize).toHaveBeenCalledTimes(2);
@@ -293,7 +347,9 @@ describe("highlighting edited fences", () => {
         .split(3_001)
         .insert(
           3_002,
-          tr.doc.type.schema.node("paragraph", null, [tr.doc.type.schema.text("plain")]),
+          tr.doc.type.schema.node("paragraph", null, [
+            tr.doc.type.schema.text("plain"),
+          ]),
         ),
     );
 
@@ -307,9 +363,13 @@ describe("highlighting edited fences", () => {
 
   it("clears retained colors when the new language highlighter fails to load", async () => {
     const fence = await mountFence(`x ${"y".repeat(1_999)}`);
-    vi.mocked(getSyntaxHighlighterPromise).mockRejectedValue(new Error("Shiki failed to load"));
+    vi.mocked(getSyntaxHighlighterPromise).mockRejectedValue(
+      new Error("Shiki failed to load"),
+    );
 
-    await fence.edit((tr) => tr.setNodeMarkup(0, undefined, { language: "py" }));
+    await fence.edit((tr) =>
+      tr.setNodeMarkup(0, undefined, { language: "py" }),
+    );
     expect(fence.colored()).toEqual(["x"]);
 
     await vi.advanceTimersByTimeAsync(300);

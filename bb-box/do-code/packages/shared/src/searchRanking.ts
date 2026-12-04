@@ -122,14 +122,18 @@ export function scoreQueryMatch(input: {
       input.boundaryMarkers ?? [" ", "-", "_", "/"],
     );
     if (boundaryIndex !== null) {
-      return input.boundaryBase + (ignorePosition ? 0 : boundaryIndex * 2) + penalty;
+      return (
+        input.boundaryBase + (ignorePosition ? 0 : boundaryIndex * 2) + penalty
+      );
     }
   }
 
   if (input.includesBase !== undefined) {
     const includesIndex = value.indexOf(query);
     if (includesIndex !== -1) {
-      return input.includesBase + (ignorePosition ? 0 : includesIndex * 2) + penalty;
+      return (
+        input.includesBase + (ignorePosition ? 0 : includesIndex * 2) + penalty
+      );
     }
   }
 

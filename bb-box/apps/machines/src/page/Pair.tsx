@@ -5,7 +5,10 @@
  * person presses Confirm: opening the link does nothing by itself.
  */
 import { Button } from "@astryxdesign/core/Button";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import {
+  MetadataList,
+  MetadataListItem,
+} from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { BbError, type Client } from "@bb-box/app-kit/frontend";
@@ -27,7 +30,9 @@ export function Pair({
 }) {
   const lookup = useCall(machines, "pairing.get", { code });
   const [paired, setPaired] = useState<Machine | undefined>(undefined);
-  const back = <Button label="Go to Computers" variant="secondary" onClick={done} />;
+  const back = (
+    <Button label="Go to Computers" variant="secondary" onClick={done} />
+  );
 
   if (paired !== undefined) {
     return (
@@ -49,11 +54,14 @@ export function Pair({
         </div>
       );
     }
-    const unknown = lookup.error instanceof BbError && lookup.error.name === "NotFound";
+    const unknown =
+      lookup.error instanceof BbError && lookup.error.name === "NotFound";
     return (
       <Page
         data-pair-state="refused"
-        title={unknown ? "This code is not valid" : "The code could not be looked up"}
+        title={
+          unknown ? "This code is not valid" : "The code could not be looked up"
+        }
         description={
           <span role="alert">
             {unknown
@@ -66,14 +74,27 @@ export function Pair({
           {code}
         </Text>
         <div className="mx-actions">
-          {unknown ? null : <Button label="Try again" variant="primary" onClick={lookup.reload} />}
+          {unknown ? null : (
+            <Button
+              label="Try again"
+              variant="primary"
+              onClick={lookup.reload}
+            />
+          )}
           {back}
         </div>
       </Page>
     );
   }
 
-  return <Asking machines={machines} pairing={lookup.data} onPaired={setPaired} cancel={done} />;
+  return (
+    <Asking
+      machines={machines}
+      pairing={lookup.data}
+      onPaired={setPaired}
+      cancel={done}
+    />
+  );
 }
 
 function Asking({
@@ -102,7 +123,9 @@ function Asking({
       await machines.call("pairing.refuse", { code: pairing.code });
     } catch (failure) {
       if (!(failure instanceof BbError && failure.name === "NotFound")) {
-        setError(failure instanceof Error ? failure.message : "Something went wrong.");
+        setError(
+          failure instanceof Error ? failure.message : "Something went wrong.",
+        );
         setBusy(false);
         return;
       }
@@ -117,7 +140,9 @@ function Asking({
     try {
       onPaired(await machines.call("pairing.confirm", { code: pairing.code }));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Something went wrong.");
+      setError(
+        failure instanceof Error ? failure.message : "Something went wrong.",
+      );
       setBusy(false);
     }
   };
@@ -135,8 +160,12 @@ function Asking({
           label={{ position: "start", width: 112 }}
         >
           <MetadataListItem label="Name">{pairing.name}</MetadataListItem>
-          <MetadataListItem label="Host name">{pairing.hostname}</MetadataListItem>
-          <MetadataListItem label="System">{platformLabel(pairing.platform)}</MetadataListItem>
+          <MetadataListItem label="Host name">
+            {pairing.hostname}
+          </MetadataListItem>
+          <MetadataListItem label="System">
+            {platformLabel(pairing.platform)}
+          </MetadataListItem>
           <MetadataListItem label="Home folder">
             <span className="mx-mono">{pairing.home}</span>
           </MetadataListItem>
@@ -151,13 +180,24 @@ function Asking({
         </MetadataList>
       </div>
       <Text as="p" type="body" color="secondary">
-        Only threads you start use it, until you share it under Computers. Sharing it shares what is
-        on it: whoever you share it with runs commands there as that user.
+        Only threads you start use it, until you share it under Computers.
+        Sharing it shares what is on it: whoever you share it with runs commands
+        there as that user.
       </Text>
       {error !== undefined && <Refusal>{error}</Refusal>}
       <div className="mx-actions">
-        <Button label="Confirm" variant="primary" isLoading={busy} onClick={() => void confirm()} />
-        <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={() => void refuse()} />
+        <Button
+          label="Confirm"
+          variant="primary"
+          isLoading={busy}
+          onClick={() => void confirm()}
+        />
+        <Button
+          label="Cancel"
+          variant="ghost"
+          isDisabled={busy}
+          onClick={() => void refuse()}
+        />
       </div>
     </Page>
   );

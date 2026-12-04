@@ -1,5 +1,8 @@
 import { definePlugin, deny, doc, fail, threads } from "@do-code/plugin";
-import type { TrustedDatabase, TrustedServerApi } from "@do-code/plugin/trusted";
+import type {
+  TrustedDatabase,
+  TrustedServerApi,
+} from "@do-code/plugin/trusted";
 import { checkAddress, guardedFetch, withTimeout } from "@do-code/runtime";
 import { readConfig } from "@do-code/server";
 import {
@@ -39,7 +42,8 @@ type TokenRow = {
   expires_at: number | null;
   last_used_at: number | null;
 };
-const TOKEN_COLUMNS = "id, user_id, name, scope, created_at, expires_at, last_used_at";
+const TOKEN_COLUMNS =
+  "id, user_id, name, scope, created_at, expires_at, last_used_at";
 const toToken = (row: TokenRow): ApiToken => ({
   id: row.id,
   name: row.name,
@@ -64,10 +68,18 @@ type StoredDelivery = Delivery & {
   nextAt?: number;
 };
 
-const HooksDoc = doc("remote.webhooks", () => ({ hooks: {} as Record<string, StoredHook> }));
-const DeliveriesDoc = doc("remote.deliveries", () => ({ items: [] as StoredDelivery[] }));
+const HooksDoc = doc("remote.webhooks", () => ({
+  hooks: {} as Record<string, StoredHook>,
+}));
+const DeliveriesDoc = doc("remote.deliveries", () => ({
+  items: [] as StoredDelivery[],
+}));
 
-const shownHook = ({ secret: _secret, failures: _failures, ...hook }: StoredHook): Webhook => hook;
+const shownHook = ({
+  secret: _secret,
+  failures: _failures,
+  ...hook
+}: StoredHook): Webhook => hook;
 const shownDelivery = (item: StoredDelivery): Delivery => ({
   id: item.id,
   event: item.event,
@@ -76,13 +88,17 @@ const shownDelivery = (item: StoredDelivery): Delivery => ({
   attempts: item.attempts,
   ...(item.error === undefined ? {} : { error: item.error }),
 });
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
 
 function implementTokens(bb: TrustedServerApi, db: TrustedDatabase): void {
   const isOwner = (role: string) => role !== "member";
   /** A token cannot make, list or revoke tokens, whatever door the call came through. */
   const notByToken = (caller: { token?: unknown; via: readonly string[] }) => {
-    if (caller.token !== undefined || caller.via.some((step) => step.startsWith("token:"))) {
+    if (
+      caller.token !== undefined ||
+      caller.via.some((step) => step.startsWith("token:"))
+    ) {
       deny("API tokens cannot be managed with an API token");
     }
   };
@@ -96,7 +112,10 @@ function implementTokens(bb: TrustedServerApi, db: TrustedDatabase): void {
       user,
     );
     if ((held?.n ?? 0) >= MAX_TOKENS) {
-      fail("conflict", `You already have ${MAX_TOKENS} tokens here. Revoke one first.`);
+      fail(
+        "conflict",
+        `You already have ${MAX_TOKENS} tokens here. Revoke one first.`,
+      );
     }
     const now = bb.now();
     const secret = TOKEN_PREFIX + randomToken();
@@ -106,7 +125,10 @@ function implementTokens(bb: TrustedServerApi, db: TrustedDatabase): void {
       name: input.name.trim() || "Token",
       scope: input.scope,
       created_at: now,
-      expires_at: input.expiresInDays === undefined ? null : now + input.expiresInDays * DAY_MS,
+      expires_at:
+        input.expiresInDays === undefined
+          ? null
+          : now + input.expiresInDays * DAY_MS,
       last_used_at: null,
     };
     await db.run(
@@ -141,7 +163,10 @@ function implementTokens(bb: TrustedServerApi, db: TrustedDatabase): void {
       `SELECT ${TOKEN_COLUMNS} FROM docode_api_tokens WHERE id = ?`,
       tokenId,
     );
-    if (row === undefined || (row.user_id !== caller.user && !isOwner(caller.role))) {
+    if (
+      row === undefined ||
+      (row.user_id !== caller.user && !isOwner(caller.role))
+    ) {
       return fail("not_found", "There is no such token");
     }
     await db.run("DELETE FROM docode_api_tokens WHERE id = ?", row.id);
@@ -156,9 +181,17 @@ function implementTokens(bb: TrustedServerApi, db: TrustedDatabase): void {
       await sha256(secret),
     );
     const now = bb.now();
-    if (row === undefined || (row.expires_at !== null && row.expires_at <= now)) return null;
-    if (row.last_used_at === null || now - row.last_used_at > LAST_USED_EVERY_MS) {
-      await db.run("UPDATE docode_api_tokens SET last_used_at = ? WHERE id = ?", now, row.id);
+    if (row === undefined || (row.expires_at !== null && row.expires_at <= now))
+      return null;
+    if (
+      row.last_used_at === null ||
+      now - row.last_used_at > LAST_USED_EVERY_MS
+    ) {
+      await db.run(
+        "UPDATE docode_api_tokens SET last_used_at = ? WHERE id = ?",
+        now,
+        row.id,
+      );
     }
     return {
       tokenId: row.id,
@@ -187,22 +220,32 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
 
       // Webhooks are the server's, kept in its store.
       const store = bb.store;
-      if (bb.realm !== "store" || store === null || store.person !== null) return;
+      if (bb.realm !== "store" || store === null || store.person !== null)
+        return;
       const allowPrivate = readConfig(bb.env).allowPrivateHosts;
       // Checked again at every delivery, and at every redirect: a name can come to point inside.
-      const send = guardedFetch((input, init) => fetch(input, init), allowPrivate);
+      const send = guardedFetch(
+        (input, init) => fetch(input, init),
+        allowPrivate,
+      );
       const hooks = store.doc(HooksDoc);
       const deliveries = store.doc(DeliveriesDoc);
 
       const find = async (webhookId: string): Promise<StoredHook> => {
         const state = await hooks.get();
-        const hook = Object.hasOwn(state.hooks, webhookId) ? state.hooks[webhookId] : undefined;
-        if (hook === undefined) return fail("not_found", "There is no such webhook");
+        const hook = Object.hasOwn(state.hooks, webhookId)
+          ? state.hooks[webhookId]
+          : undefined;
+        if (hook === undefined)
+          return fail("not_found", "There is no such webhook");
         return hook;
       };
 
       /** One attempt. The signal is this request's own: one is never used twice. */
-      const post = async (hook: StoredHook, item: StoredDelivery): Promise<string | null> => {
+      const post = async (
+        hook: StoredHook,
+        item: StoredDelivery,
+      ): Promise<string | null> => {
         const body = item.body ?? "";
         const t = Math.floor(bb.now() / 1000);
         try {
@@ -221,7 +264,9 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
               signal,
             });
             await response.body?.cancel().catch(() => undefined);
-            return response.ok ? null : `The receiver answered ${response.status}`;
+            return response.ok
+              ? null
+              : `The receiver answered ${response.status}`;
           });
         } catch (error) {
           return messageOf(error).slice(0, 300);
@@ -254,7 +299,8 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
             const item = current.find((entry) => entry.id === id);
             const hook = item !== undefined ? known[item.webhookId] : undefined;
             // Its webhook was removed while it waited.
-            if (item === undefined || hook === undefined) return { id, hookId: null, error: null };
+            if (item === undefined || hook === undefined)
+              return { id, hookId: null, error: null };
             return { id, hookId: hook.id, error: await post(hook, item) };
           }),
         );
@@ -289,11 +335,17 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
           for (const { id, hookId, error } of results) {
             const hook = hookId !== null ? state.hooks[hookId] : undefined;
             if (hook === undefined) continue;
-            hook.last = { at: after, status: error === null ? "delivered" : "failed" };
+            hook.last = {
+              at: after,
+              status: error === null ? "delivered" : "failed",
+            };
             // One that arrives shows the address is alive again, and switches it back on.
             hook.failures = error === null ? 0 : hook.failures + 1;
             if (error === null) hook.disabled = false;
-            else if (hook.failures >= FAILURES_UNTIL_DISABLED && !hook.disabled) {
+            else if (
+              hook.failures >= FAILURES_UNTIL_DISABLED &&
+              !hook.disabled
+            ) {
               hook.disabled = true;
               disabled.push(hook.id);
             }
@@ -304,9 +356,14 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
           // Nothing more is tried for a webhook that was switched off.
           await deliveries.update((state) => {
             for (const item of state.items) {
-              if (item.status !== "pending" || !disabled.includes(item.webhookId)) continue;
+              if (
+                item.status !== "pending" ||
+                !disabled.includes(item.webhookId)
+              )
+                continue;
               item.status = "failed";
-              item.error = "The webhook was switched off after too many failures";
+              item.error =
+                "The webhook was switched off after too many failures";
               delete item.body;
               delete item.nextAt;
             }
@@ -341,10 +398,16 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
             if (state.items.some((entry) => entry.id === item.id)) continue;
             state.items.push(item);
             // Each webhook keeps its newest few; the oldest go first, sent or not.
-            const mine = state.items.filter((entry) => entry.webhookId === item.webhookId);
-            const drop = mine.slice(0, Math.max(0, mine.length - DELIVERIES_KEPT));
+            const mine = state.items.filter(
+              (entry) => entry.webhookId === item.webhookId,
+            );
+            const drop = mine.slice(
+              0,
+              Math.max(0, mine.length - DELIVERIES_KEPT),
+            );
             // Taken out in place: assigning a filtered list stores all of it again.
-            for (const entry of drop) state.items.splice(state.items.indexOf(entry), 1);
+            for (const entry of drop)
+              state.items.splice(state.items.indexOf(entry), 1);
           }
         });
         return made;
@@ -354,12 +417,16 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
        * Tell the webhooks that asked for an event. It runs after whatever caused the event, as
        * the plugin: a receiver that is slow or down never holds up or fails a thread.
        */
-      const announce = (event: WebhookEvent, data: () => Promise<Record<string, unknown> | null>) =>
+      const announce = (
+        event: WebhookEvent,
+        data: () => Promise<Record<string, unknown> | null>,
+      ) =>
         bb.background(async () => {
           try {
             const wanted = Object.values((await hooks.get()).hooks).filter(
               (hook) =>
-                !hook.disabled && (hook.events.includes("*") || hook.events.includes(event)),
+                !hook.disabled &&
+                (hook.events.includes("*") || hook.events.includes(event)),
             );
             if (wanted.length === 0) return;
             const payload = await data();
@@ -367,7 +434,10 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
             await enqueue(wanted, event, payload);
             await flush();
           } catch (error) {
-            bb.log.error("remote: a webhook event was lost", { event, error: messageOf(error) });
+            bb.log.error("remote: a webhook event was lost", {
+              event,
+              error: messageOf(error),
+            });
           }
         });
 
@@ -384,17 +454,25 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
           const thread = await bb.call(threads.get, { threadId });
           if (thread.private || thread.status === "working") return null;
           const status =
-            thread.status === "idle" ? "done" : thread.status === "error" ? "failed" : "waiting";
+            thread.status === "idle"
+              ? "done"
+              : thread.status === "error"
+                ? "failed"
+                : "waiting";
           return { id: thread.id, title: thread.title, status };
         }),
       );
 
       bb.wake({
-        tick: () => flush().catch((error) => bb.log.error("remote: ", { error: messageOf(error) })),
+        tick: () =>
+          flush().catch((error) =>
+            bb.log.error("remote: ", { error: messageOf(error) }),
+          ),
         next: async () => {
           let next: number | null = null;
           for (const item of (await deliveries.get()).items) {
-            if (item.status !== "pending" || item.nextAt === undefined) continue;
+            if (item.status !== "pending" || item.nextAt === undefined)
+              continue;
             if (next === null || item.nextAt < next) next = item.nextAt;
           }
           return next;
@@ -408,14 +486,22 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
         } catch (error) {
           return fail("invalid", messageOf(error));
         }
-        if (url.protocol !== "https:" && !(allowPrivate && url.protocol === "http:")) {
+        if (
+          url.protocol !== "https:" &&
+          !(allowPrivate && url.protocol === "http:")
+        ) {
           fail("invalid", "A webhook's address must be https");
         }
         const events = [...new Set(input.events)];
         const offered: readonly string[] = WEBHOOK_EVENTS;
-        const unknown = events.find((event) => event !== "*" && !offered.includes(event));
+        const unknown = events.find(
+          (event) => event !== "*" && !offered.includes(event),
+        );
         if (unknown !== undefined) {
-          fail("invalid", `There is no event "${unknown}". Events: ${offered.join(", ")}, *`);
+          fail(
+            "invalid",
+            `There is no event "${unknown}". Events: ${offered.join(", ")}, *`,
+          );
         }
         const hook: StoredHook = {
           id: `wh_${randomToken(9)}`,
@@ -434,7 +520,8 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
           full = Object.keys(state.hooks).length >= MAX_WEBHOOKS;
           if (!full) state.hooks[hook.id] = hook;
         });
-        if (full) fail("conflict", `There are at most ${MAX_WEBHOOKS} webhooks`);
+        if (full)
+          fail("conflict", `There are at most ${MAX_WEBHOOKS} webhooks`);
         bb.changed(webhooks.list);
         return { webhook: shownHook(hook), secret: hook.secret };
       });
@@ -449,7 +536,9 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
         await find(webhookId);
         await hooks.update((state) => void delete state.hooks[webhookId]);
         await deliveries.update((state) => {
-          state.items = state.items.filter((item) => item.webhookId !== webhookId);
+          state.items = state.items.filter(
+            (item) => item.webhookId !== webhookId,
+          );
         });
         bb.changed(webhooks.list);
         return { ok: true };
@@ -467,9 +556,14 @@ export function createRemotePlugin(options: RemoteOptions = {}) {
 
       bb.implement(webhooks.test, async ({ webhookId }, { caller }) => {
         const hook = await find(webhookId);
-        const [made] = await enqueue([hook], "ping", { webhookId, by: caller.user });
+        const [made] = await enqueue([hook], "ping", {
+          webhookId,
+          by: caller.user,
+        });
         await flush(made!.id);
-        const now = (await deliveries.get()).items.find((item) => item.id === made!.id);
+        const now = (await deliveries.get()).items.find(
+          (item) => item.id === made!.id,
+        );
         return { delivery: shownDelivery(now ?? made!) };
       });
     },

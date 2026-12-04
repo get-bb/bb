@@ -1,6 +1,9 @@
 import * as Schema from "effect/Schema";
 
-import { ForwardCompatibleArray, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  ForwardCompatibleArray,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 
 const ServerAuthPolicy = Schema.Literals([
   "desktop-managed-local",
@@ -10,7 +13,10 @@ const ServerAuthPolicy = Schema.Literals([
 ]);
 type ServerAuthPolicy = typeof ServerAuthPolicy.Type;
 
-const ServerAuthBootstrapMethod = Schema.Literals(["desktop-bootstrap", "one-time-token"]);
+const ServerAuthBootstrapMethod = Schema.Literals([
+  "desktop-bootstrap",
+  "one-time-token",
+]);
 type ServerAuthBootstrapMethod = typeof ServerAuthBootstrapMethod.Type;
 
 const ServerAuthSessionMethod = Schema.Literals([
@@ -68,7 +74,9 @@ const authScopeResponseFields = {
 
 // Only clients talking to an old server use these parent checks. Servers never
 // expand stored grants, and an explicitly empty permissions array grants nothing.
-const legacyParents: Partial<Record<AuthEnvironmentScope, AuthEnvironmentScope>> = {
+const legacyParents: Partial<
+  Record<AuthEnvironmentScope, AuthEnvironmentScope>
+> = {
   [AuthFilesystemReadScope]: AuthOrchestrationReadScope,
   [AuthDiagnosticsReadScope]: AuthOrchestrationReadScope,
   [AuthSettingsWriteScope]: AuthOrchestrationOperateScope,
@@ -84,7 +92,9 @@ export interface SessionGrantInput {
   readonly authenticated: boolean;
   readonly scopes?: ReadonlyArray<AuthEnvironmentScope> | undefined;
   readonly permissions?: ReadonlyArray<AuthEnvironmentScope> | undefined;
-  readonly auth?: { readonly serverUpdateScope?: string | undefined } | undefined;
+  readonly auth?:
+    | { readonly serverUpdateScope?: string | undefined }
+    | undefined;
 }
 
 export function sessionGrantsScope(
@@ -92,7 +102,8 @@ export function sessionGrantsScope(
   scope: AuthEnvironmentScope,
 ): boolean {
   if (!session.authenticated) return false;
-  if (session.permissions !== undefined) return session.permissions.includes(scope);
+  if (session.permissions !== undefined)
+    return session.permissions.includes(scope);
   if (session.scopes?.includes(scope)) return true;
   if (session.auth?.serverUpdateScope !== undefined) return false;
   const parent = legacyParents[scope];
@@ -127,7 +138,9 @@ const ServerAuthDescriptor = Schema.Struct({
   sessionMethods: Schema.Array(ServerAuthSessionMethod),
   sessionCookieName: TrimmedNonEmptyString,
   /** Older servers omit this and authorize self-updates with orchestration:operate. */
-  serverUpdateScope: Schema.optionalKey(Schema.Literal(AuthEnvironmentMaintainScope)),
+  serverUpdateScope: Schema.optionalKey(
+    Schema.Literal(AuthEnvironmentMaintainScope),
+  ),
 });
 type ServerAuthDescriptor = typeof ServerAuthDescriptor.Type;
 
@@ -150,7 +163,10 @@ export const AuthSessionState = Schema.Struct({
 });
 export type AuthSessionState = typeof AuthSessionState.Type;
 
-export const AuthMcpClientAccess = Schema.Literals(["read-only", "full-access"]);
+export const AuthMcpClientAccess = Schema.Literals([
+  "read-only",
+  "full-access",
+]);
 export type AuthMcpClientAccess = typeof AuthMcpClientAccess.Type;
 
 /**
@@ -165,7 +181,8 @@ export const AuthMcpAuthorizationRequest = Schema.Struct({
   state: Schema.optionalKey(Schema.String),
   resource: Schema.optionalKey(Schema.String),
 });
-export type AuthMcpAuthorizationRequest = typeof AuthMcpAuthorizationRequest.Type;
+export type AuthMcpAuthorizationRequest =
+  typeof AuthMcpAuthorizationRequest.Type;
 
 /**
  * The server has already validated the request; nothing here is trusted by the

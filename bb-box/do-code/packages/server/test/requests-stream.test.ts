@@ -37,7 +37,10 @@ const deskPlugin = definePlugin({
       id: "desk",
       list: async () => {
         const value = desk.pending;
-        if (desk.slow) await new Promise<void>((finish) => desk.readings.push({ value, finish }));
+        if (desk.slow)
+          await new Promise<void>((finish) =>
+            desk.readings.push({ value, finish }),
+          );
         return value;
       },
       watch: async (listener) => {
@@ -57,9 +60,12 @@ let thread: ThreadSummary;
  * next one begins one): every list of requests it shows, in order, the first being the read.
  */
 async function open() {
-  await vi.waitFor(async () => expect(await bb.evictThread(thread.id)).toBe(true));
+  await vi.waitFor(async () =>
+    expect(await bb.evictThread(thread.id)).toBe(true),
+  );
   const view = await bb.view("sawyer", thread.id);
-  const said = () => view.states().map((state) => state.requests.map((one) => one.id));
+  const said = () =>
+    view.states().map((state) => state.requests.map((one) => one.id));
   return {
     get said() {
       return said();
@@ -71,7 +77,9 @@ async function open() {
 beforeAll(async () => {
   bb = await createTestDeployment({ plugins: [deskPlugin] });
   await bb.person("sawyer");
-  thread = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", { title: "Requests" });
+  thread = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
+    title: "Requests",
+  });
 });
 afterAll(() => bb?.close());
 

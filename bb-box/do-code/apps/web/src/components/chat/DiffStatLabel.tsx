@@ -1,7 +1,10 @@
 import { memo } from "react";
 import { cn } from "~/lib/utils";
 
-export function hasNonZeroStat(stat: { additions: number; deletions: number }): boolean {
+export function hasNonZeroStat(stat: {
+  additions: number;
+  deletions: number;
+}): boolean {
   return stat.additions > 0 || stat.deletions > 0;
 }
 
@@ -26,7 +29,13 @@ export const DiffStatLabel = memo(function DiffStatLabel(props: {
   showParentheses?: boolean;
   layout?: "aligned" | "inline";
 }) {
-  const { additions, deletions, className, showParentheses = false, layout = "aligned" } = props;
+  const {
+    additions,
+    deletions,
+    className,
+    showParentheses = false,
+    layout = "aligned",
+  } = props;
   return (
     <>
       {showParentheses && <span className="text-muted-foreground">(</span>}

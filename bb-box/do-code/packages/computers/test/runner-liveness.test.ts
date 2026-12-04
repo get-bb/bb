@@ -14,7 +14,9 @@ it("keeps an exec from starting when its cancel arrives first", async () => {
     return true;
   });
   link.cancel("request-id");
-  await expect(link.exec("must not run", { requestId: "request-id" })).rejects.toMatchObject({
+  await expect(
+    link.exec("must not run", { requestId: "request-id" }),
+  ).rejects.toMatchObject({
     code: "aborted",
   });
   expect(frames).toEqual(["exec_cancel"]);
@@ -65,12 +67,15 @@ it("kills a running daemon exec and frees the daemon when it is cancelled", asyn
 it("ends at the host's deadline even when sending the cancel throws", async () => {
   const link = new LinkCore(
     (frame) => {
-      if (JSON.parse(frame).t === "exec_cancel") throw new Error("socket closed");
+      if (JSON.parse(frame).t === "exec_cancel")
+        throw new Error("socket closed");
       return true;
     },
     { execGraceMs: 5 },
   );
-  await expect(link.exec("hang", { timeoutMs: 5 })).rejects.toMatchObject({ code: "timeout" });
+  await expect(link.exec("hang", { timeoutMs: 5 })).rejects.toMatchObject({
+    code: "timeout",
+  });
   expect(link.pendingCount).toBe(0);
 });
 
@@ -83,7 +88,9 @@ it("tells the daemon to stop a command whose host deadline passed", async () => 
     },
     { execGraceMs: 5 },
   );
-  await expect(link.exec("hang", { timeoutMs: 5 })).rejects.toMatchObject({ code: "timeout" });
+  await expect(link.exec("hang", { timeoutMs: 5 })).rejects.toMatchObject({
+    code: "timeout",
+  });
   expect(frames).toEqual(["exec", "exec_cancel"]);
 });
 
@@ -97,7 +104,11 @@ it("starts no daemon exec that was stopped already", async () => {
     audit() {},
   });
   expect(
-    await io.exec("must not run", { env: {}, timeoutMs: 1000, signal: controller.signal }),
+    await io.exec("must not run", {
+      env: {},
+      timeoutMs: 1000,
+      signal: controller.signal,
+    }),
   ).toMatchObject({ exitCode: 130 });
 });
 
@@ -114,17 +125,23 @@ it.skipIf(process.platform !== "linux")(
         shell: "/bin/sh",
         audit() {},
       });
-      const result = io.exec("setsid -f sh -c 'echo $$ > \"$PID_FILE\"; exec sleep 30' &", {
-        env: { PID_FILE: file },
-        timeoutMs: 200,
-      });
+      const result = io.exec(
+        "setsid -f sh -c 'echo $$ > \"$PID_FILE\"; exec sleep 30' &",
+        {
+          env: { PID_FILE: file },
+          timeoutMs: 200,
+        },
+      );
       await expect
         .poll(async () => {
           pid = Number(await readFile(file, "utf8").catch(() => ""));
           return pid > 0;
         })
         .toBe(true);
-      const outcome = await Promise.race([result, delay(1500).then(() => "stuck" as const)]);
+      const outcome = await Promise.race([
+        result,
+        delay(1500).then(() => "stuck" as const),
+      ]);
       expect(outcome).toMatchObject({ exitCode: 124 });
     } finally {
       if (pid > 0)

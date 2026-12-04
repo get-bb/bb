@@ -1,7 +1,12 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { createServer as createTcpServer, type Socket } from "node:net";
 import { LIVENESS } from "@do-code/computers/liveness";
-import { CONNECT_PATH, PING_FRAME, PONG_FRAME, SUPERSEDED_CLOSE_CODE } from "@do-code/protocol";
+import {
+  CONNECT_PATH,
+  PING_FRAME,
+  PONG_FRAME,
+  SUPERSEDED_CLOSE_CODE,
+} from "@do-code/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { type WebSocket, WebSocketServer } from "ws";
 import { keepConnected } from "../src/connection.ts";
@@ -42,7 +47,10 @@ async function server() {
   };
   const sockets = new WebSocketServer({ noServer: true });
   const http: Server = createServer((request, response) => {
-    if (request.url !== CONNECT_PATH || request.headers.authorization !== "Bearer the-token") {
+    if (
+      request.url !== CONNECT_PATH ||
+      request.headers.authorization !== "Bearer the-token"
+    ) {
       response.writeHead(404).end();
       return;
     }
@@ -56,7 +64,9 @@ async function server() {
   });
   http.on("upgrade", (request: IncomingMessage, raw: Socket, head: Buffer) => {
     if (state.refuseWith !== undefined) {
-      raw.end(`HTTP/1.1 ${state.refuseWith} Refused\r\nconnection: close\r\n\r\n`);
+      raw.end(
+        `HTTP/1.1 ${state.refuseWith} Refused\r\nconnection: close\r\n\r\n`,
+      );
       return;
     }
     sockets.handleUpgrade(request, raw, head, (socket) => {
@@ -97,7 +107,13 @@ function daemon(address: string, timings: Partial<typeof LIVENESS> = {}) {
     onOpen: () => opens++,
     onFrame: () => {},
     log: (line) => lines.push(line),
-    timings: { pingEveryMs: 60, answerWithinMs: 60, askEveryMs: 80, askWithinMs: 500, ...timings },
+    timings: {
+      pingEveryMs: 60,
+      answerWithinMs: 60,
+      askEveryMs: 80,
+      askWithinMs: 500,
+      ...timings,
+    },
     backoffMs: 20,
     signal: stop.signal,
   });
@@ -139,12 +155,16 @@ describe("the daemon's connection", () => {
     expect(it.lines).toContain(
       `${address} stopped answering. Ending this connection to dial again.`,
     );
-    expect(it.lines.filter((line) => line.startsWith("Connected"))).toHaveLength(2);
+    expect(
+      it.lines.filter((line) => line.startsWith("Connected")),
+    ).toHaveLength(2);
   });
 
   it("is back within a minute of a silent server, with the waits it really has", () => {
     const firstBackoff = 1_000;
-    expect(LIVENESS.pingEveryMs + LIVENESS.answerWithinMs + firstBackoff).toBeLessThan(60_000);
+    expect(
+      LIVENESS.pingEveryMs + LIVENESS.answerWithinMs + firstBackoff,
+    ).toBeLessThan(60_000);
   });
 
   it("dials again when the address leads to a server that does not have its connection", async () => {
@@ -197,7 +217,9 @@ describe("the daemon's connection", () => {
     const it = daemon(`http://127.0.0.1:${port}`, { openWithinMs: 100 });
     await until(() => taken.length >= 3);
     expect(it.opens()).toBe(0);
-    expect(it.lines.filter((line) => line.startsWith("Disconnected")).length).toBeGreaterThan(1);
+    expect(
+      it.lines.filter((line) => line.startsWith("Disconnected")).length,
+    ).toBeGreaterThan(1);
   });
 
   it("keeps trying a server that refuses it, and stops for one that replaced it", async () => {
@@ -205,11 +227,16 @@ describe("the daemon's connection", () => {
     state.refuseWith = 401;
     const it = daemon(address);
     await until(() => it.lines.length >= 3);
-    expect(it.lines[0]).toMatch(/^The server refused this computer's token \(1 in a row\)/);
+    expect(it.lines[0]).toMatch(
+      /^The server refused this computer's token \(1 in a row\)/,
+    );
     expect(it.lines[2]).toMatch(/\(3 in a row\)/);
     state.refuseWith = undefined;
     await until(() => it.opens() === 1);
-    state.sockets[0]!.socket.close(SUPERSEDED_CLOSE_CODE, "Replaced by a newer connection");
+    state.sockets[0]!.socket.close(
+      SUPERSEDED_CLOSE_CODE,
+      "Replaced by a newer connection",
+    );
     expect(await it.ended).toBe("superseded");
   });
 });

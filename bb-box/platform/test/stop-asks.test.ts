@@ -10,7 +10,9 @@ import { appsDir, cleanUp, fixture, startPlatform } from "./platform.ts";
 afterAll(cleanUp);
 
 test("a backend asking the platform for things while it stops is told it is stopping", async () => {
-  const platform = await startPlatform({ apps: appsDir(fixture("apps", "teller")) });
+  const platform = await startPlatform({
+    apps: appsDir(fixture("apps", "teller")),
+  });
   await platform.waitFor(/\[teller\] teller: ticking/);
 
   const started = Date.now();

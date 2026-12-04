@@ -1,4 +1,7 @@
-export function forwardWheelToTimeline(event: WheelEvent, timeline: HTMLElement): void {
+export function forwardWheelToTimeline(
+  event: WheelEvent,
+  timeline: HTMLElement,
+): void {
   if (event.defaultPrevented || event.ctrlKey || event.deltaY === 0) return;
   event.preventDefault();
 

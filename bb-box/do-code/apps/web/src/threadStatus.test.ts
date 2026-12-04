@@ -4,7 +4,11 @@
 // three) is the EXPECTED table, and each case's snapshot holds the runs it names with their times,
 // the commands it left running and a sub-thread's own work as the projection said them
 // (`projectThread`, deleted with step 2.3), case for case.
-import { createIdAliases, aliasOf, threadRunsOfAliases } from "@do-code/client/page/aliases";
+import {
+  createIdAliases,
+  aliasOf,
+  threadRunsOfAliases,
+} from "@do-code/client/page/aliases";
 import type {
   ChatMessage,
   PendingRequest,
@@ -18,7 +22,11 @@ import { presentBackgroundWork, threadWorkOf } from "./threadStatus";
 
 const T0 = Date.UTC(2026, 10, 10);
 const at = (seconds: number) => T0 + seconds * 1_000;
-const user = (id: string, s: number, extra: Partial<ChatMessage> = {}): ChatMessage => ({
+const user = (
+  id: string,
+  s: number,
+  extra: Partial<ChatMessage> = {},
+): ChatMessage => ({
   id: `entry_${id}`,
   clientId: id,
   role: "user",
@@ -27,7 +35,11 @@ const user = (id: string, s: number, extra: Partial<ChatMessage> = {}): ChatMess
   createdAt: at(s),
   ...extra,
 });
-const reply = (id: string, s: number, extra: Partial<ChatMessage> = {}): ChatMessage => ({
+const reply = (
+  id: string,
+  s: number,
+  extra: Partial<ChatMessage> = {},
+): ChatMessage => ({
   id,
   role: "assistant",
   parts: [{ type: "text", text: "Done." }],
@@ -61,7 +73,11 @@ const errorNotice = (
   createdAt: at(s),
   ...(errorClass === undefined ? {} : { errorClass }),
 });
-const queued = (id: string, s: number, extra: Partial<QueuedInput> = {}): QueuedInput => ({
+const queued = (
+  id: string,
+  s: number,
+  extra: Partial<QueuedInput> = {},
+): QueuedInput => ({
   id,
   mode: "followUp",
   text: id,
@@ -73,7 +89,11 @@ const subthreadStart = (call: string, child: string, s: number): ChatMessage =>
   reply(`start_${call}`, s, {
     parts: [
       {
-        ...tool(call, "subthread", "done", { action: "start", title: child, task: "go" }),
+        ...tool(call, "subthread", "done", {
+          action: "start",
+          title: child,
+          task: "go",
+        }),
         details: { childId: child, title: child },
       },
       { type: "text", text: "Started." },
@@ -150,14 +170,19 @@ const CASES: Record<string, Case> = {
   "a thread that never ran": { messages: [] },
   "a run that finished": { messages: [user("u1", 1), reply("a1", 2)] },
   "a run at work": {
-    messages: [user("u1", 1), reply("a1", 2, { status: "streaming", endedAt: undefined as never })],
+    messages: [
+      user("u1", 1),
+      reply("a1", 2, { status: "streaming", endedAt: undefined as never }),
+    ],
     busy: true,
   },
   "a run at work before its reply": { messages: [user("u1", 1)], busy: true },
   "a reply mid tool round": {
     messages: [
       user("u1", 1),
-      reply("a1", 2, { parts: [{ type: "text", text: "x" }, tool("c1", "read", "running")] }),
+      reply("a1", 2, {
+        parts: [{ type: "text", text: "x" }, tool("c1", "read", "running")],
+      }),
     ],
     busy: true,
   },
@@ -167,7 +192,11 @@ const CASES: Record<string, Case> = {
   "a run whose reply failed": {
     messages: [
       user("u1", 1),
-      reply("a1", 2, { status: "error", error: "Provider down", errorClass: "provider_error" }),
+      reply("a1", 2, {
+        status: "error",
+        error: "Provider down",
+        errorClass: "provider_error",
+      }),
     ],
   },
   "a run whose reply failed with nothing said": {
@@ -176,15 +205,26 @@ const CASES: Record<string, Case> = {
   "a usage limit, then a queued message": {
     messages: [
       user("u1", 1),
-      reply("a1", 2, { status: "error", error: "Limit hit", errorClass: "usage_limit" }),
+      reply("a1", 2, {
+        status: "error",
+        error: "Limit hit",
+        errorClass: "usage_limit",
+      }),
     ],
     queue: [queued("q1", 9)],
   },
   "a usage limit as the latest run": {
-    messages: [user("u1", 1), reply("a1", 2), errorNotice("n1", 4, "Limit", "usage_limit")],
+    messages: [
+      user("u1", 1),
+      reply("a1", 2),
+      errorNotice("n1", 4, "Limit", "usage_limit"),
+    ],
   },
   "a stopped run": {
-    messages: [user("u1", 1), reply("a1", 2, { status: "aborted", endedAt: at(3) })],
+    messages: [
+      user("u1", 1),
+      reply("a1", 2, { status: "aborted", endedAt: at(3) }),
+    ],
   },
   "two runs, the second at work, a message queued": {
     messages: [
@@ -201,7 +241,10 @@ const CASES: Record<string, Case> = {
     queue: [queued("q1", 5, { held: true } as never)],
   },
   "a steer waiting for the run at work": {
-    messages: [user("u1", 1), reply("a1", 2, { status: "streaming", endedAt: undefined as never })],
+    messages: [
+      user("u1", 1),
+      reply("a1", 2, { status: "streaming", endedAt: undefined as never }),
+    ],
     busy: true,
     queue: [queued("s1", 3, { mode: "steer" })],
   },
@@ -216,7 +259,11 @@ const CASES: Record<string, Case> = {
     messages: [user("u1", 1), subthreadStart("c1", "thr_child", 2)],
   },
   "a run whose sub-thread reported": {
-    messages: [user("u1", 1), subthreadStart("c1", "thr_child", 2), reported("thr_child", 9)],
+    messages: [
+      user("u1", 1),
+      subthreadStart("c1", "thr_child", 2),
+      reported("thr_child", 9),
+    ],
   },
   "a run whose sub-thread waits on a person": {
     messages: [user("u1", 1), subthreadStart("c1", "thr_child", 2)],
@@ -232,12 +279,18 @@ const CASES: Record<string, Case> = {
     ],
   },
   "a failed run whose sub-thread is at work": {
-    messages: [user("u1", 1), subthreadStart("c1", "thr_child", 2), errorNotice("n1", 4, "Boom")],
+    messages: [
+      user("u1", 1),
+      subthreadStart("c1", "thr_child", 2),
+      errorNotice("n1", 4, "Boom"),
+    ],
   },
   "a call left running after its run": {
     messages: [
       user("u1", 1),
-      reply("a1", 2, { parts: [tool("c1", "visual", "running"), { type: "text", text: "x" }] }),
+      reply("a1", 2, {
+        parts: [tool("c1", "visual", "running"), { type: "text", text: "x" }],
+      }),
     ],
   },
   "a persistent call left running": {
@@ -255,7 +308,10 @@ const CASES: Record<string, Case> = {
     messages: [
       user("u1", 1),
       reply("a1", 2, {
-        parts: [tool("c1", "bash", "running", { command: "sleep" }), { type: "text", text: "x" }],
+        parts: [
+          tool("c1", "bash", "running", { command: "sleep" }),
+          { type: "text", text: "x" },
+        ],
       }),
     ],
   },
@@ -310,7 +366,10 @@ const CASES: Record<string, Case> = {
     ],
   },
   "commands left running while a run is at work": {
-    messages: [user("u1", 1), reply("a1", 2, { status: "streaming", endedAt: undefined as never })],
+    messages: [
+      user("u1", 1),
+      reply("a1", 2, { status: "streaming", endedAt: undefined as never }),
+    ],
     busy: true,
     resources: [
       {
@@ -335,7 +394,10 @@ const CASES: Record<string, Case> = {
     ],
   },
   "a sub-thread at work": {
-    messages: [user("u1", 1), reply("a1", 2, { status: "streaming", endedAt: undefined as never })],
+    messages: [
+      user("u1", 1),
+      reply("a1", 2, { status: "streaming", endedAt: undefined as never }),
+    ],
     busy: true,
     parentId: "thr_parent",
   },
@@ -345,7 +407,10 @@ const CASES: Record<string, Case> = {
     status: "waiting",
     parentId: "thr_parent",
   },
-  "a sub-thread at rest": { messages: [user("u1", 1), reply("a1", 2)], parentId: "thr_parent" },
+  "a sub-thread at rest": {
+    messages: [user("u1", 1), reply("a1", 2)],
+    parentId: "thr_parent",
+  },
   "a sub-thread that failed": {
     messages: [user("u1", 1), reply("a1", 2, { status: "error", error: "x" })],
     parentId: "thr_parent",
@@ -359,7 +424,19 @@ const CASES: Record<string, Case> = {
  * going (kind: description).
  */
 const EXPECTED: Record<string, readonly unknown[]> = {
-  "a thread that never ran": [null, null, null, null, null, null, null, false, null, false, []],
+  "a thread that never ran": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    false,
+    null,
+    false,
+    [],
+  ],
   "a run that finished": [
     "run:u1",
     "completed",
@@ -776,7 +853,9 @@ describe("how a thread's work stands", () => {
         work.runlessWorkStartedAt !== null,
         work.resumableRunId,
         work.hasHeldQueuedRuns,
-        work.backgroundTasks.map((task) => `${task.kind}:${task.description ?? ""}`),
+        work.backgroundTasks.map(
+          (task) => `${task.kind}:${task.description ?? ""}`,
+        ),
       ]).toEqual(EXPECTED[name]);
       expect({
         latestRun: work.latestRun,
@@ -796,25 +875,31 @@ describe("how a thread's work stands", () => {
       activeRunId: "run:u1",
       activityStartedAt: new Date(at(1)).toISOString(),
     });
-    expect(both(CASES["a reply mid tool round"]!).work.latestRun?.assistantMessageId).toBe("a1:0");
+    expect(
+      both(CASES["a reply mid tool round"]!).work.latestRun?.assistantMessageId,
+    ).toBe("a1:0");
   });
 
   it("says what a thread at rest left going over the composer", () => {
     const tasks = (name: string) => both(CASES[name]!).work.backgroundTasks;
-    expect(presentBackgroundWork(tasks("a command left running"))).toMatchObject({
+    expect(
+      presentBackgroundWork(tasks("a command left running")),
+    ).toMatchObject({
       title: "Running: sleep",
       waiting: false,
     });
     expect(
-      presentBackgroundWork(tasks("a run that started a sub-thread still at work")),
+      presentBackgroundWork(
+        tasks("a run that started a sub-thread still at work"),
+      ),
     ).toMatchObject({
       title: "Waiting on subagent thr_child",
       waiting: true,
       items: [{ kind: "subagent", childThreadId: "thr_child" }],
     });
-    expect(presentBackgroundWork(tasks("commands and calls left running"))?.title).toBe(
-      "Waiting on 4 commands and 4 background tasks",
-    );
+    expect(
+      presentBackgroundWork(tasks("commands and calls left running"))?.title,
+    ).toBe("Waiting on 4 commands and 4 background tasks");
     expect(presentBackgroundWork([])).toBeNull();
   });
 });

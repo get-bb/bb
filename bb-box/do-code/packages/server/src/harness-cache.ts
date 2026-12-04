@@ -9,4 +9,7 @@
  * as its parent lists it did not follow its approval request (plugins/test/subthreads.test.ts).
  * What is dropped is read again from SQLite when it is next needed.
  */
-export const HARNESS_CACHE = { contextRetentionMs: 0, documentRetentionMs: 1_000 } as const;
+export const HARNESS_CACHE = {
+  contextRetentionMs: 0,
+  documentRetentionMs: 1_000,
+} as const;

@@ -2,7 +2,10 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { act, render, type Screen } from "../../test/render";
-import { RESIZABLE_WIDTH_PROPERTY, useResizableWidth } from "./useResizableWidth";
+import {
+  RESIZABLE_WIDTH_PROPERTY,
+  useResizableWidth,
+} from "./useResizableWidth";
 
 function Panel({
   edge = "left",
@@ -39,16 +42,23 @@ async function renderPanel() {
       return 42;
     }),
   );
-  stack.use(vi.spyOn(window, "cancelAnimationFrame").mockImplementation(cancelAnimationFrame));
+  stack.use(
+    vi
+      .spyOn(window, "cancelAnimationFrame")
+      .mockImplementation(cancelAnimationFrame),
+  );
   const setItem = stack.use(vi.spyOn(Storage.prototype, "setItem"));
   localStorage.clear();
   stack.defer(() => localStorage.clear());
   let screen: Screen = stack.use(await render(<Panel />));
   const container = () => screen.container;
-  const host = () => container().querySelector<HTMLElement>("[data-testid=host]")!;
+  const host = () =>
+    container().querySelector<HTMLElement>("[data-testid=host]")!;
 
   function handle() {
-    const element = container().querySelector<HTMLElement>("[data-testid=handle]")!;
+    const element = container().querySelector<HTMLElement>(
+      "[data-testid=handle]",
+    )!;
     // Synthetic pointers have no active pointer for the browser to capture.
     element.setPointerCapture = () => {
       captured = true;
@@ -72,7 +82,12 @@ async function renderPanel() {
     shownWidth: () => Number(container().querySelector("output")!.textContent),
     liveWidth: () => host().style.getPropertyValue(RESIZABLE_WIDTH_PROPERTY),
     pointer(
-      type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel" | "lostpointercapture",
+      type:
+        | "pointerdown"
+        | "pointermove"
+        | "pointerup"
+        | "pointercancel"
+        | "lostpointercapture",
       clientX = 100,
     ) {
       handle().dispatchEvent(
@@ -101,7 +116,14 @@ describe("panel resize cleanup", () => {
     "clears the cursor and pending resize after %s",
     async (reason) => {
       await using panel = await renderPanel();
-      const { pointer, host, shownWidth, liveWidth, setItem, cancelAnimationFrame } = panel;
+      const {
+        pointer,
+        host,
+        shownWidth,
+        liveWidth,
+        setItem,
+        cancelAnimationFrame,
+      } = panel;
       await act(() => {
         pointer("pointerdown");
         pointer("pointermove", 50);
@@ -109,7 +131,9 @@ describe("panel resize cleanup", () => {
       const resizedHost = host();
       await act(() => panel.frame());
       expect(liveWidth()).toBe("450px");
-      expect(resizedHost.style.getPropertyValue("transition-property")).toBe("none");
+      expect(resizedHost.style.getPropertyValue("transition-property")).toBe(
+        "none",
+      );
       expect(shownWidth()).toBe(400);
       await act(() => pointer("pointermove", 25));
       expect(bodyStyle().cursor).toBe("col-resize");
@@ -123,14 +147,19 @@ describe("panel resize cleanup", () => {
       expect(bodyStyle().cursor).toBe("");
       expect(bodyStyle().userSelect).toBe("");
       expect(panel.captured).toBe(false);
-      expect(resizedHost.style.getPropertyValue("transition-property")).toBe("");
+      expect(resizedHost.style.getPropertyValue("transition-property")).toBe(
+        "",
+      );
       expect(cancelAnimationFrame).toHaveBeenCalledWith(42);
       if (reason === "unmount") {
         expect(setItem).not.toHaveBeenCalled();
         await panel.mountFresh();
       } else {
         expect(shownWidth()).toBe(475);
-        expect(setItem).toHaveBeenCalledExactlyOnceWith("test-panel-width", "475");
+        expect(setItem).toHaveBeenCalledExactlyOnceWith(
+          "test-panel-width",
+          "475",
+        );
       }
     },
   );
@@ -147,7 +176,10 @@ describe("panel resize cleanup", () => {
         pointer("pointerup", edge === "left" ? 25 : 175);
       });
       expect(shownWidth()).toBe(475);
-      expect(setItem).toHaveBeenCalledExactlyOnceWith("test-panel-width", "475");
+      expect(setItem).toHaveBeenCalledExactlyOnceWith(
+        "test-panel-width",
+        "475",
+      );
       expect(cancelAnimationFrame).toHaveBeenCalledWith(42);
     },
   );
@@ -155,24 +187,30 @@ describe("panel resize cleanup", () => {
   it.each([
     [800, 450],
     [450, 800],
-  ])("uses updated bounds during a drag from max %s to %s", async (initialMax, nextMax) => {
-    await using panel = await renderPanel();
-    const { pointer, shownWidth, liveWidth, setItem } = panel;
-    await panel.rerender(<Panel maxWidth={initialMax} />);
-    await act(() => {
-      pointer("pointerdown");
-      pointer("pointermove", -200);
-    });
-    await act(() => panel.frame());
-    expect(liveWidth()).toBe(`${Math.min(700, initialMax)}px`);
-    await panel.rerender(<Panel maxWidth={nextMax} />);
-    await act(() => pointer("pointermove", -250));
-    await act(() => panel.frame());
-    expect(liveWidth()).toBe(`${Math.min(750, nextMax)}px`);
-    await act(() => pointer("pointerup", -300));
-    expect(shownWidth()).toBe(nextMax);
-    expect(setItem).toHaveBeenCalledExactlyOnceWith("test-panel-width", String(nextMax));
-  });
+  ])(
+    "uses updated bounds during a drag from max %s to %s",
+    async (initialMax, nextMax) => {
+      await using panel = await renderPanel();
+      const { pointer, shownWidth, liveWidth, setItem } = panel;
+      await panel.rerender(<Panel maxWidth={initialMax} />);
+      await act(() => {
+        pointer("pointerdown");
+        pointer("pointermove", -200);
+      });
+      await act(() => panel.frame());
+      expect(liveWidth()).toBe(`${Math.min(700, initialMax)}px`);
+      await panel.rerender(<Panel maxWidth={nextMax} />);
+      await act(() => pointer("pointermove", -250));
+      await act(() => panel.frame());
+      expect(liveWidth()).toBe(`${Math.min(750, nextMax)}px`);
+      await act(() => pointer("pointerup", -300));
+      expect(shownWidth()).toBe(nextMax);
+      expect(setItem).toHaveBeenCalledExactlyOnceWith(
+        "test-panel-width",
+        String(nextMax),
+      );
+    },
+  );
 
   it("handles release before any move event", async () => {
     await using panel = await renderPanel();

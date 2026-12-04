@@ -1,4 +1,8 @@
-import { Heading, type HeadingLevel, type HeadingProps } from "@astryxdesign/core/Heading";
+import {
+  Heading,
+  type HeadingLevel,
+  type HeadingProps,
+} from "@astryxdesign/core/Heading";
 
 /**
  * An Astryx Heading whose element (h1–h6) is its place in the page's outline, drawn with another

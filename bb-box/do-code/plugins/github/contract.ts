@@ -79,7 +79,10 @@ export type MyPullRequests = {
 };
 
 const ConnectionShape = Type.Unsafe<GithubConnection>(Type.Any());
-const OnWork = { threadId: Type.String(), resourceId: Type.Optional(Type.String()) };
+const OnWork = {
+  threadId: Type.String(),
+  resourceId: Type.Optional(Type.String()),
+};
 const Opened = Type.Object({
   resourceId: Type.String(),
   url: Type.String(),
@@ -97,7 +100,8 @@ export const github = contract("github", {
     audit: false,
     input: Type.Object({}),
     output: ConnectionShape,
-    description: "Whether the caller has connected GitHub, and as whom. Never the token.",
+    description:
+      "Whether the caller has connected GitHub, and as whom. Never the token.",
     doors: { http: { method: "GET", path: "/github/connection" } },
   }),
   connect: op({
@@ -105,9 +109,12 @@ export const github = contract("github", {
     own: () => true,
     kind: "write",
     secret: ["token"],
-    input: Type.Object({ token: Type.String({ minLength: 1, maxLength: 1000 }) }),
+    input: Type.Object({
+      token: Type.String({ minLength: 1, maxLength: 1000 }),
+    }),
     output: ConnectionShape,
-    description: "Connect the caller's GitHub account with a personal access token",
+    description:
+      "Connect the caller's GitHub account with a personal access token",
     doors: { http: { method: "POST", path: "/github/connection" } },
   }),
   startConnect: op({
@@ -122,7 +129,8 @@ export const github = contract("github", {
       /** Seconds to leave between two calls of `pollConnect`. */
       interval: Type.Number(),
     }),
-    description: "Begin connecting GitHub by a code the person types in at GitHub",
+    description:
+      "Begin connecting GitHub by a code the person types in at GitHub",
     doors: { http: { method: "POST", path: "/github/connection/device" } },
   }),
   pollConnect: op({
@@ -163,7 +171,8 @@ export const github = contract("github", {
       mergedSince: Type.Optional(Type.Number()),
     }),
     output: Type.Unsafe<MyPullRequests>(Type.Any()),
-    description: "The caller's own pull requests on GitHub, most recently changed first",
+    description:
+      "The caller's own pull requests on GitHub, most recently changed first",
     doors: { http: { method: "GET", path: "/github/pull-requests" } },
   }),
   /** A person's connection as it is kept, for the thread that is about to use it. */
@@ -174,7 +183,10 @@ export const github = contract("github", {
     audit: false,
     input: Type.Object({}),
     // `store`: the store it is kept in, which what is sealed is bound to.
-    output: Type.Object({ sealed: Type.Union([Type.String(), Type.Null()]), store: Type.String() }),
+    output: Type.Object({
+      sealed: Type.Union([Type.String(), Type.Null()]),
+      store: Type.String(),
+    }),
   }),
 
   /**
@@ -185,7 +197,10 @@ export const github = contract("github", {
     scope: "thread",
     thread: "write",
     input: Type.Object({ threadId: Type.String() }),
-    output: Type.Object({ connected: Type.Boolean(), login: Type.Optional(Type.String()) }),
+    output: Type.Object({
+      connected: Type.Boolean(),
+      login: Type.Optional(Type.String()),
+    }),
     description: "Whether a thread's owner has connected GitHub, by login only",
     doors: { http: { method: "GET", path: "/github/:threadId/status" } },
   }),
@@ -196,7 +211,10 @@ export const github = contract("github", {
     input: Type.Object({
       ...OnWork,
       setUpstream: Type.Optional(
-        Type.Boolean({ description: "Have the branch follow what it is pushed to. Default: yes." }),
+        Type.Boolean({
+          description:
+            "Have the branch follow what it is pushed to. Default: yes.",
+        }),
       ),
       force: Type.Optional(
         Type.Boolean({
@@ -211,7 +229,8 @@ export const github = contract("github", {
       remote: Type.String(),
       message: Type.String(),
     }),
-    description: "Push a worktree's or repository's branch to its remote, as the thread's owner",
+    description:
+      "Push a worktree's or repository's branch to its remote, as the thread's owner",
     doors: {
       agent: {
         name: "push",
@@ -237,17 +256,29 @@ export const github = contract("github", {
       repository: Type.Optional(Type.String()),
     }),
     output: Opened,
-    description: "Push a branch and open a pull request for it as the thread's owner",
-    doors: { http: { method: "POST", path: "/github/:threadId/pull-requests", status: 201 } },
+    description:
+      "Push a branch and open a pull request for it as the thread's owner",
+    doors: {
+      http: {
+        method: "POST",
+        path: "/github/:threadId/pull-requests",
+        status: 201,
+      },
+    },
   }),
   track: op({
     scope: "thread",
     kind: "write",
     thread: "write",
-    input: Type.Object({ threadId: Type.String(), url: Type.String({ minLength: 1 }) }),
+    input: Type.Object({
+      threadId: Type.String(),
+      url: Type.String({ minLength: 1 }),
+    }),
     output: Type.Unsafe<Resource>(Type.Any()),
     description: "Put a pull request on a thread's list by its address",
-    doors: { http: { method: "POST", path: "/github/:threadId/pull-requests/track" } },
+    doors: {
+      http: { method: "POST", path: "/github/:threadId/pull-requests/track" },
+    },
   }),
   /** Read every tracked pull request that is not over again. What the thread's alarm does. */
   refresh: op({

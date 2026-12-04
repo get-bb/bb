@@ -1,12 +1,20 @@
 import type { ScopedThreadRef } from "@do-code/shared/types";
-import { type RefObject, useEffect, useEffectEvent, useSyncExternalStore } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useSyncExternalStore,
+} from "react";
 
 export const THREAD_CONTEXT_DROP_EVENT = "do-code:thread-context-drop";
 
 export function useThreadContextDrop(
   targetRef: RefObject<EventTarget | null>,
   targetKey: string,
-  onDrop: (refs: ReadonlyArray<ScopedThreadRef>, isActive: () => boolean) => void,
+  onDrop: (
+    refs: ReadonlyArray<ScopedThreadRef>,
+    isActive: () => boolean,
+  ) => void,
 ) {
   const handleDrop = useEffectEvent(onDrop);
   useEffect(() => {
@@ -14,7 +22,10 @@ export function useThreadContextDrop(
     if (!target) return;
     let active = true;
     const listener = (event: Event) =>
-      handleDrop((event as CustomEvent<ReadonlyArray<ScopedThreadRef>>).detail, () => active);
+      handleDrop(
+        (event as CustomEvent<ReadonlyArray<ScopedThreadRef>>).detail,
+        () => active,
+      );
     target.addEventListener(THREAD_CONTEXT_DROP_EVENT, listener);
     return () => {
       active = false;
@@ -92,7 +103,9 @@ export function dropThreadContext(
 ): boolean {
   const target = findDropTarget(point);
   if (!target || threads.length === 0) return false;
-  target.dispatchEvent(new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: threads }));
+  target.dispatchEvent(
+    new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: threads }),
+  );
   return true;
 }
 

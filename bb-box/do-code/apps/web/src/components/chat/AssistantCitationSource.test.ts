@@ -51,7 +51,10 @@ class TestElement {
   };
 
   contains(node: TestElement | null): boolean {
-    return node === this || (node?.parentNode ? this.contains(node.parentNode) : false);
+    return (
+      node === this ||
+      (node?.parentNode ? this.contains(node.parentNode) : false)
+    );
   }
 }
 
@@ -89,14 +92,16 @@ class TestRange {
     this.startContainer = node;
     this.startOffset = offset;
     this.collapsed =
-      this.startContainer === this.endContainer && this.startOffset === this.endOffset;
+      this.startContainer === this.endContainer &&
+      this.startOffset === this.endOffset;
   }
 
   setEnd(node: TestElement, offset: number) {
     this.endContainer = node;
     this.endOffset = offset;
     this.collapsed =
-      this.startContainer === this.endContainer && this.startOffset === this.endOffset;
+      this.startContainer === this.endContainer &&
+      this.startOffset === this.endOffset;
   }
 
   toString() {
@@ -124,7 +129,9 @@ class TestSelection {
 }
 
 function createSource({ reducedMotion = false } = {}) {
-  vi.stubGlobal("window", { matchMedia: vi.fn(() => ({ matches: reducedMotion })) });
+  vi.stubGlobal("window", {
+    matchMedia: vi.fn(() => ({ matches: reducedMotion })),
+  });
   let now = 0;
   vi.stubGlobal("performance", { now: () => now });
   const frames = new Map<number, FrameRequestCallback>();
@@ -133,7 +140,9 @@ function createSource({ reducedMotion = false } = {}) {
     frames.set(++nextFrame, callback);
     return nextFrame;
   });
-  vi.stubGlobal("cancelAnimationFrame", (frame: number) => frames.delete(frame));
+  vi.stubGlobal("cancelAnimationFrame", (frame: number) =>
+    frames.delete(frame),
+  );
   const flushFrame = () => {
     const callbacks = [...frames.values()];
     frames.clear();
@@ -190,9 +199,13 @@ function createSource({ reducedMotion = false } = {}) {
   let sourceTop = 200;
   let measured = true;
   let rangeHeight = 20;
-  root.getBoundingClientRect = () => rect(sourceTop - scrollNode.scrollTop, 300);
+  root.getBoundingClientRect = () =>
+    rect(sourceTop - scrollNode.scrollTop, 300);
   mocks.resolveRange.mockImplementation(
-    () => new TestRange(text, () => rect(sourceTop - scrollNode.scrollTop, rangeHeight)),
+    () =>
+      new TestRange(text, () =>
+        rect(sourceTop - scrollNode.scrollTop, rangeHeight),
+      ),
   );
   const listeners = new Set<() => void>();
   const listen = (callback: () => void) => {
@@ -202,13 +215,16 @@ function createSource({ reducedMotion = false } = {}) {
   const layoutChanged = () => {
     for (const listener of listeners) listener();
   };
-  let pending: { options: { offset: number }; resolve: () => void } | null = null;
-  const scrollToOffset = vi.fn((options: { offset: number; animated?: boolean }) => {
-    pending?.resolve();
-    return new Promise<void>((resolve) => {
-      pending = { options, resolve };
-    });
-  });
+  let pending: { options: { offset: number }; resolve: () => void } | null =
+    null;
+  const scrollToOffset = vi.fn(
+    (options: { offset: number; animated?: boolean }) => {
+      pending?.resolve();
+      return new Promise<void>((resolve) => {
+        pending = { options, resolve };
+      });
+    },
+  );
   const finishScroll = async () => {
     const scroll = pending;
     if (!scroll) throw new Error("No citation scroll is pending");
@@ -224,7 +240,8 @@ function createSource({ reducedMotion = false } = {}) {
       scroll: scrollNode.scrollTop,
       indexByKey: () => 1,
       sizeAtIndex: () => (measured ? 300 : undefined),
-      listenToPosition: (_key: string, callback: () => void) => listen(callback),
+      listenToPosition: (_key: string, callback: () => void) =>
+        listen(callback),
       listen: (_signal: string, callback: () => void) => listen(callback),
     }),
     scrollToOffset,
@@ -256,7 +273,9 @@ function createSource({ reducedMotion = false } = {}) {
     return cleanup;
   };
   const mountComment = (
-    range = new TestRange(text, () => rect(sourceTop - scrollNode.scrollTop, rangeHeight)),
+    range = new TestRange(text, () =>
+      rect(sourceTop - scrollNode.scrollTop, rangeHeight),
+    ),
   ) => {
     const onUnavailable = vi.fn();
     const cleanup = observeAssistantCitationCommentSource({
@@ -274,7 +293,9 @@ function createSource({ reducedMotion = false } = {}) {
   const mutation = (changed: TestElement, removed: TestElement[] = []) => {
     for (const callback of mutationCallbacks) {
       callback(
-        [{ target: changed, addedNodes: [], removedNodes: removed }] as unknown as MutationRecord[],
+        [
+          { target: changed, addedNodes: [], removedNodes: removed },
+        ] as unknown as MutationRecord[],
         {} as MutationObserver,
       );
     }
@@ -310,8 +331,10 @@ function createSource({ reducedMotion = false } = {}) {
     setSourceTop: (value: number) => {
       sourceTop = value;
     },
-    highlight: () => highlights.get("do-code-assistant-citation")?.values().next().value,
-    commentHighlight: () => highlights.get("do-code-assistant-citation-comment"),
+    highlight: () =>
+      highlights.get("do-code-assistant-citation")?.values().next().value,
+    commentHighlight: () =>
+      highlights.get("do-code-assistant-citation-comment"),
     cleanup: () => {
       for (const cleanup of cleanups) cleanup();
     },
@@ -341,7 +364,10 @@ describe("assistant citation source lifecycle", () => {
     source.setRangeHeight(20);
     source.layoutChanged();
     source.flushFrame();
-    expect(source.scrollToOffset).toHaveBeenCalledExactlyOnceWith({ offset: 80, animated: true });
+    expect(source.scrollToOffset).toHaveBeenCalledExactlyOnceWith({
+      offset: 80,
+      animated: true,
+    });
     expect(source.highlight()).toBeUndefined();
     expect(source.root.animations).toHaveLength(0);
 
@@ -355,7 +381,10 @@ describe("assistant citation source lifecycle", () => {
     expect(source.target.onComplete).not.toHaveBeenCalled();
     await source.finishScroll();
     expect(source.target.onComplete).not.toHaveBeenCalled();
-    expect(source.scrollToOffset).toHaveBeenLastCalledWith({ offset: 140, animated: true });
+    expect(source.scrollToOffset).toHaveBeenLastCalledWith({
+      offset: 140,
+      animated: true,
+    });
     await source.finishScroll();
     expect(source.target.onComplete).toHaveBeenCalledOnce();
     expect(source.highlight()?.getBoundingClientRect().top).toBe(120);
@@ -446,7 +475,10 @@ describe("assistant citation source lifecycle", () => {
     const source = createSource({ reducedMotion: true });
     source.mount();
     source.flushFrame();
-    expect(source.scrollToOffset).toHaveBeenCalledWith({ offset: 80, animated: false });
+    expect(source.scrollToOffset).toHaveBeenCalledWith({
+      offset: 80,
+      animated: false,
+    });
     expect(source.highlight()).toBeUndefined();
     await source.finishScroll();
     expect(source.target.activationRef.current.pulse?.reducedMotion).toBe(true);
@@ -503,11 +535,17 @@ describe("assistant citation source lifecycle", () => {
     const source = createSource();
     source.mount();
     source.flushFrame();
-    expect(source.scrollToOffset).toHaveBeenCalledWith({ offset: 80, animated: true });
+    expect(source.scrollToOffset).toHaveBeenCalledWith({
+      offset: 80,
+      animated: true,
+    });
     source.target.activationRef.current.dismissed = true;
     source.target.activationRef.current.cancelScroll?.();
     source.scrollNode.scrollTop = 4300;
-    expect(source.scrollToOffset).toHaveBeenLastCalledWith({ offset: 4300, animated: false });
+    expect(source.scrollToOffset).toHaveBeenLastCalledWith({
+      offset: 4300,
+      animated: false,
+    });
     await source.finishScroll();
     source.layoutChanged();
     source.flushFrame();
@@ -530,7 +568,9 @@ describe("assistant citation source lifecycle", () => {
     const replacement = new Set<TestRange>();
     source.highlights.set("do-code-assistant-citation", replacement);
     source.cleanup();
-    expect(source.highlights.get("do-code-assistant-citation")).toBe(replacement);
+    expect(source.highlights.get("do-code-assistant-citation")).toBe(
+      replacement,
+    );
   });
 
   it("preserves a user's replacement selection in the native-selection fallback", async () => {
@@ -579,12 +619,16 @@ describe("assistant citation comment source lifecycle", () => {
     selection.addRange(selectedRange);
     const getSelection = vi.fn(() => selection);
     source.root.ownerDocument.getSelection = getSelection;
-    const navigationHighlight = new Set([new TestRange(source.text, () => rect(20))]);
+    const navigationHighlight = new Set([
+      new TestRange(source.text, () => rect(20)),
+    ]);
     source.highlights.set("do-code-assistant-citation", navigationHighlight);
     const comment = source.mountComment();
 
     expect(source.commentHighlight()?.size).toBe(1);
-    expect(source.commentHighlight()?.values().next().value).toBe(comment.range);
+    expect(source.commentHighlight()?.values().next().value).toBe(
+      comment.range,
+    );
     expect(mocks.resolveRange).not.toHaveBeenCalled();
     source.advanceTime(5000);
     source.flushFrame();
@@ -596,7 +640,9 @@ describe("assistant citation comment source lifecycle", () => {
     comment.cleanup();
     comment.cleanup();
     expect(source.commentHighlight()).toBeUndefined();
-    expect(source.highlights.get("do-code-assistant-citation")).toBe(navigationHighlight);
+    expect(source.highlights.get("do-code-assistant-citation")).toBe(
+      navigationHighlight,
+    );
     expect(selection.ranges).toEqual([selectedRange]);
     expect(comment.onUnavailable).not.toHaveBeenCalled();
     source.mutation(source.root);
@@ -622,30 +668,35 @@ describe("assistant citation comment source lifecycle", () => {
     expect(comment.range.endOffset).toBe(12);
     expect(comment.range.collapsed).toBe(false);
     expect(source.commentHighlight()?.size).toBe(1);
-    expect(source.commentHighlight()?.values().next().value).toBe(comment.range);
+    expect(source.commentHighlight()?.values().next().value).toBe(
+      comment.range,
+    );
     expect(source.commentHighlight()?.has(repaired)).toBe(false);
     expect(comment.onUnavailable).not.toHaveBeenCalled();
     source.cleanup();
   });
 
-  it.each(["collapsed", "escaped"])("repairs a %s range after a virtual ancestor move", (state) => {
-    const source = createSource();
-    const comment = source.mountComment();
-    if (state === "collapsed") {
-      comment.range.collapseTo(source.scrollNode);
-    } else {
-      comment.range.startContainer = new TestElement();
-    }
+  it.each(["collapsed", "escaped"])(
+    "repairs a %s range after a virtual ancestor move",
+    (state) => {
+      const source = createSource();
+      const comment = source.mountComment();
+      if (state === "collapsed") {
+        comment.range.collapseTo(source.scrollNode);
+      } else {
+        comment.range.startContainer = new TestElement();
+      }
 
-    source.mutation(source.scrollNode, [source.container]);
+      source.mutation(source.scrollNode, [source.container]);
 
-    expect(comment.range.startContainer).toBe(source.text);
-    expect(comment.range.endContainer).toBe(source.text);
-    expect(comment.range.collapsed).toBe(false);
-    expect(source.commentHighlight()?.has(comment.range)).toBe(true);
-    expect(comment.onUnavailable).not.toHaveBeenCalled();
-    source.cleanup();
-  });
+      expect(comment.range.startContainer).toBe(source.text);
+      expect(comment.range.endContainer).toBe(source.text);
+      expect(comment.range.collapsed).toBe(false);
+      expect(source.commentHighlight()?.has(comment.range)).toBe(true);
+      expect(comment.onUnavailable).not.toHaveBeenCalled();
+      source.cleanup();
+    },
+  );
 
   it("clears and disconnects once when the selected quote can no longer be repaired", () => {
     const source = createSource();
@@ -662,23 +713,26 @@ describe("assistant citation comment source lifecycle", () => {
     expect(comment.onUnavailable).toHaveBeenCalledOnce();
   });
 
-  it.each(["disconnected", "outside viewport"])("closes once when the source is %s", (state) => {
-    const source = createSource();
-    const comment = source.mountComment();
-    if (state === "disconnected") {
-      source.root.isConnected = false;
-    } else {
-      source.root.parentNode = new TestElement();
-    }
+  it.each(["disconnected", "outside viewport"])(
+    "closes once when the source is %s",
+    (state) => {
+      const source = createSource();
+      const comment = source.mountComment();
+      if (state === "disconnected") {
+        source.root.isConnected = false;
+      } else {
+        source.root.parentNode = new TestElement();
+      }
 
-    source.mutation(source.scrollNode, [source.container]);
-    source.mutation(source.scrollNode, [source.container]);
-    comment.cleanup();
+      source.mutation(source.scrollNode, [source.container]);
+      source.mutation(source.scrollNode, [source.container]);
+      comment.cleanup();
 
-    expect(comment.onUnavailable).toHaveBeenCalledOnce();
-    expect(source.commentHighlight()).toBeUndefined();
-    expect(mocks.resolveRange).not.toHaveBeenCalled();
-  });
+      expect(comment.onUnavailable).toHaveBeenCalledOnce();
+      expect(source.commentHighlight()).toBeUndefined();
+      expect(mocks.resolveRange).not.toHaveBeenCalled();
+    },
+  );
 
   it("rejects an already detached source without registering a highlight", () => {
     const source = createSource();

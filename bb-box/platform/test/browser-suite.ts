@@ -29,7 +29,9 @@ const fillAndSubmit = async (page: Page, name: string, email: string) => {
 };
 
 const rail = (page: Page, name: string) =>
-  page.getByRole("navigation", { name: "Apps" }).getByRole("link", { name, exact: true });
+  page
+    .getByRole("navigation", { name: "Apps" })
+    .getByRole("link", { name, exact: true });
 
 /** The account's entry in the rail, which is named for the person signed in and their role. */
 const signedInAs = (page: Page, who: string) =>
@@ -70,7 +72,9 @@ const appNames = [
  */
 export const listenAnywhere = (server: Server) =>
   new Promise<number>((resolve) =>
-    server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port)),
+    server.listen(0, "127.0.0.1", () =>
+      resolve((server.address() as AddressInfo).port),
+    ),
   );
 
 export const browserSuite = (engine: Engine) =>
@@ -84,9 +88,16 @@ export const browserSuite = (engine: Engine) =>
       platform = await startPlatform({
         apps: appsDir(
           helloApp,
-          ...["leaver", "pictures", "hopper", "spy", "door", "loose", "router", "drawn"].map(
-            (name) => fixture("apps", name),
-          ),
+          ...[
+            "leaver",
+            "pictures",
+            "hopper",
+            "spy",
+            "door",
+            "loose",
+            "router",
+            "drawn",
+          ].map((name) => fixture("apps", name)),
         ),
       });
       await platform.waitFor(/\[hello\] ready/);
@@ -102,9 +113,13 @@ export const browserSuite = (engine: Engine) =>
     test("sign up, open hello, greet as owner, be refused as member, reload on a route", async () => {
       ada = await (await browser.newContext()).newPage();
       await ada.goto(`${platform.url}/`);
-      await ada.getByRole("heading", { name: "Set up this workspace" }).waitFor();
+      await ada
+        .getByRole("heading", { name: "Set up this workspace" })
+        .waitFor();
       await ada.goto(`${platform.url}/setup/${platform.setupToken}`);
-      await ada.getByRole("heading", { name: "Create the owner account" }).waitFor();
+      await ada
+        .getByRole("heading", { name: "Create the owner account" })
+        .waitFor();
       await fillAndSubmit(ada, "Ada", "ada@example.com");
       await signedInAs(ada, "Ada (owner)");
 
@@ -116,45 +131,72 @@ export const browserSuite = (engine: Engine) =>
 
       await frame.getByLabel("New greeting").fill("Good morning");
       await frame.getByRole("button", { name: "Change the greeting" }).click();
-      await expect.poll(() => frame.locator("#greeting").textContent()).toBe("Good morning");
+      await expect
+        .poll(() => frame.locator("#greeting").textContent())
+        .toBe("Good morning");
       await frame.getByLabel("New greeting").fill("Shut up");
       await frame.getByRole("button", { name: "Change the greeting" }).click();
       await frame.getByText("TooRude: That greeting is too rude.").waitFor();
 
       await frame.getByRole("link", { name: "Sandbox" }).click();
       await frame.getByText("Origin: null").waitFor();
-      await frame.getByText(/localStorage: blocked \(SecurityError\)/).waitFor();
-      await expect.poll(() => new URL(ada.url()).pathname).toBe("/a/hello/sandbox");
+      await frame
+        .getByText(/localStorage: blocked \(SecurityError\)/)
+        .waitFor();
+      await expect
+        .poll(() => new URL(ada.url()).pathname)
+        .toBe("/a/hello/sandbox");
       await expect.poll(() => ada.title()).toBe("Hello: sandbox");
       await ada.reload();
-      await ada.frameLocator("iframe.app-frame").getByText("Origin: null").waitFor();
+      await ada
+        .frameLocator("iframe.app-frame")
+        .getByText("Origin: null")
+        .waitFor();
       await rail(ada, "Hello").click();
       await ada.frameLocator("iframe.app-frame").locator("#greeting").waitFor();
       await ada.goBack();
-      await expect.poll(() => new URL(ada.url()).pathname).toBe("/a/hello/sandbox");
-      await ada.frameLocator("iframe.app-frame").getByText("Origin: null").waitFor();
+      await expect
+        .poll(() => new URL(ada.url()).pathname)
+        .toBe("/a/hello/sandbox");
+      await ada
+        .frameLocator("iframe.app-frame")
+        .getByText("Origin: null")
+        .waitFor();
 
       const tab = await ada.context().newPage();
       await tab.goto(`${platform.url}/apps/hello/sandbox`);
       expect(new URL(tab.url()).pathname).toBe("/a/hello/sandbox");
-      await tab.frameLocator("iframe.app-frame").getByText("Origin: null").waitFor();
+      await tab
+        .frameLocator("iframe.app-frame")
+        .getByText("Origin: null")
+        .waitFor();
       await tab.close();
 
       await rail(ada, "Settings").click();
-      await ada.getByRole("button", { name: "Create an invitation link" }).click();
+      await ada
+        .getByRole("button", { name: "Create an invitation link" })
+        .click();
       const link = await ada.getByLabel("Invitation link").inputValue();
       bea = await (await browser.newContext()).newPage();
       await bea.goto(link);
-      await bea.getByRole("heading", { name: "Join Ada's workspace" }).waitFor();
+      await bea
+        .getByRole("heading", { name: "Join Ada's workspace" })
+        .waitFor();
       await fillAndSubmit(bea, "Bea", "bea@example.com");
       await signedInAs(bea, "Bea (member)");
       await rail(bea, "Hello").click();
       const beaFrame = bea.frameLocator("iframe.app-frame");
       await beaFrame.getByText("You are Bea (member).").waitFor();
-      expect(await beaFrame.locator("#greeting").textContent()).toBe("Good morning");
+      expect(await beaFrame.locator("#greeting").textContent()).toBe(
+        "Good morning",
+      );
       await beaFrame.getByLabel("New greeting").fill("Hi");
-      await beaFrame.getByRole("button", { name: "Change the greeting" }).click();
-      await beaFrame.getByText('Forbidden: You need "Change the greeting" for this.').waitFor();
+      await beaFrame
+        .getByRole("button", { name: "Change the greeting" })
+        .click();
+      await beaFrame
+        .getByText('Forbidden: You need "Change the greeting" for this.')
+        .waitFor();
     });
 
     test("live: one adds to the counter and the other sees it; ticks and the echo socket", async () => {
@@ -167,7 +209,9 @@ export const browserSuite = (engine: Engine) =>
       await adaFrame.getByRole("button", { name: "Add one" }).click();
       await adaFrame.getByRole("button", { name: "Add one" }).click();
       // Bea's count changes without a reload.
-      await expect.poll(() => beaFrame.locator("#count").textContent()).toBe(String(before + 2));
+      await expect
+        .poll(() => beaFrame.locator("#count").textContent())
+        .toBe(String(before + 2));
 
       await adaFrame.getByRole("link", { name: "Live" }).click();
       await adaFrame.getByText(/Ticks: [1-9]/).waitFor();
@@ -200,7 +244,10 @@ export const browserSuite = (engine: Engine) =>
         const published = Date.now();
         const answer = await fetch(`${platform.url}/bb/publish`, {
           method: "POST",
-          headers: { authorization: `Bearer ${appToken}`, "content-type": "application/json" },
+          headers: {
+            authorization: `Bearer ${appToken}`,
+            "content-type": "application/json",
+          },
           body: JSON.stringify({
             topic: "counter",
             event: { type: "count", value, padding: "x".repeat(2000) },
@@ -208,7 +255,10 @@ export const browserSuite = (engine: Engine) =>
         });
         expect(answer.status).toBe(200);
         await expect
-          .poll(() => beaFrame.locator("#count").textContent(), { timeout: 1000, interval: 20 })
+          .poll(() => beaFrame.locator("#count").textContent(), {
+            timeout: 1000,
+            interval: 20,
+          })
           .toBe(String(value));
         expect(Date.now() - published).toBeLessThan(1000);
       }
@@ -227,7 +277,9 @@ export const browserSuite = (engine: Engine) =>
       await fillAndSubmit(owner, "Ada", "ada@example.com");
       await signedInAs(owner, "Ada (owner)");
       await rail(owner, "Settings").click();
-      await owner.getByRole("button", { name: "Create an invitation link" }).click();
+      await owner
+        .getByRole("button", { name: "Create an invitation link" })
+        .click();
       const link = await owner.getByLabel("Invitation link").inputValue();
       const member = await (await browser.newContext()).newPage();
       await member.goto(link);
@@ -239,7 +291,8 @@ export const browserSuite = (engine: Engine) =>
       const memberFrame = member.frameLocator("iframe.app-frame");
       await ownerFrame.locator("#count").waitFor();
       await memberFrame.locator("#count").waitFor();
-      const count = async () => Number(await memberFrame.locator("#count").textContent());
+      const count = async () =>
+        Number(await memberFrame.locator("#count").textContent());
 
       // Stopped whatever happens: the block is held until the test is over.
       try {
@@ -248,7 +301,9 @@ export const browserSuite = (engine: Engine) =>
           // While it is down, the port is held by a listener that drops every connection, so
           // that no other test's backend, looking for a free port, takes it meanwhile.
           const down = createNetServer((socket) => socket.destroy());
-          await new Promise<void>((resolve) => down.listen(port, "127.0.0.1", resolve));
+          await new Promise<void>((resolve) =>
+            down.listen(port, "127.0.0.1", resolve),
+          );
           await new Promise((resolve) => setTimeout(resolve, 3000));
           await new Promise((resolve) => down.close(resolve));
           own = await startPlatform({ apps, env, dataDir, port });
@@ -259,11 +314,16 @@ export const browserSuite = (engine: Engine) =>
             const before = await count();
             await ownerFrame.getByRole("button", { name: "Add one" }).click();
             await expect
-              .poll(count, { timeout: 30_000, message: `${signal}, increment ${i + 1}` })
+              .poll(count, {
+                timeout: 30_000,
+                message: `${signal}, increment ${i + 1}`,
+              })
               .toBe(before + 1);
           }
           // Hello's refusal line is there, and says nothing (it is not drawn while it says nothing).
-          expect(await ownerFrame.locator("[role=alert]").textContent()).toBe("");
+          expect(await ownerFrame.locator("[role=alert]").textContent()).toBe(
+            "",
+          );
         }
       } finally {
         await own.stop();
@@ -285,13 +345,17 @@ export const browserSuite = (engine: Engine) =>
         // A new workspace opens on its first app, Hello: go to Settings, so that Hello is
         // opened only once the platform is down.
         await rail(page, "Settings").click();
-        await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+        await page
+          .getByRole("heading", { name: "Settings", level: 1 })
+          .waitFor();
         await page.evaluate(() => Object.assign(window, { notReloaded: true }));
 
         await own.stop();
         // Held by a listener that drops every connection, as in the restart test above.
         const down = createNetServer((socket) => socket.destroy());
-        await new Promise<void>((resolve) => down.listen(port, "127.0.0.1", resolve));
+        await new Promise<void>((resolve) =>
+          down.listen(port, "127.0.0.1", resolve),
+        );
         await rail(page, "Hello").click();
         await new Promise((resolve) => setTimeout(resolve, 2000));
         await new Promise((resolve) => down.close(resolve));
@@ -299,7 +363,9 @@ export const browserSuite = (engine: Engine) =>
         await own.waitFor(/\[hello\] ready/);
 
         const frame = page.frameLocator("iframe.app-frame");
-        await frame.getByText("You are Ada (owner).").waitFor({ timeout: 30_000 });
+        await frame
+          .getByText("You are Ada (owner).")
+          .waitFor({ timeout: 30_000 });
         expect(new URL(page.url()).pathname).toBe("/a/hello/");
         expect(await page.evaluate(() => "notReloaded" in window)).toBe(true);
       } finally {
@@ -314,26 +380,36 @@ export const browserSuite = (engine: Engine) =>
       const frame = tab.frameLocator("iframe.app-frame");
       await frame.locator("#greeting").waitFor();
       await frame.getByRole("link", { name: "Live" }).click();
-      await expect.poll(() => new URL(tab.url()).pathname).toBe("/a/hello/live");
+      await expect
+        .poll(() => new URL(tab.url()).pathname)
+        .toBe("/a/hello/live");
       await frame.getByText(/Ticks:/).waitFor();
       // The first Back: to where the shell itself last went.
       await tab.goBack();
       await expect.poll(() => new URL(tab.url()).pathname).toBe("/a/hello/");
       await frame.locator("#greeting").waitFor();
       await tab.goForward();
-      await expect.poll(() => new URL(tab.url()).pathname).toBe("/a/hello/live");
+      await expect
+        .poll(() => new URL(tab.url()).pathname)
+        .toBe("/a/hello/live");
       await frame.getByText(/Ticks:/).waitFor();
       await frame.getByRole("link", { name: "Sandbox" }).click();
-      await expect.poll(() => new URL(tab.url()).pathname).toBe("/a/hello/sandbox");
+      await expect
+        .poll(() => new URL(tab.url()).pathname)
+        .toBe("/a/hello/sandbox");
       await frame.getByText("Origin: null").waitFor();
       await tab.goBack();
-      await expect.poll(() => new URL(tab.url()).pathname).toBe("/a/hello/live");
+      await expect
+        .poll(() => new URL(tab.url()).pathname)
+        .toBe("/a/hello/live");
       await frame.getByText(/Ticks:/).waitFor();
       await tab.goBack();
       await expect.poll(() => new URL(tab.url()).pathname).toBe("/a/hello/");
       await frame.locator("#greeting").waitFor();
       await tab.goForward();
-      await expect.poll(() => new URL(tab.url()).pathname).toBe("/a/hello/live");
+      await expect
+        .poll(() => new URL(tab.url()).pathname)
+        .toBe("/a/hello/live");
       await frame.getByText(/Ticks:/).waitFor();
       await tab.close();
     });
@@ -341,14 +417,19 @@ export const browserSuite = (engine: Engine) =>
     test("the rail: an entry per app, then Settings and the account; the open one is marked; no counts", async () => {
       const page = await ada.context().newPage();
       await page.goto(`${platform.url}/a/hello/`);
-      await page.frameLocator("iframe.app-frame").locator("#greeting").waitFor();
+      await page
+        .frameLocator("iframe.app-frame")
+        .locator("#greeting")
+        .waitFor();
       expect(await entries(page)).toEqual([
         ...appNames.map((name) => ({ name, open: name === "Hello" })),
         { name: "Settings", open: false },
         { name: "Ada (owner)", open: false },
       ]);
       // At the far left, narrow, with the app's sheet beside it.
-      const nav = (await page.getByRole("navigation", { name: "Apps" }).boundingBox())!;
+      const nav = (await page
+        .getByRole("navigation", { name: "Apps" })
+        .boundingBox())!;
       const sheet = (await page.locator(".sheet").boundingBox())!;
       expect(nav.x).toBe(0);
       expect(nav.width).toBeLessThan(60);
@@ -375,7 +456,9 @@ export const browserSuite = (engine: Engine) =>
       // No counts and no badges: an entry is its icon and nothing else.
       const nav_ = page.getByRole("navigation", { name: "Apps" });
       expect(await nav_.innerText()).not.toMatch(/\d/);
-      expect(await nav_.locator("[data-rail-count], [class*=badge]").count()).toBe(0);
+      expect(
+        await nav_.locator("[data-rail-count], [class*=badge]").count(),
+      ).toBe(0);
       await page.close();
     });
 
@@ -387,7 +470,10 @@ export const browserSuite = (engine: Engine) =>
       // However long a busy machine takes to draw it: a missing icon never is.
       await expect
         .poll(
-          () => icon.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth),
+          () =>
+            icon.evaluate(
+              (image: HTMLImageElement) => image.complete && image.naturalWidth,
+            ),
           { timeout: 60_000 },
         )
         .toBeGreaterThan(0);
@@ -402,10 +488,14 @@ export const browserSuite = (engine: Engine) =>
       const page = await (await browser.newContext()).newPage();
       await page.goto(`${platform.url}/`);
       await signIn(page, "ada@example.com");
-      await page.getByRole("button", { name: "Ada (owner)", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Ada (owner)", exact: true })
+        .click();
       const head = page.locator(".account-head");
       await head.getByText("ada@example.com", { exact: true }).waitFor();
-      await head.getByText("Owner of Ada's workspace", { exact: true }).waitFor();
+      await head
+        .getByText("Owner of Ada's workspace", { exact: true })
+        .waitFor();
       await page.getByRole("menuitem", { name: "Sign out" }).click();
       await page.getByRole("heading", { name: "Sign in" }).waitFor();
       // Signed out for good: a reload is the sign-in page.
@@ -419,9 +509,11 @@ export const browserSuite = (engine: Engine) =>
       await page.goto(`${platform.url}/settings`);
       await page.getByRole("heading", { name: "Members" }).waitFor();
       await rail(page, appNames.at(-1)!).waitFor();
-      const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+      const focused = () =>
+        page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
       const tabTo = async (name: string) => {
-        for (let i = 0; i < 30 && (await focused()) !== name; i++) await page.keyboard.press("Tab");
+        for (let i = 0; i < 30 && (await focused()) !== name; i++)
+          await page.keyboard.press("Tab");
         expect(await focused()).toBe(name);
       };
       // The focus is drawn: a ring, as an outline or a shadow.
@@ -441,23 +533,34 @@ export const browserSuite = (engine: Engine) =>
       await tabTo("Hello");
       expect(await ringed()).toBe(true);
       await page.keyboard.press("Enter");
-      await expect.poll(() => new URL(page.url()).pathname, { timeout: 60_000 }).toBe("/a/hello/");
-      expect(await rail(page, "Hello").getAttribute("aria-current")).toBe("page");
+      await expect
+        .poll(() => new URL(page.url()).pathname, { timeout: 60_000 })
+        .toBe("/a/hello/");
+      expect(await rail(page, "Hello").getAttribute("aria-current")).toBe(
+        "page",
+      );
       await tabTo("Settings");
       await page.keyboard.press("Enter");
-      await expect.poll(() => new URL(page.url()).pathname, { timeout: 60_000 }).toBe("/settings");
+      await expect
+        .poll(() => new URL(page.url()).pathname, { timeout: 60_000 })
+        .toBe("/settings");
       await tabTo("Ada (owner)");
       expect(await ringed()).toBe(true);
       await page.keyboard.press("Enter");
       await page.getByRole("menuitem", { name: "Sign out" }).waitFor();
       await page.keyboard.press("Escape");
-      await page.getByRole("menuitem", { name: "Sign out" }).waitFor({ state: "hidden" });
+      await page
+        .getByRole("menuitem", { name: "Sign out" })
+        .waitFor({ state: "hidden" });
       await page.close();
     });
 
     test("at phone width there is no rail: its entries are a row at the foot, and it follows a dark system", async () => {
       const page = await (
-        await browser.newContext({ viewport: { width: 390, height: 800 }, colorScheme: "dark" })
+        await browser.newContext({
+          viewport: { width: 390, height: 800 },
+          colorScheme: "dark",
+        })
       ).newPage();
       await page.goto(`${platform.url}/`);
       // Signed out: the sign-in page is dark too.
@@ -485,8 +588,13 @@ export const browserSuite = (engine: Engine) =>
       expect(sheet.y + sheet.height).toBeLessThanOrEqual(box.y + 1);
       expect(sheet.width).toBeGreaterThan(380);
       await rail(page, "Hello").click();
-      await page.frameLocator("iframe.app-frame").locator("#greeting").waitFor();
-      expect(await rail(page, "Hello").getAttribute("aria-current")).toBe("page");
+      await page
+        .frameLocator("iframe.app-frame")
+        .locator("#greeting")
+        .waitFor();
+      expect(await rail(page, "Hello").getAttribute("aria-current")).toBe(
+        "page",
+      );
       await page.context().close();
     });
 
@@ -504,12 +612,16 @@ export const browserSuite = (engine: Engine) =>
       expect(said).not.toContain("hello: connection signed-out");
       await ada.getByRole("button", { name: "Remove Bea" }).click();
       await asked.getByRole("button", { name: "Remove" }).click();
-      await bea.getByRole("heading", { name: "Sign in" }).waitFor({ timeout: 5000 });
+      await bea
+        .getByRole("heading", { name: "Sign in" })
+        .waitFor({ timeout: 5000 });
       expect(said).toContain("hello: connection signed-out");
       // Told why, once: a reload is an ordinary sign-in page. (A button has an empty status of
       // its own, for saying it is busy: the notice is the status with words in it.)
       const notice = () => bea.getByRole("status").filter({ hasText: /\S/ });
-      expect(await notice().textContent()).toBe("You were removed from Ada's workspace.");
+      expect(await notice().textContent()).toBe(
+        "You were removed from Ada's workspace.",
+      );
       await bea.reload();
       await bea.getByRole("heading", { name: "Sign in" }).waitFor();
       expect(await notice().count()).toBe(0);
@@ -518,7 +630,9 @@ export const browserSuite = (engine: Engine) =>
     test("a sandboxed page reads an open route that says crossOrigin and posts to it with progress; not one that does not", async () => {
       // An app's page is in a sandboxed frame, so its origin is opaque: as this one's.
       const page = await browser.newPage();
-      await page.setContent('<iframe sandbox="allow-scripts" srcdoc="<p>opaque</p>"></iframe>');
+      await page.setContent(
+        '<iframe sandbox="allow-scripts" srcdoc="<p>opaque</p>"></iframe>',
+      );
       const frame = page.frames().find((one) => one !== page.mainFrame())!;
       const seen = await frame.evaluate(async (open) => {
         const read = (url: string, init?: RequestInit) =>
@@ -533,11 +647,14 @@ export const browserSuite = (engine: Engine) =>
           );
         /** A POST with a type a form cannot send and an upload listener: both need a preflight. */
         const post = (url: string) =>
-          new Promise<{ status: number; body: string; progress: number } | "failed">((resolve) => {
+          new Promise<
+            { status: number; body: string; progress: number } | "failed"
+          >((resolve) => {
             const xhr = new XMLHttpRequest();
             let progress = 0;
             xhr.upload.onprogress = () => progress++;
-            xhr.onload = () => resolve({ status: xhr.status, body: xhr.responseText, progress });
+            xhr.onload = () =>
+              resolve({ status: xhr.status, body: xhr.responseText, progress });
             xhr.onerror = () => resolve("failed");
             xhr.open("POST", url);
             xhr.setRequestHeader("Content-Type", "application/octet-stream");
@@ -548,7 +665,9 @@ export const browserSuite = (engine: Engine) =>
           file: await read(`${open}/uploads/file`),
           upload: await post(`${open}/uploads`),
           // Never with credentials.
-          withCredentials: await read(`${open}/uploads/file`, { credentials: "include" }),
+          withCredentials: await read(`${open}/uploads/file`, {
+            credentials: "include",
+          }),
           // A route that does not say so is as it was.
           elsewhere: await read(`${open}/computers/early`),
           elsewherePost: await post(`${open}/computers/early`),
@@ -605,14 +724,15 @@ export const browserSuite = (engine: Engine) =>
           .poll(() =>
             page.evaluate(
               () =>
-                (window as unknown as { seen: Array<{ pictures?: unknown }> }).seen.filter(
-                  (m) => "pictures" in m,
-                ).length,
+                (
+                  window as unknown as { seen: Array<{ pictures?: unknown }> }
+                ).seen.filter((m) => "pictures" in m).length,
             ),
           )
           .toBeGreaterThan(0);
         const seen = await page.evaluate(
-          () => (window as unknown as { seen: Array<{ pictures?: unknown }> }).seen,
+          () =>
+            (window as unknown as { seen: Array<{ pictures?: unknown }> }).seen,
         );
         expect(
           seen.filter((m) => "pictures" in m).map((m) => m.pictures),
@@ -622,7 +742,10 @@ export const browserSuite = (engine: Engine) =>
           seen.find((m) => m.pictures === "ran"),
           path,
         ).toMatchObject({ origin: "null" });
-        expect(await page.evaluate(() => document.body.dataset["pwned"]), path).toBeUndefined();
+        expect(
+          await page.evaluate(() => document.body.dataset["pwned"]),
+          path,
+        ).toBeUndefined();
         await page.close();
       }
     });
@@ -635,13 +758,20 @@ export const browserSuite = (engine: Engine) =>
         person
           .frameToken("door")
           .then((token) =>
-            frameCall(platform.url, token, `/api/w/${ws}/test.bb.door/${operation}`, input),
+            frameCall(
+              platform.url,
+              token,
+              `/api/w/${ws}/test.bb.door/${operation}`,
+              input,
+            ),
           );
       const links = (await door("links")).body as Record<string, string>;
       const page = await ada.context().newPage();
       await page.goto(`${platform.url}/a/door/`);
       await page.frameLocator("iframe.app-frame").locator("p").waitFor();
-      const app = page.frames().find((frame) => frame.url().includes("/apps/door/"))!;
+      const app = page
+        .frames()
+        .find((frame) => frame.url().includes("/apps/door/"))!;
       // In the app's frame: the picture by its signed link in an <img>, an unsigned one, and a
       // page in a frame of its own.
       await app.evaluate((links) => {
@@ -664,33 +794,54 @@ export const browserSuite = (engine: Engine) =>
       await expect.poll(() => loaded("unsigned")).toBe(0);
       // The page runs, but with an opaque origin: no cookie, not the shell.
       await expect
-        .poll(() => page.frames().find((frame) => frame.url().startsWith(links["page"]!)))
+        .poll(() =>
+          page.frames().find((frame) => frame.url().startsWith(links["page"]!)),
+        )
         .toBeDefined();
-      const nested = page.frames().find((frame) => frame.url().startsWith(links["page"]!))!;
-      await expect.poll(() => nested.evaluate(() => document.body.dataset["origin"])).toBe("null");
+      const nested = page
+        .frames()
+        .find((frame) => frame.url().startsWith(links["page"]!))!;
+      await expect
+        .poll(() => nested.evaluate(() => document.body.dataset["origin"]))
+        .toBe("null");
       // An SVG with a script, opened on its own at the platform's address: it runs sandboxed,
       // and its request as the shell gets nothing.
       const alone = await ada.context().newPage();
       await alone.goto(links["script"]!);
       await expect
-        .poll(() => alone.evaluate(() => document.documentElement.getAttribute("data-me")))
+        .poll(() =>
+          alone.evaluate(() =>
+            document.documentElement.getAttribute("data-me"),
+          ),
+        )
         .not.toBeNull();
-      expect(await alone.evaluate(() => document.documentElement.getAttribute("data-origin"))).toBe(
-        "null",
-      );
-      expect(await alone.evaluate(() => document.documentElement.getAttribute("data-me"))).not.toBe(
-        "200",
-      );
+      expect(
+        await alone.evaluate(() =>
+          document.documentElement.getAttribute("data-origin"),
+        ),
+      ).toBe("null");
+      expect(
+        await alone.evaluate(() =>
+          document.documentElement.getAttribute("data-me"),
+        ),
+      ).not.toBe("200");
       await alone.close();
       // Sign in at "another site" (the platform under another name, so another origin), which
       // sends the browser back to the open route, which sends it on into the app.
       const provider = `${platform.url.replace("127.0.0.1", "localhost")}/open/door`;
-      const { url } = (await door("oauth.start", { provider })).body as { url: string };
+      const { url } = (await door("oauth.start", { provider })).body as {
+        url: string;
+      };
       expect(new URL(url).host).not.toBe(new URL(platform.url).host);
       await page.goto(url);
-      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/door/connected");
+      await expect
+        .poll(() => new URL(page.url()).pathname)
+        .toBe("/a/door/connected");
       await page.frameLocator("iframe.app-frame").locator("p").waitFor();
-      expect((await door("oauth.status")).body).toEqual({ connected: true, cookieSeen: false });
+      expect((await door("oauth.status")).body).toEqual({
+        connected: true,
+        cookieSeen: false,
+      });
       await page.close();
     });
 
@@ -712,16 +863,20 @@ export const browserSuite = (engine: Engine) =>
       // would; it is given for the platform's address here. Without the frame's permission it
       // is refused all the same.)
       if (engine === "chromium") {
-        await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {
-          origin: platform.url,
-        });
+        await page
+          .context()
+          .grantPermissions(["clipboard-read", "clipboard-write"], {
+            origin: platform.url,
+          });
       }
       await frame.locator("#copy").click();
       await expect.poll(() => noted("copy")).toBe("ok");
       // Reading it is not given, even with the person's leave for the platform's address:
       // that leave would hold for every app's frame, at any time.
       if (engine === "chromium") {
-        const app = page.frames().find((candidate) => candidate.url().includes("/apps/loose/"))!;
+        const app = page
+          .frames()
+          .find((candidate) => candidate.url().includes("/apps/loose/"))!;
         expect(
           await app.evaluate(() =>
             navigator.clipboard.readText().then(
@@ -762,8 +917,12 @@ export const browserSuite = (engine: Engine) =>
       const frame = page.frameLocator("iframe.app-frame");
       const body = frame.locator("body");
       await frame.locator("#reach").click();
-      await expect.poll(() => body.getAttribute("data-shell-me")).not.toBeNull();
-      expect(await body.getAttribute("data-parent-document")).toMatch(/^refused /);
+      await expect
+        .poll(() => body.getAttribute("data-shell-me"))
+        .not.toBeNull();
+      expect(await body.getAttribute("data-parent-document")).toMatch(
+        /^refused /,
+      );
       // Its request to the shell's own route carries no cookie (or cannot be read).
       expect(await body.getAttribute("data-shell-me")).not.toBe("200");
       // Nor can a link that targets the whole tab take it.
@@ -780,7 +939,8 @@ export const browserSuite = (engine: Engine) =>
       let reached = 0;
       let elsewherePort = 0;
       const elsewhere = createServer((request, response) => {
-        if (request.url === "/favicon.ico") return void response.writeHead(404).end();
+        if (request.url === "/favicon.ico")
+          return void response.writeHead(404).end();
         reached++;
         response.setHeader("content-type", "text/html");
         response.end(
@@ -792,7 +952,9 @@ export const browserSuite = (engine: Engine) =>
       });
       elsewherePort = await listenAnywhere(elsewhere);
       try {
-        const app = page.frames().find((candidate) => candidate.url().includes("/apps/loose/"))!;
+        const app = page
+          .frames()
+          .find((candidate) => candidate.url().includes("/apps/loose/"))!;
         const [away] = await Promise.all([
           page.context().waitForEvent("page"),
           app.evaluate(
@@ -831,12 +993,18 @@ export const browserSuite = (engine: Engine) =>
       await expect.poll(address).toBe("/a/router/p?q=2#other");
       await page.goBack();
       await expect.poll(address).toBe("/a/router/p?q=2#h");
-      await expect.poll(() => frame.locator("#heard").textContent()).toBe("/p?q=2#h");
+      await expect
+        .poll(() => frame.locator("#heard").textContent())
+        .toBe("/p?q=2#h");
       await page.goBack();
       await expect.poll(address).toBe(`/a/router${start}`);
-      await expect.poll(() => frame.locator("#heard").textContent()).toBe(start);
+      await expect
+        .poll(() => frame.locator("#heard").textContent())
+        .toBe(start);
       await page.goForward();
-      await expect.poll(() => frame.locator("#heard").textContent()).toBe("/p?q=2#h");
+      await expect
+        .poll(() => frame.locator("#heard").textContent())
+        .toBe("/p?q=2#h");
       // Checked as the path always was: not one, or one that would leave the app, changes
       // nothing outside it.
       for (const [to, expected] of [
@@ -854,12 +1022,16 @@ export const browserSuite = (engine: Engine) =>
       }
       // A reload keeps all of it.
       await page.reload();
-      await expect.poll(() => frame.locator("#path").textContent()).toBe("/shell/me?x#y");
+      await expect
+        .poll(() => frame.locator("#path").textContent())
+        .toBe("/shell/me?x#y");
       // A bare `?` and `#` are kept too, through a reload.
       await go("/e?#");
       await expect.poll(address).toBe("/a/router/e?#");
       await page.reload();
-      await expect.poll(() => frame.locator("#path").textContent()).toBe("/e?#");
+      await expect
+        .poll(() => frame.locator("#path").textContent())
+        .toBe("/e?#");
       await page.close();
     });
 
@@ -875,9 +1047,13 @@ export const browserSuite = (engine: Engine) =>
         await frame.getByRole("button", { name: "Open" }).click();
       };
       await open("nope", "/x");
-      await expect.poll(() => frame.locator("#opened").textContent()).toBe("NotFound");
+      await expect
+        .poll(() => frame.locator("#opened").textContent())
+        .toBe("NotFound");
       await open("hello", "//elsewhere.example/x");
-      await expect.poll(() => frame.locator("#opened").textContent()).toBe("InvalidInput");
+      await expect
+        .poll(() => frame.locator("#opened").textContent())
+        .toBe("InvalidInput");
       expect(address()).toBe("/a/router/");
       await open("hello", "/live?x=1#y");
       await expect.poll(address).toBe("/a/hello/live?x=1#y");
@@ -898,8 +1074,13 @@ export const browserSuite = (engine: Engine) =>
       // WebKit's "Blocked a frame ... lacks the allow-same-origin flag" comes this way.
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(`${platform.url}/a/hello/`);
-      await page.frameLocator("iframe.app-frame").locator("#greeting").waitFor();
-      const hello = page.frames().find((frame) => frame.url().includes("/apps/hello/"))!;
+      await page
+        .frameLocator("iframe.app-frame")
+        .locator("#greeting")
+        .waitFor();
+      const hello = page
+        .frames()
+        .find((frame) => frame.url().includes("/apps/hello/"))!;
       // In a sandboxed frame it is null; WebKit says a security error at every read by the
       // page's own script otherwise, which app-kit's connect() spares every app.
       const read = await hello.evaluate(
@@ -923,9 +1104,13 @@ export const browserSuite = (engine: Engine) =>
       await page.emulateMedia({ colorScheme: "dark" });
       await page.goto(`${platform.url}/a/router/`);
       const router = page.frameLocator("iframe.app-frame");
-      await expect.poll(() => router.locator("#theme").textContent()).toBe("dark");
+      await expect
+        .poll(() => router.locator("#theme").textContent())
+        .toBe("dark");
       await page.emulateMedia({ colorScheme: "light" });
-      await expect.poll(() => router.locator("#theme").textContent()).toBe("light");
+      await expect
+        .poll(() => router.locator("#theme").textContent())
+        .toBe("light");
       // Through app-kit to @bb-box/ui's provider: the page is drawn as the shell says.
       await page.goto(`${platform.url}/a/hello/`);
       const hello = page.frameLocator("iframe.app-frame");
@@ -949,7 +1134,8 @@ export const browserSuite = (engine: Engine) =>
       const said: string[] = [];
       page.on("console", (message) => said.push(message.text()));
       // Hello's backend is gone, and is started again by the platform a moment later.
-      const readies = () => platform.output().match(/\[hello\] ready/g)?.length ?? 0;
+      const readies = () =>
+        platform.output().match(/\[hello\] ready/g)?.length ?? 0;
       const before = readies();
       process.kill(helloBackend(platform), "SIGKILL");
       await page.goto(`${platform.url}/a/hello/`);
@@ -959,9 +1145,12 @@ export const browserSuite = (engine: Engine) =>
       // Once the first page's reading is over (shown before the person left, or dropped), it is
       // not painted over the Sandbox.
       await expect
-        .poll(() => said.some((line) => /^hello: (shown|dropped) \/$/.test(line)), {
-          timeout: 60_000,
-        })
+        .poll(
+          () => said.some((line) => /^hello: (shown|dropped) \/$/.test(line)),
+          {
+            timeout: 60_000,
+          },
+        )
         .toBe(true);
       expect(await frame.locator("h1").textContent()).toBe("Sandbox");
       await page.close();
@@ -989,7 +1178,9 @@ export const browserSuite = (engine: Engine) =>
             .frameLocator("iframe.app-frame")
             .getByRole("link", { name: "Sandbox" })
             .click();
-          await expect.poll(() => page.title(), { timeout: 60_000 }).toBe("Hello: sandbox");
+          await expect
+            .poll(() => page.title(), { timeout: 60_000 })
+            .toBe("Hello: sandbox");
         } finally {
           process.kill(backend, "SIGCONT");
         }
@@ -1000,7 +1191,8 @@ export const browserSuite = (engine: Engine) =>
         await expect
           .poll(
             async () =>
-              said.includes(`hello: dropped ${path}`) || (await page.title()) !== "Hello: sandbox",
+              said.includes(`hello: dropped ${path}`) ||
+              (await page.title()) !== "Hello: sandbox",
             { timeout: 60_000 },
           )
           .toBe(true);
@@ -1019,7 +1211,10 @@ export const browserSuite = (engine: Engine) =>
       });
       await page.goto(`${platform.url}/a/hopper/hop`);
       // The shell rebuilds the frame at hopper's own address, where hopper stays.
-      await page.frameLocator("iframe.app-frame").getByText("Hopper has its init.").waitFor();
+      await page
+        .frameLocator("iframe.app-frame")
+        .getByText("Hopper has its init.")
+        .waitFor();
       await expect.poll(() => new URL(page.url()).pathname).toBe("/a/hopper/");
       await page.waitForTimeout(500);
       // The other app's page did load in the frame, and got nothing.
@@ -1033,13 +1228,19 @@ export const browserSuite = (engine: Engine) =>
 function helloBackend(platform: Running) {
   const parentOf = (pid: string) => {
     try {
-      return readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]!.split(" ")[1];
+      return readFileSync(`/proc/${pid}/stat`, "utf8")
+        .split(") ")[1]!
+        .split(" ")[1];
     } catch {
       return undefined;
     }
   };
   const under = (pid: string): boolean => {
-    for (let at: string | undefined = pid; at !== undefined && at !== "1"; at = parentOf(at)) {
+    for (
+      let at: string | undefined = pid;
+      at !== undefined && at !== "1";
+      at = parentOf(at)
+    ) {
       if (at === String(platform.child.pid)) return true;
     }
     return false;
@@ -1057,6 +1258,7 @@ function helloBackend(platform: Running) {
       return false;
     }
   });
-  if (found.length !== 1) throw new Error(`Hello's backend is not one process: ${found}`);
+  if (found.length !== 1)
+    throw new Error(`Hello's backend is not one process: ${found}`);
   return Number(found[0]);
 }

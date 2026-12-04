@@ -65,13 +65,15 @@ function createPrefetcher(): Prefetcher {
 
 const sparing = () =>
   document.visibilityState === "hidden" ||
-  (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+  (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+    ?.saveData === true;
 
 /** The thread of the sidebar row the event is in, unless that row is the open thread. */
 function rowThreadId(target: EventTarget | null): string | undefined {
   if (!(target instanceof Element)) return undefined;
   const row = target.closest<HTMLElement>(ROW_SELECTOR);
-  if (row === null || row.querySelector('[aria-current="page"]') !== null) return undefined;
+  if (row === null || row.querySelector('[aria-current="page"]') !== null)
+    return undefined;
   const key = row.dataset.threadItem;
   return key === undefined || key === "" ? undefined : key;
 }
@@ -84,7 +86,9 @@ export function useThreadPrefetch(): void {
 /** Listen for the sidebar's rows on the document; returns how to stop. */
 function startThreadPrefetch(): () => void {
   const prefetcher = createPrefetcher();
-  let hover: { threadId: string; timer: ReturnType<typeof setTimeout> } | undefined;
+  let hover:
+    | { threadId: string; timer: ReturnType<typeof setTimeout> }
+    | undefined;
   const cancelHover = () => {
     if (hover !== undefined) clearTimeout(hover.timer);
     hover = undefined;
@@ -126,9 +130,11 @@ function startThreadPrefetch(): () => void {
       .map((row) => rowThreadId(row))
       .filter((threadId): threadId is string => threadId !== undefined)
       .slice(0, IDLE_ROWS);
-    if (!sparing()) for (const threadId of rows) prefetcher.want(threadId, false);
+    if (!sparing())
+      for (const threadId of rows) prefetcher.want(threadId, false);
     // No rows yet, or not connected yet (a read that found no connection may be asked again).
-    if (++idleTries < IDLE_RETRIES) idleTimer = setTimeout(scheduleIdle, IDLE_START_MS * 2);
+    if (++idleTries < IDLE_RETRIES)
+      idleTimer = setTimeout(scheduleIdle, IDLE_START_MS * 2);
   };
   const scheduleIdle = () => {
     if (typeof requestIdleCallback === "function") {
@@ -138,14 +144,19 @@ function startThreadPrefetch(): () => void {
   idleTimer = setTimeout(scheduleIdle, IDLE_START_MS);
 
   document.addEventListener("pointerover", onPointerOver, { passive: true });
-  document.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
+  document.addEventListener("pointerdown", onPointerDown, {
+    capture: true,
+    passive: true,
+  });
   document.addEventListener("focusin", onFocusIn);
   return () => {
     cancelHover();
     clearTimeout(idleTimer);
     if (idleCallback !== undefined) cancelIdleCallback(idleCallback);
     document.removeEventListener("pointerover", onPointerOver);
-    document.removeEventListener("pointerdown", onPointerDown, { capture: true });
+    document.removeEventListener("pointerdown", onPointerDown, {
+      capture: true,
+    });
     document.removeEventListener("focusin", onFocusIn);
   };
 }

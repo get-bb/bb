@@ -4,7 +4,11 @@
 // lists as the page's front made them from the projection (its `windowStart`, `windowFrom` and
 // `historyPageItems` over `projectThread`), taken while that was still made; it was deleted with
 // step 2.3.
-import { createIdAliases, threadRunsOfAliases, type IdAliases } from "@do-code/client/page/aliases";
+import {
+  createIdAliases,
+  threadRunsOfAliases,
+  type IdAliases,
+} from "@do-code/client/page/aliases";
 import type { ChatMessage, MessagePart, ThreadState } from "@do-code/protocol";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -78,7 +82,10 @@ const stateOf = (messages: ChatMessage[], extra: Partial<ThreadState> = {}) =>
   }) as unknown as ThreadState;
 
 // --- The web's list.
-function ownRows(state: ThreadState, aliases: IdAliases = createIdAliases()): OwnRows {
+function ownRows(
+  state: ThreadState,
+  aliases: IdAliases = createIdAliases(),
+): OwnRows {
   const runs = threadRunsOfAliases(state, summary, aliases);
   return {
     own: createMessageItems()({
@@ -127,7 +134,9 @@ function pageThrough(state: ThreadState) {
 }
 
 describe("a long thread's window", () => {
-  const LONG = stateOf(Array.from({ length: 120 }, (_, n) => [user(n + 1), answer(n + 1)]).flat());
+  const LONG = stateOf(
+    Array.from({ length: 120 }, (_, n) => [user(n + 1), answer(n + 1)]).flat(),
+  );
 
   it("is its latest rows, beginning with a message of the person's, as the front's was", () => {
     const rows = ownRows(LONG);
@@ -135,8 +144,13 @@ describe("a long thread's window", () => {
     expect(shown.length).toBeGreaterThanOrEqual(WINDOW_ITEMS);
     expect(shown.length).toBeLessThan(WINDOW_ITEMS + 5);
     expect(shown[0]!.item.type).toBe("user_message");
-    expect(shown.at(-1)!.item).toMatchObject({ type: "assistant_message", text: "answer 120" });
-    expect(shown.map((row) => row.position)).toEqual(shown.map((_, index) => index));
+    expect(shown.at(-1)!.item).toMatchObject({
+      type: "assistant_message",
+      text: "answer 120",
+    });
+    expect(shown.map((row) => row.position)).toEqual(
+      shown.map((_, index) => index),
+    );
   });
 
   it("pages in what came before back to the first message, each step as the front's", () => {
@@ -152,10 +166,18 @@ describe("a long thread's window", () => {
     // Just as many rows as a window holds, and a few more than that: still the whole thread.
     for (const turns of [25, 26, 37, 38])
       pageThrough(
-        stateOf(Array.from({ length: turns }, (_, n) => [user(n + 1), answer(n + 1)]).flat()),
+        stateOf(
+          Array.from({ length: turns }, (_, n) => [
+            user(n + 1),
+            answer(n + 1),
+          ]).flat(),
+        ),
       );
     const turns = (count: number) =>
-      Array.from({ length: count }, (_, n) => [user(n + 2), answer(n + 2)]).flat();
+      Array.from({ length: count }, (_, n) => [
+        user(n + 2),
+        answer(n + 2),
+      ]).flat();
     // Fifty rows, the first no message of the person's; fifty-one, the first one of theirs.
     const fifty = stateOf([answer(1), ...turns(24), answer(30)]);
     expect(windowStart(ownRows(fifty))).toBeUndefined();
@@ -169,7 +191,10 @@ describe("a long thread's window", () => {
     const heavy = stateOf(
       Array.from({ length: 40 }, (_, n) => [
         user(n + 1),
-        answer(n + 1, [tool(`c${n}`, "x".repeat(30_000)), text(`answer ${n + 1}`)]),
+        answer(n + 1, [
+          tool(`c${n}`, "x".repeat(30_000)),
+          text(`answer ${n + 1}`),
+        ]),
       ]).flat(),
     );
     const rows = ownRows(heavy);
@@ -184,7 +209,9 @@ describe("a long thread's window", () => {
       user(n + 1),
       answer(
         n + 1,
-        Array.from({ length: size }, (_, part) => tool(`c${n}_${part}`)).concat(text("done")),
+        Array.from({ length: size }, (_, part) => tool(`c${n}_${part}`)).concat(
+          text("done"),
+        ),
       ),
     ]);
     const steps = pageThrough(stateOf(messages));
@@ -202,7 +229,9 @@ describe("a long thread's window", () => {
           user(2),
           answer(
             2,
-            Array.from({ length: size }, (_, part) => tool(`d${part}`)).concat(text("done")),
+            Array.from({ length: size }, (_, part) => tool(`d${part}`)).concat(
+              text("done"),
+            ),
           ),
         ]),
       );
@@ -248,7 +277,9 @@ describe("a long thread's window", () => {
     }
     expect(starts).toMatchSnapshot();
     const shown = createTimelineList()(rows, windowStart(rows), []);
-    expect(shown.find((row) => row.item.id === "request:r1")?.item).toMatchObject({
+    expect(
+      shown.find((row) => row.item.id === "request:r1")?.item,
+    ).toMatchObject({
       questionAnswer: { answers: { answer: "Red" } },
     });
   });
@@ -278,10 +309,15 @@ describe("a thread with a past", () => {
 
   it("draws its past's pages below its own rows, as the front's did", () => {
     const rows = ownRows(STATE);
-    const past = createPastItems()({ threadId: THREAD, createdAt: T0, state: STATE }, PAGES);
+    const past = createPastItems()(
+      { threadId: THREAD, createdAt: T0, state: STATE },
+      PAGES,
+    );
     const shown = createTimelineList()(rows, windowStart(rows), past);
     expect(shown).toMatchSnapshot();
-    expect(shown.map((row) => (row.item as { text?: string }).text ?? row.item.type)).toEqual([
+    expect(
+      shown.map((row) => (row.item as { text?: string }).text ?? row.item.type),
+    ).toEqual([
       "question 1",
       "answer 1",
       "question 2",
@@ -301,15 +337,22 @@ describe("a thread with a past", () => {
     const ordinals = shown.map((row) => row.item.ordinal);
     expect(ordinals).toEqual(ordinals.toSorted((a, b) => a - b));
     expect(new Set(ordinals).size).toBe(ordinals.length);
-    expect(shown.slice(0, 10).every((row) => row.item.ordinal < PAST_ORDINALS)).toBe(true);
-    expect(shown.slice(10).every((row) => row.item.ordinal > PAST_ORDINALS)).toBe(true);
-    expect(shown.map((row) => row.position)).toEqual(shown.map((_, index) => index));
+    expect(
+      shown.slice(0, 10).every((row) => row.item.ordinal < PAST_ORDINALS),
+    ).toBe(true);
+    expect(
+      shown.slice(10).every((row) => row.item.ordinal > PAST_ORDINALS),
+    ).toBe(true);
+    expect(shown.map((row) => row.position)).toEqual(
+      shown.map((_, index) => index),
+    );
   });
 
   it("numbers the latest page just under the thread's own", () => {
-    const past = createPastItems()({ threadId: THREAD, createdAt: T0, state: STATE }, [
-      [user(5), answer(5)],
-    ]);
+    const past = createPastItems()(
+      { threadId: THREAD, createdAt: T0, state: STATE },
+      [[user(5), answer(5)]],
+    );
     expect(past.map((item) => item.ordinal)).toEqual([
       PAST_ORDINALS - 20_000,
       PAST_ORDINALS - 10_000,
@@ -332,25 +375,34 @@ describe("a thread with a past", () => {
   });
 
   it("draws a page as a thread at rest, though the thread is at work", () => {
-    const busy = stateOf([...STATE.messages, user(8), { ...answer(8), status: "streaming" }], {
-      busy: true,
-    });
+    const busy = stateOf(
+      [...STATE.messages, user(8), { ...answer(8), status: "streaming" }],
+      {
+        busy: true,
+      },
+    );
     const rows = ownRows(busy);
-    const past = createPastItems()({ threadId: THREAD, createdAt: T0, state: busy }, [
-      ...PAGES,
-      [{ ...answer(9), status: "streaming" }],
-    ]);
+    const past = createPastItems()(
+      { threadId: THREAD, createdAt: T0, state: busy },
+      [...PAGES, [{ ...answer(9), status: "streaming" }]],
+    );
     expect(createTimelineList()(rows, undefined, past)).toMatchSnapshot();
   });
 
   it("pages in what its state holds first where that is long, then its past", () => {
-    const later = Array.from({ length: 40 }, (_, n) => [user(n + 8), answer(n + 8)]).flat();
+    const later = Array.from({ length: 40 }, (_, n) => [
+      user(n + 8),
+      answer(n + 8),
+    ]).flat();
     const state = stateOf([...STATE.messages, ...later]);
     const rows = ownRows(state);
     const start = windowStart(rows);
     expect(start).toBeDefined();
     const list = createTimelineList();
-    const past = createPastItems()({ threadId: THREAD, createdAt: T0, state }, PAGES);
+    const past = createPastItems()(
+      { threadId: THREAD, createdAt: T0, state },
+      PAGES,
+    );
     expect(list(rows, start, [])[0]!.item.type).not.toBe("compaction");
     expect(keysOf(list(rows, start, []))).toMatchSnapshot();
     expect(keysOf(list(rows, undefined, past))).toMatchSnapshot();
@@ -358,13 +410,20 @@ describe("a thread with a past", () => {
 });
 
 describe("a thread's timeline", () => {
-  const LONG = stateOf(Array.from({ length: 120 }, (_, n) => [user(n + 1), answer(n + 1)]).flat());
+  const LONG = stateOf(
+    Array.from({ length: 120 }, (_, n) => [user(n + 1), answer(n + 1)]).flat(),
+  );
   const NO_PAST = { pages: [], more: false, loading: false, error: null };
   const sourceOf = (
     state: ThreadState,
     past:
       | typeof NO_PAST
-      | { pages: ChatMessage[][]; more: boolean; loading: boolean; error: string | null } = NO_PAST,
+      | {
+          pages: ChatMessage[][];
+          more: boolean;
+          loading: boolean;
+          error: string | null;
+        } = NO_PAST,
   ) => ({
     state,
     summary: { id: THREAD, createdAt: T0 },
@@ -380,7 +439,11 @@ describe("a thread's timeline", () => {
     const source = sourceOf(LONG);
     const first = timelineOf(source, window, 0);
     expect(first.windowed).toBe(true);
-    expect(first.history).toEqual({ hasMoreHistory: true, loading: false, error: null });
+    expect(first.history).toEqual({
+      hasMoreHistory: true,
+      loading: false,
+      error: null,
+    });
     expect(timelineOf(source, window, 0)).toBe(first);
     expect(timelineOf(sourceOf(LONG), window, 0).rows).toBe(first.rows);
     let paged = 0;
@@ -403,12 +466,20 @@ describe("a thread's timeline", () => {
     const opened = timelineOf(sourceOf(LONG), window, 0);
     const paged = timelineOf(sourceOf(LONG), window, 1);
     const grown = stateOf([...LONG.messages, user(121)], { busy: true });
-    expect(timelineOf(sourceOf(grown), window, 1).rows.length).toBe(paged.rows.length + 1);
+    expect(timelineOf(sourceOf(grown), window, 1).rows.length).toBe(
+      paged.rows.length + 1,
+    );
     const compacted = stateOf([
       {
         id: "c1",
         role: "notice",
-        parts: [{ type: "notice", kind: "compaction", text: "Summarized." } as MessagePart],
+        parts: [
+          {
+            type: "notice",
+            kind: "compaction",
+            text: "Summarized.",
+          } as MessagePart,
+        ],
         status: "done",
         createdAt: T0,
       },
@@ -428,27 +499,54 @@ describe("a thread's timeline", () => {
       window,
       0,
     );
-    expect(loading.history).toEqual({ hasMoreHistory: true, loading: true, error: null });
+    expect(loading.history).toEqual({
+      hasMoreHistory: true,
+      loading: true,
+      error: null,
+    });
     expect(loading.windowed).toBe(false);
     const failed = timelineOf(
-      sourceOf(state, { pages: [], more: true, loading: false, error: "offline" }),
+      sourceOf(state, {
+        pages: [],
+        more: true,
+        loading: false,
+        error: "offline",
+      }),
       window,
       0,
     );
-    expect(failed.history).toEqual({ hasMoreHistory: true, loading: false, error: "offline" });
+    expect(failed.history).toEqual({
+      hasMoreHistory: true,
+      loading: false,
+      error: "offline",
+    });
     expect(failed.rows).toBe(loading.rows);
     const read = timelineOf(
-      sourceOf(state, { pages: [[user(5), answer(5)]], more: false, loading: false, error: null }),
+      sourceOf(state, {
+        pages: [[user(5), answer(5)]],
+        more: false,
+        loading: false,
+        error: null,
+      }),
       window,
       0,
     );
     expect(read.history.hasMoreHistory).toBe(false);
-    expect(read.rows.map((row) => String(row.item.id))).toEqual(["u5", "a5:0", "u6", "a6:0"]);
+    expect(read.rows.map((row) => String(row.item.id))).toEqual([
+      "u5",
+      "a5:0",
+      "u6",
+      "a6:0",
+    ]);
   });
 
   it("is empty until the thread's state is held", () => {
     const timelineOf = createThreadTimeline();
-    const empty = timelineOf({ ...sourceOf(LONG), state: undefined }, newTimelineWindow(), 0);
+    const empty = timelineOf(
+      { ...sourceOf(LONG), state: undefined },
+      newTimelineWindow(),
+      0,
+    );
     expect(empty).toEqual({
       rows: [],
       history: { hasMoreHistory: false, loading: false, error: null },

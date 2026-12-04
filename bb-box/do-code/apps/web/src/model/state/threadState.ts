@@ -1,6 +1,11 @@
 import * as Option from "effect/Option";
 
-export type EnvironmentThreadStatus = "empty" | "cached" | "synchronizing" | "live" | "deleted";
+export type EnvironmentThreadStatus =
+  | "empty"
+  | "cached"
+  | "synchronizing"
+  | "live"
+  | "deleted";
 
 export interface EnvironmentThreadState {
   readonly status: EnvironmentThreadStatus;

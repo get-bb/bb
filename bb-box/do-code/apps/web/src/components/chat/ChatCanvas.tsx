@@ -1,6 +1,15 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type CSSProperties,
+} from "react";
 import { ChatCanvasContext } from "./ChatCanvasContext";
-import { resolveChatCanvasLayout, type CanvasObstacle } from "./chatCanvasLayout";
+import {
+  resolveChatCanvasLayout,
+  type CanvasObstacle,
+} from "./chatCanvasLayout";
 import { observeResize } from "../../lib/observeResize";
 
 export function ChatCanvas({
@@ -14,7 +23,9 @@ export function ChatCanvas({
 }) {
   const elementRef = useRef<HTMLDivElement | null>(null);
   const widthProbeRef = useRef<HTMLDivElement | null>(null);
-  const [timelineElement, registerTimeline] = useState<HTMLElement | null>(null);
+  const [timelineElement, registerTimeline] = useState<HTMLElement | null>(
+    null,
+  );
   const [detailsCard, setDetailsCard] = useState<CanvasObstacle>(null);
   const reportDetailsCard = (next: CanvasObstacle) => {
     setDetailsCard((current) =>
@@ -42,28 +53,37 @@ export function ChatCanvas({
     const probe = widthProbeRef.current;
     if (!element || !probe) return;
     const findBar =
-      detailsCardTopInset > 0 ? element.querySelector<HTMLElement>("[data-thread-find-bar]") : null;
+      detailsCardTopInset > 0
+        ? element.querySelector<HTMLElement>("[data-thread-find-bar]")
+        : null;
     const measure = () => {
       const canvasBounds = element.getBoundingClientRect();
       const findBarBounds = findBar?.getBoundingClientRect();
       const styles = getComputedStyle(probe);
       const next = {
         findBarLeft: findBarBounds ? findBarBounds.left - canvasBounds.left : 0,
-        findBarRight: findBarBounds ? findBarBounds.right - canvasBounds.left : 0,
-        findBarBottom: findBarBounds ? findBarBounds.bottom - canvasBounds.top : 0,
+        findBarRight: findBarBounds
+          ? findBarBounds.right - canvasBounds.left
+          : 0,
+        findBarBottom: findBarBounds
+          ? findBarBounds.bottom - canvasBounds.top
+          : 0,
         width: element.clientWidth,
         height: element.clientHeight,
         padding: Number.parseFloat(styles.paddingLeft),
         maxChatWidth: Number.parseFloat(styles.width),
         minChatWidth: Number.parseFloat(styles.minWidth),
-        composerHeight: composerOverlayElement?.getBoundingClientRect().height ?? 0,
+        composerHeight:
+          composerOverlayElement?.getBoundingClientRect().height ?? 0,
         timelineGutter: timelineElement
           ? (timelineElement.offsetWidth - timelineElement.clientWidth) / 2
           : 0,
       };
       setMeasurements((current) =>
         Object.keys(next).every(
-          (key) => current[key as keyof typeof current] === next[key as keyof typeof next],
+          (key) =>
+            current[key as keyof typeof current] ===
+            next[key as keyof typeof next],
         )
           ? current
           : next,
@@ -87,7 +107,10 @@ export function ChatCanvas({
       : null;
   const context = {
     container,
-    lane: { padding: measurements.padding, minChatWidth: measurements.minChatWidth },
+    lane: {
+      padding: measurements.padding,
+      minChatWidth: measurements.minChatWidth,
+    },
     layout: resolveChatCanvasLayout({
       ...measurements,
       container,

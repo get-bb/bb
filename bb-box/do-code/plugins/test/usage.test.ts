@@ -10,7 +10,8 @@ import { type Bb, deployment, newThread, settled, toolsOf } from "./helpers.ts";
 const LIMIT = (usd: number) =>
   `This workspace has reached its spend limit of $${usd} for the month. The owner can raise it under Settings.`;
 
-const summaryOf = (bb: Bb, user: string) => bb.api<Summary>(user, "GET", "/api/v1/usage");
+const summaryOf = (bb: Bb, user: string) =>
+  bb.api<Summary>(user, "GET", "/api/v1/usage");
 
 /**
  * A thread reports when its run has come to rest, which is a moment after it reads as settled.
@@ -31,7 +32,9 @@ async function summaryWhen(
     const summary = await summaryOf(bb, user);
     if (done(summary)) return summary;
     if (Date.now() > until) {
-      throw new Error(`The summary never got there: ${JSON.stringify(summary)}`);
+      throw new Error(
+        `The summary never got there: ${JSON.stringify(summary)}`,
+      );
     }
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
@@ -47,14 +50,23 @@ const send = (bb: Bb, user: string, threadId: string, text: string) =>
 /** Write in a thread and wait for the answer. */
 async function say(bb: Bb, user: string, threadId: string, text: string) {
   const before = (
-    await bb.api<{ messages: unknown[] }>(user, "GET", `/api/v1/threads/${threadId}/state`)
+    await bb.api<{ messages: unknown[] }>(
+      user,
+      "GET",
+      `/api/v1/threads/${threadId}/state`,
+    )
   ).messages.length;
   const response = await send(bb, user, threadId, text);
   expect(response.status).toBe(202);
-  await bb.follow(user, threadId, (state) => settled(state) && state.messages.length >= before + 2);
+  await bb.follow(
+    user,
+    threadId,
+    (state) => settled(state) && state.messages.length >= before + 2,
+  );
 }
 
-const tokens = (tally: { input: number; output: number }) => tally.input + tally.output;
+const tokens = (tally: { input: number; output: number }) =>
+  tally.input + tally.output;
 
 describe("usage", () => {
   let bb: Bb;
@@ -66,13 +78,19 @@ describe("usage", () => {
   it("counts what a thread spent for the month, the person and the model, once", async () => {
     const thread = await newThread(bb);
     await say(bb, "sawyer", thread.id, "hello");
-    const first = await summaryWhen(bb, "sawyer", (summary) => tokens(summary.total) > 0, [
-      thread.id,
-    ]);
+    const first = await summaryWhen(
+      bb,
+      "sawyer",
+      (summary) => tokens(summary.total) > 0,
+      [thread.id],
+    );
 
     expect(first.month).toBe(monthOf(Date.now()));
     expect(first.members).toHaveLength(1);
-    expect(first.members[0]).toMatchObject({ userId: "sawyer", name: "Sawyer" });
+    expect(first.members[0]).toMatchObject({
+      userId: "sawyer",
+      name: "Sawyer",
+    });
     expect(tokens(first.members[0]!)).toBe(tokens(first.total));
     expect(first.models).toHaveLength(1);
     expect(first.models[0]!.model).toContain("/");
@@ -100,7 +118,9 @@ describe("usage", () => {
       (summary) => tokens(summary.total) > tokens(first.total),
       [thread.id],
     );
-    expect(second.threads).toMatchObject([{ threadId: thread.id, ...second.total }]);
+    expect(second.threads).toMatchObject([
+      { threadId: thread.id, ...second.total },
+    ]);
     expect(typeof second.threads[0]!.title).toBe("string");
     expect(second.members).toHaveLength(1);
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -112,18 +132,29 @@ describe("usage", () => {
     // What the thread before this one spent, all of it Sawyer's.
     const earlier = tokens((await summaryOf(bb, "sawyer")).total);
     const hers = await newThread(bb, "maya", { private: false });
-    await say(bb, "maya", hers.id, "a longer message, so that the two are told apart");
+    await say(
+      bb,
+      "maya",
+      hers.id,
+      "a longer message, so that the two are told apart",
+    );
     const his = await newThread(bb, "sawyer", { private: false });
     await say(bb, "sawyer", his.id, "hi");
 
     const counted = (next: Summary) =>
-      [hers.id, his.id].every((id) => next.threads.some((row) => row.threadId === id));
+      [hers.id, his.id].every((id) =>
+        next.threads.some((row) => row.threadId === id),
+      );
     const summary = await summaryWhen(bb, "sawyer", counted, [hers.id, his.id]);
-    const of = (userId: string) => summary.members.find((member) => member.userId === userId)!;
+    const of = (userId: string) =>
+      summary.members.find((member) => member.userId === userId)!;
     expect(tokens(of("maya"))).toBeGreaterThan(0);
     expect(tokens(of("sawyer"))).toBeGreaterThan(earlier);
-    expect(tokens(of("maya")) + tokens(of("sawyer"))).toBe(tokens(summary.total));
-    const row = (threadId: string) => summary.threads.find((item) => item.threadId === threadId)!;
+    expect(tokens(of("maya")) + tokens(of("sawyer"))).toBe(
+      tokens(summary.total),
+    );
+    const row = (threadId: string) =>
+      summary.threads.find((item) => item.threadId === threadId)!;
     expect(tokens(row(hers.id))).toBe(tokens(of("maya")));
     expect(tokens(row(his.id))).toBe(tokens(of("sawyer")) - earlier);
 
@@ -182,8 +213,14 @@ describe("usage: what a turn of the echo model is counted as", () => {
   it("counts the whole conversation for each request, and no request twice", async () => {
     const thread = await newThread(bb);
     const inAfter = async (more: number) =>
-      (await summaryWhen(bb, "sawyer", (summary) => summary.total.input > more, [thread.id])).total
-        .input;
+      (
+        await summaryWhen(
+          bb,
+          "sawyer",
+          (summary) => summary.total.input > more,
+          [thread.id],
+        )
+      ).total.input;
 
     await say(bb, "sawyer", thread.id, "hello");
     const first = await inAfter(0);
@@ -197,7 +234,12 @@ describe("usage: what a turn of the echo model is counted as", () => {
     expect(second).toBeLessThan(first + 200);
 
     // A tool call is two requests, each with everything before it.
-    await say(bb, "sawyer", thread.id, `/tool bash ${JSON.stringify({ command: "echo hi" })}`);
+    await say(
+      bb,
+      "sawyer",
+      thread.id,
+      `/tool bash ${JSON.stringify({ command: "echo hi" })}`,
+    );
     await new Promise((resolve) => setTimeout(resolve, 300));
     const third = (await inAfter(first + second)) - first - second;
     expect(third).toBeGreaterThan(2 * second);
@@ -209,7 +251,9 @@ describe("usage: the budget", () => {
   let bb: Bb;
   beforeAll(async () => {
     // A dollar a token, so that the echo model, which costs nothing, spends something.
-    bb = await deployment({ DOCODE_TEST_PRICE_PER_MTOK: "1000000" }, [usagePlugin]);
+    bb = await deployment({ DOCODE_TEST_PRICE_PER_MTOK: "1000000" }, [
+      usagePlugin,
+    ]);
   });
   afterAll(() => bb.close());
 
@@ -217,7 +261,12 @@ describe("usage: the budget", () => {
     await bb.api("sawyer", "PUT", "/api/v1/usage/budget", { monthlyUsd: 1 });
     const thread = await newThread(bb);
     await say(bb, "sawyer", thread.id, "hello");
-    const summary = await summaryWhen(bb, "sawyer", (next) => next.budget.reached, [thread.id]);
+    const summary = await summaryWhen(
+      bb,
+      "sawyer",
+      (next) => next.budget.reached,
+      [thread.id],
+    );
     expect(summary.total.cost).toBe(tokens(summary.total));
     expect(summary.budget).toMatchObject({ monthlyUsd: 1, remainingUsd: 0 });
 
@@ -228,16 +277,23 @@ describe("usage: the budget", () => {
     const other = await newThread(bb);
     expect((await send(bb, "sawyer", other.id, "hello")).status).toBe(403);
     // So is a thread that is started with its first message.
-    const started = await bb.request("sawyer", "POST", "/api/v1/threads", { text: "hello" });
+    const started = await bb.request("sawyer", "POST", "/api/v1/threads", {
+      text: "hello",
+    });
     expect(started.status).toBe(403);
     expect(await started.text()).toContain(LIMIT(1));
     expect((await summaryOf(bb, "sawyer")).total).toEqual(summary.total);
 
-    await bb.api("sawyer", "PUT", "/api/v1/usage/budget", { monthlyUsd: 1_000_000 });
+    await bb.api("sawyer", "PUT", "/api/v1/usage/budget", {
+      monthlyUsd: 1_000_000,
+    });
     await say(bb, "sawyer", thread.id, "more");
-    const after = await summaryWhen(bb, "sawyer", (next) => next.total.cost > summary.total.cost, [
-      thread.id,
-    ]);
+    const after = await summaryWhen(
+      bb,
+      "sawyer",
+      (next) => next.total.cost > summary.total.cost,
+      [thread.id],
+    );
     expect(after.budget.reached).toBe(false);
     expect(after.budget.remainingUsd).toBe(1_000_000 - after.total.cost);
   });
@@ -249,18 +305,23 @@ const rowsOf = (state: ThreadState) =>
   );
 const stateOf = (bb: Bb, threadId: string) =>
   bb.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${threadId}/state`);
-const atRest = (state: ThreadState) => !state.busy && state.status !== "working";
+const atRest = (state: ThreadState) =>
+  !state.busy && state.status !== "working";
 /** What a thread has been counted as costing, once the server has heard of all of it. */
 const costOfThread = async (bb: Bb, threadId: string, atLeast = 0) => {
   const cost = (summary: Summary) =>
     summary.threads.find((row) => row.threadId === threadId)?.cost ?? 0;
-  return cost(await summaryWhen(bb, "sawyer", (next) => cost(next) > atLeast, [threadId]));
+  return cost(
+    await summaryWhen(bb, "sawyer", (next) => cost(next) > atLeast, [threadId]),
+  );
 };
 
 describe("usage: what a round and a thread may cost", () => {
   let bb: Bb;
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_TEST_PRICE_PER_MTOK: "1000000" }, [usagePlugin]);
+    bb = await deployment({ DOCODE_TEST_PRICE_PER_MTOK: "1000000" }, [
+      usagePlugin,
+    ]);
   });
   afterAll(() => bb.close());
 
@@ -295,9 +356,13 @@ describe("usage: what a round and a thread may cost", () => {
   });
 
   it("stops a round at its limit, says so, and takes the next message as a new round", async () => {
-    await bb.api("sawyer", "PUT", "/api/v1/usage/limits", { perRoundUsd: 1, perThreadUsd: null });
+    await bb.api("sawyer", "PUT", "/api/v1/usage/limits", {
+      perRoundUsd: 1,
+      perThreadUsd: null,
+    });
     const thread = await newThread(bb);
-    const tool = (text: string) => `/tool bash ${JSON.stringify({ command: `echo ${text}` })}`;
+    const tool = (text: string) =>
+      `/tool bash ${JSON.stringify({ command: `echo ${text}` })}`;
     expect((await send(bb, "sawyer", thread.id, tool("one"))).status).toBe(202);
     const stopped = await bb.follow(
       "sawyer",
@@ -307,7 +372,8 @@ describe("usage: what a round and a thread may cost", () => {
     expect(rowsOf(stopped)[0]).toMatchObject({
       kind: "usage.stopped",
       title: "Round limit reached",
-      detail: "Stopped: this round reached its limit of $1. Send another message to carry on.",
+      detail:
+        "Stopped: this round reached its limit of $1. Send another message to carry on.",
     });
     // The tool ran, and the model was not asked again: it never said what came of it.
     expect(toolsOf(stopped).map((call) => call.status)).toEqual(["done"]);
@@ -329,7 +395,10 @@ describe("usage: what a round and a thread may cost", () => {
   });
 
   it("counts a round from where it began, after the thread was unloaded too", async () => {
-    await bb.api("sawyer", "PUT", "/api/v1/usage/limits", { perRoundUsd: 1e9, perThreadUsd: null });
+    await bb.api("sawyer", "PUT", "/api/v1/usage/limits", {
+      perRoundUsd: 1e9,
+      perThreadUsd: null,
+    });
     const thread = await newThread(bb);
     await say(bb, "sawyer", thread.id, "hello");
     const first = await costOfThread(bb, thread.id);
@@ -339,9 +408,16 @@ describe("usage: what a round and a thread may cost", () => {
     // only if it is counted from where it began, and not from the thread's beginning.
     const limit = two - 1;
     expect(two - first).toBeLessThan(limit);
-    await bb.api("sawyer", "PUT", "/api/v1/usage/limits", { perRoundUsd: limit });
+    await bb.api("sawyer", "PUT", "/api/v1/usage/limits", {
+      perRoundUsd: limit,
+    });
     await bb.evict();
-    await say(bb, "sawyer", thread.id, `/tool bash ${JSON.stringify({ command: "echo hi" })}`);
+    await say(
+      bb,
+      "sawyer",
+      thread.id,
+      `/tool bash ${JSON.stringify({ command: "echo hi" })}`,
+    );
     const state = await stateOf(bb, thread.id);
     // It called its tool and said what came of it, which a stopped round does not get to.
     expect(toolsOf(state).map((call) => call.status)).toEqual(["done"]);
@@ -351,7 +427,10 @@ describe("usage: what a round and a thread may cost", () => {
   });
 
   it("refuses a message to a thread that has reached its limit", async () => {
-    await bb.api("sawyer", "PUT", "/api/v1/usage/limits", { perRoundUsd: null, perThreadUsd: 1 });
+    await bb.api("sawyer", "PUT", "/api/v1/usage/limits", {
+      perRoundUsd: null,
+      perThreadUsd: 1,
+    });
     const thread = await newThread(bb);
     await say(bb, "sawyer", thread.id, "hello");
     const refused = await send(bb, "sawyer", thread.id, "more");
@@ -365,7 +444,12 @@ describe("usage: what a round and a thread may cost", () => {
 
     // A round that crosses the thread's limit while it runs is stopped as well.
     const working = await newThread(bb);
-    await send(bb, "sawyer", working.id, `/tool bash ${JSON.stringify({ command: "echo hi" })}`);
+    await send(
+      bb,
+      "sawyer",
+      working.id,
+      `/tool bash ${JSON.stringify({ command: "echo hi" })}`,
+    );
     const stopped = await bb.follow(
       "sawyer",
       working.id,
@@ -375,7 +459,9 @@ describe("usage: what a round and a thread may cost", () => {
       kind: "usage.stopped",
       title: "Thread limit reached",
     });
-    await bb.api("sawyer", "PUT", "/api/v1/usage/limits", { perThreadUsd: null });
+    await bb.api("sawyer", "PUT", "/api/v1/usage/limits", {
+      perThreadUsd: null,
+    });
   });
 });
 
@@ -388,7 +474,9 @@ describe("usage: a round stopped for its limit, and the check that keeps an agen
         model: "tiny/judge",
         fetch: async () => {
           asked += 1;
-          return Response.json({ choices: [{ message: { content: "CONTINUE" } }] });
+          return Response.json({
+            choices: [{ message: { content: "CONTINUE" } }],
+          });
         },
       },
     });
@@ -400,7 +488,10 @@ describe("usage: a round stopped for its limit, and the check that keeps an agen
           providers: () => [],
           resolve: async (providerId) =>
             providerId === "openrouter"
-              ? { credential: { type: "api_key", key: "sk-or-sawyer" }, missing: "" }
+              ? {
+                  credential: { type: "api_key", key: "sk-or-sawyer" },
+                  missing: "",
+                }
               : { missing: "" },
         });
       },
@@ -413,8 +504,17 @@ describe("usage: a round stopped for its limit, and the check that keeps an agen
     try {
       await bb.api("sawyer", "PUT", "/api/v1/usage/limits", { perRoundUsd: 1 });
       const thread = await newThread(bb);
-      await send(bb, "sawyer", thread.id, `/tool bash ${JSON.stringify({ command: "echo hi" })}`);
-      await bb.follow("sawyer", thread.id, (state) => atRest(state) && rowsOf(state).length === 1);
+      await send(
+        bb,
+        "sawyer",
+        thread.id,
+        `/tool bash ${JSON.stringify({ command: "echo hi" })}`,
+      );
+      await bb.follow(
+        "sawyer",
+        thread.id,
+        (state) => atRest(state) && rowsOf(state).length === 1,
+      );
       await new Promise((resolve) => setTimeout(resolve, 200));
       const state = await stateOf(bb, thread.id);
       // Stopped as its user would stop it: the judge is not asked, and nothing follows the row.
@@ -464,7 +564,12 @@ describe("usage: the deployment's default budget", () => {
       remainingUsd: 2,
       reached: false,
     });
-    const thread = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {});
+    const thread = await bb.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      {},
+    );
     await say(bb, "sawyer", thread.id, "hello");
     await summaryWhen(bb, "sawyer", (next) => next.budget.reached, [thread.id]);
     const refused = await send(bb, "sawyer", thread.id, "more");
@@ -472,7 +577,9 @@ describe("usage: the deployment's default budget", () => {
     expect(await refused.text()).toContain(LIMIT(2));
 
     // A budget of the server's own takes the default's place.
-    await bb.api("sawyer", "PUT", "/api/v1/usage/budget", { monthlyUsd: 1_000_000 });
+    await bb.api("sawyer", "PUT", "/api/v1/usage/budget", {
+      monthlyUsd: 1_000_000,
+    });
     expect((await summaryOf(bb, "sawyer")).budget.source).toBe("workspace");
     await say(bb, "sawyer", thread.id, "more");
   });
@@ -491,18 +598,29 @@ describe("usage: the server's book", () => {
     count(book, "2026-10", one("a", "r1", 2));
     count(book, "2026-10", one("a", "r1", 2));
     count(book, "2026-10", one("a", "r2", 3));
-    expect(book.months["2026-10"]!.total).toEqual({ input: 20, output: 2, cost: 5 });
-    expect(book.months["2026-10"]!.threads).toEqual({ a: { input: 20, output: 2, cost: 5 } });
+    expect(book.months["2026-10"]!.total).toEqual({
+      input: 20,
+      output: 2,
+      cost: 5,
+    });
+    expect(book.months["2026-10"]!.threads).toEqual({
+      a: { input: 20, output: 2, cost: 5 },
+    });
   });
 
   it("keeps the most expensive threads and folds the rest together", () => {
     const book: Book = { budget: null, months: {}, seen: [] };
     const many = THREADS_KEPT + 10;
-    for (let n = 1; n <= many; n++) count(book, "2026-10", one(`t${n}`, `r${n}`, n));
+    for (let n = 1; n <= many; n++)
+      count(book, "2026-10", one(`t${n}`, `r${n}`, n));
     const month = book.months["2026-10"]!;
     expect(Object.keys(month.threads)).toHaveLength(THREADS_KEPT);
     expect(month.threads.t1).toBeUndefined();
-    expect(month.threads[`t${many}`]).toEqual({ input: 10, output: 1, cost: many });
+    expect(month.threads[`t${many}`]).toEqual({
+      input: 10,
+      output: 1,
+      cost: many,
+    });
     // The ten cheapest: 1 + 2 + ... + 10.
     expect(month.other).toEqual({ input: 100, output: 10, cost: 55 });
     expect(month.total.cost).toBe((many * (many + 1)) / 2);

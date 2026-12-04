@@ -36,7 +36,11 @@ function Shell({
 /** Holds the drawers and the composer card; paints nothing of its own. */
 function Host({ className, ...props }: ComponentProps<"div">) {
   return (
-    <div data-slot="composer-host" className={cn("relative z-10 w-full", className)} {...props} />
+    <div
+      data-slot="composer-host"
+      className={cn("relative z-10 w-full", className)}
+      {...props}
+    />
   );
 }
 

@@ -17,7 +17,10 @@ const destinationMountCounts = new Map<string, number>();
 const listeners = new Set<() => void>();
 const ARRIVAL_MAX_AGE_MS = 10_000;
 
-export function shouldAnimateSnapShotArrival(capturedAt: string, now = Date.now()): boolean {
+export function shouldAnimateSnapShotArrival(
+  capturedAt: string,
+  now = Date.now(),
+): boolean {
   const capturedTime = Date.parse(capturedAt);
   const age = now - capturedTime;
   return Number.isFinite(capturedTime) && age >= 0 && age <= ARRIVAL_MAX_AGE_MS;
@@ -31,7 +34,10 @@ function emitChange(): void {
   for (const listener of listeners) listener();
 }
 
-export function beginSnapShotAnimation(id: string, target: SnapShotTarget): void {
+export function beginSnapShotAnimation(
+  id: string,
+  target: SnapShotTarget,
+): void {
   if (pendingAnimations.some((capture) => capture.id === id)) return;
   destinationRequests.delete(id);
   pendingAnimations = [{ id, target }, ...pendingAnimations];
@@ -47,7 +53,10 @@ export function finishSnapShotAnimation(id: string): void {
   emitChange();
 }
 
-export function updateSnapShotAnimationSource(id: string, source: SnapShotSource): void {
+export function updateSnapShotAnimationSource(
+  id: string,
+  source: SnapShotSource,
+): void {
   const index = pendingAnimations.findIndex((capture) => capture.id === id);
   if (index < 0 || pendingAnimations[index]?.source === source) return;
   pendingAnimations = pendingAnimations.map((capture, captureIndex) =>
@@ -74,7 +83,9 @@ export function getPendingSnapShotAnimations(): ReadonlyArray<PendingSnapShotAni
   return pendingAnimations;
 }
 
-export function subscribeToPendingSnapShotAnimations(listener: () => void): () => void {
+export function subscribeToPendingSnapShotAnimations(
+  listener: () => void,
+): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
@@ -89,7 +100,10 @@ export function pendingSnapShotAnimationIdsForTarget(
     .map((capture) => capture.id);
 }
 
-export function scheduleSnapShotAnimationDestination(id: string, start: () => void): () => void {
+export function scheduleSnapShotAnimationDestination(
+  id: string,
+  start: () => void,
+): () => void {
   let active = true;
   destinationMountCounts.set(id, (destinationMountCounts.get(id) ?? 0) + 1);
   queueMicrotask(() => {
@@ -99,7 +113,10 @@ export function scheduleSnapShotAnimationDestination(id: string, start: () => vo
   return () => {
     if (!active) return;
     active = false;
-    const remainingMounts = Math.max(0, (destinationMountCounts.get(id) ?? 1) - 1);
+    const remainingMounts = Math.max(
+      0,
+      (destinationMountCounts.get(id) ?? 1) - 1,
+    );
     if (remainingMounts === 0) destinationMountCounts.delete(id);
     else destinationMountCounts.set(id, remainingMounts);
     queueMicrotask(() => {

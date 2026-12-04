@@ -13,10 +13,12 @@ import { proberApi } from "./api.ts";
 const api = proberApi(`test.bb.${process.env["BB_APP"]}`);
 
 const ms = (start: bigint) => Number(process.hrtime.bigint() - start) / 1e6;
-const sleep = (wait: number) => new Promise((resolve) => setTimeout(resolve, wait));
+const sleep = (wait: number) =>
+  new Promise((resolve) => setTimeout(resolve, wait));
 const summary = (times: number[]) => {
   const sorted = [...times].sort((a, b) => a - b);
-  const at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
+  const at = (q: number) =>
+    sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
   return {
     n: sorted.length,
     median: Math.round(at(0.5) * 100) / 100,
@@ -36,7 +38,11 @@ serve(api, {
       return { answer: JSON.stringify({ output }) };
     } catch (error) {
       if (!(error instanceof BbError)) throw error;
-      return { answer: JSON.stringify({ error: { name: error.name, message: error.message } }) };
+      return {
+        answer: JSON.stringify({
+          error: { name: error.name, message: error.message },
+        }),
+      };
     }
   },
 
@@ -44,14 +50,20 @@ serve(api, {
     const member = caller.id;
     const timed = async (op: string, input: unknown) => {
       const start = process.hrtime.bigint();
-      await call(machinesApi, op as never, { machine, ...(input as object) } as never, { member });
+      await call(
+        machinesApi,
+        op as never,
+        { machine, ...(input as object) } as never,
+        { member },
+      );
       return ms(start);
     };
     const { home } = await call(machinesApi, "get", { machine }, { member });
     const report: Record<string, unknown> = {};
     // Warm: one after another, the connections kept alive.
     const stat: number[] = [];
-    for (let i = 0; i < 300; i++) stat.push(await timed("files.stat", { path: home }));
+    for (let i = 0; i < 300; i++)
+      stat.push(await timed("files.stat", { path: home }));
     report["files.stat, warm"] = summary(stat.slice(20));
     const read: number[] = [];
     for (let i = 0; i < 100; i++)
@@ -59,7 +71,13 @@ serve(api, {
     report["files.read 1 KB, warm"] = summary(read.slice(10));
     const run: number[] = [];
     for (let i = 0; i < 100; i++) {
-      run.push(await timed("exec.start", { run: `true-${i}`, command: "true", waitMs: 25_000 }));
+      run.push(
+        await timed("exec.start", {
+          run: `true-${i}`,
+          command: "true",
+          waitMs: 25_000,
+        }),
+      );
     }
     report["exec.start `true`, warm"] = summary(run.slice(10));
     const job: number[] = [];
@@ -94,14 +112,26 @@ serve(api, {
     );
     await sleep(500);
     const busy: number[] = [];
-    for (let i = 0; i < 200; i++) busy.push(await timed("files.stat", { path: home }));
-    report[`files.stat, warm, with ${held} polls held open`] = summary(busy.slice(10));
+    for (let i = 0; i < 200; i++)
+      busy.push(await timed("files.stat", { path: home }));
+    report[`files.stat, warm, with ${held} polls held open`] = summary(
+      busy.slice(10),
+    );
     for (let i = 0; i < held; i++) {
-      await call(machinesApi, "exec.cancel", { machine, run: `held-${i}` }, { member });
+      await call(
+        machinesApi,
+        "exec.cancel",
+        { machine, run: `held-${i}` },
+        { member },
+      );
     }
     await Promise.all(holding);
     // Through Do Code's adapter: a tool's `read` (stat, then read), `write`, and `exec`.
-    const sandbox = machineSandbox({ machine, home: home!, member: async () => member });
+    const sandbox = machineSandbox({
+      machine,
+      home: home!,
+      member: async () => member,
+    });
     const adapter = async (work: () => Promise<unknown>) => {
       const times: number[] = [];
       for (let i = 0; i < 60; i++) {
@@ -116,14 +146,21 @@ serve(api, {
       await sandbox.fs.readFile(`${home}/probe.txt`);
     });
     report["adapter: writeFile"] = await adapter(() =>
-      sandbox.fs.writeFile(`${home}/probe-out.txt`, new TextEncoder().encode("x".repeat(1000))),
+      sandbox.fs.writeFile(
+        `${home}/probe-out.txt`,
+        new TextEncoder().encode("x".repeat(1000)),
+      ),
     );
     report["adapter: exec `true`"] = await adapter(() => sandbox.exec("true"));
     return { report: JSON.stringify(report) };
   },
 
   mask: async ({ machine, home, value }, caller) => {
-    const adapted = machineSandbox({ machine, home, member: async () => caller.id });
+    const adapted = machineSandbox({
+      machine,
+      home,
+      member: async () => caller.id,
+    });
     // What each poll brought, before the masker.
     const polls: string[] = [];
     const bare = {

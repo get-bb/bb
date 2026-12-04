@@ -19,7 +19,13 @@ const thinker = {
   inputCost: 1,
   outputCost: 2,
 } as const;
-const echo = { id: "echo/echo-1", name: "Echo", reasoning: false, inputCost: 0, outputCost: 0 };
+const echo = {
+  id: "echo/echo-1",
+  name: "Echo",
+  reasoning: false,
+  inputCost: 0,
+  outputCost: 0,
+};
 const deep = {
   id: "deep/x",
   name: "Deep X",
@@ -79,15 +85,11 @@ const choices: Record<string, ModelChoice | null> = {
 
 describe("models", () => {
   it("names thinking levels as the picker did", () => {
-    expect(["off", "minimal", "low", "medium", "high", "xhigh", "max"].map(thinkingLabel)).toEqual([
-      "Off",
-      "Minimal",
-      "Low",
-      "Medium",
-      "High",
-      "Extra high",
-      "max",
-    ]);
+    expect(
+      ["off", "minimal", "low", "medium", "high", "xhigh", "max"].map(
+        thinkingLabel,
+      ),
+    ).toEqual(["Off", "Minimal", "Low", "Medium", "High", "Extra high", "max"]);
   });
 
   it("resolves models and thinking", () => {
@@ -103,12 +105,16 @@ describe("models", () => {
     expect(defaultThinkingOf(catalog, "echo/echo-1")).toBeUndefined();
     expect(thinkingOf(catalog, "acme/thinker", "low")).toBe("low");
     expect(thinkingOf(catalog, "acme/thinker", "max")).toBe("high");
-    expect(choiceOf(catalog, "acme/thinker", undefined)).toEqual({ model: "acme/thinker" });
+    expect(choiceOf(catalog, "acme/thinker", undefined)).toEqual({
+      model: "acme/thinker",
+    });
     expect(choiceOf(catalog, "acme/thinker", "max")).toEqual({
       model: "acme/thinker",
       thinking: "high",
     });
-    expect(choiceOf(catalog, "echo/echo-1", "high")).toEqual({ model: "echo/echo-1" });
+    expect(choiceOf(catalog, "echo/echo-1", "high")).toEqual({
+      model: "echo/echo-1",
+    });
   });
 
   it("keeps a thread's model this person is not offered, rather than moving the thread", () => {
@@ -121,7 +127,10 @@ describe("models", () => {
       thread: { model: "standin/big-1", thinking: "medium" },
       project: null,
     });
-    expect([theirs.model, theirs.choice]).toEqual(["standin/big-1", { model: "standin/big-1" }]);
+    expect([theirs.model, theirs.choice]).toEqual([
+      "standin/big-1",
+      { model: "standin/big-1" },
+    ]);
     // A model they pick is theirs to send with; a new thread starts on one they are offered.
     expect(
       composerModelOf({
@@ -132,8 +141,12 @@ describe("models", () => {
       }).model,
     ).toBe("acme/thinker");
     expect(
-      composerModelOf({ catalog, draft: null, thread: null, project: { model: "gone/model" } })
-        .model,
+      composerModelOf({
+        catalog,
+        draft: null,
+        thread: null,
+        project: { model: "gone/model" },
+      }).model,
     ).toBe("echo/echo-1");
   });
 
@@ -143,7 +156,14 @@ describe("models", () => {
     const rows: string[] = [];
     for (const catalog of Object.keys(catalogs))
       for (const draft of Object.keys(choices))
-        for (const thread of ["null", "echo", "thinkerHigh", "deepMax", "gone", "offOff"])
+        for (const thread of [
+          "null",
+          "echo",
+          "thinkerHigh",
+          "deepMax",
+          "gone",
+          "offOff",
+        ])
           for (const project of ["null", "thinkerNone", "deepLow", "gone"]) {
             const own = composerModelOf({
               catalog: catalogs[catalog]!,
@@ -163,32 +183,50 @@ describe("promptLinkModelOf", () => {
   const catalog = catalogs.echoDefaultHigh!;
 
   it("takes the model a link to a new thread names, by id or name", () => {
-    expect(promptLinkModelOf(catalog, { provider: "do-code", model: "acme/thinker" })).toEqual({
+    expect(
+      promptLinkModelOf(catalog, {
+        provider: "do-code",
+        model: "acme/thinker",
+      }),
+    ).toEqual({
       model: { model: "acme/thinker" },
       exact: true,
     });
-    expect(promptLinkModelOf(catalog, { provider: "do-code", model: "thinker" })).toEqual({
+    expect(
+      promptLinkModelOf(catalog, { provider: "do-code", model: "thinker" }),
+    ).toEqual({
       model: { model: "acme/thinker" },
       exact: true,
     });
   });
 
   it("gives way to the default model for a model the deployment does not offer", () => {
-    expect(promptLinkModelOf(catalog, { provider: "do-code", model: "gone/x" })).toEqual({
+    expect(
+      promptLinkModelOf(catalog, { provider: "do-code", model: "gone/x" }),
+    ).toEqual({
       model: { model: "echo/echo-1" },
       exact: false,
     });
-    expect(promptLinkModelOf(catalog, { provider: "do-code", model: null })).toEqual({
+    expect(
+      promptLinkModelOf(catalog, { provider: "do-code", model: null }),
+    ).toEqual({
       model: { model: "echo/echo-1" },
       exact: true,
     });
   });
 
   it("says nothing for another provider, unknown models or none offered", () => {
-    expect(promptLinkModelOf(catalog, { provider: "codex", model: "acme/thinker" })).toBeNull();
-    expect(promptLinkModelOf(null, { provider: "do-code", model: "acme/thinker" })).toBeNull();
     expect(
-      promptLinkModelOf({ models: [], defaultModel: "" }, { provider: "do-code", model: null }),
+      promptLinkModelOf(catalog, { provider: "codex", model: "acme/thinker" }),
+    ).toBeNull();
+    expect(
+      promptLinkModelOf(null, { provider: "do-code", model: "acme/thinker" }),
+    ).toBeNull();
+    expect(
+      promptLinkModelOf(
+        { models: [], defaultModel: "" },
+        { provider: "do-code", model: null },
+      ),
     ).toBeNull();
   });
 });

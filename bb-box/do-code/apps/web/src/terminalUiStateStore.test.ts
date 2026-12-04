@@ -46,7 +46,10 @@ describe("terminalUiStateStore actions", () => {
       THREAD_REF,
     );
     expect(terminalUiState.terminalOpen).toBe(true);
-    expect(terminalUiState.terminalIds).toEqual([DEFAULT_THREAD_TERMINAL_ID, "terminal-2"]);
+    expect(terminalUiState.terminalIds).toEqual([
+      DEFAULT_THREAD_TERMINAL_ID,
+      "terminal-2",
+    ]);
     expect(terminalUiState.activeTerminalId).toBe("terminal-2");
     expect(terminalUiState.terminalGroups).toEqual([
       {
@@ -139,7 +142,10 @@ describe("terminalUiStateStore actions", () => {
 
   it("ensures unknown server terminals are registered, opened, and activated", () => {
     const store = useTerminalUiStateStore.getState();
-    store.ensureTerminal(THREAD_REF, "setup-setup", { open: true, active: true });
+    store.ensureTerminal(THREAD_REF, "setup-setup", {
+      open: true,
+      active: true,
+    });
 
     const terminalUiState = selectThreadTerminalUiState(
       useTerminalUiStateStore.getState().terminalUiStateByThreadKey,
@@ -171,7 +177,9 @@ describe("terminalUiStateStore actions", () => {
       4,
     );
 
-    expect(migrated).toEqual({ terminalUiStateByThreadKey: { "thread-1": terminal } });
+    expect(migrated).toEqual({
+      terminalUiStateByThreadKey: { "thread-1": terminal },
+    });
   });
 
   it("resets to default and clears persisted entry when closing the last terminal", () => {
@@ -180,7 +188,9 @@ describe("terminalUiStateStore actions", () => {
     store.closeTerminal(THREAD_REF, "terminal-only");
 
     expect(
-      useTerminalUiStateStore.getState().terminalUiStateByThreadKey[scopedThreadKey(THREAD_REF)],
+      useTerminalUiStateStore.getState().terminalUiStateByThreadKey[
+        scopedThreadKey(THREAD_REF)
+      ],
     ).toBeUndefined();
     expect(
       selectThreadTerminalUiState(

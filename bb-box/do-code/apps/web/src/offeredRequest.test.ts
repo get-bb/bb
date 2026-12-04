@@ -20,7 +20,9 @@ const skill: PendingRequest = {
   createdAt: 1,
 };
 const offered = () =>
-  pendingRequestsOf({ requests: [skill] } as unknown as ThreadState).approvals[0]?.options?.map(
+  pendingRequestsOf({
+    requests: [skill],
+  } as unknown as ThreadState).approvals[0]?.options?.map(
     (option) => option.label,
   );
 
@@ -33,7 +35,10 @@ describe("a skill asked for the workspace", () => {
   });
 
   it("is a member's only to decline", () => {
-    setFrameForTests({ ...owners, me: { ...owners.me, role: "member" } } as Session);
+    setFrameForTests({
+      ...owners,
+      me: { ...owners.me, role: "member" },
+    } as Session);
     expect(offered()).toEqual(["Decline"]);
   });
 });

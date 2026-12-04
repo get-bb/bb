@@ -11,20 +11,32 @@ export interface FileBreadcrumbChild extends PlaceEntry {
   label: string;
 }
 
-export function fileBreadcrumbs(projectName: string, relativePath: string): FileBreadcrumb[] {
+export function fileBreadcrumbs(
+  projectName: string,
+  relativePath: string,
+): FileBreadcrumb[] {
   const hostPath = isHostPath(relativePath);
   const separator = isWindowsAbsolutePath(relativePath) ? "\\" : "/";
   const parts = relativePath.split(/[\\/]/).filter(Boolean);
-  const root = relativePath.startsWith("\\\\") ? "\\\\" : relativePath.startsWith("/") ? "/" : "";
+  const root = relativePath.startsWith("\\\\")
+    ? "\\\\"
+    : relativePath.startsWith("/")
+      ? "/"
+      : "";
   return [
-    ...(hostPath ? [] : [{ label: projectName, path: "", kind: "project" as const }]),
+    ...(hostPath
+      ? []
+      : [{ label: projectName, path: "", kind: "project" as const }]),
     ...parts.map((part, index) => {
       const path = root + parts.slice(0, index + 1).join(separator);
       return {
         label: part,
         // A bare drive (`C:`) means the drive's current directory; its root is `C:\`.
         path: /^[A-Za-z]:$/.test(path) ? `${path}\\` : path,
-        kind: index === parts.length - 1 ? ("file" as const) : ("directory" as const),
+        kind:
+          index === parts.length - 1
+            ? ("file" as const)
+            : ("directory" as const),
       };
     }),
   ];
@@ -49,7 +61,9 @@ export function isListableHostFolder(path: string): boolean {
 /** Index of `path`'s crumb among `trail`'s crumbs; -1 when the trail does not pass through it. */
 function trailCrumbIndex(trail: string, path: string): number {
   const crumbPath = breadcrumbPathOf(path);
-  return fileBreadcrumbs("", trail).findIndex((crumb) => crumb.path === crumbPath);
+  return fileBreadcrumbs("", trail).findIndex(
+    (crumb) => crumb.path === crumbPath,
+  );
 }
 
 /**
@@ -57,14 +71,21 @@ function trailCrumbIndex(trail: string, path: string): number {
  * Going up keeps the folders below visible so the way back down is one click;
  * moving anywhere else starts over at `path`.
  */
-export function retainedBreadcrumbTrail(trail: string | undefined, path: string): string {
-  return trail !== undefined && trailCrumbIndex(trail, path) >= 0 ? trail : path;
+export function retainedBreadcrumbTrail(
+  trail: string | undefined,
+  path: string,
+): string {
+  return trail !== undefined && trailCrumbIndex(trail, path) >= 0
+    ? trail
+    : path;
 }
 
 /** The entry of `folder` that leads toward `trail`; null when the trail ends at the folder. */
 export function trailChildOf(folder: string, trail: string): string | null {
   const index = trailCrumbIndex(trail, folder);
-  return index < 0 ? null : (fileBreadcrumbs("", trail)[index + 1]?.label ?? null);
+  return index < 0
+    ? null
+    : (fileBreadcrumbs("", trail)[index + 1]?.label ?? null);
 }
 
 /**

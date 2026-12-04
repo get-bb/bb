@@ -5,14 +5,18 @@ import type { ThreadRowsStatus } from "@do-code/client/threadRows";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 
-import { connectionStateAtom, pageServerAtom, type PageServerState } from "./connection";
+import {
+  connectionStateAtom,
+  pageServerAtom,
+  type PageServerState,
+} from "./connection";
 import { threadRowsKnownAtom, threadRowsStateAtom } from "./threadRows";
 
 export type EnvironmentShellStatus = ThreadRowsStatus;
 
-export const shellStatusAtom = Atom.make((get) => get(threadRowsStateAtom).status).pipe(
-  Atom.withLabel("do-code-thread-rows-status"),
-);
+export const shellStatusAtom = Atom.make(
+  (get) => get(threadRowsStateAtom).status,
+).pipe(Atom.withLabel("do-code-thread-rows-status"));
 
 export function useEnvironmentShellStatus(): EnvironmentShellStatus {
   return useAtomValue(shellStatusAtom);
@@ -50,6 +54,7 @@ export const allReachableShellsLiveAtom = Atom.make((get) => {
   if (get(shellStatusAtom) === "live") return true;
   const connection = get(connectionStateAtom);
   return (
-    connection.phase === "offline" || (connection.phase === "backoff" && connection.attempt > 2)
+    connection.phase === "offline" ||
+    (connection.phase === "backoff" && connection.attempt > 2)
   );
 }).pipe(Atom.withLabel("web-all-reachable-shells-live"));

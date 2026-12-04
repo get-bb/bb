@@ -9,8 +9,12 @@ const slugSchema = TrimmedNonEmptyString.check(
   Schema.isPattern(PROVIDER_SLUG_PATTERN),
 );
 
-export const ProviderDriverKind = slugSchema.pipe(Schema.brand("ProviderDriverKind"));
+export const ProviderDriverKind = slugSchema.pipe(
+  Schema.brand("ProviderDriverKind"),
+);
 export type ProviderDriverKind = typeof ProviderDriverKind.Type;
 
-export const ProviderInstanceId = slugSchema.pipe(Schema.brand("ProviderInstanceId"));
+export const ProviderInstanceId = slugSchema.pipe(
+  Schema.brand("ProviderInstanceId"),
+);
 export type ProviderInstanceId = typeof ProviderInstanceId.Type;

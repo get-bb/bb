@@ -10,7 +10,12 @@
 export type ToolRule = "allow" | "ask" | "deny" | "off";
 
 /** The order the choices are listed in. */
-export const TOOL_RULES: ReadonlyArray<ToolRule> = ["off", "allow", "ask", "deny"];
+export const TOOL_RULES: ReadonlyArray<ToolRule> = [
+  "off",
+  "allow",
+  "ask",
+  "deny",
+];
 
 export const RULE_LABELS: Readonly<Record<ToolRule, string>> = {
   off: "Off",
@@ -19,7 +24,12 @@ export const RULE_LABELS: Readonly<Record<ToolRule, string>> = {
   deny: "Never",
 };
 
-const STRICTNESS: Readonly<Record<ToolRule, number>> = { allow: 0, ask: 1, deny: 2, off: 3 };
+const STRICTNESS: Readonly<Record<ToolRule, number>> = {
+  allow: 0,
+  ask: 1,
+  deny: 2,
+  off: 3,
+};
 
 /** Whether `rule` is stricter than `than`, in the order allow, ask, deny, off. */
 export const isStricter = (rule: ToolRule, than: ToolRule): boolean =>
@@ -137,18 +147,25 @@ export function toolSections(
   personal: RulesState | null,
   options: { readonly machines: boolean },
 ): ReadonlyArray<ToolSection> {
-  const subjects = new Map(workspace.subjects.map((subject) => [subject.id, subject]));
+  const subjects = new Map(
+    workspace.subjects.map((subject) => [subject.id, subject]),
+  );
   // A plugin may replace a tool of the same name (background commands replace `bash`), and
   // the server lists both. The model is offered one, so the page shows the first.
   const seen = new Set<string>();
   const groups = list.groups.map((group) => ({
     source: group.source,
-    tools: group.tools.filter((tool) => !seen.has(tool.name) && seen.add(tool.name)),
+    tools: group.tools.filter(
+      (tool) => !seen.has(tool.name) && seen.add(tool.name),
+    ),
   }));
   const sharing = new Map<string, string[]>();
   for (const group of groups) {
     for (const tool of group.tools) {
-      sharing.set(tool.ability, [...(sharing.get(tool.ability) ?? []), tool.name]);
+      sharing.set(tool.ability, [
+        ...(sharing.get(tool.ability) ?? []),
+        tool.name,
+      ]);
     }
   }
   // Without a thread the server describes a tool by an ability's label, and for a tool an
@@ -180,7 +197,9 @@ export function toolSections(
         subjectRule: workspace.rules[tool.ability] ?? "allow",
         subjectLocked: workspace.locked.includes(tool.ability),
         default: subjects.get(tool.ability)?.default ?? "allow",
-        shares: (sharing.get(tool.ability) ?? []).filter((name) => name !== tool.name),
+        shares: (sharing.get(tool.ability) ?? []).filter(
+          (name) => name !== tool.name,
+        ),
         follows: tool.abilities
           .filter((id) => id !== tool.ability)
           .map((id) => subjects.get(id)?.label ?? id),
@@ -212,7 +231,9 @@ export function toolSections(
       rows: abilities.map(subjectRow),
     });
   }
-  const machines = workspace.subjects.filter((subject) => subject.kind === "machine");
+  const machines = workspace.subjects.filter(
+    (subject) => subject.kind === "machine",
+  );
   if (options.machines && machines.length > 0) {
     sections.push({
       key: "machines",
@@ -253,12 +274,18 @@ const rulesOf = (row: ToolRow, shown: ToolRule): ReadonlyArray<ToolRule> =>
     : TOOL_RULES;
 
 /** The workspace page: every rule for the row's subject, for the owner; a member reads. */
-export function workspaceChoices(row: ToolRow, ownerOnlyReason: string | null): RuleChoices {
+export function workspaceChoices(
+  row: ToolRow,
+  ownerOnlyReason: string | null,
+): RuleChoices {
   return {
     value: row.subjectRule,
     choices: rulesOf(row, row.subjectRule).map((rule) => ({
       rule,
-      label: rule === row.default ? `${RULE_LABELS[rule]} (default)` : RULE_LABELS[rule],
+      label:
+        rule === row.default
+          ? `${RULE_LABELS[rule]} (default)`
+          : RULE_LABELS[rule],
       disabled: ownerOnlyReason !== null,
     })),
     closed: ownerOnlyReason,
@@ -304,7 +331,8 @@ export const personalRuleToSave = (choice: ToolRule, row: ToolRow): ToolRule =>
 export function personalSummary(row: ToolRow): string {
   const workspace = `Workspace: ${RULE_LABELS[row.workspaceRule]}`;
   if (row.locked) return `${workspace}, locked. ${LOCKED_REASON}`;
-  if (row.personalRule === null) return `${workspace}. You have no rule of your own.`;
+  if (row.personalRule === null)
+    return `${workspace}. You have no rule of your own.`;
   const yours = `Yours: ${RULE_LABELS[row.personalRule]}`;
   return isStricter(row.personalRule, row.workspaceRule)
     ? `${workspace}. ${yours}, in every thread you own.`
@@ -317,14 +345,19 @@ export function workspaceSummary(row: ToolRow): string {
     row.subjectRule === row.default
       ? `No rule is set, so the default holds: ${RULE_LABELS[row.default]}.`
       : `Set for the workspace. The default is ${RULE_LABELS[row.default]}.`;
-  return row.subjectLocked ? `${set} Locked: people's own rules are not used.` : set;
+  return row.subjectLocked
+    ? `${set} Locked: people's own rules are not used.`
+    : set;
 }
 
 /**
  * The sentence about the other rules a tool answers to; null where it answers to one. On the
  * workspace page it says what holds when another rule is stricter than the row's own.
  */
-export function followsSummary(row: ToolRow, scope: "workspace" | "personal"): string | null {
+export function followsSummary(
+  row: ToolRow,
+  scope: "workspace" | "personal",
+): string | null {
   if (row.follows.length === 0) return null;
   const also = `Also answers to the rule for: ${row.follows.join(", ")}.`;
   if (scope === "personal") return also;

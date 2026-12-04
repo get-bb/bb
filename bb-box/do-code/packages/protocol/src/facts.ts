@@ -54,7 +54,12 @@ export type ThreadFacts = {
   /** When a person last wrote in it. */
   lastUserMessageAt: number | null;
   /** The latest thing said, for a preview line. Text cut to 240 characters. */
-  latestMessage: { id: string; role: "user" | "assistant"; text: string; at: number } | null;
+  latestMessage: {
+    id: string;
+    role: "user" | "assistant";
+    text: string;
+    at: number;
+  } | null;
   /** How many messages wait in the queue, and whether the queue is held. */
   queued: number;
   queueHeld: boolean;
@@ -79,7 +84,9 @@ export type ThreadFacts = {
 
 type Dict = Record<string, unknown>;
 const dict = (value: unknown): Dict =>
-  value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Dict) : {};
+  value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Dict)
+    : {};
 const text = (value: unknown): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
 const time = (value: unknown): number | null | undefined =>
@@ -89,7 +96,9 @@ const time = (value: unknown): number | null | undefined =>
  * The tracked pull requests of a thread, from its list of resources: what the kind keeps in
  * `data` to find one again, and what it last read of it in `state`.
  */
-export function pullRequestFacts(resources: readonly Resource[]): PullRequestFact[] {
+export function pullRequestFacts(
+  resources: readonly Resource[],
+): PullRequestFact[] {
   return resources
     .flatMap((resource): PullRequestFact[] => {
       if (resource.kind !== PULL_REQUEST_KIND) return [];
@@ -99,7 +108,9 @@ export function pullRequestFacts(resources: readonly Resource[]): PullRequestFac
       if (typeof url !== "string" || typeof host !== "string") return [];
       if (typeof owner !== "string" || typeof repo !== "string") return [];
       if (typeof data.number !== "number") return [];
-      const checks = text(dict(state.checks).state) as PullRequestFact["checks"];
+      const checks = text(
+        dict(state.checks).state,
+      ) as PullRequestFact["checks"];
       const mergedAt = time(state.mergedAt);
       const closedAt = time(state.closedAt);
       return [
@@ -110,17 +121,31 @@ export function pullRequestFacts(resources: readonly Resource[]): PullRequestFac
           repo,
           number: data.number,
           title: text(state.title) ?? resource.title,
-          state: state.state === "merged" || state.state === "closed" ? state.state : "open",
+          state:
+            state.state === "merged" || state.state === "closed"
+              ? state.state
+              : "open",
           draft: state.draft === true,
           ...(checks === undefined ? {} : { checks }),
           ...(state.review === undefined
             ? {}
-            : { review: state.review as NonNullable<PullRequestFact["review"]> | null }),
-          updatedAt: typeof state.updatedAt === "number" ? state.updatedAt : resource.addedAt,
+            : {
+                review: state.review as NonNullable<
+                  PullRequestFact["review"]
+                > | null,
+              }),
+          updatedAt:
+            typeof state.updatedAt === "number"
+              ? state.updatedAt
+              : resource.addedAt,
           ...(mergedAt === undefined ? {} : { mergedAt }),
           ...(closedAt === undefined ? {} : { closedAt }),
-          ...(text(state.head) === undefined ? {} : { head: text(state.head)! }),
-          ...(text(state.base) === undefined ? {} : { base: text(state.base)! }),
+          ...(text(state.head) === undefined
+            ? {}
+            : { head: text(state.head)! }),
+          ...(text(state.base) === undefined
+            ? {}
+            : { base: text(state.base)! }),
           trackedAt: resource.addedAt,
           ...(data.linkedBy === "user" ? { trackedBy: "user" as const } : {}),
         },
@@ -130,7 +155,9 @@ export function pullRequestFacts(resources: readonly Resource[]): PullRequestFac
 }
 
 /** The one a list shows: the last tracked that is still open, else the last. */
-export const shownPullRequest = (all: readonly PullRequestFact[]): PullRequestFact | null =>
+export const shownPullRequest = (
+  all: readonly PullRequestFact[],
+): PullRequestFact | null =>
   all.findLast((one) => one.state === "open") ?? all.at(-1) ?? null;
 
 /**
@@ -162,7 +189,8 @@ const said = (message: ChatMessage) =>
     .trim();
 
 /** The id a message is known by outside the thread: the one its sender gave it, where it has one. */
-export const messageKey = (message: ChatMessage) => message.clientId ?? message.id;
+export const messageKey = (message: ChatMessage) =>
+  message.clientId ?? message.id;
 
 /**
  * The facts of a thread, from what a client would draw of it. Pure, so the same thread gives
@@ -183,7 +211,9 @@ export function threadFacts(
   let lastError: ThreadFacts["lastError"] = null;
   if (beganAt !== -1) {
     const began = messages[beganAt]!;
-    const reply = messages.slice(beganAt + 1).findLast((message) => message.role === "assistant");
+    const reply = messages
+      .slice(beganAt + 1)
+      .findLast((message) => message.role === "assistant");
     const last = messages.at(-1)!;
     const status = state.busy
       ? "running"
@@ -203,10 +233,16 @@ export function threadFacts(
       // stopped ends at the stop, after a row written while it was going.
       endedAt: state.busy
         ? null
-        : Math.max(last.endedAt ?? last.createdAt ?? startedAt, reply?.endedAt ?? 0),
+        : Math.max(
+            last.endedAt ?? last.createdAt ?? startedAt,
+            reply?.endedAt ?? 0,
+          ),
     };
     if (status === "failed") {
-      const resetAt = resetAtOf(reply?.error, reply?.endedAt ?? reply?.createdAt ?? startedAt);
+      const resetAt = resetAtOf(
+        reply?.error,
+        reply?.endedAt ?? reply?.createdAt ?? startedAt,
+      );
       lastError = {
         message: reply?.error ?? "",
         ...(reply?.errorClass === undefined ? {} : { class: reply.errorClass }),
@@ -215,12 +251,16 @@ export function threadFacts(
     }
   }
   const request = state.requests.reduce<PendingRequest | undefined>(
-    (oldest, one) => (oldest === undefined || one.createdAt < oldest.createdAt ? one : oldest),
+    (oldest, one) =>
+      oldest === undefined || one.createdAt < oldest.createdAt ? one : oldest,
     undefined,
   );
-  const spoken = messages.findLast((message) => message.role !== "notice" && said(message) !== "");
+  const spoken = messages.findLast(
+    (message) => message.role !== "notice" && said(message) !== "",
+  );
   const ours = state.queued.filter((item) => item.mode === "followUp");
-  const workplace = state.resources === undefined ? null : workplaceOf(state.resources);
+  const workplace =
+    state.resources === undefined ? null : workplaceOf(state.resources);
   return {
     latestRun,
     pending:
@@ -237,8 +277,9 @@ export function threadFacts(
             createdAt: request.createdAt,
           },
     lastUserMessageAt:
-      messages.findLast((message) => message.role === "user" && message.author !== undefined)
-        ?.createdAt ?? null,
+      messages.findLast(
+        (message) => message.role === "user" && message.author !== undefined,
+      )?.createdAt ?? null,
     latestMessage:
       spoken === undefined
         ? null

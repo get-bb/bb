@@ -14,9 +14,12 @@ const state = vi.hoisted(() => ({
   },
   set projection(projection: unknown) {
     this.shown = projection;
-    const subagents = (projection as { subagents?: { childThreadId: string | null }[] } | null)
-      ?.subagents;
-    this.subthreads = (subagents ?? []).filter((agent) => agent.childThreadId !== null);
+    const subagents = (
+      projection as { subagents?: { childThreadId: string | null }[] } | null
+    )?.subagents;
+    this.subthreads = (subagents ?? []).filter(
+      (agent) => agent.childThreadId !== null,
+    );
   },
   navigate: vi.fn(),
   shells: [] as unknown[],
@@ -53,7 +56,10 @@ vi.mock(import("../../state/threadViews"), async (original) => {
       return {
         ...actual.useThreadChat(null),
         state: {},
-        summary: { id: thread.id, parentId: thread.lineage?.parentThreadId ?? null },
+        summary: {
+          id: thread.id,
+          parentId: thread.lineage?.parentThreadId ?? null,
+        },
       };
     }) as never,
   };
@@ -68,7 +74,10 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
 }));
 vi.mock(import("~/toasts"), async (original) => {
   const actual = await original();
-  return { ...actual, toastManager: { ...actual.toastManager, add: state.toast } as never };
+  return {
+    ...actual,
+    toastManager: { ...actual.toastManager, add: state.toast } as never,
+  };
 });
 // Tooltip and hover card content renders inline so the suite can read every row's agent
 // details across many states without hovering each row.
@@ -113,8 +122,10 @@ async function setup() {
     await act(async () => screen.rerender(element));
   }
   // The mocked hooks read `state` while rendering, so a new element picks up changes.
-  const update = async () => await act(async () => screen.rerender(cloneElement(current)));
-  const click = async (element: HTMLElement) => await act(async () => element.click());
+  const update = async () =>
+    await act(async () => screen.rerender(cloneElement(current)));
+  const click = async (element: HTMLElement) =>
+    await act(async () => element.click());
   const buttons = () => [...container.querySelectorAll("button")];
   const allByLabel = (label: string) =>
     buttons().filter((button) => button.getAttribute("aria-label") === label);
@@ -132,12 +143,17 @@ async function setup() {
     );
   function sectionToggle(expanded: boolean) {
     const [toggle] = sectionToggles(expanded);
-    if (!toggle) throw new Error(`No ${expanded ? "expanded" : "collapsed"} section toggle`);
+    if (!toggle)
+      throw new Error(
+        `No ${expanded ? "expanded" : "collapsed"} section toggle`,
+      );
     return toggle;
   }
   const heading = () => container.querySelector("h3")?.textContent;
   const buttonsWithLabel = (matches: (label: string) => boolean) =>
-    buttons().filter((button) => matches(button.getAttribute("aria-label") ?? ""));
+    buttons().filter((button) =>
+      matches(button.getAttribute("aria-label") ?? ""),
+    );
   // Joins rendered text nodes; `visibleOnly` drops screen-reader-only text.
   function textNodes(separator: string, visibleOnly = false) {
     const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
@@ -169,8 +185,16 @@ async function setup() {
 
 it("shows the matching child agent details and refreshes them when the agent settles", async () => {
   await using fixture = await setup();
-  const { render, update, click, buttons, sectionToggles, sectionToggle, heading, textNodes } =
-    fixture;
+  const {
+    render,
+    update,
+    click,
+    buttons,
+    sectionToggles,
+    sectionToggle,
+    heading,
+    textNodes,
+  } = fixture;
   const agent = {
     id: "agent-1",
     driver: "codex",
@@ -197,9 +221,20 @@ it("shows the matching child agent details and refreshes them when the agent set
     providerSessions: [],
     contextTransfers: [],
     subagents: [
-      { ...agent, id: "unlinked", childThreadId: null, title: "Unlinked agent" },
+      {
+        ...agent,
+        id: "unlinked",
+        childThreadId: null,
+        title: "Unlinked agent",
+      },
       agent,
-      { ...agent, id: "agent-2", childThreadId: "child-2", title: "Worker", model: "gpt-5.3" },
+      {
+        ...agent,
+        id: "agent-2",
+        childThreadId: "child-2",
+        title: "Worker",
+        model: "gpt-5.3",
+      },
     ],
   };
   state.projection = projection;
@@ -271,14 +306,18 @@ it("shows the matching child agent details and refreshes them when the agent set
   await update();
   expect(text()).toContain("1 failed");
   expect(text()).not.toContain("Old agent 7");
-  await click(buttons().find((button) => button.textContent?.startsWith("Show "))!);
+  await click(
+    buttons().find((button) => button.textContent?.startsWith("Show "))!,
+  );
   expect(text()).toContain("Old agent 7");
 });
 
 it("keeps active supervisor status and task timing after its child turn ends", async () => {
   await using fixture = await setup();
   const { render, buttons, heading, textNodes, container } = fixture;
-  using _now = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-09-16T12:05:15Z"));
+  using _now = vi
+    .spyOn(Date, "now")
+    .mockReturnValue(Date.parse("2026-09-16T12:05:15Z"));
   state.showTooltips = true;
   // The child request follows task creation by milliseconds, but finishing that
   // turn does not settle a supervisor still waiting on its worker.
@@ -332,11 +371,17 @@ it("keeps active supervisor status and task timing after its child turn ends", a
       ...projection,
       subagents: [{ ...projection.subagents[0], status }],
     };
-    await render(<ThreadRelationshipsPanel threadId={ThreadId.make("parent")} />);
+    await render(
+      <ThreadRelationshipsPanel threadId={ThreadId.make("parent")} />,
+    );
 
-    expect(heading()).toBe(status === "running" ? "Lineage (1 running)" : "Lineage");
+    expect(heading()).toBe(
+      status === "running" ? "Lineage (1 running)" : "Lineage",
+    );
     expect(textNodes(" ")).not.toContain("Previous agents");
-    expect(buttons().some((button) => button.textContent?.includes("Supervisor"))).toBe(true);
+    expect(
+      buttons().some((button) => button.textContent?.includes("Supervisor")),
+    ).toBe(true);
     const tooltip = container.querySelector('[role="tooltip"]')?.textContent;
     expect.soft(tooltip).toContain(status);
     expect.soft(tooltip).toContain("5m 15s");

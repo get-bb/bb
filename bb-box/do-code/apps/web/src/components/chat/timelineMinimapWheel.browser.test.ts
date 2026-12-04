@@ -10,10 +10,16 @@ function setup() {
   timeline.scrollBy = scrollBy as typeof timeline.scrollBy;
   const seen: WheelEvent[] = [];
   timeline.addEventListener("wheel", (event) => seen.push(event));
-  minimap.addEventListener("wheel", (event) => forwardWheelToTimeline(event, timeline));
+  minimap.addEventListener("wheel", (event) =>
+    forwardWheelToTimeline(event, timeline),
+  );
   document.body.append(timeline, minimap);
   const wheel = (init: WheelEventInit) => {
-    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init });
+    const event = new WheelEvent("wheel", {
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    });
     minimap.dispatchEvent(event);
     return event;
   };

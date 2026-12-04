@@ -84,12 +84,18 @@ export function screenShowing(
     updatedAt: new Date().toISOString(),
     version: screen.version + 1,
     // A screen that showed something before starts over.
-    lifecycleVersion: screen.version === 0 ? screen.lifecycleVersion : screen.lifecycleVersion + 1,
+    lifecycleVersion:
+      screen.version === 0
+        ? screen.lifecycleVersion
+        : screen.lifecycleVersion + 1,
   };
 }
 
 /** The screen with what the terminal printed next. */
-export function screenPrinted(screen: TerminalScreen, data: string): TerminalScreen {
+export function screenPrinted(
+  screen: TerminalScreen,
+  data: string,
+): TerminalScreen {
   return {
     ...screen,
     output: appendOutput(screen.output, data, MAX_TERMINAL_SCREEN_BYTES),
@@ -101,12 +107,25 @@ export function screenPrinted(screen: TerminalScreen, data: string): TerminalScr
 
 /** The screen of a terminal that has ended. */
 export function screenEnded(screen: TerminalScreen): TerminalScreen {
-  return { ...screen, status: "exited", error: null, version: screen.version + 1 };
+  return {
+    ...screen,
+    status: "exited",
+    error: null,
+    version: screen.version + 1,
+  };
 }
 
 /** The screen of a terminal that could not be shown. */
-export function screenFailed(screen: TerminalScreen, message: string): TerminalScreen {
-  return { ...screen, status: "error", error: message, version: screen.version + 1 };
+export function screenFailed(
+  screen: TerminalScreen,
+  message: string,
+): TerminalScreen {
+  return {
+    ...screen,
+    status: "error",
+    error: message,
+    version: screen.version + 1,
+  };
 }
 
 /** How long one read waits for more output before asking again. */
@@ -126,7 +145,8 @@ export function machineTerminalId(terminalId: string): string {
 
 const bytesOf = (base64: string): Uint8Array =>
   Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-const sentence = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const sentence = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
 
 export type Terminals = ReturnType<typeof createTerminals>;
 
@@ -139,12 +159,16 @@ export function createTerminals(options: {
   typed?(threadId: string): void;
 }) {
   const { call, places } = options;
-  const keyOf = (target: TerminalTarget) => `${target.threadId}\n${target.terminalId}`;
+  const keyOf = (target: TerminalTarget) =>
+    `${target.threadId}\n${target.terminalId}`;
 
   /** What the page knows of each terminal it opened or attached to. */
   let known: readonly KnownTerminal[] = [];
   /** What the page was told each terminal was started in. */
-  const launched = new Map<string, { cwd: string; worktreePath: string | null }>();
+  const launched = new Map<
+    string,
+    { cwd: string; worktreePath: string | null }
+  >();
   const listeners = new Set<() => void>();
   const tell = () => {
     for (const listener of [...listeners]) listener();
@@ -177,7 +201,10 @@ export function createTerminals(options: {
     if (place === undefined)
       throw new Error("This thread has no machine to open a terminal on yet.");
     if (launch.cwd !== undefined) {
-      launched.set(keyOf(launch), { cwd: launch.cwd, worktreePath: launch.worktreePath ?? null });
+      launched.set(keyOf(launch), {
+        cwd: launch.cwd,
+        worktreePath: launch.worktreePath ?? null,
+      });
     }
     const start = () =>
       call("machines.terminalOpen", {
@@ -208,7 +235,9 @@ export function createTerminals(options: {
   /** A terminal that is open already, or a refusal. */
   const find = async (target: TerminalTarget): Promise<Terminal> => {
     const id = machineTerminalId(target.terminalId);
-    const { terminals } = (await call("machines.terminalList", { threadId: target.threadId })) as {
+    const { terminals } = (await call("machines.terminalList", {
+      threadId: target.threadId,
+    })) as {
       terminals: Terminal[];
     };
     const found = terminals.find((one) => one.terminalId === id);
@@ -235,7 +264,11 @@ export function createTerminals(options: {
       });
     }).finally(() => options.typed?.(target.threadId));
 
-  const resize = async (target: TerminalTarget, cols: number, rows: number): Promise<void> => {
+  const resize = async (
+    target: TerminalTarget,
+    cols: number,
+    rows: number,
+  ): Promise<void> => {
     await call("machines.terminalResize", {
       threadId: target.threadId,
       terminalId: machineTerminalId(target.terminalId),
@@ -269,7 +302,10 @@ export function createTerminals(options: {
       if (!ended.aborted) listener(screen);
     };
     void (async () => {
-      const terminal = attachOptions.observe === true ? await find(launch) : await open(launch);
+      const terminal =
+        attachOptions.observe === true
+          ? await find(launch)
+          : await open(launch);
       if (ended.aborted) return;
       const scrollBack = await read(launch, 0, 0);
       if (ended.aborted) return;

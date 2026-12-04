@@ -56,7 +56,12 @@ const machine = s.object({
 
 const ref = { machine: s.string({ minLength: 1, maxLength: 100 }) };
 const env = s.optional(
-  s.array(s.object({ name: s.string({ minLength: 1, maxLength: 200 }), value: s.string() })),
+  s.array(
+    s.object({
+      name: s.string({ minLength: 1, maxLength: 200 }),
+      value: s.string(),
+    }),
+  ),
 );
 /** A computer asking to be paired, as the member about to confirm it is told. */
 const pairing = s.object({
@@ -102,7 +107,12 @@ const stat = s.object({
 });
 const none = s.object({});
 
-const MACHINE_ERRORS = ["NotFound", "Denied", "Unavailable", "Invalid"] as const;
+const MACHINE_ERRORS = [
+  "NotFound",
+  "Denied",
+  "Unavailable",
+  "Invalid",
+] as const;
 const FILE_ERRORS = [
   ...MACHINE_ERRORS,
   "ReadOnly",
@@ -114,11 +124,24 @@ const FILE_ERRORS = [
   "FileRefused",
   "FileFailed",
 ] as const;
-const JOB_ERRORS = [...MACHINE_ERRORS, "ReadOnly", "Disconnected", "Cancelled"] as const;
-const TERMINAL_ERRORS = [...MACHINE_ERRORS, "ReadOnly", "Disconnected", "Unsupported"] as const;
+const JOB_ERRORS = [
+  ...MACHINE_ERRORS,
+  "ReadOnly",
+  "Disconnected",
+  "Cancelled",
+] as const;
+const TERMINAL_ERRORS = [
+  ...MACHINE_ERRORS,
+  "ReadOnly",
+  "Disconnected",
+  "Unsupported",
+] as const;
 const terminalId = s.string({ minLength: 1, maxLength: 64 });
 const exited = s.oneOf(
-  s.object({ code: s.oneOf(s.integer(), s.null()), signal: s.oneOf(s.string(), s.null()) }),
+  s.object({
+    code: s.oneOf(s.integer(), s.null()),
+    signal: s.oneOf(s.string(), s.null()),
+  }),
   s.null(),
 );
 /** A terminal, as its program describes it. */
@@ -293,13 +316,20 @@ export const machinesApi = defineApi({
     }),
     "exec.follow": mutation({
       permission: "use",
-      input: s.object({ ...ref, run: s.string({ minLength: 1, maxLength: 100 }), waitMs: wait }),
+      input: s.object({
+        ...ref,
+        run: s.string({ minLength: 1, maxLength: 100 }),
+        waitMs: wait,
+      }),
       output: ran,
       errors: [...MACHINE_ERRORS, "ReadOnly", "Cancelled", "Lost"],
     }),
     "exec.cancel": mutation({
       permission: "use",
-      input: s.object({ ...ref, run: s.string({ minLength: 1, maxLength: 100 }) }),
+      input: s.object({
+        ...ref,
+        run: s.string({ minLength: 1, maxLength: 100 }),
+      }),
       output: none,
       errors: MACHINE_ERRORS,
     }),
@@ -324,7 +354,9 @@ export const machinesApi = defineApi({
         lifeMs: s.integer({ minimum: 1000, maximum: 7 * 24 * 60 * 60_000 }),
         waitMs: wait,
         early: s.optional(s.boolean()),
-        removeUnder: s.optional(s.object({ bytes: s.integer(), lines: s.integer() })),
+        removeUnder: s.optional(
+          s.object({ bytes: s.integer(), lines: s.integer() }),
+        ),
       }),
       output: followed,
       errors: JOB_ERRORS,
@@ -339,7 +371,9 @@ export const machinesApi = defineApi({
         from: s.integer({ minimum: 0 }),
         waitMs: wait,
         early: s.optional(s.boolean()),
-        removeUnder: s.optional(s.object({ bytes: s.integer(), lines: s.integer() })),
+        removeUnder: s.optional(
+          s.object({ bytes: s.integer(), lines: s.integer() }),
+        ),
       }),
       output: followed,
       errors: JOB_ERRORS,
@@ -409,7 +443,12 @@ export const machinesApi = defineApi({
     }),
     "terminals.write": mutation({
       permission: "use",
-      input: s.object({ ...ref, scope, id: terminalId, data: s.string({ maxLength: 128 * 1024 }) }),
+      input: s.object({
+        ...ref,
+        scope,
+        id: terminalId,
+        data: s.string({ maxLength: 128 * 1024 }),
+      }),
       output: none,
       errors: TERMINAL_ERRORS,
     }),
@@ -495,7 +534,12 @@ export const machinesApi = defineApi({
     }),
     "files.remove": mutation({
       permission: "use",
-      input: s.object({ ...ref, path, recursive: s.boolean(), force: s.boolean() }),
+      input: s.object({
+        ...ref,
+        path,
+        recursive: s.boolean(),
+        force: s.boolean(),
+      }),
       output: none,
       errors: FILE_ERRORS,
     }),
@@ -541,7 +585,11 @@ export const machinesApi = defineApi({
     /** A larger file: staged, sent in parts of 1 MiB (idempotent by `seq`), written as one. */
     "files.stage": mutation({
       permission: "use",
-      input: s.object({ ...ref, path, size: s.integer({ minimum: 0, maximum: 25 * 1024 * 1024 }) }),
+      input: s.object({
+        ...ref,
+        path,
+        size: s.integer({ minimum: 0, maximum: 25 * 1024 * 1024 }),
+      }),
       output: s.object({ handle: s.string() }),
       errors: FILE_ERRORS,
     }),

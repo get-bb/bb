@@ -3,7 +3,10 @@ import {
   stripSlashPrefixedWindowsDrive,
   isWindowsAbsolutePath,
 } from "@do-code/shared/path";
-import { formatFilePathPosition, splitFilePathPosition } from "@do-code/shared/fileLinks";
+import {
+  formatFilePathPosition,
+  splitFilePathPosition,
+} from "@do-code/shared/fileLinks";
 
 function normalizePathSeparators(path: string): string {
   return path.replaceAll("\\", "/");
@@ -22,7 +25,9 @@ export function formatWorkspaceRelativePath(
   workspaceRoot: string | undefined,
 ): string {
   const position = splitFilePathPosition(pathWithPosition);
-  const normalizedPath = stripSlashPrefixedWindowsDrive(normalizePathSeparators(position.path));
+  const normalizedPath = stripSlashPrefixedWindowsDrive(
+    normalizePathSeparators(position.path),
+  );
 
   let displayPath = normalizedPath;
   if (workspaceRoot) {
@@ -30,8 +35,12 @@ export function formatWorkspaceRelativePath(
       normalizePathSeparators(trimTrailingPathSeparators(workspaceRoot)),
     );
     const workspaceLabel = fileBasename(normalizedWorkspaceRoot);
-    const caseInsensitive = isWindowsAbsolutePath(stripSlashPrefixedWindowsDrive(workspaceRoot));
-    const pathForCompare = caseInsensitive ? normalizedPath.toLowerCase() : normalizedPath;
+    const caseInsensitive = isWindowsAbsolutePath(
+      stripSlashPrefixedWindowsDrive(workspaceRoot),
+    );
+    const pathForCompare = caseInsensitive
+      ? normalizedPath.toLowerCase()
+      : normalizedPath;
     const workspaceForCompare = caseInsensitive
       ? normalizedWorkspaceRoot.toLowerCase()
       : normalizedWorkspaceRoot;
@@ -41,7 +50,9 @@ export function formatWorkspaceRelativePath(
     if (pathForCompare === workspaceForCompare) {
       displayPath = workspaceLabel;
     } else if (pathForCompare.startsWith(workspaceWithSeparator)) {
-      const relativeSuffix = normalizedPath.slice(normalizedWorkspaceRoot.length + 1);
+      const relativeSuffix = normalizedPath.slice(
+        normalizedWorkspaceRoot.length + 1,
+      );
       displayPath = `${workspaceLabel}/${relativeSuffix}`;
     } else if (!normalizedPath.startsWith("/")) {
       const relativePath = stripRelativePrefixes(normalizedPath);

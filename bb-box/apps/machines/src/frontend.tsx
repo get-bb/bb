@@ -4,7 +4,12 @@
  * computer being paired sends its owner to confirm it. Calls Machines' API as the member.
  */
 import { connect } from "@bb-box/app-kit/frontend";
-import { SessionProvider, useMembers, useSession, useTheme } from "@bb-box/app-kit/react";
+import {
+  SessionProvider,
+  useMembers,
+  useSession,
+  useTheme,
+} from "@bb-box/app-kit/react";
 import { Sheet, UiProvider } from "@bb-box/ui";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -45,10 +50,17 @@ function Machines() {
             machines={machines}
             me={session.me}
             members={members}
-            pair={(code) => go(`/pair?code=${encodeURIComponent(pairingCode(code))}`)}
+            pair={(code) =>
+              go(`/pair?code=${encodeURIComponent(pairingCode(code))}`)
+            }
           />
         ) : (
-          <Pair key={page.code} machines={machines} code={page.code} done={() => go("/")} />
+          <Pair
+            key={page.code}
+            machines={machines}
+            code={page.code}
+            done={() => go("/")}
+          />
         )}
       </Sheet>
     </UiProvider>

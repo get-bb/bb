@@ -29,7 +29,9 @@ export type KnownComposerContextKind = (typeof COMPOSER_CONTEXT_KINDS)[number];
 const CONTEXT_ID_MAX_CHARS = 128;
 const CONTEXT_ID_PATTERN = /^[a-z0-9_-]+$/i;
 const CONTEXT_KIND_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
-const KNOWN_KIND_PATTERN = new RegExp(`^(?!(?:${COMPOSER_CONTEXT_KINDS.join("|")})$)`);
+const KNOWN_KIND_PATTERN = new RegExp(
+  `^(?!(?:${COMPOSER_CONTEXT_KINDS.join("|")})$)`,
+);
 
 export const COMPOSER_CONTEXT_LABEL_MAX_CHARS = 200;
 const COMPOSER_CONTEXT_TERMINAL_TEXT_MAX_CHARS = 64_000;
@@ -56,8 +58,11 @@ const ContextAttachmentId = TrimmedNonEmptyString.check(
   Schema.isMaxLength(CONTEXT_ID_MAX_CHARS),
   Schema.isPattern(CONTEXT_ID_PATTERN),
 );
-const ContextLabel = Schema.String.check(Schema.isMaxLength(COMPOSER_CONTEXT_LABEL_MAX_CHARS));
-const BoundedString = (max: number) => Schema.String.check(Schema.isMaxLength(max));
+const ContextLabel = Schema.String.check(
+  Schema.isMaxLength(COMPOSER_CONTEXT_LABEL_MAX_CHARS),
+);
+const BoundedString = (max: number) =>
+  Schema.String.check(Schema.isMaxLength(max));
 const ShortString = BoundedString(2_048);
 const NullableShortString = Schema.NullOr(ShortString);
 
@@ -149,8 +154,12 @@ export const PreviewAnnotationContextRecord = Schema.Struct({
   comment: BoundedString(COMPOSER_CONTEXT_PREVIEW_COMMENT_MAX_CHARS),
   targetSummary: ShortString,
   styleChanges: Schema.Array(ShortString).check(Schema.isMaxLength(200)),
-  elements: Schema.optionalKey(Schema.Array(ElementContextDetails).check(Schema.isMaxLength(50))),
-  elementIds: Schema.optionalKey(Schema.Array(ShortString).check(Schema.isMaxLength(50))),
+  elements: Schema.optionalKey(
+    Schema.Array(ElementContextDetails).check(Schema.isMaxLength(50)),
+  ),
+  elementIds: Schema.optionalKey(
+    Schema.Array(ShortString).check(Schema.isMaxLength(50)),
+  ),
   regionCount: Schema.optionalKey(NonNegativeInt),
   strokeCount: Schema.optionalKey(NonNegativeInt),
   styleChangeDetails: Schema.optionalKey(
@@ -166,7 +175,8 @@ export const PreviewAnnotationContextRecord = Schema.Struct({
   ),
   screenshotContextId: Schema.optionalKey(ComposerContextId),
 });
-export type PreviewAnnotationContextRecord = typeof PreviewAnnotationContextRecord.Type;
+export type PreviewAnnotationContextRecord =
+  typeof PreviewAnnotationContextRecord.Type;
 
 export const ReviewCommentContextRecord = Schema.Struct({
   ...recordBase,
@@ -224,7 +234,9 @@ const UnknownContextRecord = Schema.Struct({
       } catch {
         return false;
       }
-      return encoded !== undefined && encoded.length <= 64_000 && isJson(payload);
+      return (
+        encoded !== undefined && encoded.length <= 64_000 && isJson(payload)
+      );
     }),
   ),
 });
@@ -260,7 +272,10 @@ export const OrchestrationMessageContext = Schema.Struct({
       Schema.isMaxLength(COMPOSER_CONTEXT_MAX_RECORDS),
       Schema.makeFilter((records) => {
         try {
-          return JSON.stringify(records).length <= COMPOSER_CONTEXT_MAX_SERIALIZED_CHARS;
+          return (
+            JSON.stringify(records).length <=
+            COMPOSER_CONTEXT_MAX_SERIALIZED_CHARS
+          );
         } catch {
           return false;
         }
@@ -269,8 +284,11 @@ export const OrchestrationMessageContext = Schema.Struct({
     .pipe(Schema.decodeTo(ForwardCompatibleArray(ComposerContextRecord)))
     .check(
       Schema.makeFilter(
-        (records) => new Set(records.map((record) => record.contextId)).size === records.length,
+        (records) =>
+          new Set(records.map((record) => record.contextId)).size ===
+          records.length,
       ),
     ),
 });
-export type OrchestrationMessageContext = typeof OrchestrationMessageContext.Type;
+export type OrchestrationMessageContext =
+  typeof OrchestrationMessageContext.Type;

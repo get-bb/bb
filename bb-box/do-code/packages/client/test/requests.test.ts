@@ -73,14 +73,24 @@ const requests: Record<string, PendingRequest> = {
       { id: "skip", label: "Skip" },
     ],
   }),
-  questionFree: request("r1", "question", 0, { plugin: "ask", answer: "ask.answer", actions: [] }),
+  questionFree: request("r1", "question", 0, {
+    plugin: "ask",
+    answer: "ask.answer",
+    actions: [],
+  }),
   credentials: request("r1", "credentials", 0, {
     plugin: "credentials",
     answer: "credentials.answer",
     data: {
       items: [
         { id: "c1", name: "NPM_TOKEN", scope: "personal", kind: "variable" },
-        { id: "c2", name: "GH", scope: "workspace", kind: "file", label: "deploy" },
+        {
+          id: "c2",
+          name: "GH",
+          scope: "workspace",
+          kind: "file",
+          label: "deploy",
+        },
       ],
     },
     actions: [
@@ -93,7 +103,10 @@ const requests: Record<string, PendingRequest> = {
     answer: "credentials.answer",
     data: { items: [{ id: "c1", name: "NPM_TOKEN" }] },
   }),
-  subthread: request("r1", "approval", 0, { threadId: "thr_child", from: "Checker" }),
+  subthread: request("r1", "approval", 0, {
+    threadId: "thr_child",
+    from: "Checker",
+  }),
   unanswerable: request("r1", "approval", 0, { answer: undefined }),
 };
 
@@ -138,7 +151,9 @@ describe("a request's answer", () => {
         );
       }
     }
-    rows.push(`gone: ${JSON.stringify(planAnswer(THREAD, undefined, { decision: "accept" }))}`);
+    rows.push(
+      `gone: ${JSON.stringify(planAnswer(THREAD, undefined, { decision: "accept" }))}`,
+    );
     expect(rows).toMatchSnapshot();
   });
 });

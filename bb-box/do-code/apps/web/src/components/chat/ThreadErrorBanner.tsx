@@ -10,19 +10,31 @@ export function getThreadErrorBannerMessage(error: string): string {
   } catch {
     return error;
   }
-  if (typeof payload !== "object" || payload === null || !("error" in payload)) {
+  if (
+    typeof payload !== "object" ||
+    payload === null ||
+    !("error" in payload)
+  ) {
     return error;
   }
   const nestedError = payload.error;
-  if (typeof nestedError !== "object" || nestedError === null || !("message" in nestedError)) {
+  if (
+    typeof nestedError !== "object" ||
+    nestedError === null ||
+    !("message" in nestedError)
+  ) {
     return error;
   }
-  return typeof nestedError.message === "string" && nestedError.message.trim().length > 0
+  return typeof nestedError.message === "string" &&
+    nestedError.message.trim().length > 0
     ? nestedError.message
     : error;
 }
 
-export function getThreadErrorBannerKey(threadKey: string, error: string | null): string | null {
+export function getThreadErrorBannerKey(
+  threadKey: string,
+  error: string | null,
+): string | null {
   return error === null ? null : `${threadKey}\u0000${error}`;
 }
 
@@ -36,14 +48,20 @@ export function shouldShowThreadErrorBanner(
 
 const sessionDismissedThreadErrorBannerKeys = new Set<string>();
 
-export function dismissThreadErrorBannerForSession(bannerKey: string | null): void {
+export function dismissThreadErrorBannerForSession(
+  bannerKey: string | null,
+): void {
   if (bannerKey !== null) {
     sessionDismissedThreadErrorBannerKeys.add(bannerKey);
   }
 }
 
-export function isThreadErrorBannerDismissedForSession(bannerKey: string | null): boolean {
-  return bannerKey !== null && sessionDismissedThreadErrorBannerKeys.has(bannerKey);
+export function isThreadErrorBannerDismissedForSession(
+  bannerKey: string | null,
+): boolean {
+  return (
+    bannerKey !== null && sessionDismissedThreadErrorBannerKeys.has(bannerKey)
+  );
 }
 
 export const ThreadErrorBanner = memo(function ThreadErrorBanner({

@@ -1,7 +1,10 @@
 import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@do-code/shared/types";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { ComposerFileAttachment, ComposerImageAttachment } from "../../composerDraftStore";
+import type {
+  ComposerFileAttachment,
+  ComposerImageAttachment,
+} from "../../composerDraftStore";
 import { isVideoAttachment, videoMimeType } from "../../types";
 import {
   attachmentsToReleaseOnUploadCapabilityLoss,
@@ -36,28 +39,45 @@ describe("composer attachment files", () => {
       },
     ];
 
-    expect(composerOtherFilesForPresentation(files, new Set(["inline-file"]))).toEqual([files[1]]);
+    expect(
+      composerOtherFilesForPresentation(files, new Set(["inline-file"])),
+    ).toEqual([files[1]]);
   });
 
   it("keeps supported images and HEIC photos on the image path", () => {
-    expect(classifyComposerAttachmentFile({ name: "photo.png", type: "image/png" })).toBe("image");
-    expect(classifyComposerAttachmentFile({ name: "photo.heic", type: "" })).toBe("image");
+    expect(
+      classifyComposerAttachmentFile({ name: "photo.png", type: "image/png" }),
+    ).toBe("image");
+    expect(
+      classifyComposerAttachmentFile({ name: "photo.heic", type: "" }),
+    ).toBe("image");
   });
 
   it("rejects unsupported image types instead of attaching them as generic files", () => {
-    expect(classifyComposerAttachmentFile({ name: "diagram.svg", type: "image/svg+xml" })).toBe(
-      "unsupported-image",
-    );
-    expect(classifyComposerAttachmentFile({ name: "photo.tiff", type: "image/tiff" })).toBe(
-      "unsupported-image",
-    );
-    expect(classifyComposerAttachmentFile({ name: "report.pdf", type: "application/pdf" })).toBe(
-      "file",
-    );
+    expect(
+      classifyComposerAttachmentFile({
+        name: "diagram.svg",
+        type: "image/svg+xml",
+      }),
+    ).toBe("unsupported-image");
+    expect(
+      classifyComposerAttachmentFile({
+        name: "photo.tiff",
+        type: "image/tiff",
+      }),
+    ).toBe("unsupported-image");
+    expect(
+      classifyComposerAttachmentFile({
+        name: "report.pdf",
+        type: "application/pdf",
+      }),
+    ).toBe("file");
   });
 
   it("preserves text paste when an application adds a synthetic generic file", () => {
-    const file = new File(["clipboard"], "clipboard.rtf", { type: "application/rtf" });
+    const file = new File(["clipboard"], "clipboard.rtf", {
+      type: "application/rtf",
+    });
 
     expect(
       shouldHandleComposerAttachmentPaste({
@@ -84,9 +104,13 @@ describe("composer attachment files", () => {
   });
 
   it("claims generic file-only pastes so the composer can report validation errors", () => {
-    const file = new File(["report"], "report.pdf", { type: "application/pdf" });
+    const file = new File(["report"], "report.pdf", {
+      type: "application/pdf",
+    });
 
-    expect(shouldHandleComposerAttachmentPaste({ files: [file], plainText: "" })).toBe(true);
+    expect(
+      shouldHandleComposerAttachmentPaste({ files: [file], plainText: "" }),
+    ).toBe(true);
   });
 
   it("routes empty and oversized generic files to composer feedback", () => {
@@ -95,26 +119,47 @@ describe("composer attachment files", () => {
       type: "application/zip",
     });
 
-    expect(shouldHandleComposerAttachmentPaste({ files: [empty], plainText: "" })).toBe(true);
-    expect(shouldHandleComposerAttachmentPaste({ files: [oversized], plainText: "" })).toBe(true);
+    expect(
+      shouldHandleComposerAttachmentPaste({ files: [empty], plainText: "" }),
+    ).toBe(true);
+    expect(
+      shouldHandleComposerAttachmentPaste({
+        files: [oversized],
+        plainText: "",
+      }),
+    ).toBe(true);
   });
 
   it("ignores an empty clipboard", () => {
-    expect(shouldHandleComposerAttachmentPaste({ files: [], plainText: "" })).toBe(false);
+    expect(
+      shouldHandleComposerAttachmentPaste({ files: [], plainText: "" }),
+    ).toBe(false);
   });
 
   it("falls back to the extension when an image arrives without a MIME type", () => {
-    expect(classifyComposerAttachmentFile({ name: "photo.jpg", type: "" })).toBe("image");
-    expect(classifyComposerAttachmentFile({ name: "shot.PNG", type: "" })).toBe("image");
-    expect(classifyComposerAttachmentFile({ name: "archive.zip", type: "" })).toBe("file");
-    expect(classifyComposerAttachmentFile({ name: "no-extension", type: "" })).toBe("file");
+    expect(
+      classifyComposerAttachmentFile({ name: "photo.jpg", type: "" }),
+    ).toBe("image");
+    expect(classifyComposerAttachmentFile({ name: "shot.PNG", type: "" })).toBe(
+      "image",
+    );
+    expect(
+      classifyComposerAttachmentFile({ name: "archive.zip", type: "" }),
+    ).toBe("file");
+    expect(
+      classifyComposerAttachmentFile({ name: "no-extension", type: "" }),
+    ).toBe("file");
     expect(inferImageMimeTypeFromName("photo.jpg")).toBe("image/jpeg");
     expect(inferImageMimeTypeFromName("archive.zip")).toBeNull();
   });
 
   it("infers supported image types from octet-stream files", () => {
-    const jpeg = new File(["jpeg"], "photo.jpg", { type: "application/octet-stream" });
-    const png = new File(["png"], "shot.PNG", { type: "application/octet-stream" });
+    const jpeg = new File(["jpeg"], "photo.jpg", {
+      type: "application/octet-stream",
+    });
+    const png = new File(["png"], "shot.PNG", {
+      type: "application/octet-stream",
+    });
 
     expect(classifyComposerAttachmentFile(jpeg)).toBe("image");
     expect(classifyComposerAttachmentFile(png)).toBe("image");
@@ -123,11 +168,15 @@ describe("composer attachment files", () => {
   });
 
   it("does not infer images for unknown extensions or specific conflicting MIME types", () => {
-    const binary = new File(["binary"], "archive.bin", { type: "application/octet-stream" });
+    const binary = new File(["binary"], "archive.bin", {
+      type: "application/octet-stream",
+    });
     const unknownDocument = new File(["pdf"], "report.pdf", {
       type: "application/octet-stream",
     });
-    const document = new File(["pdf"], "photo.jpg", { type: "application/pdf" });
+    const document = new File(["pdf"], "photo.jpg", {
+      type: "application/pdf",
+    });
     const explicitImage = new File(["png"], "photo.jpg", { type: "image/png" });
 
     expect(classifyComposerAttachmentFile(binary)).toBe("file");
@@ -136,7 +185,9 @@ describe("composer attachment files", () => {
     expect(classifyComposerAttachmentFile(explicitImage)).toBe("image");
     expect(normalizeComposerImageFileMimeType(binary)).toBe(binary);
     expect(normalizeComposerImageFileMimeType(document)).toBe(document);
-    expect(normalizeComposerImageFileMimeType(explicitImage)).toBe(explicitImage);
+    expect(normalizeComposerImageFileMimeType(explicitImage)).toBe(
+      explicitImage,
+    );
   });
 
   it("uses the hard local limit while server config is unknown", () => {
@@ -148,7 +199,9 @@ describe("composer attachment files", () => {
     ).toBe(PROVIDER_SEND_TURN_MAX_FILE_BYTES);
     expect(
       fileAttachmentCapabilityBlockReason({
-        files: [{ name: "pending.zip", sizeBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES }],
+        files: [
+          { name: "pending.zip", sizeBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES },
+        ],
         attachmentUploadsCapabilityKnown: false,
         maxFileAttachmentBytes: null,
       }),
@@ -230,7 +283,9 @@ describe("composer attachment files", () => {
       mimeType: "image/png",
       sizeBytes: 3,
       previewUrl: "blob:photo",
-      file: new File([new Uint8Array([1, 2, 3])], "photo.png", { type: "image/png" }),
+      file: new File([new Uint8Array([1, 2, 3])], "photo.png", {
+        type: "image/png",
+      }),
     };
     const uploadingFile: ComposerFileAttachment = {
       type: "file",
@@ -238,7 +293,9 @@ describe("composer attachment files", () => {
       name: "fresh.pdf",
       mimeType: "application/pdf",
       sizeBytes: 3,
-      file: new File([new Uint8Array([1, 2, 3])], "fresh.pdf", { type: "application/pdf" }),
+      file: new File([new Uint8Array([1, 2, 3])], "fresh.pdf", {
+        type: "application/pdf",
+      }),
     };
     const hydratedFile: ComposerFileAttachment = {
       type: "file",
@@ -262,7 +319,10 @@ describe("composer attachment files", () => {
       uploadedLocalFile,
     ]);
 
-    expect(released.map((attachment) => attachment.id)).toEqual(["image-1", "file-uploading"]);
+    expect(released.map((attachment) => attachment.id)).toEqual([
+      "image-1",
+      "file-uploading",
+    ]);
   });
 
   it("keeps restored videos on the preview path in their upload environment", () => {
@@ -300,7 +360,9 @@ describe("composer attachment files", () => {
           sizeBytes: 1,
         }),
       ).toBe(true);
-      expect(videoMimeType({ name, mimeType: "application/octet-stream" })).toBe(expectedMimeType);
+      expect(
+        videoMimeType({ name, mimeType: "application/octet-stream" }),
+      ).toBe(expectedMimeType);
     }
   });
 

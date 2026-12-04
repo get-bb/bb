@@ -13,7 +13,8 @@ export function useWorktreeSetup(input: {
   readonly sendQueuesBehindSetup: boolean;
 }) {
   const { activityRun, localPreparing, sendQueuesBehindSetup } = input;
-  const isPreparingWorktree = localPreparing || activityRun?.status === "preparing";
+  const isPreparingWorktree =
+    localPreparing || activityRun?.status === "preparing";
   const blocksSend = !sendQueuesBehindSetup && isPreparingWorktree;
 
   return {

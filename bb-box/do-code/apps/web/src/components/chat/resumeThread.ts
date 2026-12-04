@@ -34,5 +34,7 @@ export function resumeThread<Result>(
     readonly continueRun: (text: string) => Promise<Result>;
   },
 ): Promise<Result> {
-  return how === "letQueueGo" ? steps.letQueueGo() : steps.continueRun(CONTINUE_WORDS);
+  return how === "letQueueGo"
+    ? steps.letQueueGo()
+    : steps.continueRun(CONTINUE_WORDS);
 }

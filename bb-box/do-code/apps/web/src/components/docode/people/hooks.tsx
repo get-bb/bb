@@ -96,7 +96,10 @@ export function MessageAuthor({ messageId }: { messageId: string }) {
   const author = known.get(messageId);
   if (author === undefined) return null;
   return (
-    <p className="me-1 text-2xs text-muted-foreground" data-people-author={author.name}>
+    <p
+      className="me-1 text-2xs text-muted-foreground"
+      data-people-author={author.name}
+    >
       {author.id === people.me?.id ? `${author.name} (you)` : author.name}
     </p>
   );
@@ -125,7 +128,9 @@ export function usePeopleOwnThreads<T extends { id: string }>(
  * sees, "Shared" for one everyone here sees (when anyone else is here), and
  * nothing where nobody else is.
  */
-export function usePeopleRowReach(threadId: string): "Private" | "Shared" | null {
+export function usePeopleRowReach(
+  threadId: string,
+): "Private" | "Shared" | null {
   const people = usePeople();
   const thread = people.threads.get(threadId);
   if (thread === undefined) return null;
@@ -160,7 +165,8 @@ export function peopleRowMenu<T extends { id: string; label: string }>(
   const people = peopleState();
   if (accessOf(people, threadId) !== "read") return items;
   const kept: (T | { id: string; label: string })[] = items.filter(
-    (item) => !WRITERS_ONLY.has(item.id) && (item.id !== "delete" || people.owner),
+    (item) =>
+      !WRITERS_ONLY.has(item.id) && (item.id !== "delete" || people.owner),
   );
   if (isWatching(people.threads.get(threadId)) && serves("threads.watch"))
     kept.push({ id: PEOPLE_STOP_WATCHING, label: "Stop watching" });
@@ -192,9 +198,14 @@ export function peoplePlaceName(
  * "none": not ours to answer (the route's own redirect applies). "readable": theirs to read,
  * which the shell may not list yet.
  */
-export function useTeammateThread(threadId: string | null, missing: boolean): TeammateThreadAnswer {
+export function useTeammateThread(
+  threadId: string | null,
+  missing: boolean,
+): TeammateThreadAnswer {
   const people = usePeople();
-  const [answers, setAnswers] = useState<Record<string, "asking" | "opened" | "no-access">>({});
+  const [answers, setAnswers] = useState<
+    Record<string, "asking" | "opened" | "no-access">
+  >({});
   // Taken from the person while the page had it: not theirs, without asking again.
   const lost = useSyncExternalStore(subscribeLostThreads, () =>
     threadId === null ? false : isLostThread(threadId),
@@ -204,13 +215,17 @@ export function useTeammateThread(threadId: string | null, missing: boolean): Te
     if (threadId === null) return;
     if (!missing) {
       // Drawn: if it goes missing again (un-shared, or let go), it is asked for again.
-      if (answer !== undefined) setAnswers((known) => withoutKey(known, threadId));
+      if (answer !== undefined)
+        setAnswers((known) => withoutKey(known, threadId));
       return;
     }
     if (!people.ready || answer !== undefined || lost) return;
     setAnswers((known) => ({ ...known, [threadId]: "asking" }));
     const settle = (found: boolean) =>
-      setAnswers((known) => ({ ...known, [threadId]: found ? "opened" : "no-access" }));
+      setAnswers((known) => ({
+        ...known,
+        [threadId]: found ? "opened" : "no-access",
+      }));
     void threadRowsStore()
       .then((rows) => rows?.open(threadId) ?? false)
       .then(settle, () => settle(false));
@@ -218,7 +233,11 @@ export function useTeammateThread(threadId: string | null, missing: boolean): Te
   if (!missing || threadId === null) return "none";
   if (lost) return "no-access";
   if (!people.ready) return "asking";
-  return answer === "no-access" ? "no-access" : answer === "opened" ? "readable" : "asking";
+  return answer === "no-access"
+    ? "no-access"
+    : answer === "opened"
+      ? "readable"
+      : "asking";
 }
 
 /**
@@ -244,7 +263,10 @@ export function ThreadNoAccess({ reason }: { readonly reason?: "archived" }) {
 }
 
 /** `record` without `key`, as a new object. */
-function withoutKey<T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> {
+function withoutKey<T>(
+  record: Readonly<Record<string, T>>,
+  key: string,
+): Record<string, T> {
   const { [key]: _gone, ...rest } = record;
   return rest;
 }

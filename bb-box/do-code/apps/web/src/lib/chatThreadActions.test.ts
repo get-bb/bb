@@ -9,9 +9,14 @@ import {
 import type { ModelChoice } from "../models";
 
 const PROJECT_DEFAULT_SELECTION: ModelChoice = { model: "project-default" };
-const CARRIED_SELECTION: ModelChoice = { model: "carried-model", thinking: "high" };
+const CARRIED_SELECTION: ModelChoice = {
+  model: "carried-model",
+  thinking: "high",
+};
 
-function createContext(overrides: Partial<ChatThreadActionContext> = {}): ChatThreadActionContext {
+function createContext(
+  overrides: Partial<ChatThreadActionContext> = {},
+): ChatThreadActionContext {
   return {
     hasProject: true,
     handleNewThread: async () => {},
@@ -24,7 +29,9 @@ describe("chatThreadActions", () => {
     const draft = { model: PROJECT_DEFAULT_SELECTION, modelExplicit: true };
 
     expect(hasExplicitComposerModel(draft)).toBe(true);
-    expect(hasExplicitComposerModel({ ...draft, modelExplicit: false })).toBe(false);
+    expect(hasExplicitComposerModel({ ...draft, modelExplicit: false })).toBe(
+      false,
+    );
     expect(hasExplicitComposerModel({ ...draft, model: null })).toBe(false);
   });
 
@@ -77,7 +84,9 @@ describe("chatThreadActions", () => {
   });
 
   it("inherits only the project from context, never branch or worktree state", async () => {
-    const handleNewThread = vi.fn<ChatThreadActionContext["handleNewThread"]>(async () => {});
+    const handleNewThread = vi.fn<ChatThreadActionContext["handleNewThread"]>(
+      async () => {},
+    );
 
     const didStart = await startNewThreadFromContext(
       createContext({ hasProject: true, handleNewThread }),
@@ -88,7 +97,9 @@ describe("chatThreadActions", () => {
   });
 
   it("does not start a thread when there is no project context", async () => {
-    const handleNewThread = vi.fn<ChatThreadActionContext["handleNewThread"]>(async () => {});
+    const handleNewThread = vi.fn<ChatThreadActionContext["handleNewThread"]>(
+      async () => {},
+    );
 
     const didStart = await startNewThreadFromContext(
       createContext({

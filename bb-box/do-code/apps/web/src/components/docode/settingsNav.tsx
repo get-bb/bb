@@ -62,11 +62,27 @@ export const DO_CODE_SETTINGS_NAV: ReadonlyArray<{
     items: [
       { to: "/settings/worktrees", label: "Worktrees", icon: GitBranchIcon },
       { to: "/settings/workspace-models", label: "Models", icon: SparklesIcon },
-      { to: "/settings/workspace-credentials", label: "Credentials", icon: KeyRoundIcon },
-      { to: "/settings/thread-behaviour", label: "Thread behaviour", icon: TimerIcon },
+      {
+        to: "/settings/workspace-credentials",
+        label: "Credentials",
+        icon: KeyRoundIcon,
+      },
+      {
+        to: "/settings/thread-behaviour",
+        label: "Thread behaviour",
+        icon: TimerIcon,
+      },
       { to: "/settings/workspace-tools", label: "Tools", icon: WrenchIcon },
-      { to: "/settings/skills", label: "Skills and connectors", icon: BlocksIcon },
-      { to: "/settings/schedules", label: "Schedules", icon: CalendarClockIcon },
+      {
+        to: "/settings/skills",
+        label: "Skills and connectors",
+        icon: BlocksIcon,
+      },
+      {
+        to: "/settings/schedules",
+        label: "Schedules",
+        icon: CalendarClockIcon,
+      },
       { to: "/settings/memory", label: "Memory", icon: BrainIcon },
       { to: "/settings/usage", label: "Usage", icon: ChartColumnIcon },
       { to: "/settings/api", label: "API", icon: WebhookIcon },
@@ -75,7 +91,9 @@ export const DO_CODE_SETTINGS_NAV: ReadonlyArray<{
 ];
 
 /** What the breadcrumb calls each page; those that share a name say whose they are. */
-export const DO_CODE_SETTINGS_LABELS: Readonly<Record<DoCodeSettingsPath, string>> = {
+export const DO_CODE_SETTINGS_LABELS: Readonly<
+  Record<DoCodeSettingsPath, string>
+> = {
   "/settings/models": "Your models",
   "/settings/credentials": "Your credentials",
   "/settings/github": "GitHub",
@@ -93,7 +111,9 @@ export const DO_CODE_SETTINGS_LABELS: Readonly<Record<DoCodeSettingsPath, string
 };
 
 /** These pages are not scoped by the project and environment pickers. */
-export const isDoCodeSettingsPath = (pathname: string): pathname is DoCodeSettingsPath =>
+export const isDoCodeSettingsPath = (
+  pathname: string,
+): pathname is DoCodeSettingsPath =>
   Object.hasOwn(DO_CODE_SETTINGS_LABELS, pathname.replace(/\/+$/, ""));
 
 export function DoCodeSettingsNav({
@@ -106,8 +126,14 @@ export function DoCodeSettingsNav({
   return (
     <>
       {DO_CODE_SETTINGS_NAV.map((group) => (
-        <div key={group.heading} className="mt-4 flex flex-col gap-1" data-docode-nav-group>
-          <h3 className="px-2 font-medium text-muted-foreground text-xs">{group.heading}</h3>
+        <div
+          key={group.heading}
+          className="mt-4 flex flex-col gap-1"
+          data-docode-nav-group
+        >
+          <h3 className="px-2 font-medium text-muted-foreground text-xs">
+            {group.heading}
+          </h3>
           <ul
             aria-label={`${group.heading} settings`}
             data-slot="sidebar-menu"

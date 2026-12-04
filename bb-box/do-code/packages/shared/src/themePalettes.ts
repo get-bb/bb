@@ -1,4 +1,10 @@
-export const BUILT_IN_THEME_IDS = ["orchid", "grove", "ocean", "ember", "iris"] as const;
+export const BUILT_IN_THEME_IDS = [
+  "orchid",
+  "grove",
+  "ocean",
+  "ember",
+  "iris",
+] as const;
 
 /**
  * Ids a theme may not take: the appearance keywords a stored preference uses
@@ -80,7 +86,9 @@ export const THEME_COLOR_ROLES = [
 
 export type ThemeColorRole = (typeof THEME_COLOR_ROLES)[number];
 export type ThemeColors = Readonly<Record<ThemeColorRole, string>>;
-export type ThemeVariants = Readonly<Partial<Record<ThemeAppearance, ThemeColors>>>;
+export type ThemeVariants = Readonly<
+  Partial<Record<ThemeAppearance, ThemeColors>>
+>;
 export type ThemeDefinition = Readonly<{
   id: string;
   label: string;

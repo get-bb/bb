@@ -31,8 +31,11 @@ export function validateSkillPath(path: string): void {
     path.includes("\\") ||
     // A path is also a key in the skill's table of files, so it cannot be a name objects inherit.
     isInherited(path) ||
-    segments.some((segment) => segment === "" || segment === "." || segment === "..");
-  if (bad) throw new SkillError(`"${path}" is not a valid file path inside a skill.`);
+    segments.some(
+      (segment) => segment === "" || segment === "." || segment === "..",
+    );
+  if (bad)
+    throw new SkillError(`"${path}" is not a valid file path inside a skill.`);
 }
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -44,7 +47,8 @@ export function validateSkillFile(path: string, content: string): void {
   if (size > limit) {
     throw new SkillError(`${path} is ${size} bytes; the limit is ${limit}.`);
   }
-  if (content.includes("\u0000")) throw new SkillError(`${path} is not a text file.`);
+  if (content.includes("\u0000"))
+    throw new SkillError(`${path} is not a text file.`);
 }
 
 export type Frontmatter = { name?: string; description?: string; body: string };
@@ -81,7 +85,10 @@ export function parseFrontmatter(text: string): Frontmatter {
     if (/^[>|][+-]?\s*$/.test(rest!)) {
       // A block scalar: the indented lines that follow.
       const block: string[] = [];
-      while (index + 1 < lines.length && /^(\s+\S|\s*$)/.test(lines[index + 1]!)) {
+      while (
+        index + 1 < lines.length &&
+        /^(\s+\S|\s*$)/.test(lines[index + 1]!)
+      ) {
         block.push(lines[++index]!.trim());
       }
       fields[key!] = rest!.startsWith(">")
@@ -91,22 +98,35 @@ export function parseFrontmatter(text: string): Frontmatter {
       fields[key!] = unquote(rest!);
     }
   }
-  return { name: fields.name, description: fields.description, body: match[2]! };
+  return {
+    name: fields.name,
+    description: fields.description,
+    body: match[2]!,
+  };
 }
 
-export function renderSkill(name: string, description: string, body: string): string {
+export function renderSkill(
+  name: string,
+  description: string,
+  body: string,
+): string {
   return `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n\n${body.trim()}\n`;
 }
 
 /** Check a skill's files as a whole and return its description. */
-export function validateSkill(name: string, files: Readonly<Record<string, string>>): string {
+export function validateSkill(
+  name: string,
+  files: Readonly<Record<string, string>>,
+): string {
   validateSkillName(name);
   const paths = Object.keys(files);
-  if (!paths.includes(SKILL_FILE)) throw new SkillError(`A skill needs a ${SKILL_FILE}.`);
+  if (!paths.includes(SKILL_FILE))
+    throw new SkillError(`A skill needs a ${SKILL_FILE}.`);
   if (paths.length > MAX_SKILL_FILES) {
     throw new SkillError(`A skill can have at most ${MAX_SKILL_FILES} files.`);
   }
-  for (const [path, content] of Object.entries(files)) validateSkillFile(path, content);
+  for (const [path, content] of Object.entries(files))
+    validateSkillFile(path, content);
   const frontmatter = parseFrontmatter(files[SKILL_FILE]!);
   if (frontmatter.name !== undefined && frontmatter.name !== name) {
     throw new SkillError(
@@ -115,10 +135,14 @@ export function validateSkill(name: string, files: Readonly<Record<string, strin
   }
   const description = frontmatter.description?.trim() ?? "";
   if (description === "") {
-    throw new SkillError(`${SKILL_FILE} needs a description in its frontmatter.`);
+    throw new SkillError(
+      `${SKILL_FILE} needs a description in its frontmatter.`,
+    );
   }
   if (description.length > MAX_DESCRIPTION_CHARS) {
-    throw new SkillError(`A skill description can be at most ${MAX_DESCRIPTION_CHARS} characters.`);
+    throw new SkillError(
+      `A skill description can be at most ${MAX_DESCRIPTION_CHARS} characters.`,
+    );
   }
   return description;
 }

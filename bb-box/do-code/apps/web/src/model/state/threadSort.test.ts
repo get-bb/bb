@@ -99,22 +99,38 @@ describe("sortSettledThreads", () => {
       }),
     ]);
 
-    expect(sorted.map((thread) => thread.id)).toEqual(["settled-last", "settled-first"]);
+    expect(sorted.map((thread) => thread.id)).toEqual([
+      "settled-last",
+      "settled-first",
+    ]);
   });
 
   it("falls back to last activity for auto-settled threads without a settledAt stamp", () => {
     const sorted = sortSettledThreads([
-      settled({ id: "auto-old", latestUserMessageAt: "2026-03-09T08:00:00.000Z" }),
+      settled({
+        id: "auto-old",
+        latestUserMessageAt: "2026-03-09T08:00:00.000Z",
+      }),
       settled({ id: "explicit", settledAt: "2026-03-09T10:00:00.000Z" }),
-      settled({ id: "auto-recent", latestUserMessageAt: "2026-03-09T11:00:00.000Z" }),
+      settled({
+        id: "auto-recent",
+        latestUserMessageAt: "2026-03-09T11:00:00.000Z",
+      }),
     ]);
 
-    expect(sorted.map((thread) => thread.id)).toEqual(["auto-recent", "explicit", "auto-old"]);
+    expect(sorted.map((thread) => thread.id)).toEqual([
+      "auto-recent",
+      "explicit",
+      "auto-old",
+    ]);
   });
 
   it("counts a turn completion as activity for auto-settled threads", () => {
     const sorted = sortSettledThreads([
-      settled({ id: "message-only", latestUserMessageAt: "2026-03-09T10:04:00.000Z" }),
+      settled({
+        id: "message-only",
+        latestUserMessageAt: "2026-03-09T10:04:00.000Z",
+      }),
       settled({
         id: "completed-later",
         latestUserMessageAt: "2026-03-09T10:00:00.000Z",
@@ -129,7 +145,10 @@ describe("sortSettledThreads", () => {
       }),
     ]);
 
-    expect(sorted.map((thread) => thread.id)).toEqual(["completed-later", "message-only"]);
+    expect(sorted.map((thread) => thread.id)).toEqual([
+      "completed-later",
+      "message-only",
+    ]);
   });
 
   it("breaks timestamp ties by id so the order is stable", () => {
@@ -151,14 +170,19 @@ describe("sortSettledThreads", () => {
     ];
     const threads = Array.from({ length: 30 }, (_, index) => {
       const row = (index * 7) % 30;
-      return { ...settled({ id: `thread-${row % 3}`, ...stamps[row % 5] }), row };
+      return {
+        ...settled({ id: `thread-${row % 3}`, ...stamps[row % 5] }),
+        row,
+      };
     });
     const timestampMs = (thread: SettledThreadTimestampInput) => {
       const timestamp = resolveSettledThreadTimestamp(thread);
       return timestamp === null ? 0 : Date.parse(timestamp);
     };
     const expected = threads.toSorted(
-      (left, right) => timestampMs(right) - timestampMs(left) || left.id.localeCompare(right.id),
+      (left, right) =>
+        timestampMs(right) - timestampMs(left) ||
+        left.id.localeCompare(right.id),
     );
 
     expect(sortSettledThreads(threads).map((thread) => thread.row)).toEqual(
@@ -174,8 +198,16 @@ describe("sortThreads", () => {
       const threads = Object.freeze([
         makeThread({ id: "a" }),
         makeThread({ id: "z" }),
-        makeThread({ id: "invalid-a", createdAt: "invalid", updatedAt: "invalid" }),
-        makeThread({ id: "invalid-z", createdAt: "invalid", updatedAt: "invalid" }),
+        makeThread({
+          id: "invalid-a",
+          createdAt: "invalid",
+          updatedAt: "invalid",
+        }),
+        makeThread({
+          id: "invalid-z",
+          createdAt: "invalid",
+          updatedAt: "invalid",
+        }),
       ]);
       const sorted = sortThreads(threads, sortOrder);
       expect(sorted).toEqual([threads[1], threads[0], threads[3], threads[2]]);
@@ -209,7 +241,11 @@ describe("sortThreads", () => {
       "updated_at",
     );
 
-    expect(sorted.map((thread) => thread.id)).toEqual(["thread-3", "thread-1", "thread-2"]);
+    expect(sorted.map((thread) => thread.id)).toEqual([
+      "thread-3",
+      "thread-1",
+      "thread-2",
+    ]);
   });
 
   it("falls back to the latest valid user message when latestUserMessageAt is invalid", () => {
@@ -267,7 +303,11 @@ describe("planPinnedReorder with hidden rows", () => {
       ["c", null],
       ...reserved.map((key, i) => [`hidden-${i}`, key] as const),
     ]);
-    const assignments = planPinnedReorder({ orderedIds: ["c", "a", "b"], keysById, movedId: "c" });
+    const assignments = planPinnedReorder({
+      orderedIds: ["c", "a", "b"],
+      keysById,
+      movedId: "c",
+    });
     expect(assignments.map(({ id }) => id)).toEqual(["c", "a", "b"]);
     const keys = assignments.map(({ orderKey }) => orderKey);
     expect(keys).toEqual([...keys].sort());
@@ -337,12 +377,18 @@ describe("sortActiveThreadsByOrderKey", () => {
       activeOrderKey: index < 3 ? null : ["f", "m", "t"][index - 3]!,
     }));
     const ids = threads.map((thread) => thread.id);
-    const keysById = new Map(threads.map((thread) => [thread.id, thread.activeOrderKey]));
+    const keysById = new Map(
+      threads.map((thread) => [thread.id, thread.activeOrderKey]),
+    );
     for (const movedId of ids) {
       for (let targetIndex = 0; targetIndex < ids.length; targetIndex += 1) {
         const desired = ids.filter((id) => id !== movedId);
         desired.splice(targetIndex, 0, movedId);
-        const assignments = planPinnedReorder({ orderedIds: desired, keysById, movedId });
+        const assignments = planPinnedReorder({
+          orderedIds: desired,
+          keysById,
+          movedId,
+        });
         const nextKeys = new Map(
           assignments.map((assignment) => [assignment.id, assignment.orderKey]),
         );
@@ -350,7 +396,9 @@ describe("sortActiveThreadsByOrderKey", () => {
           ...thread,
           activeOrderKey: nextKeys.get(thread.id) ?? thread.activeOrderKey,
         }));
-        expect(sortActiveThreadsByOrderKey(updated).map((thread) => thread.id)).toEqual(desired);
+        expect(
+          sortActiveThreadsByOrderKey(updated).map((thread) => thread.id),
+        ).toEqual(desired);
       }
     }
   });
@@ -365,10 +413,19 @@ describe("sortActiveThreadsByOrderKey", () => {
     const assignments = planPinnedReorder({
       orderedIds,
       movedId: orderedIds[0]!,
-      keysById: new Map(threads.map((thread) => [thread.id, thread.activeOrderKey])),
+      keysById: new Map(
+        threads.map((thread) => [thread.id, thread.activeOrderKey]),
+      ),
     });
-    const keys = new Map(assignments.map((assignment) => [assignment.id, assignment.orderKey]));
-    const updated = threads.map((thread) => ({ ...thread, activeOrderKey: keys.get(thread.id) }));
-    expect(sortActiveThreadsByOrderKey(updated).map((thread) => thread.id)).toEqual(orderedIds);
+    const keys = new Map(
+      assignments.map((assignment) => [assignment.id, assignment.orderKey]),
+    );
+    const updated = threads.map((thread) => ({
+      ...thread,
+      activeOrderKey: keys.get(thread.id),
+    }));
+    expect(
+      sortActiveThreadsByOrderKey(updated).map((thread) => thread.id),
+    ).toEqual(orderedIds);
   });
 });

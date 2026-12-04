@@ -13,9 +13,20 @@ describe("decodeDaemonFrame", () => {
       jobs: true,
     };
     expect(decodeDaemonFrame(JSON.stringify(hello))).toEqual(hello);
-    const end = { t: "job_end", scope: "s", job: "j", value: { state: "exited", exitCode: 0 } };
+    const end = {
+      t: "job_end",
+      scope: "s",
+      job: "j",
+      value: { state: "exited", exitCode: 0 },
+    };
     expect(decodeDaemonFrame(JSON.stringify(end))).toEqual(end);
-    const result = { t: "exec_result", id: "r1", stdout: "hi\n", stderr: "", exitCode: 0 };
+    const result = {
+      t: "exec_result",
+      id: "r1",
+      stdout: "hi\n",
+      stderr: "",
+      exitCode: 0,
+    };
     expect(decodeDaemonFrame(JSON.stringify(result))).toEqual(result);
   });
 
@@ -33,7 +44,13 @@ describe("decodeDaemonFrame", () => {
       JSON.stringify({ t: "exec_result", id: "nope", stdout: 1 }),
       JSON.stringify({ t: "err", id: {}, code: "x", message: null }),
       JSON.stringify({ t: "err", id: "e", code: "made_up", message: "no" }),
-      JSON.stringify({ t: "file_chunk", id: "f", seq: -1, data: "", last: true }),
+      JSON.stringify({
+        t: "file_chunk",
+        id: "f",
+        seq: -1,
+        data: "",
+        last: true,
+      }),
       JSON.stringify({ t: "ws_open", id: "zzz" }),
     ]) {
       expect(decodeDaemonFrame(raw), raw).toBeNull();

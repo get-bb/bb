@@ -45,7 +45,11 @@ const ThreadId = Type.Object({ threadId: Type.String() });
  * An id the caller chose: for a thread, for a message. A client that mints its own ids (UUIDs,
  * say) has them kept as they are, so it is held to what is safe in a path and a file name.
  */
-const ClientId = Type.String({ minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9_.:-]+$" });
+const ClientId = Type.String({
+  minLength: 1,
+  maxLength: 128,
+  pattern: "^[A-Za-z0-9_.:-]+$",
+});
 /**
  * A new thread's id, where the caller chooses it: letters, digits and `_.-`, with at least one
  * that is not a dot, 1 to 128 of them. The one rule for it: it is the key of the thread's topic
@@ -93,7 +97,10 @@ export const server = contract("server", {
     input: Type.Object({
       /** Days without a person writing after which a thread settles by itself. Null: never. */
       autoSettleAfterDays: Type.Optional(
-        Type.Union([Type.Number({ exclusiveMinimum: 0, maximum: 365 }), Type.Null()]),
+        Type.Union([
+          Type.Number({ exclusiveMinimum: 0, maximum: 365 }),
+          Type.Null(),
+        ]),
       ),
       autoSettleOnMerge: Type.Optional(Type.Boolean()),
     }),
@@ -148,7 +155,13 @@ export type ThreadFlight = {
     error: string | null;
   }[];
   /** The newest inputs, newest first, settled ones included. */
-  inputs: { id: number; status: string; type: string; reason: string | null; placed: boolean }[];
+  inputs: {
+    id: number;
+    status: string;
+    type: string;
+    reason: string | null;
+    placed: boolean;
+  }[];
   /** The newest stalls the watchdog ended, with what was stuck then. */
   stalls: { at: number; tasks: string[]; submissions: number[] }[];
   /**
@@ -199,7 +212,12 @@ export type CompactionFact = {
    * The thread's first request after it: how long after the summary was asked for it came, and
    * what it read from and wrote to the cache. Absent until there is one.
    */
-  next?: { afterMs: number; input: number; cacheRead: number; cacheWrite: number };
+  next?: {
+    afterMs: number;
+    input: number;
+    cacheRead: number;
+    cacheWrite: number;
+  };
 };
 
 export const threads = contract("threads", {
@@ -211,10 +229,13 @@ export const threads = contract("threads", {
        * `all` (the default): every thread the caller may read. `inbox`: the threads the caller
        * owns, watches or has written in.
        */
-      scope: Type.Optional(Type.Union([Type.Literal("inbox"), Type.Literal("all")])),
+      scope: Type.Optional(
+        Type.Union([Type.Literal("inbox"), Type.Literal("all")]),
+      ),
     }),
     output: shaped<{ threads: ThreadSummary[] }>(),
-    description: "The threads the caller may read, or the caller's own inbox, newest first",
+    description:
+      "The threads the caller may read, or the caller's own inbox, newest first",
     doors: {
       http: { method: "GET", path: "/threads" },
       cli: { path: "thread list", summary: "List threads" },
@@ -247,7 +268,11 @@ export const threads = contract("threads", {
       "Start a thread with a model, a reasoning level and a message. Where it works is its own choice.",
     doors: {
       http: { method: "POST", path: "/threads", status: 201 },
-      cli: { path: "thread create", summary: "Start a thread", positionals: ["text"] },
+      cli: {
+        path: "thread create",
+        summary: "Start a thread",
+        positionals: ["text"],
+      },
     },
   }),
   /**
@@ -280,7 +305,8 @@ export const threads = contract("threads", {
       command: Type.Optional(Type.Boolean()),
     }),
     output: Type.Object({ private: Type.Boolean() }),
-    description: "Whether the caller said a thread they are about to start is private",
+    description:
+      "Whether the caller said a thread they are about to start is private",
     doors: { http: { method: "GET", path: "/threads/:id/destination" } },
   }),
   get: op({
@@ -290,7 +316,11 @@ export const threads = contract("threads", {
     output: shaped<ThreadSummary>(),
     doors: {
       http: { method: "GET", path: "/threads/:threadId" },
-      cli: { path: "thread show", summary: "Show a thread", positionals: ["threadId"] },
+      cli: {
+        path: "thread show",
+        summary: "Show a thread",
+        positionals: ["threadId"],
+      },
     },
   }),
   /** What the caller is in a thread: whether they may type in it. Refused where they may not read it. */
@@ -314,7 +344,9 @@ export const threads = contract("threads", {
       retitle: Type.Optional(Type.Boolean()),
       private: Type.Optional(Type.Boolean()),
       /** The place the thread mainly works in, by name, which groups the thread list. */
-      place: Type.Optional(Type.Union([Type.String({ maxLength: 80 }), Type.Null()])),
+      place: Type.Optional(
+        Type.Union([Type.String({ maxLength: 80 }), Type.Null()]),
+      ),
     }),
     output: shaped<ThreadSummary>(),
     doors: { http: { method: "PATCH", path: "/threads/:threadId" } },
@@ -429,7 +461,8 @@ export const threads = contract("threads", {
     thread: "read",
     input: Type.Object({ threadId: Type.String(), watching: Type.Boolean() }),
     output: shaped<ThreadSummary>(),
-    description: "Put a thread the caller may read in their inbox, or take it out",
+    description:
+      "Put a thread the caller may read in their inbox, or take it out",
     doors: { http: { method: "POST", path: "/threads/:threadId/watch" } },
   }),
   setAutoSettle: op({
@@ -451,7 +484,11 @@ export const threads = contract("threads", {
     kind: "write",
     internal: true,
     audit: false,
-    input: Type.Object({ threadId: Type.String(), userId: Type.String(), at: Type.Number() }),
+    input: Type.Object({
+      threadId: Type.String(),
+      userId: Type.String(),
+      at: Type.Number(),
+    }),
     output: Type.Object({ settleAt: Type.Union([Type.Number(), Type.Null()]) }),
   }),
   /**
@@ -518,10 +555,16 @@ export const threads = contract("threads", {
        * nothing ahead, any of them starts a run.
        */
       delivery: Type.Optional(
-        Type.Union([Type.Literal("auto"), Type.Literal("steer"), Type.Literal("queue")]),
+        Type.Union([
+          Type.Literal("auto"),
+          Type.Literal("steer"),
+          Type.Literal("queue"),
+        ]),
       ),
       /** A message sent while the agent works joins the work, unless it is told to wait. */
-      whenBusy: Type.Optional(Type.Union([Type.Literal("steer"), Type.Literal("followUp")])),
+      whenBusy: Type.Optional(
+        Type.Union([Type.Literal("steer"), Type.Literal("followUp")]),
+      ),
       timezone: Type.Optional(Type.String()),
       /**
        * Where its sender would have the thread work: a repository and a machine picked before
@@ -543,7 +586,11 @@ export const threads = contract("threads", {
     }),
     description: "Write a message in a thread",
     doors: {
-      http: { method: "POST", path: "/threads/:threadId/messages", status: 202 },
+      http: {
+        method: "POST",
+        path: "/threads/:threadId/messages",
+        status: 202,
+      },
       cli: {
         path: "thread tell",
         summary: "Write a message in a thread",
@@ -569,7 +616,11 @@ export const threads = contract("threads", {
       "leaves the held ones held.",
     doors: {
       http: { method: "POST", path: "/threads/:threadId/stop" },
-      cli: { path: "thread stop", summary: "Stop a thread's work", positionals: ["threadId"] },
+      cli: {
+        path: "thread stop",
+        summary: "Stop a thread's work",
+        positionals: ["threadId"],
+      },
     },
   }),
   /**
@@ -596,7 +647,9 @@ export const threads = contract("threads", {
     }),
     output: Ok,
     description: "Change the words of a message that waits in the queue",
-    doors: { http: { method: "PATCH", path: "/threads/:threadId/queue/:queuedId" } },
+    doors: {
+      http: { method: "PATCH", path: "/threads/:threadId/queue/:queuedId" },
+    },
   }),
   queueRemove: op({
     scope: "thread",
@@ -605,7 +658,9 @@ export const threads = contract("threads", {
     input: Type.Object({ threadId: Type.String(), queuedId: Type.String() }),
     output: Ok,
     description: "Take a message out of the queue unsent",
-    doors: { http: { method: "DELETE", path: "/threads/:threadId/queue/:queuedId" } },
+    doors: {
+      http: { method: "DELETE", path: "/threads/:threadId/queue/:queuedId" },
+    },
   }),
   queueReorder: op({
     scope: "thread",
@@ -619,7 +674,9 @@ export const threads = contract("threads", {
     }),
     output: Ok,
     description: "Move a queued message to just before another, or to the end",
-    doors: { http: { method: "POST", path: "/threads/:threadId/queue/:queuedId/move" } },
+    doors: {
+      http: { method: "POST", path: "/threads/:threadId/queue/:queuedId/move" },
+    },
   }),
   queuePromote: op({
     scope: "thread",
@@ -629,7 +686,12 @@ export const threads = contract("threads", {
     output: Ok,
     description:
       "Send a queued message now, held or not: as a steer into the run that is going, or as a new run if none is",
-    doors: { http: { method: "POST", path: "/threads/:threadId/queue/:queuedId/promote" } },
+    doors: {
+      http: {
+        method: "POST",
+        path: "/threads/:threadId/queue/:queuedId/promote",
+      },
+    },
   }),
   queueResume: op({
     scope: "thread",
@@ -637,8 +699,11 @@ export const threads = contract("threads", {
     thread: "write",
     input: ThreadId,
     output: Ok,
-    description: "Let a held queue go again, and start its first message if no run is going",
-    doors: { http: { method: "POST", path: "/threads/:threadId/queue/resume" } },
+    description:
+      "Let a held queue go again, and start its first message if no run is going",
+    doors: {
+      http: { method: "POST", path: "/threads/:threadId/queue/resume" },
+    },
   }),
   configure: op({
     scope: "thread",
@@ -650,7 +715,8 @@ export const threads = contract("threads", {
       thinking: Type.Optional(Thinking),
     }),
     output: Ok,
-    description: "Change the model or the reasoning level, from the next request on.",
+    description:
+      "Change the model or the reasoning level, from the next request on.",
     doors: { http: { method: "PATCH", path: "/threads/:threadId/agent" } },
   }),
   reset: op({
@@ -658,7 +724,8 @@ export const threads = contract("threads", {
     kind: "write",
     input: ThreadId,
     output: Ok,
-    description: "Start the thread's context over. What was said stays readable.",
+    description:
+      "Start the thread's context over. What was said stays readable.",
     doors: { http: { method: "POST", path: "/threads/:threadId/reset" } },
   }),
   history: op({
@@ -728,7 +795,11 @@ export const threads = contract("threads", {
     audit: false,
     input: Type.Object({
       threadId: Type.String(),
-      kind: Type.Union([Type.Literal("chat"), Type.Literal("sub"), Type.Literal("schedule")]),
+      kind: Type.Union([
+        Type.Literal("chat"),
+        Type.Literal("sub"),
+        Type.Literal("schedule"),
+      ]),
       createdBy: Type.Union([Type.String(), Type.Null()]),
       parentId: Type.Union([Type.String(), Type.Null()]),
       private: Type.Boolean(),
@@ -833,7 +904,9 @@ export const users = contract("users", {
     scope: "app",
     audit: false,
     input: Type.Object({}),
-    output: Type.Object({ settings: Type.Unsafe<AppSettings | null>(Type.Any()) }),
+    output: Type.Object({
+      settings: Type.Unsafe<AppSettings | null>(Type.Any()),
+    }),
     description: "The web app's settings for the caller",
     doors: { http: { method: "GET", path: "/users/me/app-settings" } },
   }),
@@ -857,10 +930,13 @@ export const users = contract("users", {
     scope: "app",
     audit: false,
     input: Type.Object({
-      keys: Type.Optional(Type.Array(Type.String({ maxLength: 200 }), { maxItems: 500 })),
+      keys: Type.Optional(
+        Type.Array(Type.String({ maxLength: 200 }), { maxItems: 500 }),
+      ),
     }),
     output: shaped<{ items: KeptItem[] }>(),
-    description: "What the caller's page kept across a reload: every key, or those named",
+    description:
+      "What the caller's page kept across a reload: every key, or those named",
   }),
   /**
    * Keep a string under a key for the caller's page, or forget it (`null`). The last write wins,
@@ -880,14 +956,16 @@ export const users = contract("users", {
       value: Type.Union([Type.String(), Type.Null()]),
     }),
     output: Type.Object({ revision: Type.Number() }),
-    description: "Keep a string under a key for the caller's page, or forget it",
+    description:
+      "Keep a string under a key for the caller's page, or forget it",
   }),
   /** The messages the caller wrote, counted by the hour, from `since` (default: 35 days ago). */
   activity: op({
     scope: "app",
     input: Type.Object({ since: Type.Optional(Type.Number()) }),
     output: shaped<UserActivity>(),
-    description: "How many messages the caller wrote themselves, counted by the hour",
+    description:
+      "How many messages the caller wrote themselves, counted by the hour",
     doors: { http: { method: "GET", path: "/users/me/activity" } },
   }),
 });
@@ -911,7 +989,8 @@ export const pages = contract("pages", {
     audit: false,
     input: ThreadId,
     output: shaped<{ panels: PanelRow[] }>(),
-    description: "The pages pinned beside a thread, each with a link to its page",
+    description:
+      "The pages pinned beside a thread, each with a link to its page",
     doors: { http: { method: "GET", path: "/pages/panels/:threadId" } },
   }),
   /**
@@ -939,7 +1018,8 @@ export const pages = contract("pages", {
       download: Type.Optional(Type.Boolean()),
     }),
     output: Type.Object({ url: Type.String(), expiresAt: Type.Number() }),
-    description: "A link signed for the caller to a picture, a file or a visual of a thread",
+    description:
+      "A link signed for the caller to a picture, a file or a visual of a thread",
   }),
 });
 
@@ -954,7 +1034,8 @@ export const push = contract("push", {
     input: Type.Object({}),
     output: Type.Object({ publicKey: Type.String() }),
     audit: false,
-    description: "The deployment's public key, which a browser subscribes to notifications with",
+    description:
+      "The deployment's public key, which a browser subscribes to notifications with",
     doors: { http: { method: "GET", path: "/push/key" } },
   }),
   /**
@@ -990,7 +1071,8 @@ export const push = contract("push", {
     secret: ["endpoint"],
     input: Type.Object({ endpoint: Type.String({ maxLength: 2048 }) }),
     output: Type.Object({ sent: Type.Boolean() }),
-    description: "Send a browser of one's own a notification that says they work",
+    description:
+      "Send a browser of one's own a notification that says they work",
     doors: { http: { method: "POST", path: "/push/test" } },
   }),
   /**
@@ -1049,8 +1131,13 @@ export const uploads = contract("uploads", {
        */
       brief: Type.Optional(Type.Boolean()),
     }),
-    output: Type.Object({ id: Type.String(), url: Type.String(), expiresAt: Type.Number() }),
-    description: "A place to upload a file to before the message that carries it",
+    output: Type.Object({
+      id: Type.String(),
+      url: Type.String(),
+      expiresAt: Type.Number(),
+    }),
+    description:
+      "A place to upload a file to before the message that carries it",
   }),
   about: op({
     scope: "app",
@@ -1067,7 +1154,10 @@ export const uploads = contract("uploads", {
     audit: false,
     input: Type.Object({ id: Type.String() }),
     output: Type.Object({
-      upload: Type.Union([Type.Unsafe<UploadAbout & { data: string }>(Type.Any()), Type.Null()]),
+      upload: Type.Union([
+        Type.Unsafe<UploadAbout & { data: string }>(Type.Any()),
+        Type.Null(),
+      ]),
     }),
     description: "An upload of the caller's with its bytes, or null",
   }),
@@ -1088,7 +1178,9 @@ export const audit = contract("audit", {
     // The server's log is its owner's to read; a person's own, of their own store, is theirs.
     own: (input) => input.scope === "personal",
     input: Type.Object({
-      scope: Type.Optional(Type.Union([Type.Literal("personal"), Type.Literal("workspace")])),
+      scope: Type.Optional(
+        Type.Union([Type.Literal("personal"), Type.Literal("workspace")]),
+      ),
       before: Type.Optional(Type.Number()),
       limit: Type.Optional(Type.Number()),
       threadId: Type.Optional(Type.String()),
@@ -1106,7 +1198,8 @@ export const audit = contract("audit", {
    * written "[secret]" in their place, for an operation of any scope.
    */
   mask: service<() => Promise<(text: string) => string>>({
-    description: "Replaces stored values in a line of the audit log with their names",
+    description:
+      "Replaces stored values in a line of the audit log with their names",
   }),
 });
 
@@ -1125,7 +1218,10 @@ export type TimelineRow = {
 };
 
 export const timeline = contract("timeline", {
-  row: slot<TimelineRow>({ key: "kind", description: "How a plugin's own entries are shown" }),
+  row: slot<TimelineRow>({
+    key: "kind",
+    description: "How a plugin's own entries are shown",
+  }),
 });
 
 type Stop = () => void;
@@ -1167,7 +1263,8 @@ export const threadHost = contract("threadHost", {
    * first message; a computer the thread may not use is refused there, in words.
    */
   place: service<{ bind(where: WhereHint): Promise<WhereHint> }>({
-    description: "Puts a new thread on the computer its first message was written for",
+    description:
+      "Puts a new thread on the computer its first message was written for",
   }),
   /** The thread's list of resources, and word when it changes. */
   resources: service<{

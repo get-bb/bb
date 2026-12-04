@@ -85,7 +85,9 @@ export function V2LifecycleRow(props: {
       <TimelineSystemDivider
         label="Run interrupted"
         // The default reason says only what the label does.
-        detail={item.message === "Run interrupted by user" ? null : item.message}
+        detail={
+          item.message === "Run interrupted by user" ? null : item.message
+        }
         tone="danger"
         icon={XIcon}
       />
@@ -101,20 +103,33 @@ export function V2LifecycleRow(props: {
         ? "Context compaction failed"
         : item.status === "cancelled" || item.status === "interrupted"
           ? "Context compaction stopped"
-          : item.status === "pending" || item.status === "running" || item.status === "waiting"
+          : item.status === "pending" ||
+              item.status === "running" ||
+              item.status === "waiting"
             ? "Compacting context"
             : "Context compacted";
     return (
-      <TimelineSystemDivider label={label} detail={item.summary ?? tokenDetail} icon={MinusIcon} />
+      <TimelineSystemDivider
+        label={label}
+        detail={item.summary ?? tokenDetail}
+        icon={MinusIcon}
+      />
     );
   }
   if (item.type === "fork") {
-    const relatedThreadId = item.source.type === "run" ? item.source.threadId : item.targetThreadId;
+    const relatedThreadId =
+      item.source.type === "run" ? item.source.threadId : item.targetThreadId;
     return (
       <TimelineSystemDivider
-        label={item.source.type === "run" ? "Forked from conversation" : "Conversation fork"}
+        label={
+          item.source.type === "run"
+            ? "Forked from conversation"
+            : "Conversation fork"
+        }
         icon={GitForkIcon}
-        actionLabel={item.source.type === "run" ? "Open source conversation" : "Open fork"}
+        actionLabel={
+          item.source.type === "run" ? "Open source conversation" : "Open fork"
+        }
         onAction={() => props.onOpenThread(relatedThreadId)}
       />
     );
@@ -127,7 +142,10 @@ export function V2LifecycleRow(props: {
           className="flex min-w-0 items-center gap-3 rounded-xl border border-border p-3"
         >
           <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
-            <MessageSquareIcon className="size-4 text-secondary-label" aria-hidden />
+            <MessageSquareIcon
+              className="size-4 text-secondary-label"
+              aria-hidden
+            />
           </span>
           <span className="min-w-0 flex-1 truncate text-sm font-medium">
             {item.title ?? "Created thread"}
@@ -238,7 +256,11 @@ function isoOrNull(value: DateTime.Utc | null | undefined): string | null {
   return value ? DateTime.formatIso(value) : null;
 }
 
-export function SubagentElapsed({ agent }: { agent: Parameters<typeof AgentElapsed>[0]["agent"] }) {
+export function SubagentElapsed({
+  agent,
+}: {
+  agent: Parameters<typeof AgentElapsed>[0]["agent"];
+}) {
   return <AgentElapsed agent={agent} />;
 }
 
@@ -262,10 +284,14 @@ export function SubagentAvatar({
   /** do-code: just the provider's mark, with no disc and no status, as bb's nested lines draw it. */
   glyph?: boolean;
 }) {
-  const childModel = useThreadShell(modelSlug ? null : (childThreadRef ?? null))?.model.model;
+  const childModel = useThreadShell(modelSlug ? null : (childThreadRef ?? null))
+    ?.model.model;
   if (glyph) {
     return (
-      <span aria-hidden className={cn("inline-flex size-3.5 shrink-0 items-center", className)}>
+      <span
+        aria-hidden
+        className={cn("inline-flex size-3.5 shrink-0 items-center", className)}
+      >
         <ModelIcon
           fallbackName={DO_CODE_PROVIDER_NAME}
           model={modelSlug ?? childModel}
@@ -313,7 +339,10 @@ const NOTIFICATION_OUTCOME_STATUS: Record<
   unknown: null,
 };
 
-const NOTIFICATION_OUTCOME_LABEL: Record<OrchestrationV2Notification["outcome"], string> = {
+const NOTIFICATION_OUTCOME_LABEL: Record<
+  OrchestrationV2Notification["outcome"],
+  string
+> = {
   completed: "Finished",
   failed: "Failed",
   cancelled: "Stopped",
@@ -332,7 +361,9 @@ export function SubagentNotificationLink(props: {
 }) {
   const agent = useAtomValue(
     threadSubthreadsFamily(props.parentRef.threadId),
-    (subthreads) => subthreads.find((one) => one.childThreadId === props.childThreadId) ?? null,
+    (subthreads) =>
+      subthreads.find((one) => one.childThreadId === props.childThreadId) ??
+      null,
   );
   if (agent === null) return props.fallback;
   // A subagent resumed since this notification shows its live status, not the outcome reported then.
@@ -358,7 +389,10 @@ export function SubagentNotificationLink(props: {
             event: {
               status: NOTIFICATION_OUTCOME_STATUS[props.outcome],
               label: NOTIFICATION_OUTCOME_LABEL[props.outcome],
-              timestamp: formatShortTimestamp(props.createdAt, props.timestampFormat),
+              timestamp: formatShortTimestamp(
+                props.createdAt,
+                props.timestampFormat,
+              ),
             },
           })}
     />
@@ -385,18 +419,22 @@ function SubagentTimelineLink(props: {
 }) {
   const agent = useAtomValue(
     threadSubthreadsFamily(props.parentRef.threadId),
-    (subthreads) => subthreads.find((one) => one.id === props.subagentId) ?? null,
+    (subthreads) =>
+      subthreads.find((one) => one.id === props.subagentId) ?? null,
   );
   const threadId = props.threadId;
   const liveStatus = agent?.status ?? props.status;
   const status = props.event ? props.event.status : liveStatus;
-  const statusLabel = props.event?.label ?? subagentStatusVisual(liveStatus).label;
+  const statusLabel =
+    props.event?.label ?? subagentStatusVisual(liveStatus).label;
   const result = (agent?.result ?? props.result)?.trim();
   const progress = props.progress?.trim();
   const settled = SETTLED_SUBAGENT_STATUSES.has(status ?? liveStatus);
   const rawDetail = settled ? result || progress : progress || result;
   const detail =
-    rawDetail && !GENERIC_CHILD_END.test(rawDetail) ? plainDetail(rawDetail) || null : null;
+    rawDetail && !GENERIC_CHILD_END.test(rawDetail)
+      ? plainDetail(rawDetail) || null
+      : null;
   const failed = status === "failed";
   const timing = {
     status: liveStatus,
@@ -411,14 +449,23 @@ function SubagentTimelineLink(props: {
       <span className="flex min-w-0 items-center gap-1.5">
         <StatusIcon
           aria-hidden
-          className={cn("size-3.5 shrink-0", failed ? "text-destructive" : "opacity-80")}
+          className={cn(
+            "size-3.5 shrink-0",
+            failed ? "text-destructive" : "opacity-80",
+          )}
         />
         <span className="min-w-0 truncate">{props.title}</span>
-        <span className={cn("shrink-0", failed ? "text-destructive" : "opacity-70")}>
+        <span
+          className={cn("shrink-0", failed ? "text-destructive" : "opacity-70")}
+        >
           {statusLabel.toLowerCase()}
         </span>
         <span className="ms-auto shrink-0 ps-2 text-xs tabular-nums opacity-0 transition-opacity group-hover/subagent:opacity-100 group-focus-visible/subagent:opacity-100">
-          {props.event ? props.event.timestamp : <SubagentElapsed agent={timing} />}
+          {props.event ? (
+            props.event.timestamp
+          ) : (
+            <SubagentElapsed agent={timing} />
+          )}
         </span>
       </span>
       {detail !== null ? (
@@ -429,7 +476,11 @@ function SubagentTimelineLink(props: {
             childThreadRef={threadId ? scopeThreadRef(threadId) : null}
           />
           {detail.includes("/") && !detail.includes(" ") ? (
-            <MiddleTruncate value={detail} showTitle={false} className="flex min-w-0" />
+            <MiddleTruncate
+              value={detail}
+              showTitle={false}
+              className="flex min-w-0"
+            />
           ) : (
             <span className="min-w-0 truncate">{detail}</span>
           )}
@@ -465,7 +516,11 @@ function SubagentTimelineLink(props: {
       }
     >
       {threadId === null ? (
-        <div data-v2-item-type="subagent" aria-description={statusLabel} className={className}>
+        <div
+          data-v2-item-type="subagent"
+          aria-description={statusLabel}
+          className={className}
+        >
           {content}
         </div>
       ) : (
@@ -497,7 +552,9 @@ function SubagentTimelineTooltip(
   // instead of in every timeline row.
   const catalog = useAtomValue(modelCatalogAtom);
   const parent = useThreadShell(props.parentRef) ?? undefined;
-  const child = useThreadShell(props.threadId ? scopeThreadRef(props.threadId) : null) ?? undefined;
+  const child =
+    useThreadShell(props.threadId ? scopeThreadRef(props.threadId) : null) ??
+    undefined;
   // Every thread is in the server's one workspace.
   const workspaceProject = useProject();
   const parentProject = parent ? workspaceProject : null;

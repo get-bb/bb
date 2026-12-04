@@ -15,7 +15,12 @@ import {
   type PullRequestBadge,
   type PullRequestFact,
 } from "../pullRequests";
-import { type ReactNode, type AnimationEvent, type MouseEvent, type ComponentProps } from "react";
+import {
+  type ReactNode,
+  type AnimationEvent,
+  type MouseEvent,
+  type ComponentProps,
+} from "react";
 import { cn } from "../lib/utils";
 import { revealThreadTerminal } from "../lib/revealThreadTerminal";
 
@@ -81,7 +86,9 @@ export function currentPullRequestStatus(
 }
 
 /** A pull request as a row's status shows it; null while it is not read yet. */
-export function pullRequestStatusOf(pr: PullRequestFact): CurrentPullRequestStatus | null {
+export function pullRequestStatusOf(
+  pr: PullRequestFact,
+): CurrentPullRequestStatus | null {
   const read = pullRequestRead(pr);
   if (read === null) return null;
   return {
@@ -93,7 +100,8 @@ export function pullRequestStatusOf(pr: PullRequestFact): CurrentPullRequestStat
       isDraft: read.isDraft,
     },
     hostKind: (
-      sourceControlClients.findByChangeRequestUrl(pr.url) ?? sourceControlClients.get(undefined)
+      sourceControlClients.findByChangeRequestUrl(pr.url) ??
+      sourceControlClients.get(undefined)
     ).kind,
   };
 }
@@ -164,7 +172,12 @@ export function ThreadPullRequestBadgeControl({
   onOpenList: () => void;
   onOpenPullRequest: (event: MouseEvent<HTMLElement>, url?: string) => void;
 }) {
-  const presentation = resolveThreadPullRequestBadgePresentation({ badge, number, url, status });
+  const presentation = resolveThreadPullRequestBadgePresentation({
+    badge,
+    number,
+    url,
+    status,
+  });
   if (presentation === null) return null;
   return (
     <PullRequestBadge
@@ -194,7 +207,9 @@ function PullRequestBadge({
   onOpenList,
   onOpenPullRequest,
 }: {
-  presentation: NonNullable<ReturnType<typeof resolveThreadPullRequestBadgePresentation>>;
+  presentation: NonNullable<
+    ReturnType<typeof resolveThreadPullRequestBadgePresentation>
+  >;
   opensList: boolean;
   url: string | undefined;
   number: number | undefined;
@@ -272,7 +287,10 @@ export function ThreadPullRequestsMiniList({
   onOpenPullRequest,
 }: {
   pullRequests: ReadonlyArray<PullRequestFact>;
-  onOpenPullRequest?: (event: MouseEvent<HTMLAnchorElement>, url: string) => void;
+  onOpenPullRequest?: (
+    event: MouseEvent<HTMLAnchorElement>,
+    url: string,
+  ) => void;
 }) {
   const lines = pullRequestListLines(pullRequestChains(pullRequests));
   if (lines.length === 0) return null;
@@ -283,7 +301,10 @@ export function ThreadPullRequestsMiniList({
         const presentation =
           read === null
             ? null
-            : resolvePullRequestState({ state: read.state, isDraft: read.isDraft });
+            : resolvePullRequestState({
+                state: read.state,
+                isDraft: read.isDraft,
+              });
         return (
           <ThreadPullRequestMiniListItem
             key={`${pullRequestHost(line.pr)}/${pullRequestRepository(line.pr)}#${line.pr.number}`}
@@ -295,7 +316,9 @@ export function ThreadPullRequestsMiniList({
             onOpenPullRequest={onOpenPullRequest}
           >
             {line.chain ? (
-              <span className="ml-auto shrink-0 pl-1 text-3xs">chain of {line.chain.size}</span>
+              <span className="ml-auto shrink-0 pl-1 text-3xs">
+                chain of {line.chain.size}
+              </span>
             ) : null}
           </ThreadPullRequestMiniListItem>
         );
@@ -316,9 +339,14 @@ function ThreadPullRequestMiniListItem({
   number: number;
   url: string;
   title: string;
-  presentation: Pick<ThreadPullRequestBadgePresentation, "Icon" | "toneClassName"> | null;
+  presentation: Pick<
+    ThreadPullRequestBadgePresentation,
+    "Icon" | "toneClassName"
+  > | null;
   depth?: number;
-  onOpenPullRequest?: ((event: MouseEvent<HTMLAnchorElement>, url: string) => void) | undefined;
+  onOpenPullRequest?:
+    | ((event: MouseEvent<HTMLAnchorElement>, url: string) => void)
+    | undefined;
   children?: ReactNode;
 }) {
   const Icon = presentation?.Icon ?? PullRequestGlyph.pullRequest;
@@ -326,7 +354,10 @@ function ThreadPullRequestMiniListItem({
     <>
       <Icon
         aria-hidden
-        className={cn("size-3 shrink-0", presentation?.toneClassName ?? "stroke-muted-foreground")}
+        className={cn(
+          "size-3 shrink-0",
+          presentation?.toneClassName ?? "stroke-muted-foreground",
+        )}
       />
       <span className="shrink-0 font-mono tabular-nums">#{number}</span>
       <span className="min-w-0 truncate text-foreground/75">{title}</span>
@@ -358,8 +389,13 @@ export function prStatusIndicator(
   hostKind: ChangeRequestHostKind | null | undefined,
 ): PrStatusIndicator | null {
   if (!pr) return null;
-  const { shortLabel } = sourceControlClients.get(hostKind ?? undefined).changeRequest;
-  const state = resolvePullRequestState({ state: pr.state, isDraft: pr.isDraft === true });
+  const { shortLabel } = sourceControlClients.get(
+    hostKind ?? undefined,
+  ).changeRequest;
+  const state = resolvePullRequestState({
+    state: pr.state,
+    isDraft: pr.isDraft === true,
+  });
 
   const tooltipLead = `${shortLabel} #${pr.number} - ${state.label}`;
   return {
@@ -402,7 +438,10 @@ export function synchronizeTerminalPulse(event: AnimationEvent<SVGSVGElement>) {
   if (event.animationName !== "status-pulse") return;
 
   for (const animation of event.currentTarget.getAnimations()) {
-    if ("animationName" in animation && animation.animationName === "status-pulse") {
+    if (
+      "animationName" in animation &&
+      animation.animationName === "status-pulse"
+    ) {
       animation.startTime = 0;
     }
   }
@@ -495,12 +534,19 @@ export function ThreadStatusLabel({
   );
 }
 
-export function ThreadRowLeadingStatus({ thread }: { thread: SidebarThreadSummary }) {
+export function ThreadRowLeadingStatus({
+  thread,
+}: {
+  thread: SidebarThreadSummary;
+}) {
   const threadRef = scopeThreadRef(thread.id);
   const localLastVisitedAt = useUiStateStore(
     (state) => state.threadLastVisitedAtById[scopedThreadKey(threadRef)],
   );
-  const lastVisitedAt = resolveThreadLastVisitedAt(thread.lastVisitedAt, localLastVisitedAt);
+  const lastVisitedAt = resolveThreadLastVisitedAt(
+    thread.lastVisitedAt,
+    localLastVisitedAt,
+  );
   const threadStatus = resolveThreadStatusPill({
     thread: {
       ...thread,
@@ -513,7 +559,11 @@ export function ThreadRowLeadingStatus({ thread }: { thread: SidebarThreadSummar
   const pendingLink = currentPullRequest(thread.pullRequests);
 
   return (
-    <span className={threadStatus ? "inline-flex shrink-0 items-center gap-1.5" : "contents"}>
+    <span
+      className={
+        threadStatus ? "inline-flex shrink-0 items-center gap-1.5" : "contents"
+      }
+    >
       {pendingLink ? (
         <PullRequestGlyph.pullRequest
           className="size-3 text-muted-foreground"
@@ -525,7 +575,11 @@ export function ThreadRowLeadingStatus({ thread }: { thread: SidebarThreadSummar
   );
 }
 
-export function ThreadRowTrailingStatus({ thread }: { thread: SidebarThreadSummary }) {
+export function ThreadRowTrailingStatus({
+  thread,
+}: {
+  thread: SidebarThreadSummary;
+}) {
   const runningTerminalIds = useThreadRunningTerminalIds({
     threadId: thread.id,
   });
@@ -533,7 +587,9 @@ export function ThreadRowTrailingStatus({ thread }: { thread: SidebarThreadSumma
   // Until the server is known, the row cannot say the thread is on it.
   const isRemoteThread = !useServerKnown();
   const remoteEnvLabel = environment?.label ?? null;
-  const threadEnvironmentLabel = isRemoteThread ? (remoteEnvLabel ?? "Remote") : null;
+  const threadEnvironmentLabel = isRemoteThread
+    ? (remoteEnvLabel ?? "Remote")
+    : null;
   const remoteMachine = DO_CODE_MACHINE;
   const terminalStatus = terminalStatusFromRunningIds(runningTerminalIds);
 
@@ -563,7 +619,10 @@ export function ThreadRowTrailingStatus({ thread }: { thread: SidebarThreadSumma
             aria-label={threadEnvironmentLabel ?? "Remote"}
             className="inline-flex items-center justify-center"
           >
-            <EnvironmentMachineIcon kind={remoteMachine} className="size-3 text-muted-foreground" />
+            <EnvironmentMachineIcon
+              kind={remoteMachine}
+              className="size-3 text-muted-foreground"
+            />
           </span>
         </Tooltip>
       ) : null}
@@ -583,7 +642,10 @@ function ThreadPullRequestNumber({
   );
 }
 
-function settledPrHoverColorClass(state: ShownPullRequest["state"], isDraft = false): string {
+function settledPrHoverColorClass(
+  state: ShownPullRequest["state"],
+  isDraft = false,
+): string {
   switch (state) {
     case "open":
       if (isDraft) {
@@ -618,7 +680,8 @@ export function ThreadSearchPullRequestNumber({
         settled
           ? cn(
               "text-secondary-label transition-colors",
-              linked?.pr && settledPrHoverColorClass(linked.pr.state, linked.pr.isDraft),
+              linked?.pr &&
+                settledPrHoverColorClass(linked.pr.state, linked.pr.isDraft),
             )
           : (status?.colorClass ?? "text-secondary-label")
       }

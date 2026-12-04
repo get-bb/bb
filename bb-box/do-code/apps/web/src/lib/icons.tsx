@@ -167,7 +167,9 @@ export interface AppIconProps extends Omit<SVGProps<SVGSVGElement>, "ref"> {
   readonly size?: string | number | undefined;
   readonly absoluteStrokeWidth?: boolean | undefined;
 }
-export type AppIcon = ForwardRefExoticComponent<AppIconProps & RefAttributes<SVGSVGElement>>;
+export type AppIcon = ForwardRefExoticComponent<
+  AppIconProps & RefAttributes<SVGSVGElement>
+>;
 
 function icon(glyph: IconSvgElement, name: string): AppIcon {
   const Icon = forwardRef<SVGSVGElement, AppIconProps>(
@@ -177,7 +179,9 @@ function icon(glyph: IconSvgElement, name: string): AppIcon {
         icon={glyph}
         // index.css draws every icon's lines at one width, whatever size the icon is.
         data-app-icon=""
-        {...(strokeWidth === undefined ? {} : { strokeWidth: Number(strokeWidth) })}
+        {...(strokeWidth === undefined
+          ? {}
+          : { strokeWidth: Number(strokeWidth) })}
         {...(size === undefined ? {} : { size })}
         {...(absoluteStrokeWidth === undefined ? {} : { absoluteStrokeWidth })}
         {...props}
@@ -188,38 +192,104 @@ function icon(glyph: IconSvgElement, name: string): AppIcon {
   return Icon;
 }
 
-export const AlarmClockIcon = /* @__PURE__ */ icon(AlarmClockGlyph, "AlarmClockIcon");
-export const AlarmClockOffIcon = /* @__PURE__ */ icon(AlarmClockOffGlyph, "AlarmClockOffIcon");
+export const AlarmClockIcon = /* @__PURE__ */ icon(
+  AlarmClockGlyph,
+  "AlarmClockIcon",
+);
+export const AlarmClockOffIcon = /* @__PURE__ */ icon(
+  AlarmClockOffGlyph,
+  "AlarmClockOffIcon",
+);
 export const ArchiveIcon = /* @__PURE__ */ icon(ArchiveGlyph, "ArchiveIcon");
 export const ArchiveX = /* @__PURE__ */ icon(ArchiveXGlyph, "ArchiveX");
-export const ArrowLeftIcon = /* @__PURE__ */ icon(ArrowLeftGlyph, "ArrowLeftIcon");
-export const ArrowRightIcon = /* @__PURE__ */ icon(ArrowRightGlyph, "ArrowRightIcon");
-export const ArrowUpLeftIcon = /* @__PURE__ */ icon(ArrowUpLeftGlyph, "ArrowUpLeftIcon");
-export const ArrowUpRightIcon = /* @__PURE__ */ icon(ArrowUpRightGlyph, "ArrowUpRightIcon");
+export const ArrowLeftIcon = /* @__PURE__ */ icon(
+  ArrowLeftGlyph,
+  "ArrowLeftIcon",
+);
+export const ArrowRightIcon = /* @__PURE__ */ icon(
+  ArrowRightGlyph,
+  "ArrowRightIcon",
+);
+export const ArrowUpLeftIcon = /* @__PURE__ */ icon(
+  ArrowUpLeftGlyph,
+  "ArrowUpLeftIcon",
+);
+export const ArrowUpRightIcon = /* @__PURE__ */ icon(
+  ArrowUpRightGlyph,
+  "ArrowUpRightIcon",
+);
 export const BlocksIcon = /* @__PURE__ */ icon(BlocksGlyph, "BlocksIcon");
 /** GitHub's mark in outline, for a row of outline icons (a settings list). */
-export const GithubOutlineIcon = /* @__PURE__ */ icon(GithubGlyph, "GithubOutlineIcon");
+export const GithubOutlineIcon = /* @__PURE__ */ icon(
+  GithubGlyph,
+  "GithubOutlineIcon",
+);
 export const BookmarkIcon = /* @__PURE__ */ icon(BookmarkGlyph, "BookmarkIcon");
 export const BotIcon = /* @__PURE__ */ icon(BotGlyph, "BotIcon");
 export const BrainIcon = /* @__PURE__ */ icon(BrainGlyph, "BrainIcon");
-export const CalendarClockIcon = /* @__PURE__ */ icon(CalendarClockGlyph, "CalendarClockIcon");
+export const CalendarClockIcon = /* @__PURE__ */ icon(
+  CalendarClockGlyph,
+  "CalendarClockIcon",
+);
 export const CalendarIcon = /* @__PURE__ */ icon(CalendarGlyph, "CalendarIcon");
-export const ChartColumnIcon = /* @__PURE__ */ icon(ChartColumnGlyph, "ChartColumnIcon");
-export const CheckCircle2Icon = /* @__PURE__ */ icon(CheckmarkCircle02Glyph, "CheckCircle2Icon");
+export const ChartColumnIcon = /* @__PURE__ */ icon(
+  ChartColumnGlyph,
+  "ChartColumnIcon",
+);
+export const CheckCircle2Icon = /* @__PURE__ */ icon(
+  CheckmarkCircle02Glyph,
+  "CheckCircle2Icon",
+);
 export const CheckIcon = /* @__PURE__ */ icon(CheckGlyph, "CheckIcon");
-export const ChevronDown = /* @__PURE__ */ icon(ChevronDownGlyph, "ChevronDown");
-export const ChevronDownIcon = /* @__PURE__ */ icon(ChevronDownGlyph, "ChevronDownIcon");
-export const ChevronLeft = /* @__PURE__ */ icon(ChevronLeftGlyph, "ChevronLeft");
-export const ChevronLeftIcon = /* @__PURE__ */ icon(ChevronLeftGlyph, "ChevronLeftIcon");
-export const ChevronRight = /* @__PURE__ */ icon(ChevronRightGlyph, "ChevronRight");
-export const ChevronRightIcon = /* @__PURE__ */ icon(ChevronRightGlyph, "ChevronRightIcon");
-export const ChevronUpIcon = /* @__PURE__ */ icon(ChevronUpGlyph, "ChevronUpIcon");
-export const CircleAlertIcon = /* @__PURE__ */ icon(CircleAlertGlyph, "CircleAlertIcon");
-export const CircleCheckIcon = /* @__PURE__ */ icon(CircleCheckGlyph, "CircleCheckIcon");
-export const CircleDashedIcon = /* @__PURE__ */ icon(CircleDashedGlyph, "CircleDashedIcon");
-export const CircleDotIcon = /* @__PURE__ */ icon(CircleDotGlyph, "CircleDotIcon");
+export const ChevronDown = /* @__PURE__ */ icon(
+  ChevronDownGlyph,
+  "ChevronDown",
+);
+export const ChevronDownIcon = /* @__PURE__ */ icon(
+  ChevronDownGlyph,
+  "ChevronDownIcon",
+);
+export const ChevronLeft = /* @__PURE__ */ icon(
+  ChevronLeftGlyph,
+  "ChevronLeft",
+);
+export const ChevronLeftIcon = /* @__PURE__ */ icon(
+  ChevronLeftGlyph,
+  "ChevronLeftIcon",
+);
+export const ChevronRight = /* @__PURE__ */ icon(
+  ChevronRightGlyph,
+  "ChevronRight",
+);
+export const ChevronRightIcon = /* @__PURE__ */ icon(
+  ChevronRightGlyph,
+  "ChevronRightIcon",
+);
+export const ChevronUpIcon = /* @__PURE__ */ icon(
+  ChevronUpGlyph,
+  "ChevronUpIcon",
+);
+export const CircleAlertIcon = /* @__PURE__ */ icon(
+  CircleAlertGlyph,
+  "CircleAlertIcon",
+);
+export const CircleCheckIcon = /* @__PURE__ */ icon(
+  CircleCheckGlyph,
+  "CircleCheckIcon",
+);
+export const CircleDashedIcon = /* @__PURE__ */ icon(
+  CircleDashedGlyph,
+  "CircleDashedIcon",
+);
+export const CircleDotIcon = /* @__PURE__ */ icon(
+  CircleDotGlyph,
+  "CircleDotIcon",
+);
 export const CircleIcon = /* @__PURE__ */ icon(CircleGlyph, "CircleIcon");
-export const CircleSlashIcon = /* @__PURE__ */ icon(CircleSlashGlyph, "CircleSlashIcon");
+export const CircleSlashIcon = /* @__PURE__ */ icon(
+  CircleSlashGlyph,
+  "CircleSlashIcon",
+);
 export const CircleXIcon = /* @__PURE__ */ icon(CircleXGlyph, "CircleXIcon");
 export const Clock3Icon = /* @__PURE__ */ icon(Clock3Glyph, "Clock3Icon");
 export const ClockIcon = /* @__PURE__ */ icon(ClockGlyph, "ClockIcon");
@@ -228,12 +298,24 @@ export const Code2Icon = /* @__PURE__ */ icon(SourceCodeGlyph, "Code2Icon");
 export const CodeIcon = /* @__PURE__ */ icon(CodeGlyph, "CodeIcon");
 export const Columns2Icon = /* @__PURE__ */ icon(Columns2Glyph, "Columns2Icon");
 export const CopyIcon = /* @__PURE__ */ icon(CopyGlyph, "CopyIcon");
-export const CornerDownLeftIcon = /* @__PURE__ */ icon(CornerDownLeftGlyph, "CornerDownLeftIcon");
-export const CornerLeftUpIcon = /* @__PURE__ */ icon(CornerLeftUpGlyph, "CornerLeftUpIcon");
-export const CornerUpRightIcon = /* @__PURE__ */ icon(CornerUpRightGlyph, "CornerUpRightIcon");
+export const CornerDownLeftIcon = /* @__PURE__ */ icon(
+  CornerDownLeftGlyph,
+  "CornerDownLeftIcon",
+);
+export const CornerLeftUpIcon = /* @__PURE__ */ icon(
+  CornerLeftUpGlyph,
+  "CornerLeftUpIcon",
+);
+export const CornerUpRightIcon = /* @__PURE__ */ icon(
+  CornerUpRightGlyph,
+  "CornerUpRightIcon",
+);
 export const DownloadIcon = /* @__PURE__ */ icon(DownloadGlyph, "DownloadIcon");
 export const EllipsisIcon = /* @__PURE__ */ icon(EllipsisGlyph, "EllipsisIcon");
-export const ExternalLinkIcon = /* @__PURE__ */ icon(ExternalLinkGlyph, "ExternalLinkIcon");
+export const ExternalLinkIcon = /* @__PURE__ */ icon(
+  ExternalLinkGlyph,
+  "ExternalLinkIcon",
+);
 export const EyeIcon = /* @__PURE__ */ icon(EyeGlyph, "EyeIcon");
 export const FileDiff = /* @__PURE__ */ icon(FileDiffGlyph, "FileDiff");
 export const FileDiffIcon = /* @__PURE__ */ icon(FileDiffGlyph, "FileDiffIcon");
@@ -245,11 +327,17 @@ export const FileSpreadsheetIcon = /* @__PURE__ */ icon(
 export const FileTextIcon = /* @__PURE__ */ icon(FileTextGlyph, "FileTextIcon");
 export const Files = /* @__PURE__ */ icon(FilesGlyph, "Files");
 export const FilmIcon = /* @__PURE__ */ icon(FilmGlyph, "FilmIcon");
-export const FolderGit2Icon = /* @__PURE__ */ icon(FolderGit2Glyph, "FolderGit2Icon");
+export const FolderGit2Icon = /* @__PURE__ */ icon(
+  FolderGit2Glyph,
+  "FolderGit2Icon",
+);
 export const FolderIcon = /* @__PURE__ */ icon(FolderGlyph, "FolderIcon");
 export const FolderTree = /* @__PURE__ */ icon(FolderTreeGlyph, "FolderTree");
 export const GaugeIcon = /* @__PURE__ */ icon(GaugeGlyph, "GaugeIcon");
-export const GitBranchIcon = /* @__PURE__ */ icon(GitBranchGlyph, "GitBranchIcon");
+export const GitBranchIcon = /* @__PURE__ */ icon(
+  GitBranchGlyph,
+  "GitBranchIcon",
+);
 export const GitForkIcon = /* @__PURE__ */ icon(GitForkGlyph, "GitForkIcon");
 export const GitMergeIcon = /* @__PURE__ */ icon(GitMergeGlyph, "GitMergeIcon");
 export const GitPullRequestArrowIcon = /* @__PURE__ */ icon(
@@ -264,10 +352,16 @@ export const GitPullRequestDraftIcon = /* @__PURE__ */ icon(
   GitPullRequestDraftGlyph,
   "GitPullRequestDraftIcon",
 );
-export const GitPullRequestIcon = /* @__PURE__ */ icon(GitPullRequestGlyph, "GitPullRequestIcon");
+export const GitPullRequestIcon = /* @__PURE__ */ icon(
+  GitPullRequestGlyph,
+  "GitPullRequestIcon",
+);
 export const Globe2 = /* @__PURE__ */ icon(Globe02Glyph, "Globe2");
 export const GlobeIcon = /* @__PURE__ */ icon(GlobeGlyph, "GlobeIcon");
-export const GripVerticalIcon = /* @__PURE__ */ icon(GripVerticalGlyph, "GripVerticalIcon");
+export const GripVerticalIcon = /* @__PURE__ */ icon(
+  GripVerticalGlyph,
+  "GripVerticalIcon",
+);
 export const HammerIcon = /* @__PURE__ */ icon(HammerGlyph, "HammerIcon");
 export const ImageIcon = /* @__PURE__ */ icon(ImageGlyph, "ImageIcon");
 export const InfoIcon = /* @__PURE__ */ icon(InfoGlyph, "InfoIcon");
@@ -275,27 +369,51 @@ export const KeyRoundIcon = /* @__PURE__ */ icon(KeyRoundGlyph, "KeyRoundIcon");
 export const KeyboardIcon = /* @__PURE__ */ icon(KeyboardGlyph, "KeyboardIcon");
 export const LaptopIcon = /* @__PURE__ */ icon(LaptopGlyph, "LaptopIcon");
 export const LayersIcon = /* @__PURE__ */ icon(LayersGlyph, "LayersIcon");
-export const LayoutListIcon = /* @__PURE__ */ icon(LayoutListGlyph, "LayoutListIcon");
-export const LightbulbIcon = /* @__PURE__ */ icon(LightbulbGlyph, "LightbulbIcon");
+export const LayoutListIcon = /* @__PURE__ */ icon(
+  LayoutListGlyph,
+  "LayoutListIcon",
+);
+export const LightbulbIcon = /* @__PURE__ */ icon(
+  LightbulbGlyph,
+  "LightbulbIcon",
+);
 export const Link2Icon = /* @__PURE__ */ icon(Link2Glyph, "Link2Icon");
 export const LinkIcon = /* @__PURE__ */ icon(LinkGlyph, "LinkIcon");
-export const ListOrderedIcon = /* @__PURE__ */ icon(ListOrderedGlyph, "ListOrderedIcon");
+export const ListOrderedIcon = /* @__PURE__ */ icon(
+  ListOrderedGlyph,
+  "ListOrderedIcon",
+);
 export const ListTodoIcon = /* @__PURE__ */ icon(ListTodoGlyph, "ListTodoIcon");
-export const LoaderCircleIcon = /* @__PURE__ */ icon(LoaderCircleGlyph, "LoaderCircleIcon");
+export const LoaderCircleIcon = /* @__PURE__ */ icon(
+  LoaderCircleGlyph,
+  "LoaderCircleIcon",
+);
 // bb's working glyph (shared-ui Icon "Loading"): eight rays, spun.
 export const LoadingIcon = /* @__PURE__ */ icon(Loading03Glyph, "LoadingIcon");
 export const LockIcon = /* @__PURE__ */ icon(LockGlyph, "LockIcon");
 export const LockOpenIcon = /* @__PURE__ */ icon(LockOpenGlyph, "LockOpenIcon");
 export const MailIcon = /* @__PURE__ */ icon(MailGlyph, "MailIcon");
 export const MapPinIcon = /* @__PURE__ */ icon(MapPinGlyph, "MapPinIcon");
-export const Maximize2Icon = /* @__PURE__ */ icon(Maximize2Glyph, "Maximize2Icon");
-export const MessageCircle = /* @__PURE__ */ icon(MessageCircleGlyph, "MessageCircle");
-export const MessageCircleIcon = /* @__PURE__ */ icon(MessageCircleGlyph, "MessageCircleIcon");
+export const Maximize2Icon = /* @__PURE__ */ icon(
+  Maximize2Glyph,
+  "Maximize2Icon",
+);
+export const MessageCircle = /* @__PURE__ */ icon(
+  MessageCircleGlyph,
+  "MessageCircle",
+);
+export const MessageCircleIcon = /* @__PURE__ */ icon(
+  MessageCircleGlyph,
+  "MessageCircleIcon",
+);
 export const MessageCircleQuestionIcon = /* @__PURE__ */ icon(
   MessageQuestionGlyph,
   "MessageCircleQuestionIcon",
 );
-export const MessageSquareIcon = /* @__PURE__ */ icon(MessageSquareGlyph, "MessageSquareIcon");
+export const MessageSquareIcon = /* @__PURE__ */ icon(
+  MessageSquareGlyph,
+  "MessageSquareIcon",
+);
 export const MessageSquareTextIcon = /* @__PURE__ */ icon(
   MessageSquareTextGlyph,
   "MessageSquareTextIcon",
@@ -304,45 +422,93 @@ export const MessageSquareWarningIcon = /* @__PURE__ */ icon(
   MessageSquareWarningGlyph,
   "MessageSquareWarningIcon",
 );
-export const MessagesSquareIcon = /* @__PURE__ */ icon(MessagesSquareGlyph, "MessagesSquareIcon");
-export const Minimize2Icon = /* @__PURE__ */ icon(Minimize2Glyph, "Minimize2Icon");
+export const MessagesSquareIcon = /* @__PURE__ */ icon(
+  MessagesSquareGlyph,
+  "MessagesSquareIcon",
+);
+export const Minimize2Icon = /* @__PURE__ */ icon(
+  Minimize2Glyph,
+  "Minimize2Icon",
+);
 export const MinusIcon = /* @__PURE__ */ icon(MinusGlyph, "MinusIcon");
 export const MonitorIcon = /* @__PURE__ */ icon(MonitorGlyph, "MonitorIcon");
 export const MoonIcon = /* @__PURE__ */ icon(MoonGlyph, "MoonIcon");
-export const MoreHorizontalIcon = /* @__PURE__ */ icon(MoreHorizontalGlyph, "MoreHorizontalIcon");
-export const MousePointer2 = /* @__PURE__ */ icon(MousePointer2Glyph, "MousePointer2");
-export const MousePointer2Icon = /* @__PURE__ */ icon(MousePointer2Glyph, "MousePointer2Icon");
+export const MoreHorizontalIcon = /* @__PURE__ */ icon(
+  MoreHorizontalGlyph,
+  "MoreHorizontalIcon",
+);
+export const MousePointer2 = /* @__PURE__ */ icon(
+  MousePointer2Glyph,
+  "MousePointer2",
+);
+export const MousePointer2Icon = /* @__PURE__ */ icon(
+  MousePointer2Glyph,
+  "MousePointer2Icon",
+);
 export const MousePointerClickIcon = /* @__PURE__ */ icon(
   MousePointerClickGlyph,
   "MousePointerClickIcon",
 );
-export const OctagonAlertIcon = /* @__PURE__ */ icon(OctagonAlertGlyph, "OctagonAlertIcon");
+export const OctagonAlertIcon = /* @__PURE__ */ icon(
+  OctagonAlertGlyph,
+  "OctagonAlertIcon",
+);
 export const PackageIcon = /* @__PURE__ */ icon(PackageGlyph, "PackageIcon");
-export const PackagePlusIcon = /* @__PURE__ */ icon(PackagePlusGlyph, "PackagePlusIcon");
-export const PaintbrushIcon = /* @__PURE__ */ icon(PaintbrushGlyph, "PaintbrushIcon");
+export const PackagePlusIcon = /* @__PURE__ */ icon(
+  PackagePlusGlyph,
+  "PackagePlusIcon",
+);
+export const PaintbrushIcon = /* @__PURE__ */ icon(
+  PaintbrushGlyph,
+  "PaintbrushIcon",
+);
 export const PaletteIcon = /* @__PURE__ */ icon(PaletteGlyph, "PaletteIcon");
-export const PanelRightIcon = /* @__PURE__ */ icon(PanelRightGlyph, "PanelRightIcon");
-export const PaperclipIcon = /* @__PURE__ */ icon(PaperclipGlyph, "PaperclipIcon");
+export const PanelRightIcon = /* @__PURE__ */ icon(
+  PanelRightGlyph,
+  "PanelRightIcon",
+);
+export const PaperclipIcon = /* @__PURE__ */ icon(
+  PaperclipGlyph,
+  "PaperclipIcon",
+);
 export const PenLineIcon = /* @__PURE__ */ icon(PenLineGlyph, "PenLineIcon");
 export const PencilIcon = /* @__PURE__ */ icon(PencilGlyph, "PencilIcon");
-export const PictureInPicture2 = /* @__PURE__ */ icon(PictureInPictureOnGlyph, "PictureInPicture2");
+export const PictureInPicture2 = /* @__PURE__ */ icon(
+  PictureInPictureOnGlyph,
+  "PictureInPicture2",
+);
 export const PinIcon = /* @__PURE__ */ icon(PinGlyph, "PinIcon");
 export const PinOffIcon = /* @__PURE__ */ icon(PinOffGlyph, "PinOffIcon");
 export const PlayIcon = /* @__PURE__ */ icon(PlayGlyph, "PlayIcon");
 export const Plus = /* @__PURE__ */ icon(PlusGlyph, "Plus");
 export const PlusIcon = /* @__PURE__ */ icon(PlusGlyph, "PlusIcon");
-export const PresentationIcon = /* @__PURE__ */ icon(PresentationGlyph, "PresentationIcon");
+export const PresentationIcon = /* @__PURE__ */ icon(
+  PresentationGlyph,
+  "PresentationIcon",
+);
 export const QuoteIcon = /* @__PURE__ */ icon(QuoteGlyph, "QuoteIcon");
 export const Redo2Icon = /* @__PURE__ */ icon(Redo2Glyph, "Redo2Icon");
-export const RefreshCwIcon = /* @__PURE__ */ icon(RefreshCwGlyph, "RefreshCwIcon");
-export const RotateCcwIcon = /* @__PURE__ */ icon(RotateCcwGlyph, "RotateCcwIcon");
+export const RefreshCwIcon = /* @__PURE__ */ icon(
+  RefreshCwGlyph,
+  "RefreshCwIcon",
+);
+export const RotateCcwIcon = /* @__PURE__ */ icon(
+  RotateCcwGlyph,
+  "RotateCcwIcon",
+);
 export const RotateCwIcon = /* @__PURE__ */ icon(RotateCwGlyph, "RotateCwIcon");
 export const Rows3Icon = /* @__PURE__ */ icon(Rows3Glyph, "Rows3Icon");
 export const SearchIcon = /* @__PURE__ */ icon(SearchGlyph, "SearchIcon");
 export const ServerIcon = /* @__PURE__ */ icon(ServerGlyph, "ServerIcon");
-export const Settings2Icon = /* @__PURE__ */ icon(Settings2Glyph, "Settings2Icon");
+export const Settings2Icon = /* @__PURE__ */ icon(
+  Settings2Glyph,
+  "Settings2Icon",
+);
 export const SettingsIcon = /* @__PURE__ */ icon(SettingsGlyph, "SettingsIcon");
-export const ShieldCheckIcon = /* @__PURE__ */ icon(ShieldCheckGlyph, "ShieldCheckIcon");
+export const ShieldCheckIcon = /* @__PURE__ */ icon(
+  ShieldCheckGlyph,
+  "ShieldCheckIcon",
+);
 export const ShieldIcon = /* @__PURE__ */ icon(ShieldGlyph, "ShieldIcon");
 export const ShieldQuestionIcon = /* @__PURE__ */ icon(
   ShieldQuestionMarkGlyph,
@@ -351,7 +517,10 @@ export const ShieldQuestionIcon = /* @__PURE__ */ icon(
 export const SparklesIcon = /* @__PURE__ */ icon(SparklesGlyph, "SparklesIcon");
 export const Square = /* @__PURE__ */ icon(SquareGlyph, "Square");
 export const SquareIcon = /* @__PURE__ */ icon(SquareGlyph, "SquareIcon");
-export const SquarePenIcon = /* @__PURE__ */ icon(SquarePenGlyph, "SquarePenIcon");
+export const SquarePenIcon = /* @__PURE__ */ icon(
+  SquarePenGlyph,
+  "SquarePenIcon",
+);
 export const SquareSplitHorizontal = /* @__PURE__ */ icon(
   SquareSplitHorizontalGlyph,
   "SquareSplitHorizontal",
@@ -363,18 +532,33 @@ export const SquareSplitVertical = /* @__PURE__ */ icon(
 export const StarIcon = /* @__PURE__ */ icon(StarGlyph, "StarIcon");
 export const SunIcon = /* @__PURE__ */ icon(SunGlyph, "SunIcon");
 export const TerminalIcon = /* @__PURE__ */ icon(TerminalGlyph, "TerminalIcon");
-export const TerminalSquare = /* @__PURE__ */ icon(CommandLineGlyph, "TerminalSquare");
+export const TerminalSquare = /* @__PURE__ */ icon(
+  CommandLineGlyph,
+  "TerminalSquare",
+);
 export const TextIcon = /* @__PURE__ */ icon(TextGlyph, "TextIcon");
 export const TimerIcon = /* @__PURE__ */ icon(TimerGlyph, "TimerIcon");
 export const Trash2 = /* @__PURE__ */ icon(Trash2Glyph, "Trash2");
 export const Trash2Icon = /* @__PURE__ */ icon(Trash2Glyph, "Trash2Icon");
-export const TriangleAlertIcon = /* @__PURE__ */ icon(TriangleAlertGlyph, "TriangleAlertIcon");
+export const TriangleAlertIcon = /* @__PURE__ */ icon(
+  TriangleAlertGlyph,
+  "TriangleAlertIcon",
+);
 export const Undo2Icon = /* @__PURE__ */ icon(Undo2Glyph, "Undo2Icon");
 export const Unlink2Icon = /* @__PURE__ */ icon(Unlink2Glyph, "Unlink2Icon");
 export const UploadIcon = /* @__PURE__ */ icon(UploadGlyph, "UploadIcon");
-export const UserCheckIcon = /* @__PURE__ */ icon(UserCheckGlyph, "UserCheckIcon");
-export const UserRoundIcon = /* @__PURE__ */ icon(UserRoundGlyph, "UserRoundIcon");
-export const UserRoundXIcon = /* @__PURE__ */ icon(UserRoundXGlyph, "UserRoundXIcon");
+export const UserCheckIcon = /* @__PURE__ */ icon(
+  UserCheckGlyph,
+  "UserCheckIcon",
+);
+export const UserRoundIcon = /* @__PURE__ */ icon(
+  UserRoundGlyph,
+  "UserRoundIcon",
+);
+export const UserRoundXIcon = /* @__PURE__ */ icon(
+  UserRoundXGlyph,
+  "UserRoundXIcon",
+);
 export const UsersIcon = /* @__PURE__ */ icon(UsersGlyph, "UsersIcon");
 export const VariableIcon = /* @__PURE__ */ icon(VariableGlyph, "VariableIcon");
 export const WebhookIcon = /* @__PURE__ */ icon(WebhookGlyph, "WebhookIcon");

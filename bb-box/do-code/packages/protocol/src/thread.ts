@@ -1,5 +1,10 @@
 import type { ThinkingLevel } from "./agent.ts";
-import { type ChatEvent, type ChatState, type Json, reduceChat } from "./chat.ts";
+import {
+  type ChatEvent,
+  type ChatState,
+  type Json,
+  reduceChat,
+} from "./chat.ts";
 import type { ThreadFacts } from "./facts.ts";
 import type { Plan } from "./plans.ts";
 import type { Presence } from "./people.ts";
@@ -261,7 +266,9 @@ export type ThreadEvent =
  * `reread` reads `threads.state` again. Whether the backend is running is the platform's word to
  * the page, not the topic's.
  */
-export type ThreadTopicEvent = Exclude<ThreadEvent, { type: "closed" }> | { type: "reread" };
+export type ThreadTopicEvent =
+  | Exclude<ThreadEvent, { type: "closed" }>
+  | { type: "reread" };
 
 /**
  * Where an item of a thread's `thread` topic stands, numbered by the backend, not by the
@@ -309,7 +316,10 @@ export type MemberEvent =
   /** A thread was made or changed, as far as a list shows it. Without per-person fields. */
   | {
       type: "thread";
-      thread: Omit<ThreadSummary, "unread" | "pinnedAt" | "lastReadAt" | "viewer">;
+      thread: Omit<
+        ThreadSummary,
+        "unread" | "pinnedAt" | "lastReadAt" | "viewer"
+      >;
     }
   /**
    * The person's own row for a thread changed. Told to that person's pages alone.
@@ -354,7 +364,9 @@ export function reduceThread(
 ): ThreadState | undefined {
   if (event.type === "snapshot") {
     if ("info" in event.state) return event.state;
-    return state === undefined ? undefined : { ...state, ...(event.state as ChatState) };
+    return state === undefined
+      ? undefined
+      : { ...state, ...(event.state as ChatState) };
   }
   if (state === undefined) return undefined;
   switch (event.type) {

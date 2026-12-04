@@ -1,4 +1,7 @@
-import type { ContextMenuItem, ResolvedKeybindingsConfig } from "@do-code/shared/types";
+import type {
+  ContextMenuItem,
+  ResolvedKeybindingsConfig,
+} from "@do-code/shared/types";
 import { getTerminalLabel } from "@do-code/shared/terminalLabels";
 import {
   closestCenter,
@@ -8,10 +11,24 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import { restrictToFirstScrollableAncestor, restrictToHorizontalAxis } from "@dnd-kit/modifiers";
-import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
+import {
+  restrictToFirstScrollableAncestor,
+  restrictToHorizontalAxis,
+} from "@dnd-kit/modifiers";
+import {
+  horizontalListSortingStrategy,
+  SortableContext,
+  useSortable,
+} from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronLeft, ChevronRight, FileDiff, Files, Plus, TerminalSquare } from "~/lib/icons";
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileDiff,
+  Files,
+  Plus,
+  TerminalSquare,
+} from "~/lib/icons";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -25,7 +42,10 @@ import {
 
 import type { RightPanelSurface } from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
-import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
+import {
+  resolveShortcutCommand,
+  type ShortcutMatchContext,
+} from "~/keybindings";
 import { readLocalApi } from "~/localApi";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
@@ -38,7 +58,10 @@ import { useTheme } from "~/hooks/useTheme";
 import type { PreviewPanelInlineSize } from "~/hooks/usePreviewPanelInlineSize";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 
-import { PreviewPanelShell, type PreviewPanelMode } from "./preview/PreviewPanelShell";
+import {
+  PreviewPanelShell,
+  type PreviewPanelMode,
+} from "./preview/PreviewPanelShell";
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
@@ -113,10 +136,18 @@ const SURFACE_UNAVAILABLE_HINTS = {
   pullRequests: "No linked pull requests available.",
 } as const;
 
-type TabContextMenuAction = "copy-path" | "close" | "close-others" | "close-to-right" | "close-all";
+type TabContextMenuAction =
+  | "copy-path"
+  | "close"
+  | "close-others"
+  | "close-to-right"
+  | "close-all";
 
 const TAB_SCROLL_EDGE_TOLERANCE = 1;
-const TAB_DRAG_MODIFIERS = [restrictToHorizontalAxis, restrictToFirstScrollableAncestor];
+const TAB_DRAG_MODIFIERS = [
+  restrictToHorizontalAxis,
+  restrictToFirstScrollableAncestor,
+];
 
 /** The tab strip's scroller (the list's own element). */
 function tabScrollViewport(root: HTMLDivElement | null): HTMLDivElement | null {
@@ -135,7 +166,9 @@ export function surfaceShortcutActionForKey<
   if (event.metaKey || event.ctrlKey || event.altKey) return null;
   return (
     actions.find(
-      (action) => action.available && action.shortcut.toLowerCase() === event.key.toLowerCase(),
+      (action) =>
+        action.available &&
+        action.shortcut.toLowerCase() === event.key.toLowerCase(),
     ) ?? null
   );
 }
@@ -149,12 +182,16 @@ export function surfaceShortcutTargetsTypingContext(
   target: { closest(selectors: string): unknown } | null,
 ): boolean {
   return (
-    target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !=
-    null
+    target?.closest(
+      'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+    ) != null
   );
 }
 
-function DisabledReasonTooltip(props: { reason: string; children: ReactElement }) {
+function DisabledReasonTooltip(props: {
+  reason: string;
+  children: ReactElement;
+}) {
   return (
     <Tooltip content={props.reason} placement="above">
       {props.children}
@@ -217,14 +254,20 @@ function RightPanelEmptyState(props: {
 
   const availableActions = actions.filter((action) => action.available);
   const highlightIndex =
-    availableActions.length === 0 ? -1 : Math.min(highlight, availableActions.length - 1);
+    availableActions.length === 0
+      ? -1
+      : Math.min(highlight, availableActions.length - 1);
 
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
     const action = surfaceShortcutActionForKey(availableActions, event);
     if (!action) return;
     if (document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS)) return;
     const target = event.composedPath()[0] ?? event.target;
-    if (target instanceof Element && surfaceShortcutTargetsTypingContext(target)) return;
+    if (
+      target instanceof Element &&
+      surfaceShortcutTargetsTypingContext(target)
+    )
+      return;
     event.preventDefault();
     event.stopPropagation();
     action.onClick();
@@ -236,7 +279,13 @@ function RightPanelEmptyState(props: {
   }, []);
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (
+      event.defaultPrevented ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey
+    )
+      return;
     if (availableActions.length === 0) return;
     if (event.key === "ArrowDown" || event.key === "ArrowRight") {
       event.preventDefault();
@@ -248,7 +297,8 @@ function RightPanelEmptyState(props: {
       setHighlight(
         highlightIndex === -1
           ? availableActions.length - 1
-          : (highlightIndex - 1 + availableActions.length) % availableActions.length,
+          : (highlightIndex - 1 + availableActions.length) %
+              availableActions.length,
       );
       return;
     }
@@ -279,21 +329,27 @@ function RightPanelEmptyState(props: {
       tabIndex={0}
       onKeyDown={handleKeyDown}
       aria-label="Open in this panel"
-      data-surface-launcher-keys={availableActions.map((action) => action.shortcut).join("")}
+      data-surface-launcher-keys={availableActions
+        .map((action) => action.shortcut)
+        .join("")}
       className={cn(
         "scrollbar-gutter-both flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 outline-none",
         "pb-(--workspace-topbar-height)",
       )}
     >
       <div className="w-full max-w-xs py-6">
-        <h3 className="mb-3 text-center font-medium text-foreground text-sm">Open in this panel</h3>
+        <h3 className="mb-3 text-center font-medium text-foreground text-sm">
+          Open in this panel
+        </h3>
         <div className="flex flex-col gap-0.5">
           {actions.map((action) =>
             action.available ? (
               <div
                 key={action.label}
                 className="group relative"
-                onMouseEnter={() => setHighlight(availableActions.indexOf(action))}
+                onMouseEnter={() =>
+                  setHighlight(availableActions.indexOf(action))
+                }
                 onMouseLeave={() =>
                   setHighlight((current) =>
                     current === availableActions.indexOf(action) ? -1 : current,
@@ -309,19 +365,26 @@ function RightPanelEmptyState(props: {
                   )}
                 >
                   {actionIcon(action, "size-4")}
-                  <span className={cn("min-w-0 flex-1 truncate")}>{action.label}</span>
+                  <span className={cn("min-w-0 flex-1 truncate")}>
+                    {action.label}
+                  </span>
                   <Kbd keys={action.shortcut} />
                 </button>
               </div>
             ) : (
-              <DisabledReasonTooltip key={action.label} reason={action.disabledReason}>
+              <DisabledReasonTooltip
+                key={action.label}
+                reason={action.disabledReason}
+              >
                 <div
                   tabIndex={0}
                   aria-disabled="true"
                   className="flex h-8 w-full cursor-default items-center gap-2.5 rounded-lg px-2.5 text-left text-sm opacity-50"
                 >
                   {actionIcon(action, "size-4")}
-                  <span className="min-w-0 flex-1 truncate">{action.label}</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {action.label}
+                  </span>
                   <Kbd keys={action.shortcut} />
                 </div>
               </DisabledReasonTooltip>
@@ -335,7 +398,9 @@ function RightPanelEmptyState(props: {
               onClick={action.onClick}
               className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-sm transition-colors hover:bg-accent/60"
             >
-              <span className="relative inline-flex shrink-0">{action.icon("size-4")}</span>
+              <span className="relative inline-flex shrink-0">
+                {action.icon("size-4")}
+              </span>
               <span className="min-w-0 flex-1 truncate">{action.label}</span>
             </button>
           ))}
@@ -356,7 +421,10 @@ function surfaceTitle(
       return "Files";
     case "file":
       return surface.relativePath.slice(
-        Math.max(surface.relativePath.lastIndexOf("/"), surface.relativePath.lastIndexOf("\\")) + 1,
+        Math.max(
+          surface.relativePath.lastIndexOf("/"),
+          surface.relativePath.lastIndexOf("\\"),
+        ) + 1,
       );
     case "terminal":
       return (
@@ -368,7 +436,13 @@ function surfaceTitle(
   }
 }
 
-function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "light" | "dark" }) {
+function SurfaceIcon({
+  surface,
+  theme,
+}: {
+  surface: RightPanelSurface;
+  theme: "light" | "dark";
+}) {
   switch (surface.kind) {
     case "diff":
       return <FileDiff className="size-3 shrink-0" />;
@@ -401,7 +475,9 @@ function SortableTabList(props: {
   onMove: ((surfaceId: string, toIndex: number) => void) | undefined;
   children: ReactNode;
 }) {
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+  );
   const surfaceIds = props.surfaces.map((surface) => surface.id);
   const { onMove, surfaces } = props;
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
@@ -416,7 +492,10 @@ function SortableTabList(props: {
       modifiers={TAB_DRAG_MODIFIERS}
       onDragEnd={handleDragEnd}
     >
-      <SortableContext items={surfaceIds} strategy={horizontalListSortingStrategy}>
+      <SortableContext
+        items={surfaceIds}
+        strategy={horizontalListSortingStrategy}
+      >
         {props.children}
       </SortableContext>
     </DndContext>
@@ -449,14 +528,19 @@ function RightPanelTab(
     theme: "light" | "dark";
   },
 ) {
-  const { surface, title, onActivate, onClose, onAuxClick, onContextMenu } = props;
-  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: surface.id,
-    disabled: props.dragDisabled,
-  });
+  const { surface, title, onActivate, onClose, onAuxClick, onContextMenu } =
+    props;
+  const { listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({
+      id: surface.id,
+      disabled: props.dragDisabled,
+    });
   const content = (
     <>
-      <PanelTabCloseButton label={`Close ${title}`} onClick={() => onClose(surface)}>
+      <PanelTabCloseButton
+        label={`Close ${title}`}
+        onClick={() => onClose(surface)}
+      >
         <SurfaceIcon surface={surface} theme={props.theme} />
         {props.pending ? (
           <span
@@ -522,7 +606,11 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       }) !== "rightPanel.new"
     )
       return;
-    if (!addSurfaceMenuOpen && document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS)) return;
+    if (
+      !addSurfaceMenuOpen &&
+      document.querySelector(LAUNCHER_SHORTCUT_BLOCKING_LAYERS)
+    )
+      return;
     event.preventDefault();
     event.stopPropagation();
     if (!event.repeat) {
@@ -533,18 +621,22 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
   useEffect(() => {
     if (props.open === false) return;
     document.addEventListener("keydown", onNewSurfaceKeyDown, true);
-    return () => document.removeEventListener("keydown", onNewSurfaceKeyDown, true);
+    return () =>
+      document.removeEventListener("keydown", onNewSurfaceKeyDown, true);
   }, [props.open]);
 
   const updateTabScrollState = () => {
     const viewport = tabScrollViewport(tabListRef.current);
     if (!viewport) return;
 
-    const hasOverflow = viewport.scrollWidth - viewport.clientWidth > TAB_SCROLL_EDGE_TOLERANCE;
-    const canScrollLeft = hasOverflow && viewport.scrollLeft > TAB_SCROLL_EDGE_TOLERANCE;
+    const hasOverflow =
+      viewport.scrollWidth - viewport.clientWidth > TAB_SCROLL_EDGE_TOLERANCE;
+    const canScrollLeft =
+      hasOverflow && viewport.scrollLeft > TAB_SCROLL_EDGE_TOLERANCE;
     const canScrollRight =
       hasOverflow &&
-      viewport.scrollLeft + viewport.clientWidth < viewport.scrollWidth - TAB_SCROLL_EDGE_TOLERANCE;
+      viewport.scrollLeft + viewport.clientWidth <
+        viewport.scrollWidth - TAB_SCROLL_EDGE_TOLERANCE;
     setTabScrollState((current) => {
       if (
         current.hasOverflow === hasOverflow &&
@@ -560,7 +652,9 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
   const scrollTabs = (direction: -1 | 1) => {
     const viewport = tabScrollViewport(tabListRef.current);
     if (!viewport) return;
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
     viewport.scrollBy({
       left: direction * Math.max(120, viewport.clientWidth * 0.75),
       behavior: reduceMotion ? "auto" : "smooth",
@@ -602,7 +696,9 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
     },
   ] as const;
   // do-code: as in the launcher, only the surfaces that work for this thread.
-  const addSurfaceActions = everyAddSurfaceAction.filter((action) => action.available);
+  const addSurfaceActions = everyAddSurfaceAction.filter(
+    (action) => action.available,
+  );
 
   // While the menu is open, a surface's letter opens it, ahead of the menu's own type-ahead.
   const onAddSurfaceMenuKeyDown = useEffectEvent((event: KeyboardEvent) => {
@@ -620,14 +716,19 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
     return () => document.removeEventListener("keydown", listener, true);
   }, [addSurfaceMenuOpen]);
 
-  const handleTabContextMenu = async (event: ReactMouseEvent, surface: RightPanelSurface) => {
+  const handleTabContextMenu = async (
+    event: ReactMouseEvent,
+    surface: RightPanelSurface,
+  ) => {
     event.preventDefault();
     event.stopPropagation();
 
     const api = readLocalApi();
     if (!api) return;
 
-    const surfaceIndex = props.surfaces.findIndex((entry) => entry.id === surface.id);
+    const surfaceIndex = props.surfaces.findIndex(
+      (entry) => entry.id === surface.id,
+    );
     if (surfaceIndex < 0) return;
 
     const items: ContextMenuItem<TabContextMenuAction>[] = [];
@@ -653,7 +754,10 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       },
     );
 
-    const action = await api.contextMenu.show(items, { x: event.clientX, y: event.clientY });
+    const action = await api.contextMenu.show(items, {
+      x: event.clientX,
+      y: event.clientY,
+    });
     switch (action) {
       case "copy-path":
         if (surface.kind === "file" && surface.attachment === undefined) {
@@ -676,7 +780,10 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
         break;
     }
   };
-  const handleTabAuxClick = (event: ReactMouseEvent, surface: RightPanelSurface) => {
+  const handleTabAuxClick = (
+    event: ReactMouseEvent,
+    surface: RightPanelSurface,
+  ) => {
     if (event.button !== 1) return;
     event.preventDefault();
     event.stopPropagation();
@@ -695,7 +802,9 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
 
   useEffect(() => {
     if (!props.activeSurfaceId || !tabScrollState.hasOverflow) return;
-    const activeTab = tabListRef.current?.querySelector<HTMLElement>("[data-active-tab='true']");
+    const activeTab = tabListRef.current?.querySelector<HTMLElement>(
+      "[data-active-tab='true']",
+    );
     activeTab?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [props.activeSurfaceId, tabScrollState.hasOverflow]);
 
@@ -708,7 +817,9 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       content ? [viewport, content] : viewport,
       updateTabScrollState,
     );
-    viewport.addEventListener("scroll", updateTabScrollState, { passive: true });
+    viewport.addEventListener("scroll", updateTabScrollState, {
+      passive: true,
+    });
     updateTabScrollState();
 
     return () => {
@@ -723,9 +834,13 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
 
     const handleWheel = (event: WheelEvent) => {
       if (event.ctrlKey) return;
-      let delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      let delta =
+        Math.abs(event.deltaX) > Math.abs(event.deltaY)
+          ? event.deltaX
+          : event.deltaY;
       if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) delta *= 16;
-      if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) delta *= viewport.clientWidth;
+      if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE)
+        delta *= viewport.clientWidth;
       if (delta === 0) return;
 
       const previousScrollLeft = viewport.scrollLeft;
@@ -744,8 +859,12 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       mode={props.mode}
       {...(props.maximized !== undefined ? { maximized: props.maximized } : {})}
       {...(props.open !== undefined ? { open: props.open } : {})}
-      {...(props.widthStorageKey !== undefined ? { widthStorageKey: props.widthStorageKey } : {})}
-      {...(props.defaultWidth !== undefined ? { defaultWidth: props.defaultWidth } : {})}
+      {...(props.widthStorageKey !== undefined
+        ? { widthStorageKey: props.widthStorageKey }
+        : {})}
+      {...(props.defaultWidth !== undefined
+        ? { defaultWidth: props.defaultWidth }
+        : {})}
       {...(props.inlineSize ? { inlineSize: props.inlineSize } : {})}
     >
       <div
@@ -754,7 +873,9 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
           // the files' chevrons under them.
           "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1.5 pl-4",
           props.mode === "inline" && !props.layoutControls ? "pr-28" : "pr-3",
-          props.mode === "inline" && props.maximized && COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+          props.mode === "inline" &&
+            props.maximized &&
+            COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
         )}
         data-right-panel-tabbar
       >
@@ -766,7 +887,10 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
           data-right-panel-tab-list
         >
           <div className="flex h-full w-max min-w-full items-center gap-1">
-            <SortableTabList surfaces={props.surfaces} onMove={props.onMoveSurface}>
+            <SortableTabList
+              surfaces={props.surfaces}
+              onMove={props.onMoveSurface}
+            >
               {props.surfaces.map((surface) => {
                 return (
                   <RightPanelTab
@@ -866,7 +990,10 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
         ) : null}
         {props.layoutControls}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col" data-right-panel-surface-content>
+      <div
+        className="flex min-h-0 flex-1 flex-col"
+        data-right-panel-surface-content
+      >
         {props.activeSurfaceId === null ? (
           <RightPanelEmptyState
             onAddTerminal={props.onAddTerminal}

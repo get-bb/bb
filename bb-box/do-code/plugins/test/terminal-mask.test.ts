@@ -40,10 +40,15 @@ function terminal() {
   };
 }
 
-const textOf = (read: TerminalOutput) => Buffer.from(read.data, "base64").toString("utf8");
+const textOf = (read: TerminalOutput) =>
+  Buffer.from(read.data, "base64").toString("utf8");
 
 /** Read to the end as the front does: each read begins where the last said it ended. */
-async function drain(raw: ReturnType<typeof terminal>["raw"], from: number, waitMs = 0) {
+async function drain(
+  raw: ReturnType<typeof terminal>["raw"],
+  from: number,
+  waitMs = 0,
+) {
   let shown = "";
   let at = from;
   for (let turn = 0; turn < 20; turn++) {
@@ -61,7 +66,9 @@ describe("a terminal's output, masked by offset", () => {
     term.print(`$ echo ${SECRET}\r\n${SECRET}\r\n$ `);
     const { shown, at } = await drain(term.raw, 0);
     expect(shown).toBe("$ echo ‹API_KEY›\r\n‹API_KEY›\r\n$ ");
-    expect(at).toBe(encoder.encode(`$ echo ${SECRET}\r\n${SECRET}\r\n$ `).length);
+    expect(at).toBe(
+      encoder.encode(`$ echo ${SECRET}\r\n${SECRET}\r\n$ `).length,
+    );
   });
 
   it("holds an end that may be the start of a value until the rest arrives", async () => {

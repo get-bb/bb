@@ -3,11 +3,21 @@ import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
 import { describe, expect, it } from "vite-plus/test";
 
 // Find-in-diff lives in our @pierre/diffs patch and is not a package export.
-const searchUrl = new URL("./components/CodeViewSearch.js", import.meta.resolve("@pierre/diffs"));
-const { collectMatches } = (await import(/* @vite-ignore */ searchUrl.href)) as {
+const searchUrl = new URL(
+  "./components/CodeViewSearch.js",
+  import.meta.resolve("@pierre/diffs"),
+);
+const { collectMatches } = (await import(
+  /* @vite-ignore */ searchUrl.href
+)) as {
   collectMatches(
     items: ReadonlyArray<CodeViewItem<undefined>>,
-    params: { text: string; caseSensitive: boolean; wholeWord: boolean; regex: boolean },
+    params: {
+      text: string;
+      caseSensitive: boolean;
+      wholeWord: boolean;
+      regex: boolean;
+    },
   ): Array<{
     id: string;
     side: string;
@@ -43,7 +53,12 @@ index 3333333..4444444 100644
 `;
 
 const items: CodeViewItem<undefined>[] = parsePatchFiles(PATCH)[0]!.files.map(
-  (fileDiff, index) => ({ id: `file-${index}`, type: "diff", fileDiff, collapsed: index === 1 }),
+  (fileDiff, index) => ({
+    id: `file-${index}`,
+    type: "diff",
+    fileDiff,
+    collapsed: index === 1,
+  }),
 );
 
 function find(
@@ -55,13 +70,22 @@ function find(
     caseSensitive: flags.caseSensitive ?? false,
     wholeWord: flags.wholeWord ?? false,
     regex: flags.regex ?? false,
-  }).map(({ id, side, lineNumber, start, end }) => `${id}:${side}:${lineNumber}:${start}-${end}`);
+  }).map(
+    ({ id, side, lineNumber, start, end }) =>
+      `${id}:${side}:${lineNumber}:${start}-${end}`,
+  );
 }
 
 describe("collectMatches", () => {
   it("finds removed, added, and context lines in render order, folded files included", () => {
-    expect(find("oldName")).toEqual(["file-0:deletions:2:6-13", "file-0:additions:3:14-21"]);
-    expect(find("nil")).toEqual(["file-1:deletions:1:0-3", "file-1:additions:1:2-5"]);
+    expect(find("oldName")).toEqual([
+      "file-0:deletions:2:6-13",
+      "file-0:additions:3:14-21",
+    ]);
+    expect(find("nil")).toEqual([
+      "file-1:deletions:1:0-3",
+      "file-1:additions:1:2-5",
+    ]);
   });
 
   it("honours case, whole-word, and regex toggles", () => {

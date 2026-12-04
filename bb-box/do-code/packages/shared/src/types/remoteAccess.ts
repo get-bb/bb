@@ -8,7 +8,8 @@ const AdvertisedEndpointProviderKind = Schema.Literals([
   "tunnel",
   "manual",
 ]);
-type AdvertisedEndpointProviderKind = typeof AdvertisedEndpointProviderKind.Type;
+type AdvertisedEndpointProviderKind =
+  typeof AdvertisedEndpointProviderKind.Type;
 
 export const AdvertisedEndpointReachability = Schema.Literals([
   "loopback",
@@ -16,7 +17,8 @@ export const AdvertisedEndpointReachability = Schema.Literals([
   "private-network",
   "public",
 ]);
-export type AdvertisedEndpointReachability = typeof AdvertisedEndpointReachability.Type;
+export type AdvertisedEndpointReachability =
+  typeof AdvertisedEndpointReachability.Type;
 
 export const AdvertisedEndpointHostedHttpsCompatibility = Schema.Literals([
   "compatible",
@@ -27,7 +29,11 @@ export const AdvertisedEndpointHostedHttpsCompatibility = Schema.Literals([
 export type AdvertisedEndpointHostedHttpsCompatibility =
   typeof AdvertisedEndpointHostedHttpsCompatibility.Type;
 
-export const AdvertisedEndpointStatus = Schema.Literals(["available", "unavailable", "unknown"]);
+export const AdvertisedEndpointStatus = Schema.Literals([
+  "available",
+  "unavailable",
+  "unknown",
+]);
 export type AdvertisedEndpointStatus = typeof AdvertisedEndpointStatus.Type;
 
 export const AdvertisedEndpointSource = Schema.Literals([

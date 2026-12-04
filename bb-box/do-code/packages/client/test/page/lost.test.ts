@@ -28,7 +28,14 @@ describe("a thread the person may no longer read, on the page", () => {
     const { backend, views, rows, lost, stop, seen } = await opened();
     backend
       .topic("thread")
-      ?.refused(new CallError("thread", 403, "Your access to this has ended.", "Forbidden"));
+      ?.refused(
+        new CallError(
+          "thread",
+          403,
+          "Your access to this has ended.",
+          "Forbidden",
+        ),
+      );
     await expect.poll(() => lost).toEqual([THREAD]);
     await expect.poll(() => seen()?.status).toBe("deleted");
     expect(JSON.stringify(seen())).not.toContain(SECRET);

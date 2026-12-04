@@ -25,15 +25,21 @@ describe("threadSelectionStore", () => {
       store.toggleThread(THREAD_A);
       store.toggleThread(THREAD_B);
       store.toggleThread(THREAD_C);
-      const selected = [...useThreadSelectionStore.getState().selectedThreadKeys];
+      const selected = [
+        ...useThreadSelectionStore.getState().selectedThreadKeys,
+      ];
       const existingThreads = new Set([THREAD_A, THREAD_B]);
       store.removeFromSelection(
-        getThreadKeysToDeselectAfterDelete(selected, new Set([THREAD_A]), (key) =>
-          existingThreads.has(ThreadId.make(key)),
+        getThreadKeysToDeselectAfterDelete(
+          selected,
+          new Set([THREAD_A]),
+          (key) => existingThreads.has(ThreadId.make(key)),
         ),
       );
 
-      expect([...useThreadSelectionStore.getState().selectedThreadKeys]).toEqual([THREAD_B]);
+      expect([
+        ...useThreadSelectionStore.getState().selectedThreadKeys,
+      ]).toEqual([THREAD_B]);
       expect(useThreadSelectionStore.getState().anchorThreadKey).toBeNull();
     });
 
@@ -53,17 +59,21 @@ describe("threadSelectionStore", () => {
       store.toggleThread(THREAD_A);
       store.toggleThread(THREAD_B);
       store.toggleThread(THREAD_C);
-      const selected = [...useThreadSelectionStore.getState().selectedThreadKeys];
+      const selected = [
+        ...useThreadSelectionStore.getState().selectedThreadKeys,
+      ];
       store.toggleThread(THREAD_D);
       store.removeFromSelection(
-        getThreadKeysToDeselectAfterDelete(selected, new Set([THREAD_A]), () => true),
+        getThreadKeysToDeselectAfterDelete(
+          selected,
+          new Set([THREAD_A]),
+          () => true,
+        ),
       );
 
-      expect([...useThreadSelectionStore.getState().selectedThreadKeys]).toEqual([
-        THREAD_B,
-        THREAD_C,
-        THREAD_D,
-      ]);
+      expect([
+        ...useThreadSelectionStore.getState().selectedThreadKeys,
+      ]).toEqual([THREAD_B, THREAD_C, THREAD_D]);
       expect(useThreadSelectionStore.getState().anchorThreadKey).toBe(THREAD_D);
     });
   });
@@ -273,7 +283,9 @@ describe("threadSelectionStore", () => {
       stateBefore.clearSelection();
       const stateAfter = useThreadSelectionStore.getState();
 
-      expect(stateAfter.selectedThreadKeys).toBe(stateBefore.selectedThreadKeys);
+      expect(stateAfter.selectedThreadKeys).toBe(
+        stateBefore.selectedThreadKeys,
+      );
     });
   });
 
@@ -315,7 +327,9 @@ describe("threadSelectionStore", () => {
       store.removeFromSelection([THREAD_B, THREAD_C]);
       const stateAfter = useThreadSelectionStore.getState();
 
-      expect(stateAfter.selectedThreadKeys).toBe(stateBefore.selectedThreadKeys);
+      expect(stateAfter.selectedThreadKeys).toBe(
+        stateBefore.selectedThreadKeys,
+      );
     });
   });
 

@@ -25,7 +25,10 @@ export const ask = contract("ask", {
       text: Type.Optional(Type.String()),
     }),
     output: Type.Object({ ok: Type.Literal(true) }),
-    description: "Answer a question the agent asked. Anyone who can see the thread may.",
-    doors: { http: { method: "POST", path: "/ask/:threadId/requests/:requestId" } },
+    description:
+      "Answer a question the agent asked. Anyone who can see the thread may.",
+    doors: {
+      http: { method: "POST", path: "/ask/:threadId/requests/:requestId" },
+    },
   }),
 });

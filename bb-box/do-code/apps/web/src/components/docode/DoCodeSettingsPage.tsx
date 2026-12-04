@@ -14,7 +14,10 @@ import type { ReactNode } from "react";
 import { NOT_AVAILABLE_YET } from "@do-code/client/page";
 
 import { cn } from "../../lib/utils";
-import { WorkspacePageContainer, type WorkspacePageWidth } from "../WorkspacePageContainer";
+import {
+  WorkspacePageContainer,
+  type WorkspacePageWidth,
+} from "../WorkspacePageContainer";
 import { DO_CODE_SETTINGS_LABELS, isDoCodeSettingsPath } from "./settingsNav";
 import { useDoCodeMe, type DoCodeMe } from "./me";
 
@@ -26,7 +29,13 @@ export { SettingsRow, SettingsSection } from "../settings/settingsLayout";
  * On the "Workspace" pages, for a member: only the owner changes these, and what of the kind is
  * her own to change (`yours`), where the page has some.
  */
-function MemberNotice({ state, yours }: { readonly state: DoCodeMe; readonly yours: ReactNode }) {
+function MemberNotice({
+  state,
+  yours,
+}: {
+  readonly state: DoCodeMe;
+  readonly yours: ReactNode;
+}) {
   if (state.isOwner) return null;
   return (
     <Text type="supporting" color="secondary" data-docode-member-notice>
@@ -41,7 +50,9 @@ function MemberNotice({ state, yours }: { readonly state: DoCodeMe; readonly you
  * pages draw theirs (General's), in line with the sections under it.
  */
 function PageHeading() {
-  const pathname = useLocation({ select: (location) => location.pathname.replace(/\/+$/, "") });
+  const pathname = useLocation({
+    select: (location) => location.pathname.replace(/\/+$/, ""),
+  });
   if (!isDoCodeSettingsPath(pathname)) return null;
   return <SettingsPageHeader title={DO_CODE_SETTINGS_LABELS[pathname]} />;
 }
@@ -76,7 +87,9 @@ export function DoCodeSettingsPage({
       <WorkspacePageContainer width={width} className={cn("gap-8", className)}>
         <div className="flex flex-col gap-3">
           <PageHeading />
-          {ready && scope === "workspace" ? <MemberNotice state={state} yours={yours} /> : null}
+          {ready && scope === "workspace" ? (
+            <MemberNotice state={state} yours={yours} />
+          ) : null}
         </div>
         {state.status === "error" ? (
           <SettingsError>{state.error}</SettingsError>
@@ -110,7 +123,12 @@ export function SettingsNote({
   readonly className?: string;
 }) {
   return (
-    <p className={cn("max-w-2xl text-sm leading-relaxed text-muted-foreground", className)}>
+    <p
+      className={cn(
+        "max-w-2xl text-sm leading-relaxed text-muted-foreground",
+        className,
+      )}
+    >
       {children}
     </p>
   );
@@ -121,11 +139,16 @@ export function SettingsNote({
  * no failure: it is said in one plain line.
  */
 export function SettingsError({ children }: { readonly children: ReactNode }) {
-  if (children === null || children === undefined || children === "") return null;
+  if (children === null || children === undefined || children === "")
+    return null;
   if (children === NOT_AVAILABLE_YET) {
-    return <SettingsNote className="px-3 py-3 sm:px-4">{children}</SettingsNote>;
+    return (
+      <SettingsNote className="px-3 py-3 sm:px-4">{children}</SettingsNote>
+    );
   }
-  return <Banner status="error" role="alert" title={children} collapsible={false} />;
+  return (
+    <Banner status="error" role="alert" title={children} collapsible={false} />
+  );
 }
 
 /**
@@ -149,8 +172,16 @@ export function SettingsList({
 }
 
 /** A row that says a list is empty, or still loading, inside a `SettingsSection`. */
-export function SettingsEmptyRow({ children }: { readonly children: ReactNode }) {
-  return <div className="px-3 py-3 text-sm text-muted-foreground sm:px-4">{children}</div>;
+export function SettingsEmptyRow({
+  children,
+}: {
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="px-3 py-3 text-sm text-muted-foreground sm:px-4">
+      {children}
+    </div>
+  );
 }
 
 /**
@@ -168,7 +199,11 @@ export function DisabledReason({
   return (
     <Tooltip content={reason}>
       {/* A disabled control takes no pointer events, so the wrapper is what is hovered. */}
-      <span className="inline-flex [&_*]:pointer-events-none" tabIndex={0} title={reason}>
+      <span
+        className="inline-flex [&_*]:pointer-events-none"
+        tabIndex={0}
+        title={reason}
+      >
         {children}
       </span>
     </Tooltip>

@@ -1,13 +1,22 @@
-import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@do-code/shared/types";
+import type {
+  KeybindingCommand,
+  ResolvedKeybindingsConfig,
+} from "@do-code/shared/types";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
-import { resolveChatShortcutCommand, type ShortcutMatchContext } from "../../keybindings";
+import {
+  resolveChatShortcutCommand,
+  type ShortcutMatchContext,
+} from "../../keybindings";
 import { isTerminalCloseConfirmPending } from "../../lib/terminalCloseConfirm";
 import {
   preventRepeatedTerminalCloseShortcut,
   preventTerminalCloseShortcut,
 } from "../../lib/terminalCloseShortcut";
-import { getTerminalFocusOwner, type TerminalFocusOwner } from "../../lib/terminalFocus";
+import {
+  getTerminalFocusOwner,
+  type TerminalFocusOwner,
+} from "../../lib/terminalFocus";
 import { shouldTypeToFocusComposer } from "./composerFocusRedirect";
 
 /** Runs a command. Returning false lets the key event through untouched. */
@@ -20,14 +29,18 @@ export interface ChatShortcutsInput {
   readonly enabled: boolean;
   readonly keybindings: ResolvedKeybindingsConfig;
   readonly scriptKeybindings: ResolvedKeybindingsConfig;
-  readonly getShortcutContext: (target: EventTarget | null) => ShortcutMatchContext & {
+  readonly getShortcutContext: (
+    target: EventTarget | null,
+  ) => ShortcutMatchContext & {
     readonly modelPickerOpen: boolean;
   };
   /** Types a printable key into the composer; false when it could not take it. */
   readonly typeIntoComposer: (key: string) => boolean;
   readonly commands: Partial<Record<KeybindingCommand, ChatShortcutHandler>>;
   /** Handles commands not in `commands`, such as project scripts. */
-  readonly fallback: (command: KeybindingCommand) => ChatShortcutHandler | undefined;
+  readonly fallback: (
+    command: KeybindingCommand,
+  ) => ChatShortcutHandler | undefined;
 }
 
 /**
@@ -48,7 +61,10 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
         event.stopPropagation();
         return;
       }
-      if (isTerminalCloseConfirmPending() && preventTerminalCloseShortcut(event, keybindings)) {
+      if (
+        isTerminalCloseConfirmPending() &&
+        preventTerminalCloseShortcut(event, keybindings)
+      ) {
         event.stopPropagation();
         return;
       }
@@ -68,9 +84,14 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
         return;
       }
 
-      const command = resolveChatShortcutCommand(event, keybindings, current.scriptKeybindings, {
-        context: shortcutContext,
-      });
+      const command = resolveChatShortcutCommand(
+        event,
+        keybindings,
+        current.scriptKeybindings,
+        {
+          context: shortcutContext,
+        },
+      );
       if (!command) return;
       const run = current.commands[command] ?? current.fallback(command);
       if (!run || run({ event, terminalFocusOwner }) === false) return;

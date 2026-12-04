@@ -1,6 +1,13 @@
 import { AsyncResult } from "effect/reactivity";
 import * as Cause from "effect/Cause";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import { toastManager } from "~/toasts";
 import {
@@ -21,7 +28,12 @@ function setup() {
   const add = vi.spyOn(toastManager, "add").mockReturnValue("error-toast");
   const undo = vi.fn(async () => AsyncResult.success(undefined));
   const claim = ThreadUndo.begin("pin", "env/thread");
-  const options = { action: "Unpinned" as const, failureTitle: "Restore failed", undo, claim };
+  const options = {
+    action: "Unpinned" as const,
+    failureTitle: "Restore failed",
+    undo,
+    claim,
+  };
   return { add, undo, claim, options };
 }
 
@@ -59,7 +71,10 @@ describe("thread undo notice", () => {
     const stale = notice();
     ThreadUndo.invalidate("pin", "env/thread");
     expect(useThreadUndoNotice.getState().notice).toBeNull();
-    showThreadUndoNotice({ ...options, claim: ThreadUndo.begin("pin", "env/thread") });
+    showThreadUndoNotice({
+      ...options,
+      claim: ThreadUndo.begin("pin", "env/thread"),
+    });
     await stale.undo();
     expect(undo).not.toHaveBeenCalled();
     await notice().undo();
@@ -99,7 +114,11 @@ describe("thread undo notice", () => {
     });
     await notice().undo();
     expect(add).toHaveBeenLastCalledWith(
-      expect.objectContaining({ type: "error", title: "Restore failed", description: "offline" }),
+      expect.objectContaining({
+        type: "error",
+        title: "Restore failed",
+        description: "offline",
+      }),
     );
     expect(claim.isCurrent()).toBe(false);
   });
@@ -120,7 +139,10 @@ describe("thread undo notice", () => {
 
   it("does not report interrupted restores as errors", async () => {
     const { add, options } = setup();
-    showThreadUndoNotice({ ...options, undo: async () => AsyncResult.failure(Cause.interrupt()) });
+    showThreadUndoNotice({
+      ...options,
+      undo: async () => AsyncResult.failure(Cause.interrupt()),
+    });
     await notice().undo();
     expect(add).not.toHaveBeenCalled();
   });

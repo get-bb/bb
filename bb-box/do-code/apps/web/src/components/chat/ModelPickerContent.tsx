@@ -17,7 +17,11 @@ import {
   type RefObject,
 } from "react";
 import { SearchIcon } from "~/lib/icons";
-import { ModelListRow, ModelPickerListContext, modelOptionId } from "./ModelListRow";
+import {
+  ModelListRow,
+  ModelPickerListContext,
+  modelOptionId,
+} from "./ModelListRow";
 import { rankModelPickerSearch } from "./modelPickerSearch";
 import { modelVendor } from "../../modelVendors"; // do-code
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
@@ -52,7 +56,9 @@ export function adjacentModelPickerView(input: {
   hasModels: boolean;
   direction: 1 | -1;
 }): ModelPickerView {
-  const views: ModelPickerView[] = input.hasModels ? ["favorites", "all"] : ["favorites"];
+  const views: ModelPickerView[] = input.hasModels
+    ? ["favorites", "all"]
+    : ["favorites"];
   const index = views.indexOf(input.view);
   return views[
     index < 0
@@ -85,7 +91,9 @@ function modelJumpLabelsByKey(
   const mapping = new Map<string, string>();
   for (const [index, modelKey] of modelKeys.entries()) {
     const command = modelPickerJumpCommandForIndex(index);
-    const label = command && shortcutLabelForCommand(keybindings, command, shortcutLabelOptions);
+    const label =
+      command &&
+      shortcutLabelForCommand(keybindings, command, shortcutLabelOptions);
     if (label) {
       mapping.set(modelKey, label);
     }
@@ -111,7 +119,10 @@ function ModelPickerList({
   const [contentSize, setContentSize] = useState(
     () => itemKeys.length * MODEL_LIST_ESTIMATED_ITEM_SIZE,
   );
-  useLayoutEffect(() => listRef.current?.getState().listen("totalSize", setContentSize), [listRef]);
+  useLayoutEffect(
+    () => listRef.current?.getState().listen("totalSize", setContentSize),
+    [listRef],
+  );
 
   return (
     <div
@@ -120,7 +131,10 @@ function ModelPickerList({
       aria-label="Models"
       className="relative min-h-0 overflow-hidden"
       style={{
-        height: itemKeys.length === 0 ? 0 : `calc(${contentSize}px + var(--spacing) * 3)`,
+        height:
+          itemKeys.length === 0
+            ? 0
+            : `calc(${contentSize}px + var(--spacing) * 3)`,
       }}
     >
       <LegendList<string>
@@ -141,7 +155,11 @@ function ModelPickerList({
 }
 
 // Capture phase, so model and provider shortcuts win over the composer underneath.
-function WindowKeyDownListener({ onKeyDown }: { onKeyDown: (event: KeyboardEvent) => void }) {
+function WindowKeyDownListener({
+  onKeyDown,
+}: {
+  onKeyDown: (event: KeyboardEvent) => void;
+}) {
   const handleKeyDown = useEffectEvent(onKeyDown);
   useEffect(() => {
     const listener = (event: KeyboardEvent) => handleKeyDown(event);
@@ -167,7 +185,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   /** Drawn in a bottom sheet: it fills the sheet rather than sizing itself as a popover. */
   inSheet?: boolean;
 }) {
-  const { keybindings: providedKeybindings, onModelChange, onRequestClose } = props;
+  const {
+    keybindings: providedKeybindings,
+    onModelChange,
+    onRequestClose,
+  } = props;
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const modelListRef = useRef<LegendListRef | null>(null);
@@ -220,7 +242,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   }, [focusSearchInput, focusesSearch]);
 
   const handleModelSelect = (modelSlug: string) => {
-    if (props.models.some((model) => model.id === modelSlug)) onModelChange(modelSlug);
+    if (props.models.some((model) => model.id === modelSlug))
+      onModelChange(modelSlug);
   };
 
   const modelJumpShortcutContext = {
@@ -232,7 +255,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const flatModels: ModelPickerItem[] = props.models.map((model) => {
     // do-code: a model is searched for by its maker as well.
     const subProvider = modelVendor(model.id)?.label;
-    return { slug: model.id, name: model.name, ...(subProvider ? { subProvider } : {}) };
+    return {
+      slug: model.id,
+      name: model.name,
+      ...(subProvider ? { subProvider } : {}),
+    };
   });
 
   const isSearching = searchQuery.trim().length > 0;
@@ -248,7 +275,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       }));
     }
     // The starred models in the catalog's order; or all of them, the starred ones first.
-    if (view === "favorites") return flatModels.filter((model) => favoritesSet.has(model.slug));
+    if (view === "favorites")
+      return flatModels.filter((model) => favoritesSet.has(model.slug));
     return [
       ...flatModels.filter((model) => favoritesSet.has(model.slug)),
       ...flatModels.filter((model) => !favoritesSet.has(model.slug)),
@@ -261,7 +289,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     .map((model) => modelKeyOf(model.slug));
   const filteredItemKeys = visibleModels.map((model) => modelKeyOf(model.slug));
   const filteredModelByKey = ((): ReadonlyMap<string, ModelPickerItem> =>
-    new Map(visibleModels.map((model) => [modelKeyOf(model.slug), model] as const)))();
+    new Map(
+      visibleModels.map((model) => [modelKeyOf(model.slug), model] as const),
+    ))();
 
   const modelJumpLabelByKey = modelJumpLabelsByKey(
     modelJumpModelKeys,
@@ -283,7 +313,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       platform: navigator.platform,
       context: modelJumpShortcutContext,
     });
-    if (command === "modelPicker.previousProvider" || command === "modelPicker.nextProvider") {
+    if (
+      command === "modelPicker.previousProvider" ||
+      command === "modelPicker.nextProvider"
+    ) {
       event.preventDefault();
       event.stopPropagation();
       const next = adjacentModelPickerView({
@@ -303,7 +336,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     event.stopPropagation();
 
     const targetModelKey = modelJumpModelKeys[jumpIndex];
-    const model = targetModelKey ? filteredModelByKey.get(targetModelKey) : undefined;
+    const model = targetModelKey
+      ? filteredModelByKey.get(targetModelKey)
+      : undefined;
     if (!model) {
       return;
     }
@@ -326,18 +361,26 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const moveHighlight = (direction: 1 | -1 | "first" | "last") => {
     if (enabledItemKeys.length === 0) return;
     const current =
-      highlightedModelKey === null ? -1 : enabledItemKeys.indexOf(highlightedModelKey);
+      highlightedModelKey === null
+        ? -1
+        : enabledItemKeys.indexOf(highlightedModelKey);
     const nextIndex =
       direction === "first"
         ? 0
         : direction === "last"
           ? enabledItemKeys.length - 1
-          : Math.min(enabledItemKeys.length - 1, Math.max(0, current + direction));
+          : Math.min(
+              enabledItemKeys.length - 1,
+              Math.max(0, current + direction),
+            );
     const nextKey = enabledItemKeys[nextIndex]!;
     setHighlightedKey(nextKey);
     const index = filteredItemKeys.indexOf(nextKey);
     if (index >= 0) {
-      void modelListRef.current?.scrollIndexIntoView?.({ index, animated: false });
+      void modelListRef.current?.scrollIndexIntoView?.({
+        index,
+        animated: false,
+      });
     }
   };
 
@@ -356,9 +399,13 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         className={cn(
           "relative flex flex-row overflow-hidden",
           // In a sheet, clear of its grabber, which is drawn over the sheet's top edge.
-          props.inSheet ? "h-full min-h-0 w-full pt-3" : "max-h-86.5 w-screen max-w-90",
+          props.inSheet
+            ? "h-full min-h-0 w-full pt-3"
+            : "max-h-86.5 w-screen max-w-90",
         )}
-        style={isSearching && !props.inSheet ? { height: searchHeight } : undefined}
+        style={
+          isSearching && !props.inSheet ? { height: searchHeight } : undefined
+        }
         data-model-picker-content="true"
       >
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -381,10 +428,13 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               aria-expanded
               aria-controls={listId}
               aria-activedescendant={
-                highlightedModelKey ? modelOptionId(listId, highlightedModelKey) : undefined
+                highlightedModelKey
+                  ? modelOptionId(listId, highlightedModelKey)
+                  : undefined
               }
               onChange={(value) => {
-                if (!isSearching) setSearchHeight(pickerContentRef.current?.offsetHeight ?? 0);
+                if (!isSearching)
+                  setSearchHeight(pickerContentRef.current?.offsetHeight ?? 0);
                 setSearchQuery(value);
                 setHighlightedKey(null);
               }}

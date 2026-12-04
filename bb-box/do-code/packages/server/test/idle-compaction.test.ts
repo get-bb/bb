@@ -9,7 +9,10 @@ import type {
   Model,
   SimpleStreamOptions,
 } from "@earendil-works/pi-ai";
-import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
+import {
+  fauxAssistantMessage,
+  fauxToolCall,
+} from "@earendil-works/pi-ai/providers/faux";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   BACKOFF_MS,
@@ -26,7 +29,11 @@ import {
   restDecision,
   summaryRequest,
 } from "../src/thread/idle-compaction.ts";
-import { type SentMessage, shapeRequest, withholdTools } from "../src/thread/limits.ts";
+import {
+  type SentMessage,
+  shapeRequest,
+  withholdTools,
+} from "../src/thread/limits.ts";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
 const HOUR = 60 * 60_000;
@@ -55,7 +62,11 @@ describe("how long a model's long cache lasts", () => {
     ).toBe(HOUR);
     expect(
       cacheLifetimeMs(
-        model({ api: "anthropic-messages", provider: "x", baseUrl: "https://api.anthropic.com" }),
+        model({
+          api: "anthropic-messages",
+          provider: "x",
+          baseUrl: "https://api.anthropic.com",
+        }),
       ),
     ).toBe(HOUR);
     // The deployment's default: Claude through OpenRouter, on both of pi-ai's interfaces to it.
@@ -69,27 +80,32 @@ describe("how long a model's long cache lasts", () => {
       ),
     ).toBe(HOUR);
     expect(
-      cacheLifetimeMs(model({ provider: "openrouter", id: "anthropic/claude-sonnet-5.5" })),
+      cacheLifetimeMs(
+        model({ provider: "openrouter", id: "anthropic/claude-sonnet-5.5" }),
+      ),
     ).toBe(HOUR);
   });
 
   it("is a day for OpenAI's GPT-5 and GPT-4.1, from OpenAI or through OpenRouter", () => {
-    const openAi = (id: string) => model({ api: "openai-responses", provider: "openai", id });
+    const openAi = (id: string) =>
+      model({ api: "openai-responses", provider: "openai", id });
     expect(cacheLifetimeMs(openAi("gpt-5.1"))).toBe(24 * HOUR);
     expect(cacheLifetimeMs(openAi("gpt-4.1-mini"))).toBe(24 * HOUR);
-    expect(cacheLifetimeMs(model({ provider: "openrouter", id: "openai/gpt-5.1" }))).toBe(
-      24 * HOUR,
-    );
+    expect(
+      cacheLifetimeMs(model({ provider: "openrouter", id: "openai/gpt-5.1" })),
+    ).toBe(24 * HOUR);
   });
 
   it("is not known for OpenAI's other models, Azure, or other providers behind the same interfaces", () => {
     for (const id of ["gpt-4o", "o3"]) {
-      expect(cacheLifetimeMs(model({ api: "openai-responses", provider: "openai", id }))).toBe(
-        undefined,
-      );
-      expect(cacheLifetimeMs(model({ provider: "openrouter", id: `openai/${id}` }))).toBe(
-        undefined,
-      );
+      expect(
+        cacheLifetimeMs(
+          model({ api: "openai-responses", provider: "openai", id }),
+        ),
+      ).toBe(undefined);
+      expect(
+        cacheLifetimeMs(model({ provider: "openrouter", id: `openai/${id}` })),
+      ).toBe(undefined);
     }
     expect(
       cacheLifetimeMs(
@@ -127,8 +143,12 @@ describe("how long a model's long cache lasts", () => {
         } as never),
       ),
     ).toBeUndefined();
-    expect(cacheLifetimeMs(model({ promptCache: { short: 300, long: 300 } }))).toBeUndefined();
-    expect(cacheLifetimeMs(model({ promptCache: { long: 7200 } }))).toBe(2 * HOUR);
+    expect(
+      cacheLifetimeMs(model({ promptCache: { short: 300, long: 300 } })),
+    ).toBeUndefined();
+    expect(cacheLifetimeMs(model({ promptCache: { long: 7200 } }))).toBe(
+      2 * HOUR,
+    );
   });
 });
 
@@ -193,7 +213,9 @@ describe("whether a quiet thread is compacted", () => {
 
   it("is so when everything holds", () => {
     expect(decide(facts())).toBe("compact");
-    expect(decide(facts({ last: { inputTokens: 250_000, at: NOW } }))).toBe("compact");
+    expect(decide(facts({ last: { inputTokens: 250_000, at: NOW } }))).toBe(
+      "compact",
+    );
   });
 
   it("is not so while it is at work, has something queued, or waits on a person", () => {
@@ -203,9 +225,15 @@ describe("whether a quiet thread is compacted", () => {
 
   it("waits while someone has it open, which is asked before the thread is read", () => {
     expect(decide(facts({ watched: true }))).toBe("later");
-    expect(restDecision({ resting: true, watched: true, settled: false })).toBe("later");
-    expect(restDecision({ resting: false, watched: true, settled: false })).toBe("busy");
-    expect(restDecision({ resting: true, watched: false, settled: false })).toBeUndefined();
+    expect(restDecision({ resting: true, watched: true, settled: false })).toBe(
+      "later",
+    );
+    expect(
+      restDecision({ resting: false, watched: true, settled: false }),
+    ).toBe("busy");
+    expect(
+      restDecision({ resting: true, watched: false, settled: false }),
+    ).toBeUndefined();
   });
 
   it("leaves a settled thread alone, whoever has it open", () => {
@@ -215,7 +243,9 @@ describe("whether a quiet thread is compacted", () => {
   });
 
   it("is not so under the size, with nothing since the last compaction, or without a long cache", () => {
-    expect(decide(facts({ last: { inputTokens: 249_999, at: NOW } }))).toBe("small");
+    expect(decide(facts({ last: { inputTokens: 249_999, at: NOW } }))).toBe(
+      "small",
+    );
     expect(decide(facts({ last: undefined }))).toBe("nothing");
     expect(decide(facts({ cacheLifetimeMs: undefined }))).toBe("uncached");
     expect(decide(facts({ sameModel: false }))).toBe("uncached");
@@ -223,8 +253,12 @@ describe("whether a quiet thread is compacted", () => {
 
   it("is not so once the cache is about to run out", () => {
     const edge = NOW - (HOUR - CACHE_MARGIN_MS);
-    expect(decide(facts({ last: { inputTokens: 300_000, at: edge + 1 } }))).toBe("compact");
-    expect(decide(facts({ last: { inputTokens: 300_000, at: edge } }))).toBe("cold");
+    expect(
+      decide(facts({ last: { inputTokens: 300_000, at: edge + 1 } })),
+    ).toBe("compact");
+    expect(decide(facts({ last: { inputTokens: 300_000, at: edge } }))).toBe(
+      "cold",
+    );
   });
 });
 
@@ -242,9 +276,9 @@ describe("what a request carries", () => {
     expect(withholdTools(messages, [])).toBe(messages);
     expect(withholdTools(messages, ["git"])).toBe(messages);
     const shaped = withholdTools(messages, ["web_search"]);
-    expect((shaped[0] as { toolsAdded: { name: string }[] }).toolsAdded).toEqual([
-      { name: "bash" },
-    ]);
+    expect(
+      (shaped[0] as { toolsAdded: { name: string }[] }).toolsAdded,
+    ).toEqual([{ name: "bash" }]);
     expect(shaped[1]).toBe(user);
     expect(shapeRequest(messages, [])).toBe(messages);
   });
@@ -254,7 +288,8 @@ describe("what a request carries", () => {
 // A thread on the echo model, given Claude's caches, compacted at a size a test can reach.
 
 /** A summary in the form it is asked for. */
-const SUMMARY = "## Goal\nCarry on with the report.\n\n## Critical Context\n- (none)";
+const SUMMARY =
+  "## Goal\nCarry on with the report.\n\n## Critical Context\n- (none)";
 
 /** How long after its last answer a thread is looked at, in these tests. */
 const AFTER_MS = 1_000;
@@ -276,14 +311,19 @@ async function until<T>(
   let value = await look();
   while (!done(value)) {
     if (Date.now() > end)
-      throw new Error(`Waited too long: ${JSON.stringify(value).slice(0, 1000)}`);
+      throw new Error(
+        `Waited too long: ${JSON.stringify(value).slice(0, 1000)}`,
+      );
     await sleep(50);
     value = await look();
   }
   return value;
 }
 
-type Asked = { context: ModelContext; options: SimpleStreamOptions | undefined };
+type Asked = {
+  context: ModelContext;
+  options: SimpleStreamOptions | undefined;
+};
 
 /**
  * What the scripted model is asked, by kind: the thread's own requests (answered "Answered."),
@@ -308,8 +348,13 @@ function script(deployment: TestDeployment, seen: Seen): void {
   // Claude's caches, as Anthropic's own models say, and a window pi-durable does not compact in.
   faux.models[0].promptCache = { short: 300, long: 3600 };
   faux.models[0].contextWindow = 1_000_000;
-  const step = (context: ModelContext, options: SimpleStreamOptions | undefined) => {
-    if (JSON.stringify(context.messages.at(-1)).includes("Write a checkpoint")) {
+  const step = (
+    context: ModelContext,
+    options: SimpleStreamOptions | undefined,
+  ) => {
+    if (
+      JSON.stringify(context.messages.at(-1)).includes("Write a checkpoint")
+    ) {
       seen.cached.push({ context, options });
       return seen.summary();
     }
@@ -317,14 +362,17 @@ function script(deployment: TestDeployment, seen: Seen): void {
       seen.uncached++;
       return fauxAssistantMessage(SUMMARY);
     }
-    if (context.systemPrompt !== undefined) return fauxAssistantMessage("A title");
+    if (context.systemPrompt !== undefined)
+      return fauxAssistantMessage("A title");
     seen.chat.push({ context, options });
     return fauxAssistantMessage("Answered.");
   };
   faux.setResponses(Array.from({ length: 200 }, () => step));
 }
 
-function seen(summary: () => AssistantMessage = () => fauxAssistantMessage(SUMMARY)): Seen {
+function seen(
+  summary: () => AssistantMessage = () => fauxAssistantMessage(SUMMARY),
+): Seen {
   return { chat: [], cached: [], uncached: 0, summary };
 }
 
@@ -350,15 +398,19 @@ const state = (threadId: string) =>
   bb!.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${threadId}/state`);
 const flight = (threadId: string) =>
   bb!.api<ThreadFlight>("sawyer", "GET", `/api/v1/threads/${threadId}/flight`);
-const records = async (threadId: string) => (await flight(threadId)).compactions;
+const records = async (threadId: string) =>
+  (await flight(threadId)).compactions;
 
 const answers = (found: ThreadState) =>
-  found.messages.filter((message) => message.role === "assistant" && message.status === "done")
-    .length;
+  found.messages.filter(
+    (message) => message.role === "assistant" && message.status === "done",
+  ).length;
 
 const compacted = (found: ThreadState) =>
   found.messages.some((message) =>
-    message.parts.some((part) => part.type === "notice" && part.kind === "compaction"),
+    message.parts.some(
+      (part) => part.type === "notice" && part.kind === "compaction",
+    ),
   );
 
 /** Send a message and wait for the thread to have come to rest with one more answer. */
@@ -370,7 +422,8 @@ async function say(threadId: string, text: string): Promise<ThreadState> {
   });
   return until(
     () => state(threadId),
-    (found) => !found.busy && found.status !== "working" && answers(found) > before,
+    (found) =>
+      !found.busy && found.status !== "working" && answers(found) > before,
   );
 }
 
@@ -404,9 +457,14 @@ async function answerAfterCompaction(threadId: string): Promise<ThreadState> {
 
 /** A thread whose last request is past `TOKENS`: four long messages, the last two words named. */
 async function fill(last = "fourth"): Promise<ThreadSummary> {
-  const thread = await bb!.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-    text: words(LONG, "first"),
-  });
+  const thread = await bb!.api<ThreadSummary>(
+    "sawyer",
+    "POST",
+    "/api/v1/threads",
+    {
+      text: words(LONG, "first"),
+    },
+  );
   await until(
     () => state(thread.id),
     (found) => !found.busy && answers(found) > 0,
@@ -425,13 +483,20 @@ describe("compacting a thread at rest while its cache is warm", () => {
     const last = asked.chat.at(-1)!;
     const row = async () =>
       (
-        await bb!.api<{ threads: ThreadSummary[] }>("sawyer", "GET", "/api/v1/threads")
+        await bb!.api<{ threads: ThreadSummary[] }>(
+          "sawyer",
+          "GET",
+          "/api/v1/threads",
+        )
       ).threads.find((one) => one.id === thread.id)!;
     const rested = await row();
 
     const done = await until(() => state(thread.id), compacted);
     // The notice begins what is left; the first long message is gone from it, the last is not.
-    expect(done.messages[0]!.parts[0]).toMatchObject({ type: "notice", kind: "compaction" });
+    expect(done.messages[0]!.parts[0]).toMatchObject({
+      type: "notice",
+      kind: "compaction",
+    });
     const text = JSON.stringify(done.messages);
     expect(text).not.toContain("first first");
     expect(text).toContain("fourth fourth");
@@ -443,7 +508,11 @@ describe("compacting a thread at rest while its cache is warm", () => {
       (found) => found.length > 0,
     );
     expect(more).toEqual([]);
-    expect(record).toMatchObject({ reason: "idle", model: "echo/echo-1", summarized: true });
+    expect(record).toMatchObject({
+      reason: "idle",
+      model: "echo/echo-1",
+      summarized: true,
+    });
     expect(record!.before).toBeGreaterThanOrEqual(TOKENS);
     expect(record!.after).toBeLessThan(record!.before / 2);
     // Asked as the thread's own requests are: the same session and cache, the same messages, and
@@ -456,7 +525,10 @@ describe("compacting a thread at rest while its cache is warm", () => {
     expect(summary.options?.sessionId).toBe(last.options?.sessionId);
     const sent = summary.context.messages;
     expect(sent.slice(0, -2)).toEqual(last.context.messages);
-    expect(sent.at(-2)).toMatchObject({ role: "assistant", content: [{ text: "Answered." }] });
+    expect(sent.at(-2)).toMatchObject({
+      role: "assistant",
+      content: [{ text: "Answered." }],
+    });
     expect(JSON.stringify(sent.at(-1)!.content)).toContain(
       'stay as they are, from the one that begins \\"fourth fourth',
     );
@@ -485,7 +557,10 @@ describe("compacting a thread at rest while its cache is warm", () => {
 
   it("leaves the thread as it is when the provider fails, never asks uncached, and backs off", async () => {
     const asked = seen(() =>
-      fauxAssistantMessage("", { stopReason: "error", errorMessage: "529 overloaded" }),
+      fauxAssistantMessage("", {
+        stopReason: "error",
+        errorMessage: "529 overloaded",
+      }),
     );
     await deployment(asked);
     const thread = await fill();
@@ -507,7 +582,9 @@ describe("compacting a thread at rest while its cache is warm", () => {
   }, 60_000);
 
   it("leaves the thread as it is when what comes back is not a summary", async () => {
-    const asked = seen(() => fauxAssistantMessage("Sure, the report is done. Anything else?"));
+    const asked = seen(() =>
+      fauxAssistantMessage("Sure, the report is done. Anything else?"),
+    );
     await deployment(asked);
     const thread = await fill();
     const [record] = await until(
@@ -524,14 +601,19 @@ describe("compacting a thread at rest while its cache is warm", () => {
   }, 60_000);
 
   it("leaves the thread as it is when what comes back is a tool call", async () => {
-    const asked = seen(() => fauxAssistantMessage([fauxToolCall("bash", { command: "ls" })]));
+    const asked = seen(() =>
+      fauxAssistantMessage([fauxToolCall("bash", { command: "ls" })]),
+    );
     await deployment(asked);
     const thread = await fill();
     const [record] = await until(
       () => records(thread.id),
       (found) => found.length > 0,
     );
-    expect(record).toMatchObject({ summarized: false, failure: "it called a tool instead" });
+    expect(record).toMatchObject({
+      summarized: false,
+      failure: "it called a tool instead",
+    });
     expect(compacted(await state(thread.id))).toBe(false);
   }, 60_000);
 
@@ -607,7 +689,9 @@ describe("compacting a thread at rest while its cache is warm", () => {
       async () => second.cached.length,
       (count) => count > 0,
     );
-    expect(compacted(await until(() => state(thread.id), compacted))).toBe(true);
+    expect(compacted(await until(() => state(thread.id), compacted))).toBe(
+      true,
+    );
     expect(await records(thread.id)).toHaveLength(1);
     await bb!.close();
 

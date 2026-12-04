@@ -2,7 +2,8 @@ import * as path from "node:path";
 
 export type ServiceFile = { path: string; content: string; enable: string[][] };
 
-const quote = (value: string) => `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+const quote = (value: string) =>
+  `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 
 /**
  * What it takes to keep the daemon running across logins and restarts: a unit file and the
@@ -50,9 +51,15 @@ WantedBy=default.target
   }
   if (options.platform === "darwin") {
     const label = `com.bb-box.daemon.${options.key}`;
-    const plist = path.join(options.home, `Library/LaunchAgents/${label}.plist`);
+    const plist = path.join(
+      options.home,
+      `Library/LaunchAgents/${label}.plist`,
+    );
     const escape = (value: string) =>
-      value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+      value
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
     return {
       path: plist,
       content: `<?xml version="1.0" encoding="UTF-8"?>

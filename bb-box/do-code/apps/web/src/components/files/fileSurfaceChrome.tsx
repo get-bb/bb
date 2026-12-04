@@ -93,12 +93,24 @@ export function FileSurfaceAction(props: {
 }
 
 export function FileSurfaceNotice(props: { readonly children: ReactNode }) {
-  return <Banner role="status" container="section" status="warning" title={props.children} />;
+  return (
+    <Banner
+      role="status"
+      container="section"
+      status="warning"
+      title={props.children}
+    />
+  );
 }
 
 export function FileSurfaceLoading(props: { readonly className?: string }) {
   return (
-    <div className={cn("flex min-h-0 flex-1 items-center justify-center", props.className)}>
+    <div
+      className={cn(
+        "flex min-h-0 flex-1 items-center justify-center",
+        props.className,
+      )}
+    >
       <Spinner size="lg" aria-label="Loading file" />
     </div>
   );
@@ -109,14 +121,22 @@ export function FileSurfaceFailure(props: {
   readonly onRetry?: () => void;
 }) {
   return (
-    <div role="alert" className="flex min-h-0 flex-1 items-center justify-center px-6">
+    <div
+      role="alert"
+      className="flex min-h-0 flex-1 items-center justify-center px-6"
+    >
       <EmptyState
         isCompact
         title={props.message}
         {...(props.onRetry
           ? {
               actions: (
-                <Button label="Try again" size="sm" variant="secondary" onClick={props.onRetry} />
+                <Button
+                  label="Try again"
+                  size="sm"
+                  variant="secondary"
+                  onClick={props.onRetry}
+                />
               ),
             }
           : {})}

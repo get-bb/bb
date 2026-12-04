@@ -10,7 +10,12 @@
  */
 import { Context, Effect, Layer } from "effect";
 import { type ChildProcess, spawn } from "node:child_process";
-import { createHash, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  hkdfSync,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
@@ -25,7 +30,10 @@ import { Settings } from "./settings.ts";
 
 // supervise.js beside a built main.js (the package), supervise.ts in the repository.
 const supervisor = fileURLToPath(
-  new URL(import.meta.url.endsWith(".js") ? "./supervise.js" : "./supervise.ts", import.meta.url),
+  new URL(
+    import.meta.url.endsWith(".js") ? "./supervise.js" : "./supervise.ts",
+    import.meta.url,
+  ),
 );
 
 /**
@@ -40,7 +48,9 @@ const appSecretsKey = (dataDir: string): Buffer => {
     text = readFileSync(file, "utf8").trim();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      throw new CannotStart(`${file} cannot be read: ${(error as Error).message}`);
+      throw new CannotStart(
+        `${file} cannot be read: ${(error as Error).message}`,
+      );
     }
     text = randomBytes(32).toString("base64url");
     writeFileSync(file, text, { mode: 0o600, flag: "wx" });
@@ -65,9 +75,9 @@ const appSecretsKey = (dataDir: string): Buffer => {
 
 /** One app's secret: the same on every start, another for every app and every data folder. */
 const appSecret = (key: Buffer, appId: string) =>
-  Buffer.from(hkdfSync("sha256", key, Buffer.alloc(0), `bb-box app secret\0${appId}`, 32)).toString(
-    "base64url",
-  );
+  Buffer.from(
+    hkdfSync("sha256", key, Buffer.alloc(0), `bb-box app secret\0${appId}`, 32),
+  ).toString("base64url");
 
 /** Set by a second Ctrl-C (or SIGTERM): backends are stopped at once, now or when they stop. */
 let atOnce = false;
@@ -105,7 +115,9 @@ export interface BackendsShape {
    * Runs `listener` each time a backend is routed or stops after it was (not while the platform
    * stops). Returns a function that stops it.
    */
-  readonly onChange: (listener: (appId: string, state: BackendState) => void) => () => void;
+  readonly onChange: (
+    listener: (appId: string, state: BackendState) => void,
+  ) => () => void;
   /** Called when a start of an app's backend ends, routed or not (`onChange` only if routed). */
   readonly onEnded: (listener: (appId: string) => void) => () => void;
   /**
@@ -122,7 +134,9 @@ export interface BackendsShape {
   readonly stopAll: () => Promise<void>;
 }
 
-export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box/Backends") {
+export class Backends extends Context.Service<Backends, BackendsShape>()(
+  "bb-box/Backends",
+) {
   static readonly layer = Layer.effect(
     Backends,
     Effect.gen(function* () {
@@ -141,7 +155,9 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
           try {
             listener(appId, state);
           } catch (error) {
-            process.stderr.write(`A backend's change was not passed on: ${String(error)}\n`);
+            process.stderr.write(
+              `A backend's change was not passed on: ${String(error)}\n`,
+            );
           }
         }
       };
@@ -151,7 +167,9 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
           try {
             listener(appId);
           } catch (error) {
-            process.stderr.write(`A backend's end was not passed on: ${String(error)}\n`);
+            process.stderr.write(
+              `A backend's end was not passed on: ${String(error)}\n`,
+            );
           }
         }
       };
@@ -161,7 +179,9 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
         nextStart: () => `${epoch}.${(++starts).toString(36)}`,
       };
       // A key it cannot use is one sentence at start (main.ts), as the signing key's is.
-      const secretsKey = yield* Effect.sync(() => appSecretsKey(settings.dataDir));
+      const secretsKey = yield* Effect.sync(() =>
+        appSecretsKey(settings.dataDir),
+      );
       const backends = yield* Effect.acquireRelease(
         Effect.sync(() =>
           apps.all
@@ -170,16 +190,23 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
               const dataDir = join(settings.dataDir, "apps", app.id);
               privateDir(join(settings.dataDir, "apps"));
               mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-              const backend = new Backend(app, taken, settings.port, installed, lifecycle, {
-                BB_APP: app.id,
-                BB_WORKSPACE: workspace,
-                BB_PLATFORM_URL: settings.loopbackUrl,
-                BB_PUBLIC_URL: settings.publicUrl,
-                BB_OPEN_URL: `${settings.publicUrl}/open/${app.id}`,
-                BB_JWKS_URL: `${settings.loopbackUrl}/.well-known/jwks.json`,
-                BB_DATA_DIR: dataDir,
-                BB_APP_SECRET: appSecret(secretsKey, app.id),
-              });
+              const backend = new Backend(
+                app,
+                taken,
+                settings.port,
+                installed,
+                lifecycle,
+                {
+                  BB_APP: app.id,
+                  BB_WORKSPACE: workspace,
+                  BB_PLATFORM_URL: settings.loopbackUrl,
+                  BB_PUBLIC_URL: settings.publicUrl,
+                  BB_OPEN_URL: `${settings.publicUrl}/open/${app.id}`,
+                  BB_JWKS_URL: `${settings.loopbackUrl}/.well-known/jwks.json`,
+                  BB_DATA_DIR: dataDir,
+                  BB_APP_SECRET: appSecret(secretsKey, app.id),
+                },
+              );
               void backend.start();
               return backend;
             }),
@@ -203,7 +230,9 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
           const said = setTimeout(() => {
             const left = all.filter((backend) => backend.running);
             if (left.length === 0) return;
-            const longest = Math.max(...left.map((backend) => backend.app.backend!.stopSeconds));
+            const longest = Math.max(
+              ...left.map((backend) => backend.app.backend!.stopSeconds),
+            );
             process.stdout.write(
               `Waiting up to ${longest} s for ${left.map((backend) => backend.app.name).join(", ")} to stop. ` +
                 `Press Ctrl-C again to stop now.\n`,
@@ -220,7 +249,9 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
       // notice their stdin closing.
       const onExit = () => backends.forEach((backend) => backend.kill());
       process.on("exit", onExit);
-      yield* Effect.addFinalizer(() => Effect.sync(() => process.off("exit", onExit)));
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => process.off("exit", onExit)),
+      );
       const backendForToken = (token: string) => {
         const given = createHash("sha256").update(token).digest();
         return backends.find((backend) => {
@@ -234,12 +265,15 @@ export class Backends extends Context.Service<Backends, BackendsShape>()("bb-box
         stopping: stopping.signal,
         stopCalls: () => stopping.abort(),
         stopAll: () => stopAll(backends),
-        port: (id) => backends.find((backend) => backend.app.id === id)?.readyPort,
+        port: (id) =>
+          backends.find((backend) => backend.app.id === id)?.readyPort,
         appForToken: (token) => backendForToken(token)?.app,
-        whenRouted: (token) => backendForToken(token)?.whenRouted ?? Promise.resolve(false),
+        whenRouted: (token) =>
+          backendForToken(token)?.whenRouted ?? Promise.resolve(false),
         state: (id) => {
           const backend = backends.find((one) => one.app.id === id);
-          return backend?.readyPort !== undefined && backend.routedStart !== undefined
+          return backend?.readyPort !== undefined &&
+            backend.routedStart !== undefined
             ? { state: "running", start: backend.routedStart }
             : { state: "stopped" };
         },
@@ -358,8 +392,14 @@ class Backend {
       this.lifecycle.ended(this.app.id);
       if (this.stopped) return;
       if (wasRouted) this.lifecycle.changed(this.app.id, { state: "stopped" });
-      this.delay = Date.now() - startedAt > 30_000 ? 500 : Math.min(this.delay * 2, 30_000);
-      log(this.app.id, `exited (code ${code}); starting it again in ${this.delay / 1000}s`);
+      this.delay =
+        Date.now() - startedAt > 30_000
+          ? 500
+          : Math.min(this.delay * 2, 30_000);
+      log(
+        this.app.id,
+        `exited (code ${code}); starting it again in ${this.delay / 1000}s`,
+      );
       this.timer = setTimeout(() => void this.start(), this.delay);
     };
     child.on("exit", gone);
@@ -442,10 +482,17 @@ const killGroup = (child: ChildProcess) => {
   }
 };
 
-const log = (id: string, line: string) => process.stdout.write(`[${id}] ${line}\n`);
+const log = (id: string, line: string) =>
+  process.stdout.write(`[${id}] ${line}\n`);
 
-const prefix = (from: NodeJS.ReadableStream, to: NodeJS.WritableStream, id: string) =>
-  createInterface({ input: from }).on("line", (line) => to.write(`[${id}] ${line}\n`));
+const prefix = (
+  from: NodeJS.ReadableStream,
+  to: NodeJS.WritableStream,
+  id: string,
+) =>
+  createInterface({ input: from }).on("line", (line) =>
+    to.write(`[${id}] ${line}\n`),
+  );
 
 const healthy = async (port: number) => {
   try {
@@ -472,7 +519,9 @@ const freePort = (from: number, taken: Set<number>) => {
       const free = await new Promise<boolean>((resolve) => {
         const server = createServer();
         server.once("error", () => resolve(false));
-        server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
+        server.listen(port, "127.0.0.1", () =>
+          server.close(() => resolve(true)),
+        );
       });
       if (free) {
         taken.add(port);

@@ -88,7 +88,10 @@ export type ThreadsOptions = {
  * Told the thread's view whenever it changes, and the event that changed it where one did (a
  * view that changed by itself, a page of its past or a status, has none).
  */
-export type ThreadListener = (view: ThreadView, event: ThreadEvent | undefined) => void;
+export type ThreadListener = (
+  view: ThreadView,
+  event: ThreadEvent | undefined,
+) => void;
 
 export type LoadPastResult = "loaded" | "noop" | "busy" | { error: string };
 
@@ -100,7 +103,12 @@ const STORE_AFTER_MS = 1_000;
 /** How many of the backend's pages one page of the past reads at most, to find one. */
 const PAST_READS = 10;
 
-const NO_PAST: ThreadPast = { pages: [], more: false, loading: false, error: null };
+const NO_PAST: ThreadPast = {
+  pages: [],
+  more: false,
+  loading: false,
+  error: null,
+};
 
 /**
  * Whether the thread said more than its state holds: its context was compacted or started over,
@@ -112,7 +120,9 @@ export function hasPast(state: Pick<ThreadState, "messages">): boolean {
   return (
     first?.role === "notice" &&
     first.parts.some(
-      (part) => part.type === "notice" && (part.kind === "compaction" || part.kind === "reset"),
+      (part) =>
+        part.type === "notice" &&
+        (part.kind === "compaction" || part.kind === "reset"),
     )
   );
 }
@@ -137,10 +147,13 @@ export function runningCommandsOf(
   return (state.resources ?? []).flatMap((one) => {
     if (one.kind !== "command") return [];
     const data = one.data as { jobId?: unknown; description?: unknown } | null;
-    const status = (one.state as { status?: unknown } | null | undefined)?.status;
+    const status = (one.state as { status?: unknown } | null | undefined)
+      ?.status;
     if (typeof data?.jobId !== "string" || status !== "running") return [];
     const described =
-      typeof data.description === "string" ? data.description.replace(/\s+/g, " ").trim() : "";
+      typeof data.description === "string"
+        ? data.description.replace(/\s+/g, " ").trim()
+        : "";
     const label =
       described === ""
         ? cut(one.title.replace(/\s+/g, " ").trim(), COMMAND_LABEL_CHARS)
@@ -165,7 +178,9 @@ const sleep = (ms: number, signal: AbortSignal) =>
   });
 
 const sentence = (error: unknown, fallback: string) =>
-  error instanceof Error && error.message.trim() !== "" ? error.message : fallback;
+  error instanceof Error && error.message.trim() !== ""
+    ? error.message
+    : fallback;
 
 type Entry = {
   view: ThreadView;
@@ -227,13 +242,20 @@ export function createThreads(options: ThreadsOptions) {
   };
 
   /** A new view, with its past started over where the state's past is another. */
-  const setView = (entry: Entry, view: Partial<ThreadView>, event?: ThreadEvent) => {
+  const setView = (
+    entry: Entry,
+    view: Partial<ThreadView>,
+    event?: ThreadEvent,
+  ) => {
     let next: ThreadView = { ...entry.view, ...view };
     const key = pastKeyOf(next.state);
     if (key !== entry.pastKey) {
       entry.pastKey = key;
       entry.before = undefined;
-      next = { ...next, past: key === "" ? NO_PAST : { ...NO_PAST, more: true } };
+      next = {
+        ...next,
+        past: key === "" ? NO_PAST : { ...NO_PAST, more: true },
+      };
     }
     entry.view = next;
     tell(entry, event);
@@ -253,12 +275,17 @@ export function createThreads(options: ThreadsOptions) {
 
   /** Read what storage kept of a thread, where nothing of it is held yet. */
   const loadStored = (threadId: string, entry: Entry): Promise<void> => {
-    if (options.storage === undefined || entry.view.state !== undefined) return Promise.resolve();
+    if (options.storage === undefined || entry.view.state !== undefined)
+      return Promise.resolve();
     const lostCount = entry.lostCount;
     entry.loading ??= options.storage
       .load(threadId)
       .then((state) => {
-        if (state === undefined || entry.view.state !== undefined || entry.view.status === "gone")
+        if (
+          state === undefined ||
+          entry.view.state !== undefined ||
+          entry.view.status === "gone"
+        )
           return;
         if (entry.lostCount !== lostCount) return;
         setView(entry, { state, status: "cached" });
@@ -354,12 +381,14 @@ export function createThreads(options: ThreadsOptions) {
         clearTimeout(entry.store);
         entry.store = undefined;
         const { state } = entry.view;
-        if (state !== undefined && !state.busy) options.storage?.save(threadId, state);
+        if (state !== undefined && !state.busy)
+          options.storage?.save(threadId, state);
       }
       entry.view = { ...entry.view, status: "cached" };
     }
     entry.keep = setTimeout(() => {
-      if (entry.listeners.size === 0 && entries.get(threadId) === entry) entries.delete(threadId);
+      if (entry.listeners.size === 0 && entries.get(threadId) === entry)
+        entries.delete(threadId);
     }, keepMs);
   };
 
@@ -383,7 +412,8 @@ export function createThreads(options: ThreadsOptions) {
       if (entry.abort === undefined && !closed) {
         const abort = new AbortController();
         entry.abort = abort;
-        if (entry.view.status === "gone") entry.view = { ...entry.view, status: "empty" };
+        if (entry.view.status === "gone")
+          entry.view = { ...entry.view, status: "empty" };
         void loadStored(threadId, entry);
         void pump(threadId, entry, abort.signal);
       }
@@ -423,7 +453,8 @@ export function createThreads(options: ThreadsOptions) {
     async prefetch(threadId: string): Promise<"kept" | "skipped" | "failed"> {
       if (deleting.has(threadId)) return "skipped";
       const entry = entryOf(threadId);
-      if (entry.view.state !== undefined || entry.abort !== undefined) return "skipped";
+      if (entry.view.state !== undefined || entry.abort !== undefined)
+        return "skipped";
       if (entry.listeners.size === 0) {
         clearTimeout(entry.keep);
         entry.keep = setTimeout(() => {
@@ -441,7 +472,8 @@ export function createThreads(options: ThreadsOptions) {
           { threadId },
           { signal: callOff.signal },
         )) as ThreadState;
-        if (entry.view.state !== undefined || entry.abort !== undefined) return "skipped";
+        if (entry.view.state !== undefined || entry.abort !== undefined)
+          return "skipped";
         if (entry.lostCount !== lostCount) return "skipped";
         setView(entry, { state, status: "cached" });
         return "kept";
@@ -450,7 +482,8 @@ export function createThreads(options: ThreadsOptions) {
         return callOff.signal.aborted ? "skipped" : "failed";
       } finally {
         calls.delete(callOff);
-        if (calls.size === 0 && ahead.get(threadId) === calls) ahead.delete(threadId);
+        if (calls.size === 0 && ahead.get(threadId) === calls)
+          ahead.delete(threadId);
       }
     },
 
@@ -491,23 +524,32 @@ export function createThreads(options: ThreadsOptions) {
       let more = true;
       let earlier: ChatMessage[] = [];
       try {
-        for (let read = 0; more && earlier.length === 0 && read < PAST_READS; read++) {
+        for (
+          let read = 0;
+          more && earlier.length === 0 && read < PAST_READS;
+          read++
+        ) {
           const page = (await options.call("threads.history", {
             threadId,
             ...(before === undefined ? {} : { before }),
           })) as { messages: ChatMessage[]; before: string | null };
           const held = new Set([
             ...(entry.view.state?.messages ?? []).map((message) => message.id),
-            ...entry.view.past.pages.flatMap((one) => one.map((message) => message.id)),
+            ...entry.view.past.pages.flatMap((one) =>
+              one.map((message) => message.id),
+            ),
           ]);
           earlier = page.messages.filter((message) => !held.has(message.id));
           if (page.before === null) more = false;
           else before = page.before;
         }
       } catch (error) {
-        if (entry.pastKey !== key || entry.lostCount !== lostCount) return "noop";
+        if (entry.pastKey !== key || entry.lostCount !== lostCount)
+          return "noop";
         const message = sentence(error, "Could not load earlier activity.");
-        setView(entry, { past: { ...entry.view.past, loading: false, error: message } });
+        setView(entry, {
+          past: { ...entry.view.past, loading: false, error: message },
+        });
         return { error: message };
       }
       // The thread's past changed meanwhile (compacted again): this page is of the one before.
@@ -515,7 +557,9 @@ export function createThreads(options: ThreadsOptions) {
       if (entry.pastKey !== key || entry.lostCount !== lostCount) return "noop";
       entry.before = before;
       const pages =
-        earlier.length === 0 ? entry.view.past.pages : [earlier, ...entry.view.past.pages];
+        earlier.length === 0
+          ? entry.view.past.pages
+          : [earlier, ...entry.view.past.pages];
       setView(entry, { past: { pages, more, loading: false, error: null } });
       return "loaded";
     },
@@ -528,14 +572,16 @@ export function createThreads(options: ThreadsOptions) {
      */
     async stop(threadId: string): Promise<void> {
       const state = await stateOf(threadId);
-      const stop = () => options.call("threads.stop", { threadId, holdQueue: true });
+      const stop = () =>
+        options.call("threads.stop", { threadId, holdQueue: true });
       if (state.busy || state.status === "working") {
         await stop();
         return;
       }
       const running = runningCommandsOf(state);
       if (running.length === 0) return;
-      for (const { jobId } of running) await options.call("commands.stop", { threadId, jobId });
+      for (const { jobId } of running)
+        await options.call("commands.stop", { threadId, jobId });
       await stop();
     },
 

@@ -49,10 +49,18 @@ export type FoundEntry = { path: string; kind: "file" | "directory" };
 export type SearchResult = { entries: FoundEntry[]; truncated: boolean };
 
 /** `machines.readFile`'s answer: the text, or why there is none. */
-export type FileRead = { text: string | null; size?: number; binary?: boolean; tooLarge?: boolean };
+export type FileRead = {
+  text: string | null;
+  size?: number;
+  binary?: boolean;
+  tooLarge?: boolean;
+};
 
 /** `machines.current`'s answer: the machine a thread stands on, and its home. */
-export type CurrentMachine = { machine: { name: string } | null; home: string | null };
+export type CurrentMachine = {
+  machine: { name: string } | null;
+  home: string | null;
+};
 
 /** What git says about a working directory, kept small enough to sit on the list. */
 export type GitState = {

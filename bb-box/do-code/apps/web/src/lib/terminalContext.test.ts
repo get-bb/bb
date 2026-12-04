@@ -14,7 +14,9 @@ import {
   type TerminalContextDraft,
 } from "./terminalContext";
 
-function makeContext(overrides?: Partial<TerminalContextDraft>): TerminalContextDraft {
+function makeContext(
+  overrides?: Partial<TerminalContextDraft>,
+): TerminalContextDraft {
   return {
     id: "context-1",
     threadId: ThreadId.make("thread-1"),
@@ -31,12 +33,16 @@ function makeContext(overrides?: Partial<TerminalContextDraft>): TerminalContext
 describe("terminalContext", () => {
   it("folds legacy producer ids consistently in records and references", () => {
     const context = makeContext({ id: "old terminal:one" });
-    const reference = collectComposerContextReferences(formatTerminalContextReference(context))[0];
+    const reference = collectComposerContextReferences(
+      formatTerminalContextReference(context),
+    )[0];
     expect(reference).toBeDefined();
     expect(reference?.contextId).toBe(terminalContextRecord(context).contextId);
   });
   it("formats terminal labels with line ranges", () => {
-    expect(formatTerminalContextLabel(makeContext())).toBe("Terminal 1 lines 12-13");
+    expect(formatTerminalContextLabel(makeContext())).toBe(
+      "Terminal 1 lines 12-13",
+    );
     expect(
       formatTerminalContextLabel(
         makeContext({
@@ -58,9 +64,14 @@ describe("terminalContext", () => {
     const first = formatTerminalContextReference(makeContext());
     const contexts = [makeContext()];
     expect(
-      migrateLegacyTerminalContextPlaceholders(`a ${placeholder} b ${placeholder}`, contexts),
+      migrateLegacyTerminalContextPlaceholders(
+        `a ${placeholder} b ${placeholder}`,
+        contexts,
+      ),
     ).toBe(`a ${first} b `);
-    expect(migrateLegacyTerminalContextPlaceholders("plain", contexts)).toBe("plain");
+    expect(migrateLegacyTerminalContextPlaceholders("plain", contexts)).toBe(
+      "plain",
+    );
   });
 
   it("marks contexts without snapshot text as expired and filters them from sendable contexts", () => {
@@ -74,6 +85,8 @@ describe("terminalContext", () => {
     expect(isTerminalContextExpired(liveContext)).toBe(false);
     expect(hasTerminalContextText(expiredContext)).toBe(false);
     expect(isTerminalContextExpired(expiredContext)).toBe(true);
-    expect(filterTerminalContextsWithText([expiredContext, liveContext])).toEqual([liveContext]);
+    expect(
+      filterTerminalContextsWithText([expiredContext, liveContext]),
+    ).toEqual([liveContext]);
   });
 });

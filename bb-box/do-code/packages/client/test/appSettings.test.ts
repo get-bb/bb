@@ -52,7 +52,9 @@ function server(
   };
 }
 
-function memory(initial?: AppSettingsKept): AppSettingsStorage & { kept?: AppSettingsKept } {
+function memory(
+  initial?: AppSettingsKept,
+): AppSettingsStorage & { kept?: AppSettingsKept } {
   const storage = {
     kept: initial,
     read: () => storage.kept,
@@ -64,15 +66,24 @@ function memory(initial?: AppSettingsKept): AppSettingsStorage & { kept?: AppSet
 describe("the catalog", () => {
   it("starts new threads on the person's default where it is offered, else the deployment's", () => {
     const listed = { models: MODELS, default: "openai/sol" };
-    expect(catalogOf(listed, { defaults: { model: "anthropic/opus", thinking: "high" } })).toEqual({
+    expect(
+      catalogOf(listed, {
+        defaults: { model: "anthropic/opus", thinking: "high" },
+      }),
+    ).toEqual({
       models: MODELS,
       defaultModel: "anthropic/opus",
       defaultThinking: "high",
     });
     expect(
-      catalogOf(listed, { defaults: { model: "gone/model", thinking: "nonsense" } }).defaultModel,
+      catalogOf(listed, {
+        defaults: { model: "gone/model", thinking: "nonsense" },
+      }).defaultModel,
     ).toBe("openai/sol");
-    expect(catalogOf(undefined, undefined)).toEqual({ models: [], defaultModel: "" });
+    expect(catalogOf(undefined, undefined)).toEqual({
+      models: [],
+      defaultModel: "",
+    });
   });
 });
 
@@ -89,19 +100,25 @@ describe("the settings in effect", () => {
   });
   it("keep a chosen model, Automatic, and give way to the default for one no longer offered", () => {
     expect(
-      resolveAppSettings({ newThreadModel: { model: "anthropic/opus", thinking: "high" } }, catalog)
-        .newThreadModel,
+      resolveAppSettings(
+        { newThreadModel: { model: "anthropic/opus", thinking: "high" } },
+        catalog,
+      ).newThreadModel,
     ).toEqual({
       model: "anthropic/opus",
       thinking: "high",
     });
-    expect(resolveAppSettings({ newThreadModel: null }, catalog).newThreadModel).toBeNull();
     expect(
-      resolveAppSettings({ newThreadModel: { model: "gone/model" } }, catalog).newThreadModel,
+      resolveAppSettings({ newThreadModel: null }, catalog).newThreadModel,
+    ).toBeNull();
+    expect(
+      resolveAppSettings({ newThreadModel: { model: "gone/model" } }, catalog)
+        .newThreadModel,
     ).toEqual({ model: "openai/sol" });
     // Before the models are known, a choice is taken as it is.
     expect(
-      resolveAppSettings({ newThreadModel: { model: "gone/model" } }, null).newThreadModel,
+      resolveAppSettings({ newThreadModel: { model: "gone/model" } }, null)
+        .newThreadModel,
     ).toEqual({ model: "gone/model" });
   });
 });
@@ -126,9 +143,18 @@ describe("the store", () => {
       },
       catalog: { defaultModel: "openai/sol" },
     });
-    expect(storage.kept?.saved).toEqual({ followUp: "queue", favoriteModels: ["anthropic/opus"] });
-    const again = createAppSettings({ call: async () => new Promise(() => {}), storage });
-    expect(again.state()).toMatchObject({ status: "cached", settings: { followUp: "queue" } });
+    expect(storage.kept?.saved).toEqual({
+      followUp: "queue",
+      favoriteModels: ["anthropic/opus"],
+    });
+    const again = createAppSettings({
+      call: async () => new Promise(() => {}),
+      storage,
+    });
+    expect(again.state()).toMatchObject({
+      status: "cached",
+      settings: { followUp: "queue" },
+    });
   });
 
   it("shows a change at once and saves the settings whole, the new thread's model pinned", async () => {
@@ -169,7 +195,9 @@ describe("the store", () => {
       store.save({ followUp: "queue" }),
       store.save({ favoriteModels: ["openai/sol"] }),
     ]);
-    const saves = gateway.calls.filter((call) => call.op === "users.saveAppSettings");
+    const saves = gateway.calls.filter(
+      (call) => call.op === "users.saveAppSettings",
+    );
     expect(saves).toHaveLength(2);
     expect(saves[1]!.input.settings).toMatchObject({
       followUp: "queue",
@@ -185,7 +213,10 @@ describe("the store", () => {
     expect(store.state().status).toBe("empty");
     gateway.down(false);
     await store.refresh();
-    expect(store.state()).toMatchObject({ status: "live", settings: { followUp: "queue" } });
+    expect(store.state()).toMatchObject({
+      status: "live",
+      settings: { followUp: "queue" },
+    });
     store.close();
   });
 });

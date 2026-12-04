@@ -25,7 +25,8 @@ export interface PreparedConnection {
 const preparedConnectionAtom = Atom.make((get): PreparedConnection | null => {
   const server = get(pageServerAtom).server;
   const phase = get(connectionStateAtom).phase;
-  if (server === null || (phase !== "connecting" && phase !== "connected")) return null;
+  if (server === null || (phase !== "connecting" && phase !== "connected"))
+    return null;
   // The same while it stays prepared; a new one each time it is prepared again.
   const previous = Option.getOrNull(get.self<PreparedConnection | null>());
   return previous ?? { label: server.label, httpBaseUrl: server.httpBaseUrl };
@@ -72,7 +73,11 @@ function sessionHasScope(
   scope: AuthEnvironmentScope,
 ): boolean {
   const session = Option.getOrNull(AsyncResult.value(result));
-  return result._tag !== "Failure" && session !== null && sessionGrantsScope(session, scope);
+  return (
+    result._tag !== "Failure" &&
+    session !== null &&
+    sessionGrantsScope(session, scope)
+  );
 }
 
 export function readEnvironmentScope(scope: AuthEnvironmentScope): boolean {

@@ -13,8 +13,12 @@ describe("nextThinking", () => {
   });
 
   it("steps from the default where the current level is not the model's", () => {
-    expect(nextThinking(["low", "medium", "high"], undefined, "medium", 1)).toBe("high");
-    expect(nextThinking(["low", "medium", "high"], undefined, undefined, 1)).toBe("low");
+    expect(
+      nextThinking(["low", "medium", "high"], undefined, "medium", 1),
+    ).toBe("high");
+    expect(
+      nextThinking(["low", "medium", "high"], undefined, undefined, 1),
+    ).toBe("low");
   });
 
   it("has nothing to step to with fewer than two levels", () => {
@@ -41,7 +45,11 @@ describe("thinkingMenuGroup", () => {
       value: "xhigh",
     });
     expect(
-      group.options.map((option) => [option.value, option.label, "endContent" in option]),
+      group.options.map((option) => [
+        option.value,
+        option.label,
+        "endContent" in option,
+      ]),
     ).toEqual([
       ["high", "High", true],
       ["xhigh", "Extra high", false],

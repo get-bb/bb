@@ -10,7 +10,8 @@ const attachmentId =
 describe("resolveMediaSource", () => {
   describe("direct URLs", () => {
     it("keeps the authored URL and decodes the display name once", () => {
-      const href = "https://cdn.example.com/clip%20one%2520%2Emp4?signature=a%2fb#t=2";
+      const href =
+        "https://cdn.example.com/clip%20one%2520%2Emp4?signature=a%2fb#t=2";
       expect(resolveMediaSource(href, { threadId })).toEqual({
         kind: "video",
         mimeType: "video/mp4",
@@ -34,7 +35,9 @@ describe("resolveMediaSource", () => {
     it("accepts extensionless image embeds only when asked", () => {
       const href = "https://cdn.example.com/render?id=42";
       expect(resolveMediaSource(href, { threadId })).toBeNull();
-      expect(resolveMediaSource(href, { threadId, imageEmbed: true })).toMatchObject({
+      expect(
+        resolveMediaSource(href, { threadId, imageEmbed: true }),
+      ).toMatchObject({
         kind: "image",
         mimeType: "image/*",
         name: "render",
@@ -44,7 +47,9 @@ describe("resolveMediaSource", () => {
     it.each(["data:image/png;base64,AAAA", "blob:https://app.example.com/id"])(
       "loads %s directly",
       (href) => {
-        expect(resolveMediaSource(href, { threadId, imageEmbed: true })).toMatchObject({
+        expect(
+          resolveMediaSource(href, { threadId, imageEmbed: true }),
+        ).toMatchObject({
           access: "direct",
           uri: href,
         });
@@ -63,7 +68,9 @@ describe("resolveMediaSource", () => {
       ["file://server/share/frame.png", "\\\\server\\share\\frame.png"],
       ["\\\\server\\share\\frame.png", "\\\\server\\share\\frame.png"],
     ])("resolves %s through the environment", (href, path) => {
-      expect(resolveMediaSource(href, { threadId, workspaceRoot: "/repo" })).toEqual({
+      expect(
+        resolveMediaSource(href, { threadId, workspaceRoot: "/repo" }),
+      ).toEqual({
         kind: "image",
         mimeType: "image/png",
         name: path.split(/[\\/]/).at(-1),
@@ -76,7 +83,10 @@ describe("resolveMediaSource", () => {
 
     it("joins relative paths to the workspace and records the relative reference", () => {
       expect(
-        resolveMediaSource("screens/logo.svg?v=2#mark", { threadId, workspaceRoot: "/repo" }),
+        resolveMediaSource("screens/logo.svg?v=2#mark", {
+          threadId,
+          workspaceRoot: "/repo",
+        }),
       ).toEqual({
         kind: "image",
         mimeType: "image/svg+xml",
@@ -88,7 +98,11 @@ describe("resolveMediaSource", () => {
         },
         srcFragment: "#mark",
         access: "environment",
-        resource: { _tag: "media-file", threadId, path: "/repo/screens/logo.svg" },
+        resource: {
+          _tag: "media-file",
+          threadId,
+          path: "/repo/screens/logo.svg",
+        },
       });
     });
 
@@ -107,7 +121,9 @@ describe("resolveMediaSource", () => {
     });
 
     it("separates a playback fragment from literal filename characters", () => {
-      expect(resolveMediaSource("/tmp/clip%23one.mp4#t=2", { threadId })).toMatchObject({
+      expect(
+        resolveMediaSource("/tmp/clip%23one.mp4#t=2", { threadId }),
+      ).toMatchObject({
         kind: "video",
         srcFragment: "#t=2",
         resource: { path: "/tmp/clip#one.mp4" },
@@ -115,7 +131,9 @@ describe("resolveMediaSource", () => {
     });
 
     it("cannot be loaded without a thread to mint through", () => {
-      expect(resolveMediaSource("/tmp/clip.mp4", { threadId: undefined })).toMatchObject({
+      expect(
+        resolveMediaSource("/tmp/clip.mp4", { threadId: undefined }),
+      ).toMatchObject({
         kind: "video",
         access: "unavailable",
       });
@@ -124,14 +142,18 @@ describe("resolveMediaSource", () => {
     it.each(["notes.txt", "/repo/README", "/repo/archive.zip"])(
       "returns null for the non-media path %s",
       (href) => {
-        expect(resolveMediaSource(href, { threadId, workspaceRoot: "/repo" })).toBeNull();
+        expect(
+          resolveMediaSource(href, { threadId, workspaceRoot: "/repo" }),
+        ).toBeNull();
       },
     );
   });
 
   it("serves attachment files in place like any other host path", () => {
     const path = `/home/demo/.do-code/userdata/attachments/${attachmentId}.mp4`;
-    expect(resolveMediaSource(path, { threadId, workspaceRoot: "/repo" })).toMatchObject({
+    expect(
+      resolveMediaSource(path, { threadId, workspaceRoot: "/repo" }),
+    ).toMatchObject({
       kind: "video",
       access: "environment",
       resource: { _tag: "media-file", threadId, path },

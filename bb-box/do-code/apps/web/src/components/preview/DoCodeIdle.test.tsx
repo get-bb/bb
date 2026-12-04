@@ -4,7 +4,14 @@
 import type { ScopedThreadRef } from "@do-code/shared/types";
 import { act } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import { CallError, Unreached } from "@do-code/client/page";
 
@@ -25,7 +32,8 @@ vi.mock("../../lib/doCodeCalls", () => ({
     backend.asked.push(path);
     const response = backend.answers[path]?.() ?? Response.json({});
     if (response.ok) return response.json();
-    if (response.status < 500) throw new CallError(path, response.status, "Refused");
+    if (response.status < 500)
+      throw new CallError(path, response.status, "Refused");
     throw new Unreached(path, "Not answered");
   },
 }));
@@ -36,8 +44,10 @@ const render = (element: React.ReactElement) =>
     else renderer = create(element);
   });
 /** Whatever was asked for is answered, and what follows from the answer is drawn. */
-const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(10)));
-const idle = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const settle = () =>
+  act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+const idle = (ms: number) =>
+  act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 beforeEach(() => {
   vi.useFakeTimers({ now: 1_000_000 });
@@ -45,8 +55,14 @@ beforeEach(() => {
   answers = backend.answers = {};
   // The hooks listen for the window being looked at again; nothing here looks away.
   const events = new EventTarget();
-  vi.stubGlobal("document", Object.assign(events, { visibilityState: "visible" }));
-  vi.stubGlobal("window", Object.assign(new EventTarget(), { localStorage: undefined }));
+  vi.stubGlobal(
+    "document",
+    Object.assign(events, { visibilityState: "visible" }),
+  );
+  vi.stubGlobal(
+    "window",
+    Object.assign(new EventTarget(), { localStorage: undefined }),
+  );
 });
 afterEach(() => {
   act(() => renderer?.unmount());
@@ -58,7 +74,9 @@ afterEach(() => {
 describe("what is pinned beside an open thread", () => {
   const ref = { threadId: "t-panels" } as unknown as ScopedThreadRef;
   let tabs: ReadonlyArray<string> = [];
-  function Probe(props: { signal: { run: string; panels: string | undefined } | null }) {
+  function Probe(props: {
+    signal: { run: string; panels: string | undefined } | null;
+  }) {
     tabs = useDoCodePanelTabs(ref, props.signal);
     return null;
   }
@@ -101,7 +119,9 @@ describe("what is pinned beside an open thread", () => {
 
   it("is not asked for before the thread is read, and asks nothing of panels a thread says it has none of", async () => {
     const other = { threadId: "t-empty" } as unknown as ScopedThreadRef;
-    function Empty(props: { signal: { run: string; panels: string | undefined } | null }) {
+    function Empty(props: {
+      signal: { run: string; panels: string | undefined } | null;
+    }) {
       tabs = useDoCodePanelTabs(other, props.signal);
       return null;
     }
@@ -121,7 +141,9 @@ describe("a question of the side-channel", () => {
     const wait = async (ms: number) => void waits.push(ms);
     let failures = 2;
     answers["/down"] = () =>
-      failures-- > 0 ? new Response("restarting", { status: 503 }) : Response.json({ ok: 1 });
+      failures-- > 0
+        ? new Response("restarting", { status: 503 })
+        : Response.json({ ok: 1 });
     await expect(getDoCodeJson("/down", wait)).resolves.toEqual({ ok: 1 });
     expect(waits).toEqual([1_000, 4_000]);
 
@@ -130,7 +152,9 @@ describe("a question of the side-channel", () => {
     expect(asked.filter((path) => path === "/gone")).toHaveLength(1);
 
     answers["/dead"] = () => new Response("no", { status: 500 });
-    await expect(getDoCodeJson("/dead", wait)).rejects.toThrow("/dead was not answered");
+    await expect(getDoCodeJson("/dead", wait)).rejects.toThrow(
+      "/dead was not answered",
+    );
     expect(asked.filter((path) => path === "/dead")).toHaveLength(3);
   });
 });

@@ -3,7 +3,11 @@
 // (the ids a live message was first seen under, the queued messages it showed, the requests it
 // saw answered), its runs and the order it heard of its messages in, drawn once per change at
 // most every 60 ms while text streams (DESIGN.md, "Translating a thread").
-import type { ThreadEvent, ThreadState, ThreadSummary } from "@do-code/protocol";
+import type {
+  ThreadEvent,
+  ThreadState,
+  ThreadSummary,
+} from "@do-code/protocol";
 import type { ThreadRows } from "../threadRows.ts";
 import type { ThreadPast, Threads, ThreadView } from "../thread.ts";
 import type { ThreadRuns } from "../runs.ts";
@@ -24,7 +28,12 @@ import {
 } from "./aliases.ts";
 
 /** How a followed thread stands: `EnvironmentThreadStatus` in the web app (`model/state/threadState.ts`). */
-export type FollowedThreadStatus = "empty" | "cached" | "synchronizing" | "live" | "deleted";
+export type FollowedThreadStatus =
+  | "empty"
+  | "cached"
+  | "synchronizing"
+  | "live"
+  | "deleted";
 
 export type FollowedThread = {
   /**
@@ -65,7 +74,12 @@ export type FollowedThread = {
   readonly past: ThreadPast;
 };
 
-const NO_PAST: ThreadPast = { pages: [], more: false, loading: false, error: null };
+const NO_PAST: ThreadPast = {
+  pages: [],
+  more: false,
+  loading: false,
+  error: null,
+};
 
 const NONE_ANSWERED: ReadonlyMap<string, AnsweredRequest> = new Map();
 
@@ -74,7 +88,10 @@ const answeredNow = (
   before: ReadonlyMap<string, AnsweredRequest>,
   now: ReadonlyMap<string, AnsweredRequest>,
 ): ReadonlyMap<string, AnsweredRequest> => {
-  if (before.size === now.size && [...now].every(([id, answered]) => before.get(id) === answered))
+  if (
+    before.size === now.size &&
+    [...now].every(([id, answered]) => before.get(id) === answered)
+  )
     return before;
   return now.size === 0 ? NONE_ANSWERED : new Map(now);
 };
@@ -190,9 +207,15 @@ export function createThreadViews(options: ThreadViewsOptions) {
           ? { ...EMPTY, status }
           : {
               ...entry.current,
-              status: entry.current.state === undefined ? status : entry.current.status,
+              status:
+                entry.current.state === undefined
+                  ? status
+                  : entry.current.status,
             };
-      if (next.status !== entry.current.status || next.state !== entry.current.state) {
+      if (
+        next.status !== entry.current.status ||
+        next.state !== entry.current.state
+      ) {
         entry.current = next;
         tell(entry);
       }
@@ -202,7 +225,11 @@ export function createThreadViews(options: ThreadViewsOptions) {
       // Nothing is said meanwhile, whatever else changes: the thread at work, or anything said
       // after the message, is what ends the wait.
       const wait = entry.unbegun.until - Date.now();
-      if (!state.busy && state.messages.at(-1)?.id === entry.unbegun.messageId && wait > 0) {
+      if (
+        !state.busy &&
+        state.messages.at(-1)?.id === entry.unbegun.messageId &&
+        wait > 0
+      ) {
         entry.timer = setTimeout(() => flush(entry), wait);
         return;
       }
@@ -212,7 +239,10 @@ export function createThreadViews(options: ThreadViewsOptions) {
     const runs = threadRunsOfAliases(state, summary, entry.aliases);
     const heard = keepHeardOrder(
       entry.heard,
-      heardMessagesOf(state, runs, { createdAt: summary.createdAt, idOf: entry.idOf }),
+      heardMessagesOf(state, runs, {
+        createdAt: summary.createdAt,
+        idOf: entry.idOf,
+      }),
     );
     entry.heard = heard;
     entry.current = {
@@ -238,7 +268,11 @@ export function createThreadViews(options: ThreadViewsOptions) {
     else entry.timer ??= setTimeout(() => flush(entry), wait);
   };
 
-  const heard = (entry: Open, view: ThreadView, event: ThreadEvent | undefined) => {
+  const heard = (
+    entry: Open,
+    view: ThreadView,
+    event: ThreadEvent | undefined,
+  ) => {
     if (event === undefined) {
       schedule(entry, true);
       return;
@@ -253,14 +287,18 @@ export function createThreadViews(options: ThreadViewsOptions) {
       !state.busy &&
       state.messages.length > entry.count
     ) {
-      entry.unbegun = { messageId: event.message.id, until: Date.now() + runBeginsWithin };
+      entry.unbegun = {
+        messageId: event.message.id,
+        until: Date.now() + runBeginsWithin,
+      };
     }
     entry.count = state?.messages.length ?? 0;
     schedule(entry, event.type !== "message");
     // A tool call that ended, a run that came to rest and a change to what the thread works on
     // are when its repository may have changed.
     if (
-      (event.type === "tool" && (event.status === "done" || event.status === "error")) ||
+      (event.type === "tool" &&
+        (event.status === "done" || event.status === "error")) ||
       (event.type === "busy" && !event.busy) ||
       event.type === "resources"
     ) {
@@ -306,13 +344,16 @@ export function createThreadViews(options: ThreadViewsOptions) {
           void rows
             .listed()
             .then(() =>
-              rows.get(threadId) === undefined && threads.view(threadId)?.status !== "gone"
+              rows.get(threadId) === undefined &&
+              threads.view(threadId)?.status !== "gone"
                 ? rows.refresh(threadId)
                 : true,
             )
             .catch(() => {});
         }
-        made.stopFollowing = threads.follow(threadId, (view, event) => heard(made, view, event));
+        made.stopFollowing = threads.follow(threadId, (view, event) =>
+          heard(made, view, event),
+        );
       }
       const held = entry;
       held.listeners.add(listener);
@@ -331,10 +372,12 @@ export function createThreadViews(options: ThreadViewsOptions) {
     },
 
     /** The view now, of a thread followed here. */
-    current: (threadId: string): FollowedThread | undefined => open.get(threadId)?.current,
+    current: (threadId: string): FollowedThread | undefined =>
+      open.get(threadId)?.current,
 
     /** The id aliases of a thread followed here, for answering its requests. */
-    aliasesOf: (threadId: string): IdAliases | undefined => open.get(threadId)?.aliases,
+    aliasesOf: (threadId: string): IdAliases | undefined =>
+      open.get(threadId)?.aliases,
 
     /** Draw a followed thread again now (a request was answered: its item says so). */
     poke(threadId: string) {
@@ -345,7 +388,8 @@ export function createThreadViews(options: ThreadViewsOptions) {
     /** Read the next page of a followed thread's past (`Threads.loadPast`). */
     async loadPast(threadId: string): Promise<LoadEarlierResult> {
       const entry = open.get(threadId);
-      if (entry === undefined || entry.current.state === undefined) return { _tag: "noop" };
+      if (entry === undefined || entry.current.state === undefined)
+        return { _tag: "noop" };
       const result = await threads.loadPast(threadId);
       if (result === "loaded") {
         flush(entry);

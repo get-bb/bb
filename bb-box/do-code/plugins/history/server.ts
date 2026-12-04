@@ -3,8 +3,21 @@ import { readableFrom } from "@do-code/server";
 import { defineTool, section, Type } from "@do-code/plugin/agent";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { type Hit, history, type Search, THREADS_SEARCHED, type ThreadSearch } from "./contract.ts";
-import { entryText, hitLimit, matchedTerms, rank, searchTerms, snippet } from "./search.ts";
+import {
+  type Hit,
+  history,
+  type Search,
+  THREADS_SEARCHED,
+  type ThreadSearch,
+} from "./contract.ts";
+import {
+  entryText,
+  hitLimit,
+  matchedTerms,
+  rank,
+  searchTerms,
+  snippet,
+} from "./search.ts";
 
 const PAGE_SIZE = 200;
 /** Entries one thread reads for a search. Past it, the search says it did not look at everything. */
@@ -12,12 +25,14 @@ const SCAN_BUDGET = 10_000;
 /** How many threads are asked at once. Each one asked may have to be loaded first. */
 const ASKED_AT_ONCE = 6;
 
-const when = (at: number | null) => (at === null ? "" : new Date(at).toISOString().slice(0, 10));
+const when = (at: number | null) =>
+  at === null ? "" : new Date(at).toISOString().slice(0, 10);
 
 /** The query's words, or a refusal when it has none. */
 function termsOf(query: string): string[] {
   const terms = searchTerms(query);
-  if (terms.length === 0) fail("invalid", "Give at least one word to search for.");
+  if (terms.length === 0)
+    fail("invalid", "Give at least one word to search for.");
   return terms;
 }
 
@@ -51,7 +66,10 @@ export const historyPlugin = definePlugin({
         for (const thread of listed.threads) {
           const closed = thread.private || thread.parentId !== null;
           if (from === null || !closed) shown.push(thread);
-          else if (db !== null && (await readableFrom(db as never, thread.id, from))) {
+          else if (
+            db !== null &&
+            (await readableFrom(db as never, thread.id, from))
+          ) {
             shown.push(thread);
           }
         }
@@ -103,52 +121,68 @@ export const historyPlugin = definePlugin({
     const thread = bb.thread;
     if (bb.realm !== "thread" || thread === null) return;
 
-    bb.implement(history.searchThread, async ({ query, limit }): Promise<ThreadSearch> => {
-      const terms = termsOf(query);
-      const harness = await bb.harness();
-      if (harness === null) return { hits: [], complete: true, partial: false };
-      const [info, root] = await Promise.all([thread.info(), harness.root(BACKGROUND_CONTEXT)]);
+    bb.implement(
+      history.searchThread,
+      async ({ query, limit }): Promise<ThreadSearch> => {
+        const terms = termsOf(query);
+        const harness = await bb.harness();
+        if (harness === null)
+          return { hits: [], complete: true, partial: false };
+        const [info, root] = await Promise.all([
+          thread.info(),
+          harness.root(BACKGROUND_CONTEXT),
+        ]);
 
-      const hits: Hit[] = [];
-      let scanned = 0;
-      let complete = true;
-      let cursor: Parameters<typeof root.entries>[2];
-      do {
-        if (scanned >= SCAN_BUDGET) {
-          complete = false;
-          break;
-        }
-        const page = await root.entries({}, PAGE_SIZE, cursor, BACKGROUND_CONTEXT);
-        scanned += page.items.length;
-        for (const entry of page.items) {
-          const said = entryText(entry);
-          if (said === undefined) continue;
-          const found = matchedTerms(said.text, terms);
-          if (found.length === 0) continue;
-          hits.push({
-            threadId: thread.id,
-            threadTitle: info.title,
-            messageId: String(entry.id),
-            role: said.role,
-            at: said.at ?? null,
-            snippet: snippet(said.text, found),
-            matched: found.length,
-          });
-        }
-        cursor = page.next;
-      } while (cursor !== undefined);
-      const ranked = rank(hits, terms.length, hitLimit(limit));
-      return { ...ranked, complete: complete && ranked.complete };
+        const hits: Hit[] = [];
+        let scanned = 0;
+        let complete = true;
+        let cursor: Parameters<typeof root.entries>[2];
+        do {
+          if (scanned >= SCAN_BUDGET) {
+            complete = false;
+            break;
+          }
+          const page = await root.entries(
+            {},
+            PAGE_SIZE,
+            cursor,
+            BACKGROUND_CONTEXT,
+          );
+          scanned += page.items.length;
+          for (const entry of page.items) {
+            const said = entryText(entry);
+            if (said === undefined) continue;
+            const found = matchedTerms(said.text, terms);
+            if (found.length === 0) continue;
+            hits.push({
+              threadId: thread.id,
+              threadTitle: info.title,
+              messageId: String(entry.id),
+              role: said.role,
+              at: said.at ?? null,
+              snippet: snippet(said.text, found),
+              matched: found.length,
+            });
+          }
+          cursor = page.next;
+        } while (cursor !== undefined);
+        const ranked = rank(hits, terms.length, hitLimit(limit));
+        return { ...ranked, complete: complete && ranked.complete };
+      },
+    );
+
+    const text = (value: string) => ({
+      output: [{ type: "text" as const, text: value }],
     });
-
-    const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] });
     bb.agent.extend({
       tools: [
         defineTool({
           name: "search_history",
           description: `Look through what was said in the other threads of this workspace that the person you are answering may see. Finds messages containing all the given words, or failing that the ones with the most of them. Only the ${THREADS_SEARCHED} most recently updated threads are searched, so an old thread may be missed. Use it when the user refers to something that is not in this thread or in your memory.`,
           parameters: Type.Object({
-            query: Type.String({ description: 'Words to find. Quote a "whole phrase".' }),
+            query: Type.String({
+              description: 'Words to find. Quote a "whole phrase".',
+            }),
           }),
           execute: async (args) => {
             let found: Search;
@@ -167,7 +201,11 @@ export const historyPlugin = definePlugin({
                 ? ""
                 : `(${skipped} less recently updated ${skipped === 1 ? "thread was" : "threads were"} not searched.)`;
             if (hits.length === 0) {
-              return text(["Nothing in the other threads matches that.", unseen].join(" ").trim());
+              return text(
+                ["Nothing in the other threads matches that.", unseen]
+                  .join(" ")
+                  .trim(),
+              );
             }
             const lines = hits.map(
               (hit) =>
@@ -176,11 +214,15 @@ export const historyPlugin = definePlugin({
                 }: ${hit.snippet}`,
             );
             if (partial) {
-              lines.unshift("No message has all of those words. These have the most of them:");
+              lines.unshift(
+                "No message has all of those words. These have the most of them:",
+              );
             }
             if (unseen !== "") lines.push(unseen);
             else if (!complete) {
-              lines.push("(There may be more; narrow the search to see other matches.)");
+              lines.push(
+                "(There may be more; narrow the search to see other matches.)",
+              );
             }
             return { ...text(lines.join("\n")), details: { hits } };
           },

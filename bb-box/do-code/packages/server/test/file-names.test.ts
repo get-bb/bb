@@ -8,7 +8,9 @@ import {
 
 describe("a file's name, to save it under", () => {
   it("keeps only a name: no folder, nothing unseen, no dot or space at either end", () => {
-    expect(cleanFileName("../Résumé notes/plan.txt")).toBe("Résumé notes_plan.txt");
+    expect(cleanFileName("../Résumé notes/plan.txt")).toBe(
+      "Résumé notes_plan.txt",
+    );
     expect(cleanFileName("C:\\Users\\ada\\a.png")).toBe("C:_Users_ada_a.png");
     expect(cleanFileName("a\u0000b\nc\td.txt")).toBe("ab c d.txt");
     // Turned around, it would read as a picture.
@@ -25,16 +27,24 @@ describe("a file's name, to save it under", () => {
     const cut = cleanFileName(long)!;
     expect(Array.from(cut)).toHaveLength(MAX_FILE_NAME_CHARS);
     expect(cut.endsWith("ää.pdf")).toBe(true);
-    expect(Array.from(cleanFileName("x".repeat(250))!)).toHaveLength(MAX_FILE_NAME_CHARS);
+    expect(Array.from(cleanFileName("x".repeat(250))!)).toHaveLength(
+      MAX_FILE_NAME_CHARS,
+    );
   });
 
   it("is made up from what the file is where it has none", () => {
     expect(nameToSave(undefined, "file", "text/plain")).toBe("file.txt");
     expect(nameToSave(undefined, "picture", "image/jpeg")).toBe("picture.jpg");
-    expect(nameToSave(undefined, "picture-2", "image/png")).toBe("picture-2.png");
+    expect(nameToSave(undefined, "picture-2", "image/png")).toBe(
+      "picture-2.png",
+    );
     expect(nameToSave(undefined, "file", "image/svg+xml")).toBe("file.svg");
-    expect(nameToSave(undefined, "file", "application/octet-stream")).toBe("file");
-    expect(nameToSave(undefined, "file", "application/vnd.ms-excel")).toBe("file");
+    expect(nameToSave(undefined, "file", "application/octet-stream")).toBe(
+      "file",
+    );
+    expect(nameToSave(undefined, "file", "application/vnd.ms-excel")).toBe(
+      "file",
+    );
     expect(nameToSave("../", "file", "application/pdf")).toBe("file.pdf");
     expect(nameToSave("notes.md", "file", "text/plain")).toBe("notes.md");
   });

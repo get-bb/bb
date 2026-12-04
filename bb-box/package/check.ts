@@ -21,25 +21,35 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
 const { name } = JSON.parse(readFileSync(join(here, "package.json"), "utf8"));
 /** The scenario's test (scenario.test.ts), by its name. */
-const scenario = "Ada invites Bea; a thread in Do Code reaches each of them live";
+const scenario =
+  "Ada invites Bea; a thread in Do Code reaches each of them live";
 const started = Date.now();
-const seconds = (from: number) => `${((Date.now() - from) / 1000).toFixed(1)} s`;
+const seconds = (from: number) =>
+  `${((Date.now() - from) / 1000).toFixed(1)} s`;
 
 const work = mkdtempSync(join(tmpdir(), "bb-box-package-"));
 let failed = false;
 try {
-  const packed = execFileSync("npm", ["pack", "--pack-destination", work, "--silent"], {
-    cwd: join(here, "dist"),
-    encoding: "utf8",
-  }).trim();
+  const packed = execFileSync(
+    "npm",
+    ["pack", "--pack-destination", work, "--silent"],
+    {
+      cwd: join(here, "dist"),
+      encoding: "utf8",
+    },
+  ).trim();
   const tarball = join(work, packed);
   const install = join(work, "install");
   const installing = Date.now();
   execFileSync("mkdir", [install]);
-  execFileSync("npm", ["install", "--no-audit", "--no-fund", "--silent", tarball], {
-    cwd: install,
-    stdio: "inherit",
-  });
+  execFileSync(
+    "npm",
+    ["install", "--no-audit", "--no-fund", "--silent", tarball],
+    {
+      cwd: install,
+      stdio: "inherit",
+    },
+  );
   console.log(
     `packed ${packed} (${(statSync(tarball).size / 1024).toFixed(0)} KB), ` +
       `installed in ${install} in ${seconds(installing)}`,
@@ -48,7 +58,9 @@ try {
   const env = {
     ...process.env,
     BB_BOX_PACKAGE_DIR: install,
-    BB_BOX_TEST_PORT: String(Number(process.env["BB_BOX_TEST_PORT"] ?? 20900) + 60),
+    BB_BOX_TEST_PORT: String(
+      Number(process.env["BB_BOX_TEST_PORT"] ?? 20900) + 60,
+    ),
   };
   const vitest = (cwd: string, args: string[]) => {
     const from = Date.now();
@@ -63,12 +75,22 @@ try {
   // The scenario must have run and passed once in each engine the run uses, by name, not been
   // filtered away (by a renamed test, say).
   const report = join(work, "scenario.json");
-  vitest(here, ["--reporter=default", "--reporter=json", `--outputFile.json=${report}`]);
+  vitest(here, [
+    "--reporter=default",
+    "--reporter=json",
+    `--outputFile.json=${report}`,
+  ]);
   const results: Array<{ fullName: string; status: string }> = JSON.parse(
     readFileSync(report, "utf8"),
-  ).testResults.flatMap((file: { assertionResults: unknown[] }) => file.assertionResults);
-  const passed = results.filter((test) => test.status === "passed").map((test) => test.fullName);
-  const passedIn = engines.filter((engine) => passed.includes(`${engine} ${scenario}`));
+  ).testResults.flatMap(
+    (file: { assertionResults: unknown[] }) => file.assertionResults,
+  );
+  const passed = results
+    .filter((test) => test.status === "passed")
+    .map((test) => test.fullName);
+  const passedIn = engines.filter((engine) =>
+    passed.includes(`${engine} ${scenario}`),
+  );
   console.log(`the scenario passed in: ${passedIn.join(", ") || "none"}`);
   if (passedIn.length !== engines.length) {
     console.log(
@@ -79,5 +101,7 @@ try {
 } finally {
   rmSync(work, { recursive: true, force: true });
 }
-console.log(`${name}: check:package ${failed ? "FAILED" : "passed"} in ${seconds(started)}`);
+console.log(
+  `${name}: check:package ${failed ? "FAILED" : "passed"} in ${seconds(started)}`,
+);
 process.exit(failed ? 1 : 0);

@@ -7,7 +7,12 @@
 // module (`test/portable.test.ts`).
 
 /** The signed-in person, as the page knows them: the member the platform opened the frame for. */
-export type SessionUser = { id: string; name: string; email: string; image?: string | null };
+export type SessionUser = {
+  id: string;
+  name: string;
+  email: string;
+  image?: string | null;
+};
 
 /** What a subscription is told: an event, events missed (read again), or its end. */
 export type TopicHandlers = {
@@ -60,7 +65,11 @@ export type PageHost = {
    * and a thread's id). Resolves once subscribed, so a read made after it misses nothing, with
    * what ends it; rejects as `call` does.
    */
-  subscribe(topic: "member" | "thread", key: string, handlers: TopicHandlers): Promise<() => void>;
+  subscribe(
+    topic: "member" | "thread",
+    key: string,
+    handlers: TopicHandlers,
+  ): Promise<() => void>;
   /**
    * Follow the person's computers in Machines (`app.bb.machines`'s `computers` topic, on their
    * own key): `changed` with a computer's id when what a page shows of it changed (its name,
@@ -68,7 +77,10 @@ export type PageHost = {
    * `gone` when events were missed. Resolves once subscribed, with what ends it. A host that
    * cannot (Machines is not there) has none.
    */
-  followComputers?(handlers: { changed(machine: string): void; gone(): void }): Promise<() => void>;
+  followComputers?(handlers: {
+    changed(machine: string): void;
+    gone(): void;
+  }): Promise<() => void>;
   /**
    * Whether the platform runs Do Code's backend: `stopped` once it exits, `running` once calls
    * are routed to it again; told at once (`running` until told otherwise) and on each change.
@@ -76,6 +88,8 @@ export type PageHost = {
   onBackend?(listener: (state: "running" | "stopped") => void): () => void;
   /** How the frame's link to the platform stands, told at once and on each change. */
   onState?(
-    listener: (state: "connecting" | "live" | "reconnecting" | "signed-out") => void,
+    listener: (
+      state: "connecting" | "live" | "reconnecting" | "signed-out",
+    ) => void,
   ): () => void;
 };

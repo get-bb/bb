@@ -8,7 +8,12 @@ type Runtime = Parameters<typeof sortInboxThreads>[0][number]["runtime"];
 const thread = (
   id: string,
   at: string,
-  input: { input?: boolean; approval?: boolean; runtime?: Runtime; sentAt?: string } = {},
+  input: {
+    input?: boolean;
+    approval?: boolean;
+    runtime?: Runtime;
+    sentAt?: string;
+  } = {},
 ) => ({
   id: ThreadId.make(id),
   hasPendingApprovals: input.approval ?? false,
@@ -29,7 +34,13 @@ describe("the inbox's order", () => {
       thread("asks", "2026-11-14T06:00:00.000Z", { input: true }),
       thread("approval", "2026-11-14T09:00:00.000Z", { approval: true }),
     ]);
-    expect(sorted.map((entry) => entry.id)).toEqual(["approval", "asks", "working", "new", "old"]);
+    expect(sorted.map((entry) => entry.id)).toEqual([
+      "approval",
+      "asks",
+      "working",
+      "new",
+      "old",
+    ]);
   });
 
   it("orders by the time a row shows: the last message sent, else the last change", () => {
@@ -38,9 +49,10 @@ describe("the inbox's order", () => {
     });
     expect(inboxTimeOf(sent)).toBe("2026-11-14T11:00:00.000Z");
     expect(
-      sortInboxThreads([thread("changed", "2026-11-14T10:00:00.000Z"), sent]).map(
-        (entry) => entry.id,
-      ),
+      sortInboxThreads([
+        thread("changed", "2026-11-14T10:00:00.000Z"),
+        sent,
+      ]).map((entry) => entry.id),
     ).toEqual(["sent", "changed"]);
   });
 

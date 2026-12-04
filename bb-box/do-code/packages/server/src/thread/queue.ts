@@ -168,8 +168,9 @@ export class ThreadQueue {
   /** Whether anything waits, without reading what. */
   async any(): Promise<boolean> {
     return (
-      (await this.#sql.get<{ one: number }>("SELECT 1 AS one FROM docode_queue LIMIT 1")) !==
-      undefined
+      (await this.#sql.get<{ one: number }>(
+        "SELECT 1 AS one FROM docode_queue LIMIT 1",
+      )) !== undefined
     );
   }
 
@@ -192,13 +193,19 @@ export class ThreadQueue {
 
   async has(id: string): Promise<boolean> {
     return (
-      (await this.#sql.get<{ id: string }>("SELECT id FROM docode_queue WHERE id = ?", id)) !==
-      undefined
+      (await this.#sql.get<{ id: string }>(
+        "SELECT id FROM docode_queue WHERE id = ?",
+        id,
+      )) !== undefined
     );
   }
 
   async edit(id: string, text: string): Promise<void> {
-    await this.#sql.run("UPDATE docode_queue SET text = ? WHERE id = ?", text, id);
+    await this.#sql.run(
+      "UPDATE docode_queue SET text = ? WHERE id = ?",
+      text,
+      id,
+    );
   }
 
   async remove(id: string): Promise<void> {
@@ -207,11 +214,21 @@ export class ThreadQueue {
 
   /** Move a message to just before another, or to the end. Both must be in the queue. */
   async move(id: string, beforeId: string | null): Promise<void> {
-    const order = (await this.list()).map((message) => message.id).filter((one) => one !== id);
-    order.splice(beforeId === null ? order.length : order.indexOf(beforeId), 0, id);
+    const order = (await this.list())
+      .map((message) => message.id)
+      .filter((one) => one !== id);
+    order.splice(
+      beforeId === null ? order.length : order.indexOf(beforeId),
+      0,
+      id,
+    );
     await this.#sql.transaction(async (tx) => {
       for (const [position, one] of order.entries()) {
-        await tx.run("UPDATE docode_queue SET position = ? WHERE id = ?", position, one);
+        await tx.run(
+          "UPDATE docode_queue SET position = ? WHERE id = ?",
+          position,
+          one,
+        );
       }
     });
   }
@@ -222,7 +239,10 @@ export class ThreadQueue {
    * has the note, and finds the harness's submission by that request (`steered`). A run that is
    * stopped first leaves it untaken, and it is put back in the queue (`takeBack`).
    */
-  async steering(request: string, message: Omit<QueuedMessage, "held">): Promise<void> {
+  async steering(
+    request: string,
+    message: Omit<QueuedMessage, "held">,
+  ): Promise<void> {
     await this.#sql.run(
       "INSERT OR REPLACE INTO docode_steers (submission, request, message) VALUES (?, ?, ?)",
       pendingKey(request),
@@ -242,7 +262,10 @@ export class ThreadQueue {
 
   /** The harness never had the steer sent under `request`: there is nothing to keep. */
   async unsteered(request: string): Promise<void> {
-    await this.#sql.run("DELETE FROM docode_steers WHERE submission = ?", pendingKey(request));
+    await this.#sql.run(
+      "DELETE FROM docode_steers WHERE submission = ?",
+      pendingKey(request),
+    );
   }
 
   /**
@@ -251,7 +274,10 @@ export class ThreadQueue {
    * it meant. Once held, a steer stays to be held.
    */
   async takingBack(held: boolean): Promise<void> {
-    await this.#sql.run("UPDATE docode_steers SET back = MAX(COALESCE(back, 0), ?)", held ? 1 : 0);
+    await this.#sql.run(
+      "UPDATE docode_steers SET back = MAX(COALESCE(back, 0), ?)",
+      held ? 1 : 0,
+    );
   }
 
   /**
@@ -265,10 +291,14 @@ export class ThreadQueue {
       request: string | null;
       message: string;
       back: number | null;
-    }>("SELECT submission, request, message, back FROM docode_steers ORDER BY rowid");
+    }>(
+      "SELECT submission, request, message, back FROM docode_steers ORDER BY rowid",
+    );
     return rows.map((row) => ({
       submission:
-        row.request !== null && row.submission === pendingKey(row.request) ? null : row.submission,
+        row.request !== null && row.submission === pendingKey(row.request)
+          ? null
+          : row.submission,
       request: row.request,
       message: JSON.parse(row.message) as Omit<QueuedMessage, "held">,
       back: row.back === null ? null : { held: Number(row.back) === 1 },
@@ -285,7 +315,10 @@ export class ThreadQueue {
     held: boolean,
   ): Promise<void> {
     await this.#sql.transaction(async (tx) => {
-      const first = await tx.get<{ position: number | null; held: number | null }>(
+      const first = await tx.get<{
+        position: number | null;
+        held: number | null;
+      }>(
         "SELECT MIN(position) AS position, MAX(held) AS held FROM docode_queue",
       );
       const start = Number(first?.position ?? 0) - back.length;
@@ -308,10 +341,16 @@ export class ThreadQueue {
           message.createdAt,
           hold ? 1 : 0,
         );
-        await tx.run("DELETE FROM docode_steers WHERE submission = ?", steer.submission);
+        await tx.run(
+          "DELETE FROM docode_steers WHERE submission = ?",
+          steer.submission,
+        );
       }
       for (const submission of taken) {
-        await tx.run("DELETE FROM docode_steers WHERE submission = ?", submission);
+        await tx.run(
+          "DELETE FROM docode_steers WHERE submission = ?",
+          submission,
+        );
       }
     });
   }
@@ -353,7 +392,10 @@ export class ThreadQueue {
 }
 
 /** The queue as a client is shown it, after what the running work has yet to take in. */
-export function queuedInputs(queue: readonly QueuedMessage[], after: number): QueuedInput[] {
+export function queuedInputs(
+  queue: readonly QueuedMessage[],
+  after: number,
+): QueuedInput[] {
   return queue.map((message, index) => ({
     id: message.id,
     mode: "followUp",

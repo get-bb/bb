@@ -8,7 +8,11 @@
  */
 import type { ThreadState } from "@do-code/protocol";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { cleanUp, type Running, withTwo } from "../../../platform/test/platform.ts";
+import {
+  cleanUp,
+  type Running,
+  withTwo,
+} from "../../../platform/test/platform.ts";
 import { stopDaemons, Via } from "../../machines/test/helpers.ts";
 import { serversComputer, withComputer } from "./computer.ts";
 import { Client, echoEnv, requestId, settled, toolsOf } from "./helpers.ts";
@@ -39,7 +43,12 @@ afterAll(async () => {
 });
 
 /** Run one tool in a thread by the echo model's `/tool`, as the thread's creator. */
-async function tool(client: Client, threadId: string, name: string, args: unknown) {
+async function tool(
+  client: Client,
+  threadId: string,
+  name: string,
+  args: unknown,
+) {
   const view = await client.follow(threadId);
   const before = view.state === undefined ? 0 : toolsOf(view.state).length;
   await client.ok("threads.send", {
@@ -57,11 +66,18 @@ async function tool(client: Client, threadId: string, name: string, args: unknow
 }
 
 const threadOf = async (client: Client) =>
-  ((await client.ok("threads.create", { requestId: requestId() })) as { id: string }).id;
+  (
+    (await client.ok("threads.create", { requestId: requestId() })) as {
+      id: string;
+    }
+  ).id;
 
 /** A worktree of the demo repository on `branch`, made by the thread's agent: its path. */
 async function worktreeIn(client: Client, threadId: string, branch: string) {
-  await tool(client, threadId, "worktree", { repository: `${home}/src/demo`, branch });
+  await tool(client, threadId, "worktree", {
+    repository: `${home}/src/demo`,
+    branch,
+  });
   const { resources } = (await client.ok("resources.list", { threadId })) as {
     resources: { kind: string; data: { path: string } }[];
   };
@@ -90,10 +106,16 @@ type Listed = {
   unreachable: { machineId: string; machine: string; reason: string }[];
   rules?: Record<string, unknown>;
   lastRun?: {
-    results: { machine: string; path: string; outcome: string; reason: string }[];
+    results: {
+      machine: string;
+      path: string;
+      outcome: string;
+      reason: string;
+    }[];
   } | null;
 };
-const listOf = async (client: Client) => (await client.ok("git.listWorktrees", {})) as Listed;
+const listOf = async (client: Client) =>
+  (await client.ok("git.listWorktrees", {})) as Listed;
 const pathsOf = (listed: Listed) => listed.worktrees.map((one) => one.path);
 
 test("a person lists and removes the worktrees their threads made and nobody else's; the rules are the owner's, and the sweep reaches each as whoever made it", async () => {
@@ -104,7 +126,9 @@ test("a person lists and removes the worktrees their threads made and nobody els
   const beasPath = await worktreeIn(bea, beas, "beas");
   const there = async (path: string) =>
     (
-      await tool(ada, adas, "bash", { command: `test -d ${path} && echo there || echo gone` })
+      await tool(ada, adas, "bash", {
+        command: `test -d ${path} && echo there || echo gone`,
+      })
     ).trim();
 
   // Each sees her own, with its thread, and not the other's: Bea reads Ada's thread, and Ada is
@@ -118,7 +142,9 @@ test("a person lists and removes the worktrees their threads made and nobody els
   expect(beasList.worktrees).toMatchObject([
     { path: beasPath, branch: "beas", thread: { id: beas } },
   ]);
-  expect((await bea.ok("threads.access", { threadId: adas })) as object).toMatchObject({
+  expect(
+    (await bea.ok("threads.access", { threadId: adas })) as object,
+  ).toMatchObject({
     writes: false,
   });
 
@@ -129,13 +155,20 @@ test("a person lists and removes the worktrees their threads made and nobody els
     await bea.ok("git.removeWorktrees", {
       worktrees: [{ machineId: adasOne!.machineId, path: adasPath }],
     }),
-  ).toMatchObject({ results: [{ outcome: "failed", reason: "not a known worktree" }] });
+  ).toMatchObject({
+    results: [{ outcome: "failed", reason: "not a known worktree" }],
+  });
   expect(
     await ada.ok("git.removeWorktrees", {
       worktrees: [{ machineId: beasOne!.machineId, path: beasPath }],
     }),
-  ).toMatchObject({ results: [{ outcome: "failed", reason: "not a known worktree" }] });
-  expect([await there(adasPath), await there(beasPath)]).toEqual(["there", "there"]);
+  ).toMatchObject({
+    results: [{ outcome: "failed", reason: "not a known worktree" }],
+  });
+  expect([await there(adasPath), await there(beasPath)]).toEqual([
+    "there",
+    "there",
+  ]);
 
   // The rules are the owner's: Bea is not told them, nor how they last ran, and may not set
   // them or sweep by them.
@@ -155,10 +188,18 @@ test("a person lists and removes the worktrees their threads made and nobody els
 
   // Ada's rule takes Bea's worktree once her thread is archived, done as Bea; Ada is told
   // nothing of it, and Bea finds it gone from her list.
-  await ada.ok("git.setWorktreeRules", { rules: { ...adasList.rules, archivedDays: 0 } });
+  await ada.ok("git.setWorktreeRules", {
+    rules: { ...adasList.rules, archivedDays: 0 },
+  });
   await bea.ok("threads.archive", { threadId: beas });
-  expect(await ada.ok("git.sweepWorktrees", {})).toMatchObject({ by: "now", results: [] });
-  expect([await there(adasPath), await there(beasPath)]).toEqual(["there", "gone"]);
+  expect(await ada.ok("git.sweepWorktrees", {})).toMatchObject({
+    by: "now",
+    results: [],
+  });
+  expect([await there(adasPath), await there(beasPath)]).toEqual([
+    "there",
+    "gone",
+  ]);
   const after = await listOf(bea);
   expect(after.worktrees).toEqual([]);
   expect(after).not.toHaveProperty("lastRun");
@@ -176,8 +217,12 @@ test("a person lists and removes the worktrees their threads made and nobody els
 
 test("a renamed computer keeps its worktrees: listed, removed and swept by its id; one read-only or no longer shared is listed with why it cannot be reached", async () => {
   // Only what this test makes is looked at: a test before it that failed may have left its own.
-  const before = new Set([...pathsOf(await listOf(ada)), ...pathsOf(await listOf(bea))]);
-  const made = (listed: Listed) => listed.worktrees.filter((one) => !before.has(one.path));
+  const before = new Set([
+    ...pathsOf(await listOf(ada)),
+    ...pathsOf(await listOf(bea)),
+  ]);
+  const made = (listed: Listed) =>
+    listed.worktrees.filter((one) => !before.has(one.path));
   const madePaths = (listed: Listed) => made(listed).map((one) => one.path);
   const one = await threadOf(ada);
   const two = await threadOf(ada);
@@ -188,11 +233,16 @@ test("a renamed computer keeps its worktrees: listed, removed and swept by its i
   const beasPath = await worktreeIn(bea, beas, "renamed-beas");
   const there = async (path: string) =>
     (
-      await tool(ada, one, "bash", { command: `test -d ${path} && echo there || echo gone` })
+      await tool(ada, one, "bash", {
+        command: `test -d ${path} && echo there || echo gone`,
+      })
     ).trim();
 
   // Ada renames the computer in Machines; its id stays.
-  await machinesAsAda.ok("update", { machine: computer.id, name: "renamed-box" });
+  await machinesAsAda.ok("update", {
+    machine: computer.id,
+    name: "renamed-box",
+  });
   const listed = await listOf(ada);
   expect(listed.unreachable).toEqual([]);
   expect(made(listed)).toMatchObject([
@@ -203,12 +253,18 @@ test("a renamed computer keeps its worktrees: listed, removed and swept by its i
 
   // Removed by its id, under its new name.
   expect(
-    await ada.ok("git.removeWorktrees", { worktrees: [{ machineId, path: onePath }] }),
-  ).toMatchObject({ results: [{ path: onePath, machine: "renamed-box", outcome: "removed" }] });
+    await ada.ok("git.removeWorktrees", {
+      worktrees: [{ machineId, path: onePath }],
+    }),
+  ).toMatchObject({
+    results: [{ path: onePath, machine: "renamed-box", outcome: "removed" }],
+  });
   expect(await there(onePath)).toBe("gone");
 
   // Swept by the rules, as Bea.
-  await ada.ok("git.setWorktreeRules", { rules: { ...listed.rules, archivedDays: 0 } });
+  await ada.ok("git.setWorktreeRules", {
+    rules: { ...listed.rules, archivedDays: 0 },
+  });
   await bea.ok("threads.archive", { threadId: beas });
   await ada.ok("git.sweepWorktrees", {});
   expect(await there(beasPath)).toBe("gone");
@@ -223,12 +279,17 @@ test("a renamed computer keeps its worktrees: listed, removed and swept by its i
     {
       machineId,
       machine: "renamed-box",
-      reason: '"renamed-box" is read-only, so nothing on it is looked at or removed',
+      reason:
+        '"renamed-box" is read-only, so nothing on it is looked at or removed',
     },
   ]);
   expect(
-    await ada.ok("git.removeWorktrees", { worktrees: [{ machineId, path: twoPath }] }),
-  ).toMatchObject({ results: [{ path: twoPath, outcome: "failed", reason: /read-only/ }] });
+    await ada.ok("git.removeWorktrees", {
+      worktrees: [{ machineId, path: twoPath }],
+    }),
+  ).toMatchObject({
+    results: [{ path: twoPath, outcome: "failed", reason: /read-only/ }],
+  });
   await machinesAsAda.ok("update", { machine: computer.id, readOnly: false });
 
   // No longer shared with Bea: hers is listed, and she is told why it cannot be reached.
@@ -257,7 +318,8 @@ type Card = {
   data: { machineId?: string; machine: string; path: string };
 };
 const cardsOf = async (threadId: string) =>
-  ((await ada.ok("resources.list", { threadId })) as { resources: Card[] }).resources;
+  ((await ada.ok("resources.list", { threadId })) as { resources: Card[] })
+    .resources;
 
 test("a thread's own worktree goes by its computer's id: after a rename its card's status, diff, commit and remove work, and one written by name is found once and written again", async () => {
   // Shared and writable again, whatever a test before it that failed left it as.
@@ -270,7 +332,9 @@ test("a thread's own worktree goes by its computer's id: after a rename its card
   const threadId = await threadOf(ada);
   await demoIn(threadId);
   const path = await worktreeIn(ada, threadId, "card-before");
-  const worktree = (await cardsOf(threadId)).find((one) => one.kind === "worktree")!;
+  const worktree = (await cardsOf(threadId)).find(
+    (one) => one.kind === "worktree",
+  )!;
   expect(worktree.data).toMatchObject({ machine: "card-old", path });
   const machineId = worktree.data.machineId!;
   expect(machineId).toEqual(expect.any(String));
@@ -287,7 +351,9 @@ test("a thread's own worktree goes by its computer's id: after a rename its card
     data: { machine: "card-old", path: repository },
   })) as Card;
   await ada.ok("git.status", { threadId, resourceId: byName });
-  expect((await cardsOf(threadId)).find((one) => one.id === byName)!.data).toEqual({
+  expect(
+    (await cardsOf(threadId)).find((one) => one.id === byName)!.data,
+  ).toEqual({
     machineId,
     machine: "card-old",
     path: repository,
@@ -295,21 +361,32 @@ test("a thread's own worktree goes by its computer's id: after a rename its card
 
   // Renamed: the card's operations find it by its id, and say the name it has now.
   await machinesAsAda.ok("update", { machine: computer.id, name: "card-box" });
-  const status = (await ada.ok("git.status", { threadId, resourceId: worktree.id })) as {
+  const status = (await ada.ok("git.status", {
+    threadId,
+    resourceId: worktree.id,
+  })) as {
     machine: string;
     state: { files: { path: string }[] };
   };
   expect(status.machine).toBe("card-box");
   expect(JSON.stringify(status)).toContain("a.txt");
-  const { patch } = (await ada.ok("git.diff", { threadId, resourceId: worktree.id })) as {
+  const { patch } = (await ada.ok("git.diff", {
+    threadId,
+    resourceId: worktree.id,
+  })) as {
     patch: string;
   };
   expect(patch).toContain("+two");
   expect(
-    await tool(ada, threadId, "commit", { resourceId: worktree.id, message: "two" }),
+    await tool(ada, threadId, "commit", {
+      resourceId: worktree.id,
+      message: "two",
+    }),
   ).toContain(`Committed`);
   expect(
-    (await ada.ok("git.status", { threadId, resourceId: byName })) as { machine: string },
+    (await ada.ok("git.status", { threadId, resourceId: byName })) as {
+      machine: string;
+    },
   ).toMatchObject({ machine: "card-box" });
   const cards = await cardsOf(threadId);
   expect(cards.find((one) => one.id === worktree.id)).toMatchObject({
@@ -324,11 +401,19 @@ test("a thread's own worktree goes by its computer's id: after a rename its card
 
   // And removed from its card.
   expect(
-    await ada.ok("resources.act", { threadId, resourceId: worktree.id, action: "remove" }),
-  ).toMatchObject({ message: `Removed the worktree at ${path}. Its branch card-before was kept.` });
+    await ada.ok("resources.act", {
+      threadId,
+      resourceId: worktree.id,
+      action: "remove",
+    }),
+  ).toMatchObject({
+    message: `Removed the worktree at ${path}. Its branch card-before was kept.`,
+  });
   expect(
     (
-      await tool(ada, threadId, "bash", { command: `test -d ${path} && echo there || echo gone` })
+      await tool(ada, threadId, "bash", {
+        command: `test -d ${path} && echo there || echo gone`,
+      })
     ).trim(),
   ).toBe("gone");
 });

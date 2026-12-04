@@ -12,7 +12,13 @@ import { type ReviewCommentContext } from "~/reviewCommentContext";
 export interface PullRequestTimelineEvent {
   readonly id: string;
   readonly at: string;
-  readonly kind: "opened" | "commit" | "comment" | "review" | "merged" | "closed";
+  readonly kind:
+    | "opened"
+    | "commit"
+    | "comment"
+    | "review"
+    | "merged"
+    | "closed";
   readonly title: string;
   readonly body: string | null;
   readonly markdown: boolean;
@@ -36,7 +42,10 @@ export interface PullRequestReplyAvailability {
 
 export interface PullRequestTimelineThread
   extends
-    Pick<PullRequestReviewThread, "path" | "line" | "isResolved" | "isOutdated">,
+    Pick<
+      PullRequestReviewThread,
+      "path" | "line" | "isResolved" | "isOutdated"
+    >,
     PullRequestReplyAvailability {
   readonly replies: ReadonlyArray<PullRequestTimelineEvent>;
 }

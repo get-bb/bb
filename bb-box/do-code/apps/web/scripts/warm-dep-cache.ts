@@ -8,8 +8,13 @@ import * as NodeURL from "node:url";
 
 import { optimizeDeps, resolveConfig } from "vite";
 
-const webRoot = NodePath.dirname(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)));
+const webRoot = NodePath.dirname(
+  NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)),
+);
 
-const config = await resolveConfig({ root: webRoot, logLevel: "error" }, "serve");
+const config = await resolveConfig(
+  { root: webRoot, logLevel: "error" },
+  "serve",
+);
 await optimizeDeps(config);
 console.log("[warm-dep-cache] web dependency cache is warm");

@@ -1,10 +1,20 @@
-import { memo, useEffect, useRef, useState, type ReactNode, type KeyboardEvent } from "react";
+import {
+  memo,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type KeyboardEvent,
+} from "react";
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "~/lib/icons";
 import { Image as ImageGlyph, Text as TextGlyph } from "~/lib/iconNodes";
 import { Dialog } from "@astryxdesign/core/Dialog";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { MorphIcon } from "~/components/MorphIcon";
-import type { ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePreview";
+import type {
+  ExpandedImageItem,
+  ExpandedImagePreview,
+} from "./ExpandedImagePreview";
 import { resolveExternalWebLinkHost } from "./externalLinkContextMenu";
 import { useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
 import { OpenMediaLink } from "../media/OpenMediaLink";
@@ -70,12 +80,16 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
 }: ExpandedImageDialogProps) {
   const [imageOffset, setImageOffset] = useState(0);
   const [failedImageSrc, setFailedImageSrc] = useState<string | null>(null);
-  const [accessibilityDetailsSrc, setAccessibilityDetailsSrc] = useState<string | null>(null);
+  const [accessibilityDetailsSrc, setAccessibilityDetailsSrc] = useState<
+    string | null
+  >(null);
   const zoomableImageRef = useRef<ZoomableImageHandle>(null);
   // JavaScript `%` keeps the sign of the dividend, and a negative index blanks the dialog.
   const imageCount = preview.images.length;
   const index =
-    imageCount > 0 ? (((preview.index + imageOffset) % imageCount) + imageCount) % imageCount : 0;
+    imageCount > 0
+      ? (((preview.index + imageOffset) % imageCount) + imageCount) % imageCount
+      : 0;
   const item = preview.images[index];
   const source: MediaActionSource = item?.actionsSource ?? {
     kind: item?.type === "video" ? "video" : "image",
@@ -112,7 +126,11 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   }, []);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.defaultPrevented || isContextMenuOpen() || event.target instanceof HTMLVideoElement)
+    if (
+      event.defaultPrevented ||
+      isContextMenuOpen() ||
+      event.target instanceof HTMLVideoElement
+    )
       return;
     if (zoomableImageRef.current?.pan(event.key)) {
       event.preventDefault();
@@ -140,16 +158,20 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
       onClose();
     };
     window.addEventListener("keydown", onEscape, { capture: true });
-    return () => window.removeEventListener("keydown", onEscape, { capture: true });
+    return () =>
+      window.removeEventListener("keydown", onEscape, { capture: true });
   }, [onClose]);
 
   if (!item) return null;
   const mediaLabel = item.type === "video" ? "video" : "image";
   const openOriginalLink =
-    item.originalUrl && resolveExternalWebLinkHost(item.originalUrl) !== null ? (
+    item.originalUrl &&
+    resolveExternalWebLinkHost(item.originalUrl) !== null ? (
       <OpenMediaLink originalUrl={item.originalUrl} />
     ) : null;
-  const accessibilityDetails = item.source ? snapShotAccessibilityDetails(item.source) : undefined;
+  const accessibilityDetails = item.source
+    ? snapShotAccessibilityDetails(item.source)
+    : undefined;
   const showingAccessibilityDetails =
     Boolean(accessibilityDetails) && accessibilityDetailsSrc === item.src;
   const contentsLabel = showingAccessibilityDetails
@@ -229,7 +251,9 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             <div className="mt-2 flex max-w-[var(--media-width)] items-center justify-center gap-1.5 text-xs text-[var(--color-on-dark)] max-sm:px-10">
               <span className="truncate" aria-live="polite" aria-atomic="true">
                 {item.name}
-                {preview.images.length > 1 ? ` (${index + 1}/${preview.images.length})` : ""}
+                {preview.images.length > 1
+                  ? ` (${index + 1}/${preview.images.length})`
+                  : ""}
               </span>
               {accessibilityDetails && item.source ? (
                 <IconButton
@@ -239,13 +263,17 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
                   variant="secondary"
                   size="sm"
                   onClick={() =>
-                    setAccessibilityDetailsSrc(showingAccessibilityDetails ? null : item.src)
+                    setAccessibilityDetailsSrc(
+                      showingAccessibilityDetails ? null : item.src,
+                    )
                   }
                   icon={
                     <MorphIcon
                       className="size-3.5"
                       aria-hidden="true"
-                      icon={showingAccessibilityDetails ? ImageGlyph : TextGlyph}
+                      icon={
+                        showingAccessibilityDetails ? ImageGlyph : TextGlyph
+                      }
                     />
                   }
                 />
@@ -276,9 +304,15 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
 const expandedImagePreviewAtom = Atom.make<{
   readonly threadKey: string;
   readonly preview: ExpandedImagePreview;
-} | null>(null).pipe(Atom.keepAlive, Atom.withLabel("chat:expanded-image-preview"));
+} | null>(null).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("chat:expanded-image-preview"),
+);
 
-export function openExpandedImagePreview(threadKey: string, preview: ExpandedImagePreview): void {
+export function openExpandedImagePreview(
+  threadKey: string,
+  preview: ExpandedImagePreview,
+): void {
   appAtomRegistry.set(expandedImagePreviewAtom, { threadKey, preview });
 }
 
@@ -292,7 +326,11 @@ function closeExpandedImagePreviewFor(threadKey: string): void {
   }
 }
 
-export function ExpandedImageDialogHost({ threadKey }: { readonly threadKey: string }) {
+export function ExpandedImageDialogHost({
+  threadKey,
+}: {
+  readonly threadKey: string;
+}) {
   const state = useAtomValue(expandedImagePreviewAtom);
   const preview = state?.threadKey === threadKey ? state.preview : null;
   const item = preview?.images[preview.index];

@@ -1,5 +1,10 @@
 import { isDoCodeSettingsPath } from "../components/docode/settingsNav";
-import { Outlet, createFileRoute, redirect, useLocation } from "@tanstack/react-router";
+import {
+  Outlet,
+  createFileRoute,
+  redirect,
+  useLocation,
+} from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { RotateCcwIcon } from "~/lib/icons";
 import { Button } from "@astryxdesign/core/Button";
@@ -14,8 +19,13 @@ import { SettingsScopeProvider } from "../components/settings/SettingsScopeConte
 import { SettingsScopeNotice } from "../components/settings/SettingsScopeNotice";
 import { getSettingsSearchTargetScope } from "../components/settings/settingsSearch";
 
-function RestoreDeviceDefaultsButton({ onRestored }: { onRestored: () => void }) {
-  const { changedSettingLabels, restoreDefaults } = useSettingsRestore(onRestored);
+function RestoreDeviceDefaultsButton({
+  onRestored,
+}: {
+  onRestored: () => void;
+}) {
+  const { changedSettingLabels, restoreDefaults } =
+    useSettingsRestore(onRestored);
   return (
     <Button
       label="Restore device defaults"
@@ -30,14 +40,22 @@ function RestoreDeviceDefaultsButton({ onRestored }: { onRestored: () => void })
   );
 }
 
-function SettingsScopeBoundary(props: { pathname: string; children: ReactNode }) {
+function SettingsScopeBoundary(props: {
+  pathname: string;
+  children: ReactNode;
+}) {
   // do-code: Do Code's own pages apply to the person or to the workspace; the project and
   // environment scope below does not gate them.
   if (isDoCodeSettingsPath(props.pathname)) return props.children;
   return <EnvironmentSettingsScopeBoundary {...props} />;
 }
 
-function EnvironmentSettingsScopeBoundary({ children }: { pathname: string; children: ReactNode }) {
+function EnvironmentSettingsScopeBoundary({
+  children,
+}: {
+  pathname: string;
+  children: ReactNode;
+}) {
   const hash = useLocation({ select: (location) => location.hash });
   const searchTarget = getSettingsSearchTargetScope(hash);
   if (searchTarget?.requiresThreadAutoSettlement) {

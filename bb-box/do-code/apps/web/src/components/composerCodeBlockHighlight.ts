@@ -9,10 +9,16 @@ import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
 
 interface HighlightedBlock {
   readonly signature: string;
-  readonly decorations: ReadonlyArray<{ from: number; to: number; color: string }>;
+  readonly decorations: ReadonlyArray<{
+    from: number;
+    to: number;
+    color: string;
+  }>;
 }
 
-const composerCodeBlockHighlightKey = new PluginKey<DecorationSet>("composerCodeBlockHighlight");
+const composerCodeBlockHighlightKey = new PluginKey<DecorationSet>(
+  "composerCodeBlockHighlight",
+);
 
 // Tokenizing larger fences can stall the main thread.
 export const MAX_HIGHLIGHTED_CODE_BLOCK_LENGTH = 20_000;
@@ -25,7 +31,9 @@ export function shouldHighlightCodeBlock(code: string): boolean {
   return code.length <= MAX_HIGHLIGHTED_CODE_BLOCK_LENGTH;
 }
 function blockSignature(node: ProseMirrorNode, theme: DiffThemeName): string {
-  return [theme, String(node.attrs.language ?? ""), node.textContent].join("\u0000");
+  return [theme, String(node.attrs.language ?? ""), node.textContent].join(
+    "\u0000",
+  );
 }
 
 /**
@@ -33,7 +41,9 @@ function blockSignature(node: ProseMirrorNode, theme: DiffThemeName): string {
  * quotes cannot hold one. Scanning only the top level keeps a keystroke in a
  * long draft from walking every node in it.
  */
-function collectCodeBlocks(state: EditorState): Array<{ node: ProseMirrorNode; pos: number }> {
+function collectCodeBlocks(
+  state: EditorState,
+): Array<{ node: ProseMirrorNode; pos: number }> {
   const blocks: Array<{ node: ProseMirrorNode; pos: number }> = [];
   state.doc.forEach((node, pos) => {
     if (node.type.name === "codeBlock") blocks.push({ node, pos });
@@ -64,10 +74,18 @@ export function composerCodeBlockHighlight(options: {
             init: () => DecorationSet.empty,
             apply(transaction, value, _oldState, newState) {
               const mapped = value.map(transaction.mapping, transaction.doc);
-              if (!transaction.docChanged && !transaction.getMeta(composerCodeBlockHighlightKey)) {
+              if (
+                !transaction.docChanged &&
+                !transaction.getMeta(composerCodeBlockHighlightKey)
+              ) {
                 return mapped;
               }
-              return buildDecorations(newState, cache, options.resolveTheme(), mapped);
+              return buildDecorations(
+                newState,
+                cache,
+                options.resolveTheme(),
+                mapped,
+              );
             },
           },
 
@@ -94,7 +112,9 @@ export function composerCodeBlockHighlight(options: {
               clearTimeout(deferredRefresh);
               scannedDoc = view.state.doc;
               const blocks = collectCodeBlocks(view.state);
-              const signatures = new Set(blocks.map(({ node }) => blockSignature(node, theme)));
+              const signatures = new Set(
+                blocks.map(({ node }) => blockSignature(node, theme)),
+              );
               live = signatures;
               for (const signature of cache.keys()) {
                 if (!live.has(signature)) cache.delete(signature);
@@ -107,7 +127,9 @@ export function composerCodeBlockHighlight(options: {
               const pending =
                 deferLong && !themeChanged
                   ? missing.filter(
-                      ({ node }) => node.textContent.length <= DEFERRED_HIGHLIGHT_CODE_BLOCK_LENGTH,
+                      ({ node }) =>
+                        node.textContent.length <=
+                        DEFERRED_HIGHLIGHT_CODE_BLOCK_LENGTH,
                     )
                   : missing;
               if (pending.length < missing.length) {
@@ -118,7 +140,9 @@ export function composerCodeBlockHighlight(options: {
               }
               if (pending.length === 0) {
                 if (themeChanged) {
-                  view.dispatch(view.state.tr.setMeta(composerCodeBlockHighlightKey, true));
+                  view.dispatch(
+                    view.state.tr.setMeta(composerCodeBlockHighlightKey, true),
+                  );
                 }
                 return;
               }
@@ -128,22 +152,33 @@ export function composerCodeBlockHighlight(options: {
                   // The stored info string keeps everything after the language
                   // (`js title=x`); Shiki wants only the name.
                   const language =
-                    languageOfInfoString(String(node.attrs.language ?? "")) || "text";
+                    languageOfInfoString(String(node.attrs.language ?? "")) ||
+                    "text";
                   const signature = blockSignature(node, theme);
                   // Cache failure as plain text to clear retained colors.
-                  const highlighter = await getSyntaxHighlighterPromise(language).catch(() => null);
+                  const highlighter = await getSyntaxHighlighterPromise(
+                    language,
+                  ).catch(() => null);
                   // An older request must not bypass the debounce if its text returns.
-                  if (disposed || live !== signatures || cache.has(signature)) return;
+                  if (disposed || live !== signatures || cache.has(signature))
+                    return;
                   cache.set(signature, {
                     signature,
                     decorations: highlighter
-                      ? tokenizeBlock(highlighter, node.textContent, language, theme)
+                      ? tokenizeBlock(
+                          highlighter,
+                          node.textContent,
+                          language,
+                          theme,
+                        )
                       : [],
                   });
                 }),
               ).then(() => {
                 if (disposed || live !== signatures) return;
-                view.dispatch(view.state.tr.setMeta(composerCodeBlockHighlightKey, true));
+                view.dispatch(
+                  view.state.tr.setMeta(composerCodeBlockHighlightKey, true),
+                );
               });
             };
 
@@ -193,7 +228,11 @@ export function tokenizeBlock(
     for (const token of line) {
       const length = token.content.length;
       if (token.color && token.content.trim()) {
-        decorations.push({ from: offset, to: offset + length, color: token.color });
+        decorations.push({
+          from: offset,
+          to: offset + length,
+          color: token.color,
+        });
       }
       offset += length;
     }
@@ -222,7 +261,8 @@ function buildDecorations(
         }
         const from = Math.max(decoration.from, start);
         const to = Math.min(decoration.to, end);
-        if (from < to) decorations.push(colorDecoration(from, to, decoration.spec.color));
+        if (from < to)
+          decorations.push(colorDecoration(from, to, decoration.spec.color));
       }
       continue;
     }
@@ -234,7 +274,11 @@ function buildDecorations(
     const start = pos + 1;
     for (const decoration of highlighted.decorations) {
       decorations.push(
-        colorDecoration(start + decoration.from, start + decoration.to, decoration.color),
+        colorDecoration(
+          start + decoration.from,
+          start + decoration.to,
+          decoration.color,
+        ),
       );
     }
   }

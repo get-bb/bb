@@ -12,9 +12,17 @@ import type { Looks } from "../panels/index.ts";
 import { createThreadCommands, type ThreadCommands } from "./threadCommands.ts";
 import { createRequestAnswers } from "./requestAnswers.ts";
 import { createPlaces, type Places } from "./home.ts";
-import type { ThreadEvent, ThreadState, ThreadSummary } from "@do-code/protocol";
+import type {
+  ThreadEvent,
+  ThreadState,
+  ThreadSummary,
+} from "@do-code/protocol";
 import { noteRequestResponse } from "./aliases.ts";
-import { createThreadViews, RUN_BEGINS_WITHIN_MS, type ThreadViews } from "./threadViews.ts";
+import {
+  createThreadViews,
+  RUN_BEGINS_WITHIN_MS,
+  type ThreadViews,
+} from "./threadViews.ts";
 
 /**
  * Hear the member's events as this person, the way an open tab does over its socket (the
@@ -99,11 +107,17 @@ function createHub(
     options.rows?.(first) ??
     createThreadRows({
       me: first.user.id,
-      call: (op, input, callOptions) => runCall(viewer, { op, input }, callOptions),
-      statusOf: (error) => (error instanceof CallError ? error.status : undefined),
-      ...(follow === undefined ? {} : { follow: (handlers) => follow(viewer, handlers) }),
+      call: (op, input, callOptions) =>
+        runCall(viewer, { op, input }, callOptions),
+      statusOf: (error) =>
+        error instanceof CallError ? error.status : undefined,
+      ...(follow === undefined
+        ? {}
+        : { follow: (handlers) => follow(viewer, handlers) }),
       ...(options.pollMs === undefined ? {} : { pollMs: options.pollMs }),
-      ...(options.unreachable === undefined ? {} : { unreachable: options.unreachable }),
+      ...(options.unreachable === undefined
+        ? {}
+        : { unreachable: options.unreachable }),
       everyThread: true,
       deleting: (threadId) => threads.deleting(threadId),
     });
@@ -112,9 +126,12 @@ function createHub(
   const threads: Threads =
     options.threads?.(first) ??
     createThreads({
-      call: (op, input, callOptions) => runCall(viewer, { op, input }, callOptions),
-      statusOf: (error) => (error instanceof CallError ? error.status : undefined),
-      events: (threadId, signal) => eventsOf(viewer, threadId, signal, options.threadEvents),
+      call: (op, input, callOptions) =>
+        runCall(viewer, { op, input }, callOptions),
+      statusOf: (error) =>
+        error instanceof CallError ? error.status : undefined,
+      events: (threadId, signal) =>
+        eventsOf(viewer, threadId, signal, options.threadEvents),
       lost: (threadId) => rows.lost(threadId),
     });
   const ownsThreads = options.threads === undefined;
@@ -192,7 +209,8 @@ function createHub(
     ask,
     put: (summary: ThreadSummary) => rows.put(summary),
     /** A thread is being launched with this first message: its row names the run after it. */
-    launching: (threadId: string, messageId: string) => rows.launching(threadId, messageId),
+    launching: (threadId: string, messageId: string) =>
+      rows.launching(threadId, messageId),
     remove: (threadId: string) => {
       rows.remove(threadId);
       return next();
@@ -205,7 +223,8 @@ function createHub(
     /** The summary, read if it is not one of the listed ones. Undefined: not this person's. */
     async summaryOf(threadId: string): Promise<ThreadSummary | undefined> {
       await ready;
-      if (rows.get(threadId) === undefined) await hub.refresh(threadId).catch(() => {});
+      if (rows.get(threadId) === undefined)
+        await hub.refresh(threadId).catch(() => {});
       return rows.get(threadId);
     },
   };
@@ -244,7 +263,8 @@ export function createPersonHubs(options: PersonHubsOptions): PersonHubs {
       const summary = hub.summary(threadId);
       const view = hub.threads.view(threadId);
       const state = view?.status === "live" ? view.state : undefined;
-      if (summary !== undefined || state !== undefined) return { summary, state };
+      if (summary !== undefined || state !== undefined)
+        return { summary, state };
     }
     return {};
   });
@@ -260,7 +280,8 @@ export function createPersonHubs(options: PersonHubsOptions): PersonHubs {
     const view = hub.threads.view(threadId);
     return view?.status === "live" ? view.state : undefined;
   };
-  const stateOf = (hub: Hub, threadId: string): Promise<ThreadState> => hub.threads.state(threadId);
+  const stateOf = (hub: Hub, threadId: string): Promise<ThreadState> =>
+    hub.threads.state(threadId);
 
   /**
    * A thread's state for answering one of its requests. What a subscription remembers can be
@@ -268,9 +289,15 @@ export function createPersonHubs(options: PersonHubsOptions): PersonHubs {
    * a snapshot read from the thread itself. A request it does not list is therefore looked for
    * in the thread, and only the thread's own word that it is not pending refuses the answer.
    */
-  const stateWith = async (hub: Hub, threadId: string, requestId: string): Promise<ThreadState> => {
+  const stateWith = async (
+    hub: Hub,
+    threadId: string,
+    requestId: string,
+  ): Promise<ThreadState> => {
     const remembered = heldState(hub, threadId);
-    if (remembered?.requests.some((request) => request.id === requestId) === true)
+    if (
+      remembered?.requests.some((request) => request.id === requestId) === true
+    )
       return remembered;
     return hub.ask<ThreadState>("threads.state", { threadId });
   };
@@ -292,7 +319,10 @@ export function createPersonHubs(options: PersonHubsOptions): PersonHubs {
   ): Promise<SentAttachments> => {
     const uploaded = await options.uploads?.attached(viewer, attachments);
     const images = uploaded?.images ?? [];
-    if (images.length < attachments.filter((attachment) => attachment.type === "image").length) {
+    if (
+      images.length <
+      attachments.filter((attachment) => attachment.type === "image").length
+    ) {
       throw new Error(
         "The pictures of this message did not arrive. Attach them again and send once more.",
       );
@@ -316,10 +346,12 @@ export function createPersonHubs(options: PersonHubsOptions): PersonHubs {
         summary: (threadId) => hubOf(viewer).summary(threadId),
         put: (summary) => hubOf(viewer).put(summary),
         refresh: (threadId) => hubOf(viewer).refresh(threadId),
-        launching: (threadId, messageId) => hubOf(viewer).launching(threadId, messageId),
+        launching: (threadId, messageId) =>
+          hubOf(viewer).launching(threadId, messageId),
         attached: (attachments) => pictures(viewer, attachments),
         place: (threadId, what) => placesOf(viewer).place(threadId, what),
-        say: (threadId, what, hidden) => placesOf(viewer).say(threadId, what, hidden),
+        say: (threadId, what, hidden) =>
+          placesOf(viewer).say(threadId, what, hidden),
         call: (call, options) => runCall(viewer, call, options),
       }),
       ...createRequestAnswers({
@@ -331,7 +363,8 @@ export function createPersonHubs(options: PersonHubsOptions): PersonHubs {
             : stateWith(hub, threadId, requestId);
         },
         wasAnswered: (threadId, requestId) =>
-          hubOf(viewer).views.aliasesOf(threadId)?.answered.has(requestId) === true,
+          hubOf(viewer).views.aliasesOf(threadId)?.answered.has(requestId) ===
+          true,
         call: (call, options) => runCall(viewer, call, options),
         note: (threadId, requestId, response) => {
           const hub = hubOf(viewer);

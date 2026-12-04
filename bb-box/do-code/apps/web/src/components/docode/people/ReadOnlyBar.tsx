@@ -7,7 +7,13 @@ import { useEffect, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { toastManager } from "~/toasts";
 import { serves } from "~/served";
-import { creatorGone, isWatching, refreshMembers, usePeople, watchThread } from "./store";
+import {
+  creatorGone,
+  isWatching,
+  refreshMembers,
+  usePeople,
+  watchThread,
+} from "./store";
 
 export function ThreadReadOnlyBar({ threadId }: { threadId: string }) {
   const people = usePeople();
@@ -25,7 +31,9 @@ export function ThreadReadOnlyBar({ threadId }: { threadId: string }) {
     } catch (error) {
       toastManager.add({
         type: "error",
-        title: watching ? "Could not stop watching" : "Could not watch this thread",
+        title: watching
+          ? "Could not stop watching"
+          : "Could not watch this thread",
         description: error instanceof Error ? error.message : undefined,
       });
     }
@@ -42,7 +50,8 @@ export function ThreadReadOnlyBar({ threadId }: { threadId: string }) {
           `${owner} created this thread and is no longer a member here, so it cannot run.`
         ) : (
           <>
-            <span className="text-foreground">{owner}'s thread.</span> Only {owner} can write in it.
+            <span className="text-foreground">{owner}'s thread.</span> Only{" "}
+            {owner} can write in it.
           </>
         )}
         {watching ? " You are watching: you are told when it finishes." : null}

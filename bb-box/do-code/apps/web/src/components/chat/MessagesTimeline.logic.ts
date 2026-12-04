@@ -7,7 +7,10 @@ import {
 } from "@do-code/shared/assistantCitations";
 import { shallow } from "zustand/vanilla/shallow";
 import { renderCodexDirectivesForCopy } from "@do-code/shared/codexMarkdownDirectives";
-import { commandDisplayText, commandProgramName } from "~/model/work-log/commandLabel";
+import {
+  commandDisplayText,
+  commandProgramName,
+} from "~/model/work-log/commandLabel";
 import {
   liveActivityToolStatus,
   normalizeCompactToolLabel,
@@ -18,7 +21,10 @@ import {
   contextCompactionTokenCounts,
   type ToolGroupSummaryKind,
 } from "~/model/work-log/presentation";
-export { normalizeCompactToolLabel, toolGroupAction } from "~/model/work-log/presentation";
+export {
+  normalizeCompactToolLabel,
+  toolGroupAction,
+} from "~/model/work-log/presentation";
 import {
   formatDuration,
   isStreamingMessageTextUpdate,
@@ -39,7 +45,10 @@ import {
   RunId,
 } from "@do-code/shared/types";
 import type { ThreadRunSummary } from "~/model/state/shell";
-import { htmlRenderReferencesEqual, type HtmlRenderReference } from "@do-code/shared/htmlRender";
+import {
+  htmlRenderReferencesEqual,
+  type HtmlRenderReference,
+} from "@do-code/shared/htmlRender";
 import { dynamicToolTitle } from "@do-code/shared/toolActivity";
 import { formatWorkspaceRelativePath } from "../../filePathDisplay";
 import {
@@ -48,11 +57,17 @@ import {
   formatSearchToolLabel,
 } from "@do-code/shared/toolActivity";
 import { isWindowsAbsolutePath } from "@do-code/shared/path";
-import { describeWork, workHeadlinesEqual, type WorkHeadline } from "./workHeadline";
+import {
+  describeWork,
+  workHeadlinesEqual,
+  type WorkHeadline,
+} from "./workHeadline";
 
 function timelineEntryRunId(entry: TimelineEntry): RunId | null {
   if (entry.kind === "message") {
-    return entry.message.role === "assistant" ? (entry.message.runId ?? null) : null;
+    return entry.message.role === "assistant"
+      ? (entry.message.runId ?? null)
+      : null;
   }
   if (entry.kind === "html-render") return entry.runId;
   return entry.kind === "work" ? (entry.entry.runId ?? null) : null;
@@ -62,23 +77,29 @@ function workEntryIsActiveTurnActivity(entry: WorkLogEntry): boolean {
   return (
     entry.toolLifecycleStatus === "inProgress" ||
     (entry.toolLifecycleStatus === undefined &&
-      (entry.sourceActivityKind === "task.progress" || workLogEntryIsToolLike(entry)))
+      (entry.sourceActivityKind === "task.progress" ||
+        workLogEntryIsToolLike(entry)))
   );
 }
 
 function singleToolCallLabel(entry: WorkLogEntry): string {
-  if (entry.itemType === "reasoning") return entry.detail?.trim().replace(/\s+/g, " ") || "Thought";
+  if (entry.itemType === "reasoning")
+    return entry.detail?.trim().replace(/\s+/g, " ") || "Thought";
   const toolPresentation = resolveWorkEntryToolPresentation(entry, "completed");
   if (toolPresentation) return toolPresentation.displayName;
   const item = entry.structuredPayload;
   const title =
-    item?.type === "dynamic_tool" ? dynamicToolTitle(item.toolName, item.input, item.title) : null;
+    item?.type === "dynamic_tool"
+      ? dynamicToolTitle(item.toolName, item.input, item.title)
+      : null;
   if (title) return title;
   if (entry.itemType === "web_search") return entry.toolTitle ?? "Web search";
   return workEntryDisplayLabel(entry, undefined);
 }
 
-function workEntryToolDataRecord(entry: WorkLogEntry): Record<string, unknown> | undefined {
+function workEntryToolDataRecord(
+  entry: WorkLogEntry,
+): Record<string, unknown> | undefined {
   return entry.toolData !== null &&
     typeof entry.toolData === "object" &&
     !Array.isArray(entry.toolData)
@@ -97,13 +118,19 @@ function workEntryReadRawPaths(entry: WorkLogEntry): readonly string[] {
   return collectToolFilePaths(workEntryToolDataRecord(entry));
 }
 
-function workEntryReadPaths(entry: WorkLogEntry, workspaceRoot: string | undefined): string[] {
+function workEntryReadPaths(
+  entry: WorkLogEntry,
+  workspaceRoot: string | undefined,
+): string[] {
   return workEntryReadRawPaths(entry).map((filePath) =>
     formatWorkspaceRelativePath(filePath, workspaceRoot),
   );
 }
 
-export function workEntryDisplayLabel(entry: WorkLogEntry, workspaceRoot: string | undefined) {
+export function workEntryDisplayLabel(
+  entry: WorkLogEntry,
+  workspaceRoot: string | undefined,
+) {
   if (entry.itemType === "system_notice") return entry.label;
   if (entry.itemType === "reasoning" || entry.tone === "thinking") {
     const thought = entry.detail?.trim().replace(/\s+/g, " ");
@@ -120,20 +147,30 @@ export function workEntryDisplayLabel(entry: WorkLogEntry, workspaceRoot: string
         : formatSearchToolLabel(workEntryToolDataRecord(entry));
     if (searchLabel) return searchLabel;
   }
-  const readPaths = action === "read" ? workEntryReadPaths(entry, workspaceRoot) : [];
+  const readPaths =
+    action === "read" ? workEntryReadPaths(entry, workspaceRoot) : [];
   if (action === "read" && readPaths[0]) {
     return formatReadToolLabel(readPaths[0], readPaths.length - 1);
   }
   const providerRetry =
-    entry.projectedItem?.item.type === "error" && entry.projectedItem.item.retry !== undefined;
+    entry.projectedItem?.item.type === "error" &&
+    entry.projectedItem.item.retry !== undefined;
   const item = entry.structuredPayload;
   const title =
-    item?.type === "dynamic_tool" ? dynamicToolTitle(item.toolName, item.input, item.title) : null;
+    item?.type === "dynamic_tool"
+      ? dynamicToolTitle(item.toolName, item.input, item.title)
+      : null;
   if (title) return title;
   const compactDetail = entry.detail?.trim();
   const detailIsSearchOutput =
-    (action === "code-search" || action === "search") && /[\r\n]/.test(compactDetail ?? "");
-  if (compactDetail && !providerRetry && action !== "read" && !detailIsSearchOutput) {
+    (action === "code-search" || action === "search") &&
+    /[\r\n]/.test(compactDetail ?? "");
+  if (
+    compactDetail &&
+    !providerRetry &&
+    action !== "read" &&
+    !detailIsSearchOutput
+  ) {
     return compactDetail;
   }
   const [firstPath] = entry.changedFiles ?? [];
@@ -153,7 +190,11 @@ export function workEntryDisplayLabel(entry: WorkLogEntry, workspaceRoot: string
 export function workEntryReadOutput(
   entry: Pick<
     WorkLogEntry,
-    "changedFiles" | "detail" | "viewedImagePath" | "structuredPayload" | "toolData"
+    | "changedFiles"
+    | "detail"
+    | "viewedImagePath"
+    | "structuredPayload"
+    | "toolData"
   >,
   workspaceRoot: string | undefined,
 ): string | null {
@@ -162,7 +203,11 @@ export function workEntryReadOutput(
       workEntryReadRawPaths(entry as WorkLogEntry)
         .map((path) => {
           const trimmed = path.trim().replaceAll("\\", "/");
-          if (!workspaceRoot || trimmed.startsWith("/") || isWindowsAbsolutePath(trimmed)) {
+          if (
+            !workspaceRoot ||
+            trimmed.startsWith("/") ||
+            isWindowsAbsolutePath(trimmed)
+          ) {
             return trimmed;
           }
           const root = workspaceRoot.replaceAll("\\", "/").replace(/\/+$/, "");
@@ -275,12 +320,18 @@ export interface TimelineEndState {
  */
 const TIMELINE_FOLLOW_REARM_THRESHOLD_PX = 40;
 
-export function resolveTimelineIsAtEnd(state: TimelineEndState | undefined): boolean | undefined {
+export function resolveTimelineIsAtEnd(
+  state: TimelineEndState | undefined,
+): boolean | undefined {
   if (!state) {
     return undefined;
   }
   const { contentLength, scroll, scrollLength } = state;
-  if (contentLength === undefined || scroll === undefined || scrollLength === undefined) {
+  if (
+    contentLength === undefined ||
+    scroll === undefined ||
+    scrollLength === undefined
+  ) {
     return state.isAtEnd;
   }
   // contentLength includes the composer inset spacer, but the composer hides
@@ -289,15 +340,23 @@ export function resolveTimelineIsAtEnd(state: TimelineEndState | undefined): boo
   // and the visible edge above the composer. LegendList's own isAtEnd subtracts
   // the inset and is true anywhere in the bottom composer-height band, so it is
   // only a fallback here, never a short-circuit.
-  return contentLength - scroll - scrollLength <= TIMELINE_FOLLOW_REARM_THRESHOLD_PX;
+  return (
+    contentLength - scroll - scrollLength <= TIMELINE_FOLLOW_REARM_THRESHOLD_PX
+  );
 }
 
 export function resolveTimelineMinimapHeightStyle(itemCount: number): string {
-  const naturalHeight = Math.max(1, (itemCount - 1) * TIMELINE_MINIMAP_ITEM_SPACING);
+  const naturalHeight = Math.max(
+    1,
+    (itemCount - 1) * TIMELINE_MINIMAP_ITEM_SPACING,
+  );
   return `min(${naturalHeight}px, ${TIMELINE_MINIMAP_MAX_HEIGHT_CSS})`;
 }
 
-export function resolveTimelineMinimapTopPercent(index: number, itemCount: number): number {
+export function resolveTimelineMinimapTopPercent(
+  index: number,
+  itemCount: number,
+): number {
   if (itemCount <= 1) {
     return 0;
   }
@@ -317,8 +376,14 @@ export function resolveTimelineMinimapIndexFromPointer(input: {
     return 0;
   }
 
-  const progress = Math.max(0, Math.min(1, (input.pointerY - input.railTop) / input.railHeight));
-  return Math.max(0, Math.min(input.itemCount - 1, Math.round(progress * (input.itemCount - 1))));
+  const progress = Math.max(
+    0,
+    Math.min(1, (input.pointerY - input.railTop) / input.railHeight),
+  );
+  return Math.max(
+    0,
+    Math.min(input.itemCount - 1, Math.round(progress * (input.itemCount - 1))),
+  );
 }
 
 /** Recheck the rendered buffer: LegendList's unbuffered range can lag during scrolling. */
@@ -332,18 +397,28 @@ export function resolveTimelineMinimapVisibleRange(state: {
 }) {
   let start: number | null = null;
   let end: number | null = null;
-  if (state.startBuffered == null || state.endBuffered == null || state.startBuffered < 0) {
+  if (
+    state.startBuffered == null ||
+    state.endBuffered == null ||
+    state.startBuffered < 0
+  ) {
     return { start, end };
   }
   const bottom = state.scroll + state.scrollLength;
-  for (let index = state.startBuffered; index <= state.endBuffered; index += 1) {
+  for (
+    let index = state.startBuffered;
+    index <= state.endBuffered;
+    index += 1
+  ) {
     const top = state.positionAtIndex(index);
     const height = state.sizeAtIndex(index);
     if (
       top != null &&
       Number.isFinite(top) &&
       top < bottom &&
-      top + Math.max(1, height != null && Number.isFinite(height) ? height : 1) > state.scroll
+      top +
+        Math.max(1, height != null && Number.isFinite(height) ? height : 1) >
+        state.scroll
     ) {
       start ??= index;
       end = index;
@@ -358,7 +433,10 @@ export function isTimelineMinimapRowVisible(
   visibleEnd: number | null | undefined,
 ): boolean {
   return (
-    visibleStart != null && visibleEnd != null && rowIndex >= visibleStart && rowIndex <= visibleEnd
+    visibleStart != null &&
+    visibleEnd != null &&
+    rowIndex >= visibleStart &&
+    rowIndex <= visibleEnd
   );
 }
 
@@ -381,11 +459,21 @@ export function resolveTimelineMinimapCurrentIndex(input: {
   return precedingIndex;
 }
 
-function resolveTimelineSideGutter(viewportWidth: number, contentWidth: number): number {
-  if (!Number.isFinite(viewportWidth) || viewportWidth <= 0 || !Number.isFinite(contentWidth)) {
+function resolveTimelineSideGutter(
+  viewportWidth: number,
+  contentWidth: number,
+): number {
+  if (
+    !Number.isFinite(viewportWidth) ||
+    viewportWidth <= 0 ||
+    !Number.isFinite(contentWidth)
+  ) {
     return 0;
   }
-  return Math.max(0, (viewportWidth - Math.min(viewportWidth, contentWidth)) / 2);
+  return Math.max(
+    0,
+    (viewportWidth - Math.min(viewportWidth, contentWidth)) / 2,
+  );
 }
 
 export function resolveTimelineMinimapHasPersistentGutter(
@@ -393,7 +481,8 @@ export function resolveTimelineMinimapHasPersistentGutter(
   contentWidth: number,
 ): boolean {
   return (
-    resolveTimelineSideGutter(viewportWidth, contentWidth) >= TIMELINE_MINIMAP_PERSISTENT_GUTTER
+    resolveTimelineSideGutter(viewportWidth, contentWidth) >=
+    TIMELINE_MINIMAP_PERSISTENT_GUTTER
   );
 }
 
@@ -417,7 +506,9 @@ export function resolveTimelineMinimapHitStripWidth(
 
 const TIMELINE_MINIMAP_NAVIGATION_REACH = 14;
 
-export function resolveTimelineMinimapNavigationInteractive(collapsedWidth: number): boolean {
+export function resolveTimelineMinimapNavigationInteractive(
+  collapsedWidth: number,
+): boolean {
   return collapsedWidth >= TIMELINE_MINIMAP_NAVIGATION_REACH;
 }
 
@@ -608,7 +699,9 @@ export function computeMessageDurationStart(
   return result;
 }
 
-function headlineField(headline: WorkHeadline | null): { headline?: WorkHeadline } {
+function headlineField(headline: WorkHeadline | null): {
+  headline?: WorkHeadline;
+} {
   return headline ? { headline } : {};
 }
 
@@ -642,12 +735,18 @@ export function resolveAssistantMessageCopyState({
   const hasText = text !== null && text.trim().length > 0;
   const visible = showCopyButton && hasText && !streaming;
   return {
-    text: hasText ? (visible ? renderCodexDirectivesForCopy(text) : text) : null,
+    text: hasText
+      ? visible
+        ? renderCodexDirectivesForCopy(text)
+        : text
+      : null,
     visible,
   };
 }
 
-function deriveTerminalAssistantMessageIds(timelineEntries: ReadonlyArray<TimelineEntry>) {
+function deriveTerminalAssistantMessageIds(
+  timelineEntries: ReadonlyArray<TimelineEntry>,
+) {
   const lastAssistantMessageIdByResponseKey = new Map<string, string>();
   let nullTurnResponseIndex = 0;
 
@@ -705,7 +804,8 @@ function completeSupersededReplyEntryIds(
       entry.attempt?.status !== "superseded" ||
       (entry.kind === "message" && entry.message.role === "user") ||
       (entry.kind === "work" &&
-        (entry.entry.itemType === "system_notice" || entry.entry.itemType === "notification")) ||
+        (entry.entry.itemType === "system_notice" ||
+          entry.entry.itemType === "notification")) ||
       (entry.kind !== "message" && entry.kind !== "work")
     ) {
       continue;
@@ -715,7 +815,8 @@ function completeSupersededReplyEntryIds(
   const replyEntryIds = new Set<string>();
   for (const entry of lastOutputByAttemptId.values()) {
     const supersededAt = entry.attempt?.completedAt ?? null;
-    const item = entry.kind === "message" ? entry.projectedItem?.item : undefined;
+    const item =
+      entry.kind === "message" ? entry.projectedItem?.item : undefined;
     if (
       entry.kind === "message" &&
       !entry.message.streaming &&
@@ -739,7 +840,9 @@ function deriveSupersededAttemptFolds(
 ): ReadonlyMap<string, SupersededAttemptFold> {
   const completeAttemptIds = new Set(
     timelineEntries.flatMap((entry) =>
-      entry.attempt !== undefined && completeReplyEntryIds.has(entry.id) ? [entry.attempt.id] : [],
+      entry.attempt !== undefined && completeReplyEntryIds.has(entry.id)
+        ? [entry.attempt.id]
+        : [],
     ),
   );
   const entriesByAttemptId = new Map<RunAttemptId, TimelineEntry[]>();
@@ -804,18 +907,25 @@ function deriveUnsettledRunId(
  * superseded), and the waiting footer counts it, so its card stays visible
  * until the child ends.
  */
-function liveSubagentCardEntryIds(entries: ReadonlyArray<TimelineEntry>): ReadonlySet<string> {
+function liveSubagentCardEntryIds(
+  entries: ReadonlyArray<TimelineEntry>,
+): ReadonlySet<string> {
   const visible = new Set<string>();
   let batch: Array<Extract<TimelineEntry, { kind: "event" }>> = [];
   const flush = () => {
     if (batch.length === 0) return;
-    if (batch.some((entry) => isLiveSubagentTurnItem(entry.projectedItem.item))) {
+    if (
+      batch.some((entry) => isLiveSubagentTurnItem(entry.projectedItem.item))
+    ) {
       for (const entry of batch) visible.add(entry.id);
     }
     batch = [];
   };
   for (const entry of entries) {
-    if (entry.kind !== "event" || entry.projectedItem.item.type !== "subagent") {
+    if (
+      entry.kind !== "event" ||
+      entry.projectedItem.item.type !== "subagent"
+    ) {
       flush();
       continue;
     }
@@ -823,7 +933,8 @@ function liveSubagentCardEntryIds(entries: ReadonlyArray<TimelineEntry>): Readon
     const previous = batch.at(-1)?.projectedItem.item;
     if (
       previous !== undefined &&
-      (previous.runId !== item.runId || previous.providerTurnId !== item.providerTurnId)
+      (previous.runId !== item.runId ||
+        previous.providerTurnId !== item.providerTurnId)
     ) {
       flush();
     }
@@ -833,8 +944,12 @@ function liveSubagentCardEntryIds(entries: ReadonlyArray<TimelineEntry>): Readon
   return visible;
 }
 
-function timelineEntryFoldRunId(entry: TimelineEntry, runlessKey: RunId | null): RunId | null {
-  if (entry.kind === "work" && entry.entry.itemType === "system_notice") return null;
+function timelineEntryFoldRunId(
+  entry: TimelineEntry,
+  runlessKey: RunId | null,
+): RunId | null {
+  if (entry.kind === "work" && entry.entry.itemType === "system_notice")
+    return null;
   if (entry.kind === "message" && entry.message.role === "assistant") {
     return entry.message.runId ?? runlessKey;
   }
@@ -843,7 +958,8 @@ function timelineEntryFoldRunId(entry: TimelineEntry, runlessKey: RunId | null):
   }
   if (
     entry.kind === "event" &&
-    (timelineEntryIsPersistentResourceCard(entry) || entry.projectedItem.item.type === "subagent")
+    (timelineEntryIsPersistentResourceCard(entry) ||
+      entry.projectedItem.item.type === "subagent")
   ) {
     return entry.projectedItem.item.runId ?? runlessKey;
   }
@@ -871,7 +987,9 @@ function responseBoundaryRunId(entry: TimelineEntry): RunId | null {
  * message. Keep every provider turn since the initiating prompt in one visual
  * response until the replacement turn settles.
  */
-function lastResponseBoundaryIndex(timelineEntries: ReadonlyArray<TimelineEntry>): number {
+function lastResponseBoundaryIndex(
+  timelineEntries: ReadonlyArray<TimelineEntry>,
+): number {
   return timelineEntries.findLastIndex(timelineEntryStartsResponse);
 }
 
@@ -890,7 +1008,9 @@ function deriveActiveVisualResponseRunIds(input: {
     return runIds;
   }
 
-  const latestResponseBoundaryIndex = lastResponseBoundaryIndex(input.timelineEntries);
+  const latestResponseBoundaryIndex = lastResponseBoundaryIndex(
+    input.timelineEntries,
+  );
   for (
     let index = latestResponseBoundaryIndex + 1;
     index < input.timelineEntries.length;
@@ -911,7 +1031,9 @@ function timelineEntryFailedItem(entry: TimelineEntry) {
       : entry.kind === "work"
         ? entry.entry.projectedItem?.item
         : null;
-  return item?.type === "error" && item.status === "failed" && item.parentItemId === null
+  return item?.type === "error" &&
+    item.status === "failed" &&
+    item.parentItemId === null
     ? item
     : null;
 }
@@ -943,7 +1065,8 @@ function deriveTurnFolds(input: {
   for (const [index, entry] of input.timelineEntries.entries()) {
     if (timelineEntryStartsResponse(entry)) {
       const runId = responseBoundaryRunId(entry);
-      if (runId !== null && !promptIndexByRunId.has(runId)) promptIndexByRunId.set(runId, index);
+      if (runId !== null && !promptIndexByRunId.has(runId))
+        promptIndexByRunId.set(runId, index);
     }
     if (
       entry.kind === "event" &&
@@ -975,7 +1098,8 @@ function deriveTurnFolds(input: {
   // first V2 run must not unfold every imported turn above it.
   let runlessKey: RunId | null = null;
   let responseKey: RunId | null = null;
-  let pendingBoundary: { createdAt: string; anchorEntryId: string } | null = null;
+  let pendingBoundary: { createdAt: string; anchorEntryId: string } | null =
+    null;
   for (const [index, entry] of input.timelineEntries.entries()) {
     if (timelineEntryStartsResponse(entry)) {
       const nextEntry = input.timelineEntries[index + 1];
@@ -983,7 +1107,8 @@ function deriveTurnFolds(input: {
         ? { createdAt: entry.createdAt, anchorEntryId: nextEntry.id }
         : null;
       const boundaryRunId = responseBoundaryRunId(entry);
-      runlessKey = boundaryRunId == null ? RunId.make(`runless:${entry.id}`) : null;
+      runlessKey =
+        boundaryRunId == null ? RunId.make(`runless:${entry.id}`) : null;
       responseKey = boundaryRunId ?? runlessKey;
       continue;
     }
@@ -1046,12 +1171,17 @@ function deriveTurnFolds(input: {
         continue;
       }
       const isCompaction =
-        entry.kind === "work" && entry.entry.sourceActivityKind === "context-compaction";
+        entry.kind === "work" &&
+        entry.entry.sourceActivityKind === "context-compaction";
       const isFoldableTrailingActivity =
         entry.kind === "work" &&
         entry.entry.toolLifecycleStatus !== "inProgress" &&
         !workEntryDisplayIndicatesToolFailure(entry.entry);
-      if (!isCompaction && index > terminalEntryIndex && !isFoldableTrailingActivity) {
+      if (
+        !isCompaction &&
+        index > terminalEntryIndex &&
+        !isFoldableTrailingActivity
+      ) {
         continue;
       }
       if (
@@ -1061,9 +1191,11 @@ function deriveTurnFolds(input: {
       ) {
         continue;
       }
-      if (entry.kind === "work" && entry.entry.itemType === "notification") continue;
+      if (entry.kind === "work" && entry.entry.itemType === "notification")
+        continue;
       // User input stays visible after the surrounding work settles.
-      if (entry.kind === "work" && entry.entry.questionAnswer !== undefined) continue;
+      if (entry.kind === "work" && entry.entry.questionAnswer !== undefined)
+        continue;
       hiddenEntryIds.add(entry.id);
     }
     if (hiddenEntryIds.size === 0) {
@@ -1072,7 +1204,10 @@ function deriveTurnFolds(input: {
     const hidesNonCompactionWork = group.entries.some(
       (entry) =>
         hiddenEntryIds.has(entry.id) &&
-        !(entry.kind === "work" && entry.entry.sourceActivityKind === "context-compaction"),
+        !(
+          entry.kind === "work" &&
+          entry.entry.sourceActivityKind === "context-compaction"
+        ),
     );
     if (!hidesNonCompactionWork) {
       continue;
@@ -1085,18 +1220,28 @@ function deriveTurnFolds(input: {
     }
 
     const isLatestInterruptedTurn =
-      input.latestRun?.runId === runId && input.latestRun.status === "interrupted";
+      input.latestRun?.runId === runId &&
+      input.latestRun.status === "interrupted";
     // A turn cut short by a steer leaves trailing work entries behind its
     // terminal message — take whichever ended last.
     const lastEntryEnd =
-      lastEntry.kind === "message" ? lastEntry.message.updatedAt : lastEntry.createdAt;
+      lastEntry.kind === "message"
+        ? lastEntry.message.updatedAt
+        : lastEntry.createdAt;
     const elapsedMs =
-      input.latestRun?.runId === runId && input.latestRun.startedAt && input.latestRun.completedAt
-        ? computeElapsedMs(input.latestRun.startedAt, input.latestRun.completedAt)
+      input.latestRun?.runId === runId &&
+      input.latestRun.startedAt &&
+      input.latestRun.completedAt
+        ? computeElapsedMs(
+            input.latestRun.startedAt,
+            input.latestRun.completedAt,
+          )
         : computeElapsedMs(
             group.startBoundary ?? firstEntry.createdAt,
-            maxIsoTimestamp(group.terminalEntry?.message.updatedAt ?? null, lastEntryEnd) ??
+            maxIsoTimestamp(
+              group.terminalEntry?.message.updatedAt ?? null,
               lastEntryEnd,
+            ) ?? lastEntryEnd,
           );
     const duration = elapsedMs !== null ? formatDuration(elapsedMs) : null;
     const label = isLatestInterruptedTurn
@@ -1199,8 +1344,11 @@ function attachTrailingToolGroupsToAssistant(
     metaRowsAfterIndex.set(lastTrailingWorkIndex, {
       kind: "assistant-meta",
       id: `assistant-meta:${row.message.id}`,
-      ...(row.projectedItem === undefined ? {} : { projectedItem: row.projectedItem }),
-      createdAt: rows[lastTrailingWorkIndex]?.createdAt ?? row.message.updatedAt,
+      ...(row.projectedItem === undefined
+        ? {}
+        : { projectedItem: row.projectedItem }),
+      createdAt:
+        rows[lastTrailingWorkIndex]?.createdAt ?? row.message.updatedAt,
       message: row.message,
       showAssistantCopyButton: row.showAssistantCopyButton,
       assistantCopyStreaming: row.assistantCopyStreaming,
@@ -1210,7 +1358,11 @@ function attachTrailingToolGroupsToAssistant(
   const result: MessagesTimelineRow[] = [];
   for (const [index, row] of rows.entries()) {
     if (row.kind === "message" && messageRowsWithoutMeta.has(row.id)) {
-      result.push({ ...row, showAssistantMeta: false, showAssistantCopyButton: false });
+      result.push({
+        ...row,
+        showAssistantMeta: false,
+        showAssistantCopyButton: false,
+      });
     } else {
       result.push(row);
     }
@@ -1237,7 +1389,10 @@ function settleSupersededReasoning(entries: ReadonlyArray<TimelineEntry>) {
     }
     let settled = supersededReasoningEntries.get(entry);
     if (!settled) {
-      settled = { ...entry, entry: { ...entry.entry, toolLifecycleStatus: "completed" } };
+      settled = {
+        ...entry,
+        entry: { ...entry.entry, toolLifecycleStatus: "completed" },
+      };
       supersededReasoningEntries.set(entry, settled);
     }
     return settled;
@@ -1251,12 +1406,22 @@ function timelineRowEntries(entries: ReadonlyArray<TimelineEntry>) {
 function deriveTimelineTurnFolds(
   input: Pick<
     MessagesTimelineRowsInput,
-    "timelineEntries" | "latestRun" | "isWorking" | "runlessWorkActive" | "runningRunId"
+    | "timelineEntries"
+    | "latestRun"
+    | "isWorking"
+    | "runlessWorkActive"
+    | "runningRunId"
   >,
 ) {
   const timelineEntries = timelineRowEntries(input.timelineEntries);
-  const unsettledRunId = deriveUnsettledRunId(input.latestRun ?? null, input.runningRunId ?? null);
-  const failedRunIds = failedTimelineRunIds(timelineEntries, input.latestRun ?? null);
+  const unsettledRunId = deriveUnsettledRunId(
+    input.latestRun ?? null,
+    input.runningRunId ?? null,
+  );
+  const failedRunIds = failedTimelineRunIds(
+    timelineEntries,
+    input.latestRun ?? null,
+  );
   const activeVisualResponseRunIds = deriveActiveVisualResponseRunIds({
     timelineEntries,
     unsettledRunId,
@@ -1264,12 +1429,14 @@ function deriveTimelineTurnFolds(
   });
   return deriveTurnFolds({
     timelineEntries,
-    terminalAssistantMessageIds: deriveTerminalAssistantMessageIds(timelineEntries),
+    terminalAssistantMessageIds:
+      deriveTerminalAssistantMessageIds(timelineEntries),
     latestRun: input.latestRun ?? null,
     unfoldedRunIds: new Set([...activeVisualResponseRunIds, ...failedRunIds]),
     runlessWorkActive: input.isWorking && input.runlessWorkActive === true,
     liveSubagentEntryIds: liveSubagentCardEntryIds(timelineEntries),
-    completeSupersededReplyEntryIds: completeSupersededReplyEntryIds(timelineEntries),
+    completeSupersededReplyEntryIds:
+      completeSupersededReplyEntryIds(timelineEntries),
   });
 }
 
@@ -1291,21 +1458,37 @@ export function deriveMessagesTimelineRows(input: {
   liveAgentTaskIds?: ReadonlySet<string> | undefined;
 }): MessagesTimelineRow[] {
   const timelineEntries = timelineRowEntries(input.timelineEntries);
-  const turnDiffSummaryByAssistantMessageId = new Map<MessageId, TurnDiffSummary>();
+  const turnDiffSummaryByAssistantMessageId = new Map<
+    MessageId,
+    TurnDiffSummary
+  >();
   for (const summary of input.turnDiffSummaries) {
     if (summary.assistantMessageId) {
-      turnDiffSummaryByAssistantMessageId.set(summary.assistantMessageId, summary);
+      turnDiffSummaryByAssistantMessageId.set(
+        summary.assistantMessageId,
+        summary,
+      );
     }
   }
-  const unsettledRunId = deriveUnsettledRunId(input.latestRun ?? null, input.runningRunId ?? null);
+  const unsettledRunId = deriveUnsettledRunId(
+    input.latestRun ?? null,
+    input.runningRunId ?? null,
+  );
   const nextRows: MessagesTimelineRow[] = [];
   const durationStartByMessageId = computeMessageDurationStart(
-    timelineEntries.flatMap((entry) => (entry.kind === "message" ? [entry.message] : [])),
+    timelineEntries.flatMap((entry) =>
+      entry.kind === "message" ? [entry.message] : [],
+    ),
   );
-  const terminalAssistantMessageIds = deriveTerminalAssistantMessageIds(timelineEntries);
-  const failedRunIds = failedTimelineRunIds(timelineEntries, input.latestRun ?? null);
+  const terminalAssistantMessageIds =
+    deriveTerminalAssistantMessageIds(timelineEntries);
+  const failedRunIds = failedTimelineRunIds(
+    timelineEntries,
+    input.latestRun ?? null,
+  );
   const liveSubagentEntryIds = liveSubagentCardEntryIds(timelineEntries);
-  const completeSupersededReplyIds = completeSupersededReplyEntryIds(timelineEntries);
+  const completeSupersededReplyIds =
+    completeSupersededReplyEntryIds(timelineEntries);
   const supersededFoldsByAnchorEntryId = deriveSupersededAttemptFolds(
     timelineEntries,
     failedRunIds,
@@ -1357,7 +1540,11 @@ export function deriveMessagesTimelineRows(input: {
   const activeToolEntries: Array<Extract<TimelineEntry, { kind: "work" }>> = [];
   if (input.isWorking && (unsettledRunId !== null || runlessWorkActive)) {
     let tailAttemptId: string | null | undefined;
-    for (let index = timelineEntries.length - 1; index >= activeTurnHeaderIndex; index -= 1) {
+    for (
+      let index = timelineEntries.length - 1;
+      index >= activeTurnHeaderIndex;
+      index -= 1
+    ) {
       const entry = timelineEntries[index]!;
       if (
         entry.kind !== "work" ||
@@ -1403,7 +1590,9 @@ export function deriveMessagesTimelineRows(input: {
     workEntryDisplayIndicatesToolFailure(latestVisibleToolEntry.entry);
 
   const latestThoughtEntry = visibleActiveToolEntries.findLast(
-    (entry) => entry.entry.itemType === "reasoning" && (entry.entry.detail?.trim() ?? "") !== "",
+    (entry) =>
+      entry.entry.itemType === "reasoning" &&
+      (entry.entry.detail?.trim() ?? "") !== "",
   );
   const activeWorkPlacementEntryId = latestVisibleToolEntry?.id;
   const activeWorkRow =
@@ -1417,16 +1606,22 @@ export function deriveMessagesTimelineRows(input: {
               : `work-live:${activeWorkAnchor.id}`,
             createdAt: activeWorkAnchor.createdAt,
             entry: (latestRunningToolEntry ?? latestVisibleToolEntry).entry,
-            groupedEntries: visibleActiveToolEntries.map((entry) => entry.entry),
+            groupedEntries: visibleActiveToolEntries.map(
+              (entry) => entry.entry,
+            ),
             groupId,
             expanded: input.expandedWorkGroupIds?.has(groupId) ?? false,
             active: latestToolKeepsActivityLive,
-            ...(latestThoughtEntry ? { thought: latestThoughtEntry.entry } : {}),
+            ...(latestThoughtEntry
+              ? { thought: latestThoughtEntry.entry }
+              : {}),
           };
         })()
       : null;
   const activeWorkEntryIds = new Set(
-    activeWorkRow !== null || latestToolFailed ? activeToolEntries.map((entry) => entry.id) : [],
+    activeWorkRow !== null || latestToolFailed
+      ? activeToolEntries.map((entry) => entry.id)
+      : [],
   );
   const appendWorkingRow = () => {
     nextRows.push({
@@ -1478,7 +1673,8 @@ export function deriveMessagesTimelineRows(input: {
     const turnFold = foldsByAnchorEntryId.get(timelineEntry.id);
     if (turnFold) {
       openTurnFold =
-        (input.expandedRunIds?.has(turnFold.runId) ?? false) && turnFold.headline
+        (input.expandedRunIds?.has(turnFold.runId) ?? false) &&
+        turnFold.headline
           ? { runId: turnFold.runId, text: turnFold.headline.text }
           : null;
       nextRows.push({
@@ -1506,7 +1702,8 @@ export function deriveMessagesTimelineRows(input: {
         runId: supersededFold.runId,
         attemptId: supersededFold.attemptId,
         label: "Superseded attempt",
-        expanded: input.expandedAttemptIds?.has(supersededFold.attemptId) ?? false,
+        expanded:
+          input.expandedAttemptIds?.has(supersededFold.attemptId) ?? false,
       });
     }
 
@@ -1531,7 +1728,9 @@ export function deriveMessagesTimelineRows(input: {
         createdAt: timelineEntry.createdAt,
         label: timelineEntry.entry.label,
         tokenCounts:
-          compaction?.type === "compaction" ? contextCompactionTokenCounts(compaction) : null,
+          compaction?.type === "compaction"
+            ? contextCompactionTokenCounts(compaction)
+            : null,
         active,
       });
       continue;
@@ -1539,7 +1738,8 @@ export function deriveMessagesTimelineRows(input: {
 
     if (timelineEntry.kind === "work") {
       if (
-        (timelineEntry.entry.runId != null && failedRunIds.has(timelineEntry.entry.runId)) ||
+        (timelineEntry.entry.runId != null &&
+          failedRunIds.has(timelineEntry.entry.runId)) ||
         (timelineEntry.entry.itemType === "error" &&
           timelineEntry.entry.toolLifecycleStatus === "failed") ||
         timelineEntry.entry.tone === "error" ||
@@ -1575,7 +1775,8 @@ export function deriveMessagesTimelineRows(input: {
           collapsedSupersededEntryIds.has(nextEntry.id) ||
           foldsByAnchorEntryId.has(nextEntry.id) ||
           supersededFoldsByAnchorEntryId.has(nextEntry.id) ||
-          (nextEntry.entry.runId ?? null) !== (timelineEntry.entry.runId ?? null) ||
+          (nextEntry.entry.runId ?? null) !==
+            (timelineEntry.entry.runId ?? null) ||
           nextEntry.attempt?.id !== timelineEntry.attempt?.id
         ) {
           break;
@@ -1587,7 +1788,9 @@ export function deriveMessagesTimelineRows(input: {
         workEntryIsVisibleInGroup(entry, workEntryIsInActiveRun(entry)),
       );
       if (visibleGroupedEntries.length > 0) {
-        const activeInProgressToolEntries = visibleGroupedEntries.filter(workEntryIsInActiveRun);
+        const activeInProgressToolEntries = visibleGroupedEntries.filter(
+          workEntryIsInActiveRun,
+        );
         if (activeInProgressToolEntries.length > 0) {
           const groupId = workGroupId(timelineEntry.id);
           const expanded = input.expandedWorkGroupIds?.has(groupId) ?? false;
@@ -1605,7 +1808,11 @@ export function deriveMessagesTimelineRows(input: {
           hasActivityRow = true;
           if (expanded) {
             nextRows.push(
-              expandedWorkGroupRow(groupId, timelineEntry.createdAt, visibleGroupedEntries),
+              expandedWorkGroupRow(
+                groupId,
+                timelineEntry.createdAt,
+                visibleGroupedEntries,
+              ),
             );
           }
         } else if (
@@ -1638,18 +1845,27 @@ export function deriveMessagesTimelineRows(input: {
           const primarySourceIcon = primarySourceKey
             ? (visibleGroupedEntries.find(
                 (entry) =>
-                  entry.toolSource?.key === primarySourceKey && entry.toolIcon !== undefined,
+                  entry.toolSource?.key === primarySourceKey &&
+                  entry.toolIcon !== undefined,
               )?.toolIcon ?? primarySourceEntry?.toolSource?.icon)
             : undefined;
           const groupToolSurface =
             primarySourceEntry?.toolSurface ??
-            visibleGroupedEntries.findLast((entry) => entry.toolSurface !== undefined)?.toolSurface;
+            visibleGroupedEntries.findLast(
+              (entry) => entry.toolSurface !== undefined,
+            )?.toolSurface;
           const groupToolIcon =
             primarySourceIcon ??
-            visibleGroupedEntries.findLast((entry) => entry.toolIcon !== undefined)?.toolIcon;
-          const latestToolEntry = visibleGroupedEntries.findLast(workLogEntryIsToolLike);
+            visibleGroupedEntries.findLast(
+              (entry) => entry.toolIcon !== undefined,
+            )?.toolIcon;
+          const latestToolEntry = visibleGroupedEntries.findLast(
+            workLogEntryIsToolLike,
+          );
           const singleEntry =
-            visibleGroupedEntries.length === 1 ? (visibleGroupedEntries[0] ?? null) : null;
+            visibleGroupedEntries.length === 1
+              ? (visibleGroupedEntries[0] ?? null)
+              : null;
           const usesSingleToolCallLabel =
             singleEntry !== null &&
             workLogEntryIsToolLike(singleEntry) &&
@@ -1669,7 +1885,11 @@ export function deriveMessagesTimelineRows(input: {
             groupHeadline.text === openTurnFold.text
           ) {
             nextRows.push(
-              expandedWorkGroupRow(groupId, timelineEntry.createdAt, visibleGroupedEntries),
+              expandedWorkGroupRow(
+                groupId,
+                timelineEntry.createdAt,
+                visibleGroupedEntries,
+              ),
             );
             index = cursor - 1;
             continue;
@@ -1701,7 +1921,11 @@ export function deriveMessagesTimelineRows(input: {
           });
           if (expanded) {
             nextRows.push(
-              expandedWorkGroupRow(groupId, timelineEntry.createdAt, visibleGroupedEntries),
+              expandedWorkGroupRow(
+                groupId,
+                timelineEntry.createdAt,
+                visibleGroupedEntries,
+              ),
             );
           }
         }
@@ -1726,7 +1950,8 @@ export function deriveMessagesTimelineRows(input: {
         timelineEntry.projectedItem.item.type === "subagent" &&
         previous?.kind === "event" &&
         previous.projectedItem.item.type === "subagent" &&
-        previous.projectedItem.item.runId === timelineEntry.projectedItem.item.runId &&
+        previous.projectedItem.item.runId ===
+          timelineEntry.projectedItem.item.runId &&
         previous.projectedItem.item.providerTurnId ===
           timelineEntry.projectedItem.item.providerTurnId
       ) {
@@ -1753,7 +1978,8 @@ export function deriveMessagesTimelineRows(input: {
       runIdIsActiveResponse(timelineEntry.message.runId);
 
     const durationStart =
-      durationStartByMessageId.get(timelineEntry.message.id) ?? timelineEntry.message.createdAt;
+      durationStartByMessageId.get(timelineEntry.message.id) ??
+      timelineEntry.message.createdAt;
 
     const showAssistantMeta =
       timelineEntry.message.role === "assistant" &&
@@ -1771,7 +1997,8 @@ export function deriveMessagesTimelineRows(input: {
       durationStart,
       showAssistantMeta,
       showAssistantCopyButton: showAssistantMeta,
-      assistantCopyStreaming: timelineEntry.message.streaming || assistantResponseStillInProgress,
+      assistantCopyStreaming:
+        timelineEntry.message.streaming || assistantResponseStillInProgress,
       assistantTurnDiffSummary:
         timelineEntry.message.role === "assistant"
           ? turnDiffSummaryByAssistantMessageId.get(timelineEntry.message.id)
@@ -1780,7 +2007,11 @@ export function deriveMessagesTimelineRows(input: {
   }
 
   const hasWorkingRow = nextRows.some((row) => row.kind === "working");
-  if (input.isWorking && !hasWorkingRow && activeTurnHeaderIndex === timelineEntries.length) {
+  if (
+    input.isWorking &&
+    !hasWorkingRow &&
+    activeTurnHeaderIndex === timelineEntries.length
+  ) {
     appendWorkingRow();
   }
   // do-code: under a reply being written, "Thinking" is drawn in the reply's own row, not as a
@@ -1842,14 +2073,16 @@ export function deriveMessagesTimelineRows(input: {
     if (row.kind === "turn-fold") underOpenFold = row.expanded;
     else if (
       row.kind === "message" &&
-      (row.message.role === "user" || terminalAssistantMessageIds.has(row.message.id))
+      (row.message.role === "user" ||
+        terminalAssistantMessageIds.has(row.message.id))
     ) {
       underOpenFold = false;
     }
     const workLog = timelineRowIsWorkLog(row);
     // A turn's headline is a line of the work log too: the lines after it stack under it.
     const continuesWorkLog =
-      (workLog || row.kind === "turn-fold") && timelineRowIsWorkLog(result[index + 1]);
+      (workLog || row.kind === "turn-fold") &&
+      timelineRowIsWorkLog(result[index + 1]);
     const inTurnFold = workLog && underOpenFold;
     return continuesWorkLog || inTurnFold
       ? {
@@ -1862,12 +2095,17 @@ export function deriveMessagesTimelineRows(input: {
 }
 
 /** Rows drawn as one-line work entries, which stack with no space between them. */
-export function timelineRowIsWorkLog(row: MessagesTimelineRow | undefined): boolean {
+export function timelineRowIsWorkLog(
+  row: MessagesTimelineRow | undefined,
+): boolean {
   if (row === undefined) return false;
   if (row.kind === "event") {
     // do-code: a sub-thread or a created thread is a work line too, not a card.
     const { type } = row.projectedItem.item;
-    return type === "subagent" || (type === "thread_created" && row.resourceSummary !== true);
+    return (
+      type === "subagent" ||
+      (type === "thread_created" && row.resourceSummary !== true)
+    );
   }
   return (
     row.kind === "work" ||
@@ -1883,7 +2121,10 @@ function attachCreatedThreadSummaries(
 ): MessagesTimelineRow[] {
   const terminalIndexes = new Map<RunId, number>();
   const collapsedRuns = new Set<RunId>();
-  const createdByRun = new Map<RunId, Array<Extract<MessagesTimelineRow, { kind: "event" }>>>();
+  const createdByRun = new Map<
+    RunId,
+    Array<Extract<MessagesTimelineRow, { kind: "event" }>>
+  >();
   for (const [index, row] of rows.entries()) {
     if (row.kind === "message" && row.showAssistantMeta && row.message.runId) {
       terminalIndexes.set(row.message.runId, index);
@@ -1897,18 +2138,33 @@ function attachCreatedThreadSummaries(
         : entry.kind === "event"
           ? entry.projectedItem
           : undefined;
-    if (projectedItem?.item.type === "thread_created" && projectedItem.item.runId) {
+    if (
+      projectedItem?.item.type === "thread_created" &&
+      projectedItem.item.runId
+    ) {
       const runId = projectedItem.item.runId;
       const entries = createdByRun.get(runId) ?? [];
-      entries.push({ kind: "event", id: entry.id, createdAt: entry.createdAt, projectedItem });
+      entries.push({
+        kind: "event",
+        id: entry.id,
+        createdAt: entry.createdAt,
+        projectedItem,
+      });
       createdByRun.set(runId, entries);
     }
   }
   return rows.flatMap((row, index): MessagesTimelineRow[] => {
-    if (row.kind === "event" && row.projectedItem.item.type === "thread_created") {
+    if (
+      row.kind === "event" &&
+      row.projectedItem.item.type === "thread_created"
+    ) {
       const runId = row.projectedItem.item.runId;
-      const terminalIndex = runId === null ? undefined : terminalIndexes.get(runId);
-      if (terminalIndex !== undefined && (collapsedRuns.has(runId!) || index > terminalIndex))
+      const terminalIndex =
+        runId === null ? undefined : terminalIndexes.get(runId);
+      if (
+        terminalIndex !== undefined &&
+        (collapsedRuns.has(runId!) || index > terminalIndex)
+      )
         return [];
     }
     if (row.kind === "message" && row.showAssistantMeta && row.message.runId) {
@@ -1925,7 +2181,9 @@ function attachCreatedThreadSummaries(
   });
 }
 
-type MessagesTimelineRowsInput = Parameters<typeof deriveMessagesTimelineRows>[0];
+type MessagesTimelineRowsInput = Parameters<
+  typeof deriveMessagesTimelineRows
+>[0];
 
 export interface MessagesTimelineRowsProjection {
   readonly input: MessagesTimelineRowsInput;
@@ -1939,7 +2197,11 @@ export interface MessagesTimelineRowsProjection {
 export function timelineEntryTurnFoldRunId(
   input: Pick<
     MessagesTimelineRowsInput,
-    "timelineEntries" | "latestRun" | "isWorking" | "runlessWorkActive" | "runningRunId"
+    | "timelineEntries"
+    | "latestRun"
+    | "isWorking"
+    | "runlessWorkActive"
+    | "runningRunId"
   >,
   entryId: string,
 ): RunId | null {
@@ -1949,12 +2211,17 @@ export function timelineEntryTurnFoldRunId(
 export function timelineTurnFoldRunIdsByEntryId(
   input: Pick<
     MessagesTimelineRowsInput,
-    "timelineEntries" | "latestRun" | "isWorking" | "runlessWorkActive" | "runningRunId"
+    | "timelineEntries"
+    | "latestRun"
+    | "isWorking"
+    | "runlessWorkActive"
+    | "runningRunId"
   >,
 ): ReadonlyMap<string, RunId> {
   const byEntryId = new Map<string, RunId>();
   for (const fold of deriveTimelineTurnFolds(input).values()) {
-    for (const entryId of fold.hiddenEntryIds) byEntryId.set(entryId, fold.runId);
+    for (const entryId of fold.hiddenEntryIds)
+      byEntryId.set(entryId, fold.runId);
   }
   return byEntryId;
 }
@@ -2006,7 +2273,10 @@ function replaceStreamingMessageRows(
   ) {
     return null;
   }
-  const replacements = new Map<ChatMessage, Extract<TimelineEntry, { kind: "message" }>>();
+  const replacements = new Map<
+    ChatMessage,
+    Extract<TimelineEntry, { kind: "message" }>
+  >();
   for (const [index, entry] of timelineEntries.entries()) {
     const previousEntry = previousEntries[index]!;
     if (entry === previousEntry) continue;
@@ -2023,7 +2293,10 @@ function replaceStreamingMessageRows(
       entry.projectedItem !== previousEntry.projectedItem &&
       (entry.projectedItem === undefined ||
         previousEntry.projectedItem === undefined ||
-        !isStreamingTurnItemTextUpdate(previousEntry.projectedItem, entry.projectedItem))
+        !isStreamingTurnItemTextUpdate(
+          previousEntry.projectedItem,
+          entry.projectedItem,
+        ))
     ) {
       return null;
     }
@@ -2032,10 +2305,14 @@ function replaceStreamingMessageRows(
       entry.projectedItem === previousEntry.projectedItem
     )
       continue;
-    if (!isStreamingMessageTextUpdate(previousEntry.message, entry.message)) return null;
+    if (!isStreamingMessageTextUpdate(previousEntry.message, entry.message))
+      return null;
     // A reply that comes to have words, or comes to have none, takes "Thinking" into its row or
     // gives it back as a row of its own: made afresh.
-    if ((previousEntry.message.text.trim() === "") !== (entry.message.text.trim() === ""))
+    if (
+      (previousEntry.message.text.trim() === "") !==
+      (entry.message.text.trim() === "")
+    )
       return null;
     replacements.set(previousEntry.message, entry);
   }
@@ -2047,7 +2324,9 @@ function replaceStreamingMessageRows(
       ? {
           ...row,
           message: entry.message,
-          ...(entry.projectedItem === undefined ? {} : { projectedItem: entry.projectedItem }),
+          ...(entry.projectedItem === undefined
+            ? {}
+            : { projectedItem: entry.projectedItem }),
         }
       : row;
   });
@@ -2060,7 +2339,9 @@ export function deriveMessagesTimelineRowsWithState(
   return {
     input,
     rows:
-      (previous === null ? null : replaceStreamingMessageRows(input, previous)) ??
+      (previous === null
+        ? null
+        : replaceStreamingMessageRows(input, previous)) ??
       deriveMessagesTimelineRows(input),
   };
 }
@@ -2085,7 +2366,10 @@ export function computeStableMessagesTimelineRows(
   return anyChanged ? { byId: next, result } : previous;
 }
 
-function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean {
+function isRowUnchanged(
+  a: MessagesTimelineRow,
+  b: MessagesTimelineRow,
+): boolean {
   if (a.kind !== b.kind || a.id !== b.id) return false;
   if (a.inTurnFold !== b.inTurnFold) return false;
   if (a.continuesWorkLog !== b.continuesWorkLog) return false;
@@ -2095,7 +2379,11 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
       return a.createdAt === (b as typeof a).createdAt;
     case "thinking": {
       const bt = b as typeof a;
-      return a.createdAt === bt.createdAt && a.groupId === bt.groupId && a.expanded === bt.expanded;
+      return (
+        a.createdAt === bt.createdAt &&
+        a.groupId === bt.groupId &&
+        a.expanded === bt.expanded
+      );
     }
 
     case "assistant-meta": {
@@ -2122,18 +2410,29 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
 
     case "attempt-fold": {
       const bf = b as typeof a;
-      return a.createdAt === bf.createdAt && a.label === bf.label && a.expanded === bf.expanded;
+      return (
+        a.createdAt === bf.createdAt &&
+        a.label === bf.label &&
+        a.expanded === bf.expanded
+      );
     }
 
     case "context-compaction": {
       const bc = b as typeof a;
-      return a.createdAt === bc.createdAt && a.label === bc.label && a.active === bc.active;
+      return (
+        a.createdAt === bc.createdAt &&
+        a.label === bc.label &&
+        a.active === bc.active
+      );
     }
 
     case "html-render": {
       // Entries rebuild on any tool update; an equal page must keep its mounted frame.
       const bh = b as typeof a;
-      return a.createdAt === bh.createdAt && htmlRenderReferencesEqual(a.htmlRender, bh.htmlRender);
+      return (
+        a.createdAt === bh.createdAt &&
+        htmlRenderReferencesEqual(a.htmlRender, bh.htmlRender)
+      );
     }
 
     case "event":
@@ -2206,7 +2505,9 @@ function visibleUserMessageText(text: string): string {
   let visible = "";
   let cursor = 0;
   for (const match of collectAssistantCitations(text)) {
-    visible += linkLabels(text.slice(cursor, match.start)) + assistantCitationLabel(match.citation);
+    visible +=
+      linkLabels(text.slice(cursor, match.start)) +
+      assistantCitationLabel(match.citation);
     cursor = match.end;
   }
   return visible + linkLabels(text.slice(cursor));

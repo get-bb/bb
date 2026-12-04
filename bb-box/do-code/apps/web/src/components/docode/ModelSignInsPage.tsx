@@ -38,16 +38,23 @@ import { TaskDialog } from "./settingsDialog";
 import type { DoCodeMe } from "./me";
 
 const day = (at: number) =>
-  new Date(at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  new Date(at).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
 
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const count = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
 
 /**
  * What an account is called on a row: its name, and the provider's in brackets where that is
  * not it ("Work (ada@example.com)").
  */
 export const accountTitle = (signIn: Pick<ModelSignIn, "label" | "name">) =>
-  signIn.label === signIn.name ? signIn.name : `${signIn.label} (${signIn.name})`;
+  signIn.label === signIn.name
+    ? signIn.name
+    : `${signIn.label} (${signIn.name})`;
 
 function SignInRow({
   signIn,
@@ -79,21 +86,33 @@ function SignInRow({
       align="start"
       label={
         <span className="flex min-w-0 flex-wrap items-center gap-2">
-          <span role="heading" aria-level={3} className="truncate font-medium text-foreground">
+          <span
+            role="heading"
+            aria-level={3}
+            className="truncate font-medium text-foreground"
+          >
             {title}
           </span>
           <Mark variant="neutral">
-            {signIn.kind === "key" ? "Key" : signIn.subscription ? "Subscription" : "Account"}
+            {signIn.kind === "key"
+              ? "Key"
+              : signIn.subscription
+                ? "Subscription"
+                : "Account"}
           </Mark>
-          {several && signIn.default ? <Mark variant="info">Default</Mark> : null}
+          {several && signIn.default ? (
+            <Mark variant="info">Default</Mark>
+          ) : null}
         </span>
       }
       description={
         <span className="flex flex-col gap-2">
           <span>
-            {count(signIn.models, "model", "models")}. Signed in by {signIn.by.name} on{" "}
-            {day(signIn.at)}.
-            {signIn.subscription ? " Paid by the month: nothing is charged by the token." : ""}
+            {count(signIn.models, "model", "models")}. Signed in by{" "}
+            {signIn.by.name} on {day(signIn.at)}.
+            {signIn.subscription
+              ? " Paid by the month: nothing is charged by the token."
+              : ""}
           </span>
           {open ? (
             <span id={listId} className="block">
@@ -147,7 +166,11 @@ function SignInRow({
                   : []),
                 { label: "Rename", onClick: onRename },
                 { type: "divider" as const },
-                { label: "Sign out", variant: "destructive" as const, onClick: onSignOut },
+                {
+                  label: "Sign out",
+                  variant: "destructive" as const,
+                  onClick: onSignOut,
+                },
               ]}
             />
           </DisabledReason>
@@ -209,21 +232,34 @@ function ProviderRow({
   );
 }
 
-type Chosen = { readonly provider: ModelProvider; readonly method: ModelProviderMethod };
+type Chosen = {
+  readonly provider: ModelProvider;
+  readonly method: ModelProviderMethod;
+};
 
-function SignIns({ scope, state }: { readonly scope: ModelSignInScope; readonly state: DoCodeMe }) {
+function SignIns({
+  scope,
+  state,
+}: {
+  readonly scope: ModelSignInScope;
+  readonly state: DoCodeMe;
+}) {
   const holder: ModelSignInHolder = { scope };
   const key = scope;
   const disabledReason = scope === "workspace" ? state.ownerOnlyReason : null;
 
-  const signIns = useApiQuery<{ signIns: ModelSignIn[] }>(`sign-ins:${key}`, (signal) =>
-    api.get("/model-access/sign-ins", { query: { ...holder }, signal }),
+  const signIns = useApiQuery<{ signIns: ModelSignIn[] }>(
+    `sign-ins:${key}`,
+    (signal) =>
+      api.get("/model-access/sign-ins", { query: { ...holder }, signal }),
   );
-  const providers = useApiQuery<{ providers: ModelProvider[] }>("providers", (signal) =>
-    api.get("/model-access/providers", { signal }),
+  const providers = useApiQuery<{ providers: ModelProvider[] }>(
+    "providers",
+    (signal) => api.get("/model-access/providers", { signal }),
   );
-  const offered = useApiQuery<{ models: AccountModelOption[] }>(`models:${key}`, (signal) =>
-    api.get("/models", { signal }),
+  const offered = useApiQuery<{ models: AccountModelOption[] }>(
+    `models:${key}`,
+    (signal) => api.get("/models", { signal }),
   );
 
   const [showAll, setShowAll] = useState(false);
@@ -253,11 +289,17 @@ function SignIns({ scope, state }: { readonly scope: ModelSignInScope; readonly 
     return Promise.all([signIns.reload(), offered.reload()]);
   };
 
-  const signedIn = (provider: ModelProvider, signIn: ModelSignIn | undefined) => {
+  const signedIn = (
+    provider: ModelProvider,
+    signIn: ModelSignIn | undefined,
+  ) => {
     // A second account is given a name of its own at once, to tell it apart in the composer.
     const another = signIn !== undefined && signedInTo.has(provider.id);
     setChosen(null);
-    toastManager.add({ type: "success", title: `Signed in to ${provider.name}` });
+    toastManager.add({
+      type: "success",
+      title: `Signed in to ${provider.name}`,
+    });
     if (another) setRenaming(signIn);
     void refresh();
   };
@@ -280,7 +322,11 @@ function SignIns({ scope, state }: { readonly scope: ModelSignInScope; readonly 
     setSignOutError(null);
     try {
       await api.delete("/model-access/sign-ins", {
-        query: { ...holder, provider: signIn.provider, accountId: signIn.accountId },
+        query: {
+          ...holder,
+          provider: signIn.provider,
+          accountId: signIn.accountId,
+        },
       });
       setLeaving(null);
       await refresh();
@@ -339,7 +385,9 @@ function SignIns({ scope, state }: { readonly scope: ModelSignInScope; readonly 
             <Button
               size="sm"
               variant="ghost"
-              label={showAll ? "Show fewer" : `Show all ${all.length} providers`}
+              label={
+                showAll ? "Show fewer" : `Show all ${all.length} providers`
+              }
               onClick={() => setShowAll((value) => !value)}
             />
           ) : null
@@ -457,7 +505,12 @@ function RenameAccountDialog({
       onSubmit={() => void save()}
       footer={
         <>
-          <Button variant="ghost" label="Cancel" isDisabled={saving} onClick={onClose} />
+          <Button
+            variant="ghost"
+            label="Cancel"
+            isDisabled={saving}
+            onClick={onClose}
+          />
           <Button
             type="submit"
             variant="primary"
@@ -484,7 +537,11 @@ function RenameAccountDialog({
   );
 }
 
-export function ModelSignInsPage({ scope }: { readonly scope: ModelSignInScope }) {
+export function ModelSignInsPage({
+  scope,
+}: {
+  readonly scope: ModelSignInScope;
+}) {
   return (
     <DoCodeSettingsPage
       scope={scope === "personal" ? "you" : "workspace"}

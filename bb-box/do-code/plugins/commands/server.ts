@@ -54,7 +54,8 @@ const MAX_WAIT_MS = 600_000;
  * What a `bash` call cut by a restart of the server says where its command did not run as a job
  * its machine kept: it ran as the call, and may have partly run. pi-durable's own words for it.
  */
-const INTERRUPTED = "Tool bash was interrupted by a restart and may have partially run";
+const INTERRUPTED =
+  "Tool bash was interrupted by a restart and may have partially run";
 /** How many background commands of one thread can be running at once. */
 export const MAX_RUNNING_JOBS = 8;
 /** The most the agent may ask `output` to wait for a command to end. */
@@ -63,7 +64,10 @@ const MAX_OUTPUT_WAIT_SECONDS = 60;
  * A command waited for that printed no more than this leaves no log behind: the agent was sent
  * all of it. Past the cap it is sent the start and the end, and the log is where the rest is.
  */
-const REMOVE_UNDER = { bytes: OUTPUT_CAP_CHARS, lines: Number.MAX_SAFE_INTEGER };
+const REMOVE_UNDER = {
+  bytes: OUTPUT_CAP_CHARS,
+  lines: Number.MAX_SAFE_INTEGER,
+};
 /**
  * What the harness keeps of a call's streamed output: only ever more than is sent, so that the
  * cap (`output-cap.ts`) is the one place output is cut, and by characters alone.
@@ -169,7 +173,10 @@ export type JobRecord = {
 type JobsState = { jobs: Record<string, JobRecord>; next: number };
 
 /** The commands the agent left running in the background, by the id it calls each. */
-export const JobsDoc = doc<JobsState>("commands.jobs", () => ({ jobs: {}, next: 1 }));
+export const JobsDoc = doc<JobsState>("commands.jobs", () => ({
+  jobs: {},
+  next: 1,
+}));
 
 /** A problem the caller should be told about, as opposed to a bug. */
 class JobError extends Error {
@@ -180,7 +187,10 @@ class JobError extends Error {
   }
 }
 
-const failed = (text: string) => ({ isError: true, output: [{ type: "text" as const, text }] });
+const failed = (text: string) => ({
+  isError: true,
+  output: [{ type: "text" as const, text }],
+});
 
 const own = <T>(record: Record<string, T>, key: string): T | undefined =>
   Object.hasOwn(record, key) ? record[key] : undefined;
@@ -236,7 +246,11 @@ const resourceState = (job: JobRecord) => ({
   ...(job.exitCode === undefined ? {} : { exitCode: job.exitCode }),
 });
 
-const summaryOf = (threadId: string, id: string, job: JobRecord): JobSummary => ({
+const summaryOf = (
+  threadId: string,
+  id: string,
+  job: JobRecord,
+): JobSummary => ({
   id,
   // A thread is one conversation: the chat a command was started in is the thread.
   chatId: threadId,
@@ -250,7 +264,8 @@ const summaryOf = (threadId: string, id: string, job: JobRecord): JobSummary => 
 });
 
 const millis = (value: string | undefined, otherwise: number): number => {
-  const given = value === undefined || value.trim() === "" ? Number.NaN : Number(value);
+  const given =
+    value === undefined || value.trim() === "" ? Number.NaN : Number(value);
   return Number.isFinite(given) && given > 0 ? given : otherwise;
 };
 
@@ -267,7 +282,10 @@ async function spill(
   const retained = api.retainedOutput();
   if (env === undefined || retained.truncated) return undefined;
   try {
-    const made = await env.createTempFile({ prefix: "output-", suffix: ".log" }, context);
+    const made = await env.createTempFile(
+      { prefix: "output-", suffix: ".log" },
+      context,
+    );
     if (!made.ok) return undefined;
     const written = await env.writeFile(made.value, retained.text, context);
     return written.ok ? { file: made.value } : undefined;
@@ -314,14 +332,19 @@ export const commandsPlugin = definePlugin({
         return {
           title: ended.command.split("\n")[0]!.slice(0, 120),
           detail: `${jobOutcome(ended)} on ${ended.machine}`,
-          status: ended.status === "done" || ended.status === "stopped" ? "done" : "error",
+          status:
+            ended.status === "done" || ended.status === "stopped"
+              ? "done"
+              : "error",
           fields: [
             { label: "Command", value: ended.command },
             { label: "Machine", value: ended.machine },
             ...(ended.exitCode === undefined
               ? []
               : [{ label: "Exit code", value: String(ended.exitCode) }]),
-            ...(ended.output === "" ? [] : [{ label: "Output", value: ended.output }]),
+            ...(ended.output === ""
+              ? []
+              : [{ label: "Output", value: ended.output }]),
           ],
         };
       },
@@ -355,7 +378,8 @@ export const commandsPlugin = definePlugin({
       cleanup: async (resource) => {
         const id = jobIdOf(resource);
         if (id === undefined || jobs === null) return;
-        if ((await jobs.find(id))?.status === "running") await jobs.stop(id, "agent");
+        if ((await jobs.find(id))?.status === "running")
+          await jobs.stop(id, "agent");
       },
     });
 
@@ -365,12 +389,17 @@ export const commandsPlugin = definePlugin({
     const store = thread.doc(JobsDoc);
     const foregroundMs = millis(bb.env?.DOCODE_FOREGROUND_MS, FOREGROUND_MS);
     /** For tests: how long a command waited for is followed in one call. */
-    const followFirstMs = millis(bb.env?.DOCODE_FOLLOW_FIRST_MS, FOLLOW_FIRST_MS);
+    const followFirstMs = millis(
+      bb.env?.DOCODE_FOLLOW_FIRST_MS,
+      FOLLOW_FIRST_MS,
+    );
     /** For tests: look at running commands this often, whatever their age. */
     const lookMs = millis(bb.env?.DOCODE_COMMANDS_LOOK_MS, 0);
     const plain = createBashTool();
     const onError = (error: unknown) =>
-      bb.log.error("Looking in on background commands failed", { error: String(error) });
+      bb.log.error("Looking in on background commands failed", {
+        error: String(error),
+      });
 
     let ticking: Promise<void> = Promise.resolve();
     /** When each running job was last looked at. */
@@ -411,7 +440,9 @@ export const commandsPlugin = definePlugin({
     const runnerOf = (target: MachineTarget): SandboxJobs | undefined => {
       const kept = target.sandbox.jobs?.(threadId);
       if (kept !== undefined) return kept;
-      return target.machine.realPrograms ? shellJobs(target.sandbox, threadId) : undefined;
+      return target.machine.realPrograms
+        ? shellJobs(target.sandbox, threadId)
+        : undefined;
     };
 
     /**
@@ -422,7 +453,8 @@ export const commandsPlugin = definePlugin({
      */
     const endStopped = async (runner: SandboxJobs, folder: string) => {
       for (const pause of STOP_AGAIN_AFTER_MS) {
-        if (pause > 0) await new Promise((resolve) => setTimeout(resolve, pause));
+        if (pause > 0)
+          await new Promise((resolve) => setTimeout(resolve, pause));
         await runner.stop(folder).catch(() => {});
         const stands = await runner.check([folder]).then(
           (found) => found[folder]?.state,
@@ -436,23 +468,28 @@ export const commandsPlugin = definePlugin({
      * A job's machine, ready to work on, or why it cannot be worked on: found by its id, as
      * everything saved about a computer is, and its name saved again where it changed.
      */
-    const machineOf = async (job: JobRecord): Promise<MachineTarget | string> => {
+    const machineOf = async (
+      job: JobRecord,
+    ): Promise<MachineTarget | string> => {
       const resolve = bb.pick(machines.target);
-      if (resolve === null) return `"${job.machine}" cannot be reached from here.`;
+      if (resolve === null)
+        return `"${job.machine}" cannot be reached from here.`;
       const saved = { id: job.machineId, name: job.machine };
       const target = await resolve(saved);
       if (typeof target === "string") return target;
       if (savedAgain(saved, target.machine)) {
         await store.update((stored) => {
           for (const one of Object.values(stored.jobs)) {
-            if (one.machineId === target.machine.id) one.machine = target.machine.name;
+            if (one.machineId === target.machine.id)
+              one.machine = target.machine.name;
           }
         });
       }
       return target;
     };
 
-    const all = async (): Promise<Record<string, JobRecord>> => (await store.get()).jobs;
+    const all = async (): Promise<Record<string, JobRecord>> =>
+      (await store.get()).jobs;
     const running = async () =>
       Object.values(await all()).filter((job) => job.status === "running");
 
@@ -574,7 +611,8 @@ export const commandsPlugin = definePlugin({
       const runner = await reach(job);
       // A wait for it to end is for its machine's word where it says when, with no call open.
       const awaited =
-        job.status === "running" && (await awaitEnd(runner, job.folder, waitMs, signal));
+        job.status === "running" &&
+        (await awaitEnd(runner, job.folder, waitMs, signal));
       const followed = await runner.follow(job.folder, {
         from: job.seen,
         waitMs: job.status === "running" && !awaited ? waitMs : 0,
@@ -600,18 +638,29 @@ export const commandsPlugin = definePlugin({
         const size = (await runner.check([job.folder]))[job.folder]?.size ?? 0;
         start = Math.max(0, size - REPORT_BYTES);
       }
-      const followed = await runner.follow(job.folder, { from: start, waitMs: 0 });
-      return { output: followed.output, next: followed.next, status: job.status };
+      const followed = await runner.follow(job.folder, {
+        from: start,
+        waitMs: 0,
+      });
+      return {
+        output: followed.output,
+        next: followed.next,
+        status: job.status,
+      };
     };
 
     /**
      * Stop a running command. Stopped by the agent, which then knows, nothing more is said;
      * stopped by a person, the thread is sent word of it and the agent is not given a turn.
      */
-    const stop = async (given: string, by: "user" | "agent"): Promise<JobRecord> => {
+    const stop = async (
+      given: string,
+      by: "user" | "agent",
+    ): Promise<JobRecord> => {
       const id = given.trim();
       const job = await find(id);
-      if (job.status !== "running") throw new JobError("conflict", `${id} is not running.`);
+      if (job.status !== "running")
+        throw new JobError("conflict", `${id} is not running.`);
       const runner = await reach(job);
       const now = bb.now();
       const stopped: JobRecord = { ...job, status: "stopped", endedAt: now };
@@ -651,7 +700,10 @@ export const commandsPlugin = definePlugin({
     bb.on(threads.stop, async (input, next) => {
       const result = await next(input);
       const { createdBy } = await thread.info();
-      if (createdBy !== null && (await bb.person(createdBy))?.member === false) {
+      if (
+        createdBy !== null &&
+        (await bb.person(createdBy))?.member === false
+      ) {
         for (const [id, job] of Object.entries(await all())) {
           if (job.status !== "running") continue;
           await stop(id, "agent").catch(onError);
@@ -693,7 +745,12 @@ export const commandsPlugin = definePlugin({
         ...(state.state === "exited" ? { exitCode: state.exitCode } : {}),
         ...(why === undefined ? {} : { reason: why }),
       };
-      await deliver(id, over, earlier ? printed.replace(/^[^\n]*\n/, "") : printed, true);
+      await deliver(
+        id,
+        over,
+        earlier ? printed.replace(/^[^\n]*\n/, "") : printed,
+        true,
+      );
       await settle(id, state, size, why);
       looked.delete(id);
     };
@@ -703,7 +760,9 @@ export const commandsPlugin = definePlugin({
       const now = bb.now();
       const known = await all();
       const stale = Object.entries(known).filter(
-        ([, job]) => job.status !== "running" && now - (job.endedAt ?? now) > FORGET_AFTER_MS,
+        ([, job]) =>
+          job.status !== "running" &&
+          now - (job.endedAt ?? now) > FORGET_AFTER_MS,
       );
       if (stale.length > 0) {
         await store.update((stored) => {
@@ -715,8 +774,16 @@ export const commandsPlugin = definePlugin({
         if (job.status !== "running") continue;
         const age = now - job.startedAt;
         const every =
-          age > LONG_AFTER_MS ? LONG_EVERY_MS : age > SETTLED_AFTER_MS ? SETTLED_EVERY_MS : 0;
-        if (now - (looked.get(id) ?? 0) < every && asked?.has(job.folder) !== true) continue;
+          age > LONG_AFTER_MS
+            ? LONG_EVERY_MS
+            : age > SETTLED_AFTER_MS
+              ? SETTLED_EVERY_MS
+              : 0;
+        if (
+          now - (looked.get(id) ?? 0) < every &&
+          asked?.has(job.folder) !== true
+        )
+          continue;
         due.set(job.machineId, [...(due.get(job.machineId) ?? []), [id, job]]);
       }
       for (const mine of due.values()) {
@@ -729,7 +796,8 @@ export const commandsPlugin = definePlugin({
           if (typeof target === "string") gone = true;
           else {
             runner = runnerOf(target);
-            stands = (await runner?.check(mine.map(([, job]) => job.folder))) ?? {};
+            stands =
+              (await runner?.check(mine.map(([, job]) => job.folder))) ?? {};
           }
         } catch {
           // A machine that cannot be reached right now is asked again at the next look. A laptop
@@ -748,7 +816,8 @@ export const commandsPlugin = definePlugin({
         // Still running, on a machine that may since have learned to say when they end (its
         // daemon updated itself): asked to, so that they need not be looked at this often.
         const unwatched = mine.filter(
-          ([, job]) => job.pushed !== true && own(stands, job.folder)?.state === "running",
+          ([, job]) =>
+            job.pushed !== true && own(stands, job.folder)?.state === "running",
         );
         if (runner?.watch !== undefined && unwatched.length > 0) {
           await watchJobs(
@@ -766,7 +835,9 @@ export const commandsPlugin = definePlugin({
       ids: readonly string[],
       folders: readonly string[],
     ): Promise<void> => {
-      const watching = await (runner.watch?.(folders) ?? Promise.resolve(false)).catch(() => false);
+      const watching = await (
+        runner.watch?.(folders) ?? Promise.resolve(false)
+      ).catch(() => false);
       if (!watching) return;
       await store.update((stored) => {
         for (const id of ids) {
@@ -841,7 +912,9 @@ export const commandsPlugin = definePlugin({
     const nextLookMs = (still: readonly JobRecord[], now: number): number =>
       Math.min(
         ...still.map((job) =>
-          job.pushed === true && lookMs <= 0 ? PUSHED_LOOK_MS : lookAgainMs(now - job.startedAt),
+          job.pushed === true && lookMs <= 0
+            ? PUSHED_LOOK_MS
+            : lookAgainMs(now - job.startedAt),
         ),
       );
 
@@ -853,7 +926,8 @@ export const commandsPlugin = definePlugin({
           await look(due);
           const now = bb.now();
           const still = await running();
-          if (still.length > 0) soon(Math.min(...still.map((job) => now - job.startedAt)));
+          if (still.length > 0)
+            soon(Math.min(...still.map((job) => now - job.startedAt)));
         } catch (error) {
           onError(error);
         }
@@ -884,7 +958,9 @@ export const commandsPlugin = definePlugin({
       runner?: SandboxJobs,
     ): Promise<string> => {
       // Kept already by a call that was cut by a restart before it answered, and run again.
-      const kept = Object.entries(await all()).find(([, job]) => job.folder === input.folder);
+      const kept = Object.entries(await all()).find(
+        ([, job]) => job.folder === input.folder,
+      );
       if (kept !== undefined) return kept[0];
       const id = await store.update((state) => {
         let id = `b${state.next}`;
@@ -905,7 +981,9 @@ export const commandsPlugin = definePlugin({
           data: {
             jobId: id,
             machine: input.machine,
-            ...(input.description === undefined ? {} : { description: input.description }),
+            ...(input.description === undefined
+              ? {}
+              : { description: input.description }),
           },
           state: { status: "running", startedAt: input.startedAt },
         })
@@ -963,13 +1041,20 @@ export const commandsPlugin = definePlugin({
         const api: typeof outer = {
           ...outer,
           output: (chunk, skipped) => {
-            if (skipped !== undefined) cap.skip(skipped.bytes, skipped.newlines);
-            cap.push(typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true }));
+            if (skipped !== undefined)
+              cap.skip(skipped.bytes, skipped.newlines);
+            cap.push(
+              typeof chunk === "string"
+                ? chunk
+                : decoder.decode(chunk, { stream: true }),
+            );
             outer.output(chunk, skipped);
           },
           diagnostic: (diagnostic) => {
             if (diagnostic.code === "full_output") {
-              full ??= { file: diagnostic.message.replace(/^Full output: /, "") };
+              full ??= {
+                file: diagnostic.message.replace(/^Full output: /, ""),
+              };
               return;
             }
             outer.diagnostic(diagnostic);
@@ -978,11 +1063,21 @@ export const commandsPlugin = definePlugin({
         const capped = async (
           result: ToolExecutionResult | ToolPark,
         ): Promise<ToolExecutionResult | ToolPark> => {
-          if (result.kind !== undefined || !cap.over || result.output !== undefined) return result;
+          if (
+            result.kind !== undefined ||
+            !cap.over ||
+            result.output !== undefined
+          )
+            return result;
           full ??= await spill(outer, context);
           const marker =
-            full === undefined ? cutUnkept : cutToFile(full.file, full.machine ?? machineName);
-          return { ...result, output: [{ type: "text" as const, text: cap.capped(marker)! }] };
+            full === undefined
+              ? cutUnkept
+              : cutToFile(full.file, full.machine ?? machineName);
+          return {
+            ...result,
+            output: [{ type: "text" as const, text: cap.capped(marker)! }],
+          };
         };
         try {
           return await capped(
@@ -997,7 +1092,11 @@ export const commandsPlugin = definePlugin({
           );
         } catch (error) {
           // A command that failed after printing a lot is sent the same start and end.
-          if (!cap.over || context.abortSignal?.aborted || error instanceof CallStopped)
+          if (
+            !cap.over ||
+            context.abortSignal?.aborted ||
+            error instanceof CallStopped
+          )
             throw error;
           return capped({
             isError: true,
@@ -1030,8 +1129,13 @@ export const commandsPlugin = definePlugin({
     ): Promise<ToolExecutionResult | ToolPark> => {
       const { command, timeout, run_in_background: background } = args;
       // One line and not a long one: it is a name for the command, shown beside a button.
-      const described = args.description?.replace(/\s+/g, " ").trim().slice(0, 120) || undefined;
-      if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0)) {
+      const described =
+        args.description?.replace(/\s+/g, " ").trim().slice(0, 120) ||
+        undefined;
+      if (
+        timeout !== undefined &&
+        (!Number.isFinite(timeout) || timeout <= 0)
+      ) {
         throw new Error("Invalid timeout: must be a finite number of seconds");
       }
       const target = api.env instanceof MachineEnv ? api.env.target : undefined;
@@ -1041,7 +1145,10 @@ export const commandsPlugin = definePlugin({
       // before anything runs. A call cut by a restart of the server is run again (the tool's
       // `replay`), finds that it was begun, and follows the job it began, which its machine kept,
       // instead of running the command a second time.
-      const begun = { job: crypto.randomUUID().replaceAll("-", "").slice(0, 12), at: bb.now() };
+      const begun = {
+        job: crypto.randomUUID().replaceAll("-", "").slice(0, 12),
+        at: bb.now(),
+      };
       const stored = await api.memo("bash.job", begun, context);
       const resumed = stored.job !== begun.job;
       // As it was before there were jobs: the call is the command. pi-durable's own `bash`
@@ -1078,12 +1185,20 @@ export const commandsPlugin = definePlugin({
       const waited = background !== true && timeout !== undefined;
       const lifeMs =
         background === true
-          ? Math.min((timeout ?? DEFAULT_JOB_LIFE_MS / 1000) * 1000, MAX_JOB_LIFE_MS)
+          ? Math.min(
+              (timeout ?? DEFAULT_JOB_LIFE_MS / 1000) * 1000,
+              MAX_JOB_LIFE_MS,
+            )
           : waited
             ? Math.min(timeout * 1000, MAX_WAIT_MS)
             : DEFAULT_JOB_LIFE_MS;
       // Long enough past its time limit for the command to be stopped and say so.
-      const waitMs = background === true ? STARTING_MS : waited ? lifeMs + 8_000 : foregroundMs;
+      const waitMs =
+        background === true
+          ? STARTING_MS
+          : waited
+            ? lifeMs + 8_000
+            : foregroundMs;
       const folder = stored.job;
       const startedAt = stored.at;
       // Stopping the call stops the command while the call is what waits for it. A call that
@@ -1110,13 +1225,21 @@ export const commandsPlugin = definePlugin({
         const first = Math.min(waitMs, followFirstMs, FOLLOW_STEP_MS);
         // Begun before a restart: followed from its start, as its call reports from scratch.
         followed = resumed
-          ? await runner.follow(folder, { ...options, from: 0, waitMs: first }).catch((error) => {
-              if (error instanceof CallStopped || error instanceof JobsUnsupported) throw error;
-              if (signal?.aborted) throw error;
-              // Its machine is not back. The job is not stopped, nor run again: it is kept as a
-              // background command, whose end is found once the machine is back (below).
-              throw new JobConnectionLost(error instanceof Error ? error.message : String(error));
-            })
+          ? await runner
+              .follow(folder, { ...options, from: 0, waitMs: first })
+              .catch((error) => {
+                if (
+                  error instanceof CallStopped ||
+                  error instanceof JobsUnsupported
+                )
+                  throw error;
+                if (signal?.aborted) throw error;
+                // Its machine is not back. The job is not stopped, nor run again: it is kept as a
+                // background command, whose end is found once the machine is back (below).
+                throw new JobConnectionLost(
+                  error instanceof Error ? error.message : String(error),
+                );
+              })
           : await runner.start(
               { id: folder, command, cwd: target.cwd, lifeMs },
               { ...options, waitMs: first },
@@ -1137,10 +1260,13 @@ export const commandsPlugin = definePlugin({
                   waitMs: 0,
                 });
               } catch (error) {
-                if (error instanceof CallStopped || signal?.aborted) throw error;
+                if (error instanceof CallStopped || signal?.aborted)
+                  throw error;
                 // The machine cannot be reached now. It keeps its commands, so this one may
                 // be running there still: kept and looked for again, never stopped (below).
-                throw new JobConnectionLost(error instanceof Error ? error.message : String(error));
+                throw new JobConnectionLost(
+                  error instanceof Error ? error.message : String(error),
+                );
               }
             }
             left = 0;
@@ -1148,7 +1274,11 @@ export const commandsPlugin = definePlugin({
         }
         // Elsewhere followed as before: a wait longer than one call to the machine may last is
         // made of several.
-        for (; followed.state === "running" && left > 0; left -= FOLLOW_STEP_MS) {
+        for (
+          ;
+          followed.state === "running" && left > 0;
+          left -= FOLLOW_STEP_MS
+        ) {
           seen = followed.next;
           followed = await runner.follow(folder, {
             ...options,
@@ -1287,15 +1417,25 @@ export const commandsPlugin = definePlugin({
         '"stop" needs `id` and stops that command and everything it started. ' +
         "You are sent a message when a command ends, so there is no need to check on one in order to wait for it.",
       parameters: Type.Object({
-        action: Type.Union([Type.Literal("list"), Type.Literal("output"), Type.Literal("stop")]),
-        id: Type.Optional(Type.String({ description: "A background command's id, such as b3" })),
+        action: Type.Union([
+          Type.Literal("list"),
+          Type.Literal("output"),
+          Type.Literal("stop"),
+        ]),
+        id: Type.Optional(
+          Type.String({ description: "A background command's id, such as b3" }),
+        ),
         wait_seconds: Type.Optional(
-          Type.Number({ description: "For output: how long to wait for the command to end" }),
+          Type.Number({
+            description: "For output: how long to wait for the command to end",
+          }),
         ),
       }),
       outputLimits: STREAM_LIMITS,
       execute: async (args, api, context) => {
-        const reply = (text: string) => ({ output: [{ type: "text" as const, text }] });
+        const reply = (text: string) => ({
+          output: [{ type: "text" as const, text }],
+        });
         const now = bb.now();
         try {
           switch (args.action) {
@@ -1316,7 +1456,10 @@ export const commandsPlugin = definePlugin({
             }
             case "output": {
               if (!args.id) return failed('"output" needs id.');
-              const wait = Math.max(0, Math.min(args.wait_seconds ?? 0, MAX_OUTPUT_WAIT_SECONDS));
+              const wait = Math.max(
+                0,
+                Math.min(args.wait_seconds ?? 0, MAX_OUTPUT_WAIT_SECONDS),
+              );
               // Sent whole up to the cap, and past it its start and end, with where its log is.
               const cap = new OutputCap();
               const { job, output: printed } = await output(
@@ -1337,7 +1480,9 @@ export const commandsPlugin = definePlugin({
             case "stop": {
               if (!args.id) return failed('"stop" needs id.');
               const stopped = await stop(args.id, "agent");
-              return reply(`Stopped ${args.id.trim()}. What it printed is in ${stopped.log}.`);
+              return reply(
+                `Stopped ${args.id.trim()}. What it printed is in ${stopped.log}.`,
+              );
             }
           }
         } catch (error) {
@@ -1348,7 +1493,10 @@ export const commandsPlugin = definePlugin({
     });
 
     bb.agent.extend({
-      tools: [bash as unknown as ToolRegistration, background as unknown as ToolRegistration],
+      tools: [
+        bash as unknown as ToolRegistration,
+        background as unknown as ToolRegistration,
+      ],
       sections: [
         section(
           "background",
@@ -1373,13 +1521,18 @@ export const commandsPlugin = definePlugin({
         .sort(([, a], [, b]) => a.startedAt - b.startedAt)
         .map(([id, job]) => summaryOf(threadId, id, job)),
     }));
-    bb.implement(commands.output, ({ jobId, from }) => asked(() => read(jobId, from)));
+    bb.implement(commands.output, ({ jobId, from }) =>
+      asked(() => read(jobId, from)),
+    );
     bb.implement(commands.start, ({ machine, cwd, command, about, lifeMs }) =>
       asked(async () => {
         const resolve = bb.pick(machines.target);
         const target =
-          resolve === null ? `"${machine}" cannot be reached from here.` : await resolve(machine);
-        if (typeof target === "string") throw new JobError("unavailable", target);
+          resolve === null
+            ? `"${machine}" cannot be reached from here.`
+            : await resolve(machine);
+        if (typeof target === "string")
+          throw new JobError("unavailable", target);
         const runner = runnerOf(target);
         if (runner === undefined) return { outcome: "unsupported" as const };
         if ((await running()).length >= MAX_RUNNING_JOBS) {
@@ -1400,7 +1553,8 @@ export const commandsPlugin = definePlugin({
             { waitMs: STARTING_MS },
           );
         } catch (error) {
-          if (error instanceof JobsUnsupported) return { outcome: "unsupported" as const };
+          if (error instanceof JobsUnsupported)
+            return { outcome: "unsupported" as const };
           // Stopped before the machine had heard of the command: there is none to end.
           if (error instanceof CallStopped) throw error;
           // Whoever made the call is told it failed, so the command is not left running unseen.
@@ -1408,13 +1562,19 @@ export const commandsPlugin = definePlugin({
           throw error;
         }
         if (followed.state === "lost") {
-          throw new JobError("unavailable", `The command could not be started on "${machine}".`);
+          throw new JobError(
+            "unavailable",
+            `The command could not be started on "${machine}".`,
+          );
         }
         if (followed.state === "exited") {
           return {
             outcome: "ended" as const,
             // A time limit is not an exit code, and must not read as success.
-            exitCode: followed.timedOut && followed.exitCode === 0 ? 124 : followed.exitCode,
+            exitCode:
+              followed.timedOut && followed.exitCode === 0
+                ? 124
+                : followed.exitCode,
             output: followed.output,
           };
         }
@@ -1432,7 +1592,10 @@ export const commandsPlugin = definePlugin({
           },
           runner,
         );
-        return { outcome: "running" as const, job: summaryOf(threadId, id, await find(id)) };
+        return {
+          outcome: "running" as const,
+          job: summaryOf(threadId, id, await find(id)),
+        };
       }),
     );
     bb.implement(commands.ended, async ({ jobs: folders }) => {
@@ -1447,7 +1610,9 @@ export const commandsPlugin = definePlugin({
       return { ok: true as const };
     });
     bb.implement(commands.stop, ({ jobId }) =>
-      asked(async () => summaryOf(threadId, jobId.trim(), await stop(jobId, "user"))),
+      asked(async () =>
+        summaryOf(threadId, jobId.trim(), await stop(jobId, "user")),
+      ),
     );
   },
 });

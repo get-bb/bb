@@ -28,7 +28,10 @@ export function resolveChatCanvasLayout({
   detailsCard?: CanvasObstacle;
   findBar?: CanvasObstacle;
 }) {
-  const centeredWidth = Math.max(0, Math.min(maxChatWidth, container.width - padding * 2));
+  const centeredWidth = Math.max(
+    0,
+    Math.min(maxChatWidth, container.width - padding * 2),
+  );
   const laneRight = detailsCard
     ? detailsCard.left - DETAILS_CARD_CLEARANCE
     : container.width - padding;
@@ -47,7 +50,10 @@ export function resolveChatCanvasLayout({
       centeredWidth,
       laneRight - padding,
       detailsCard && !fillsPanel
-        ? Math.max(clearOfCardWidth, Math.min(CENTERED_MIN_CHAT_WIDTH, minChatWidth))
+        ? Math.max(
+            clearOfCardWidth,
+            Math.min(CENTERED_MIN_CHAT_WIDTH, minChatWidth),
+          )
         : Number.POSITIVE_INFINITY,
     ),
   );

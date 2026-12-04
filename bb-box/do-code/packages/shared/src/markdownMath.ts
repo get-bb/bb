@@ -40,11 +40,26 @@ export function markdownMathRanges(source: string, tree?: Root) {
       if (node.type === "code") {
         const open = /^[ \t]*(`{3,}|~{3,})/.exec(authored)?.[1];
         const close = /\n[ \t>]*(`{3,}|~{3,})[ \t\r]*$/.exec(authored)?.[1];
-        if (!open || !close || open[0] !== close[0] || close.length < open.length) return;
+        if (
+          !open ||
+          !close ||
+          open[0] !== close[0] ||
+          close.length < open.length
+        )
+          return;
       }
-      const display = node.type !== "inlineMath" || /^(?:\$\$|\\\[)/.test(authored);
-      ranges.push({ start, end, source: authored, tex: node.value, display, inTable: table });
-    } else if ("children" in node) node.children.forEach((child) => visit(child, table));
+      const display =
+        node.type !== "inlineMath" || /^(?:\$\$|\\\[)/.test(authored);
+      ranges.push({
+        start,
+        end,
+        source: authored,
+        tex: node.value,
+        display,
+        inTable: table,
+      });
+    } else if ("children" in node)
+      node.children.forEach((child) => visit(child, table));
   };
   visit(tree ?? parseMarkdownWithMath(source));
   return ranges;
@@ -60,7 +75,9 @@ function mayContainMath(text: string): boolean {
   );
 }
 
-export function mathKind(className: string | undefined): "inline" | "display" | null {
+export function mathKind(
+  className: string | undefined,
+): "inline" | "display" | null {
   if (!className?.includes("language-math")) return null;
   if (className.includes("math-display")) return "display";
   return className.includes("math-inline") ? "inline" : null;

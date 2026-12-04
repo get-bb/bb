@@ -18,11 +18,12 @@ export interface TerminalOutputCursor {
   readonly offset: number;
 }
 
-export const INITIAL_TERMINAL_OUTPUT_CURSOR = Object.freeze<TerminalOutputCursor>({
-  generation: -1,
-  resetVersion: -1,
-  offset: 0,
-});
+export const INITIAL_TERMINAL_OUTPUT_CURSOR =
+  Object.freeze<TerminalOutputCursor>({
+    generation: -1,
+    resetVersion: -1,
+    offset: 0,
+  });
 
 export type TerminalOutputUpdate =
   | {
@@ -59,7 +60,10 @@ interface Utf8Chunk {
   readonly byteLength: number;
 }
 
-function splitStringByUtf8Bytes(data: string, maxBytes: number): ReadonlyArray<Utf8Chunk> {
+function splitStringByUtf8Bytes(
+  data: string,
+  maxBytes: number,
+): ReadonlyArray<Utf8Chunk> {
   if (data.length === 0) return [];
 
   const encoded = textEncoder.encode(data);
@@ -78,12 +82,18 @@ function splitStringByUtf8Bytes(data: string, maxBytes: number): ReadonlyArray<U
     // include the whole code point rather than looping forever.
     if (end === offset) {
       end = Math.min(offset + maxBytes, encoded.byteLength);
-      while (end < encoded.byteLength && ((encoded[end] ?? 0) & 0xc0) === 0x80) {
+      while (
+        end < encoded.byteLength &&
+        ((encoded[end] ?? 0) & 0xc0) === 0x80
+      ) {
         end += 1;
       }
     }
     const bytes = encoded.subarray(offset, end);
-    chunks.push({ data: textDecoder.decode(bytes), byteLength: bytes.byteLength });
+    chunks.push({
+      data: textDecoder.decode(bytes),
+      byteLength: bytes.byteLength,
+    });
     offset = end;
   }
 
@@ -171,7 +181,14 @@ function trimOutputChunkStart(
   let droppedBytes = 0;
   while (droppedBytes < bytesToDrop && offset < chunk.data.length) {
     const codepoint = chunk.data.codePointAt(offset)!;
-    droppedBytes += codepoint <= 0x7f ? 1 : codepoint <= 0x7ff ? 2 : codepoint <= 0xffff ? 3 : 4;
+    droppedBytes +=
+      codepoint <= 0x7f
+        ? 1
+        : codepoint <= 0x7ff
+          ? 2
+          : codepoint <= 0xffff
+            ? 3
+            : 4;
     offset += codepoint <= 0xffff ? 1 : 2;
   }
   return {
@@ -223,7 +240,8 @@ function appendOutput(
     firstRetainedIndex += 1;
   }
 
-  let retainedChunks = firstRetainedIndex === 0 ? chunks : chunks.slice(firstRetainedIndex);
+  let retainedChunks =
+    firstRetainedIndex === 0 ? chunks : chunks.slice(firstRetainedIndex);
   if (retainedChunks.length > MAX_TERMINAL_OUTPUT_CHUNKS) {
     retainedChunks = compactRetainedChunks(retainedChunks);
     const excessChunks = retainedChunks.length - MAX_TERMINAL_OUTPUT_CHUNKS;
@@ -283,7 +301,11 @@ export function readTerminalOutputUpdate(
     cursor.resetVersion !== output.resetVersion ||
     cursor.offset < (firstChunk?.startOffset ?? output.nextOffset)
   ) {
-    return { type: "reset", data: terminalOutputText(output), cursor: nextCursor };
+    return {
+      type: "reset",
+      data: terminalOutputText(output),
+      cursor: nextCursor,
+    };
   }
 
   const appended = output.chunks.filter(
@@ -295,7 +317,9 @@ export function readTerminalOutputUpdate(
   return {
     type: "append",
     data: appended
-      .map((chunk) => chunk.data.slice(Math.max(0, cursor.offset - chunk.startOffset)))
+      .map((chunk) =>
+        chunk.data.slice(Math.max(0, cursor.offset - chunk.startOffset)),
+      )
       .join(""),
     cursor: nextCursor,
   };

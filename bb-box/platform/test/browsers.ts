@@ -33,7 +33,8 @@ export const launch = async (engine: Engine): Promise<Browser> => {
   if (engine === "chromium") return chromium.launch();
   if (engine === "firefox") return firefox.launch();
   const launcher =
-    process.env["BB_BOX_WEBKIT"] ?? join(homedir(), ".cache/bb-box-webkit-libs/webkit.sh");
+    process.env["BB_BOX_WEBKIT"] ??
+    join(homedir(), ".cache/bb-box-webkit-libs/webkit.sh");
   // The older playwright-core's types differ in parts these tests do not use.
   return (await webkit.launch(
     existsSync(launcher) ? { executablePath: launcher } : {},

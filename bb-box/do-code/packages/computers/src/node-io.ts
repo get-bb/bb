@@ -1,7 +1,11 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { EXEC_STDIO_CAP, type RemoteFileStat } from "@do-code/protocol";
-import { spawnShell, startFailure, workingDirectoryProblem } from "@do-code/sandbox/node-shell";
+import {
+  spawnShell,
+  startFailure,
+  workingDirectoryProblem,
+} from "@do-code/sandbox/node-shell";
 import type { DaemonIO } from "./daemon-core.ts";
 import * as http from "node:http";
 import { prepareImageWithTools } from "./node-image-tools.ts";
@@ -31,7 +35,11 @@ const LIST_AT_ONCE = 64;
 
 function describe(stats: import("node:fs").Stats): RemoteFileStat {
   return {
-    kind: stats.isSymbolicLink() ? "symlink" : stats.isDirectory() ? "directory" : "file",
+    kind: stats.isSymbolicLink()
+      ? "symlink"
+      : stats.isDirectory()
+        ? "directory"
+        : "file",
     size: stats.size,
     mtimeMs: stats.mtimeMs,
   };
@@ -46,7 +54,9 @@ export function nodeDaemonIO(options: NodeDaemonIOOptions): DaemonIO {
         : target.startsWith("~/")
           ? path.join(options.home, target.slice(2))
           : target;
-    return path.isAbsolute(expanded) ? expanded : path.join(options.home, expanded);
+    return path.isAbsolute(expanded)
+      ? expanded
+      : path.join(options.home, expanded);
   };
   const jobs = nodeJobs({
     home: options.home,
@@ -79,15 +89,25 @@ export function nodeDaemonIO(options: NodeDaemonIOOptions): DaemonIO {
             method: request.method,
             path: request.path,
             // The server on the port is addressed as it would be from the machine itself.
-            headers: [["host", `localhost:${request.port}`], ...request.headers].flat(),
+            headers: [
+              ["host", `localhost:${request.port}`],
+              ...request.headers,
+            ].flat(),
             signal: request.signal,
           },
           (incoming) => {
             const headers: [string, string][] = [];
             for (let at = 0; at + 1 < incoming.rawHeaders.length; at += 2) {
-              headers.push([incoming.rawHeaders[at]!, incoming.rawHeaders[at + 1]!]);
+              headers.push([
+                incoming.rawHeaders[at]!,
+                incoming.rawHeaders[at + 1]!,
+              ]);
             }
-            done({ status: incoming.statusCode ?? 502, headers, body: incoming });
+            done({
+              status: incoming.statusCode ?? 502,
+              headers,
+              body: incoming,
+            });
           },
         );
         outgoing.on("error", failed);
@@ -108,10 +128,12 @@ export function nodeDaemonIO(options: NodeDaemonIOOptions): DaemonIO {
     async exec(command, execOptions) {
       if (execOptions.signal?.aborted)
         return { stdout: "", stderr: "Command aborted.", exitCode: 130 };
-      const cwd = execOptions.cwd === undefined ? options.home : resolve(execOptions.cwd);
+      const cwd =
+        execOptions.cwd === undefined ? options.home : resolve(execOptions.cwd);
       // Node says a missing directory is a missing shell ("spawn sh ENOENT"): it is said here.
       const problem = await workingDirectoryProblem(cwd);
-      if (problem !== undefined) return { stdout: "", stderr: problem, exitCode: 1 };
+      if (problem !== undefined)
+        return { stdout: "", stderr: problem, exitCode: 1 };
       return new Promise((done) => {
         // Its own process group, so a timeout stops the command's children too. The command
         // is not among its arguments, where `pkill -f` in it would find its own shell.
@@ -135,7 +157,11 @@ export function nodeDaemonIO(options: NodeDaemonIOOptions): DaemonIO {
           child.stdin?.destroy();
           child.stdout?.destroy();
           child.stderr?.destroy();
-          done({ stdout, stderr: message ? `${stderr}\n${message}`.trim() : stderr, exitCode });
+          done({
+            stdout,
+            stderr: message ? `${stderr}\n${message}`.trim() : stderr,
+            exitCode,
+          });
         };
         const stop = (exitCode: number, message: string) => {
           try {
@@ -148,11 +174,17 @@ export function nodeDaemonIO(options: NodeDaemonIOOptions): DaemonIO {
         const abort = () => stop(130, "Command aborted.");
         const timer = setTimeout(
           () =>
-            stop(124, `Stopped after the ${Math.round(execOptions.timeoutMs / 1000)}s time limit.`),
+            stop(
+              124,
+              `Stopped after the ${Math.round(execOptions.timeoutMs / 1000)}s time limit.`,
+            ),
           execOptions.timeoutMs,
         );
         // Streaming decoders, so a character split across two chunks is not garbled.
-        const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
+        const decoders = {
+          stdout: new TextDecoder(),
+          stderr: new TextDecoder(),
+        };
         child.stdout!.on("data", (chunk: Uint8Array) => {
           if (stdout.length < EXEC_STDIO_CAP)
             stdout += decoders.stdout.decode(chunk, { stream: true });
@@ -161,9 +193,16 @@ export function nodeDaemonIO(options: NodeDaemonIOOptions): DaemonIO {
           if (stderr.length < EXEC_STDIO_CAP)
             stderr += decoders.stderr.decode(chunk, { stream: true });
         });
-        child.on("error", (error) => void startFailure(error, cwd).then((why) => finish(1, why)));
+        child.on(
+          "error",
+          (error) =>
+            void startFailure(error, cwd).then((why) => finish(1, why)),
+        );
         // A shell that never started is answered for by its error, which "close" follows.
-        child.on("close", (code) => child.pid !== undefined && finish(code ?? 1));
+        child.on(
+          "close",
+          (code) => child.pid !== undefined && finish(code ?? 1),
+        );
         execOptions.signal?.addEventListener("abort", abort, { once: true });
         if (execOptions.signal?.aborted) abort();
       });
@@ -176,7 +215,8 @@ export function nodeDaemonIO(options: NodeDaemonIOOptions): DaemonIO {
         return null;
       }
     },
-    readFile: async (target) => new Uint8Array(await fs.readFile(resolve(target))),
+    readFile: async (target) =>
+      new Uint8Array(await fs.readFile(resolve(target))),
     async writeFile(target, bytes) {
       const full = resolve(target);
       await fs.mkdir(path.dirname(full), { recursive: true });
@@ -211,13 +251,15 @@ export function nodeDaemonIO(options: NodeDaemonIOOptions): DaemonIO {
       return entries;
     },
     realpath: (target) => fs.realpath(resolve(target)),
-    mkdir: async (target, recursive) => void (await fs.mkdir(resolve(target), { recursive })),
+    mkdir: async (target, recursive) =>
+      void (await fs.mkdir(resolve(target), { recursive })),
     async remove(target, { recursive, force }) {
       const full = resolve(target);
       // `rm` refuses a directory unless recursive; an empty one is removed as `rmdir` would.
       if (!recursive) {
         const stats = await fs.lstat(full).catch((error) => {
-          if (force && (error as NodeJS.ErrnoException).code === "ENOENT") return null;
+          if (force && (error as NodeJS.ErrnoException).code === "ENOENT")
+            return null;
           throw error;
         });
         if (stats === null) return;

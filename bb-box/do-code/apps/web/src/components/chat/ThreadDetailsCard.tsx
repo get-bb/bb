@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import type { ScopedThreadRef } from "@do-code/shared/types";
 import { cn } from "../../lib/utils";
-import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
+import {
+  selectThreadPanelOpen,
+  useRightPanelStore,
+} from "../../rightPanelStore";
 import type { ThreadPanelPresentation } from "../../rightPanelLayout";
 import { useChatCanvas } from "./ChatCanvasContext";
 import {
@@ -33,12 +36,22 @@ export function ThreadDetailsCard({
   const mode = placement ? "inline" : "popover";
   const topInset = canvas?.detailsCardTopInset ?? 0;
   const inlineOpen = useRightPanelStore((state) =>
-    selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, threadRef, "inline"),
+    selectThreadPanelOpen(
+      state.threadPanelVisibilityByThreadKey,
+      threadRef,
+      "inline",
+    ),
   );
   const popoverOpen = useRightPanelStore((state) =>
-    selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, threadRef, "popover"),
+    selectThreadPanelOpen(
+      state.threadPanelVisibilityByThreadKey,
+      threadRef,
+      "popover",
+    ),
   );
-  const [contentElement, setContentElement] = useState<HTMLDivElement | null>(null);
+  const [contentElement, setContentElement] = useState<HTMLDivElement | null>(
+    null,
+  );
   const measurementKey = `${threadRef.threadId}:${preferredPlacement?.width ?? "popup"}`;
   const [measurements, setMeasurements] = useState({
     key: measurementKey,
@@ -46,8 +59,11 @@ export function ThreadDetailsCard({
     fullContentHeight: 0,
   });
   const contentHeights =
-    measurements.key === measurementKey ? measurements.heights : { full: 0, compact: 0 };
-  const height = placement?.height ?? Math.max(0, (canvas?.container.height ?? 0) - 52);
+    measurements.key === measurementKey
+      ? measurements.heights
+      : { full: 0, compact: 0 };
+  const height =
+    placement?.height ?? Math.max(0, (canvas?.container.height ?? 0) - 52);
   const density = resolveThreadDetailsCardDensity(height, contentHeights);
   const reportDetailsCard = canvas?.reportDetailsCard;
   const cardLeft = preferredPlacement?.x;
@@ -55,12 +71,18 @@ export function ThreadDetailsCard({
     ? preferredPlacement.x + preferredPlacement.width
     : undefined;
   const cardBottom =
-    preferredPlacement && measurements.key === measurementKey && measurements.fullContentHeight > 0
-      ? preferredPlacement.y + Math.min(measurements.fullContentHeight, preferredPlacement.height)
+    preferredPlacement &&
+    measurements.key === measurementKey &&
+    measurements.fullContentHeight > 0
+      ? preferredPlacement.y +
+        Math.min(measurements.fullContentHeight, preferredPlacement.height)
       : undefined;
   useLayoutEffect(() => {
     reportDetailsCard?.(
-      inlineOpen && cardLeft !== undefined && cardRight !== undefined && cardBottom !== undefined
+      inlineOpen &&
+        cardLeft !== undefined &&
+        cardRight !== undefined &&
+        cardBottom !== undefined
         ? { left: cardLeft, right: cardRight, bottom: cardBottom }
         : null,
     );
@@ -69,23 +91,31 @@ export function ThreadDetailsCard({
   useLayoutEffect(() => {
     onPresentationChange(mode);
     if (mode === "inline" && popoverOpen)
-      useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", false);
+      useRightPanelStore
+        .getState()
+        .setThreadPanelOpen(threadRef, "popover", false);
   }, [mode, onPresentationChange, threadRef, popoverOpen]);
   useLayoutEffect(() => {
     const element = contentElement;
     if (!element || density === "essential") return;
     const measure = () => {
       const frame = element.closest<HTMLElement>("[data-thread-details-card]");
-      const next = element.offsetHeight + (frame ? frame.offsetHeight - frame.clientHeight : 0);
+      const next =
+        element.offsetHeight +
+        (frame ? frame.offsetHeight - frame.clientHeight : 0);
       // PR lists and lineage scroll as they expand. Counting them toward density would hide
       // the section and workspace controls when the user asks to see more rows.
       const lists = element.querySelectorAll<HTMLElement>(
         "[data-thread-relationships-panel], [data-thread-details-pr-list]",
       );
       const fittingHeight =
-        next - Array.from(lists).reduce((sum, list) => sum + list.offsetHeight, 0);
+        next -
+        Array.from(lists).reduce((sum, list) => sum + list.offsetHeight, 0);
       setMeasurements((current) => {
-        const heights = current.key === measurementKey ? current.heights : { full: 0, compact: 0 };
+        const heights =
+          current.key === measurementKey
+            ? current.heights
+            : { full: 0, compact: 0 };
         const fullContentHeight =
           density === "full"
             ? next
@@ -121,10 +151,13 @@ export function ThreadDetailsCard({
       ) {
         return;
       }
-      useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", false);
+      useRightPanelStore
+        .getState()
+        .setThreadPanelOpen(threadRef, "popover", false);
     };
     document.addEventListener("pointerdown", onPointerDown, true);
-    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+    return () =>
+      document.removeEventListener("pointerdown", onPointerDown, true);
   }, [popoverShown, threadRef]);
   const card = (
     <div
@@ -149,7 +182,8 @@ export function ThreadDetailsCard({
         // otherwise overlap the card mid-slide.
         className={cn(
           "absolute z-20",
-          topInset > 0 && "transition-[top] duration-150 ease-out motion-reduce:transition-none",
+          topInset > 0 &&
+            "transition-[top] duration-150 ease-out motion-reduce:transition-none",
         )}
         style={{
           right: placement.right,
@@ -179,7 +213,9 @@ export function ThreadDetailsCard({
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.stopPropagation();
-        useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", false);
+        useRightPanelStore
+          .getState()
+          .setThreadPanelOpen(threadRef, "popover", false);
       }}
       data-density={density}
       data-thread-details-panel="popover"

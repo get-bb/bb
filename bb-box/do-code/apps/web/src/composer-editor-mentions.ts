@@ -34,11 +34,18 @@ export type ComposerPromptSegment =
       source: string;
     };
 
-function rangeIncludesIndex(start: number, end: number, index: number): boolean {
+function rangeIncludesIndex(
+  start: number,
+  end: number,
+  index: number,
+): boolean {
   return start <= index && index < end;
 }
 
-function pushTextSegment(segments: ComposerPromptSegment[], text: string): void {
+function pushTextSegment(
+  segments: ComposerPromptSegment[],
+  text: string,
+): void {
   if (!text) return;
   const last = segments[segments.length - 1];
   if (last && last.type === "text") {
@@ -84,17 +91,23 @@ export function collectComposerPromptInlineTokens(text: string) {
   // An unfinished @ mention can otherwise consume the start of a link label.
   const links = [
     ...citations.map((match) => ({ ...match, type: "citation" as const })),
-    ...references.map((match) => ({ ...match, type: "context-reference" as const })),
+    ...references.map((match) => ({
+      ...match,
+      type: "context-reference" as const,
+    })),
   ];
   return [
     ...tokens.filter(
-      (token) => !links.some((link) => token.start < link.end && token.end > link.start),
+      (token) =>
+        !links.some((link) => token.start < link.end && token.end > link.start),
     ),
     ...links,
   ].sort((left, right) => left.start - right.start);
 }
 
-function splitPromptTextIntoComposerSegments(text: string): ComposerPromptSegment[] {
+function splitPromptTextIntoComposerSegments(
+  text: string,
+): ComposerPromptSegment[] {
   const segments: ComposerPromptSegment[] = [];
   if (!text) {
     return segments;
@@ -112,7 +125,11 @@ function splitPromptTextIntoComposerSegments(text: string): ComposerPromptSegmen
     }
 
     if (match.type === "citation") {
-      segments.push({ type: "citation", citation: match.citation, source: match.source });
+      segments.push({
+        type: "citation",
+        citation: match.citation,
+        source: match.source,
+      });
     } else if (match.type === "context-reference") {
       segments.push({
         type: "context-reference",
@@ -175,6 +192,8 @@ export function selectionTouchesMentionBoundary(
   });
 }
 
-export function splitPromptIntoComposerSegments(prompt: string): ComposerPromptSegment[] {
+export function splitPromptIntoComposerSegments(
+  prompt: string,
+): ComposerPromptSegment[] {
   return splitPromptTextIntoComposerSegments(prompt);
 }

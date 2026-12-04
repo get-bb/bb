@@ -41,9 +41,15 @@ function fact(patch: Partial<PullRequestFact> = {}): PullRequestFact {
     ...patch,
   };
 }
-const withoutTrackedAt = ({ trackedAt: _trackedAt, ...pr }: PullRequestFact): PullRequestFact => pr;
-const read = (head: string, base: string, patch: Partial<PullRequestFact> = {}) =>
-  fact({ head, base, ...patch });
+const withoutTrackedAt = ({
+  trackedAt: _trackedAt,
+  ...pr
+}: PullRequestFact): PullRequestFact => pr;
+const read = (
+  head: string,
+  base: string,
+  patch: Partial<PullRequestFact> = {},
+) => fact({ head, base, ...patch });
 
 const SETS: Record<string, PullRequestFact[]> = {
   none: [],
@@ -52,13 +58,28 @@ const SETS: Record<string, PullRequestFact[]> = {
   draft: [read("f1", "main", { draft: true })],
   "all drafts and one unread": [read("f1", "main", { draft: true }), fact()],
   merged: [read("f1", "main", { state: "merged", mergedAt: T0 + 9 })],
-  closed: [read("f1", "main", { state: "closed", closedAt: T0 + 8, checks: "none", review: null })],
+  closed: [
+    read("f1", "main", {
+      state: "closed",
+      closedAt: T0 + 8,
+      checks: "none",
+      review: null,
+    }),
+  ],
   "merged and closed": [
     read("f1", "main", { state: "merged", mergedAt: T0 }),
     read("g1", "main", { state: "closed", closedAt: T0 }),
   ],
-  chain: [read("f1", "main"), read("f2", "f1"), read("f3", "f2", { draft: true })],
-  "chain out of order": [read("f3", "f2"), read("f1", "main"), read("f2", "f1")],
+  chain: [
+    read("f1", "main"),
+    read("f2", "f1"),
+    read("f3", "f2", { draft: true }),
+  ],
+  "chain out of order": [
+    read("f3", "f2"),
+    read("f1", "main"),
+    read("f2", "f1"),
+  ],
   "chain, base merged": [
     read("f1", "main", { state: "merged" }),
     read("f2", "f1"),
@@ -83,7 +104,11 @@ const SETS: Record<string, PullRequestFact[]> = {
       trackedAt: T0 + 99_999,
     }),
   ],
-  "siblings on one base": [read("f1", "main"), read("f2", "f1"), read("f3", "f1")],
+  "siblings on one base": [
+    read("f1", "main"),
+    read("f2", "f1"),
+    read("f3", "f1"),
+  ],
   "one head twice": [read("f1", "main"), read("f1", "dev"), read("f2", "f1")],
   "over, several chains": [
     read("a1", "main", { state: "closed", updatedAt: T0 + 50 }),
@@ -100,10 +125,16 @@ const SETS: Record<string, PullRequestFact[]> = {
     }),
   ],
   "the same pull request twice": [
-    read("f1", "main", { number: 3, url: "https://github.com/acme/app/pull/3" }),
+    read("f1", "main", {
+      number: 3,
+      url: "https://github.com/acme/app/pull/3",
+    }),
     fact({ number: 3, url: "https://github.com/acme/app/pull/3" }),
   ],
-  "one with no trackedAt": [withoutTrackedAt(read("f1", "main")), withoutTrackedAt(fact())],
+  "one with no trackedAt": [
+    withoutTrackedAt(read("f1", "main")),
+    withoutTrackedAt(fact()),
+  ],
 };
 
 describe("a thread's pull requests, as the web shows them", () => {
@@ -122,7 +153,9 @@ describe("a thread's pull requests, as the web shows them", () => {
           .map(pullRequestHost)
           .every((host) => host === host.toLowerCase() && !/:\d+$/.test(host)),
       ).toBe(true);
-      expect(facts.map(pullRequestRepository)).toEqual(facts.map((pr) => `${pr.owner}/${pr.repo}`));
+      expect(facts.map(pullRequestRepository)).toEqual(
+        facts.map((pr) => `${pr.owner}/${pr.repo}`),
+      );
       expect({
         reads: facts.map(pullRequestRead),
         keys: facts.map(pullRequestKeyOf),
@@ -166,24 +199,42 @@ describe("the thread a prompt link's pull request opens", () => {
 
   it("is the one updated last that tracks it", () => {
     const threads = [
-      { id: "old", updatedAt: "2026-01-01T00:00:00.000Z", pullRequests: [tracked(7)] },
-      { id: "new", updatedAt: "2026-02-01T00:00:00.000Z", pullRequests: [tracked(7)] },
-      { id: "other", updatedAt: "2026-03-01T00:00:00.000Z", pullRequests: [tracked(8)] },
+      {
+        id: "old",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        pullRequests: [tracked(7)],
+      },
+      {
+        id: "new",
+        updatedAt: "2026-02-01T00:00:00.000Z",
+        pullRequests: [tracked(7)],
+      },
+      {
+        id: "other",
+        updatedAt: "2026-03-01T00:00:00.000Z",
+        pullRequests: [tracked(8)],
+      },
     ];
     const pullRequest = { owner: "Acme", name: "widgets", number: 7 };
     expect(threadOfPullRequest(threads, pullRequest)?.id).toBe("new");
-    expect(threadOfPullRequest(threads, { ...pullRequest, number: 9 })).toBeUndefined();
+    expect(
+      threadOfPullRequest(threads, { ...pullRequest, number: 9 }),
+    ).toBeUndefined();
   });
 });
 
 describe("copying a thread's reference", () => {
   it("copies the address of the pull request it shows, else its id", () => {
     const open = read("f1", "main");
-    expect(threadReferenceCopyTarget({ threadId: "thr_1", pullRequests: [open] })).toMatchObject({
+    expect(
+      threadReferenceCopyTarget({ threadId: "thr_1", pullRequests: [open] }),
+    ).toMatchObject({
       kind: "pull-request",
       value: open.url,
     });
-    expect(threadReferenceCopyTarget({ threadId: "thr_1", pullRequests: [] })).toMatchObject({
+    expect(
+      threadReferenceCopyTarget({ threadId: "thr_1", pullRequests: [] }),
+    ).toMatchObject({
       kind: "thread",
       value: "thr_1",
     });

@@ -10,7 +10,10 @@ import {
 } from "@do-code/shared/types/settings";
 import { safeErrorLogAttributes } from "~/model/errors";
 import { ensureLocalApi } from "~/localApi";
-import { CLIENT_SETTINGS_STORAGE_KEY, readBrowserClientSettings } from "~/clientPersistenceStorage";
+import {
+  CLIENT_SETTINGS_STORAGE_KEY,
+  readBrowserClientSettings,
+} from "~/clientPersistenceStorage";
 import {
   getThemeDefinition,
   getThemePreviewSidebarArtwork,
@@ -36,7 +39,11 @@ const CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE = "[CLIENT_SETTINGS]";
 
 const clientSettingsListeners = new Set<() => void>();
 const clientSettingsHydrationListeners = new Set<() => void>();
-type ClientSettingsHydrationStatus = "pending" | "ready" | "failed" | "retrying";
+type ClientSettingsHydrationStatus =
+  | "pending"
+  | "ready"
+  | "failed"
+  | "retrying";
 let clientSettingsSnapshot = DEFAULT_CLIENT_SETTINGS;
 let clientSettingsHydrationStatus: ClientSettingsHydrationStatus = "pending";
 let clientSettingsHydrationPromise: Promise<void> | null = null;
@@ -67,9 +74,15 @@ function replaceClientSettingsSnapshot(settings: ClientSettings): void {
 
 // do-code: the settings another tab of the person's kept reach this one (kept.ts says it as a
 // `storage` event), once this one has read its own.
-if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+if (
+  typeof window !== "undefined" &&
+  typeof window.addEventListener === "function"
+) {
   window.addEventListener("storage", (event) => {
-    if (event.key !== CLIENT_SETTINGS_STORAGE_KEY || clientSettingsHydrationStatus !== "ready")
+    if (
+      event.key !== CLIENT_SETTINGS_STORAGE_KEY ||
+      clientSettingsHydrationStatus !== "ready"
+    )
       return;
     replaceClientSettingsSnapshot({
       ...DEFAULT_CLIENT_SETTINGS,
@@ -78,7 +91,9 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   });
 }
 
-function setClientSettingsHydrationStatus(nextStatus: ClientSettingsHydrationStatus): void {
+function setClientSettingsHydrationStatus(
+  nextStatus: ClientSettingsHydrationStatus,
+): void {
   if (clientSettingsHydrationStatus === nextStatus) {
     return;
   }
@@ -120,28 +135,36 @@ async function hydrateClientSettings(): Promise<void> {
 
   const hydrationGeneration = clientSettingsHydrationGeneration;
   setClientSettingsHydrationStatus(
-    clientSettingsHydrationStatus === "failed" || clientSettingsHydrationStatus === "retrying"
+    clientSettingsHydrationStatus === "failed" ||
+      clientSettingsHydrationStatus === "retrying"
       ? "retrying"
       : "pending",
   );
   const nextHydration = (async () => {
     try {
-      const persistedSettings = await ensureLocalApi().persistence.getClientSettings();
+      const persistedSettings =
+        await ensureLocalApi().persistence.getClientSettings();
       if (hydrationGeneration !== clientSettingsHydrationGeneration) {
         return;
       }
       if (persistedSettings) {
-        replaceClientSettingsSnapshot({ ...DEFAULT_CLIENT_SETTINGS, ...persistedSettings });
+        replaceClientSettingsSnapshot({
+          ...DEFAULT_CLIENT_SETTINGS,
+          ...persistedSettings,
+        });
       }
       setClientSettingsHydrationStatus("ready");
     } catch (error) {
       if (hydrationGeneration === clientSettingsHydrationGeneration) {
         setClientSettingsHydrationStatus("failed");
       }
-      console.error(`${CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE} hydrate failed`, {
-        operation: "hydrate",
-        ...safeErrorLogAttributes(error),
-      });
+      console.error(
+        `${CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE} hydrate failed`,
+        {
+          operation: "hydrate",
+          ...safeErrorLogAttributes(error),
+        },
+      );
       throw error;
     }
   })();
@@ -156,10 +179,13 @@ async function hydrateClientSettings(): Promise<void> {
   return clientSettingsHydrationPromise;
 }
 
-const defaultClientSettingsPersistence = (settings: ClientSettings): Promise<void> =>
-  ensureLocalApi().persistence.setClientSettings(settings);
+const defaultClientSettingsPersistence = (
+  settings: ClientSettings,
+): Promise<void> => ensureLocalApi().persistence.setClientSettings(settings);
 
-function enqueueClientSettingsPersistence<A>(work: () => Promise<A>): Promise<A> {
+function enqueueClientSettingsPersistence<A>(
+  work: () => Promise<A>,
+): Promise<A> {
   const result = clientSettingsPersistenceQueue.then(work);
   clientSettingsPersistenceQueue = result.then(
     () => undefined,
@@ -170,11 +196,14 @@ function enqueueClientSettingsPersistence<A>(work: () => Promise<A>): Promise<A>
 
 export function persistClientSettingsPatch(
   patch: ClientSettingsPatch,
-  persist: (settings: ClientSettings) => Promise<void> = defaultClientSettingsPersistence,
+  persist: (
+    settings: ClientSettings,
+  ) => Promise<void> = defaultClientSettingsPersistence,
 ): Promise<void> {
   // Patches queued before hydration must publish before newer optimistic patches.
   const deferPatch =
-    clientSettingsHydrationStatus !== "ready" || deferredClientSettingsPatchCount > 0;
+    clientSettingsHydrationStatus !== "ready" ||
+    deferredClientSettingsPatchCount > 0;
   if (deferPatch) {
     deferredClientSettingsPatchCount += 1;
   } else {
@@ -186,7 +215,10 @@ export function persistClientSettingsPatch(
         if (clientSettingsHydrationStatus !== "ready") {
           await hydrateClientSettings();
         }
-        replaceClientSettingsSnapshot({ ...getClientSettingsSnapshot(), ...patch });
+        replaceClientSettingsSnapshot({
+          ...getClientSettingsSnapshot(),
+          ...patch,
+        });
       } finally {
         deferredClientSettingsPatchCount -= 1;
       }
@@ -207,7 +239,9 @@ export function persistClientSettingsPatch(
  */
 export async function persistClientSettingsUpdate(
   update: (current: ClientSettings) => ClientSettings,
-  persist: (settings: ClientSettings) => Promise<void> = defaultClientSettingsPersistence,
+  persist: (
+    settings: ClientSettings,
+  ) => Promise<void> = defaultClientSettingsPersistence,
 ): Promise<ClientSettings> {
   return enqueueClientSettingsPersistence(async () => {
     if (clientSettingsHydrationStatus !== "ready") {
@@ -299,14 +333,18 @@ export function resolveEnvironmentIdentificationMode(input: {
   paletteThemeAllowsArtwork?: boolean;
 }): EnvironmentIdentificationMode {
   if (!input.settingsHydrated) return "none";
-  return input.paletteThemeActive && !input.paletteThemeAllowsArtwork && input.mode === "artwork"
+  return input.paletteThemeActive &&
+    !input.paletteThemeAllowsArtwork &&
+    input.mode === "artwork"
     ? "pill"
     : input.mode;
 }
 
 export function useEnvironmentIdentificationMode(): EnvironmentIdentificationMode {
   const settingsHydrated = useClientSettingsHydrated();
-  const mode = useClientSettings((settings) => settings.environmentIdentificationMode);
+  const mode = useClientSettings(
+    (settings) => settings.environmentIdentificationMode,
+  );
   const { resolvedTheme, theme, themeHalves } = useTheme();
   const previewSidebarArtwork = useSyncExternalStore(
     subscribeToThemePreview,
@@ -318,8 +356,10 @@ export function useEnvironmentIdentificationMode(): EnvironmentIdentificationMod
   return resolveEnvironmentIdentificationMode({
     mode,
     settingsHydrated,
-    paletteThemeActive: previewSidebarArtwork !== null || activeThemeDefinition !== null,
-    paletteThemeAllowsArtwork: previewSidebarArtwork ?? themeAllowsSidebarArtwork(activeTheme),
+    paletteThemeActive:
+      previewSidebarArtwork !== null || activeThemeDefinition !== null,
+    paletteThemeAllowsArtwork:
+      previewSidebarArtwork ?? themeAllowsSidebarArtwork(activeTheme),
   });
 }
 
@@ -350,7 +390,9 @@ export function useEnvironmentSettings<T = UnifiedSettings>(
 export const PRIMARY_SETTINGS_UNAVAILABLE_MESSAGE =
   "This setting is saved on a server, and the hosted app is not anchored to one. Change it from the desktop app or from the server's own address.";
 
-export function updateClientSettings(patch: ClientSettingsPatch): Promise<void> {
+export function updateClientSettings(
+  patch: ClientSettingsPatch,
+): Promise<void> {
   return persistClientSettingsPatch(patch);
 }
 

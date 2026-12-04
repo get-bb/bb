@@ -1,5 +1,8 @@
 import { createContext, useContext } from "react";
-import type { CanvasObstacle, resolveChatCanvasLayout } from "./chatCanvasLayout";
+import type {
+  CanvasObstacle,
+  resolveChatCanvasLayout,
+} from "./chatCanvasLayout";
 
 export const ChatCanvasContext = createContext<{
   container: { width: number; height: number };

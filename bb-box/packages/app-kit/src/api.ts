@@ -69,7 +69,10 @@ export interface Api<
     string,
     Operation<any, any, any, any>
   >,
-  Topics extends Record<string, Topic<any, any>> = Record<string, Topic<any, any>>,
+  Topics extends Record<string, Topic<any, any>> = Record<
+    string,
+    Topic<any, any>
+  >,
 > {
   readonly name: string;
   readonly permissions: Record<string, Permission>;
@@ -80,7 +83,9 @@ export interface Api<
 }
 
 export type OperationName<A extends Api> = keyof A["operations"] & string;
-export type InputOf<A extends Api, K extends OperationName<A>> = Infer<A["operations"][K]["input"]>;
+export type InputOf<A extends Api, K extends OperationName<A>> = Infer<
+  A["operations"][K]["input"]
+>;
 export type OutputOf<A extends Api, K extends OperationName<A>> = Infer<
   A["operations"][K]["output"]
 >;
@@ -97,10 +102,14 @@ export type ForApps<A extends Api, P> = P extends keyof A["permissions"]
   : false;
 /** Whether operation `K` of `A` may be called by an app with no member. */
 export type OperationForApps<A extends Api, K extends OperationName<A>> =
-  A["operations"][K] extends Operation<any, any, any, infer P> ? ForApps<A, P> : false;
+  A["operations"][K] extends Operation<any, any, any, infer P>
+    ? ForApps<A, P>
+    : false;
 /** Whether topic `T` of `A` may be followed by an app as itself. */
 export type TopicForApps<A extends Api, T extends TopicName<A>> =
-  NonNullable<A["topics"]>[T] extends Topic<any, infer P> ? ForApps<A, P> : false;
+  NonNullable<A["topics"]>[T] extends Topic<any, infer P>
+    ? ForApps<A, P>
+    : false;
 
 interface OperationOptions<I, O, E extends string, P extends string> {
   readonly permission: P;
@@ -122,7 +131,9 @@ const operation =
     input: options.input,
     output: options.output,
     errors: options.errors ?? [],
-    ...(options.maxInputBytes === undefined ? {} : { maxInputBytes: options.maxInputBytes }),
+    ...(options.maxInputBytes === undefined
+      ? {}
+      : { maxInputBytes: options.maxInputBytes }),
   });
 
 /** Reads. No side effects. */
@@ -144,7 +155,9 @@ export const topic = <
   readonly events: Events;
   readonly visibility?: Visibility;
 }): Topic<
-  { [K in keyof Events & string]: { type: K } & Infer<Events[K]> }[keyof Events & string],
+  {
+    [K in keyof Events & string]: { type: K } & Infer<Events[K]>;
+  }[keyof Events & string],
   P
 > => ({
   visibility: options.visibility ?? "public",
@@ -156,11 +169,15 @@ export const topic = <
 
 export const defineApi = <const A extends Api>(api: A): A => {
   const named = [
-    ...Object.entries(api.operations).map(([name, op]) => [name, op.permission] as const),
+    ...Object.entries(api.operations).map(
+      ([name, op]) => [name, op.permission] as const,
+    ),
     ...Object.entries(api.topics ?? {}).map(
       ([name, t]) => [`topic ${name}`, t.permission] as const,
     ),
-    ...Object.entries(api.raw ?? {}).map(([prefix, r]) => [`raw ${prefix}`, r.permission] as const),
+    ...Object.entries(api.raw ?? {}).map(
+      ([prefix, r]) => [`raw ${prefix}`, r.permission] as const,
+    ),
   ];
   for (const [name, permission] of named) {
     if (!(permission in api.permissions)) {
@@ -173,7 +190,10 @@ export const defineApi = <const A extends Api>(api: A): A => {
 };
 
 const eventShape = (type: string, schema: Schema<object>): JsonSchema => {
-  const json = schema.json as { properties?: Record<string, unknown>; required?: string[] };
+  const json = schema.json as {
+    properties?: Record<string, unknown>;
+    required?: string[];
+  };
   return {
     type: "object",
     properties: { type: { const: type }, ...json.properties },
@@ -195,7 +215,9 @@ export const catalogOf = (api: Api) => ({
         input: op.input.json as JsonSchema,
         output: op.output.json as JsonSchema,
         errors: op.errors,
-        ...(op.maxInputBytes === undefined ? {} : { maxInputBytes: op.maxInputBytes }),
+        ...(op.maxInputBytes === undefined
+          ? {}
+          : { maxInputBytes: op.maxInputBytes }),
       },
     ]),
   ),
@@ -208,7 +230,9 @@ export const catalogOf = (api: Api) => ({
         keyed: t.keyed,
         ...(t.keys === undefined ? {} : { keys: t.keys }),
         event: {
-          oneOf: Object.entries(t.events).map(([type, schema]) => eventShape(type, schema)),
+          oneOf: Object.entries(t.events).map(([type, schema]) =>
+            eventShape(type, schema),
+          ),
         },
       },
     ]),

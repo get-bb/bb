@@ -46,7 +46,8 @@ export function setThreadRowsStoreForTests(rows: ThreadRows | undefined): void {
  */
 type RowsTap = (rows: string, status: string) => void;
 function tapRows(state: ThreadRowsState): void {
-  const taps = (globalThis as { __doCodeRowsTaps?: RowsTap[] }).__doCodeRowsTaps;
+  const taps = (globalThis as { __doCodeRowsTaps?: RowsTap[] })
+    .__doCodeRowsTaps;
   if (taps === undefined || taps.length === 0) return;
   const rows = JSON.stringify([...state.rows.values()]);
   for (const tap of taps) tap(rows, state.status);
@@ -89,7 +90,11 @@ export function useInboxThreads<T extends { readonly id: string }>(
   if (kept === undefined) return threads;
   const listed = threads.filter((thread) => {
     const summary = rows.get(thread.id);
-    return summary === undefined || summary.parentId !== null || kept.ofInbox(summary);
+    return (
+      summary === undefined ||
+      summary.parentId !== null ||
+      kept.ofInbox(summary)
+    );
   });
   return listed.length === threads.length ? threads : listed;
 }
@@ -110,7 +115,8 @@ function shellsAtom(archived: boolean, label: string) {
   return Atom.make((get) => {
     const next: EnvironmentThreadShell[] = [];
     for (const summary of get(threadRowsStateAtom).rows.values()) {
-      if ((summary.archivedAt !== null) === archived) next.push(shellOf(summary));
+      if ((summary.archivedAt !== null) === archived)
+        next.push(shellOf(summary));
     }
     if (
       next.length === previous.length &&
@@ -124,9 +130,15 @@ function shellsAtom(archived: boolean, label: string) {
 }
 
 /** The rows of the threads that are not archived. */
-export const threadRowShellsAtom = shellsAtom(false, "do-code-thread-row-shells");
+export const threadRowShellsAtom = shellsAtom(
+  false,
+  "do-code-thread-row-shells",
+);
 /** The same, of the archived threads (Settings, Archived; a thread's relationships). */
-export const archivedThreadRowShellsAtom = shellsAtom(true, "do-code-archived-thread-row-shells");
+export const archivedThreadRowShellsAtom = shellsAtom(
+  true,
+  "do-code-archived-thread-row-shells",
+);
 
 /** Whether the rows have been heard of at all: kept from an earlier visit, or read. */
 export const threadRowsKnownAtom = Atom.make(

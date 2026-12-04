@@ -1,22 +1,33 @@
-import type { ResolvedKeybindingsConfig, ScopedThreadRef } from "@do-code/shared/types";
+import type {
+  ResolvedKeybindingsConfig,
+  ScopedThreadRef,
+} from "@do-code/shared/types";
 import { scopedThreadKey } from "~/model/environment";
 import { Suspense } from "react";
 import type { DraftId } from "../../composerDraftStore";
 import type { ShortcutMatchContext } from "../../keybindings";
-import { type RightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
+import {
+  type RightPanelSurface,
+  useRightPanelStore,
+} from "../../rightPanelStore";
 import {
   PersistentThreadTerminalPanel,
   type PersistentThreadTerminalPanelProps,
 } from "../PersistentThreadTerminals";
 import { ThreadPullRequestsPanel } from "../pullRequest/ThreadPullRequestsPanel";
 import { lazyWithPreload } from "~/lib/lazyWithPreload"; // do-code
-import { DoCodePanelFrame, doCodePanelOfAttachment } from "../preview/DoCodePanels"; // do-code
+import {
+  DoCodePanelFrame,
+  doCodePanelOfAttachment,
+} from "../preview/DoCodePanels"; // do-code
 
 // do-code: Diff and Files are fetched ahead while the right panel is open and idle
 // (see lazyWithPreload and preloadRightPanelSurfaces), so that none opens with a fallback first
 // and the listing of Files is asked for at the click.
 const DiffPanel = lazyWithPreload(() => import("../DiffPanel"));
-const FilePreviewPanel = lazyWithPreload(() => import("../files/FilePreviewPanel"));
+const FilePreviewPanel = lazyWithPreload(
+  () => import("../files/FilePreviewPanel"),
+);
 
 /** do-code: fetches the code of the lazily loaded surfaces ahead of their first opening. */
 export function preloadRightPanelSurfaces(): void {
@@ -81,13 +92,23 @@ export function RightPanelSurfaceContent(props: {
     case "files":
     case "file": {
       const files = props.files;
-      const attachment = surface.kind === "file" ? surface.attachment : undefined;
+      const attachment =
+        surface.kind === "file" ? surface.attachment : undefined;
       // do-code: a tab that stands for a panel the agent pinned beside the thread.
-      const doCodePanelId = attachment ? doCodePanelOfAttachment(attachment.id) : null;
+      const doCodePanelId = attachment
+        ? doCodePanelOfAttachment(attachment.id)
+        : null;
       if (doCodePanelId !== null) {
-        return <DoCodePanelFrame key={surface.id} threadRef={threadRef} panelId={doCodePanelId} />;
+        return (
+          <DoCodePanelFrame
+            key={surface.id}
+            threadRef={threadRef}
+            panelId={doCodePanelId}
+          />
+        );
       }
-      if (!attachment && (files.projectName === null || !files.workspaceRoot)) return null;
+      if (!attachment && (files.projectName === null || !files.workspaceRoot))
+        return null;
       return (
         <Suspense fallback={null}>
           <FilePreviewPanel
@@ -99,17 +120,29 @@ export function RightPanelSurfaceContent(props: {
             keybindings={props.keybindings}
             relativePath={surface.kind === "file" ? surface.relativePath : null}
             {...(attachment ? { attachment } : {})}
-            revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
-            revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
+            revealLine={
+              surface.kind === "file" ? (surface.revealLine ?? null) : null
+            }
+            revealRequestId={
+              surface.kind === "file" ? surface.revealRequestId : 0
+            }
             onOpenFile={files.onOpenFile}
             onNavigateFolder={(relativePath, folderTrail, keepSource) =>
               useRightPanelStore
                 .getState()
-                .navigateFolder(threadRef, surface.id, relativePath, folderTrail, keepSource)
+                .navigateFolder(
+                  threadRef,
+                  surface.id,
+                  relativePath,
+                  folderTrail,
+                  keepSource,
+                )
             }
             folderTrail={surface.folderTrail}
             onPendingChange={files.onPendingChange}
-            selectedFilePending={surface.kind === "file" && files.pendingSurfaceIds.has(surface.id)}
+            selectedFilePending={
+              surface.kind === "file" && files.pendingSurfaceIds.has(surface.id)
+            }
             workspaceMutationId={props.workspaceMutationId}
           />
         </Suspense>

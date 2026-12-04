@@ -3,14 +3,30 @@ import { defineTool, Type } from "@do-code/plugin/agent";
 import type { ThreadState } from "@do-code/protocol";
 import { keepLoaded, LOAD_TOOLS, summaryOf } from "@do-code/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Bb, callTool, deployment, newThread, settled, toolsOf } from "./helpers.ts";
+import {
+  type Bb,
+  callTool,
+  deployment,
+  newThread,
+  settled,
+  toolsOf,
+} from "./helpers.ts";
 
 /** Tools that are named in the prompt and described only once loaded. */
-const DEFERRED = ["panel", "request_secret", "save_attachment", "schedule", "skill", "visual"];
+const DEFERRED = [
+  "panel",
+  "request_secret",
+  "save_attachment",
+  "schedule",
+  "skill",
+  "visual",
+];
 
 describe("naming a deferred tool", () => {
   it("is its description to the first sentence, kept to one short line", () => {
-    expect(summaryOf('Load and manage skills. "view" loads one.')).toBe("Load and manage skills");
+    expect(summaryOf('Load and manage skills. "view" loads one.')).toBe(
+      "Load and manage skills",
+    );
     expect(summaryOf("Pin a page: `open` one")).toBe("Pin a page");
     const long = summaryOf(`Do ${"many things ".repeat(20)}now.`);
     expect(long.length).toBeLessThanOrEqual(110);
@@ -21,7 +37,9 @@ describe("naming a deferred tool", () => {
     expect(keepLoaded(undefined)).toBeNull();
     expect(keepLoaded(["bash"])).toBeNull();
     expect(keepLoaded({ add: ["visual"] })).toEqual({ add: ["visual"] });
-    expect(keepLoaded({ add: ["visual"], remove: ["bash"] } as never)).toEqual({ add: ["visual"] });
+    expect(keepLoaded({ add: ["visual"], remove: ["bash"] } as never)).toEqual({
+      add: ["visual"],
+    });
   });
 });
 
@@ -41,7 +59,9 @@ const greeter = definePlugin({
           description: "Greet someone.",
           parameters: Type.Object({ name: Type.String() }),
           ...(greetDeferred ? { deferred: true as const } : {}),
-          execute: async (args) => ({ output: [{ type: "text", text: `Hello, ${args.name}` }] }),
+          execute: async (args) => ({
+            output: [{ type: "text", text: `Hello, ${args.name}` }],
+          }),
         }),
       ],
     });
@@ -58,8 +78,13 @@ describe("deferred tools in a thread", () => {
 
   /** What the echo model answers to a message, once the thread is at rest again. */
   const say = async (threadId: string, text: string): Promise<string> => {
-    const before = (await bb.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${threadId}/state`))
-      .messages.length;
+    const before = (
+      await bb.api<ThreadState>(
+        "sawyer",
+        "GET",
+        `/api/v1/threads/${threadId}/state`,
+      )
+    ).messages.length;
     await bb.api("sawyer", "POST", `/api/v1/threads/${threadId}/messages`, {
       text,
       requestId: `deferred-${++sent}`,
@@ -75,7 +100,9 @@ describe("deferred tools in a thread", () => {
       .join("");
   };
   const offered = async (threadId: string) =>
-    (await say(threadId, "/tools")).replace("The tools offered: ", "").split(", ");
+    (await say(threadId, "/tools"))
+      .replace("The tools offered: ", "")
+      .split(", ");
 
   it("are named in the prompt and not offered until loaded", async () => {
     const thread = await newThread(bb);
@@ -87,21 +114,31 @@ describe("deferred tools in a thread", () => {
     expect(prompt).toContain(`first call \`${LOAD_TOOLS}\``);
     for (const name of DEFERRED) expect(prompt).toContain(`- ${name}: `);
     // The rules every page is held to are not there until a page tool is.
-    expect(await say(thread.id, "/prompt page-style")).toContain('no section "page-style"');
+    expect(await say(thread.id, "/prompt page-style")).toContain(
+      'no section "page-style"',
+    );
   });
 
   it("is loaded, offered from the next call, and kept", async () => {
     const thread = await newThread(bb);
-    const loaded = await callTool(bb, thread.id, LOAD_TOOLS, { names: ["schedule", "nothing"] });
+    const loaded = await callTool(bb, thread.id, LOAD_TOOLS, {
+      names: ["schedule", "nothing"],
+    });
     expect(loaded.call.status).toBe("done");
     expect(loaded.call.output).toContain("Loaded schedule");
-    expect(loaded.call.output).toContain("Not tools that can be loaded here: nothing");
+    expect(loaded.call.output).toContain(
+      "Not tools that can be loaded here: nothing",
+    );
     const tools = await offered(thread.id);
     expect(tools).toContain("schedule");
     expect(tools).not.toContain("visual");
     // The list in the prompt does not change for it.
-    expect(await say(thread.id, "/prompt deferred-tools")).toContain("- schedule: ");
-    const again = await callTool(bb, thread.id, LOAD_TOOLS, { names: ["schedule"] });
+    expect(await say(thread.id, "/prompt deferred-tools")).toContain(
+      "- schedule: ",
+    );
+    const again = await callTool(bb, thread.id, LOAD_TOOLS, {
+      names: ["schedule"],
+    });
     expect(again.call.output).toContain("Already available: schedule");
   });
 
@@ -113,7 +150,10 @@ describe("deferred tools in a thread", () => {
     });
     expect(call.name).toBe("visual");
     expect(call.status).toBe("done");
-    expect(toolsOf(state).map((part) => part.name)).toEqual([LOAD_TOOLS, "visual"]);
+    expect(toolsOf(state).map((part) => part.name)).toEqual([
+      LOAD_TOOLS,
+      "visual",
+    ]);
     const style = await say(thread.id, "/prompt page-style");
     expect(style).toContain("--success-surface");
     expect(style).toContain("no fetch");
@@ -135,7 +175,9 @@ describe("deferred tools in a thread", () => {
       expect(await offered(old.id)).toContain("greet");
       const fresh = await newThread(bb);
       expect(await offered(fresh.id)).not.toContain("greet");
-      expect(await say(fresh.id, "/prompt deferred-tools")).toContain("- greet: Greet someone");
+      expect(await say(fresh.id, "/prompt deferred-tools")).toContain(
+        "- greet: Greet someone",
+      );
     } finally {
       greetDeferred = false;
     }

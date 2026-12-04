@@ -11,7 +11,13 @@ import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
-import { appsDir, cleanUp, freeStartPort, portBase, startPlatform } from "./platform.ts";
+import {
+  appsDir,
+  cleanUp,
+  freeStartPort,
+  portBase,
+  startPlatform,
+} from "./platform.ts";
 
 afterAll(cleanUp);
 
@@ -19,7 +25,10 @@ afterAll(cleanUp);
 const holdAsAnother = (port: number) => {
   const queue = join(tmpdir(), `bb-box-test-port-${port}`);
   mkdirSync(queue, { recursive: true });
-  const ticket = join(queue, `${String(Date.now() - 1000).padStart(15, "0")}-${process.ppid}-test`);
+  const ticket = join(
+    queue,
+    `${String(Date.now() - 1000).padStart(15, "0")}-${process.ppid}-test`,
+  );
   writeFileSync(ticket, "");
   return () => rmSync(ticket, { force: true });
 };
@@ -35,10 +44,15 @@ const free = (port: number) =>
 const twoPorts = async () => {
   const servers = [createServer(), createServer()];
   await Promise.all(
-    servers.map((server) => new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))),
+    servers.map(
+      (server) =>
+        new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve)),
+    ),
   );
   const ports = servers.map((server) => (server.address() as AddressInfo).port);
-  await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))));
+  await Promise.all(
+    servers.map((server) => new Promise((resolve) => server.close(resolve))),
+  );
   return ports as [number, number];
 };
 
@@ -54,7 +68,9 @@ test("a block another test holds is passed over, though nothing listens on it", 
     for (let i = 0; i < 100; i++) {
       // A round counts only if nothing listens on it: a port in use is passed over anyway.
       if (await free(held)) unused++;
-      picked.add(await freeStartPort(undefined, Date.now() + 1000, [held, other]));
+      picked.add(
+        await freeStartPort(undefined, Date.now() + 1000, [held, other]),
+      );
     }
   } finally {
     release();

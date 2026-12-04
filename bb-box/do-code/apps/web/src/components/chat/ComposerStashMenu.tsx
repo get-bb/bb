@@ -10,13 +10,19 @@ import { ComposerBanner } from "./ComposerBanner";
 const SNIPPET_MAX_CHARS = 90;
 
 function missingImageCount(entry: PromptStashEntry): number {
-  return entry.droppedImageNames.length + (entry.unreadableImageNames?.length ?? 0);
+  return (
+    entry.droppedImageNames.length + (entry.unreadableImageNames?.length ?? 0)
+  );
 }
 
 function stashEntrySnippet(entry: PromptStashEntry): string {
-  const trimmed = assistantCitationsToPlainText(entry.prompt).trim().replace(/\s+/g, " ");
+  const trimmed = assistantCitationsToPlainText(entry.prompt)
+    .trim()
+    .replace(/\s+/g, " ");
   if (trimmed.length > 0) {
-    return trimmed.length > SNIPPET_MAX_CHARS ? `${trimmed.slice(0, SNIPPET_MAX_CHARS)}…` : trimmed;
+    return trimmed.length > SNIPPET_MAX_CHARS
+      ? `${trimmed.slice(0, SNIPPET_MAX_CHARS)}…`
+      : trimmed;
   }
   const imageCount = entry.attachments.length + entry.droppedImageNames.length;
   const fileCount = entry.files?.length ?? 0;
@@ -24,7 +30,12 @@ function stashEntrySnippet(entry: PromptStashEntry): string {
   if (attachmentCount === 0) {
     return "(empty)";
   }
-  const label = imageCount > 0 && fileCount > 0 ? "attachment" : fileCount > 0 ? "file" : "image";
+  const label =
+    imageCount > 0 && fileCount > 0
+      ? "attachment"
+      : fileCount > 0
+        ? "file"
+        : "image";
   return `(${attachmentCount} ${label}${attachmentCount === 1 ? "" : "s"})`;
 }
 
@@ -40,11 +51,21 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
   onDelete: (entry: PromptStashEntry) => void;
   onClose: () => void;
 }) {
-  const { entries, stashShortcutLabel, composerFormRef, onRestore, onDelete, onClose } = props;
+  const {
+    entries,
+    stashShortcutLabel,
+    composerFormRef,
+    onRestore,
+    onDelete,
+    onClose,
+  } = props;
   const drawerRef = useRef<HTMLDivElement>(null);
-  const [highlightedId, setHighlightedId] = useState<string | null>(entries[0]?.id ?? null);
+  const [highlightedId, setHighlightedId] = useState<string | null>(
+    entries[0]?.id ?? null,
+  );
 
-  const highlightedEntry = entries.find((entry) => entry.id === highlightedId) ?? entries[0];
+  const highlightedEntry =
+    entries.find((entry) => entry.id === highlightedId) ?? entries[0];
 
   useEffect(() => {
     const closeOnOutsidePointer = (event: PointerEvent) => {
@@ -59,7 +80,8 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
       onClose();
     };
     document.addEventListener("pointerdown", closeOnOutsidePointer, true);
-    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer, true);
+    return () =>
+      document.removeEventListener("pointerdown", closeOnOutsidePointer, true);
   }, [onClose]);
 
   useEffect(() => {
@@ -68,9 +90,14 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
       if (
         !(target instanceof Node) ||
         (target !== document.body &&
-          !(target instanceof Element && target.closest('[data-prompt-stash-badge="true"]')) &&
+          !(
+            target instanceof Element &&
+            target.closest('[data-prompt-stash-badge="true"]')
+          ) &&
           !drawerRef.current?.contains(target) &&
-          !composerFormRef.current?.querySelector('textarea, [role="textbox"]')?.contains(target))
+          !composerFormRef.current
+            ?.querySelector('textarea, [role="textbox"]')
+            ?.contains(target))
       ) {
         return;
       }
@@ -84,13 +111,19 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
         if (entries.length === 0) return;
         event.preventDefault();
         event.stopPropagation();
-        const currentIndex = entries.findIndex((entry) => entry.id === highlightedEntry?.id);
+        const currentIndex = entries.findIndex(
+          (entry) => entry.id === highlightedEntry?.id,
+        );
         const offset = event.key === "ArrowDown" ? 1 : -1;
-        const normalizedIndex = currentIndex >= 0 ? currentIndex : offset === 1 ? -1 : 0;
-        const nextIndex = (normalizedIndex + offset + entries.length) % entries.length;
+        const normalizedIndex =
+          currentIndex >= 0 ? currentIndex : offset === 1 ? -1 : 0;
+        const nextIndex =
+          (normalizedIndex + offset + entries.length) % entries.length;
         setHighlightedId(entries[nextIndex]?.id ?? null);
         const nextButton =
-          drawerRef.current?.querySelectorAll<HTMLButtonElement>("[data-stash-restore]")[nextIndex];
+          drawerRef.current?.querySelectorAll<HTMLButtonElement>(
+            "[data-stash-restore]",
+          )[nextIndex];
         nextButton?.scrollIntoView({ block: "nearest" });
         if (drawerRef.current?.contains(document.activeElement)) {
           nextButton?.focus({ preventScroll: true });
@@ -100,7 +133,10 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
       if (event.key === "Enter") {
         // A focused control inside the row (the delete button) owns its own
         // activation; swallowing Enter here would restore instead of delete.
-        if (event.target instanceof HTMLElement && event.target.closest("button[aria-label]")) {
+        if (
+          event.target instanceof HTMLElement &&
+          event.target.closest("button[aria-label]")
+        ) {
           return;
         }
         if (!highlightedEntry) return;
@@ -118,7 +154,14 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
     };
     window.addEventListener("keydown", handler, true);
     return () => window.removeEventListener("keydown", handler, true);
-  }, [composerFormRef, entries, highlightedEntry, onClose, onDelete, onRestore]);
+  }, [
+    composerFormRef,
+    entries,
+    highlightedEntry,
+    onClose,
+    onDelete,
+    onRestore,
+  ]);
 
   return (
     <ComposerBanner.Root ref={drawerRef} data-composer-stash-drawer="true">
@@ -132,14 +175,19 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
         <ComposerBanner.Icon>
           <BookmarkIcon />
         </ComposerBanner.Icon>
-        <ComposerBanner.Content className="text-muted-foreground">Stash</ComposerBanner.Content>
+        <ComposerBanner.Content className="text-muted-foreground">
+          Stash
+        </ComposerBanner.Content>
         <ComposerBanner.Actions>
           <ComposerBanner.Count>{entries.length}</ComposerBanner.Count>
           <ComposerBanner.ToggleIcon expanded />
         </ComposerBanner.Actions>
       </ComposerBanner.Row>
       <ComposerBanner.Scroll>
-        <ComposerBanner.Children render={<ul role="list" />} aria-label="Stashed prompts">
+        <ComposerBanner.Children
+          render={<ul role="list" />}
+          aria-label="Stashed prompts"
+        >
           {entries.length === 0 ? (
             <ComposerBanner.Row render={<li />}>
               <ComposerBanner.Icon />
@@ -156,10 +204,13 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
                 render={<li />}
                 key={entry.id}
                 data-stash-entry={entry.id}
-                data-highlighted={highlightedEntry?.id === entry.id || undefined}
+                data-highlighted={
+                  highlightedEntry?.id === entry.id || undefined
+                }
                 className={cn(
                   "relative rounded-sm",
-                  highlightedEntry?.id === entry.id && "bg-accent text-accent-foreground",
+                  highlightedEntry?.id === entry.id &&
+                    "bg-accent text-accent-foreground",
                 )}
                 onMouseMove={() => {
                   if (highlightedId !== entry.id) setHighlightedId(entry.id);

@@ -9,7 +9,11 @@
 import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Spinner } from "@astryxdesign/core/Spinner";
-import { ToastViewport, useToast, type ToastDismissFn } from "@astryxdesign/core/Toast";
+import {
+  ToastViewport,
+  useToast,
+  type ToastDismissFn,
+} from "@astryxdesign/core/Toast";
 import type { ScopedThreadRef, ThreadId } from "@do-code/shared/types";
 import {
   useEffect,
@@ -78,7 +82,10 @@ export type ToastOptions = {
 
 export type ToastId = string;
 
-type ToastRecord = ToastOptions & { readonly id: ToastId; readonly version: number };
+type ToastRecord = ToastOptions & {
+  readonly id: ToastId;
+  readonly version: number;
+};
 
 // ── The store ─────────────────────────────────────────────────────────────────
 
@@ -112,7 +119,9 @@ export const toastManager = {
     const existing = records.find((record) => record.id === id);
     records = existing
       ? records.map((record) =>
-          record.id === id ? { ...options, id, version: record.version + 1 } : record,
+          record.id === id
+            ? { ...options, id, version: record.version + 1 }
+            : record,
         )
       : [...records, { ...options, id, version: 0 }];
     emit();
@@ -123,7 +132,12 @@ export const toastManager = {
     records = records.map((record) => {
       if (record.id !== id) return record;
       changed = true;
-      return { ...record, ...definedEntries(options), id, version: record.version + 1 };
+      return {
+        ...record,
+        ...definedEntries(options),
+        id,
+        version: record.version + 1,
+      };
     });
     if (changed) emit();
   },
@@ -135,7 +149,9 @@ export const toastManager = {
 };
 
 /** Defined `actionProps` that take a previous action away on `toastManager.update`. */
-export const hiddenToastActionProps = { children: null } as const satisfies ToastActionProps;
+export const hiddenToastActionProps = {
+  children: null,
+} as const satisfies ToastActionProps;
 
 export type StackedThreadToastOptions = ToastOptions & {
   title: ReactNode;
@@ -144,11 +160,16 @@ export type StackedThreadToastOptions = ToastOptions & {
 };
 
 /** A toast whose action sits under its text, at the end. */
-export function stackedThreadToast(options: StackedThreadToastOptions): ToastOptions {
+export function stackedThreadToast(
+  options: StackedThreadToastOptions,
+): ToastOptions {
   const { actionVariant, data, ...rest } = options;
   return {
     ...rest,
-    data: { ...data, ...(actionVariant !== undefined ? { actionVariant } : {}) },
+    data: {
+      ...data,
+      ...(actionVariant !== undefined ? { actionVariant } : {}),
+    },
   };
 }
 
@@ -161,17 +182,24 @@ export function showCopiedToast(error?: Error) {
   );
 }
 
-export function hasVisibleToastAction(actionProps: ToastActionProps | undefined): boolean {
+export function hasVisibleToastAction(
+  actionProps: ToastActionProps | undefined,
+): boolean {
   const children = actionProps?.children;
   return children != null && children !== false && children !== "";
 }
 
 export function shouldRenderThreadScopedToast(
-  data: { threadRef?: ScopedThreadRef | null; threadId?: ThreadId | null } | undefined,
+  data:
+    | { threadRef?: ScopedThreadRef | null; threadId?: ThreadId | null }
+    | undefined,
   activeThreadRef: ScopedThreadRef | null,
 ): boolean {
   if (data?.threadRef) {
-    return activeThreadRef !== null && data.threadRef.threadId === activeThreadRef.threadId;
+    return (
+      activeThreadRef !== null &&
+      data.threadRef.threadId === activeThreadRef.threadId
+    );
   }
   const toastThreadId = data?.threadId;
   if (!toastThreadId) return true;
@@ -188,7 +216,9 @@ function ToastIcon({
   leadingIcon?: ReactNode;
 }) {
   if (leadingIcon)
-    return <span className="flex h-lh w-4 shrink-0 items-center">{leadingIcon}</span>;
+    return (
+      <span className="flex h-lh w-4 shrink-0 items-center">{leadingIcon}</span>
+    );
   if (type === "loading") {
     return (
       <span className="flex h-lh w-4 shrink-0 items-center">
@@ -224,14 +254,22 @@ function ToastIcon({
 }
 
 function CopyErrorButton({ text }: { text: string }) {
-  const { copyToClipboard, isCopied } = useCopyToClipboard({ target: "error-message" });
+  const { copyToClipboard, isCopied } = useCopyToClipboard({
+    target: "error-message",
+  });
   return (
     <IconButton
       label={isCopied ? "Copied error" : "Copy error"}
       tooltip={isCopied ? "Copied error" : "Copy error"}
       size="sm"
       variant="ghost"
-      icon={isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+      icon={
+        isCopied ? (
+          <CheckIcon className="size-3.5" />
+        ) : (
+          <CopyIcon className="size-3.5" />
+        )
+      }
       onClick={() => copyToClipboard(text)}
     />
   );
@@ -240,7 +278,9 @@ function CopyErrorButton({ text }: { text: string }) {
 function ToastDetails({ data }: { data: ThreadToastData }) {
   const [open, setOpen] = useState(false);
   const labels = data.expandableLabels ?? {};
-  const label = open ? (labels.collapse ?? "Hide details") : (labels.expand ?? "Show details");
+  const label = open
+    ? (labels.collapse ?? "Hide details")
+    : (labels.expand ?? "Show details");
   return (
     <div className="min-w-0">
       <button
@@ -249,7 +289,11 @@ function ToastDetails({ data }: { data: ThreadToastData }) {
         className="inline-flex cursor-pointer items-center gap-1 py-0.5 text-xs font-medium text-muted-foreground hover:text-foreground"
         onClick={() => setOpen((value) => !value)}
       >
-        {open ? <ChevronUpIcon className="size-3.5" /> : <ChevronDownIcon className="size-3.5" />}
+        {open ? (
+          <ChevronUpIcon className="size-3.5" />
+        ) : (
+          <ChevronDownIcon className="size-3.5" />
+        )}
         {label}
       </button>
       {open ? (
@@ -277,10 +321,18 @@ function actionVariantOf(
   }
 }
 
-function ToastContent({ record, close }: { record: ToastRecord; close: () => void }) {
+function ToastContent({
+  record,
+  close,
+}: {
+  record: ToastRecord;
+  close: () => void;
+}) {
   const data = record.data ?? {};
   const copyText =
-    record.type === "error" && typeof record.description === "string" && !data.hideCopyButton
+    record.type === "error" &&
+    typeof record.description === "string" &&
+    !data.hideCopyButton
       ? record.description
       : null;
   const action = record.actionProps;
@@ -294,7 +346,10 @@ function ToastContent({ record, close }: { record: ToastRecord; close: () => voi
       <ToastIcon type={record.type} leadingIcon={data.leadingIcon} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {record.title != null ? (
-          <div className="min-w-0 font-medium wrap-break-word" data-slot="toast-title">
+          <div
+            className="min-w-0 font-medium wrap-break-word"
+            data-slot="toast-title"
+          >
             {record.title}
           </div>
         ) : null}
@@ -319,13 +374,21 @@ function ToastContent({ record, close }: { record: ToastRecord; close: () => voi
         {showAction ? (
           <div className="mt-1.5 flex justify-end">
             <Button
-              label={typeof action?.children === "string" ? action.children : "Action"}
+              label={
+                typeof action?.children === "string"
+                  ? action.children
+                  : "Action"
+              }
               size="sm"
               variant={actionVariantOf(data.actionVariant)}
               isDisabled={action?.disabled ?? false}
               data-slot="toast-action"
-              {...(action?.["data-testid"] ? { "data-testid": action["data-testid"] } : {})}
-              onClick={(event) => action?.onClick?.(event as ReactMouseEvent<HTMLButtonElement>)}
+              {...(action?.["data-testid"]
+                ? { "data-testid": action["data-testid"] }
+                : {})}
+              onClick={(event) =>
+                action?.onClick?.(event as ReactMouseEvent<HTMLButtonElement>)
+              }
             >
               {action?.children}
             </Button>
@@ -351,16 +414,24 @@ function ToastContent({ record, close }: { record: ToastRecord; close: () => voi
 function useActiveThreadRef(): ScopedThreadRef | null {
   const routeTarget = useThreadRouteTarget();
   const draftSession = useComposerDraftStore((store) =>
-    routeTarget?.kind === "draft" ? store.getDraftSession(routeTarget.draftId) : null,
+    routeTarget?.kind === "draft"
+      ? store.getDraftSession(routeTarget.draftId)
+      : null,
   );
   if (routeTarget?.kind === "server") return routeTarget.threadRef;
-  if (routeTarget?.kind === "draft" && draftSession) return { threadId: draftSession.threadId };
+  if (routeTarget?.kind === "draft" && draftSession)
+    return { threadId: draftSession.threadId };
   return null;
 }
 
-function autoHideOf(record: ToastRecord): { isAutoHide: boolean; autoHideDuration?: number } {
-  if (record.type === "loading" || record.timeout === 0) return { isAutoHide: false };
-  if (record.timeout !== undefined) return { isAutoHide: true, autoHideDuration: record.timeout };
+function autoHideOf(record: ToastRecord): {
+  isAutoHide: boolean;
+  autoHideDuration?: number;
+} {
+  if (record.type === "loading" || record.timeout === 0)
+    return { isAutoHide: false };
+  if (record.timeout !== undefined)
+    return { isAutoHide: true, autoHideDuration: record.timeout };
   // Errors stay until they are read and closed, as Astryx's do.
   if (record.type === "error") return { isAutoHide: false };
   return { isAutoHide: true, autoHideDuration: 5000 };
@@ -370,7 +441,9 @@ function ToastSync() {
   const showToast = useToast();
   const all = useSyncExternalStore(subscribe, getRecords, getRecords);
   const activeThreadRef = useActiveThreadRef();
-  const shown = useRef(new Map<ToastId, { version: number; dismiss: ToastDismissFn }>());
+  const shown = useRef(
+    new Map<ToastId, { version: number; dismiss: ToastDismissFn }>(),
+  );
 
   useEffect(() => {
     const visible = all.filter((record) =>
@@ -400,7 +473,8 @@ function ToastSync() {
           <ToastContent
             record={record}
             close={() => {
-              if (shown.current.get(record.id) === entry) shown.current.delete(record.id);
+              if (shown.current.get(record.id) === entry)
+                shown.current.delete(record.id);
               record.data?.onClose?.();
               dismissStored();
               dismissShown();

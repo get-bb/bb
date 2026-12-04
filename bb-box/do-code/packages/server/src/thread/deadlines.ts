@@ -22,18 +22,27 @@ export type PrepareWaits = {
   readonly envMs: number;
 };
 
-export const PREPARE_WAITS: PrepareWaits = { sectionMs: 30_000, hookMs: 60_000, envMs: 60_000 };
+export const PREPARE_WAITS: PrepareWaits = {
+  sectionMs: 30_000,
+  hookMs: 60_000,
+  envMs: 60_000,
+};
 
-const seconds = (ms: number) => (ms >= 1_000 ? `${Math.round(ms / 1000)} s` : `${ms} ms`);
+const seconds = (ms: number) =>
+  ms >= 1_000 ? `${Math.round(ms / 1000)} s` : `${ms} ms`;
 
 /**
  * The extension with a limit on how long each of its prompt sections and each of its hooks of
  * the generation is waited for. Its tools, and its hooks of a tool's call, are left as they are:
  * a tool's call takes as long as it takes, and Stop is what ends one.
  */
-export function withDeadlines(extension: Extension, waits: PrepareWaits): Extension {
+export function withDeadlines(
+  extension: Extension,
+  waits: PrepareWaits,
+): Extension {
   const generation = GenerationTask.definition.name;
-  const hooked = extension.hooks?.some((one) => one.task === generation) === true;
+  const hooked =
+    extension.hooks?.some((one) => one.task === generation) === true;
   if ((extension.sections?.length ?? 0) === 0 && !hooked) return extension;
   return {
     ...extension,
@@ -68,7 +77,10 @@ export function withDeadlines(extension: Extension, waits: PrepareWaits): Extens
                           waits.hookMs,
                           `The ${name} hook of ${extension.name} did not finish within ${seconds(waits.hookMs)}.`,
                           Promise.resolve().then(() =>
-                            (handler as (...args: unknown[]) => unknown).apply(handlers, args),
+                            (handler as (...args: unknown[]) => unknown).apply(
+                              handlers,
+                              args,
+                            ),
                           ),
                         ),
                 ]),
@@ -81,5 +93,9 @@ export function withDeadlines(extension: Extension, waits: PrepareWaits): Extens
 
 /** The environment, waited for no longer than `ms`. */
 export function envWithin<T>(ms: number, work: Promise<T>): Promise<T> {
-  return within(ms, `The environment was not ready within ${seconds(ms)}.`, work);
+  return within(
+    ms,
+    `The environment was not ready within ${seconds(ms)}.`,
+    work,
+  );
 }

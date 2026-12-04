@@ -12,7 +12,10 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * by the link (`onOffline`), as a socket that closes is; `back` brings a daemon on a new
  * connection: the same one, or a new one over the same home, as after the daemon restarted.
  */
-function line(home: string, options: { reconnectMs?: number; fileOpTimeoutMs?: number } = {}) {
+function line(
+  home: string,
+  options: { reconnectMs?: number; fileOpTimeoutMs?: number } = {},
+) {
   let up = true;
   /** The connection is dying without knowing it: what is sent on it is taken and lost. */
   let dying = false;
@@ -25,7 +28,11 @@ function line(home: string, options: { reconnectMs?: number; fileOpTimeoutMs?: n
       queueMicrotask(() => to.onFrame(frame));
       return true;
     },
-    { execGraceMs: 50, fileOpTimeoutMs: options.fileOpTimeoutMs ?? 2_000, ...options },
+    {
+      execGraceMs: 50,
+      fileOpTimeoutMs: options.fileOpTimeoutMs ?? 2_000,
+      ...options,
+    },
   );
   /** Frames the daemon sent, to the link, while the wire is up. */
   const fromDaemon = (frame: string) => {
@@ -84,13 +91,22 @@ describe("a job asked about while the connection drops", () => {
   it("is answered with how the job ended by a daemon that comes back new, and never runs it twice", async () => {
     const home = mkdtempSync(join(tmpdir(), "docode-drop-"));
     const wire = line(home);
-    const asked = start(wire.link, "build", "echo ran >> runs; sleep 0.4; echo built", 10_000);
+    const asked = start(
+      wire.link,
+      "build",
+      "echo ran >> runs; sleep 0.4; echo built",
+      10_000,
+    );
     await expect.poll(() => existsSync(join(home, "runs"))).toBe(true);
     wire.drop();
     // A daemon that restarted while it was away: the command ran on, in a session of its own.
     await sleep(100);
     wire.back(true);
-    expect(await asked).toMatchObject({ state: "exited", exitCode: 0, output: "built\n" });
+    expect(await asked).toMatchObject({
+      state: "exited",
+      exitCode: 0,
+      output: "built\n",
+    });
     expect(readFileSync(join(home, "runs"), "utf8")).toBe("ran\n");
     expect(wire.link.pendingCount).toBe(0);
   });
@@ -98,7 +114,12 @@ describe("a job asked about while the connection drops", () => {
   it("is answered by the same daemon, back, without the command run again", async () => {
     const home = mkdtempSync(join(tmpdir(), "docode-drop-"));
     const wire = line(home);
-    const asked = start(wire.link, "build", "echo ran >> runs; sleep 0.3; echo built", 10_000);
+    const asked = start(
+      wire.link,
+      "build",
+      "echo ran >> runs; sleep 0.3; echo built",
+      10_000,
+    );
     await expect.poll(() => existsSync(join(home, "runs"))).toBe(true);
     wire.drop();
     // It ends while the connection is down: the daemon keeps the answer for when it is back.
@@ -112,12 +133,21 @@ describe("a job asked about while the connection drops", () => {
   it("is answered when the daemon's answer was lost on a connection that died without saying so", async () => {
     const home = mkdtempSync(join(tmpdir(), "docode-drop-"));
     const wire = line(home);
-    const asked = start(wire.link, "build", "echo ran >> runs; sleep 0.3; echo built", 10_000);
+    const asked = start(
+      wire.link,
+      "build",
+      "echo ran >> runs; sleep 0.3; echo built",
+      10_000,
+    );
     await expect.poll(() => existsSync(join(home, "runs"))).toBe(true);
     // The daemon answers into a connection that takes it and delivers nothing.
     wire.dying();
     await expect
-      .poll(() => existsSync(join(home, ".bb-box/daemon/here/jobs/agent-1/build/answered")))
+      .poll(() =>
+        existsSync(
+          join(home, ".bb-box/daemon/here/jobs/agent-1/build/answered"),
+        ),
+      )
       .toBe(true);
     expect(wire.daemon.outboxSize).toBe(0);
     wire.drop();
@@ -132,7 +162,9 @@ describe("a job asked about while the connection drops", () => {
     const began = Date.now();
     const asked = start(wire.link, "serve", "echo up; sleep 30", 300);
     await expect
-      .poll(() => existsSync(join(home, ".bb-box/daemon/here/jobs/agent-1/serve/pid")))
+      .poll(() =>
+        existsSync(join(home, ".bb-box/daemon/here/jobs/agent-1/serve/pid")),
+      )
       .toBe(true);
     wire.drop();
     await sleep(400);
@@ -148,7 +180,9 @@ describe("a job asked about while the connection drops", () => {
     const wire = line(home);
     const asked = start(wire.link, "build", "sleep 0.2; echo built", 10_000);
     await expect
-      .poll(() => existsSync(join(home, ".bb-box/daemon/here/jobs/agent-1/build/pid")))
+      .poll(() =>
+        existsSync(join(home, ".bb-box/daemon/here/jobs/agent-1/build/pid")),
+      )
       .toBe(true);
     // The daemon restarted and connected again, the server never told the old one was gone.
     wire.replace(true);
@@ -160,7 +194,12 @@ describe("a job asked about while the connection drops", () => {
     const wire = line(home);
     // The start goes out on a connection that is already dead: the daemon never hears of it.
     wire.dying();
-    const asked = start(wire.link, "never", "echo should-not-run > ran", 10_000);
+    const asked = start(
+      wire.link,
+      "never",
+      "echo should-not-run > ran",
+      10_000,
+    );
     wire.drop();
     wire.back(true);
     expect(await asked).toMatchObject({ state: "lost" });
@@ -175,12 +214,16 @@ describe("a job asked about while the connection drops", () => {
     const began = Date.now();
     const asked = start(wire.link, "build", "sleep 5", 60_000);
     await expect
-      .poll(() => existsSync(join(home, ".bb-box/daemon/here/jobs/agent-1/build/pid")))
+      .poll(() =>
+        existsSync(join(home, ".bb-box/daemon/here/jobs/agent-1/build/pid")),
+      )
       .toBe(true);
     wire.drop();
     await expect(asked).rejects.toMatchObject({
       code: "disconnected",
-      message: expect.stringContaining("The command may still be running there"),
+      message: expect.stringContaining(
+        "The command may still be running there",
+      ),
     });
     // Not the minute it was to be waited for, and not that and two more.
     expect(Date.now() - began).toBeLessThan(3_000);

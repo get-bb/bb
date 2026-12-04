@@ -27,7 +27,9 @@ const ThreadTurnDiff = TurnCountRange.mapFields(
 );
 
 export const OrchestrationGetTurnDiffResult = ThreadTurnDiff;
-export type OrchestrationGetTurnDiffResult = typeof OrchestrationGetTurnDiffResult.Type;
+export type OrchestrationGetTurnDiffResult =
+  typeof OrchestrationGetTurnDiffResult.Type;
 
 export const OrchestrationGetFullThreadDiffResult = ThreadTurnDiff;
-export type OrchestrationGetFullThreadDiffResult = typeof OrchestrationGetFullThreadDiffResult.Type;
+export type OrchestrationGetFullThreadDiffResult =
+  typeof OrchestrationGetFullThreadDiffResult.Type;

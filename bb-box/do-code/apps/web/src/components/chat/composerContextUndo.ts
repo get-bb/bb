@@ -26,13 +26,18 @@ function createRetainedContextPayloads(): RetainedContextPayloads {
 }
 
 // Deleted chips keep their payloads until their draft's undo history ends.
-export function useRetainedContextPayloads(draftTargetKey: string): RetainedContextPayloads {
+export function useRetainedContextPayloads(
+  draftTargetKey: string,
+): RetainedContextPayloads {
   const [draft, setDraft] = useState(() => ({
     targetKey: draftTargetKey,
     payloads: createRetainedContextPayloads(),
   }));
   if (draft.targetKey !== draftTargetKey) {
-    setDraft({ targetKey: draftTargetKey, payloads: createRetainedContextPayloads() });
+    setDraft({
+      targetKey: draftTargetKey,
+      payloads: createRetainedContextPayloads(),
+    });
   }
   const retained = draft.payloads;
   useEffect(
@@ -62,11 +67,13 @@ export function reconcileAttachmentContextReferences(input: {
     input.retained.files.set(contextId, file);
     filesToRemove.push(file.id);
   }
-  const filesToRestore = [...input.referencedContextIds].flatMap((contextId) => {
-    if (liveFileContextIds.has(contextId)) return [];
-    const file = input.retained.files.get(contextId);
-    return file ? [file] : [];
-  });
+  const filesToRestore = [...input.referencedContextIds].flatMap(
+    (contextId) => {
+      if (liveFileContextIds.has(contextId)) return [];
+      const file = input.retained.files.get(contextId);
+      return file ? [file] : [];
+    },
+  );
 
   return { filesToRemove, filesToRestore };
 }

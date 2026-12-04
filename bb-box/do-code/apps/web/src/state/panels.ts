@@ -40,7 +40,8 @@ export function setThreadPanelsForTests(panels: Panels | undefined): void {
 /** The page's panels, or a failure that says the person is signed out. */
 export async function needThreadPanels(): Promise<Panels> {
   const panels = await threadPanels();
-  if (panels === undefined) throw new Error("You are signed out. Sign in again.");
+  if (panels === undefined)
+    throw new Error("You are signed out. Sign in again.");
   return panels;
 }
 
@@ -50,5 +51,6 @@ export const withThreadPanels = <A>(
 ): Effect.Effect<A, Error> =>
   Effect.tryPromise({
     try: async () => work(await needThreadPanels()),
-    catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+    catch: (error) =>
+      error instanceof Error ? error : new Error(String(error)),
   });

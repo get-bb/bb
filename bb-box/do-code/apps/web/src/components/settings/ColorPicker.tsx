@@ -35,7 +35,9 @@ function useColorDrag(
       onPointerDown(event: PointerEvent<HTMLDivElement>) {
         if (pointerId.current !== null || event.button !== 0) return;
         pointerId.current = event.pointerId;
-        (focusTarget?.current ?? event.currentTarget).focus({ preventScroll: true });
+        (focusTarget?.current ?? event.currentTarget).focus({
+          preventScroll: true,
+        });
         event.currentTarget.setPointerCapture(event.pointerId);
         setIsDragging(true);
         update(event);
@@ -82,7 +84,10 @@ export function ColorSaturationValuePlane({
     saturationRef,
   );
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>, axis: "s" | "v") => {
+  const handleKeyDown = (
+    event: KeyboardEvent<HTMLInputElement>,
+    axis: "s" | "v",
+  ) => {
     const step = event.shiftKey ? 0.1 : 0.02;
     let nextValue: number;
     switch (event.key) {
@@ -122,8 +127,9 @@ export function ColorSaturationValuePlane({
       {...handlers}
     >
       <span id={instructionsId} className="sr-only">
-        Use arrow keys to adjust the focused value. Hold Shift for larger steps. Use Home and End
-        for the minimum and maximum. Press Tab to move between saturation and brightness.
+        Use arrow keys to adjust the focused value. Hold Shift for larger steps.
+        Use Home and End for the minimum and maximum. Press Tab to move between
+        saturation and brightness.
       </span>
       {(
         [
@@ -145,7 +151,10 @@ export function ColorSaturationValuePlane({
             className="peer sr-only"
             onKeyDown={(event) => handleKeyDown(event, axis)}
             onChange={(event) =>
-              onChange({ ...value, [axis]: event.currentTarget.valueAsNumber / 100 })
+              onChange({
+                ...value,
+                [axis]: event.currentTarget.valueAsNumber / 100,
+              })
             }
           />
           <span
@@ -182,10 +191,14 @@ export function ColorHueSlider({
   }, onInteractionEnd);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!["ArrowDown", "ArrowLeft", "ArrowRight", "ArrowUp"].includes(event.key)) return;
+    if (
+      !["ArrowDown", "ArrowLeft", "ArrowRight", "ArrowUp"].includes(event.key)
+    )
+      return;
     event.preventDefault();
     const step = event.shiftKey ? 10 : 1;
-    const direction = event.key === "ArrowRight" || event.key === "ArrowUp" ? 1 : -1;
+    const direction =
+      event.key === "ArrowRight" || event.key === "ArrowUp" ? 1 : -1;
     onChange((value + direction * step + 360) % 360);
   };
 

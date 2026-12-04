@@ -6,7 +6,11 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { uploadAllowed } from "./uploads";
 
-const picture = { name: "screenshot.png", mimeType: "image/png", sizeBytes: 3 } as const;
+const picture = {
+  name: "screenshot.png",
+  mimeType: "image/png",
+  sizeBytes: 3,
+} as const;
 
 describe("uploadAllowed", () => {
   it("allows supported pictures", () => {
@@ -14,7 +18,9 @@ describe("uploadAllowed", () => {
   });
 
   it("refuses picture types that providers do not take", () => {
-    expect(uploadAllowed({ ...picture, mimeType: "image/svg+xml" })).toBe(false);
+    expect(uploadAllowed({ ...picture, mimeType: "image/svg+xml" })).toBe(
+      false,
+    );
   });
 
   it("allows any other file, without holding it to a picture's limits", () => {
@@ -27,15 +33,23 @@ describe("uploadAllowed", () => {
       }),
     ).toBe(true);
     expect(
-      uploadAllowed({ type: "file", name: "diagram.svg", mimeType: "image/svg+xml", sizeBytes: 3 }),
+      uploadAllowed({
+        type: "file",
+        name: "diagram.svg",
+        mimeType: "image/svg+xml",
+        sizeBytes: 3,
+      }),
     ).toBe(true);
   });
 
   it("refuses empty, oversized and nameless uploads", () => {
     expect(uploadAllowed({ ...picture, sizeBytes: 0 })).toBe(false);
-    expect(uploadAllowed({ ...picture, sizeBytes: PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1 })).toBe(
-      false,
-    );
+    expect(
+      uploadAllowed({
+        ...picture,
+        sizeBytes: PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1,
+      }),
+    ).toBe(false);
     expect(
       uploadAllowed({
         type: "file",
@@ -45,6 +59,13 @@ describe("uploadAllowed", () => {
       }),
     ).toBe(false);
     expect(uploadAllowed({ ...picture, name: "   " })).toBe(false);
-    expect(uploadAllowed({ type: "file", name: "a.bin", mimeType: " ", sizeBytes: 3 })).toBe(false);
+    expect(
+      uploadAllowed({
+        type: "file",
+        name: "a.bin",
+        mimeType: " ",
+        sizeBytes: 3,
+      }),
+    ).toBe(false);
   });
 });

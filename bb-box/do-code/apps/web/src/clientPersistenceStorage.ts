@@ -1,6 +1,12 @@
-import { ClientSettingsSchema, type ClientSettings } from "@do-code/shared/types";
+import {
+  ClientSettingsSchema,
+  type ClientSettings,
+} from "@do-code/shared/types";
 
-import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";
+import {
+  getLocalStorageItem,
+  setLocalStorageItem,
+} from "./hooks/useLocalStorage";
 import { withoutLegacyEnvironmentKeys } from "./legacyEnvironmentKeys";
 
 export const CLIENT_SETTINGS_STORAGE_KEY = "do-code:client-settings:v1";
@@ -14,7 +20,10 @@ export function readBrowserClientSettings(): ClientSettings | null {
     return null;
   }
 
-  const settings = getLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, ClientSettingsSchema);
+  const settings = getLocalStorageItem(
+    CLIENT_SETTINGS_STORAGE_KEY,
+    ClientSettingsSchema,
+  );
   if (settings?.sidebarProjectGroupingOverrides === undefined) return settings;
   return {
     ...settings,
@@ -29,5 +38,9 @@ export function writeBrowserClientSettings(settings: ClientSettings): void {
     return;
   }
 
-  setLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, settings, ClientSettingsSchema);
+  setLocalStorageItem(
+    CLIENT_SETTINGS_STORAGE_KEY,
+    settings,
+    ClientSettingsSchema,
+  );
 }

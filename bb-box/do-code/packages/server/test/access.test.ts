@@ -1,4 +1,10 @@
-import { contract, definePlugin, op, type ServerApi, Type } from "@do-code/plugin";
+import {
+  contract,
+  definePlugin,
+  op,
+  type ServerApi,
+  Type,
+} from "@do-code/plugin";
 import type { ThreadSummary } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { threadAccess } from "../src/app/access.ts";
@@ -23,15 +29,29 @@ const terminals = contract("machines", {
     }),
     output: Type.Any(),
     description: "Read what a terminal printed from an offset on",
-    doors: { http: { method: "GET", path: "/threads/:threadId/terminals/:terminalId/output" } },
+    doors: {
+      http: {
+        method: "GET",
+        path: "/threads/:threadId/terminals/:terminalId/output",
+      },
+    },
   }),
 });
 const quietTerminals = definePlugin({
   manifest: { id: "machines", name: "Machines", core: true },
   server(bb: ServerApi) {
     bb.implement(terminals.terminalRead, async ({ after, waitMs }) => {
-      await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs ?? 0, 200)));
-      return { offset: after ?? 0, next: after ?? 0, data: "", exit: null, cols: 80, rows: 24 };
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.min(waitMs ?? 0, 200)),
+      );
+      return {
+        offset: after ?? 0,
+        next: after ?? 0,
+        data: "",
+        exit: null,
+        cols: 80,
+        rows: 24,
+      };
     });
   },
 });
@@ -49,7 +69,12 @@ type Open = {
 /** Open a stream as a direct client of the API does, and keep what it says. */
 async function open(who: string, path: string): Promise<Open> {
   const response = await bb.request(who, "GET", path);
-  const held: Open = { status: response.status, frames: [], ended: false, stop: () => {} };
+  const held: Open = {
+    status: response.status,
+    frames: [],
+    ended: false,
+    stop: () => {},
+  };
   if (response.status !== 200 || response.body === null) return held;
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   held.stop = () => void reader.cancel().catch(() => undefined);
@@ -62,7 +87,8 @@ async function open(who: string, path: string): Promise<Open> {
       const parts = pending.split("\n\n");
       pending = parts.pop()!;
       for (const part of parts) {
-        if (part.startsWith("data: ")) held.frames.push(JSON.parse(part.slice(6)));
+        if (part.startsWith("data: "))
+          held.frames.push(JSON.parse(part.slice(6)));
       }
     }
     held.ended = true;
@@ -77,7 +103,9 @@ async function events(who: string, threadId: string): Promise<Open> {
     get frames() {
       return [
         ...held.events(),
-        ...(held.ended() === undefined ? [] : [{ type: "ended", reason: "access" }]),
+        ...(held.ended() === undefined
+          ? []
+          : [{ type: "ended", reason: "access" }]),
       ];
     },
     get ended() {
@@ -103,9 +131,11 @@ const cut = async (stream: Open) => {
 /** The stream is as it was: open, and never told that it is over. */
 const untouched = (stream: Open) => {
   expect(stream.ended).toBe(false);
-  expect(stream.frames.some((frame) => frame.type === "closed" || frame.type === "ended")).toBe(
-    false,
-  );
+  expect(
+    stream.frames.some(
+      (frame) => frame.type === "closed" || frame.type === "ended",
+    ),
+  ).toBe(false);
 };
 /** An events stream still hears of its thread: a new title reaches it. */
 const hears = async (stream: Open, threadId: string, title: string) => {
@@ -115,7 +145,8 @@ const hears = async (stream: Open, threadId: string, title: string) => {
   });
   untouched(stream);
 };
-const status = async (who: string, path: string) => (await bb.request(who, "GET", path)).status;
+const status = async (who: string, path: string) =>
+  (await bb.request(who, "GET", path)).status;
 const start = (title: string, body: Record<string, unknown> = {}) =>
   bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
     title,
@@ -129,9 +160,13 @@ const streaming = async (threadId: string) =>
     )
   ).map((row) => row.user_id);
 const ids = async (who: string, query: string) =>
-  (await bb.api<{ threads: ThreadSummary[] }>(who, "GET", `/api/v1/threads?${query}`)).threads.map(
-    (thread) => thread.id,
-  );
+  (
+    await bb.api<{ threads: ThreadSummary[] }>(
+      who,
+      "GET",
+      `/api/v1/threads?${query}`,
+    )
+  ).threads.map((thread) => thread.id);
 /** A thread another thread started, as a sub-agent's is: its own row is never told it is private. */
 const under = async (title: string, parentId: string) => {
   const thread = await start(title);
@@ -140,7 +175,10 @@ const under = async (title: string, parentId: string) => {
     parentId,
     thread.id,
   );
-  await bb.platform.db.run("DELETE FROM docode_thread_users WHERE thread_id = ?", thread.id);
+  await bb.platform.db.run(
+    "DELETE FROM docode_thread_users WHERE thread_id = ?",
+    thread.id,
+  );
   return thread.id;
 };
 /** The same as a row alone, with no thread behind it: enough for a list and for a summary. */
@@ -166,15 +204,23 @@ afterAll(async () => {
 describe("a stream that is open when its reader loses the thread", () => {
   it("ends when the thread is made private, for every reader; its creator's goes on", async () => {
     const thread = await start("The harbour survey");
-    const theirs = [await events("jon", thread.id), await events("maya", thread.id)];
-    const own = [await events("sawyer", thread.id), await terminal("sawyer", thread.id)];
+    const theirs = [
+      await events("jon", thread.id),
+      await events("maya", thread.id),
+    ];
+    const own = [
+      await events("sawyer", thread.id),
+      await terminal("sawyer", thread.id),
+    ];
     for (const stream of [...theirs, ...own]) expect(stream.status).toBe(200);
     // A reader never reaches the creator's machine, the server's owner included.
     expect((await terminal("jon", thread.id)).status).toBe(403);
     // Only a terminal's stream is kept here: the platform carries the events.
     expect(await streaming(thread.id)).toEqual(["sawyer"]);
 
-    await bb.api("sawyer", "PATCH", `/api/v1/threads/${thread.id}`, { private: true });
+    await bb.api("sawyer", "PATCH", `/api/v1/threads/${thread.id}`, {
+      private: true,
+    });
     for (const stream of theirs) await cut(stream);
     await hears(own[0]!, thread.id, "The survey, kept quiet");
     untouched(own[1]!);
@@ -183,17 +229,25 @@ describe("a stream that is open when its reader loses the thread", () => {
     expect((await events("jon", thread.id)).status).toBe(403);
     expect((await terminal("jon", thread.id)).status).toBe(404);
     for (const stream of own) stream.stop();
-    await vi.waitFor(async () => expect(await streaming(thread.id)).toEqual([]));
+    await vi.waitFor(async () =>
+      expect(await streaming(thread.id)).toEqual([]),
+    );
   });
 
   it("ends every reader's, when the platform did not take the first revoke the first time", async () => {
     const thread = await start("The quarterly figures");
-    const theirs = [await events("jon", thread.id), await events("ada", thread.id)];
+    const theirs = [
+      await events("jon", thread.id),
+      await events("ada", thread.id),
+    ];
     for (const stream of theirs) expect(stream.status).toBe(200);
     let refused = 0;
-    bb.faults.revoke = (_threadId, userId) => userId !== null && refused++ === 0;
+    bb.faults.revoke = (_threadId, userId) =>
+      userId !== null && refused++ === 0;
     try {
-      await bb.api("sawyer", "PATCH", `/api/v1/threads/${thread.id}`, { private: true });
+      await bb.api("sawyer", "PATCH", `/api/v1/threads/${thread.id}`, {
+        private: true,
+      });
       for (const stream of theirs) await cut(stream);
       expect(refused).toBeGreaterThan(2);
     } finally {
@@ -204,7 +258,10 @@ describe("a stream that is open when its reader loses the thread", () => {
   it("ends when its reader is removed; a remaining reader's goes on", async () => {
     const thread = await start("The rota");
     const other = await start("The rota, next month");
-    const gone = [await events("ada", thread.id), await events("ada", other.id)];
+    const gone = [
+      await events("ada", thread.id),
+      await events("ada", other.id),
+    ];
     const stays = await events("jon", thread.id);
     for (const stream of [...gone, stays]) expect(stream.status).toBe(200);
 
@@ -222,7 +279,10 @@ describe("what a private thread started, and what that started in turn", () => {
   let root: ThreadSummary;
   let child: string;
   let grandchild: string;
-  const doors = (id: string) => [`/api/v1/threads/${id}`, `/api/v1/threads/${id}/state`];
+  const doors = (id: string) => [
+    `/api/v1/threads/${id}`,
+    `/api/v1/threads/${id}/state`,
+  ];
 
   beforeAll(async () => {
     root = await start("The merger", { private: true });
@@ -241,7 +301,9 @@ describe("what a private thread started, and what that started in turn", () => {
         stream.stop();
       }
     }
-    expect(await threadAccess(bb.platform.db, "sawyer", grandchild)).toMatchObject({
+    expect(
+      await threadAccess(bb.platform.db, "sawyer", grandchild),
+    ).toMatchObject({
       private: true,
       part: "owner",
       writes: true,
@@ -261,7 +323,8 @@ describe("what a private thread started, and what that started in turn", () => {
       }
       for (const query of ["scope=all", "scope=inbox"]) {
         const listed = await ids("maya", query);
-        for (const id of [root.id, child, grandchild]) expect(listed).not.toContain(id);
+        for (const id of [root.id, child, grandchild])
+          expect(listed).not.toContain(id);
       }
     } finally {
       await bb.platform.db.run(
@@ -273,12 +336,18 @@ describe("what a private thread started, and what that started in turn", () => {
   });
 
   it("is neither listed to nor read by another member, the server's owner included", async () => {
-    for (const query of ["scope=all", "scope=inbox", "scope=all&archived=true"]) {
+    for (const query of [
+      "scope=all",
+      "scope=inbox",
+      "scope=all&archived=true",
+    ]) {
       const listed = await ids("jon", query);
-      for (const id of [root.id, child, grandchild]) expect(listed).not.toContain(id);
+      for (const id of [root.id, child, grandchild])
+        expect(listed).not.toContain(id);
     }
     for (const id of [child, grandchild]) {
-      for (const door of doors(id)) expect(await status("jon", door), door).toBe(404);
+      for (const door of doors(id))
+        expect(await status("jon", door), door).toBe(404);
       expect((await events("jon", id)).status).toBe(403);
     }
   });
@@ -289,7 +358,9 @@ describe("what a private thread started, and what that started in turn", () => {
     const deeper = await under("Ask about the ferry", below);
     const his = [await events("jon", below), await events("jon", deeper)];
     for (const stream of his) expect(stream.status).toBe(200);
-    await bb.api("sawyer", "PATCH", `/api/v1/threads/${plan.id}`, { private: true });
+    await bb.api("sawyer", "PATCH", `/api/v1/threads/${plan.id}`, {
+      private: true,
+    });
     for (const stream of his) await cut(stream);
   });
 

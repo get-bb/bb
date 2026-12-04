@@ -99,7 +99,9 @@ browse.mjs opens one page and exits. For logging in, filling a form or clicking 
 ];
 
 /** The bundled skills as the skills a plugin ships: this plugin is one source among others. */
-export function bundledSkills(skills: readonly BundledSkill[] = BUNDLED_SKILLS): ShippedSkill[] {
+export function bundledSkills(
+  skills: readonly BundledSkill[] = BUNDLED_SKILLS,
+): ShippedSkill[] {
   return skills.map((skill) => ({
     name: skill.name,
     description: skill.description,

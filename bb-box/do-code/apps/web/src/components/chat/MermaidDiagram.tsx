@@ -6,7 +6,11 @@ import { Button } from "@astryxdesign/core/Button";
 
 type MermaidRenderResult =
   | { readonly status: "rendered"; readonly svg: string }
-  | { readonly status: "error"; readonly message: string; readonly retryable: boolean };
+  | {
+      readonly status: "error";
+      readonly message: string;
+      readonly retryable: boolean;
+    };
 
 let mermaidModulePromise: Promise<Mermaid> | null = null;
 let renderQueue: Promise<unknown> = Promise.resolve();
@@ -29,7 +33,8 @@ function loadMermaid(): Promise<Mermaid> {
 
 // Mermaid also lazy-loads diagram chunks inside render(); losing the network
 // there is worth a retry, unlike a syntax error.
-const CHUNK_LOAD_ERROR = /dynamically imported module|importing a module script|failed to fetch/i;
+const CHUNK_LOAD_ERROR =
+  /dynamically imported module|importing a module script|failed to fetch/i;
 
 async function renderMermaid(
   source: string,
@@ -40,7 +45,11 @@ async function renderMermaid(
   try {
     mermaid = await loadMermaid();
   } catch {
-    return { status: "error", message: "Mermaid failed to load.", retryable: true };
+    return {
+      status: "error",
+      message: "Mermaid failed to load.",
+      retryable: true,
+    };
   }
   try {
     // initialize() mutates global config, so renders run one at a time.
@@ -75,8 +84,15 @@ async function renderMermaid(
     const { sanitizeMermaidSvg } = await sanitizer;
     return { status: "rendered", svg: sanitizeMermaidSvg(svg) };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "The diagram could not be rendered.";
-    return { status: "error", message, retryable: CHUNK_LOAD_ERROR.test(message) };
+    const message =
+      error instanceof Error
+        ? error.message
+        : "The diagram could not be rendered.";
+    return {
+      status: "error",
+      message,
+      retryable: CHUNK_LOAD_ERROR.test(message),
+    };
   } finally {
     document.getElementById(`d${id}`)?.remove();
   }
@@ -121,7 +137,11 @@ let expandedImageUrl: string | null = null;
 function mermaidImageUrl(svg: string): string {
   const svgDocument = new DOMParser().parseFromString(svg, "image/svg+xml");
   const element = svgDocument.documentElement;
-  const viewBox = element.getAttribute("viewBox")?.trim().split(/\s+/).map(Number);
+  const viewBox = element
+    .getAttribute("viewBox")
+    ?.trim()
+    .split(/\s+/)
+    .map(Number);
   if (viewBox?.length === 4 && viewBox.every(Number.isFinite)) {
     element.setAttribute("width", String(viewBox[2]));
     element.setAttribute("height", String(viewBox[3]));
@@ -135,7 +155,9 @@ function mermaidImageUrl(svg: string): string {
   element.style.color = color;
   if (expandedImageUrl) URL.revokeObjectURL(expandedImageUrl);
   expandedImageUrl = URL.createObjectURL(
-    new Blob([new XMLSerializer().serializeToString(element)], { type: "image/svg+xml" }),
+    new Blob([new XMLSerializer().serializeToString(element)], {
+      type: "image/svg+xml",
+    }),
   );
   return expandedImageUrl;
 }
@@ -156,7 +178,9 @@ export function MermaidDiagram({
     return (
       <div>
         <div className="flex items-center justify-between gap-2">
-          <p className="m-0 text-xs text-destructive">Unable to render diagram: {result.message}</p>
+          <p className="m-0 text-xs text-destructive">
+            Unable to render diagram: {result.message}
+          </p>
           {result.retryable ? (
             <Button
               label="Retry"

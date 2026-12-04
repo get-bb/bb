@@ -15,7 +15,12 @@ export const ModelPickerListContext = createContext<{
   highlightedKey: string | null;
   onHighlight: (modelKey: string) => void;
   onSelect: (modelKey: string) => void;
-}>({ listId: "", highlightedKey: null, onHighlight: () => {}, onSelect: () => {} });
+}>({
+  listId: "",
+  highlightedKey: null,
+  onHighlight: () => {},
+  onSelect: () => {},
+});
 
 export const modelOptionId = (listId: string, modelKey: string) =>
   `${listId}-${modelKey.replace(/[^A-Za-z0-9_-]/g, "_")}`;
@@ -48,7 +53,11 @@ export const ModelListRow = memo(function ModelListRow(props: {
   jumpLabel?: string | null;
   onToggleFavorite: (slug: string) => void;
 }) {
-  const model = { slug: props.slug, name: props.name, subProvider: props.subProvider };
+  const model = {
+    slug: props.slug,
+    name: props.name,
+    subProvider: props.subProvider,
+  };
   // do-code: under a model, where it comes from, not "Do Code".
   const providerLabel = modelVendor(props.slug)?.label ?? DO_CODE_PROVIDER_NAME;
 
@@ -76,7 +85,9 @@ export const ModelListRow = memo(function ModelListRow(props: {
         isDisabled={false}
         label={
           <span className="flex min-w-0 items-center gap-2">
-            <span className="min-w-0 truncate font-medium">{getDisplayModelName(model)}</span>
+            <span className="min-w-0 truncate font-medium">
+              {getDisplayModelName(model)}
+            </span>
           </span>
         }
         description={
@@ -97,8 +108,12 @@ export const ModelListRow = memo(function ModelListRow(props: {
               size="sm"
               variant="ghost"
               className="-me-1"
-              label={props.isFavorite ? "Remove from favorites" : "Add to favorites"}
-              tooltip={props.isFavorite ? "Remove from favorites" : "Add to favorites"}
+              label={
+                props.isFavorite ? "Remove from favorites" : "Add to favorites"
+              }
+              tooltip={
+                props.isFavorite ? "Remove from favorites" : "Add to favorites"
+              }
               isDisabled={false}
               onClick={(event) => {
                 event.stopPropagation();
@@ -110,7 +125,8 @@ export const ModelListRow = memo(function ModelListRow(props: {
                 <StarIcon
                   className={cn(
                     "size-3.5",
-                    props.isFavorite && "fill-current text-(--color-icon-warning)",
+                    props.isFavorite &&
+                      "fill-current text-(--color-icon-warning)",
                   )}
                 />
               }

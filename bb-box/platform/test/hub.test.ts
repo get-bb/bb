@@ -7,11 +7,24 @@ import { Effect } from "effect";
 import { EventEmitter } from "node:events";
 import type { ServerResponse } from "node:http";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { closeGraceMs, Hub, type HubShape, keptBytes, keptMs, sweepMs } from "../src/live/hub.ts";
+import {
+  closeGraceMs,
+  Hub,
+  type HubShape,
+  keptBytes,
+  keptMs,
+  sweepMs,
+} from "../src/live/hub.ts";
 
 beforeEach(() => {
   vi.useFakeTimers({
-    toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+    toFake: [
+      "Date",
+      "setTimeout",
+      "clearTimeout",
+      "setInterval",
+      "clearInterval",
+    ],
   });
 });
 afterEach(() => vi.useRealTimers());
@@ -71,7 +84,8 @@ const positionOf = (hub: HubShape, address: string) => {
 
 test("a quiet address is forgotten: its old events go, and then the address itself", () =>
   withHub((hub) => {
-    for (let i = 0; i < 3; i++) hub.publish("api/thread/th_1", { type: "message", i });
+    for (let i = 0; i < 3; i++)
+      hub.publish("api/thread/th_1", { type: "message", i });
     expect(hub.held()).toMatchObject({ addresses: 1 });
     expect(hub.held().bytes).toBeGreaterThan(0);
     vi.advanceTimersByTime(keptMs + sweepMs);
@@ -101,7 +115,9 @@ test("one address keeps at most 4 MB; a position before what was dropped is gone
     expect(hub.held().bytes).toBeGreaterThan(keptBytes - 70 * 1024);
     const connection = open(hub);
     expect(hub.subscribe(connection, "api/topic", start)).toBe("PositionGone");
-    expect(hub.subscribe(connection, "api/topic", positions[0])).toBe("PositionGone");
+    expect(hub.subscribe(connection, "api/topic", positions[0])).toBe(
+      "PositionGone",
+    );
     // Six events (360 KB) after it: kept, and small enough to replay on one connection.
     expect(hub.subscribe(connection, "api/topic", positions[93])).toEqual({
       position: positions[99],
@@ -116,7 +132,9 @@ test("a position belongs to its address: another address's is gone", () =>
     const connection = open(hub);
     // Same count on both addresses: still not the same position.
     expect(hub.subscribe(connection, "api/thread/b", a)).toBe("PositionGone");
-    expect(hub.subscribe(connection, "api/thread/a", a)).toEqual({ position: a });
+    expect(hub.subscribe(connection, "api/thread/a", a)).toEqual({
+      position: a,
+    });
   }));
 
 test("an address forgotten and seen again does not take its old positions", () =>
@@ -131,7 +149,8 @@ test("an address forgotten and seen again does not take its old positions", () =
 test("the boundary: the event at the position need not be kept, every event after it must be", () =>
   withHub((hub) => {
     const connection = open(hub);
-    const before = (hub.subscribe(connection, "api/t") as { position: string }).position;
+    const before = (hub.subscribe(connection, "api/t") as { position: string })
+      .position;
     hub.unsubscribe(connection, "api/t");
     const first = hub.publish("api/t", { type: "m", n: 1 });
     vi.advanceTimersByTime(2 * 60 * 1000);
@@ -139,17 +158,25 @@ test("the boundary: the event at the position need not be kept, every event afte
     // Five minutes after the first: it is dropped, the second is not.
     vi.advanceTimersByTime(keptMs - 2 * 60 * 1000 + 1);
     expect(hub.subscribe(open(hub), "api/t", before)).toBe("PositionGone");
-    expect(hub.subscribe(open(hub), "api/t", first)).toEqual({ position: second });
-    expect(hub.subscribe(open(hub), "api/t", second)).toEqual({ position: second });
+    expect(hub.subscribe(open(hub), "api/t", first)).toEqual({
+      position: second,
+    });
+    expect(hub.subscribe(open(hub), "api/t", second)).toEqual({
+      position: second,
+    });
     // Once the second is dropped too, only its own position still resumes.
     vi.advanceTimersByTime(2 * 60 * 1000);
     expect(hub.subscribe(open(hub), "api/t", first)).toBe("PositionGone");
-    expect(hub.subscribe(open(hub), "api/t", second)).toEqual({ position: second });
+    expect(hub.subscribe(open(hub), "api/t", second)).toEqual({
+      position: second,
+    });
   }));
 
 test("replay sends exactly the kept events after the position", () =>
   withHub((hub) => {
-    const positions = [1, 2, 3].map((n) => hub.publish("api/r", { type: "m", n }));
+    const positions = [1, 2, 3].map((n) =>
+      hub.publish("api/r", { type: "m", n }),
+    );
     const response = fakeResponse();
     const connection = open(hub, response);
     hub.subscribe(connection, "api/r", positions[0]);
@@ -163,7 +190,10 @@ test("a connection told it is closed whose reader never takes the last event is 
   withHub((hub) => {
     const response = fakeResponse(true);
     const connection = open(hub, response);
-    connection.close({ name: "Unauthenticated", message: "Your access here has ended." });
+    connection.close({
+      name: "Unauthenticated",
+      message: "Your access here has ended.",
+    });
     expect(response.ended).toBe(true);
     expect(response.destroyed).toBe(false);
     vi.advanceTimersByTime(closeGraceMs);
@@ -187,7 +217,9 @@ test("PositionGone at its exact boundary, by count and by age", () =>
     hub.publish("api/age", { type: "m" });
     // Exactly five minutes old: still kept. A millisecond more: gone.
     vi.advanceTimersByTime(keptMs);
-    expect(hub.subscribe(open(hub), "api/age", before)).not.toBe("PositionGone");
+    expect(hub.subscribe(open(hub), "api/age", before)).not.toBe(
+      "PositionGone",
+    );
     vi.advanceTimersByTime(1);
     expect(hub.subscribe(open(hub), "api/age", before)).toBe("PositionGone");
   }));

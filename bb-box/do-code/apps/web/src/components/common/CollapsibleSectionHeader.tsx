@@ -3,9 +3,18 @@ import { ChevronDownIcon } from "~/lib/icons";
 import { cn } from "../../lib/utils";
 
 const tones = {
-  muted: { label: "text-sidebar-muted-foreground", line: "bg-sidebar-border/60" },
-  info: { label: "text-blue-600 dark:text-blue-400", line: "bg-blue-500/20 dark:bg-blue-400/15" },
-  emphasized: { label: "text-sidebar-foreground/80", line: "bg-sidebar-foreground/25" },
+  muted: {
+    label: "text-sidebar-muted-foreground",
+    line: "bg-sidebar-border/60",
+  },
+  info: {
+    label: "text-blue-600 dark:text-blue-400",
+    line: "bg-blue-500/20 dark:bg-blue-400/15",
+  },
+  emphasized: {
+    label: "text-sidebar-foreground/80",
+    line: "bg-sidebar-foreground/25",
+  },
   accent: { label: "text-primary", line: "bg-primary/50" },
 } as const;
 
@@ -34,11 +43,17 @@ export function CollapsibleSectionHeader({
       )}
     >
       <span className="shrink-0">{children}</span>
-      <span aria-hidden className={cn("h-px min-w-2 flex-1", tones[tone].line)} />
+      <span
+        aria-hidden
+        className={cn("h-px min-w-2 flex-1", tones[tone].line)}
+      />
       {accessory}
       <ChevronDownIcon
         aria-hidden
-        className={cn("size-3 shrink-0 transition-transform", !expanded && "rotate-180")}
+        className={cn(
+          "size-3 shrink-0 transition-transform",
+          !expanded && "rotate-180",
+        )}
       />
     </button>
   );
@@ -46,6 +61,8 @@ export function CollapsibleSectionHeader({
 
 export function SectionHeaderStatus({ children }: { children: ReactNode }) {
   return (
-    <span className="shrink-0 text-3xs leading-none text-destructive-foreground">{children}</span>
+    <span className="shrink-0 text-3xs leading-none text-destructive-foreground">
+      {children}
+    </span>
   );
 }

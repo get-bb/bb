@@ -11,6 +11,9 @@ export function ProjectFavicon(input: {
   className?: string | undefined;
 }) {
   return (
-    <ProjectMonogram text={projectMonogram(input.project.title)} className={input.className} />
+    <ProjectMonogram
+      text={projectMonogram(input.project.title)}
+      className={input.className}
+    />
   );
 }

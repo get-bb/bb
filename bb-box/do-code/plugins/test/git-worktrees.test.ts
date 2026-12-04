@@ -17,8 +17,13 @@ import { type Bb, callTool, deployment, newThread } from "./helpers.ts";
 // The server's own list of worktrees: apart from git.test.ts, so that the two run at once.
 
 const listed = async (bb: Bb, threadId: string): Promise<Resource[]> =>
-  (await bb.api<{ resources: Resource[] }>("sawyer", "GET", `/api/v1/resources/${threadId}`))
-    .resources;
+  (
+    await bb.api<{ resources: Resource[] }>(
+      "sawyer",
+      "GET",
+      `/api/v1/resources/${threadId}`,
+    )
+  ).resources;
 
 /** A repository with one commit on `main`, made the way an agent would: through the shell. */
 const makeRepository = async (bb: Bb, threadId: string, name: string) => {
@@ -32,9 +37,10 @@ describe("the server's worktrees", () => {
   let bb: Bb;
   const machinesDir = mkdtempSync(join(tmpdir(), "docode-worktrees-"));
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "stand-in", DOCODE_LOCAL_MACHINES: machinesDir }, [
-      gitPlugin,
-    ]);
+    bb = await deployment(
+      { DOCODE_SANDBOX: "stand-in", DOCODE_LOCAL_MACHINES: machinesDir },
+      [gitPlugin],
+    );
   });
   afterAll(async () => {
     await bb.close();
@@ -50,12 +56,24 @@ describe("the server's worktrees", () => {
     const thread = await newThread(bb);
     await makeRepository(bb, thread.id, "repo-swept");
     const made = JSON.parse(
-      String((await callTool(bb, thread.id, "worktree", { repository: "repo-swept" })).call.output),
+      String(
+        (
+          await callTool(bb, thread.id, "worktree", {
+            repository: "repo-swept",
+          })
+        ).call.output,
+      ),
     ) as { resourceId: string; path: string; branch: string };
     const list = () => bb.api<Listed>("sawyer", "GET", "/api/v1/worktrees");
 
-    const first = (await list()).worktrees.find((one) => one.path === made.path);
-    expect(first).toMatchObject({ threadId: thread.id, branch: made.branch, dirty: 0 });
+    const first = (await list()).worktrees.find(
+      (one) => one.path === made.path,
+    );
+    expect(first).toMatchObject({
+      threadId: thread.id,
+      branch: made.branch,
+      dirty: 0,
+    });
     expect(first?.thread?.title).toBeTypeOf("string");
 
     // Work left in it: deleting the thread keeps it, and the index still knows it. It is looked
@@ -63,12 +81,23 @@ describe("the server's worktrees", () => {
     await newThread(bb);
     writeFileSync(join(made.path, "draft.txt"), "draft");
     await bb.api("sawyer", "DELETE", `/api/v1/threads/${thread.id}`);
-    const after = (await list()).worktrees.find((one) => one.path === made.path);
-    expect(after).toMatchObject({ threadId: thread.id, thread: null, dirty: 1 });
+    const after = (await list()).worktrees.find(
+      (one) => one.path === made.path,
+    );
+    expect(after).toMatchObject({
+      threadId: thread.id,
+      thread: null,
+      dirty: 1,
+    });
     expect(after?.threadGoneAt).toBeTypeOf("number");
 
     // The rules are off: cleaning up now does nothing.
-    const idle = await bb.api<WorktreeReport>("sawyer", "POST", "/api/v1/worktrees/sweep", {});
+    const idle = await bb.api<WorktreeReport>(
+      "sawyer",
+      "POST",
+      "/api/v1/worktrees/sweep",
+      {},
+    );
     expect(idle.results).toEqual([]);
 
     await bb.api("sawyer", "PUT", "/api/v1/worktrees/rules", {
@@ -80,7 +109,12 @@ describe("the server's worktrees", () => {
         keepAtMost: null,
       },
     });
-    const kept = await bb.api<WorktreeReport>("sawyer", "POST", "/api/v1/worktrees/sweep", {});
+    const kept = await bb.api<WorktreeReport>(
+      "sawyer",
+      "POST",
+      "/api/v1/worktrees/sweep",
+      {},
+    );
     expect(kept.results).toMatchObject([
       { path: made.path, outcome: "kept", reason: "uncommitted changes" },
     ]);
@@ -89,7 +123,12 @@ describe("the server's worktrees", () => {
     rmSync(join(made.path, "draft.txt"));
     // Something else in the repository's folder of worktrees: the folder stays.
     writeFileSync(join(dirname(made.path), "notes.txt"), "mine");
-    const swept = await bb.api<WorktreeReport>("sawyer", "POST", "/api/v1/worktrees/sweep", {});
+    const swept = await bb.api<WorktreeReport>(
+      "sawyer",
+      "POST",
+      "/api/v1/worktrees/sweep",
+      {},
+    );
     expect(swept.results).toMatchObject([
       { path: made.path, outcome: "removed", reason: "thread deleted" },
     ]);
@@ -105,7 +144,11 @@ describe("the server's worktrees", () => {
     await makeRepository(bb, thread.id, "repo-picked");
     const made = JSON.parse(
       String(
-        (await callTool(bb, thread.id, "worktree", { repository: "repo-picked" })).call.output,
+        (
+          await callTool(bb, thread.id, "worktree", {
+            repository: "repo-picked",
+          })
+        ).call.output,
       ),
     ) as { resourceId: string; path: string; branch: string };
     const all = await bb.api<Listed>("sawyer", "GET", "/api/v1/worktrees");
@@ -131,7 +174,9 @@ describe("the server's worktrees", () => {
     expect(existsSync(dirname(made.path))).toBe(false);
     expect(existsSync(dirname(dirname(made.path)))).toBe(true);
     // Its thread's list no longer has it.
-    expect((await listed(bb, thread.id)).some((one) => one.kind === "worktree")).toBe(false);
+    expect(
+      (await listed(bb, thread.id)).some((one) => one.kind === "worktree"),
+    ).toBe(false);
   });
 });
 
@@ -157,10 +202,10 @@ describe("cleaning up now while the hourly sweep runs", () => {
   const machinesDir = mkdtempSync(join(tmpdir(), "docode-worktrees-"));
   const gate = mkdtempSync(join(tmpdir(), "docode-sweep-gate-"));
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "stand-in", DOCODE_LOCAL_MACHINES: machinesDir }, [
-      gitPlugin,
-      askWatcher,
-    ]);
+    bb = await deployment(
+      { DOCODE_SANDBOX: "stand-in", DOCODE_LOCAL_MACHINES: machinesDir },
+      [gitPlugin, askWatcher],
+    );
   });
   afterAll(async () => {
     await bb.close();
@@ -171,7 +216,10 @@ describe("cleaning up now while the hourly sweep runs", () => {
   const worktreeOf = async (threadId: string, repository: string) =>
     (
       JSON.parse(
-        String((await callTool(bb, threadId, "worktree", { repository })).call.output),
+        String(
+          (await callTool(bb, threadId, "worktree", { repository })).call
+            .output,
+        ),
       ) as {
         path: string;
       }
@@ -204,18 +252,32 @@ describe("cleaning up now while the hourly sweep runs", () => {
         keepAtMost: null,
       },
     });
-    for (const deadline = Date.now() + 30_000; !existsSync(join(gate, "reached"));) {
-      if (Date.now() > deadline) throw new Error("The hourly sweep never looked at the worktrees");
+    for (
+      const deadline = Date.now() + 30_000;
+      !existsSync(join(gate, "reached"));
+    ) {
+      if (Date.now() > deadline)
+        throw new Error("The hourly sweep never looked at the worktrees");
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
 
     // While it is held, a thread is archived and the owner cleans up now; once the git plugin
     // has that ask, the gate opens.
-    await bb.api("sawyer", "POST", `/api/v1/threads/${archived.id}/archive`, {});
+    await bb.api(
+      "sawyer",
+      "POST",
+      `/api/v1/threads/${archived.id}/archive`,
+      {},
+    );
     const arrived = new Promise<void>((resolve) => {
       handedOn = resolve;
     });
-    const asked = bb.api<WorktreeReport>("sawyer", "POST", "/api/v1/worktrees/sweep", {});
+    const asked = bb.api<WorktreeReport>(
+      "sawyer",
+      "POST",
+      "/api/v1/worktrees/sweep",
+      {},
+    );
     await arrived;
     writeFileSync(join(gate, "open"), "");
 

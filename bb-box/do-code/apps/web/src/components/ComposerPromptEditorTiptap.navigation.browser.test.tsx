@@ -5,12 +5,19 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../test/render";
 import { serializeEditorDoc } from "~/composer-rich-text-doc";
-import { ComposerPromptEditor, type ComposerPromptEditorHandle } from "./ComposerPromptEditor";
+import {
+  ComposerPromptEditor,
+  type ComposerPromptEditorHandle,
+} from "./ComposerPromptEditor";
 
 const draft =
   "> **Assistant and reasoning text still save intermediate full snapshots**, using the existing 50 ms batching. Compaction still preserves their `turn-item.updated` events. [Code](/Users/yashsingh/p/projects/widgets/apps/server/src/orchestration-v2/ProjectionMaintenance.ts:235)";
 
-async function mountEditor(value: string, richTextEnabled = true, container?: HTMLElement) {
+async function mountEditor(
+  value: string,
+  richTextEnabled = true,
+  container?: HTMLElement,
+) {
   const screen = await render(
     <ComposerPromptEditor
       editorRef={createRef<ComposerPromptEditorHandle>()}
@@ -26,7 +33,9 @@ async function mountEditor(value: string, richTextEnabled = true, container?: HT
     />,
     container ? { container } : {},
   );
-  const element = screen.container.querySelector<HTMLElement & { editor: Editor }>(".tiptap");
+  const element = screen.container.querySelector<
+    HTMLElement & { editor: Editor }
+  >(".tiptap");
   if (!element) {
     await screen[Symbol.asyncDispose]();
     throw new Error("Composer did not mount");
@@ -35,7 +44,11 @@ async function mountEditor(value: string, richTextEnabled = true, container?: HT
 }
 
 function press(editor: Editor, key: string, options: KeyboardEventInit = {}) {
-  const event = new KeyboardEvent("keydown", { key, cancelable: true, ...options });
+  const event = new KeyboardEvent("keydown", {
+    key,
+    cancelable: true,
+    ...options,
+  });
   const handled = editor.view.props.handleKeyDown?.(editor.view, event);
   expect(event.defaultPrevented).toBe(Boolean(handled));
   return handled;
@@ -55,18 +68,24 @@ it("keeps Up before the opening bold marker in a quote, including while typing",
     if (!marker || !caret) throw new Error("Caret or bold marker is missing");
     const markerRange = document.createRange();
     markerRange.selectNode(marker);
-    expect(caret.compareBoundaryPoints(Range.START_TO_START, markerRange)).toBeLessThanOrEqual(0);
+    expect(
+      caret.compareBoundaryPoints(Range.START_TO_START, markerRange),
+    ).toBeLessThanOrEqual(0);
     expect(press(editor, "ArrowUp")).toBe(false);
     editor.commands.insertContent("x");
   });
-  expect(serializeEditorDoc(editor.state.doc).value).toBe(draft.replace("> **", "> x**"));
+  expect(serializeEditorDoc(editor.state.doc).value).toBe(
+    draft.replace("> **", "> x**"),
+  );
 });
 
 it("keeps Down after a closing marker, including while typing", async () => {
   await using screen = await mountEditor("> **bold**");
   const { editor } = screen;
   await act(async () => {
-    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)));
+    editor.view.dispatch(
+      editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)),
+    );
     expect(press(editor, "ArrowDown")).toBe(true);
     expect(press(editor, "ArrowDown")).toBe(false);
     editor.commands.insertContent("x");
@@ -86,18 +105,22 @@ it("leaves vertical navigation between paragraphs to the browser", async () => {
   });
 });
 
-it.each([{ shiftKey: true }, { altKey: true }, { ctrlKey: true }, { isComposing: true }])(
-  "preserves modified Up behavior for %j",
-  async (options) => {
-    await using screen = await mountEditor(draft);
-    const { editor } = screen;
-    await act(async () => {
-      expect(press(editor, "ArrowUp", options)).toBe(false);
-      editor.commands.insertContent("x");
-    });
-    expect(serializeEditorDoc(editor.state.doc).value).toBe(draft.replace("> **", "> **x"));
-  },
-);
+it.each([
+  { shiftKey: true },
+  { altKey: true },
+  { ctrlKey: true },
+  { isComposing: true },
+])("preserves modified Up behavior for %j", async (options) => {
+  await using screen = await mountEditor(draft);
+  const { editor } = screen;
+  await act(async () => {
+    expect(press(editor, "ArrowUp", options)).toBe(false);
+    editor.commands.insertContent("x");
+  });
+  expect(serializeEditorDoc(editor.state.doc).value).toBe(
+    draft.replace("> **", "> **x"),
+  );
+});
 
 describe("macOS boundary navigation", () => {
   function macContainer() {
@@ -119,26 +142,35 @@ The original Fall 2022, 2023, and 2024 sample exams also have circle-constrained
   it.each(["ArrowRight", "ArrowDown"])(
     "keeps Command-%s after the closing marker in the pasted draft",
     async (key) => {
-      using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+      using _platform = vi
+        .spyOn(navigator, "platform", "get")
+        .mockReturnValue("MacIntel");
       await using screen = await mountEditor(markdown, true, macContainer());
       const { editor } = screen;
       await act(async () => {
-        editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)));
+        editor.view.dispatch(
+          editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)),
+        );
         editor.view.focus();
         expect(press(editor, "ArrowRight")).toBe(true);
         expect(press(editor, key, { metaKey: true })).toBe(true);
-        expect(editor.state.selection.eq(TextSelection.atEnd(editor.state.doc))).toBe(true);
+        expect(
+          editor.state.selection.eq(TextSelection.atEnd(editor.state.doc)),
+        ).toBe(true);
         // Force the DOM selection rewrite that used to pull the caret back.
         editor.view.updateState(editor.state);
-        const markers = editor.view.dom.querySelectorAll(".composer-rich-marker");
+        const markers = editor.view.dom.querySelectorAll(
+          ".composer-rich-marker",
+        );
         const closingMarker = markers[markers.length - 1];
         const caret = window.getSelection()?.getRangeAt(0);
-        if (!closingMarker || !caret) throw new Error("Caret or closing marker is missing");
+        if (!closingMarker || !caret)
+          throw new Error("Caret or closing marker is missing");
         const markerRange = document.createRange();
         markerRange.selectNode(closingMarker);
-        expect(caret.compareBoundaryPoints(Range.START_TO_END, markerRange)).toBeGreaterThanOrEqual(
-          0,
-        );
+        expect(
+          caret.compareBoundaryPoints(Range.START_TO_END, markerRange),
+        ).toBeGreaterThanOrEqual(0);
         editor.commands.insertContent("x");
       });
       expect(serializeEditorDoc(editor.state.doc).value).toBe(markdown + "x");
@@ -148,7 +180,9 @@ The original Fall 2022, 2023, and 2024 sample exams also have circle-constrained
   it.each(["ArrowRight", "ArrowDown"])(
     "moves Command-%s from inside bold to outside its closing marker",
     async (key) => {
-      using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+      using _platform = vi
+        .spyOn(navigator, "platform", "get")
+        .mockReturnValue("MacIntel");
       await using screen = await mountEditor("**bold**", true, macContainer());
       const { editor } = screen;
       await act(async () => {
@@ -161,31 +195,42 @@ The original Fall 2022, 2023, and 2024 sample exams also have circle-constrained
     },
   );
 
-  it.each(["ArrowLeft", "ArrowUp"])("moves Command-%s before the opening marker", async (key) => {
-    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
-    await using screen = await mountEditor("**bold**", true, macContainer());
-    const { editor } = screen;
-    await act(async () => {
-      editor.commands.setTextSelection(3);
-      editor.view.focus();
-      expect(press(editor, key, { metaKey: true })).toBe(true);
-      editor.commands.insertContent("x");
-    });
-    expect(serializeEditorDoc(editor.state.doc).value).toBe("x**bold**");
-  });
-
-  it.each(["ArrowRight", "ArrowDown"])(
-    "extends Shift-Command-%s to the end without collapsing the selection",
+  it.each(["ArrowLeft", "ArrowUp"])(
+    "moves Command-%s before the opening marker",
     async (key) => {
-      using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+      using _platform = vi
+        .spyOn(navigator, "platform", "get")
+        .mockReturnValue("MacIntel");
       await using screen = await mountEditor("**bold**", true, macContainer());
       const { editor } = screen;
       await act(async () => {
         editor.commands.setTextSelection(3);
         editor.view.focus();
-        expect(press(editor, key, { metaKey: true, shiftKey: true })).toBe(true);
+        expect(press(editor, key, { metaKey: true })).toBe(true);
+        editor.commands.insertContent("x");
+      });
+      expect(serializeEditorDoc(editor.state.doc).value).toBe("x**bold**");
+    },
+  );
+
+  it.each(["ArrowRight", "ArrowDown"])(
+    "extends Shift-Command-%s to the end without collapsing the selection",
+    async (key) => {
+      using _platform = vi
+        .spyOn(navigator, "platform", "get")
+        .mockReturnValue("MacIntel");
+      await using screen = await mountEditor("**bold**", true, macContainer());
+      const { editor } = screen;
+      await act(async () => {
+        editor.commands.setTextSelection(3);
+        editor.view.focus();
+        expect(press(editor, key, { metaKey: true, shiftKey: true })).toBe(
+          true,
+        );
         expect(editor.state.selection.anchor).toBe(3);
-        expect(editor.state.selection.head).toBe(TextSelection.atEnd(editor.state.doc).to);
+        expect(editor.state.selection.head).toBe(
+          TextSelection.atEnd(editor.state.doc).to,
+        );
         editor.commands.insertContent("x");
       });
       expect(serializeEditorDoc(editor.state.doc).value).toBe("**box**");
@@ -193,7 +238,9 @@ The original Fall 2022, 2023, and 2024 sample exams also have circle-constrained
   );
 
   it("leaves Command-arrow navigation to the browser on other platforms", async () => {
-    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+    using _platform = vi
+      .spyOn(navigator, "platform", "get")
+      .mockReturnValue("Linux x86_64");
     await using screen = await mountEditor("**bold**", true, macContainer());
     const { editor } = screen;
     await act(async () => {
@@ -211,5 +258,7 @@ it("leaves literal Markdown navigation to the browser in plain mode", async () =
     expect(press(editor, "ArrowUp")).toBe(false);
     editor.commands.insertContent("x");
   });
-  expect(serializeEditorDoc(editor.state.doc).value).toBe(draft.replace("> **", "> **x"));
+  expect(serializeEditorDoc(editor.state.doc).value).toBe(
+    draft.replace("> **", "> **x"),
+  );
 });

@@ -15,9 +15,9 @@ import { resolveAssetUrl } from "./resolveAssetUrl";
 
 export { resolveAssetUrl };
 
-const EMPTY_ASSET_URL_ATOM = Atom.make(AsyncResult.initial<never, never>(false)).pipe(
-  Atom.withLabel("asset-url:empty"),
-);
+const EMPTY_ASSET_URL_ATOM = Atom.make(
+  AsyncResult.initial<never, never>(false),
+).pipe(Atom.withLabel("asset-url:empty"));
 
 export type AssetUrlState = (
   | { readonly _tag: "Loading" }
@@ -51,7 +51,11 @@ function blockedAssetUrlState(
     readonly error: string | null;
   },
 ): AssetUrlState | null {
-  if (resource === null || fileAccess.canReadFiles || !isFileResource(resource)) {
+  if (
+    resource === null ||
+    fileAccess.canReadFiles ||
+    !isFileResource(resource)
+  ) {
     return null;
   }
   if (fileAccess.isPending) return { _tag: "Loading" };
@@ -65,17 +69,22 @@ function assetUrlStateFromResult(
   httpBaseUrl: string | null,
 ): AssetUrlState {
   if (result._tag === "Failure") return { _tag: "Failure" };
-  if (httpBaseUrl === null || result._tag !== "Success") return { _tag: "Loading" };
+  if (httpBaseUrl === null || result._tag !== "Success")
+    return { _tag: "Loading" };
   const url = resolveAssetUrl(httpBaseUrl, result.value.url);
   if (url === null) return { _tag: "Failure" };
   return { _tag: "Success", url, expiresAt: result.value.expiresAt };
 }
 
-export function useAssetUrlState(resource: AssetResource | null): AssetUrlState {
+export function useAssetUrlState(
+  resource: AssetResource | null,
+): AssetUrlState {
   const blocked = blockedAssetUrlState(resource, useFilesystemReadAccess());
   const preparedConnection = usePreparedConnection();
   const result = useAtomValue(
-    blocked !== null || resource === null ? EMPTY_ASSET_URL_ATOM : pageLink({ resource }),
+    blocked !== null || resource === null
+      ? EMPTY_ASSET_URL_ATOM
+      : pageLink({ resource }),
   );
   if (blocked !== null) return blocked;
   return {
@@ -84,7 +93,9 @@ export function useAssetUrlState(resource: AssetResource | null): AssetUrlState 
   };
 }
 
-export function useAssetUrlRefresh(resource: AssetResource | null): () => Promise<string | null> {
+export function useAssetUrlRefresh(
+  resource: AssetResource | null,
+): () => Promise<string | null> {
   const connection = usePreparedConnection();
   const httpBaseUrl = connection?.httpBaseUrl ?? null;
   const refresh = useAtomQueryRunner(pageLink, {

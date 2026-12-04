@@ -42,7 +42,10 @@ export async function startStandIn(): Promise<StandIn> {
       }
       if (request.url === "/token") {
         const asked = JSON.parse(body) as Record<string, string>;
-        if (asked["grant_type"] === "authorization_code" && asked["code"] === STAND_IN_CODE)
+        if (
+          asked["grant_type"] === "authorization_code" &&
+          asked["code"] === STAND_IN_CODE
+        )
           return json({
             access_token: ACCESS,
             refresh_token: "stand-in-refresh",
@@ -51,9 +54,13 @@ export async function startStandIn(): Promise<StandIn> {
         return json({ error: "invalid_grant" }, 400);
       }
       if (request.url === "/complete") {
-        const bearer = (request.headers.authorization ?? "").replace(/^Bearer /, "");
+        const bearer = (request.headers.authorization ?? "").replace(
+          /^Bearer /,
+          "",
+        );
         completions.push(bearer);
-        if (bearer !== ACCESS && bearer !== STAND_IN_KEY) return json({ error: "no" }, 401);
+        if (bearer !== ACCESS && bearer !== STAND_IN_KEY)
+          return json({ error: "no" }, 401);
         response.writeHead(200, { "content-type": "text/plain" });
         return response.end(STAND_IN_ANSWER);
       }
@@ -65,7 +72,10 @@ export async function startStandIn(): Promise<StandIn> {
   return {
     env: {
       DOCODE_TEST_MODEL_PROVIDERS: fileURLToPath(
-        new URL("../../../../../apps/do-code/test/stand-in-provider.ts", import.meta.url),
+        new URL(
+          "../../../../../apps/do-code/test/stand-in-provider.ts",
+          import.meta.url,
+        ),
       ),
       DOCODE_TEST_STAND_IN_URL: `http://127.0.0.1:${port}`,
     },

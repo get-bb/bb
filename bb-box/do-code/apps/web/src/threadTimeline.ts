@@ -14,7 +14,11 @@ import {
   requestKindOf,
 } from "@do-code/client/requests";
 import { userMessageIdOf, type ThreadRuns } from "@do-code/client/runs";
-import { subagentsOf, SUBTHREAD_TOOL, type SubagentFacts } from "@do-code/client/subthreads";
+import {
+  subagentsOf,
+  SUBTHREAD_TOOL,
+  type SubagentFacts,
+} from "@do-code/client/subthreads";
 import { hasPast } from "@do-code/client/thread";
 import { toolTitle } from "@do-code/client/toolTitles";
 import {
@@ -35,7 +39,10 @@ import {
 // `PAST_ORDINALS` up, as the projection numbers them (its past's pages go below).
 import type { AnsweredRequest } from "@do-code/client/page/aliases";
 import type { OrchestrationV2TurnItem } from "@do-code/shared/types";
-import { HTML_RENDER_TOOL_NAME, readHtmlRenderReference } from "@do-code/shared/htmlRender";
+import {
+  HTML_RENDER_TOOL_NAME,
+  readHtmlRenderReference,
+} from "@do-code/shared/htmlRender";
 import * as DateTime from "effect/DateTime";
 
 /** What the rows of a thread are made from: its id, state, runs and the ids its replies keep. */
@@ -126,10 +133,19 @@ function imageAttachment(
   index: number,
   part: Extract<MessagePart, { type: "image" }>,
 ) {
-  const padding = part.data.endsWith("==") ? 2 : part.data.endsWith("=") ? 1 : 0;
-  const sizeBytes = Math.max(0, Math.floor((part.data.length * 3) / 4) - padding);
-  if (!/^image\//i.test(part.mimeType) || sizeBytes > 10 * 1024 * 1024) return [];
-  const id = imageAttachmentId(threadId, messageId, index) ?? `img${index}-unnamed`;
+  const padding = part.data.endsWith("==")
+    ? 2
+    : part.data.endsWith("=")
+      ? 1
+      : 0;
+  const sizeBytes = Math.max(
+    0,
+    Math.floor((part.data.length * 3) / 4) - padding,
+  );
+  if (!/^image\//i.test(part.mimeType) || sizeBytes > 10 * 1024 * 1024)
+    return [];
+  const id =
+    imageAttachmentId(threadId, messageId, index) ?? `img${index}-unnamed`;
   const extension = part.mimeType.slice(6).split(/[+;]/)[0] || "png";
   return [
     {
@@ -143,7 +159,10 @@ function imageAttachment(
 }
 
 /** The files of a person's message that are not pictures: name, kind and size. */
-function fileAttachments(threadId: string, files: readonly MessageFile[] | undefined) {
+function fileAttachments(
+  threadId: string,
+  files: readonly MessageFile[] | undefined,
+) {
   return (files ?? []).flatMap((file) => {
     const id = fileAttachmentId(threadId, file.id);
     const name = file.name.trim().slice(0, 255);
@@ -157,7 +176,9 @@ function fileAttachments(threadId: string, files: readonly MessageFile[] | undef
       file.size > 50 * 1024 * 1024
     )
       return [];
-    return [{ type: "file" as const, id, name, mimeType, sizeBytes: file.size }];
+    return [
+      { type: "file" as const, id, name, mimeType, sizeBytes: file.size },
+    ];
   });
 }
 
@@ -172,7 +193,9 @@ export function userMessageContent(threadId: string, message: ChatMessage) {
     attachments: [
       ...message.parts
         .filter((part) => part.type === "image")
-        .flatMap((part, imageIndex) => imageAttachment(threadId, id, imageIndex, part)),
+        .flatMap((part, imageIndex) =>
+          imageAttachment(threadId, id, imageIndex, part),
+        ),
       ...fileAttachments(threadId, message.files),
     ],
   };
@@ -213,9 +236,13 @@ const placeKey = (placed: Placed) =>
   `${placed.threadId}\u0000${placed.index}\u0000${placed.ordinalBase}\u0000${placed.runId}\u0000${placed.providerThread}\u0000${placed.at}\u0000${placed.intent}\u0000${placed.key}\u0000${placed.runFailed}\u0000${placed.limit}\u0000${placed.takenUp}`;
 
 /** The plans a message's calls wrote: what its rows depend on of the thread's plans. */
-const plansOf = (message: ChatMessage, plans: ReadonlyMap<string, Plan>): Plan[] =>
+const plansOf = (
+  message: ChatMessage,
+  plans: ReadonlyMap<string, Plan>,
+): Plan[] =>
   message.parts.flatMap((part) => {
-    if (part.type !== "tool" || (part.name !== "plan" && part.name !== "todo")) return [];
+    if (part.type !== "tool" || (part.name !== "plan" && part.name !== "todo"))
+      return [];
     const plan = plans.get(part.toolCallId);
     return plan === undefined ? [] : [plan];
   });
@@ -231,7 +258,9 @@ const REPORTED = "subthreads.reported";
 const readsSubthreads = (message: ChatMessage): boolean =>
   message.parts.some(
     (part) =>
-      (part.type === "tool" && part.name === SUBTHREAD_TOOL && part.status === "done") ||
+      (part.type === "tool" &&
+        part.name === SUBTHREAD_TOOL &&
+        part.status === "done") ||
       (part.type === "row" && part.kind === REPORTED),
   );
 
@@ -244,12 +273,16 @@ function reportedFacts(
   const childId = str(record(part.data).childId);
   if (childId === undefined) return undefined;
   let facts: SubagentFacts | undefined;
-  for (const one of subagents.values()) if (one.childId === childId) facts = one;
+  for (const one of subagents.values())
+    if (one.childId === childId) facts = one;
   return facts;
 }
 
 /** What a message's rows depend on of the sub-threads its calls started or its rows speak of. */
-const subagentsKeyOf = (message: ChatMessage, subagents: ReadonlyMap<string, SubagentFacts>) =>
+const subagentsKeyOf = (
+  message: ChatMessage,
+  subagents: ReadonlyMap<string, SubagentFacts>,
+) =>
   subagents.size === 0
     ? ""
     : message.parts
@@ -279,7 +312,9 @@ const subagentsKeyOf = (message: ChatMessage, subagents: ReadonlyMap<string, Sub
 const INLINE_OUTPUT = 32_768;
 
 const record = (value: Json | undefined): Record<string, Json> =>
-  typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value
+    : {};
 const str = (value: Json | undefined): string | undefined =>
   typeof value === "string" ? value : undefined;
 const firstStr = (args: Record<string, Json>, ...keys: string[]) => {
@@ -303,7 +338,10 @@ const ERROR_CLASSES = [
 /** A failure as an error row says it: its class where the timeline has a name for it. */
 function failure(message: string | undefined, errorClass: string | undefined) {
   return {
-    class: errorClass !== undefined && ERROR_CLASSES.includes(errorClass) ? errorClass : "unknown",
+    class:
+      errorClass !== undefined && ERROR_CLASSES.includes(errorClass)
+        ? errorClass
+        : "unknown",
     message: nonBlank(message, "The run failed.").slice(0, 4096).trim(),
     code: null,
     retryable: null,
@@ -322,7 +360,9 @@ export const rowNotice = (part: {
   fields?: readonly { label: string; value: string }[];
 }) =>
   [
-    [part.title, part.detail].filter((line) => line !== undefined && line !== "").join(": "),
+    [part.title, part.detail]
+      .filter((line) => line !== undefined && line !== "")
+      .join(": "),
     ...(part.fields ?? [])
       .filter((field) => field.value.trim() !== "")
       .map((field) => `${field.label}: ${field.value}`),
@@ -332,7 +372,8 @@ export const rowNotice = (part: {
 const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const trimmed = (value: Json | undefined): string =>
   typeof value === "string" ? value.trim() : "";
-const orNull = (value: Json | undefined): string | null => trimmed(value) || null;
+const orNull = (value: Json | undefined): string | null =>
+  trimmed(value) || null;
 
 /** The secrets a request for them asks for, in order: each one's name and what it is. */
 function secretFieldsOf(data: Record<string, Json>) {
@@ -365,7 +406,8 @@ function secretRowOf(part: RowPart) {
   if (part.kind !== "secrets.answered") return undefined;
   const data = record(part.data);
   const names = (Array.isArray(data.names) ? data.names : []).filter(
-    (name): name is string => typeof name === "string" && SECRET_NAME.test(name),
+    (name): name is string =>
+      typeof name === "string" && SECRET_NAME.test(name),
   );
   const requestId = trimmed(data.requestId);
   return {
@@ -427,7 +469,10 @@ const NOTIFIED: Record<string, "completed" | "failed" | "cancelled"> = {
  * the card where its call was folds away with the rest of its run's work. A row about a
  * sub-thread this thread shows no card for stays a plain row.
  */
-function subagentNotification(part: RowPart, subagents: ReadonlyMap<string, SubagentFacts>) {
+function subagentNotification(
+  part: RowPart,
+  subagents: ReadonlyMap<string, SubagentFacts>,
+) {
   const facts = reportedFacts(part, subagents);
   if (facts === undefined) return undefined;
   const data = record(part.data);
@@ -436,7 +481,8 @@ function subagentNotification(part: RowPart, subagents: ReadonlyMap<string, Suba
     type: "notification",
     source: { kind: "subagent", childThreadId: facts.childId },
     outcome: NOTIFIED[str(data.outcome) ?? ""] ?? "unknown",
-    summary: part.title.trim() === "" ? `${facts.title} reported` : part.title.trim(),
+    summary:
+      part.title.trim() === "" ? `${facts.title} reported` : part.title.trim(),
     ...(text === "" ? {} : { detail: text }),
   };
   // When it came to rest, where the row says: the time the card says.
@@ -470,7 +516,11 @@ function visualRender(part: ToolPart, threadId: string) {
   const attachmentId = visualAttachmentId(threadId, visual.id);
   return attachmentId === undefined
     ? undefined
-    : readHtmlRenderReference({ attachmentId, title: visual.title, height: visual.height });
+    : readHtmlRenderReference({
+        attachmentId,
+        title: visual.title,
+        height: visual.height,
+      });
 }
 
 /** A tool call's row: a command, a file's change, a search, a page drawn, or any other call. */
@@ -487,7 +537,9 @@ function toolItem(
   const htmlRender = visualRender(part, threadId);
   if (htmlRender !== undefined) {
     // The page is read by its attachment id, so its source is not in the row too.
-    const input = Object.fromEntries(Object.entries(args).filter(([key]) => key !== "html"));
+    const input = Object.fromEntries(
+      Object.entries(args).filter(([key]) => key !== "html"),
+    );
     return {
       ...common,
       type: "dynamic_tool",
@@ -509,7 +561,9 @@ function toolItem(
             ? { output }
             : { outputOmitted: true }),
         ...(part.status === "error" ? { outputIndicatesFailure: true } : {}),
-        ...(typeof exitCode === "number" && Number.isInteger(exitCode) ? { exitCode } : {}),
+        ...(typeof exitCode === "number" && Number.isInteger(exitCode)
+          ? { exitCode }
+          : {}),
       };
     }
     case "write":
@@ -533,7 +587,11 @@ function toolItem(
     case "find":
     case "glob": {
       const pattern = firstStr(args, "pattern", "query", "glob");
-      return { ...common, type: "file_search", ...(pattern === undefined ? {} : { pattern }) };
+      return {
+        ...common,
+        type: "file_search",
+        ...(pattern === undefined ? {} : { pattern }),
+      };
     }
     case "web_search": {
       const query = firstStr(args, "query", "q");
@@ -602,9 +660,24 @@ function messageItems(message: ChatMessage, placed: Placed): Item[] {
     startedAt: number,
     endedAt: number | null,
     title: string | null = null,
-  ) => base(threadId, providerThread, id, ordinal, status, runId, startedAt, endedAt, title);
-  const common = (id: string, ordinal: number, status: string, endedAt: number | null) =>
-    row(id, ordinal, status, at, endedAt);
+  ) =>
+    base(
+      threadId,
+      providerThread,
+      id,
+      ordinal,
+      status,
+      runId,
+      startedAt,
+      endedAt,
+      title,
+    );
+  const common = (
+    id: string,
+    ordinal: number,
+    status: string,
+    endedAt: number | null,
+  ) => row(id, ordinal, status, at, endedAt);
   if (message.role === "user") {
     const id = userMessageIdOf(message);
     const { text, attachments } = userMessageContent(threadId, message);
@@ -615,7 +688,9 @@ function messageItems(message: ChatMessage, placed: Placed): Item[] {
         createdBy: "user",
         creationSource: "web",
         messageId: id,
-        ...(message.thread === undefined ? {} : { senderThreadId: message.thread.id }),
+        ...(message.thread === undefined
+          ? {}
+          : { senderThreadId: message.thread.id }),
         inputIntent: placed.intent,
         text,
         attachments,
@@ -669,14 +744,17 @@ function messageItems(message: ChatMessage, placed: Placed): Item[] {
       }
       case "tool": {
         // A to-do list is drawn where the call that wrote it is; the call is not also a tool row.
-        const plan = part.name === "todo" ? placed.plans.get(part.toolCallId) : undefined;
+        const plan =
+          part.name === "todo" ? placed.plans.get(part.toolCallId) : undefined;
         if (plan !== undefined) {
           push({
             ...row(id, ordinal, "completed", at, part.endedAt ?? end ?? at),
             type: "todo_list",
             planId: plan.id,
             steps: plan.steps,
-            ...(plan.explanation === undefined ? {} : { explanation: plan.explanation }),
+            ...(plan.explanation === undefined
+              ? {}
+              : { explanation: plan.explanation }),
           });
           return;
         }
@@ -687,7 +765,12 @@ function messageItems(message: ChatMessage, placed: Placed): Item[] {
         // A call that started a sub-thread is the sub-thread's card.
         const facts = placed.subagents.get(part.toolCallId);
         if (facts !== undefined) {
-          push(subagentItem(facts, row(id, ordinal, facts.status, startedAt, facts.completedAt)));
+          push(
+            subagentItem(
+              facts,
+              row(id, ordinal, facts.status, startedAt, facts.completedAt),
+            ),
+          );
           return;
         }
         const endedAt =
@@ -703,8 +786,16 @@ function messageItems(message: ChatMessage, placed: Placed): Item[] {
           toolItem(
             part,
             {
-              ...row(id, ordinal, toolStatus(part, message), startedAt, endedAt),
-              ...(part.notRun === true ? { toolNonExecutionKind: TOOL_NOT_RUN } : {}),
+              ...row(
+                id,
+                ordinal,
+                toolStatus(part, message),
+                startedAt,
+                endedAt,
+              ),
+              ...(part.notRun === true
+                ? { toolNonExecutionKind: TOOL_NOT_RUN }
+                : {}),
             },
             threadId,
             placed.limit,
@@ -741,7 +832,9 @@ function messageItems(message: ChatMessage, placed: Placed): Item[] {
         if (secret !== undefined) {
           push({
             ...row(
-              secret.requestId === undefined ? id : `request:${secret.requestId}`,
+              secret.requestId === undefined
+                ? id
+                : `request:${secret.requestId}`,
               ordinal,
               secret.saved ? "completed" : "cancelled",
               at,
@@ -762,7 +855,10 @@ function messageItems(message: ChatMessage, placed: Placed): Item[] {
         const notified = subagentNotification(part, placed.subagents);
         if (notified !== undefined) {
           const when = Math.max(at, notified.at ?? at);
-          push({ ...row(id, ordinal, "completed", when, when, part.title), ...notified.fields });
+          push({
+            ...row(id, ordinal, "completed", when, when, part.title),
+            ...notified.fields,
+          });
           return;
         }
         const answer = answeredRowOf(part);
@@ -809,13 +905,21 @@ function messageItems(message: ChatMessage, placed: Placed): Item[] {
                 ? requestKindOf("approval", { name: answer.about })
                 : requestKindOf(answered.request.kind, answered.request.data),
             // An approval's line is its prompt, so who answered and how leads it.
-            prompt: [title, answer.detail].filter((line) => line !== "").join("\n"),
+            prompt: [title, answer.detail]
+              .filter((line) => line !== "")
+              .join("\n"),
           });
           return;
         }
         const question = nonBlank(answer.about, "Question");
         const questions = [
-          { id: "answer", header: "Question", question, options: [], allowCustomAnswer: true },
+          {
+            id: "answer",
+            header: "Question",
+            question,
+            options: [],
+            allowCustomAnswer: true,
+          },
         ];
         push({
           ...common,
@@ -845,7 +949,13 @@ function messageItems(message: ChatMessage, placed: Placed): Item[] {
   const endedAt = end ?? at;
   if (message.status === "error" && placed.runFailed) {
     push({
-      ...row(`${placed.key}:error`, first + ORDINAL_STEP - 2, "failed", endedAt, endedAt),
+      ...row(
+        `${placed.key}:error`,
+        first + ORDINAL_STEP - 2,
+        "failed",
+        endedAt,
+        endedAt,
+      ),
       nodeId: `node:${runId}`,
       type: "error",
       failure: failure(message.error, message.errorClass),
@@ -911,7 +1021,8 @@ function requestItem(
 ): Item {
   const secret = isSecretRequest(request);
   const choices = credentialChoices(request);
-  const declined = answered?.decision === "decline" || answered?.decision === "cancel";
+  const declined =
+    answered?.decision === "decline" || answered?.decision === "cancel";
   const status =
     answered === undefined
       ? "waiting"
@@ -990,7 +1101,8 @@ function requestItem(
           })),
         // Their own words are taken where the question says so (the ask plugin's `allowOther`).
         allowCustomAnswer:
-          (request.actions ?? []).length === 0 || record(request.data).allowOther === true,
+          (request.actions ?? []).length === 0 ||
+          record(request.data).allowOther === true,
       },
     ];
     return {
@@ -1004,7 +1116,10 @@ function requestItem(
       ...questionAnswerOf(answered, questions),
     } as unknown as Item;
   }
-  const options = decisionsOf(request).map(({ decision, label }) => ({ decision, label }));
+  const options = decisionsOf(request).map(({ decision, label }) => ({
+    decision,
+    label,
+  }));
   return {
     ...row,
     type: "approval_request",
@@ -1025,8 +1140,14 @@ function requestItem(
 export function createMessageItems() {
   // Each message's rows, with what they were made from besides it: its place, and the plans and
   // answered requests its parts say (kept by identity).
-  const made = new WeakMap<ChatMessage, { place: string; deps: unknown[]; items: Item[] }>();
-  let planOfCall: { plans: ThreadState["plans"] | undefined; byCall: Map<string, Plan> } = {
+  const made = new WeakMap<
+    ChatMessage,
+    { place: string; deps: unknown[]; items: Item[] }
+  >();
+  let planOfCall: {
+    plans: ThreadState["plans"] | undefined;
+    byCall: Map<string, Plan>;
+  } = {
     plans: undefined,
     byCall: new Map(),
   };
@@ -1058,17 +1179,22 @@ export function createMessageItems() {
     )
       return previous.items;
     const { threadId, state, runs, idOf, answered } = chat;
-    const ordinalBase = chat.ordinalBase ?? (hasPast(state) ? PAST_ORDINALS : 0);
+    const ordinalBase =
+      chat.ordinalBase ?? (hasPast(state) ? PAST_ORDINALS : 0);
     const limit = chat.inlineOutputLimit ?? INLINE_OUTPUT;
     let started: Set<string> | undefined;
     const startedRuns = () =>
       (started ??= new Set(
-        runs.runs.filter((run) => run.queued === undefined).map((run) => run.id),
+        runs.runs
+          .filter((run) => run.queued === undefined)
+          .map((run) => run.id),
       ));
     if (planOfCall.plans !== state.plans)
       planOfCall = {
         plans: state.plans,
-        byCall: new Map((state.plans ?? []).map((plan) => [plan.toolCallId, plan])),
+        byCall: new Map(
+          (state.plans ?? []).map((plan) => [plan.toolCallId, plan]),
+        ),
       };
     const plans = planOfCall.byCall;
     // The sub-threads the thread's calls started, read once the rows of a message that started
@@ -1079,9 +1205,14 @@ export function createMessageItems() {
     // keeps (`<id>:<part>`), a steer by its own.
     const byId = new Map<string, number>();
     state.messages.forEach((message, index) => {
-      byId.set(message.role === "user" ? userMessageIdOf(message) : idOf(message.id), index);
+      byId.set(
+        message.role === "user" ? userMessageIdOf(message) : idOf(message.id),
+        index,
+      );
     });
-    const steerIndex = new Map(runs.pendingSteers.map((queued, index) => [queued.id, index]));
+    const steerIndex = new Map(
+      runs.pendingSteers.map((queued, index) => [queued.id, index]),
+    );
 
     // A request's answer is also a row its plugin leaves in the transcript ("Ada allowed: …"):
     // a request answered while the page had the thread open is said by that row once the row is
@@ -1089,7 +1220,10 @@ export function createMessageItems() {
     // are written in the order they were given: the latest answer is the latest such row, the
     // one before it the one before, each row once. Read once a row of an answer is asked for.
     let answeredRows:
-      | { byMessage: Map<number, Map<number, AnsweredRequest>>; saidBy: Map<string, number> }
+      | {
+          byMessage: Map<number, Map<number, AnsweredRequest>>;
+          saidBy: Map<string, number>;
+        }
       | undefined;
     const answeredRowsOf = () => {
       if (answeredRows !== undefined) return answeredRows;
@@ -1105,12 +1239,24 @@ export function createMessageItems() {
           index--
         ) {
           const message = state.messages[index]!;
-          for (let partIndex = message.parts.length - 1; partIndex >= 0; partIndex--) {
+          for (
+            let partIndex = message.parts.length - 1;
+            partIndex >= 0;
+            partIndex--
+          ) {
             const row = answeredRowOf(message.parts[partIndex]!);
-            if (row === undefined || byMessage.get(index)?.has(partIndex) === true) continue;
-            if ((row.type === "question") !== (request.kind === "question")) continue;
+            if (
+              row === undefined ||
+              byMessage.get(index)?.has(partIndex) === true
+            )
+              continue;
+            if ((row.type === "question") !== (request.kind === "question"))
+              continue;
             if (row.about !== request.title) continue;
-            byMessage.set(index, (byMessage.get(index) ?? new Map()).set(partIndex, one));
+            byMessage.set(
+              index,
+              (byMessage.get(index) ?? new Map()).set(partIndex, one),
+            );
             saidBy.set(request.id, index);
             break;
           }
@@ -1149,20 +1295,29 @@ export function createMessageItems() {
         at: runs.times[index]!,
         intent: message.role === "user" ? runs.intents[index] : undefined,
         key: message.role === "user" ? "" : idOf(message.id),
-        runFailed: message.status === "error" && runs.runOf[index]?.status === "failed",
+        runFailed:
+          message.status === "error" && runs.runOf[index]?.status === "failed",
         limit,
-        takenUp: message.status === "aborted" && state.busy && index === state.messages.length - 1,
+        takenUp:
+          message.status === "aborted" &&
+          state.busy &&
+          index === state.messages.length - 1,
         plans,
         subagents:
-          message.role !== "user" && readsSubthreads(message) ? subagentsOfState() : NO_SUBAGENTS,
+          message.role !== "user" && readsSubthreads(message)
+            ? subagentsOfState()
+            : NO_SUBAGENTS,
         answered:
-          answered.size !== 0 && message.parts.some((part) => answeredRowOf(part) !== undefined)
+          answered.size !== 0 &&
+          message.parts.some((part) => answeredRowOf(part) !== undefined)
             ? (answeredRowsOf().byMessage.get(index) ?? NO_ANSWERS)
             : NO_ANSWERS,
       };
       const place = `${placeKey(placed)}\u0000${subagentsKeyOf(message, placed.subagents)}\u0000${[...placed.answered.keys()].join(",")}`;
       const deps: unknown[] =
-        message.role === "user" ? [] : [...plansOf(message, plans), ...placed.answered.values()];
+        message.role === "user"
+          ? []
+          : [...plansOf(message, plans), ...placed.answered.values()];
       let entry = made.get(message);
       if (
         entry?.place !== place ||
@@ -1188,27 +1343,32 @@ export function createMessageItems() {
     const requestPlacesOf = () => {
       if (requestPlaces !== undefined) return requestPlaces;
       const pending = new Set(state.requests.map((request) => request.id));
-      const listed: { request: PendingRequest; answered?: AnsweredRequest }[] = [
-        ...[...answered.values()]
-          .filter((one) => !pending.has(one.request.id))
-          .map((one) => ({ request: one.request, answered: one })),
-        ...state.requests.map((request) => ({ request })),
-      ].sort(
-        (a, b) =>
-          a.request.createdAt - b.request.createdAt || a.request.id.localeCompare(b.request.id),
-      );
+      const listed: { request: PendingRequest; answered?: AnsweredRequest }[] =
+        [
+          ...[...answered.values()]
+            .filter((one) => !pending.has(one.request.id))
+            .map((one) => ({ request: one.request, answered: one })),
+          ...state.requests.map((request) => ({ request })),
+        ].sort(
+          (a, b) =>
+            a.request.createdAt - b.request.createdAt ||
+            a.request.id.localeCompare(b.request.id),
+        );
       const lastRun = runs.runs.findLast((run) => run.queued === undefined);
       const rank = new Map<number, number>();
       requestPlaces = new Map();
       for (const { request, answered: one } of listed) {
-        const anchor = runs.times.findLastIndex((time) => time <= request.createdAt);
+        const anchor = runs.times.findLastIndex(
+          (time) => time <= request.createdAt,
+        );
         const nth = rank.get(anchor) ?? 0;
         rank.set(anchor, nth + 1);
         const anchorRun = anchor === -1 ? undefined : runs.runOf[anchor];
         requestPlaces.set(request.id, {
           request,
           answered: one,
-          ordinal: ordinalBase + (anchor + 1) * ORDINAL_STEP + REQUEST_OFFSET + nth,
+          ordinal:
+            ordinalBase + (anchor + 1) * ORDINAL_STEP + REQUEST_OFFSET + nth,
           runId: (anchorRun ?? lastRun)?.id ?? null,
         });
       }
@@ -1226,9 +1386,11 @@ export function createMessageItems() {
     const placedRequestOf = (requestId: string): Item | undefined => {
       const placed = requestPlacesOf().get(requestId);
       if (placed === undefined) return undefined;
-      const providerThread = placed.runId !== null && startedRuns().has(placed.runId);
+      const providerThread =
+        placed.runId !== null && startedRuns().has(placed.runId);
       const place = `${threadId}\u0000${placed.ordinal}\u0000${placed.runId}\u0000${providerThread}`;
-      let entry = requestEntries.get(requestId) ?? lastRequestEntries.get(requestId);
+      let entry =
+        requestEntries.get(requestId) ?? lastRequestEntries.get(requestId);
       if (
         entry?.place !== place ||
         entry.request !== placed.request ||
@@ -1269,17 +1431,31 @@ export function createMessageItems() {
       const queued = runs.pendingSteers[index]!;
       const runId = runs.runs[runs.transcriptRuns - 1]!.id;
       const at = queued.createdAt || (runs.times.at(-1) ?? chat.createdAt);
-      const ordinal = ordinalBase + (state.messages.length + 1 + index) * ORDINAL_STEP;
+      const ordinal =
+        ordinalBase + (state.messages.length + 1 + index) * ORDINAL_STEP;
       const providerThread = startedRuns().has(runId);
       const place = `${threadId}\u0000${ordinal}\u0000${runId}\u0000${providerThread}\u0000${at}`;
       let entry = steers.get(queued.id) ?? lastSteers.get(queued.id);
-      if (entry?.place !== place || entry.text !== queued.text || entry.files !== queued.files) {
+      if (
+        entry?.place !== place ||
+        entry.text !== queued.text ||
+        entry.files !== queued.files
+      ) {
         entry = {
           place,
           text: queued.text,
           files: queued.files,
           item: {
-            ...base(threadId, providerThread, queued.id, ordinal, "completed", runId, at, at),
+            ...base(
+              threadId,
+              providerThread,
+              queued.id,
+              ordinal,
+              "completed",
+              runId,
+              at,
+              at,
+            ),
             type: "user_message",
             createdBy: "user",
             creationSource: "web",
@@ -1322,13 +1498,16 @@ export function createMessageItems() {
       ordinalBase,
       at(place) {
         if (place > messageCount)
-          return place - messageCount - 1 < steerCount ? [steerOf(place - messageCount - 1)] : [];
+          return place - messageCount - 1 < steerCount
+            ? [steerOf(place - messageCount - 1)]
+            : [];
         const own = place === 0 ? [] : itemsOf(place - 1);
         const requests = requestsAt(place);
         if (requests.length === 0) return inOrder(own);
-        return [...own, ...requests.map((requestId) => placedRequestOf(requestId)!)].sort(
-          byOrdinal,
-        );
+        return [
+          ...own,
+          ...requests.map((requestId) => placedRequestOf(requestId)!),
+        ].sort(byOrdinal);
       },
       get(id) {
         if (id.startsWith(REQUEST)) return requestOf(id.slice(REQUEST.length));
@@ -1339,7 +1518,8 @@ export function createMessageItems() {
           const colon = id.lastIndexOf(":");
           if (colon === -1) return undefined;
           index = byId.get(id.slice(0, colon));
-          if (index === undefined || state.messages[index]!.role === "user") return undefined;
+          if (index === undefined || state.messages[index]!.role === "user")
+            return undefined;
         }
         return itemsOf(index).find((item) => item.id === id);
       },
@@ -1357,6 +1537,7 @@ const byOrdinal = (a: Item, b: Item) =>
 /** The rows in order: the same array where they are already. */
 function inOrder(items: Item[]): Item[] {
   for (let index = 1; index < items.length; index += 1)
-    if (byOrdinal(items[index - 1]!, items[index]!) > 0) return items.toSorted(byOrdinal);
+    if (byOrdinal(items[index - 1]!, items[index]!) > 0)
+      return items.toSorted(byOrdinal);
   return items;
 }

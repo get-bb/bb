@@ -1,4 +1,7 @@
-import type { RepositoryIdentity, ThreadLinkedPullRequest } from "./types/index.ts";
+import type {
+  RepositoryIdentity,
+  ThreadLinkedPullRequest,
+} from "./types/index.ts";
 
 /**
  * The two strings are what `pullRequestHostOf` and the project's `repositoryIdentity` produce
@@ -17,7 +20,9 @@ function isHostOf(hostname: string, apex: string, label?: string): boolean {
   return label !== undefined && hostname.split(".").includes(label);
 }
 
-export function parseChangeRequestUrl(targetUrl: string): ChangeRequestLink | null {
+export function parseChangeRequestUrl(
+  targetUrl: string,
+): ChangeRequestLink | null {
   let url: URL;
   try {
     url = new URL(targetUrl);
@@ -32,28 +37,47 @@ export function parseChangeRequestUrl(targetUrl: string): ChangeRequestLink | nu
     if (match) return claim(host, match);
   } else {
     if (isHostOf(host, "github.com", "github")) {
-      const match = /^\/([^/]+\/[^/]+)\/pull\/(\d+)(?:\/|$)/u.exec(url.pathname);
+      const match = /^\/([^/]+\/[^/]+)\/pull\/(\d+)(?:\/|$)/u.exec(
+        url.pathname,
+      );
       if (match) return claim(host, match);
     }
-    const forgejo = /^\/([^/]+(?:\/[^/]+)+)\/pulls\/(\d+)(?:\/|$)/u.exec(url.pathname);
+    const forgejo = /^\/([^/]+(?:\/[^/]+)+)\/pulls\/(\d+)(?:\/|$)/u.exec(
+      url.pathname,
+    );
     if (forgejo) {
       const link = claim(host, forgejo);
-      return link === null ? null : { ...link, authority: url.host.toLowerCase() };
+      return link === null
+        ? null
+        : { ...link, authority: url.host.toLowerCase() };
     }
-    const gitlab = /^\/([^/]+(?:\/[^/]+)+)\/-\/merge_requests\/(\d+)(?:\/|$)/u.exec(url.pathname);
+    const gitlab =
+      /^\/([^/]+(?:\/[^/]+)+)\/-\/merge_requests\/(\d+)(?:\/|$)/u.exec(
+        url.pathname,
+      );
     if (gitlab) return claim(host, gitlab);
     if (isHostOf(host, "bitbucket.org", "bitbucket")) {
-      const match = /^\/([^/]+\/[^/]+)\/pull-requests\/(\d+)(?:\/|$)/u.exec(url.pathname);
+      const match = /^\/([^/]+\/[^/]+)\/pull-requests\/(\d+)(?:\/|$)/u.exec(
+        url.pathname,
+      );
       if (match) return claim(host, match);
     }
   }
   // Azure DevOps Server can use any hostname; its `_git` pull request route identifies it.
-  const azure = /^\/((?:[^/]+\/)*_git\/[^/]+)\/pullrequest\/(\d+)(?:\/|$)/u.exec(url.pathname);
+  const azure =
+    /^\/((?:[^/]+\/)*_git\/[^/]+)\/pullrequest\/(\d+)(?:\/|$)/u.exec(
+      url.pathname,
+    );
   const link = claim(host, azure);
-  return link === null || url.port === "" ? link : { ...link, authority: url.host.toLowerCase() };
+  return link === null || url.port === ""
+    ? link
+    : { ...link, authority: url.host.toLowerCase() };
 }
 
-function claim(host: string, match: RegExpExecArray | null): ChangeRequestLink | null {
+function claim(
+  host: string,
+  match: RegExpExecArray | null,
+): ChangeRequestLink | null {
   const repository = match?.[1];
   const number = Number(match?.[2]);
   return repository && Number.isSafeInteger(number) && number > 0
@@ -66,11 +90,18 @@ export function gitHubPullRequestBrowserUrl(
   repository: string,
   number: number,
 ): string | null {
-  if (identity?.provider !== "github" || !Number.isSafeInteger(number) || number < 1) return null;
+  if (
+    identity?.provider !== "github" ||
+    !Number.isSafeInteger(number) ||
+    number < 1
+  )
+    return null;
   const repositoryPath = repository.split("/");
   if (
     repositoryPath.length !== 2 ||
-    repositoryPath.some((segment) => segment.length === 0 || segment === "." || segment === "..")
+    repositoryPath.some(
+      (segment) => segment.length === 0 || segment === "." || segment === "..",
+    )
   ) {
     return null;
   }
@@ -99,7 +130,9 @@ export function gitHubPullRequestBrowserUrl(
  * reference through `/issues/`, including pull requests, so this only builds a candidate: the
  * caller must successfully read it as a pull request before treating it as one.
  */
-export function pullRequestCandidateUrlFromReferenceAutolink(targetUrl: string): string | null {
+export function pullRequestCandidateUrlFromReferenceAutolink(
+  targetUrl: string,
+): string | null {
   let url: URL;
   try {
     url = new URL(targetUrl);

@@ -30,7 +30,8 @@ export const standInComputerPlugin = definePlugin({
   },
   server(bb: TrustedServerApi) {
     const root = resolve(
-      bb.env.DOCODE_LOCAL_MACHINES ?? join(bb.env.DOCODE_DATA_DIR ?? ".data", "machines"),
+      bb.env.DOCODE_LOCAL_MACHINES ??
+        join(bb.env.DOCODE_DATA_DIR ?? ".data", "machines"),
     );
     const open = (key: string) =>
       localSandbox({
@@ -40,7 +41,8 @@ export const standInComputerPlugin = definePlugin({
     bb.add(machines.connector, {
       id: STAND_IN,
       label: "A computer",
-      description: "A folder on this computer, standing in for a computer in tests.",
+      description:
+        "A folder on this computer, standing in for a computer in tests.",
       traits: DIRECT_SANDBOX,
       realPrograms: true,
       open,
@@ -48,17 +50,20 @@ export const standInComputerPlugin = definePlugin({
     bb.add(machines.connector, {
       id: STAND_IN_BARE,
       label: "A computer with no real programs",
-      description: "The stand-in, said to have no git, package manager or compiler.",
+      description:
+        "The stand-in, said to have no git, package manager or compiler.",
       traits: DIRECT_SANDBOX,
       realPrograms: false,
-      lacks: () => (bb.env.DOCODE_SANDBOX === STAND_IN_BARE ? undefined : "is for one test"),
+      lacks: () =>
+        bb.env.DOCODE_SANDBOX === STAND_IN_BARE ? undefined : "is for one test",
       open,
     });
     // Never offered, as a person's computer is paired and not added from a list.
     bb.add(machines.connector, {
       id: STAND_IN_OWN,
       label: "A person's computer",
-      description: "A folder on this computer, standing in for a person's own in tests.",
+      description:
+        "A folder on this computer, standing in for a person's own in tests.",
       traits: HELD_COMPUTER,
       realPrograms: true,
       open: (key, _actor, about) =>
@@ -78,7 +83,11 @@ export async function ownComputer(
   bb: Bb,
   name: string,
   user = "sawyer",
-): Promise<{ home: string; machine: Pick<Machine, "id" | "name">; close(): void }> {
+): Promise<{
+  home: string;
+  machine: Pick<Machine, "id" | "name">;
+  close(): void;
+}> {
   const home = mkdtempSync(join(tmpdir(), "docode-own-home-"));
   const id = `own-${name}-${Math.random().toString(36).slice(2, 10)}`;
   // The machines plugin makes its table when it first starts: a call makes sure it has.

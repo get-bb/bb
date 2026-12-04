@@ -21,7 +21,10 @@ import {
   type ThreadRelationshipEdge,
   type ThreadRelationshipWalkRow,
 } from "~/model/state/threadRelationships";
-import { isOrchestrationV2WorkActive, type ThreadId } from "@do-code/shared/types";
+import {
+  isOrchestrationV2WorkActive,
+  type ThreadId,
+} from "@do-code/shared/types";
 import { deriveSubagentElapsedMs } from "@do-code/shared/orchestrationTiming";
 import { groupBy } from "effect/Array";
 import * as DateTime from "effect/DateTime";
@@ -43,11 +46,18 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import { useProject, useThreadRelationshipShells } from "../../state/entities";
 import { threadWorkOfChat } from "../../threadStatus";
 import { modelCatalogAtom } from "../../state/appSettings";
-import { stopThreadCommand, useThreadChat, useThreadSubthreads } from "../../state/threadViews";
+import {
+  stopThreadCommand,
+  useThreadChat,
+  useThreadSubthreads,
+} from "../../state/threadViews";
 import type { Subthread } from "../../threadSubthreads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { AgentElapsed } from "./AgentElapsed";
-import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
+import {
+  ThreadRelationshipIcon,
+  threadRelationshipStatusLabel,
+} from "./ThreadRelationshipIcon";
 
 import { toastManager } from "~/toasts";
 import { THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS } from "./threadDetailsPanelStyles";
@@ -99,11 +109,18 @@ function ThreadLineageGroup(props: {
   readonly label: string | null;
   readonly rows: ReadonlyArray<ThreadRelationshipWalkRow>;
   readonly expanded: boolean;
-  readonly children: (rows: ReadonlyArray<ThreadRelationshipWalkRow>) => ReactNode;
+  readonly children: (
+    rows: ReadonlyArray<ThreadRelationshipWalkRow>,
+  ) => ReactNode;
 }) {
   const [expanded, setExpanded] = useState(props.expanded);
-  const [visibleCount, setVisibleCount] = useState(THREAD_LINEAGE_INITIAL_COUNT);
-  const { visibleRows, hiddenCount } = resolveThreadLineageWindow(props.rows, visibleCount);
+  const [visibleCount, setVisibleCount] = useState(
+    THREAD_LINEAGE_INITIAL_COUNT,
+  );
+  const { visibleRows, hiddenCount } = resolveThreadLineageWindow(
+    props.rows,
+    visibleCount,
+  );
   const failedCount = props.rows.filter(
     ({ edge }) => edge.status === "failed" || edge.status === "error",
   ).length;
@@ -116,7 +133,9 @@ function ThreadLineageGroup(props: {
           expanded={expanded}
           onClick={() => setExpanded(!expanded)}
           accessory={
-            failedCount > 0 ? <SectionHeaderStatus>{failedCount} failed</SectionHeaderStatus> : null
+            failedCount > 0 ? (
+              <SectionHeaderStatus>{failedCount} failed</SectionHeaderStatus>
+            ) : null
           }
         >
           {props.label}
@@ -126,7 +145,9 @@ function ThreadLineageGroup(props: {
       {expanded ? (
         <ThreadLineageRowList
           hiddenCount={hiddenCount}
-          onShowMore={() => setVisibleCount((count) => count + THREAD_LINEAGE_PAGE_COUNT)}
+          onShowMore={() =>
+            setVisibleCount((count) => count + THREAD_LINEAGE_PAGE_COUNT)
+          }
         >
           {props.children(visibleRows)}
         </ThreadLineageRowList>
@@ -135,10 +156,15 @@ function ThreadLineageGroup(props: {
   );
 }
 
-function relationshipLabel(edge: ThreadRelationshipEdge, currentThreadId: ThreadId) {
+function relationshipLabel(
+  edge: ThreadRelationshipEdge,
+  currentThreadId: ThreadId,
+) {
   if (edge.kind === "transfer") return "Context transfer";
   if (edge.kind === "subagent") {
-    return edge.sourceThreadId === currentThreadId ? "Subagent" : "Parent agent";
+    return edge.sourceThreadId === currentThreadId
+      ? "Subagent"
+      : "Parent agent";
   }
   return edge.sourceThreadId === currentThreadId ? "Fork" : "Parent thread";
 }
@@ -172,7 +198,10 @@ const subthreadAgent = (subthread: Subthread): PanelAgent => ({
   progress: null,
   error: subthread.status === "failed" ? subthread.result : null,
   startedAt: DateTime.formatIso(subthread.startedAt),
-  completedAt: subthread.completedAt === null ? null : DateTime.formatIso(subthread.completedAt),
+  completedAt:
+    subthread.completedAt === null
+      ? null
+      : DateTime.formatIso(subthread.completedAt),
   updatedAt: DateTime.formatIso(subthread.updatedAt),
 });
 
@@ -180,7 +209,8 @@ function currentSubagent(
   agent: PanelAgent | undefined,
   childThread: EnvironmentThreadShell | null | undefined,
 ): PanelAgent | undefined {
-  if (!agent || !childThread || isOrchestrationV2WorkActive(agent.status)) return agent;
+  if (!agent || !childThread || isOrchestrationV2WorkActive(agent.status))
+    return agent;
   const liveStatus = threadActivityStatusOf(childThread);
   const latestRun = childThread.latestRun;
   const newerRun =
@@ -189,7 +219,9 @@ function currentSubagent(
       Date.parse(agent.completedAt ?? agent.startedAt ?? agent.updatedAt);
   if (!liveStatus && !newerRun) return agent;
   const status = liveStatus ?? latestRun?.status ?? "idle";
-  const startedAt = liveStatus ? childThread.runtime?.activityStartedAt : latestRun?.startedAt;
+  const startedAt = liveStatus
+    ? childThread.runtime?.activityStartedAt
+    : latestRun?.startedAt;
   const completedAt = liveStatus ? null : latestRun?.completedAt;
   return {
     ...agent,
@@ -207,7 +239,9 @@ function currentSubagent(
   };
 }
 
-export function ThreadRelationshipsPanel(props: { readonly threadId: ThreadId }) {
+export function ThreadRelationshipsPanel(props: {
+  readonly threadId: ThreadId;
+}) {
   const ref = scopeThreadRef(props.threadId);
   // The thread's own summary, once its state is held (the same moment as its timeline).
   const chat = useThreadChat(props.threadId);
@@ -223,7 +257,9 @@ export function ThreadRelationshipsPanel(props: { readonly threadId: ThreadId })
       : undefined;
   const currentThreadKnown = own !== undefined || currentShell !== undefined;
   const parentThreadId =
-    own !== undefined ? (own.parentId as ThreadId | null) : currentShell?.lineage.parentThreadId;
+    own !== undefined
+      ? (own.parentId as ThreadId | null)
+      : currentShell?.lineage.parentThreadId;
   const parentShell = parentThreadId
     ? (relationshipShells.find((thread) => thread.id === parentThreadId) ??
       archivedShells.find((thread) => thread.id === parentThreadId))
@@ -241,12 +277,21 @@ export function ThreadRelationshipsPanel(props: { readonly threadId: ThreadId })
   const parentNativeStatus = threadWorkOfChat(parentChat).subthread?.status;
   const subthreads = useThreadSubthreads(props.threadId);
   const subagentsByThreadId = new Map(
-    subthreads.map((subthread) => [subthread.childThreadId, subthreadAgent(subthread)]),
+    subthreads.map((subthread) => [
+      subthread.childThreadId,
+      subthreadAgent(subthread),
+    ]),
   );
-  const shells: ReadonlyArray<EnvironmentThreadShell> = [...relationshipShells, ...archivedShells];
+  const shells: ReadonlyArray<EnvironmentThreadShell> = [
+    ...relationshipShells,
+    ...archivedShells,
+  ];
   const graph = deriveThreadRelationshipGraph({
     threads: shells,
-    owner: own === undefined ? null : { threadId: props.threadId, subagents: subthreads },
+    owner:
+      own === undefined
+        ? null
+        : { threadId: props.threadId, subagents: subthreads },
   });
   const currentProject = currentThreadKnown ? project : undefined;
   const relationshipRows = orderWebThreadLineageRows({
@@ -261,20 +306,35 @@ export function ThreadRelationshipsPanel(props: { readonly threadId: ThreadId })
     active = [],
     previous = [],
   } = groupBy(relationshipRows, ({ edge }) => {
-    if (edge.kind !== "subagent" || isParentThreadRelationship(edge, props.threadId))
-      return "related";
-    return ["completed", "failed", "error", "cancelled", "interrupted", "idle"].includes(
-      edge.status ?? "",
+    if (
+      edge.kind !== "subagent" ||
+      isParentThreadRelationship(edge, props.threadId)
     )
+      return "related";
+    return [
+      "completed",
+      "failed",
+      "error",
+      "cancelled",
+      "interrupted",
+      "idle",
+    ].includes(edge.status ?? "")
       ? "previous"
       : "active";
   });
   const groups = [
     { id: "related", label: null, rows: related, expanded: true },
     { id: "active", label: null, rows: active, expanded: true },
-    { id: "previous", label: "Previous agents", rows: previous, expanded: false },
+    {
+      id: "previous",
+      label: "Previous agents",
+      rows: previous,
+      expanded: false,
+    },
   ];
-  const runningCount = active.filter(({ edge }) => edge.status === "running").length;
+  const runningCount = active.filter(
+    ({ edge }) => edge.status === "running",
+  ).length;
 
   if (relationshipRows.length === 0 && runningCount === 0) {
     return null;
@@ -306,7 +366,10 @@ export function ThreadRelationshipsPanel(props: { readonly threadId: ThreadId })
       actions={null}
     >
       {groups.map((group) => (
-        <ThreadLineageGroup key={`${scopedThreadKey(ref)}:${group.id}`} {...group}>
+        <ThreadLineageGroup
+          key={`${scopedThreadKey(ref)}:${group.id}`}
+          {...group}
+        >
           {(visibleRows) =>
             visibleRows.map(({ threadId, edge }) => {
               const node = graph.nodes.get(threadId);
@@ -314,9 +377,11 @@ export function ThreadRelationshipsPanel(props: { readonly threadId: ThreadId })
               const isParent = isParentThreadRelationship(edge, props.threadId);
               const rowStatus =
                 (isParent && threadId === parentRef?.threadId
-                  ? ((node?.thread ? threadActivityStatusOf(node.thread) : null) ??
-                    parentNativeStatus)
-                  : undefined) ?? threadRelationshipRowStatus(graph, { threadId, edge });
+                  ? ((node?.thread
+                      ? threadActivityStatusOf(node.thread)
+                      : null) ?? parentNativeStatus)
+                  : undefined) ??
+                threadRelationshipRowStatus(graph, { threadId, edge });
               const RelationshipIcon = isParent
                 ? CornerLeftUpIcon
                 : isSubagent
@@ -324,7 +389,9 @@ export function ThreadRelationshipsPanel(props: { readonly threadId: ThreadId })
                   : GitForkIcon;
               const relationship = relationshipLabel(edge, props.threadId);
               const agent = currentSubagent(
-                isSubagent && !isParent ? subagentsByThreadId.get(threadId) : undefined,
+                isSubagent && !isParent
+                  ? subagentsByThreadId.get(threadId)
+                  : undefined,
                 node?.thread,
               );
               const failed = rowStatus === "failed" || rowStatus === "error";
@@ -338,7 +405,9 @@ export function ThreadRelationshipsPanel(props: { readonly threadId: ThreadId })
               });
               // A sub-agent's row, or a related thread's once the models are known, shows the
               // maker of its model.
-              const showsModel = agent !== undefined || (catalog !== null && node?.thread != null);
+              const showsModel =
+                agent !== undefined ||
+                (catalog !== null && node?.thread != null);
               const trailingVisibilityClass = canStop
                 ? "group-hover:opacity-0 group-focus-within:opacity-0 pointer-coarse:opacity-0 [@media(hover:none)]:opacity-0"
                 : "";
@@ -396,7 +465,9 @@ export function ThreadRelationshipsPanel(props: { readonly threadId: ThreadId })
                   {agent ? null : (
                     <ArrowRightIcon className="size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
                   )}
-                  {agent && !failed && deriveSubagentElapsedMs(agent, 0) !== null ? (
+                  {agent &&
+                  !failed &&
+                  deriveSubagentElapsedMs(agent, 0) !== null ? (
                     <span
                       className={`shrink-0 text-2xs font-normal tabular-nums text-muted-foreground ${trailingVisibilityClass}`}
                     >
@@ -421,7 +492,10 @@ export function ThreadRelationshipsPanel(props: { readonly threadId: ThreadId })
                 </ThreadDetailsControl>,
               );
               return (
-                <li key={threadId} className="group relative flex h-8 items-center rounded-lg">
+                <li
+                  key={threadId}
+                  className="group relative flex h-8 items-center rounded-lg"
+                >
                   {relationshipLink}
                   {canStop && agent ? (
                     <div className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
@@ -434,9 +508,15 @@ export function ThreadRelationshipsPanel(props: { readonly threadId: ThreadId })
                           onClick={() => void stopSubagent(threadId)}
                         >
                           {stoppingId === threadId ? (
-                            <LoaderCircleIcon aria-hidden className="size-3 animate-spin" />
+                            <LoaderCircleIcon
+                              aria-hidden
+                              className="size-3 animate-spin"
+                            />
                           ) : (
-                            <SquareIcon aria-hidden className="size-3 fill-current" />
+                            <SquareIcon
+                              aria-hidden
+                              className="size-3 fill-current"
+                            />
                           )}
                         </ThreadDetailsControl>
                       </Tooltip>

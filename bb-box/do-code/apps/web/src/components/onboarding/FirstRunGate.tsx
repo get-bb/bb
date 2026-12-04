@@ -11,7 +11,11 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
  * wizard to decide on: a server that cannot be reached is said so by the pages themselves
  * (`ServerUnreached.tsx`).
  */
-export function FirstRunGate({ children }: { readonly children: React.ReactNode }) {
+export function FirstRunGate({
+  children,
+}: {
+  readonly children: React.ReactNode;
+}) {
   const hydrationStatus = useClientSettingsHydrationStatus();
   if (hydrationStatus === "failed" || hydrationStatus === "retrying") {
     return <FirstRunRecovery retrying={hydrationStatus === "retrying"} />;

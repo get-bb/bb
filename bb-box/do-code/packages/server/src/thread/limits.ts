@@ -2,7 +2,9 @@ import type { ActorHost } from "@do-code/runtime";
 import type { GenerationHooks } from "@earendil-works/pi-durable";
 
 /** One message of a request to the model, as a `beforeRequest` hook is given it. */
-export type SentMessage = Parameters<GenerationHooks["beforeRequest"]>[0]["messages"][number];
+export type SentMessage = Parameters<
+  GenerationHooks["beforeRequest"]
+>[0]["messages"][number];
 
 /**
  * How much of what a thread has seen as pictures one request to the model carries.
@@ -58,13 +60,20 @@ function pictures(messages: readonly SentMessage[]): Picture[] {
  * decided when its newest picture came in: the answer for a conversation is the answer for every
  * earlier part of it, or more. The newest picture is never left out.
  */
-export function picturesLeftOut(sizes: readonly number[], limits: ImageLimits = IMAGE_LIMITS) {
+export function picturesLeftOut(
+  sizes: readonly number[],
+  limits: ImageLimits = IMAGE_LIMITS,
+) {
   let from = 0;
   let bytes = 0;
   for (let index = 0; index < sizes.length; index++) {
     bytes += sizes[index]!;
-    if (bytes <= limits.highBytes && index - from + 1 <= limits.highCount) continue;
-    while (from < index && (bytes > limits.lowBytes || index - from + 1 > limits.lowCount)) {
+    if (bytes <= limits.highBytes && index - from + 1 <= limits.highCount)
+      continue;
+    while (
+      from < index &&
+      (bytes > limits.lowBytes || index - from + 1 > limits.lowCount)
+    ) {
       bytes -= sizes[from]!;
       from++;
     }
@@ -74,7 +83,8 @@ export function picturesLeftOut(sizes: readonly number[], limits: ImageLimits = 
 
 /** What the model reads where a picture was left out. */
 export function leftOutText(mimeType: unknown, size: number): string {
-  const kind = typeof mimeType === "string" && mimeType.length > 0 ? `${mimeType}, ` : "";
+  const kind =
+    typeof mimeType === "string" && mimeType.length > 0 ? `${mimeType}, ` : "";
   const megabytes = ((size * 3) / 4 / 1_000_000).toFixed(1);
   return (
     `[A picture (${kind}${megabytes} MB) was here. It is left out of this request to keep the ` +
@@ -104,7 +114,10 @@ export function keepPicturesSmall(
     if (blocks === undefined) return message;
     const content = (message.content as Content[]).map((block, at) =>
       blocks.has(at)
-        ? { type: "text" as const, text: leftOutText(block.mimeType, String(block.data).length) }
+        ? {
+            type: "text" as const,
+            text: leftOutText(block.mimeType, String(block.data).length),
+          }
         : block,
     );
     return { ...message, content } as SentMessage;
@@ -132,7 +145,9 @@ export function withholdTools(
     changed = true;
     return {
       ...message,
-      toolsAdded: message.toolsAdded.filter((tool) => !withheld.includes(tool.name)),
+      toolsAdded: message.toolsAdded.filter(
+        (tool) => !withheld.includes(tool.name),
+      ),
     };
   });
   return changed ? shaped : messages;
@@ -171,7 +186,10 @@ export const CUT_OFF_TEXT =
   "to try again, or start a new thread if it happens again.";
 
 /** Whether a request that is starting should be started, from how many times it has been. */
-export function shouldStart(starts: number, tries: number = REQUEST_TRIES): boolean {
+export function shouldStart(
+  starts: number,
+  tries: number = REQUEST_TRIES,
+): boolean {
   return starts <= tries;
 }
 

@@ -4,7 +4,8 @@ export function resolveWorkGroupScrollAnchor(state: {
   readonly scroll: number;
   readonly positionAtIndex: (index: number) => number | undefined;
 }) {
-  if (state.data.length === 0 || !Number.isFinite(state.scroll)) return undefined;
+  if (state.data.length === 0 || !Number.isFinite(state.scroll))
+    return undefined;
   const scrollOffset = Math.max(0, state.scroll);
   let low = 0;
   let high = state.data.length - 1;

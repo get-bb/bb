@@ -1,6 +1,9 @@
 import { createEnvironmentProjectAtoms } from "~/model/state/projects";
 import type { PlaceEntry, PlaceFile } from "@do-code/client/panels";
-import { normalizeProjectPathForComparison, resolveWorkspaceFilePath } from "@do-code/shared/path";
+import {
+  normalizeProjectPathForComparison,
+  resolveWorkspaceFilePath,
+} from "@do-code/shared/path";
 import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -29,10 +32,13 @@ const metadataFamily = Atom.family((path: string) =>
   ),
 );
 function remember(cwd: string, path: string, value: FileMetadata): void {
-  const key = normalizeProjectPathForComparison(resolveWorkspaceFilePath(path, cwd));
+  const key = normalizeProjectPathForComparison(
+    resolveWorkspaceFilePath(path, cwd),
+  );
   const before = metadata.get(key);
   const next = before?.kind === value.kind ? { ...before, ...value } : value;
-  if (before?.kind === next.kind && before.byteLength === next.byteLength) return;
+  if (before?.kind === next.kind && before.byteLength === next.byteLength)
+    return;
   metadata.delete(key);
   metadata.set(key, next);
   if (metadata.size > METADATA_LIMIT) {
@@ -47,7 +53,8 @@ export const projectEnvironment = {
    * What is known of an absolute path: whether it is a file or a folder, from the listings and
    * reads the page was answered. A path none of them named stays unknown; nothing is asked.
    */
-  fileMetadata: (path: string) => metadataFamily(normalizeProjectPathForComparison(path)),
+  fileMetadata: (path: string) =>
+    metadataFamily(normalizeProjectPathForComparison(path)),
   listEntries: panelQueryFamily<
     { readonly cwd: string; readonly directoryPath?: string },
     { readonly entries: ReadonlyArray<PlaceEntry>; readonly truncated: boolean }
@@ -55,8 +62,12 @@ export const projectEnvironment = {
     label: "do-code-files:list",
     staleTimeMs: 30_000,
     run: async (panels, input) => {
-      const listed = await panels.files.list(input.cwd, input.directoryPath ?? "");
-      for (const entry of listed.entries) remember(input.cwd, entry.path, { kind: entry.kind });
+      const listed = await panels.files.list(
+        input.cwd,
+        input.directoryPath ?? "",
+      );
+      for (const entry of listed.entries)
+        remember(input.cwd, entry.path, { kind: entry.kind });
       return listed;
     },
   }),
@@ -73,12 +84,21 @@ export const projectEnvironment = {
     label: "do-code-files:search",
     staleTimeMs: 15_000,
     run: async (panels, input) => {
-      const found = await panels.files.search(input.cwd, input.query, input.limit, input.kind);
-      for (const entry of found.entries) remember(input.cwd, entry.path, { kind: entry.kind });
+      const found = await panels.files.search(
+        input.cwd,
+        input.query,
+        input.limit,
+        input.kind,
+      );
+      for (const entry of found.entries)
+        remember(input.cwd, entry.path, { kind: entry.kind });
       return found;
     },
   }),
-  readFile: panelQueryFamily<{ readonly cwd: string; readonly relativePath: string }, PlaceFile>({
+  readFile: panelQueryFamily<
+    { readonly cwd: string; readonly relativePath: string },
+    PlaceFile
+  >({
     label: "do-code-files:read",
     staleTimeMs: 30_000,
     run: async (panels, input) => {

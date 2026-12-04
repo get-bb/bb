@@ -1,9 +1,20 @@
 import type { ModelOption, ThreadState } from "@do-code/protocol";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { createModels } from "@earendil-works/pi-ai/models";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { SignIn } from "../model-access/contract.ts";
-import { isExtraModel, parseExtraModels } from "../model-access/extra-models.ts";
+import {
+  isExtraModel,
+  parseExtraModels,
+} from "../model-access/extra-models.ts";
 import { modelProviders } from "../model-access/providers.ts";
 import { createModelAccessPlugin } from "../model-access/server.ts";
 import { type Bb, deployment } from "./helpers.ts";
@@ -35,9 +46,24 @@ describe("the models a deployment's settings add", () => {
     ).toEqual([
       { provider: "anthropic", id: ADDED, longContext: false, like: undefined },
       { provider: "anthropic", id: ADDED, longContext: true, like: undefined },
-      { provider: "anthropic", id: ADDED, longContext: true, like: "claude-opus-5-5" },
-      { provider: "anthropic", id: ADDED, longContext: false, like: "claude-opus-5-5" },
-      { provider: "openrouter", id: "acme/new-2", longContext: false, like: undefined },
+      {
+        provider: "anthropic",
+        id: ADDED,
+        longContext: true,
+        like: "claude-opus-5-5",
+      },
+      {
+        provider: "anthropic",
+        id: ADDED,
+        longContext: false,
+        like: "claude-opus-5-5",
+      },
+      {
+        provider: "openrouter",
+        id: "acme/new-2",
+        longContext: false,
+        like: undefined,
+      },
     ]);
   });
 
@@ -51,7 +77,9 @@ describe("the models a deployment's settings add", () => {
     expect(isExtraModel(model)).toBe(true);
     expect(isExtraModel(sonnet)).toBe(false);
     // The provider's own are all still there, and no other provider gained anything.
-    expect(anthropic([`anthropic/${ADDED}`]).getModels()).toHaveLength(before.length + 1);
+    expect(anthropic([`anthropic/${ADDED}`]).getModels()).toHaveLength(
+      before.length + 1,
+    );
     const others = (extra: string[]) =>
       modelProviders(extra)
         .filter((provider) => provider.id !== "anthropic")
@@ -62,10 +90,14 @@ describe("the models a deployment's settings add", () => {
   it("are treated as the model they name, without the models that may answer for it", () => {
     const fable = anthropic([])
       .getModels()
-      .find((other) => other.id === "claude-fable-5")! as Model<"anthropic-messages">;
+      .find(
+        (other) => other.id === "claude-fable-5",
+      )! as Model<"anthropic-messages">;
     expect(fable.compat?.allowedFallbackModels).not.toBeUndefined();
 
-    const model = found([`anthropic/${ADDED}=claude-fable-5`])! as Model<"anthropic-messages">;
+    const model = found([
+      `anthropic/${ADDED}=claude-fable-5`,
+    ])! as Model<"anthropic-messages">;
     expect(model.cost).toEqual(fable.cost);
     expect(model.thinkingLevelMap).toEqual(fable.thinkingLevelMap);
     const { allowedFallbackModels: _, ...compat } = fable.compat!;
@@ -77,15 +109,19 @@ describe("the models a deployment's settings add", () => {
       .getModels()
       .find((other) => other.id === "claude-haiku-4-5")!;
     expect(haiku.contextWindow).toBe(200_000);
-    expect(found([`anthropic/${ADDED}=claude-haiku-4-5`])!.contextWindow).toBe(200_000);
-    expect(found([`anthropic/${ADDED}[1m]=claude-haiku-4-5`])!.contextWindow).toBe(1_000_000);
+    expect(found([`anthropic/${ADDED}=claude-haiku-4-5`])!.contextWindow).toBe(
+      200_000,
+    );
+    expect(
+      found([`anthropic/${ADDED}[1m]=claude-haiku-4-5`])!.contextWindow,
+    ).toBe(1_000_000);
   });
 
   it("are passed over where they cannot be placed", () => {
     // No such provider, no such model to be treated as, and a model the provider has.
-    expect(modelProviders([`nobody/${ADDED}`]).flatMap((p) => p.getModels())).toHaveLength(
-      modelProviders().flatMap((p) => p.getModels()).length,
-    );
+    expect(
+      modelProviders([`nobody/${ADDED}`]).flatMap((p) => p.getModels()),
+    ).toHaveLength(modelProviders().flatMap((p) => p.getModels()).length);
     expect(found([`anthropic/${ADDED}=claude-nothing`])).toBeUndefined();
     const sonnet = found(
       ["anthropic/claude-sonnet-5-5[1m]=claude-haiku-4-5"],
@@ -108,7 +144,10 @@ const turningDown =
       body: JSON.parse(String(init?.body)) as { model: string },
     });
     return Response.json(
-      { type: "error", error: { type: "invalid_request_error", message: "Turned down." } },
+      {
+        type: "error",
+        error: { type: "invalid_request_error", message: "Turned down." },
+      },
       { status: 400 },
     );
   };
@@ -136,7 +175,9 @@ describe("a call to a model that was added", () => {
     const request = await sent(`anthropic/${ADDED}`, "sk-ant-api-test");
     expect(request.url).toContain("https://api.anthropic.com/v1/messages");
     expect(request.body.model).toBe(ADDED);
-    expect(request.headers.get("anthropic-beta") ?? "").not.toContain("context-1m");
+    expect(request.headers.get("anthropic-beta") ?? "").not.toContain(
+      "context-1m",
+    );
   });
 
   it("asks for the long context beside whatever else the request asks for", async () => {
@@ -146,7 +187,9 @@ describe("a call to a model that was added", () => {
     expect(features).toContain("context-1m-2025-08-07");
     // What a call to the model it is treated as names is all still named.
     const plain = await sent(`anthropic/${ADDED}`, "sk-ant-api-test");
-    const usual = (plain.headers.get("anthropic-beta") ?? "").split(",").filter(Boolean);
+    const usual = (plain.headers.get("anthropic-beta") ?? "")
+      .split(",")
+      .filter(Boolean);
     expect(features).toEqual([...usual, "context-1m-2025-08-07"]);
   });
 
@@ -154,9 +197,15 @@ describe("a call to a model that was added", () => {
     const request = await sent(`anthropic/${ADDED}[1m]`, "sk-ant-oat01-test");
     const features = request.headers.get("anthropic-beta")!.split(",");
     expect(features).toEqual(
-      expect.arrayContaining(["claude-code-20250219", "oauth-2025-04-20", "context-1m-2025-08-07"]),
+      expect.arrayContaining([
+        "claude-code-20250219",
+        "oauth-2025-04-20",
+        "context-1m-2025-08-07",
+      ]),
     );
-    expect(request.headers.get("authorization")).toBe("Bearer sk-ant-oat01-test");
+    expect(request.headers.get("authorization")).toBe(
+      "Bearer sk-ant-oat01-test",
+    );
   });
 });
 
@@ -170,7 +219,8 @@ describe("a deployment with a model added", () => {
   let bb: Bb;
 
   const offered = async (user: string) =>
-    (await bb.api<{ models: ModelOption[] }>(user, "GET", "/api/v1/models")).models;
+    (await bb.api<{ models: ModelOption[] }>(user, "GET", "/api/v1/models"))
+      .models;
   const signIns = async (user: string) =>
     (
       await bb.api<{ signIns: SignIn[] }>(
@@ -207,14 +257,19 @@ describe("a deployment with a model added", () => {
     // A thread on it could be read by all of them.
     for (const user of ["sawyer", "maya"]) {
       const theirs = await offered(user);
-      expect(theirs.some((option) => option.id === "anthropic/claude-sonnet-5-5")).toBe(true);
+      expect(
+        theirs.some((option) => option.id === "anthropic/claude-sonnet-5-5"),
+      ).toBe(true);
       expect(theirs.some((option) => option.id === ID)).toBe(false);
-      const refused = await bb.request(user, "POST", "/api/v1/threads", { model: ID });
+      const refused = await bb.request(user, "POST", "/api/v1/threads", {
+        model: ID,
+      });
       expect(refused.status).toBe(400);
     }
     // Maya's sign-in counts none of it among its models.
     expect((await signIns("maya"))[0]!.models).toBe(
-      (await offered("maya")).filter((option) => option.source === "personal").length,
+      (await offered("maya")).filter((option) => option.source === "personal")
+        .length,
     );
   });
 
@@ -223,8 +278,15 @@ describe("a deployment with a model added", () => {
     await bb.remove("maya");
     const mine = await offered("sawyer");
     const added = mine.find((option) => option.id === ID)!;
-    const sonnet = mine.find((option) => option.id === "anthropic/claude-sonnet-5-5")!;
-    expect(added).toEqual({ ...sonnet, id: ID, name: ADDED, contextWindow: 1_000_000 });
+    const sonnet = mine.find(
+      (option) => option.id === "anthropic/claude-sonnet-5-5",
+    )!;
+    expect(added).toEqual({
+      ...sonnet,
+      id: ID,
+      name: ADDED,
+      contextWindow: 1_000_000,
+    });
     expect(added.source).toBe("personal");
     // Their sign-in counts it among its models.
     expect((await signIns("sawyer"))[0]!.models).toBe(
@@ -233,9 +295,10 @@ describe("a deployment with a model added", () => {
   });
 
   it("is for everyone where the deployment names `*`", async () => {
-    const everyone = await deployment({ DOCODE_EXTRA_MODELS: ID, DOCODE_EXTRA_MODELS_FOR: "*" }, [
-      createModelAccessPlugin(),
-    ]);
+    const everyone = await deployment(
+      { DOCODE_EXTRA_MODELS: ID, DOCODE_EXTRA_MODELS_FOR: "*" },
+      [createModelAccessPlugin()],
+    );
     try {
       await everyone.person("maya");
       const has = async (user: string) => {
@@ -245,7 +308,11 @@ describe("a deployment with a model added", () => {
           key: `sk-ant-api-${user}`,
         });
         return (
-          await everyone.api<{ models: ModelOption[] }>(user, "GET", "/api/v1/models")
+          await everyone.api<{ models: ModelOption[] }>(
+            user,
+            "GET",
+            "/api/v1/models",
+          )
         ).models.some((option) => option.id === ID);
       };
       expect(await has("sawyer")).toBe(true);
@@ -256,7 +323,9 @@ describe("a deployment with a model added", () => {
   });
 
   it("is for nobody where the deployment names nobody", async () => {
-    const unnamed = await deployment({ DOCODE_EXTRA_MODELS: ID }, [createModelAccessPlugin()]);
+    const unnamed = await deployment({ DOCODE_EXTRA_MODELS: ID }, [
+      createModelAccessPlugin(),
+    ]);
     try {
       await unnamed.api("sawyer", "PUT", "/api/v1/model-access/sign-ins/key", {
         scope: "personal",
@@ -268,7 +337,9 @@ describe("a deployment with a model added", () => {
         "GET",
         "/api/v1/models",
       );
-      expect(models.some((option) => option.id === "anthropic/claude-sonnet-5-5")).toBe(true);
+      expect(
+        models.some((option) => option.id === "anthropic/claude-sonnet-5-5"),
+      ).toBe(true);
       expect(models.some((option) => option.id === ID)).toBe(false);
     } finally {
       await unnamed.close();
@@ -280,7 +351,9 @@ describe("a deployment with a model added", () => {
     const real = globalThis.fetch;
     const anthropics = turningDown(requests);
     vi.stubGlobal("fetch", ((input, init) =>
-      String(input instanceof Request ? input.url : input).startsWith("https://api.anthropic.com/")
+      String(input instanceof Request ? input.url : input).startsWith(
+        "https://api.anthropic.com/",
+      )
         ? anthropics(input, init)
         : real(input, init)) as typeof fetch);
 
@@ -300,15 +373,19 @@ describe("a deployment with a model added", () => {
     const ended = await bb.follow(
       "sawyer",
       thread.id,
-      (state: ThreadState) => !state.busy && state.status !== "working" && requests.length > 0,
+      (state: ThreadState) =>
+        !state.busy && state.status !== "working" && requests.length > 0,
     );
     const request = requests[0]!;
     expect(request.url).toContain("https://api.anthropic.com/v1/messages");
     expect(request.body.model).toBe(ADDED);
-    expect(request.headers.get("anthropic-beta")!.split(",")).toContain("context-1m-2025-08-07");
+    expect(request.headers.get("anthropic-beta")!.split(",")).toContain(
+      "context-1m-2025-08-07",
+    );
     expect(request.headers.get("x-api-key")).toBe("sk-ant-api-sawyer");
     // A thread asks for the hour-long cache, not the five minutes a request has by default.
-    const ttls = JSON.stringify(request.body).match(/"cache_control":\{[^}]*\}/g) ?? [];
+    const ttls =
+      JSON.stringify(request.body).match(/"cache_control":\{[^}]*\}/g) ?? [];
     expect(ttls.length).toBeGreaterThan(0);
     for (const one of ttls) expect(one).toContain('"ttl":"1h"');
     // What Anthropic answered is what the thread says went wrong.

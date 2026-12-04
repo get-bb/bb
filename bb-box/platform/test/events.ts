@@ -1,5 +1,9 @@
 /** Test helpers for event connections and raw requests, read with Node's own http. */
-import { request as httpRequest, type ClientRequest, type IncomingMessage } from "node:http";
+import {
+  request as httpRequest,
+  type ClientRequest,
+  type IncomingMessage,
+} from "node:http";
 
 export interface Events {
   readonly connection: string;
@@ -18,7 +22,11 @@ export interface Events {
 }
 
 /** Opens `POST /api/w/<ws>/events` and collects what arrives. */
-export const openEvents = (port: number, ws: string, token: string | undefined) =>
+export const openEvents = (
+  port: number,
+  ws: string,
+  token: string | undefined,
+) =>
   new Promise<Events | { status: number; body: any }>((resolve, reject) => {
     const request: ClientRequest = httpRequest({
       host: "127.0.0.1",
@@ -32,7 +40,9 @@ export const openEvents = (port: number, ws: string, token: string | undefined) 
       if (response.statusCode !== 200) {
         let text = "";
         response.on("data", (chunk) => (text += chunk));
-        response.on("end", () => resolve({ status: response.statusCode!, body: JSON.parse(text) }));
+        response.on("end", () =>
+          resolve({ status: response.statusCode!, body: JSON.parse(text) }),
+        );
         return;
       }
       const messages: Array<Record<string, any>> = [];
@@ -88,7 +98,11 @@ export const openEvents = (port: number, ws: string, token: string | undefined) 
             };
             const timer = setTimeout(() => {
               listeners.delete(test);
-              fail(new Error(`Timed out; messages: ${JSON.stringify(messages).slice(0, 2000)}`));
+              fail(
+                new Error(
+                  `Timed out; messages: ${JSON.stringify(messages).slice(0, 2000)}`,
+                ),
+              );
             }, ms);
             if (!test()) listeners.add(test);
           }),
@@ -97,4 +111,5 @@ export const openEvents = (port: number, ws: string, token: string | undefined) 
     request.end();
   });
 
-export const isOpen = (value: Events | { status: number }): value is Events => "messages" in value;
+export const isOpen = (value: Events | { status: number }): value is Events =>
+  "messages" in value;

@@ -9,7 +9,10 @@ import { OVERDUE_WAKE_MS } from "../src/overdue-wake.ts";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-async function until(what: () => boolean | Promise<boolean>, ms = 10_000): Promise<void> {
+async function until(
+  what: () => boolean | Promise<boolean>,
+  ms = 10_000,
+): Promise<void> {
   const end = Date.now() + ms;
   while (!(await what())) {
     if (Date.now() > end) throw new Error("Waited too long");
@@ -110,11 +113,13 @@ afterEach(async () => {
 });
 
 function alarmOf(threadId: string): number | null {
-  const index = new DatabaseSync(join(dataDir, "threads", "_alarms.sqlite"), { readOnly: true });
+  const index = new DatabaseSync(join(dataDir, "threads", "_alarms.sqlite"), {
+    readOnly: true,
+  });
   try {
-    const row = index.prepare("SELECT at FROM alarms WHERE name = ?").get(threadId) as
-      | { at: number }
-      | undefined;
+    const row = index
+      .prepare("SELECT at FROM alarms WHERE name = ?")
+      .get(threadId) as { at: number } | undefined;
     return row?.at ?? null;
   } finally {
     index.close();
@@ -126,8 +131,18 @@ describe("a plugin that asks to be woken at a time already passed", () => {
     dataDir = mkdtempSync(join(tmpdir(), "docode-overdue-"));
     bb = await createTestDeployment({ plugins: [plugin, looks], dataDir });
     await bb.person("sawyer");
-    const thread = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", { text: "hi" });
-    const state = () => bb!.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${thread.id}/state`);
+    const thread = await bb.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      { text: "hi" },
+    );
+    const state = () =>
+      bb!.api<ThreadState>(
+        "sawyer",
+        "GET",
+        `/api/v1/threads/${thread.id}/state`,
+      );
     await until(async () => {
       const found = await state();
       return !found.busy && found.status !== "working";
@@ -154,8 +169,18 @@ describe("what comes due while an alarm goes on, after it was looked at", () => 
     dataDir = mkdtempSync(join(tmpdir(), "docode-overdue-"));
     bb = await createTestDeployment({ plugins: [plugin, looks], dataDir, env });
     await bb.person("sawyer");
-    const thread = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", { text: "hi" });
-    const state = () => bb!.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${thread.id}/state`);
+    const thread = await bb.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      { text: "hi" },
+    );
+    const state = () =>
+      bb!.api<ThreadState>(
+        "sawyer",
+        "GET",
+        `/api/v1/threads/${thread.id}/state`,
+      );
     await until(async () => {
       const found = await state();
       return !found.busy && found.status !== "working";
@@ -189,8 +214,11 @@ describe("what comes due while an alarm goes on, after it was looked at", () => 
   it("settles the thread at once when its time went by while the alarm went on", async () => {
     // Due to settle by itself three seconds after its last run, as a thread whose pull request
     // was closed a moment from now is.
-    const { thread, state } = await restingThread({ DOCODE_AUTO_SETTLE_MS: "3000" });
-    const summary = () => bb!.api<ThreadSummary>("sawyer", "GET", `/api/v1/threads/${thread.id}`);
+    const { thread, state } = await restingThread({
+      DOCODE_AUTO_SETTLE_MS: "3000",
+    });
+    const summary = () =>
+      bb!.api<ThreadSummary>("sawyer", "GET", `/api/v1/threads/${thread.id}`);
     // Woken a second from now, when the settling is not yet due; the alarm then takes longer.
     late.due = Date.now() + 1_000;
     late.holdEnd = true;

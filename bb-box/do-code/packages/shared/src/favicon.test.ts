@@ -33,43 +33,63 @@ describe("faviconUrlForOrigin", () => {
   });
 
   it("sends only the public hostname and requested size, never the port", () => {
-    expect(faviconUrlForOrigin("https://github.com:8443/acme/widgets?private=query", 64)).toBe(
-      "https://www.google.com/s2/favicons?domain=github.com&sz=64",
-    );
+    expect(
+      faviconUrlForOrigin(
+        "https://github.com:8443/acme/widgets?private=query",
+        64,
+      ),
+    ).toBe("https://www.google.com/s2/favicons?domain=github.com&sz=64");
   });
 
-  it.each([null, undefined, "", "invalid URL", "file:///tmp/private", "data:text/plain,private"])(
-    "rejects an invalid or unsupported origin %s",
-    (origin) => {
-      expect(faviconUrlForOrigin(origin)).toBeNull();
-    },
-  );
+  it.each([
+    null,
+    undefined,
+    "",
+    "invalid URL",
+    "file:///tmp/private",
+    "data:text/plain,private",
+  ])("rejects an invalid or unsupported origin %s", (origin) => {
+    expect(faviconUrlForOrigin(origin)).toBeNull();
+  });
 });
 
 describe("toolActivityFaviconUrl", () => {
   it("uses the page origin instead of a third-party favicon service", () => {
-    expect(toolActivityFaviconUrl({ pageUrl: "https://example.com/docs/page?q=1" }, "light")).toBe(
-      "https://example.com/favicon.ico",
-    );
-    expect(toolActivityFaviconUrl({ pageUrl: "http://localhost:5173/app" }, "light")).toBe(
-      "http://localhost:5173/favicon.ico",
-    );
+    expect(
+      toolActivityFaviconUrl(
+        { pageUrl: "https://example.com/docs/page?q=1" },
+        "light",
+      ),
+    ).toBe("https://example.com/favicon.ico");
+    expect(
+      toolActivityFaviconUrl({ pageUrl: "http://localhost:5173/app" }, "light"),
+    ).toBe("http://localhost:5173/favicon.ico");
   });
 
   it("selects site-owned light and dark variants without filtering full-color icons", () => {
-    expect(toolActivityFaviconUrl({ pageUrl: "https://github.com/openai/codex" }, "light")).toBe(
-      "https://github.githubassets.com/favicons/favicon.svg",
-    );
-    expect(toolActivityFaviconUrl({ pageUrl: "https://github.com/openai/codex" }, "dark")).toBe(
-      "https://github.githubassets.com/favicons/favicon-dark.svg",
-    );
+    expect(
+      toolActivityFaviconUrl(
+        { pageUrl: "https://github.com/openai/codex" },
+        "light",
+      ),
+    ).toBe("https://github.githubassets.com/favicons/favicon.svg");
+    expect(
+      toolActivityFaviconUrl(
+        { pageUrl: "https://github.com/openai/codex" },
+        "dark",
+      ),
+    ).toBe("https://github.githubassets.com/favicons/favicon-dark.svg");
 
     const fullColorIcon = {
       pageUrl: "https://example.com/docs",
       faviconUrl: "https://cdn.example.com/full-color.png",
     };
-    expect(toolActivityFaviconUrl(fullColorIcon, "light")).toBe(fullColorIcon.faviconUrl);
-    expect(toolActivityFaviconUrl(fullColorIcon, "dark")).toBe(fullColorIcon.faviconUrl);
+    expect(toolActivityFaviconUrl(fullColorIcon, "light")).toBe(
+      fullColorIcon.faviconUrl,
+    );
+    expect(toolActivityFaviconUrl(fullColorIcon, "dark")).toBe(
+      fullColorIcon.faviconUrl,
+    );
   });
 
   it("prefers a provider-supplied dark favicon", () => {
@@ -88,13 +108,19 @@ describe("toolActivityFaviconUrl", () => {
   it("accepts provider-supplied image URLs but rejects extension URLs", () => {
     expect(
       toolActivityFaviconUrl(
-        { pageUrl: "https://example.com/docs", faviconUrl: "https://example.com/icon.png" },
+        {
+          pageUrl: "https://example.com/docs",
+          faviconUrl: "https://example.com/icon.png",
+        },
         "light",
       ),
     ).toBe("https://example.com/icon.png");
     expect(
       toolActivityFaviconUrl(
-        { pageUrl: "https://example.com/docs", faviconUrl: "chrome-extension://example/_favicon/" },
+        {
+          pageUrl: "https://example.com/docs",
+          faviconUrl: "chrome-extension://example/_favicon/",
+        },
         "light",
       ),
     ).toBe("https://example.com/favicon.ico");

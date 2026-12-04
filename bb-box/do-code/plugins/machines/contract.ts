@@ -95,7 +95,11 @@ const MachineShape = Type.Unsafe<Machine>(Type.Any());
  * thread's starter's own computer, `unshared` where it was somebody else's that is no longer
  * shared with them (or was removed by its owner).
  */
-export type LostMachine = { id: string; name: string | null; reason: "removed" | "unshared" };
+export type LostMachine = {
+  id: string;
+  name: string | null;
+  reason: "removed" | "unshared";
+};
 
 /** A machine as the agent's `machines` tool lists it. */
 export type ListedMachine = {
@@ -144,14 +148,16 @@ export const machines = contract("machines", {
       kind: Type.Union([Type.String(), Type.Null()]),
     }),
     output: Type.Object({ default: Type.String() }),
-    description: "Choose the connector threads get a sandbox of their own from. The owner's.",
+    description:
+      "Choose the connector threads get a sandbox of their own from. The owner's.",
     doors: { http: { method: "PUT", path: "/machines/default" } },
   }),
   list: op({
     scope: "app",
     input: Type.Object({}),
     output: Type.Object({ machines: Type.Array(MachineShape) }),
-    description: "The server's machines, what people share, and the caller's own computers",
+    description:
+      "The server's machines, what people share, and the caller's own computers",
     doors: { http: { method: "GET", path: "/machines" } },
   }),
   create: op({
@@ -187,17 +193,23 @@ export const machines = contract("machines", {
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({
       machines: Type.Array(
-        Type.Unsafe<Machine & { machineKey: string; home: string | null; given?: boolean }>(
-          Type.Any(),
-        ),
+        Type.Unsafe<
+          Machine & { machineKey: string; home: string | null; given?: boolean }
+        >(Type.Any()),
       ),
     }),
   }),
 
   /** How one kind of machine comes to exist and is reached. */
-  connector: slot<MachineConnector>({ key: "id", description: "A way to a kind of machine" }),
+  connector: slot<MachineConnector>({
+    key: "id",
+    description: "A way to a kind of machine",
+  }),
   /** The slot connectors had before they had traits. What is added here is a direct connector. */
-  provider: slot<MachineProvider>({ key: "kind", description: "A kind of machine" }),
+  provider: slot<MachineProvider>({
+    key: "kind",
+    description: "A kind of machine",
+  }),
 
   /**
    * Run a command on a machine with no thread behind it: for a plugin's own upkeep, such as the
@@ -225,7 +237,9 @@ export const machines = contract("machines", {
     scope: "app",
     internal: true,
     input: Type.Object({ threadId: Type.String() }),
-    output: Type.Object({ machines: Type.Array(Type.Unsafe<ListedMachine>(Type.Any())) }),
+    output: Type.Object({
+      machines: Type.Array(Type.Unsafe<ListedMachine>(Type.Any())),
+    }),
   }),
   /** Let a thread onto a machine it asked its owner for. */
   grant: op({
@@ -241,7 +255,10 @@ export const machines = contract("machines", {
       allow: Type.Boolean(),
     }),
     /** `gone`: the computer asked for is no longer one the thread could be let onto. */
-    output: Type.Object({ ok: Type.Boolean(), gone: Type.Optional(Type.Boolean()) }),
+    output: Type.Object({
+      ok: Type.Boolean(),
+      gone: Type.Optional(Type.Boolean()),
+    }),
   }),
   /** Answer a thread that asked to use somebody's machine. Only the machine's owner can. */
   answerRequest: op({
@@ -257,8 +274,11 @@ export const machines = contract("machines", {
       action: Type.Union([Type.Literal("allow"), Type.Literal("deny")]),
     }),
     output: Type.Object({ ok: Type.Literal(true) }),
-    description: "Allow a thread onto a computer of yours it asked for, or not now",
-    doors: { http: { method: "POST", path: "/machines/:threadId/requests/:requestId" } },
+    description:
+      "Allow a thread onto a computer of yours it asked for, or not now",
+    doors: {
+      http: { method: "POST", path: "/machines/:threadId/requests/:requestId" },
+    },
   }),
 
   /**
@@ -371,12 +391,20 @@ export const machines = contract("machines", {
       /** Where it starts. Absent: where the thread is working. */
       cwd: Type.Optional(Type.String()),
       /** A name to give it, or to attach to if it is open. Absent: one is made up. */
-      terminalId: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9_.-]{1,64}$" })),
+      terminalId: Type.Optional(
+        Type.String({ pattern: "^[A-Za-z0-9_.-]{1,64}$" }),
+      ),
       env: Type.Optional(Type.Record(Type.String(), Type.String())),
     }),
     output: Type.Unsafe<Terminal>(Type.Any()),
     description: "Open a terminal on a machine the thread may use",
-    doors: { http: { method: "POST", path: "/threads/:threadId/terminals", status: 201 } },
+    doors: {
+      http: {
+        method: "POST",
+        path: "/threads/:threadId/terminals",
+        status: 201,
+      },
+    },
   }),
   terminalWrite: op({
     scope: "thread",
@@ -391,7 +419,12 @@ export const machines = contract("machines", {
     }),
     output: Type.Object({ ok: Type.Literal(true) }),
     description: "Type into a terminal",
-    doors: { http: { method: "POST", path: "/threads/:threadId/terminals/:terminalId/write" } },
+    doors: {
+      http: {
+        method: "POST",
+        path: "/threads/:threadId/terminals/:terminalId/write",
+      },
+    },
   }),
   terminalResize: op({
     scope: "thread",
@@ -406,7 +439,12 @@ export const machines = contract("machines", {
     }),
     output: Type.Object({ ok: Type.Literal(true) }),
     description: "Tell a terminal the size of its window",
-    doors: { http: { method: "POST", path: "/threads/:threadId/terminals/:terminalId/resize" } },
+    doors: {
+      http: {
+        method: "POST",
+        path: "/threads/:threadId/terminals/:terminalId/resize",
+      },
+    },
   }),
   terminalClose: op({
     scope: "thread",
@@ -416,14 +454,21 @@ export const machines = contract("machines", {
     input: Type.Object({ threadId: Type.String(), terminalId: Type.String() }),
     output: Type.Object({ ok: Type.Literal(true) }),
     description: "End a terminal",
-    doors: { http: { method: "DELETE", path: "/threads/:threadId/terminals/:terminalId" } },
+    doors: {
+      http: {
+        method: "DELETE",
+        path: "/threads/:threadId/terminals/:terminalId",
+      },
+    },
   }),
   terminalList: op({
     scope: "thread",
     // The thread's machine, looked at: its creator's alone, as everything that acts is (`look`).
     thread: "look",
     input: Type.Object({ threadId: Type.String() }),
-    output: Type.Object({ terminals: Type.Array(Type.Unsafe<Terminal>(Type.Any())) }),
+    output: Type.Object({
+      terminals: Type.Array(Type.Unsafe<Terminal>(Type.Any())),
+    }),
     description: "A thread's terminals",
     doors: { http: { method: "GET", path: "/threads/:threadId/terminals" } },
   }),
@@ -441,7 +486,12 @@ export const machines = contract("machines", {
     }),
     output: Type.Unsafe<TerminalOutput>(Type.Any()),
     description: "Read what a terminal printed from an offset on",
-    doors: { http: { method: "GET", path: "/threads/:threadId/terminals/:terminalId/output" } },
+    doors: {
+      http: {
+        method: "GET",
+        path: "/threads/:threadId/terminals/:terminalId/output",
+      },
+    },
   }),
   listDir: op({
     scope: "thread",
@@ -474,7 +524,10 @@ export const machines = contract("machines", {
     /** Null when there is nothing there. */
     output: Type.Object({
       path: Type.String(),
-      entry: Type.Union([Type.Unsafe<Omit<DirEntry, "name">>(Type.Any()), Type.Null()]),
+      entry: Type.Union([
+        Type.Unsafe<Omit<DirEntry, "name">>(Type.Any()),
+        Type.Null(),
+      ]),
     }),
   }),
   /** File names under a directory that contain `query`, as paths from that directory. */
@@ -483,7 +536,8 @@ export const machines = contract("machines", {
     // The thread's machine, looked at: its creator's alone, as everything that acts is (`look`).
     thread: "look",
     // Asked by the app's files panel as the person, who must be able to read the thread.
-    description: "Find files by name under a directory on a machine the thread may use",
+    description:
+      "Find files by name under a directory on a machine the thread may use",
     input: Type.Object({
       threadId: Type.String(),
       machine: Type.Optional(Type.String()),
@@ -517,7 +571,8 @@ export const machines = contract("machines", {
       signal?: AbortSignal,
     ) => Promise<MachineTarget | string>
   >({
-    description: "A machine a thread may use, by name or as something saved keeps it",
+    description:
+      "A machine a thread may use, by name or as something saved keeps it",
   }),
   /**
    * The computer something saved names, as it is now for the person the thread is for: found
@@ -533,7 +588,11 @@ export const machines = contract("machines", {
       threadId: Type.String(),
       computer: Type.Union([Type.String(), SavedComputerShape]),
     }),
-    output: Type.Object({ id: Type.String(), name: Type.String(), readOnly: Type.Boolean() }),
+    output: Type.Object({
+      id: Type.String(),
+      name: Type.String(),
+      readOnly: Type.Boolean(),
+    }),
   }),
   /** The machine a thread is working on, and where on it. */
   current: op({

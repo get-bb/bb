@@ -23,7 +23,10 @@ import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 function EnvironmentStageBadge() {
   const stageLabel = useEnvironmentStageLabel();
   const mode = useEnvironmentIdentificationMode();
-  const label = mode === "none" ? null : resolveEnvironmentIdentificationPillLabel(stageLabel);
+  const label =
+    mode === "none"
+      ? null
+      : resolveEnvironmentIdentificationPillLabel(stageLabel);
   if (label === null) return null;
   return (
     <span data-environment-identification="pill" className="flex shrink-0">
@@ -70,7 +73,8 @@ export function SidebarBrandWidthProbe({
 }) {
   const observeWidth = (probe: HTMLDivElement) => {
     return observeResize(probe, ([entry]) => {
-      if (entry) onWidthChange(entry.borderBoxSize[0]?.inlineSize ?? probe.offsetWidth);
+      if (entry)
+        onWidthChange(entry.borderBoxSize[0]?.inlineSize ?? probe.offsetWidth);
     });
   };
 
@@ -156,7 +160,10 @@ export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
 
 export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
   return (
-    <div className="flex shrink-0 flex-col gap-2 px-2 pt-1 pb-2" data-sidebar-footer="">
+    <div
+      className="flex shrink-0 flex-col gap-2 px-2 pt-1 pb-2"
+      data-sidebar-footer=""
+    >
       <SidebarThreadUndoNotice />
       <div className="flex flex-wrap items-center gap-3 empty:hidden">
         <SidebarUtilityMenu />

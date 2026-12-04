@@ -19,13 +19,19 @@ let browser: Browser;
 let ada: Page;
 let bea: Page;
 
-const frame = (page: Page): FrameLocator => page.frameLocator("iframe.app-frame");
+const frame = (page: Page): FrameLocator =>
+  page.frameLocator("iframe.app-frame");
 
 beforeAll(async () => {
-  platform = await startPlatform({ apps: appsDir(machinesApp), env: { HOME: tempDir("home") } });
+  platform = await startPlatform({
+    apps: appsDir(machinesApp),
+    env: { HOME: tempDir("home") },
+  });
   await platform.waitFor(/\[machines\] ready/, 60_000);
   browser = await launch("chromium");
-  ada = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  ada = await (
+    await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  ).newPage();
   await ada.goto(`${platform.url}/setup/${platform.setupToken}`);
   await ada.getByLabel("Name").fill("Ada Lovelace");
   await ada.getByLabel("Email").fill("ada@example.com");
@@ -36,7 +42,9 @@ beforeAll(async () => {
   await ada.goto(`${platform.url}/settings`);
   await ada.getByRole("button", { name: "Create an invitation link" }).click();
   const link = await ada.getByLabel("Invitation link").inputValue();
-  bea = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  bea = await (
+    await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  ).newPage();
   await bea.goto(link);
   await bea.getByLabel("Name").fill("Bea Hopper");
   await bea.getByLabel("Email").fill("bea@example.com");
@@ -59,16 +67,24 @@ describe("Machines' page", () => {
     const code = page.getByRole("textbox", { name: "Pairing code" });
     await code.waitFor({ timeout: 30_000 });
     // The row's title on one line, not a column a letter or two wide.
-    const title = await page.locator("span", { hasText: /^Pairing code$/ }).boundingBox();
+    const title = await page
+      .locator("span", { hasText: /^Pairing code$/ })
+      .boundingBox();
     expect(title!.width).toBeGreaterThan(80);
     expect(title!.height).toBeLessThan(40);
     // The field and Continue within the page.
-    const continueBox = await page.getByRole("button", { name: "Continue" }).boundingBox();
+    const continueBox = await page
+      .getByRole("button", { name: "Continue" })
+      .boundingBox();
     expect(continueBox!.x + continueBox!.width).toBeLessThanOrEqual(390);
     expect((await code.boundingBox())!.width).toBeGreaterThan(120);
     const overflow = await page
       .locator("body")
-      .evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      .evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      );
     expect(overflow).toBe(0);
     await ada.setViewportSize({ width: 1440, height: 900 });
   });
@@ -90,7 +106,9 @@ describe("Machines' page", () => {
       };
     });
     expect(line.y - box.y).toBeGreaterThanOrEqual(10);
-    expect(box.y + box.height - (line.y + line.height)).toBeGreaterThanOrEqual(10);
+    expect(box.y + box.height - (line.y + line.height)).toBeGreaterThanOrEqual(
+      10,
+    );
     expect(line.x - box.x).toBeGreaterThanOrEqual(12);
   });
 
@@ -98,7 +116,9 @@ describe("Machines' page", () => {
     await ada.goto(`${platform.url}/a/machines/`);
     const server = frame(ada).locator('[data-machine-row="server"]');
     await server.waitFor({ timeout: 30_000 });
-    await expect.poll(async () => (await server.textContent()) ?? "").toContain("home ");
+    await expect
+      .poll(async () => (await server.textContent()) ?? "")
+      .toContain("home ");
     expect(await server.textContent()).not.toContain("Paired on");
     expect(await server.textContent()).toContain("The computer bb box runs on");
   });
@@ -117,7 +137,11 @@ describe("Machines' page", () => {
   });
 
   test("Cancel on the confirm page refuses the computer asking: its program hears it and stops", async () => {
-    const laptop = await pairDaemon(`${platform.url}/open/machines`, "--name", "not-mine");
+    const laptop = await pairDaemon(
+      `${platform.url}/open/machines`,
+      "--name",
+      "not-mine",
+    );
     await bea.goto(laptop.verifyUrl);
     const page = frame(bea);
     await page
@@ -125,14 +149,20 @@ describe("Machines' page", () => {
       .waitFor({ timeout: 30_000 });
     await page.getByRole("button", { name: "Cancel" }).click();
     // Back on Computers, and nothing of it there.
-    await page.getByRole("textbox", { name: "Pairing code" }).waitFor({ timeout: 30_000 });
+    await page
+      .getByRole("textbox", { name: "Pairing code" })
+      .waitFor({ timeout: 30_000 });
     await new Promise<void>((resolve) =>
-      laptop.child.exitCode !== null ? resolve() : laptop.child.once("exit", () => resolve()),
+      laptop.child.exitCode !== null
+        ? resolve()
+        : laptop.child.once("exit", () => resolve()),
     );
     expect(laptop.child.exitCode).toBe(1);
     expect(laptop.output()).toContain(
       "Pairing was cancelled on the page. To pair this computer, run the command again.",
     );
-    expect((await page.locator("body").textContent()) ?? "").not.toContain("not-mine");
+    expect((await page.locator("body").textContent()) ?? "").not.toContain(
+      "not-mine",
+    );
   });
 });

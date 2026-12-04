@@ -12,5 +12,9 @@ function getServerSnapshot() {
 }
 
 export function useSoftwareKeyboardOpen() {
-  return useSyncExternalStore(store.subscribe, store.getSnapshot, getServerSnapshot);
+  return useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    getServerSnapshot,
+  );
 }

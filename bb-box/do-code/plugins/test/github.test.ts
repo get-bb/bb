@@ -1,5 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Resource, ThreadState, ThreadSummary } from "@do-code/protocol";
@@ -39,7 +46,9 @@ const until = async <T>(
     // failed the next line as something else (a pull request read as "open" there was a thread
     // that had not settled, and had not heard of it being closed).
     if (Date.now() > end)
-      throw new Error(`Waited ${ms} ms in vain; last read: ${JSON.stringify(value)}`);
+      throw new Error(
+        `Waited ${ms} ms in vain; last read: ${JSON.stringify(value)}`,
+      );
     await wait(50);
   }
 };
@@ -54,16 +63,26 @@ describe("reading GitHub", () => {
     };
     const start = 1_000_000;
     // Worked in a minute ago: a minute after the last look.
-    expect(nextRefreshAt({ refreshedAt: start, activityAt: start }, start + 10_000, cadence)).toBe(
-      start + 60_000,
-    );
+    expect(
+      nextRefreshAt(
+        { refreshedAt: start, activityAt: start },
+        start + 10_000,
+        cadence,
+      ),
+    ).toBe(start + 60_000);
     // Quiet for over an hour: five minutes after the last look.
     const later = start + 3_700_000;
-    expect(nextRefreshAt({ refreshedAt: later - 1000, activityAt: start }, later, cadence)).toBe(
-      later - 1000 + 300_000,
-    );
+    expect(
+      nextRefreshAt(
+        { refreshedAt: later - 1000, activityAt: start },
+        later,
+        cadence,
+      ),
+    ).toBe(later - 1000 + 300_000);
     // Overdue is now, never the past.
-    expect(nextRefreshAt({ refreshedAt: 0, activityAt: start }, later, cadence)).toBe(later);
+    expect(
+      nextRefreshAt({ refreshedAt: 0, activityAt: start }, later, cadence),
+    ).toBe(later);
   });
 
   it("looks less and less often at a quiet thread nobody has open, and soon again once one does", () => {
@@ -95,14 +114,18 @@ describe("reading GitHub", () => {
     expect(nextRefreshAt(last, now, DEFAULT_CADENCE, true)).toBe(now);
 
     // As a deployment writes the steps, in any order; anything else is not taken.
-    expect(unwatchedSteps("86400000:7200000, 7200000:1800000")).toEqual(DEFAULT_CADENCE.unwatched);
+    expect(unwatchedSteps("86400000:7200000, 7200000:1800000")).toEqual(
+      DEFAULT_CADENCE.unwatched,
+    );
     expect(unwatchedSteps(undefined)).toBeUndefined();
     expect(unwatchedSteps("often")).toBeUndefined();
     expect(unwatchedSteps("100:0")).toBeUndefined();
   });
 
   it("counts statuses and check runs together, and takes each reviewer's last word", () => {
-    expect(countChecks({ statuses: [] }, { check_runs: [] }).state).toBe("none");
+    expect(countChecks({ statuses: [] }, { check_runs: [] }).state).toBe(
+      "none",
+    );
     expect(
       countChecks(
         { statuses: [{ state: "success" }] },
@@ -116,29 +139,38 @@ describe("reading GitHub", () => {
       ).state,
     ).toBe("failing");
     expect(
-      countChecks(null, { check_runs: [{ status: "completed", conclusion: "skipped" }] }).state,
+      countChecks(null, {
+        check_runs: [{ status: "completed", conclusion: "skipped" }],
+      }).state,
     ).toBe("passing");
     const by = (login: string, state: string) => ({ user: { login }, state });
-    expect(reviewOf([by("a", "CHANGES_REQUESTED"), by("a", "APPROVED")], 0)).toBe("approved");
-    expect(reviewOf([by("a", "APPROVED"), by("b", "CHANGES_REQUESTED")], 0)).toBe(
-      "changes_requested",
-    );
+    expect(
+      reviewOf([by("a", "CHANGES_REQUESTED"), by("a", "APPROVED")], 0),
+    ).toBe("approved");
+    expect(
+      reviewOf([by("a", "APPROVED"), by("b", "CHANGES_REQUESTED")], 0),
+    ).toBe("changes_requested");
     expect(reviewOf([by("a", "COMMENTED")], 1)).toBe("review_required");
     expect(reviewOf([], 0)).toBeNull();
   });
 
   it("takes a pull request's address and a remote's apart", () => {
     const place = placeFrom({});
-    expect(parsePullRequestUrl("see https://github.com/acme/widgets/pull/12/files", place)).toEqual(
-      {
-        host: "github.com",
-        owner: "acme",
-        repo: "widgets",
-        number: 12,
-        url: "https://github.com/acme/widgets/pull/12",
-      },
-    );
-    expect(parsePullRequestUrl("https://gitlab.com/acme/widgets/pull/12", place)).toBeNull();
+    expect(
+      parsePullRequestUrl(
+        "see https://github.com/acme/widgets/pull/12/files",
+        place,
+      ),
+    ).toEqual({
+      host: "github.com",
+      owner: "acme",
+      repo: "widgets",
+      number: 12,
+      url: "https://github.com/acme/widgets/pull/12",
+    });
+    expect(
+      parsePullRequestUrl("https://gitlab.com/acme/widgets/pull/12", place),
+    ).toBeNull();
     expect(repositoryOfRemote("git@github.com:acme/widgets.git")).toEqual({
       owner: "acme",
       repo: "widgets",
@@ -192,7 +224,10 @@ describe("what `gh pr view` prints", () => {
       syncedAt: 5,
     });
     expect(
-      stateFromGh(printed({ state: "CLOSED", closedAt: "2026-10-14T11:00:00Z" }), 5),
+      stateFromGh(
+        printed({ state: "CLOSED", closedAt: "2026-10-14T11:00:00Z" }),
+        5,
+      ),
     ).toMatchObject({
       state: "closed",
       closedAt: Date.parse("2026-10-14T11:00:00Z"),
@@ -215,7 +250,11 @@ describe("what `gh pr view` prints", () => {
           isDraft: true,
           statusCheckRollup: [
             { __typename: "StatusContext", state: "FAILURE" },
-            { __typename: "CheckRun", status: "COMPLETED", conclusion: "SKIPPED" },
+            {
+              __typename: "CheckRun",
+              status: "COMPLETED",
+              conclusion: "SKIPPED",
+            },
           ],
         }),
         5,
@@ -240,7 +279,9 @@ describe("what `gh pr view` prints", () => {
         { mode: 0o755 },
       );
       const command = ghViewCommand("https://github.com/acme/tools/pull/9");
-      expect(command).toContain("gh pr view 'https://github.com/acme/tools/pull/9' --json state,");
+      expect(command).toContain(
+        "gh pr view 'https://github.com/acme/tools/pull/9' --json state,",
+      );
       const printed = execFileSync("/bin/sh", ["-c", command], {
         env: { PATH: "/nonexistent", HOME: home },
         encoding: "utf8",
@@ -282,7 +323,10 @@ describe("the pull requests of a thread whose owner has not connected GitHub", (
       ? rmSync(answerFor(number), { force: true })
       : writeFileSync(answerFor(number), JSON.stringify(body));
   const calls = (number: number) =>
-    (existsSync(join(bin, "calls")) ? readFileSync(join(bin, "calls"), "utf8") : "")
+    (existsSync(join(bin, "calls"))
+      ? readFileSync(join(bin, "calls"), "utf8")
+      : ""
+    )
       .split("\n")
       .filter((line) => line.includes(`/pull/${number} `));
   const open = (change: object = {}) => ({
@@ -296,14 +340,20 @@ describe("the pull requests of a thread whose owner has not connected GitHub", (
     closedAt: null,
     updatedAt: new Date().toISOString(),
     reviewDecision: "",
-    statusCheckRollup: [{ __typename: "CheckRun", status: "COMPLETED", conclusion: "SUCCESS" }],
+    statusCheckRollup: [
+      { __typename: "CheckRun", status: "COMPLETED", conclusion: "SUCCESS" },
+    ],
     mergeable: "MERGEABLE",
     author: { login: "sawyer" },
     ...change,
   });
   const prs = async (threadId: string) =>
     (
-      await bb.api<{ resources: Resource[] }>("sawyer", "GET", `/api/v1/resources/${threadId}`)
+      await bb.api<{ resources: Resource[] }>(
+        "sawyer",
+        "GET",
+        `/api/v1/resources/${threadId}`,
+      )
     ).resources.filter((one) => one.kind === "pull-request");
   const summary = (threadId: string) =>
     bb.api<ThreadSummary>("sawyer", "GET", `/api/v1/threads/${threadId}`);
@@ -347,8 +397,13 @@ describe("the pull requests of a thread whose owner has not connected GitHub", (
 
   it("are read through `gh` on the owner's own computer, and the thread settles by itself when one is closed", async () => {
     const thread = await newThread(bb);
-    await callTool(bb, thread.id, "machines", { action: "use", name: "laptop" });
-    expect(await bb.api("sawyer", "GET", `/api/v1/github/${thread.id}/status`)).toEqual({
+    await callTool(bb, thread.id, "machines", {
+      action: "use",
+      name: "laptop",
+    });
+    expect(
+      await bb.api("sawyer", "GET", `/api/v1/github/${thread.id}/status`),
+    ).toEqual({
       connected: false,
     });
     answer(9, open({ reviewDecision: "REVIEW_REQUIRED" }));
@@ -372,12 +427,21 @@ describe("the pull requests of a thread whose owner has not connected GitHub", (
       () => summary(thread.id),
       (one) => one.facts?.pullRequests?.[0]?.head === "fix",
     );
-    expect(before.facts!.pullRequests![0]).toMatchObject({ state: "open", number: 9 });
+    expect(before.facts!.pullRequests![0]).toMatchObject({
+      state: "open",
+      number: 9,
+    });
     expect(before.settledAt).toBeNull();
 
     // Closed without being merged, after the last thing a person wrote here: the thread hears
     // of it at its next look and settles by itself, as it does for one that was merged.
-    answer(9, open({ state: "CLOSED", closedAt: new Date(Date.now() + 1000).toISOString() }));
+    answer(
+      9,
+      open({
+        state: "CLOSED",
+        closedAt: new Date(Date.now() + 1000).toISOString(),
+      }),
+    );
     const settled = await until(
       () => summary(thread.id),
       (one) => one.settledBy === "auto",
@@ -403,7 +467,10 @@ describe("the pull requests of a thread whose owner has not connected GitHub", (
     // On the owner's computer with `gh` not signed in: asked as it is tracked and at the
     // look that follows, and then left alone, not asked every time the clock comes round.
     const thread = await newThread(bb);
-    await callTool(bb, thread.id, "machines", { action: "use", name: "laptop" });
+    await callTool(bb, thread.id, "machines", {
+      action: "use",
+      name: "laptop",
+    });
     answer(12, null);
     await track(thread.id, 12);
     await wait(900);
@@ -414,7 +481,8 @@ describe("the pull requests of a thread whose owner has not connected GitHub", (
     answer(12, open({ title: "Signed in now" }));
     const read = await until(
       () => prs(thread.id),
-      (all) => (all[0]?.state as { state?: string } | undefined)?.state === "open",
+      (all) =>
+        (all[0]?.state as { state?: string } | undefined)?.state === "open",
       6000,
     );
     expect(read[0]).toMatchObject({
@@ -429,14 +497,24 @@ describe("a person's GitHub", () => {
   let gh: Awaited<ReturnType<typeof fakeGithub>>;
   const closing: (() => void)[] = [];
   const said: string[] = [];
-  const api = async <T>(user: string, method: string, path: string, body?: unknown): Promise<T> => {
+  const api = async <T>(
+    user: string,
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<T> => {
     const response = await bb.request(user, method, `/api/v1${path}`, body);
     const text = await response.text();
     said.push(text);
     if (!response.ok) throw new Error(`${response.status} ${text}`);
     return JSON.parse(text) as T;
   };
-  const bash = (threadId: string, command: string, user = "sawyer", machine?: string) =>
+  const bash = (
+    threadId: string,
+    command: string,
+    user = "sawyer",
+    machine?: string,
+  ) =>
     callTool(
       bb,
       threadId,
@@ -445,10 +523,15 @@ describe("a person's GitHub", () => {
       user,
     );
   const prs = async (threadId: string, user = "sawyer") =>
-    (await api<{ resources: Resource[] }>(user, "GET", `/resources/${threadId}`)).resources.filter(
-      (one) => one.kind === "pull-request",
-    );
-  const summary = (threadId: string) => api<ThreadSummary>("sawyer", "GET", `/threads/${threadId}`);
+    (
+      await api<{ resources: Resource[] }>(
+        user,
+        "GET",
+        `/resources/${threadId}`,
+      )
+    ).resources.filter((one) => one.kind === "pull-request");
+  const summary = (threadId: string) =>
+    api<ThreadSummary>("sawyer", "GET", `/threads/${threadId}`);
 
   beforeAll(async () => {
     gh = await fakeGithub();
@@ -478,13 +561,23 @@ describe("a person's GitHub", () => {
       connected: false,
       deviceFlow: true,
     });
-    const refused = await bb.request("sawyer", "POST", "/api/v1/github/connection", {
-      token: "ghp_nobody00000000",
-    });
+    const refused = await bb.request(
+      "sawyer",
+      "POST",
+      "/api/v1/github/connection",
+      {
+        token: "ghp_nobody00000000",
+      },
+    );
     expect(refused.status).toBe(400);
-    const connection = await api<Record<string, unknown>>("sawyer", "POST", "/github/connection", {
-      token: TOKEN,
-    });
+    const connection = await api<Record<string, unknown>>(
+      "sawyer",
+      "POST",
+      "/github/connection",
+      {
+        token: TOKEN,
+      },
+    );
     expect(connection).toMatchObject({
       connected: true,
       login: "sawyerhood",
@@ -492,7 +585,11 @@ describe("a person's GitHub", () => {
       scopes: ["repo", "read:org"],
     });
     // What the settings page draws: who, their picture, what the token may do. Never the token.
-    const read = await api<Record<string, unknown>>("sawyer", "GET", "/github/connection");
+    const read = await api<Record<string, unknown>>(
+      "sawyer",
+      "GET",
+      "/github/connection",
+    );
     expect(read).toEqual({
       connected: true,
       login: "sawyerhood",
@@ -512,7 +609,11 @@ describe("a person's GitHub", () => {
   });
 
   it("lists the person's own pull requests, newest change first, and asks GitHub once a minute", async () => {
-    const pull = (number: number, at: string, more: Record<string, unknown>) => ({
+    const pull = (
+      number: number,
+      at: string,
+      more: Record<string, unknown>,
+    ) => ({
       number,
       title: `Change ${number}`,
       state: "open" as const,
@@ -537,13 +638,20 @@ describe("a person's GitHub", () => {
         merged_at: "2026-11-01T10:00:00Z",
       }),
     );
-    gh.pulls.set("acme/site#2", pull(2, "2026-11-03T10:00:00Z", { draft: true }));
-    gh.pulls.set("acme/site#3", pull(3, "2026-11-02T10:00:00Z", { state: "closed" }));
+    gh.pulls.set(
+      "acme/site#2",
+      pull(2, "2026-11-03T10:00:00Z", { draft: true }),
+    );
+    gh.pulls.set(
+      "acme/site#3",
+      pull(3, "2026-11-02T10:00:00Z", { state: "closed" }),
+    );
     gh.pulls.set(
       "acme/site#4",
       pull(4, "2026-11-04T10:00:00Z", { user: { login: "someone-else" } }),
     );
-    const searches = () => gh.seen.filter((one) => one.path === "/search/issues").length;
+    const searches = () =>
+      gh.seen.filter((one) => one.path === "/search/issues").length;
     const before = searches();
     const listed = await api<{
       connected: boolean;
@@ -584,28 +692,37 @@ describe("a person's GitHub", () => {
       nextPage: null,
     });
     expect(searches()).toBe(before + 3);
-    for (const key of ["acme/site#1", "acme/site#2", "acme/site#3", "acme/site#4"])
+    for (const key of [
+      "acme/site#1",
+      "acme/site#2",
+      "acme/site#3",
+      "acme/site#4",
+    ])
       gh.pulls.delete(key);
   });
 
   it("connects by a code typed in at GitHub", async () => {
-    const started = await api<{ userCode: string; verificationUri: string; interval: number }>(
-      "maya",
-      "POST",
-      "/github/connection/device",
-    );
+    const started = await api<{
+      userCode: string;
+      verificationUri: string;
+      interval: number;
+    }>("maya", "POST", "/github/connection/device");
     expect(started).toMatchObject({
       userCode: "WDJB-MJHT",
       verificationUri: `${gh.url}/login/device`,
       interval: 1,
     });
     expect(JSON.stringify(started)).not.toContain(gh.device.code);
-    expect(await api("maya", "POST", "/github/connection/device/poll")).toEqual({
-      status: "pending",
-      interval: 1,
-    });
+    expect(await api("maya", "POST", "/github/connection/device/poll")).toEqual(
+      {
+        status: "pending",
+        interval: 1,
+      },
+    );
     gh.device.token = DEVICE_TOKEN;
-    expect(await api("maya", "POST", "/github/connection/device/poll")).toMatchObject({
+    expect(
+      await api("maya", "POST", "/github/connection/device/poll"),
+    ).toMatchObject({
       status: "done",
       connection: { connected: true, login: "maya-dev", deviceFlow: true },
     });
@@ -623,8 +740,16 @@ describe("a person's GitHub", () => {
     });
     try {
       const read = async (method: string, path: string, body?: unknown) => {
-        const response = await plain.request("sawyer", method, `/api/v1${path}`, body);
-        return { status: response.status, json: JSON.parse(await response.text()) };
+        const response = await plain.request(
+          "sawyer",
+          method,
+          `/api/v1${path}`,
+          body,
+        );
+        return {
+          status: response.status,
+          json: JSON.parse(await response.text()),
+        };
       };
       expect((await read("GET", "/github/connection")).json).toEqual({
         connected: false,
@@ -634,7 +759,9 @@ describe("a person's GitHub", () => {
       expect(started.status).toBeGreaterThanOrEqual(400);
       expect(started.json.error).toContain("personal access token");
       // A token still connects, and the answer goes on saying that a code cannot be had.
-      expect((await read("POST", "/github/connection", { token: TOKEN })).json).toMatchObject({
+      expect(
+        (await read("POST", "/github/connection", { token: TOKEN })).json,
+      ).toMatchObject({
         connected: true,
         login: "sawyerhood",
         deviceFlow: false,
@@ -675,7 +802,9 @@ describe("a person's GitHub", () => {
       "maya",
     );
     expect(hers.call.output).toContain("gh=none count=none");
-    expect(await api("maya", "GET", `/github/${mayas.id}/status`)).toEqual({ connected: false });
+    expect(await api("maya", "GET", `/github/${mayas.id}/status`)).toEqual({
+      connected: false,
+    });
     const refused = await callTool(
       bb,
       mayas.id,
@@ -706,16 +835,28 @@ describe("a person's GitHub", () => {
     );
     expect(made.call.output).toContain("made");
     // The thread's own worktree and branch, as the agent starts work on a repository.
-    const started = await callTool(bb, thread.id, "worktree", { repository: "widgets" });
+    const started = await callTool(bb, thread.id, "worktree", {
+      repository: "widgets",
+    });
     expect(started.call.status).toBe("done");
     const worktree = (
-      await api<{ resources: Resource[] }>("sawyer", "GET", `/resources/${thread.id}`)
+      await api<{ resources: Resource[] }>(
+        "sawyer",
+        "GET",
+        `/resources/${thread.id}`,
+      )
     ).resources.find((one) => one.kind === "worktree")!;
     const branch = (worktree.data as { branch: string }).branch;
     await bash(thread.id, "echo two > b.txt");
-    await callTool(bb, thread.id, "commit", { resourceId: worktree.id, message: "Add b" });
+    await callTool(bb, thread.id, "commit", {
+      resourceId: worktree.id,
+      message: "Add b",
+    });
     // The commit is by who the owner is at GitHub.
-    const by = await bash(thread.id, "git log -1 --format='%an <%ae> / %cn <%ce>'");
+    const by = await bash(
+      thread.id,
+      "git log -1 --format='%an <%ae> / %cn <%ce>'",
+    );
     expect(by.call.output).toContain(
       "Sawyer Hood <4242+sawyerhood@users.noreply.github.com> / Sawyer Hood <4242+sawyerhood@users.noreply.github.com>",
     );
@@ -812,13 +953,20 @@ describe("a person's GitHub", () => {
       notModified: number;
       requests: number;
     }>("sawyer", "POST", `/github/${thread.id}/refresh`);
-    expect(same).toEqual({ checked: 1, changed: 0, notModified: 3, requests: 3 });
+    expect(same).toEqual({
+      checked: 1,
+      changed: 0,
+      notModified: 3,
+      requests: 3,
+    });
     expect((await prs(thread.id))[0]).toEqual(before);
 
     // Checks and a review arrive; the thread's alarm reads them with nobody asking.
     gh.statuses.set("sha-1", [{ state: "success" }]);
     gh.runs.set("sha-1", [{ status: "completed", conclusion: "success" }]);
-    gh.reviews.set("acme/widgets#1", [{ user: { login: "maya-dev" }, state: "APPROVED" }]);
+    gh.reviews.set("acme/widgets#1", [
+      { user: { login: "maya-dev" }, state: "APPROVED" },
+    ]);
     gh.change("acme/widgets#1", { draft: false });
     const passing = await until(
       () => summary(thread.id),
@@ -847,7 +995,9 @@ describe("a person's GitHub", () => {
       (one) => one.settledBy === "auto",
       40_000,
     );
-    expect(settledNow.facts!.pullRequests![0]).toMatchObject({ state: "merged" });
+    expect(settledNow.facts!.pullRequests![0]).toMatchObject({
+      state: "merged",
+    });
     expect(settledNow.settledBy).toBe("auto");
     // It is over: nothing asks GitHub about it any more.
     await wait(300);
@@ -896,7 +1046,10 @@ describe("a person's GitHub", () => {
         checks: { state: "failing", failing: 1 },
       },
     });
-    await callTool(bb, busy.id, "bash", { command: "sleep 3", run_in_background: true });
+    await callTool(bb, busy.id, "bash", {
+      command: "sleep 3",
+      run_in_background: true,
+    });
     merge("acme/tools#7");
     const merged = await until(
       () => summary(busy.id),
@@ -938,9 +1091,11 @@ describe("a person's GitHub", () => {
       action: "track",
       url: `${gh.url}/acme/tools/pull/8`,
     });
-    expect((await prs(off.id)).map((one) => (one.data as { linkedBy?: string }).linkedBy)).toEqual([
-      "user",
-    ]);
+    expect(
+      (await prs(off.id)).map(
+        (one) => (one.data as { linkedBy?: string }).linkedBy,
+      ),
+    ).toEqual(["user"]);
     merge("acme/tools#8");
     const linked = await until(
       () => summary(off.id),
@@ -948,7 +1103,10 @@ describe("a person's GitHub", () => {
     );
     expect(linked.facts!.pullRequests![0]!.trackedBy).toBe("user");
     await wait(600);
-    expect(await summary(off.id)).toMatchObject({ settledAt: null, settledBy: null });
+    expect(await summary(off.id)).toMatchObject({
+      settledAt: null,
+      settledBy: null,
+    });
     await api("sawyer", "PATCH", "/server/settings", {
       autoSettleOnMerge: true,
     });
@@ -984,12 +1142,12 @@ describe("a person's GitHub", () => {
       const audit = await (await bb.request("sawyer", "GET", log)).text();
       expect(audit).not.toContain(TOKEN);
     }
-    const threads = await bb.api<{ threads?: ThreadSummary[] } | ThreadSummary[]>(
-      "sawyer",
-      "GET",
-      "/api/v1/threads",
-    );
-    for (const thread of Array.isArray(threads) ? threads : (threads.threads ?? [])) {
+    const threads = await bb.api<
+      { threads?: ThreadSummary[] } | ThreadSummary[]
+    >("sawyer", "GET", "/api/v1/threads");
+    for (const thread of Array.isArray(threads)
+      ? threads
+      : (threads.threads ?? [])) {
       const state = await bb.api<ThreadState>(
         "sawyer",
         "GET",

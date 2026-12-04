@@ -466,9 +466,16 @@ export const MIGRATIONS: readonly (readonly string[])[] = [
 
 const VERSION_KEY = "schema_version";
 
-export async function readMeta(db: AppDatabase, key: string): Promise<string | undefined> {
-  return (await db.get<{ value: string }>("SELECT value FROM docode_meta WHERE key = ?", key))
-    ?.value;
+export async function readMeta(
+  db: AppDatabase,
+  key: string,
+): Promise<string | undefined> {
+  return (
+    await db.get<{ value: string }>(
+      "SELECT value FROM docode_meta WHERE key = ?",
+      key,
+    )
+  )?.value;
 }
 
 /**
@@ -480,7 +487,10 @@ export async function readMeta(db: AppDatabase, key: string): Promise<string | u
  * could run a migration that does not fail twice (an UPDATE) and write that older version back,
  * and the migrations after it then ran again and failed.
  */
-export function migrateAppDatabase(db: AppDatabase, upTo = MIGRATIONS.length): Promise<void> {
+export function migrateAppDatabase(
+  db: AppDatabase,
+  upTo = MIGRATIONS.length,
+): Promise<void> {
   const next = (migrating.get(db) ?? Promise.resolve())
     .catch(() => undefined)
     .then(() => migrateNow(db, upTo));

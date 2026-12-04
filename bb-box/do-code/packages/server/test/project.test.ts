@@ -1,20 +1,40 @@
 import type { ChatMessage, ToolPart } from "@do-code/protocol";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-durable";
 import { describe, expect, it } from "vitest";
-import { activeEntries, projectChat, projectPast } from "../src/thread/project.ts";
+import {
+  activeEntries,
+  projectChat,
+  projectPast,
+} from "../src/thread/project.ts";
 
 let next = 1;
-const entry = (kind: string, model?: unknown[], extra: object = {}): EntryRecord =>
-  ({ id: next++, conversationId: "c", kind, model, ...extra }) as unknown as EntryRecord;
+const entry = (
+  kind: string,
+  model?: unknown[],
+  extra: object = {},
+): EntryRecord =>
+  ({
+    id: next++,
+    conversationId: "c",
+    kind,
+    model,
+    ...extra,
+  }) as unknown as EntryRecord;
 
 const user = (text: string, timestamp: number) =>
-  entry("pi.user", [{ role: "user", content: [{ type: "text", text }], timestamp }]);
+  entry("pi.user", [
+    { role: "user", content: [{ type: "text", text }], timestamp },
+  ]);
 
 const asking = (timestamp: number, calls: { id: string; name: string }[]) =>
   entry("pi.assistant", [
     {
       role: "assistant",
-      content: calls.map((call) => ({ type: "toolCall", ...call, arguments: {} })),
+      content: calls.map((call) => ({
+        type: "toolCall",
+        ...call,
+        arguments: {},
+      })),
       provider: "test",
       model: "m",
       stopReason: "toolUse",
@@ -42,7 +62,10 @@ const view = (entries: EntryRecord[], live?: object): ConversationView =>
 const toolOf = (messages: ChatMessage[], id: string): ToolPart =>
   messages
     .flatMap((message) => message.parts)
-    .find((part): part is ToolPart => part.type === "tool" && part.toolCallId === id)!;
+    .find(
+      (part): part is ToolPart =>
+        part.type === "tool" && part.toolCallId === id,
+    )!;
 
 describe("a running tool call", () => {
   const entries = () => [
@@ -61,7 +84,11 @@ describe("a running tool call", () => {
   };
 
   it("says when it started, from the time its task began", () => {
-    const state = projectChat(view(entries(), live), undefined, new Map([["a", 3_500]]));
+    const state = projectChat(
+      view(entries(), live),
+      undefined,
+      new Map([["a", 3_500]]),
+    );
     const running = toolOf(state.messages, "a");
     expect(running.status).toBe("running");
     expect(running.startedAt).toBe(3_500);
@@ -81,19 +108,33 @@ describe("a running tool call", () => {
 
 describe("the time of the compaction notice", () => {
   it("is the compaction's own when it begins the transcript", () => {
-    const messages = projectPast([compaction(50_000), user("Older, kept", 40_000)]);
-    expect(messages[0]!.parts[0]).toMatchObject({ type: "notice", kind: "compaction" });
+    const messages = projectPast([
+      compaction(50_000),
+      user("Older, kept", 40_000),
+    ]);
+    expect(messages[0]!.parts[0]).toMatchObject({
+      type: "notice",
+      kind: "compaction",
+    });
     expect(messages[0]!.createdAt).toBe(50_000);
   });
 
   it("is the next entry's when the compaction has none", () => {
-    const messages = projectPast([compaction(), user("Kept", 40_000), user("Later", 60_000)]);
+    const messages = projectPast([
+      compaction(),
+      user("Kept", 40_000),
+      user("Later", 60_000),
+    ]);
     expect(messages[0]!.createdAt).toBe(40_000);
-    expect(messages.map((message) => message.createdAt)).toEqual([40_000, 40_000, 60_000]);
+    expect(messages.map((message) => message.createdAt)).toEqual([
+      40_000, 40_000, 60_000,
+    ]);
   });
 
   it("is never the start of the epoch while anything has a time", () => {
-    const messages = projectChat(view([compaction(), user("Kept", 40_000)])).messages;
+    const messages = projectChat(
+      view([compaction(), user("Kept", 40_000)]),
+    ).messages;
     expect(messages[0]!.createdAt).toBe(40_000);
   });
 
@@ -118,13 +159,14 @@ describe("the active transcript of a view's window", () => {
     const second = entry("pi.compaction", [], { head: between.id });
     const last = user("last", 5);
     // In entry order, as a window holds them: each marker in its place.
-    expect(activeEntries([old, kept, first, between, later, second, last])).toEqual([
-      second,
+    expect(
+      activeEntries([old, kept, first, between, later, second, last]),
+    ).toEqual([second, between, later, last]);
+    expect(activeEntries([old, kept, first, between])).toEqual([
+      first,
+      kept,
       between,
-      later,
-      last,
     ]);
-    expect(activeEntries([old, kept, first, between])).toEqual([first, kept, between]);
   });
 
   it("is the marker and what follows after a fresh start", () => {

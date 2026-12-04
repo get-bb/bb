@@ -25,7 +25,9 @@ export function findProjectForChangeRequest(
     const identity = project.repositoryIdentity;
     return (
       identity?.provider !== undefined &&
-      sourceControlClients.get(identity.provider).isChangeRequestInRepository(identity, link)
+      sourceControlClients
+        .get(identity.provider)
+        .isChangeRequestInRepository(identity, link)
     );
   });
 }
@@ -40,7 +42,9 @@ export function findProjectOnChangeRequestHost(
     const identity = project.repositoryIdentity;
     return (
       identity?.provider !== undefined &&
-      sourceControlClients.get(identity.provider).canReadChangeRequestOnHost(identity, link)
+      sourceControlClients
+        .get(identity.provider)
+        .canReadChangeRequestOnHost(identity, link)
     );
   });
 }
@@ -54,12 +58,17 @@ export function shouldOpenPullRequestExternally(
 
 export function useOpenPrLink(threadRef?: ScopedThreadRef) {
   const openLink = useOpenLink(threadRef);
-  return (event: MouseEvent<HTMLElement>, prUrl: string, targetThreadRef?: ScopedThreadRef) => {
+  return (
+    event: MouseEvent<HTMLElement>,
+    prUrl: string,
+    targetThreadRef?: ScopedThreadRef,
+  ) => {
     if (event.button > 1) return false;
     event.stopPropagation();
     const openInBrowser = shouldOpenPullRequestExternally(event);
     const isAnchor =
-      event.currentTarget instanceof HTMLAnchorElement && event.currentTarget.href.length > 0;
+      event.currentTarget instanceof HTMLAnchorElement &&
+      event.currentTarget.href.length > 0;
     // A real link already knows how to cmd/ctrl/middle-click. Leave its default
     // action alone so the browser opens
     // the host. Buttons have no href, so they still go through openExternal.
@@ -67,16 +76,19 @@ export function useOpenPrLink(threadRef?: ScopedThreadRef) {
 
     event.preventDefault();
 
-    void openLink(prUrl, { event, threadRef: targetThreadRef }).catch((error: unknown) => {
-      console.error(error);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: "Unable to open pull request link",
-          description: error instanceof Error ? error.message : "An error occurred.",
-        }),
-      );
-    });
+    void openLink(prUrl, { event, threadRef: targetThreadRef }).catch(
+      (error: unknown) => {
+        console.error(error);
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: "Unable to open pull request link",
+            description:
+              error instanceof Error ? error.message : "An error occurred.",
+          }),
+        );
+      },
+    );
     return false;
   };
 }

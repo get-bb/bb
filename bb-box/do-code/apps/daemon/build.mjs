@@ -18,8 +18,15 @@ const common = {
 
 // The version is the hash of the bundle built without a version, so it changes exactly when
 // the code does.
-const draft = await build({ ...common, write: false, define: { DAEMON_VERSION: '"draft"' } });
-const version = createHash("sha256").update(draft.outputFiles[0].text).digest("hex").slice(0, 12);
+const draft = await build({
+  ...common,
+  write: false,
+  define: { DAEMON_VERSION: '"draft"' },
+});
+const version = createHash("sha256")
+  .update(draft.outputFiles[0].text)
+  .digest("hex")
+  .slice(0, 12);
 await build({
   ...common,
   outfile: "dist/daemon.cjs",

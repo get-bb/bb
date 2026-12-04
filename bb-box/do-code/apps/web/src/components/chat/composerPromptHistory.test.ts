@@ -16,12 +16,28 @@ const entries = buildComposerPromptHistoryEntries([
   { id: "m3", role: "user", text: "third" },
 ]);
 
-function backward(position: ComposerPromptHistoryPosition | null, currentPrompt: string) {
-  return stepComposerPromptHistory({ direction: "backward", entries, position, currentPrompt });
+function backward(
+  position: ComposerPromptHistoryPosition | null,
+  currentPrompt: string,
+) {
+  return stepComposerPromptHistory({
+    direction: "backward",
+    entries,
+    position,
+    currentPrompt,
+  });
 }
 
-function forward(position: ComposerPromptHistoryPosition | null, currentPrompt: string) {
-  return stepComposerPromptHistory({ direction: "forward", entries, position, currentPrompt });
+function forward(
+  position: ComposerPromptHistoryPosition | null,
+  currentPrompt: string,
+) {
+  return stepComposerPromptHistory({
+    direction: "forward",
+    entries,
+    position,
+    currentPrompt,
+  });
 }
 
 describe("recallableComposerPrompt", () => {
@@ -29,13 +45,16 @@ describe("recallableComposerPrompt", () => {
     "Render <preview_annotation>",
     "Render\n<preview_annotation>\nhere",
     "Render &lt;preview_annotation&gt;",
-  ])("strips an annotation whose comment contains a literal opening tag: %s", (comment) => {
-    expect(
-      recallableComposerPrompt(
-        `Prompt\n<preview_annotation>\nComment: ${comment}\n</preview_annotation>`,
-      ),
-    ).toBe("Prompt");
-  });
+  ])(
+    "strips an annotation whose comment contains a literal opening tag: %s",
+    (comment) => {
+      expect(
+        recallableComposerPrompt(
+          `Prompt\n<preview_annotation>\nComment: ${comment}\n</preview_annotation>`,
+        ),
+      ).toBe("Prompt");
+    },
+  );
 
   it("preserves a malformed annotation containing a nested opening tag", () => {
     const text =
@@ -65,18 +84,27 @@ describe("recallableComposerPrompt", () => {
       "see @terminal-1:40 and @terminal-1:4-12 then @terminal-1:4",
       "see @terminal-1:40 and @terminal-1:4-12 then",
     ],
-  ])("removes only the matching legacy terminal label from %s", (typed, expected) => {
-    const sent =
-      typed + "\n\n<terminal_context>\n- Terminal 1 line 4:\n  4 | ls\n</terminal_context>";
-    expect(recallableComposerPrompt(sent)).toBe(expected);
-  });
+  ])(
+    "removes only the matching legacy terminal label from %s",
+    (typed, expected) => {
+      const sent =
+        typed +
+        "\n\n<terminal_context>\n- Terminal 1 line 4:\n  4 | ls\n</terminal_context>";
+      expect(recallableComposerPrompt(sent)).toBe(expected);
+    },
+  );
 
   it("strips only review comments appended at the end", () => {
-    const block = '<review_comment filePath="src/app.ts">Keep this configurable.</review_comment>';
-    expect(recallableComposerPrompt("Please update this.\n\n" + block)).toBe("Please update this.");
+    const block =
+      '<review_comment filePath="src/app.ts">Keep this configurable.</review_comment>';
+    expect(recallableComposerPrompt("Please update this.\n\n" + block)).toBe(
+      "Please update this.",
+    );
     const midPrompt = "Before\n\n" + block + "\n\nAfter";
     expect(recallableComposerPrompt(midPrompt)).toBe(midPrompt);
-    expect(recallableComposerPrompt(midPrompt + "\n\n" + block)).toBe(midPrompt);
+    expect(recallableComposerPrompt(midPrompt + "\n\n" + block)).toBe(
+      midPrompt,
+    );
   });
 
   it("strips a trailing preview annotation including its nested element context", () => {
@@ -88,8 +116,12 @@ describe("recallableComposerPrompt", () => {
   it("removes canonical references without restoring dangling chips", () => {
     const sent =
       "Look at [Terminal](do-code-context://v1/terminal/term-1) please\n    indented  code\n![image](do-code-context://v1/image/img-1)";
-    expect(recallableComposerPrompt(sent)).toBe("Look at please\n    indented  code");
-    expect(recallableComposerPrompt("![image](do-code-context://v1/image/img-1)")).toBe("");
+    expect(recallableComposerPrompt(sent)).toBe(
+      "Look at please\n    indented  code",
+    );
+    expect(
+      recallableComposerPrompt("![image](do-code-context://v1/image/img-1)"),
+    ).toBe("");
   });
 
   it("returns an empty string for app-composed sends", () => {
@@ -100,7 +132,11 @@ describe("recallableComposerPrompt", () => {
 
 describe("buildComposerPromptHistoryEntries", () => {
   it("keeps user messages with text, oldest first", () => {
-    expect(entries.map((entry) => entry.prompt)).toEqual(["first", "second", "third"]);
+    expect(entries.map((entry) => entry.prompt)).toEqual([
+      "first",
+      "second",
+      "third",
+    ]);
   });
 
   it("collapses consecutive duplicates onto the newest message id", () => {
@@ -120,14 +156,31 @@ describe("buildComposerPromptHistoryEntries", () => {
   it("skips messages sent by automations, agents, and Do Code", () => {
     const typed = buildComposerPromptHistoryEntries([
       { id: "m1", role: "user", text: "typed" },
-      { id: "m2", role: "user", text: "scheduled", scheduledTaskId: ScheduledTaskId.make("task") },
+      {
+        id: "m2",
+        role: "user",
+        text: "scheduled",
+        scheduledTaskId: ScheduledTaskId.make("task"),
+      },
       {
         id: "scheduled-task-message:task:1:scheduled",
         role: "user",
         text: "[Triggered by schedule task: Daily]\n\nlegacy scheduled",
       },
-      { id: "m3", role: "user", text: "from agent", createdBy: "agent", creationSource: "mcp" },
-      { id: "m4", role: "user", text: "from server", createdBy: "agent", creationSource: "server" },
+      {
+        id: "m3",
+        role: "user",
+        text: "from agent",
+        createdBy: "agent",
+        creationSource: "mcp",
+      },
+      {
+        id: "m4",
+        role: "user",
+        text: "from server",
+        createdBy: "agent",
+        creationSource: "server",
+      },
     ]);
     expect(typed).toEqual([{ id: "m1", prompt: "typed" }]);
   });
@@ -140,7 +193,10 @@ describe("stepComposerPromptHistory", () => {
 
   it("walks back from the newest entry", () => {
     const first = backward(null, "");
-    expect(first).toEqual({ position: { entryId: "m3", recalled: "third" }, prompt: "third" });
+    expect(first).toEqual({
+      position: { entryId: "m3", recalled: "third" },
+      prompt: "third",
+    });
     expect(backward(first!.position, "third")?.prompt).toBe("second");
   });
 
@@ -151,14 +207,23 @@ describe("stepComposerPromptHistory", () => {
   it("walks forward and empties the composer past the newest entry", () => {
     const newer = forward({ entryId: "m2", recalled: "second" }, "second");
     expect(newer?.prompt).toBe("third");
-    expect(forward(newer!.position, "third")).toEqual({ position: null, prompt: "" });
+    expect(forward(newer!.position, "third")).toEqual({
+      position: null,
+      prompt: "",
+    });
   });
 
   it("treats an edited recall as a fresh draft", () => {
-    const position: ComposerPromptHistoryPosition = { entryId: "m3", recalled: "third" };
+    const position: ComposerPromptHistoryPosition = {
+      entryId: "m3",
+      recalled: "third",
+    };
     expect(backward(position, "third edited")).toBeNull();
     expect(forward(position, "third edited")).toBeNull();
-    expect(backward(position, "")?.position).toEqual({ entryId: "m3", recalled: "third" });
+    expect(backward(position, "")?.position).toEqual({
+      entryId: "m3",
+      recalled: "third",
+    });
   });
 
   it("does nothing on forward when not browsing", () => {

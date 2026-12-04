@@ -37,7 +37,10 @@ export function summaryOf(description: string): string {
     : `${first.slice(0, SUMMARY_CHARS - 1).replace(/\s+\S*$/, "")}…`;
 }
 
-type Listed = Pick<ToolRegistration, "name" | "description" | "deferred" | "callers">;
+type Listed = Pick<
+  ToolRegistration,
+  "name" | "description" | "deferred" | "callers"
+>;
 
 /**
  * The deferred tools a thread may load, loaded or not, by name: so the list stays the same as
@@ -69,7 +72,9 @@ export function deferredSection(tools: readonly Listed[]): string | undefined {
  * The `load_tools` tool and the section that names what it loads. `hidden` says which deferred
  * tools are not to be offered: those switched off for the thread.
  */
-export function deferredTools(hidden: () => Promise<ReadonlySet<string>>): Extension {
+export function deferredTools(
+  hidden: () => Promise<ReadonlySet<string>>,
+): Extension {
   return defineExtension({
     name: "deferred",
     sections: [
@@ -83,13 +88,18 @@ export function deferredTools(hidden: () => Promise<ReadonlySet<string>>): Exten
         description:
           "Load tools the prompt lists as loaded on demand, by name, so you can call them from your next call. A loaded tool stays for the rest of the thread.",
         parameters: Type.Object({
-          names: Type.Array(Type.String(), { description: "The tools to load", minItems: 1 }),
+          names: Type.Array(Type.String(), {
+            description: "The tools to load",
+            minItems: 1,
+          }),
         }),
         callers: ["model"],
         replay: "safe",
         execute: async ({ names }, api, context) => {
           const agent = await api.agent(context);
-          const known = new Map(deferredOf(agent, await hidden()).map((tool) => [tool.name, tool]));
+          const known = new Map(
+            deferredOf(agent, await hidden()).map((tool) => [tool.name, tool]),
+          );
           const offered = new Set(agent.tools.map((tool) => tool.name));
           const loaded: string[] = [];
           const already: string[] = [];
@@ -103,14 +113,18 @@ export function deferredTools(hidden: () => Promise<ReadonlySet<string>>): Exten
             loaded.length === 0
               ? ""
               : `Loaded ${loaded.join(", ")}: you can call ${loaded.length === 1 ? "it" : "them"} from your next call.`,
-            already.length === 0 ? "" : `Already available: ${already.join(", ")}.`,
+            already.length === 0
+              ? ""
+              : `Already available: ${already.join(", ")}.`,
             unknown.length === 0
               ? ""
               : `Not tools that can be loaded here: ${unknown.join(", ")}. The prompt lists the ones there are.`,
           ].filter(Boolean);
           return {
             output: [{ type: "text", text: lines.join("\n") }],
-            ...(loaded.length === 0 && already.length === 0 ? { isError: true } : {}),
+            ...(loaded.length === 0 && already.length === 0
+              ? { isError: true }
+              : {}),
             ...(loaded.length === 0 ? {} : { control: { addTools: loaded } }),
           };
         },
@@ -137,12 +151,20 @@ export function keepLoaded(
 type Said = { role: string; content?: unknown };
 
 /** The deferred tools among `names` that a conversation's messages call. */
-export function calledIn(messages: readonly Said[], names: ReadonlySet<string>): string[] {
+export function calledIn(
+  messages: readonly Said[],
+  names: ReadonlySet<string>,
+): string[] {
   const called = new Set<string>();
   for (const message of messages) {
-    if (message.role !== "assistant" || !Array.isArray(message.content)) continue;
+    if (message.role !== "assistant" || !Array.isArray(message.content))
+      continue;
     for (const block of message.content as { type?: string; name?: string }[]) {
-      if (block.type === "toolCall" && block.name !== undefined && names.has(block.name)) {
+      if (
+        block.type === "toolCall" &&
+        block.name !== undefined &&
+        names.has(block.name)
+      ) {
         called.add(block.name);
       }
     }
@@ -152,7 +174,10 @@ export function calledIn(messages: readonly Said[], names: ReadonlySet<string>):
 
 /** The stored filter with `names` loaded as well, keeping what it already loaded or took away. */
 export function withLoaded(
-  stored: { add?: readonly string[]; remove?: readonly string[] } | readonly string[] | undefined,
+  stored:
+    | { add?: readonly string[]; remove?: readonly string[] }
+    | readonly string[]
+    | undefined,
   names: readonly string[],
 ): { add: string[]; remove?: string[] } {
   const was =

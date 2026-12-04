@@ -1,5 +1,12 @@
 import { definePlugin, deny, doc, fail, threads } from "@do-code/plugin";
-import { defineTool, GenerationTask, hook, section, ToolTask, Type } from "@do-code/plugin/agent";
+import {
+  defineTool,
+  GenerationTask,
+  hook,
+  section,
+  ToolTask,
+  Type,
+} from "@do-code/plugin/agent";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import { withTimeout } from "@do-code/runtime";
 import { type Json, PULL_REQUEST_KIND, type Resource } from "@do-code/protocol";
@@ -114,7 +121,10 @@ const shown = (profile: Profile | null): GithubConnection =>
       };
 
 const titleOf = (data: PullRequestData, title: string) =>
-  `${data.owner}/${data.repo}#${data.number}${title === "" ? "" : `: ${title}`}`.slice(0, 200);
+  `${data.owner}/${data.repo}#${data.number}${title === "" ? "" : `: ${title}`}`.slice(
+    0,
+    200,
+  );
 
 /**
  * GitHub, as the person. Each person connects their own account; a thread's pushes and pull
@@ -140,9 +150,13 @@ export const githubPlugin = definePlugin({
     const cadence: Cadence = {
       activeMs: number("DOCODE_GITHUB_REFRESH_MS", DEFAULT_CADENCE.activeMs),
       idleMs: number("DOCODE_GITHUB_REFRESH_IDLE_MS", DEFAULT_CADENCE.idleMs),
-      activeForMs: number("DOCODE_GITHUB_ACTIVE_FOR_MS", DEFAULT_CADENCE.activeForMs),
+      activeForMs: number(
+        "DOCODE_GITHUB_ACTIVE_FOR_MS",
+        DEFAULT_CADENCE.activeForMs,
+      ),
       unwatched:
-        unwatchedSteps(bb.env.DOCODE_GITHUB_REFRESH_UNWATCHED) ?? DEFAULT_CADENCE.unwatched,
+        unwatchedSteps(bb.env.DOCODE_GITHUB_REFRESH_UNWATCHED) ??
+        DEFAULT_CADENCE.unwatched,
     };
     /** How long pull requests that `gh` on a machine would not show are left before it is asked again. */
     const unreadableMs = number("DOCODE_GITHUB_UNREADABLE_MS", 30 * 60_000);
@@ -150,7 +164,8 @@ export const githubPlugin = definePlugin({
     bb.add(approvals.ability, {
       id: "github:force-push",
       label: "Force-push a branch",
-      description: "Overwrites what is on the remote. Pushing without force is not asked about.",
+      description:
+        "Overwrites what is on the remote. Pushing without force is not asked about.",
       tools: ["push"],
       when: (args) => args.force === true,
       default: "ask",
@@ -175,14 +190,21 @@ export const githubPlugin = definePlugin({
       // Pages of the person's own pull requests, for the new thread page. GitHub allows a person
       // about 30 searches a minute, so a page is kept a minute and asked again with its ETag.
       // A new connection, or none, starts them over.
-      const pages = new Map<string, { at: number; etag: string | null; answer: MyPullRequests }>();
+      const pages = new Map<
+        string,
+        { at: number; etag: string | null; answer: MyPullRequests }
+      >();
 
       /** Ask GitHub whose token this is, and keep it sealed with what it said. */
       const keep = async (token: string): Promise<GithubConnection> => {
         const user = await call(place, token, "GET", "/user").catch(() => null);
-        if (user === null) return fail("unavailable", "GitHub could not be reached.");
+        if (user === null)
+          return fail("unavailable", "GitHub could not be reached.");
         if (user.status !== 200 || typeof user.json?.login !== "string") {
-          return fail("invalid", `GitHub did not take that token: ${reason(user)}`);
+          return fail(
+            "invalid",
+            `GitHub did not take that token: ${reason(user)}`,
+          );
         }
         const scoped = user.headers.get("x-oauth-scopes");
         const expires = Date.parse(
@@ -193,8 +215,13 @@ export const githubPlugin = definePlugin({
           id: Number(user.json.id),
           name: typeof user.json.name === "string" ? user.json.name : null,
           email:
-            typeof user.json.email === "string" && user.json.email !== "" ? user.json.email : null,
-          avatarUrl: typeof user.json.avatar_url === "string" ? user.json.avatar_url : null,
+            typeof user.json.email === "string" && user.json.email !== ""
+              ? user.json.email
+              : null,
+          avatarUrl:
+            typeof user.json.avatar_url === "string"
+              ? user.json.avatar_url
+              : null,
           scopes:
             scoped === null
               ? null
@@ -205,7 +232,10 @@ export const githubPlugin = definePlugin({
           expiresAt: Number.isFinite(expires) ? expires : null,
           connectedAt: bb.now(),
         };
-        const sealed = await seal(secret, holder, { token, profile } satisfies Kept);
+        const sealed = await seal(secret, holder, {
+          token,
+          profile,
+        } satisfies Kept);
         pages.clear();
         await store.update((state) => {
           state.sealed = sealed;
@@ -241,11 +271,17 @@ export const githubPlugin = definePlugin({
         withTimeout(20_000, async (signal) => {
           const response = await fetch(`${place.webUrl}${path}`, {
             method: "POST",
-            headers: { accept: "application/json", "content-type": "application/json" },
+            headers: {
+              accept: "application/json",
+              "content-type": "application/json",
+            },
             body: JSON.stringify(body),
             signal,
           });
-          return (await response.json().catch(() => ({}))) as Record<string, unknown>;
+          return (await response.json().catch(() => ({}))) as Record<
+            string,
+            unknown
+          >;
         });
       bb.implement(github.startConnect, async (_input, { caller }) => {
         mine(caller);
@@ -255,19 +291,31 @@ export const githubPlugin = definePlugin({
             "This deployment has no GitHub app to sign in through: connect with a personal access token instead.",
           );
         }
-        const answer = await device("/login/device/code", { client_id: clientId, scope: scopes });
-        if (typeof answer.device_code !== "string" || typeof answer.user_code !== "string") {
+        const answer = await device("/login/device/code", {
+          client_id: clientId,
+          scope: scopes,
+        });
+        if (
+          typeof answer.device_code !== "string" ||
+          typeof answer.user_code !== "string"
+        ) {
           return fail("unavailable", "GitHub did not start a sign-in.");
         }
         const expiresAt = bb.now() + Number(answer.expires_in ?? 900) * 1000;
         const interval = Number(answer.interval ?? 5);
-        const sealed = await seal(secret, `${holder}:device`, answer.device_code);
+        const sealed = await seal(
+          secret,
+          `${holder}:device`,
+          answer.device_code,
+        );
         await store.update((state) => {
           state.device = { sealed, expiresAt, interval };
         });
         return {
           userCode: answer.user_code,
-          verificationUri: String(answer.verification_uri ?? `${place.webUrl}/login/device`),
+          verificationUri: String(
+            answer.verification_uri ?? `${place.webUrl}/login/device`,
+          ),
           expiresAt,
           interval,
         };
@@ -290,11 +338,18 @@ export const githubPlugin = definePlugin({
         }
         const answer = await device("/login/oauth/access_token", {
           client_id: clientId,
-          device_code: await open<string>(secret, `${holder}:device`, under.sealed),
+          device_code: await open<string>(
+            secret,
+            `${holder}:device`,
+            under.sealed,
+          ),
           grant_type: "urn:ietf:params:oauth:grant-type:device_code",
         });
         if (typeof answer.access_token === "string") {
-          return { status: "done" as const, connection: await keep(answer.access_token) };
+          return {
+            status: "done" as const,
+            connection: await keep(answer.access_token),
+          };
         }
         if (answer.error === "authorization_pending") {
           return { status: "pending" as const, interval: under.interval };
@@ -308,7 +363,10 @@ export const githubPlugin = definePlugin({
         }
         await drop();
         return {
-          status: answer.error === "access_denied" ? ("denied" as const) : ("expired" as const),
+          status:
+            answer.error === "access_denied"
+              ? ("denied" as const)
+              : ("expired" as const),
         };
       });
       bb.implement(github.sealed, async () => ({
@@ -317,58 +375,84 @@ export const githubPlugin = definePlugin({
       }));
 
       // The person's own pull requests, for the new thread page.
-      bb.implement(github.pullRequests, async ({ page: asked, mergedSince }, { caller }) => {
-        mine(caller);
-        const { sealed } = await store.get();
-        if (sealed === null) return { connected: false, items: [], nextPage: null };
-        const page = Math.min(MAX_PR_PAGES, Math.max(1, Math.floor(asked ?? 1)));
-        const since =
-          page === 1 && mergedSince !== undefined && Number.isFinite(mergedSince)
-            ? new Date(Math.floor(mergedSince / 1000) * 1000).toISOString().replace(".000Z", "Z")
-            : null;
-        const key = `${page}:${since ?? ""}`;
-        const kept = pages.get(key);
-        if (kept !== undefined && bb.now() - kept.at < PR_PAGE_FRESH_MS) return kept.answer;
-        const { token, profile } = await open<Kept>(secret, holder, sealed);
-        const search = (q: string, perPage: number, etag?: string) =>
-          call(
-            place,
-            token,
-            "GET",
-            `/search/issues?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=${perPage}&page=${page}`,
-            { etag },
-          ).catch(() => null);
-        const mineQuery = `is:pr author:${profile.login} archived:false`;
-        const [answer, merged] = await Promise.all([
-          search(mineQuery, PR_PAGE_SIZE, kept?.etag ?? undefined),
-          since === null ? null : search(`${mineQuery} is:merged merged:>=${since}`, 1),
-        ]);
-        if (answer === null) return fail("unavailable", "GitHub could not be reached.");
-        const mergedCount =
-          merged?.status === 200 && Number.isFinite(Number(merged.json?.total_count))
-            ? Number(merged.json.total_count)
-            : kept?.answer.mergedSinceCount;
-        if (answer.status === 304 && kept !== undefined) {
-          const result = {
-            ...kept.answer,
-            ...(mergedCount === undefined ? {} : { mergedSinceCount: mergedCount }),
+      bb.implement(
+        github.pullRequests,
+        async ({ page: asked, mergedSince }, { caller }) => {
+          mine(caller);
+          const { sealed } = await store.get();
+          if (sealed === null)
+            return { connected: false, items: [], nextPage: null };
+          const page = Math.min(
+            MAX_PR_PAGES,
+            Math.max(1, Math.floor(asked ?? 1)),
+          );
+          const since =
+            page === 1 &&
+            mergedSince !== undefined &&
+            Number.isFinite(mergedSince)
+              ? new Date(Math.floor(mergedSince / 1000) * 1000)
+                  .toISOString()
+                  .replace(".000Z", "Z")
+              : null;
+          const key = `${page}:${since ?? ""}`;
+          const kept = pages.get(key);
+          if (kept !== undefined && bb.now() - kept.at < PR_PAGE_FRESH_MS)
+            return kept.answer;
+          const { token, profile } = await open<Kept>(secret, holder, sealed);
+          const search = (q: string, perPage: number, etag?: string) =>
+            call(
+              place,
+              token,
+              "GET",
+              `/search/issues?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=${perPage}&page=${page}`,
+              { etag },
+            ).catch(() => null);
+          const mineQuery = `is:pr author:${profile.login} archived:false`;
+          const [answer, merged] = await Promise.all([
+            search(mineQuery, PR_PAGE_SIZE, kept?.etag ?? undefined),
+            since === null
+              ? null
+              : search(`${mineQuery} is:merged merged:>=${since}`, 1),
+          ]);
+          if (answer === null)
+            return fail("unavailable", "GitHub could not be reached.");
+          const mergedCount =
+            merged?.status === 200 &&
+            Number.isFinite(Number(merged.json?.total_count))
+              ? Number(merged.json.total_count)
+              : kept?.answer.mergedSinceCount;
+          if (answer.status === 304 && kept !== undefined) {
+            const result = {
+              ...kept.answer,
+              ...(mergedCount === undefined
+                ? {}
+                : { mergedSinceCount: mergedCount }),
+            };
+            pages.set(key, { ...kept, at: bb.now(), answer: result });
+            return result;
+          }
+          if (answer.status !== 200) {
+            return fail(
+              "unavailable",
+              `GitHub did not list pull requests: ${reason(answer)}`,
+            );
+          }
+          const total = Number(answer.json?.total_count ?? 0);
+          const result: MyPullRequests = {
+            connected: true,
+            items: myPullRequests(answer.json),
+            nextPage:
+              page < MAX_PR_PAGES && page * PR_PAGE_SIZE < total
+                ? page + 1
+                : null,
+            ...(mergedCount === undefined
+              ? {}
+              : { mergedSinceCount: mergedCount }),
           };
-          pages.set(key, { ...kept, at: bb.now(), answer: result });
+          pages.set(key, { at: bb.now(), etag: answer.etag, answer: result });
           return result;
-        }
-        if (answer.status !== 200) {
-          return fail("unavailable", `GitHub did not list pull requests: ${reason(answer)}`);
-        }
-        const total = Number(answer.json?.total_count ?? 0);
-        const result: MyPullRequests = {
-          connected: true,
-          items: myPullRequests(answer.json),
-          nextPage: page < MAX_PR_PAGES && page * PR_PAGE_SIZE < total ? page + 1 : null,
-          ...(mergedCount === undefined ? {} : { mergedSinceCount: mergedCount }),
-        };
-        pages.set(key, { at: bb.now(), etag: answer.etag, answer: result });
-        return result;
-      });
+        },
+      );
     }
 
     // ---- A thread: its owner's connection, its pushes and its pull requests ---------------
@@ -409,7 +493,9 @@ export const githubPlugin = definePlugin({
     const ownComputer = async (): Promise<string | null> => {
       if (!inThread) return null;
       const { machine } = await bb.call(machines.current, { threadId });
-      return machine !== null && machine.realPrograms && machine.traits.state === "lived-in"
+      return machine !== null &&
+        machine.realPrograms &&
+        machine.traits.state === "lived-in"
         ? machine.name
         : null;
     };
@@ -422,9 +508,12 @@ export const githubPlugin = definePlugin({
      * closed never settled. A look, not work: nothing is woken for it. Throws when there is
      * no such computer, or `gh` there would not show the pull request.
      */
-    const readOnMachine = async (data: PullRequestData): Promise<PullRequestState> => {
+    const readOnMachine = async (
+      data: PullRequestData,
+    ): Promise<PullRequestState> => {
       const machine = await ownComputer();
-      if (machine === null) throw new Error("No computer of the owner's to ask `gh` on");
+      if (machine === null)
+        throw new Error("No computer of the owner's to ask `gh` on");
       const outcome = await bb.call(machines.exec, {
         threadId,
         machine,
@@ -433,7 +522,10 @@ export const githubPlugin = definePlugin({
         timeoutMs: 20_000,
         wake: false,
       });
-      const state = outcome.exitCode === 0 ? stateFromGh(outcome.output, bb.now()) : undefined;
+      const state =
+        outcome.exitCode === 0
+          ? stateFromGh(outcome.output, bb.now())
+          : undefined;
       if (state === undefined) {
         throw new Error(
           `\`gh\` on ${machine} would not show ${data.owner}/${data.repo}#${data.number}`,
@@ -448,11 +540,19 @@ export const githubPlugin = definePlugin({
       data: PullRequestData,
       before: { state: PullRequestState | undefined; tags: Tags },
     ): Promise<Read> => {
-      if (kept !== null) return readPullRequest(place, kept.token, data, before, bb.now());
+      if (kept !== null)
+        return readPullRequest(place, kept.token, data, before, bb.now());
       const state = await readOnMachine(data);
-      const told = (one: PullRequestState) => JSON.stringify({ ...one, syncedAt: 0 });
-      const same = before.state !== undefined && told(before.state) === told(state);
-      return { state: same ? undefined : state, tags: {}, requests: 1, notModified: same ? 1 : 0 };
+      const told = (one: PullRequestState) =>
+        JSON.stringify({ ...one, syncedAt: 0 });
+      const same =
+        before.state !== undefined && told(before.state) === told(state);
+      return {
+        state: same ? undefined : state,
+        tags: {},
+        requests: 1,
+        notModified: same ? 1 : 0,
+      };
     };
 
     /** What a pull request resource says of where it is; one tracked by hand says it in words. */
@@ -479,10 +579,17 @@ export const githubPlugin = definePlugin({
       async derive(resource, context) {
         const data = dataOf(resource);
         const kept = await owner();
-        if (data === null || (kept === null && (await ownComputer()) === null)) return undefined;
-        const { state } = await readOne(kept, data, { state: undefined, tags: {} });
+        if (data === null || (kept === null && (await ownComputer()) === null))
+          return undefined;
+        const { state } = await readOne(kept, data, {
+          state: undefined,
+          tags: {},
+        });
         // One the agent tracked by its address alone is given what a list needs to show it.
-        if ((resource.data as { url?: unknown } | null)?.url !== data.url && state !== undefined) {
+        if (
+          (resource.data as { url?: unknown } | null)?.url !== data.url &&
+          state !== undefined
+        ) {
           await bb.call(resources.update, {
             ...context,
             resourceId: resource.id,
@@ -499,7 +606,9 @@ export const githubPlugin = definePlugin({
       ],
       // Refreshing is what follows any action; opening is the address, which the app follows.
       async act(resource, action) {
-        return action === "open" ? (dataOf(resource)?.url ?? undefined) : undefined;
+        return action === "open"
+          ? (dataOf(resource)?.url ?? undefined)
+          : undefined;
       },
     });
 
@@ -515,7 +624,9 @@ export const githubPlugin = definePlugin({
         if (kept === null) return { env: {}, files: [] };
         const { token, profile } = kept;
         const name = profile.name ?? profile.login;
-        const email = profile.email ?? `${profile.id}+${profile.login}@users.noreply.github.com`;
+        const email =
+          profile.email ??
+          `${profile.id}+${profile.login}@users.noreply.github.com`;
         const helper = `credential.https://${place.host}.helper`;
         const who = {
           GIT_AUTHOR_NAME: name,
@@ -559,7 +670,9 @@ export const githubPlugin = definePlugin({
 
     bb.implement(github.status, async () => {
       const kept = await owner();
-      return kept === null ? { connected: false } : { connected: true, login: kept.profile.login };
+      return kept === null
+        ? { connected: false }
+        : { connected: true, login: kept.profile.login };
     });
 
     const tracked = async (): Promise<Resource[]> =>
@@ -567,14 +680,22 @@ export const githubPlugin = definePlugin({
         (one) => one.kind === PULL_REQUEST_KIND,
       );
     const over = (resource: Resource) =>
-      ["merged", "closed"].includes((resource.state as { state?: string } | null)?.state ?? "");
+      ["merged", "closed"].includes(
+        (resource.state as { state?: string } | null)?.state ?? "",
+      );
 
     /** Something happened here: pull requests are read often again, and a stop is undone. */
     const stirred = async (soon = false) => {
       const now = bb.now();
       const state = await pulls.get();
       const unreadable = (state.unreadableAt ?? 0) > 0;
-      if (!soon && !state.stopped && !unreadable && now - state.activityAt < 30_000) return;
+      if (
+        !soon &&
+        !state.stopped &&
+        !unreadable &&
+        now - state.activityAt < 30_000
+      )
+        return;
       // With no pull request that is still open there is nothing to read more often, and nothing
       // is written down: this is asked at every message and every round of tools of every
       // thread, and most threads have none. Tracking one stirs the thread itself (`soon`).
@@ -593,7 +714,9 @@ export const githubPlugin = definePlugin({
     // pull requests are read as often as that, whatever its agent goes on to do.
     bb.on(threads.active, () =>
       stirred().catch((error: unknown) =>
-        bb.log.warn("A thread at work again could not be noted", { reason: String(error) }),
+        bb.log.warn("A thread at work again could not be noted", {
+          reason: String(error),
+        }),
       ),
     );
 
@@ -606,16 +729,22 @@ export const githubPlugin = definePlugin({
       const next: Record<string, Tags> = {};
       // With nobody to read them as, they are read through `gh` on the owner's own computer,
       // where the thread works on one; and are left for a while where that does not work.
-      const through = kept === null ? await ownComputer().catch(() => null) : null;
+      const through =
+        kept === null ? await ownComputer().catch(() => null) : null;
       // The computer they were read through is away: looked for again in a while.
-      let unreadable = kept === null && through === null && (await pulls.get()).viaMachine === true;
+      let unreadable =
+        kept === null &&
+        through === null &&
+        (await pulls.get()).viaMachine === true;
       for (const resource of kept === null && through === null ? [] : open) {
         if (unreadable) break;
         const data = dataOf(resource);
         if (data === null) continue;
         counts.checked++;
         try {
-          const before = resource.state as unknown as PullRequestState | undefined;
+          const before = resource.state as unknown as
+            | PullRequestState
+            | undefined;
           const found = await readOne(kept, data, {
             state: before,
             tags: tags[resource.id] ?? {},
@@ -637,7 +766,9 @@ export const githubPlugin = definePlugin({
           // What stops `gh` showing one (not installed, not signed in, the computer away) stops
           // it showing the rest.
           if (kept === null) unreadable = true;
-          bb.log.warn("A pull request could not be read", { reason: String(error) });
+          bb.log.warn("A pull request could not be read", {
+            reason: String(error),
+          });
         }
       }
       await pulls.update((state) => {
@@ -665,9 +796,12 @@ export const githubPlugin = definePlugin({
         const state = await pulls.get();
         if (state.stopped || (await tracked()).every(over)) return;
         if (!state.soon && bb.now() < (await dueAt(state))) return;
-        if (!state.soon && bb.now() < (state.unreadableAt ?? 0) + unreadableMs) return;
+        if (!state.soon && bb.now() < (state.unreadableAt ?? 0) + unreadableMs)
+          return;
         // A settled thread's pull requests are left alone until something happens in it.
-        const summary = await bb.call(threads.get, { threadId }).catch(() => null);
+        const summary = await bb
+          .call(threads.get, { threadId })
+          .catch(() => null);
         if (summary !== null && summary.settledAt != null) {
           await pulls.update((next) => {
             next.stopped = true;
@@ -692,7 +826,9 @@ export const githubPlugin = definePlugin({
         if (state.soon) return bb.now();
         return Math.max(
           await dueAt(state),
-          (state.unreadableAt ?? 0) > 0 ? state.unreadableAt! + unreadableMs : 0,
+          (state.unreadableAt ?? 0) > 0
+            ? state.unreadableAt! + unreadableMs
+            : 0,
         );
       },
     });
@@ -704,14 +840,19 @@ export const githubPlugin = definePlugin({
       by: "user" | "agent" = "agent",
     ): Promise<Resource> => {
       // Who linked it is said once, by whoever linked it first: tracking it again keeps that.
-      const before = (await tracked()).find((resource) => dataOf(resource)?.url === found_.url);
-      const linkedBy = (before?.data as Partial<PullRequestData> | null)?.linkedBy ?? by;
+      const before = (await tracked()).find(
+        (resource) => dataOf(resource)?.url === found_.url,
+      );
+      const linkedBy =
+        (before?.data as Partial<PullRequestData> | null)?.linkedBy ?? by;
       const data: PullRequestData = { ...found_, linkedBy };
       const kept = await owner();
       // With no connection it is read through `gh` on the owner's computer, if it can be.
       const found =
         kept === null
-          ? await readOne(null, data, { state: undefined, tags: {} }).catch(() => undefined)
+          ? await readOne(null, data, { state: undefined, tags: {} }).catch(
+              () => undefined,
+            )
           : await readPullRequest(
               place,
               kept.token,
@@ -727,7 +868,9 @@ export const githubPlugin = definePlugin({
         data,
         key: data.url,
         ...(made ? { ownership: "owned" as const } : {}),
-        ...(found?.state === undefined ? {} : { state: found.state as unknown as Json }),
+        ...(found?.state === undefined
+          ? {}
+          : { state: found.state as unknown as Json }),
       });
       if (found !== undefined) {
         await pulls.update((state) => {
@@ -741,17 +884,30 @@ export const githubPlugin = definePlugin({
     bb.implement(github.track, async ({ url }, { caller }) => {
       const data = parsePullRequestUrl(url, place);
       if (data === null) {
-        return fail("invalid", `That is not a pull request's address on ${place.host}.`);
+        return fail(
+          "invalid",
+          `That is not a pull request's address on ${place.host}.`,
+        );
       }
       // A pull request on the list is read as the owner from then on.
-      return track(data, false, caller.door === "agent" || caller.user === null ? "agent" : "user");
+      return track(
+        data,
+        false,
+        caller.door === "agent" || caller.user === null ? "agent" : "user",
+      );
     });
 
     /** Push the branch of the work a call means, and say where it went. */
-    const push = async (input: { resourceId?: string; setUpstream?: boolean; force?: boolean }) => {
+    const push = async (input: {
+      resourceId?: string;
+      setUpstream?: boolean;
+      force?: boolean;
+    }) => {
       const work = await bb.call(git.status, {
         threadId,
-        ...(input.resourceId === undefined ? {} : { resourceId: input.resourceId }),
+        ...(input.resourceId === undefined
+          ? {}
+          : { resourceId: input.resourceId }),
       });
       const { machines: usable } = await bb.call(machines.usable, { threadId });
       const machine = usable.find((one) => one.name === work.machine);
@@ -781,11 +937,16 @@ export const githubPlugin = definePlugin({
       });
       const [said = "", fields = ""] = outcome.output.split("--pushed\n");
       if (outcome.exitCode !== 0 || !outcome.output.includes("--pushed\n")) {
-        const why = outcome.timedOut ? "it took too long" : said.trim().slice(-2000) || "no output";
+        const why = outcome.timedOut
+          ? "it took too long"
+          : said.trim().slice(-2000) || "no output";
         return fail("conflict", `The push failed: ${why}`);
       }
-      const field = (name: string) => new RegExp(`^${name}=(.*)$`, "m").exec(fields)?.[1] ?? "";
-      await bb.call(resources.refresh, { threadId, resourceId: work.resourceId }).catch(() => {});
+      const field = (name: string) =>
+        new RegExp(`^${name}=(.*)$`, "m").exec(fields)?.[1] ?? "";
+      await bb
+        .call(resources.refresh, { threadId, resourceId: work.resourceId })
+        .catch(() => {});
       return {
         resourceId: work.resourceId,
         branch: field("branch"),
@@ -809,7 +970,9 @@ export const githubPlugin = definePlugin({
       );
       const named = /^([\w.-]+)\/([\w.-]+)$/.exec(input.repository ?? "");
       const repository =
-        named === null ? repositoryOfRemote(pushed.address) : { owner: named[1]!, repo: named[2]! };
+        named === null
+          ? repositoryOfRemote(pushed.address)
+          : { owner: named[1]!, repo: named[2]! };
       if (repository === null) {
         return fail(
           "invalid",
@@ -819,10 +982,16 @@ export const githubPlugin = definePlugin({
       const { owner: org, repo } = repository;
       const path = `/repos/${org}/${repo}`;
       // The base as the worktree knows it is a ref of the clone: `origin/main` is `main` there.
-      let base = input.base ?? pushed.base?.replace(new RegExp(`^${pushed.remote}/`), "") ?? "";
+      let base =
+        input.base ??
+        pushed.base?.replace(new RegExp(`^${pushed.remote}/`), "") ??
+        "";
       if (base === "") {
         const about = await call(place, kept.token, "GET", path);
-        base = typeof about.json?.default_branch === "string" ? about.json.default_branch : "main";
+        base =
+          typeof about.json?.default_branch === "string"
+            ? about.json.default_branch
+            : "main";
       }
       const made = await call(place, kept.token, "POST", `${path}/pulls`, {
         body: {
@@ -834,7 +1003,11 @@ export const githubPlugin = definePlugin({
         },
       });
       let pull = made.status === 201 ? made.json : null;
-      if (pull === null && made.status === 422 && /already exists/i.test(reason(made))) {
+      if (
+        pull === null &&
+        made.status === 422 &&
+        /already exists/i.test(reason(made))
+      ) {
         const there = await call(
           place,
           kept.token,
@@ -844,13 +1017,18 @@ export const githubPlugin = definePlugin({
         pull = Array.isArray(there.json) ? (there.json[0] ?? null) : null;
       }
       if (pull === null)
-        return fail("conflict", `GitHub did not open the pull request: ${reason(made)}`);
+        return fail(
+          "conflict",
+          `GitHub did not open the pull request: ${reason(made)}`,
+        );
       const data: PullRequestData = {
         host: place.host,
         owner: org,
         repo,
         number: Number(pull.number),
-        url: String(pull.html_url ?? `${place.webUrl}/${org}/${repo}/pull/${pull.number}`),
+        url: String(
+          pull.html_url ?? `${place.webUrl}/${org}/${repo}/pull/${pull.number}`,
+        ),
       };
       const resource = await track(data, made.status === 201);
       return {
@@ -865,7 +1043,9 @@ export const githubPlugin = definePlugin({
       };
     });
 
-    const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] });
+    const text = (value: string) => ({
+      output: [{ type: "text" as const, text: value }],
+    });
     const line = (resource: Resource) => {
       const state = resource.state as unknown as PullRequestState | undefined;
       return state === undefined
@@ -898,21 +1078,36 @@ export const githubPlugin = definePlugin({
               Type.Literal("status"),
             ]),
             title: Type.Optional(
-              Type.String({ description: "For open. Default: the last commit's subject." }),
+              Type.String({
+                description: "For open. Default: the last commit's subject.",
+              }),
             ),
-            body: Type.Optional(Type.String({ description: "For open: the description." })),
+            body: Type.Optional(
+              Type.String({ description: "For open: the description." }),
+            ),
             base: Type.Optional(
-              Type.String({ description: "For open: the branch to merge into." }),
+              Type.String({
+                description: "For open: the branch to merge into.",
+              }),
             ),
-            draft: Type.Optional(Type.Boolean({ description: "For open: as a draft." })),
+            draft: Type.Optional(
+              Type.Boolean({ description: "For open: as a draft." }),
+            ),
             repository: Type.Optional(
-              Type.String({ description: "For open: owner/repo, where the remote does not say." }),
+              Type.String({
+                description:
+                  "For open: owner/repo, where the remote does not say.",
+              }),
             ),
             resourceId: Type.Optional(
-              Type.String({ description: "For open: the worktree, by its id." }),
+              Type.String({
+                description: "For open: the worktree, by its id.",
+              }),
             ),
             url: Type.Optional(
-              Type.String({ description: "For track: the pull request's address." }),
+              Type.String({
+                description: "For track: the pull request's address.",
+              }),
             ),
           }),
           execute: async (args) => {
@@ -921,17 +1116,23 @@ export const githubPlugin = definePlugin({
                 await refresh();
                 const all = await tracked();
                 return text(
-                  all.length === 0 ? "No pull request is tracked." : all.map(line).join("\n"),
+                  all.length === 0
+                    ? "No pull request is tracked."
+                    : all.map(line).join("\n"),
                 );
               }
               if (args.action === "track") {
-                if (args.url === undefined) return { ...text("track needs a url"), isError: true };
+                if (args.url === undefined)
+                  return { ...text("track needs a url"), isError: true };
                 return text(
                   `Tracking ${line(await bb.call(github.track, { threadId, url: args.url }))}`,
                 );
               }
               const { action: _action, url: _url, ...rest } = args;
-              const opened = await bb.call(github.openPullRequest, { threadId, ...rest });
+              const opened = await bb.call(github.openPullRequest, {
+                threadId,
+                ...rest,
+              });
               return text(opened.message);
             } catch (error) {
               return {
@@ -946,8 +1147,11 @@ export const githubPlugin = definePlugin({
         hook(ToolTask, {
           async afterTool(call) {
             const command =
-              typeof call.arguments?.command === "string" ? call.arguments.command : "";
-            if (call.name === "bash" && MENTIONS.test(command)) mentioned = true;
+              typeof call.arguments?.command === "string"
+                ? call.arguments.command
+                : "";
+            if (call.name === "bash" && MENTIONS.test(command))
+              mentioned = true;
             return undefined;
           },
         }),
@@ -961,7 +1165,9 @@ export const githubPlugin = definePlugin({
               mentioned = false;
               await refresh();
             } catch (error) {
-              bb.log.warn("Pull requests could not be read again", { reason: String(error) });
+              bb.log.warn("Pull requests could not be read again", {
+                reason: String(error),
+              });
             }
           },
         }),

@@ -51,7 +51,11 @@ const signUp = (
           [clientIpHeader]: `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`,
           ...headers,
         },
-        body: JSON.stringify({ name: email.split("@")[0], email, password: "correct horse" }),
+        body: JSON.stringify({
+          name: email.split("@")[0],
+          email,
+          password: "correct horse",
+        }),
       }),
     );
     if (!response.ok) throw new Error(await response.text());
@@ -68,12 +72,17 @@ const people = (n: number) =>
     const ids: string[] = [];
     for (let i = 0; i < n; i++) {
       const { token } = members.invite(members.byId(owner)!);
-      ids.push(yield* signUp(auth, `m${i}@example.com`, { "bb-invitation": token }));
+      ids.push(
+        yield* signUp(auth, `m${i}@example.com`, { "bb-invitation": token }),
+      );
     }
     return ids;
   });
 
-const run = <A, E>(effect: Effect.Effect<A, E, Members | Auth | Settings>, dataDir?: string) =>
+const run = <A, E>(
+  effect: Effect.Effect<A, E, Members | Auth | Settings>,
+  dataDir?: string,
+) =>
   Effect.runPromise(effect.pipe(Effect.provide(layer(dataDir)), Effect.scoped));
 
 test("each member who joined is recorded by the insert itself, in order; and those from before the record, once", async () => {
@@ -83,7 +92,11 @@ test("each member who joined is recorded by the insert itself, in order; and tho
       const members = yield* Members;
       const [bea, cy] = yield* people(2);
       const owner = members.list()[0]!.id;
-      expect(members.joinedSince("0")!.joined.map((r) => r.id)).toEqual([owner, bea, cy]);
+      expect(members.joinedSince("0")!.joined.map((r) => r.id)).toEqual([
+        owner,
+        bea,
+        cy,
+      ]);
       // From the cursor given, only who joins after.
       const { cursor } = members.joinedSince("0")!;
       expect(members.joinedSince(cursor)!.joined).toEqual([]);
@@ -100,7 +113,9 @@ test("each member who joined is recorded by the insert itself, in order; and tho
       const members = yield* Members;
       const joined = members.joinedSince("0")!.joined;
       expect(joined.map((r) => r.id)).toEqual(ids);
-      expect(joined.every((r) => r.at > Date.now() - 60_000 && r.at <= Date.now())).toBe(true);
+      expect(
+        joined.every((r) => r.at > Date.now() - 60_000 && r.at <= Date.now()),
+      ).toBe(true);
     }),
     dataDir,
   );
@@ -122,7 +137,9 @@ test("the deletion of the member itself records the removal, whoever deletes it"
       const [bea] = yield* people(1);
       // Not through `remove`: the account deleted as a crash would leave it, the record and all.
       yield* auth.deleteUser(bea!);
-      expect(members.removedSince("0")!.removed.map((r) => r.id)).toEqual([bea]);
+      expect(members.removedSince("0")!.removed.map((r) => r.id)).toEqual([
+        bea,
+      ]);
     }),
   );
 });
@@ -133,11 +150,15 @@ test("two removals of the same member at once record it once", async () => {
       const members = yield* Members;
       const [bea] = yield* people(1);
       const results = yield* Effect.all(
-        [members.remove(bea!), members.remove(bea!), members.remove(bea!)].map(Effect.result),
+        [members.remove(bea!), members.remove(bea!), members.remove(bea!)].map(
+          Effect.result,
+        ),
         { concurrency: "unbounded" },
       );
       expect(results.some((result) => result._tag === "Success")).toBe(true);
-      expect(members.removedSince("0")!.removed.map((r) => r.id)).toEqual([bea]);
+      expect(members.removedSince("0")!.removed.map((r) => r.id)).toEqual([
+        bea,
+      ]);
     }),
   );
 });
@@ -148,8 +169,12 @@ test("removals are read a page at a time, from the last one given", async () => 
       const members = yield* Members;
       const { dataDir } = yield* Settings;
       yield* people(0);
-      const db = new DatabaseSync(join(dataDir, "platform.sqlite"), { timeout: 5000 });
-      const insert = db.prepare("insert into member_removed (member_id, removed_at) values (?, ?)");
+      const db = new DatabaseSync(join(dataDir, "platform.sqlite"), {
+        timeout: 5000,
+      });
+      const insert = db.prepare(
+        "insert into member_removed (member_id, removed_at) values (?, ?)",
+      );
       for (let i = 0; i < removalsPage * 2 + 5; i++) insert.run(`mem_${i}`, i);
       db.close();
       const seen: string[] = [];
@@ -165,7 +190,9 @@ test("removals are read a page at a time, from the last one given", async () => 
       }
       expect(pages).toBe(3);
       expect(removalsPage).toBe(100);
-      expect(seen).toEqual(Array.from({ length: removalsPage * 2 + 5 }, (_, i) => `mem_${i}`));
+      expect(seen).toEqual(
+        Array.from({ length: removalsPage * 2 + 5 }, (_, i) => `mem_${i}`),
+      );
     }),
   );
 });
@@ -241,7 +268,11 @@ test("joins and removals are two records: a cursor of one is to the other a curs
       expect(members.removedSince(removals.cursor)!.removed).toEqual([]);
       // A joins cursor is read whole too.
       const database = joins.cursor.split(".")[0]!;
-      for (const malformed of [`${database}.j`, `${database}.jj1`, `${database}.j1x`]) {
+      for (const malformed of [
+        `${database}.j`,
+        `${database}.jj1`,
+        `${database}.j1x`,
+      ]) {
         expect(members.joinedSince(malformed), malformed).toBeUndefined();
       }
     }),
@@ -254,7 +285,9 @@ test("a removal's number past what a double holds is read and given back as it i
       const members = yield* Members;
       const { dataDir } = yield* Settings;
       yield* people(0);
-      const db = new DatabaseSync(join(dataDir, "platform.sqlite"), { timeout: 5000 });
+      const db = new DatabaseSync(join(dataDir, "platform.sqlite"), {
+        timeout: 5000,
+      });
       db.exec(
         "insert into member_removed (seq, member_id, removed_at) values (9007199254740993, 'mem_far', 1)",
       );

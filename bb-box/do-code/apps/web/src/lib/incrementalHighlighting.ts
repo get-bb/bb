@@ -3,10 +3,16 @@ import type { DiffsHighlighter } from "@pierre/diffs";
 import type { DiffThemeName } from "./diffRendering";
 
 function codeChildren(root: ReturnType<DiffsHighlighter["codeToHast"]>) {
-  const pre = root.children.find((node) => node.type === "element" && node.tagName === "pre");
-  if (pre?.type !== "element") throw new Error("Missing highlighted pre element");
-  const code = pre.children.find((node) => node.type === "element" && node.tagName === "code");
-  if (code?.type !== "element") throw new Error("Missing highlighted code element");
+  const pre = root.children.find(
+    (node) => node.type === "element" && node.tagName === "pre",
+  );
+  if (pre?.type !== "element")
+    throw new Error("Missing highlighted pre element");
+  const code = pre.children.find(
+    (node) => node.type === "element" && node.tagName === "code",
+  );
+  if (code?.type !== "element")
+    throw new Error("Missing highlighted code element");
   return code.children;
 }
 
@@ -40,10 +46,13 @@ export function createIncrementalHighlightedDocument(
     if (end > (cached?.prefix.length ?? 0)) {
       // Omit the final newline: Shiki would tokenize an extra empty line and
       // advance the grammar state twice before we process the following line.
-      const root = highlighter.codeToHast(code.slice(cached?.prefix.length ?? 0, end - 1), {
-        ...options,
-        ...(cached ? { grammarState: cached.state } : {}),
-      });
+      const root = highlighter.codeToHast(
+        code.slice(cached?.prefix.length ?? 0, end - 1),
+        {
+          ...options,
+          ...(cached ? { grammarState: cached.state } : {}),
+        },
+      );
       const state = highlighter.getLastGrammarState(root);
       if (!state) {
         cached = undefined;
@@ -52,7 +61,10 @@ export function createIncrementalHighlightedDocument(
       cached = {
         prefix: code.slice(0, end),
         state,
-        children: [...(cached ? [...cached.children, newline] : []), ...codeChildren(root)],
+        children: [
+          ...(cached ? [...cached.children, newline] : []),
+          ...codeChildren(root),
+        ],
       };
     }
     const prefix = cached;
@@ -62,7 +74,10 @@ export function createIncrementalHighlightedDocument(
       grammarState: prefix.state,
       transformers: [
         {
-          code: (node) => ({ ...node, children: [...prefix.children, newline, ...node.children] }),
+          code: (node) => ({
+            ...node,
+            children: [...prefix.children, newline, ...node.children],
+          }),
         },
       ],
     });

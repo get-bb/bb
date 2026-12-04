@@ -45,7 +45,8 @@ function statusLine(connector: Connector): string {
     const tools = connector.tools.length;
     return `Connected, ${tools === 1 ? "1 tool" : `${tools} tools`}`;
   }
-  if (connector.status === "needs_auth") return "Needs a sign-in to the service";
+  if (connector.status === "needs_auth")
+    return "Needs a sign-in to the service";
   return `Not connected: ${connector.error ?? "the service did not answer"}`;
 }
 
@@ -57,7 +58,9 @@ export function PluginsConnectors({ state }: { readonly state: DoCodeMe }) {
   if (!servesDoor("GET", "/connectors")) {
     return (
       <SettingsSection title="Connectors (MCP servers)">
-        <SettingsNote className="px-3 py-3 sm:px-4">{NOT_AVAILABLE_YET}</SettingsNote>
+        <SettingsNote className="px-3 py-3 sm:px-4">
+          {NOT_AVAILABLE_YET}
+        </SettingsNote>
       </SettingsSection>
     );
   }
@@ -74,7 +77,9 @@ function Connectors({ state }: { readonly state: DoCodeMe }) {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [signIn, setSignIn] = useState<{ name: string; url: string } | null>(null);
+  const [signIn, setSignIn] = useState<{ name: string; url: string } | null>(
+    null,
+  );
   const [removing, setRemoving] = useState<Connector | null>(null);
   const list = connectors.data?.connectors ?? [];
 
@@ -86,7 +91,10 @@ function Connectors({ state }: { readonly state: DoCodeMe }) {
     try {
       const outcome = await work;
       if (outcome.authorizationUrl !== undefined) {
-        setSignIn({ name: outcome.connector.name, url: outcome.authorizationUrl });
+        setSignIn({
+          name: outcome.connector.name,
+          url: outcome.authorizationUrl,
+        });
       }
       await connectors.reload();
       took = true;
@@ -120,7 +128,8 @@ function Connectors({ state }: { readonly state: DoCodeMe }) {
         </SettingsEmptyRow>
       ) : list.length === 0 ? (
         <SettingsEmptyRow>
-          No connectors. Add a service's MCP server and its tools become the agent's.
+          No connectors. Add a service's MCP server and its tools become the
+          agent's.
         </SettingsEmptyRow>
       ) : (
         <SettingsList>
@@ -155,7 +164,10 @@ function Connectors({ state }: { readonly state: DoCodeMe }) {
                         isDisabled={busy || reason !== null}
                         onClick={() =>
                           void took(
-                            api.post<ConnectorOutcome>(`/connectors/${connector.id}/connect`, {}),
+                            api.post<ConnectorOutcome>(
+                              `/connectors/${connector.id}/connect`,
+                              {},
+                            ),
                           )
                         }
                       >
@@ -183,10 +195,12 @@ function Connectors({ state }: { readonly state: DoCodeMe }) {
                       isDisabled={reason !== null}
                       onChange={(enabled) => {
                         setError(null);
-                        api.patch(`/connectors/${connector.id}`, { enabled }).then(
-                          () => connectors.reload(),
-                          (cause: unknown) => setError(errorMessage(cause)),
-                        );
+                        api
+                          .patch(`/connectors/${connector.id}`, { enabled })
+                          .then(
+                            () => connectors.reload(),
+                            (cause: unknown) => setError(errorMessage(cause)),
+                          );
                       }}
                     />
                   </DisabledReason>
@@ -236,8 +250,8 @@ function Connectors({ state }: { readonly state: DoCodeMe }) {
         </div>
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-muted-foreground">
-            The token is kept by the server and never shown again. Leave it empty for a service that
-            signs you in itself.
+            The token is kept by the server and never shown again. Leave it
+            empty for a service that signs you in itself.
           </p>
           <Button
             type="submit"

@@ -3,12 +3,20 @@ import * as Cause from "effect/Cause";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-vi.mock("../page", () => ({ thisPage: () => ({ threadCommands: async () => undefined }) }));
+vi.mock("../page", () => ({
+  thisPage: () => ({ threadCommands: async () => undefined }),
+}));
 
-import { queuedIdOfRun, setThreadCommandsForTests, threadCommands } from "./threadCommands";
+import {
+  queuedIdOfRun,
+  setThreadCommandsForTests,
+  threadCommands,
+} from "./threadCommands";
 
 const failure = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
-  result._tag === "Failure" ? (Cause.squash(result.cause) as Error).message : null;
+  result._tag === "Failure"
+    ? (Cause.squash(result.cause) as Error).message
+    : null;
 
 /** The page's commands, recording what they were asked; `send` waits on `gate` when given one. */
 function fake(gate?: Promise<void>) {
@@ -21,7 +29,8 @@ function fake(gate?: Promise<void>) {
         : async (input: { threadId: string; text?: string }) => {
             asked.push(`${name} ${input.threadId} ${input.text ?? ""}`.trim());
             if (name === "send" && gate !== undefined) await gate;
-            if (input.text === "refuse") throw new Error("The gateway said no.");
+            if (input.text === "refuse")
+              throw new Error("The gateway said no.");
           },
   });
   setThreadCommandsForTests(commands);
@@ -38,13 +47,21 @@ describe("a queued message", () => {
 });
 
 describe("the composer's commands", () => {
-  const message = { threadId: "t1", messageId: "m1", text: "hi", attachments: [] };
+  const message = {
+    threadId: "t1",
+    messageId: "m1",
+    text: "hi",
+    attachments: [],
+  };
 
   it("run one thread's commands one after another, and other threads' meanwhile", async () => {
     let open = () => {};
     const asked = fake(new Promise<void>((resolve) => (open = resolve)));
     const registry = AtomRegistry.make();
-    const first = threadCommands.send.run(registry, { ...message, delivery: "auto" });
+    const first = threadCommands.send.run(registry, {
+      ...message,
+      delivery: "auto",
+    });
     const second = threadCommands.queueResume.run(registry, { threadId: "t1" });
     const other = threadCommands.queueResume.run(registry, { threadId: "t2" });
     await other;
@@ -77,7 +94,9 @@ describe("the composer's commands", () => {
   });
 
   it("say so when nobody is signed in", async () => {
-    const result = await threadCommands.queueResume.run(AtomRegistry.make(), { threadId: "t1" });
+    const result = await threadCommands.queueResume.run(AtomRegistry.make(), {
+      threadId: "t1",
+    });
     expect(failure(result)).toBe("You are signed out. Sign in again.");
   });
 });

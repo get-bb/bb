@@ -13,18 +13,34 @@ function sized(width: number) {
 }
 
 const nextFrame = () =>
-  act(() => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0))));
+  act(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => setTimeout(resolve, 0)),
+      ),
+  );
 
 const usage = (description: string) => (
   <ComposerBannerStack
-    items={[{ id: "usage", variant: "info", icon: null, title: "Usage limits", description }]}
+    items={[
+      {
+        id: "usage",
+        variant: "info",
+        icon: null,
+        title: "Usage limits",
+        description,
+      },
+    ]}
   />
 );
 
 it("only offers notice details when the description cannot fit", async () => {
-  await using screen = await render(usage("OpenCode"), { container: sized(700) });
+  await using screen = await render(usage("OpenCode"), {
+    container: sized(700),
+  });
   const { container } = screen;
-  const hasDetails = () => container.querySelector('[aria-label="Show notice details"]') !== null;
+  const hasDetails = () =>
+    container.querySelector('[aria-label="Show notice details"]') !== null;
   await nextFrame();
   expect(hasDetails()).toBe(false);
 
@@ -50,7 +66,8 @@ it("keeps only the usage limit attached while an active goal waits in the collap
   // The stack opens under the pointer, and Chromium tells an element that appears under it so:
   // the pointer is put away from where the stack is drawn first.
   const away = document.createElement("div");
-  away.style.cssText = "position: fixed; right: 0; bottom: 0; width: 8px; height: 8px";
+  away.style.cssText =
+    "position: fixed; right: 0; bottom: 0; width: 8px; height: 8px";
   document.body.append(away);
   await userEvent.hover(away);
   away.remove();
@@ -78,7 +95,9 @@ it("keeps only the usage limit attached while an active goal waits in the collap
   const { container } = screen;
 
   const visibleBanners = () =>
-    Array.from(container.querySelectorAll('[data-slot="composer-banner"]')).filter((banner) =>
+    Array.from(
+      container.querySelectorAll('[data-slot="composer-banner"]'),
+    ).filter((banner) =>
       banner.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }),
     );
   const limit = page.getByText("Usage limit reached", { exact: true });
@@ -87,9 +106,10 @@ it("keeps only the usage limit attached while an active goal waits in the collap
   expect(visibleBanners()).toHaveLength(1);
   await expect.element(limit).toBeVisible();
   await expect.element(goal).not.toBeVisible();
-  expect(container.querySelector('[data-slot="composer-banner-attachment"]')?.textContent).toBe(
-    "Usage limit reached",
-  );
+  expect(
+    container.querySelector('[data-slot="composer-banner-attachment"]')
+      ?.textContent,
+  ).toBe("Usage limit reached");
 
   // A mouse moving toward the button opens the stack on pointerenter, which hides
   // the button before pointerdown. Use its real keyboard activation; test hover below.
@@ -127,10 +147,16 @@ it("reveals the full running command only while its title is clipped", async () 
     { container: sized(240) },
   );
 
-  const details = page.getByRole("button", { name: "Show title details", exact: true });
+  const details = page.getByRole("button", {
+    name: "Show title details",
+    exact: true,
+  });
   await expect.element(details).toBeVisible();
   await userEvent.hover(details);
-  const popup = page.getByRole("dialog", { name: "Notice details", exact: true });
+  const popup = page.getByRole("dialog", {
+    name: "Notice details",
+    exact: true,
+  });
   await expect.element(popup).toBeVisible();
   await expect.element(popup).toHaveTextContent(command);
 

@@ -36,7 +36,12 @@ const writing = (
   createdAt: at,
   endedAt: at + 10,
 });
-const todo = (id: string, call: string, status: Plan["status"], steps: string[]): Plan =>
+const todo = (
+  id: string,
+  call: string,
+  status: Plan["status"],
+  steps: string[],
+): Plan =>
   ({
     id,
     kind: "todo",
@@ -107,7 +112,9 @@ describe("a thread's to-do list", () => {
   });
 
   it("is the latest run's where none is the run asked for, and none that was superseded", () => {
-    expect(activePlanOf(state, chat, "run:other" as never)?.runId).toBe("run:u2");
+    expect(activePlanOf(state, chat, "run:other" as never)?.runId).toBe(
+      "run:u2",
+    );
     const superseded = stateOf(state.messages, [
       todo("p1", "c1", "active", ["one"]),
       todo("p2", "c2", "superseded", ["x"]),
@@ -119,7 +126,10 @@ describe("a thread's to-do list", () => {
 describe("a thread saved with a proposed plan", () => {
   it("has no to-do list from it, and nothing else to show", () => {
     const state = stateOf(
-      [user("u1", T0 + 1_000), writing("a1", T0 + 2_000, [{ id: "c1", name: "plan" }])],
+      [
+        user("u1", T0 + 1_000),
+        writing("a1", T0 + 2_000, [{ id: "c1", name: "plan" }]),
+      ],
       [proposed("p1", "c1", "active")],
     );
     expect(activePlanOf(state, chat, "run:u1" as never)).toBeNull();

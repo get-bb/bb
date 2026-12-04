@@ -11,7 +11,9 @@ const IMAGE_MIME_TYPE_BY_EXTENSION = new Map([
   ["webp", "image/webp"],
 ]);
 
-const SUPPORTED_IMAGE_MIME_TYPES = new Set(IMAGE_MIME_TYPE_BY_EXTENSION.values());
+const SUPPORTED_IMAGE_MIME_TYPES = new Set(
+  IMAGE_MIME_TYPE_BY_EXTENSION.values(),
+);
 
 export const GENERIC_MIME_TYPES = new Set([
   "application/octet-stream",
@@ -23,7 +25,8 @@ export function imageMimeType(attachment: {
   readonly name: string;
   readonly mimeType: string;
 }): string | null {
-  const mimeType = attachment.mimeType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  const mimeType =
+    attachment.mimeType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
   if (SUPPORTED_IMAGE_MIME_TYPES.has(mimeType)) return mimeType;
   if (mimeType.startsWith("image/")) return null;
   // The name is only evidence when nothing recorded what this is. A definite type already

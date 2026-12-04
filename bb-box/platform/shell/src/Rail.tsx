@@ -68,7 +68,12 @@ export function PhoneBar(props: RailProps) {
   );
 }
 
-function AppEntries({ apps, open, go, placement }: RailProps & { placement: Placement }) {
+function AppEntries({
+  apps,
+  open,
+  go,
+  placement,
+}: RailProps & { placement: Placement }) {
   return apps.map((app) => (
     <RailEntry
       key={app.id}
@@ -83,7 +88,11 @@ function AppEntries({ apps, open, go, placement }: RailProps & { placement: Plac
 }
 
 /** bb box's own settings (Members, for now), open whenever no app is. */
-function SettingsEntry({ open, go, placement }: RailProps & { placement: Placement }) {
+function SettingsEntry({
+  open,
+  go,
+  placement,
+}: RailProps & { placement: Placement }) {
   return (
     <RailEntry
       label="Settings"
@@ -150,7 +159,11 @@ function AppGlyph({ app }: { app: AppInfo }) {
 }
 
 /** The person: their initials, and a menu with who they are and Sign out. */
-function AccountMenu({ me, signOut, placement }: RailProps & { placement: Placement }) {
+function AccountMenu({
+  me,
+  signOut,
+  placement,
+}: RailProps & { placement: Placement }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const person = me.me;
   const role = person.role === "owner" ? "Owner" : "Member";
@@ -184,7 +197,13 @@ function AccountMenu({ me, signOut, placement }: RailProps & { placement: Placem
           label={`${person.name} (${person.role})`}
           variant="ghost"
           data-rail-account=""
-          icon={<Avatar name={person.name || person.email} size="sm" tooltip={false} />}
+          icon={
+            <Avatar
+              name={person.name || person.email}
+              size="sm"
+              tooltip={false}
+            />
+          }
         />
       )}
       items={[{ icon: <LogOutIcon />, label: "Sign out", onClick: signOut }]}

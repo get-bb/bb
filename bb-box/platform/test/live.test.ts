@@ -31,7 +31,10 @@ const tokens: Record<string, string> = {};
 const appTokens: Record<string, string> = {};
 
 const apps = () =>
-  appsDir(helloApp, ...["whoami-py", "other", "peer"].map((name) => fixture("apps", name)));
+  appsDir(
+    helloApp,
+    ...["whoami-py", "other", "peer"].map((name) => fixture("apps", name)),
+  );
 
 /** The BB_APP_TOKEN a backend process was started with. */
 const appTokenOf = (pid: number) =>
@@ -40,8 +43,12 @@ const appTokenOf = (pid: number) =>
     .find((entry) => entry.startsWith("BB_APP_TOKEN="))!
     .slice("BB_APP_TOKEN=".length);
 
-const call = (token: string | undefined, api: string, op: string, body: unknown = {}) =>
-  frameCall(platform.url, token, `/api/w/${ws}/${api}/${op}`, body);
+const call = (
+  token: string | undefined,
+  api: string,
+  op: string,
+  body: unknown = {},
+) => frameCall(platform.url, token, `/api/w/${ws}/${api}/${op}`, body);
 const subscribe = (
   token: string | undefined,
   body: Record<string, unknown>,
@@ -52,7 +59,11 @@ const events = async (token: string) => {
   if (!isOpen(opened)) throw new Error(JSON.stringify(opened));
   return opened;
 };
-const publish = (token: string | undefined, body: unknown, headers: Record<string, string> = {}) =>
+const publish = (
+  token: string | undefined,
+  body: unknown,
+  headers: Record<string, string> = {},
+) =>
   raw(
     platform.port,
     "POST",
@@ -64,7 +75,8 @@ const publish = (token: string | undefined, body: unknown, headers: Record<strin
     },
     JSON.stringify(body),
   );
-const stats = async () => (await call(tokens["ada:hello"], "app.bb.hello", "internal.stats")).body;
+const stats = async () =>
+  (await call(tokens["ada:hello"], "app.bb.hello", "internal.stats")).body;
 
 beforeAll(async () => {
   ({ platform, ada, bea, workspace: ws } = await withTwo({ apps: apps() }));
@@ -94,18 +106,38 @@ describe("publishing", () => {
     expect(ok.body.position).toMatch(/^[0-9a-f]+:\d+$/);
     // Only on the address backends are given.
     expect(
-      (await publish(appTokens["hello"], counter, { host: `localhost:${platform.port}` })).status,
+      (
+        await publish(appTokens["hello"], counter, {
+          host: `localhost:${platform.port}`,
+        })
+      ).status,
     ).toBe(403);
     expect(
-      (await publish(appTokens["hello"], counter, { "x-forwarded-for": "10.0.0.1" })).status,
+      (
+        await publish(appTokens["hello"], counter, {
+          "x-forwarded-for": "10.0.0.1",
+        })
+      ).status,
     ).toBe(403);
     // Malformed items.
     expect(
-      (await publish(appTokens["hello"], { topic: "counter", event: { value: 1 } })).status,
+      (
+        await publish(appTokens["hello"], {
+          topic: "counter",
+          event: { value: 1 },
+        })
+      ).status,
     ).toBe(400);
-    expect((await publish(appTokens["hello"], { ...counter, key: "k1" })).status).toBe(400);
     expect(
-      (await publish(appTokens["whoami-py"], { topic: "room", event: { type: "said" } })).status,
+      (await publish(appTokens["hello"], { ...counter, key: "k1" })).status,
+    ).toBe(400);
+    expect(
+      (
+        await publish(appTokens["whoami-py"], {
+          topic: "room",
+          event: { type: "said" },
+        })
+      ).status,
     ).toBe(400);
   });
 
@@ -121,7 +153,9 @@ describe("publishing", () => {
     ).toBe(200);
     await call(tokens["ada:peer"], "test.bb.whoamipy", "whoami");
     await live.waitFor((m) =>
-      m.some((x) => x["event"]?.["type"] === "seen" && x["event"]["name"] === "Ada"),
+      m.some(
+        (x) => x["event"]?.["type"] === "seen" && x["event"]["name"] === "Ada",
+      ),
     );
     live.close();
   });
@@ -175,7 +209,11 @@ describe("subscribing", () => {
   test("the event connection needs a frame token for this workspace", async () => {
     const none = await openEvents(platform.port, ws, undefined);
     expect(isOpen(none) ? 200 : none.status).toBe(401);
-    const wrong = await openEvents(platform.port, "ws_nope", tokens["ada:hello"]);
+    const wrong = await openEvents(
+      platform.port,
+      "ws_nope",
+      tokens["ada:hello"],
+    );
     expect(isOpen(wrong) ? 200 : wrong.status).toBe(404);
   });
 
@@ -210,7 +248,9 @@ describe("subscribing", () => {
       "UnknownConnection",
     );
     // The same member's connection, from another sign-in.
-    const elsewhere = await (await ada.another("ada@example.com")).frameToken("peer");
+    const elsewhere = await (
+      await ada.another("ada@example.com")
+    ).frameToken("peer");
     await expectRefused(
       as(elsewhere, adaPeer.connection, "app.bb.hello/counter"),
       404,
@@ -253,7 +293,13 @@ describe("subscribing", () => {
       "Forbidden",
     );
     expect(
-      (await as(tokens["ada:peer"], adaPeer.connection, "test.bb.whoamipy/audit")).status,
+      (
+        await as(
+          tokens["ada:peer"],
+          adaPeer.connection,
+          "test.bb.whoamipy/audit",
+        )
+      ).status,
     ).toBe(200);
     for (const live of [adaPeer, beaPeer, adaOther]) live.close();
   });
@@ -285,21 +331,32 @@ describe("subscribing", () => {
       event: { type: "said", text: "elsewhere" },
     });
     await live.waitFor((m) =>
-      ["app.bb.hello/counter", "test.bb.whoamipy/seen", "test.bb.whoamipy/room/r1"].every((t) =>
-        m.some((x) => x["topic"] === t),
-      ),
+      [
+        "app.bb.hello/counter",
+        "test.bb.whoamipy/seen",
+        "test.bb.whoamipy/room/r1",
+      ].every((t) => m.some((x) => x["topic"] === t)),
     );
-    expect(live.messages.some((x) => x["topic"] === "test.bb.whoamipy/room/r2")).toBe(false);
+    expect(
+      live.messages.some((x) => x["topic"] === "test.bb.whoamipy/room/r2"),
+    ).toBe(false);
     await subscribe(
       tokens["ada:peer"],
       { connection: live.connection, topic: "app.bb.hello/counter" },
       "unsubscribe",
     );
-    const before = live.messages.filter((x) => x["topic"] === "app.bb.hello/counter").length;
+    const before = live.messages.filter(
+      (x) => x["topic"] === "app.bb.hello/counter",
+    ).length;
     await call(tokens["ada:peer"], "app.bb.hello", "increment");
     await call(tokens["ada:peer"], "test.bb.whoamipy", "whoami");
-    await live.waitFor((m) => m.filter((x) => x["topic"] === "test.bb.whoamipy/seen").length >= 2);
-    expect(live.messages.filter((x) => x["topic"] === "app.bb.hello/counter").length).toBe(before);
+    await live.waitFor(
+      (m) =>
+        m.filter((x) => x["topic"] === "test.bb.whoamipy/seen").length >= 2,
+    );
+    expect(
+      live.messages.filter((x) => x["topic"] === "app.bb.hello/counter").length,
+    ).toBe(before);
     live.close();
   });
 
@@ -310,8 +367,10 @@ describe("subscribing", () => {
       topic: "app.bb.hello/counter",
     });
     const from = first.body.position as string;
-    const a = (await call(tokens["ada:hello"], "app.bb.hello", "increment")).body.value;
-    const b = (await call(tokens["ada:hello"], "app.bb.hello", "increment")).body.value;
+    const a = (await call(tokens["ada:hello"], "app.bb.hello", "increment"))
+      .body.value;
+    const b = (await call(tokens["ada:hello"], "app.bb.hello", "increment"))
+      .body.value;
     live.close();
     const again = await events(tokens["ada:hello"]!);
     const resumed = await subscribe(tokens["ada:hello"], {
@@ -321,9 +380,15 @@ describe("subscribing", () => {
     });
     expect(resumed.status).toBe(200);
     await again.waitFor((m) => m.filter((x) => x["topic"]).length >= 2);
-    expect(again.messages.filter((x) => x["topic"]).map((x) => x["event"].value)).toEqual([a, b]);
+    expect(
+      again.messages.filter((x) => x["topic"]).map((x) => x["event"].value),
+    ).toEqual([a, b]);
     expect(resumed.body.position).toBe(again.messages.at(-1)!["position"]);
-    for (const gone of ["nonsense", "00000000:1", `${from.split(":")[0]}:999999`]) {
+    for (const gone of [
+      "nonsense",
+      "00000000:1",
+      `${from.split(":")[0]}:999999`,
+    ]) {
       const answer = await subscribe(tokens["ada:hello"], {
         connection: again.connection,
         topic: "app.bb.hello/counter",
@@ -334,7 +399,11 @@ describe("subscribing", () => {
     }
     // More than 1,000 events later, the first position is gone.
     const lines = Array.from({ length: 1001 }, (_, i) =>
-      JSON.stringify({ topic: "room", key: "busy", event: { type: "said", text: String(i) } }),
+      JSON.stringify({
+        topic: "room",
+        key: "busy",
+        event: { type: "said", text: String(i) },
+      }),
     );
     const firstOnBusy = await publish(appTokens["whoami-py"], {
       topic: "room",
@@ -345,7 +414,10 @@ describe("subscribing", () => {
       platform.port,
       "POST",
       "/bb/publish",
-      { authorization: `Bearer ${appTokens["whoami-py"]}`, "content-type": "application/x-ndjson" },
+      {
+        authorization: `Bearer ${appTokens["whoami-py"]}`,
+        "content-type": "application/x-ndjson",
+      },
       lines.join("\n"),
     );
     const peer = await events(tokens["ada:peer"]!);
@@ -386,13 +458,20 @@ describe("subscribing", () => {
     live.response.pause();
     const text = "x".repeat(60 * 1024);
     const lines = Array.from({ length: 300 }, () =>
-      JSON.stringify({ topic: "room", key: "flood", event: { type: "said", text } }),
+      JSON.stringify({
+        topic: "room",
+        key: "flood",
+        event: { type: "said", text },
+      }),
     );
     const sent = await raw(
       platform.port,
       "POST",
       "/bb/publish",
-      { authorization: `Bearer ${appTokens["whoami-py"]}`, "content-type": "application/x-ndjson" },
+      {
+        authorization: `Bearer ${appTokens["whoami-py"]}`,
+        "content-type": "application/x-ndjson",
+      },
       lines.join("\n"),
     );
     expect(sent.status).toBe(200);
@@ -417,10 +496,15 @@ describe("subscribing", () => {
     const otherWs = (await owner.call("GET", "/shell/me")).body.workspace.id;
     const opened = await openEvents(other.port, otherWs, token);
     if (!isOpen(opened)) throw new Error("no connection");
-    const sub = await frameCall(other.url, token, `/api/w/${otherWs}/subscribe`, {
-      connection: opened.connection,
-      topic: "app.bb.hello/counter",
-    });
+    const sub = await frameCall(
+      other.url,
+      token,
+      `/api/w/${otherWs}/subscribe`,
+      {
+        connection: opened.connection,
+        topic: "app.bb.hello/counter",
+      },
+    );
     opened.close();
     await other.stop();
     const again = await startPlatform({ dataDir: other.dataDir, apps: apps() });
@@ -429,11 +513,16 @@ describe("subscribing", () => {
     const token2 = await owner2.frameToken("hello");
     const reopened = await openEvents(again.port, otherWs, token2);
     if (!isOpen(reopened)) throw new Error("no connection");
-    const gone = await frameCall(again.url, token2, `/api/w/${otherWs}/subscribe`, {
-      connection: reopened.connection,
-      topic: "app.bb.hello/counter",
-      from: sub.body.position,
-    });
+    const gone = await frameCall(
+      again.url,
+      token2,
+      `/api/w/${otherWs}/subscribe`,
+      {
+        connection: reopened.connection,
+        topic: "app.bb.hello/counter",
+        from: sub.body.position,
+      },
+    );
     expect(gone.status).toBe(410);
     expect(gone.body.error.name).toBe("PositionGone");
     reopened.close();
@@ -445,9 +534,12 @@ describe("raw routes", () => {
 
   test("a call straight to the backend without BB-Caller is refused", async () => {
     const port = Number(
-      (platform.output().match(/\[hello\] ready on 127\.0\.0\.1:(\d+)/) ?? [])[1],
+      (platform.output().match(/\[hello\] ready on 127\.0\.0\.1:(\d+)/) ??
+        [])[1],
     );
-    const direct = await raw(port, "GET", "/bb/raw/echo/ticks", { host: `127.0.0.1:${port}` });
+    const direct = await raw(port, "GET", "/bb/raw/echo/ticks", {
+      host: `127.0.0.1:${port}`,
+    });
     expect(direct.status).toBe(401);
   });
 
@@ -462,9 +554,14 @@ describe("raw routes", () => {
     expect((await get(undefined, "/echo/request")).status).toBe(401);
     // /echo is private to hello: peer uses the API, other does not; neither may use it.
     for (const app of ["peer", "other"]) {
-      const answer = await raw(platform.port, "GET", `/api/w/${ws}/raw/hello/echo/request`, {
-        authorization: `Bearer ${tokens[`ada:${app}`]}`,
-      });
+      const answer = await raw(
+        platform.port,
+        "GET",
+        `/api/w/${ws}/raw/hello/echo/request`,
+        {
+          authorization: `Bearer ${tokens[`ada:${app}`]}`,
+        },
+      );
       expect(answer.status, app).toBe(403);
     }
     expect((await get(tokens["ada:hello"], "/nope")).status).toBe(404);
@@ -507,11 +604,16 @@ describe("raw routes", () => {
   const socket = (token: string | undefined, protocols?: string[]) =>
     new WebSocket(
       `ws://127.0.0.1:${platform.port}${rawPath("/echo")}`,
-      protocols ?? ["bb.v1", ...(token === undefined ? [] : [`bb.token.${token}`])],
+      protocols ?? [
+        "bb.v1",
+        ...(token === undefined ? [] : [`bb.token.${token}`]),
+      ],
     );
   const refusedStatus = (ws: WebSocket) =>
     new Promise<number>((resolve) => {
-      ws.on("unexpected-response", (_, response) => resolve(response.statusCode ?? 0));
+      ws.on("unexpected-response", (_, response) =>
+        resolve(response.statusCode ?? 0),
+      );
       ws.on("open", () => resolve(101));
       ws.on("error", () => undefined);
     });
@@ -520,7 +622,9 @@ describe("raw routes", () => {
     const echo = socket(tokens["ada:hello"]);
     await new Promise((resolve) => echo.on("open", resolve));
     expect(echo.protocol).toBe("bb.v1");
-    const reply = new Promise((resolve) => echo.once("message", (data) => resolve(String(data))));
+    const reply = new Promise((resolve) =>
+      echo.once("message", (data) => resolve(String(data))),
+    );
     echo.send("hello there");
     expect(await reply).toBe("hello there");
     echo.close();
@@ -528,7 +632,9 @@ describe("raw routes", () => {
     expect(await refusedStatus(socket("nonsense"))).toBe(401);
     expect(await refusedStatus(socket(tokens["ada:peer"]))).toBe(403);
     expect(
-      await refusedStatus(socket(tokens["ada:hello"], [`bb.token.${tokens["ada:hello"]}`])),
+      await refusedStatus(
+        socket(tokens["ada:hello"], [`bb.token.${tokens["ada:hello"]}`]),
+      ),
     ).toBe(400);
   });
 });
@@ -538,7 +644,10 @@ describe("taking access away", () => {
   const openEverything = async (person: Person) => {
     const token = await person.frameToken("hello");
     const live = await events(token);
-    await subscribe(token, { connection: live.connection, topic: "app.bb.hello/counter" });
+    await subscribe(token, {
+      connection: live.connection,
+      topic: "app.bb.hello/counter",
+    });
     let ticksEnded = false;
     const ticks = await new Promise<void>((resolve) => {
       const request = httpRequest(
@@ -557,10 +666,10 @@ describe("taking access away", () => {
       request.on("error", () => (ticksEnded = true));
       request.end();
     }).then(() => () => ticksEnded);
-    const echo = new WebSocket(`ws://127.0.0.1:${platform.port}/api/w/${ws}/raw/hello/echo`, [
-      "bb.v1",
-      `bb.token.${token}`,
-    ]);
+    const echo = new WebSocket(
+      `ws://127.0.0.1:${platform.port}/api/w/${ws}/raw/hello/echo`,
+      ["bb.v1", `bb.token.${token}`],
+    );
     await new Promise((resolve) => echo.on("open", resolve));
     let socketClosed = false;
     echo.on("close", () => (socketClosed = true));
@@ -572,7 +681,10 @@ describe("taking access away", () => {
     before: number,
   ) => {
     // Promptly: well inside the sweep that would catch it anyway.
-    await waitUntil(() => open.live.ended() && open.ticksEnded() && open.socketClosed(), 2000);
+    await waitUntil(
+      () => open.live.ended() && open.ticksEnded() && open.socketClosed(),
+      2000,
+    );
     const closed = open.live.messages.at(-1)!;
     expect(closed["type"]).toBe("closed");
     expect(closed["error"]["name"]).toBe("Unauthenticated");
@@ -590,28 +702,39 @@ describe("taking access away", () => {
     const open = await openEverything(bea);
     expect((await stats()).raw.open).toBe(before + 2);
     const beaId = (await bea.call("GET", "/shell/me")).body.me.id;
-    expect((await ada.call("DELETE", `/shell/members/${beaId}`)).status).toBe(200);
+    expect((await ada.call("DELETE", `/shell/members/${beaId}`)).status).toBe(
+      200,
+    );
     await expectAllClosed(open, before);
   });
 
   test("a sign-in that ends by itself closes what it has open, within the sweep", async () => {
     const second = await ada.another("ada@example.com");
     const open = await openEverything(second);
-    const sessionId = JSON.parse(Buffer.from(open.token.split(".")[1]!, "base64url").toString())[
-      "sid"
-    ];
-    const db = new DatabaseSync(join(platform.dataDir, "platform.sqlite"), { timeout: 5000 });
+    const sessionId = JSON.parse(
+      Buffer.from(open.token.split(".")[1]!, "base64url").toString(),
+    )["sid"];
+    const db = new DatabaseSync(join(platform.dataDir, "platform.sqlite"), {
+      timeout: 5000,
+    });
     db.prepare(`update session set expiresAt = ? where id = ?`).run(
       new Date(Date.now() - 1000).toISOString(),
       sessionId,
     );
     db.close();
-    await waitUntil(() => open.live.ended() && open.ticksEnded() && open.socketClosed(), 7000);
+    await waitUntil(
+      () => open.live.ended() && open.ticksEnded() && open.socketClosed(),
+      7000,
+    );
     expect(open.live.messages.at(-1)!["type"]).toBe("closed");
   });
 
   test("opens racing a removal: none survives, whichever comes first", async () => {
-    const tries: Array<{ what: string; settled: () => boolean; alive: () => boolean }> = [];
+    const tries: Array<{
+      what: string;
+      settled: () => boolean;
+      alive: () => boolean;
+    }> = [];
     const tryEvents = (token: string) => {
       let state: "waiting" | "refused" | "open" = "waiting";
       let live: Events | undefined;
@@ -661,10 +784,10 @@ describe("taking access away", () => {
     const trySocket = (token: string) => {
       let state: "waiting" | "refused" | "open" = "waiting";
       let closed = false;
-      const socket = new WebSocket(`ws://127.0.0.1:${platform.port}/api/w/${ws}/raw/hello/echo`, [
-        "bb.v1",
-        `bb.token.${token}`,
-      ]);
+      const socket = new WebSocket(
+        `ws://127.0.0.1:${platform.port}/api/w/${ws}/raw/hello/echo`,
+        ["bb.v1", `bb.token.${token}`],
+      );
       socket.on("open", () => (state = "open"));
       socket.on("unexpected-response", () => (state = "refused"));
       socket.on("error", () => {
@@ -685,7 +808,11 @@ describe("taking access away", () => {
       const racer = new Person(platform.url);
       const email = `racer${round}@example.com`;
       expect(
-        (await racer.signUp(`Racer ${round}`, email, { invitation: invitation.token })).status,
+        (
+          await racer.signUp(`Racer ${round}`, email, {
+            invitation: invitation.token,
+          })
+        ).status,
       ).toBe(200);
       const token = await racer.frameToken("hello");
       const id = (await racer.call("GET", "/shell/me")).body.me.id;
@@ -699,10 +826,13 @@ describe("taking access away", () => {
       for (let i = 0; i < 3; i++) [tryEvents, tryTicks, trySocket][i]!(token);
     }
     // Promptly: within two seconds of the last removal, well inside the sweep's five.
-    await waitUntil(() => tries.every((t) => t.settled() && !t.alive()), 2000).catch(
-      () => undefined,
-    );
-    expect(tries.filter((t) => !t.settled() || t.alive()).map((t) => t.what)).toEqual([]);
+    await waitUntil(
+      () => tries.every((t) => t.settled() && !t.alive()),
+      2000,
+    ).catch(() => undefined);
+    expect(
+      tries.filter((t) => !t.settled() || t.alive()).map((t) => t.what),
+    ).toEqual([]);
   });
 
   test("signing out closes everything that sign-in has open, and nothing else", async () => {
@@ -710,7 +840,9 @@ describe("taking access away", () => {
     const second = await ada.another("ada@example.com");
     const mine = await openEverything(ada);
     const open = await openEverything(second);
-    expect((await second.call("POST", "/shell/auth/sign-out", {})).status).toBe(200);
+    expect((await second.call("POST", "/shell/auth/sign-out", {})).status).toBe(
+      200,
+    );
     await expectAllClosed(open, before + 2);
     // Ada's other sign-in keeps what it has open.
     expect(mine.live.ended()).toBe(false);

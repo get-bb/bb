@@ -49,7 +49,9 @@ export function ConfirmDialog({
       },
       (failure: unknown) => {
         setBusy(false);
-        setRefusal(failure instanceof Error ? failure.message : "Something went wrong.");
+        setRefusal(
+          failure instanceof Error ? failure.message : "Something went wrong.",
+        );
       },
     );
   };
@@ -76,7 +78,13 @@ export function ConfirmDialog({
           {refusal !== undefined && <Refusal>{refusal}</Refusal>}
         </div>
         <div className="bbx-confirm-actions">
-          <Button variant="ghost" label="Cancel" isDisabled={busy} onClick={close} data-autofocus />
+          <Button
+            variant="ghost"
+            label="Cancel"
+            isDisabled={busy}
+            onClick={close}
+            data-autofocus
+          />
           <Button
             variant={tone === "destructive" ? "destructive" : "primary"}
             label={action}

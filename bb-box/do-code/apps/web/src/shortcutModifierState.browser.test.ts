@@ -27,15 +27,24 @@ describe("useShortcutModifierState", () => {
         return null;
       }
       // The test counts the hook's renders, and the hook never reads a route.
-      await using _screen = await render(createElement(Consumer), { router: false });
-      const press = async (type: "keydown" | "keyup", key: string, shiftKey = false) => {
+      await using _screen = await render(createElement(Consumer), {
+        router: false,
+      });
+      const press = async (
+        type: "keydown" | "keyup",
+        key: string,
+        shiftKey = false,
+      ) => {
         await act(async () => {
           window.dispatchEvent(new KeyboardEvent(type, { key, shiftKey }));
         });
       };
 
       await press("keydown", "Shift", true);
-      expect(onRender).toHaveBeenLastCalledWith({ ...emptyState(), shiftKey: true });
+      expect(onRender).toHaveBeenLastCalledWith({
+        ...emptyState(),
+        shiftKey: true,
+      });
       if (reset === "keyup") {
         await press("keyup", "Shift");
       } else {
@@ -56,12 +65,18 @@ describe("useShortcutModifierState", () => {
       });
       expect(onRender).not.toHaveBeenCalled();
       await press("keydown", "Shift", true);
-      expect(onRender).toHaveBeenCalledExactlyOnceWith({ ...emptyState(), shiftKey: true });
+      expect(onRender).toHaveBeenCalledExactlyOnceWith({
+        ...emptyState(),
+        shiftKey: true,
+      });
     },
   );
 });
 
-function keyboardEventLike(type: "keydown" | "keyup", init: Partial<KeyboardEvent>): KeyboardEvent {
+function keyboardEventLike(
+  type: "keydown" | "keyup",
+  init: Partial<KeyboardEvent>,
+): KeyboardEvent {
   return {
     type,
     key: "",

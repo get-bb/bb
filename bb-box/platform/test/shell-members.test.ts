@@ -15,7 +15,9 @@ afterAll(cleanUp);
 const owner = async () => {
   const platform = await startPlatform();
   const ada = new Person(platform.url);
-  const signUp = await ada.signUp("Ada", "ada@example.com", { setup: platform.setupToken! });
+  const signUp = await ada.signUp("Ada", "ada@example.com", {
+    setup: platform.setupToken!,
+  });
   expect(signUp.status).toBe(200);
   return { platform, ada };
 };
@@ -29,10 +31,16 @@ test("a wait for the members answers when someone joins, and when someone is rem
   expect(names(first.body)).toEqual(["Ada"]);
   expect(typeof first.body.version).toBe("string");
 
-  const invitation = (await ada.call("POST", "/shell/invitations")).body.token as string;
-  const joined = ada.call("GET", `/shell/members?after=${first.body.version}&wait=25`);
+  const invitation = (await ada.call("POST", "/shell/invitations")).body
+    .token as string;
+  const joined = ada.call(
+    "GET",
+    `/shell/members?after=${first.body.version}&wait=25`,
+  );
   const bea = new Person(platform.url);
-  expect((await bea.signUp("Bea", "bea@example.com", { invitation })).status).toBe(200);
+  expect(
+    (await bea.signUp("Bea", "bea@example.com", { invitation })).status,
+  ).toBe(200);
   const afterJoin = await joined;
   expect(afterJoin.status).toBe(200);
   expect(names(afterJoin.body)).toEqual(["Ada", "Bea"]);
@@ -42,16 +50,22 @@ test("a wait for the members answers when someone joins, and when someone is rem
   const version = afterJoin.body.version as string;
   const adaWaits = ada.call("GET", `/shell/members?after=${version}&wait=25`);
   const beaWaits = bea.call("GET", `/shell/members?after=${version}&wait=25`);
-  const beaId = afterJoin.body.members.find((member: { name: string }) => member.name === "Bea")
-    .id as string;
-  expect((await ada.call("DELETE", `/shell/members/${beaId}`)).status).toBe(200);
+  const beaId = afterJoin.body.members.find(
+    (member: { name: string }) => member.name === "Bea",
+  ).id as string;
+  expect((await ada.call("DELETE", `/shell/members/${beaId}`)).status).toBe(
+    200,
+  );
   const afterRemoval = await adaWaits;
   expect(names(afterRemoval.body)).toEqual(["Ada"]);
   expect(afterRemoval.body.version).not.toBe(version);
   expect((await beaWaits).status).toBe(401);
 
   // A version that is not the list's now is answered at once.
-  const stale = await ada.call("GET", `/shell/members?after=${version}&wait=25`);
+  const stale = await ada.call(
+    "GET",
+    `/shell/members?after=${version}&wait=25`,
+  );
   expect(names(stale.body)).toEqual(["Ada"]);
 });
 
@@ -103,9 +117,13 @@ test.runIf(engines.includes("chromium"))(
         .getByRole("navigation", { name: "Apps" })
         .getByRole("link", { name: "Settings", exact: true })
         .click();
-      await ada.getByRole("button", { name: "Create an invitation link" }).click();
+      await ada
+        .getByRole("button", { name: "Create an invitation link" })
+        .click();
       const link = await ada.getByLabel("Invitation link").inputValue();
-      const people = ada.getByRole("list").filter({ hasText: "ada@example.com" });
+      const people = ada
+        .getByRole("list")
+        .filter({ hasText: "ada@example.com" });
       await people.getByText("Ada", { exact: true }).waitFor();
 
       const bea = await (await browser.newContext()).newPage();
@@ -113,7 +131,9 @@ test.runIf(engines.includes("chromium"))(
       await signUp(bea, "Bea", "bea@example.com");
 
       await people.getByText("bea@example.com").waitFor();
-      await ada.getByText("This link has been used.", { exact: false }).waitFor();
+      await ada
+        .getByText("This link has been used.", { exact: false })
+        .waitFor();
       expect(await ada.getByLabel("Invitation link").count()).toBe(0);
     } finally {
       await browser.close();
@@ -136,13 +156,16 @@ test.runIf(engines.includes("chromium"))(
       await ada.route(/\/shell\/members\?after=/, async (route) => {
         await linkShown;
         if (idle === 3) return route.continue();
-        const response = await route.fetch({ url: `${platform.url}/shell/members` });
+        const response = await route.fetch({
+          url: `${platform.url}/shell/members`,
+        });
         idle++;
         await route.fulfill({ response });
       });
       const checks: string[] = [];
       ada.on("request", (request) => {
-        if (request.url().includes("/shell/sign-up?invitation=")) checks.push(request.url());
+        if (request.url().includes("/shell/sign-up?invitation="))
+          checks.push(request.url());
       });
 
       await ada.goto(`${platform.url}/setup/${platform.setupToken}`);
@@ -154,7 +177,9 @@ test.runIf(engines.includes("chromium"))(
         .getByRole("navigation", { name: "Apps" })
         .getByRole("link", { name: "Settings", exact: true })
         .click();
-      await ada.getByRole("button", { name: "Create an invitation link" }).click();
+      await ada
+        .getByRole("button", { name: "Create an invitation link" })
+        .click();
       const link = await ada.getByLabel("Invitation link").inputValue();
       shown();
       await expect.poll(() => idle, { timeout: 10_000 }).toBe(3);
@@ -167,7 +192,9 @@ test.runIf(engines.includes("chromium"))(
       await bea.getByLabel("Email").fill("bea@example.com");
       await bea.getByLabel("Password").fill("correct horse");
       await bea.getByRole("button", { name: "Create account" }).click();
-      await ada.getByText("This link has been used.", { exact: false }).waitFor();
+      await ada
+        .getByText("This link has been used.", { exact: false })
+        .waitFor();
       // One when the link was made, one when Bea joined.
       expect(checks).toHaveLength(2);
     } finally {

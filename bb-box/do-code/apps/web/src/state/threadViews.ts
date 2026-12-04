@@ -2,7 +2,10 @@
 // `createThreads`: each thread's `ThreadState` from its socket, its past from `threads.history`),
 // kept by the page (page.ts, `@do-code/client/page/threadViews`), and read through the
 // atoms here. See DESIGN.md, "Translating a thread".
-import type { FollowedThread, ThreadViews } from "@do-code/client/page/threadViews";
+import type {
+  FollowedThread,
+  ThreadViews,
+} from "@do-code/client/page/threadViews";
 import type { AnsweredRequest } from "@do-code/client/page/aliases";
 import type { HeardMessage } from "@do-code/client/heard";
 import type { ThreadRuns } from "@do-code/client/runs";
@@ -13,7 +16,10 @@ import type { AtomCommand } from "~/model/state/atomCommand";
 import type { ThreadId } from "@do-code/shared/types";
 import * as Cause from "effect/Cause";
 import { connectionReadPhase } from "@do-code/client/connection";
-import { EMPTY_ENVIRONMENT_THREAD_STATE, type EnvironmentThreadState } from "~/model/state/threads";
+import {
+  EMPTY_ENVIRONMENT_THREAD_STATE,
+  type EnvironmentThreadState,
+} from "~/model/state/threads";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 
@@ -50,7 +56,8 @@ export function threadViewsStore(): Promise<ThreadViews | undefined> {
  */
 type ThreadTap = (threadId: string, status: string, chat: string) => void;
 function tapThread(threadId: string, thread: FollowedThread): void {
-  const taps = (globalThis as { __doCodeThreadTaps?: ThreadTap[] }).__doCodeThreadTaps;
+  const taps = (globalThis as { __doCodeThreadTaps?: ThreadTap[] })
+    .__doCodeThreadTaps;
   if (taps === undefined || taps.length === 0) return;
   const chat =
     thread.state === undefined || thread.runs === undefined
@@ -59,7 +66,9 @@ function tapThread(threadId: string, thread: FollowedThread): void {
           runs: thread.runs.runs.map((run) => ({
             id: run.id,
             status: run.status,
-            ...(run.status === "queued" ? { queueHeld: run.queued?.held === true } : {}),
+            ...(run.status === "queued"
+              ? { queueHeld: run.queued?.held === true }
+              : {}),
           })),
           messages: thread.state.messages,
         });
@@ -94,7 +103,12 @@ export type ThreadChat = {
   /** How many messages its view says (the person's, each text of a reply, the queued). */
   readonly messageCount: number;
 };
-const NO_PAST: ThreadPast = { pages: [], more: false, loading: false, error: null };
+const NO_PAST: ThreadPast = {
+  pages: [],
+  more: false,
+  loading: false,
+  error: null,
+};
 const NO_CHAT: ThreadChat = {
   state: undefined,
   summary: undefined,
@@ -105,7 +119,10 @@ const NO_CHAT: ThreadChat = {
   latestUserMessage: null,
   messageCount: 0,
 };
-const NOTHING_FOLLOWED: Followed = { env: EMPTY_ENVIRONMENT_THREAD_STATE, chat: NO_CHAT };
+const NOTHING_FOLLOWED: Followed = {
+  env: EMPTY_ENVIRONMENT_THREAD_STATE,
+  chat: NO_CHAT,
+};
 
 const stateOf = (thread: FollowedThread): Followed => ({
   env: {
@@ -132,7 +149,9 @@ const nextFrame = (draw: () => void): number =>
     ? requestAnimationFrame(draw)
     : (setTimeout(draw, 0) as unknown as number);
 const cancelFrame = (frame: number) =>
-  typeof cancelAnimationFrame === "function" ? cancelAnimationFrame(frame) : clearTimeout(frame);
+  typeof cancelAnimationFrame === "function"
+    ? cancelAnimationFrame(frame)
+    : clearTimeout(frame);
 
 /** A thread as the page follows it, whatever the page's connection to the server. */
 const followedFamily = Atom.family((threadId: string) =>
@@ -193,7 +212,11 @@ export const threadStateFamily = Atom.family((threadId: string) =>
     const followed = get(followedFamily(threadId));
     const state = followed.env;
     const phase = connectionReadPhase(get(connectionStateAtom));
-    if (phase === "ready" || state.status === "deleted" || Option.isSome(state.error))
+    if (
+      phase === "ready" ||
+      state.status === "deleted" ||
+      Option.isSome(state.error)
+    )
       return AsyncResult.success(state);
     const status =
       phase === "disconnected"
@@ -201,8 +224,13 @@ export const threadStateFamily = Atom.family((threadId: string) =>
           ? "cached"
           : "empty"
         : ("synchronizing" as const);
-    return AsyncResult.success(status === state.status ? state : { ...state, status });
-  }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`do-code-thread-state:${threadId}`)),
+    return AsyncResult.success(
+      status === state.status ? state : { ...state, status },
+    );
+  }).pipe(
+    Atom.setIdleTTL(0),
+    Atom.withLabel(`do-code-thread-state:${threadId}`),
+  ),
 );
 
 /**
@@ -226,7 +254,10 @@ export const threadSubthreadsFamily = Atom.family((threadId: string) => {
     const chat = get(threadChatFamily(threadId));
     previous = subthreadsOf(threadId, chat.state, chat.runs, previous);
     return previous;
-  }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`do-code-thread-subthreads:${threadId}`));
+  }).pipe(
+    Atom.setIdleTTL(0),
+    Atom.withLabel(`do-code-thread-subthreads:${threadId}`),
+  );
 });
 
 /**
@@ -238,16 +269,23 @@ export const threadAttemptsFamily = Atom.family((threadId: string) => {
   return Atom.make((get): ReadonlyArray<TimelineAttempt> => {
     previous = threadAttemptsOf(get(threadChatFamily(threadId)).runs, previous);
     return previous;
-  }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`do-code-thread-attempts:${threadId}`));
+  }).pipe(
+    Atom.setIdleTTL(0),
+    Atom.withLabel(`do-code-thread-attempts:${threadId}`),
+  );
 });
 
-const NO_ATTEMPTS_ATOM = Atom.make<ReadonlyArray<TimelineAttempt>>(NO_ATTEMPTS).pipe(
-  Atom.withLabel("do-code-thread-attempts:none"),
-);
+const NO_ATTEMPTS_ATOM = Atom.make<ReadonlyArray<TimelineAttempt>>(
+  NO_ATTEMPTS,
+).pipe(Atom.withLabel("do-code-thread-attempts:none"));
 
 /** The attempts of a thread's runs (none for no thread). */
-export function useThreadAttempts(threadId: string | null): ReadonlyArray<TimelineAttempt> {
-  return useAtomValue(threadId === null ? NO_ATTEMPTS_ATOM : threadAttemptsFamily(threadId));
+export function useThreadAttempts(
+  threadId: string | null,
+): ReadonlyArray<TimelineAttempt> {
+  return useAtomValue(
+    threadId === null ? NO_ATTEMPTS_ATOM : threadAttemptsFamily(threadId),
+  );
 }
 
 const NO_SUBTHREADS_ATOM = Atom.make<ReadonlyArray<Subthread>>([]).pipe(
@@ -255,15 +293,23 @@ const NO_SUBTHREADS_ATOM = Atom.make<ReadonlyArray<Subthread>>([]).pipe(
 );
 
 /** The sub-threads a thread started, as its own state says them (none for no thread). */
-export function useThreadSubthreads(threadId: string | null): ReadonlyArray<Subthread> {
-  return useAtomValue(threadId === null ? NO_SUBTHREADS_ATOM : threadSubthreadsFamily(threadId));
+export function useThreadSubthreads(
+  threadId: string | null,
+): ReadonlyArray<Subthread> {
+  return useAtomValue(
+    threadId === null ? NO_SUBTHREADS_ATOM : threadSubthreadsFamily(threadId),
+  );
 }
 
-const NO_CHAT_ATOM = Atom.make(NO_CHAT).pipe(Atom.withLabel("do-code-thread-chat:none"));
+const NO_CHAT_ATOM = Atom.make(NO_CHAT).pipe(
+  Atom.withLabel("do-code-thread-chat:none"),
+);
 
 /** The open thread's own state and summary (nothing for a draft). */
 export function useThreadChat(threadId: string | null): ThreadChat {
-  return useAtomValue(threadId === null ? NO_CHAT_ATOM : threadChatFamily(threadId));
+  return useAtomValue(
+    threadId === null ? NO_CHAT_ATOM : threadChatFamily(threadId),
+  );
 }
 
 /** A thread's queue as its composer's queue strip draws it (threadQueue.ts). */
@@ -273,7 +319,9 @@ export function useThreadQueue(threadId: string): ThreadQueue {
 }
 
 /** Read a thread before it is opened, so that opening it shows it at once (`useThreadPrefetch`). */
-export async function prefetchThread(threadId: string): Promise<"kept" | "skipped" | "offline"> {
+export async function prefetchThread(
+  threadId: string,
+): Promise<"kept" | "skipped" | "offline"> {
   const views = await threadViewsStore();
   if (views === undefined) return "offline";
   const result = await views.prefetch(threadId);
@@ -283,7 +331,9 @@ export async function prefetchThread(threadId: string): Promise<"kept" | "skippe
 /** Read the next page of a thread's past (`Threads.loadPast`). */
 export async function loadThreadPast(threadId: string) {
   const views = await threadViewsStore();
-  return views === undefined ? { _tag: "noop" as const } : views.loadPast(threadId);
+  return views === undefined
+    ? { _tag: "noop" as const }
+    : views.loadPast(threadId);
 }
 
 /**
@@ -310,12 +360,18 @@ export async function wholeThreadItem(threadId: string, itemId: string) {
  * during a run (the queue waits), and on a thread at rest the commands it left running
  * (`Threads.stop` in @do-code/client).
  */
-export const stopThreadCommand: AtomCommand<{ readonly threadId: ThreadId }, void, Error> = {
+export const stopThreadCommand: AtomCommand<
+  { readonly threadId: ThreadId },
+  void,
+  Error
+> = {
   label: "do-code-thread:stop",
   run: async (_registry, input) => {
     const views = await threadViewsStore();
     if (views === undefined)
-      return AsyncResult.failure(Cause.fail(new Error("You are signed out. Sign in again.")));
+      return AsyncResult.failure(
+        Cause.fail(new Error("You are signed out. Sign in again.")),
+      );
     try {
       await views.stop(input.threadId);
       return AsyncResult.success(undefined);

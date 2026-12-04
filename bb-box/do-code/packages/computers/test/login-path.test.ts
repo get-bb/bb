@@ -20,9 +20,11 @@ function shell(body: string): { path: string; asked: string } {
 
 describe("pathBetweenMarks", () => {
   it("finds the PATH among whatever else a shell printed", () => {
-    expect(pathBetweenMarks("motd\n__BB_BOX_PATH__/usr/bin:/home/ada/bin__BB_BOX_PATH__\n")).toBe(
-      "/usr/bin:/home/ada/bin",
-    );
+    expect(
+      pathBetweenMarks(
+        "motd\n__BB_BOX_PATH__/usr/bin:/home/ada/bin__BB_BOX_PATH__\n",
+      ),
+    ).toBe("/usr/bin:/home/ada/bin");
     expect(pathBetweenMarks("nothing useful")).toBeUndefined();
     expect(pathBetweenMarks("__BB_BOX_PATH____BB_BOX_PATH__")).toBeUndefined();
   });
@@ -42,23 +44,31 @@ describe.skipIf(process.platform === "win32")("loginPath", () => {
   it("says nothing of a shell that does not answer, and does not wait for it", async () => {
     const stuck = shell("sleep 30");
     const started = Date.now();
-    expect(await loginPath({ SHELL: stuck.path, PATH: "/usr/bin:/bin" }, "linux", 300)).toBe(
-      undefined,
-    );
+    expect(
+      await loginPath(
+        { SHELL: stuck.path, PATH: "/usr/bin:/bin" },
+        "linux",
+        300,
+      ),
+    ).toBe(undefined);
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 
   it("says nothing where there is no such shell, or on Windows", async () => {
-    expect(await loginPath({ SHELL: "/no/such/shell", PATH: "/usr/bin" })).toBeUndefined();
-    expect(await loginPath({ SHELL: "/bin/sh", PATH: "/usr/bin" }, "win32")).toBeUndefined();
+    expect(
+      await loginPath({ SHELL: "/no/such/shell", PATH: "/usr/bin" }),
+    ).toBeUndefined();
+    expect(
+      await loginPath({ SHELL: "/bin/sh", PATH: "/usr/bin" }, "win32"),
+    ).toBeUndefined();
   });
 });
 
 describe("joinedPath", () => {
   it("keeps the first PATH's order and adds what only the second has", () => {
-    expect(joinedPath("/home/ada/bin:/usr/bin:/bin", "/usr/bin:/bin:/snap/bin")).toBe(
-      "/home/ada/bin:/usr/bin:/bin:/snap/bin",
-    );
+    expect(
+      joinedPath("/home/ada/bin:/usr/bin:/bin", "/usr/bin:/bin:/snap/bin"),
+    ).toBe("/home/ada/bin:/usr/bin:/bin:/snap/bin");
     // A directory named twice is named once, and an empty entry (the current directory) not at all.
     expect(joinedPath("/a:/b:/a::", ":/c:/b")).toBe("/a:/b:/c");
     expect(joinedPath("/a:/b", undefined)).toBe("/a:/b");

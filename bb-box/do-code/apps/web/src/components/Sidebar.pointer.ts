@@ -32,13 +32,23 @@ export class SidebarPointerSensor {
   private readonly document: Document;
   private readonly window: Window;
 
-  constructor(private readonly props: Omit<SensorProps<Options>, "activeNode" | "context">) {
+  constructor(
+    private readonly props: Omit<
+      SensorProps<Options>,
+      "activeNode" | "context"
+    >,
+  ) {
     this.pointer = props.event as PointerEvent;
     this.document = getOwnerDocument(this.pointer.target);
     this.window = getWindow(this.pointer.target);
-    this.document.addEventListener("pointermove", this.move, { passive: false, capture: true });
+    this.document.addEventListener("pointermove", this.move, {
+      passive: false,
+      capture: true,
+    });
     this.document.addEventListener("pointerup", this.end, { capture: true });
-    this.document.addEventListener("pointercancel", this.pointerCancel, { capture: true });
+    this.document.addEventListener("pointercancel", this.pointerCancel, {
+      capture: true,
+    });
     this.document.addEventListener("keydown", this.keydown, { capture: true });
     this.document.addEventListener("visibilitychange", this.visibilityChange);
     this.window.addEventListener("blur", this.cancel);
@@ -47,23 +57,38 @@ export class SidebarPointerSensor {
     this.document.addEventListener("dragstart", this.preventDefault);
     this.document.addEventListener("contextmenu", this.preventDefault);
     props.options.onAttach(this);
-    props.onPending(props.active, { distance: props.options.distance }, this.coordinates());
+    props.onPending(
+      props.active,
+      { distance: props.options.distance },
+      this.coordinates(),
+    );
   }
 
-  private coordinates = () => ({ x: this.pointer.clientX, y: this.pointer.clientY });
+  private coordinates = () => ({
+    x: this.pointer.clientX,
+    y: this.pointer.clientY,
+  });
   private preventDefault = (event: Event) => event.preventDefault();
   private clearClickSuppression = () => {
-    this.document.removeEventListener("click", this.suppressClick, { capture: true });
-    this.document.removeEventListener("pointerdown", this.clearClickSuppression, { capture: true });
+    this.document.removeEventListener("click", this.suppressClick, {
+      capture: true,
+    });
+    this.document.removeEventListener(
+      "pointerdown",
+      this.clearClickSuppression,
+      { capture: true },
+    );
   };
   private suppressClick = (event: Event) => {
     event.stopPropagation();
     this.clearClickSuppression();
   };
-  private clearSelection = () => this.document.getSelection()?.removeAllRanges();
+  private clearSelection = () =>
+    this.document.getSelection()?.removeAllRanges();
 
   private move = (event: PointerEvent) => {
-    if (this.phase === "finished" || event.pointerId !== this.pointer.pointerId) return;
+    if (this.phase === "finished" || event.pointerId !== this.pointer.pointerId)
+      return;
     const coordinates = { x: event.clientX, y: event.clientY };
     // Desktop can report buttons=0 on the final move before pointerup. Let an
     // active context drag drop there before cancelling the sidebar sort.
@@ -86,7 +111,9 @@ export class SidebarPointerSensor {
         return;
       }
       this.phase = "dragging";
-      this.document.addEventListener("click", this.suppressClick, { capture: true });
+      this.document.addEventListener("click", this.suppressClick, {
+        capture: true,
+      });
       this.document.addEventListener("selectionchange", this.clearSelection);
       this.clearSelection();
       this.props.onStart(this.coordinates());
@@ -102,7 +129,8 @@ export class SidebarPointerSensor {
     if (event.pointerId !== this.pointer.pointerId) return;
     const dropped =
       this.phase === "dragging" &&
-      this.props.options.onDrop?.({ x: event.clientX, y: event.clientY }) === true;
+      this.props.options.onDrop?.({ x: event.clientX, y: event.clientY }) ===
+        true;
     this.finish(dropped);
   };
   private pointerCancel = (event: PointerEvent) => {
@@ -120,11 +148,20 @@ export class SidebarPointerSensor {
     if (this.phase === "finished") return;
     const aborted = this.phase === "pending";
     this.phase = "finished";
-    this.document.removeEventListener("pointermove", this.move, { capture: true });
+    this.document.removeEventListener("pointermove", this.move, {
+      capture: true,
+    });
     this.document.removeEventListener("pointerup", this.end, { capture: true });
-    this.document.removeEventListener("pointercancel", this.pointerCancel, { capture: true });
-    this.document.removeEventListener("keydown", this.keydown, { capture: true });
-    this.document.removeEventListener("visibilitychange", this.visibilityChange);
+    this.document.removeEventListener("pointercancel", this.pointerCancel, {
+      capture: true,
+    });
+    this.document.removeEventListener("keydown", this.keydown, {
+      capture: true,
+    });
+    this.document.removeEventListener(
+      "visibilitychange",
+      this.visibilityChange,
+    );
     this.window.removeEventListener("blur", this.cancel);
     this.window.removeEventListener("pagehide", this.cancel);
     this.window.removeEventListener("resize", this.cancel);
@@ -135,8 +172,14 @@ export class SidebarPointerSensor {
     // click, or let a fresh pointerdown end suppression if release happened outside the
     // document.
     if (!aborted || cancelled) {
-      this.document.addEventListener("click", this.suppressClick, { capture: true });
-      this.document.addEventListener("pointerdown", this.clearClickSuppression, { capture: true });
+      this.document.addEventListener("click", this.suppressClick, {
+        capture: true,
+      });
+      this.document.addEventListener(
+        "pointerdown",
+        this.clearClickSuppression,
+        { capture: true },
+      );
     }
     try {
       // Release the sidebar preview before dnd-kit clears its transforms.

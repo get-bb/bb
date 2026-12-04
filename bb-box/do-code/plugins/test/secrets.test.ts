@@ -4,7 +4,13 @@ import { DotenvError, reconcileDotenv } from "../secrets/dotenv.ts";
 import { secrets } from "../secrets/contract.ts";
 import { resolveInHome, secretsPlugin } from "../secrets/server.ts";
 import { SYSTEM_CALLER } from "@do-code/plugin";
-import { type Bb, callTool, deployment, newThread, settled } from "./helpers.ts";
+import {
+  type Bb,
+  callTool,
+  deployment,
+  newThread,
+  settled,
+} from "./helpers.ts";
 
 describe("reconcileDotenv", () => {
   it("adds to an empty file", () => {
@@ -17,12 +23,17 @@ describe("reconcileDotenv", () => {
   });
 
   it("changes an assignment where it stands and leaves every other line alone", () => {
-    const before = "# keys\r\nexport A=old # first\r\n\r\nB = 'same'\r\nC=\"x\"\r\n";
+    const before =
+      "# keys\r\nexport A=old # first\r\n\r\nB = 'same'\r\nC=\"x\"\r\n";
     const after = reconcileDotenv(before, { A: "new", B: "same", D: "added" });
     expect(after.content).toBe(
       "# keys\r\nexport A='new' # first\r\n\r\nB = 'same'\r\nC=\"x\"\r\nD='added'\r\n",
     );
-    expect(after).toMatchObject({ added: ["D"], updated: ["A"], unchanged: ["B"] });
+    expect(after).toMatchObject({
+      added: ["D"],
+      updated: ["A"],
+      unchanged: ["B"],
+    });
   });
 
   it("quotes a value so that it reads back as it was typed", () => {
@@ -30,30 +41,44 @@ describe("reconcileDotenv", () => {
     expect(reconcileDotenv("", { A: "has # hash and $var" }).content).toBe(
       "A='has # hash and $var'\n",
     );
-    expect(() => reconcileDotenv("", { A: `both ' and "` })).toThrow(DotenvError);
-  });
-
-  it("refuses a file it cannot change safely", () => {
-    expect(() => reconcileDotenv("A=1\nA=2\n", { A: "3" })).toThrow(/more than once/);
-    expect(() => reconcileDotenv('KEY="-----BEGIN\nMIIE\n-----END"\n', { A: "3" })).toThrow(
-      /several lines/,
+    expect(() => reconcileDotenv("", { A: `both ' and "` })).toThrow(
+      DotenvError,
     );
   });
 
+  it("refuses a file it cannot change safely", () => {
+    expect(() => reconcileDotenv("A=1\nA=2\n", { A: "3" })).toThrow(
+      /more than once/,
+    );
+    expect(() =>
+      reconcileDotenv('KEY="-----BEGIN\nMIIE\n-----END"\n', { A: "3" }),
+    ).toThrow(/several lines/);
+  });
+
   it("adds after a last line that had no newline", () => {
-    expect(reconcileDotenv("B=keep", { A: "one" }).content).toBe("B=keep\nA='one'\n");
+    expect(reconcileDotenv("B=keep", { A: "one" }).content).toBe(
+      "B=keep\nA='one'\n",
+    );
   });
 });
 
 describe("resolveInHome", () => {
   it("resolves against the current directory and keeps inside the home", () => {
-    expect(resolveInHome(".env", "/home/a/repo", "/home/a")).toBe("/home/a/repo/.env");
-    expect(resolveInHome("./conf/../.env.local", "/home/a/repo", "/home/a")).toBe(
-      "/home/a/repo/.env.local",
+    expect(resolveInHome(".env", "/home/a/repo", "/home/a")).toBe(
+      "/home/a/repo/.env",
     );
-    expect(resolveInHome("~/x/.env", "/home/a/repo", "/home/a/")).toBe("/home/a/x/.env");
-    expect(resolveInHome("/home/a/.env", "/tmp", "/home/a")).toBe("/home/a/.env");
-    expect(resolveInHome("../../etc/passwd", "/home/a/repo", "/home/a")).toBeNull();
+    expect(
+      resolveInHome("./conf/../.env.local", "/home/a/repo", "/home/a"),
+    ).toBe("/home/a/repo/.env.local");
+    expect(resolveInHome("~/x/.env", "/home/a/repo", "/home/a/")).toBe(
+      "/home/a/x/.env",
+    );
+    expect(resolveInHome("/home/a/.env", "/tmp", "/home/a")).toBe(
+      "/home/a/.env",
+    );
+    expect(
+      resolveInHome("../../etc/passwd", "/home/a/repo", "/home/a"),
+    ).toBeNull();
     expect(resolveInHome("/etc/passwd", "/home/a", "/home/a")).toBeNull();
     expect(resolveInHome("/home/ab/.env", "/home/a", "/home/a")).toBeNull();
     // The home itself, and a folder, are not files.
@@ -71,7 +96,12 @@ describe("secrets", () => {
 
   const KEY = "sk-test-51Hq9zXvT0pSecretValue";
   const ASK = {
-    secrets: [{ name: "OPENAI_API_KEY", description: "From platform.openai.com, API keys" }],
+    secrets: [
+      {
+        name: "OPENAI_API_KEY",
+        description: "From platform.openai.com, API keys",
+      },
+    ],
     purpose: "To run the evals.",
   };
 
@@ -80,10 +110,15 @@ describe("secrets", () => {
   // Answered with "keep in my credentials" off: these are about the file. What is kept is
   // masked wherever it is printed, and is covered by the credential store's own tests.
   const answer = (threadId: string, requestId: string, body: object) =>
-    bb.request("sawyer", "POST", `/api/v1/secrets/${threadId}/requests/${requestId}`, {
-      keep: false,
-      ...body,
-    });
+    bb.request(
+      "sawyer",
+      "POST",
+      `/api/v1/secrets/${threadId}/requests/${requestId}`,
+      {
+        keep: false,
+        ...body,
+      },
+    );
   /** The thread once the agent has had the turn an answer gives it, and has come to rest. */
   const afterAnswer = (threadId: string) =>
     bb.follow(
@@ -92,7 +127,9 @@ describe("secrets", () => {
       (next) =>
         settled(next) &&
         next.messages.some((message) =>
-          message.parts.some((part) => part.type === "row" && part.kind === "secrets.answered"),
+          message.parts.some(
+            (part) => part.type === "row" && part.kind === "secrets.answered",
+          ),
         ) &&
         // The echo model acknowledges the note and stops.
         JSON.stringify(next.messages.at(-1)!.parts).includes("Noted."),
@@ -104,7 +141,12 @@ describe("secrets", () => {
     // The threads work on one machine, so each test saves to a file of its own.
     const args = path === undefined ? ASK : { ...ASK, path };
     const thread = await newThread(bb);
-    const { state, call } = await callTool(bb, thread.id, "request_secret", args);
+    const { state, call } = await callTool(
+      bb,
+      thread.id,
+      "request_secret",
+      args,
+    );
     expect(call.status).toBe("done");
     expect(state.requests).toHaveLength(1);
     return { thread, threadId: thread.id, state, request: state.requests[0]! };
@@ -144,15 +186,18 @@ describe("secrets", () => {
 
   it("writes what is typed to the dotenv file and tells the agent only the names", async () => {
     const { threadId, request } = await asked("written.env");
-    expect((await answer(threadId, request.id, { values: { OPENAI_API_KEY: KEY } })).status).toBe(
-      200,
-    );
+    expect(
+      (await answer(threadId, request.id, { values: { OPENAI_API_KEY: KEY } }))
+        .status,
+    ).toBe(200);
     const told = await afterAnswer(threadId);
     // What the agent was told is for the model alone and is not shown: the row, and the turn
     // the echo model took on being told, are what can be seen. The history is searched too.
     const text =
       JSON.stringify(told) +
-      JSON.stringify(await bb.api("sawyer", "GET", `/api/v1/threads/${threadId}/history`));
+      JSON.stringify(
+        await bb.api("sawyer", "GET", `/api/v1/threads/${threadId}/history`),
+      );
     expect(text).toContain("Sawyer gave: OPENAI_API_KEY");
     expect(told.requests).toEqual([]);
     // The row names the request it answers, so a client shows one thing, asked and then given.
@@ -160,21 +205,31 @@ describe("secrets", () => {
       .flatMap((message) => message.parts)
       .filter((part) => part.type === "row");
     expect(rows.map((row) => row.data)).toEqual([
-      expect.objectContaining({ requestId: request.id, names: ["OPENAI_API_KEY"], saved: true }),
+      expect.objectContaining({
+        requestId: request.id,
+        names: ["OPENAI_API_KEY"],
+        saved: true,
+      }),
     ]);
     // The value is nowhere in the thread, nor in the server's audit log.
     expect(text).not.toContain(KEY);
-    const audit = JSON.stringify(await bb.api("sawyer", "GET", "/api/v1/audit"));
+    const audit = JSON.stringify(
+      await bb.api("sawyer", "GET", "/api/v1/audit"),
+    );
     expect(audit).toContain("secrets.answer");
     expect(audit).toContain("[secret]");
     expect(audit).not.toContain(KEY);
     // It is answered once.
-    expect((await answer(threadId, request.id, { values: { OPENAI_API_KEY: KEY } })).status).toBe(
-      409,
-    );
+    expect(
+      (await answer(threadId, request.id, { values: { OPENAI_API_KEY: KEY } }))
+        .status,
+    ).toBe(409);
 
     // Read back last: reading it is what puts it in the conversation.
-    const file = await bash(threadId, "cat written.env; stat -c 'mode %a' written.env");
+    const file = await bash(
+      threadId,
+      "cat written.env; stat -c 'mode %a' written.env",
+    );
     expect(file).toContain(`OPENAI_API_KEY='${KEY}'`);
     expect(file).toContain("mode 600");
   });
@@ -182,8 +237,12 @@ describe("secrets", () => {
   it("takes one of two answers that cross, as from two tabs, and writes the file once", async () => {
     const { threadId, request } = await asked("crossed.env");
     const [first, second] = await Promise.all([
-      answer(threadId, request.id, { values: { OPENAI_API_KEY: "sk-from-one-tab" } }),
-      answer(threadId, request.id, { values: { OPENAI_API_KEY: "sk-from-the-other" } }),
+      answer(threadId, request.id, {
+        values: { OPENAI_API_KEY: "sk-from-one-tab" },
+      }),
+      answer(threadId, request.id, {
+        values: { OPENAI_API_KEY: "sk-from-the-other" },
+      }),
     ]);
     const statuses = [first.status, second.status].sort();
     expect(statuses).toEqual([200, 409]);
@@ -191,7 +250,9 @@ describe("secrets", () => {
     const told = await afterAnswer(threadId);
     const rows = told.messages
       .flatMap((message) => message.parts)
-      .filter((part) => part.type === "row" && part.kind === "secrets.answered");
+      .filter(
+        (part) => part.type === "row" && part.kind === "secrets.answered",
+      );
     expect(rows).toHaveLength(1);
     // Read back last: reading it is what puts it in the conversation.
     const file = await bash(threadId, "cat crossed.env");
@@ -201,7 +262,12 @@ describe("secrets", () => {
 
   it("is given by a person and never by the agent or the host, which change nothing", async () => {
     const { threadId, request } = await asked("by-a-person.env");
-    const input = { threadId, requestId: request.id, values: { OPENAI_API_KEY: KEY }, keep: false };
+    const input = {
+      threadId,
+      requestId: request.id,
+      values: { OPENAI_API_KEY: KEY },
+      keep: false,
+    };
     const agent = {
       user: "sawyer",
       role: "owner" as const,
@@ -211,14 +277,21 @@ describe("secrets", () => {
       via: [],
     };
     for (const caller of [agent, SYSTEM_CALLER]) {
-      await expect(bb.app.call(caller, secrets.answer, input)).rejects.toMatchObject({
+      await expect(
+        bb.app.call(caller, secrets.answer, input),
+      ).rejects.toMatchObject({
         message: "Only a person can give a secret.",
       });
     }
-    expect((await stateOf(threadId)).requests.map((one) => one.id)).toEqual([request.id]);
-    expect(await bash(threadId, "test -e by-a-person.env && echo there || echo none")).toContain(
-      "none",
-    );
+    expect((await stateOf(threadId)).requests.map((one) => one.id)).toEqual([
+      request.id,
+    ]);
+    expect(
+      await bash(
+        threadId,
+        "test -e by-a-person.env && echo there || echo none",
+      ),
+    ).toContain("none");
   });
 
   it("keeps the other lines of a file that is there", async () => {
@@ -267,7 +340,9 @@ describe("secrets", () => {
       expect(await refused.text()).not.toContain(KEY);
     }
     expect((await answer(threadId, request.id, {})).status).toBe(400);
-    expect((await answer(threadId, "s-none", { action: "decline" })).status).toBe(404);
+    expect(
+      (await answer(threadId, "s-none", { action: "decline" })).status,
+    ).toBe(404);
     const state = await stateOf(threadId);
     expect(state.requests).toHaveLength(1);
     expect(JSON.stringify(state)).not.toContain(KEY);
@@ -276,9 +351,13 @@ describe("secrets", () => {
 
   it("tells the agent when the person declines", async () => {
     const { threadId, request } = await asked("declined.env");
-    expect((await answer(threadId, request.id, { action: "decline" })).status).toBe(200);
+    expect(
+      (await answer(threadId, request.id, { action: "decline" })).status,
+    ).toBe(200);
     const told = await afterAnswer(threadId);
-    expect(JSON.stringify(told.messages)).toContain("Sawyer did not give: OPENAI_API_KEY");
+    expect(JSON.stringify(told.messages)).toContain(
+      "Sawyer did not give: OPENAI_API_KEY",
+    );
     expect(told.requests).toEqual([]);
     expect(await bash(threadId, "ls -a")).not.toContain("declined.env");
   });
@@ -287,8 +366,9 @@ describe("secrets", () => {
     const { threadId, request } = await asked();
     await bb.api("sawyer", "POST", `/api/v1/threads/${threadId}/stop`);
     expect((await stateOf(threadId)).requests).toEqual([]);
-    expect((await answer(threadId, request.id, { values: { OPENAI_API_KEY: KEY } })).status).toBe(
-      409,
-    );
+    expect(
+      (await answer(threadId, request.id, { values: { OPENAI_API_KEY: KEY } }))
+        .status,
+    ).toBe(409);
   });
 });

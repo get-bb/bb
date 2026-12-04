@@ -10,7 +10,10 @@ export function FileMarkdownPreview(props: {
   readonly threadRef: ScopedThreadRef;
   readonly workspaceMutationId: string | null;
   readonly onTaskListChange?:
-    | ((input: { readonly markerOffset: number; readonly checked: boolean }) => void)
+    | ((input: {
+        readonly markerOffset: number;
+        readonly checked: boolean;
+      }) => void)
     | undefined;
 }) {
   const lastSeparator = Math.max(
@@ -19,7 +22,10 @@ export function FileMarkdownPreview(props: {
   );
   const imageBaseDir =
     lastSeparator >= 0
-      ? resolvePathLinkTarget(props.relativePath.slice(0, lastSeparator), props.cwd)
+      ? resolvePathLinkTarget(
+          props.relativePath.slice(0, lastSeparator),
+          props.cwd,
+        )
       : props.cwd;
 
   return (

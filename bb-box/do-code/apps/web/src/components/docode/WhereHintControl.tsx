@@ -50,8 +50,11 @@ function useWhereMachines(): ReadonlyArray<Machine> | undefined {
   const listed = useApiQuery(
     `where-computers:${seen}`,
     async () =>
-      ((await thisPage().call("machines.list", {})) as { machines: ReadonlyArray<Machine> })
-        .machines,
+      (
+        (await thisPage().call("machines.list", {})) as {
+          machines: ReadonlyArray<Machine>;
+        }
+      ).machines,
     { keepAcrossKeys: true },
   );
   return listed.data;
@@ -72,7 +75,9 @@ const ago = (at: number, now: number): string => {
 };
 
 function Chosen() {
-  return <CheckIcon aria-label="Chosen" role="img" className="size-3.5 shrink-0" />;
+  return (
+    <CheckIcon aria-label="Chosen" role="img" className="size-3.5 shrink-0" />
+  );
 }
 
 /**
@@ -134,7 +139,10 @@ function WhereHintControl() {
   }, [kept, where]);
   // A teammate's thread that this person only reads is not one of their agents.
   const threads = usePeopleOwnThreads(useThreadShells());
-  const recents = useMemo(() => whereRecents(threads, computers ?? []), [threads, computers]);
+  const recents = useMemo(
+    () => whereRecents(threads, computers ?? []),
+    [threads, computers],
+  );
   const now = Date.now();
   const choose = (next: WhereHint | null) => writeWhereHint(next);
   const label = where === null ? "Agent decides" : whereLabel(where);
@@ -160,14 +168,20 @@ function WhereHintControl() {
           {where === null ? (
             <ComposerControlIcon icon={MapPinIcon} size={size} />
           ) : where.repository !== undefined ? (
-            <RepositoryTile name={where.repository} className="size-3.5 shrink-0" />
+            <RepositoryTile
+              name={where.repository}
+              className="size-3.5 shrink-0"
+            />
           ) : null}
           {where === null ? (
             <span data-composer-control-label>Agent decides</span>
           ) : (
             <>
               {where.repository !== undefined ? (
-                <span data-composer-control-label className="min-w-0 max-w-60 truncate">
+                <span
+                  data-composer-control-label
+                  className="min-w-0 max-w-60 truncate"
+                >
                   {where.repository}
                 </span>
               ) : null}
@@ -177,7 +191,10 @@ function WhereHintControl() {
               {where.machine !== undefined ? (
                 <>
                   <ComposerControlIcon icon={LaptopIcon} size={size} />
-                  <span data-composer-control-label className="min-w-0 max-w-60 truncate">
+                  <span
+                    data-composer-control-label
+                    className="min-w-0 max-w-60 truncate"
+                  >
                     {where.machine}
                   </span>
                 </>
@@ -202,17 +219,26 @@ function WhereHintControl() {
                     onClick: () => choose(hint),
                     label: (
                       <span className="flex min-w-0 items-center gap-1.5">
-                        <RepositoryTile name={pair.repository} className="size-4 shrink-0" />
-                        <span className="min-w-0 truncate">{pair.repository}</span>
+                        <RepositoryTile
+                          name={pair.repository}
+                          className="size-4 shrink-0"
+                        />
+                        <span className="min-w-0 truncate">
+                          {pair.repository}
+                        </span>
                         <span className="text-muted-foreground">on</span>
                         <LaptopIcon className="size-4 shrink-0 text-muted-foreground" />
-                        <span className="min-w-0 truncate">{pair.computer.name}</span>
+                        <span className="min-w-0 truncate">
+                          {pair.computer.name}
+                        </span>
                       </span>
                     ),
                     endContent: (
                       <span className="flex items-center gap-2">
                         <span className="text-xs text-muted-foreground tabular-nums">
-                          {about.get(pair.computer.id)?.offline ? "Offline" : ago(pair.usedAt, now)}
+                          {about.get(pair.computer.id)?.offline
+                            ? "Offline"
+                            : ago(pair.usedAt, now)}
                         </span>
                         {sameWhere(where, hint) ? <Chosen /> : null}
                       </span>
@@ -234,8 +260,13 @@ function WhereHintControl() {
                   onClick: () => choose(whereOfProject(project)),
                   label: (
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <RepositoryTile name={project.repository} className="size-4 shrink-0" />
-                      <span className="min-w-0 truncate">{project.repository}</span>
+                      <RepositoryTile
+                        name={project.repository}
+                        className="size-4 shrink-0"
+                      />
+                      <span className="min-w-0 truncate">
+                        {project.repository}
+                      </span>
                       {project.remote !== undefined ? (
                         <span className="min-w-0 truncate text-xs text-muted-foreground">
                           {project.remote}
@@ -243,7 +274,9 @@ function WhereHintControl() {
                       ) : null}
                     </span>
                   ),
-                  ...(where?.repository === project.repository ? { endContent: <Chosen /> } : {}),
+                  ...(where?.repository === project.repository
+                    ? { endContent: <Chosen /> }
+                    : {}),
                 })),
               },
             ]
@@ -257,13 +290,16 @@ function WhereHintControl() {
                 actions: recents.computers.map((computer) => ({
                   id: computer.id,
                   attributes: { "data-where-computer": computer.name },
-                  onClick: () => choose(whereOnComputer(where, computer, recents)),
+                  onClick: () =>
+                    choose(whereOnComputer(where, computer, recents)),
                   icon: LaptopIcon,
                   label: computer.name,
                   ...(about.get(computer.id)?.note === undefined
                     ? {}
                     : { description: about.get(computer.id)?.note }),
-                  ...(where?.machineId === computer.id ? { endContent: <Chosen /> } : {}),
+                  ...(where?.machineId === computer.id
+                    ? { endContent: <Chosen /> }
+                    : {}),
                 })),
               },
             ]

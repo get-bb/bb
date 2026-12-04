@@ -2,7 +2,8 @@ import type { Caller } from "@do-code/plugin";
 import { eventStream } from "./thread/stream.ts";
 
 /** Where a terminal's output is followed, as a stream of events. */
-const TERMINAL_STREAM_PATH = /^\/api\/v1\/threads\/([^/]+)\/terminals\/([^/]+)\/stream$/;
+const TERMINAL_STREAM_PATH =
+  /^\/api\/v1\/threads\/([^/]+)\/terminals\/([^/]+)\/stream$/;
 
 /** How long one look at a terminal waits for it to print before looking again. */
 const TERMINAL_WAIT_MS = 20_000;
@@ -20,12 +21,21 @@ export type TerminalStreamDeps = {
   /** Who is asking, if they may read the thread; else what to answer them. */
   reader(request: Request, threadId: string): Promise<Caller | Response>;
   /** Call an operation by name. Rejects when the deployment has no such operation. */
-  call(caller: Caller, op: string, input: unknown, signal?: AbortSignal): Promise<unknown>;
+  call(
+    caller: Caller,
+    op: string,
+    input: unknown,
+    signal?: AbortSignal,
+  ): Promise<unknown>;
   /**
    * Resolves once the person may no longer read the thread, and never after `signal` aborts. A
    * terminal's stream then says `{ type: "closed", reason: "access" }` and ends.
    */
-  accessEnded?(caller: Caller, threadId: string, signal: AbortSignal): Promise<void>;
+  accessEnded?(
+    caller: Caller,
+    threadId: string,
+    signal: AbortSignal,
+  ): Promise<void>;
 };
 
 /**
@@ -50,7 +60,9 @@ export async function serveTerminalStream(
     const caller = await deps.reader(request, threadId);
     if (caller instanceof Response) return caller;
     const asked = Number(
-      url.searchParams.get("after") ?? request.headers.get("last-event-id") ?? 0,
+      url.searchParams.get("after") ??
+        request.headers.get("last-event-id") ??
+        0,
     );
     // Ends a look that is waiting, when the stream ends first.
     const over = new AbortController();
@@ -62,7 +74,10 @@ export async function serveTerminalStream(
         over.signal,
       ) as Promise<TerminalRead>;
     // The first look does not wait, so that no such terminal is an answer and not a stream.
-    const first = await read(Number.isFinite(asked) && asked > 0 ? asked : 0, 0);
+    const first = await read(
+      Number.isFinite(asked) && asked > 0 ? asked : 0,
+      0,
+    );
     return eventStream(async (emit, close) => {
       let stopped = false;
       // Losing the thread ends the stream at once, with a last frame that says why.
@@ -77,7 +92,12 @@ export async function serveTerminalStream(
         () => undefined,
       );
       void (async () => {
-        await emit({ type: "attached", offset: first.offset, cols: first.cols, rows: first.rows });
+        await emit({
+          type: "attached",
+          offset: first.offset,
+          cols: first.cols,
+          rows: first.rows,
+        });
         let piece = first;
         for (;;) {
           if (piece.data !== "") {

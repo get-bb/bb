@@ -37,12 +37,17 @@ export function attachmentUploadBlockReason(input: {
   }
 
   if (pending > 0) {
-    return pending === 1 ? "Attachment still uploading" : "Attachments still uploading";
+    return pending === 1
+      ? "Attachment still uploading"
+      : "Attachments still uploading";
   }
   return null;
 }
 
 export function formatAttachmentUploadProgress(progress: number): string {
-  const bounded = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
+  const bounded = Math.max(
+    0,
+    Math.min(1, Number.isFinite(progress) ? progress : 0),
+  );
   return `${Math.floor(bounded * 100)}%`;
 }

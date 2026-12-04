@@ -6,7 +6,10 @@ import {
 import { saveAppSettings, useAppSettings } from "../../state/appSettings";
 import { toastManager } from "~/toasts";
 import { useSettingsScope } from "./SettingsScopeContext";
-import { planScopedSettingsPatch, type ScopedSettingsPatch } from "./scopedSettings";
+import {
+  planScopedSettingsPatch,
+  type ScopedSettingsPatch,
+} from "./scopedSettings";
 
 export function useScopedSettings<T = UnifiedSettings>(
   selector?: (settings: UnifiedSettings) => T,

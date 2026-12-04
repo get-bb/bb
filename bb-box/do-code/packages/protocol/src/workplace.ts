@@ -30,8 +30,11 @@ export type Workplace = {
 const text = (value: unknown): string | null =>
   typeof value === "string" && value !== "" ? value : null;
 const record = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-const folder = (path: string): string | null => text(path.split("/").filter(Boolean).at(-1));
+  typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>)
+    : {};
+const folder = (path: string): string | null =>
+  text(path.split("/").filter(Boolean).at(-1));
 
 /** The place a thread works, from its resources. Null when it has no machine. */
 export function workplaceOf(resources: readonly Resource[]): Workplace | null {
@@ -66,7 +69,14 @@ export function workplaceOf(resources: readonly Resource[]): Workplace | null {
   if (place !== null) return place;
   return machine === null
     ? null
-    : { machine, path: null, resourceId: null, git: false, branch: null, repository: null };
+    : {
+        machine,
+        path: null,
+        resourceId: null,
+        git: false,
+        branch: null,
+        repository: null,
+      };
 }
 
 // A thread's place as one string: `dc://<thread>/<machine><path>`, the path absolute, or `/~`
@@ -77,7 +87,10 @@ const SCHEME = "dc://";
 const HOME = "/~";
 
 /** A thread's place as the one string the client keeps and sends back. */
-export const placeKey = (threadId: string, place: Pick<Workplace, "machine" | "path">): string =>
+export const placeKey = (
+  threadId: string,
+  place: Pick<Workplace, "machine" | "path">,
+): string =>
   `${SCHEME}${encodeURIComponent(threadId)}/${encodeURIComponent(place.machine)}${place.path ?? HOME}`;
 
 /** A place string taken apart again. Undefined for a string that is not one. */

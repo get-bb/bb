@@ -44,46 +44,61 @@ beforeAll(async () => {
 afterAll(cleanUp);
 
 test.concurrent("a large body may take longer than 30 s, as long as it keeps coming", async () => {
-  const answer = await new Promise<{ status: number; body: string }>((resolve, reject) => {
-    const request = httpRequest(`${links["openUrl"]}/uploads`, {
-      method: "POST",
-      headers: { "x-forwarded-for": "198.51.100.61", "content-length": String(8 * 1024) },
-    });
-    request.on("response", (response) => {
-      let body = "";
-      response.on("data", (chunk) => (body += chunk));
-      response.on("end", () => resolve({ status: response.statusCode!, body }));
-    });
-    request.on("error", reject);
-    // 1 KB every 5 s: 35 s in all, past the 30 s a body has on any other route.
-    let sent = 0;
-    const more = setInterval(() => {
-      request.write(Buffer.alloc(1024));
-      if (++sent === 8) {
-        clearInterval(more);
-        request.end();
-      }
-    }, span(5000));
+  const answer = await new Promise<{ status: number; body: string }>(
+    (resolve, reject) => {
+      const request = httpRequest(`${links["openUrl"]}/uploads`, {
+        method: "POST",
+        headers: {
+          "x-forwarded-for": "198.51.100.61",
+          "content-length": String(8 * 1024),
+        },
+      });
+      request.on("response", (response) => {
+        let body = "";
+        response.on("data", (chunk) => (body += chunk));
+        response.on("end", () =>
+          resolve({ status: response.statusCode!, body }),
+        );
+      });
+      request.on("error", reject);
+      // 1 KB every 5 s: 35 s in all, past the 30 s a body has on any other route.
+      let sent = 0;
+      const more = setInterval(() => {
+        request.write(Buffer.alloc(1024));
+        if (++sent === 8) {
+          clearInterval(more);
+          request.end();
+        }
+      }, span(5000));
+    },
+  );
+  expect(answer).toEqual({
+    status: 200,
+    body: JSON.stringify({ bytes: 8 * 1024 }),
   });
-  expect(answer).toEqual({ status: 200, body: JSON.stringify({ bytes: 8 * 1024 }) });
 }, 60_000);
 
 test.concurrent("a large body that stops coming is cut off after 30 s without a byte", async () => {
-  const status = await new Promise<{ code: number; cors: unknown }>((resolve, reject) => {
-    const request = httpRequest(`${links["openUrl"]}/uploads`, {
-      method: "POST",
-      headers: { "x-forwarded-for": "198.51.100.62", "content-length": String(8 * 1024) },
-    });
-    request.on("response", (response) => {
-      response.resume();
-      resolve({
-        code: response.statusCode!,
-        cors: response.headers["access-control-allow-origin"],
+  const status = await new Promise<{ code: number; cors: unknown }>(
+    (resolve, reject) => {
+      const request = httpRequest(`${links["openUrl"]}/uploads`, {
+        method: "POST",
+        headers: {
+          "x-forwarded-for": "198.51.100.62",
+          "content-length": String(8 * 1024),
+        },
       });
-    });
-    request.on("error", reject);
-    request.write(Buffer.alloc(1024));
-  });
+      request.on("response", (response) => {
+        response.resume();
+        resolve({
+          code: response.statusCode!,
+          cors: response.headers["access-control-allow-origin"],
+        });
+      });
+      request.on("error", reject);
+      request.write(Buffer.alloc(1024));
+    },
+  );
   expect(status).toEqual({ code: 408, cors: "*" });
 }, 60_000);
 
@@ -116,21 +131,22 @@ test.concurrent("an open request whose backend never answers gets the platform's
 }, 120_000);
 
 test.concurrent("a body that stops coming is cut off at 30 s, dressed as every open answer", async () => {
-  const answer = await new Promise<{ status: number; headers: Record<string, unknown> }>(
-    (resolve, reject) => {
-      // The echo reads the whole body before it answers.
-      const request = httpRequest(links["echo"]!, {
-        method: "POST",
-        headers: { "x-forwarded-for": "198.51.100.41", "content-length": "10" },
-      });
-      request.on("response", (response) => {
-        response.resume();
-        resolve({ status: response.statusCode!, headers: response.headers });
-      });
-      request.on("error", reject);
-      request.write("12345");
-    },
-  );
+  const answer = await new Promise<{
+    status: number;
+    headers: Record<string, unknown>;
+  }>((resolve, reject) => {
+    // The echo reads the whole body before it answers.
+    const request = httpRequest(links["echo"]!, {
+      method: "POST",
+      headers: { "x-forwarded-for": "198.51.100.41", "content-length": "10" },
+    });
+    request.on("response", (response) => {
+      response.resume();
+      resolve({ status: response.statusCode!, headers: response.headers });
+    });
+    request.on("error", reject);
+    request.write("12345");
+  });
   expect(answer.status).toBe(408);
   expect(answer.headers["content-security-policy"]).toBe(openSandbox);
   expect(answer.headers["x-content-type-options"]).toBe("nosniff");

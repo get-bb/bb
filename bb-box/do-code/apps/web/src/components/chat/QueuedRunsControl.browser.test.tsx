@@ -21,13 +21,19 @@ vi.mock(import("../../state/use-atom-command"), async (importOriginal) => ({
 vi.mock(import("../../assets/assetUrls"), async (importOriginal) => ({
   ...(await importOriginal()),
   useAssetUrls: ((resources: ReadonlyArray<{ attachmentId: string }>) =>
-    resources.map((resource) => `https://assets.test/${resource.attachmentId}`)) as never,
+    resources.map(
+      (resource) => `https://assets.test/${resource.attachmentId}`,
+    )) as never,
 }));
 
 import { render as renderUi } from "../../../test/render";
 import { QueuedRunsControl } from "./QueuedRunsControl";
 
-const NOTHING_QUEUED = { activeRunId: "run:active", queued: [], heard: new Set() };
+const NOTHING_QUEUED = {
+  activeRunId: "run:active",
+  queued: [],
+  heard: new Set(),
+};
 
 function setup() {
   state.queue = NOTHING_QUEUED;
@@ -41,7 +47,9 @@ const baseProps = {
   onCancelEdit: () => undefined,
 } satisfies ComponentProps<typeof QueuedRunsControl>;
 
-async function renderQueue(props: Partial<ComponentProps<typeof QueuedRunsControl>> = {}) {
+async function renderQueue(
+  props: Partial<ComponentProps<typeof QueuedRunsControl>> = {},
+) {
   return renderUi(<QueuedRunsControl {...baseProps} {...props} />);
 }
 
@@ -91,7 +99,10 @@ describe("QueuedRunsControl attachments and edit mode", () => {
 
   it("drops the optimistic pending row once the thread has heard of its message", async () => {
     setup();
-    state.queue = { ...NOTHING_QUEUED, heard: new Set(["message:acknowledged"]) };
+    state.queue = {
+      ...NOTHING_QUEUED,
+      heard: new Set(["message:acknowledged"]),
+    };
 
     await using screen = await renderQueue({
       optimisticMessages: [
@@ -111,7 +122,9 @@ describe("QueuedRunsControl attachments and edit mode", () => {
     setup();
     state.queue = queueWithAttachment();
 
-    await using screen = await renderQueue({ editingRunId: "run:queued" as never });
+    await using screen = await renderQueue({
+      editingRunId: "run:queued" as never,
+    });
 
     expect(screen.container.textContent).toContain("Queued with a screenshot");
   });
@@ -151,12 +164,17 @@ it("previews assistant quotes as readable text and preserves the citation when e
   const onEditQueuedRun = vi.fn();
   await using _screen = await renderQueue({ onEditQueuedRun });
 
-  await expect.element(page.getByText(quotedText, { exact: true })).toBeVisible();
+  await expect
+    .element(page.getByText(quotedText, { exact: true }))
+    .toBeVisible();
   await expect
     .element(page.getByText(`${quotedText} Why per worktree?`, { exact: true }))
     .toBeVisible();
 
-  await page.getByRole("button", { name: "Edit queued message", exact: true }).nth(1).click();
+  await page
+    .getByRole("button", { name: "Edit queued message", exact: true })
+    .nth(1)
+    .click();
   expect(onEditQueuedRun).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ text: quoteAndText }),
   );

@@ -1,8 +1,17 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { definePlugin, type ServerApi, SYSTEM_CALLER, threads } from "@do-code/plugin";
-import type { ServerSettings, ThreadState, ThreadSummary } from "@do-code/protocol";
+import {
+  definePlugin,
+  type ServerApi,
+  SYSTEM_CALLER,
+  threads,
+} from "@do-code/plugin";
+import type {
+  ServerSettings,
+  ThreadState,
+  ThreadSummary,
+} from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { migrateAppDatabase } from "../src/app/schema.ts";
 import { openNodeAppDatabase } from "@do-code/runtime/node";
@@ -25,9 +34,15 @@ const listener = definePlugin({
 let bb: TestDeployment;
 
 const rested = (state: ThreadState) =>
-  !state.busy && state.status === "idle" && state.messages.at(-1)?.role === "assistant";
+  !state.busy &&
+  state.status === "idle" &&
+  state.messages.at(-1)?.role === "assistant";
 
-const start = async (who: string, text: string, more: Record<string, unknown> = {}) => {
+const start = async (
+  who: string,
+  text: string,
+  more: Record<string, unknown> = {},
+) => {
   const thread = await bb.api<ThreadSummary>(who, "POST", "/api/v1/threads", {
     text,
     ...more,
@@ -37,12 +52,32 @@ const start = async (who: string, text: string, more: Record<string, unknown> = 
 };
 const get = (who: string, threadId: string) =>
   bb.api<ThreadSummary>(who, "GET", `/api/v1/threads/${threadId}`);
-const post = (who: string, threadId: string, door: string, body: unknown = {}) =>
-  bb.api<ThreadSummary>(who, "POST", `/api/v1/threads/${threadId}/${door}`, body);
-const status = async (who: string, method: string, path: string, body?: unknown) =>
-  (await bb.request(who, method, path, body)).status;
+const post = (
+  who: string,
+  threadId: string,
+  door: string,
+  body: unknown = {},
+) =>
+  bb.api<ThreadSummary>(
+    who,
+    "POST",
+    `/api/v1/threads/${threadId}/${door}`,
+    body,
+  );
+const status = async (
+  who: string,
+  method: string,
+  path: string,
+  body?: unknown,
+) => (await bb.request(who, method, path, body)).status;
 const list = async (who: string, query: string) =>
-  (await bb.api<{ threads: ThreadSummary[] }>(who, "GET", `/api/v1/threads?${query}`)).threads;
+  (
+    await bb.api<{ threads: ThreadSummary[] }>(
+      who,
+      "GET",
+      `/api/v1/threads?${query}`,
+    )
+  ).threads;
 const ids = (found: ThreadSummary[]) => found.map((thread) => thread.id);
 
 beforeAll(async () => {
@@ -60,12 +95,24 @@ describe("a row for each person and thread", () => {
     const mine = await get("sawyer", thread.id);
     expect(mine.ownerId).toBe("sawyer");
     expect(mine.ownerName).toBe("Sawyer");
-    expect(mine.viewer).toMatchObject({ role: "owner", settledAt: null, pinnedAt: null });
+    expect(mine.viewer).toMatchObject({
+      role: "owner",
+      settledAt: null,
+      pinnedAt: null,
+    });
     expect(mine.viewer!.inboxAt).toBe(mine.createdAt);
-    expect(mine).toMatchObject({ settledAt: null, settledBy: null, autoSettleDisabledAt: null });
+    expect(mine).toMatchObject({
+      settledAt: null,
+      settledBy: null,
+      autoSettleDisabledAt: null,
+    });
     // A teammate reads it and has no row until they do something to it.
     const hers = await get("maya", thread.id);
-    expect(hers.viewer).toMatchObject({ role: null, inboxAt: null, visitedAt: null });
+    expect(hers.viewer).toMatchObject({
+      role: null,
+      inboxAt: null,
+      visitedAt: null,
+    });
     expect(hers.unread).toBe(true);
   });
 
@@ -74,31 +121,56 @@ describe("a row for each person and thread", () => {
     await post("maya", thread.id, "watch", { watching: true });
 
     // A look only ever moves forward, and marking unread forgets it.
-    expect((await post("maya", thread.id, "visit", { at: 5_000 })).viewer!.visitedAt).toBe(5_000);
-    expect((await post("maya", thread.id, "visit", { at: 4_000 })).viewer!.visitedAt).toBe(5_000);
+    expect(
+      (await post("maya", thread.id, "visit", { at: 5_000 })).viewer!.visitedAt,
+    ).toBe(5_000);
+    expect(
+      (await post("maya", thread.id, "visit", { at: 4_000 })).viewer!.visitedAt,
+    ).toBe(5_000);
     await bb.api("maya", "POST", `/api/v1/threads/${thread.id}/unread`);
     expect((await get("maya", thread.id)).viewer!.visitedAt).toBeNull();
     expect((await get("maya", thread.id)).unread).toBe(true);
 
     // Settling her row clears her pin and both of her order keys. It does not settle the thread.
     await post("maya", thread.id, "pin", { pinned: true, orderKey: "m" });
-    await post("maya", thread.id, "reorder", { shelf: "active", orderKey: "bn" });
-    let hers = (await post("maya", thread.id, "settle", { settled: true })).viewer!;
-    expect(hers).toMatchObject({ pinnedAt: null, pinOrderKey: null, activeOrderKey: null });
+    await post("maya", thread.id, "reorder", {
+      shelf: "active",
+      orderKey: "bn",
+    });
+    let hers = (await post("maya", thread.id, "settle", { settled: true }))
+      .viewer!;
+    expect(hers).toMatchObject({
+      pinnedAt: null,
+      pinOrderKey: null,
+      activeOrderKey: null,
+    });
     expect(hers.settledAt).toBeGreaterThan(0);
     expect(hers.unsettledAt).toBeNull();
     expect((await get("sawyer", thread.id)).settledAt).toBeNull();
     expect((await get("sawyer", thread.id)).viewer!.settledAt).toBeNull();
 
     // Snoozing, then pinning: the pin brings it back from settled and from snoozed.
-    hers = (await post("maya", thread.id, "snooze", { until: 9_999_999_999_999 })).viewer!;
+    hers = (
+      await post("maya", thread.id, "snooze", { until: 9_999_999_999_999 })
+    ).viewer!;
     expect(hers.snoozedUntil).toBe(9_999_999_999_999);
     expect(hers.snoozedAt).toBeGreaterThan(0);
-    hers = (await post("maya", thread.id, "pin", { pinned: true, orderKey: "c" })).viewer!;
-    expect(hers).toMatchObject({ settledAt: null, snoozedUntil: null, snoozedAt: null });
+    hers = (
+      await post("maya", thread.id, "pin", { pinned: true, orderKey: "c" })
+    ).viewer!;
+    expect(hers).toMatchObject({
+      settledAt: null,
+      snoozedUntil: null,
+      snoozedAt: null,
+    });
     expect(hers).toMatchObject({ pinOrderKey: "c" });
     expect((await get("maya", thread.id)).pinnedAt).toBe(hers.pinnedAt);
-    hers = (await post("maya", thread.id, "reorder", { shelf: "pinned", orderKey: "d" })).viewer!;
+    hers = (
+      await post("maya", thread.id, "reorder", {
+        shelf: "pinned",
+        orderKey: "d",
+      })
+    ).viewer!;
     expect(hers.pinOrderKey).toBe("d");
     hers = (await post("maya", thread.id, "pin", { pinned: false })).viewer!;
     expect(hers).toMatchObject({ pinnedAt: null, pinOrderKey: null });
@@ -109,7 +181,8 @@ describe("a row for each person and thread", () => {
     expect(hers).toMatchObject({ snoozedUntil: null, snoozedAt: null });
     expect(hers.lastSnoozeWakeAt).toBeGreaterThan(0);
     await post("maya", thread.id, "settle", { settled: true });
-    hers = (await post("maya", thread.id, "settle", { settled: false })).viewer!;
+    hers = (await post("maya", thread.id, "settle", { settled: false }))
+      .viewer!;
     expect(hers.settledAt).toBeNull();
     expect(hers.unsettledAt).toBeGreaterThan(0);
 
@@ -129,17 +202,27 @@ describe("a row for each person and thread", () => {
 
   it("settles the thread itself when its owner settles it, and tells other plugins", async () => {
     const thread = await start("sawyer", "the owner finishes it");
-    const settled = await post("sawyer", thread.id, "settle", { settled: true });
+    const settled = await post("sawyer", thread.id, "settle", {
+      settled: true,
+    });
     expect(settled).toMatchObject({ settledBy: "owner" });
     expect(settled.settledAt).toBeGreaterThan(0);
     // Everyone sees it settled, without a row of their own saying so.
     expect(await get("maya", thread.id)).toMatchObject({ settledBy: "owner" });
     expect((await get("maya", thread.id)).viewer!.settledAt).toBeNull();
-    expect(heard).toContainEqual({ event: "settled", threadId: thread.id, by: "owner" });
+    expect(heard).toContainEqual({
+      event: "settled",
+      threadId: thread.id,
+      by: "owner",
+    });
 
     const back = await post("sawyer", thread.id, "settle", { settled: false });
     expect(back).toMatchObject({ settledAt: null, settledBy: null });
-    expect(heard).toContainEqual({ event: "unsettled", threadId: thread.id, by: "owner" });
+    expect(heard).toContainEqual({
+      event: "unsettled",
+      threadId: thread.id,
+      by: "owner",
+    });
   });
 
   it("brings a person's row and the thread back when that person writes in it, and not when a queued message starts", async () => {
@@ -150,12 +233,24 @@ describe("a row for each person and thread", () => {
       text: "one more thing",
       requestId: "again-1",
     });
-    await bb.follow("sawyer", thread.id, (state) => rested(state) && state.messages.length === 4);
+    await bb.follow(
+      "sawyer",
+      thread.id,
+      (state) => rested(state) && state.messages.length === 4,
+    );
     const mine = await get("sawyer", thread.id);
     expect(mine).toMatchObject({ settledAt: null, settledBy: null });
-    expect(mine.viewer).toMatchObject({ settledAt: null, snoozedUntil: null, snoozedAt: null });
+    expect(mine.viewer).toMatchObject({
+      settledAt: null,
+      snoozedUntil: null,
+      snoozedAt: null,
+    });
     expect(mine.viewer!.lastSnoozeWakeAt).toBeGreaterThan(0);
-    expect(heard).toContainEqual({ event: "unsettled", threadId: thread.id, by: "message" });
+    expect(heard).toContainEqual({
+      event: "unsettled",
+      threadId: thread.id,
+      by: "message",
+    });
 
     // Two messages, the second of them queued. Settling after both are sent holds: the queued
     // one starting later is not a person writing.
@@ -169,9 +264,15 @@ describe("a row for each person and thread", () => {
       delivery: "queue",
     });
     await post("sawyer", thread.id, "settle", { settled: true });
-    await bb.follow("sawyer", thread.id, (state) => rested(state) && state.messages.length >= 8);
+    await bb.follow(
+      "sawyer",
+      thread.id,
+      (state) => rested(state) && state.messages.length >= 8,
+    );
     expect((await get("sawyer", thread.id)).settledBy).toBe("owner");
-    expect((await get("sawyer", thread.id)).viewer!.settledAt).toBeGreaterThan(0);
+    expect((await get("sawyer", thread.id)).viewer!.settledAt).toBeGreaterThan(
+      0,
+    );
   });
 
   it("carries rows from before over: a read mark, a pin, and an owner's row for whoever started a thread", async () => {
@@ -237,7 +338,12 @@ describe("a row for each person and thread", () => {
 describe("who may do what in a thread", () => {
   const ONLY = "Only Sawyer, who created this thread, can write in it.";
   /** Refused to a reader, in the words that say who may. */
-  const refused = async (who: string, method: string, path: string, body?: unknown) => {
+  const refused = async (
+    who: string,
+    method: string,
+    path: string,
+    body?: unknown,
+  ) => {
     const answer = await bb.request(who, method, path, body);
     expect(answer.status, `${who} ${method} ${path}`).toBe(403);
     expect(((await answer.json()) as { error: string }).error).toBe(ONLY);
@@ -249,15 +355,22 @@ describe("who may do what in a thread", () => {
     // Reading: a member who is nothing in the thread, and the server's owner.
     for (const who of ["maya", "jon"]) {
       for (const door of ["", "/state", "/history", "/access"]) {
-        expect(await status(who, "GET", `${at}${door}`), `${who} ${door}`).toBe(200);
+        expect(await status(who, "GET", `${at}${door}`), `${who} ${door}`).toBe(
+          200,
+        );
       }
-      expect((await bb.api<{ writes: boolean }>(who, "GET", `${at}/access`)).writes).toBe(false);
+      expect(
+        (await bb.api<{ writes: boolean }>(who, "GET", `${at}/access`)).writes,
+      ).toBe(false);
     }
     // Nobody is invited: there is no list of a thread's people to ask for.
     expect(await status("sawyer", "GET", `${at}/collaborators`)).toBe(404);
     // Changing it, or making it act, is the creator's alone, the server's owner's no more.
     for (const who of ["maya", "jon"]) {
-      await refused(who, "POST", `${at}/messages`, { text: "and me", requestId: `${who}-1` });
+      await refused(who, "POST", `${at}/messages`, {
+        text: "and me",
+        requestId: `${who}-1`,
+      });
       await refused(who, "POST", `${at}/stop`, {});
       await refused(who, "POST", `${at}/queue/resume`, {});
       await refused(who, "PATCH", at, { title: `Renamed by ${who}` });
@@ -271,9 +384,12 @@ describe("who may do what in a thread", () => {
     expect((await get("maya", thread.id)).title).toBe(thread.title);
     // The creator does every one of them.
     expect(await status("sawyer", "POST", `${at}/stop`, {})).toBe(200);
-    expect(await status("sawyer", "PATCH", at, { title: "Renamed by its creator" })).toBe(200);
     expect(
-      (await post("sawyer", thread.id, "auto-settle", { enabled: false })).autoSettleDisabledAt,
+      await status("sawyer", "PATCH", at, { title: "Renamed by its creator" }),
+    ).toBe(200);
+    expect(
+      (await post("sawyer", thread.id, "auto-settle", { enabled: false }))
+        .autoSettleDisabledAt,
     ).toBeGreaterThan(0);
 
     // A reader's marks are their own: read and unread, pinned, snoozed, settled, watched.
@@ -291,18 +407,26 @@ describe("who may do what in a thread", () => {
     expect((await get("sawyer", thread.id)).viewer!.pinnedAt).toBeNull();
     await post("maya", thread.id, "pin", { pinned: false });
     await post("maya", thread.id, "snooze", { until: Date.now() + 60_000 });
-    expect((await get("maya", thread.id)).viewer!.snoozedUntil).toBeGreaterThan(Date.now());
+    expect((await get("maya", thread.id)).viewer!.snoozedUntil).toBeGreaterThan(
+      Date.now(),
+    );
     await post("maya", thread.id, "snooze", { until: null });
     await post("maya", thread.id, "settle", { settled: true });
     expect((await get("maya", thread.id)).viewer!.settledAt).not.toBeNull();
     expect((await get("sawyer", thread.id)).settledAt).toBeNull();
-    expect(await status("maya", "POST", `${at}/watch`, { watching: false })).toBe(200);
+    expect(
+      await status("maya", "POST", `${at}/watch`, { watching: false }),
+    ).toBe(200);
     expect(ids(await list("maya", "scope=inbox"))).not.toContain(thread.id);
     // Its creator's is not theirs to stop watching: they settle it.
-    expect(await status("sawyer", "POST", `${at}/watch`, { watching: false })).toBe(409);
+    expect(
+      await status("sawyer", "POST", `${at}/watch`, { watching: false }),
+    ).toBe(409);
     // Someone who is not a member is let through to nothing, whatever they ask.
     expect(await status("priya", "GET", at)).toBe(401);
-    expect(await status("priya", "POST", `${at}/watch`, { watching: true })).toBe(401);
+    expect(
+      await status("priya", "POST", `${at}/watch`, { watching: true }),
+    ).toBe(401);
 
     // Deleting it is its creator's, or the server owner's for a shared thread.
     expect(await status("maya", "DELETE", at)).toBe(403);
@@ -316,12 +440,21 @@ describe("who may do what in a thread", () => {
     for (const who of ["maya", "jon"]) {
       expect(await status(who, "GET", at)).toBe(404);
       expect(await status(who, "GET", `${at}/state`)).toBe(404);
-      expect(await status(who, "POST", `${at}/watch`, { watching: true })).toBe(404);
-      expect(await status(who, "POST", `${at}/messages`, { text: "hello?", requestId: "p" })).toBe(
+      expect(await status(who, "POST", `${at}/watch`, { watching: true })).toBe(
         404,
       );
+      expect(
+        await status(who, "POST", `${at}/messages`, {
+          text: "hello?",
+          requestId: "p",
+        }),
+      ).toBe(404);
       expect(await status(who, "DELETE", at)).toBe(404);
-      for (const query of ["scope=all", "scope=inbox", "scope=all&archived=true"]) {
+      for (const query of [
+        "scope=all",
+        "scope=inbox",
+        "scope=all&archived=true",
+      ]) {
         expect(ids(await list(who, query))).not.toContain(thread.id);
       }
     }
@@ -329,7 +462,10 @@ describe("who may do what in a thread", () => {
     expect(await status("sawyer", "PATCH", at, { title: "Mine" })).toBe(200);
     expect(await status("sawyer", "PATCH", at, { private: false })).toBe(200);
     expect(await status("maya", "GET", at)).toBe(200);
-    await refused("maya", "POST", `${at}/messages`, { text: "now?", requestId: "q" });
+    await refused("maya", "POST", `${at}/messages`, {
+      text: "now?",
+      requestId: "q",
+    });
     expect(await status("sawyer", "POST", `${at}/archive`)).toBe(200);
     expect(await status("sawyer", "DELETE", at)).toBe(200);
   });
@@ -339,7 +475,9 @@ describe("whose a thread is when no person started it", () => {
   it("is the creator's of the thread above, whoever the work is for, and nobody's with none above", async () => {
     const host = SYSTEM_CALLER;
     // With no thread above it, nobody stands behind it: it is listed to nobody as theirs.
-    const loose = (await bb.app.call(host, threads.create, { kind: "schedule" })) as ThreadSummary;
+    const loose = (await bb.app.call(host, threads.create, {
+      kind: "schedule",
+    })) as ThreadSummary;
     expect(loose).toMatchObject({ createdBy: null, ownerId: null });
     expect(ids(await list("maya", "scope=inbox"))).not.toContain(loose.id);
 
@@ -349,21 +487,35 @@ describe("whose a thread is when no person started it", () => {
     const child = (await bb.app.call(host, threads.create, {
       parentId: parent.id,
     })) as ThreadSummary;
-    expect(child).toMatchObject({ parentId: parent.id, ownerId: "sawyer", kind: "sub" });
+    expect(child).toMatchObject({
+      parentId: parent.id,
+      ownerId: "sawyer",
+      kind: "sub",
+    });
     expect((await get("sawyer", child.id)).viewer!.role).toBeNull();
     const ran = (await bb.app.call(host, threads.create, {
       parentId: parent.id,
       kind: "schedule",
     })) as ThreadSummary;
-    expect(ran).toMatchObject({ parentId: parent.id, ownerId: "sawyer", kind: "schedule" });
+    expect(ran).toMatchObject({
+      parentId: parent.id,
+      ownerId: "sawyer",
+      kind: "schedule",
+    });
     expect(ids(await list("sawyer", "scope=inbox"))).toEqual(
       expect.arrayContaining([parent.id, child.id, ran.id]),
     );
     expect(ids(await list("maya", "scope=inbox"))).not.toContain(child.id);
     // Under a shared parent every member reads it, and only its creator changes it.
-    expect(await status("maya", "GET", `/api/v1/threads/${child.id}`)).toBe(200);
-    expect(await status("maya", "POST", `/api/v1/threads/${child.id}/archive`)).toBe(403);
-    expect(await status("sawyer", "POST", `/api/v1/threads/${child.id}/archive`)).toBe(200);
+    expect(await status("maya", "GET", `/api/v1/threads/${child.id}`)).toBe(
+      200,
+    );
+    expect(
+      await status("maya", "POST", `/api/v1/threads/${child.id}/archive`),
+    ).toBe(403);
+    expect(
+      await status("sawyer", "POST", `/api/v1/threads/${child.id}/archive`),
+    ).toBe(200);
   });
 });
 
@@ -385,16 +537,26 @@ describe("the inbox and the Team page", () => {
     expect(ids(inbox)).not.toContain(theirs.id);
     const row = inbox.find((thread) => thread.id === watched.id)!;
     expect(row.viewer).toMatchObject({ role: "watcher" });
-    expect(row).toMatchObject({ ownerId: "sawyer", ownerName: "Sawyer", settledAt: null });
+    expect(row).toMatchObject({
+      ownerId: "sawyer",
+      ownerName: "Sawyer",
+      settledAt: null,
+    });
     expect(row.facts?.latestRun?.status).toBe("completed");
     // Nobody who is not a member has an inbox here.
-    expect(await status("priya", "GET", "/api/v1/threads?scope=inbox")).toBe(401);
+    expect(await status("priya", "GET", "/api/v1/threads?scope=inbox")).toBe(
+      401,
+    );
 
     // The Team page: every thread she may read, with her row where she has one.
     const page = await list("maya", "scope=all");
     expect(ids(page)).toEqual(expect.arrayContaining([theirs.id, watched.id]));
-    expect(page.find((thread) => thread.id === theirs.id)!.viewer!.role).toBeNull();
-    expect(page.find((thread) => thread.id === watched.id)!.viewer!.role).toBe("watcher");
+    expect(
+      page.find((thread) => thread.id === theirs.id)!.viewer!.role,
+    ).toBeNull();
+    expect(page.find((thread) => thread.id === watched.id)!.viewer!.role).toBe(
+      "watcher",
+    );
     // Someone else's private thread is not on it; no scope is all of it.
     expect(ids(await list("sawyer", "scope=all"))).not.toContain(own.id);
     expect(ids(await list("maya", ""))).toEqual(ids(page));
@@ -402,7 +564,9 @@ describe("the inbox and the Team page", () => {
     // Archived ones are out of the inbox unless asked for, and un-watching takes one out.
     await bb.api("sawyer", "POST", `/api/v1/threads/${watched.id}/archive`);
     expect(ids(await list("maya", "scope=inbox"))).not.toContain(watched.id);
-    expect(ids(await list("maya", "scope=inbox&archived=true"))).toContain(watched.id);
+    expect(ids(await list("maya", "scope=inbox&archived=true"))).toContain(
+      watched.id,
+    );
     await bb.api("sawyer", "POST", `/api/v1/threads/${watched.id}/unarchive`);
     const gone = await post("maya", watched.id, "watch", { watching: false });
     expect(gone.viewer).toMatchObject({ role: null, inboxAt: null });
@@ -413,20 +577,38 @@ describe("the inbox and the Team page", () => {
 describe("settling by itself", () => {
   let quick: TestDeployment;
   const settledBy = async (threadId: string) =>
-    (await quick.api<ThreadSummary>("sawyer", "GET", `/api/v1/threads/${threadId}`)).settledBy;
+    (
+      await quick.api<ThreadSummary>(
+        "sawyer",
+        "GET",
+        `/api/v1/threads/${threadId}`,
+      )
+    ).settledBy;
   const begin = async (text: string) => {
-    const thread = await quick.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", { text });
+    const thread = await quick.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      { text },
+    );
     await quick.follow("sawyer", thread.id, rested);
     return thread;
   };
   const settings = (body: Partial<ServerSettings>) =>
-    quick.api<ServerSettings>("sawyer", "PATCH", "/api/v1/server/settings", body);
+    quick.api<ServerSettings>(
+      "sawyer",
+      "PATCH",
+      "/api/v1/server/settings",
+      body,
+    );
   /** Long enough for a thread due to settle to have done so several times over. */
   const pause = () => new Promise((resolve) => setTimeout(resolve, 900));
 
   beforeAll(async () => {
     // What the server counts in days, this deployment counts as a fifth of a second.
-    quick = await createTestDeployment({ env: { DOCODE_AUTO_SETTLE_MS: "200" } });
+    quick = await createTestDeployment({
+      env: { DOCODE_AUTO_SETTLE_MS: "200" },
+    });
     await quick.person("sawyer");
   });
   afterAll(async () => {
@@ -436,11 +618,18 @@ describe("settling by itself", () => {
   it("settles a thread at rest that nobody has written in for the server's time, from its own alarm", async () => {
     const thread = await begin("left alone");
     expect(await settledBy(thread.id)).toBeNull();
-    await vi.waitFor(async () => expect(await settledBy(thread.id)).toBe("auto"), {
-      timeout: 5_000,
-    });
+    await vi.waitFor(
+      async () => expect(await settledBy(thread.id)).toBe("auto"),
+      {
+        timeout: 5_000,
+      },
+    );
     // The person's own row is not what settled: the thread is.
-    const mine = await quick.api<ThreadSummary>("sawyer", "GET", `/api/v1/threads/${thread.id}`);
+    const mine = await quick.api<ThreadSummary>(
+      "sawyer",
+      "GET",
+      `/api/v1/threads/${thread.id}`,
+    );
     expect(mine.settledAt).toBeGreaterThan(0);
     expect(mine.viewer!.settledAt).toBeNull();
 
@@ -450,16 +639,24 @@ describe("settling by itself", () => {
       requestId: "auto-1",
     });
     expect(await settledBy(thread.id)).toBeNull();
-    await vi.waitFor(async () => expect(await settledBy(thread.id)).toBe("auto"), {
-      timeout: 5_000,
-    });
+    await vi.waitFor(
+      async () => expect(await settledBy(thread.id)).toBe("auto"),
+      {
+        timeout: 5_000,
+      },
+    );
   });
 
   it("waits for its sub-threads at work, however deep, before settling by itself", async () => {
     // Its sub-threads are there before it first comes to rest, so that it is never due without.
-    const parent = await quick.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-      text: "handed off",
-    });
+    const parent = await quick.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "handed off",
+      },
+    );
     const db = quick.platform.db;
     /** A sub-thread's row alone: all the directory reads of it. */
     const sub = (id: string, parentId: string, status: string) =>
@@ -478,36 +675,58 @@ describe("settling by itself", () => {
     await pause();
     expect(await settledBy(parent.id)).toBeNull();
     // A sub-thread waiting on a person holds it as well.
-    await db.run("UPDATE docode_threads SET status = 'waiting' WHERE id = ?", `${parent.id}-b`);
+    await db.run(
+      "UPDATE docode_threads SET status = 'waiting' WHERE id = ?",
+      `${parent.id}-b`,
+    );
     await pause();
     expect(await settledBy(parent.id)).toBeNull();
     // Once the last of them has come to rest, the thread settles when it next looks.
-    await db.run("UPDATE docode_threads SET status = 'idle' WHERE id = ?", `${parent.id}-b`);
-    await vi.waitFor(async () => expect(await settledBy(parent.id)).toBe("auto"), {
-      timeout: 5_000,
-    });
+    await db.run(
+      "UPDATE docode_threads SET status = 'idle' WHERE id = ?",
+      `${parent.id}-b`,
+    );
+    await vi.waitFor(
+      async () => expect(await settledBy(parent.id)).toBe("auto"),
+      {
+        timeout: 5_000,
+      },
+    );
   });
 
   it("leaves a thread its owner brought back, until somebody writes in it again", async () => {
     const thread = await begin("brought back");
-    await vi.waitFor(async () => expect(await settledBy(thread.id)).toBe("auto"), {
-      timeout: 5_000,
+    await vi.waitFor(
+      async () => expect(await settledBy(thread.id)).toBe("auto"),
+      {
+        timeout: 5_000,
+      },
+    );
+    await quick.api("sawyer", "POST", `/api/v1/threads/${thread.id}/settle`, {
+      settled: false,
     });
-    await quick.api("sawyer", "POST", `/api/v1/threads/${thread.id}/settle`, { settled: false });
     await pause();
     expect(await settledBy(thread.id)).toBeNull();
     await quick.api("sawyer", "POST", `/api/v1/threads/${thread.id}/messages`, {
       text: "and on",
       requestId: "auto-2",
     });
-    await vi.waitFor(async () => expect(await settledBy(thread.id)).toBe("auto"), {
-      timeout: 5_000,
-    });
+    await vi.waitFor(
+      async () => expect(await settledBy(thread.id)).toBe("auto"),
+      {
+        timeout: 5_000,
+      },
+    );
   });
 
   it("never settles a thread set not to, an archived one, or any once the server turned it off", async () => {
     const kept = await begin("never by itself");
-    await quick.api("sawyer", "POST", `/api/v1/threads/${kept.id}/auto-settle`, { enabled: false });
+    await quick.api(
+      "sawyer",
+      "POST",
+      `/api/v1/threads/${kept.id}/auto-settle`,
+      { enabled: false },
+    );
     const shelved = await begin("archived");
     await quick.api("sawyer", "POST", `/api/v1/threads/${shelved.id}/archive`);
     await pause();
@@ -515,8 +734,13 @@ describe("settling by itself", () => {
     expect(await settledBy(shelved.id)).toBeNull();
 
     // The server's own setting: three days and on merge unless it says otherwise.
-    expect(await settings({})).toEqual({ autoSettleAfterDays: 3, autoSettleOnMerge: true });
-    expect(await settings({ autoSettleAfterDays: null, autoSettleOnMerge: false })).toEqual({
+    expect(await settings({})).toEqual({
+      autoSettleAfterDays: 3,
+      autoSettleOnMerge: true,
+    });
+    expect(
+      await settings({ autoSettleAfterDays: null, autoSettleOnMerge: false }),
+    ).toEqual({
       autoSettleAfterDays: null,
       autoSettleOnMerge: false,
     });
@@ -525,7 +749,15 @@ describe("settling by itself", () => {
     expect(await settledBy(off.id)).toBeNull();
     // Turned back on, a thread that is set to settle does, once it is next looked at.
     await settings({ autoSettleAfterDays: 3 });
-    await quick.api("sawyer", "POST", `/api/v1/threads/${kept.id}/auto-settle`, { enabled: true });
-    await vi.waitFor(async () => expect(await settledBy(kept.id)).toBe("auto"), { timeout: 5_000 });
+    await quick.api(
+      "sawyer",
+      "POST",
+      `/api/v1/threads/${kept.id}/auto-settle`,
+      { enabled: true },
+    );
+    await vi.waitFor(
+      async () => expect(await settledBy(kept.id)).toBe("auto"),
+      { timeout: 5_000 },
+    );
   });
 });

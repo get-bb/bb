@@ -7,7 +7,10 @@ const shell = (id: string, parentThreadId: string | null = null) =>
   ({
     id,
     forkedFrom: null,
-    lineage: { parentThreadId, relationshipToParent: parentThreadId === null ? null : "fork" },
+    lineage: {
+      parentThreadId,
+      relationshipToParent: parentThreadId === null ? null : "fork",
+    },
   }) as unknown as EnvironmentThreadShell;
 
 const threadId = "current" as EnvironmentThreadShell["id"];
@@ -22,7 +25,9 @@ describe("selectThreadRelationshipShells", () => {
       shell("unrelated"),
       shell("grandchild", "child"),
     ];
-    const subthreads = [{ childThreadId: "subagent-child" as EnvironmentThreadShell["id"] }];
+    const subthreads = [
+      { childThreadId: "subagent-child" as EnvironmentThreadShell["id"] },
+    ];
 
     expect(
       selectThreadRelationshipShells(
@@ -35,9 +40,15 @@ describe("selectThreadRelationshipShells", () => {
   });
 
   it("finds the parent from the shell before the thread's state is held", () => {
-    const threads = [shell("current", "parent"), shell("parent"), shell("unrelated")];
+    const threads = [
+      shell("current", "parent"),
+      shell("parent"),
+      shell("unrelated"),
+    ];
     expect(
-      selectThreadRelationshipShells(threadId, undefined, [], threads).map((thread) => thread.id),
+      selectThreadRelationshipShells(threadId, undefined, [], threads).map(
+        (thread) => thread.id,
+      ),
     ).toEqual(["current", "parent"]);
   });
 });

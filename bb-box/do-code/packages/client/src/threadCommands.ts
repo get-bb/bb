@@ -4,7 +4,11 @@
 // The page's front makes them (packages/client/src/page/threadCommands.ts), with what the page holds:
 // the thread's row, the pictures and files uploaded for a message, where a new thread lives.
 // See docs/backend-for-front.md, "Messages, queue, steer, stop".
-import type { MessageFile, MessageImage, ThreadSummary } from "@do-code/protocol";
+import type {
+  MessageFile,
+  MessageImage,
+  ThreadSummary,
+} from "@do-code/protocol";
 
 /** One operation of the gateway, by name, with its input. */
 export type Call = { op: string; input: Record<string, unknown> };
@@ -69,7 +73,9 @@ export const creating = (thread: NewThread): Call => ({
   input: {
     id: thread.threadId,
     model: thread.model.model,
-    ...(thread.model.thinking === undefined ? {} : { thinking: thread.model.thinking }),
+    ...(thread.model.thinking === undefined
+      ? {}
+      : { thinking: thread.model.thinking }),
     requestId: thread.requestId,
   },
 });
@@ -83,13 +89,15 @@ export function sending(
   message: ThreadMessage,
   now?: Pick<ThreadSummary, "model" | "thinking">,
 ): Call[] | Refusal {
-  if (message.text.trim() === "") return { reject: "A message needs some text." };
+  if (message.text.trim() === "")
+    return { reject: "A message needs some text." };
   const calls: Call[] = [];
   if (message.model !== undefined) {
     const same =
       now !== undefined &&
       now.model === message.model.model &&
-      (message.model.thinking === undefined || now.thinking === message.model.thinking);
+      (message.model.thinking === undefined ||
+        now.thinking === message.model.thinking);
     if (!same) calls.push(configuring(message.threadId, message.model));
   }
   calls.push({
@@ -139,7 +147,11 @@ export const queue = {
     op: "threads.queueRemove",
     input: { threadId, queuedId },
   }),
-  reorder: (threadId: string, queuedId: string, beforeId: string | null): Call => ({
+  reorder: (
+    threadId: string,
+    queuedId: string,
+    beforeId: string | null,
+  ): Call => ({
     op: "threads.queueReorder",
     input: { threadId, queuedId, beforeId },
   }),
@@ -147,5 +159,8 @@ export const queue = {
     op: "threads.queuePromote",
     input: { threadId, queuedId },
   }),
-  resume: (threadId: string): Call => ({ op: "threads.queueResume", input: { threadId } }),
+  resume: (threadId: string): Call => ({
+    op: "threads.queueResume",
+    input: { threadId },
+  }),
 };

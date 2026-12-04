@@ -11,7 +11,10 @@ const s = (seconds: number) => T0 + seconds * 1000;
 const VALUE = "sk-live-3f9a7c21-never-in-an-item";
 
 /** The request as `plugins/secrets/server.ts` raises it. */
-const asked = (names: string[], extra: Record<string, unknown> = {}): PendingRequest => ({
+const asked = (
+  names: string[],
+  extra: Record<string, unknown> = {},
+): PendingRequest => ({
   id: "sec_1",
   plugin: "secrets",
   kind: "secret",
@@ -36,14 +39,21 @@ const asked = (names: string[], extra: Record<string, unknown> = {}): PendingReq
 const answer = (values: Record<string, string>, keep?: boolean) => ({
   threadId: THREAD,
   turnItemId: "request:sec_1",
-  answer: { type: "save" as const, values, ...(keep === undefined ? {} : { keep }) },
+  answer: {
+    type: "save" as const,
+    values,
+    ...(keep === undefined ? {} : { keep }),
+  },
 });
 
 describe("the card's answer", () => {
   it("is secrets.answer with every value by name and the keep choice", () => {
     const requests = [asked(["API_KEY", "API_SECRET"])];
     expect(
-      planSecretAnswer(answer({ API_KEY: VALUE, API_SECRET: "two" }, false), requests),
+      planSecretAnswer(
+        answer({ API_KEY: VALUE, API_SECRET: "two" }, false),
+        requests,
+      ),
     ).toEqual({
       op: "secrets.answer",
       input: {
@@ -54,7 +64,9 @@ describe("the card's answer", () => {
       },
     });
     // Keep not said: the backend keeps, as it does by itself.
-    expect(planSecretAnswer(answer({ API_KEY: VALUE, API_SECRET: "two" }), requests)).toEqual({
+    expect(
+      planSecretAnswer(answer({ API_KEY: VALUE, API_SECRET: "two" }), requests),
+    ).toEqual({
       op: "secrets.answer",
       input: {
         threadId: THREAD,
@@ -64,7 +76,11 @@ describe("the card's answer", () => {
     });
     expect(
       planSecretAnswer(
-        { threadId: THREAD, turnItemId: "request:sec_1", answer: { type: "decline" } },
+        {
+          threadId: THREAD,
+          turnItemId: "request:sec_1",
+          answer: { type: "decline" },
+        },
         requests,
       ),
     ).toEqual({
@@ -75,7 +91,9 @@ describe("the card's answer", () => {
 
   it("passes a value on as it was typed, whatever it looks like", () => {
     const json = '{"type":"service_account","private_key":"x"}';
-    expect(planSecretAnswer(answer({ API_KEY: json }), [asked(["API_KEY"])])).toMatchObject({
+    expect(
+      planSecretAnswer(answer({ API_KEY: json }), [asked(["API_KEY"])]),
+    ).toMatchObject({
       input: { values: { API_KEY: json } },
     });
   });
@@ -83,18 +101,27 @@ describe("the card's answer", () => {
   it("is refused for a request that is not pending, without the value in the refusal", () => {
     const sent = answer({ API_KEY: VALUE });
     expect(planSecretAnswer(sent, [])).toEqual({ refuse: "not_found" });
-    expect(planSecretAnswer(sent, [], () => true)).toEqual({ refuse: "already_answered" });
-    expect(planSecretAnswer({ ...sent, turnItemId: "item_9" }, [asked(["API_KEY"])])).toEqual({
+    expect(planSecretAnswer(sent, [], () => true)).toEqual({
+      refuse: "already_answered",
+    });
+    expect(
+      planSecretAnswer({ ...sent, turnItemId: "item_9" }, [asked(["API_KEY"])]),
+    ).toEqual({
       refuse: "not_found",
     });
     // Another plugin's request is not answered with secrets.
     expect(
-      planSecretAnswer(sent, [{ ...asked(["API_KEY"]), plugin: "approvals", kind: "approval" }]),
+      planSecretAnswer(sent, [
+        { ...asked(["API_KEY"]), plugin: "approvals", kind: "approval" },
+      ]),
     ).toEqual({ refuse: "not_found" });
   });
 
   it("passes on a refusal's sentence only when it repeats nothing that was typed", () => {
-    const call = { op: "secrets.answer", input: { values: { API_KEY: VALUE } } };
+    const call = {
+      op: "secrets.answer",
+      input: { values: { API_KEY: VALUE } },
+    };
     expect(safeSentence("Could not write /work/.env on sandbox.", call)).toBe(
       "Could not write /work/.env on sandbox.",
     );

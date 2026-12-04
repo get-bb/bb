@@ -1,19 +1,30 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { connectedSettingsEnvironment, planScopedSettingsPatch } from "./scopedSettings";
+import {
+  connectedSettingsEnvironment,
+  planScopedSettingsPatch,
+} from "./scopedSettings";
 
 const environment = (label: string, connected = true) => ({
   label,
-  connection: { phase: connected ? ("connected" as const) : ("offline" as const) },
+  connection: {
+    phase: connected ? ("connected" as const) : ("offline" as const),
+  },
 });
 
 describe("scoped settings", () => {
   it("writes the person's settings only while the server is connected", () => {
     const laptop = environment("Laptop");
     expect(connectedSettingsEnvironment(laptop)).toBe(laptop);
-    expect(connectedSettingsEnvironment(environment("Offline", false))).toBeNull();
+    expect(
+      connectedSettingsEnvironment(environment("Offline", false)),
+    ).toBeNull();
     expect(connectedSettingsEnvironment(null)).toBeNull();
-    expect(planScopedSettingsPatch(environment("Offline", false), { followUp: "queue" })).toEqual({
+    expect(
+      planScopedSettingsPatch(environment("Offline", false), {
+        followUp: "queue",
+      }),
+    ).toEqual({
       clientPatch: {},
       hasClientWrite: false,
       appWrite: null,
@@ -23,7 +34,10 @@ describe("scoped settings", () => {
 
   it("splits a change into the device's part and the person's", () => {
     expect(
-      planScopedSettingsPatch(environment("Laptop"), { followUp: "queue", chatWidth: "wide" }),
+      planScopedSettingsPatch(environment("Laptop"), {
+        followUp: "queue",
+        chatWidth: "wide",
+      }),
     ).toEqual({
       clientPatch: { chatWidth: "wide" },
       hasClientWrite: true,
@@ -36,6 +50,10 @@ describe("scoped settings", () => {
         followUp: "queue",
         chatWidth: "wide",
       }),
-    ).toMatchObject({ hasClientWrite: true, appWrite: null, unavailableReason: null });
+    ).toMatchObject({
+      hasClientWrite: true,
+      appWrite: null,
+      unavailableReason: null,
+    });
   });
 });

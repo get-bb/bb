@@ -1,5 +1,11 @@
 import type { EnvironmentMachineKind } from "@do-code/shared/types";
-import { CloudIcon, LaptopIcon, MonitorIcon, ServerIcon, type AppIconProps } from "~/lib/icons";
+import {
+  CloudIcon,
+  LaptopIcon,
+  MonitorIcon,
+  ServerIcon,
+  type AppIconProps,
+} from "~/lib/icons";
 import type { FunctionComponent, SVGProps } from "react";
 import { LinuxIcon } from "./Icons";
 
@@ -38,7 +44,10 @@ function MacStudioIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-const ICON_BY_KIND: Record<EnvironmentMachineKind, FunctionComponent<AppIconProps>> = {
+const ICON_BY_KIND: Record<
+  EnvironmentMachineKind,
+  FunctionComponent<AppIconProps>
+> = {
   server: ServerIcon,
   cloud: CloudIcon,
   linux: LinuxIcon,

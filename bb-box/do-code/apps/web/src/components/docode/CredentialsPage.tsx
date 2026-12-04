@@ -52,16 +52,24 @@ interface Holder {
   readonly scope: CredentialsScope;
 }
 
-const INJECT_LABELS: Record<Inject, string> = { always: "Always", ask: "Ask first" };
+const INJECT_LABELS: Record<Inject, string> = {
+  always: "Always",
+  ask: "Ask first",
+};
 const INJECT_HELP: Record<Inject, string> = {
   always: "On every computer that starts empty, with no question.",
   ask: "The thread's owner is asked before a thread may use it.",
 };
 
 const day = (at: number) =>
-  new Date(at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  new Date(at).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
 
-const titleOf = (item: CredentialItem) => (item.kind === "env" ? item.name : item.path) ?? item.id;
+const titleOf = (item: CredentialItem) =>
+  (item.kind === "env" ? item.name : item.path) ?? item.id;
 
 function InjectSelect({
   value,
@@ -96,7 +104,8 @@ function InjectSelect({
         label: INJECT_LABELS[inject],
       }))}
       onChange={(next) => {
-        if ((next === "always" || next === "ask") && next !== value) onChange(next);
+        if ((next === "always" || next === "ask") && next !== value)
+          onChange(next);
       }}
     />
   );
@@ -155,7 +164,12 @@ function AddCredentialDialog({
       }}
       footer={
         <>
-          <Button variant="ghost" label="Cancel" isDisabled={saving} onClick={onClose} />
+          <Button
+            variant="ghost"
+            label="Cancel"
+            isDisabled={saving}
+            onClick={onClose}
+          />
           <Button
             type="submit"
             variant="primary"
@@ -173,7 +187,9 @@ function AddCredentialDialog({
         hasSpellCheck={false}
         controlClassName="font-mono"
         placeholder={kind === "env" ? "NPM_TOKEN" : "~/.npmrc"}
-        {...(kind === "file" ? { description: "Under the home directory, written from ~/." } : {})}
+        {...(kind === "file"
+          ? { description: "Under the home directory, written from ~/." }
+          : {})}
         value={name}
         onChange={setName}
       />
@@ -244,11 +260,15 @@ function CredentialRow({
       label={
         <span className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="truncate font-mono font-medium">{title}</span>
-          <Mark variant="neutral">{item.kind === "env" ? "Environment variable" : "File"}</Mark>
+          <Mark variant="neutral">
+            {item.kind === "env" ? "Environment variable" : "File"}
+          </Mark>
         </span>
       }
       description={`Added ${day(item.createdAt)}${addedBy !== null ? ` by ${addedBy}` : ""}${
-        item.updatedAt > item.createdAt + 1000 ? `, changed ${day(item.updatedAt)}` : ""
+        item.updatedAt > item.createdAt + 1000
+          ? `, changed ${day(item.updatedAt)}`
+          : ""
       }. Value hidden.`}
       endContent={
         <span className="flex shrink-0 items-center gap-1">
@@ -280,13 +300,20 @@ function CredentialRow({
   );
 }
 
-function Store({ scope, state }: { readonly scope: CredentialsScope; readonly state: DoCodeMe }) {
+function Store({
+  scope,
+  state,
+}: {
+  readonly scope: CredentialsScope;
+  readonly state: DoCodeMe;
+}) {
   const { members } = usePeople();
   const holder: Holder = { scope };
   const disabledReason = scope === "workspace" ? state.ownerOnlyReason : null;
 
-  const store = useApiQuery<{ items: CredentialItem[] }>(`credentials:${scope}`, (signal) =>
-    api.get("/credentials", { query: { ...holder }, signal }),
+  const store = useApiQuery<{ items: CredentialItem[] }>(
+    `credentials:${scope}`,
+    (signal) => api.get("/credentials", { query: { ...holder }, signal }),
   );
   const [adding, setAdding] = useState<Kind | null>(null);
   const [removing, setRemoving] = useState<CredentialItem | null>(null);
@@ -296,12 +323,17 @@ function Store({ scope, state }: { readonly scope: CredentialsScope; readonly st
 
   const items = store.data?.items ?? [];
   const nameOfMember = (id: string) =>
-    scope === "workspace" ? (members.find((member) => member.id === id)?.name ?? null) : null;
+    scope === "workspace"
+      ? (members.find((member) => member.id === id)?.name ?? null)
+      : null;
 
   const setInject = async (item: CredentialItem, inject: Inject) => {
     setError(null);
     try {
-      await api.post(`/credentials/${encodeURIComponent(item.id)}/inject`, { ...holder, inject });
+      await api.post(`/credentials/${encodeURIComponent(item.id)}/inject`, {
+        ...holder,
+        inject,
+      });
     } catch (cause) {
       setError(errorMessage(cause));
     }
@@ -312,7 +344,9 @@ function Store({ scope, state }: { readonly scope: CredentialsScope; readonly st
     setBusy(true);
     setRemoveError(null);
     try {
-      await api.delete(`/credentials/${encodeURIComponent(item.id)}`, { query: { ...holder } });
+      await api.delete(`/credentials/${encodeURIComponent(item.id)}`, {
+        query: { ...holder },
+      });
       setRemoving(null);
       await store.reload();
     } catch (cause) {
@@ -327,10 +361,11 @@ function Store({ scope, state }: { readonly scope: CredentialsScope; readonly st
         {scope === "personal"
           ? "Environment variables and files kept here are put on a computer that starts empty, for your threads."
           : "Environment variables and files kept here are put on a computer that starts empty, for everyone's threads."}{" "}
-        There is none here: threads work on people's own computers, which have their owners' own
-        logins, so nothing kept here is put on them. Their values are masked in command output and
-        in what the agent reads. A value is write-only: once saved it is never shown again, here or
-        anywhere, and can only be replaced by adding it again under the same name.
+        There is none here: threads work on people's own computers, which have
+        their owners' own logins, so nothing kept here is put on them. Their
+        values are masked in command output and in what the agent reads. A value
+        is write-only: once saved it is never shown again, here or anywhere, and
+        can only be replaced by adding it again under the same name.
       </SettingsNote>
 
       <SettingsSection
@@ -420,7 +455,11 @@ function Store({ scope, state }: { readonly scope: CredentialsScope; readonly st
   );
 }
 
-export function CredentialsPage({ scope }: { readonly scope: CredentialsScope }) {
+export function CredentialsPage({
+  scope,
+}: {
+  readonly scope: CredentialsScope;
+}) {
   return (
     <DoCodeSettingsPage
       scope={scope === "personal" ? "you" : "workspace"}

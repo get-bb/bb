@@ -58,7 +58,12 @@ export function imageHeader(bytes: Uint8Array): Header | undefined {
       orientation: 1,
     };
   }
-  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff)
+  if (
+    bytes.length < 4 ||
+    bytes[0] !== 0xff ||
+    bytes[1] !== 0xd8 ||
+    bytes[2] !== 0xff
+  )
     return undefined;
   let orientation = 1;
   let offset = 2;
@@ -69,7 +74,11 @@ export function imageHeader(bytes: Uint8Array): Header | undefined {
       offset++; // fill byte
       continue;
     }
-    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+    if (
+      marker === 0xd8 ||
+      marker === 0x01 ||
+      (marker >= 0xd0 && marker <= 0xd7)
+    ) {
       offset += 2;
       continue;
     }
@@ -77,9 +86,16 @@ export function imageHeader(bytes: Uint8Array): Header | undefined {
     const length = view.getUint16(offset + 2);
     const start = offset + 4;
     if (marker === 0xe1)
-      orientation = exifOrientation(view, start, start + length - 2) ?? orientation;
+      orientation =
+        exifOrientation(view, start, start + length - 2) ?? orientation;
     // Every start of frame but DHT (C4), JPG (C8) and DAC (CC).
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+    if (
+      marker >= 0xc0 &&
+      marker <= 0xcf &&
+      marker !== 0xc4 &&
+      marker !== 0xc8 &&
+      marker !== 0xcc
+    ) {
       if (start + 5 > bytes.length) return undefined;
       return {
         mimeType: "image/jpeg",
@@ -94,10 +110,18 @@ export function imageHeader(bytes: Uint8Array): Header | undefined {
 }
 
 /** The orientation tag of an APP1 segment holding EXIF, if it has one that makes sense. */
-function exifOrientation(view: DataView, start: number, end: number): number | undefined {
+function exifOrientation(
+  view: DataView,
+  start: number,
+  end: number,
+): number | undefined {
   end = Math.min(end, view.byteLength);
   // "Exif\0\0", then a TIFF header.
-  if (end - start < 14 || view.getUint32(start) !== 0x45786966 || view.getUint16(start + 4) !== 0) {
+  if (
+    end - start < 14 ||
+    view.getUint32(start) !== 0x45786966 ||
+    view.getUint16(start + 4) !== 0
+  ) {
     return undefined;
   }
   const tiff = start + 6;
@@ -152,14 +176,20 @@ export function prepareImage(
   copyOf?: { orientation: number; from: ShrunkImage["from"] },
 ): ShrunkImage | undefined {
   const read = imageHeader(bytes);
-  if (read === undefined || read.width === 0 || read.height === 0) return undefined;
+  if (read === undefined || read.width === 0 || read.height === 0)
+    return undefined;
   if (read.width * read.height > MAX_DECODE_PIXELS) return undefined;
-  const header = copyOf === undefined ? read : { ...read, orientation: copyOf.orientation };
+  const header =
+    copyOf === undefined ? read : { ...read, orientation: copyOf.orientation };
   const turned = header.orientation >= 5;
   const shown = turned
     ? { width: header.height, height: header.width }
     : { width: header.width, height: header.height };
-  const from = copyOf?.from ?? { mimeType: header.mimeType, ...shown, bytes: bytes.length };
+  const from = copyOf?.from ?? {
+    mimeType: header.mimeType,
+    ...shown,
+    bytes: bytes.length,
+  };
   const target = fittedSize(shown.width, shown.height, limits);
   const asItIs =
     target.width === shown.width &&
@@ -175,7 +205,9 @@ export function prepareImage(
   try {
     decoded =
       header.mimeType === "image/png"
-        ? PNG.sync.read(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength))
+        ? PNG.sync.read(
+            Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+          )
         : jpeg.decode(bytes, {
             useTArray: true,
             formatAsRGBA: true,
@@ -184,7 +216,8 @@ export function prepareImage(
   } catch {
     return undefined;
   }
-  if (decoded.width !== header.width || decoded.height !== header.height) return undefined;
+  if (decoded.width !== header.width || decoded.height !== header.height)
+    return undefined;
   const alpha = hasTransparency(decoded.data);
   // The picture with transparency that needs no change: a PNG again would be no smaller.
   if (alpha && asItIs !== undefined) return asItIs;
@@ -196,8 +229,17 @@ export function prepareImage(
   for (let size = target; ;) {
     // Where its own bytes fit, a JPEG over the limit at the first quality is not made smaller by
     // anything that keeps the picture as it is: the original is.
-    const qualities = asItIs === undefined ? JPEG_QUALITIES : JPEG_QUALITIES.slice(0, 1);
-    made = encodeAt(decoded, header.orientation, size, alpha, limits.maxBytes, from, qualities);
+    const qualities =
+      asItIs === undefined ? JPEG_QUALITIES : JPEG_QUALITIES.slice(0, 1);
+    made = encodeAt(
+      decoded,
+      header.orientation,
+      size,
+      alpha,
+      limits.maxBytes,
+      from,
+      qualities,
+    );
     if (made !== undefined || asItIs !== undefined) break;
     const smaller = {
       width: Math.max(1, Math.floor(size.width * 0.75)),
@@ -206,7 +248,10 @@ export function prepareImage(
     if (Math.max(smaller.width, smaller.height) < MIN_EDGE) break;
     size = smaller;
   }
-  if (asItIs !== undefined && (made === undefined || asItIs.bytes.length <= made.bytes.length)) {
+  if (
+    asItIs !== undefined &&
+    (made === undefined || asItIs.bytes.length <= made.bytes.length)
+  ) {
     return asItIs;
   }
   return made;
@@ -227,18 +272,28 @@ function encodeAt(
   qualities: readonly number[],
 ): ShrunkImage | undefined {
   // Scaled first, in the orientation it is stored in, so that turning it handles fewer pixels.
-  const stored = orientation >= 5 ? { width: size.height, height: size.width } : size;
+  const stored =
+    orientation >= 5 ? { width: size.height, height: size.width } : size;
   let pixels =
     stored.width === decoded.width && stored.height === decoded.height
       ? decoded.data
-      : downscale(decoded.data, decoded.width, decoded.height, stored.width, stored.height, alpha);
-  if (orientation !== 1) pixels = orient(pixels, stored.width, stored.height, orientation);
+      : downscale(
+          decoded.data,
+          decoded.width,
+          decoded.height,
+          stored.width,
+          stored.height,
+          alpha,
+        );
+  if (orientation !== 1)
+    pixels = orient(pixels, stored.width, stored.height, orientation);
 
   if (alpha) {
     const png = new PNG({ width: size.width, height: size.height });
     png.data = Buffer.from(pixels.buffer, pixels.byteOffset, pixels.byteLength);
     const encoded = PNG.sync.write(png, { colorType: 6 });
-    if (encoded.length <= maxBytes) return { bytes: encoded, mimeType: "image/png", ...size, from };
+    if (encoded.length <= maxBytes)
+      return { bytes: encoded, mimeType: "image/png", ...size, from };
     // Too large as a PNG: shown on white, which is how a model would see it anyway.
     pixels = onWhite(pixels);
   }
@@ -259,7 +314,9 @@ function onWhite(data: Uint8Array): Uint8Array {
   for (let index = 0; index < data.length; index += 4) {
     const opacity = data[index + 3]! / 255;
     for (let channel = 0; channel < 3; channel++) {
-      result[index + channel] = Math.round(data[index + channel]! * opacity + 255 * (1 - opacity));
+      result[index + channel] = Math.round(
+        data[index + channel]! * opacity + 255 * (1 - opacity),
+      );
     }
     result[index + 3] = 255;
   }
@@ -268,7 +325,8 @@ function onWhite(data: Uint8Array): Uint8Array {
 
 /** Whether any pixel of RGBA `data` is less than opaque. */
 function hasTransparency(data: Uint8Array): boolean {
-  for (let index = 3; index < data.length; index += 4) if (data[index] !== 255) return true;
+  for (let index = 3; index < data.length; index += 4)
+    if (data[index] !== 255) return true;
   return false;
 }
 
@@ -276,7 +334,10 @@ function hasTransparency(data: Uint8Array): boolean {
  * For each pixel of a row (or column) `to` long, the pixels of one `from` long it covers and by
  * how much: averaging what each covers keeps fine lines and text that skipping pixels would lose.
  */
-function coverage(from: number, to: number): { start: number; weights: Float32Array }[] {
+function coverage(
+  from: number,
+  to: number,
+): { start: number; weights: Float32Array }[] {
   const ratio = from / to;
   const spans: { start: number; weights: Float32Array }[] = [];
   for (let index = 0; index < to; index++) {
@@ -286,7 +347,8 @@ function coverage(from: number, to: number): { start: number; weights: Float32Ar
     const end = Math.min(from, Math.ceil(right));
     const weights = new Float32Array(end - start);
     for (let source = start; source < end; source++) {
-      weights[source - start] = (Math.min(right, source + 1) - Math.max(left, source)) / ratio;
+      weights[source - start] =
+        (Math.min(right, source + 1) - Math.max(left, source)) / ratio;
     }
     spans.push({ start, weights });
   }
@@ -377,7 +439,11 @@ export function orient(
   const result = new Uint8Array(data.length);
   // A Buffer from Node's pool may start anywhere; whole pixels are read at a multiple of four.
   const aligned = data.byteOffset % 4 === 0 ? data : data.slice();
-  const words = new Uint32Array(aligned.buffer, aligned.byteOffset, aligned.byteLength / 4);
+  const words = new Uint32Array(
+    aligned.buffer,
+    aligned.byteOffset,
+    aligned.byteLength / 4,
+  );
   const out = new Uint32Array(result.buffer);
   for (let y = 0; y < outHeight; y++) {
     for (let x = 0; x < outWidth; x++) {

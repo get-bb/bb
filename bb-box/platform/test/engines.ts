@@ -10,7 +10,9 @@ export const engines: readonly Engine[] = (() => {
   const given = process.env["BB_BOX_ENGINES"]?.trim();
   if (given === undefined || given === "") return ["chromium"];
   const names = given.split(",").map((name) => name.trim());
-  const unknown = names.filter((name) => !(everyEngine as readonly string[]).includes(name));
+  const unknown = names.filter(
+    (name) => !(everyEngine as readonly string[]).includes(name),
+  );
   if (unknown.length > 0 || names.length === 0) {
     throw new Error(
       `BB_BOX_ENGINES names ${unknown.join(", ")}: it takes ${everyEngine.join(", ")}.`,

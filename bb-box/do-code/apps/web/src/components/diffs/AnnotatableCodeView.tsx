@@ -11,7 +11,11 @@ import type { ScopedThreadRef } from "@do-code/shared/types";
 import { useState, type ReactNode, type Ref } from "react";
 
 import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
-import { fnv1a32, resolveFileDiffPath, resolveFileDiffPreviousPath } from "~/lib/diffRendering";
+import {
+  fnv1a32,
+  resolveFileDiffPath,
+  resolveFileDiffPreviousPath,
+} from "~/lib/diffRendering";
 import {
   buildDiffReviewComment,
   restoreDiffReviewCommentRange,
@@ -20,7 +24,10 @@ import {
 
 import { nextFileCommentId } from "../files/fileCommentAnnotations";
 import { DiffCommentAnnotation } from "./DiffCommentAnnotation";
-import { StyledDiffCodeView, type StyledDiffCodeViewOptions } from "./StyledDiffCodeView";
+import {
+  StyledDiffCodeView,
+  type StyledDiffCodeViewOptions,
+} from "./StyledDiffCodeView";
 
 interface DiffCommentAnnotationEntry {
   id: string;
@@ -35,11 +42,16 @@ interface DiffCommentAnnotationGroup {
 }
 
 type DiffCommentLineAnnotation = DiffLineAnnotation<DiffCommentAnnotationGroup>;
-export type AnnotatableCodeViewHandle = CodeViewHandle<DiffCommentAnnotationGroup, undefined>;
+export type AnnotatableCodeViewHandle = CodeViewHandle<
+  DiffCommentAnnotationGroup,
+  undefined
+>;
 const EMPTY_REVIEW_COMMENTS: ReadonlyArray<ReviewCommentContext> = [];
 
 function annotationSide(range: SelectedLineRange): AnnotationSide {
-  return (range.endSide ?? range.side) === "deletions" ? "deletions" : "additions";
+  return (range.endSide ?? range.side) === "deletions"
+    ? "deletions"
+    : "additions";
 }
 
 function appendAnnotationEntry(
@@ -49,7 +61,8 @@ function appendAnnotationEntry(
 ): DiffCommentLineAnnotation[] {
   const side = annotationSide(range);
   const annotationIndex = annotations.findIndex(
-    (annotation) => annotation.side === side && annotation.lineNumber === range.end,
+    (annotation) =>
+      annotation.side === side && annotation.lineNumber === range.end,
   );
   if (annotationIndex < 0) {
     return [
@@ -120,10 +133,16 @@ export function AnnotatableCodeView({
   renderHeaderPrefix,
   onRevealSearchMatch,
 }: AnnotatableCodeViewProps) {
-  const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
-  const removeReviewComment = useComposerDraftStore((store) => store.removeReviewComment);
+  const addReviewComment = useComposerDraftStore(
+    (store) => store.addReviewComment,
+  );
+  const removeReviewComment = useComposerDraftStore(
+    (store) => store.removeReviewComment,
+  );
   const reviewComments = useComposerDraftStore(
-    (store) => store.getComposerDraft(composerDraftTarget)?.reviewComments ?? EMPTY_REVIEW_COMMENTS,
+    (store) =>
+      store.getComposerDraft(composerDraftTarget)?.reviewComments ??
+      EMPTY_REVIEW_COMMENTS,
   );
   const [selectedLines, setSelectedLines] = useState<{
     id: string;
@@ -172,7 +191,10 @@ export function AnnotatableCodeView({
             text: comment.text,
           });
         }, []);
-      const annotations = draft?.fileKey === fileKey ? [...persisted, draft.annotation] : persisted;
+      const annotations =
+        draft?.fileKey === fileKey
+          ? [...persisted, draft.annotation]
+          : persisted;
       return {
         id: fileKey,
         type: "diff",
@@ -194,7 +216,9 @@ export function AnnotatableCodeView({
 
   const removeEntry = (entryId: string) => {
     setSelectedLines(null);
-    if (draft?.annotation.metadata.entries.some((entry) => entry.id === entryId)) {
+    if (
+      draft?.annotation.metadata.entries.some((entry) => entry.id === entryId)
+    ) {
       setDraft(null);
       setDraftText("");
     } else {
@@ -203,7 +227,9 @@ export function AnnotatableCodeView({
   };
 
   const submitEntry = (entryId: string, text: string) => {
-    const entry = draft?.annotation.metadata.entries.find((candidate) => candidate.id === entryId);
+    const entry = draft?.annotation.metadata.entries.find(
+      (candidate) => candidate.id === entryId,
+    );
     const file = draft ? filesByKey.get(draft.fileKey) : undefined;
     if (!entry || !file) return;
     const comment = buildDiffReviewComment({
@@ -221,7 +247,10 @@ export function AnnotatableCodeView({
     setDraftText("");
   };
 
-  const beginComment = (range: SelectedLineRange | null, context: DiffSelectionContext) => {
+  const beginComment = (
+    range: SelectedLineRange | null,
+    context: DiffSelectionContext,
+  ) => {
     if (!range) return;
     const item = context.item;
     if (item.type !== "diff") return;
@@ -248,7 +277,15 @@ export function AnnotatableCodeView({
         side: annotationSide(range),
         lineNumber: range.end,
         metadata: {
-          entries: [{ id, kind: "draft", range, rangeLabel: comment.rangeLabel, text: "" }],
+          entries: [
+            {
+              id,
+              kind: "draft",
+              range,
+              rangeLabel: comment.rangeLabel,
+              text: "",
+            },
+          ],
         },
       },
     });
@@ -262,7 +299,9 @@ export function AnnotatableCodeView({
       {...(unsafeCSSExtra ? { unsafeCSSExtra } : {})}
       {...(renderHeaderMetadata
         ? {
-            renderHeaderMetadata: (item: CodeViewItem<DiffCommentAnnotationGroup>) =>
+            renderHeaderMetadata: (
+              item: CodeViewItem<DiffCommentAnnotationGroup>,
+            ) =>
               item.type === "diff" ? renderHeaderMetadata(item.fileDiff) : null,
           }
         : {})}
@@ -286,10 +325,16 @@ export function AnnotatableCodeView({
           : null
       }
       renderAnnotation={(annotation) => {
-        const hasDraft = annotation.metadata.entries.some((entry) => entry.kind === "draft");
+        const hasDraft = annotation.metadata.entries.some(
+          (entry) => entry.kind === "draft",
+        );
         return (
           <div
-            className={hasDraft ? "py-1" : "divide-y divide-border/30 border-y border-border/30"}
+            className={
+              hasDraft
+                ? "py-1"
+                : "divide-y divide-border/30 border-y border-border/30"
+            }
           >
             {annotation.metadata.entries.map((entry) => (
               <DiffCommentAnnotation

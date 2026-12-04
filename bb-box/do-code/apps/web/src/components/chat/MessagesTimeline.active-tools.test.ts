@@ -1,6 +1,9 @@
 import { RunId } from "@do-code/shared/types";
 import { describe, expect, it } from "vite-plus/test";
-import { deriveMessagesTimelineRows, liveWorkEntryLabel } from "./MessagesTimeline.logic";
+import {
+  deriveMessagesTimelineRows,
+  liveWorkEntryLabel,
+} from "./MessagesTimeline.logic";
 
 describe("long active tool groups", () => {
   it.each([false, true])(
@@ -18,9 +21,13 @@ describe("long active tool groups", () => {
           runId,
           label: `Tool ${index}`,
           tone: index % 2 === 0 ? ("thinking" as const) : ("tool" as const),
-          itemType: index % 2 === 0 ? ("reasoning" as const) : ("command_execution" as const),
+          itemType:
+            index % 2 === 0
+              ? ("reasoning" as const)
+              : ("command_execution" as const),
           ...(index % 2 === 0 ? { detail: `Thought ${index}` } : {}),
-          toolLifecycleStatus: index === 999 ? ("inProgress" as const) : ("completed" as const),
+          toolLifecycleStatus:
+            index === 999 ? ("inProgress" as const) : ("completed" as const),
         },
       }));
       const rows = deriveMessagesTimelineRows({
@@ -29,12 +36,16 @@ describe("long active tool groups", () => {
         runningRunId: runId,
         activeTurnStartedAt: createdAt,
         turnDiffSummaries: [],
-        expandedWorkGroupIds: new Set(expanded ? ["work-group:work-entry-0"] : []),
+        expandedWorkGroupIds: new Set(
+          expanded ? ["work-group:work-entry-0"] : [],
+        ),
       });
       const live = rows.find((row) => row.kind === "work-live");
       expect(live).toBeDefined();
       expect(live?.entry.id).toBe("work-999");
-      expect(live && liveWorkEntryLabel(live.entry, undefined, live.active)).toContain("999");
+      expect(
+        live && liveWorkEntryLabel(live.entry, undefined, live.active),
+      ).toContain("999");
       expect(live?.thought?.id).toBe("work-998");
       expect(live?.groupedEntries.map(({ id }) => id)).toEqual(
         timelineEntries.map(({ entry }) => entry.id),

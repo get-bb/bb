@@ -9,7 +9,8 @@ type WasmFunction = (...args: number[]) => number;
 
 function decodeWasmDataUrl(dataUrl: string): Uint8Array {
   const encoded = dataUrl.split(",", 2)[1];
-  if (!encoded) throw new Error("The vendored Ghostty WASM data URL is invalid");
+  if (!encoded)
+    throw new Error("The vendored Ghostty WASM data URL is invalid");
   return Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
 }
 
@@ -21,7 +22,8 @@ describe("vendored libghostty-vt WebAssembly", () => {
     const result = await WebAssembly.instantiate(wasm.buffer as ArrayBuffer, {
       env: { log: () => {} },
     });
-    const instance = result instanceof WebAssembly.Instance ? result : result.instance;
+    const instance =
+      result instanceof WebAssembly.Instance ? result : result.instance;
     const memory = instance.exports.memory as WebAssembly.Memory;
     const call = (name: string, ...args: number[]) =>
       (instance.exports[name] as WasmFunction)(...args);
@@ -29,7 +31,11 @@ describe("vendored libghostty-vt WebAssembly", () => {
     expect(call("ghostty_build_info", 10, out)).toBe(0);
     const view = new DataView(memory.buffer, out, 8);
     const embeddedRevision = new TextDecoder().decode(
-      new Uint8Array(memory.buffer, view.getUint32(0, true), view.getUint32(4, true)),
+      new Uint8Array(
+        memory.buffer,
+        view.getUint32(0, true),
+        view.getUint32(4, true),
+      ),
     );
     call("ghostty_wasm_free_u8_array", out, 8);
     expect(embeddedRevision).toBe(pinnedVersion.trim());
@@ -38,26 +44,32 @@ describe("vendored libghostty-vt WebAssembly", () => {
   it("creates, writes multi-codepoint graphemes, and frees repeated terminals", async () => {
     const bytes = decodeWasmDataUrl(wasmDataUrl);
     let memory: WebAssembly.Memory | null = null;
-    const instantiated = await WebAssembly.instantiate(bytes.buffer as ArrayBuffer, {
-      env: {
-        log: () => {},
+    const instantiated = await WebAssembly.instantiate(
+      bytes.buffer as ArrayBuffer,
+      {
+        env: {
+          log: () => {},
+        },
       },
-    });
+    );
     const instance =
-      instantiated instanceof WebAssembly.Instance ? instantiated : instantiated.instance;
+      instantiated instanceof WebAssembly.Instance
+        ? instantiated
+        : instantiated.instance;
     const exports = instance.exports;
     memory = exports.memory as WebAssembly.Memory;
-    const call = (name: string, ...args: number[]) => (exports[name] as WasmFunction)(...args);
+    const call = (name: string, ...args: number[]) =>
+      (exports[name] as WasmFunction)(...args);
     const jsonPointer = call("ghostty_type_json");
     const jsonBytes = new Uint8Array(memory.buffer, jsonPointer);
     const jsonEnd = jsonBytes.indexOf(0);
-    const layouts = JSON.parse(new TextDecoder().decode(jsonBytes.subarray(0, jsonEnd))) as Record<
-      string,
-      { size: number }
-    >;
+    const layouts = JSON.parse(
+      new TextDecoder().decode(jsonBytes.subarray(0, jsonEnd)),
+    ) as Record<string, { size: number }>;
     const optionsSize = layouts.GhosttyTerminalOptions?.size;
     expect(optionsSize).toBe(8);
-    if (optionsSize === undefined) throw new Error("GhosttyTerminalOptions layout is missing");
+    if (optionsSize === undefined)
+      throw new Error("GhosttyTerminalOptions layout is missing");
 
     for (let iteration = 0; iteration < 25; iteration += 1) {
       const options = call("ghostty_wasm_alloc_u8_array", optionsSize);
@@ -67,7 +79,10 @@ describe("vendored libghostty-vt WebAssembly", () => {
       optionsView.setUint32(4, 5_000, true);
       const terminalSlot = call("ghostty_wasm_alloc_opaque");
       expect(call("ghostty_terminal_new", 0, terminalSlot, options)).toBe(0);
-      const terminal = new DataView(memory.buffer).getUint32(terminalSlot, true);
+      const terminal = new DataView(memory.buffer).getUint32(
+        terminalSlot,
+        true,
+      );
 
       const input = new TextEncoder().encode("e\u0301 👨‍👩‍👧‍👦 العربية\r\n");
       const inputPointer = call("ghostty_wasm_alloc_u8_array", input.length);
@@ -85,7 +100,8 @@ describe("vendored libghostty-vt WebAssembly", () => {
       decodeWasmDataUrl(wasmDataUrl).buffer as ArrayBuffer,
       { env: { log: () => {} } },
     );
-    const instance = result instanceof WebAssembly.Instance ? result : result.instance;
+    const instance =
+      result instanceof WebAssembly.Instance ? result : result.instance;
     const memory = instance.exports.memory as WebAssembly.Memory;
     const call = (name: string, ...args: number[]) =>
       (instance.exports[name] as WasmFunction)(...args);
@@ -99,12 +115,19 @@ describe("vendored libghostty-vt WebAssembly", () => {
     const terminal = new DataView(memory.buffer).getUint32(terminalSlot, true);
     const renderStateSlot = call("ghostty_wasm_alloc_opaque");
     expect(call("ghostty_render_state_new", 0, renderStateSlot)).toBe(0);
-    const renderState = new DataView(memory.buffer).getUint32(renderStateSlot, true);
+    const renderState = new DataView(memory.buffer).getUint32(
+      renderStateSlot,
+      true,
+    );
     const scratch = alloc(4);
 
     const blinking = () => {
-      expect(call("ghostty_render_state_update", renderState, terminal)).toBe(0);
-      expect(call("ghostty_render_state_get", renderState, 12, scratch)).toBe(0);
+      expect(call("ghostty_render_state_update", renderState, terminal)).toBe(
+        0,
+      );
+      expect(call("ghostty_render_state_get", renderState, 12, scratch)).toBe(
+        0,
+      );
       return new DataView(memory.buffer, scratch, 4).getUint8(0) !== 0;
     };
     const write = (data: string) => {
@@ -152,7 +175,8 @@ describe("vendored libghostty-vt WebAssembly", () => {
       decodeWasmDataUrl(wasmDataUrl).buffer as ArrayBuffer,
       { env: { log: () => {} } },
     );
-    const instance = result instanceof WebAssembly.Instance ? result : result.instance;
+    const instance =
+      result instanceof WebAssembly.Instance ? result : result.instance;
     const memory = instance.exports.memory as WebAssembly.Memory;
     const call = (name: string, ...args: number[]) =>
       (instance.exports[name] as WasmFunction)(...args);
@@ -175,9 +199,11 @@ describe("vendored libghostty-vt WebAssembly", () => {
     const scrollbar = alloc(24);
     const scrollbarView = new DataView(memory.buffer, scrollbar, 24);
     expect(call("ghostty_terminal_get", terminal, 9, scrollbar)).toBe(0);
-    expect([0, 8, 16].map((offset) => Number(scrollbarView.getBigUint64(offset, true)))).toEqual([
-      51, 41, 10,
-    ]);
+    expect(
+      [0, 8, 16].map((offset) =>
+        Number(scrollbarView.getBigUint64(offset, true)),
+      ),
+    ).toEqual([51, 41, 10]);
 
     const scroll = alloc(24);
     const scrollView = new DataView(memory.buffer, scroll, 24);
@@ -200,7 +226,10 @@ describe("vendored libghostty-vt WebAssembly", () => {
       decodeWasmDataUrl(wasmDataUrl).buffer as ArrayBuffer,
       { env: { log: () => {} } },
     );
-    const main = mainResult instanceof WebAssembly.Instance ? mainResult : mainResult.instance;
+    const main =
+      mainResult instanceof WebAssembly.Instance
+        ? mainResult
+        : mainResult.instance;
     const memory = main.exports.memory as WebAssembly.Memory;
     let reply = "";
     const trampolineResult = await WebAssembly.instantiate(
@@ -213,7 +242,9 @@ describe("vendored libghostty-vt WebAssembly", () => {
             pointer: number,
             length: number,
           ) => {
-            reply += new TextDecoder().decode(new Uint8Array(memory.buffer, pointer, length));
+            reply += new TextDecoder().decode(
+              new Uint8Array(memory.buffer, pointer, length),
+            );
           },
         },
       },
@@ -225,7 +256,8 @@ describe("vendored libghostty-vt WebAssembly", () => {
     const table = main.exports.__indirect_function_table as WebAssembly.Table;
     const callbackIndex = table.length;
     table.grow(1, trampoline.exports.ghostty_write_pty as CallableFunction);
-    const call = (name: string, ...args: number[]) => (main.exports[name] as WasmFunction)(...args);
+    const call = (name: string, ...args: number[]) =>
+      (main.exports[name] as WasmFunction)(...args);
     const options = call("ghostty_wasm_alloc_u8_array", 8);
     const optionsView = new DataView(memory.buffer, options, 8);
     optionsView.setUint16(0, 80, true);
@@ -261,7 +293,8 @@ describe("vendored libghostty-vt WebAssembly", () => {
       decodeWasmDataUrl(wasmDataUrl).buffer as ArrayBuffer,
       { env: { log: () => {} } },
     );
-    const instance = result instanceof WebAssembly.Instance ? result : result.instance;
+    const instance =
+      result instanceof WebAssembly.Instance ? result : result.instance;
     const memory = instance.exports.memory as WebAssembly.Memory;
     const call = (name: string, ...args: number[]) =>
       (instance.exports[name] as WasmFunction)(...args);
@@ -288,9 +321,19 @@ describe("vendored libghostty-vt WebAssembly", () => {
     formatView.setUint8(9, 1);
     const written = call("ghostty_wasm_alloc_usize");
     expect(
-      call("ghostty_terminal_selection_format_buf", terminal, formatOptions, 0, 0, written),
+      call(
+        "ghostty_terminal_selection_format_buf",
+        terminal,
+        formatOptions,
+        0,
+        0,
+        written,
+      ),
     ).toBe(-3);
-    const outputSize = new DataView(memory.buffer, written, 4).getUint32(0, true);
+    const outputSize = new DataView(memory.buffer, written, 4).getUint32(
+      0,
+      true,
+    );
     const output = call("ghostty_wasm_alloc_u8_array", outputSize);
     expect(
       call(
@@ -302,9 +345,11 @@ describe("vendored libghostty-vt WebAssembly", () => {
         written,
       ),
     ).toBe(0);
-    expect(new TextDecoder().decode(new Uint8Array(memory.buffer, output, outputSize))).toBe(
-      "a\n\nb",
-    );
+    expect(
+      new TextDecoder().decode(
+        new Uint8Array(memory.buffer, output, outputSize),
+      ),
+    ).toBe("a\n\nb");
 
     call("ghostty_wasm_free_u8_array", output, outputSize);
     call("ghostty_wasm_free_usize", written);
@@ -321,7 +366,8 @@ describe("vendored libghostty-vt WebAssembly", () => {
       decodeWasmDataUrl(wasmDataUrl).buffer as ArrayBuffer,
       { env: { log: () => {} } },
     );
-    const instance = result instanceof WebAssembly.Instance ? result : result.instance;
+    const instance =
+      result instanceof WebAssembly.Instance ? result : result.instance;
     const memory = instance.exports.memory as WebAssembly.Memory;
     const call = (name: string, ...args: number[]) =>
       (instance.exports[name] as WasmFunction)(...args);
@@ -369,9 +415,19 @@ describe("vendored libghostty-vt WebAssembly", () => {
     formatView.setUint8(9, 1);
     const written = call("ghostty_wasm_alloc_usize");
     expect(
-      call("ghostty_terminal_selection_format_buf", terminal, formatOptions, 0, 0, written),
+      call(
+        "ghostty_terminal_selection_format_buf",
+        terminal,
+        formatOptions,
+        0,
+        0,
+        written,
+      ),
     ).toBe(-3);
-    const outputSize = new DataView(memory.buffer, written, 4).getUint32(0, true);
+    const outputSize = new DataView(memory.buffer, written, 4).getUint32(
+      0,
+      true,
+    );
     const output = alloc(outputSize);
     expect(
       call(
@@ -383,9 +439,11 @@ describe("vendored libghostty-vt WebAssembly", () => {
         written,
       ),
     ).toBe(0);
-    expect(new TextDecoder().decode(new Uint8Array(memory.buffer, output, outputSize))).toBe(
-      "hello\nworld",
-    );
+    expect(
+      new TextDecoder().decode(
+        new Uint8Array(memory.buffer, output, outputSize),
+      ),
+    ).toBe("hello\nworld");
 
     free(output, outputSize);
     call("ghostty_wasm_free_usize", written);
@@ -404,7 +462,8 @@ describe("vendored libghostty-vt WebAssembly", () => {
       decodeWasmDataUrl(wasmDataUrl).buffer as ArrayBuffer,
       { env: { log: () => {} } },
     );
-    const instance = result instanceof WebAssembly.Instance ? result : result.instance;
+    const instance =
+      result instanceof WebAssembly.Instance ? result : result.instance;
     const memory = instance.exports.memory as WebAssembly.Memory;
     const call = (name: string, ...args: number[]) =>
       (instance.exports[name] as WasmFunction)(...args);
@@ -417,7 +476,9 @@ describe("vendored libghostty-vt WebAssembly", () => {
     terminalOptionsView.setUint16(0, 80, true);
     terminalOptionsView.setUint16(2, 24, true);
     const terminalSlot = call("ghostty_wasm_alloc_opaque");
-    expect(call("ghostty_terminal_new", 0, terminalSlot, terminalOptions)).toBe(0);
+    expect(call("ghostty_terminal_new", 0, terminalSlot, terminalOptions)).toBe(
+      0,
+    );
     const terminal = new DataView(memory.buffer).getUint32(terminalSlot, true);
     const input = new TextEncoder().encode(
       "\u001b[?1000h\u001b[?1006h\u001b]8;;https://do.codes/docs\u001b\\linked\u001b]8;;\u001b\\ plain",
@@ -435,14 +496,32 @@ describe("vendored libghostty-vt WebAssembly", () => {
     expect(new Uint8Array(memory.buffer, modeFlag, 1)[0]).toBe(0);
     const anyEventInput = new TextEncoder().encode("\u001b[?1003h");
     const anyEventPointer = alloc(anyEventInput.length);
-    new Uint8Array(memory.buffer, anyEventPointer, anyEventInput.length).set(anyEventInput);
-    call("ghostty_terminal_vt_write", terminal, anyEventPointer, anyEventInput.length);
+    new Uint8Array(memory.buffer, anyEventPointer, anyEventInput.length).set(
+      anyEventInput,
+    );
+    call(
+      "ghostty_terminal_vt_write",
+      terminal,
+      anyEventPointer,
+      anyEventInput.length,
+    );
     expect(call("ghostty_terminal_mode_get", terminal, 1003, modeFlag)).toBe(0);
     expect(new Uint8Array(memory.buffer, modeFlag, 1)[0]).toBe(1);
-    const anyEventReset = new TextEncoder().encode("\u001b[?1003l\u001b[?1000h");
+    const anyEventReset = new TextEncoder().encode(
+      "\u001b[?1003l\u001b[?1000h",
+    );
     const anyEventResetPointer = alloc(anyEventReset.length);
-    new Uint8Array(memory.buffer, anyEventResetPointer, anyEventReset.length).set(anyEventReset);
-    call("ghostty_terminal_vt_write", terminal, anyEventResetPointer, anyEventReset.length);
+    new Uint8Array(
+      memory.buffer,
+      anyEventResetPointer,
+      anyEventReset.length,
+    ).set(anyEventReset);
+    call(
+      "ghostty_terminal_vt_write",
+      terminal,
+      anyEventResetPointer,
+      anyEventReset.length,
+    );
     expect(call("ghostty_terminal_mode_get", terminal, 1003, modeFlag)).toBe(0);
     expect(new Uint8Array(memory.buffer, modeFlag, 1)[0]).toBe(0);
     free(anyEventResetPointer, anyEventReset.length);
@@ -459,15 +538,28 @@ describe("vendored libghostty-vt WebAssembly", () => {
     expect(call("ghostty_terminal_grid_ref", terminal, point, gridRef)).toBe(0);
 
     const written = call("ghostty_wasm_alloc_usize");
-    expect(call("ghostty_grid_ref_hyperlink_uri", gridRef, 0, 0, written)).toBe(-3);
-    const hyperlinkSize = new DataView(memory.buffer, written, 4).getUint32(0, true);
-    const hyperlink = alloc(hyperlinkSize);
-    expect(call("ghostty_grid_ref_hyperlink_uri", gridRef, hyperlink, hyperlinkSize, written)).toBe(
+    expect(call("ghostty_grid_ref_hyperlink_uri", gridRef, 0, 0, written)).toBe(
+      -3,
+    );
+    const hyperlinkSize = new DataView(memory.buffer, written, 4).getUint32(
       0,
+      true,
     );
-    expect(new TextDecoder().decode(new Uint8Array(memory.buffer, hyperlink, hyperlinkSize))).toBe(
-      "https://do.codes/docs",
-    );
+    const hyperlink = alloc(hyperlinkSize);
+    expect(
+      call(
+        "ghostty_grid_ref_hyperlink_uri",
+        gridRef,
+        hyperlink,
+        hyperlinkSize,
+        written,
+      ),
+    ).toBe(0);
+    expect(
+      new TextDecoder().decode(
+        new Uint8Array(memory.buffer, hyperlink, hyperlinkSize),
+      ),
+    ).toBe("https://do.codes/docs");
 
     const wordOptions = alloc(24);
     const wordOptionsView = new DataView(memory.buffer, wordOptions, 24);
@@ -477,7 +569,9 @@ describe("vendored libghostty-vt WebAssembly", () => {
     );
     const selection = alloc(32);
     new DataView(memory.buffer, selection, 32).setUint32(0, 32, true);
-    expect(call("ghostty_terminal_select_word", terminal, wordOptions, selection)).toBe(0);
+    expect(
+      call("ghostty_terminal_select_word", terminal, wordOptions, selection),
+    ).toBe(0);
     expect(call("ghostty_terminal_set", terminal, 21, selection)).toBe(0);
     const formatOptions = alloc(16);
     const formatView = new DataView(memory.buffer, formatOptions, 16);
@@ -485,9 +579,19 @@ describe("vendored libghostty-vt WebAssembly", () => {
     formatView.setUint8(8, 1);
     formatView.setUint8(9, 1);
     expect(
-      call("ghostty_terminal_selection_format_buf", terminal, formatOptions, 0, 0, written),
+      call(
+        "ghostty_terminal_selection_format_buf",
+        terminal,
+        formatOptions,
+        0,
+        0,
+        written,
+      ),
     ).toBe(-3);
-    const selectionSize = new DataView(memory.buffer, written, 4).getUint32(0, true);
+    const selectionSize = new DataView(memory.buffer, written, 4).getUint32(
+      0,
+      true,
+    );
     const selectionText = alloc(selectionSize);
     expect(
       call(
@@ -500,7 +604,9 @@ describe("vendored libghostty-vt WebAssembly", () => {
       ),
     ).toBe(0);
     expect(
-      new TextDecoder().decode(new Uint8Array(memory.buffer, selectionText, selectionSize)),
+      new TextDecoder().decode(
+        new Uint8Array(memory.buffer, selectionText, selectionSize),
+      ),
     ).toBe("linked");
 
     const lineOptions = alloc(28);
@@ -509,12 +615,24 @@ describe("vendored libghostty-vt WebAssembly", () => {
     new Uint8Array(memory.buffer, lineOptions + 4, 12).set(
       new Uint8Array(memory.buffer, gridRef, 12),
     );
-    expect(call("ghostty_terminal_select_line", terminal, lineOptions, selection)).toBe(0);
+    expect(
+      call("ghostty_terminal_select_line", terminal, lineOptions, selection),
+    ).toBe(0);
     expect(call("ghostty_terminal_set", terminal, 21, selection)).toBe(0);
     expect(
-      call("ghostty_terminal_selection_format_buf", terminal, formatOptions, 0, 0, written),
+      call(
+        "ghostty_terminal_selection_format_buf",
+        terminal,
+        formatOptions,
+        0,
+        0,
+        written,
+      ),
     ).toBe(-3);
-    const lineSelectionSize = new DataView(memory.buffer, written, 4).getUint32(0, true);
+    const lineSelectionSize = new DataView(memory.buffer, written, 4).getUint32(
+      0,
+      true,
+    );
     const lineSelectionText = alloc(lineSelectionSize);
     expect(
       call(
@@ -527,7 +645,9 @@ describe("vendored libghostty-vt WebAssembly", () => {
       ),
     ).toBe(0);
     expect(
-      new TextDecoder().decode(new Uint8Array(memory.buffer, lineSelectionText, lineSelectionSize)),
+      new TextDecoder().decode(
+        new Uint8Array(memory.buffer, lineSelectionText, lineSelectionSize),
+      ),
     ).toBe("linked plain");
 
     const mouseEncoderSlot = call("ghostty_wasm_alloc_opaque");
@@ -562,11 +682,23 @@ describe("vendored libghostty-vt WebAssembly", () => {
     call("ghostty_mouse_event_set_position", mouseEvent, mousePositionPointer);
     const mouseOutput = alloc(128);
     expect(
-      call("ghostty_mouse_encoder_encode", mouseEncoder, mouseEvent, mouseOutput, 128, written),
+      call(
+        "ghostty_mouse_encoder_encode",
+        mouseEncoder,
+        mouseEvent,
+        mouseOutput,
+        128,
+        written,
+      ),
     ).toBe(0);
-    const mouseOutputSize = new DataView(memory.buffer, written, 4).getUint32(0, true);
+    const mouseOutputSize = new DataView(memory.buffer, written, 4).getUint32(
+      0,
+      true,
+    );
     expect(
-      new TextDecoder().decode(new Uint8Array(memory.buffer, mouseOutput, mouseOutputSize)),
+      new TextDecoder().decode(
+        new Uint8Array(memory.buffer, mouseOutput, mouseOutputSize),
+      ),
     ).toBe("\u001b[<0;2;2M");
 
     call("ghostty_mouse_event_free", mouseEvent);
@@ -597,7 +729,8 @@ describe("vendored libghostty-vt WebAssembly", () => {
       decodeWasmDataUrl(wasmDataUrl).buffer as ArrayBuffer,
       { env: { log: () => {} } },
     );
-    const instance = result instanceof WebAssembly.Instance ? result : result.instance;
+    const instance =
+      result instanceof WebAssembly.Instance ? result : result.instance;
     const memory = instance.exports.memory as WebAssembly.Memory;
     const call = (name: string, ...args: number[]) =>
       (instance.exports[name] as WasmFunction)(...args);
@@ -610,12 +743,21 @@ describe("vendored libghostty-vt WebAssembly", () => {
     terminalOptionsView.setUint16(0, 80, true);
     terminalOptionsView.setUint16(2, 24, true);
     const terminalSlot = call("ghostty_wasm_alloc_opaque");
-    expect(call("ghostty_terminal_new", 0, terminalSlot, terminalOptions)).toBe(0);
+    expect(call("ghostty_terminal_new", 0, terminalSlot, terminalOptions)).toBe(
+      0,
+    );
     const terminal = new DataView(memory.buffer).getUint32(terminalSlot, true);
     const kittyMode = new TextEncoder().encode("\u001b[>1u");
     const kittyModePointer = alloc(kittyMode.length);
-    new Uint8Array(memory.buffer, kittyModePointer, kittyMode.length).set(kittyMode);
-    call("ghostty_terminal_vt_write", terminal, kittyModePointer, kittyMode.length);
+    new Uint8Array(memory.buffer, kittyModePointer, kittyMode.length).set(
+      kittyMode,
+    );
+    call(
+      "ghostty_terminal_vt_write",
+      terminal,
+      kittyModePointer,
+      kittyMode.length,
+    );
 
     const encoderSlot = call("ghostty_wasm_alloc_opaque");
     const eventSlot = call("ghostty_wasm_alloc_opaque");
@@ -630,31 +772,69 @@ describe("vendored libghostty-vt WebAssembly", () => {
     call("ghostty_key_event_set_mods", keyEvent, 1 << 1);
     call("ghostty_key_event_set_consumed_mods", keyEvent, 0);
     call("ghostty_key_event_set_composing", keyEvent, 0);
-    call("ghostty_key_event_set_unshifted_codepoint", keyEvent, "c".codePointAt(0)!);
+    call(
+      "ghostty_key_event_set_unshifted_codepoint",
+      keyEvent,
+      "c".codePointAt(0)!,
+    );
     const text = new TextEncoder().encode("c");
     const textPointer = alloc(text.length);
     new Uint8Array(memory.buffer, textPointer, text.length).set(text);
     call("ghostty_key_event_set_utf8", keyEvent, textPointer, text.length);
 
     const written = call("ghostty_wasm_alloc_usize");
-    expect(call("ghostty_key_encoder_encode", keyEncoder, keyEvent, 0, 0, written)).toBe(-3);
-    const outputSize = new DataView(memory.buffer, written, 4).getUint32(0, true);
+    expect(
+      call("ghostty_key_encoder_encode", keyEncoder, keyEvent, 0, 0, written),
+    ).toBe(-3);
+    const outputSize = new DataView(memory.buffer, written, 4).getUint32(
+      0,
+      true,
+    );
     const output = alloc(outputSize);
     expect(
-      call("ghostty_key_encoder_encode", keyEncoder, keyEvent, output, outputSize, written),
+      call(
+        "ghostty_key_encoder_encode",
+        keyEncoder,
+        keyEvent,
+        output,
+        outputSize,
+        written,
+      ),
     ).toBe(0);
-    const outputLength = new DataView(memory.buffer, written, 4).getUint32(0, true);
-    expect(new TextDecoder().decode(new Uint8Array(memory.buffer, output, outputLength))).toBe(
-      "\u001b[99;5u",
+    const outputLength = new DataView(memory.buffer, written, 4).getUint32(
+      0,
+      true,
     );
+    expect(
+      new TextDecoder().decode(
+        new Uint8Array(memory.buffer, output, outputLength),
+      ),
+    ).toBe("\u001b[99;5u");
 
     const remappedText = new TextEncoder().encode("j");
     const remappedTextPointer = alloc(remappedText.length);
-    new Uint8Array(memory.buffer, remappedTextPointer, remappedText.length).set(remappedText);
-    call("ghostty_key_event_set_unshifted_codepoint", keyEvent, "j".codePointAt(0)!);
-    call("ghostty_key_event_set_utf8", keyEvent, remappedTextPointer, remappedText.length);
-    expect(call("ghostty_key_encoder_encode", keyEncoder, keyEvent, 0, 0, written)).toBe(-3);
-    const remappedOutputSize = new DataView(memory.buffer, written, 4).getUint32(0, true);
+    new Uint8Array(memory.buffer, remappedTextPointer, remappedText.length).set(
+      remappedText,
+    );
+    call(
+      "ghostty_key_event_set_unshifted_codepoint",
+      keyEvent,
+      "j".codePointAt(0)!,
+    );
+    call(
+      "ghostty_key_event_set_utf8",
+      keyEvent,
+      remappedTextPointer,
+      remappedText.length,
+    );
+    expect(
+      call("ghostty_key_encoder_encode", keyEncoder, keyEvent, 0, 0, written),
+    ).toBe(-3);
+    const remappedOutputSize = new DataView(
+      memory.buffer,
+      written,
+      4,
+    ).getUint32(0, true);
     const remappedOutput = alloc(remappedOutputSize);
     expect(
       call(
@@ -666,29 +846,61 @@ describe("vendored libghostty-vt WebAssembly", () => {
         written,
       ),
     ).toBe(0);
-    const remappedOutputLength = new DataView(memory.buffer, written, 4).getUint32(0, true);
+    const remappedOutputLength = new DataView(
+      memory.buffer,
+      written,
+      4,
+    ).getUint32(0, true);
     expect(
-      new TextDecoder().decode(new Uint8Array(memory.buffer, remappedOutput, remappedOutputLength)),
+      new TextDecoder().decode(
+        new Uint8Array(memory.buffer, remappedOutput, remappedOutputLength),
+      ),
     ).toBe("\u001b[106;5u");
 
     call("ghostty_key_event_set_action", keyEvent, 0);
-    expect(call("ghostty_key_encoder_encode", keyEncoder, keyEvent, 0, 0, written)).toBe(0);
+    expect(
+      call("ghostty_key_encoder_encode", keyEncoder, keyEvent, 0, 0, written),
+    ).toBe(0);
     expect(new DataView(memory.buffer, written, 4).getUint32(0, true)).toBe(0);
 
     const reportEvents = new TextEncoder().encode("\u001b[>3u");
     const reportEventsPointer = alloc(reportEvents.length);
-    new Uint8Array(memory.buffer, reportEventsPointer, reportEvents.length).set(reportEvents);
-    call("ghostty_terminal_vt_write", terminal, reportEventsPointer, reportEvents.length);
+    new Uint8Array(memory.buffer, reportEventsPointer, reportEvents.length).set(
+      reportEvents,
+    );
+    call(
+      "ghostty_terminal_vt_write",
+      terminal,
+      reportEventsPointer,
+      reportEvents.length,
+    );
     call("ghostty_key_encoder_setopt_from_terminal", keyEncoder, terminal);
-    expect(call("ghostty_key_encoder_encode", keyEncoder, keyEvent, 0, 0, written)).toBe(-3);
-    const releaseSize = new DataView(memory.buffer, written, 4).getUint32(0, true);
+    expect(
+      call("ghostty_key_encoder_encode", keyEncoder, keyEvent, 0, 0, written),
+    ).toBe(-3);
+    const releaseSize = new DataView(memory.buffer, written, 4).getUint32(
+      0,
+      true,
+    );
     const releaseOutput = alloc(releaseSize);
     expect(
-      call("ghostty_key_encoder_encode", keyEncoder, keyEvent, releaseOutput, releaseSize, written),
+      call(
+        "ghostty_key_encoder_encode",
+        keyEncoder,
+        keyEvent,
+        releaseOutput,
+        releaseSize,
+        written,
+      ),
     ).toBe(0);
-    const releaseLength = new DataView(memory.buffer, written, 4).getUint32(0, true);
+    const releaseLength = new DataView(memory.buffer, written, 4).getUint32(
+      0,
+      true,
+    );
     expect(
-      new TextDecoder().decode(new Uint8Array(memory.buffer, releaseOutput, releaseLength)),
+      new TextDecoder().decode(
+        new Uint8Array(memory.buffer, releaseOutput, releaseLength),
+      ),
     ).toBe("\u001b[106;5:3u");
     free(releaseOutput, releaseSize);
     free(reportEventsPointer, reportEvents.length);

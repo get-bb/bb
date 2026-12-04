@@ -21,11 +21,19 @@ export function claudeSkillInvocation(
   if (toolName !== "Skill") return undefined;
   const record = asRecord(input);
   const name = asTrimmedString(record?.skill);
-  return name === undefined ? undefined : { name, args: asTrimmedString(record?.args) };
+  return name === undefined
+    ? undefined
+    : { name, args: asTrimmedString(record?.args) };
 }
 
-export function isJavaScriptReplTool(toolName: string | null | undefined): boolean {
-  return toolName === "js" || toolName === "cua_repl.js" || toolName === "node_repl.js";
+export function isJavaScriptReplTool(
+  toolName: string | null | undefined,
+): boolean {
+  return (
+    toolName === "js" ||
+    toolName === "cua_repl.js" ||
+    toolName === "node_repl.js"
+  );
 }
 
 export const COMPUTER_USE_TOOL_SOURCE = {
@@ -34,7 +42,10 @@ export const COMPUTER_USE_TOOL_SOURCE = {
   kind: "computer",
 } as const;
 
-export function dynamicToolSurface(toolName: string | null | undefined, input: unknown) {
+export function dynamicToolSurface(
+  toolName: string | null | undefined,
+  input: unknown,
+) {
   if (toolName === "cua_repl.js") return "computer" as const;
   const code = asRecord(input)?.code;
   return isJavaScriptReplTool(toolName) &&
@@ -52,13 +63,17 @@ export function dynamicToolTitle(
   if (isJavaScriptReplTool(toolName)) {
     const title = asTrimmedString(retainedTitle);
     const meaningfulTitle =
-      title && title.toLowerCase() !== "js" && title.toLowerCase() !== toolName?.toLowerCase()
+      title &&
+      title.toLowerCase() !== "js" &&
+      title.toLowerCase() !== toolName?.toLowerCase()
         ? title
         : undefined;
     return (
       asTrimmedString(asRecord(input)?.title) ??
       meaningfulTitle ??
-      (dynamicToolSurface(toolName, input) === "computer" ? "Computer use" : "Run JavaScript")
+      (dynamicToolSurface(toolName, input) === "computer"
+        ? "Computer use"
+        : "Run JavaScript")
     );
   }
   const skill = claudeSkillInvocation(toolName, input);
@@ -82,7 +97,12 @@ const PATH_KEYS = [
   "oldPath",
 ] as const;
 
-function collectPaths(value: unknown, paths: string[], seen: Set<string>, depth: number): void {
+function collectPaths(
+  value: unknown,
+  paths: string[],
+  seen: Set<string>,
+  depth: number,
+): void {
   if (depth > 4 || paths.length >= 8) {
     return;
   }
@@ -110,7 +130,15 @@ function collectPaths(value: unknown, paths: string[], seen: Set<string>, depth:
       return;
     }
   }
-  for (const nestedKey of ["locations", "item", "input", "result", "rawInput", "data", "changes"]) {
+  for (const nestedKey of [
+    "locations",
+    "item",
+    "input",
+    "result",
+    "rawInput",
+    "data",
+    "changes",
+  ]) {
     if (!(nestedKey in record)) {
       continue;
     }
@@ -127,7 +155,12 @@ export function collectToolFilePaths(data: unknown): string[] {
   return paths;
 }
 
-export type ToolActivityAction = "command" | "read" | "file_change" | "search" | "other";
+export type ToolActivityAction =
+  | "command"
+  | "read"
+  | "file_change"
+  | "search"
+  | "other";
 
 function toolNameToken(value: string | undefined): string | undefined {
   const trimmed = asTrimmedString(value);
@@ -147,7 +180,8 @@ export function classifyToolActivity(input: {
   const requestKind = asTrimmedString(input.requestKind)?.toLowerCase();
   const kind = asTrimmedString(input.data?.kind)?.toLowerCase();
   const toolName = toolNameToken(
-    asTrimmedString(input.data?.toolName) ?? asTrimmedString(asRecord(input.data?.item)?.tool),
+    asTrimmedString(input.data?.toolName) ??
+      asTrimmedString(asRecord(input.data?.item)?.tool),
   );
 
   if (itemType === "command_execution") {
@@ -196,7 +230,14 @@ export function classifyToolActivity(input: {
   return "other";
 }
 
-const SEARCH_QUERY_KEYS = ["pattern", "query", "searchTerm", "regex", "grep", "needle"] as const;
+const SEARCH_QUERY_KEYS = [
+  "pattern",
+  "query",
+  "searchTerm",
+  "regex",
+  "grep",
+  "needle",
+] as const;
 const SEARCH_GLOB_KEYS = [
   "glob",
   "globPattern",
@@ -244,7 +285,9 @@ function searchTargetName(value: string | undefined): string | undefined {
   if (!value) {
     return undefined;
   }
-  return value.split(/[\\/]/u).findLast((part) => part.length > 0 && part !== ".");
+  return value
+    .split(/[\\/]/u)
+    .findLast((part) => part.length > 0 && part !== ".");
 }
 
 export function formatSearchToolLabel(

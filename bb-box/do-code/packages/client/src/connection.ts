@@ -11,10 +11,18 @@ export type NetworkStatus = "unknown" | "offline" | "online";
  * `available`: not wanted (the page let go); `offline`: the browser says it is; `connecting`:
  * asking the gateway; `backoff`: waiting to try again; `connected`.
  */
-export type ConnectionPhase = "available" | "offline" | "connecting" | "backoff" | "connected";
+export type ConnectionPhase =
+  | "available"
+  | "offline"
+  | "connecting"
+  | "backoff"
+  | "connected";
 
 /** Why the last try failed, in words a person may be shown. */
-export type ConnectionFailure = { reason: "transport" | "timeout"; message: string };
+export type ConnectionFailure = {
+  reason: "transport" | "timeout";
+  message: string;
+};
 
 export type ConnectionState = {
   readonly desired: boolean;
@@ -80,7 +88,10 @@ const BACKOFF_RESET_AFTER_MS = 30_000;
  * lost the same server do not all come back in the same second. `random` is in [0, 1).
  */
 export function retryDelayMs(failureCount: number, random: number): number {
-  const ceiling = Math.min(RETRY_MAX_DELAY_MS, RETRY_BASE_DELAY_MS * 2 ** (failureCount + 1));
+  const ceiling = Math.min(
+    RETRY_MAX_DELAY_MS,
+    RETRY_BASE_DELAY_MS * 2 ** (failureCount + 1),
+  );
   return Math.round(ceiling / 2 + (ceiling / 2) * random);
 }
 
@@ -94,7 +105,12 @@ type Signal =
 
 type Outcome =
   | { kind: "interrupted"; established: boolean; stable: boolean }
-  | { kind: "failure"; established: boolean; stable: boolean; error: ConnectionFailure };
+  | {
+      kind: "failure";
+      established: boolean;
+      stable: boolean;
+      error: ConnectionFailure;
+    };
 
 export function createConnection(options: ConnectionOptions): Connection {
   const random = options.random ?? Math.random;
@@ -112,7 +128,15 @@ export function createConnection(options: ConnectionOptions): Connection {
     attempt: number,
     lastFailure: ConnectionFailure | null,
     retryAt: number | null = null,
-  ): ConnectionState => ({ desired, network, phase, attempt, generation, lastFailure, retryAt });
+  ): ConnectionState => ({
+    desired,
+    network,
+    phase,
+    attempt,
+    generation,
+    lastFailure,
+    retryAt,
+  });
   let state: ConnectionState = !desired
     ? { ...stateOf("available", 0, 0, null), desired: false }
     : network === "offline"
@@ -126,7 +150,8 @@ export function createConnection(options: ConnectionOptions): Connection {
   // Signals, taken one at a time: by whichever wait is in hand, else queued for the next.
   const queue: Signal[] = [];
   let handler: ((next: Signal) => void) | undefined;
-  const signal = (next: Signal) => (handler === undefined ? void queue.push(next) : handler(next));
+  const signal = (next: Signal) =>
+    handler === undefined ? void queue.push(next) : handler(next);
   /**
    * Wait until `done` is called: by `onSignal`, given each signal in turn (one it does not end
    * the wait with is taken all the same), or by what `start` sets going, which it stops again.
@@ -173,11 +198,18 @@ export function createConnection(options: ConnectionOptions): Connection {
     set(stateOf("connecting", generation, attempt, lastFailure));
     let lease: ConnectionLease | undefined;
     let refusal: string | undefined;
-    const opened = await until<"open" | "refused" | "lost" | "interrupted" | "timeout">(
+    const opened = await until<
+      "open" | "refused" | "lost" | "interrupted" | "timeout"
+    >(
       (next, done) => {
-        if (next.kind === "disconnect" || next.kind === "retry" || next.kind === "close")
+        if (
+          next.kind === "disconnect" ||
+          next.kind === "retry" ||
+          next.kind === "close"
+        )
           done("interrupted");
-        else if (next.kind === "network" && next.network === "offline") done("interrupted");
+        else if (next.kind === "network" && next.network === "offline")
+          done("interrupted");
       },
       (done) => {
         let over = false;
@@ -192,7 +224,10 @@ export function createConnection(options: ConnectionOptions): Connection {
           },
           (error: unknown) => {
             // A try refused with words of its own (the backend is not there) says them.
-            refusal = error instanceof Error && error.message !== "" ? error.message : undefined;
+            refusal =
+              error instanceof Error && error.message !== ""
+                ? error.message
+                : undefined;
             done("refused");
           },
         );
@@ -207,13 +242,17 @@ export function createConnection(options: ConnectionOptions): Connection {
       lease();
       lease = undefined;
     }
-    if (opened === "interrupted") return { kind: "interrupted", established: false, stable: false };
+    if (opened === "interrupted")
+      return { kind: "interrupted", established: false, stable: false };
     if (opened === "timeout") {
       return {
         kind: "failure",
         established: false,
         stable: false,
-        error: { reason: "timeout", message: `${label} did not respond during connection setup.` },
+        error: {
+          reason: "timeout",
+          message: `${label} did not respond during connection setup.`,
+        },
       };
     }
     if (lease === undefined) {
@@ -221,7 +260,10 @@ export function createConnection(options: ConnectionOptions): Connection {
         kind: "failure",
         established: false,
         stable: false,
-        error: { reason: "transport", message: refusal ?? `${label} did not answer.` },
+        error: {
+          reason: "transport",
+          message: refusal ?? `${label} did not answer.`,
+        },
       };
     }
     if (!desired || network === "offline") {
@@ -232,7 +274,8 @@ export function createConnection(options: ConnectionOptions): Connection {
     set({ ...stateOf("connected", generation, attempt, null), desired: true });
     const ended = await until<"lost" | "disconnect">(
       (next, done) => {
-        if (next.kind === "disconnect" || next.kind === "close") done("disconnect");
+        if (next.kind === "disconnect" || next.kind === "close")
+          done("disconnect");
         // A connection that is up answers a retry: it starts no later failure's waits afresh.
         else if (next.kind === "retry") resetRetry = false;
       },
@@ -243,7 +286,8 @@ export function createConnection(options: ConnectionOptions): Connection {
     );
     lease();
     const stable = now() - connectedAt >= BACKOFF_RESET_AFTER_MS;
-    if (ended === "disconnect") return { kind: "interrupted", established: true, stable };
+    if (ended === "disconnect")
+      return { kind: "interrupted", established: true, stable };
     return {
       kind: "failure",
       established: true,
@@ -288,7 +332,9 @@ export function createConnection(options: ConnectionOptions): Connection {
       if (!outcome.established) latestFailure = outcome.error;
       failureCount += 1;
       const delay = retryDelayMs(failureCount - 1, random());
-      set(stateOf("backoff", generation, attempt, latestFailure, now() + delay));
+      set(
+        stateOf("backoff", generation, attempt, latestFailure, now() + delay),
+      );
       // Any signal ends the wait; coming back to the page or a new network path also starts
       // the waits afresh.
       if ((await take(delay))?.kind === "wakeup") failureCount = 0;
@@ -332,12 +378,19 @@ export function createConnection(options: ConnectionOptions): Connection {
 
 /** How the connection stands, as the page says it. */
 export type ConnectionPresentation = {
-  readonly phase: "available" | "offline" | "connecting" | "reconnecting" | "connected";
+  readonly phase:
+    | "available"
+    | "offline"
+    | "connecting"
+    | "reconnecting"
+    | "connected";
   /** What the last failed try said, while the page is trying again. */
   readonly error: string | null;
 };
 
-export function presentConnection(state: ConnectionState): ConnectionPresentation {
+export function presentConnection(
+  state: ConnectionState,
+): ConnectionPresentation {
   switch (state.phase) {
     case "available":
     case "offline":
@@ -345,11 +398,17 @@ export function presentConnection(state: ConnectionState): ConnectionPresentatio
       return { phase: state.phase, error: null };
     case "connecting":
       return {
-        phase: state.attempt <= 1 && state.lastFailure === null ? "connecting" : "reconnecting",
+        phase:
+          state.attempt <= 1 && state.lastFailure === null
+            ? "connecting"
+            : "reconnecting",
         error: state.lastFailure?.message ?? null,
       };
     case "backoff":
-      return { phase: "reconnecting", error: state.lastFailure?.message ?? null };
+      return {
+        phase: "reconnecting",
+        error: state.lastFailure?.message ?? null,
+      };
   }
 }
 
@@ -365,7 +424,11 @@ export function connectionReadPhase(
 }
 
 /** The headline of what failed on the way to the server, or null when nothing did. */
-export function connectionHeadline(state: ConnectionState, label: string): string | null {
-  if (state.network === "offline" || state.phase === "offline") return "This device is offline";
+export function connectionHeadline(
+  state: ConnectionState,
+  label: string,
+): string | null {
+  if (state.network === "offline" || state.phase === "offline")
+    return "This device is offline";
   return state.lastFailure === null ? null : `${label} did not answer`;
 }

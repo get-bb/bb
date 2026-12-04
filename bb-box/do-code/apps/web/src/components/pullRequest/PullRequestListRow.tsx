@@ -1,11 +1,17 @@
-import type { PullRequestMergeability, PullRequestState } from "@do-code/shared/types";
+import type {
+  PullRequestMergeability,
+  PullRequestState,
+} from "@do-code/shared/types";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { RelativeTime } from "~/components/RelativeTime";
 
 import { MiddleTruncate } from "~/components/common/MiddleTruncate";
-import { PullRequestConflictGlyph, PullRequestStateGlyph } from "./pullRequestPresentation";
+import {
+  PullRequestConflictGlyph,
+  PullRequestStateGlyph,
+} from "./pullRequestPresentation";
 
 export const PULL_REQUEST_ROW_CLASS =
   "group/pr-row flex w-full items-center gap-2 rounded-md py-1 pr-1 text-left";
@@ -29,7 +35,12 @@ export function PullRequestRowGlyph({
   className?: string;
 }) {
   return (
-    <span className={cn("flex w-4 shrink-0 flex-col items-center gap-0.5", className)}>
+    <span
+      className={cn(
+        "flex w-4 shrink-0 flex-col items-center gap-0.5",
+        className,
+      )}
+    >
       <span className="relative inline-flex">
         <PullRequestStateGlyph state={state} isDraft={isDraft} />
         {/* The wrapper takes the offset, not the icon, so the tooltip trigger inside keeps the
@@ -72,10 +83,14 @@ export function PullRequestRowLines({
         {number}
         <span className="min-w-0 truncate text-sm">{title}</span>
         {signals ? (
-          <span className="flex shrink-0 items-center gap-1 text-2xs">{signals}</span>
+          <span className="flex shrink-0 items-center gap-1 text-2xs">
+            {signals}
+          </span>
         ) : null}
         {status ? (
-          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-2xs">{status}</span>
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-2xs">
+            {status}
+          </span>
         ) : null}
       </span>
       <span
@@ -95,7 +110,13 @@ export function PullRequestRowLines({
   );
 }
 
-export function PullRequestRowBranches({ head, base }: { head: string; base: string }) {
+export function PullRequestRowBranches({
+  head,
+  base,
+}: {
+  head: string;
+  base: string;
+}) {
   return (
     <span className="flex min-w-0 items-center gap-1 font-mono">
       <MiddleTruncate value={head} />

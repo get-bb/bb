@@ -26,7 +26,8 @@ const files = (dir: string): string[] =>
 function imports(path: string): { name: string; typeOnly: boolean }[] {
   const text = readFileSync(path, "utf8");
   const found: { name: string; typeOnly: boolean }[] = [];
-  const statement = /^(?:import|export)\s+(type\s+)?([^;]*?)\s*from\s*["']([^"']+)["']/gm;
+  const statement =
+    /^(?:import|export)\s+(type\s+)?([^;]*?)\s*from\s*["']([^"']+)["']/gm;
   for (const [, type, clause = "", name = ""] of text.matchAll(statement)) {
     const named = /^\{([^}]*)\}$/.exec(clause.trim())?.[1];
     const elements = (named ?? "")
@@ -43,7 +44,9 @@ function imports(path: string): { name: string; typeOnly: boolean }[] {
   for (const [, name = ""] of text.matchAll(/^import\s*["']([^"']+)["']/gm)) {
     found.push({ name, typeOnly: false });
   }
-  for (const [, name = ""] of text.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) {
+  for (const [, name = ""] of text.matchAll(
+    /\bimport\(\s*["']([^"']+)["']\s*\)/g,
+  )) {
     found.push({ name, typeOnly: false });
   }
   return found;
@@ -64,7 +67,8 @@ describe("the client", () => {
         if (
           name === "@do-code/server" ||
           name.startsWith("@do-code/server/") ||
-          (!typeOnly && (name.startsWith("node:") || builtinModules.includes(name)))
+          (!typeOnly &&
+            (name.startsWith("node:") || builtinModules.includes(name)))
         ) {
           wrong.push(`${relative(SRC, path)} imports ${name}`);
         }

@@ -11,12 +11,17 @@ import { deleteUpload, placeUpload } from "../state/uploads";
 import { uploadBytes } from "./attachmentUploadQueue";
 
 /** Said when the file was gone before its link was made. */
-export const GONE_BEFORE_SAVED = "The file was gone before it could be saved. Try again.";
+export const GONE_BEFORE_SAVED =
+  "The file was gone before it could be saved. Try again.";
 
 /** How long a `blob:` address is kept: revoked sooner, some browsers cut the save. */
 const BLOB_KEPT_MS = 30_000;
 
-export async function saveMade(name: string, contentType: string, contents: string): Promise<void> {
+export async function saveMade(
+  name: string,
+  contentType: string,
+  contents: string,
+): Promise<void> {
   const file = new File([contents], name, { type: contentType });
   if (!inFrame()) {
     const url = URL.createObjectURL(file);
@@ -35,7 +40,12 @@ export async function saveMade(name: string, contentType: string, contents: stri
     brief: true,
   });
   try {
-    await uploadBytes({ url: place.url, file, mimeType: contentType, onProgress: () => {} }).done;
+    await uploadBytes({
+      url: place.url,
+      file,
+      mimeType: contentType,
+      onProgress: () => {},
+    }).done;
     const link = await linkOf({
       _tag: "attachment",
       attachmentId: place.id,

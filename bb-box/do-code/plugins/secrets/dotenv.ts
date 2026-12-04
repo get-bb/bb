@@ -6,7 +6,8 @@
 
 export class DotenvError extends Error {}
 
-const assignment = (name: string) => new RegExp(`^(\\s*(?:export\\s+)?${name}\\s*=\\s*)(.*)$`, "u");
+const assignment = (name: string) =>
+  new RegExp(`^(\\s*(?:export\\s+)?${name}\\s*=\\s*)(.*)$`, "u");
 
 const ANY_ASSIGNMENT = /^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*(.*)$/u;
 
@@ -54,9 +55,13 @@ function refuseDuplicates(content: string, names: readonly string[]): void {
 /** A value as one dotenv assignment reads it back unchanged. */
 export function encodeDotenvValue(value: string): string {
   if (!value.includes("'")) return `'${value}'`;
-  if (!value.includes('"') && !/\\[nr]/u.test(value) && !value.includes("\\")) return `"${value}"`;
-  if (value === value.trim() && !value.includes("#") && !/\s/u.test(value)) return value;
-  throw new DotenvError("One of the values cannot be written safely as one line of a dotenv file.");
+  if (!value.includes('"') && !/\\[nr]/u.test(value) && !value.includes("\\"))
+    return `"${value}"`;
+  if (value === value.trim() && !value.includes("#") && !/\s/u.test(value))
+    return value;
+  throw new DotenvError(
+    "One of the values cannot be written safely as one line of a dotenv file.",
+  );
 }
 
 /** The comment that follows a value on its line, with the space before it. */

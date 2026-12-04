@@ -15,7 +15,15 @@ export const partingApi = defineApi({
       input: s.object({}),
       output: s.object({ notes: s.array(s.string()) }),
     }),
-    hold: mutation({ permission: "use", input: s.object({}), output: s.object({}) }),
-    release: mutation({ permission: "use", input: s.object({}), output: s.object({}) }),
+    hold: mutation({
+      permission: "use",
+      input: s.object({}),
+      output: s.object({}),
+    }),
+    release: mutation({
+      permission: "use",
+      input: s.object({}),
+      output: s.object({}),
+    }),
   },
 });

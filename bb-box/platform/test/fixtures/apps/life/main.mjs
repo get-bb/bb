@@ -16,7 +16,9 @@ const token = process.env["BB_APP_TOKEN"];
 
 createServer((request, response) => {
   if (request.url === "/bb/health") {
-    response.writeHead(hold !== undefined && existsSync(hold) ? 503 : 200).end();
+    response
+      .writeHead(hold !== undefined && existsSync(hold) ? 503 : 200)
+      .end();
     return;
   }
   request.resume();
@@ -32,7 +34,10 @@ createServer((request, response) => {
     `${process.env["BB_PLATFORM_URL"]}/bb/publish`,
     {
       method: "POST",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
     },
     (answer) => {
       answer.resume();

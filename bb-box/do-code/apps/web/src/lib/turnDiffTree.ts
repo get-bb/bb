@@ -30,7 +30,10 @@ interface MutableDirectoryNode {
   files: TurnDiffTreeFileNode[];
 }
 
-const SORT_LOCALE_OPTIONS: Intl.CollatorOptions = { numeric: true, sensitivity: "base" };
+const SORT_LOCALE_OPTIONS: Intl.CollatorOptions = {
+  numeric: true,
+  sensitivity: "base",
+};
 
 function normalizePathSegments(pathValue: string): string[] {
   return pathValue
@@ -44,7 +47,10 @@ function compareByName(a: { name: string }, b: { name: string }): number {
 }
 
 function readStat(file: TurnDiffFileChange): TurnDiffStat | null {
-  if (typeof file.additions !== "number" || typeof file.deletions !== "number") {
+  if (
+    typeof file.additions !== "number" ||
+    typeof file.deletions !== "number"
+  ) {
     return null;
   }
   return {
@@ -53,7 +59,9 @@ function readStat(file: TurnDiffFileChange): TurnDiffStat | null {
   };
 }
 
-function compactDirectoryNode(node: TurnDiffTreeDirectoryNode): TurnDiffTreeDirectoryNode {
+function compactDirectoryNode(
+  node: TurnDiffTreeDirectoryNode,
+): TurnDiffTreeDirectoryNode {
   const compactedChildren = node.children.map((child) =>
     child.kind === "directory" ? compactDirectoryNode(child) : child,
   );
@@ -63,7 +71,10 @@ function compactDirectoryNode(node: TurnDiffTreeDirectoryNode): TurnDiffTreeDire
     children: compactedChildren,
   };
 
-  while (compactedNode.children.length === 1 && compactedNode.children[0]?.kind === "directory") {
+  while (
+    compactedNode.children.length === 1 &&
+    compactedNode.children[0]?.kind === "directory"
+  ) {
     const onlyChild = compactedNode.children[0];
     compactedNode = {
       kind: "directory",
@@ -78,7 +89,9 @@ function compactDirectoryNode(node: TurnDiffTreeDirectoryNode): TurnDiffTreeDire
 }
 
 function toTreeNodes(directory: MutableDirectoryNode): TurnDiffTreeNode[] {
-  const subdirectories: TurnDiffTreeDirectoryNode[] = Array.from(directory.directories.values())
+  const subdirectories: TurnDiffTreeDirectoryNode[] = Array.from(
+    directory.directories.values(),
+  )
     .toSorted(compareByName)
     .map<TurnDiffTreeDirectoryNode>((subdirectory) => ({
       kind: "directory",
@@ -96,7 +109,9 @@ function toTreeNodes(directory: MutableDirectoryNode): TurnDiffTreeNode[] {
   return [...subdirectories, ...files];
 }
 
-export function summarizeTurnDiffStats(files: ReadonlyArray<TurnDiffFileChange>): TurnDiffStat {
+export function summarizeTurnDiffStats(
+  files: ReadonlyArray<TurnDiffFileChange>,
+): TurnDiffStat {
   return files.reduce(
     (acc, file) => {
       const stat = readStat(file);
@@ -110,7 +125,9 @@ export function summarizeTurnDiffStats(files: ReadonlyArray<TurnDiffFileChange>)
   );
 }
 
-export function buildTurnDiffTree(files: ReadonlyArray<TurnDiffFileChange>): TurnDiffTreeNode[] {
+export function buildTurnDiffTree(
+  files: ReadonlyArray<TurnDiffFileChange>,
+): TurnDiffTreeNode[] {
   const root: MutableDirectoryNode = {
     name: "",
     path: "",
@@ -135,7 +152,9 @@ export function buildTurnDiffTree(files: ReadonlyArray<TurnDiffFileChange>): Tur
     let currentDirectory = root;
 
     for (const segment of segments.slice(0, -1)) {
-      const nextPath = currentDirectory.path ? `${currentDirectory.path}/${segment}` : segment;
+      const nextPath = currentDirectory.path
+        ? `${currentDirectory.path}/${segment}`
+        : segment;
       const existing = currentDirectory.directories.get(segment);
       if (existing) {
         currentDirectory = existing;

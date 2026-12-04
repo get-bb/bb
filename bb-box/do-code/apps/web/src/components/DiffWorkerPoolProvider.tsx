@@ -2,7 +2,12 @@ import { WorkerPoolContext, useWorkerPool } from "@pierre/diffs/react";
 import { WorkerPoolManager } from "@pierre/diffs/worker";
 import DiffsWorker from "@pierre/diffs/worker/worker.js?worker";
 import * as Schema from "effect/Schema";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { useRenderedAppearance } from "../hooks/useTheme";
 import { resolveDiffThemeName, type DiffThemeName } from "../lib/diffRendering";
@@ -10,11 +15,18 @@ import { whenIdle } from "../lib/lazyWithPreload"; // do-code
 import { PREFERRED_HIGHLIGHTER } from "../lib/syntaxHighlighting";
 import "../lib/doCodeSyntaxTheme"; // do-code: registers the syntax themes before the pool resolves it
 
-export class DiffWorkerError extends Schema.TaggedError<DiffWorkerError>()("DiffWorkerError", {
-  operation: Schema.Literals(["create-worker", "get-render-options", "set-render-options"]),
-  themeName: Schema.Literals(["do-code-light", "do-code-dark"]),
-  cause: Schema.Defect(),
-}) {
+export class DiffWorkerError extends Schema.TaggedError<DiffWorkerError>()(
+  "DiffWorkerError",
+  {
+    operation: Schema.Literals([
+      "create-worker",
+      "get-render-options",
+      "set-render-options",
+    ]),
+    themeName: Schema.Literals(["do-code-light", "do-code-dark"]),
+    cause: Schema.Defect(),
+  },
+) {
   override get message(): string {
     return `Diff worker operation ${this.operation} failed for theme ${this.themeName}.`;
   }
@@ -29,10 +41,13 @@ const DIFF_WORKER_IDLE_TTL_MS = 30_000;
  * page's own thread, as they do where a pool could not start. With an origin of its own for the
  * app, or a worker started from a Blob, the pool comes back (the port's report).
  */
-const canStartWorkers = () => typeof window !== "undefined" && window.origin !== "null";
+const canStartWorkers = () =>
+  typeof window !== "undefined" && window.origin !== "null";
 function resolveDiffWorkerPoolSize() {
   const cores =
-    typeof navigator === "undefined" ? 4 : Math.max(1, navigator.hardwareConcurrency || 4);
+    typeof navigator === "undefined"
+      ? 4
+      : Math.max(1, navigator.hardwareConcurrency || 4);
   return Math.max(2, Math.min(6, Math.floor(cores / 2)));
 }
 let sharedWorkerPool:
@@ -51,7 +66,11 @@ function acquireDiffWorkerPool(themeName: DiffThemeName, poolSize: number) {
           try {
             return new DiffsWorker();
           } catch (cause) {
-            throw new DiffWorkerError({ operation: "create-worker", themeName, cause });
+            throw new DiffWorkerError({
+              operation: "create-worker",
+              themeName,
+              cause,
+            });
           }
         },
         poolSize,
@@ -145,7 +164,9 @@ function DiffWorkerReady({ children }: { children?: ReactNode }) {
   const workerPool = useWorkerPool();
   const [readyPool, setReadyPool] = useState<WorkerPoolManager>();
   const ready = workerPool
-    ? readyPool === workerPool || workerPool.isInitialized() || !workerPool.isWorkingPool()
+    ? readyPool === workerPool ||
+      workerPool.isInitialized() ||
+      !workerPool.isWorkingPool()
     : typeof window === "undefined";
 
   useEffect(() => {
@@ -174,7 +195,11 @@ function DiffWorkerReady({ children }: { children?: ReactNode }) {
 }
 
 export function DiffWorkerPoolProvider({ children }: { children?: ReactNode }) {
-  return canStartWorkers() ? <PooledDiffWorkers>{children}</PooledDiffWorkers> : children;
+  return canStartWorkers() ? (
+    <PooledDiffWorkers>{children}</PooledDiffWorkers>
+  ) : (
+    children
+  );
 }
 
 function PooledDiffWorkers({ children }: { children?: ReactNode }) {

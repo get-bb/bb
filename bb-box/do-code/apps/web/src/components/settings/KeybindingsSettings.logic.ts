@@ -29,7 +29,8 @@ function compareCommands(
 ): number {
   const leftRank = usageCommandOrder.get(left);
   const rightRank = usageCommandOrder.get(right);
-  if (leftRank !== undefined && rightRank !== undefined) return leftRank - rightRank;
+  if (leftRank !== undefined && rightRank !== undefined)
+    return leftRank - rightRank;
   return key(leftRank === undefined ? left : firstUsageCommand).localeCompare(
     key(rightRank === undefined ? right : firstUsageCommand),
   );
@@ -64,18 +65,28 @@ for (const binding of DEFAULT_RESOLVED_KEYBINDINGS) {
   collectWhenIdentifiersFromNode(binding.whenAst, DEFAULT_WHEN_VARIABLES);
 }
 
-export function shortcutToKeybindingInput(shortcut: KeybindingShortcut): string {
+export function shortcutToKeybindingInput(
+  shortcut: KeybindingShortcut,
+): string {
   const parts: string[] = [];
   if (shortcut.modKey) parts.push("mod");
   if (shortcut.metaKey) parts.push("meta");
   if (shortcut.ctrlKey) parts.push("ctrl");
   if (shortcut.altKey) parts.push("alt");
   if (shortcut.shiftKey) parts.push("shift");
-  parts.push(shortcut.key === " " ? "space" : shortcut.key === "escape" ? "esc" : shortcut.key);
+  parts.push(
+    shortcut.key === " "
+      ? "space"
+      : shortcut.key === "escape"
+        ? "esc"
+        : shortcut.key,
+  );
   return parts.join("+");
 }
 
-export function whenAstToExpression(node: KeybindingWhenNode | undefined): string {
+export function whenAstToExpression(
+  node: KeybindingWhenNode | undefined,
+): string {
   if (!node) return "";
   switch (node.type) {
     case "identifier":
@@ -90,7 +101,8 @@ export function whenAstToExpression(node: KeybindingWhenNode | undefined): strin
 }
 
 function wrapWhenExpression(node: KeybindingWhenNode): string {
-  if (node.type === "identifier" || node.type === "not") return whenAstToExpression(node);
+  if (node.type === "identifier" || node.type === "not")
+    return whenAstToExpression(node);
   return `(${whenAstToExpression(node)})`;
 }
 
@@ -126,23 +138,36 @@ function defaultBindingForBinding(
     ) ??
     DEFAULT_RESOLVED_KEYBINDINGS.find(
       (entry) =>
-        entry.command === binding.command && whenAstToExpression(entry.whenAst) === bindingWhen,
+        entry.command === binding.command &&
+        whenAstToExpression(entry.whenAst) === bindingWhen,
     ) ??
-    DEFAULT_RESOLVED_KEYBINDINGS.find((entry) => entry.command === binding.command)
+    DEFAULT_RESOLVED_KEYBINDINGS.find(
+      (entry) => entry.command === binding.command,
+    )
   );
 }
 
-function keybindingRowId(command: KeybindingCommand, key: string, when: string): string {
+function keybindingRowId(
+  command: KeybindingCommand,
+  key: string,
+  when: string,
+): string {
   return `${command}\u0000${key}\u0000${when}`;
 }
 
 function conflictsWithWhen(leftWhen: string, rightWhen: string): boolean {
-  return leftWhen.length === 0 || rightWhen.length === 0 || leftWhen === rightWhen;
+  return (
+    leftWhen.length === 0 || rightWhen.length === 0 || leftWhen === rightWhen
+  );
 }
 
 export function keybindingConflictLabels(
   rows: ReadonlyArray<KeybindingRow>,
-  input: { readonly rowId: string; readonly key: string; readonly when: string },
+  input: {
+    readonly rowId: string;
+    readonly key: string;
+    readonly when: string;
+  },
 ): ReadonlyArray<string> {
   if (input.key.trim().length === 0) return [];
   const conflicts: Array<string> = [];
@@ -168,22 +193,41 @@ const KEYBINDING_GROUPS = [
   {
     id: "navigation",
     title: "Navigation",
-    prefixes: ["sidebar", "rightPanel", "commandPalette", "filePicker", "projectSearch", "editor"],
+    prefixes: [
+      "sidebar",
+      "rightPanel",
+      "commandPalette",
+      "filePicker",
+      "projectSearch",
+      "editor",
+    ],
   },
-  { id: "threads", title: "Threads", prefixes: ["thread", "chat", "pullRequest"] },
+  {
+    id: "threads",
+    title: "Threads",
+    prefixes: ["thread", "chat", "pullRequest"],
+  },
   { id: "composer", title: "Composer", prefixes: ["composer", "modelPicker"] },
   { id: "terminal", title: "Terminal", prefixes: ["terminal"] },
   { id: "preview", title: "Preview & diff", prefixes: ["preview", "diff"] },
-  { id: "appearance", title: "Appearance", prefixes: ["theme", "appearance", "themeEditor"] },
+  {
+    id: "appearance",
+    title: "Appearance",
+    prefixes: ["theme", "appearance", "themeEditor"],
+  },
   { id: "scripts", title: "Project scripts", prefixes: ["script"] },
 ] as const;
 const OTHER_KEYBINDING_GROUP = { id: "other", title: "Other" } as const;
 
-function keybindingGroupFor(command: KeybindingCommand): { id: string; title: string } {
+function keybindingGroupFor(command: KeybindingCommand): {
+  id: string;
+  title: string;
+} {
   const prefix = String(command).split(".")[0] ?? "";
   return (
-    KEYBINDING_GROUPS.find((group) => (group.prefixes as ReadonlyArray<string>).includes(prefix)) ??
-    OTHER_KEYBINDING_GROUP
+    KEYBINDING_GROUPS.find((group) =>
+      (group.prefixes as ReadonlyArray<string>).includes(prefix),
+    ) ?? OTHER_KEYBINDING_GROUP
   );
 }
 
@@ -199,7 +243,9 @@ export function groupKeybindingRows(
   }
   return [...KEYBINDING_GROUPS, OTHER_KEYBINDING_GROUP].flatMap((group) => {
     const groupRows = rowsByGroup.get(group.id);
-    return groupRows ? [{ id: group.id, title: group.title, rows: groupRows }] : [];
+    return groupRows
+      ? [{ id: group.id, title: group.title, rows: groupRows }]
+      : [];
   });
 }
 
@@ -218,7 +264,9 @@ export function buildKeybindingRows(
       key,
       when,
       source: sourceForBinding(binding),
-      defaultKey: defaultBinding ? shortcutToKeybindingInput(defaultBinding.shortcut) : null,
+      defaultKey: defaultBinding
+        ? shortcutToKeybindingInput(defaultBinding.shortcut)
+        : null,
       defaultWhen: whenAstToExpression(defaultBinding?.whenAst),
       binding,
       conflicts: [],
@@ -233,12 +281,18 @@ export function buildKeybindingRows(
       when: row.when,
     });
     return conflicts.length > 0
-      ? Object.assign({}, row, { conflicts: [...new Set(conflicts)].toSorted() })
+      ? Object.assign({}, row, {
+          conflicts: [...new Set(conflicts)].toSorted(),
+        })
       : row;
   });
 
   rowsWithConflicts.sort((left, right) => {
-    const commandCompare = compareCommands(left.command, right.command, (command) => command);
+    const commandCompare = compareCommands(
+      left.command,
+      right.command,
+      (command) => command,
+    );
     if (commandCompare !== 0) return commandCompare;
     return left.key.localeCompare(right.key);
   });
@@ -292,19 +346,31 @@ export function buildKeybindingCommandOptions(
   for (const binding of keybindings) {
     commands.add(binding.command);
   }
-  return [...commands].toSorted((left, right) => compareCommands(left, right, commandLabel));
+  return [...commands].toSorted((left, right) =>
+    compareCommands(left, right, commandLabel),
+  );
 }
 
 export function commandLabel(command: KeybindingCommand): string {
-  if (command === "composer.sendAlternate") return "Composer: Opposite Queue or Steer Action";
-  if (command === "composer.sendBackground") return "Composer: Start in Background";
-  if (command === "composer.sendAndNewThread") return "Composer: Send and Start New Thread";
-  if (command === "thread.steerQueuedMessage") return "Queue: Send First Queued Message as Steer";
-  if (command === "thread.editQueuedMessage") return "Queue: Edit Last Queued Message";
-  if (command === "thread.copyReference") return "Pull Request: Copy Link or Thread ID";
-  const usageMetric = METRIC_OPTIONS.find((option) => option.command === command);
+  if (command === "composer.sendAlternate")
+    return "Composer: Opposite Queue or Steer Action";
+  if (command === "composer.sendBackground")
+    return "Composer: Start in Background";
+  if (command === "composer.sendAndNewThread")
+    return "Composer: Send and Start New Thread";
+  if (command === "thread.steerQueuedMessage")
+    return "Queue: Send First Queued Message as Steer";
+  if (command === "thread.editQueuedMessage")
+    return "Queue: Edit Last Queued Message";
+  if (command === "thread.copyReference")
+    return "Pull Request: Copy Link or Thread ID";
+  const usageMetric = METRIC_OPTIONS.find(
+    (option) => option.command === command,
+  );
   if (usageMetric) return `Usage: ${usageMetric.label}`;
-  const usagePeriod = WINDOW_OPTIONS.find((option) => option.command === command);
+  const usagePeriod = WINDOW_OPTIONS.find(
+    (option) => option.command === command,
+  );
   if (usagePeriod) return `Usage: Period: ${usagePeriod.label}`;
   if (command === "view.reopenClosed") return "Reopen Closed Tab";
   if (command === "preview.focusUrl") return "Preview: Focus URL";
@@ -317,7 +383,9 @@ export function commandLabel(command: KeybindingCommand): string {
 
 function titleCaseCommandSegment(segment: string): string {
   const words: Array<string> = [];
-  for (const part of segment.replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[-_\s]+/)) {
+  for (const part of segment
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .split(/[-_\s]+/)) {
     if (part.length > 0) {
       words.push(part.slice(0, 1).toUpperCase() + part.slice(1));
     }

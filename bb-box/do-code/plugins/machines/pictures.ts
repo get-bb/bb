@@ -8,13 +8,15 @@ import { mediaTypeOf } from "./contract.ts";
 export const MAX_PICTURES_PER_REPLY = 20;
 
 /** Where a picture is kept among a thread's blobs, by its path on the machine. */
-export const pictureKey = (path: string): string => `media/${encodeURIComponent(path)}`;
+export const pictureKey = (path: string): string =>
+  `media/${encodeURIComponent(path)}`;
 
 /** Whether a path starts at the root, so that it names the same file whatever the thread works on. */
 export const isAbsolute = (path: string): boolean =>
   path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path);
 
-const IMAGE = /!\[[^\]]*\]\(\s*(?:<([^>\n]+)>|([^)\s]+))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g;
+const IMAGE =
+  /!\[[^\]]*\]\(\s*(?:<([^>\n]+)>|([^)\s]+))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g;
 
 /**
  * The files a reply's Markdown shows as pictures, as paths on a machine, each once and in the
@@ -25,8 +27,13 @@ export function picturesNamedIn(text: string): string[] {
   const found: string[] = [];
   for (const match of text.matchAll(IMAGE)) {
     let source = (match[1] ?? match[2] ?? "").trim();
-    if (/^file:\/\//i.test(source)) source = source.replace(/^file:\/\/(localhost)?/i, "");
-    else if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(source) && !/^[A-Za-z]:[\\/]/.test(source)) continue;
+    if (/^file:\/\//i.test(source))
+      source = source.replace(/^file:\/\/(localhost)?/i, "");
+    else if (
+      /^[A-Za-z][A-Za-z0-9+.-]*:/.test(source) &&
+      !/^[A-Za-z]:[\\/]/.test(source)
+    )
+      continue;
     if (source.startsWith("//")) continue;
     // What follows `#` or `?` says nothing about which file it is, as the web app reads it.
     source = source.replace(/[?#].*$/, "");
@@ -35,7 +42,12 @@ export function picturesNamedIn(text: string): string[] {
     } catch {
       // Written with a `%` that is not an escape: the path is as it stands.
     }
-    if (source === "" || mediaTypeOf(source) === undefined || found.includes(source)) continue;
+    if (
+      source === "" ||
+      mediaTypeOf(source) === undefined ||
+      found.includes(source)
+    )
+      continue;
     found.push(source);
     if (found.length === MAX_PICTURES_PER_REPLY) break;
   }

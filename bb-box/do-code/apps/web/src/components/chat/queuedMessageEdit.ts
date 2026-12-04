@@ -16,8 +16,13 @@ export function recoverQueuedMessageEdit(input: {
   const draft = store.getComposerDraft(input.editTarget);
   const dirty =
     draft !== null &&
-    (draft.prompt !== input.originalText || draft.images.length > 0 || draft.files.length > 0);
-  if (dirty && !composerDraftHasUserContent(store.getComposerDraft(input.threadTarget))) {
+    (draft.prompt !== input.originalText ||
+      draft.images.length > 0 ||
+      draft.files.length > 0);
+  if (
+    dirty &&
+    !composerDraftHasUserContent(store.getComposerDraft(input.threadTarget))
+  ) {
     store.moveComposerPromptAndImages(input.editTarget, input.threadTarget);
     return "kept";
   }
@@ -34,7 +39,8 @@ export async function prepareQueuedEditAttachments(input: {
   ) => Promise<ReadonlyArray<ChatAttachment>>;
   readonly readImage: (file: File) => Promise<string>;
 }) {
-  const files = input.files.length === 0 ? [] : await input.uploadFiles(input.files);
+  const files =
+    input.files.length === 0 ? [] : await input.uploadFiles(input.files);
   if (files.length !== input.files.length)
     throw new Error("Retry or remove failed uploads before saving.");
   const images = await Promise.all(

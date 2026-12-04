@@ -10,7 +10,11 @@ export const keeperApi = defineApi({
     /** Lets a member read a key of `secret`, or stops letting them (and ends what they hold). */
     allow: mutation({
       permission: "read",
-      input: s.object({ member: s.string(), key: s.string(), allowed: s.boolean() }),
+      input: s.object({
+        member: s.string(),
+        key: s.string(),
+        allowed: s.boolean(),
+      }),
       output: s.object({ ended: s.integer() }),
     }),
     say: mutation({
@@ -21,7 +25,11 @@ export const keeperApi = defineApi({
     /** Ends the subscriptions to a key of everyone, or of one member. */
     end: mutation({
       permission: "read",
-      input: s.object({ topic: s.string(), key: s.string(), member: s.optional(s.string()) }),
+      input: s.object({
+        topic: s.string(),
+        key: s.string(),
+        member: s.optional(s.string()),
+      }),
       output: s.object({ ended: s.integer() }),
     }),
     /** Long text: an input past the platform's 256 KB, which this operation allows. */
@@ -46,7 +54,12 @@ export const keeperApi = defineApi({
   },
   topics: {
     mine: topic({ permission: "read", keyed: true, keys: "own", events: said }),
-    secret: topic({ permission: "read", keyed: true, keys: "ask", events: said }),
+    secret: topic({
+      permission: "read",
+      keyed: true,
+      keys: "ask",
+      events: said,
+    }),
     open: topic({ permission: "read", keyed: true, events: said }),
   },
 });

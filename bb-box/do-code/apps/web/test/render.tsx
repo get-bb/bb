@@ -8,7 +8,12 @@ import {
 import { act as reactAct, createContext, use, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { vi } from "vite-plus/test";
-import { page, utils, type Locator, type LocatorSelectors } from "vite-plus/test/browser";
+import {
+  page,
+  utils,
+  type Locator,
+  type LocatorSelectors,
+} from "vite-plus/test/browser";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -69,7 +74,10 @@ function createTestRouter(path: string): AnyRouter {
  */
 export async function render(
   ui: ReactNode,
-  { container = document.createElement("div"), router: path = "/" }: RenderOptions = {},
+  {
+    container = document.createElement("div"),
+    router: path = "/",
+  }: RenderOptions = {},
 ): Promise<Screen> {
   if (!container.isConnected) document.body.append(container);
   const root = createRoot(container);
@@ -111,7 +119,9 @@ export async function render(
 }
 
 /** Fake timers for one test: `using _timers = fakeTimers()`. */
-export function fakeTimers(config?: Parameters<typeof vi.useFakeTimers>[0]): Disposable {
+export function fakeTimers(
+  config?: Parameters<typeof vi.useFakeTimers>[0],
+): Disposable {
   vi.useFakeTimers(config);
   return { [Symbol.dispose]: () => void vi.useRealTimers() };
 }

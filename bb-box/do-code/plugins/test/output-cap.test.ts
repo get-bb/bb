@@ -12,7 +12,13 @@ import {
   OutputCap,
   TAIL_CHARS,
 } from "../machines/output-cap.ts";
-import { type Bb, callTool, deployment, newThread, toolsOf } from "./helpers.ts";
+import {
+  type Bb,
+  callTool,
+  deployment,
+  newThread,
+  toolsOf,
+} from "./helpers.ts";
 
 /** `count` numbered lines: "1\n2\n...". */
 const lines = (count: number, from = 1) =>
@@ -57,7 +63,8 @@ describe("cutting a long output to its start and end", () => {
   it("comes to the same, given the output a chunk at a time", () => {
     const text = lines(30_000);
     const stream = new OutputCap();
-    for (let at = 0; at < text.length; at += 777) stream.push(text.slice(at, at + 777));
+    for (let at = 0; at < text.length; at += 777)
+      stream.push(text.slice(at, at + 777));
     expect(stream.chars).toBe(text.length);
     expect(stream.capped(marker)).toBe(capText(text, marker));
   });
@@ -65,7 +72,9 @@ describe("cutting a long output to its start and end", () => {
   it("cuts one long line where it has to", () => {
     const text = "y".repeat(50_000);
     const capped = capText(text, () => "[CUT]");
-    expect(capped).toBe(`${"y".repeat(HEAD_CHARS)}\n[CUT]\n${"y".repeat(TAIL_CHARS)}`);
+    expect(capped).toBe(
+      `${"y".repeat(HEAD_CHARS)}\n[CUT]\n${"y".repeat(TAIL_CHARS)}`,
+    );
   });
 
   it("counts what the machine left out, and starts the end after it", () => {
@@ -90,7 +99,9 @@ describe("cutting a long output to its start and end", () => {
     expect(cutToFile("/home/me/out.log", "box")(cut)).toContain(
       'All of it is in /home/me/out.log on "box"',
     );
-    expect(cutToFile("/home/me/out.log", "box")(cut)).toContain("50,000 characters (1,200 lines)");
+    expect(cutToFile("/home/me/out.log", "box")(cut)).toContain(
+      "50,000 characters (1,200 lines)",
+    );
     // Lines are numbered in the file: a read from line 101 had its line 301 at 401.
     expect(cutFromRead("big.txt", 101)(cut)).toContain("lines 401-1,600");
     expect(cutFromRead("big.txt", 101)(cut)).toContain("offset=401");
@@ -105,9 +116,18 @@ let asked = 0;
  * Have the echo model call a tool and resolve with the call once it has ended. The run is then
  * stopped: the echo model would read a long output back at sixty tokens a second.
  */
-async function ran(bb: Bb, threadId: string, name: string, args: Record<string, unknown>) {
+async function ran(
+  bb: Bb,
+  threadId: string,
+  name: string,
+  args: Record<string, unknown>,
+) {
   const before = toolsOf(
-    await bb.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${threadId}/state`),
+    await bb.api<ThreadState>(
+      "sawyer",
+      "GET",
+      `/api/v1/threads/${threadId}/state`,
+    ),
   ).length;
   await bb.api("sawyer", "POST", `/api/v1/threads/${threadId}/messages`, {
     text: `/tool ${name} ${JSON.stringify(args)}`,
@@ -116,8 +136,16 @@ async function ran(bb: Bb, threadId: string, name: string, args: Record<string, 
   const ended = (state: ThreadState) =>
     toolsOf(state)
       .slice(before)
-      .find((part) => part.name === name && (part.status === "done" || part.status === "error"));
-  const state = await bb.follow("sawyer", threadId, (next) => ended(next) !== undefined);
+      .find(
+        (part) =>
+          part.name === name &&
+          (part.status === "done" || part.status === "error"),
+      );
+  const state = await bb.follow(
+    "sawyer",
+    threadId,
+    (next) => ended(next) !== undefined,
+  );
   await bb.api("sawyer", "POST", `/api/v1/threads/${threadId}/stop`, {});
   await bb.follow("sawyer", threadId, (next) => !next.busy);
   return { call: ended(state)! };
@@ -127,7 +155,11 @@ describe("what the model is sent of a long output, on a machine with real progra
   let bb: Bb;
   beforeAll(async () => {
     bb = await deployment(
-      { DOCODE_SANDBOX: "stand-in", DOCODE_FOREGROUND_MS: "3000", DOCODE_COMMANDS_LOOK_MS: "250" },
+      {
+        DOCODE_SANDBOX: "stand-in",
+        DOCODE_FOREGROUND_MS: "3000",
+        DOCODE_COMMANDS_LOOK_MS: "250",
+      },
       [commandsPlugin],
     );
   });
@@ -135,7 +167,9 @@ describe("what the model is sent of a long output, on a machine with real progra
 
   it("cuts bash to its start and end, and keeps all of it in the command's log", async () => {
     const thread = await newThread(bb);
-    const { call } = await ran(bb, thread.id, "bash", { command: "seq 1 30000" });
+    const { call } = await ran(bb, thread.id, "bash", {
+      command: "seq 1 30000",
+    });
     expect(call.status).toBe("done");
     const output = textOf(call.output);
     expect(output.length).toBeLessThan(OUTPUT_CAP_CHARS + 1_000);
@@ -151,14 +185,18 @@ describe("what the model is sent of a long output, on a machine with real progra
 
   it("sends a short output whole and leaves no log", async () => {
     const thread = await newThread(bb);
-    const { call } = await ran(bb, thread.id, "bash", { command: "seq 1 2000" });
+    const { call } = await ran(bb, thread.id, "bash", {
+      command: "seq 1 2000",
+    });
     expect(textOf(call.output)).toContain(lines(2_000).trim());
     expect(textOf(call.output)).not.toContain("were cut here");
   }, 40_000);
 
   it("cuts a failed command's output the same way", async () => {
     const thread = await newThread(bb);
-    const { call } = await ran(bb, thread.id, "bash", { command: "seq 1 30000; exit 4" });
+    const { call } = await ran(bb, thread.id, "bash", {
+      command: "seq 1 30000; exit 4",
+    });
     expect(call.status).toBe("error");
     expect(textOf(call.output)).toContain("were cut here");
     expect(textOf(call.output)).toContain("exited with code 4");
@@ -171,8 +209,12 @@ describe("what the model is sent of a long output, on a machine with real progra
       run_in_background: true,
     });
     // What it printed by the time it was left to run is cut the same way.
-    expect(textOf(started.call.output)).toContain("Started in the background as b1");
-    expect(textOf(started.call.output).length).toBeLessThan(OUTPUT_CAP_CHARS + 1_000);
+    expect(textOf(started.call.output)).toContain(
+      "Started in the background as b1",
+    );
+    expect(textOf(started.call.output).length).toBeLessThan(
+      OUTPUT_CAP_CHARS + 1_000,
+    );
     const { call } = await ran(bb, thread.id, "background", {
       action: "output",
       id: "b1",
@@ -192,7 +234,10 @@ describe("what the model is sent of a long output, on a machine with real progra
     await callTool(bb, thread.id, "bash", {
       command: `seq -f "line %g of a longer file" 1 5000 > ${file}`,
     });
-    const { call } = await ran(bb, thread.id, "read", { path: file, offset: 101 });
+    const { call } = await ran(bb, thread.id, "read", {
+      path: file,
+      offset: 101,
+    });
     const output = textOf(call.output);
     expect(output.startsWith("line 101 of a longer file\n")).toBe(true);
     const named = /\[… lines ([\d,]+)-([\d,]+) \(.*offset=(\d+)/.exec(output)!;

@@ -30,13 +30,23 @@ describe("a thread opened in the page", () => {
   it("is its state, live once its stream said its snapshot, and asks nothing else of the thread", async () => {
     const thread = openThread(THREAD_ID, { state: STATE });
     await expect.poll(() => thread.last().status).toBe("live");
-    expect(thread.last().state!.messages.map((message) => message.parts)).toEqual(
-      ["question 1", "answer 1", "question 2", "answer 2", "question 3", "answer 3"].map((one) => [
-        text(one),
-      ]),
+    expect(
+      thread.last().state!.messages.map((message) => message.parts),
+    ).toEqual(
+      [
+        "question 1",
+        "answer 1",
+        "question 2",
+        "answer 2",
+        "question 3",
+        "answer 3",
+      ].map((one) => [text(one)]),
     );
     expect(thread.last().messageCount).toBe(6);
-    expect(thread.last().latestUserMessage).toMatchObject({ id: "u3", user: true });
+    expect(thread.last().latestUserMessage).toMatchObject({
+      id: "u3",
+      user: true,
+    });
     expect(thread.last().past).toMatchObject({ pages: [], more: false });
     expect(thread.asked.map((made) => made.op)).not.toContain("threads.state");
     thread.stop();
@@ -91,12 +101,25 @@ describe("a thread opened in the page", () => {
     await expect.poll(() => thread.last().status).toBe("live");
     thread.say({
       type: "queued",
-      queued: [{ id: "q1", mode: "followUp", text: "later", createdAt: T0 + 5_000, position: 0 }],
+      queued: [
+        {
+          id: "q1",
+          mode: "followUp",
+          text: "later",
+          createdAt: T0 + 5_000,
+          position: 0,
+        },
+      ],
     });
     await expect
-      .poll(() => thread.last().runs!.runs.some((run) => run.status === "queued"))
+      .poll(() =>
+        thread.last().runs!.runs.some((run) => run.status === "queued"),
+      )
       .toBe(true);
-    expect(thread.last().latestUserMessage).toMatchObject({ id: "q1", user: true });
+    expect(thread.last().latestUserMessage).toMatchObject({
+      id: "q1",
+      user: true,
+    });
     thread.stop();
   });
 
@@ -112,7 +135,9 @@ describe("a thread opened in the page", () => {
         },
       },
     });
-    await expect.poll(() => thread.last().status, { timeout: 3_000 }).toBe("deleted");
+    await expect
+      .poll(() => thread.last().status, { timeout: 3_000 })
+      .toBe("deleted");
     expect(thread.last().state).toBeUndefined();
     expect(thread.last().runs).toBeUndefined();
     // Not asked again: it is not there.

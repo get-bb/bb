@@ -41,7 +41,9 @@ export function ConfirmDialog({
   const [kept, setKept] = useState({ title, description, action });
   if (
     open &&
-    (kept.title !== title || kept.description !== description || kept.action !== action)
+    (kept.title !== title ||
+      kept.description !== description ||
+      kept.action !== action)
   ) {
     setKept({ title, description, action });
   }
@@ -131,7 +133,13 @@ export function ConfirmDialogFrame({
           )}
         </div>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="ghost" label="Cancel" isDisabled={busy} onClick={close} data-autofocus />
+          <Button
+            variant="ghost"
+            label="Cancel"
+            isDisabled={busy}
+            onClick={close}
+            data-autofocus
+          />
           <Button
             variant={tone === "destructive" ? "destructive" : "primary"}
             label={action}

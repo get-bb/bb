@@ -16,7 +16,8 @@ type Block = Record<string, unknown>;
 /** One content block, without what is opaque or heavy: signatures and the bytes of images. */
 function block(value: unknown): Json {
   if (typeof value === "string") return cut(value);
-  if (value === null || typeof value !== "object") return (value ?? null) as Json;
+  if (value === null || typeof value !== "object")
+    return (value ?? null) as Json;
   const {
     thinkingSignature: _t,
     thoughtSignature: _s,
@@ -41,7 +42,10 @@ function message(value: unknown): Json {
   else if (Array.isArray(content)) out.content = content.map(block);
   if (details !== undefined) {
     const size = JSON.stringify(details)?.length ?? 0;
-    out.details = size <= TRANSCRIPT_DATA_LIMIT ? details : { omitted: `${size} bytes of details` };
+    out.details =
+      size <= TRANSCRIPT_DATA_LIMIT
+        ? details
+        : { omitted: `${size} bytes of details` };
   }
   return out as Json;
 }
@@ -50,11 +54,18 @@ function message(value: unknown): Json {
 export function transcriptEntry(entry: EntryRecord): TranscriptEntry {
   const messages = (entry.model ?? []).map(message);
   const first = entry.model?.[0] as { timestamp?: unknown } | undefined;
-  const out: TranscriptEntry = { id: String(entry.id), kind: entry.kind, messages };
+  const out: TranscriptEntry = {
+    id: String(entry.id),
+    kind: entry.kind,
+    messages,
+  };
   if (typeof first?.timestamp === "number") out.at = first.timestamp;
   if (entry.data !== undefined && entry.data !== null) {
     const size = JSON.stringify(entry.data)?.length ?? 0;
-    out.data = size <= TRANSCRIPT_DATA_LIMIT ? (entry.data as Json) : { omitted: `${size} bytes` };
+    out.data =
+      size <= TRANSCRIPT_DATA_LIMIT
+        ? (entry.data as Json)
+        : { omitted: `${size} bytes` };
   }
   return out;
 }

@@ -9,15 +9,18 @@ describe("pullRequestHostOf", () => {
       canonicalKey: "forge.example/team/repo",
       locator: { remoteUrl: "http://forge.example:3000/team/repo.git" },
     };
-    expect(pullRequestHostOf(identity, SourceControlProviderKind.make("forgejo"))).toBe(
-      "forge.example:3000",
-    );
-    expect(pullRequestHostOf(identity, SourceControlProviderKind.make("gitlab"))).toBe(
-      "forge.example",
-    );
+    expect(
+      pullRequestHostOf(identity, SourceControlProviderKind.make("forgejo")),
+    ).toBe("forge.example:3000");
+    expect(
+      pullRequestHostOf(identity, SourceControlProviderKind.make("gitlab")),
+    ).toBe("forge.example");
     expect(
       pullRequestHostOf(
-        { ...identity, locator: { remoteUrl: "ssh://git@forge.example:2222/team/repo.git" } },
+        {
+          ...identity,
+          locator: { remoteUrl: "ssh://git@forge.example:2222/team/repo.git" },
+        },
         SourceControlProviderKind.make("forgejo"),
       ),
     ).toBe("forge.example");

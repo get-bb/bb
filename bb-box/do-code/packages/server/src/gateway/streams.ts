@@ -25,7 +25,10 @@ type StreamRow = { thread_id: string; user_id: string };
 /** How many ids one question names. */
 const CHUNK = 50;
 
-export async function endStreams(platform: Platform, scope: StreamScope): Promise<void> {
+export async function endStreams(
+  platform: Platform,
+  scope: StreamScope,
+): Promise<void> {
   const { db } = platform;
   const rows: StreamRow[] = [];
   if ("threadIds" in scope) {
@@ -49,7 +52,8 @@ export async function endStreams(platform: Platform, scope: StreamScope): Promis
   }
   const drop = new Map<string, string[]>();
   for (const row of rows) {
-    if ((await threadAccess(db, row.user_id, row.thread_id)) !== undefined) continue;
+    if ((await threadAccess(db, row.user_id, row.thread_id)) !== undefined)
+      continue;
     drop.set(row.thread_id, [...(drop.get(row.thread_id) ?? []), row.user_id]);
   }
   await Promise.all(
@@ -82,7 +86,10 @@ export async function endStreams(platform: Platform, scope: StreamScope): Promis
 }
 
 /** A thread and every thread under it, however deep. */
-export async function threadAndBelow(platform: Platform, threadId: string): Promise<string[]> {
+export async function threadAndBelow(
+  platform: Platform,
+  threadId: string,
+): Promise<string[]> {
   const rows = await platform.db.all<{ id: string }>(
     `WITH RECURSIVE below (id) AS (
        SELECT id FROM docode_threads WHERE parent_id = ?
@@ -92,7 +99,10 @@ export async function threadAndBelow(platform: Platform, threadId: string): Prom
      SELECT id FROM below`,
     threadId,
   );
-  return [threadId, ...rows.map((row) => row.id).filter((id) => id !== threadId)];
+  return [
+    threadId,
+    ...rows.map((row) => row.id).filter((id) => id !== threadId),
+  ];
 }
 
 const LEASH_RETRY_MS = 1000;
@@ -129,9 +139,12 @@ export async function accessEnded(
       if (response.ok && response.body !== null) {
         // Piped under the signal, so that letting go of the stream lets go of the leash too,
         // whether or not the runtime ends a response when its request is aborted.
-        const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>(), {
-          signal,
-        });
+        const body = response.body.pipeThrough(
+          new TransformStream<Uint8Array, Uint8Array>(),
+          {
+            signal,
+          },
+        );
         for await (const event of readSse<{ type?: string }>(body)) {
           if (event.type === "closed") cut = true;
         }
@@ -142,7 +155,10 @@ export async function accessEnded(
     if (cut) return;
     if (signal.aborted) break;
     await new Promise((resolve) => setTimeout(resolve, LEASH_RETRY_MS));
-    if (!signal.aborted && (await threadAccess(platform.db, userId, threadId)) === undefined)
+    if (
+      !signal.aborted &&
+      (await threadAccess(platform.db, userId, threadId)) === undefined
+    )
       return;
   }
   return never;

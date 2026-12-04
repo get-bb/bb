@@ -25,7 +25,9 @@ describe("writeTextToClipboard", () => {
         "text/html": "<b>original</b>",
       }),
     ).resolves.toBe(true);
-    const items = write.mock.calls[0]![0] as Array<{ data: Record<string, Blob> }>;
+    const items = write.mock.calls[0]![0] as Array<{
+      data: Record<string, Blob>;
+    }>;
     expect(await items[0]!.data["text/plain"]!.text()).toBe("original");
   });
   afterEach(() => {
@@ -52,7 +54,9 @@ describe("writeTextToClipboard", () => {
       }),
     ).resolves.toBe(true);
 
-    const items = write.mock.calls[0]![0] as Array<{ data: Record<string, Blob> }>;
+    const items = write.mock.calls[0]![0] as Array<{
+      data: Record<string, Blob>;
+    }>;
     const html = await items[0]!.data["text/html"]!.text();
     expect(html).toContain(rich);
     expect(html).toContain("data-do-code-context-fragment=");
@@ -115,7 +119,9 @@ describe("writeTextToClipboard", () => {
       if (result === "success") {
         await expect(pendingCopy).resolves.toBe(true);
       } else {
-        await expect(pendingCopy).rejects.toBeInstanceOf(ClipboardApiUnavailableError);
+        await expect(pendingCopy).rejects.toBeInstanceOf(
+          ClipboardApiUnavailableError,
+        );
       }
 
       expect(textarea.value).toBe("remote command");
@@ -123,7 +129,10 @@ describe("writeTextToClipboard", () => {
       expect(appendChild).toHaveBeenCalledWith(textarea);
       expect(focus).toHaveBeenCalledWith({ preventScroll: true });
       expect(select).toHaveBeenCalledOnce();
-      expect(setSelectionRange).toHaveBeenCalledWith(0, "remote command".length);
+      expect(setSelectionRange).toHaveBeenCalledWith(
+        0,
+        "remote command".length,
+      );
       expect(remove).toHaveBeenCalledOnce();
       expect(restoreFocus).toHaveBeenCalledOnce();
     },
@@ -136,7 +145,9 @@ describe("writeTextToClipboard", () => {
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     vi.stubGlobal("document", { execCommand });
 
-    await expect(writeTextToClipboard("remote command", "command")).resolves.toBe(true);
+    await expect(
+      writeTextToClipboard("remote command", "command"),
+    ).resolves.toBe(true);
 
     expect(writeText).toHaveBeenCalledWith("remote command");
     expect(execCommand).not.toHaveBeenCalled();
@@ -148,7 +159,10 @@ describe("writeTextToClipboard", () => {
     vi.stubGlobal("window", {});
     vi.stubGlobal("navigator", { clipboard: { writeText } });
 
-    const error = await writeTextToClipboard("secret clipboard contents", "error-message").then(
+    const error = await writeTextToClipboard(
+      "secret clipboard contents",
+      "error-message",
+    ).then(
       () => undefined,
       (failure: unknown) => failure,
     );

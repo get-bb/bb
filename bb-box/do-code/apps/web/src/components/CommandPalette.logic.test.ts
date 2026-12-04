@@ -19,7 +19,11 @@ import {
 } from "./CommandPalette.logic";
 
 describe("reduceCommandPaletteUiState", () => {
-  const closedState = { open: false, mode: "command", openIntent: null } as const;
+  const closedState = {
+    open: false,
+    mode: "command",
+    openIntent: null,
+  } as const;
 
   it("toggles each overlay mode open and closed", () => {
     const filesOpen = reduceCommandPaletteUiState(closedState, {
@@ -28,7 +32,12 @@ describe("reduceCommandPaletteUiState", () => {
     });
     expect(filesOpen).toEqual({ open: true, mode: "files", openIntent: null });
 
-    expect(reduceCommandPaletteUiState(filesOpen, { _tag: "ToggleMode", mode: "files" })).toEqual({
+    expect(
+      reduceCommandPaletteUiState(filesOpen, {
+        _tag: "ToggleMode",
+        mode: "files",
+      }),
+    ).toEqual({
       open: false,
       mode: "files",
       openIntent: null,
@@ -40,13 +49,16 @@ describe("reduceCommandPaletteUiState", () => {
       _tag: "ToggleMode",
       mode: "files",
     });
-    expect(reduceCommandPaletteUiState(filesOpen, { _tag: "ToggleMode", mode: "command" })).toEqual(
-      {
-        open: true,
+    expect(
+      reduceCommandPaletteUiState(filesOpen, {
+        _tag: "ToggleMode",
         mode: "command",
-        openIntent: null,
-      },
-    );
+      }),
+    ).toEqual({
+      open: true,
+      mode: "command",
+      openIntent: null,
+    });
   });
 
   it("routes open intents to command mode", () => {
@@ -54,7 +66,9 @@ describe("reduceCommandPaletteUiState", () => {
       _tag: "ToggleMode",
       mode: "files",
     });
-    expect(reduceCommandPaletteUiState(filesOpen, { _tag: "OpenChangeTheme" })).toEqual({
+    expect(
+      reduceCommandPaletteUiState(filesOpen, { _tag: "OpenChangeTheme" }),
+    ).toEqual({
       open: true,
       mode: "command",
       openIntent: { kind: "change-theme" },
@@ -67,12 +81,16 @@ describe("reduceCommandPaletteUiState", () => {
       mode: "files",
     });
 
-    expect(reduceCommandPaletteUiState(filesOpen, { _tag: "SetOpen", open: false })).toEqual({
+    expect(
+      reduceCommandPaletteUiState(filesOpen, { _tag: "SetOpen", open: false }),
+    ).toEqual({
       open: false,
       mode: "files",
       openIntent: null,
     });
-    expect(reduceCommandPaletteUiState(filesOpen, { _tag: "SetOpen", open: true })).toEqual({
+    expect(
+      reduceCommandPaletteUiState(filesOpen, { _tag: "SetOpen", open: true }),
+    ).toEqual({
       open: true,
       mode: "command",
       openIntent: null,
@@ -92,7 +110,9 @@ describe("enumerateCommandPaletteItems", () => {
       run: async () => undefined,
     }));
 
-    expect(enumerateCommandPaletteItems(items).map((item) => item.shortcutCommand)).toEqual([
+    expect(
+      enumerateCommandPaletteItems(items).map((item) => item.shortcutCommand),
+    ).toEqual([
       "thread.jump.1",
       "thread.jump.2",
       "thread.jump.3",
@@ -143,7 +163,10 @@ function makeThread(overrides: Partial<Thread> = {}): Thread {
 
 describe("buildProjectActionItems", () => {
   it("shows the grouped display name but keeps the real title for icons", () => {
-    const project = makeProject({ title: "fleet", workspaceRoot: "/Users/theo/Code/p/fleet" });
+    const project = makeProject({
+      title: "fleet",
+      workspaceRoot: "/Users/theo/Code/p/fleet",
+    });
     const iconTitles: string[] = [];
     const [item] = buildProjectActionItems({
       projects: [{ ...project, displayName: "acme/fleet" }],
@@ -157,7 +180,11 @@ describe("buildProjectActionItems", () => {
 
     expect(item?.title).toBe("acme/fleet");
     expect(item?.searchTerms).toEqual(
-      expect.arrayContaining(["acme/fleet", "fleet", "/Users/theo/Code/p/fleet"]),
+      expect.arrayContaining([
+        "acme/fleet",
+        "fleet",
+        "/Users/theo/Code/p/fleet",
+      ]),
     );
     expect(iconTitles).toEqual(["fleet"]);
   });
@@ -311,7 +338,9 @@ describe("buildThreadActionItems", () => {
     });
 
     expect(groups).toHaveLength(1);
-    expect(groups[0]?.items.map((item) => item.value)).toEqual(["thread:project-context-only"]);
+    expect(groups[0]?.items.map((item) => item.value)).toEqual([
+      "thread:project-context-only",
+    ]);
   });
 
   it("ranks an order-independent setting title match above a split context match", () => {
@@ -370,7 +399,9 @@ describe("buildThreadActionItems", () => {
       threadSearchItems: [],
     });
 
-    expect(groups[0]?.items.map((item) => item.value)).toEqual(["setting:theme"]);
+    expect(groups[0]?.items.map((item) => item.value)).toEqual([
+      "setting:theme",
+    ]);
   });
 
   it("normalizes case independently of the host locale", () => {
@@ -398,9 +429,9 @@ describe("buildThreadActionItems", () => {
           },
         ],
       });
-      expect(groups.flatMap((group) => group.items.map((item) => item.value))).toEqual([
-        "setting:version-control",
-      ]);
+      expect(
+        groups.flatMap((group) => group.items.map((item) => item.value)),
+      ).toEqual(["setting:version-control"]);
     } finally {
       localeLowerCase.mockRestore();
     }
@@ -577,47 +608,49 @@ describe("filterPinnedBrowseEntries", () => {
   });
 });
 
-it.each(["#10839", "10839", "acme/widgets#10839", "https://github.com/acme/widgets/pull/10839"])(
-  "finds linked threads from PR query %s",
-  (query) => {
-    const items = buildThreadActionItems({
-      threads: [
-        makeThread({
-          title: "Implementation",
-          pullRequests: [
-            {
-              host: "github.com",
-              owner: "acme",
-              repo: "widgets",
-              number: 10839,
-              url: "https://github.com/acme/widgets/pull/10839",
-              title: "",
-              state: "open",
-              draft: false,
-              updatedAt: Date.parse("2026-09-08T00:00:00Z"),
-              trackedBy: "user",
-            },
-          ],
-        }),
-        makeThread({ id: ThreadId.make("unrelated"), title: "Other work" }),
-      ],
-      projectTitle: undefined,
-      sortOrder: "updated_at",
-      icon: null,
-      runThread: async () => undefined,
-    });
-    const groups = filterCommandPaletteGroups({
-      activeGroups: [],
-      query,
-      isInSubmenu: false,
-      projectSearchItems: [],
-      threadSearchItems: items,
-    });
-    expect(groups.flatMap((group) => group.items.map((item) => item.title))).toEqual([
-      "Implementation",
-    ]);
-  },
-);
+it.each([
+  "#10839",
+  "10839",
+  "acme/widgets#10839",
+  "https://github.com/acme/widgets/pull/10839",
+])("finds linked threads from PR query %s", (query) => {
+  const items = buildThreadActionItems({
+    threads: [
+      makeThread({
+        title: "Implementation",
+        pullRequests: [
+          {
+            host: "github.com",
+            owner: "acme",
+            repo: "widgets",
+            number: 10839,
+            url: "https://github.com/acme/widgets/pull/10839",
+            title: "",
+            state: "open",
+            draft: false,
+            updatedAt: Date.parse("2026-09-08T00:00:00Z"),
+            trackedBy: "user",
+          },
+        ],
+      }),
+      makeThread({ id: ThreadId.make("unrelated"), title: "Other work" }),
+    ],
+    projectTitle: undefined,
+    sortOrder: "updated_at",
+    icon: null,
+    runThread: async () => undefined,
+  });
+  const groups = filterCommandPaletteGroups({
+    activeGroups: [],
+    query,
+    isInSubmenu: false,
+    projectSearchItems: [],
+    threadSearchItems: items,
+  });
+  expect(
+    groups.flatMap((group) => group.items.map((item) => item.title)),
+  ).toEqual(["Implementation"]);
+});
 
 describe("filterCommandPaletteGroups", () => {
   it("sorts secondary settings results after other matches", () => {
@@ -637,7 +670,11 @@ describe("filterCommandPaletteGroups", () => {
       isInSubmenu: false,
       projectSearchItems: [],
       settingsSearchItems: [
-        item("setting:keybinding-modelPicker.toggle", "Model Picker: Toggle", true),
+        item(
+          "setting:keybinding-modelPicker.toggle",
+          "Model Picker: Toggle",
+          true,
+        ),
         item("setting:default-model", "Default model"),
       ],
       threadSearchItems: [],
@@ -650,7 +687,10 @@ describe("filterCommandPaletteGroups", () => {
 });
 
 describe("virtualized command palette rows", () => {
-  const action = (value: string, disabled = false): CommandPaletteActionItem => ({
+  const action = (
+    value: string,
+    disabled = false,
+  ): CommandPaletteActionItem => ({
     kind: "action",
     value,
     searchTerms: [],
@@ -660,14 +700,25 @@ describe("virtualized command palette rows", () => {
     run: async () => {},
   });
   const groups: CommandPaletteGroup[] = [
-    { value: "actions", label: "Actions", items: [action("new-thread"), action("offline", true)] },
-    { value: "threads", label: "Threads", items: [action("thread-a"), action("thread-b")] },
+    {
+      value: "actions",
+      label: "Actions",
+      items: [action("new-thread"), action("offline", true)],
+    },
+    {
+      value: "threads",
+      label: "Threads",
+      items: [action("thread-a"), action("thread-b")],
+    },
   ];
 
   it("keeps group order and headings while indexing only enabled items", () => {
-    const { rows, itemValues, rowIndexByItemIndex } = buildCommandPaletteRows(groups);
+    const { rows, itemValues, rowIndexByItemIndex } =
+      buildCommandPaletteRows(groups);
 
-    expect(rows.map((row) => (row.kind === "label" ? `# ${row.label}` : row.key))).toEqual([
+    expect(
+      rows.map((row) => (row.kind === "label" ? `# ${row.label}` : row.key)),
+    ).toEqual([
       "# Actions",
       "actions:new-thread",
       "actions:offline",
@@ -677,16 +728,15 @@ describe("virtualized command palette rows", () => {
     ]);
     expect(itemValues).toEqual(["new-thread", "thread-a", "thread-b"]);
     expect(rowIndexByItemIndex).toEqual([1, 4, 5]);
-    expect(rows.flatMap((row) => (row.kind === "item" ? [row.itemIndex] : []))).toEqual([
-      0,
-      null,
-      1,
-      2,
-    ]);
+    expect(
+      rows.flatMap((row) => (row.kind === "item" ? [row.itemIndex] : [])),
+    ).toEqual([0, null, 1, 2]);
   });
 
   it("resolves Enter to the highlighted item without needing its row mounted", () => {
-    expect(findHighlightedCommandPaletteItem(groups, "thread-b")?.value).toBe("thread-b");
+    expect(findHighlightedCommandPaletteItem(groups, "thread-b")?.value).toBe(
+      "thread-b",
+    );
     expect(findHighlightedCommandPaletteItem(groups, "offline")).toBeNull();
     expect(findHighlightedCommandPaletteItem(groups, null)).toBeNull();
   });
@@ -697,16 +747,25 @@ describe("command palette search return", () => {
 
   it("restores each parent query when backing out of nested pickers", () => {
     let state = createCommandPaletteSearchState(">new thread");
-    state = reduceCommandPaletteSearchState(state, { type: "push", view: picker });
+    state = reduceCommandPaletteSearchState(state, {
+      type: "push",
+      view: picker,
+    });
     expect(state.query).toBe("");
-    state = reduceCommandPaletteSearchState(state, { type: "query", query: "remote project" });
+    state = reduceCommandPaletteSearchState(state, {
+      type: "query",
+      query: "remote project",
+    });
     state = reduceCommandPaletteSearchState(state, {
       type: "push",
       view: { ...picker, initialQuery: "~/" },
     });
     expect(state.query).toBe("~/");
 
-    state = reduceCommandPaletteSearchState(state, { type: "query", query: "" });
+    state = reduceCommandPaletteSearchState(state, {
+      type: "query",
+      query: "",
+    });
     state = reduceCommandPaletteSearchState(state, { type: "back" });
     expect(state.query).toBe("remote project");
     expect(state.views).toHaveLength(1);
@@ -716,11 +775,17 @@ describe("command palette search return", () => {
   });
 
   it("cannot return to an old picker after a new search replaces it", () => {
-    let state = reduceCommandPaletteSearchState(createCommandPaletteSearchState("old"), {
-      type: "push",
-      view: picker,
+    let state = reduceCommandPaletteSearchState(
+      createCommandPaletteSearchState("old"),
+      {
+        type: "push",
+        view: picker,
+      },
+    );
+    state = reduceCommandPaletteSearchState(state, {
+      type: "reset",
+      query: "fresh",
     });
-    state = reduceCommandPaletteSearchState(state, { type: "reset", query: "fresh" });
     state = reduceCommandPaletteSearchState(state, { type: "back" });
     expect(state.query).toBe("fresh");
     expect(state.views).toHaveLength(0);
@@ -728,12 +793,21 @@ describe("command palette search return", () => {
 });
 
 describe("returning from file search", () => {
-  it.each(["files"] as const)("Escape from %s returns to the commands", (mode) => {
-    const returned = reduceCommandPaletteUiState(
-      { open: true, mode, openIntent: null },
-      { _tag: "BackToCommand" },
-    );
-    expect(returned).toEqual({ open: true, mode: "command", openIntent: null });
-    expect(reduceCommandPaletteUiState(returned, { _tag: "BackToCommand" })).toBe(returned);
-  });
+  it.each(["files"] as const)(
+    "Escape from %s returns to the commands",
+    (mode) => {
+      const returned = reduceCommandPaletteUiState(
+        { open: true, mode, openIntent: null },
+        { _tag: "BackToCommand" },
+      );
+      expect(returned).toEqual({
+        open: true,
+        mode: "command",
+        openIntent: null,
+      });
+      expect(
+        reduceCommandPaletteUiState(returned, { _tag: "BackToCommand" }),
+      ).toBe(returned);
+    },
+  );
 });

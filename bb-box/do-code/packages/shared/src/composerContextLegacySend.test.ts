@@ -1,4 +1,7 @@
-import { ComposerContextId, type ComposerContextRecord } from "./types/index.ts";
+import {
+  ComposerContextId,
+  type ComposerContextRecord,
+} from "./types/index.ts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { upgradeLegacyContextMessage } from "./composerContextLegacy.ts";
@@ -146,11 +149,16 @@ describe("serializeLegacyContextMessage", () => {
   });
 
   it("keeps prose without context untouched", () => {
-    expect(serializeLegacyContextMessage({ text: "just prose", records: [] })).toBe("just prose");
+    expect(
+      serializeLegacyContextMessage({ text: "just prose", records: [] }),
+    ).toBe("just prose");
   });
 
   it("appends review comments the text never referenced", () => {
-    const legacy = serializeLegacyContextMessage({ text: "just prose", records: [review] });
+    const legacy = serializeLegacyContextMessage({
+      text: "just prose",
+      records: [review],
+    });
 
     expect(legacy).toContain("Why this branch?");
     const upgraded = upgradeLegacyContextMessage(legacy);
@@ -169,7 +177,10 @@ describe("serializeLegacyContextMessage", () => {
       lineEnd: 4,
       text: "boom\nagain\n",
     };
-    const legacy = serializeLegacyContextMessage({ text: "look", records: [ranged] });
+    const legacy = serializeLegacyContextMessage({
+      text: "look",
+      records: [ranged],
+    });
 
     expect(legacy).toContain("3 | boom\n  4 | again");
     expect(legacy).not.toContain("5 |");

@@ -27,7 +27,13 @@ export function StandalonePage({
       data-standalone-page={tone}
     >
       <div className="flex min-h-full items-center-safe justify-center px-4 py-10 sm:px-6">
-        <Card width="100%" maxWidth={560} padding={0} elevation="low" className="overflow-hidden">
+        <Card
+          width="100%"
+          maxWidth={560}
+          padding={0}
+          elevation="low"
+          className="overflow-hidden"
+        >
           <section>
             {masthead}
             <div className="p-6 sm:p-8">{children}</div>

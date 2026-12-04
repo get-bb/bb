@@ -28,7 +28,11 @@
     }
   };
   document.getElementById("go").onclick = () =>
-    shell.postMessage({ bb: 1, type: "navigate", path: document.getElementById("to").value });
+    shell.postMessage({
+      bb: 1,
+      type: "navigate",
+      path: document.getElementById("to").value,
+    });
   document.getElementById("open-app").onclick = () =>
     shell.postMessage({
       bb: 1,

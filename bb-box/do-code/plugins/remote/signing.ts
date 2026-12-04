@@ -1,6 +1,9 @@
 /** The hex SHA-256 of a secret: what is stored of one that is only ever compared. */
 export async function sha256(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value),
+  );
   return hex(digest);
 }
 
@@ -14,7 +17,10 @@ export function randomToken(bytes = 32): string {
 }
 
 /** The hex HMAC-SHA256 of a message, with Web Crypto. */
-export async function hmacHex(secret: string, message: string): Promise<string> {
+export async function hmacHex(
+  secret: string,
+  message: string,
+): Promise<string> {
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",
@@ -27,4 +33,6 @@ export async function hmacHex(secret: string, message: string): Promise<string> 
 }
 
 const hex = (bytes: ArrayBuffer) =>
-  [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  [...new Uint8Array(bytes)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");

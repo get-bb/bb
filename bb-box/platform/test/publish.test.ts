@@ -7,7 +7,14 @@
 import { readFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { appsDir, cleanUp, frameCall, helloApp, type Running, withTwo } from "./platform.ts";
+import {
+  appsDir,
+  cleanUp,
+  frameCall,
+  helloApp,
+  type Running,
+  withTwo,
+} from "./platform.ts";
 
 // Post-merge runs use the unmodified production launcher at its real deadlines.
 const shortDeadlines = process.env.BB_BOX_EXTENDED !== "1";
@@ -59,10 +66,16 @@ const slow = (
         } catch {
           // Not JSON.
         }
-        resolve({ status: response.statusCode!, body, at: Date.now() - started });
+        resolve({
+          status: response.statusCode!,
+          body,
+          at: Date.now() - started,
+        });
       });
     });
-    request.on("error", () => resolve({ status: 0, body: undefined, at: Date.now() - started }));
+    request.on("error", () =>
+      resolve({ status: 0, body: undefined, at: Date.now() - started }),
+    );
     request.flushHeaders();
     write({ write: (text) => request.write(text), end: () => request.end() });
   });
@@ -94,7 +107,9 @@ describe("body time limits", { timeout: 90_000 }, () => {
   });
 
   test.concurrent("an ndjson publish with no line for 30 s is ended, TimedOut", async () => {
-    const answer = await slow("/bb/publish", publishing(), (body) => body.write(line(-1)));
+    const answer = await slow("/bb/publish", publishing(), (body) =>
+      body.write(line(-1)),
+    );
     expect(answer.status).toBe(408);
     expect(answer.body.error.name).toBe("TimedOut");
     expect(answer.at).toBeGreaterThan(span(29_000));
@@ -108,7 +123,10 @@ describe("body time limits", { timeout: 90_000 }, () => {
       body.write('{"topic":"counter","event":{"type":"count","value":1');
       // Digits of a value that never ends, for 45 s (then nothing, still not ended).
       let n = 0;
-      timer = setInterval(() => (++n < 15 ? body.write("1") : clearInterval(timer)), span(3000));
+      timer = setInterval(
+        () => (++n < 15 ? body.write("1") : clearInterval(timer)),
+        span(3000),
+      );
     });
     clearInterval(timer);
     expect(answer.status).toBe(408);
@@ -119,40 +137,42 @@ describe("body time limits", { timeout: 90_000 }, () => {
 
   test.concurrent("a publish refused before its body is read is closed after five seconds, though the body keeps coming", async () => {
     const started = Date.now();
-    const closed = await new Promise<{ status: number; at: number }>((resolve) => {
-      let status = 0;
-      const request = httpRequest({
-        host: "127.0.0.1",
-        port: platform.port,
-        method: "POST",
-        path: "/bb/publish",
-        agent: false,
-        headers: {
-          host: `127.0.0.1:${platform.port}`,
-          connection: "keep-alive",
-          authorization: "Bearer not-a-backend",
-          "content-type": "application/x-ndjson",
-        },
-      });
-      request.on("response", (response) => {
-        status = response.statusCode!;
-        response.resume();
-      });
-      const timer = setInterval(() => request.write("\n"), 500);
-      request.on("error", () => undefined);
-      request.on("socket", (socket) =>
-        socket.on("close", () => {
+    const closed = await new Promise<{ status: number; at: number }>(
+      (resolve) => {
+        let status = 0;
+        const request = httpRequest({
+          host: "127.0.0.1",
+          port: platform.port,
+          method: "POST",
+          path: "/bb/publish",
+          agent: false,
+          headers: {
+            host: `127.0.0.1:${platform.port}`,
+            connection: "keep-alive",
+            authorization: "Bearer not-a-backend",
+            "content-type": "application/x-ndjson",
+          },
+        });
+        request.on("response", (response) => {
+          status = response.statusCode!;
+          response.resume();
+        });
+        const timer = setInterval(() => request.write("\n"), 500);
+        request.on("error", () => undefined);
+        request.on("socket", (socket) =>
+          socket.on("close", () => {
+            clearInterval(timer);
+            resolve({ status, at: Date.now() - started });
+          }),
+        );
+        // Not closed after 20 s: stop sending (the test fails below).
+        setTimeout(() => {
           clearInterval(timer);
-          resolve({ status, at: Date.now() - started });
-        }),
-      );
-      // Not closed after 20 s: stop sending (the test fails below).
-      setTimeout(() => {
-        clearInterval(timer);
-        request.destroy();
-      }, 20_000);
-      request.flushHeaders();
-    });
+          request.destroy();
+        }, 20_000);
+        request.flushHeaders();
+      },
+    );
     expect(closed.status).toBe(401);
     expect(closed.at).toBeGreaterThan(4_000);
     expect(closed.at).toBeLessThan(8_000);
@@ -161,7 +181,10 @@ describe("body time limits", { timeout: 90_000 }, () => {
   test.concurrent("a JSON publish whose body stops coming is cut off at 30 s", async () => {
     const answer = await slow(
       "/bb/publish",
-      { authorization: `Bearer ${appToken}`, "content-type": "application/json" },
+      {
+        authorization: `Bearer ${appToken}`,
+        "content-type": "application/json",
+      },
       (body) => body.write('{"topic":'),
     );
     expect(answer.status).toBe(408);
@@ -172,7 +195,11 @@ describe("body time limits", { timeout: 90_000 }, () => {
   test.concurrent("a call whose body stops coming is cut off at 30 s", async () => {
     const answer = await slow(
       `/api/w/${ws}/app.bb.hello/whoami`,
-      { authorization: `Bearer ${frameToken}`, "content-type": "application/json", origin: "null" },
+      {
+        authorization: `Bearer ${frameToken}`,
+        "content-type": "application/json",
+        origin: "null",
+      },
       (body) => body.write("{"),
     );
     expect(answer.status).toBe(408);

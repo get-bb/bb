@@ -49,7 +49,9 @@ const always = [
 const namePattern = /^[A-Za-z_][A-Za-z0-9_]*\*?$/;
 
 const matches = (pattern: string, name: string) =>
-  pattern.endsWith("*") ? name.startsWith(pattern.slice(0, -1)) : name === pattern;
+  pattern.endsWith("*")
+    ? name.startsWith(pattern.slice(0, -1))
+    : name === pattern;
 
 /** The platform's own variables (settings.ts): never given to a backend. */
 const platformPrefix = "BB_BOX_";
@@ -82,7 +84,8 @@ export const envProblem = (value: unknown): string | undefined => {
 };
 
 /** The prefix of the variables meant for one app: `BB_DO_CODE_` for `do-code`. */
-export const appPrefix = (appId: string) => `BB_${appId.toUpperCase().replaceAll("-", "_")}_`;
+export const appPrefix = (appId: string) =>
+  `BB_${appId.toUpperCase().replaceAll("-", "_")}_`;
 
 /** Why an app's id is refused for the variables it would be given, or undefined. */
 export const appIdProblem = (appId: string) =>
@@ -115,9 +118,12 @@ export const backendEnvironment = (
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(source)) {
     if (value === undefined || name.startsWith(platformPrefix)) continue;
-    if (isOwn(name) || patterns.some((pattern) => matches(pattern, name))) env[name] = value;
+    if (isOwn(name) || patterns.some((pattern) => matches(pattern, name)))
+      env[name] = value;
   }
   // `node` in a start command is the Node the platform runs on.
-  env["PATH"] = [dirname(process.execPath), source["PATH"]].filter(Boolean).join(delimiter);
+  env["PATH"] = [dirname(process.execPath), source["PATH"]]
+    .filter(Boolean)
+    .join(delimiter);
   return { ...env, ...given };
 };

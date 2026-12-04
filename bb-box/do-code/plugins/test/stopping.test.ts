@@ -1,7 +1,11 @@
 import type { JobFollowed, Sandbox } from "@do-code/sandbox";
 import { describe, expect, it } from "vitest";
 import { withCredentials } from "../machines/credentialed.ts";
-import { CallStopped, stopIfAborted, unlessStopped } from "../machines/stopping.ts";
+import {
+  CallStopped,
+  stopIfAborted,
+  unlessStopped,
+} from "../machines/stopping.ts";
 
 describe("a wait that a stopped call does not sit out", () => {
   it("fails at once when the call is stopped, and the work goes on to its end", async () => {
@@ -19,7 +23,9 @@ describe("a wait that a stopped call does not sit out", () => {
     const stop = new AbortController();
     stop.abort();
     const work = Promise.reject(new Error("could not be made"));
-    await expect(unlessStopped(work, stop.signal)).rejects.toBeInstanceOf(CallStopped);
+    await expect(unlessStopped(work, stop.signal)).rejects.toBeInstanceOf(
+      CallStopped,
+    );
     expect(() => stopIfAborted(stop.signal)).toThrow(CallStopped);
   });
 
@@ -27,7 +33,9 @@ describe("a wait that a stopped call does not sit out", () => {
     const stop = new AbortController();
     expect(await unlessStopped(Promise.resolve(7), stop.signal)).toBe(7);
     expect(await unlessStopped(Promise.resolve(8), undefined)).toBe(8);
-    await expect(unlessStopped(Promise.reject(new Error("no")), stop.signal)).rejects.toThrow("no");
+    await expect(
+      unlessStopped(Promise.reject(new Error("no")), stop.signal),
+    ).rejects.toThrow("no");
     expect(() => stopIfAborted(stop.signal)).not.toThrow();
   });
 });
@@ -98,7 +106,10 @@ describe("a command of a call that is stopped while credentials are being placed
     await expect(starting).rejects.toBeInstanceOf(CallStopped);
     expect(started).toEqual([]);
     // The machine is as usable as before: the next call's command starts.
-    await dressed.jobs!("thread").start({ id: "j2", command: "true", lifeMs: 1000 }, { waitMs: 0 });
+    await dressed.jobs!("thread").start(
+      { id: "j2", command: "true", lifeMs: 1000 },
+      { waitMs: 0 },
+    );
     expect(started).toEqual(["j2"]);
   });
 

@@ -8,11 +8,15 @@ import { contract, op, type Static, Type } from "@do-code/plugin";
  */
 
 const Ok = Type.Object({ ok: Type.Boolean() });
-const Nullable = <T extends Parameters<typeof Type.Union>[0][number]>(schema: T) =>
-  Type.Union([schema, Type.Null()]);
+const Nullable = <T extends Parameters<typeof Type.Union>[0][number]>(
+  schema: T,
+) => Type.Union([schema, Type.Null()]);
 
 /** What a person let an agent do: only read, or act as they do. */
-export const McpAccess = Type.Union([Type.Literal("read-only"), Type.Literal("full-access")]);
+export const McpAccess = Type.Union([
+  Type.Literal("read-only"),
+  Type.Literal("full-access"),
+]);
 export type McpAccess = Static<typeof McpAccess>;
 export const MCP_ACCESS: readonly McpAccess[] = ["read-only", "full-access"];
 
@@ -46,7 +50,10 @@ const Issued = Type.Object({
 /** RFC 6749 §5.2: the error a token request is answered with. */
 const Refused = Type.Object({
   ok: Type.Literal(false),
-  error: Type.Union([Type.Literal("invalid_grant"), Type.Literal("invalid_request")]),
+  error: Type.Union([
+    Type.Literal("invalid_grant"),
+    Type.Literal("invalid_request"),
+  ]),
   description: Type.String(),
 });
 export type McpIssued = Static<typeof Issued>;
@@ -57,7 +64,8 @@ export const mcp = contract("mcp", {
     scope: "app",
     input: Type.Object({}),
     output: Type.Object({ clients: Type.Array(McpClient) }),
-    description: "The agents you signed in through the MCP server. The owner sees everyone's.",
+    description:
+      "The agents you signed in through the MCP server. The owner sees everyone's.",
     doors: {
       http: { method: "GET", path: "/mcp/clients" },
       cli: { path: "mcp clients", summary: "List agents signed in over MCP" },
@@ -69,7 +77,8 @@ export const mcp = contract("mcp", {
     person: true,
     input: Type.Object({ clientId: Type.String() }),
     output: Ok,
-    description: "Sign an agent out of the MCP server: your own, or anyone's as the owner.",
+    description:
+      "Sign an agent out of the MCP server: your own, or anyone's as the owner.",
     doors: { http: { method: "DELETE", path: "/mcp/clients/:clientId" } },
   }),
   /** The gateway's, once a person approved a sign-in: a code the agent trades for tokens. */
@@ -112,7 +121,10 @@ export const mcp = contract("mcp", {
     internal: true,
     audit: false,
     secret: ["refreshToken"],
-    input: Type.Object({ refreshToken: Type.String(), clientId: Type.String() }),
+    input: Type.Object({
+      refreshToken: Type.String(),
+      clientId: Type.String(),
+    }),
     output: Type.Union([Issued, Refused]),
   }),
   /** The gateway's question: whose access token is this? Null for one unknown or expired. */

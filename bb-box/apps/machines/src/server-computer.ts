@@ -31,7 +31,14 @@
  */
 import { followJoins, members } from "@bb-box/app-kit";
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync, closeSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  writeFileSync,
+  closeSync,
+} from "node:fs";
 import { join } from "node:path";
 import { Context, Effect, Layer } from "effect";
 import { Links } from "./links.ts";
@@ -45,7 +52,8 @@ const NAME = "server";
 export const STARTING_MS = 20_000;
 /** How long the daemon has, when Machines stops, to stop everything and exit. */
 const STOP_ALL_MS = 6_000;
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms).unref());
+const sleep = (ms: number) =>
+  new Promise((resolve) => setTimeout(resolve, ms).unref());
 
 export interface ServerComputerShape {
   /**
@@ -55,9 +63,10 @@ export interface ServerComputerShape {
   readonly settle: (sees: (machineId: string) => boolean) => Promise<void>;
 }
 
-export class ServerComputer extends Context.Service<ServerComputer, ServerComputerShape>()(
-  "machines/ServerComputer",
-) {
+export class ServerComputer extends Context.Service<
+  ServerComputer,
+  ServerComputerShape
+>()("machines/ServerComputer") {
   static readonly layer = Layer.effect(
     ServerComputer,
     Effect.gen(function* () {
@@ -75,7 +84,8 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
       /** The machine's id, its record made now where there is an owner and none was made. */
       const machineId = async (): Promise<string | undefined> => {
         const made = store.meta("server");
-        if (made !== undefined) return store.machine(made) === undefined ? undefined : made;
+        if (made !== undefined)
+          return store.machine(made) === undefined ? undefined : made;
         const owner = await members().then(
           (all) => all.find((member) => member.role === "owner"),
           () => undefined,
@@ -84,10 +94,14 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
         // Two looks at once make one record.
         return store.transaction(() => {
           const since = store.meta("server");
-          if (since !== undefined) return store.machine(since) === undefined ? undefined : since;
+          if (since !== undefined)
+            return store.machine(since) === undefined ? undefined : since;
           const id = newId("mch");
           const taken = (name: string) =>
-            store.get("select id from machine where name = ? collate nocase", name) !== undefined;
+            store.get(
+              "select id from machine where name = ? collate nocase",
+              name,
+            ) !== undefined;
           let name = NAME;
           for (let n = 2; taken(name); n++) name = `${NAME}-${n}`;
           store.run(
@@ -108,7 +122,8 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
         try {
           const pid = Number(readFileSync(pidFile, "utf8"));
           const command = readFileSync(`/proc/${pid}/cmdline`, "utf8");
-          if (command.includes(settings.serverDaemon)) process.kill(pid, "SIGTERM");
+          if (command.includes(settings.serverDaemon))
+            process.kill(pid, "SIGTERM");
         } catch {
           // None, or not ours.
         }
@@ -118,7 +133,9 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
         mkdirSync(folder, { recursive: true, mode: 0o700 });
         const config = (() => {
           try {
-            return JSON.parse(readFileSync(join(folder, "daemon.json"), "utf8")) as {
+            return JSON.parse(
+              readFileSync(join(folder, "daemon.json"), "utf8"),
+            ) as {
               server?: string;
               computerId?: string;
             };
@@ -127,7 +144,8 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
           }
         })();
         // What it kept still leads here: it carries on. Otherwise it enrolls, as any computer.
-        const carryOn = config?.server === settings.localOpenUrl && config.computerId === id;
+        const carryOn =
+          config?.server === settings.localOpenUrl && config.computerId === id;
         // What the platform told Machines is not for what runs on the machine.
         const own = Object.entries(process.env).filter(
           ([name]) => !name.startsWith("BB_") && name !== "PORT",
@@ -152,7 +170,8 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
           closeSync(log);
         }
         child = started;
-        if (started.pid !== undefined) writeFileSync(pidFile, String(started.pid));
+        if (started.pid !== undefined)
+          writeFileSync(pidFile, String(started.pid));
         const at = Date.now();
         let over = false;
         const again = (why: string) => {
@@ -168,7 +187,9 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
             if (!stopping && store.machine(id) !== undefined) start(id);
           });
         };
-        started.on("error", (error) => again(`could not be started (${error.message})`));
+        started.on("error", (error) =>
+          again(`could not be started (${error.message})`),
+        );
         started.on("exit", (code) => again(`ended (${code ?? "signal"})`));
       };
 
@@ -187,7 +208,9 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
       };
 
       const lookFailed = (error: unknown) => {
-        console.error(`The server's computer could not be looked for: ${String(error)}`);
+        console.error(
+          `The server's computer could not be looked for: ${String(error)}`,
+        );
         return undefined;
       };
 
@@ -220,7 +243,8 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
             onJoined: async () => {
               for (let attempt = 0; !stopping && attempt < 10; attempt++) {
                 const id = await look().catch(lookFailed);
-                if (id !== undefined || store.meta("server") !== undefined) return unfollow();
+                if (id !== undefined || store.meta("server") !== undefined)
+                  return unfollow();
                 await sleep(500);
               }
             },
@@ -234,7 +258,8 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
             const running = child;
             if (running === undefined) return;
             const exited = new Promise<void>((resolve) => {
-              if (running.exitCode !== null || running.signalCode !== null) return resolve();
+              if (running.exitCode !== null || running.signalCode !== null)
+                return resolve();
               running.once("exit", () => resolve());
             });
             running.kill("SIGUSR2");
@@ -243,7 +268,9 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
               sleep(STOP_ALL_MS).then(() => false),
             ]);
             if (!ended) {
-              console.error("The server's computer's daemon did not stop in time: it is killed.");
+              console.error(
+                "The server's computer's daemon did not stop in time: it is killed.",
+              );
               running.kill("SIGKILL");
             }
           }),

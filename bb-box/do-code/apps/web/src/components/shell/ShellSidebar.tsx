@@ -112,13 +112,21 @@ function DesktopSidebar({
     minSize: minWidth,
     maxSize: Math.max(minWidth, maxWidth),
   });
-  const width = clampThreadSidebarWidth(resizable.size, minWidth, Math.max(minWidth, maxWidth));
+  const width = clampThreadSidebarWidth(
+    resizable.size,
+    minWidth,
+    Math.max(minWidth, maxWidth),
+  );
 
   // The width is kept once a drag (or a key on the handle) settles.
   useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
-        setLocalStorageItem(THREAD_SIDEBAR_WIDTH_STORAGE_KEY, resizable.size, Schema.Finite);
+        setLocalStorageItem(
+          THREAD_SIDEBAR_WIDTH_STORAGE_KEY,
+          resizable.size,
+          Schema.Finite,
+        );
       } catch (error) {
         console.error("Could not persist sidebar width.", error);
       }

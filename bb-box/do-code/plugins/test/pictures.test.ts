@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { MAX_PICTURES_PER_REPLY, pictureKey, picturesNamedIn } from "../machines/pictures.ts";
+import {
+  MAX_PICTURES_PER_REPLY,
+  pictureKey,
+  picturesNamedIn,
+} from "../machines/pictures.ts";
 
 describe("the pictures a reply shows", () => {
   it("are the files its Markdown images name, each once", () => {
@@ -40,6 +44,8 @@ describe("the pictures a reply shows", () => {
   });
 
   it("are kept under their path", () => {
-    expect(pictureKey("/tmp/my shots/one.png")).toBe("media/%2Ftmp%2Fmy%20shots%2Fone.png");
+    expect(pictureKey("/tmp/my shots/one.png")).toBe(
+      "media/%2Ftmp%2Fmy%20shots%2Fone.png",
+    );
   });
 });

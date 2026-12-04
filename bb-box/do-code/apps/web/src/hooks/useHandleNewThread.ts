@@ -10,7 +10,12 @@ import {
   useComposerDraftStore,
 } from "../composerDraftStore";
 import { newDraftId, newThreadId } from "../lib/utils";
-import { readProject, readThreadShell, useProject, useQuietThreadShell } from "../state/entities";
+import {
+  readProject,
+  readThreadShell,
+  useProject,
+  useQuietThreadShell,
+} from "../state/entities";
 import {
   hasExplicitComposerModel,
   resolveNewDraftStartFromOrigin,
@@ -28,19 +33,26 @@ interface NewThreadWorkspaceOptions {
   startFromOrigin?: boolean;
 }
 
-function pickExplicitWorkspaceOptions(options: NewThreadWorkspaceOptions | undefined) {
+function pickExplicitWorkspaceOptions(
+  options: NewThreadWorkspaceOptions | undefined,
+) {
   return {
     ...(options?.branch !== undefined ? { branch: options.branch } : {}),
-    ...(options?.worktreePath !== undefined ? { worktreePath: options.worktreePath } : {}),
+    ...(options?.worktreePath !== undefined
+      ? { worktreePath: options.worktreePath }
+      : {}),
     ...(options?.envMode !== undefined ? { envMode: options.envMode } : {}),
-    ...(options?.startFromOrigin !== undefined ? { startFromOrigin: options.startFromOrigin } : {}),
+    ...(options?.startFromOrigin !== undefined
+      ? { startFromOrigin: options.startFromOrigin }
+      : {}),
   };
 }
 
 export function useNewThreadHandler() {
   const router = useRouter();
   const getCurrentRouteTarget = () => {
-    const currentRouteParams = router.state.matches[router.state.matches.length - 1]?.params ?? {};
+    const currentRouteParams =
+      router.state.matches[router.state.matches.length - 1]?.params ?? {};
     return resolveThreadRouteTarget(currentRouteParams);
   };
 
@@ -64,10 +76,13 @@ export function useNewThreadHandler() {
       setModel,
     } = useComposerDraftStore.getState();
     const requestingRouteHref = router.state.location.href;
-    const routeChangedSinceRequest = () => router.state.location.href !== requestingRouteHref;
+    const routeChangedSinceRequest = () =>
+      router.state.location.href !== requestingRouteHref;
     const currentRouteTarget = getCurrentRouteTarget();
     const carrySourceShell =
-      currentRouteTarget?.kind === "server" ? readThreadShell(currentRouteTarget.threadRef) : null;
+      currentRouteTarget?.kind === "server"
+        ? readThreadShell(currentRouteTarget.threadRef)
+        : null;
     const carrySourceComposer = currentRouteTarget
       ? getComposerDraft(
           currentRouteTarget.kind === "server"
@@ -75,21 +90,26 @@ export function useNewThreadHandler() {
             : currentRouteTarget.draftId,
         )
       : null;
-    const carryModel = carrySourceComposer?.model ?? carrySourceShell?.model ?? null;
+    const carryModel =
+      carrySourceComposer?.model ?? carrySourceShell?.model ?? null;
     // Every thread is in the server's one workspace.
     const project = readProject() ?? undefined;
     const abandonedSinceRequest = () =>
-      routeChangedSinceRequest() || (project !== undefined && readProject() === null);
+      routeChangedSinceRequest() ||
+      (project !== undefined && readProject() === null);
     const resolveModelOverride = (destinationDraftId: DraftId) =>
       resolveNewThreadModelOverride({
         projectDefaultSelection: appSettings.newThreadModel,
         carrySelection: carryModel,
         carrySourceDraftId:
-          currentRouteTarget?.kind === "draft" ? currentRouteTarget.draftId : null,
+          currentRouteTarget?.kind === "draft"
+            ? currentRouteTarget.draftId
+            : null,
         destinationDraftId,
       });
     // Every thread starts in its place's own checkout: Do Code has no worktree default.
-    const resolveDefaultEnvMode = async (): Promise<DraftThreadEnvMode> => "local";
+    const resolveDefaultEnvMode = async (): Promise<DraftThreadEnvMode> =>
+      "local";
     const hasBranchOption = options?.branch !== undefined;
     const hasWorktreePathOption = options?.worktreePath !== undefined;
     const hasEnvModeOption = options?.envMode !== undefined;
@@ -110,7 +130,9 @@ export function useNewThreadHandler() {
     }
     const emptyStoredDraftThread =
       reusableStoredDraftThread &&
-      !composerDraftHasUserContent(getComposerDraft(reusableStoredDraftThread.draftId))
+      !composerDraftHasUserContent(
+        getComposerDraft(reusableStoredDraftThread.draftId),
+      )
         ? reusableStoredDraftThread
         : null;
     const latestActiveDraftThread: DraftThreadState | null = currentRouteTarget
@@ -124,7 +146,10 @@ export function useNewThreadHandler() {
           currentRouteTarget?.kind === "draft" &&
           currentRouteTarget.draftId === emptyStoredDraftThread.draftId;
         const hasExplicitWorkspaceOption =
-          hasBranchOption || hasWorktreePathOption || hasEnvModeOption || hasStartFromOriginOption;
+          hasBranchOption ||
+          hasWorktreePathOption ||
+          hasEnvModeOption ||
+          hasStartFromOriginOption;
         let workspaceContext: NewThreadWorkspaceOptions | null = null;
         if (hasExplicitWorkspaceOption) {
           workspaceContext = pickExplicitWorkspaceOptions(options);
@@ -145,13 +170,20 @@ export function useNewThreadHandler() {
             routeTargetNow?.kind === "draft" &&
             routeTargetNow.draftId === emptyStoredDraftThread.draftId;
           const promotedMeanwhile =
-            storedDraftThreadRef !== null && readThreadShell(storedDraftThreadRef) !== null;
+            storedDraftThreadRef !== null &&
+            readThreadShell(storedDraftThreadRef) !== null;
           const remappedMeanwhile =
-            getLandingDraftSession()?.draftId !== emptyStoredDraftThread.draftId;
+            getLandingDraftSession()?.draftId !==
+            emptyStoredDraftThread.draftId;
           const investedMeanwhile = composerDraftHasUserContent(
             getComposerDraft(emptyStoredDraftThread.draftId),
           );
-          if (openedMeanwhile || promotedMeanwhile || remappedMeanwhile || investedMeanwhile) {
+          if (
+            openedMeanwhile ||
+            promotedMeanwhile ||
+            remappedMeanwhile ||
+            investedMeanwhile
+          ) {
             return null;
           }
           workspaceContext = {
@@ -165,14 +197,21 @@ export function useNewThreadHandler() {
           };
         }
         if (workspaceContext) {
-          setDraftThreadContext(emptyStoredDraftThread.draftId, workspaceContext);
+          setDraftThreadContext(
+            emptyStoredDraftThread.draftId,
+            workspaceContext,
+          );
         }
         const storedDraft = getComposerDraft(emptyStoredDraftThread.draftId);
         if (!hasExplicitComposerModel(storedDraft)) {
           applyStickyState(emptyStoredDraftThread.draftId);
-          const modelOverride = resolveModelOverride(emptyStoredDraftThread.draftId);
+          const modelOverride = resolveModelOverride(
+            emptyStoredDraftThread.draftId,
+          );
           if (modelOverride) {
-            setModel(emptyStoredDraftThread.draftId, modelOverride, { replaceThinking: true });
+            setModel(emptyStoredDraftThread.draftId, modelOverride, {
+              replaceThinking: true,
+            });
           }
         }
         setLandingDraftThreadId(emptyStoredDraftThread.draftId, {
@@ -211,7 +250,10 @@ export function useNewThreadHandler() {
         hasEnvModeOption ||
         hasStartFromOriginOption
       ) {
-        setDraftThreadContext(currentRouteTarget.draftId, pickExplicitWorkspaceOptions(options));
+        setDraftThreadContext(
+          currentRouteTarget.draftId,
+          pickExplicitWorkspaceOptions(options),
+        );
       }
       setLandingDraftThreadId(currentRouteTarget.draftId, {
         threadId: latestActiveDraftThread.threadId,
@@ -228,7 +270,8 @@ export function useNewThreadHandler() {
     const threadId = newThreadId();
     const createdAt = new Date().toISOString();
     return (async () => {
-      const initialEnvMode = options?.envMode ?? (await resolveDefaultEnvMode());
+      const initialEnvMode =
+        options?.envMode ?? (await resolveDefaultEnvMode());
       if (abandonedSinceRequest()) {
         return null;
       }
@@ -284,8 +327,10 @@ export function useNewThreadHandler() {
 
 export function useHandleNewThread() {
   const routeTarget = useThreadRouteTarget();
-  const routeThreadRef = routeTarget?.kind === "server" ? routeTarget.threadRef : null;
-  const routeDraftId = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
+  const routeThreadRef =
+    routeTarget?.kind === "server" ? routeTarget.threadRef : null;
+  const routeDraftId =
+    routeTarget?.kind === "draft" ? routeTarget.draftId : null;
   const activeThread = useQuietThreadShell(routeThreadRef);
   const getDraftThread = useComposerDraftStore((store) => store.getDraftThread);
   const activeDraftThread = useComposerDraftStore(() =>

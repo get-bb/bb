@@ -26,13 +26,16 @@ interface CommandPaletteNavigation {
   readonly execute: (value: string) => void;
 }
 
-const CommandPaletteNavigationContext = createContext<CommandPaletteNavigation | null>(null);
+const CommandPaletteNavigationContext =
+  createContext<CommandPaletteNavigation | null>(null);
 
 /** Highlight and activation for the rows that `CommandPaletteContent` lists. */
 export function useCommandPaletteNavigation(): CommandPaletteNavigation {
   const navigation = use(CommandPaletteNavigationContext);
   if (navigation === null) {
-    throw new Error("Command palette rows must render inside CommandPaletteContent.");
+    throw new Error(
+      "Command palette rows must render inside CommandPaletteContent.",
+    );
   }
   return navigation;
 }
@@ -56,7 +59,10 @@ interface CommandPaletteContentProps {
   /** Values of the selectable rows, in the order they are listed. */
   readonly itemValues: ReadonlyArray<string>;
   readonly highlightedValue: string | null;
-  readonly onHighlight: (value: string, reason: CommandPaletteHighlightReason) => void;
+  readonly onHighlight: (
+    value: string,
+    reason: CommandPaletteHighlightReason,
+  ) => void;
   readonly onExecute: (value: string) => void;
   readonly escapeLabel?: string;
   readonly footerActionLabel?: string;
@@ -94,7 +100,8 @@ export function CommandPaletteContent({
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
   const highlightedValue =
-    trackedHighlightedValue !== null && itemValues.includes(trackedHighlightedValue)
+    trackedHighlightedValue !== null &&
+    itemValues.includes(trackedHighlightedValue)
       ? trackedHighlightedValue
       : (itemValues[0] ?? null);
 
@@ -108,7 +115,8 @@ export function CommandPaletteContent({
 
   function moveHighlight(offset: number): void {
     if (itemValues.length === 0) return;
-    const current = highlightedValue === null ? -1 : itemValues.indexOf(highlightedValue);
+    const current =
+      highlightedValue === null ? -1 : itemValues.indexOf(highlightedValue);
     const next =
       current === -1
         ? offset > 0
@@ -121,7 +129,12 @@ export function CommandPaletteContent({
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     onInputKeyDown?.(event);
-    if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229
+    )
+      return;
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     switch (event.key) {
       case "ArrowDown":
@@ -135,7 +148,8 @@ export function CommandPaletteContent({
       case "PageDown":
       case "PageUp": {
         event.preventDefault();
-        const value = event.key === "PageDown" ? itemValues.at(-1) : itemValues[0];
+        const value =
+          event.key === "PageDown" ? itemValues.at(-1) : itemValues[0];
         if (value !== undefined) onHighlight(value, "keyboard");
         return;
       }
@@ -175,7 +189,9 @@ export function CommandPaletteContent({
             aria-autocomplete="list"
             aria-controls={listId}
             aria-activedescendant={
-              highlightedValue === null ? undefined : optionIdFor(listId, highlightedValue)
+              highlightedValue === null
+                ? undefined
+                : optionIdFor(listId, highlightedValue)
             }
           />
         </div>

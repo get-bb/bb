@@ -31,16 +31,18 @@ const ENTRIES: ReadonlyArray<ThirdPartyLicenseEntry> = [
 
 describe("third-party license manifests", () => {
   it("decodes the generated manifest shape", () => {
-    expect(decodeThirdPartyLicenseManifest({ schemaVersion: 1, entries: ENTRIES })).toEqual({
+    expect(
+      decodeThirdPartyLicenseManifest({ schemaVersion: 1, entries: ENTRIES }),
+    ).toEqual({
       schemaVersion: 1,
       entries: ENTRIES,
     });
   });
 
   it("rejects unsupported manifest versions", () => {
-    expect(() => decodeThirdPartyLicenseManifest({ schemaVersion: 2, entries: [] })).toThrow(
-      "unsupported format",
-    );
+    expect(() =>
+      decodeThirdPartyLicenseManifest({ schemaVersion: 2, entries: [] }),
+    ).toThrow("unsupported format");
   });
 
   it("rejects unsafe source links", () => {
@@ -54,31 +56,53 @@ describe("third-party license manifests", () => {
 
   it("rejects duplicate navigation keys", () => {
     expect(() =>
-      decodeThirdPartyLicenseManifest({ schemaVersion: 1, entries: [ENTRIES[0]!, ENTRIES[0]!] }),
+      decodeThirdPartyLicenseManifest({
+        schemaVersion: 1,
+        entries: [ENTRIES[0]!, ENTRIES[0]!],
+      }),
     ).toThrow("duplicate entry");
   });
 
   it("filters by package, license, version, and bundle", () => {
-    expect(filterThirdPartyLicenseEntries(ENTRIES, "react 19.2")).toEqual([ENTRIES[0]]);
-    expect(filterThirdPartyLicenseEntries(ENTRIES, "cc-by mobile")).toEqual([ENTRIES[1]]);
+    expect(filterThirdPartyLicenseEntries(ENTRIES, "react 19.2")).toEqual([
+      ENTRIES[0],
+    ]);
+    expect(filterThirdPartyLicenseEntries(ENTRIES, "cc-by mobile")).toEqual([
+      ENTRIES[1],
+    ]);
     expect(filterThirdPartyLicenseEntries(ENTRIES, "apache")).toEqual([]);
   });
 
   it("formats platform bundle names for display", () => {
     expect(
-      formatLicenseBundles(["android", "assets", "ios", "mobile", "plugin", "constructor"]),
+      formatLicenseBundles([
+        "android",
+        "assets",
+        "ios",
+        "mobile",
+        "plugin",
+        "constructor",
+      ]),
     ).toBe("Android, Assets, iOS, Mobile, plugin, constructor");
   });
 
   it("uses path-safe navigation keys for scoped packages", () => {
-    expect(thirdPartyLicenseEntryKey({ ...ENTRIES[0]!, name: "@scope/package" })).not.toContain(
-      "/",
-    );
+    expect(
+      thirdPartyLicenseEntryKey({ ...ENTRIES[0]!, name: "@scope/package" }),
+    ).not.toContain("/");
   });
 
   it("uses distinct navigation keys when names and versions contain delimiters", () => {
-    const first = thirdPartyLicenseEntryKey({ ...ENTRIES[0]!, name: "a:1", version: null });
-    const second = thirdPartyLicenseEntryKey({ ...ENTRIES[0]!, name: "a", version: "1:custom" });
+    const first = thirdPartyLicenseEntryKey({
+      ...ENTRIES[0]!,
+      name: "a:1",
+      version: null,
+    });
+    const second = thirdPartyLicenseEntryKey({
+      ...ENTRIES[0]!,
+      name: "a",
+      version: "1:custom",
+    });
 
     expect(first).not.toBe(second);
   });

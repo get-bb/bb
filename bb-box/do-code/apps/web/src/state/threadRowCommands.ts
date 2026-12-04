@@ -13,11 +13,17 @@ import { threadRowsStore } from "./threadRows";
 
 type ThreadInput = { readonly threadId: ThreadId };
 type Planned =
-  | { readonly op: string; readonly input?: Record<string, unknown>; readonly change?: RowChange }
+  | {
+      readonly op: string;
+      readonly input?: Record<string, unknown>;
+      readonly change?: RowChange;
+    }
   | { readonly reject: string };
 
 const failed = (error: unknown): AtomCommandResult<void, Error> =>
-  AsyncResult.failure(Cause.fail(error instanceof Error ? error : new Error(String(error))));
+  AsyncResult.failure(
+    Cause.fail(error instanceof Error ? error : new Error(String(error))),
+  );
 
 function rowCommand<Input extends ThreadInput>(
   label: string,
@@ -27,11 +33,17 @@ function rowCommand<Input extends ThreadInput>(
     label,
     run: async (_registry, input) => {
       const rows = await threadRowsStore();
-      if (rows === undefined) return failed(new Error("You are signed out. Sign in again."));
+      if (rows === undefined)
+        return failed(new Error("You are signed out. Sign in again."));
       const planned = plan(input, Date.now());
       if ("reject" in planned) return failed(new Error(planned.reject));
       try {
-        await rows.act(input.threadId, planned.op, planned.input ?? {}, planned.change);
+        await rows.act(
+          input.threadId,
+          planned.op,
+          planned.input ?? {},
+          planned.change,
+        );
         return AsyncResult.success(undefined);
       } catch (error) {
         return failed(error);
@@ -69,13 +81,19 @@ const waitsOrWorks = (summary: ThreadSummary) =>
   summary.status === "working" ||
   summary.status === "waiting";
 const withoutPending = (summary: ThreadSummary): Partial<ThreadSummary> =>
-  summary.facts === undefined ? {} : { facts: { ...summary.facts, pending: null } };
+  summary.facts === undefined
+    ? {}
+    : { facts: { ...summary.facts, pending: null } };
 
-export const archive = rowCommand("do-code:thread:archive", () => ({ op: "threads.archive" }));
+export const archive = rowCommand("do-code:thread:archive", () => ({
+  op: "threads.archive",
+}));
 export const unarchive = rowCommand("do-code:thread:unarchive", () => ({
   op: "threads.unarchive",
 }));
-export const deleteThread = rowCommand("do-code:thread:delete", () => ({ op: "threads.delete" }));
+export const deleteThread = rowCommand("do-code:thread:delete", () => ({
+  op: "threads.delete",
+}));
 
 export const settle = rowCommand("do-code:thread:settle", (_input, now) => ({
   op: "threads.settle",
@@ -112,63 +130,79 @@ export const unsettle = rowCommand<ThreadInput & { readonly reason: "user" }>(
   }),
 );
 
-export const snooze = rowCommand<ThreadInput & { readonly snoozedUntil: string }>(
-  "do-code:thread:snooze",
-  (input, now) => {
-    const until = Date.parse(input.snoozedUntil);
-    if (Number.isNaN(until)) return { reject: "That is not a time to snooze until." };
-    return {
-      op: "threads.snooze",
-      input: { until },
-      change: (summary) =>
-        (summary.facts?.pending ?? null) !== null || !(until > now)
-          ? summary
-          : withViewer(summary, { snoozedUntil: until, snoozedAt: now }, withoutPending(summary)),
-    };
-  },
-);
+export const snooze = rowCommand<
+  ThreadInput & { readonly snoozedUntil: string }
+>("do-code:thread:snooze", (input, now) => {
+  const until = Date.parse(input.snoozedUntil);
+  if (Number.isNaN(until))
+    return { reject: "That is not a time to snooze until." };
+  return {
+    op: "threads.snooze",
+    input: { until },
+    change: (summary) =>
+      (summary.facts?.pending ?? null) !== null || !(until > now)
+        ? summary
+        : withViewer(
+            summary,
+            { snoozedUntil: until, snoozedAt: now },
+            withoutPending(summary),
+          ),
+  };
+});
 
 export const unsnooze = rowCommand<ThreadInput & { readonly reason: "user" }>(
   "do-code:thread:unsnooze",
   () => ({
     op: "threads.snooze",
     input: { until: null },
-    change: (summary) => withViewer(summary, { snoozedUntil: null, snoozedAt: null }),
+    change: (summary) =>
+      withViewer(summary, { snoozedUntil: null, snoozedAt: null }),
   }),
 );
 
-export const setAutoSettle = rowCommand<ThreadInput & { readonly enabled: boolean }>(
-  "do-code:thread:set-auto-settle",
-  (input, now) => ({
-    op: "threads.setAutoSettle",
-    input: { enabled: input.enabled },
-    change: (summary) => ({
-      ...summary,
-      autoSettleDisabledAt: input.enabled ? null : (summary.autoSettleDisabledAt ?? now),
-    }),
+export const setAutoSettle = rowCommand<
+  ThreadInput & { readonly enabled: boolean }
+>("do-code:thread:set-auto-settle", (input, now) => ({
+  op: "threads.setAutoSettle",
+  input: { enabled: input.enabled },
+  change: (summary) => ({
+    ...summary,
+    autoSettleDisabledAt: input.enabled
+      ? null
+      : (summary.autoSettleDisabledAt ?? now),
   }),
-);
+}));
 
 export const pin = rowCommand<ThreadInput & { readonly orderKey?: string }>(
   "do-code:thread:pin",
   (input, now) => ({
     op: "threads.pin",
-    input: { pinned: true, ...(input.orderKey === undefined ? {} : { orderKey: input.orderKey }) },
+    input: {
+      pinned: true,
+      ...(input.orderKey === undefined ? {} : { orderKey: input.orderKey }),
+    },
     change: (summary) => {
       const pinnedAt = summary.viewer?.pinnedAt ?? summary.pinnedAt ?? null;
       // A pin brings a thread back from settled and from snoozed.
-      const settled = summary.settledAt !== null || (summary.viewer?.settledAt ?? null) !== null;
+      const settled =
+        summary.settledAt !== null ||
+        (summary.viewer?.settledAt ?? null) !== null;
       return withViewer(
         summary,
         {
           pinnedAt: pinnedAt ?? now,
           pinOrderKey:
-            pinnedAt === null ? (input.orderKey ?? null) : (summary.viewer?.pinOrderKey ?? null),
+            pinnedAt === null
+              ? (input.orderKey ?? null)
+              : (summary.viewer?.pinOrderKey ?? null),
           ...(settled ? { settledAt: null, unsettledAt: now } : {}),
           snoozedUntil: null,
           snoozedAt: null,
         },
-        { pinnedAt: pinnedAt ?? now, ...(settled ? { settledAt: null, settledBy: null } : {}) },
+        {
+          pinnedAt: pinnedAt ?? now,
+          ...(settled ? { settledAt: null, settledBy: null } : {}),
+        },
       );
     },
   }),
@@ -178,26 +212,28 @@ export const unpin = rowCommand("do-code:thread:unpin", () => ({
   op: "threads.pin",
   input: { pinned: false },
   change: (summary) =>
-    withViewer(summary, { pinnedAt: null, pinOrderKey: null }, { pinnedAt: null }),
+    withViewer(
+      summary,
+      { pinnedAt: null, pinOrderKey: null },
+      { pinnedAt: null },
+    ),
 }));
 
-export const reorderPin = rowCommand<ThreadInput & { readonly orderKey: string }>(
-  "do-code:thread:reorder-pin",
-  (input) => ({
-    op: "threads.reorder",
-    input: { shelf: "pinned", orderKey: input.orderKey },
-    change: (summary) => withViewer(summary, { pinOrderKey: input.orderKey }),
-  }),
-);
+export const reorderPin = rowCommand<
+  ThreadInput & { readonly orderKey: string }
+>("do-code:thread:reorder-pin", (input) => ({
+  op: "threads.reorder",
+  input: { shelf: "pinned", orderKey: input.orderKey },
+  change: (summary) => withViewer(summary, { pinOrderKey: input.orderKey }),
+}));
 
-export const reorderActive = rowCommand<ThreadInput & { readonly orderKey: string }>(
-  "do-code:thread:reorder-active",
-  (input) => ({
-    op: "threads.reorder",
-    input: { shelf: "active", orderKey: input.orderKey },
-    change: (summary) => withViewer(summary, { activeOrderKey: input.orderKey }),
-  }),
-);
+export const reorderActive = rowCommand<
+  ThreadInput & { readonly orderKey: string }
+>("do-code:thread:reorder-active", (input) => ({
+  op: "threads.reorder",
+  input: { shelf: "active", orderKey: input.orderKey },
+  change: (summary) => withViewer(summary, { activeOrderKey: input.orderKey }),
+}));
 
 /** Seen as of a time; the server never moves a look back. */
 export const visit = rowCommand<ThreadInput & { readonly visitedAt: string }>(

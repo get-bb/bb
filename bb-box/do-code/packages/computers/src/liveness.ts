@@ -67,7 +67,10 @@ export type LivenessOptions = {
 };
 
 /** Watch one socket from now until it is stopped. The caller stops it when the socket closes. */
-export function watchLiveness(socket: WatchedSocket, options: LivenessOptions = {}): Liveness {
+export function watchLiveness(
+  socket: WatchedSocket,
+  options: LivenessOptions = {},
+): Liveness {
   const timings = { ...LIVENESS, ...options.timings };
   let stopped = false;
   let answerDue: ReturnType<typeof setTimeout> | undefined;
@@ -95,7 +98,8 @@ export function watchLiveness(socket: WatchedSocket, options: LivenessOptions = 
           held().then(
             (has) => {
               // Asked of a socket that has since closed, the answer is about another one.
-              if (has === false && socket.readyState === OPEN) lose("elsewhere");
+              if (has === false && socket.readyState === OPEN)
+                lose("elsewhere");
             },
             () => undefined,
           );

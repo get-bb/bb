@@ -10,7 +10,11 @@ import { helloApi } from "./api.ts";
 const file = join(process.env["BB_DATA_DIR"] ?? ".", "hello.json");
 const state: { greeting: string; count: number } = (() => {
   try {
-    return { greeting: "Hello", count: 0, ...JSON.parse(readFileSync(file, "utf8")) };
+    return {
+      greeting: "Hello",
+      count: 0,
+      ...JSON.parse(readFileSync(file, "utf8")),
+    };
   } catch {
     return { greeting: "Hello", count: 0 };
   }
@@ -18,7 +22,14 @@ const state: { greeting: string; count: number } = (() => {
 const save = () => writeFileSync(file, JSON.stringify(state));
 
 /** Every call this backend has received, so a test can see that one never arrived. */
-const calls = { whoami: 0, greeting: 0, greet: 0, count: 0, increment: 0, "internal.stats": 0 };
+const calls = {
+  whoami: 0,
+  greeting: 0,
+  greet: 0,
+  count: 0,
+  increment: 0,
+  "internal.stats": 0,
+};
 /** Raw connections (ticks responses and sockets) open now, and closed so far. */
 const raw = { open: 0, closed: 0 };
 const opened = (onClose: (done: () => void) => void) => {
@@ -57,7 +68,10 @@ serve(
       calls.increment++;
       state.count++;
       save();
-      await publish(helloApi, "counter", undefined, { type: "count", value: state.count });
+      await publish(helloApi, "counter", undefined, {
+        type: "count",
+        value: state.count,
+      });
       return { value: state.count };
     },
     "internal.stats": () => {
@@ -75,7 +89,8 @@ serve(
               "cache-control": "no-store",
             });
             let tick = 0;
-            const send = () => response.write(`data: ${JSON.stringify({ tick: ++tick })}\n\n`);
+            const send = () =>
+              response.write(`data: ${JSON.stringify({ tick: ++tick })}\n\n`);
             send();
             const timer = setInterval(send, 1000);
             opened((done) =>
@@ -87,7 +102,11 @@ serve(
             return;
           }
           response.writeHead(404, { "content-type": "application/json" });
-          response.end(JSON.stringify({ error: { name: "NotFound", message: "Nothing here." } }));
+          response.end(
+            JSON.stringify({
+              error: { name: "NotFound", message: "Nothing here." },
+            }),
+          );
         },
         websocket: (socket) => {
           opened((done) => socket.on("close", done));

@@ -8,9 +8,22 @@
  */
 import type { MemberEvent } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { cleanUp, type Person, type Running, withTwo } from "../../../platform/test/platform.ts";
+import {
+  cleanUp,
+  type Person,
+  type Running,
+  withTwo,
+} from "../../../platform/test/platform.ts";
 import { serversComputer, withComputer } from "./computer.ts";
-import { Client, echoEnv, requestId, settled, Told, toolsOf, type View } from "./helpers.ts";
+import {
+  Client,
+  echoEnv,
+  requestId,
+  settled,
+  Told,
+  toolsOf,
+  type View,
+} from "./helpers.ts";
 
 let platform: Running;
 let ws: string;
@@ -19,7 +32,11 @@ let ada: Client;
 let bea: Client;
 
 beforeAll(async () => {
-  ({ platform, workspace: ws, ...people } = await withTwo(withComputer(echoEnv)));
+  ({
+    platform,
+    workspace: ws,
+    ...people
+  } = await withTwo(withComputer(echoEnv)));
   await platform.waitFor(/\[do-code\] ready/, 120_000);
   await serversComputer(platform, people.ada, ws);
   ada = new Client(platform, people.ada, ws);
@@ -58,18 +75,35 @@ async function said(client: Client, threadId: string, text: string) {
   const view = await follow(client, threadId);
   const before = view.state!.messages.length;
   await client.ok("threads.send", { threadId, text, requestId: requestId() });
-  return view.until((state) => settled(state) && state.messages.length > before + 1);
+  return view.until(
+    (state) => settled(state) && state.messages.length > before + 1,
+  );
 }
 
 /** Have the agent call a tool in a thread; the call, as the thread shows it. */
-async function tool(client: Client, threadId: string, name: string, args: unknown) {
-  const state = await said(client, threadId, `/tool ${name} ${JSON.stringify(args)}`);
+async function tool(
+  client: Client,
+  threadId: string,
+  name: string,
+  args: unknown,
+) {
+  const state = await said(
+    client,
+    threadId,
+    `/tool ${name} ${JSON.stringify(args)}`,
+  );
   return toolsOf(state).at(-1)!;
 }
 
-type Schedule = { id: string; prompt: string; threadId: string; enabled: boolean };
+type Schedule = {
+  id: string;
+  prompt: string;
+  threadId: string;
+  enabled: boolean;
+};
 const listOf = async (client: Client) =>
-  ((await client.ok("schedules.list", {})) as { schedules: Schedule[] }).schedules;
+  ((await client.ok("schedules.list", {})) as { schedules: Schedule[] })
+    .schedules;
 
 describe("tasks", () => {
   test("a person's active tasks are counted for them alone, and a thread's go with it when it is deleted", async () => {
@@ -100,10 +134,16 @@ describe("tasks", () => {
     expect(adas.status, JSON.stringify(adas)).toBe("done");
 
     // Bea's thread is deleted, and its tasks with it, then and there.
-    expect((await listOf(bea)).filter((one) => one.threadId === hers)).toHaveLength(20);
+    expect(
+      (await listOf(bea)).filter((one) => one.threadId === hers),
+    ).toHaveLength(20);
     await bea.ok("threads.delete", { threadId: hers });
-    expect((await listOf(bea)).filter((one) => one.threadId === hers)).toEqual([]);
-    expect((await listOf(ada)).map((one) => one.prompt)).toContain("Ada's own task");
+    expect((await listOf(bea)).filter((one) => one.threadId === hers)).toEqual(
+      [],
+    );
+    expect((await listOf(ada)).map((one) => one.prompt)).toContain(
+      "Ada's own task",
+    );
     // So she has room for more.
     const again = await thread(bea);
     const made = await tool(bea, again, "schedule", {
@@ -127,7 +167,11 @@ describe("who is told", () => {
       schedule: "every 1d",
       prompt: "A private task",
     });
-    await tool(ada, threadId, "subthread", { action: "start", title: "Below", task: "say hello" });
+    await tool(ada, threadId, "subthread", {
+      action: "start",
+      title: "Below",
+      task: "say hello",
+    });
     const about = (event: MemberEvent) =>
       event.type === "changed"
         ? event.name
@@ -136,7 +180,12 @@ describe("who is told", () => {
           : event.type === "thread"
             ? `thread ${event.thread.id}`
             : event.type;
-    const watched = ["usage.changed", "usage.summary", "schedules.list", "subthreads.list"];
+    const watched = [
+      "usage.changed",
+      "usage.summary",
+      "schedules.list",
+      "subthreads.list",
+    ];
     // Her own page is told of each.
     await hers.next(her, (event) => about(event) === "subthreads.list");
     const toHer = new Set(hers.since(her).map(about));
@@ -161,10 +210,17 @@ describe("a picture on the thread's machine", () => {
     }
     // The reply shows one, and the thread keeps it as it is then.
     await said(ada, threadId, `![the page](${shown})`);
-    const again = await tool(ada, threadId, "write", { path: shown, content: "LATER-CAPTURE" });
+    const again = await tool(ada, threadId, "write", {
+      path: shown,
+      content: "LATER-CAPTURE",
+    });
     expect(again.status, JSON.stringify(again)).toBe("done");
     const served = async (reader: Client, path: string) => {
-      const { url } = (await reader.ok("pages.link", { kind: "media", threadId, id: path })) as {
+      const { url } = (await reader.ok("pages.link", {
+        kind: "media",
+        threadId,
+        id: path,
+      })) as {
         url: string;
       };
       // Nothing in its path is an escaped "/", which the platform's open routes refuse.

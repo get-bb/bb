@@ -22,7 +22,11 @@ export interface PullRequestRead {
   readonly syncedAt: string;
   readonly closedAt: string | null;
   readonly mergedAt: string | null;
-  readonly reviewDecision: "approved" | "changes-requested" | "review-required" | null;
+  readonly reviewDecision:
+    | "approved"
+    | "changes-requested"
+    | "review-required"
+    | null;
   readonly checksState: "passing" | "failing" | "pending" | null;
 }
 
@@ -32,7 +36,10 @@ const REVIEW = {
   changes_requested: "changes-requested",
   review_required: "review-required",
 } as const;
-const nonBlank = (text: string | null | undefined, fallback: string): string => {
+const nonBlank = (
+  text: string | null | undefined,
+  fallback: string,
+): string => {
   const trimmed = (text ?? "").trim();
   return trimmed === "" ? fallback : trimmed;
 };
@@ -42,15 +49,17 @@ export const pullRequestHost = (pr: PullRequestFact): string =>
   pr.host.toLowerCase().replace(/:\d+$/, "");
 
 /** `owner/repo`. */
-export const pullRequestRepository = (pr: PullRequestFact): string => `${pr.owner}/${pr.repo}`;
+export const pullRequestRepository = (pr: PullRequestFact): string =>
+  `${pr.owner}/${pr.repo}`;
 
 /** When the thread began to track it (ISO). */
 export const pullRequestTrackedAt = (pr: PullRequestFact): string =>
   iso(pr.trackedAt ?? pr.updatedAt);
 
 /** Who tracked it: a person linked it, or the agent's tools did. */
-export const pullRequestTrackedBy = (pr: PullRequestFact): "manual" | "agent" =>
-  pr.trackedBy === "user" ? "manual" : "agent";
+export const pullRequestTrackedBy = (
+  pr: PullRequestFact,
+): "manual" | "agent" => (pr.trackedBy === "user" ? "manual" : "agent");
 
 const reads = new WeakMap<PullRequestFact, PullRequestRead | null>();
 
@@ -70,16 +79,22 @@ export function pullRequestRead(pr: PullRequestFact): PullRequestRead | null {
           updatedAt: iso(pr.updatedAt),
           syncedAt: iso(pr.updatedAt),
           closedAt:
-            (pr.closedAt ?? pr.mergedAt) == null ? null : iso((pr.closedAt ?? pr.mergedAt)!),
+            (pr.closedAt ?? pr.mergedAt) == null
+              ? null
+              : iso((pr.closedAt ?? pr.mergedAt)!),
           mergedAt: pr.mergedAt == null ? null : iso(pr.mergedAt),
           reviewDecision: pr.review == null ? null : REVIEW[pr.review],
-          checksState: pr.checks === undefined || pr.checks === "none" ? null : pr.checks,
+          checksState:
+            pr.checks === undefined || pr.checks === "none" ? null : pr.checks,
         };
   reads.set(pr, read);
   return read;
 }
 
-const keys = new WeakMap<PullRequestFact, { host: string; repository: string; number: number }>();
+const keys = new WeakMap<
+  PullRequestFact,
+  { host: string; repository: string; number: number }
+>();
 
 /** Its host, repository and number as a link compares them (an Azure DevOps-style key made canonical). */
 function normalizedKeyOf(pr: PullRequestFact) {
@@ -88,7 +103,8 @@ function normalizedKeyOf(pr: PullRequestFact) {
     const repository = pullRequestRepository(pr);
     const parsed = parseChangeRequestUrl(pr.url);
     const authority =
-      parsed?.repository === repository.trim().toLowerCase() && parsed.number === pr.number
+      parsed?.repository === repository.trim().toLowerCase() &&
+      parsed.number === pr.number
         ? parsed.authority
         : undefined;
     const canonical = canonicalRepositoryKey(
@@ -176,9 +192,10 @@ export function pullRequestChains(
     if (parentOf(base) !== undefined) continue;
     const layers: Array<PullRequestFact> = [];
     const depths: Array<number> = [];
-    const pending: Array<{ readonly pr: PullRequestFact; readonly depth: number }> = [
-      { pr: base, depth: 0 },
-    ];
+    const pending: Array<{
+      readonly pr: PullRequestFact;
+      readonly depth: number;
+    }> = [{ pr: base, depth: 0 }];
     for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
       const key = pullRequestKeyOf(next.pr);
       // Two pull requests with one identity would otherwise share a child list and expand forever.
@@ -194,7 +211,8 @@ export function pullRequestChains(
     if (layers.length > 0) chains.push({ layers, depths });
   }
   for (const pr of prs) {
-    if (!placed.has(pullRequestKeyOf(pr))) chains.push({ layers: [pr], depths: [0] });
+    if (!placed.has(pullRequestKeyOf(pr)))
+      chains.push({ layers: [pr], depths: [0] });
   }
   return chains;
 }
@@ -210,7 +228,9 @@ function layersFromTop(chain: PullRequestChain): Array<PullRequestFact> {
  * The one a thread is shown with: the only open one; of several open, the top of the chain
  * tracked last; of none open, the top of the only chain, else the last updated.
  */
-export function currentPullRequest(prs: ReadonlyArray<PullRequestFact>): PullRequestFact | null {
+export function currentPullRequest(
+  prs: ReadonlyArray<PullRequestFact>,
+): PullRequestFact | null {
   if (prs.length === 0) return null;
   const open = prs.filter(isOpen);
   if (open.length === 1) return open[0]!;
@@ -220,11 +240,16 @@ export function currentPullRequest(prs: ReadonlyArray<PullRequestFact>): PullReq
     const openChains = chains
       .map((chain) => layersFromTop(chain).filter(isOpen))
       .filter((layers) => layers.length > 0)
-      .sort((left, right) => Math.max(...right.map(trackedAt)) - Math.max(...left.map(trackedAt)));
+      .sort(
+        (left, right) =>
+          Math.max(...right.map(trackedAt)) - Math.max(...left.map(trackedAt)),
+      );
     return openChains.flat()[0]!;
   }
   if (chains.length === 1) return layersFromTop(chains[0]!)[0]!;
-  return [...prs].sort((left, right) => latestUpdatedAt(right) - latestUpdatedAt(left))[0]!;
+  return [...prs].sort(
+    (left, right) => latestUpdatedAt(right) - latestUpdatedAt(left),
+  )[0]!;
 }
 
 export type PullRequestBadge = {
@@ -252,7 +277,8 @@ export function pullRequestBadge(
         ? "merged"
         : "closed";
   const chains = pullRequestChains(all);
-  if (all.length > 1 && chains.length === 1) return { kind: "stack", layers: all.length, state };
+  if (all.length > 1 && chains.length === 1)
+    return { kind: "stack", layers: all.length, state };
   return { kind: "pull-request", others: all.length - 1, state };
 }
 
@@ -292,7 +318,10 @@ export function pullRequestListLines(
       pr,
       depth: chain.depths[index]!,
       chainKey,
-      chain: index === 0 && chain.layers.length > 1 ? { size: chain.layers.length } : null,
+      chain:
+        index === 0 && chain.layers.length > 1
+          ? { size: chain.layers.length }
+          : null,
     }));
   });
 }
@@ -311,7 +340,8 @@ export function threadReferenceCopyTarget(input: {
   readonly pullRequests: ReadonlyArray<PullRequestFact>;
   readonly linkedPullRequestUrl?: string | null;
 }): ThreadReferenceCopyTarget {
-  const pullRequestUrl = currentPullRequest(input.pullRequests)?.url ?? input.linkedPullRequestUrl;
+  const pullRequestUrl =
+    currentPullRequest(input.pullRequests)?.url ?? input.linkedPullRequestUrl;
   return pullRequestUrl
     ? {
         kind: "pull-request",
@@ -340,13 +370,18 @@ export function threadOfPullRequest<
   },
 >(
   threads: ReadonlyArray<T>,
-  pullRequest: { readonly owner: string; readonly name: string; readonly number: number },
+  pullRequest: {
+    readonly owner: string;
+    readonly name: string;
+    readonly number: number;
+  },
 ): T | undefined {
   const key = `${canonicalRepositoryKey(`github.com/${`${pullRequest.owner}/${pullRequest.name}`.trim().toLowerCase()}`)}#${pullRequest.number}`;
   let latest: T | undefined;
   for (const thread of threads) {
     if (latest !== undefined && thread.updatedAt <= latest.updatedAt) continue;
-    if ((thread.pullRequests ?? []).some((pr) => pullRequestKeyOf(pr) === key)) latest = thread;
+    if ((thread.pullRequests ?? []).some((pr) => pullRequestKeyOf(pr) === key))
+      latest = thread;
   }
   return latest;
 }

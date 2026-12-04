@@ -1,4 +1,11 @@
-import type { ChatEvent, ChatMessage, ChatState, Json, MessagePart, ToolPart } from "./chat.ts";
+import type {
+  ChatEvent,
+  ChatMessage,
+  ChatState,
+  Json,
+  MessagePart,
+  ToolPart,
+} from "./chat.ts";
 
 /**
  * Structural equality of JSON-shaped values. A key whose value is undefined counts as absent.
@@ -7,7 +14,13 @@ import type { ChatEvent, ChatMessage, ChatState, Json, MessagePart, ToolPart } f
  */
 export function jsonEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (
+    typeof a !== "object" ||
+    typeof b !== "object" ||
+    a === null ||
+    b === null
+  )
+    return false;
   if (Array.isArray(a)) {
     if (!Array.isArray(b) || a.length !== b.length) return false;
     for (let index = 0; index < a.length; index++) {
@@ -35,7 +48,11 @@ export function jsonEqual(a: unknown, b: unknown): boolean {
 const isLive = (id: string) => id.startsWith("live:");
 
 function sameToolCall(a: ToolPart, b: ToolPart): boolean {
-  return a.toolCallId === b.toolCallId && a.name === b.name && jsonEqual(a.args, b.args);
+  return (
+    a.toolCallId === b.toolCallId &&
+    a.name === b.name &&
+    jsonEqual(a.args, b.args)
+  );
 }
 
 function diffPart(
@@ -44,17 +61,29 @@ function diffPart(
   before: MessagePart | undefined,
   after: MessagePart,
 ): ChatEvent[] {
-  if (before === undefined) return [{ type: "part", messageId, index, part: after }];
+  if (before === undefined)
+    return [{ type: "part", messageId, index, part: after }];
   if (jsonEqual(before, after)) return [];
   if (
     (before.type === "text" && after.type === "text") ||
     (before.type === "thinking" && after.type === "thinking")
   ) {
     if (after.text.startsWith(before.text)) {
-      return [{ type: "delta", messageId, index, text: after.text.slice(before.text.length) }];
+      return [
+        {
+          type: "delta",
+          messageId,
+          index,
+          text: after.text.slice(before.text.length),
+        },
+      ];
     }
   }
-  if (before.type === "tool" && after.type === "tool" && sameToolCall(before, after)) {
+  if (
+    before.type === "tool" &&
+    after.type === "tool" &&
+    sameToolCall(before, after)
+  ) {
     // A tool event can change output and details but not clear them; replace the part for that.
     const cleared =
       (before.output !== undefined && after.output === undefined) ||
@@ -77,7 +106,8 @@ function diffPart(
           ? { append: current.slice(previous.length) }
           : { set: current };
       }
-      if (!jsonEqual(before.details, after.details)) event.details = after.details as Json;
+      if (!jsonEqual(before.details, after.details))
+        event.details = after.details as Json;
       return [event];
     }
   }
@@ -101,7 +131,9 @@ function diffMessage(before: ChatMessage, after: ChatMessage): ChatEvent[] {
   if (!sameEnvelope || after.parts.length < before.parts.length) {
     return [{ type: "message", message: after }];
   }
-  return after.parts.flatMap((part, index) => diffPart(after.id, index, before.parts[index], part));
+  return after.parts.flatMap((part, index) =>
+    diffPart(after.id, index, before.parts[index], part),
+  );
 }
 
 /**
@@ -114,10 +146,12 @@ function diffMessage(before: ChatMessage, after: ChatMessage): ChatEvent[] {
 export function diffChat(before: ChatState, after: ChatState): ChatEvent[] {
   const events = diffMessages(before.messages, after.messages);
   if (events === undefined) return [{ type: "snapshot", state: after }];
-  if (before.busy !== after.busy) events.push({ type: "busy", busy: after.busy });
+  if (before.busy !== after.busy)
+    events.push({ type: "busy", busy: after.busy });
   if (!jsonEqual(before.queued, after.queued))
     events.push({ type: "queued", queued: after.queued });
-  if (!jsonEqual(before.usage, after.usage)) events.push({ type: "usage", usage: after.usage });
+  if (!jsonEqual(before.usage, after.usage))
+    events.push({ type: "usage", usage: after.usage });
   return events;
 }
 
@@ -137,11 +171,13 @@ function diffMessages(
   while (same < shortest && before[same] === after[same]) same++;
 
   const afterIds = new Set<string>();
-  for (let index = same; index < after.length; index++) afterIds.add(after[index]!.id);
+  for (let index = same; index < after.length; index++)
+    afterIds.add(after[index]!.id);
   // Whether `after` has a message with this id: one after the identical run, else one in it.
   const inAfter = (id: string) => {
     if (afterIds.has(id)) return true;
-    for (let index = 0; index < same; index++) if (after[index]!.id === id) return true;
+    for (let index = 0; index < same; index++)
+      if (after[index]!.id === id) return true;
     return false;
   };
   const removed: ChatMessage[] = [];
@@ -151,7 +187,11 @@ function diffMessages(
     if (inAfter(message.id)) kept.push(message);
     else removed.push(message);
   }
-  if (removed.length > 1 || (removed[0] !== undefined && !isLive(removed[0].id))) return undefined;
+  if (
+    removed.length > 1 ||
+    (removed[0] !== undefined && !isLive(removed[0].id))
+  )
+    return undefined;
 
   const events: ChatEvent[] = [];
   for (let index = 0; index < kept.length; index++) {

@@ -72,14 +72,23 @@ export function ToolsSettings() {
   );
 }
 
-function ToolsPage({ scope, state }: { readonly scope: Scope; readonly state: DoCodeMe }) {
+function ToolsPage({
+  scope,
+  state,
+}: {
+  readonly scope: Scope;
+  readonly state: DoCodeMe;
+}) {
   const { isOwner, ownerOnlyReason } = state;
   const answer = useApiQuery<ToolsAnswer>(`tools:${scope}`, async (signal) => {
     const [list, rules, own] = await Promise.all([
       api.get<ToolsList>("/tools", { signal }),
       api.get<RulesState>("/approvals/rules", { signal }),
       scope === "personal"
-        ? api.get<RulesState>("/approvals/rules", { query: { scope: "personal" }, signal })
+        ? api.get<RulesState>("/approvals/rules", {
+            query: { scope: "personal" },
+            signal,
+          })
         : null,
     ]);
     return { list, workspace: rules, personal: own };
@@ -113,10 +122,13 @@ function ToolsPage({ scope, state }: { readonly scope: Scope; readonly state: Do
 
   const row = (item: ToolRow) => {
     const choices: RuleChoices =
-      scope === "workspace" ? workspaceChoices(item, ownerOnlyReason) : personalChoices(item);
+      scope === "workspace"
+        ? workspaceChoices(item, ownerOnlyReason)
+        : personalChoices(item);
     const follows = followsSummary(item, scope);
     const shown = (rule: ToolRule) =>
-      choices.choices.find((choice) => choice.rule === rule)?.label ?? RULE_LABELS[rule];
+      choices.choices.find((choice) => choice.rule === rule)?.label ??
+      RULE_LABELS[rule];
     return (
       <SettingsRow
         key={`${item.kind}:${item.name}`}
@@ -131,13 +143,19 @@ function ToolsPage({ scope, state }: { readonly scope: Scope; readonly state: Do
         }
         description={
           <>
-            {item.description.length > 0 ? <span className="block">{item.description}</span> : null}
+            {item.description.length > 0 ? (
+              <span className="block">{item.description}</span>
+            ) : null}
             <span className="block" data-docode-tool-rule>
-              {scope === "workspace" ? workspaceSummary(item) : personalSummary(item)}
+              {scope === "workspace"
+                ? workspaceSummary(item)
+                : personalSummary(item)}
               {choices.limited !== null ? ` ${choices.limited}` : ""}
             </span>
             {item.shares.length > 0 ? (
-              <span className="block">Shares its rule with {item.shares.join(", ")}.</span>
+              <span className="block">
+                Shares its rule with {item.shares.join(", ")}.
+              </span>
             ) : null}
             {follows !== null ? <span className="block">{follows}</span> : null}
           </>
@@ -145,7 +163,10 @@ function ToolsPage({ scope, state }: { readonly scope: Scope; readonly state: Do
         control={
           <div className="flex items-center gap-1.5">
             {scope === "personal" && item.locked ? (
-              <LockIcon className="size-3.5 text-muted-foreground" aria-label="Locked" />
+              <LockIcon
+                className="size-3.5 text-muted-foreground"
+                aria-label="Locked"
+              />
             ) : null}
             <DisabledReason reason={choices.closed}>
               <Selector
@@ -167,7 +188,10 @@ function ToolsPage({ scope, state }: { readonly scope: Scope; readonly state: Do
                   if (!isRule(next) || next === choices.value) return;
                   void save(item.subject, {
                     rules: {
-                      [item.subject]: scope === "personal" ? personalRuleToSave(next, item) : next,
+                      [item.subject]:
+                        scope === "personal"
+                          ? personalRuleToSave(next, item)
+                          : next,
                     },
                   });
                 }}
@@ -194,7 +218,10 @@ function ToolsPage({ scope, state }: { readonly scope: Scope; readonly state: Do
                       : "Lock: use this rule alone, whatever people set for themselves."
                   }
                   onPressedChange={(pressed) =>
-                    void save(item.subject, { rules: {}, locked: { [item.subject]: pressed } })
+                    void save(item.subject, {
+                      rules: {},
+                      locked: { [item.subject]: pressed },
+                    })
                   }
                 />
               </DisabledReason>
@@ -211,16 +238,17 @@ function ToolsPage({ scope, state }: { readonly scope: Scope; readonly state: Do
         {scope === "workspace"
           ? "What the agent may do in the workspace's threads. "
           : "What the agent may do in the threads you own. "}
-        Off: the agent is not offered the tool. Allow: it uses it without asking. Ask first: it asks
-        in the thread and waits for an answer. Never: it is refused.{" "}
+        Off: the agent is not offered the tool. Allow: it uses it without
+        asking. Ask first: it asks in the thread and waits for an answer. Never:
+        it is refused.{" "}
         {scope === "workspace"
           ? "People can make a tool stricter for themselves under You, Tools, and cannot loosen what is set here; a locked row is used as it is."
           : "The workspace is the ceiling: you can make a tool stricter than the workspace does, not looser."}
       </SettingsNote>
       {value?.list.threadId === null ? (
         <SettingsNote>
-          You have no thread yet, so only the built-in tools are listed. Plugins' and connectors'
-          tools are listed once you have one.
+          You have no thread yet, so only the built-in tools are listed.
+          Plugins' and connectors' tools are listed once you have one.
         </SettingsNote>
       ) : null}
       <SettingsError>{error}</SettingsError>
@@ -234,7 +262,9 @@ function ToolsPage({ scope, state }: { readonly scope: Scope; readonly state: Do
         </SettingsSection>
       ) : sections.length === 0 ? (
         <SettingsSection title="Tools">
-          <SettingsEmptyRow>This deployment has nothing a rule can be set for.</SettingsEmptyRow>
+          <SettingsEmptyRow>
+            This deployment has nothing a rule can be set for.
+          </SettingsEmptyRow>
         </SettingsSection>
       ) : (
         sections.map((section) => (

@@ -3,7 +3,9 @@ import { describe, expect, it } from "vite-plus/test";
 import { resolveWorkGroupScrollAnchor } from "./scrollAnchor.js";
 
 describe("tool-group scroll anchors", () => {
-  const data = Array.from({ length: 18 }, (_, index) => ({ id: `call-${index}` }));
+  const data = Array.from({ length: 18 }, (_, index) => ({
+    id: `call-${index}`,
+  }));
   const state = { data, positionAtIndex: (index: number) => index * 33 };
 
   it("returns to the top after a fast flick even when the cached start is five rows behind", () => {
@@ -19,13 +21,16 @@ describe("tool-group scroll anchors", () => {
     { scroll: 302, start: 0, rowId: "call-9", offsetWithinRow: 5 },
     { scroll: 40, start: 12, rowId: "call-1", offsetWithinRow: 7 },
     { scroll: 165, start: 4, rowId: "call-5", offsetWithinRow: 0 },
-  ])("uses the measured position at $scroll rather than cached row $start", (example) => {
-    expect(resolveWorkGroupScrollAnchor({ ...state, ...example })).toEqual({
-      rowId: example.rowId,
-      offsetWithinRow: example.offsetWithinRow,
-      scrollOffset: example.scroll,
-    });
-  });
+  ])(
+    "uses the measured position at $scroll rather than cached row $start",
+    (example) => {
+      expect(resolveWorkGroupScrollAnchor({ ...state, ...example })).toEqual({
+        rowId: example.rowId,
+        offsetWithinRow: example.offsetWithinRow,
+        scrollOffset: example.scroll,
+      });
+    },
+  );
 
   it("preserves an offset within expanded output", () => {
     const positions = [0, 33, 600];
@@ -47,10 +52,18 @@ describe("tool-group scroll anchors", () => {
   });
 
   it("skips incomplete layout snapshots instead of saving an invalid anchor", () => {
-    expect(resolveWorkGroupScrollAnchor({ ...state, data: [], scroll: 0 })).toBeUndefined();
-    expect(resolveWorkGroupScrollAnchor({ ...state, scroll: Number.NaN })).toBeUndefined();
     expect(
-      resolveWorkGroupScrollAnchor({ ...state, scroll: 165, positionAtIndex: () => undefined }),
+      resolveWorkGroupScrollAnchor({ ...state, data: [], scroll: 0 }),
+    ).toBeUndefined();
+    expect(
+      resolveWorkGroupScrollAnchor({ ...state, scroll: Number.NaN }),
+    ).toBeUndefined();
+    expect(
+      resolveWorkGroupScrollAnchor({
+        ...state,
+        scroll: 165,
+        positionAtIndex: () => undefined,
+      }),
     ).toBeUndefined();
     expect(
       resolveWorkGroupScrollAnchor({

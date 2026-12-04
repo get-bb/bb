@@ -46,13 +46,19 @@ import {
   getThemeCardDefinition,
   ThemePreviewCircle,
 } from "./settings/ThemePreviewCircles";
-import { type EnvironmentPresentation, useEnvironment } from "../state/environments";
+import {
+  type EnvironmentPresentation,
+  useEnvironment,
+} from "../state/environments";
 import { useProject, useThreadShells } from "../state/entities";
 import { useThreadSearch } from "../state/queries";
 import { startNewThreadFromContext } from "../lib/chatThreadActions";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { useRightPanelStore } from "../rightPanelStore";
-import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
+import {
+  selectThreadTerminalUiState,
+  useTerminalUiStateStore,
+} from "../terminalUiStateStore";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useAvailableSettingsSearchItems } from "./settings/useAvailableSettingsSearchItems";
 import {
@@ -83,7 +89,10 @@ import {
 import { ProjectFilePicker } from "./files/ProjectFilePicker";
 import { openLinkPullRequestDialog } from "./pullRequest/LinkPullRequestDialog";
 import { toggleThemeEditorForTheme } from "./settings/themeEditorStore";
-import { searchSettings, SETTINGS_SECTION_LABELS } from "./settings/settingsSearch";
+import {
+  searchSettings,
+  SETTINGS_SECTION_LABELS,
+} from "./settings/settingsSearch";
 import { ThreadCommandSubtitle } from "./ThreadCommandSubtitle";
 import {
   ThreadRowLeadingStatus,
@@ -93,7 +102,10 @@ import {
 import { keybindingsAtom } from "../state/server";
 import { DO_CODE_PROVIDER_NAME } from "../models";
 import { modelCatalogAtom } from "../state/appSettings";
-import { resolveShortcutCommand, threadJumpIndexFromCommand } from "../keybindings";
+import {
+  resolveShortcutCommand,
+  threadJumpIndexFromCommand,
+} from "../keybindings";
 import { Dialog } from "@astryxdesign/core/Dialog";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { stackedThreadToast, toastManager } from "~/toasts";
@@ -107,7 +119,9 @@ const OVERLAY_MODE_BY_COMMAND = {
   "filePicker.toggle": "files",
 } as const satisfies Partial<Record<string, SearchOverlayMode>>;
 
-function overlayModeForCommand(command: string | null): SearchOverlayMode | null {
+function overlayModeForCommand(
+  command: string | null,
+): SearchOverlayMode | null {
   if (command === null) return null;
   return command in OVERLAY_MODE_BY_COMMAND
     ? OVERLAY_MODE_BY_COMMAND[command as keyof typeof OVERLAY_MODE_BY_COMMAND]
@@ -162,7 +176,9 @@ function useThreadSearchWithContentMatches(connected: boolean, query: string) {
 }
 
 /** How thread rows name where they run. */
-function environmentLocationLabel(environment: EnvironmentPresentation | null): string {
+function environmentLocationLabel(
+  environment: EnvironmentPresentation | null,
+): string {
   return environment === null ? "Remote" : "Local";
 }
 
@@ -185,16 +201,27 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   });
   useCommandPaletteOpen(state.open);
   const setOpen = (open: boolean) => dispatch({ _tag: "SetOpen", open });
-  const toggleMode = (mode: SearchOverlayMode) => dispatch({ _tag: "ToggleMode", mode });
+  const toggleMode = (mode: SearchOverlayMode) =>
+    dispatch({ _tag: "ToggleMode", mode });
   const clearOpenIntent = () => dispatch({ _tag: "ClearOpenIntent" });
   const keybindings = useAtomValue(keybindingsAtom);
-  const { theme, themeHalves, resolvedTheme, appearanceMode, setAppearanceMode } = useTheme();
+  const {
+    theme,
+    themeHalves,
+    resolvedTheme,
+    appearanceMode,
+    setAppearanceMode,
+  } = useTheme();
   const composerHandleRef = useRef<ChatComposerHandle | null>(null);
   const routeTarget = useThreadRouteTarget();
-  const routeThreadRef = routeTarget?.kind === "server" ? routeTarget.threadRef : null;
+  const routeThreadRef =
+    routeTarget?.kind === "server" ? routeTarget.threadRef : null;
   const terminalOpen = useTerminalUiStateStore((state) =>
     routeThreadRef
-      ? selectThreadTerminalUiState(state.terminalUiStateByThreadKey, routeThreadRef).terminalOpen
+      ? selectThreadTerminalUiState(
+          state.terminalUiStateByThreadKey,
+          routeThreadRef,
+        ).terminalOpen
       : false,
   );
 
@@ -219,7 +246,8 @@ export function CommandPalette({ children }: { children: ReactNode }) {
           terminalOpen,
           previewFocus: false,
           previewOpen: false,
-          modelPickerOpen: composerHandleRef.current?.isModelPickerOpen() ?? false,
+          modelPickerOpen:
+            composerHandleRef.current?.isModelPickerOpen() ?? false,
         },
       });
       if (command === "appearance.cycle") {
@@ -227,7 +255,11 @@ export function CommandPalette({ children }: { children: ReactNode }) {
         event.stopPropagation();
         if (event.repeat) return;
         const nextMode =
-          appearanceMode === "system" ? "light" : appearanceMode === "light" ? "dark" : "system";
+          appearanceMode === "system"
+            ? "light"
+            : appearanceMode === "light"
+              ? "dark"
+              : "system";
         if (!setAppearanceMode(nextMode)) {
           notifyThemeSaveFailure();
         } else {
@@ -289,7 +321,9 @@ export function CommandPalette({ children }: { children: ReactNode }) {
           setOpen(open);
           if (!open) {
             // Back to the composer once the dialog has returned focus to its opener.
-            requestAnimationFrame(() => composerHandleRef.current?.focusAtEnd());
+            requestAnimationFrame(() =>
+              composerHandleRef.current?.focusAtEnd(),
+            );
           }
         }}
         width={640}
@@ -351,26 +385,34 @@ function OpenCommandPaletteDialog(props: {
   const setQuery = (query: string) => dispatchSearch({ type: "query", query });
   const deferredQuery = useDeferredValue(query);
   const isActionsOnly = deferredQuery.startsWith(">");
-  const [highlightedItemValue, setHighlightedItemValue] = useState<string | null>(null);
+  const [highlightedItemValue, setHighlightedItemValue] = useState<
+    string | null
+  >(null);
   const resultListRef = useRef<LegendListRef | null>(null);
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
   const environment = useEnvironment();
   const availableSettingsSearchItems = useAvailableSettingsSearchItems();
   const { activeThread, hasProject, handleNewThread } = useHandleNewThread();
-  const referenceThreadRef = activeThread ? scopeThreadRef(activeThread.id) : null;
+  const referenceThreadRef = activeThread
+    ? scopeThreadRef(activeThread.id)
+    : null;
   const activeThreadReferenceCopyTarget =
     referenceThreadRef === null
       ? null
       : threadReferenceCopyTarget({
           threadId: referenceThreadRef.threadId,
           pullRequests: activeThread?.pullRequests ?? [],
-          linkedPullRequestUrl: shownPullRequest(activeThread?.pullRequests ?? [])?.url ?? null,
+          linkedPullRequestUrl:
+            shownPullRequest(activeThread?.pullRequests ?? [])?.url ?? null,
         });
   const copyActiveThreadReference = async () => {
     const target = activeThreadReferenceCopyTarget;
     if (target === null) return;
     try {
-      const didCopy = await writeTextToClipboard(target.value, target.clipboardTarget);
+      const didCopy = await writeTextToClipboard(
+        target.value,
+        target.clipboardTarget,
+      );
       if (!didCopy) return;
       toastManager.add({
         type: "success",
@@ -383,7 +425,8 @@ function OpenCommandPaletteDialog(props: {
         stackedThreadToast({
           type: "error",
           title: target.failureTitle,
-          description: error instanceof Error ? error.message : "An error occurred.",
+          description:
+            error instanceof Error ? error.message : "An error occurred.",
         }),
       );
     }
@@ -403,7 +446,8 @@ function OpenCommandPaletteDialog(props: {
   const modelsKnown = useAtomValue(modelCatalogAtom) !== null;
   const currentView = viewStack.at(-1)?.view ?? null;
   const searchConnected = environment?.connection.phase === "connected";
-  const threadSearchQuery = currentView === null && !isActionsOnly ? deferredQuery : "";
+  const threadSearchQuery =
+    currentView === null && !isActionsOnly ? deferredQuery : "";
   const { threadSearch, contentMatchByKey: threadContentMatchByKey } =
     useThreadSearchWithContentMatches(searchConnected, threadSearchQuery);
   const [browseGeneration] = useState(0);
@@ -422,7 +466,9 @@ function OpenCommandPaletteDialog(props: {
     projectTitle: project?.title,
     sortOrder: clientSettings.sidebarThreadSortOrder,
     icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
-    renderLeadingContent: (thread) => <ThreadRowLeadingStatus thread={thread} />,
+    renderLeadingContent: (thread) => (
+      <ThreadRowLeadingStatus thread={thread} />
+    ),
     renderTrailingContent: (thread) => (
       <>
         <ThreadSearchPullRequestNumber
@@ -438,13 +484,18 @@ function OpenCommandPaletteDialog(props: {
         <ThreadCommandSubtitle
           project={project}
           projectTitle={
-            peoplePlaceName(thread.id, thread.worktreePath) /* do-code: not "No project" */
+            peoplePlaceName(
+              thread.id,
+              thread.worktreePath,
+            ) /* do-code: not "No project" */
           }
           environmentLabel={environmentLocationLabel(environment)}
           branch={thread.branch}
           worktreePath={thread.worktreePath}
           isCurrent={thread.id === activeThreadId}
-          harnessName={modelsKnown && environment !== null ? DO_CODE_PROVIDER_NAME : null}
+          harnessName={
+            modelsKnown && environment !== null ? DO_CODE_PROVIDER_NAME : null
+          }
         />
       );
     },
@@ -469,10 +520,12 @@ function OpenCommandPaletteDialog(props: {
 
   // Stable so the item builders that capture it during render never see the
   // highlight ref it writes.
-  const pushPaletteView = useStableCallback((view: CommandPaletteView): void => {
-    dispatchSearch({ type: "push", view });
-    setHighlightedItemValue(null);
-  });
+  const pushPaletteView = useStableCallback(
+    (view: CommandPaletteView): void => {
+      dispatchSearch({ type: "push", view });
+      setHighlightedItemValue(null);
+    },
+  );
 
   function popView(): void {
     if (viewStack.length <= 1) {
@@ -489,7 +542,9 @@ function OpenCommandPaletteDialog(props: {
     }
   }
 
-  const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
+  const actionItems: Array<
+    CommandPaletteActionItem | CommandPaletteSubmenuItem
+  > = [];
 
   // do-code: every thread goes in the server's one project, so once it is known there is
   // always a place for a new thread.
@@ -515,9 +570,17 @@ function OpenCommandPaletteDialog(props: {
     actionItems.push({
       kind: "action",
       value: "action:copy-thread-reference",
-      searchTerms: ["copy", "pull request", "pr link", "thread id", "reference"],
+      searchTerms: [
+        "copy",
+        "pull request",
+        "pr link",
+        "thread id",
+        "reference",
+      ],
       title:
-        activeThreadReferenceCopyTarget.kind === "pull-request" ? "Copy PR link" : "Copy thread ID",
+        activeThreadReferenceCopyTarget.kind === "pull-request"
+          ? "Copy PR link"
+          : "Copy thread ID",
       description: activeThreadReferenceCopyTarget.value,
       icon: <LinkIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "thread.copyReference",
@@ -569,12 +632,15 @@ function OpenCommandPaletteDialog(props: {
           kind: "action",
           value: id === null ? "theme:standard" : `theme:palette:${id}`,
           title: label,
-          description: previews.length === 1 ? `For ${previews[0]!.mode} mode` : undefined,
+          description:
+            previews.length === 1 ? `For ${previews[0]!.mode} mode` : undefined,
           searchTerms: [label, "theme", "appearance"],
           icon: <PaletteIcon className={ITEM_ICON_CLASS} />,
           titleTrailingContent: (
             <span className="flex shrink-0 items-center gap-2">
-              {(themeHalves?.[resolvedTheme] ?? getThemeDefinition(theme)?.id ?? null) === id ? (
+              {(themeHalves?.[resolvedTheme] ??
+                getThemeDefinition(theme)?.id ??
+                null) === id ? (
                 <span className="text-xs text-muted-foreground">Current</span>
               ) : null}
               <span className="flex items-center gap-1" aria-hidden>
@@ -605,7 +671,14 @@ function OpenCommandPaletteDialog(props: {
   const changeAppearanceItem: CommandPaletteSubmenuItem = {
     kind: "submenu",
     value: "action:change-appearance",
-    searchTerms: ["change appearance", "light", "dark", "system", "mode", "toggle"],
+    searchTerms: [
+      "change appearance",
+      "light",
+      "dark",
+      "system",
+      "mode",
+      "toggle",
+    ],
     title: "Change appearance",
     icon: <MonitorIcon className={ITEM_ICON_CLASS} />,
     addonIcon: <MonitorIcon className={ADDON_ICON_CLASS} />,
@@ -693,7 +766,11 @@ function OpenCommandPaletteDialog(props: {
   ).map((item) => ({
     kind: "action",
     value: `setting:${item.id}`,
-    searchTerms: [item.title, SETTINGS_SECTION_LABELS[item.to], ...(item.searchTerms ?? [])],
+    searchTerms: [
+      item.title,
+      SETTINGS_SECTION_LABELS[item.to],
+      ...(item.searchTerms ?? []),
+    ],
     title: item.title,
     description: `Settings / ${SETTINGS_SECTION_LABELS[item.to]}`,
     ...(item.secondary ? { secondary: true } : {}),
@@ -727,9 +804,12 @@ function OpenCommandPaletteDialog(props: {
   const resultRows = buildCommandPaletteRows(displayedGroups);
 
   const inputPlaceholder = getCommandPaletteInputPlaceholder(paletteMode);
-  const isSubmenu = paletteMode === "submenu" || paletteMode === "submenu-browse";
+  const isSubmenu =
+    paletteMode === "submenu" || paletteMode === "submenu-browse";
 
-  function executeItem(item: CommandPaletteActionItem | CommandPaletteSubmenuItem): void {
+  function executeItem(
+    item: CommandPaletteActionItem | CommandPaletteSubmenuItem,
+  ): void {
     if (item.disabled) {
       return;
     }
@@ -748,7 +828,10 @@ function OpenCommandPaletteDialog(props: {
         stackedThreadToast({
           type: "error",
           title: "Unable to run command",
-          description: error instanceof Error ? error.message : "An unexpected error occurred.",
+          description:
+            error instanceof Error
+              ? error.message
+              : "An unexpected error occurred.",
         }),
       );
     });
@@ -840,7 +923,9 @@ function OpenCommandPaletteDialog(props: {
         listRef={resultListRef}
         isActionsOnly={isActionsOnly}
         keybindings={keybindings}
-        {...(threadSearch.isPending ? { emptyStateMessage: "Searching thread messages…" } : {})}
+        {...(threadSearch.isPending
+          ? { emptyStateMessage: "Searching thread messages…" }
+          : {})}
       />
     </CommandPaletteContent>
   );

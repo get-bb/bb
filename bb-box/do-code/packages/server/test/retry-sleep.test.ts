@@ -7,7 +7,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-async function until(what: () => boolean | Promise<boolean>, ms = 15_000): Promise<void> {
+async function until(
+  what: () => boolean | Promise<boolean>,
+  ms = 15_000,
+): Promise<void> {
   const end = Date.now() + ms;
   while (!(await what())) {
     if (Date.now() > end) throw new Error("Waited too long");
@@ -37,9 +40,14 @@ describe("a reply that failed and is tried again after a while", () => {
     bb = await createTestDeployment({ dataDir });
     await bb.person("sawyer");
     const faux = bb.platform.models.faux!;
-    const thread = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-      text: "/fail 529 overloaded",
-    });
+    const thread = await bb.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "/fail 529 overloaded",
+      },
+    );
     // The first try failed, and the next waits for its backoff (two seconds and more).
     await until(() => faux.state.callCount >= 1);
     await sleep(100);
@@ -53,7 +61,11 @@ describe("a reply that failed and is tried again after a while", () => {
     // alarm that brings it back to try again.
     expect(await bb.evictThread(thread.id)).toBe(true);
     await until(() => faux.state.callCount > tries);
-    const state = await bb.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${thread.id}/state`);
+    const state = await bb.api<ThreadState>(
+      "sawyer",
+      "GET",
+      `/api/v1/threads/${thread.id}/state`,
+    );
     expect(state.status).toBe("working");
   }, 30_000);
 });

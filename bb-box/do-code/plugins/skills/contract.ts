@@ -105,16 +105,24 @@ export const skills = contract("skills", {
   install: op({
     scope: "store",
     kind: "write",
-    input: Type.Object({ scope: Type.Optional(Whose), url: Type.String({ maxLength: 2000 }) }),
+    input: Type.Object({
+      scope: Type.Optional(Whose),
+      url: Type.String({ maxLength: 2000 }),
+    }),
     own,
     output: Summary,
-    description: "Install a skill from a GitHub folder or the URL of a SKILL.md",
+    description:
+      "Install a skill from a GitHub folder or the URL of a SKILL.md",
     doors: { http: { method: "POST", path: "/skills/install", status: 201 } },
   }),
   setEnabled: op({
     scope: "store",
     kind: "write",
-    input: Type.Object({ scope: Type.Optional(Whose), name, enabled: Type.Boolean() }),
+    input: Type.Object({
+      scope: Type.Optional(Whose),
+      name,
+      enabled: Type.Boolean(),
+    }),
     own,
     output: Summary,
     description: "Switch a skill on or off for the threads that are offered it",
@@ -143,9 +151,15 @@ export const skills = contract("skills", {
       action: Type.Union([Type.Literal("approve"), Type.Literal("decline")]),
     }),
     output: Type.Object({ ok: Type.Literal(true) }),
-    description: "Answer the agent's request to make a skill everyone's. Only the owner may.",
-    doors: { http: { method: "POST", path: "/skills/:threadId/requests/:requestId" } },
+    description:
+      "Answer the agent's request to make a skill everyone's. Only the owner may.",
+    doors: {
+      http: { method: "POST", path: "/skills/:threadId/requests/:requestId" },
+    },
   }),
   changed: event(Type.Object({ scope: Whose })),
-  source: slot<SkillsSource>({ key: "id", description: "Skills a plugin ships" }),
+  source: slot<SkillsSource>({
+    key: "id",
+    description: "Skills a plugin ships",
+  }),
 });

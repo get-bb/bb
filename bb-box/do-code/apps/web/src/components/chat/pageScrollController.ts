@@ -65,7 +65,10 @@ export function getTimelinePageScrollKey({
     return null;
   }
 
-  const editorCanScroll = canScrollInDirection({ clientHeight, scrollHeight, scrollTop }, key);
+  const editorCanScroll = canScrollInDirection(
+    { clientHeight, scrollHeight, scrollTop },
+    key,
+  );
   return editorCanScroll ? null : key;
 }
 
@@ -91,7 +94,8 @@ function getDefaultEnv(): PageScrollEnv {
     cancelAnimationFrame: (handle) => window.cancelAnimationFrame(handle),
     setTimeout: (callback, delay) => window.setTimeout(callback, delay),
     clearTimeout: (handle) => window.clearTimeout(handle),
-    prefersReducedMotion: () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    prefersReducedMotion: () =>
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   };
 }
 
@@ -107,7 +111,10 @@ export function getPageScrollVelocityPxPerMs({
   holdElapsedMs: number;
   pageScrollDistancePx: number;
 }): number {
-  return (pageScrollDistancePx * getPageScrollMultiplier(holdElapsedMs)) / PAGE_SCROLL_ANIMATION_MS;
+  return (
+    (pageScrollDistancePx * getPageScrollMultiplier(holdElapsedMs)) /
+    PAGE_SCROLL_ANIMATION_MS
+  );
 }
 
 export function getPageScrollDistancePx({
@@ -117,7 +124,10 @@ export function getPageScrollDistancePx({
   containerHeightPx: number;
   scrollPaddingBottomPx: number;
 }): number {
-  return Math.max(0, containerHeightPx - PAGE_SCROLL_ALIGNMENT_OFFSET_PX - scrollPaddingBottomPx);
+  return Math.max(
+    0,
+    containerHeightPx - PAGE_SCROLL_ALIGNMENT_OFFSET_PX - scrollPaddingBottomPx,
+  );
 }
 
 function getDirection(key: PageScrollKey): -1 | 1 {
@@ -220,7 +230,10 @@ export function createPageScrollController({
     const startTime = env.now();
 
     const step = (now: number) => {
-      const progress = Math.min(1, (now - startTime) / PAGE_SCROLL_ANIMATION_MS);
+      const progress = Math.min(
+        1,
+        (now - startTime) / PAGE_SCROLL_ANIMATION_MS,
+      );
       container.scrollTop = startScrollTop + deltaY * easeInOut(progress);
 
       if (progress < 1) {
@@ -234,7 +247,10 @@ export function createPageScrollController({
     state.discreteAnimationFrame = env.requestAnimationFrame(step);
   };
 
-  const startHoldScroll = (key: PageScrollKey, container: PageScrollContainer) => {
+  const startHoldScroll = (
+    key: PageScrollKey,
+    container: PageScrollContainer,
+  ) => {
     cancelDiscreteAnimation();
     state.holdActive = true;
     state.holdStartTime = env.now();
@@ -254,7 +270,8 @@ export function createPageScrollController({
         pageScrollDistancePx: readPageScrollDistance(container),
       });
       const previousScrollTop = container.scrollTop;
-      container.scrollTop = previousScrollTop + velocityPxPerMs * deltaMs * getDirection(key);
+      container.scrollTop =
+        previousScrollTop + velocityPxPerMs * deltaMs * getDirection(key);
 
       if (deltaMs > 0 && container.scrollTop === previousScrollTop) {
         stop({ cancelDiscreteAnimation: true });
@@ -286,7 +303,10 @@ export function createPageScrollController({
       state.activeKey = key;
       onScrollStart?.(key);
 
-      scrollBy(container, readPageScrollDistance(container) * getDirection(key));
+      scrollBy(
+        container,
+        readPageScrollDistance(container) * getDirection(key),
+      );
 
       state.holdDelayTimeout = env.setTimeout(() => {
         state.holdDelayTimeout = 0;

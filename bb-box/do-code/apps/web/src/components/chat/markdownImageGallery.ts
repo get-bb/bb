@@ -1,6 +1,9 @@
 import { mediaKindFromPath } from "@do-code/shared/filePreview";
 import { mediaUrlReference } from "~/model/mediaReference";
-import type { ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePreview";
+import type {
+  ExpandedImageItem,
+  ExpandedImagePreview,
+} from "./ExpandedImagePreview";
 import { resolveExternalWebLinkHost } from "./externalLinkContextMenu";
 import { resolveProtocolRelativeMediaUrl } from "../media/mediaContent";
 
@@ -10,7 +13,9 @@ export function markdownImageGallery(
   element: Element,
   selected: ExpandedImageItem,
 ): ExpandedImagePreview {
-  const scope = element.closest("[data-image-gallery]") ?? element.closest(".chat-markdown");
+  const scope =
+    element.closest("[data-image-gallery]") ??
+    element.closest(".chat-markdown");
   const images: ExpandedImageItem[] = [];
   let index = -1;
   for (const image of scope?.querySelectorAll("img") ?? []) {
@@ -20,7 +25,9 @@ export function markdownImageGallery(
     const href = link?.getAttribute("href") ?? "";
     if (link && mediaKindFromPath(href) !== "image") continue;
     const linkedSource =
-      resolveExternalWebLinkHost(href) !== null ? resolveProtocolRelativeMediaUrl(href) : null;
+      resolveExternalWebLinkHost(href) !== null
+        ? resolveProtocolRelativeMediaUrl(href)
+        : null;
     const reference = mediaUrlReference(href);
     const item = linkedSource
       ? {
@@ -37,7 +44,9 @@ export function markdownImageGallery(
       : registered;
     if (
       image === element ||
-      (!markdownImageItems.has(element) && index < 0 && item.src === selected.src)
+      (!markdownImageItems.has(element) &&
+        index < 0 &&
+        item.src === selected.src)
     ) {
       index = images.length;
       images.push(selected);

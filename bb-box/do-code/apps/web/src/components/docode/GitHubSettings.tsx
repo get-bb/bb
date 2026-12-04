@@ -37,7 +37,11 @@ import {
 } from "./GitHubModel";
 
 const day = (at: number) =>
-  new Date(at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  new Date(at).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
 
 /** Resolves after `ms`, or at once when the wait is called off. */
 const sleep = (ms: number, signal: AbortSignal) =>
@@ -61,7 +65,9 @@ function Avatar({ connection }: { readonly connection: GitHubConnection }) {
   return (
     <span
       className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted text-sm font-medium text-muted-foreground"
-      data-docode-github-avatar={url !== undefined && !failed ? "picture" : "letter"}
+      data-docode-github-avatar={
+        url !== undefined && !failed ? "picture" : "letter"
+      }
     >
       {url !== undefined && !failed ? (
         <img
@@ -104,7 +110,10 @@ function ConnectedAccount({
               {connection.login !== undefined ? (
                 <span data-docode-github-login>{connection.login}</span>
               ) : null}
-              {connection.login !== undefined && connection.connectedAt !== undefined ? ", " : ""}
+              {connection.login !== undefined &&
+              connection.connectedAt !== undefined
+                ? ", "
+                : ""}
               {connection.connectedAt !== undefined
                 ? `connected on ${day(connection.connectedAt)}`
                 : ""}
@@ -117,7 +126,10 @@ function ConnectedAccount({
         {connection.scopes !== undefined && connection.scopes.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5">
             <span>Scopes</span>
-            <ul aria-label="Token scopes" className="flex flex-wrap items-center gap-1.5">
+            <ul
+              aria-label="Token scopes"
+              className="flex flex-wrap items-center gap-1.5"
+            >
               {connection.scopes.map((scope) => (
                 <li key={scope}>
                   <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-foreground">
@@ -137,7 +149,11 @@ function ConnectedAccount({
           </p>
         ) : null}
         {expiry !== null ? (
-          <p className={expiry.tone === "warning" ? "text-warning-foreground" : undefined}>
+          <p
+            className={
+              expiry.tone === "warning" ? "text-warning-foreground" : undefined
+            }
+          >
             {expiry.text}
           </p>
         ) : null}
@@ -152,7 +168,13 @@ function CopyCodeButton({ code }: { readonly code: string }) {
     <Button
       size="sm"
       label={copied ? "Copied" : "Copy"}
-      icon={copied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
+      icon={
+        copied ? (
+          <CheckIcon className="size-4" />
+        ) : (
+          <CopyIcon className="size-4" />
+        )
+      }
       onClick={() => {
         void navigator.clipboard?.writeText(code).then(
           () => setCopied(true),
@@ -205,7 +227,11 @@ function DeviceCodeRow({
       now: Date.now,
       sleep,
       poll: (signal) =>
-        api.post<GitHubDevicePoll>("/github/connection/device/poll", {}, { signal }),
+        api.post<GitHubDevicePoll>(
+          "/github/connection/device/poll",
+          {},
+          { signal },
+        ),
     }).then((outcome) => {
       if (outcome.kind === "done") return onConnected(outcome.connection);
       if (outcome.kind === "cancelled" || controller.signal.aborted) return;
@@ -249,10 +275,17 @@ function DeviceCodeRow({
       }
     >
       {code !== null ? (
-        <div className="mt-3 grid gap-2 pb-2 text-sm" data-docode-github="connecting">
+        <div
+          className="mt-3 grid gap-2 pb-2 text-sm"
+          data-docode-github="connecting"
+        >
           <p className="text-muted-foreground">
             Enter this code at{" "}
-            <Link href={code.verificationUri} target="_blank" rel="noreferrer noopener">
+            <Link
+              href={code.verificationUri}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
               {code.verificationUri}
               <ExternalLinkIcon aria-hidden className="ml-0.5 inline size-3" />
             </Link>
@@ -266,8 +299,12 @@ function DeviceCodeRow({
             </code>
             <CopyCodeButton code={code.userCode} />
           </div>
-          <p className="flex items-center gap-2 text-muted-foreground" data-docode-github-waiting>
-            <Spinner size="sm" /> Waiting for you to approve it at GitHub. The code works until{" "}
+          <p
+            className="flex items-center gap-2 text-muted-foreground"
+            data-docode-github-waiting
+          >
+            <Spinner size="sm" /> Waiting for you to approve it at GitHub. The
+            code works until{" "}
             {new Date(code.expiresAt).toLocaleTimeString(undefined, {
               hour: "numeric",
               minute: "2-digit",
@@ -298,7 +335,10 @@ function TokenRow({
     setSaving(true);
     setProblem(null);
     try {
-      const connection = await api.post<GitHubConnection>("/github/connection", { token });
+      const connection = await api.post<GitHubConnection>(
+        "/github/connection",
+        { token },
+      );
       setTyped("");
       onConnected(connection);
     } catch (cause) {
@@ -385,7 +425,10 @@ function GitHubSections() {
     try {
       await api.delete("/github/connection");
       // The server has forgotten it; whether a code can be had here has not changed.
-      query.setData({ connected: false, deviceFlow: connection?.deviceFlow === true });
+      query.setData({
+        connected: false,
+        deviceFlow: connection?.deviceFlow === true,
+      });
       setConfirming(false);
     } catch (cause) {
       setDisconnectError(errorMessage(cause));
@@ -396,9 +439,10 @@ function GitHubSections() {
   return (
     <>
       <SettingsNote>
-        Your GitHub account is used when the agent pushes or opens a pull request in a thread you
-        own, and to read the pull requests your threads track. Your token stays on the server: it is
-        never put on a computer, which has its owner's own git and GitHub sign-in.
+        Your GitHub account is used when the agent pushes or opens a pull
+        request in a thread you own, and to read the pull requests your threads
+        track. Your token stays on the server: it is never put on a computer,
+        which has its owner's own git and GitHub sign-in.
       </SettingsNote>
 
       <SettingsSection title="Account">
@@ -411,11 +455,18 @@ function GitHubSections() {
               <p role="alert" className="text-sm text-destructive-foreground">
                 {query.error.message}
               </p>
-              <Button size="sm" label="Try again" onClick={() => void query.reload()} />
+              <Button
+                size="sm"
+                label="Try again"
+                onClick={() => void query.reload()}
+              />
             </div>
           ) : (
             <SettingsEmptyRow>
-              <span className="flex items-center gap-2" data-docode-github="loading">
+              <span
+                className="flex items-center gap-2"
+                data-docode-github="loading"
+              >
                 <Spinner size="sm" /> Loading
               </span>
             </SettingsEmptyRow>
@@ -430,9 +481,12 @@ function GitHubSections() {
           />
         ) : (
           <div className="px-3 py-3 sm:px-4" data-docode-github="not-connected">
-            <h3 className="text-sm font-medium text-foreground">Not connected</h3>
+            <h3 className="text-sm font-medium text-foreground">
+              Not connected
+            </h3>
             <p className="mt-1 text-xs leading-normal text-muted-foreground">
-              Until you connect an account, the agent cannot push or open pull requests as you.
+              Until you connect an account, the agent cannot push or open pull
+              requests as you.
             </p>
           </div>
         )}

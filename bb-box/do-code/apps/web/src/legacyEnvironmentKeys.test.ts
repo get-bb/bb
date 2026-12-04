@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { withoutLegacyEnvironment, withoutLegacyEnvironmentKeys } from "./legacyEnvironmentKeys";
+import {
+  withoutLegacyEnvironment,
+  withoutLegacyEnvironmentKeys,
+} from "./legacyEnvironmentKeys";
 
 const ENVIRONMENT = "do-code-0e51a7f5-6098-44e5-b8df-91d9e71562f2";
 
 describe("legacy environment keys", () => {
   it("takes Do Code's environment off a key and leaves other colons alone", () => {
-    expect(withoutLegacyEnvironment(`${ENVIRONMENT}:thread-1`)).toBe("thread-1");
-    expect(withoutLegacyEnvironment(`${ENVIRONMENT}:mcp:1234`)).toBe("mcp:1234");
+    expect(withoutLegacyEnvironment(`${ENVIRONMENT}:thread-1`)).toBe(
+      "thread-1",
+    );
+    expect(withoutLegacyEnvironment(`${ENVIRONMENT}:mcp:1234`)).toBe(
+      "mcp:1234",
+    );
     expect(withoutLegacyEnvironment("mcp:1234")).toBe("mcp:1234");
     expect(withoutLegacyEnvironment("thread-1")).toBe("thread-1");
   });

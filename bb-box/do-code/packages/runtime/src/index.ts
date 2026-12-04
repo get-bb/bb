@@ -49,12 +49,18 @@ export interface BlobStore {
    * `keep`. A body that fails (cut off, or refused on the way) keeps nothing.
    */
   receive(body: ReadableStream<Uint8Array>): Promise<ReceivedBlob>;
-  get(key: string): Promise<(BlobObject & { bytes(): Promise<Uint8Array> }) | undefined>;
+  get(
+    key: string,
+  ): Promise<(BlobObject & { bytes(): Promise<Uint8Array> }) | undefined>;
   /**
    * `length` bytes of an object from `offset` (fewer at its end), without reading the rest of it:
    * a large file is served a piece at a time, and never held whole.
    */
-  getRange(key: string, offset: number, length: number): Promise<Uint8Array | undefined>;
+  getRange(
+    key: string,
+    offset: number,
+    length: number,
+  ): Promise<Uint8Array | undefined>;
   head(key: string): Promise<BlobObject | undefined>;
   delete(key: string): Promise<void>;
   /** Objects whose key starts with `prefix`, in key order. */
@@ -82,7 +88,10 @@ export interface ActorHost {
    * such an actor at once rather than at `at`: whatever was under way was cut, and is waiting to
    * be carried on.
    */
-  setAlarm(at: number | null, options?: { readonly live?: boolean }): Promise<void>;
+  setAlarm(
+    at: number | null,
+    options?: { readonly live?: boolean },
+  ): Promise<void>;
   /** The pending wake-up, or null. Null inside `alarm()` unless a new one was set. */
   getAlarm(): Promise<number | null>;
   /** WebSockets attached to this actor that are still open. */
@@ -130,14 +139,21 @@ export interface Actor {
   /** A WebSocket was attached; `request` is the request that upgraded. Text frames only. */
   socketOpen?(socket: ActorSocket, request: Request): void | Promise<void>;
   socketMessage?(socket: ActorSocket, data: string): void | Promise<void>;
-  socketClose?(socket: ActorSocket, code: number, reason: string): void | Promise<void>;
+  socketClose?(
+    socket: ActorSocket,
+    code: number,
+    reason: string,
+  ): void | Promise<void>;
 }
 
 /**
  * A fixed reply the runtime sends for a fixed message without involving the actor, so keep-alive
  * pings do not wake it.
  */
-export type SocketAutoResponse = { readonly request: string; readonly response: string };
+export type SocketAutoResponse = {
+  readonly request: string;
+  readonly response: string;
+};
 
 export type ActorFactory = (host: ActorHost) => Actor;
 
@@ -158,10 +174,15 @@ export type SqlValue = null | number | string | Uint8Array;
  */
 export interface AppDatabase {
   run(sql: string, ...params: SqlValue[]): Promise<void>;
-  get<T extends object>(sql: string, ...params: SqlValue[]): Promise<T | undefined>;
+  get<T extends object>(
+    sql: string,
+    ...params: SqlValue[]
+  ): Promise<T | undefined>;
   all<T extends object>(sql: string, ...params: SqlValue[]): Promise<T[]>;
   /** Run every statement, or none. */
-  batch(statements: readonly { sql: string; params?: readonly SqlValue[] }[]): Promise<void>;
+  batch(
+    statements: readonly { sql: string; params?: readonly SqlValue[] }[],
+  ): Promise<void>;
 }
 
 /** Header a gateway sets so an actor that cannot read its own name learns it. */

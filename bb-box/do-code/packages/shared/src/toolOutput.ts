@@ -40,7 +40,11 @@ interface CompactToolOutput {
   threads?: Array<{ threadId?: string; status?: "rolled_back" }>;
 }
 
-function readResult(value: unknown, budget: ResultReadBudget, depth = 0): ResultEnvelope {
+function readResult(
+  value: unknown,
+  budget: ResultReadBudget,
+  depth = 0,
+): ResultEnvelope {
   if (depth > MAX_ENVELOPE_DEPTH || budget.remainingNodes-- <= 0) {
     budget.exceeded = true;
     return { failed: false };
@@ -97,13 +101,19 @@ function readResult(value: unknown, budget: ResultReadBudget, depth = 0): Result
 }
 
 function boundedId(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length > MAX_ID_LENGTH || value.trim() === "") {
+  if (
+    typeof value !== "string" ||
+    value.length > MAX_ID_LENGTH ||
+    value.trim() === ""
+  ) {
     return undefined;
   }
   return Array.from(value).join("");
 }
 
-export function compactDynamicToolOutput(value: unknown): CompactToolOutput | undefined {
+export function compactDynamicToolOutput(
+  value: unknown,
+): CompactToolOutput | undefined {
   const budget: ResultReadBudget = {
     remainingBytes: MAX_PARSED_BYTES,
     remainingNodes: MAX_ENVELOPE_NODES,
@@ -113,7 +123,12 @@ export function compactDynamicToolOutput(value: unknown): CompactToolOutput | un
   const output: CompactToolOutput = result.failed ? { isError: true } : {};
   const data = budget.exceeded ? undefined : result.data;
   if (data !== undefined) {
-    for (const key of ["threadId", "messageId", "taskId", "scheduledTaskId"] as const) {
+    for (const key of [
+      "threadId",
+      "messageId",
+      "taskId",
+      "scheduledTaskId",
+    ] as const) {
       const id = boundedId(data[key]);
       if (id !== undefined) output[key] = id;
     }
@@ -123,7 +138,8 @@ export function compactDynamicToolOutput(value: unknown): CompactToolOutput | un
     const nestedThreadId = Predicate.isObject(data.thread)
       ? boundedId(data.thread.threadId)
       : undefined;
-    if (nestedThreadId !== undefined) output.thread = { threadId: nestedThreadId };
+    if (nestedThreadId !== undefined)
+      output.thread = { threadId: nestedThreadId };
 
     if (Array.isArray(data.threads)) {
       let complete = data.threads.length <= MAX_THREADS;
@@ -155,7 +171,8 @@ export function compactDynamicToolOutput(value: unknown): CompactToolOutput | un
       }
     }
   }
-  const oversized = () => encoder.encode(JSON.stringify(output)).byteLength > MAX_METADATA_BYTES;
+  const oversized = () =>
+    encoder.encode(JSON.stringify(output)).byteLength > MAX_METADATA_BYTES;
   if (oversized()) {
     delete output.threads;
     delete output.threadId;
@@ -168,7 +185,8 @@ export function htmlRenderFromToolItem(item: {
   readonly toolName: string | null | undefined;
   readonly output?: unknown;
 }): HtmlRenderReference | undefined {
-  if (resolveKnownToolId(item.toolName) !== HTML_RENDER_TOOL_NAME) return undefined;
+  if (resolveKnownToolId(item.toolName) !== HTML_RENDER_TOOL_NAME)
+    return undefined;
   const output = compactDynamicToolOutput(item.output);
   return output?.isError ? undefined : output?.htmlRender;
 }
@@ -179,7 +197,8 @@ export function toolOutputIndicatesFailure(text: string): boolean {
     /file not found|no files found|enoent|no such file|commandnotfoundexception|command not found|is not recognized as the name of a cmdlet|a parameter cannot be found that matches parameter name/i.test(
       text,
     ) ||
-    (/cannot find path/i.test(text) && /because it does not exist/i.test(text)) ||
+    (/cannot find path/i.test(text) &&
+      /because it does not exist/i.test(text)) ||
     (/is not recognized/i.test(text) && /the term '/i.test(text)) ||
     /<exited with exit code\s+[1-9]\d*\s*>/i.test(text) ||
     /exit(?:ed)? with exit code\s+[1-9]\d*/i.test(text) ||
@@ -202,7 +221,10 @@ export function readToolOutputImage(block: unknown): ToolOutputImage | null {
   if (source !== undefined && source.type !== "base64") return null;
   const mimeType = source === undefined ? block.mimeType : source.media_type;
   const data = source === undefined ? block.data : source.data;
-  if (typeof mimeType !== "string" || !isProviderSendTurnSupportedImageMimeType(mimeType)) {
+  if (
+    typeof mimeType !== "string" ||
+    !isProviderSendTurnSupportedImageMimeType(mimeType)
+  ) {
     return null;
   }
   const image = { mimeType: mimeType.toLowerCase() };
@@ -211,7 +233,8 @@ export function readToolOutputImage(block: unknown): ToolOutputImage | null {
 
 function outputBlocks(value: unknown): ReadonlyArray<unknown> {
   if (Array.isArray(value)) return value;
-  if (Predicate.isObject(value) && Array.isArray(value.content)) return value.content;
+  if (Predicate.isObject(value) && Array.isArray(value.content))
+    return value.content;
   return [value];
 }
 
@@ -231,6 +254,10 @@ export function toolOutputImageBlocks(value: unknown): ReadonlyArray<unknown> {
  * The order is the `tool-output-image` asset index, so servers and clients
  * agree on it.
  */
-export function toolOutputImages(value: unknown): ReadonlyArray<ToolOutputImage> {
-  return toolOutputImageBlocks(value).flatMap((block) => readToolOutputImage(block) ?? []);
+export function toolOutputImages(
+  value: unknown,
+): ReadonlyArray<ToolOutputImage> {
+  return toolOutputImageBlocks(value).flatMap(
+    (block) => readToolOutputImage(block) ?? [],
+  );
 }

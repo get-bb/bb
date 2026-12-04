@@ -124,7 +124,10 @@ describe("threadRoutes", () => {
       resolveThreadRouteRenderState({
         bootstrapComplete: false,
         serverThreadExists: false,
-        unlistedThreadDetail: { ...EMPTY_ENVIRONMENT_THREAD_STATE, status: "deleted" },
+        unlistedThreadDetail: {
+          ...EMPTY_ENVIRONMENT_THREAD_STATE,
+          status: "deleted",
+        },
         draftThreadExists: false,
       }),
     ).toBe("loading");
@@ -132,7 +135,10 @@ describe("threadRoutes", () => {
       resolveThreadRouteRenderState({
         bootstrapComplete: true,
         serverThreadExists: false,
-        unlistedThreadDetail: { ...EMPTY_ENVIRONMENT_THREAD_STATE, status: "deleted" },
+        unlistedThreadDetail: {
+          ...EMPTY_ENVIRONMENT_THREAD_STATE,
+          status: "deleted",
+        },
         draftThreadExists: false,
       }),
     ).toBe("missing");
@@ -206,7 +212,11 @@ describe("threadRoutes", () => {
           unlistedThreadDetail:
             outcome === "missing"
               ? { ...EMPTY_ENVIRONMENT_THREAD_STATE, status: "deleted" }
-              : { ...EMPTY_ENVIRONMENT_THREAD_STATE, status: "live", held: { archived: true } },
+              : {
+                  ...EMPTY_ENVIRONMENT_THREAD_STATE,
+                  status: "live",
+                  held: { archived: true },
+                },
         }),
       ).toBe(outcome);
     },
@@ -215,12 +225,24 @@ describe("threadRoutes", () => {
   it("follows a thread the shell does not list only once it is known to be theirs to read", () => {
     // An address of a thread not in their people list (private, or not yet heard of): not
     // subscribed to while the teammate check asks, nor when it says no.
-    expect(followsUnlistedThread({ teammate: "asking", access: "unknown" })).toBe(false);
-    expect(followsUnlistedThread({ teammate: "none", access: "unknown" })).toBe(false);
-    expect(followsUnlistedThread({ teammate: "no-access", access: "read" })).toBe(false);
+    expect(
+      followsUnlistedThread({ teammate: "asking", access: "unknown" }),
+    ).toBe(false);
+    expect(followsUnlistedThread({ teammate: "none", access: "unknown" })).toBe(
+      false,
+    );
+    expect(
+      followsUnlistedThread({ teammate: "no-access", access: "read" }),
+    ).toBe(false);
     // Found readable, or known: their own (made here or listed), or a teammate's shared one.
-    expect(followsUnlistedThread({ teammate: "readable", access: "unknown" })).toBe(true);
-    expect(followsUnlistedThread({ teammate: "asking", access: "write" })).toBe(true);
-    expect(followsUnlistedThread({ teammate: "none", access: "read" })).toBe(true);
+    expect(
+      followsUnlistedThread({ teammate: "readable", access: "unknown" }),
+    ).toBe(true);
+    expect(followsUnlistedThread({ teammate: "asking", access: "write" })).toBe(
+      true,
+    );
+    expect(followsUnlistedThread({ teammate: "none", access: "read" })).toBe(
+      true,
+    );
   });
 });

@@ -1,7 +1,11 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 
-import { PreviewEvent, PreviewSessionSnapshot, PreviewViewportSetting } from "./preview.ts";
+import {
+  PreviewEvent,
+  PreviewSessionSnapshot,
+  PreviewViewportSetting,
+} from "./preview.ts";
 import {
   PreviewAutomationHost,
   PreviewAutomationError,
@@ -14,12 +18,18 @@ import {
 const decodePreviewEvent = Schema.decodeUnknownSync(PreviewEvent);
 const decodeSnapshot = Schema.decodeUnknownSync(PreviewSessionSnapshot);
 const decodeViewport = Schema.decodeUnknownSync(PreviewViewportSetting);
-const decodeResizeInput = Schema.decodeUnknownSync(PreviewAutomationResizeInput);
+const decodeResizeInput = Schema.decodeUnknownSync(
+  PreviewAutomationResizeInput,
+);
 const decodeOpenInput = Schema.decodeUnknownSync(PreviewAutomationOpenInput);
-const decodeResizeResult = Schema.decodeUnknownSync(PreviewAutomationResizeResult);
+const decodeResizeResult = Schema.decodeUnknownSync(
+  PreviewAutomationResizeResult,
+);
 const decodeAutomationHost = Schema.decodeUnknownSync(PreviewAutomationHost);
 const decodeAutomationError = Schema.decodeUnknownSync(PreviewAutomationError);
-const decodeAutomationStatus = Schema.decodeUnknownSync(PreviewAutomationStatus);
+const decodeAutomationStatus = Schema.decodeUnknownSync(
+  PreviewAutomationStatus,
+);
 
 describe("PreviewAutomationOpenInput", () => {
   it("accepts the inline preview visibility flag", () => {
@@ -53,7 +63,9 @@ describe("PreviewSessionSnapshot", () => {
 describe("PreviewViewportSetting", () => {
   it("decodes fill, freeform, and preset modes", () => {
     expect(decodeViewport({ _tag: "fill" })).toEqual({ _tag: "fill" });
-    expect(decodeViewport({ _tag: "freeform", width: 1024, height: 768 })).toEqual({
+    expect(
+      decodeViewport({ _tag: "freeform", width: 1024, height: 768 }),
+    ).toEqual({
       _tag: "freeform",
       width: 1024,
       height: 768,
@@ -69,8 +81,12 @@ describe("PreviewViewportSetting", () => {
   });
 
   it("rejects unsafe dimensions and oversized render areas", () => {
-    expect(() => decodeViewport({ _tag: "freeform", width: 100, height: 800 })).toThrow();
-    expect(() => decodeViewport({ _tag: "freeform", width: 3840, height: 3840 })).toThrow();
+    expect(() =>
+      decodeViewport({ _tag: "freeform", width: 100, height: 800 }),
+    ).toThrow();
+    expect(() =>
+      decodeViewport({ _tag: "freeform", width: 3840, height: 3840 }),
+    ).toThrow();
   });
 });
 
@@ -78,11 +94,21 @@ describe("PreviewAutomationResizeInput", () => {
   it("requires fields that match the selected mode", () => {
     expect(decodeResizeInput({ mode: "fill" })).toEqual({ mode: "fill" });
     expect(
-      decodeResizeInput({ mode: "preset", preset: "pixel-7", orientation: "landscape" }),
+      decodeResizeInput({
+        mode: "preset",
+        preset: "pixel-7",
+        orientation: "landscape",
+      }),
     ).toMatchObject({ mode: "preset", preset: "pixel-7" });
-    expect(() => decodeResizeInput({ mode: "preset", preset: "pixel-8" })).toThrow();
-    expect(() => decodeResizeInput({ mode: "freeform", width: 1024 })).toThrow();
-    expect(() => decodeResizeInput({ mode: "fill", width: 1024, height: 768 })).toThrow();
+    expect(() =>
+      decodeResizeInput({ mode: "preset", preset: "pixel-8" }),
+    ).toThrow();
+    expect(() =>
+      decodeResizeInput({ mode: "freeform", width: 1024 }),
+    ).toThrow();
+    expect(() =>
+      decodeResizeInput({ mode: "fill", width: 1024, height: 768 }),
+    ).toThrow();
   });
 
   it("allows fill-mode measurements below the minimum selectable fixed size", () => {
@@ -98,21 +124,32 @@ describe("PreviewAutomationResizeInput", () => {
 
 describe("preview automation tab targeting", () => {
   it("accepts an explicit tab and rejects contradictory open behavior", () => {
-    expect(decodeResizeInput({ tabId: "tab-app", mode: "fill" })).toMatchObject({
-      tabId: "tab-app",
-      mode: "fill",
-    });
-    expect(decodeOpenInput({ tabId: "tab-app", reuseExistingTab: true })).toMatchObject({
+    expect(decodeResizeInput({ tabId: "tab-app", mode: "fill" })).toMatchObject(
+      {
+        tabId: "tab-app",
+        mode: "fill",
+      },
+    );
+    expect(
+      decodeOpenInput({ tabId: "tab-app", reuseExistingTab: true }),
+    ).toMatchObject({
       tabId: "tab-app",
       reuseExistingTab: true,
     });
-    expect(() => decodeOpenInput({ tabId: "tab-app", reuseExistingTab: false })).toThrow();
+    expect(() =>
+      decodeOpenInput({ tabId: "tab-app", reuseExistingTab: false }),
+    ).toThrow();
   });
 });
 
 describe("PreviewAutomationHost", () => {
   it("accepts legacy hosts and current operation advertisements", () => {
-    expect(decodeAutomationHost({ clientId: "legacy", environmentId: "environment-1" })).toEqual({
+    expect(
+      decodeAutomationHost({
+        clientId: "legacy",
+        environmentId: "environment-1",
+      }),
+    ).toEqual({
       clientId: "legacy",
       environmentId: "environment-1",
     });
@@ -149,7 +186,9 @@ describe("PreviewAutomationError", () => {
     expect(error._tag).toBe("PreviewAutomationTargetNotEditableError");
     if (error._tag === "PreviewAutomationTargetNotEditableError") {
       expect(error.selectorKind).toBe("focused-element");
-      expect(error.message).toBe("Preview automation type requires an editable focused element.");
+      expect(error.message).toBe(
+        "Preview automation type requires an editable focused element.",
+      );
     }
   });
 });
@@ -168,7 +207,12 @@ describe("PreviewAutomationStatus", () => {
     expect(
       decodeAutomationStatus({
         ...base,
-        viewportSetting: { _tag: "preset", presetId: "pixel-8", width: 412, height: 915 },
+        viewportSetting: {
+          _tag: "preset",
+          presetId: "pixel-8",
+          width: 412,
+          height: 915,
+        },
         viewport: { width: 412, height: 915 },
       }).viewport,
     ).toEqual({ width: 412, height: 915 });

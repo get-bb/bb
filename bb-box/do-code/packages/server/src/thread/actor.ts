@@ -46,7 +46,12 @@ import {
   whereHintNote,
   whereHintOf,
 } from "@do-code/protocol";
-import type { Actor, ActorHost, ActorNamespace, BlobStore } from "@do-code/runtime";
+import type {
+  Actor,
+  ActorHost,
+  ActorNamespace,
+  BlobStore,
+} from "@do-code/runtime";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Models } from "@earendil-works/pi-ai/models";
 import {
@@ -76,7 +81,12 @@ import { parseModel, threadModels } from "../models.ts";
 import { maskedRecord } from "../audit.ts";
 import { createRealm, type RealmHost, realmLog, type Wake } from "../realm.ts";
 import { callActor, pluginCaller, serveOp, tell } from "../rpc.ts";
-import { DEFAULT_THREAD_TITLE, isSetUp, ThreadDoc, type ThreadRecord } from "./docs.ts";
+import {
+  DEFAULT_THREAD_TITLE,
+  isSetUp,
+  ThreadDoc,
+  type ThreadRecord,
+} from "./docs.ts";
 import { personStore, SERVER_STORE } from "../store/ids.ts";
 import { generateTitle, type TitleSource } from "./title.ts";
 import {
@@ -92,15 +102,29 @@ import {
   STOP_ENTRY,
   type StopEntryData,
 } from "./project.ts";
-import { type QueuedMessage, queuedInputs, type Steer, ThreadQueue } from "./queue.ts";
+import {
+  type QueuedMessage,
+  queuedInputs,
+  type Steer,
+  ThreadQueue,
+} from "./queue.ts";
 import { SharedWatch } from "./shared-watch.ts";
 import { eventStream } from "./stream.ts";
-import { type PublishThreadItem, PublisherStopped, ThreadPublisher } from "./publish.ts";
+import {
+  type PublishThreadItem,
+  PublisherStopped,
+  ThreadPublisher,
+} from "./publish.ts";
 import { checkpointStoredDocuments } from "../document-checkpoints.ts";
 import { transcriptEntry } from "./transcript.ts";
 import { formatTime, isValidTimezone } from "./time.ts";
 import { flightOf, StallRecord, verdict } from "./watchdog.ts";
-import { envWithin, PREPARE_WAITS, type PrepareWaits, withDeadlines } from "./deadlines.ts";
+import {
+  envWithin,
+  PREPARE_WAITS,
+  type PrepareWaits,
+  withDeadlines,
+} from "./deadlines.ts";
 import { calledIn, deferredTools, keepLoaded, withLoaded } from "./deferred.ts";
 import { afterTick } from "../overdue-wake.ts";
 import { uploadHere } from "../uploads.ts";
@@ -156,7 +180,8 @@ const REARM_FAILED_MAX_MS = 5 * 60_000;
 const SETTLE_RETRY_MS = 10 * 60_000;
 
 /** The doors a person comes through themselves, as opposed to the agent's and the host's. */
-const isPersonDoor = (door: Caller["door"]) => door === "app" || door === "cli" || door === "http";
+const isPersonDoor = (door: Caller["door"]) =>
+  door === "app" || door === "cli" || door === "http";
 const MAX_TITLE_CHARS = 80;
 const HISTORY_PAGE = 50;
 /** How many entries past its limit a page of history reads back for the turn it ends in. */
@@ -164,11 +189,14 @@ const HISTORY_TURN_REACH = 1_000;
 
 /** A message someone sent, or the start of a context: what a turn of the transcript begins at. */
 const beginsTurn = (
-  entry: { kind: string; head?: unknown; model?: readonly { role?: string }[] } | undefined,
+  entry:
+    | { kind: string; head?: unknown; model?: readonly { role?: string }[] }
+    | undefined,
 ) =>
   entry === undefined ||
   entry.head !== undefined ||
-  ((entry.kind === "pi.user" || entry.kind === MESSAGE_ENTRY) && entry.model?.[0]?.role === "user");
+  ((entry.kind === "pi.user" || entry.kind === MESSAGE_ENTRY) &&
+    entry.model?.[0]?.role === "user");
 /** How often, while a run is going, the directory is told what a list shows of the thread. */
 const FACTS_MS = 3_000;
 
@@ -189,7 +217,11 @@ type Delivery = {
   where?: WhereHint;
 };
 
-type SendResult = { submissionId: string; messageId?: string; queued?: boolean };
+type SendResult = {
+  submissionId: string;
+  messageId?: string;
+  queued?: boolean;
+};
 
 /** What the thread's actor asks the deployment for: the directory it is listed in. */
 export type ThreadDirectory = {
@@ -217,10 +249,14 @@ export type ThreadDirectory = {
     },
   ): Promise<void>;
   /** A person by id: their name, for what the model is told about who is speaking. */
-  person(
-    userId: string,
-  ): Promise<
-    | { id: string; name: string; email?: string; member?: boolean; role?: "owner" | "member" }
+  person(userId: string): Promise<
+    | {
+        id: string;
+        name: string;
+        email?: string;
+        member?: boolean;
+        role?: "owner" | "member";
+      }
     | undefined
   >;
   /** Whether someone is a member here: the platform said so and has not removed them. */
@@ -244,7 +280,12 @@ export type ThreadDirectory = {
 
 /** Runs operations that belong to the gateway, for an actor that needs one. */
 export type AppCalls = {
-  call(caller: Caller, op: Op, input: unknown, signal?: AbortSignal): Promise<unknown>;
+  call(
+    caller: Caller,
+    op: Op,
+    input: unknown,
+    signal?: AbortSignal,
+  ): Promise<unknown>;
 };
 
 export type ThreadActorOptions = {
@@ -291,7 +332,10 @@ export type ThreadActorOptions = {
    * Where the thread's events go for the people following it (bb box's `thread` topic, keyed
    * by the thread's id). Left out, they go nowhere and `threads.state` says no position.
    */
-  readonly publish?: (threadId: string, item: Parameters<PublishThreadItem>[0]) => Promise<unknown>;
+  readonly publish?: (
+    threadId: string,
+    item: Parameters<PublishThreadItem>[0],
+  ) => Promise<unknown>;
   /**
    * Whether the thread's topic must say nothing for now, because who may read it is changing
    * (`gateway/holds.ts`): undefined when it may speak, else what to wait for before asking again.
@@ -322,11 +366,16 @@ function factsOf(stored: string | null | undefined): ThreadFacts | undefined {
 
 function titleFrom(text: string): string {
   const line = text.trim().split("\n")[0]!.trim();
-  return line.length > MAX_TITLE_CHARS ? `${line.slice(0, MAX_TITLE_CHARS - 1).trimEnd()}…` : line;
+  return line.length > MAX_TITLE_CHARS
+    ? `${line.slice(0, MAX_TITLE_CHARS - 1).trimEnd()}…`
+    : line;
 }
 
 /** Tells a follower of the thread: `emit` for each event, `close` if it ends by itself. Resolves with what stops it. */
-type Follow = (emit: (value: unknown) => Promise<void>, close: () => void) => Promise<() => void>;
+type Follow = (
+  emit: (value: unknown) => Promise<void>,
+  close: () => void,
+) => Promise<() => void>;
 
 type Opened = {
   harness: Harness;
@@ -352,8 +401,12 @@ const WHOLE_WINDOW = 1_000_000_000;
 async function watchActive(conversation: Conversation) {
   // The head marker alone, one row: the whole context read to learn it would load the active
   // transcript once more, beside the window that is about to load it.
-  const from = (await conversation.commit((tx) => tx.latestHeadMarker(conversation.id), context))
-    ?.head;
+  const from = (
+    await conversation.commit(
+      (tx) => tx.latestHeadMarker(conversation.id),
+      context,
+    )
+  )?.head;
   return conversation.watch(context, {
     ...(from === undefined ? {} : { from }),
     min: WHOLE_WINDOW,
@@ -459,11 +512,14 @@ export class ThreadActor implements Actor {
       now: () => host.now(),
       context,
       models: () => {
-        if (this.#models === undefined) throw new Error("The thread is not open yet");
+        if (this.#models === undefined)
+          throw new Error("The thread is not open yet");
         return this.#models.models;
       },
       tokens: options.idleCompactTokens ?? IDLE_TOKENS,
-      ...(options.idleCompactMs === undefined ? {} : { afterMs: options.idleCompactMs }),
+      ...(options.idleCompactMs === undefined
+        ? {}
+        : { afterMs: options.idleCompactMs }),
       resting: async () => {
         const { harness, realm } = await this.#open();
         return this.#atRest(harness, realm);
@@ -501,7 +557,8 @@ export class ThreadActor implements Actor {
       const docs = new DocStore(() => ready.promise);
       // eslint-disable-next-line prefer-const
       let harness: Harness;
-      const record = async () => (await (await ready.promise).snapshot(ThreadDoc, context))!;
+      const record = async () =>
+        (await (await ready.promise).snapshot(ThreadDoc, context))!;
       const serverStore = this.#options.stores.get(SERVER_STORE);
       // What every thread shares: the server's store, reached from here.
       const store: StoreApi = {
@@ -530,16 +587,22 @@ export class ThreadActor implements Actor {
         tools: async () => {
           const realm = current.realm;
           if (realm === undefined) return [];
-          const sources = new Map(realm.sources().map((source) => [source.id, source]));
+          const sources = new Map(
+            realm.sources().map((source) => [source.id, source]),
+          );
           // A plugin that extended the agent again stands once, as it last did.
-          const latest = new Map(installed.map((extension) => [extension.name, extension]));
+          const latest = new Map(
+            installed.map((extension) => [extension.name, extension]),
+          );
           const offered = [...latest.values()].flatMap((extension) =>
             (extension.tools ?? []).map((tool) => ({
               name: tool.name,
               description: tool.description,
               // A tool that is an operation's door comes from the plugin whose operation it is.
               source: sources.get(
-                extension.name === "doors" ? (this.#doorOf.get(tool.name) ?? "") : extension.name,
+                extension.name === "doors"
+                  ? (this.#doorOf.get(tool.name) ?? "")
+                  : extension.name,
               ) ?? { kind: "builtin" as const, id: "core", name: "Do Code" },
             })),
           );
@@ -569,7 +632,9 @@ export class ThreadActor implements Actor {
         },
         () => current.realm?.kernel.pick(threadHost.modelAccess) ?? null,
         {
-          ...(this.#options.modelIdleMs === undefined ? {} : { idleMs: this.#options.modelIdleMs }),
+          ...(this.#options.modelIdleMs === undefined
+            ? {}
+            : { idleMs: this.#options.modelIdleMs }),
         },
       );
       this.#models = reach;
@@ -652,7 +717,9 @@ export class ThreadActor implements Actor {
             (input as { threadId?: unknown } | null)?.threadId === this.#id,
           forward: async (op, input, call) => {
             if (op.scope === "app") {
-              return this.#options.app().call(call.caller, op, input, call.signal);
+              return this.#options
+                .app()
+                .call(call.caller, op, input, call.signal);
             }
             if (op.scope === "store") {
               // The server's store, or the own one of whoever started the thread: what that
@@ -660,15 +727,26 @@ export class ThreadActor implements Actor {
               const own = op.own?.(input as never) ?? false;
               if (own === false) return callActor(serverStore, op, input, call);
               const person =
-                typeof own === "string" && op.internal ? own : (await record()).createdBy;
+                typeof own === "string" && op.internal
+                  ? own
+                  : (await record()).createdBy;
               if (person === null) {
-                fail("not_found", "Nobody started this thread, so it has no person's own store");
+                fail(
+                  "not_found",
+                  "Nobody started this thread, so it has no person's own store",
+                );
               }
-              return callActor(this.#options.stores.get(personStore(person!)), op, input, call);
+              return callActor(
+                this.#options.stores.get(personStore(person!)),
+                op,
+                input,
+                call,
+              );
             }
             // Another thread.
             const other = (input as { threadId?: unknown } | null)?.threadId;
-            if (typeof other !== "string") fail("invalid", `${op.name} needs a threadId`);
+            if (typeof other !== "string")
+              fail("invalid", `${op.name} needs a threadId`);
             if (!(await this.#options.directory.exists(other as string))) {
               fail("not_found", "There is no such thread");
             }
@@ -676,11 +754,22 @@ export class ThreadActor implements Actor {
               call.caller,
               other as string,
             );
-            if (refused !== null) throw new OpError(refused.code, refused.message);
-            return callActor(this.#options.threads().get(other as string), op, input, call);
+            if (refused !== null)
+              throw new OpError(refused.code, refused.message);
+            return callActor(
+              this.#options.threads().get(other as string),
+              op,
+              input,
+              call,
+            );
           },
           changed: (name, audience) =>
-            void tell(serverStore, "/changed", { name, ...audience }, this.#report),
+            void tell(
+              serverStore,
+              "/changed",
+              { name, ...audience },
+              this.#report,
+            ),
           emitted: (event, payload, audience) =>
             void tell(
               serverStore,
@@ -691,13 +780,24 @@ export class ThreadActor implements Actor {
           thread,
           store,
           harness: () => ready.promise,
-          actor: { name: this.#id, sql: this.#host.sql, blobs: this.#host.blobs },
+          actor: {
+            name: this.#id,
+            sql: this.#host.sql,
+            blobs: this.#host.blobs,
+          },
           // The name is looked up once; whether they are a member here is asked each time.
           person: async (userId) => {
             const known = await this.#person(userId);
-            return known && { ...known, member: await this.#options.directory.member(userId) };
+            return (
+              known && {
+                ...known,
+                member: await this.#options.directory.member(userId),
+              }
+            );
           },
-          ...(this.#options.env === undefined ? {} : { env: this.#options.env }),
+          ...(this.#options.env === undefined
+            ? {}
+            : { env: this.#options.env }),
           // Tools that come and go while the thread runs are installed as they change.
           extended: install,
           agentCaller: () => this.#agentCaller(),
@@ -710,7 +810,10 @@ export class ThreadActor implements Actor {
           // off for the thread is not named.
           install(
             deferredTools(
-              async () => new Set((await harness.snapshot(ThreadDoc, context))?.withheld ?? []),
+              async () =>
+                new Set(
+                  (await harness.snapshot(ThreadDoc, context))?.withheld ?? [],
+                ),
             ),
           );
           // A thread at rest that holds a large context is compacted while it is still cached.
@@ -727,12 +830,14 @@ export class ThreadActor implements Actor {
         // thread wakes to settle if that made it due. Before this such a change waited for
         // the thread's next run, or for somebody to open it.
         this.#unwatchTracked?.();
-        this.#unwatchTracked = await realm.kernel.pick(threadHost.resources)?.watch(
-          () =>
-            void this.#tellFacts(harness, realm)
-              .then(() => this.#rearm())
-              .catch(this.#report),
-        );
+        this.#unwatchTracked = await realm.kernel
+          .pick(threadHost.resources)
+          ?.watch(
+            () =>
+              void this.#tellFacts(harness, realm)
+                .then(() => this.#rearm())
+                .catch(this.#report),
+          );
         return realm;
       };
       current.realm = await build();
@@ -801,10 +906,16 @@ export class ThreadActor implements Actor {
       const door = op.doors.agent;
       if (door === undefined) continue;
       const context_ = { threadId: this.#id };
-      if (door.enabledFor?.(context_) === false || offered?.(context_) === false) continue;
+      if (
+        door.enabledFor?.(context_) === false ||
+        offered?.(context_) === false
+      )
+        continue;
       // The thread a tool is called in is known, so the model is not asked to name it.
-      const properties = (op.input as { properties?: Record<string, unknown> }).properties ?? {};
-      const parameters = "threadId" in properties ? Type.Omit(op.input, ["threadId"]) : op.input;
+      const properties =
+        (op.input as { properties?: Record<string, unknown> }).properties ?? {};
+      const parameters =
+        "threadId" in properties ? Type.Omit(op.input, ["threadId"]) : op.input;
       this.#doorOf.set(door.name, op.name.slice(0, op.name.indexOf(".")));
       tools.push(
         defineTool({
@@ -816,12 +927,19 @@ export class ThreadActor implements Actor {
             const input = { ...(args as object), threadId: this.#id };
             try {
               const result = await realm.call(caller, op, input as never);
-              const text = typeof result === "string" ? result : JSON.stringify(result ?? null);
+              const text =
+                typeof result === "string"
+                  ? result
+                  : JSON.stringify(result ?? null);
               return { output: [{ type: "text", text }] };
             } catch (error) {
               return {
                 output: [
-                  { type: "text", text: error instanceof Error ? error.message : String(error) },
+                  {
+                    type: "text",
+                    text:
+                      error instanceof Error ? error.message : String(error),
+                  },
                 ],
                 isError: true,
               };
@@ -841,7 +959,8 @@ export class ThreadActor implements Actor {
     harness: Harness,
     messages: readonly SentMessage[],
   ): Promise<readonly SentMessage[]> {
-    const withheld = (await harness.snapshot(ThreadDoc, context))?.withheld ?? [];
+    const withheld =
+      (await harness.snapshot(ThreadDoc, context))?.withheld ?? [];
     return shapeRequest(messages, withheld);
   }
 
@@ -861,9 +980,16 @@ export class ThreadActor implements Actor {
         hook(GenerationTask, {
           beforeRequest: async ({ messages }, api, invocation) => {
             const starts = await this.#starts.start(String(api.taskId));
-            if (!shouldStart(starts, this.#options.requestTries ?? REQUEST_TRIES)) {
+            if (
+              !shouldStart(starts, this.#options.requestTries ?? REQUEST_TRIES)
+            ) {
               await this.#starts.clear();
-              await this.#cutOff(harness, String(api.taskId), starts, invocation.abortSignal);
+              await this.#cutOff(
+                harness,
+                String(api.taskId),
+                starts,
+                invocation.abortSignal,
+              );
               // A hook's failure is only reported, and the request made all the same, unless the
               // run was stopped by then: it has been, so this ends the request and the run.
               throw new Error(CUT_OFF_TEXT);
@@ -898,7 +1024,10 @@ export class ThreadActor implements Actor {
     await this.#stall.ended(at, { tasks, submissions: [] }).catch(this.#report);
     const root = await this.#root(harness);
     const data: StallEntryData = { at, tasks, reason: "cut-off" };
-    await root.submit({ type: "write", entry: { kind: STALL_ENTRY, data } }, context);
+    await root.submit(
+      { type: "write", entry: { kind: STALL_ENTRY, data } },
+      context,
+    );
     if (signal === undefined || signal.aborted) return;
     const stopped = new Promise<void>((done) => {
       signal.addEventListener("abort", () => done(), { once: true });
@@ -934,7 +1063,9 @@ export class ThreadActor implements Actor {
   async #record(harness: Harness): Promise<Readonly<ThreadRecord>> {
     const doc = await harness.snapshot(ThreadDoc, context);
     if (!isSetUp(doc)) {
-      fail("conflict", "The thread is not set up", { reason: "not_initialized" });
+      fail("conflict", "The thread is not set up", {
+        reason: "not_initialized",
+      });
     }
     return doc as Readonly<ThreadRecord>;
   }
@@ -943,7 +1074,9 @@ export class ThreadActor implements Actor {
   #sees(model: string): boolean {
     const ref = parseModel(model);
     return (
-      this.#models?.models.getModel(ref.provider, ref.modelId)?.input.includes("image") === true
+      this.#models?.models
+        .getModel(ref.provider, ref.modelId)
+        ?.input.includes("image") === true
     );
   }
 
@@ -969,12 +1102,17 @@ export class ThreadActor implements Actor {
   }
 
   /** What core itself implements here, with the verbs any plugin has. */
-  #implement(realm: RealmHost, opened: () => Promise<Harness>, _docs: DocStore): void {
+  #implement(
+    realm: RealmHost,
+    opened: () => Promise<Harness>,
+    _docs: DocStore,
+  ): void {
     const core = realm.core;
 
     core.implement(threads.init, async (input) => {
       const harness = await opened();
-      const model = input.model === "" ? this.#options.defaultModel : input.model;
+      const model =
+        input.model === "" ? this.#options.defaultModel : input.model;
       this.#requireModel(model);
       await harness.commit(async (tx) => {
         const doc = await tx.doc(ThreadDoc);
@@ -998,12 +1136,14 @@ export class ThreadActor implements Actor {
       // A person's page is answered as published, with where it is on the topic: what it
       // applies the topic's events to. The thread's own code and other threads' (a sub-thread's
       // report, a schedule's run) read what is so now, a moment ahead of what went out.
-      const page = caller.door === "app" && caller.person && caller.via.length === 0;
+      const page =
+        caller.door === "app" && caller.person && caller.via.length === 0;
       if (page && this.#options.publish !== undefined) {
         // Never the state of now with no position: a page could not tell which events it holds.
         // A publisher that stops while it is asked (its actor going) is asked of the next.
         for (let tries = 0; tries < 2; tries++) {
-          if (this.#publisher === undefined) await this.#publishFrom({ harness: at, realm });
+          if (this.#publisher === undefined)
+            await this.#publishFrom({ harness: at, realm });
           const publisher = this.#publisher;
           if (publisher === undefined) break;
           try {
@@ -1013,133 +1153,162 @@ export class ThreadActor implements Actor {
             if (!(error instanceof PublisherStopped)) throw error;
           }
         }
-        throw new OpError("unavailable", "The thread is not ready to be read yet; read it again.");
+        throw new OpError(
+          "unavailable",
+          "The thread is not ready to be read yet; read it again.",
+        );
       }
       return { ...(await this.#state(at, realm)), at: null };
     });
     core.implement(threads.flight, async () => this.#flight(await opened()));
 
-    core.implement(threads.send, async (input, { caller }): Promise<SendResult> => {
-      // How long each step of taking a message took, for one line of the deployment's log: a
-      // message waits for all of them before its run starts.
-      const began = this.#host.now();
-      const steps: Record<string, number> = {};
-      let last = began;
-      const took = (step: string) => {
-        const now = this.#host.now();
-        steps[step] = now - last;
-        last = now;
-      };
-      const harness = await opened();
-      const doc = await this.#record(harness);
-      // Before anything is taken or queued: a message for a thread whose creator is gone is
-      // refused here, and never waits in its queue.
-      await this.#requireCreator(doc);
-      took("open");
-      // A thread that another thread started is written in by the host and by that thread.
-      if (doc.kind !== "chat" && caller.door !== "system" && caller.thread !== doc.parentId) {
-        fail("conflict", "Only the thread that started this one writes in it");
-      }
-      // What is switched off for this thread is not offered to the model for this message.
-      await this.#withhold(harness, realm);
-      took("withhold");
-      // A message that was taken before is not taken again, however it was delivered then.
-      const keys = [
-        `r:${input.requestId}`,
-        ...(input.messageId === undefined ? [] : [`m:${input.messageId}`]),
-      ];
-      const before = await this.#queue.accepted<SendResult>(keys);
-      if (before !== undefined) return before;
-      const timezone =
-        input.timezone !== undefined && isValidTimezone(input.timezone) ? input.timezone : null;
-      const images = this.#images(input.images, doc.model);
-      const files = await this.#files(input.files, caller.user);
-      const hint = whereHintOf(input.where);
-      // The computer picked for a new thread: the thread is put on it now that its first
-      // message is known to be new and good, and before that message runs. Not later: then
-      // the thread's computer is its agent's to change.
-      let where = hint;
-      if (hint?.machineId !== undefined) {
-        if (await this.#queue.acceptedAny()) {
+    core.implement(
+      threads.send,
+      async (input, { caller }): Promise<SendResult> => {
+        // How long each step of taking a message took, for one line of the deployment's log: a
+        // message waits for all of them before its run starts.
+        const began = this.#host.now();
+        const steps: Record<string, number> = {};
+        let last = began;
+        const took = (step: string) => {
+          const now = this.#host.now();
+          steps[step] = now - last;
+          last = now;
+        };
+        const harness = await opened();
+        const doc = await this.#record(harness);
+        // Before anything is taken or queued: a message for a thread whose creator is gone is
+        // refused here, and never waits in its queue.
+        await this.#requireCreator(doc);
+        took("open");
+        // A thread that another thread started is written in by the host and by that thread.
+        if (
+          doc.kind !== "chat" &&
+          caller.door !== "system" &&
+          caller.thread !== doc.parentId
+        ) {
           fail(
             "conflict",
-            "A thread is put on a computer with its first message. After that, its agent changes the computer it works on.",
+            "Only the thread that started this one writes in it",
           );
         }
-        const place = realm.kernel.pick(threadHost.place);
-        if (place !== null) where = await place.bind(hint);
-      }
-      // A person writing here themselves brings the thread back from settled, for them and for
-      // everyone. A queued message starting later, a report or a schedule is not that.
-      // It is written down while the message is taken, which does not wait for it; the call
-      // answers once both are done. `#wrote` never fails.
-      const wroteFrom = this.#host.now();
-      const writing =
-        caller.user !== null && caller.person && isPersonDoor(caller.door)
-          ? this.#wrote(caller.user).then(() => {
-              steps.wrote = this.#host.now() - wroteFrom;
-            })
-          : undefined;
-      try {
-        const going = await this.#going(harness);
-        const delivery = input.delivery ?? "auto";
-        const waits =
-          delivery === "queue" || (delivery === "auto" && input.whenBusy === "followUp");
-        // It waits behind a run that is going. With no run going, only one that asked for the
-        // queue waits, behind what is there already: held, or about to start.
-        const queue = going ? waits : delivery === "queue" && (await this.#queue.any());
-        if (queue) {
-          const id = input.messageId ?? `q_${crypto.randomUUID()}`;
-          const from = caller.user === null ? undefined : await this.#person(caller.user);
-          const now = this.#host.now();
-          await this.#queue.add({
-            id,
+        // What is switched off for this thread is not offered to the model for this message.
+        await this.#withhold(harness, realm);
+        took("withhold");
+        // A message that was taken before is not taken again, however it was delivered then.
+        const keys = [
+          `r:${input.requestId}`,
+          ...(input.messageId === undefined ? [] : [`m:${input.messageId}`]),
+        ];
+        const before = await this.#queue.accepted<SendResult>(keys);
+        if (before !== undefined) return before;
+        const timezone =
+          input.timezone !== undefined && isValidTimezone(input.timezone)
+            ? input.timezone
+            : null;
+        const images = this.#images(input.images, doc.model);
+        const files = await this.#files(input.files, caller.user);
+        const hint = whereHintOf(input.where);
+        // The computer picked for a new thread: the thread is put on it now that its first
+        // message is known to be new and good, and before that message runs. Not later: then
+        // the thread's computer is its agent's to change.
+        let where = hint;
+        if (hint?.machineId !== undefined) {
+          if (await this.#queue.acceptedAny()) {
+            fail(
+              "conflict",
+              "A thread is put on a computer with its first message. After that, its agent changes the computer it works on.",
+            );
+          }
+          const place = realm.kernel.pick(threadHost.place);
+          if (place !== null) where = await place.bind(hint);
+        }
+        // A person writing here themselves brings the thread back from settled, for them and for
+        // everyone. A queued message starting later, a report or a schedule is not that.
+        // It is written down while the message is taken, which does not wait for it; the call
+        // answers once both are done. `#wrote` never fails.
+        const wroteFrom = this.#host.now();
+        const writing =
+          caller.user !== null && caller.person && isPersonDoor(caller.door)
+            ? this.#wrote(caller.user).then(() => {
+                steps.wrote = this.#host.now() - wroteFrom;
+              })
+            : undefined;
+        try {
+          const going = await this.#going(harness);
+          const delivery = input.delivery ?? "auto";
+          const waits =
+            delivery === "queue" ||
+            (delivery === "auto" && input.whenBusy === "followUp");
+          // It waits behind a run that is going. With no run going, only one that asked for the
+          // queue waits, behind what is there already: held, or about to start.
+          const queue = going
+            ? waits
+            : delivery === "queue" && (await this.#queue.any());
+          if (queue) {
+            const id = input.messageId ?? `q_${crypto.randomUUID()}`;
+            const from =
+              caller.user === null
+                ? undefined
+                : await this.#person(caller.user);
+            const now = this.#host.now();
+            await this.#queue.add({
+              id,
+              text: input.text,
+              images,
+              files,
+              userId: caller.user,
+              ...(from === undefined
+                ? {}
+                : { author: { id: from.id, name: from.name } }),
+              timezone,
+              createdAt: now,
+            });
+            const result: SendResult = {
+              submissionId: `queued:${id}`,
+              messageId: id,
+              queued: true,
+            };
+            await this.#queue.accept(keys, result);
+            // Whoever wrote it has seen the thread, though the thread has not turned to them yet.
+            if (caller.user !== null) {
+              await this.#options.directory
+                .update(this.#id, { readBy: caller.user, updatedAt: now })
+                .catch(this.#report);
+            }
+            await this.#queueChanged(harness, realm);
+            return result;
+          }
+          const submission = await this.#deliver(harness, realm, {
+            clientId: input.messageId,
             text: input.text,
             images,
             files,
             userId: caller.user,
-            ...(from === undefined ? {} : { author: { id: from.id, name: from.name } }),
             timezone,
-            createdAt: now,
+            requestId: input.requestId,
+            intent: going ? "steer" : "start",
+            ...(where === undefined ? {} : { where }),
           });
-          const result: SendResult = { submissionId: `queued:${id}`, messageId: id, queued: true };
+          took("deliver");
+          const result: SendResult = {
+            submissionId: String(submission.id),
+            ...(input.messageId === undefined
+              ? {}
+              : { messageId: input.messageId }),
+          };
           await this.#queue.accept(keys, result);
-          // Whoever wrote it has seen the thread, though the thread has not turned to them yet.
-          if (caller.user !== null) {
-            await this.#options.directory
-              .update(this.#id, { readBy: caller.user, updatedAt: now })
-              .catch(this.#report);
-          }
-          await this.#queueChanged(harness, realm);
+          took("accept");
+          await writing;
+          console.log(
+            `[thread] message ${JSON.stringify({ thread: this.#id, ms: this.#host.now() - began, ...steps })}`,
+          );
           return result;
+        } finally {
+          await writing;
         }
-        const submission = await this.#deliver(harness, realm, {
-          clientId: input.messageId,
-          text: input.text,
-          images,
-          files,
-          userId: caller.user,
-          timezone,
-          requestId: input.requestId,
-          intent: going ? "steer" : "start",
-          ...(where === undefined ? {} : { where }),
-        });
-        took("deliver");
-        const result: SendResult = {
-          submissionId: String(submission.id),
-          ...(input.messageId === undefined ? {} : { messageId: input.messageId }),
-        };
-        await this.#queue.accept(keys, result);
-        took("accept");
-        await writing;
-        console.log(
-          `[thread] message ${JSON.stringify({ thread: this.#id, ms: this.#host.now() - began, ...steps })}`,
-        );
-        return result;
-      } finally {
-        await writing;
-      }
-    });
+      },
+    );
 
     core.implement(threads.stop, async (input) => {
       const harness = await opened();
@@ -1155,14 +1324,18 @@ export class ThreadActor implements Actor {
       await this.#takeBack(harness, realm, input.holdQueue === true, true);
       const root = await this.#root(harness);
       // Only a run that is going is stopped: an input that has not begun one has no reply.
-      const running = (await harness.snapshot(LiveDoc, root.id, context))?.run !== undefined;
+      const running =
+        (await harness.snapshot(LiveDoc, root.id, context))?.run !== undefined;
       // A run that is stopped says so in the transcript, with the time: the reply it was on is
       // then shown as stopped, after a reload too. Written first (an entry the model does not
       // read is appended at once, run or no run), so that the run comes to rest as a stopped
       // one and is at no moment taken for one that ended by itself.
       if (running) {
         const data: StopEntryData = { at: this.#host.now() };
-        await root.submit({ type: "write", entry: { kind: STOP_ENTRY, data } }, context);
+        await root.submit(
+          { type: "write", entry: { kind: STOP_ENTRY, data } },
+          context,
+        );
       }
       // The run is marked as stopped in the store, and then waited for: a call that does not
       // end when it is told to (one whose machine never answers, say) would hold the stop, and
@@ -1170,7 +1343,9 @@ export class ThreadActor implements Actor {
       // restart would replace it: the next one finds the mark with nothing running under it and
       // ends the run there.
       if (!(await this.#halt(root))) {
-        console.log(`[thread] stop replaced ${JSON.stringify({ thread: this.#id })}`);
+        console.log(
+          `[thread] stop replaced ${JSON.stringify({ thread: this.#id })}`,
+        );
         await this.#replace({ harness, realm });
         return { ok: true as const };
       }
@@ -1181,7 +1356,9 @@ export class ThreadActor implements Actor {
     const queued = async (queuedId: string): Promise<QueuedMessage> => {
       const message = await this.#queue.get(queuedId);
       // Gone already: it started its run, or someone else took it out.
-      return message ?? fail("not_found", "There is no such message in the queue");
+      return (
+        message ?? fail("not_found", "There is no such message in the queue")
+      );
     };
 
     core.implement(threads.queueEdit, async (input) => {
@@ -1207,7 +1384,8 @@ export class ThreadActor implements Actor {
       await queued(input.queuedId);
       if (input.beforeId !== null && input.beforeId !== input.queuedId)
         await queued(input.beforeId);
-      if (input.beforeId !== input.queuedId) await this.#queue.move(input.queuedId, input.beforeId);
+      if (input.beforeId !== input.queuedId)
+        await this.#queue.move(input.queuedId, input.beforeId);
       await this.#queueChanged(harness, realm);
       return { ok: true as const };
     });
@@ -1217,7 +1395,10 @@ export class ThreadActor implements Actor {
       const message = await queued(input.queuedId);
       // A held queue stays held: nothing in it goes until it is let go.
       if (message.held) {
-        fail("conflict", "The queue is held. Let it go first, and what waits goes in its turn.");
+        fail(
+          "conflict",
+          "The queue is held. Let it go first, and what waits goes in its turn.",
+        );
       }
       await this.#deliver(harness, realm, {
         clientId: message.id,
@@ -1265,13 +1446,16 @@ export class ThreadActor implements Actor {
       await harness.commit(async (tx) => {
         const doc = await tx.doc(ThreadDoc);
         if (input.model !== undefined) doc.model = input.model;
-        if (input.thinking !== undefined) doc.thinking = input.thinking as ThreadRecord["thinking"];
+        if (input.thinking !== undefined)
+          doc.thinking = input.thinking as ThreadRecord["thinking"];
       }, context);
       // The change applies from the thread's next request.
       const root = await this.#root(harness);
       await root.configure(
         {
-          ...(input.model === undefined ? {} : { model: parseModel(input.model) }),
+          ...(input.model === undefined
+            ? {}
+            : { model: parseModel(input.model) }),
           ...(input.thinking === undefined
             ? {}
             : { thinkingLevel: input.thinking as ThreadRecord["thinking"] }),
@@ -1312,7 +1496,13 @@ export class ThreadActor implements Actor {
       const previous = (await this.#record(harness)).title;
       // Nothing to title, or nobody to ask: the menu's item does nothing, and says nothing.
       if (conversation.length > 0) {
-        void this.#retitle(harness, realm, { previous, conversation }, previous, true);
+        void this.#retitle(
+          harness,
+          realm,
+          { previous, conversation },
+          previous,
+          true,
+        );
       }
       return { ok: true as const };
     });
@@ -1327,7 +1517,10 @@ export class ThreadActor implements Actor {
     core.implement(threads.history, async (input) => {
       const harness = await opened();
       const root = await this.#root(harness);
-      const limit = Math.min(Math.max(Math.trunc(input.limit ?? HISTORY_PAGE), 1), 200);
+      const limit = Math.min(
+        Math.max(Math.trunc(input.limit ?? HISTORY_PAGE), 1),
+        200,
+      );
       // The cursor is pi-durable's own, which callers only hand back: it travels as JSON text.
       let cursor: Cursor | undefined;
       if (input.before !== undefined) {
@@ -1359,9 +1552,15 @@ export class ThreadActor implements Actor {
     core.implement(threads.transcript, async (input) => {
       const harness = await opened();
       const root = await this.#root(harness);
-      const limit = Math.min(Math.max(Math.trunc(input.limit ?? HISTORY_PAGE), 1), 200);
+      const limit = Math.min(
+        Math.max(Math.trunc(input.limit ?? HISTORY_PAGE), 1),
+        200,
+      );
       if (input.after !== undefined && input.before !== undefined) {
-        fail("invalid", "Read a transcript either before a cursor or after an entry, not both");
+        fail(
+          "invalid",
+          "Read a transcript either before a cursor or after an entry, not both",
+        );
       }
       if (input.after !== undefined) {
         const after = input.after;
@@ -1404,7 +1603,11 @@ export class ThreadActor implements Actor {
 
     core.implement(threads.destroy, async () => {
       const harness = await opened();
-      await (await harness.root(context)).abort(context, { background: true }).catch(this.#report);
+      await (
+        await harness.root(context)
+      )
+        .abort(context, { background: true })
+        .catch(this.#report);
       // Release the database before the host removes it.
       await this.close();
       await this.#host.destroy();
@@ -1419,7 +1622,10 @@ export class ThreadActor implements Actor {
       harness.snapshot(LiveDoc, root.id, context),
       harness.snapshot(InboxDoc, root.id, context),
     ]);
-    return live?.run !== undefined || (inbox?.items ?? []).some((item) => item.mode !== "write");
+    return (
+      live?.run !== undefined ||
+      (inbox?.items ?? []).some((item) => item.mode !== "write")
+    );
   }
 
   /**
@@ -1427,10 +1633,15 @@ export class ThreadActor implements Actor {
    * is placed as carries its id and how it was delivered, so that every watcher is shown the
    * same, now and after the thread is loaded again.
    */
-  async #deliver(harness: Harness, realm: RealmHost, message: Delivery): Promise<Submission> {
+  async #deliver(
+    harness: Harness,
+    realm: RealmHost,
+    message: Delivery,
+  ): Promise<Submission> {
     // Who wrote it is looked up (once for each person, on the thread's first message from them)
     // while the conversation is got ready. `#person` never fails.
-    const sender = message.userId === null ? undefined : this.#person(message.userId);
+    const sender =
+      message.userId === null ? undefined : this.#person(message.userId);
     const doc = await this.#record(harness);
     // The thread acts as its creator, so it does nothing once they are no longer a member here:
     // not a queued message, a schedule's run, nor what another thread sends it.
@@ -1445,7 +1656,10 @@ export class ThreadActor implements Actor {
     // The send time travels with the message, where it stays put; a clock in the system prompt
     // would change on every request and defeat the provider's prompt cache. Who is speaking is
     // told too, since a thread may be several people's.
-    const meta = sentMeta(formatTime(now, message.timezone ?? doc.timezone), from);
+    const meta = sentMeta(
+      formatTime(now, message.timezone ?? doc.timezone),
+      from,
+    );
     const files = [...(message.files ?? [])];
     const data: MessageEntryData = {
       ...(message.clientId === undefined ? {} : { clientId: message.clientId }),
@@ -1474,7 +1688,9 @@ export class ThreadActor implements Actor {
             images: [...message.images],
             files,
             userId: message.userId,
-            ...(from === undefined ? {} : { author: { id: from.id, name: from.name } }),
+            ...(from === undefined
+              ? {}
+              : { author: { id: from.id, name: from.name } }),
             timezone: message.timezone,
             createdAt: message.queuedAt ?? now,
           }
@@ -1490,7 +1706,10 @@ export class ThreadActor implements Actor {
           type: "input",
           content: [
             { type: "text", text: message.text },
-            ...message.images.map((image) => ({ type: "image" as const, ...image })),
+            ...message.images.map((image) => ({
+              type: "image" as const,
+              ...image,
+            })),
             // Last, and only read as the server's note when it is last.
             { type: "text", text: notes },
           ],
@@ -1509,7 +1728,9 @@ export class ThreadActor implements Actor {
     }
     // Its first message's first line, at once; a model's few words follow when they come.
     const untitled = doc.title === DEFAULT_THREAD_TITLE;
-    const title = untitled ? titleFrom(message.text) || DEFAULT_THREAD_TITLE : doc.title;
+    const title = untitled
+      ? titleFrom(message.text) || DEFAULT_THREAD_TITLE
+      : doc.title;
     await harness.commit(async (tx) => {
       const record = await tx.doc(ThreadDoc);
       record.title = title;
@@ -1546,7 +1767,12 @@ export class ThreadActor implements Actor {
     const model = parseModel(doc.model);
     const named = this.#options.env?.DOCODE_TITLE_MODEL?.trim() ?? "";
     // The echo model has nothing to say about a thread, and its answers are a test's script.
-    if (model.provider === "echo" || this.#models === undefined || named === "off") return;
+    if (
+      model.provider === "echo" ||
+      this.#models === undefined ||
+      named === "off"
+    )
+      return;
     this.#titling?.abort();
     const titling = (this.#titling = new AbortController());
     if (asked) {
@@ -1562,7 +1788,8 @@ export class ThreadActor implements Actor {
         override: named === "" ? undefined : parseModel(named),
         signal: titling.signal,
       });
-      if (title === undefined || title === from || titling.signal.aborted) return;
+      if (title === undefined || title === from || titling.signal.aborted)
+        return;
       if (this.#opened === undefined) return;
       const taken = await harness.commit(async (tx) => {
         const record = await tx.doc(ThreadDoc);
@@ -1626,7 +1853,12 @@ export class ThreadActor implements Actor {
    * A run that ended some other way (a stall, a failure, an actor replaced while stopping) left
    * its steers withdrawn: they come back when the queue is next looked at, held as the queue is.
    */
-  #takeBack(harness: Harness, realm: RealmHost, held: boolean, withdraw = false): Promise<void> {
+  #takeBack(
+    harness: Harness,
+    realm: RealmHost,
+    held: boolean,
+    withdraw = false,
+  ): Promise<void> {
     const taking = this.#takingBack.then(async () => {
       // A stop says first what it is doing, held or not: a process that dies before the steers
       // are back in the queue leaves the next one to finish it so, and not send them unheld.
@@ -1637,10 +1869,14 @@ export class ThreadActor implements Actor {
       const back: typeof steers = [];
       for (const steer of steers) {
         const id = Number(steer.submission) as SubmissionId;
-        if (withdraw || steer.back !== null) await harness.abortSubmission(id, context);
-        const status = await (await harness.submission(id, context))?.status(context);
+        if (withdraw || steer.back !== null)
+          await harness.abortSubmission(id, context);
+        const status = await (
+          await harness.submission(id, context)
+        )?.status(context);
         if (status?.status === "queued") continue;
-        if (status?.status === "unanswered" && status.entry === undefined) back.push(steer);
+        if (status?.status === "unanswered" && status.entry === undefined)
+          back.push(steer);
         else taken.push(steer.submission);
       }
       if (taken.length === 0 && back.length === 0) return;
@@ -1698,7 +1934,9 @@ export class ThreadActor implements Actor {
     // of a run and its end) each read the facts, then wrote and announced them in whichever
     // order their requests came back: a list was told "running" after "completed", and kept
     // saying so, though the directory had the run as over.
-    const telling = this.#factsTelling.then(() => this.#tellFactsNow(harness, realm));
+    const telling = this.#factsTelling.then(() =>
+      this.#tellFactsNow(harness, realm),
+    );
     this.#factsTelling = telling;
     return telling;
   }
@@ -1728,7 +1966,9 @@ export class ThreadActor implements Actor {
   async #factsChange(
     harness: Harness,
     realm: RealmHost,
-  ): Promise<{ facts: ThreadFacts; were: ThreadFacts | undefined } | undefined> {
+  ): Promise<
+    { facts: ThreadFacts; were: ThreadFacts | undefined } | undefined
+  > {
     if (this.#opened === undefined) return undefined;
     const chat = await this.#chat(harness, realm);
     const facts = threadFacts({
@@ -1736,7 +1976,8 @@ export class ThreadActor implements Actor {
       requests: await this.#requests(realm),
       resources: await this.#resources(realm),
     });
-    if (this.#retitlingSince !== undefined) facts.retitling = { startedAt: this.#retitlingSince };
+    if (this.#retitlingSince !== undefined)
+      facts.retitling = { startedAt: this.#retitlingSince };
     // Kept with the thread, so that being loaded again is not taken for a change.
     this.#factsTold ??= await this.#queue.note("facts");
     const were = factsOf(this.#factsTold);
@@ -1747,10 +1988,17 @@ export class ThreadActor implements Actor {
     const first = chat.messages[0]?.parts[0];
     if (first?.type === "notice" && first.kind === "compaction" && !chat.busy) {
       const run = were?.latestRun ?? null;
-      if (facts.latestRun === null && run !== null && run.status !== "running") {
+      if (
+        facts.latestRun === null &&
+        run !== null &&
+        run.status !== "running"
+      ) {
         facts.latestRun = run;
       }
-      if (facts.lastUserMessageAt === null && (were?.lastUserMessageAt ?? null) !== null) {
+      if (
+        facts.lastUserMessageAt === null &&
+        (were?.lastUserMessageAt ?? null) !== null
+      ) {
         facts.lastUserMessageAt = were!.lastUserMessageAt;
       }
     }
@@ -1762,7 +2010,11 @@ export class ThreadActor implements Actor {
   }
 
   /** While a run is waited for, the facts are told every few seconds. */
-  async #whileLive<T>(harness: Harness, realm: RealmHost, wait: () => Promise<T>): Promise<T> {
+  async #whileLive<T>(
+    harness: Harness,
+    realm: RealmHost,
+    wait: () => Promise<T>,
+  ): Promise<T> {
     this.#live++;
     this.#factsOf = { harness, realm };
     this.#syncFacts();
@@ -1777,9 +2029,16 @@ export class ThreadActor implements Actor {
   /** The facts timer runs while a run is waited for. */
   #syncFacts(): void {
     const wanted = this.#live > 0;
-    if (wanted && this.#factsTimer === undefined && this.#factsOf !== undefined) {
+    if (
+      wanted &&
+      this.#factsTimer === undefined &&
+      this.#factsOf !== undefined
+    ) {
       const { harness, realm } = this.#factsOf;
-      this.#factsTimer = setInterval(() => void this.#tellFacts(harness, realm), FACTS_MS);
+      this.#factsTimer = setInterval(
+        () => void this.#tellFacts(harness, realm),
+        FACTS_MS,
+      );
     } else if (!wanted && this.#factsTimer !== undefined) {
       clearInterval(this.#factsTimer);
       this.#factsTimer = undefined;
@@ -1810,7 +2069,8 @@ export class ThreadActor implements Actor {
   async #requireCreator(doc: Readonly<ThreadRecord>): Promise<void> {
     const creator = doc.createdBy;
     if (creator === null || (await this.#memberNow(creator))) return;
-    const name = (await this.#person(creator))?.name ?? "The person who created it";
+    const name =
+      (await this.#person(creator))?.name ?? "The person who created it";
     fail(
       "unavailable",
       `${name} created this thread and is no longer a member here, so it cannot run.`,
@@ -1823,7 +2083,9 @@ export class ThreadActor implements Actor {
    * plugin's word that gives the agent a turn), and of its keep-going judge.
    */
   #memberNow(creator: string | null): Promise<boolean> {
-    return creator === null ? Promise.resolve(true) : this.#options.directory.member(creator);
+    return creator === null
+      ? Promise.resolve(true)
+      : this.#options.directory.member(creator);
   }
 
   /** `#memberNow` for this thread's creator. A thread not set up yet has no work to admit. */
@@ -1832,10 +2094,14 @@ export class ThreadActor implements Actor {
     return !isSetUp(doc) || (await this.#memberNow(doc.createdBy));
   }
 
-  async #person(userId: string): Promise<{ id: string; name: string; email?: string } | undefined> {
+  async #person(
+    userId: string,
+  ): Promise<{ id: string; name: string; email?: string } | undefined> {
     const known = this.#people.get(userId);
     if (known !== undefined) return known;
-    const person = await this.#options.directory.person(userId).catch(() => undefined);
+    const person = await this.#options.directory
+      .person(userId)
+      .catch(() => undefined);
     if (person !== undefined) this.#people.set(userId, person);
     return person;
   }
@@ -1870,7 +2136,9 @@ export class ThreadActor implements Actor {
       // One whose time is up is gone, though the sweep may not have let go of it yet. One made
       // to be saved by its link becomes, taken here, a file of its message like any other.
       const upload =
-        userId === null ? undefined : uploadHere(await uploads?.get(key), this.#host.now());
+        userId === null
+          ? undefined
+          : uploadHere(await uploads?.get(key), this.#host.now());
       if (upload === undefined) {
         fail(
           "invalid",
@@ -1893,7 +2161,10 @@ export class ThreadActor implements Actor {
     return taken;
   }
 
-  #images(sent: readonly MessageImage[] | undefined, model: string): MessageImage[] {
+  #images(
+    sent: readonly MessageImage[] | undefined,
+    model: string,
+  ): MessageImage[] {
     if (sent === undefined) return [];
     let total = 0;
     for (const { mimeType, data } of sent) {
@@ -1902,7 +2173,10 @@ export class ThreadActor implements Actor {
         data === "" ||
         !/^[A-Za-z0-9+/]+={0,2}$/.test(data)
       ) {
-        fail("invalid", "A picture must be a PNG, JPEG, WebP or GIF, as base64");
+        fail(
+          "invalid",
+          "A picture must be a PNG, JPEG, WebP or GIF, as base64",
+        );
       }
       total += data.length;
     }
@@ -1910,8 +2184,8 @@ export class ThreadActor implements Actor {
       fail("invalid", "Those pictures are too large to send with a message");
     }
     const sees =
-      this.#options.modelOptions.find((option) => option.id === model)?.images === true ||
-      this.#sees(model);
+      this.#options.modelOptions.find((option) => option.id === model)
+        ?.images === true || this.#sees(model);
     return sees ? [...sent] : [];
   }
 
@@ -1951,7 +2225,10 @@ export class ThreadActor implements Actor {
         if (part.type === "tool") messageOf.set(part.toolCallId, message.id);
       }
     }
-    return stored.map((plan) => ({ ...plan, messageId: messageOf.get(plan.toolCallId) ?? "" }));
+    return stored.map((plan) => ({
+      ...plan,
+      messageId: messageOf.get(plan.toolCallId) ?? "",
+    }));
   }
 
   /**
@@ -1962,7 +2239,8 @@ export class ThreadActor implements Actor {
     // Only the name is kept, so a tool need not be loaded to be named.
     const named = (names: readonly string[]) =>
       names.map((name) => ({ name }) as unknown as ToolRegistration);
-    const stored = (await harness.snapshot(AgentDoc, root.id, context))?.modelTools;
+    const stored = (await harness.snapshot(AgentDoc, root.id, context))
+      ?.modelTools;
     const loaded = keepLoaded(stored);
     await root.configure(
       { modelTools: loaded === null ? null : { add: named(loaded.add) } },
@@ -1989,7 +2267,8 @@ export class ThreadActor implements Actor {
     if (unseen.size === 0) return;
     const used = calledIn((await root.context(context)).messages, unseen);
     if (used.length > 0) {
-      const stored = (await harness.snapshot(AgentDoc, root.id, context))?.modelTools;
+      const stored = (await harness.snapshot(AgentDoc, root.id, context))
+        ?.modelTools;
       const wanted = withLoaded(stored, used);
       const named = (names: readonly string[]) =>
         names.map((name) => ({ name }) as unknown as ToolRegistration);
@@ -1997,7 +2276,9 @@ export class ThreadActor implements Actor {
         {
           modelTools: {
             add: named(wanted.add),
-            ...(wanted.remove === undefined ? {} : { remove: named(wanted.remove) }),
+            ...(wanted.remove === undefined
+              ? {}
+              : { remove: named(wanted.remove) }),
           },
         },
         context,
@@ -2005,7 +2286,9 @@ export class ThreadActor implements Actor {
     }
     await harness.commit(async (tx) => {
       const record = await tx.doc(ThreadDoc);
-      record.deferredSeen = [...new Set([...(record.deferredSeen ?? []), ...unseen])].sort();
+      record.deferredSeen = [
+        ...new Set([...(record.deferredSeen ?? []), ...unseen]),
+      ].sort();
     }, context);
   }
 
@@ -2021,10 +2304,16 @@ export class ThreadActor implements Actor {
     // Each plugin's list; one that cannot be asked now stays as it was: the guard refuses a
     // call either way.
     const lists = await Promise.all(
-      realm.kernel.read(threadHost.withheld).map((source) => source.list().catch(() => undefined)),
+      realm.kernel
+        .read(threadHost.withheld)
+        .map((source) => source.list().catch(() => undefined)),
     );
     const now = [
-      ...new Set(lists.some((list) => list === undefined) ? before : (lists.flat() as string[])),
+      ...new Set(
+        lists.some((list) => list === undefined)
+          ? before
+          : (lists.flat() as string[]),
+      ),
     ].sort();
     // A thread from when the tools were taken from the conversation itself: they are given
     // back to it, once.
@@ -2056,16 +2345,25 @@ export class ThreadActor implements Actor {
   }
 
   /** What the thread is doing, from what is live in it and what it waits on a person for. */
-  async #status(harness: Harness, realm: RealmHost, chat?: ChatState): Promise<ThreadStatus> {
+  async #status(
+    harness: Harness,
+    realm: RealmHost,
+    chat?: ChatState,
+  ): Promise<ThreadStatus> {
     const inspection = await harness.inspect(context);
     // A compaction of a thread at rest is its housekeeping, not work anyone asked for: the
     // thread is not shown working for it, and is not made unread by it.
     const working = inspection.tasks.filter((task) => !isIdleCompaction(task));
-    if (working.length > 0 || inspection.submissions.length > 0) return "working";
+    if (working.length > 0 || inspection.submissions.length > 0)
+      return "working";
     if ((await this.#requests(realm)).length > 0) return "waiting";
     const state = chat ?? (await this.#chat(harness, realm));
-    const last = state.messages.findLast((message) => message.role !== "notice");
-    return last?.role === "assistant" && last.status === "error" ? "error" : "idle";
+    const last = state.messages.findLast(
+      (message) => message.role !== "notice",
+    );
+    return last?.role === "assistant" && last.status === "error"
+      ? "error"
+      : "idle";
   }
 
   /**
@@ -2086,12 +2384,15 @@ export class ThreadActor implements Actor {
       let at = this.#toolStarts.get(key);
       if (at === undefined) {
         // Not worth failing a view for: the call is then shown without its time.
-        at = (await harness.getTask(slot.taskId, context).catch(() => undefined))?.startedAt;
+        at = (
+          await harness.getTask(slot.taskId, context).catch(() => undefined)
+        )?.startedAt;
         if (at !== undefined) this.#toolStarts.set(key, at);
       }
       if (at !== undefined) started.set(slot.callId, at);
     }
-    for (const key of this.#toolStarts.keys()) if (!round.has(key)) this.#toolStarts.delete(key);
+    for (const key of this.#toolStarts.keys())
+      if (!round.has(key)) this.#toolStarts.delete(key);
     return started;
   }
 
@@ -2134,7 +2435,10 @@ export class ThreadActor implements Actor {
 
   /** A chat with the thread's own queue after what the running work has yet to take in. */
   #withQueue(chat: ChatState, queue: readonly QueuedMessage[]): ChatState {
-    return { ...chat, queued: [...chat.queued, ...queuedInputs(queue, chat.queued.length)] };
+    return {
+      ...chat,
+      queued: [...chat.queued, ...queuedInputs(queue, chat.queued.length)],
+    };
   }
 
   async #state(harness: Harness, realm: RealmHost): Promise<ThreadState> {
@@ -2202,7 +2506,9 @@ export class ThreadActor implements Actor {
       const record = await harness.snapshot(ThreadDoc, context);
       if (!isSetUp(record)) return;
       if (record.told === "working") {
-        await this.#whileLive(harness, realm, () => harness.waitForIdle(context));
+        await this.#whileLive(harness, realm, () =>
+          harness.waitForIdle(context),
+        );
         await this.#rest(harness, realm);
       } else {
         // A message may have been left waiting with nothing going, when the actor was unloaded
@@ -2222,7 +2528,11 @@ export class ThreadActor implements Actor {
   }
 
   /** What follows a run coming to rest: the list is told, and so is anyone who listens for it. */
-  async #settled(harness: Harness, realm: RealmHost, submission: Submission): Promise<void> {
+  async #settled(
+    harness: Harness,
+    realm: RealmHost,
+    submission: Submission,
+  ): Promise<void> {
     try {
       await this.#whileLive(harness, realm, () => submission.wait(context));
       await this.#rest(harness, realm);
@@ -2262,7 +2572,9 @@ export class ThreadActor implements Actor {
         {
           type: "input",
           // A note for the model alone: nobody said it, so it is not shown as a message.
-          content: [{ type: "text", text: `<meta kind="report">${input.note}</meta>` }],
+          content: [
+            { type: "text", text: `<meta kind="report">${input.note}</meta>` },
+          ],
           requestId: `nudge:${input.key}`,
           whenBusy: "followUp",
         },
@@ -2290,7 +2602,12 @@ export class ThreadActor implements Actor {
       // Masked here with all the thread could hold, its owner's own among it, which the
       // server's store that keeps the line cannot open; it masks it again with its own.
       const entry = await maskedRecord(given, realm, this.#report);
-      await tell(this.#options.stores.get(SERVER_STORE), "/audit", { entry }, this.#report);
+      await tell(
+        this.#options.stores.get(SERVER_STORE),
+        "/audit",
+        { entry },
+        this.#report,
+      );
     } catch (error) {
       this.#report(error);
     }
@@ -2307,7 +2624,11 @@ export class ThreadActor implements Actor {
   #sayStreaming(userId: string): Promise<void> {
     this.#streamsSaid = this.#streamsSaid
       .then(async () => {
-        await this.#options.directory.streaming(this.#id, userId, this.#streams.has(userId));
+        await this.#options.directory.streaming(
+          this.#id,
+          userId,
+          this.#streams.has(userId),
+        );
       })
       .catch(this.#report);
     return this.#streamsSaid;
@@ -2321,7 +2642,10 @@ export class ThreadActor implements Actor {
    */
   async #held(
     userId: string | null,
-    setup: (emit: (value: unknown) => Promise<void>, close: () => void) => Promise<() => void>,
+    setup: (
+      emit: (value: unknown) => Promise<void>,
+      close: () => void,
+    ) => Promise<() => void>,
   ): Promise<Response> {
     if (userId === null) return eventStream(setup);
     let end: ((cut: boolean) => void) | undefined;
@@ -2336,7 +2660,8 @@ export class ThreadActor implements Actor {
     set.add(mine);
     const release = () => {
       const theirs = this.#streams.get(userId);
-      if (theirs === undefined || !theirs.delete(mine) || theirs.size > 0) return;
+      if (theirs === undefined || !theirs.delete(mine) || theirs.size > 0)
+        return;
       this.#streams.delete(userId);
       void this.#sayStreaming(userId);
     };
@@ -2344,7 +2669,8 @@ export class ThreadActor implements Actor {
     return eventStream(async (emit, close) => {
       const finish = (cut: boolean) => {
         // The frame is queued before the close, so a client that is slow to read still gets it.
-        if (cut) void emit({ type: "closed", reason: "access" } satisfies ThreadEvent);
+        if (cut)
+          void emit({ type: "closed", reason: "access" } satisfies ThreadEvent);
         close();
       };
       try {
@@ -2425,7 +2751,11 @@ export class ThreadActor implements Actor {
         void passes().then((failed) => {
           running = false;
           // A pass that failed is tried again in a moment, with what it had marked.
-          if (failed) setTimeout(() => dirty.size > 0 && mark([...dirty][0]!), 1000).unref?.();
+          if (failed)
+            setTimeout(
+              () => dirty.size > 0 && mark([...dirty][0]!),
+              1000,
+            ).unref?.();
         });
       };
       const queueChanged = () => mark("queue");
@@ -2454,7 +2784,8 @@ export class ThreadActor implements Actor {
         const plans = realm.kernel.pick(threadHost.plans);
         if (plans !== null) stops.push(await plans.watch(() => mark("plans")));
         const panels = realm.kernel.pick(threadHost.panels);
-        if (panels !== null) stops.push(await panels.watch(() => mark("panels")));
+        if (panels !== null)
+          stops.push(await panels.watch(() => mark("panels")));
         for (const source of realm.kernel.read(threadHost.requests)) {
           stops.push(
             await source.watch(() => {
@@ -2493,7 +2824,10 @@ export class ThreadActor implements Actor {
         teardown();
         throw error;
       }
-      const snapshot: ThreadEvent = { type: "snapshot", state: { ...chat, ...said } };
+      const snapshot: ThreadEvent = {
+        type: "snapshot",
+        state: { ...chat, ...said },
+      };
       await emit(snapshot);
 
       /**
@@ -2506,9 +2840,13 @@ export class ThreadActor implements Actor {
           dirty.clear();
           try {
             const events: ThreadEvent[] = [];
-            const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+            const differs = (a: unknown, b: unknown) =>
+              JSON.stringify(a) !== JSON.stringify(b);
             if (now.has("chat"))
-              view = project(transcript, await this.#started(harness, transcript));
+              view = project(
+                transcript,
+                await this.#started(harness, transcript),
+              );
             if (now.has("queue")) queue = await this.#queue.list();
             if (now.has("chat") || now.has("queue")) {
               const next = this.#withQueue(view, queue);
@@ -2517,7 +2855,8 @@ export class ThreadActor implements Actor {
               // A to-do list is written while its call runs, before the message it is in has its own id.
               if (
                 said.plans.some(
-                  (plan) => plan.messageId === "" || plan.messageId.startsWith("live:"),
+                  (plan) =>
+                    plan.messageId === "" || plan.messageId.startsWith("live:"),
                 )
               ) {
                 now.add("plans");
@@ -2527,21 +2866,35 @@ export class ThreadActor implements Actor {
               // The thread's document holds more than its info (what was last told, the
               // timezone): most of its changes leave the info as it was, and that is not said.
               const info = await this.#info(harness, realm);
-              if (differs(info, said.info)) events.push({ type: "info", info: (said.info = info) });
+              if (differs(info, said.info))
+                events.push({ type: "info", info: (said.info = info) });
             }
-            if (now.has("status") && toldStatus !== undefined && toldStatus !== said.status) {
-              events.push({ type: "status", status: (said.status = toldStatus) });
+            if (
+              now.has("status") &&
+              toldStatus !== undefined &&
+              toldStatus !== said.status
+            ) {
+              events.push({
+                type: "status",
+                status: (said.status = toldStatus),
+              });
             }
             if (now.has("resources")) {
               const resources = await this.#resources(realm);
               if (differs(resources, said.resources)) {
-                events.push({ type: "resources", resources: (said.resources = resources) });
+                events.push({
+                  type: "resources",
+                  resources: (said.resources = resources),
+                });
               }
             }
             if (now.has("requests")) {
               const requests = await this.#requests(realm);
               if (differs(requests, said.requests)) {
-                events.push({ type: "requests", requests: (said.requests = requests) });
+                events.push({
+                  type: "requests",
+                  requests: (said.requests = requests),
+                });
               }
             }
             if (now.has("plans")) {
@@ -2580,7 +2933,10 @@ export class ThreadActor implements Actor {
   #unpublish: (() => void) | undefined;
 
   /** Publish the thread's events from now on, from a snapshot, as long as this actor is loaded. */
-  async #publishFrom({ harness, realm }: Pick<Opened, "harness" | "realm">): Promise<void> {
+  async #publishFrom({
+    harness,
+    realm,
+  }: Pick<Opened, "harness" | "realm">): Promise<void> {
     const publish = this.#options.publish;
     if (publish === undefined || this.#publisher !== undefined) return;
     const held = this.#options.held;
@@ -2608,7 +2964,8 @@ export class ThreadActor implements Actor {
     } catch (error) {
       end();
       // A thread that is not set up yet has nothing to say: it starts once it is.
-      const unset = error instanceof OpError && error.reason === "not_initialized";
+      const unset =
+        error instanceof OpError && error.reason === "not_initialized";
       if (this.#opened !== undefined && !unset) this.#report(error);
     }
   }
@@ -2638,7 +2995,9 @@ export class ThreadActor implements Actor {
     // Set as live even where an earlier one is pending: a server that starts again wakes the
     // actor at once for it (`ActorHost.setAlarm`), and not when the earlier one was due.
     const pending = await this.#host.getAlarm();
-    await this.#host.setAlarm(pending === null ? at : Math.min(pending, at), { live: true });
+    await this.#host.setAlarm(pending === null ? at : Math.min(pending, at), {
+      live: true,
+    });
   }
 
   /**
@@ -2697,7 +3056,8 @@ export class ThreadActor implements Actor {
       // starts over, and it would be put off for as long as requests kept coming (`#sleepEnds`).
       const pending = await this.#host.getAlarm();
       if (wake !== null) {
-        if (wake !== pending || pending > now) await this.#host.setAlarm(wake, { live });
+        if (wake !== pending || pending > now)
+          await this.#host.setAlarm(wake, { live });
       } else if (pending !== null) {
         // Asked for while the pending one was read: a run stored then has set its own.
         if (asked !== this.#armAsked) continue;
@@ -2713,12 +3073,16 @@ export class ThreadActor implements Actor {
    */
   async #armAfterFailure(): Promise<void> {
     const keepAlive = this.#options.keepAliveMs ?? KEEPALIVE_MS;
-    const at = this.#host.now() + Math.min(keepAlive * 2 ** this.#armFailures, REARM_FAILED_MAX_MS);
+    const at =
+      this.#host.now() +
+      Math.min(keepAlive * 2 ** this.#armFailures, REARM_FAILED_MAX_MS);
     this.#armFailures = Math.min(this.#armFailures + 1, 16);
     this.#wake = undefined;
     // Live: whether work is under way is what could not be read.
     const pending = await this.#host.getAlarm();
-    await this.#host.setAlarm(pending === null ? at : Math.min(pending, at), { live: true });
+    await this.#host.setAlarm(pending === null ? at : Math.min(pending, at), {
+      live: true,
+    });
   }
 
   /** When the actor is next to wake, from what is stored now. Null when it need not. */
@@ -2732,10 +3096,15 @@ export class ThreadActor implements Actor {
     const harnessWake = harness.wake();
     // The end of the earliest sleep, kept once it has passed until the alarm has resumed it.
     const sleptAt = this.#host.now();
-    if (harnessWake.at !== undefined && (this.#sleepEnds ?? Infinity) > sleptAt) {
+    if (
+      harnessWake.at !== undefined &&
+      (this.#sleepEnds ?? Infinity) > sleptAt
+    ) {
       this.#sleepEnds = harnessWake.at;
-    } else if (harnessWake.at === undefined && !harnessWake.active) this.#sleepEnds = undefined;
-    let live = harnessWake.active || inspection.submissions.length > 0 || realm.busy();
+    } else if (harnessWake.at === undefined && !harnessWake.active)
+      this.#sleepEnds = undefined;
+    let live =
+      harnessWake.active || inspection.submissions.length > 0 || realm.busy();
     // A message that could start and has not is looked at again when the actor next wakes.
     const startable = (await this.#queue.first())?.held === false;
     if (!live) live = startable;
@@ -2748,7 +3117,8 @@ export class ThreadActor implements Actor {
     /** The times judged each right after the alarm looked at it (`#overdue`). */
     let looked: number | null = null;
     const judged = (at: number | null, what: Wake | "settle") => {
-      if (this.#ticked && this.#overdue.has(what)) at = afterTick(at, this.#host.now());
+      if (this.#ticked && this.#overdue.has(what))
+        at = afterTick(at, this.#host.now());
       if (at !== null && (looked === null || at < looked)) looked = at;
       return at;
     };
@@ -2763,18 +3133,24 @@ export class ThreadActor implements Actor {
       }
     }
     // A thread at rest wakes once more, when it is due to settle by itself.
-    if (!live && !elsewhere && isSetUp(await harness.snapshot(ThreadDoc, context))) {
+    if (
+      !live &&
+      !elsewhere &&
+      isSetUp(await harness.snapshot(ThreadDoc, context))
+    ) {
       judged(await this.#settleTime(), "settle");
     }
     // And when it is to be looked at, to be compacted while its prompt is still cached.
     const idleAt = await this.#idle.nextWake();
-    if (idleAt !== null && (scheduled === null || idleAt < scheduled)) scheduled = idleAt;
+    if (idleAt !== null && (scheduled === null || idleAt < scheduled))
+      scheduled = idleAt;
     // Everything above was just looked at by the alarm deciding this: a time already passed is
     // something that did not go through (a failed stop, a settle the directory refused), and is
     // tried again in a while rather than at once (`overdue-wake.ts`). The plugins' times and the
     // settling were judged each when the alarm looked at it, above.
     if (this.#ticked) scheduled = afterTick(scheduled, this.#host.now());
-    if (looked !== null && (scheduled === null || looked < scheduled)) scheduled = looked;
+    if (looked !== null && (scheduled === null || looked < scheduled))
+      scheduled = looked;
     // A wake-up that is still to come is left where it is. Every request comes through here,
     // and one that put it off each time would keep what is looked at on waking from being
     // looked at for as long as requests kept coming.
@@ -2814,11 +3190,13 @@ export class ThreadActor implements Actor {
   /** Tell the directory a person wrote here themselves, and take when the thread now settles. */
   async #wrote(userId: string): Promise<void> {
     try {
-      const answer = (await this.#options.app().call(this.#hostCaller(), threads.wrote, {
-        threadId: this.#id,
-        userId,
-        at: this.#host.now(),
-      })) as { settleAt: number | null };
+      const answer = (await this.#options
+        .app()
+        .call(this.#hostCaller(), threads.wrote, {
+          threadId: this.#id,
+          userId,
+          at: this.#host.now(),
+        })) as { settleAt: number | null };
       this.#settleAt = answer.settleAt;
     } catch (error) {
       this.#settleAt = undefined;
@@ -2832,7 +3210,11 @@ export class ThreadActor implements Actor {
    */
   async #atRest(harness: Harness, realm: RealmHost): Promise<boolean> {
     const inspection = await harness.inspect(context);
-    if (inspection.tasks.length > 0 || inspection.submissions.length > 0 || realm.busy()) {
+    if (
+      inspection.tasks.length > 0 ||
+      inspection.submissions.length > 0 ||
+      realm.busy()
+    ) {
       return false;
     }
     if (await this.#going(harness)) return false;
@@ -2892,7 +3274,10 @@ export class ThreadActor implements Actor {
     }
     const answer = (await this.#options
       .app()
-      .call(this.#hostCaller(), threads.settleDue, { threadId: this.#id, settle: true })) as {
+      .call(this.#hostCaller(), threads.settleDue, {
+        threadId: this.#id,
+        settle: true,
+      })) as {
       settleAt: number | null;
     };
     this.#settleAt = answer.settleAt;
@@ -2905,7 +3290,10 @@ export class ThreadActor implements Actor {
   async #isSettled(): Promise<boolean> {
     const answer = (await this.#options
       .app()
-      .call(this.#hostCaller(), threads.settleDue, { threadId: this.#id, settle: false })) as {
+      .call(this.#hostCaller(), threads.settleDue, {
+        threadId: this.#id,
+        settle: false,
+      })) as {
       settleAt: number | null;
       threadSettled?: boolean;
     };
@@ -2919,7 +3307,10 @@ export class ThreadActor implements Actor {
     try {
       const answer = (await this.#options
         .app()
-        .call(this.#hostCaller(), threads.settleDue, { threadId: this.#id, settle: false })) as {
+        .call(this.#hostCaller(), threads.settleDue, {
+          threadId: this.#id,
+          settle: false,
+        })) as {
         settleAt: number | null;
       };
       this.#settleAt = answer.settleAt;
@@ -2944,7 +3335,9 @@ export class ThreadActor implements Actor {
         inspection.tasks.every((task) => task.state.kind === "sleeping") &&
         !harness.wake().active;
       return (
-        (asleep || (inspection.tasks.length === 0 && inspection.submissions.length === 0)) &&
+        (asleep ||
+          (inspection.tasks.length === 0 &&
+            inspection.submissions.length === 0)) &&
         !realm.busy() &&
         this.#resting === 0
       );
@@ -2998,10 +3391,16 @@ export class ThreadActor implements Actor {
       // Asked at once, as a plugin's time is after its tick: a settling still due did not go
       // through (it is not at rest, the directory refused).
       const settleAt = await this.#settleTime();
-      if (settleAt !== null && settleAt <= this.#host.now()) this.#overdue.add("settle");
+      if (settleAt !== null && settleAt <= this.#host.now())
+        this.#overdue.add("settle");
       // After the queue was drained: a message that started a run holds the compaction off.
       await this.#idle.tick();
-      if (await this.#watch(harness, realm).catch((error) => (this.#report(error), false))) return;
+      if (
+        await this.#watch(harness, realm).catch(
+          (error) => (this.#report(error), false),
+        )
+      )
+        return;
     }
     this.#ticked = true;
     try {
@@ -3017,7 +3416,10 @@ export class ThreadActor implements Actor {
     stopping.catch(() => undefined);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const waited = new Promise<boolean>((done) => {
-      timer = setTimeout(() => done(false), this.#options.stopWaitMs ?? STOP_WAIT_MS);
+      timer = setTimeout(
+        () => done(false),
+        this.#options.stopWaitMs ?? STOP_WAIT_MS,
+      );
     });
     return Promise.race([stopping, waited]).finally(() => clearTimeout(timer));
   }
@@ -3043,7 +3445,9 @@ export class ThreadActor implements Actor {
       }
     };
     const part = (value: unknown): Record<string, unknown> =>
-      typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+      typeof value === "object" && value !== null
+        ? (value as Record<string, unknown>)
+        : {};
     // The harness keeps its tables in the thread's own database. Where a host keeps them
     // elsewhere there is nothing to read here, and the lists are empty.
     const rows = <T extends object>(sql: string) =>
@@ -3144,7 +3548,10 @@ export class ThreadActor implements Actor {
       tasks: flight.tasks,
       scheduling: (await harness.inspect(context)).scheduling,
       // What the run last did: the try at the model it was on, and its tool calls as they stood.
-      generation: live?.generation === undefined ? null : { attempt: live.generation.attempt },
+      generation:
+        live?.generation === undefined
+          ? null
+          : { attempt: live.generation.attempt },
       tools: (live?.tools ?? []).map((tool) => `${tool.name}:${tool.status}`),
     });
     if (found.kind === "resume") {
@@ -3163,7 +3570,10 @@ export class ThreadActor implements Actor {
       tasks: flight.tasks,
       submissions: flight.submissions,
     };
-    await root.submit({ type: "write", entry: { kind: STALL_ENTRY, data } }, context);
+    await root.submit(
+      { type: "write", entry: { kind: STALL_ENTRY, data } },
+      context,
+    );
     if (!ended) {
       await this.#replace({ harness, realm });
       return true;
@@ -3179,9 +3589,13 @@ export class ThreadActor implements Actor {
    * up from its last checkpoint. What this actor still holds is not waited for: closing the
    * harness waits for every call it has under way, and one of them may never end.
    */
-  async #replace({ harness, realm }: Pick<Opened, "harness" | "realm">): Promise<void> {
+  async #replace({
+    harness,
+    realm,
+  }: Pick<Opened, "harness" | "realm">): Promise<void> {
     // A stream held here ends with the actor, without saying why: whoever has it asks again.
-    for (const set of [...this.#streams.values()]) for (const end of [...set]) end(false);
+    for (const set of [...this.#streams.values()])
+      for (const end of [...set]) end(false);
     // A socket stays, and the actor that is loaded next tells it from a snapshot.
     this.#untell();
     this.#titling?.abort();
@@ -3201,7 +3615,8 @@ export class ThreadActor implements Actor {
   /** Unfinished runs stay pending in the store; the next process resumes them. */
   async close(): Promise<void> {
     // A stream held here ends with the actor, without saying why: whoever has it asks again.
-    for (const set of [...this.#streams.values()]) for (const end of [...set]) end(false);
+    for (const set of [...this.#streams.values()])
+      for (const end of [...set]) end(false);
     this.#untell();
     const opened = this.#opened;
     this.#titling?.abort();
@@ -3224,9 +3639,13 @@ export class ThreadActor implements Actor {
     try {
       return await this.#route(request, steps);
     } catch (error) {
-      if (error instanceof HttpError) return json({ error: error.message }, error.status);
+      if (error instanceof HttpError)
+        return json({ error: error.message }, error.status);
       this.#report(error);
-      return json({ error: error instanceof Error ? error.message : String(error) }, 500);
+      return json(
+        { error: error instanceof Error ? error.message : String(error) },
+        500,
+      );
     } finally {
       const answered = this.#host.now();
       try {
@@ -3262,7 +3681,9 @@ export class ThreadActor implements Actor {
     // thread itself is not opened for this, nor for a leash.
     if (segments[0] === "cut" && request.method === "POST") {
       const { drop } = (await request.json()) as { drop?: unknown };
-      const userIds = Array.isArray(drop) ? drop.filter((id) => typeof id === "string") : [];
+      const userIds = Array.isArray(drop)
+        ? drop.filter((id) => typeof id === "string")
+        : [];
       return json({ ok: true, ended: await this.#cut(userIds) });
     }
     // A stream of nothing, for as long as the person may read the thread: the gateway holds one
@@ -3288,7 +3709,8 @@ export class ThreadActor implements Actor {
       const listed = MESSAGE_FILE_ID.test(id)
         ? (await this.#host.blobs.list(messageFilePrefix(id)))[0]
         : undefined;
-      if (listed === undefined) throw new HttpError(404, "There is no such file in this thread");
+      if (listed === undefined)
+        throw new HttpError(404, "There is no such file in this thread");
       const headers = {
         "content-type": listed.contentType ?? "application/octet-stream",
         // The name, for whoever downloads it: `messageFileKey` keeps it encoded.
@@ -3299,10 +3721,18 @@ export class ThreadActor implements Actor {
           headers: { ...headers, "content-length": String(listed.size) },
         });
       }
-      const range = /^bytes=(\d+)-(\d+)$/.exec(request.headers.get("range") ?? "");
+      const range = /^bytes=(\d+)-(\d+)$/.exec(
+        request.headers.get("range") ?? "",
+      );
       const start = range === null ? 0 : Number(range[1]);
-      const end = range === null ? listed.size - 1 : Math.min(Number(range[2]), listed.size - 1);
-      if (range !== null && (start > end || end - start + 1 > ATTACHMENT_PIECE_BYTES)) {
+      const end =
+        range === null
+          ? listed.size - 1
+          : Math.min(Number(range[2]), listed.size - 1);
+      if (
+        range !== null &&
+        (start > end || end - start + 1 > ATTACHMENT_PIECE_BYTES)
+      ) {
         throw new HttpError(416, "That piece of the file cannot be sent");
       }
       if (range === null && listed.size > ATTACHMENT_PIECE_BYTES) {
@@ -3312,13 +3742,16 @@ export class ThreadActor implements Actor {
         listed.size === 0
           ? new Uint8Array()
           : await this.#host.blobs.getRange(listed.key, start, end - start + 1);
-      if (bytes === undefined) throw new HttpError(404, "There is no such file in this thread");
+      if (bytes === undefined)
+        throw new HttpError(404, "There is no such file in this thread");
       return new Response(bytes as Uint8Array<ArrayBuffer>, {
         status: range === null ? 200 : 206,
         headers: {
           ...headers,
           "content-length": String(bytes.length),
-          ...(range === null ? {} : { "content-range": `bytes ${start}-${end}/${listed.size}` }),
+          ...(range === null
+            ? {}
+            : { "content-range": `bytes ${start}-${end}/${listed.size}` }),
         },
       });
     }
@@ -3328,8 +3761,13 @@ export class ThreadActor implements Actor {
     if (loads) steps.open = this.#host.now() - asked;
     // Loaded ahead of the call that needs it: the gateway asks while it is still checking a
     // new thread, so that setting it up does not wait for this.
-    if (segments[0] === "warm" && request.method === "POST") return json({ ok: true });
-    if (segments[0] === "ops" && segments[1] !== undefined && request.method === "POST") {
+    if (segments[0] === "warm" && request.method === "POST")
+      return json({ ok: true });
+    if (
+      segments[0] === "ops" &&
+      segments[1] !== undefined &&
+      request.method === "POST"
+    ) {
       return serveOp(realm, request, decodeURIComponent(segments[1]));
     }
     // A document of this thread's, for another actor of the deployment.
@@ -3343,7 +3781,10 @@ export class ThreadActor implements Actor {
   }
 }
 
-export function createThreadActor(host: ActorHost, options: ThreadActorOptions): Actor {
+export function createThreadActor(
+  host: ActorHost,
+  options: ThreadActorOptions,
+): Actor {
   return new ThreadActor(host, options);
 }
 

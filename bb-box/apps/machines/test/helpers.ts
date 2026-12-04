@@ -24,10 +24,16 @@ import {
 } from "../../../platform/test/platform.ts";
 
 export const machinesApp = fileURLToPath(new URL("..", import.meta.url));
-export const proberApp = fileURLToPath(new URL("fixtures/prober", import.meta.url));
-export const otherApp = fileURLToPath(new URL("fixtures/other", import.meta.url));
+export const proberApp = fileURLToPath(
+  new URL("fixtures/prober", import.meta.url),
+);
+export const otherApp = fileURLToPath(
+  new URL("fixtures/other", import.meta.url),
+);
 /** The daemon, held back while a file `held` is in its home folder (`BB_MACHINES_SERVER_DAEMON`). */
-export const heldDaemon = fileURLToPath(new URL("fixtures/held-daemon.cjs", import.meta.url));
+export const heldDaemon = fileURLToPath(
+  new URL("fixtures/held-daemon.cjs", import.meta.url),
+);
 export const daemonBundle = fileURLToPath(
   new URL("../../../do-code/apps/daemon/dist/daemon.cjs", import.meta.url),
 );
@@ -46,7 +52,10 @@ export type Machine = {
 };
 
 /** A platform with Machines, the prober and the other app; Ada the owner, Bea a member. */
-export const start = async (env: Record<string, string> = {}, ...apps: string[]) => {
+export const start = async (
+  env: Record<string, string> = {},
+  ...apps: string[]
+) => {
   const home = tempDir("home");
   const two = await withTwo({
     apps: appsDir(machinesApp, proberApp, otherApp, ...apps),
@@ -56,7 +65,10 @@ export const start = async (env: Record<string, string> = {}, ...apps: string[])
 };
 
 /** What an app's backend gets from Machines: `output`, or the `error` it was refused with. */
-export type Answer = { output?: any; error?: { name: string; message: string } };
+export type Answer = {
+  output?: any;
+  error?: { name: string; message: string };
+};
 
 /** Calls of one person, through one fixture app's backend (`prober` or `other`). */
 export class Via {
@@ -64,7 +76,12 @@ export class Via {
   readonly person: Person;
   readonly ws: string;
   readonly app: "prober" | "other";
-  constructor(platform: Running, person: Person, ws: string, app: "prober" | "other" = "prober") {
+  constructor(
+    platform: Running,
+    person: Person,
+    ws: string,
+    app: "prober" | "other" = "prober",
+  ) {
     this.platform = platform;
     this.person = person;
     this.ws = ws;
@@ -73,7 +90,10 @@ export class Via {
   private token: { value: string; at: number } | undefined;
   async frameToken() {
     if (this.token === undefined || Date.now() - this.token.at > 120_000) {
-      this.token = { value: await this.person.frameToken(this.app), at: Date.now() };
+      this.token = {
+        value: await this.person.frameToken(this.app),
+        at: Date.now(),
+      };
     }
     return this.token.value;
   }
@@ -91,18 +111,24 @@ export class Via {
       await new Promise((resolve) => setTimeout(resolve, 250));
       ({ status, body } = await ask());
     }
-    if (status !== 200) throw new Error(`${op} answered ${status}: ${JSON.stringify(body)}`);
+    if (status !== 200)
+      throw new Error(`${op} answered ${status}: ${JSON.stringify(body)}`);
     return body;
   }
   /** One Machines operation from the app's backend, for this person. */
   async call(op: string, input: unknown, asItself = false): Promise<Answer> {
-    const { answer } = await this.prober("call", { op, input: JSON.stringify(input), asItself });
+    const { answer } = await this.prober("call", {
+      op,
+      input: JSON.stringify(input),
+      asItself,
+    });
     return JSON.parse(answer);
   }
   /** One that must succeed. */
   async ok(op: string, input: unknown, asItself = false): Promise<any> {
     const answer = await this.call(op, input, asItself);
-    if (answer.error !== undefined) throw new Error(`${op}: ${JSON.stringify(answer.error)}`);
+    if (answer.error !== undefined)
+      throw new Error(`${op}: ${JSON.stringify(answer.error)}`);
     return answer.output;
   }
   /** The page's own call to Machines, with the fixture's frame token. */
@@ -117,14 +143,18 @@ export class Via {
   /** One the page makes that must succeed, as Machines' own page does: its answer. */
   async pageOk(op: string, input: unknown): Promise<any> {
     const { status, body } = await this.page(op, input);
-    if (status !== 200) throw new Error(`${op} answered ${status}: ${JSON.stringify(body)}`);
+    if (status !== 200)
+      throw new Error(`${op} answered ${status}: ${JSON.stringify(body)}`);
     return body;
   }
 }
 
 /** Waits until Machines answers. */
 export const ready = (via: Via) =>
-  waitUntil(async () => (await via.call("list", {})).error === undefined, 30_000);
+  waitUntil(
+    async () => (await via.call("list", {})).error === undefined,
+    30_000,
+  );
 
 /** The machine `pick` finds in the list, once it is there and connected. */
 export const online = async (
@@ -139,11 +169,15 @@ export const online = async (
       // Machines may be starting: its refusal is waited past.
       const { output } = await via.call("list", {}, asItself);
       const machines = (output?.machines ?? []) as Machine[];
-      found = machines.find((one) => pick(one) && one.online && one.home !== null);
+      found = machines.find(
+        (one) => pick(one) && one.online && one.home !== null,
+      );
       return found !== undefined;
     }, timeoutMs);
   } catch {
-    throw new Error(`No such computer came online:\n${via.platform.output().slice(-4000)}`);
+    throw new Error(
+      `No such computer came online:\n${via.platform.output().slice(-4000)}`,
+    );
   }
   return found!;
 };
@@ -167,10 +201,14 @@ export const startDaemon = (
   const home = given ?? realpathSync(tempDir("computer"));
   // Its server's own folder, as on any computer.
   const folder = join(home, ".bb-box", "daemon", daemonFolderName(server));
-  const child = spawn(process.execPath, [daemonBundle, server, "--enroll", token, ...more], {
-    env: { ...daemonEnv(), HOME: home },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+  const child = spawn(
+    process.execPath,
+    [daemonBundle, server, "--enroll", token, ...more],
+    {
+      env: { ...daemonEnv(), HOME: home },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
   let output = "";
   child.stdout!.on("data", (chunk: Buffer) => (output += chunk.toString()));
   child.stderr!.on("data", (chunk: Buffer) => (output += chunk.toString()));
@@ -184,7 +222,11 @@ export const startDaemon = (
 export const pairDaemon = (server: string, ...args: string[]) =>
   pairDaemonIn(realpathSync(tempDir("computer")), server, ...args);
 /** The same, from a home of the test's, where something else may be already. */
-export const pairDaemonIn = async (home: string, server: string, ...args: string[]) => {
+export const pairDaemonIn = async (
+  home: string,
+  server: string,
+  ...args: string[]
+) => {
   const folder = join(home, ".bb-box", "daemon", daemonFolderName(server));
   const child = spawn(process.execPath, [daemonBundle, server, ...args], {
     env: { ...daemonEnv(), HOME: home },
@@ -194,7 +236,10 @@ export const pairDaemonIn = async (home: string, server: string, ...args: string
   child.stdout!.on("data", (chunk: Buffer) => (output += chunk.toString()));
   child.stderr!.on("data", (chunk: Buffer) => (output += chunk.toString()));
   started.push(child);
-  await waitUntil(() => /confirm the code [A-Z0-9-]+/.test(output), 30_000).catch(() => {
+  await waitUntil(
+    () => /confirm the code [A-Z0-9-]+/.test(output),
+    30_000,
+  ).catch(() => {
     throw new Error(`The daemon printed no code:\n${output}`);
   });
   return {
@@ -211,7 +256,11 @@ export const pairDaemonIn = async (home: string, server: string, ...args: string
  * script fetched from `server`, as `curl ... | sh` would), with `args` for the daemon. Answers
  * once it has printed its code, as `pairDaemon` does.
  */
-export const runInstall = async (home: string, server: string, ...args: string[]) => {
+export const runInstall = async (
+  home: string,
+  server: string,
+  ...args: string[]
+) => {
   const script = await (await fetch(`${server}/install.sh`)).text();
   const child = spawn("sh", ["-c", script, "sh", ...args], {
     env: { ...daemonEnv(), HOME: home },
@@ -221,7 +270,10 @@ export const runInstall = async (home: string, server: string, ...args: string[]
   child.stdout!.on("data", (chunk: Buffer) => (output += chunk.toString()));
   child.stderr!.on("data", (chunk: Buffer) => (output += chunk.toString()));
   started.push(child);
-  await waitUntil(() => /confirm the code [A-Z0-9-]+/.test(output), 30_000).catch(() => {
+  await waitUntil(
+    () => /confirm the code [A-Z0-9-]+/.test(output),
+    30_000,
+  ).catch(() => {
     throw new Error(`The install line printed no code:\n${output}`);
   });
   return {
@@ -232,7 +284,11 @@ export const runInstall = async (home: string, server: string, ...args: string[]
   };
 };
 /** A daemon started from `home` as `args` say, followed until it ends. */
-export const runDaemon = (home: string, args: string[], env: Record<string, string> = {}) => {
+export const runDaemon = (
+  home: string,
+  args: string[],
+  env: Record<string, string> = {},
+) => {
   const child = spawn(process.execPath, [daemonBundle, ...args], {
     env: { ...daemonEnv(), HOME: home, ...env },
     stdio: ["ignore", "pipe", "pipe"],
@@ -252,7 +308,8 @@ export const stopDaemons = async () => {
     started.splice(0).map(
       (child) =>
         new Promise<void>((resolve) => {
-          if (child.exitCode !== null || child.signalCode !== null) return resolve();
+          if (child.exitCode !== null || child.signalCode !== null)
+            return resolve();
           child.once("exit", () => resolve());
           child.kill("SIGTERM");
         }),
@@ -282,19 +339,25 @@ export const machinesPid = (platform: Pick<Running, "child">): number => {
     try {
       return (
         realpathSync(`/proc/${pid}/cwd`) === folder &&
-        readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").at(-2) === "src/main.ts" &&
+        readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").at(-2) ===
+          "src/main.ts" &&
         !readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("supervise")
       );
     } catch {
       return false;
     }
   });
-  if (found.length !== 1) throw new Error(`Expected one Machines process, found ${found.length}.`);
+  if (found.length !== 1)
+    throw new Error(`Expected one Machines process, found ${found.length}.`);
   return found[0]!;
 };
 
 /** A computer of the test's own making: one a member enrolls, its daemon's link token, no daemon. */
-export const fakeComputer = async (via: Via, name: string, home = "/fake/home") => {
+export const fakeComputer = async (
+  via: Via,
+  name: string,
+  home = "/fake/home",
+) => {
   const enrolled = await via.ok("enroll", { name, requestId: `fake-${name}` });
   const answer = await fetch(`${enrolled.server}/api/computers/enroll`, {
     method: "POST",
@@ -302,11 +365,19 @@ export const fakeComputer = async (via: Via, name: string, home = "/fake/home") 
     body: JSON.stringify({ token: enrolled.token, home }),
   });
   const { token } = (await answer.json()) as { token: string };
-  return { id: enrolled.machine.id as string, server: enrolled.server as string, token, home };
+  return {
+    id: enrolled.machine.id as string,
+    server: enrolled.server as string,
+    token,
+    home,
+  };
 };
 
 /** What a daemon says first, as the protocol has it. */
-export const fakeHello = (home = "/fake/home", more: Record<string, unknown> = {}) => ({
+export const fakeHello = (
+  home = "/fake/home",
+  more: Record<string, unknown> = {},
+) => ({
   t: "hello",
   platform: "linux",
   hostname: "fake",
@@ -321,19 +392,24 @@ export const fakeHello = (home = "/fake/home", more: Record<string, unknown> = {
 
 /** A connection as a computer's daemon, with every frame it is sent kept in `got`. */
 export const connectAs = (server: string, token: string) =>
-  new Promise<{ socket: WebSocket; got: string[]; closed: () => number | undefined }>(
-    (resolve, reject) => {
-      const socket = new WebSocket(`${server.replace(/^http/, "ws")}/api/computers/connect`, {
+  new Promise<{
+    socket: WebSocket;
+    got: string[];
+    closed: () => number | undefined;
+  }>((resolve, reject) => {
+    const socket = new WebSocket(
+      `${server.replace(/^http/, "ws")}/api/computers/connect`,
+      {
         headers: { authorization: `Bearer ${token}` },
-      });
-      const got: string[] = [];
-      let code: number | undefined;
-      socket.on("message", (data) => got.push(data.toString()));
-      socket.on("close", (closedWith) => (code = closedWith));
-      socket.on("open", () => resolve({ socket, got, closed: () => code }));
-      socket.on("error", reject);
-    },
-  );
+      },
+    );
+    const got: string[] = [];
+    let code: number | undefined;
+    socket.on("message", (data) => got.push(data.toString()));
+    socket.on("close", (closedWith) => (code = closedWith));
+    socket.on("open", () => resolve({ socket, got, closed: () => code }));
+    socket.on("error", reject);
+  });
 
 /**
  * A connection as a computer's daemon that never answers a close: WebSocket frames written by
@@ -358,8 +434,15 @@ export const connectRaw = async (server: string, token: string) => {
       const head =
         payload.length < 126
           ? Buffer.from([0x81, 0x80 | payload.length])
-          : Buffer.from([0x81, 0x80 | 126, payload.length >> 8, payload.length & 0xff]);
-      const masked = Buffer.from(payload.map((byte, at) => byte ^ mask[at % 4]!));
+          : Buffer.from([
+              0x81,
+              0x80 | 126,
+              payload.length >> 8,
+              payload.length & 0xff,
+            ]);
+      const masked = Buffer.from(
+        payload.map((byte, at) => byte ^ mask[at % 4]!),
+      );
       if (!ended) socket.write(Buffer.concat([head, mask, masked]));
     },
     ended: () => ended,
@@ -389,4 +472,6 @@ export const processesWith = (marker: string) =>
 
 /** Machines' store, read as it is now. */
 export const machinesStore = (platform: Pick<Running, "child">) =>
-  new DatabaseSync(join(machinesDataDir(platform), "machines.sqlite"), { readOnly: true });
+  new DatabaseSync(join(machinesDataDir(platform), "machines.sqlite"), {
+    readOnly: true,
+  });

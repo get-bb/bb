@@ -9,7 +9,8 @@
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 
-if (process.argv.includes("--all-engines")) process.env.BB_BOX_ENGINES = "chromium,firefox,webkit";
+if (process.argv.includes("--all-engines"))
+  process.env.BB_BOX_ENGINES = "chromium,firefox,webkit";
 
 const here = import.meta.dirname;
 const packages = ["packages/client", "packages/shared", "apps/web"];
@@ -22,12 +23,18 @@ const run = async (what: string, args: string[], cwd: string) => {
     child.once("close", (code) => resolve(code ?? 1));
   });
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
-  console.log(`[check:do-code-web] ${what}: ${status === 0 ? "passed" : "FAILED"} in ${seconds} s`);
+  console.log(
+    `[check:do-code-web] ${what}: ${status === 0 ? "passed" : "FAILED"} in ${seconds} s`,
+  );
   return status;
 };
 
 for (const dir of packages) {
-  const status = await run(`${dir} types`, ["run", "typecheck"], join(here, dir));
+  const status = await run(
+    `${dir} types`,
+    ["run", "typecheck"],
+    join(here, dir),
+  );
   if (status !== 0) process.exit(status);
 }
 for (const dir of packages.slice(0, -1)) {
@@ -56,7 +63,11 @@ const frame = () =>
 // The component runner and real frame use different ports and already-built artifacts.
 // Only overlap them inside the paired (4 CPUs/copy) proof, where they were the long pole.
 // Limit the extra frame workers to two per copy so both runs fit the same desktop.
-if (built && process.env.BBX_PAIRED_COPY === "1" && process.env.BB_BOX_EXTENDED !== "1") {
+if (
+  built &&
+  process.env.BBX_PAIRED_COPY === "1" &&
+  process.env.BB_BOX_EXTENDED !== "1"
+) {
   const results = await Promise.all([units(), frame()]);
   process.exitCode = results.find((code) => code !== 0) ?? 0;
 } else {

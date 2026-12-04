@@ -35,7 +35,10 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { stackedThreadToast, toastManager } from "~/toasts";
 import type { ChatComposerHandle } from "./ChatComposer";
 import { fileAttachmentCapabilityBlockReason } from "./composerAttachmentFiles";
-import { prepareQueuedEditAttachments, recoverQueuedMessageEdit } from "./queuedMessageEdit";
+import {
+  prepareQueuedEditAttachments,
+  recoverQueuedMessageEdit,
+} from "./queuedMessageEdit";
 import type { EditQueuedRunRequest } from "./QueuedRunsControl";
 
 interface EditingQueuedRun {
@@ -58,7 +61,9 @@ export interface QueuedRunEditContent {
 
 /** Draft id for editing a queued run of the route thread. */
 function queuedEditDraftTarget(routeThreadRef: ScopedThreadRef, runId: RunId) {
-  return DraftId.make(`queued-edit:${scopedThreadKey(routeThreadRef)}:${runId}`);
+  return DraftId.make(
+    `queued-edit:${scopedThreadKey(routeThreadRef)}:${runId}`,
+  );
 }
 
 /** Uploads the edit's new attachments and saves it. Returns the error to show, or null. */
@@ -80,11 +85,13 @@ async function submitQueuedRunEdit(input: {
       if (reason !== null) throw new Error(reason);
     };
     validateFiles();
-    for (const file of files) startAttachmentUpload({ image: file, draftTarget });
+    for (const file of files)
+      startAttachmentUpload({ image: file, draftTarget });
     await awaitAttachmentUploads(files.map((file) => file.id));
     validateFiles();
     const uploaded = getUploadedAttachments({ images: files });
-    if (uploaded === null) throw new Error("Retry or remove failed uploads before saving.");
+    if (uploaded === null)
+      throw new Error("Retry or remove failed uploads before saving.");
     return uploaded;
   };
   try {
@@ -102,9 +109,13 @@ async function submitQueuedRunEdit(input: {
       queuedId: queuedIdOfRun(editing.runId),
       text: editText.length === 0 ? ATTACHMENT_ONLY_BOOTSTRAP_PROMPT : editText,
     });
-    return result._tag === "Failure" ? "Could not save the edited queued message." : null;
+    return result._tag === "Failure"
+      ? "Could not save the edited queued message."
+      : null;
   } catch (error) {
-    return error instanceof Error ? error.message : "Could not save the edited queued message.";
+    return error instanceof Error
+      ? error.message
+      : "Could not save the edited queued message.";
   }
 }
 
@@ -128,8 +139,14 @@ export function useQueuedRunEdit(input: {
   readonly promptRef: { current: string };
   readonly composerRef: RefObject<ChatComposerHandle | null>;
 }) {
-  const { routeThreadRef, threadDraftTarget, activeThreadId, serverRuns, promptRef, composerRef } =
-    input;
+  const {
+    routeThreadRef,
+    threadDraftTarget,
+    activeThreadId,
+    serverRuns,
+    promptRef,
+    composerRef,
+  } = input;
   const editQueuedRunCommand = useEditQueuedRunCommand();
   const [editing, setEditing] = useState<EditingQueuedRun | null>(null);
   const saveInFlightRef = useRef(false);
@@ -139,14 +156,22 @@ export function useQueuedRunEdit(input: {
     setEditing(null);
   }
   const draftTarget =
-    editing === null ? threadDraftTarget : queuedEditDraftTarget(routeThreadRef, editing.runId);
+    editing === null
+      ? threadDraftTarget
+      : queuedEditDraftTarget(routeThreadRef, editing.runId);
 
   const imageResources = (editing?.existingAttachments ?? [])
     .filter((attachment) => attachment.type === "image")
-    .map((attachment) => ({ _tag: "attachment" as const, attachmentId: attachment.id }));
+    .map((attachment) => ({
+      _tag: "attachment" as const,
+      attachmentId: attachment.id,
+    }));
   const imageUrls = useAssetUrls(imageResources);
   const urlByAttachmentId = new Map(
-    imageResources.map((resource, index) => [resource.attachmentId, imageUrls[index] ?? null]),
+    imageResources.map((resource, index) => [
+      resource.attachmentId,
+      imageUrls[index] ?? null,
+    ]),
   );
   const editingAttachments =
     editing === null
@@ -166,7 +191,8 @@ export function useQueuedRunEdit(input: {
 
   const beginEdit = useStableCallback((request: EditQueuedRunRequest) => {
     if (activeThreadId === null) return;
-    if (editing !== null && editing.runId !== request.runId) clearEditDraft(editing.runId);
+    if (editing !== null && editing.runId !== request.runId)
+      clearEditDraft(editing.runId);
     const target = queuedEditDraftTarget(routeThreadRef, request.runId);
     const store = useComposerDraftStore.getState();
     store.clearComposerContent(target);
@@ -205,7 +231,9 @@ export function useQueuedRunEdit(input: {
   useEffect(() => {
     if (editing === null || activeThreadId !== editing.threadId) return;
     if (serverRuns === undefined) return;
-    const run = serverRuns.runs.find((candidate) => candidate.id === editing.runId);
+    const run = serverRuns.runs.find(
+      (candidate) => candidate.id === editing.runId,
+    );
     if (run !== undefined && run.status === "queued") return;
     const recovery = recoverQueuedMessageEdit({
       editTarget: queuedEditDraftTarget(routeThreadRef, editing.runId),

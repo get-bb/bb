@@ -22,15 +22,21 @@ function publishedThemeColors(
   // the seed canvas's luminance, so dark seeds would give a light variant
   // unreadable colors.
   const base =
-    appearance === theme.appearance && theme.canvas !== undefined && theme.accent !== undefined
+    appearance === theme.appearance &&
+    theme.canvas !== undefined &&
+    theme.accent !== undefined
       ? createVividThemeColors(appearance, theme.canvas, theme.accent)
       : getDefaultThemeColors(appearance);
   return { ...base, ...lenientThemeColorOverrides(colors ?? {}) };
 }
 
-export function environmentThemeDefinition(theme: EnvironmentTheme): ThemeDefinition {
+export function environmentThemeDefinition(
+  theme: EnvironmentTheme,
+): ThemeDefinition {
   const variants: Partial<Record<ThemeAppearance, ThemeColors>> = {};
-  for (const [variantAppearance, variantColors] of Object.entries(theme.variants ?? {})) {
+  for (const [variantAppearance, variantColors] of Object.entries(
+    theme.variants ?? {},
+  )) {
     if (variantAppearance === theme.appearance) continue;
     variants[variantAppearance as ThemeAppearance] = publishedThemeColors(
       theme,
@@ -74,12 +80,17 @@ export function publishedThemeDefinitions(
       const otherAppearance = theme.appearance === "dark" ? "light" : "dark";
       return [theme.colors, theme.variants?.[otherAppearance]].some(
         (colors) =>
-          colors !== undefined && Object.keys(lenientThemeColorOverrides(colors)).length > 0,
+          colors !== undefined &&
+          Object.keys(lenientThemeColorOverrides(colors)).length > 0,
       );
     })
     .map(environmentThemeDefinition);
 }
 
 export function useEnvironmentThemeDefinitions(): ReadonlyArray<ThemeDefinition> {
-  return useSyncExternalStore(subscribeToCustomThemes, getEnvironmentThemes, () => []);
+  return useSyncExternalStore(
+    subscribeToCustomThemes,
+    getEnvironmentThemes,
+    () => [],
+  );
 }

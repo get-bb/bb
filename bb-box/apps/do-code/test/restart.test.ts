@@ -13,7 +13,14 @@ import {
   waitUntil,
   withTwo,
 } from "../../../platform/test/platform.ts";
-import { backendPid, Client, doCodeApps, echoEnv, requestId, settled } from "./helpers.ts";
+import {
+  backendPid,
+  Client,
+  doCodeApps,
+  echoEnv,
+  requestId,
+  settled,
+} from "./helpers.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "bbn-do-code-stall-"));
 afterAll(async () => {
@@ -33,7 +40,11 @@ test("a backend killed in the middle of a reply finishes the reply once after th
   } = await withTwo({
     apps: doCodeApps(),
     // Slowly enough that the first words come as a piece of their own.
-    env: { ...echoEnv, DOCODE_ECHO_TOKENS_PER_SECOND: "80", DOCODE_ECHO_STALL_WHILE: stall },
+    env: {
+      ...echoEnv,
+      DOCODE_ECHO_TOKENS_PER_SECOND: "80",
+      DOCODE_ECHO_STALL_WHILE: stall,
+    },
   });
   await platform.waitFor(/\[do-code\] ready/);
   const ada = new Client(platform, person, workspace);
@@ -41,7 +52,11 @@ test("a backend killed in the middle of a reply finishes the reply once after th
   const view = await ada.follow(thread.id);
   const reply = `Every word of it comes back. `.repeat(14).trim();
   const text = `Please answer.\n/stall\n/reply ${reply}`;
-  await ada.ok("threads.send", { threadId: thread.id, text, requestId: requestId() });
+  await ada.ok("threads.send", {
+    threadId: thread.id,
+    text,
+    requestId: requestId(),
+  });
 
   // Part of the reply has been written, and no more is.
   const writing = await view.until((state) => {
@@ -68,12 +83,16 @@ test("a backend killed in the middle of a reply finishes the reply once after th
 
   // The page's connection carries on; what the new backend publishes says to read again.
   const state = await view.until(settled, 60_000);
-  const replies = state.messages.filter((message) => message.role === "assistant");
+  const replies = state.messages.filter(
+    (message) => message.role === "assistant",
+  );
   expect(replies.map(textOf)).toEqual([reply]);
   expect(state.status).toBe("idle");
   // Read afresh, it is the same: one reply, whole, and at rest.
   const read = await ada.ok("threads.state", { threadId: thread.id });
-  const again = read.messages.filter((message: { role: string }) => message.role === "assistant");
+  const again = read.messages.filter(
+    (message: { role: string }) => message.role === "assistant",
+  );
   expect(again.map(textOf)).toEqual([reply]);
   expect(read.busy).toBe(false);
   expect(read.status).toBe("idle");
@@ -84,16 +103,28 @@ test("a platform stopped with Ctrl-C in the middle of a reply longer than the dr
   // so the stop cuts it, as a long reply would be cut.
   const stall = join(folder, "stall-stop");
   writeFileSync(stall, "");
-  const env = { ...echoEnv, DOCODE_ECHO_TOKENS_PER_SECOND: "80", DOCODE_ECHO_STALL_WHILE: stall };
+  const env = {
+    ...echoEnv,
+    DOCODE_ECHO_TOKENS_PER_SECOND: "80",
+    DOCODE_ECHO_STALL_WHILE: stall,
+  };
   const apps = doCodeApps();
-  const { platform, ada: person, workspace } = await withTwo({ apps, env, port: restartPort });
+  const {
+    platform,
+    ada: person,
+    workspace,
+  } = await withTwo({ apps, env, port: restartPort });
   await platform.waitFor(/\[do-code\] ready/);
   const ada = new Client(platform, person, workspace);
   const thread = await ada.ok("threads.create", { requestId: requestId() });
   const view = await ada.follow(thread.id);
   const reply = `Every word of it comes back. `.repeat(14).trim();
   const text = `Please answer.\n/stall\n/reply ${reply}`;
-  await ada.ok("threads.send", { threadId: thread.id, text, requestId: requestId() });
+  await ada.ok("threads.send", {
+    threadId: thread.id,
+    text,
+    requestId: requestId(),
+  });
   await view.until((state) => {
     const last = state.messages.at(-1);
     return state.busy && last?.role === "assistant" && textOf(last) !== "";
@@ -109,23 +140,39 @@ test("a platform stopped with Ctrl-C in the middle of a reply longer than the dr
   // What failed as the platform stopped answering is a line each, with no stack.
   expect(stopping).not.toMatch(/\[do-code\]\s+at /);
   rmSync(stall);
-  const again = await startPlatform({ apps, env, dataDir: platform.dataDir, port: restartPort });
+  const again = await startPlatform({
+    apps,
+    env,
+    dataDir: platform.dataDir,
+    port: restartPort,
+  });
   await again.waitFor(/\[do-code\] ready/);
   const back = new Client(again, person, workspace);
   const read = await waitUntil(async () => {
-    const state = (await back.call("threads.state", { threadId: thread.id })).body;
-    return state?.messages !== undefined && !state.busy && state.status === "idle";
+    const state = (await back.call("threads.state", { threadId: thread.id }))
+      .body;
+    return (
+      state?.messages !== undefined && !state.busy && state.status === "idle"
+    );
   }, 60_000).then(() => back.ok("threads.state", { threadId: thread.id }));
-  const replies = read.messages.filter((message: { role: string }) => message.role === "assistant");
+  const replies = read.messages.filter(
+    (message: { role: string }) => message.role === "assistant",
+  );
   expect(replies.map(textOf)).toEqual([reply]);
-  expect(replies.map((message: { status: string }) => message.status)).toEqual(["done"]);
+  expect(replies.map((message: { status: string }) => message.status)).toEqual([
+    "done",
+  ]);
   // And a page that follows it from now on reads the same.
   const page = await back.follow(thread.id);
   expect(
-    page.state!.messages.filter((message) => message.role === "assistant").map(textOf),
+    page
+      .state!.messages.filter((message) => message.role === "assistant")
+      .map(textOf),
   ).toEqual([reply]);
 }, 120_000);
 
 function textOf(message: { parts: { type: string; text?: string }[] }): string {
-  return message.parts.flatMap((part) => (part.type === "text" ? [part.text!] : [])).join("");
+  return message.parts
+    .flatMap((part) => (part.type === "text" ? [part.text!] : []))
+    .join("");
 }

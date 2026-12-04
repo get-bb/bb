@@ -19,7 +19,13 @@ export function HtmlRenderDialog(props: {
     if (!open) props.onClose();
   };
   return (
-    <Dialog isOpen onOpenChange={close} width="92vw" maxHeight="92vh" padding={0}>
+    <Dialog
+      isOpen
+      onOpenChange={close}
+      width="92vw"
+      maxHeight="92vh"
+      padding={0}
+    >
       <DialogHeader
         title={props.title}
         onOpenChange={close}
@@ -33,7 +39,12 @@ export function HtmlRenderDialog(props: {
               isDisabled={zoom === 0.5}
               onClick={() => setZoom((value) => value - 0.25)}
             />
-            <Button label="Reset zoom" variant="ghost" size="sm" onClick={() => setZoom(1)}>
+            <Button
+              label="Reset zoom"
+              variant="ghost"
+              size="sm"
+              onClick={() => setZoom(1)}
+            >
               <span className="tabular-nums">{Math.round(zoom * 100)}%</span>
             </Button>
             <IconButton

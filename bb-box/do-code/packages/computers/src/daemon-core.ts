@@ -93,7 +93,12 @@ export interface DaemonIO {
   /** Run a shell command. Resolves with capped output; never rejects for a failing command. */
   exec(
     command: string,
-    options: { cwd?: string; env: Record<string, string>; timeoutMs: number; signal?: AbortSignal },
+    options: {
+      cwd?: string;
+      env: Record<string, string>;
+      timeoutMs: number;
+      signal?: AbortSignal;
+    },
   ): Promise<{ stdout: string; stderr: string; exitCode: number }>;
   /** File size, or null when there is no such file. */
   statSize(path: string): Promise<number | null>;
@@ -105,7 +110,10 @@ export interface DaemonIO {
   list(path: string): Promise<(RemoteFileStat & { name: string })[]>;
   realpath(path: string): Promise<string>;
   mkdir(path: string, recursive: boolean): Promise<void>;
-  remove(path: string, options: { recursive: boolean; force: boolean }): Promise<void>;
+  remove(
+    path: string,
+    options: { recursive: boolean; force: boolean },
+  ): Promise<void>;
   rename(from: string, to: string): Promise<void>;
   /**
    * Commands the daemon keeps going by itself, kept apart by `scope` for each agent that works
@@ -158,7 +166,12 @@ function errorCode(error: unknown): DaemonErrorCode {
 
 const MUTATING_FS_OPS = new Set<FsFrame["op"]>(["mkdir", "remove", "rename"]);
 
-type PendingWrite = { path: string; size: number; chunks: Map<number, string>; startedAt: number };
+type PendingWrite = {
+  path: string;
+  size: number;
+  chunks: Map<number, string>;
+  startedAt: number;
+};
 
 const OUTBOX_CAP = 100;
 /** A chunked write that never finished is dropped after this long. */
@@ -209,7 +222,11 @@ export class DaemonCore {
   readonly #now: () => number;
 
   /** @param send Deliver one frame to the socket; false means not connected. */
-  constructor(io: DaemonIO, send: (frame: string) => boolean, options: DaemonCoreOptions = {}) {
+  constructor(
+    io: DaemonIO,
+    send: (frame: string) => boolean,
+    options: DaemonCoreOptions = {},
+  ) {
     this.#io = io;
     this.#send = send;
     this.#readOnly = options.readOnly ?? false;
@@ -256,7 +273,10 @@ export class DaemonCore {
       this.#watched.set(`${scope}\n${job}`, { scope, job });
     }
     if (this.#watched.size === 0 || this.#watchTimer !== undefined) return;
-    const timer = setInterval(() => void this.#lookAtWatched(), this.#watchEveryMs);
+    const timer = setInterval(
+      () => void this.#lookAtWatched(),
+      this.#watchEveryMs,
+    );
     // Watching is never a reason for the daemon to stay up.
     (timer as { unref?: () => void }).unref?.();
     this.#watchTimer = timer;
@@ -278,12 +298,14 @@ export class DaemonCore {
         [...byScope].map(async ([scope, jobs]) => {
           let found: Record<string, { state: string }>;
           try {
-            found = ((await this.#io.jobs?.(scope).check(jobs)) ?? {}) as typeof found;
+            found = ((await this.#io.jobs?.(scope).check(jobs)) ??
+              {}) as typeof found;
           } catch {
             // A job that cannot be named, or a machine that cannot be looked at now: looked at
             // again next time, and given up on only when it cannot be named.
             for (const job of jobs) {
-              if (!/^[A-Za-z0-9_-]+$/.test(job)) this.#watched.delete(`${scope}\n${job}`);
+              if (!/^[A-Za-z0-9_-]+$/.test(job))
+                this.#watched.delete(`${scope}\n${job}`);
             }
             return;
           }
@@ -291,7 +313,9 @@ export class DaemonCore {
             const value = found[job];
             if (value === undefined || value.state === "running") continue;
             if (!this.#watched.delete(`${scope}\n${job}`)) continue;
-            this.#sendOrBuffer(JSON.stringify({ t: "job_end", scope, job, value }));
+            this.#sendOrBuffer(
+              JSON.stringify({ t: "job_end", scope, job, value }),
+            );
           }
         }),
       );
@@ -350,7 +374,11 @@ export class DaemonCore {
 
   #refuse(id: string, what: string): void {
     this.#io.audit({ ts: this.#now(), kind: "refused", what });
-    this.#error(id, "read_only", `This computer is paired read-only, so it will not ${what}.`);
+    this.#error(
+      id,
+      "read_only",
+      `This computer is paired read-only, so it will not ${what}.`,
+    );
   }
 
   /** Feed one raw socket message from the host. Work runs detached. */
@@ -366,11 +394,19 @@ export class DaemonCore {
       case "exec":
         if (this.#readOnly) return this.#refuse(frame.id, "run commands");
         this.#track(
-          this.#exec(frame.id, frame.command, frame.cwd, frame.env ?? {}, frame.timeoutMs),
+          this.#exec(
+            frame.id,
+            frame.command,
+            frame.cwd,
+            frame.env ?? {},
+            frame.timeoutMs,
+          ),
         );
         return;
       case "read":
-        this.#track(this.#read(frame.id, frame.path, frame.maxBytes ?? REMOTE_FILE_CAP));
+        this.#track(
+          this.#read(frame.id, frame.path, frame.maxBytes ?? REMOTE_FILE_CAP),
+        );
         return;
       case "image":
         this.#track(this.#image(frame));
@@ -409,8 +445,10 @@ export class DaemonCore {
       case "job":
         // Looking at a job, watching one and stopping one change nothing a read-only computer
         // protects. Removing one removes its folder.
-        if (this.#readOnly && frame.op === "start") return this.#refuse(frame.id, "run commands");
-        if (this.#readOnly && frame.op === "remove") return this.#refuse(frame.id, "remove jobs");
+        if (this.#readOnly && frame.op === "start")
+          return this.#refuse(frame.id, "run commands");
+        if (this.#readOnly && frame.op === "remove")
+          return this.#refuse(frame.id, "remove jobs");
         this.#track(this.#job(frame));
         return;
       case "term":
@@ -473,7 +511,8 @@ export class DaemonCore {
       case "host":
         // A host that started again knows nothing of the commands and terminals of the one
         // before it: nobody is left to read or end them.
-        if (this.#boot !== undefined && this.#boot !== frame.boot) this.endCommands();
+        if (this.#boot !== undefined && this.#boot !== frame.boot)
+          this.endCommands();
         this.#boot = frame.boot;
         return;
       case "stop_all":
@@ -493,7 +532,10 @@ export class DaemonCore {
     env: Record<string, string>,
     timeoutMs?: number,
   ): Promise<void> {
-    const deadline = Math.min(timeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS, MAX_EXEC_TIMEOUT_MS);
+    const deadline = Math.min(
+      timeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS,
+      MAX_EXEC_TIMEOUT_MS,
+    );
     const startedAt = this.#now();
     const controller = new AbortController();
     this.#execs.set(id, controller);
@@ -535,20 +577,34 @@ export class DaemonCore {
   async #job(frame: JobFrame): Promise<void> {
     const jobs = this.#io.jobs?.(frame.scope);
     if (jobs === undefined) {
-      return this.#error(frame.id, "bad_request", "This computer cannot keep a command running.");
+      return this.#error(
+        frame.id,
+        "bad_request",
+        "This computer cannot keep a command running.",
+      );
     }
     const follow = {
       waitMs: Math.min(Math.max(0, frame.waitMs ?? 0), MAX_EXEC_TIMEOUT_MS),
-      ...(frame.removeUnder === undefined ? {} : { removeUnder: frame.removeUnder }),
+      ...(frame.removeUnder === undefined
+        ? {}
+        : { removeUnder: frame.removeUnder }),
     };
     try {
       let value: unknown = true;
       switch (frame.op) {
         case "start": {
           if (frame.job === undefined || frame.command === undefined) {
-            return this.#error(frame.id, "bad_request", "start needs a job and a command.");
+            return this.#error(
+              frame.id,
+              "bad_request",
+              "start needs a job and a command.",
+            );
           }
-          this.#io.audit({ ts: this.#now(), kind: "job", command: frame.command });
+          this.#io.audit({
+            ts: this.#now(),
+            kind: "job",
+            command: frame.command,
+          });
           value = await jobs.start(
             {
               id: frame.job,
@@ -565,7 +621,10 @@ export class DaemonCore {
           if (frame.job === undefined) {
             return this.#error(frame.id, "bad_request", "follow needs a job.");
           }
-          value = await jobs.follow(frame.job, { ...follow, from: frame.from ?? 0 });
+          value = await jobs.follow(frame.job, {
+            ...follow,
+            from: frame.from ?? 0,
+          });
           break;
         case "stop":
           if (frame.job === undefined) {
@@ -585,16 +644,26 @@ export class DaemonCore {
           value = { watching: true };
           break;
       }
-      this.#sendOrBuffer(JSON.stringify({ t: "job_result", id: frame.id, value }));
+      this.#sendOrBuffer(
+        JSON.stringify({ t: "job_result", id: frame.id, value }),
+      );
     } catch (error) {
-      this.#error(frame.id, errorCode(error), (error as Error)?.message ?? String(error));
+      this.#error(
+        frame.id,
+        errorCode(error),
+        (error as Error)?.message ?? String(error),
+      );
     }
   }
 
   async #term(frame: TermFrame): Promise<void> {
     const book = this.#io.terminals;
     if (book === undefined) {
-      return this.#error(frame.id, "bad_request", "This computer cannot open a terminal.");
+      return this.#error(
+        frame.id,
+        "bad_request",
+        "This computer cannot open a terminal.",
+      );
     }
     const term = frame.term ?? "";
     try {
@@ -614,7 +683,12 @@ export class DaemonCore {
           book.write(frame.scope, term, base64ToBytes(frame.data ?? ""));
           break;
         case "resize":
-          value = book.resize(frame.scope, term, frame.cols ?? 0, frame.rows ?? 0);
+          value = book.resize(
+            frame.scope,
+            term,
+            frame.cols ?? 0,
+            frame.rows ?? 0,
+          );
           break;
         case "close":
           book.close(frame.scope, term);
@@ -634,7 +708,9 @@ export class DaemonCore {
           book.release(frame.scope);
           break;
       }
-      this.#sendOrBuffer(JSON.stringify({ t: "term_result", id: frame.id, value }));
+      this.#sendOrBuffer(
+        JSON.stringify({ t: "term_result", id: frame.id, value }),
+      );
     } catch (error) {
       const code = error instanceof TerminalError ? error.code : "io";
       this.#error(frame.id, code, (error as Error)?.message ?? String(error));
@@ -648,7 +724,11 @@ export class DaemonCore {
   async #http(frame: HttpFrame): Promise<void> {
     const ask = this.#io.http;
     if (ask === undefined) {
-      return this.#error(frame.id, "bad_request", "This computer's ports cannot be reached.");
+      return this.#error(
+        frame.id,
+        "bad_request",
+        "This computer's ports cannot be reached.",
+      );
     }
     if (!Number.isInteger(frame.port) || frame.port < 1 || frame.port > 65535) {
       return this.#error(frame.id, "bad_request", "That is not a port.");
@@ -658,7 +738,8 @@ export class DaemonCore {
     this.#tunnels.set(frame.id, { abort, body, sent: 0 });
     const timer = setTimeout(() => abort.abort(), TUNNEL_TIMEOUT_MS);
     const send = (value: object) => {
-      if (!this.#send(JSON.stringify({ id: frame.id, ...value }))) abort.abort();
+      if (!this.#send(JSON.stringify({ id: frame.id, ...value })))
+        abort.abort();
     };
     let answered = false;
     try {
@@ -666,7 +747,9 @@ export class DaemonCore {
         port: frame.port,
         method: frame.method,
         path: frame.path.startsWith("/") ? frame.path : `/${frame.path}`,
-        headers: frame.headers.filter(([name]) => !HOP_BY_HOP_HEADERS.has(name.toLowerCase())),
+        headers: frame.headers.filter(
+          ([name]) => !HOP_BY_HOP_HEADERS.has(name.toLowerCase()),
+        ),
         body,
         signal: abort.signal,
       });
@@ -674,13 +757,16 @@ export class DaemonCore {
       send({
         t: "http_head",
         status: response.status,
-        headers: response.headers.filter(([name]) => !HOP_BY_HOP_HEADERS.has(name.toLowerCase())),
+        headers: response.headers.filter(
+          ([name]) => !HOP_BY_HOP_HEADERS.has(name.toLowerCase()),
+        ),
       });
       let total = 0;
       for await (const bytes of response.body) {
         if (abort.signal.aborted) break;
         total += bytes.length;
-        if (total > TUNNEL_BODY_CAP) throw new Error("The answer is over the size limit.");
+        if (total > TUNNEL_BODY_CAP)
+          throw new Error("The answer is over the size limit.");
         // In pieces that each fit a frame.
         for (let at = 0; at < bytes.length; at += 256 * 1024) {
           send({
@@ -713,7 +799,11 @@ export class DaemonCore {
   async #ws(frame: WsFrame): Promise<void> {
     const dial = this.#io.ws;
     if (dial === undefined) {
-      return this.#error(frame.id, "bad_request", "This computer's ports cannot be reached.");
+      return this.#error(
+        frame.id,
+        "bad_request",
+        "This computer's ports cannot be reached.",
+      );
     }
     if (!Number.isInteger(frame.port) || frame.port < 1 || frame.port > 65535) {
       return this.#error(frame.id, "bad_request", "That is not a port.");
@@ -732,11 +822,14 @@ export class DaemonCore {
       const socket = await dial({
         port: frame.port,
         path: frame.path.startsWith("/") ? frame.path : `/${frame.path}`,
-        headers: frame.headers.filter(([name]) => !HOP_BY_HOP_HEADERS.has(name.toLowerCase())),
+        headers: frame.headers.filter(
+          ([name]) => !HOP_BY_HOP_HEADERS.has(name.toLowerCase()),
+        ),
         protocols: frame.protocols,
         onMessage: (data) => {
           const binary = typeof data !== "string";
-          if (data.length > TUNNEL_MESSAGE_CAP) return drop(1009, "Message too big");
+          if (data.length > TUNNEL_MESSAGE_CAP)
+            return drop(1009, "Message too big");
           const sent = this.#send(
             JSON.stringify({
               t: "ws_data",
@@ -753,7 +846,11 @@ export class DaemonCore {
         },
       });
       this.#sockets.set(id, socket);
-      if (!this.#send(JSON.stringify({ t: "ws_open", id, protocol: socket.protocol }))) {
+      if (
+        !this.#send(
+          JSON.stringify({ t: "ws_open", id, protocol: socket.protocol }),
+        )
+      ) {
         drop(1001, "The link went away");
       }
     } catch (error) {
@@ -771,7 +868,8 @@ export class DaemonCore {
   async #read(id: string, path: string, maxBytes: number): Promise<void> {
     const megabytes = (bytes: number) => Math.round(bytes / (1024 * 1024));
     const size = await this.#io.statSize(path).catch(() => null);
-    if (size === null) return this.#error(id, "not_found", `No such file: ${path}`);
+    if (size === null)
+      return this.#error(id, "not_found", `No such file: ${path}`);
     const cap = Math.min(maxBytes, REMOTE_FILE_CAP);
     if (size > cap) {
       return this.#error(
@@ -784,13 +882,28 @@ export class DaemonCore {
     try {
       bytes = await this.#io.readFile(path);
     } catch (error) {
-      return this.#error(id, "io", `Could not read ${path}: ${(error as Error)?.message}`);
+      return this.#error(
+        id,
+        "io",
+        `Could not read ${path}: ${(error as Error)?.message}`,
+      );
     }
-    this.#io.audit({ ts: this.#now(), kind: "read", path, bytes: bytes.length });
+    this.#io.audit({
+      ts: this.#now(),
+      kind: "read",
+      path,
+      bytes: bytes.length,
+    });
     const chunks = chunkBytes(bytes);
     chunks.forEach((data, seq) => {
       this.#sendOrBuffer(
-        JSON.stringify({ t: "file_chunk", id, seq, data, last: seq === chunks.length - 1 }),
+        JSON.stringify({
+          t: "file_chunk",
+          id,
+          seq,
+          data,
+          last: seq === chunks.length - 1,
+        }),
       );
     });
   }
@@ -801,11 +914,14 @@ export class DaemonCore {
    */
   async #image(frame: ImageFrame): Promise<void> {
     const answer = (value: unknown) =>
-      this.#sendOrBuffer(JSON.stringify({ t: "image_result", id: frame.id, value }));
+      this.#sendOrBuffer(
+        JSON.stringify({ t: "image_result", id: frame.id, value }),
+      );
     const prepare = this.#io.prepareImage;
     if (prepare === undefined) return answer(null);
     const size = await this.#io.statSize(frame.path).catch(() => null);
-    if (size === null) return this.#error(frame.id, "not_found", `No such file: ${frame.path}`);
+    if (size === null)
+      return this.#error(frame.id, "not_found", `No such file: ${frame.path}`);
     if (size > REMOTE_FILE_CAP) return answer(null);
     let bytes: Uint8Array;
     try {
@@ -817,7 +933,12 @@ export class DaemonCore {
         `Could not read ${frame.path}: ${(error as Error)?.message}`,
       );
     }
-    this.#io.audit({ ts: this.#now(), kind: "read", path: frame.path, bytes: bytes.length });
+    this.#io.audit({
+      ts: this.#now(),
+      kind: "read",
+      path: frame.path,
+      bytes: bytes.length,
+    });
     let prepared: ShrunkImage | undefined;
     try {
       prepared = await prepare(bytes, {
@@ -857,16 +978,31 @@ export class DaemonCore {
           break;
         case "rename":
           if (frame.to === undefined)
-            return this.#error(frame.id, "bad_request", "rename needs a destination.");
+            return this.#error(
+              frame.id,
+              "bad_request",
+              "rename needs a destination.",
+            );
           await this.#io.rename(frame.path, frame.to);
           break;
       }
       if (MUTATING_FS_OPS.has(frame.op)) {
-        this.#io.audit({ ts: this.#now(), kind: frame.op, path: frame.path, to: frame.to });
+        this.#io.audit({
+          ts: this.#now(),
+          kind: frame.op,
+          path: frame.path,
+          to: frame.to,
+        });
       }
-      this.#sendOrBuffer(JSON.stringify({ t: "fs_result", id: frame.id, value }));
+      this.#sendOrBuffer(
+        JSON.stringify({ t: "fs_result", id: frame.id, value }),
+      );
     } catch (error) {
-      this.#error(frame.id, errorCode(error), (error as Error)?.message ?? String(error));
+      this.#error(
+        frame.id,
+        errorCode(error),
+        (error as Error)?.message ?? String(error),
+      );
     }
   }
 
@@ -878,12 +1014,17 @@ export class DaemonCore {
     const parts: Uint8Array[] = [];
     for (let seq = 0; seq < pending.chunks.size; seq++) {
       const data = pending.chunks.get(seq);
-      if (data === undefined) return this.#error(id, "io", "The file transfer arrived incomplete.");
+      if (data === undefined)
+        return this.#error(id, "io", "The file transfer arrived incomplete.");
       parts.push(base64ToBytes(data));
     }
     const total = parts.reduce((sum, part) => sum + part.length, 0);
     if (total !== pending.size) {
-      return this.#error(id, "io", `The file transfer was ${total} of ${pending.size} bytes.`);
+      return this.#error(
+        id,
+        "io",
+        `The file transfer was ${total} of ${pending.size} bytes.`,
+      );
     }
     const bytes = new Uint8Array(total);
     let offset = 0;
@@ -894,9 +1035,18 @@ export class DaemonCore {
     try {
       await this.#io.writeFile(pending.path, bytes);
     } catch (error) {
-      return this.#error(id, "io", `Could not write ${pending.path}: ${(error as Error)?.message}`);
+      return this.#error(
+        id,
+        "io",
+        `Could not write ${pending.path}: ${(error as Error)?.message}`,
+      );
     }
-    this.#io.audit({ ts: this.#now(), kind: "write", path: pending.path, bytes: total });
+    this.#io.audit({
+      ts: this.#now(),
+      kind: "write",
+      path: pending.path,
+      bytes: total,
+    });
     this.#sendOrBuffer(JSON.stringify({ t: "ok", id }));
   }
 

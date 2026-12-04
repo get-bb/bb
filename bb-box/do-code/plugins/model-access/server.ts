@@ -10,7 +10,12 @@ import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import { withTimeout } from "@do-code/runtime";
 import type { ModelOption } from "@do-code/protocol";
 import { listPeople } from "@do-code/server";
-import type { AuthEvent, AuthInteraction, AuthPrompt, Credential } from "@earendil-works/pi-ai";
+import type {
+  AuthEvent,
+  AuthInteraction,
+  AuthPrompt,
+  Credential,
+} from "@earendil-works/pi-ai";
 import type { Provider } from "@earendil-works/pi-ai/models";
 import {
   type Account as AccountOption,
@@ -87,21 +92,38 @@ const providerOfKept = (id: string, kept: Kept | undefined): string =>
 const accountsOf = (state: Book, providerId: string): [string, Kept][] =>
   Object.entries(state.items)
     .filter(([id, kept]) => providerOfKept(id, kept) === providerId)
-    .sort(([a, x], [b, y]) => (a === providerId ? -1 : b === providerId ? 1 : x.at - y.at));
-const labelOf = (_state: Book, from: Provider, _id: string, kept: Kept): string =>
-  kept.label ?? nameOf(from);
-const BookDoc = doc<Book>("model-access.sign-ins", () => ({ items: {}, device: null }));
-/** The account a thread chose for each provider, where it chose one. */
-const ChoiceDoc = doc<{ by: Record<string, AccountRef> }>("model-access.choice", () => ({
-  by: {},
+    .sort(([a, x], [b, y]) =>
+      a === providerId ? -1 : b === providerId ? 1 : x.at - y.at,
+    );
+const labelOf = (
+  _state: Book,
+  from: Provider,
+  _id: string,
+  kept: Kept,
+): string => kept.label ?? nameOf(from);
+const BookDoc = doc<Book>("model-access.sign-ins", () => ({
+  items: {},
+  device: null,
 }));
-const PayersDoc = doc<{ by: Record<string, Payer> }>("model-access.payers", () => ({ by: {} }));
+/** The account a thread chose for each provider, where it chose one. */
+const ChoiceDoc = doc<{ by: Record<string, AccountRef> }>(
+  "model-access.choice",
+  () => ({
+    by: {},
+  }),
+);
+const PayersDoc = doc<{ by: Record<string, Payer> }>(
+  "model-access.payers",
+  () => ({ by: {} }),
+);
 
 type Running = {
   step: Step;
   by: By;
   readonly abort: AbortController;
-  answer: { id: string; resolve(value: string): void; reject(error: Error): void } | undefined;
+  answer:
+    | { id: string; resolve(value: string): void; reject(error: Error): void }
+    | undefined;
   waiting: Set<() => void>;
   ended: boolean;
   timer: ReturnType<typeof setTimeout> | undefined;
@@ -116,7 +138,9 @@ export function reason(error: unknown): string {
   const trace = text.indexOf("; stack=");
   if (trace !== -1) text = text.slice(0, trace);
   text = withoutSecrets(text.replace(/\s+/g, " ").trim());
-  return text.length > MAX_ERROR_CHARS ? `${text.slice(0, MAX_ERROR_CHARS)}…` : text;
+  return text.length > MAX_ERROR_CHARS
+    ? `${text.slice(0, MAX_ERROR_CHARS)}…`
+    : text;
 }
 
 /** Where a provider's words leave out what might be a secret. */
@@ -133,7 +157,9 @@ export function withoutSecrets(text: string): string {
   return text
     .replace(/\bbody=[^;]*/g, `body=${NOT_SHOWN}`)
     .replace(/\{.*\}/g, NOT_SHOWN)
-    .replace(/[A-Za-z0-9_\-+=~]{24,}/g, (run) => (/[0-9]/.test(run) ? NOT_SHOWN : run));
+    .replace(/[A-Za-z0-9_\-+=~]{24,}/g, (run) =>
+      /[0-9]/.test(run) ? NOT_SHOWN : run,
+    );
 }
 
 const DEPLOYMENT: Payer = { paidBy: "deployment", subscription: false };
@@ -162,10 +188,13 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
   let settings: Readonly<Record<string, string | undefined>> = {};
   // `DOCODE_EXTRA_MODELS` adds models to a provider's own list (`extra-models.ts`).
   const providers = () =>
-    (catalog ??= options.providers?.() ?? modelProviders(listed(settings.DOCODE_EXTRA_MODELS)));
+    (catalog ??=
+      options.providers?.() ??
+      modelProviders(listed(settings.DOCODE_EXTRA_MODELS)));
   const provider = (id: string | undefined): Provider => {
     const found = providers().find((entry) => entry.id === id);
-    if (found === undefined) fail("not_found", "There is no such model provider.");
+    if (found === undefined)
+      fail("not_found", "There is no such model provider.");
     return found as Provider;
   };
 
@@ -194,7 +223,9 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
     /** As the plugin itself, so the call goes to the store it names and not the caller's. */
     const held = <T>(input: Parameters<typeof call>[0]): Promise<T> =>
       new Promise<T>((resolve, reject) =>
-        bb.background(() => call(input).then((out) => resolve(out as T), reject)),
+        bb.background(() =>
+          call(input).then((out) => resolve(out as T), reject),
+        ),
       );
     const call = (input: {
       action: string;
@@ -219,14 +250,21 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       provider: string;
       set?: boolean;
       account?: AccountRef | null;
-    }): Promise<{ account: AccountRef | null; via: "thread" | "parent" | null }> =>
+    }): Promise<{
+      account: AccountRef | null;
+      via: "thread" | "parent" | null;
+    }> =>
       new Promise((resolve, reject) =>
-        bb.background(() => bb.call(modelAccess.choice, input).then(resolve, reject)),
+        bb.background(() =>
+          bb.call(modelAccess.choice, input).then(resolve, reject),
+        ),
       );
 
     // The people the models a deployment added are for, by the addresses of their accounts;
     // `*` names everyone.
-    const extraFor = listed(bb.env.DOCODE_EXTRA_MODELS_FOR).map((email) => email.toLowerCase());
+    const extraFor = listed(bb.env.DOCODE_EXTRA_MODELS_FOR).map((email) =>
+      email.toLowerCase(),
+    );
     const extraForEveryone = extraFor.includes("*");
     type Account = { email: string | null };
     // An address is the one the platform has for its member: people join bb box by invitation.
@@ -238,17 +276,25 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
      * person who is someone they are for, or the server where everyone is. Asked each time, so
      * that it stops being so the moment someone else joins.
      */
-    const offersExtra = async (person: string | undefined): Promise<boolean> => {
+    const offersExtra = async (
+      person: string | undefined,
+    ): Promise<boolean> => {
       if (extraFor.length === 0) return false;
       const accounts =
         person === undefined
           ? await listPeople(db as never)
-          : await db.all<Account>("SELECT email FROM docode_people WHERE id = ?", person);
+          : await db.all<Account>(
+              "SELECT email FROM docode_people WHERE id = ?",
+              person,
+            );
       return accounts.length > 0 && accounts.every(namedForExtra);
     };
     /** A holder: a person's own sign-ins, or the server's (no `person`). */
     type Holder = { scope: Scope; person?: string };
-    const personal = (person: string): Holder => ({ scope: "personal", person });
+    const personal = (person: string): Holder => ({
+      scope: "personal",
+      person,
+    });
     const SERVER: Holder = { scope: "workspace" };
     /** The holder a call is about, once the caller is seen to be allowed it. */
     const holderOf = async (
@@ -278,7 +324,14 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         const methods = signInMethods(entry);
         return methods.length === 0
           ? []
-          : [{ id: entry.id, name: nameOf(entry), featured: isFeatured(entry), methods }];
+          : [
+              {
+                id: entry.id,
+                name: nameOf(entry),
+                featured: isFeatured(entry),
+                methods,
+              },
+            ];
       }),
     }));
     bb.implement(modelAccess.list, async (input, { caller }) => {
@@ -292,7 +345,9 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         action: "start",
         provider: input.provider,
         ...(input.kind === undefined ? {} : { kind: input.kind }),
-        ...(input.accountId === undefined ? {} : { accountId: input.accountId }),
+        ...(input.accountId === undefined
+          ? {}
+          : { accountId: input.accountId }),
         ...(input.label === undefined ? {} : { label: input.label }),
         by: await byOf(at.user),
       });
@@ -325,7 +380,12 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
     });
     bb.implement(modelAccess.cancelSignIn, async (input, { caller }) => {
       const at = await holderOf(caller, input, true);
-      await held({ ...at, action: "cancel", provider: input.provider, by: await byOf(at.user) });
+      await held({
+        ...at,
+        action: "cancel",
+        provider: input.provider,
+        by: await byOf(at.user),
+      });
       return { ok: true };
     });
     bb.implement(modelAccess.setKey, async (input, { caller }) => {
@@ -335,7 +395,9 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         action: "setKey",
         provider: input.provider,
         value: input.key,
-        ...(input.accountId === undefined ? {} : { accountId: input.accountId }),
+        ...(input.accountId === undefined
+          ? {}
+          : { accountId: input.accountId }),
         ...(input.label === undefined ? {} : { label: input.label }),
         by: await byOf(at.user),
       });
@@ -348,7 +410,9 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         ...at,
         action: "signOut",
         provider: input.provider,
-        ...(input.accountId === undefined ? {} : { accountId: input.accountId }),
+        ...(input.accountId === undefined
+          ? {}
+          : { accountId: input.accountId }),
       });
       bb.changed(modelsContract.list);
       return { ok: true };
@@ -368,8 +432,18 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
     });
 
     type Row = { owner_id: string | null; parent_id: string | null };
-    type Found = { accountId: string; holder: string; sealed?: string; subscription: boolean };
-    type Picked = { source: Scope; holder: string; account: AccountRef; found: Found };
+    type Found = {
+      accountId: string;
+      holder: string;
+      sealed?: string;
+      subscription: boolean;
+    };
+    type Picked = {
+      source: Scope;
+      holder: string;
+      account: AccountRef;
+      found: Found;
+    };
     /**
      * The account a thread's requests to a provider are made with: the one it chose (or its
      * parent did), else its owner's default, else the server's. A choice that is not there
@@ -441,7 +515,8 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         "SELECT owner_id, parent_id FROM docode_threads WHERE id = ?",
         threadId,
       );
-      if (row === undefined) return fail("not_found", "There is no such thread.");
+      if (row === undefined)
+        return fail("not_found", "There is no such thread.");
       return row;
     };
     type Listed = { accounts: AccountOption[]; preferred: AccountRef | null };
@@ -454,7 +529,9 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       return { mine, accounts: [...mine.accounts, ...server.accounts] };
     };
     const known = (accounts: readonly AccountOption[], ref: AccountRef) =>
-      accounts.some((one) => one.scope === ref.scope && one.accountId === ref.accountId);
+      accounts.some(
+        (one) => one.scope === ref.scope && one.accountId === ref.accountId,
+      );
 
     bb.implement(modelAccess.accounts, async (input, { caller }) => {
       const from = provider(input.provider);
@@ -475,16 +552,25 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         // Whose sign-ins a thread runs on is its owner's to see and to say.
         if (row.owner_id !== user) return nothing;
         const { accounts } = await choosable(user, from.id);
-        const choice = await choiceOf({ threadId: input.threadId, provider: from.id });
+        const choice = await choiceOf({
+          threadId: input.threadId,
+          provider: from.id,
+        });
         const inUse = await pick(row, from.id, choice.account, true);
-        const byDefault = choice.account === null ? inUse : await pick(row, from.id, null, true);
+        const byDefault =
+          choice.account === null
+            ? inUse
+            : await pick(row, from.id, null, true);
         return {
           ...nothing,
           accounts,
           chosen:
             choice.account === null
               ? null
-              : { scope: choice.account.scope, accountId: choice.account.accountId },
+              : {
+                  scope: choice.account.scope,
+                  accountId: choice.account.accountId,
+                },
           via: choice.via ?? ("default" as const),
           inUse: inUse?.account ?? null,
           byDefault: byDefault?.account ?? null,
@@ -517,17 +603,23 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       if (input.threadId !== undefined) {
         const row = await threadOf(input.threadId);
         if (row.owner_id !== user) {
-          return deny("Only the thread's owner can choose the account it runs on.");
+          return deny(
+            "Only the thread's owner can choose the account it runs on.",
+          );
         }
         if (ref !== null) {
           const { accounts } = await choosable(user, from.id);
-          if (!known(accounts, ref)) return fail("not_found", "There is no such account.");
+          if (!known(accounts, ref))
+            return fail("not_found", "There is no such account.");
         }
         await choiceOf({
           threadId: input.threadId,
           provider: from.id,
           set: true,
-          account: ref === null ? null : { scope: ref.scope, accountId: ref.accountId },
+          account:
+            ref === null
+              ? null
+              : { scope: ref.scope, accountId: ref.accountId },
         });
         return { ok: true };
       }
@@ -539,7 +631,8 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         ...personal(user),
         action: "prefer",
         provider: from.id,
-        account: ref === null ? null : { scope: ref.scope, accountId: ref.accountId },
+        account:
+          ref === null ? null : { scope: ref.scope, accountId: ref.accountId },
       });
       bb.changed(modelsContract.list);
       return { ok: true };
@@ -553,14 +646,19 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         const from = provider(id);
         const row = await threadOf(threadId);
         const owner =
-          row.owner_id === null ? null : ((await bb.person(row.owner_id))?.name ?? null);
+          row.owner_id === null
+            ? null
+            : ((await bb.person(row.owner_id))?.name ?? null);
         const picked = await pick(row, from.id, account ?? null, false);
-        if (picked === null) return { source: null, owner, providerName: nameOf(from) };
+        if (picked === null)
+          return { source: null, owner, providerName: nameOf(from) };
         return {
           source: picked.source,
           holder: picked.holder,
           account: picked.account,
-          ...(picked.found.sealed === undefined ? {} : { sealed: picked.found.sealed }),
+          ...(picked.found.sealed === undefined
+            ? {}
+            : { sealed: picked.found.sealed }),
           subscription: picked.found.subscription,
           owner,
           providerName: nameOf(from),
@@ -599,7 +697,9 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       deployment: { models: ModelOption[]; default: string },
     ) => {
       const offered = (holder: Holder, extra: boolean) =>
-        held<ModelOption[]>({ ...holder, action: "models", extra }).catch((): ModelOption[] => []);
+        held<ModelOption[]>({ ...holder, action: "models", extra }).catch(
+          (): ModelOption[] => [],
+        );
       // A model the deployment added is offered where everyone who could see a thread on it
       // is someone it is for: every member.
       const extra = await offersExtra(undefined);
@@ -615,7 +715,8 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       add(await offered(SERVER, extra));
       if (list.length === 0) return deployment;
       add(deployment.models.filter((option) => !option.id.startsWith("echo/")));
-      const first = list.find((option) => option.id === deployment.default) ?? list[0]!;
+      const first =
+        list.find((option) => option.id === deployment.default) ?? list[0]!;
       return { models: list, default: first.id };
     };
   }
@@ -641,7 +742,9 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
     };
     const read = async (id: string): Promise<Credential | undefined> => {
       const kept = (await book.get()).items[id];
-      return kept === undefined ? undefined : open<Credential>(secret(), store.id, kept.sealed);
+      return kept === undefined
+        ? undefined
+        : open<Credential>(secret(), store.id, kept.sealed);
     };
     const write = async (
       id: string,
@@ -660,7 +763,9 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
           type: credential.type,
           by: by ?? before?.by ?? { id: null, name: "Someone" },
           at: by === undefined ? (before?.at ?? at) : at,
-          ...(credential.type === "oauth" ? { expires: credential.expires } : {}),
+          ...(credential.type === "oauth"
+            ? { expires: credential.expires }
+            : {}),
           ...(id === provider ? {} : { provider }),
           ...(named ? { label: named } : {}),
         };
@@ -669,7 +774,9 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
     const modify = (
       id: string,
       provider: string,
-      change: (current: Credential | undefined) => Promise<Credential | undefined>,
+      change: (
+        current: Credential | undefined,
+      ) => Promise<Credential | undefined>,
     ) =>
       queue(id, async () => {
         const current = await read(id);
@@ -699,7 +806,8 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       kept.type === "oauth" && from.auth.oauth?.isSubscription === true;
     /** A sign-in's models. `extra`: with those the deployment added to the provider's list. */
     const offered = (from: Provider, kept: Kept, extra: boolean) => {
-      const handled = kept.type === "oauth" ? from.auth.oauth : from.auth.apiKey;
+      const handled =
+        kept.type === "oauth" ? from.auth.oauth : from.auth.apiKey;
       if (handled === undefined) return [];
       return from.getModels().filter((model) => extra || !isExtraModel(model));
     };
@@ -737,10 +845,17 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       ...(kept.expires === undefined ? {} : { expiresAt: kept.expires }),
       models: offered(from, kept, extra).length,
     });
-    const signInOf = async (from: Provider, id: string, scope: Scope, extra: boolean) => {
+    const signInOf = async (
+      from: Provider,
+      id: string,
+      scope: Scope,
+      extra: boolean,
+    ) => {
       const state = await book.get();
       const kept = state.items[id];
-      return kept === undefined ? undefined : shown(state, from, id, kept, scope, extra);
+      return kept === undefined
+        ? undefined
+        : shown(state, from, id, kept, scope, extra);
     };
     /** An account's id for a new sign-in: the provider's own for its first. */
     const newAccountId = (state: Book, from: Provider) =>
@@ -762,13 +877,16 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       const stored = peek ? undefined : await read(id);
       if (!peek && stored === undefined) return null;
       const short = (credential: Credential) =>
-        credential.type === "oauth" && bb.now() + FRESH_MS >= credential.expires;
+        credential.type === "oauth" &&
+        bb.now() + FRESH_MS >= credential.expires;
       if (stored?.type === "oauth" && oauth !== undefined && short(stored)) {
         try {
           await modify(id, from.id, async (current) => {
             // Signed out, or exchanged by a call that was ahead of this one.
             if (current?.type !== "oauth" || !short(current)) return undefined;
-            return withTimeout(REFRESH_TIMEOUT_MS, (signal) => oauth.refresh(current, signal));
+            return withTimeout(REFRESH_TIMEOUT_MS, (signal) =>
+              oauth.refresh(current, signal),
+            );
           });
         } catch (error) {
           const current = await read(id);
@@ -824,7 +942,10 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         }
         if (prompt.type === "select") {
           const chosen = CHOSEN[one.step.provider];
-          if (chosen !== undefined && prompt.options.some((option) => option.id === chosen)) {
+          if (
+            chosen !== undefined &&
+            prompt.options.some((option) => option.id === chosen)
+          ) {
             return Promise.resolve(chosen);
           }
         }
@@ -928,7 +1049,8 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       extra: boolean,
       target: { accountId?: string | undefined; label?: string | undefined },
     ) => {
-      const method = kind === "subscription" ? from.auth.oauth : from.auth.apiKey;
+      const method =
+        kind === "subscription" ? from.auth.oauth : from.auth.apiKey;
       if (
         method?.login === undefined ||
         !signInMethods(from).some((entry) => entry.kind === kind)
@@ -936,12 +1058,19 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         fail("invalid", `${nameOf(from)} cannot be signed in to that way.`);
       }
       // Signing an account in again keeps it, and what was chosen of it.
-      if (target.accountId !== undefined) accountOf(await book.get(), from, target.accountId);
+      if (target.accountId !== undefined)
+        accountOf(await book.get(), from, target.accountId);
       // Starting again leaves the sign-in that was under way behind.
       const before = running.get(from.id);
       if (before !== undefined) end(before, "cancelled");
-      if ([...running.values()].filter((other) => !other.ended).length >= MAX_SIGN_INS) {
-        fail("conflict", "Too many sign-ins are under way. Finish or cancel one first.");
+      if (
+        [...running.values()].filter((other) => !other.ended).length >=
+        MAX_SIGN_INS
+      ) {
+        fail(
+          "conflict",
+          "Too many sign-ins are under way. Finish or cancel one first.",
+        );
       }
       const one: Running = {
         step: {
@@ -967,7 +1096,12 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       };
       running.set(from.id, one);
       one.timer = setTimeout(
-        () => end(one, "failed", "The sign-in was not finished in time. Start it again."),
+        () =>
+          end(
+            one,
+            "failed",
+            "The sign-in was not finished in time. Start it again.",
+          ),
         SIGN_IN_TTL_MS,
       );
       (one.timer as unknown as { unref?: () => void }).unref?.();
@@ -987,7 +1121,10 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
             const id = target.accountId ?? newAccountId(await book.get(), from);
             // An account signed in again keeps its name unless it is given another.
             const label =
-              target.label ?? (target.accountId === undefined ? await nextLabel(from) : undefined);
+              target.label ??
+              (target.accountId === undefined
+                ? await nextLabel(from)
+                : undefined);
             await queue(id, () => write(id, from.id, credential, by, label));
             const signIn = await signInOf(from, id, scope, extra);
             if (signIn !== undefined) one.step.signIn = signIn;
@@ -1003,17 +1140,23 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
     const nextLabel = async (from: Provider) => {
       const state = await book.get();
       const taken = new Set(
-        accountsOf(state, from.id).map(([id, kept]) => labelOf(state, from, id, kept)),
+        accountsOf(state, from.id).map(([id, kept]) =>
+          labelOf(state, from, id, kept),
+        ),
       );
       const name = nameOf(from);
       if (!taken.has(name)) return name;
-      for (let n = 2; ; n++) if (!taken.has(`${name} ${n}`)) return `${name} ${n}`;
+      for (let n = 2; ; n++)
+        if (!taken.has(`${name} ${n}`)) return `${name} ${n}`;
     };
     /** A sign-in is its starter's: what is typed into it is theirs, and so is what it shows. */
     const mine = (id: string, by: By | undefined): Running => {
       const one = running.get(id);
       if (one === undefined || one.by.id !== by?.id) {
-        return fail("not_found", "That sign-in is no longer under way. Start it again.");
+        return fail(
+          "not_found",
+          "That sign-in is no longer under way. Start it again.",
+        );
       }
       return one;
     };
@@ -1071,15 +1214,23 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         const peek = input.peek === true;
         if (input.accountId !== undefined) {
           const kept = state.items[input.accountId];
-          if (kept === undefined || providerOfKept(input.accountId, kept) !== from.id) return null;
+          if (
+            kept === undefined ||
+            providerOfKept(input.accountId, kept) !== from.id
+          )
+            return null;
           return credentialFor(from, input.accountId, peek);
         }
         // A person's default may be an account of the server's.
         const preferred = state.defaults?.[from.id];
         const own = defaultOf(state, from.id);
-        const fallback = own === undefined ? null : await credentialFor(from, own, peek);
+        const fallback =
+          own === undefined ? null : await credentialFor(from, own, peek);
         if (preferred !== undefined && preferred.scope !== here) {
-          return { use: { scope: preferred.scope, accountId: preferred.accountId }, fallback };
+          return {
+            use: { scope: preferred.scope, accountId: preferred.accountId },
+            fallback,
+          };
         }
         return fallback;
       }
@@ -1114,11 +1265,15 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         if (key === "" || from.auth.apiKey === undefined) {
           fail("invalid", `${nameOf(from)} cannot be signed in to with a key.`);
         }
-        if (input.accountId !== undefined) accountOf(state, from, input.accountId);
+        if (input.accountId !== undefined)
+          accountOf(state, from, input.accountId);
         const id = input.accountId ?? newAccountId(state, from);
         const label =
-          input.label ?? (input.accountId === undefined ? await nextLabel(from) : undefined);
-        await queue(id, () => write(id, from.id, { type: "api_key", key }, by, label));
+          input.label ??
+          (input.accountId === undefined ? await nextLabel(from) : undefined);
+        await queue(id, () =>
+          write(id, from.id, { type: "api_key", key }, by, label),
+        );
         return signInOf(from, id, scope, extra);
       }
       if (action === "start") {
@@ -1131,7 +1286,11 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
       if (action === "step") {
         const one = running.get(from.id);
         if (one === undefined || one.by.id !== by.id) return null;
-        await settle(one, input.rev ?? -1, Math.min(input.wait ?? 0, MAX_WAIT_MS));
+        await settle(
+          one,
+          input.rev ?? -1,
+          Math.min(input.wait ?? 0, MAX_WAIT_MS),
+        );
         return one.step;
       }
       const one = mine(from.id, by);
@@ -1151,8 +1310,12 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         }
         const value = input.value ?? "";
         // Nothing is an answer where the provider says it is: "blank for github.com".
-        if (value.trim() === "" && prompt.allowEmpty !== true) fail("invalid", "Give an answer.");
-        if (prompt.type === "select" && !prompt.options?.some((option) => option.id === value)) {
+        if (value.trim() === "" && prompt.allowEmpty !== true)
+          fail("invalid", "Give an answer.");
+        if (
+          prompt.type === "select" &&
+          !prompt.options?.some((option) => option.id === value)
+        ) {
           fail("invalid", "Choose one of the options.");
         }
         one.answer = undefined;
@@ -1175,14 +1338,21 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
     const known = new Set(providers().map((entry) => entry.id));
     const paying = async (providerId: string, payer: Payer) => {
       const before = (await payers.get()).by[providerId] ?? DEPLOYMENT;
-      if (before.paidBy === payer.paidBy && before.subscription === payer.subscription) return;
+      if (
+        before.paidBy === payer.paidBy &&
+        before.subscription === payer.subscription
+      )
+        return;
       await payers.update((state) => void (state.by[providerId] = payer));
     };
     const choices = here.doc(ChoiceDoc);
     /** The account this thread chose for a provider, else the one its parent did. */
     const choiceFor = async (
       providerId: string,
-    ): Promise<{ account: AccountRef | null; via: "thread" | "parent" | null }> => {
+    ): Promise<{
+      account: AccountRef | null;
+      via: "thread" | "parent" | null;
+    }> => {
       const own = (await choices.get()).by[providerId];
       if (own !== undefined) return { account: { ...own }, via: "thread" };
       // A sub-thread runs on what its parent runs on, as the parent has it now.
@@ -1201,16 +1371,23 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
         return { account: null, via: null };
       }
     };
-    bb.implement(modelAccess.choice, async ({ provider: providerId, set, account }) => {
-      if (set === true) {
-        await choices.update((state) => {
-          if (account == null) delete state.by[providerId];
-          else state.by[providerId] = { scope: account.scope, accountId: account.accountId };
-        });
-      }
-      // Asked by a sub-thread of this one, or for the composer: its own, else its parent's.
-      return choiceFor(providerId);
-    });
+    bb.implement(
+      modelAccess.choice,
+      async ({ provider: providerId, set, account }) => {
+        if (set === true) {
+          await choices.update((state) => {
+            if (account == null) delete state.by[providerId];
+            else
+              state.by[providerId] = {
+                scope: account.scope,
+                accountId: account.accountId,
+              };
+          });
+        }
+        // Asked by a sub-thread of this one, or for the composer: its own, else its parent's.
+        return choiceFor(providerId);
+      },
+    );
     bb.add(threadHost.modelAccess, {
       providers,
       async resolve(providerId) {
@@ -1223,13 +1400,24 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
           ...(account === null ? {} : { account }),
         })) as Resolved;
         const name = found.providerName;
-        const whose = found.owner === null ? "its owner" : `${found.owner}, whose thread this is,`;
+        const whose =
+          found.owner === null
+            ? "its owner"
+            : `${found.owner}, whose thread this is,`;
         const missing = `Not signed in to ${name}: this thread runs on a ${name} model, and neither ${whose} nor the workspace is signed in to ${name}. Sign in to ${name} under Settings, or choose another model for the thread.`;
-        if (found.source === null || found.sealed === undefined || found.holder === undefined) {
+        if (
+          found.source === null ||
+          found.sealed === undefined ||
+          found.holder === undefined
+        ) {
           await paying(providerId, DEPLOYMENT);
           return { missing };
         }
-        const credential = await open<Credential>(secret(), found.holder, found.sealed);
+        const credential = await open<Credential>(
+          secret(),
+          found.holder,
+          found.sealed,
+        );
         await paying(providerId, {
           paidBy: found.source,
           subscription: found.subscription === true,
@@ -1249,9 +1437,14 @@ export function createModelAccessPlugin(options: ModelAccessOptions = {}) {
  * Whether a provider's question may be answered with nothing. Some say so (`allowEmpty`), and
  * some only in their words, as GitHub Copilot's does of its enterprise host.
  */
-const mayBeBlank = (prompt: { type: string; message: string; allowEmpty?: boolean }): boolean =>
+const mayBeBlank = (prompt: {
+  type: string;
+  message: string;
+  allowEmpty?: boolean;
+}): boolean =>
   prompt.type !== "select" &&
-  (prompt.allowEmpty === true || /\b(blank|empty|optional)\b/i.test(prompt.message));
+  (prompt.allowEmpty === true ||
+    /\b(blank|empty|optional)\b/i.test(prompt.message));
 
 /**
  * What a provider says beside its sign-in link, put for a page in a browser. The providers'
@@ -1277,7 +1470,8 @@ const WEB_WORDING: readonly [RegExp, string][] = [
 ];
 export const forTheWeb = (instructions: string): string => {
   for (const [said, put] of WEB_WORDING) {
-    if (said.test(instructions.trim())) return instructions.trim().replace(said, put);
+    if (said.test(instructions.trim()))
+      return instructions.trim().replace(said, put);
   }
   return instructions;
 };

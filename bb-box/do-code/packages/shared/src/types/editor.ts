@@ -1,6 +1,10 @@
 import * as Schema from "effect/Schema";
 
-const EditorLaunchStyle = Schema.Literals(["direct-path", "goto", "line-column"]);
+const EditorLaunchStyle = Schema.Literals([
+  "direct-path",
+  "goto",
+  "line-column",
+]);
 type EditorLaunchStyle = typeof EditorLaunchStyle.Type;
 
 type EditorDefinition = {
@@ -24,7 +28,13 @@ const EDITORS = [
     remoteScheme: "cursor",
   },
   { id: "trae", label: "Trae", commands: ["trae"], launchStyle: "goto" },
-  { id: "kiro", label: "Kiro", commands: ["kiro"], baseArgs: ["ide"], launchStyle: "goto" },
+  {
+    id: "kiro",
+    label: "Kiro",
+    commands: ["kiro"],
+    baseArgs: ["ide"],
+    launchStyle: "goto",
+  },
   {
     id: "vscode",
     label: "VS Code",
@@ -145,7 +155,12 @@ const EDITORS = [
     launchStyle: "line-column",
     jetbrainsProductCode: "WS",
   },
-  { id: "file-manager", label: "File Manager", commands: null, launchStyle: "direct-path" },
+  {
+    id: "file-manager",
+    label: "File Manager",
+    commands: null,
+    launchStyle: "direct-path",
+  },
 ] as const satisfies ReadonlyArray<EditorDefinition>;
 
 export const EditorId = Schema.Literals(EDITORS.map((e) => e.id));

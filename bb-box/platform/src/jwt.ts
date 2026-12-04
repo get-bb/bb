@@ -3,9 +3,14 @@
  */
 import { createPublicKey, type KeyObject, sign, verify } from "node:crypto";
 
-const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+const encode = (value: unknown) =>
+  Buffer.from(JSON.stringify(value)).toString("base64url");
 
-export const signJwt = (claims: Record<string, unknown>, key: KeyObject, kid: string) => {
+export const signJwt = (
+  claims: Record<string, unknown>,
+  key: KeyObject,
+  kid: string,
+) => {
   const head = `${encode({ alg: "EdDSA", typ: "JWT", kid })}.${encode(claims)}`;
   return `${head}.${sign(null, Buffer.from(head), key).toString("base64url")}`;
 };
@@ -25,13 +30,16 @@ export const verifyJwt = (
   try {
     const header = JSON.parse(Buffer.from(head, "base64url").toString());
     if (typeof header !== "object" || header === null) return undefined;
-    if (header.alg !== "EdDSA" || typeof header.kid !== "string") return undefined;
+    if (header.alg !== "EdDSA" || typeof header.kid !== "string")
+      return undefined;
     const key = keyFor(header.kid);
     if (key === undefined) return undefined;
     const data = Buffer.from(`${head}.${body}`);
-    if (!verify(null, data, key, Buffer.from(signature, "base64url"))) return undefined;
+    if (!verify(null, data, key, Buffer.from(signature, "base64url")))
+      return undefined;
     const claims = JSON.parse(Buffer.from(body, "base64url").toString());
-    if (typeof claims !== "object" || claims === null || Array.isArray(claims)) return undefined;
+    if (typeof claims !== "object" || claims === null || Array.isArray(claims))
+      return undefined;
     if (!Number.isFinite(claims.exp) || claims.exp <= now) return undefined;
     return claims;
   } catch {

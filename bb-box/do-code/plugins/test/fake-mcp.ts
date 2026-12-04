@@ -33,7 +33,11 @@ const TOOLS = [
       required: ["a", "b"],
     },
   },
-  { name: "whoami", description: "Say who is calling", inputSchema: { type: "object" } },
+  {
+    name: "whoami",
+    description: "Say who is calling",
+    inputSchema: { type: "object" },
+  },
   {
     name: "always.fails",
     description: "A tool that reports failure",
@@ -97,11 +101,16 @@ const APP_TOOLS = [
 ];
 
 export async function fakeMcp(options: FakeMcpOptions = {}) {
-  const calls: { tool: string; args: unknown; authorization: string | null }[] = [];
+  const calls: { tool: string; args: unknown; authorization: string | null }[] =
+    [];
   const requests: string[] = [];
   let down = false;
 
-  const json = (value: unknown, status = 200, headers: Record<string, string> = {}) =>
+  const json = (
+    value: unknown,
+    status = 200,
+    headers: Record<string, string> = {},
+  ) =>
     new Response(JSON.stringify(value), {
       status,
       headers: { "content-type": "application/json", ...headers },
@@ -118,13 +127,18 @@ export async function fakeMcp(options: FakeMcpOptions = {}) {
     requests.push(`${method} ${url.pathname}`);
     if (down) return json({ error: "down" }, 503);
 
-    if (!url.pathname.startsWith("/mcp") && !url.pathname.includes("oauth-protected-resource")) {
+    if (
+      !url.pathname.startsWith("/mcp") &&
+      !url.pathname.includes("oauth-protected-resource")
+    ) {
       if (url.pathname === "/.well-known/oauth-authorization-server") {
         return json({
           issuer: ISSUER,
           authorization_endpoint: `${ISSUER}/authorize`,
           token_endpoint: `${ISSUER}/token`,
-          ...(options.client === undefined ? { registration_endpoint: `${ISSUER}/register` } : {}),
+          ...(options.client === undefined
+            ? { registration_endpoint: `${ISSUER}/register` }
+            : {}),
           response_types_supported: ["code"],
           grant_types_supported: ["authorization_code", "refresh_token"],
           code_challenge_methods_supported: ["S256"],
@@ -133,9 +147,16 @@ export async function fakeMcp(options: FakeMcpOptions = {}) {
           ],
         });
       }
-      if (url.pathname === "/register" && method === "POST" && options.client === undefined) {
+      if (
+        url.pathname === "/register" &&
+        method === "POST" &&
+        options.client === undefined
+      ) {
         const metadata = JSON.parse(init.body);
-        return json({ ...metadata, client_id: "client-1", client_id_issued_at: 1 }, 201);
+        return json(
+          { ...metadata, client_id: "client-1", client_id_issued_at: 1 },
+          201,
+        );
       }
       if (url.pathname === "/token" && method === "POST") {
         const form = new URLSearchParams(init.body);
@@ -167,7 +188,10 @@ export async function fakeMcp(options: FakeMcpOptions = {}) {
     if (url.pathname !== "/mcp") return json({ error: "not_found" }, 404);
 
     const authorization = headers.get("authorization");
-    if (options.token !== undefined && authorization !== `Bearer ${options.token}`) {
+    if (
+      options.token !== undefined &&
+      authorization !== `Bearer ${options.token}`
+    ) {
       return json({ error: "unauthorized" }, 401);
     }
     if (options.oauth && authorization !== `Bearer ${ACCESS_TOKEN}`) {
@@ -188,7 +212,8 @@ export async function fakeMcp(options: FakeMcpOptions = {}) {
         uri?: string;
       };
     };
-    const result = (value: unknown) => json({ jsonrpc: "2.0", id: message.id, result: value });
+    const result = (value: unknown) =>
+      json({ jsonrpc: "2.0", id: message.id, result: value });
     switch (message.method) {
       case "initialize":
         return result({
@@ -201,27 +226,42 @@ export async function fakeMcp(options: FakeMcpOptions = {}) {
       case "ping":
         return result({});
       case "tools/list":
-        return result({ tools: options.app ? [...TOOLS, ...APP_TOOLS] : TOOLS });
+        return result({
+          tools: options.app ? [...TOOLS, ...APP_TOOLS] : TOOLS,
+        });
       case "resources/read": {
         const uri = message.params?.uri ?? "";
         const text =
-          uri === APP_URI ? APP_HTML : uri === BIG_APP_URI ? "x".repeat(600 * 1024) : undefined;
+          uri === APP_URI
+            ? APP_HTML
+            : uri === BIG_APP_URI
+              ? "x".repeat(600 * 1024)
+              : undefined;
         if (!options.app || text === undefined)
           return json({
             jsonrpc: "2.0",
             id: message.id,
             error: { code: -32002, message: "Resource not found" },
           });
-        return result({ contents: [{ uri, mimeType: "text/html;profile=mcp-app", text }] });
+        return result({
+          contents: [{ uri, mimeType: "text/html;profile=mcp-app", text }],
+        });
       }
       case "tools/call": {
         const { name, arguments: args = {} } = message.params ?? {};
         calls.push({ tool: name ?? "", args, authorization });
         if (name === "add")
-          return result({ content: [{ type: "text", text: String(args.a! + args.b!) }] });
+          return result({
+            content: [{ type: "text", text: String(args.a! + args.b!) }],
+          });
         if (name === "whoami")
           return result({
-            content: [{ type: "text", text: `caller with ${authorization ?? "no credentials"}` }],
+            content: [
+              {
+                type: "text",
+                text: `caller with ${authorization ?? "no credentials"}`,
+              },
+            ],
           });
         if (name === "chart" && options.app)
           return result({
@@ -229,7 +269,10 @@ export async function fakeMcp(options: FakeMcpOptions = {}) {
             structuredContent: { points: 3 },
           });
         if (name === "always.fails")
-          return result({ isError: true, content: [{ type: "text", text: "It broke." }] });
+          return result({
+            isError: true,
+            content: [{ type: "text", text: "It broke." }],
+          });
         return json({
           jsonrpc: "2.0",
           id: message.id,

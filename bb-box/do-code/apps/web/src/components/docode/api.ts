@@ -4,7 +4,13 @@
  * (lib/doCodeCalls.ts). A refusal becomes an `ApiError` with the backend's own message and
  * status; a backend that could not be reached, an `ApiError` with status 0.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { CallError } from "@do-code/client/page";
 
@@ -39,7 +45,11 @@ async function request<T>(
   } catch (cause) {
     if (cause instanceof CallError)
       throw new ApiError(cause.message, cause.status, cause.code ?? null);
-    throw new ApiError("Could not reach the server. Check your connection and retry.", 0, null);
+    throw new ApiError(
+      "Could not reach the server. Check your connection and retry.",
+      0,
+      null,
+    );
   }
 }
 
@@ -55,12 +65,17 @@ export const api = {
     request<T>("PUT", path, body, options?.query, options?.signal),
   patch: <T>(path: string, body: unknown = {}, options?: CallOptions) =>
     request<T>("PATCH", path, body, options?.query, options?.signal),
-  delete: <T>(path: string, options?: CallOptions & { readonly body?: unknown }) =>
+  delete: <T>(
+    path: string,
+    options?: CallOptions & { readonly body?: unknown },
+  ) =>
     request<T>("DELETE", path, options?.body, options?.query, options?.signal),
 };
 
 export const errorMessage = (cause: unknown): string =>
-  cause instanceof Error && cause.message.length > 0 ? cause.message : "Something went wrong.";
+  cause instanceof Error && cause.message.length > 0
+    ? cause.message
+    : "Something went wrong.";
 
 export interface ApiQueryState<T> {
   /** The last answer; kept while a reload runs so the page does not blink. */
@@ -111,12 +126,19 @@ export function useApiQuery<T>(
       }));
       try {
         const data = await readRef.current(controller.signal);
-        if (runRef.current === id) setState({ data, error: null, loading: false });
+        if (runRef.current === id)
+          setState({ data, error: null, loading: false });
       } catch (cause) {
         if (runRef.current !== id) return;
         const error =
-          cause instanceof ApiError ? cause : new ApiError(errorMessage(cause), 0, null);
-        setState((previous) => ({ data: previous.data, error, loading: false }));
+          cause instanceof ApiError
+            ? cause
+            : new ApiError(errorMessage(cause), 0, null);
+        setState((previous) => ({
+          data: previous.data,
+          error,
+          loading: false,
+        }));
       }
       // `key` names what is read; the reader itself is taken from the ref.
     },

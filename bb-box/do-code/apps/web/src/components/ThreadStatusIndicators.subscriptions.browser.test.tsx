@@ -14,25 +14,34 @@ vi.mock(import("../state/entities"), async (original) => ({
 import { ThreadPullRequestBadgeControl } from "./ThreadStatusIndicators";
 
 it("keeps a long PR hover list in the viewport and lets the last row be selected", async () => {
-  const previousViewport = { width: window.innerWidth, height: window.innerHeight };
+  const previousViewport = {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  };
   await page.viewport(800, 480);
   await using _viewport = {
-    [Symbol.asyncDispose]: () => page.viewport(previousViewport.width, previousViewport.height),
+    [Symbol.asyncDispose]: () =>
+      page.viewport(previousViewport.width, previousViewport.height),
   };
-  const pullRequests = Array.from({ length: 40 }, (_, index): PullRequestFact => ({
-    host: "github.com",
-    owner: "example",
-    repo: "repo",
-    number: index + 1,
-    url: `https://github.com/example/repo/pull/${index + 1}`,
-    title: "",
-    state: "open",
-    draft: false,
-    updatedAt: Date.parse("2026-01-01T00:00:00Z"),
-    trackedAt: Date.parse("2026-01-01T00:00:00Z"),
-    trackedBy: "user",
-  }));
-  const onOpenPullRequest = vi.fn((event: MouseEvent<HTMLElement>) => event.preventDefault());
+  const pullRequests = Array.from(
+    { length: 40 },
+    (_, index): PullRequestFact => ({
+      host: "github.com",
+      owner: "example",
+      repo: "repo",
+      number: index + 1,
+      url: `https://github.com/example/repo/pull/${index + 1}`,
+      title: "",
+      state: "open",
+      draft: false,
+      updatedAt: Date.parse("2026-01-01T00:00:00Z"),
+      trackedAt: Date.parse("2026-01-01T00:00:00Z"),
+      trackedBy: "user",
+    }),
+  );
+  const onOpenPullRequest = vi.fn((event: MouseEvent<HTMLElement>) =>
+    event.preventDefault(),
+  );
   await using screen = await render(
     <div style={{ position: "fixed", top: 220, left: 300 }}>
       <ThreadPullRequestBadgeControl
@@ -47,9 +56,12 @@ it("keeps a long PR hover list in the viewport and lets the last row be selected
     </div>,
   );
   await userEvent.hover(screen.container.querySelector("button")!);
-  const popup = () => document.querySelector<HTMLElement>(".astryx-hover-card")!;
+  const popup = () =>
+    document.querySelector<HTMLElement>(".astryx-hover-card")!;
   await expect.poll(() => popup()?.querySelectorAll("a").length).toBe(40);
-  await expect.poll(() => popup().getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+  await expect
+    .poll(() => popup().getBoundingClientRect().top)
+    .toBeGreaterThanOrEqual(0);
   await expect
     .poll(() => popup().getBoundingClientRect().bottom)
     .toBeLessThanOrEqual(window.innerHeight);
@@ -66,5 +78,8 @@ it("keeps a long PR hover list in the viewport and lets the last row be selected
     popup().getBoundingClientRect().top,
   );
   await userEvent.click(lastRow);
-  expect(onOpenPullRequest).toHaveBeenCalledExactlyOnceWith(expect.anything(), lastRow.href);
+  expect(onOpenPullRequest).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    lastRow.href,
+  );
 });

@@ -17,13 +17,26 @@ export const AssistantCitation = Schema.Struct({
     Schema.isMaxLength(ASSISTANT_CITATION_MAX_TEXT_LENGTH),
   ),
   comment: Schema.optional(
-    Schema.String.check(Schema.isMaxLength(ASSISTANT_CITATION_MAX_COMMENT_LENGTH)),
+    Schema.String.check(
+      Schema.isMaxLength(ASSISTANT_CITATION_MAX_COMMENT_LENGTH),
+    ),
   ),
-  start: NonNegativeInt.check(Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER)),
-  end: NonNegativeInt.check(Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER)),
-  prefix: Schema.String.check(Schema.isMaxLength(ASSISTANT_CITATION_CONTEXT_LENGTH)),
-  suffix: Schema.String.check(Schema.isMaxLength(ASSISTANT_CITATION_CONTEXT_LENGTH)),
+  start: NonNegativeInt.check(
+    Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER),
+  ),
+  end: NonNegativeInt.check(
+    Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER),
+  ),
+  prefix: Schema.String.check(
+    Schema.isMaxLength(ASSISTANT_CITATION_CONTEXT_LENGTH),
+  ),
+  suffix: Schema.String.check(
+    Schema.isMaxLength(ASSISTANT_CITATION_CONTEXT_LENGTH),
+  ),
 }).check(
-  Schema.makeFilter((citation) => citation.end > citation.start && citation.text.trim().length > 0),
+  Schema.makeFilter(
+    (citation) =>
+      citation.end > citation.start && citation.text.trim().length > 0,
+  ),
 );
 export type AssistantCitation = typeof AssistantCitation.Type;

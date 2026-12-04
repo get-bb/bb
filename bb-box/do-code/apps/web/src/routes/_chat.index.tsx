@@ -16,22 +16,34 @@ function IndexDraftLanding() {
   const router = useRouter();
   // Read at effect time: this page stays mounted while a navigation away from
   // "/" is still loading, but the router already points at the new location.
-  const isStillOnIndex = useEffectEvent(() => router.state.location.pathname === "/");
+  const isStillOnIndex = useEffectEvent(
+    () => router.state.location.pathname === "/",
+  );
   const startedAttemptRef = useRef<number | null>(null);
-  const [startState, setStartState] = useState({ failed: false, retryRequest: 0 });
+  const [startState, setStartState] = useState({
+    failed: false,
+    retryRequest: 0,
+  });
 
   const attempt = startState.retryRequest;
 
   useEffect(() => {
     // Starting a draft after the user has left would replace the page they picked.
-    if (project === null || startedAttemptRef.current === attempt || !isStillOnIndex()) {
+    if (
+      project === null ||
+      startedAttemptRef.current === attempt ||
+      !isStillOnIndex()
+    ) {
       return;
     }
     startedAttemptRef.current = attempt;
     void handleNewThread({ replace: true })
       .then((opened) => {
         if (opened === null) {
-          setStartState((state) => ({ ...state, retryRequest: state.retryRequest + 1 }));
+          setStartState((state) => ({
+            ...state,
+            retryRequest: state.retryRequest + 1,
+          }));
         }
       })
       .catch(() => {

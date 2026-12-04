@@ -57,10 +57,14 @@ export const tell = (
         .map((member) => ({ member, type: "removed" as const })),
     ];
     await Promise.all(
-      told.map(({ member, type }) => publish(machinesApi, "computers", member, { type, machine })),
+      told.map(({ member, type }) =>
+        publish(machinesApi, "computers", member, { type, machine }),
+      ),
     );
   })().catch((error: unknown) => {
     if (!stopping && !(error instanceof PlatformStopping)) {
-      console.error(`A change of ${machine} was not told to every page: ${String(error)}`);
+      console.error(
+        `A change of ${machine} was not told to every page: ${String(error)}`,
+      );
     }
   });

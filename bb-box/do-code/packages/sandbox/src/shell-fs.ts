@@ -34,7 +34,11 @@ export function concealedScript(command: string): string {
 
 type Run = (command: string) => Promise<ExecOutcome>;
 
-const KINDS: Record<string, FileKind> = { f: "file", d: "directory", l: "symlink" };
+const KINDS: Record<string, FileKind> = {
+  f: "file",
+  d: "directory",
+  l: "symlink",
+};
 
 /**
  * Prints `kind size mtime` for "$1": GNU stat first, then BSD stat for macOS. The kind comes from
@@ -56,15 +60,23 @@ export function failure(outcome: ExecOutcome, path: string): SandboxError {
     [/permission denied|operation not permitted/i, "permission_denied"],
     [/directory not empty|file exists/i, "invalid"],
   ];
-  const code = patterns.find(([pattern]) => pattern.test(text))?.[1] ?? "unknown";
-  return new SandboxError(code, text || `Command failed with exit code ${outcome.exitCode}`, path);
+  const code =
+    patterns.find(([pattern]) => pattern.test(text))?.[1] ?? "unknown";
+  return new SandboxError(
+    code,
+    text || `Command failed with exit code ${outcome.exitCode}`,
+    path,
+  );
 }
 
 /**
  * File operations for a sandbox that only offers a shell and whole-file transfer, which is every
  * remote provider and every paired computer. Uses POSIX shell and coreutils only.
  */
-export function shellFs(run: Run, transfer: Pick<SandboxFs, "readFile" | "writeFile">): SandboxFs {
+export function shellFs(
+  run: Run,
+  transfer: Pick<SandboxFs, "readFile" | "writeFile">,
+): SandboxFs {
   const succeed = async (command: string, path: string) => {
     const outcome = await run(command);
     if (outcome.exitCode !== 0) throw failure(outcome, path);
@@ -72,7 +84,11 @@ export function shellFs(run: Run, transfer: Pick<SandboxFs, "readFile" | "writeF
   };
   const parse = (line: string) => {
     const [kind, size, mtime] = line.trim().split(" ");
-    return { kind: KINDS[kind!] ?? "file", size: Number(size), mtimeMs: Number(mtime) * 1000 };
+    return {
+      kind: KINDS[kind!] ?? "file",
+      size: Number(size),
+      mtimeMs: Number(mtime) * 1000,
+    };
   };
   return {
     async stat(path) {
@@ -97,14 +113,20 @@ done`,
       for (const line of output.split("\n")) {
         const tab = line.indexOf("\t");
         if (tab === -1) continue;
-        entries.push({ name: line.slice(tab + 1), ...parse(line.slice(0, tab)) });
+        entries.push({
+          name: line.slice(tab + 1),
+          ...parse(line.slice(0, tab)),
+        });
       }
       return entries;
     },
     readFile: transfer.readFile,
     writeFile: transfer.writeFile,
     async mkdir(path, options) {
-      await succeed(`mkdir ${options.recursive ? "-p " : ""}-- ${quote(path)}`, path);
+      await succeed(
+        `mkdir ${options.recursive ? "-p " : ""}-- ${quote(path)}`,
+        path,
+      );
     },
     async remove(path, options) {
       const flags = `${options.recursive ? "r" : ""}${options.force ? "f" : ""}`;

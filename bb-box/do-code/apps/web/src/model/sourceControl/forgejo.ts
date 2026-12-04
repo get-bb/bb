@@ -57,7 +57,12 @@ export const definition = defineSourceControlClient({
     } catch {}
     return `https://${host}/${repository}/pulls/${number}`;
   },
-  changeRequestActions: new Set(["merge", "close", "reopen", "update-branch"] as const),
+  changeRequestActions: new Set([
+    "merge",
+    "close",
+    "reopen",
+    "update-branch",
+  ] as const),
   // Neither `fj` nor `tea` checks out by number, so fetch the pull ref from the repository itself.
   checkoutCommand: ({ number, repositoryUrl }) =>
     repositoryUrl
@@ -67,7 +72,8 @@ export const definition = defineSourceControlClient({
   // Forgejo refuses a change request review without a summary, even with inline comments.
   referenceAutolinkRepositoryUrl: () => null,
   reviewSummaryRequired: (verdict) => verdict === "request-changes",
-  checkoutCommandArgument: (input) => CHECKOUT_COMMAND.exec(input)?.[1]?.trim() ?? null,
+  checkoutCommandArgument: (input) =>
+    CHECKOUT_COMMAND.exec(input)?.[1]?.trim() ?? null,
   isChangeRequestReference: (url) => CHANGE_REQUEST_REFERENCE.test(url),
   changeRequestUrlHost: (url) => url.host,
   checkoutChangeRequestHost: () => null,
@@ -77,7 +83,8 @@ export const definition = defineSourceControlClient({
     if (!web) return isChangeRequestInProjectRepository(KIND, identity, link);
     return (
       web.host.toLowerCase() === (link.authority ?? link.host).toLowerCase() &&
-      web.pathname.replace(/^\/+|\/+$/g, "").toLowerCase() === link.repository.toLowerCase()
+      web.pathname.replace(/^\/+|\/+$/g, "").toLowerCase() ===
+        link.repository.toLowerCase()
     );
   },
   // A server mounted below a path serves only repositories under that mount.
@@ -91,7 +98,8 @@ export const definition = defineSourceControlClient({
       .join("/");
     return (
       web.host.toLowerCase() === (link.authority ?? link.host).toLowerCase() &&
-      (!mount || link.repository.toLowerCase().startsWith(`${mount.toLowerCase()}/`))
+      (!mount ||
+        link.repository.toLowerCase().startsWith(`${mount.toLowerCase()}/`))
     );
   },
   isChangeRequestUrl: (url) => isChangeRequestPath(url, "/pulls/"),

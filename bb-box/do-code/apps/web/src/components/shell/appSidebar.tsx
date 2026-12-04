@@ -31,7 +31,9 @@ export function resolveAppSidebarState(input: {
   open: boolean;
   openMobile: boolean;
 }): AppSidebarState {
-  return (input.isMobile ? input.openMobile : input.open) ? "expanded" : "collapsed";
+  return (input.isMobile ? input.openMobile : input.open)
+    ? "expanded"
+    : "collapsed";
 }
 
 export function AppSidebarProvider({
@@ -50,7 +52,8 @@ export function AppSidebarProvider({
     setOpen,
     openMobile,
     setOpenMobile,
-    toggleSidebar: () => (isMobile ? setOpenMobile((shown) => !shown) : setOpen((shown) => !shown)),
+    toggleSidebar: () =>
+      isMobile ? setOpenMobile((shown) => !shown) : setOpen((shown) => !shown),
     state: resolveAppSidebarState({ isMobile, open, openMobile }),
   };
   return <AppSidebarContext value={value}>{children}</AppSidebarContext>;
@@ -58,7 +61,8 @@ export function AppSidebarProvider({
 
 export function useAppSidebar(): AppSidebarContextValue {
   const context = use(AppSidebarContext);
-  if (!context) throw new Error("useAppSidebar must be used within an AppSidebarProvider.");
+  if (!context)
+    throw new Error("useAppSidebar must be used within an AppSidebarProvider.");
   return context;
 }
 

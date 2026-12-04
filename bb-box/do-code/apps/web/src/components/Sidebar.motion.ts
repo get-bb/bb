@@ -18,7 +18,10 @@ function clipFrames(bottom: Edge, edge: Edge | undefined) {
   const from = bottom.from - edge.from;
   const to = bottom.to - edge.to;
   if (from <= 0 && to <= 0) return null;
-  return [`inset(0px 0px ${from}px 0px)`, `inset(0px 0px ${to}px 0px)`] as const;
+  return [
+    `inset(0px 0px ${from}px 0px)`,
+    `inset(0px 0px ${to}px 0px)`,
+  ] as const;
 }
 
 function progress(animation: Animation) {
@@ -35,14 +38,22 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
   const reducedMotion = parent.ownerDocument.defaultView?.matchMedia(
     "(prefers-reduced-motion: reduce)",
   );
-  const running = new Map<HTMLElement, { animation: Animation; offset: number }>();
-  const entering = new Map<HTMLElement, { animation: Animation; travel: number }>();
+  const running = new Map<
+    HTMLElement,
+    { animation: Animation; offset: number }
+  >();
+  const entering = new Map<
+    HTMLElement,
+    { animation: Animation; travel: number }
+  >();
   const exiting = new Map<HTMLElement, Animation>();
   let released: Map<HTMLElement, number> | null = null;
 
   const remainingOffset = (node: HTMLElement) => {
     const current = running.get(node);
-    const run = current ? current.offset * (1 - progress(current.animation)) : 0;
+    const run = current
+      ? current.offset * (1 - progress(current.animation))
+      : 0;
     const entry = entering.get(node);
     const enter = entry ? entry.travel * (1 - progress(entry.animation)) : 0;
     return run + enter;
@@ -65,7 +76,8 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
     for (const element of [clone, ...clone.querySelectorAll("*")]) {
       for (const attribute of Array.from(element.attributes)) {
         if (
-          (attribute.name === "id" && element.namespaceURI !== "http://www.w3.org/2000/svg") ||
+          (attribute.name === "id" &&
+            element.namespaceURI !== "http://www.w3.org/2000/svg") ||
           attribute.name === "data-thread-item" ||
           attribute.name === "data-thread-selection-safe" ||
           attribute.name === "data-testid"
@@ -101,7 +113,11 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
           transform: "translateY(0px)",
           ...(clip && { clipPath: clip[0] }),
         },
-        { opacity: 0, transform: `translateY(${travel}px)`, ...(clip && { clipPath: clip[1] }) },
+        {
+          opacity: 0,
+          transform: `translateY(${travel}px)`,
+          ...(clip && { clipPath: clip[1] }),
+        },
       ],
       motionTiming,
     );
@@ -132,7 +148,10 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
     if (entry) entry.travel = 0;
     if (offset === 0 && !entry) return;
     const animation = node.animate(
-      [{ transform: `translateY(${offset}px)` }, { transform: "translateY(0px)" }],
+      [
+        { transform: `translateY(${offset}px)` },
+        { transform: "translateY(0px)" },
+      ],
       motionTiming,
     );
     running.set(node, { animation, offset });
@@ -150,7 +169,10 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
       if (disposed) return;
       const next = new Map(
         Array.from(parent.children)
-          .filter((node): node is HTMLElement => node instanceof HTMLElement && !exiting.has(node))
+          .filter(
+            (node): node is HTMLElement =>
+              node instanceof HTMLElement && !exiting.has(node),
+          )
           .map((node) => [
             node,
             {
@@ -193,13 +215,22 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
       };
       // The first row after `index` in `order` that is in both layouts, as it is seen now and
       // where it comes to rest.
-      const edgeBelow = (order: readonly HTMLElement[], index: number): Edge | undefined => {
+      const edgeBelow = (
+        order: readonly HTMLElement[],
+        index: number,
+      ): Edge | undefined => {
         for (let cursor = index + 1; cursor < order.length; cursor++) {
           const node = order[cursor]!;
           const position = next.get(node);
-          if (position === undefined || !positions!.has(node) || position.height === 0) continue;
+          if (
+            position === undefined ||
+            !positions!.has(node) ||
+            position.height === 0
+          )
+            continue;
           return {
-            from: position.top + (movedDelta.get(node) ?? remainingOffset(node)),
+            from:
+              position.top + (movedDelta.get(node) ?? remainingOffset(node)),
             to: position.top,
           };
         }
@@ -209,12 +240,18 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
       else {
         for (const [node, position] of next) {
           const previousTop = positions!.get(node)?.top;
-          if (previousTop === undefined || previousTop === position.top) continue;
-          movedDelta.set(node, previousTop + remainingOffset(node) - position.top);
+          if (previousTop === undefined || previousTop === position.top)
+            continue;
+          movedDelta.set(
+            node,
+            previousTop + remainingOffset(node) - position.top,
+          );
         }
         for (const [node, position] of positions!) {
           if (next.has(node)) continue;
-          const delta = ridingDelta(oldOrder, oldOrder.indexOf(node), (n) => next.has(n));
+          const delta = ridingDelta(oldOrder, oldOrder.indexOf(node), (n) =>
+            next.has(n),
+          );
           fadeOut(
             node,
             position,
@@ -238,8 +275,11 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
           const previousTop = positions!.get(node)?.top;
           if (previousTop === undefined) {
             if (position.height > 0) {
-              const delta = ridingDelta(nextOrder, index, (n) => positions!.has(n));
-              const travel = delta === undefined ? -rowTravel(position.height) : delta;
+              const delta = ridingDelta(nextOrder, index, (n) =>
+                positions!.has(n),
+              );
+              const travel =
+                delta === undefined ? -rowTravel(position.height) : delta;
               const bottom = position.top + position.height;
               const clip = clipFrames(
                 { from: bottom + travel, to: bottom },
@@ -252,7 +292,11 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
                     transform: `translateY(${travel}px)`,
                     ...(clip && { clipPath: clip[0] }),
                   },
-                  { opacity: 1, transform: "translateY(0px)", ...(clip && { clipPath: clip[1] }) },
+                  {
+                    opacity: 1,
+                    transform: "translateY(0px)",
+                    ...(clip && { clipPath: clip[1] }),
+                  },
                 ],
                 motionTiming,
               );
@@ -260,7 +304,8 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
               animation.addEventListener(
                 "finish",
                 () => {
-                  if (entering.get(node)?.animation === animation) entering.delete(node);
+                  if (entering.get(node)?.animation === animation)
+                    entering.delete(node);
                 },
                 { once: true },
               );
@@ -289,7 +334,10 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
       const origin = parent.getBoundingClientRect().top;
       released = new Map(
         Array.from(parent.children)
-          .filter((node): node is HTMLElement => node instanceof HTMLElement && !exiting.has(node))
+          .filter(
+            (node): node is HTMLElement =>
+              node instanceof HTMLElement && !exiting.has(node),
+          )
           .map((node) => [node, node.getBoundingClientRect().top - origin]),
       );
     },

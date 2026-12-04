@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import {
   createComposerImageThumbnail,
@@ -59,7 +66,9 @@ function makeHeicFile(options?: {
 }): File {
   const encoder = new TextEncoder();
   const makeBox = (name: string, ...contents: Uint8Array[]) => {
-    const bytes = new Uint8Array(8 + contents.reduce((size, content) => size + content.length, 0));
+    const bytes = new Uint8Array(
+      8 + contents.reduce((size, content) => size + content.length, 0),
+    );
     new DataView(bytes.buffer).setUint32(0, bytes.length);
     bytes.set(encoder.encode(name), 4);
     let offset = 8;
@@ -74,7 +83,10 @@ function makeHeicFile(options?: {
   const view = new DataView(dimensions.buffer);
   view.setUint32(4, options?.width ?? 4000);
   view.setUint32(8, options?.height ?? 3000);
-  const properties = makeBox("iprp", makeBox("ipco", makeBox("ispe", dimensions)));
+  const properties = makeBox(
+    "iprp",
+    makeBox("ipco", makeBox("ispe", dimensions)),
+  );
 
   return new File(
     [
@@ -84,7 +96,9 @@ function makeHeicFile(options?: {
     options?.name ?? "photo.heic",
     {
       type: options?.type ?? "image/heic",
-      ...(options?.lastModified !== undefined ? { lastModified: options.lastModified } : {}),
+      ...(options?.lastModified !== undefined
+        ? { lastModified: options.lastModified }
+        : {}),
     },
   );
 }
@@ -114,9 +128,18 @@ function stubCanvasPipeline(
           drawImage: vi.fn(),
         };
       }
-      async convertToBlob({ type, quality }: { type: string; quality: number }) {
-        const resolvedType = type === "image/webp" && !supportsWebp ? "image/png" : type;
-        return new Blob([new Uint8Array(sizeForQuality(quality))], { type: resolvedType });
+      async convertToBlob({
+        type,
+        quality,
+      }: {
+        type: string;
+        quality: number;
+      }) {
+        const resolvedType =
+          type === "image/webp" && !supportsWebp ? "image/png" : type;
+        return new Blob([new Uint8Array(sizeForQuality(quality))], {
+          type: resolvedType,
+        });
       }
     },
   );
@@ -163,7 +186,9 @@ describe("composer image thumbnails", () => {
         }
       },
     );
-    const original = new File(["original bytes"], "tall.png", { type: "image/png" });
+    const original = new File(["original bytes"], "tall.png", {
+      type: "image/png",
+    });
     const [first, second] = await Promise.all([
       createComposerImageThumbnail(original),
       createComposerImageThumbnail(original),
@@ -173,7 +198,17 @@ describe("composer image thumbnails", () => {
     expect(await createComposerImageThumbnail(original)).toBe(first);
     expect(decode).toHaveBeenCalledExactlyOnceWith(original);
     expect(dimensions).toEqual([[256, 256]]);
-    expect(drawImage).toHaveBeenCalledWith(bitmap, 0, 15231, 2304, 2304, 0, 0, 256, 256);
+    expect(drawImage).toHaveBeenCalledWith(
+      bitmap,
+      0,
+      15231,
+      2304,
+      2304,
+      0,
+      0,
+      256,
+      256,
+    );
     expect(close).toHaveBeenCalledOnce();
     expect(await original.text()).toBe("original bytes");
   });
@@ -202,11 +237,17 @@ describe("composer image thumbnails", () => {
 
 describe("dataUrlToFile", () => {
   it("decodes a captured image without a fetch request", async () => {
-    const file = dataUrlToFile("data:image/png;base64,AAEC/w==", "window.png", "image/png");
+    const file = dataUrlToFile(
+      "data:image/png;base64,AAEC/w==",
+      "window.png",
+      "image/png",
+    );
 
     expect(file.name).toBe("window.png");
     expect(file.type).toBe("image/png");
-    expect([...new Uint8Array(await file.arrayBuffer())]).toEqual([0, 1, 2, 255]);
+    expect([...new Uint8Array(await file.arrayBuffer())]).toEqual([
+      0, 1, 2, 255,
+    ]);
   });
 });
 
@@ -214,11 +255,19 @@ describe("compressImageForStash", () => {
   it.each([true, false])(
     "encodes with HTML canvas when WebP support is %s",
     async (supportsWebp) => {
-      const { close } = stubCanvasPipeline(() => 120_000, { htmlCanvas: true, supportsWebp });
+      const { close } = stubCanvasPipeline(() => 120_000, {
+        htmlCanvas: true,
+        supportsWebp,
+      });
 
-      const result = await compressImageToByteLimit(makeFile(2_000_000), 1_000_000);
+      const result = await compressImageToByteLimit(
+        makeFile(2_000_000),
+        1_000_000,
+      );
 
-      expect(result.ok && result.file.type).toBe(supportsWebp ? "image/webp" : "image/jpeg");
+      expect(result.ok && result.file.type).toBe(
+        supportsWebp ? "image/webp" : "image/jpeg",
+      );
       expect(result.ok && result.file.size).toBe(120_000);
       expect(close).toHaveBeenCalledOnce();
     },
@@ -240,15 +289,22 @@ describe("compressImageForStash", () => {
 
   it("reports unreadable if reading a small image fails", async () => {
     const original = makeFile(3);
-    vi.spyOn(original, "arrayBuffer").mockRejectedValue(new Error("read failed"));
+    vi.spyOn(original, "arrayBuffer").mockRejectedValue(
+      new Error("read failed"),
+    );
 
-    expect(await compressImageForStash(original)).toEqual({ ok: false, reason: "unreadable" });
+    expect(await compressImageForStash(original)).toEqual({
+      ok: false,
+      reason: "unreadable",
+    });
   });
 
   it("compresses an oversized source before reading it as a data URL", async () => {
     stubCanvasPipeline(() => 120_000);
     const original = makeFile(4_000_000);
-    const read = vi.spyOn(original, "arrayBuffer").mockRejectedValue(new Error("unneeded read"));
+    const read = vi
+      .spyOn(original, "arrayBuffer")
+      .mockRejectedValue(new Error("unneeded read"));
 
     const result = await compressImageForStash(original);
 
@@ -265,7 +321,9 @@ describe("compressImageForStash", () => {
     expect(result.ok).toBe(true);
     expect(result.ok && result.image.recompressed).toBe(false);
     expect(result.ok && result.image.mimeType).toBe("image/png");
-    expect(result.ok && result.image.dataUrl.startsWith("data:image/png")).toBe(true);
+    expect(result.ok && result.image.dataUrl.startsWith("data:image/png")).toBe(
+      true,
+    );
     expect(bitmapSpy).not.toHaveBeenCalled();
   });
 
@@ -277,14 +335,19 @@ describe("compressImageForStash", () => {
     expect(result.ok).toBe(true);
     expect(result.ok && result.image.recompressed).toBe(true);
     expect(result.ok && result.image.mimeType).toBe("image/webp");
-    expect(result.ok && result.image.dataUrl.length <= MAX_STASH_IMAGE_DATA_URL_CHARS).toBe(true);
+    expect(
+      result.ok &&
+        result.image.dataUrl.length <= MAX_STASH_IMAGE_DATA_URL_CHARS,
+    ).toBe(true);
     expect(result.ok && result.image.sizeBytes).toBeLessThan(4_000_000);
     expect(fillRect).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalled();
   });
 
   it("falls back to JPEG with a white matte when WebP encoding is unavailable", async () => {
-    const { fillRect } = stubCanvasPipeline(() => 120_000, { supportsWebp: false });
+    const { fillRect } = stubCanvasPipeline(() => 120_000, {
+      supportsWebp: false,
+    });
 
     const result = await compressImageForStash(makeFile(4_000_000));
 
@@ -294,12 +357,17 @@ describe("compressImageForStash", () => {
   });
 
   it("steps quality down until the encoded image fits", async () => {
-    const { close } = stubCanvasPipeline((quality) => (quality <= 0.68 ? 400_000 : 3_000_000));
+    const { close } = stubCanvasPipeline((quality) =>
+      quality <= 0.68 ? 400_000 : 3_000_000,
+    );
 
     const result = await compressImageForStash(makeFile(9_000_000));
 
     expect(result.ok && result.image.recompressed).toBe(true);
-    expect(result.ok && result.image.dataUrl.length <= MAX_STASH_IMAGE_DATA_URL_CHARS).toBe(true);
+    expect(
+      result.ok &&
+        result.image.dataUrl.length <= MAX_STASH_IMAGE_DATA_URL_CHARS,
+    ).toBe(true);
     expect(close).toHaveBeenCalled();
   });
 
@@ -360,7 +428,10 @@ describe("compressImageForStash", () => {
   it("compressImageToByteLimit re-encodes an oversized file under the byte cap", async () => {
     stubCanvasPipeline(() => 200_000);
 
-    const result = await compressImageToByteLimit(makeFile(2_000_000), 1_000_000);
+    const result = await compressImageToByteLimit(
+      makeFile(2_000_000),
+      1_000_000,
+    );
 
     expect(result.ok).toBe(true);
     expect(result.ok && result.recompressed).toBe(true);
@@ -385,7 +456,10 @@ describe("compressImageForStash", () => {
   it("compressImageToByteLimit reports too-large when no encoding fits", async () => {
     const { close } = stubCanvasPipeline(() => 3_000_000);
 
-    const result = await compressImageToByteLimit(makeFile(2_000_000), 1_000_000);
+    const result = await compressImageToByteLimit(
+      makeFile(2_000_000),
+      1_000_000,
+    );
 
     expect(result).toEqual({ ok: false, reason: "too-large" });
     expect(close).toHaveBeenCalled();
@@ -417,13 +491,25 @@ describe("compressImageForStash", () => {
     );
 
     const limits = { maxDimension: 1568, maxPixels: 1_150_000 };
-    const result = await prepareImageForAttachment(makeFile(2_000_000), 170_000, limits);
+    const result = await prepareImageForAttachment(
+      makeFile(2_000_000),
+      170_000,
+      limits,
+    );
 
     expect(result.ok && result.imageSize).toEqual({ width: 1356, height: 848 });
-    expect(canvases.every(({ width, height }) => width * height <= limits.maxPixels)).toBe(true);
+    expect(
+      canvases.every(({ width, height }) => width * height <= limits.maxPixels),
+    ).toBe(true);
     // Without limits, the default 2000 pixels (IMAGE_ATTACHMENT_MAX_EDGE) stand.
-    const unlimited = await prepareImageForAttachment(makeFile(2_000_000), 170_000);
-    expect(unlimited.ok && unlimited.imageSize).toEqual({ width: 2000, height: 1250 });
+    const unlimited = await prepareImageForAttachment(
+      makeFile(2_000_000),
+      170_000,
+    );
+    expect(unlimited.ok && unlimited.imageSize).toEqual({
+      width: 2000,
+      height: 1250,
+    });
   });
 
   it("shrinks below the source size when the image is already under MAX_DIMENSION", async () => {
@@ -461,15 +547,31 @@ describe("compressImageForStash", () => {
 
 describe("HEIC attachment preparation", () => {
   it("recognizes HEIC and HEIF MIME types and case-insensitive file extensions", () => {
-    expect(isHeicImageFile({ name: "photo.bin", type: "image/heic" })).toBe(true);
-    expect(isHeicImageFile({ name: "photo.bin", type: "image/heif" })).toBe(true);
-    expect(isHeicImageFile({ name: "photo.heic", type: "image/heic-sequence" })).toBe(false);
-    expect(isHeicImageFile({ name: "photo.heif", type: "image/heif-sequence" })).toBe(false);
+    expect(isHeicImageFile({ name: "photo.bin", type: "image/heic" })).toBe(
+      true,
+    );
+    expect(isHeicImageFile({ name: "photo.bin", type: "image/heif" })).toBe(
+      true,
+    );
+    expect(
+      isHeicImageFile({ name: "photo.heic", type: "image/heic-sequence" }),
+    ).toBe(false);
+    expect(
+      isHeicImageFile({ name: "photo.heif", type: "image/heif-sequence" }),
+    ).toBe(false);
     expect(isHeicImageFile({ name: "IMG_1234.HEIC", type: "" })).toBe(true);
-    expect(isHeicImageFile({ name: "photo.heif", type: "application/octet-stream" })).toBe(true);
-    expect(isHeicImageFile({ name: "photo.png", type: "image/png" })).toBe(false);
-    expect(isHeicImageFile({ name: "photo.heic", type: "image/png" })).toBe(false);
-    expect(isHeicImageFile({ name: "photo.heif", type: "image/jpeg" })).toBe(false);
+    expect(
+      isHeicImageFile({ name: "photo.heif", type: "application/octet-stream" }),
+    ).toBe(true);
+    expect(isHeicImageFile({ name: "photo.png", type: "image/png" })).toBe(
+      false,
+    );
+    expect(isHeicImageFile({ name: "photo.heic", type: "image/png" })).toBe(
+      false,
+    );
+    expect(isHeicImageFile({ name: "photo.heif", type: "image/jpeg" })).toBe(
+      false,
+    );
   });
 
   it("converts a HEIC photo with a missing MIME type into a named JPEG", async () => {
@@ -539,7 +641,9 @@ describe("HEIC attachment preparation", () => {
     { label: "48 MP", width: 8064, height: 6048 },
   ])("accepts $label HEIC photos", async ({ width, height }) => {
     const original = makeHeicFile({ width, height });
-    mocks.heicTo.mockResolvedValueOnce(new Blob(["jpeg"], { type: "image/jpeg" }));
+    mocks.heicTo.mockResolvedValueOnce(
+      new Blob(["jpeg"], { type: "image/jpeg" }),
+    );
 
     const result = await prepareImageForAttachment(original, 1024);
 
@@ -584,7 +688,9 @@ describe("HEIC attachment preparation", () => {
 
   it("rejects unsafe HEIC sources before loading the decoder", async () => {
     const original = new File(["photo"], "large.heic", { type: "image/heic" });
-    Object.defineProperty(original, "size", { value: MAX_COMPRESSIBLE_SOURCE_BYTES + 1 });
+    Object.defineProperty(original, "size", {
+      value: MAX_COMPRESSIBLE_SOURCE_BYTES + 1,
+    });
 
     expect(await prepareImageForAttachment(original, 1024)).toEqual({
       ok: false,
@@ -605,7 +711,12 @@ describe("HEIC attachment preparation", () => {
 });
 
 describe("attachment max edge", () => {
-  const u32 = (n: number) => [(n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff];
+  const u32 = (n: number) => [
+    (n >>> 24) & 0xff,
+    (n >>> 16) & 0xff,
+    (n >>> 8) & 0xff,
+    n & 0xff,
+  ];
   const u16 = (n: number) => [(n >>> 8) & 0xff, n & 0xff];
   const pngHeader = (width: number, height: number) => [
     0x89,
@@ -640,7 +751,11 @@ describe("attachment max edge", () => {
     ...u16(width),
   ];
   const image = (header: number[], name: string, type: string) =>
-    new File([new Uint8Array([...header, ...new Uint8Array(2048).fill(7)])], name, { type });
+    new File(
+      [new Uint8Array([...header, ...new Uint8Array(2048).fill(7)])],
+      name,
+      { type },
+    );
 
   function stubDecoder(bitmapSize: { width: number; height: number }) {
     const decode = vi.fn(async () => ({ ...bitmapSize, close: vi.fn() }));
@@ -667,17 +782,25 @@ describe("attachment max edge", () => {
   }
 
   it("scales a large PNG screenshot under the byte cap to 2000px and keeps it a PNG", async () => {
-    const { decode, canvases, encodes, fillRect } = stubDecoder({ width: 3024, height: 1964 });
+    const { decode, canvases, encodes, fillRect } = stubDecoder({
+      width: 3024,
+      height: 1964,
+    });
     const original = image(pngHeader(3024, 1964), "shot.png", "image/png");
 
     const result = await prepareImageForAttachment(original, 10 * 1024 * 1024);
 
-    expect(decode).toHaveBeenCalledExactlyOnceWith(original, { imageOrientation: "from-image" });
+    expect(decode).toHaveBeenCalledExactlyOnceWith(original, {
+      imageOrientation: "from-image",
+    });
     expect(canvases).toEqual([{ width: 2000, height: 1299 }]);
     expect(encodes.map(({ type }) => type)).toEqual(["image/png"]);
     expect(fillRect).not.toHaveBeenCalled();
     expect(result.ok && result.recompressed).toBe(true);
-    expect(result.ok && result.imageSize).toEqual({ width: 2000, height: 1299 });
+    expect(result.ok && result.imageSize).toEqual({
+      width: 2000,
+      height: 1299,
+    });
     expect(result.ok && result.file.name).toBe("shot.png");
     expect(result.ok && result.file.type).toBe("image/png");
   });
@@ -691,7 +814,10 @@ describe("attachment max edge", () => {
     expect(canvases).toEqual([{ width: 1500, height: 2000 }]);
     expect(encodes).toEqual([{ type: "image/jpeg", quality: 0.92 }]);
     expect(result.ok && result.file.type).toBe("image/jpeg");
-    expect(result.ok && result.imageSize).toEqual({ width: 1500, height: 2000 });
+    expect(result.ok && result.imageSize).toEqual({
+      width: 1500,
+      height: 2000,
+    });
   });
 
   it.each([
@@ -780,10 +906,15 @@ describe("snapshot coordinates after compression", () => {
         imageSize: { width: 2000, height: 1250 },
         root: {
           bounds: { x: 0, y: 0, width: 2000, height: 1250 },
-          children: [{ bounds: { x: 1875, y: 1094, width: 78, height: 78 } }, { bounds: null }],
+          children: [
+            { bounds: { x: 1875, y: 1094, width: 78, height: 78 } },
+            { bounds: null },
+          ],
         },
       });
-      expect(source.accessibility).toMatchObject({ imageSize: { width: 2560, height: 1600 } });
+      expect(source.accessibility).toMatchObject({
+        imageSize: { width: 2560, height: 1600 },
+      });
     },
   );
 

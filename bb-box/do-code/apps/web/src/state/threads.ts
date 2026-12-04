@@ -13,17 +13,20 @@ import { threadRowShellsAtom } from "./threadRows";
 import { createThreadShellAtoms } from "./threadShells";
 import { threadStateFamily } from "./threadViews";
 
-export const environmentThreadDetails = createEnvironmentThreadDetailAtoms(threadStateFamily);
+export const environmentThreadDetails =
+  createEnvironmentThreadDetailAtoms(threadStateFamily);
 export const environmentThreadShells = createThreadShellAtoms({
   serverAtom: pageServerAtom,
   threadsAtom: threadRowShellsAtom,
 });
 
-const EMPTY_THREAD_STATE_ATOM = Atom.make(AsyncResult.success(EMPTY_ENVIRONMENT_THREAD_STATE)).pipe(
-  Atom.withLabel("web-environment-thread:empty"),
-);
+const EMPTY_THREAD_STATE_ATOM = Atom.make(
+  AsyncResult.success(EMPTY_ENVIRONMENT_THREAD_STATE),
+).pipe(Atom.withLabel("web-environment-thread:empty"));
 
-export function useEnvironmentThread(threadId: ThreadId | null): EnvironmentThreadState {
+export function useEnvironmentThread(
+  threadId: ThreadId | null,
+): EnvironmentThreadState {
   const result = useAtomValue(
     threadId !== null ? threadStateFamily(threadId) : EMPTY_THREAD_STATE_ATOM,
   );

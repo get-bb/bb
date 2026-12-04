@@ -18,27 +18,30 @@ class TestElement extends EventTarget {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Usage shortcuts while typing", () => {
-  it.each([new TestElement("INPUT"), new TestElement("TEXTAREA"), new TestElement("DIV", true)])(
-    "leaves letters to the focused $tagName field",
-    (target) => {
-      vi.stubGlobal("HTMLElement", TestElement);
-      vi.stubGlobal("navigator", { platform: "Linux" });
-      const event = {
-        key: "t",
-        metaKey: false,
-        ctrlKey: false,
-        shiftKey: false,
-        altKey: false,
-        target,
-      };
+  it.each([
+    new TestElement("INPUT"),
+    new TestElement("TEXTAREA"),
+    new TestElement("DIV", true),
+  ])("leaves letters to the focused $tagName field", (target) => {
+    vi.stubGlobal("HTMLElement", TestElement);
+    vi.stubGlobal("navigator", { platform: "Linux" });
+    const event = {
+      key: "t",
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      target,
+    };
 
-      expect(resolveUsageShortcut(event, DEFAULT_RESOLVED_KEYBINDINGS)).toBeNull();
-      expect(
-        resolveUsageShortcut(
-          { ...event, target: new TestElement("BODY") },
-          DEFAULT_RESOLVED_KEYBINDINGS,
-        ),
-      ).toBe("usage.tokens");
-    },
-  );
+    expect(
+      resolveUsageShortcut(event, DEFAULT_RESOLVED_KEYBINDINGS),
+    ).toBeNull();
+    expect(
+      resolveUsageShortcut(
+        { ...event, target: new TestElement("BODY") },
+        DEFAULT_RESOLVED_KEYBINDINGS,
+      ),
+    ).toBe("usage.tokens");
+  });
 });

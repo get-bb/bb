@@ -1,8 +1,8 @@
 <!doctype html>
 <title>Loose</title>
 <p>
-  A fixture frontend: each button tries one thing the frame may or may not do, and writes what
-  happened on the page (<code>data-*</code> of the body).
+  A fixture frontend: each button tries one thing the frame may or may not do,
+  and writes what happened on the page (<code>data-*</code> of the body).
 </p>
 <button id="alert">Alert</button>
 <button id="copy">Copy</button>
@@ -10,7 +10,9 @@
 <button id="lock">Pointer lock</button>
 <button id="open">Open the shell in a new tab</button>
 <a id="tab" href="/a/loose/from-a-link" target="_blank">A link in a new tab</a>
-<a id="top" href="/a/loose/taken" target="_top">A link that takes the whole tab</a>
+<a id="top" href="/a/loose/taken" target="_top"
+  >A link that takes the whole tab</a
+>
 <button id="reach">Reach the shell</button>
 <script>
   const note = (name, value) => (document.body.dataset[name] = value);

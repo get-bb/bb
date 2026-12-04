@@ -7,9 +7,18 @@ import {
   fileAttachmentTooLargeMessage,
 } from "~/model/state/attachments";
 
-import type { ComposerFileAttachment, ComposerImageAttachment } from "../../composerDraftStore";
-import { DO_CODE_IMAGE_SIZE_LIMITS, DO_CODE_MAX_IMAGE_BYTES } from "../../doCode";
-import { isHeicImageFile, prepareImageForAttachment } from "../../lib/imageCompression";
+import type {
+  ComposerFileAttachment,
+  ComposerImageAttachment,
+} from "../../composerDraftStore";
+import {
+  DO_CODE_IMAGE_SIZE_LIMITS,
+  DO_CODE_MAX_IMAGE_BYTES,
+} from "../../doCode";
+import {
+  isHeicImageFile,
+  prepareImageForAttachment,
+} from "../../lib/imageCompression";
 import { randomUUID } from "../../lib/utils";
 import { isVideoAttachment } from "../../types";
 
@@ -37,10 +46,14 @@ export function inferImageMimeTypeFromName(name: string): string | null {
   if (dotIndex <= 0) {
     return null;
   }
-  return IMAGE_MIME_TYPE_BY_EXTENSION[name.slice(dotIndex + 1).toLowerCase()] ?? null;
+  return (
+    IMAGE_MIME_TYPE_BY_EXTENSION[name.slice(dotIndex + 1).toLowerCase()] ?? null
+  );
 }
 
-function inferImageMimeTypeForUnknownFile(file: Pick<File, "name" | "type">): string | null {
+function inferImageMimeTypeForUnknownFile(
+  file: Pick<File, "name" | "type">,
+): string | null {
   const mimeType = file.type.toLowerCase();
   if (mimeType !== "" && mimeType !== "application/octet-stream") {
     return null;
@@ -71,21 +84,32 @@ export function classifyComposerAttachmentFile(
   if (!file.type.toLowerCase().startsWith("image/")) {
     return "file";
   }
-  return isProviderSendTurnSupportedImageMimeType(file.type) ? "image" : "unsupported-image";
+  return isProviderSendTurnSupportedImageMimeType(file.type)
+    ? "image"
+    : "unsupported-image";
 }
 
-export function isPreviewableComposerVideo(file: ComposerFileAttachment): boolean {
-  return isVideoAttachment(file) && (file.file !== null || file.uploadedAttachmentId !== undefined);
+export function isPreviewableComposerVideo(
+  file: ComposerFileAttachment,
+): boolean {
+  return (
+    isVideoAttachment(file) &&
+    (file.file !== null || file.uploadedAttachmentId !== undefined)
+  );
 }
 
 export function composerOtherFilesForPresentation(
   files: ReadonlyArray<ComposerFileAttachment>,
   inlineFileIds: ReadonlySet<string>,
 ): ComposerFileAttachment[] {
-  return files.filter((file) => !isPreviewableComposerVideo(file) && !inlineFileIds.has(file.id));
+  return files.filter(
+    (file) => !isPreviewableComposerVideo(file) && !inlineFileIds.has(file.id),
+  );
 }
 
-export function fileAttachmentStagingLimit(input: FileAttachmentCapabilityState): number | null {
+export function fileAttachmentStagingLimit(
+  input: FileAttachmentCapabilityState,
+): number | null {
   if (!input.attachmentUploadsCapabilityKnown) {
     return PROVIDER_SEND_TURN_MAX_FILE_BYTES;
   }
@@ -97,7 +121,10 @@ export function fileAttachmentStagingLimit(input: FileAttachmentCapabilityState)
 
 export function fileAttachmentCapabilityBlockReason(
   input: FileAttachmentCapabilityState & {
-    readonly files: ReadonlyArray<{ readonly name: string; readonly sizeBytes: number }>;
+    readonly files: ReadonlyArray<{
+      readonly name: string;
+      readonly sizeBytes: number;
+    }>;
   },
 ): string | null {
   if (input.files.length === 0) {
@@ -110,9 +137,14 @@ export function fileAttachmentCapabilityBlockReason(
   if (maxFileAttachmentBytes === null) {
     return "This server does not accept file attachments right now. Remove the files to send.";
   }
-  const oversizedFile = input.files.find((file) => file.sizeBytes > maxFileAttachmentBytes);
+  const oversizedFile = input.files.find(
+    (file) => file.sizeBytes > maxFileAttachmentBytes,
+  );
   if (oversizedFile) {
-    return fileAttachmentTooLargeMessage(oversizedFile.name, maxFileAttachmentBytes);
+    return fileAttachmentTooLargeMessage(
+      oversizedFile.name,
+      maxFileAttachmentBytes,
+    );
   }
   return null;
 }
@@ -127,7 +159,11 @@ export function attachmentsToReleaseOnUploadCapabilityLoss(
   attachments: ReadonlyArray<ComposerImageAttachment | ComposerFileAttachment>,
 ): Array<ComposerImageAttachment | ComposerFileAttachment> {
   return attachments.filter(
-    (attachment) => !(attachment.type === "file" && attachment.uploadedAttachmentId !== undefined),
+    (attachment) =>
+      !(
+        attachment.type === "file" &&
+        attachment.uploadedAttachmentId !== undefined
+      ),
   );
 }
 
@@ -138,7 +174,9 @@ export function shouldHandleComposerAttachmentPaste(input: {
   if (
     input.files.some((file) => {
       const classification = classifyComposerAttachmentFile(file);
-      return classification === "image" || classification === "unsupported-image";
+      return (
+        classification === "image" || classification === "unsupported-image"
+      );
     })
   ) {
     return true;
@@ -148,7 +186,9 @@ export function shouldHandleComposerAttachmentPaste(input: {
     return false;
   }
 
-  return input.files.some((file) => classifyComposerAttachmentFile(file) === "file");
+  return input.files.some(
+    (file) => classifyComposerAttachmentFile(file) === "file",
+  );
 }
 
 /**
@@ -157,7 +197,9 @@ export function shouldHandleComposerAttachmentPaste(input: {
  */
 export async function composerImageFromFile(
   file: File,
-): Promise<{ ok: true; image: ComposerImageAttachment } | { ok: false; error: string }> {
+): Promise<
+  { ok: true; image: ComposerImageAttachment } | { ok: false; error: string }
+> {
   const compressed = await prepareImageForAttachment(
     file,
     DO_CODE_MAX_IMAGE_BYTES, // do-code: what one message may carry

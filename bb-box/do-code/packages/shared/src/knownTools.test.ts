@@ -18,16 +18,27 @@ describe("known tools", () => {
       displayName: "Render an HTML page",
       logo: "do-code",
     });
-    expect(resolveKnownToolDefinition("request_secret")?.summaryAction).toBe("secret-request");
+    expect(resolveKnownToolDefinition("request_secret")?.summaryAction).toBe(
+      "secret-request",
+    );
   });
 
   it("reads a title that ends in completed as the tool's name", () => {
     expect(resolveKnownToolId("html_render completed")).toBe("html_render");
-    expect(resolveKnownToolId(" request_secret Complete ")).toBe("request_secret");
+    expect(resolveKnownToolId(" request_secret Complete ")).toBe(
+      "request_secret",
+    );
   });
 
   it("leaves every other tool to the generic renderer", () => {
-    for (const name of ["visual", "bash", "mcp__github__search_issues", "", null, undefined]) {
+    for (const name of [
+      "visual",
+      "bash",
+      "mcp__github__search_issues",
+      "",
+      null,
+      undefined,
+    ]) {
       expect(resolveKnownToolPresentation(name), String(name)).toBeNull();
     }
   });

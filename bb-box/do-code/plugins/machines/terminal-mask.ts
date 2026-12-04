@@ -70,7 +70,10 @@ export async function readMasked(
     const bytes = bytesOf(piece.data);
     const split = Math.min(bytes.length, Math.max(0, from - piece.offset));
     // A character cut in two by the end of what has been printed waits for its rest.
-    const cut = piece.exit === null ? Math.min(cutCharacter(bytes), bytes.length - split) : 0;
+    const cut =
+      piece.exit === null
+        ? Math.min(cutCharacter(bytes), bytes.length - split)
+        : 0;
     const freshBytes = bytes.subarray(split, bytes.length - cut);
     const beforeText = decoder.decode(bytes.subarray(0, split));
     const freshText = decoder.decode(freshBytes);
@@ -90,9 +93,11 @@ export async function readMasked(
       shown = encoder.encode(tail);
     }
     const keep = piece.exit === null ? mask.partial(tail) : 0;
-    const held = keep === 0 ? 0 : encoder.encode(tail.slice(tail.length - keep)).length;
+    const held =
+      keep === 0 ? 0 : encoder.encode(tail.slice(tail.length - keep)).length;
     const next = piece.next - cut - held;
-    if (keep === 0 && cut === 0) return { ...piece, offset, data: base64Of(shown) };
+    if (keep === 0 && cut === 0)
+      return { ...piece, offset, data: base64Of(shown) };
     if (next > from) {
       return {
         ...piece,
@@ -103,7 +108,8 @@ export async function readMasked(
       };
     }
     // All that is new may be the start of a value. Wait for what follows it.
-    if (waitMs <= 0) return { ...piece, offset: from, data: "", next: from, exit: null };
+    if (waitMs <= 0)
+      return { ...piece, offset: from, data: "", next: from, exit: null };
     const more = await raw(piece.next, HOLD_MS);
     if (more.next <= piece.next) {
       // Nothing followed: it was no value. It goes as it came.

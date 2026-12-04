@@ -1,4 +1,10 @@
-import { definePlugin, doc, type ServerApi, threadHost, threads } from "@do-code/plugin";
+import {
+  definePlugin,
+  doc,
+  type ServerApi,
+  threadHost,
+  threads,
+} from "@do-code/plugin";
 import { defineTool, section, Type } from "@do-code/plugin/agent";
 import { type PlanStep, type StoredPlan, TODO_TOOL } from "@do-code/protocol";
 
@@ -18,9 +24,15 @@ const PlansDoc = doc<{
 const reply = (text: string) => ({ output: [{ type: "text" as const, text }] });
 const refuse = (text: string) => ({ ...reply(text), isError: true });
 const line = (value: unknown, max: number) =>
-  typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
+  typeof value === "string"
+    ? value.replace(/\s+/g, " ").trim().slice(0, max)
+    : "";
 
-const STATUSES: readonly PlanStep["status"][] = ["pending", "running", "completed"];
+const STATUSES: readonly PlanStep["status"][] = [
+  "pending",
+  "running",
+  "completed",
+];
 
 /** Drop the oldest plans nobody can act on, beyond what is kept for the record. */
 function trim(plans: StoredPlan[]): void {
@@ -48,7 +60,8 @@ export const plansPlugin = definePlugin({
     const plans = thread.doc(PlansDoc);
 
     bb.add(threadHost.plans, {
-      list: async () => (await plans.get()).plans.filter((plan) => plan.kind === "todo"),
+      list: async () =>
+        (await plans.get()).plans.filter((plan) => plan.kind === "todo"),
       watch: async (listener) => (await plans.watch?.(listener)) ?? (() => {}),
     });
 
@@ -65,14 +78,24 @@ export const plansPlugin = definePlugin({
           .update((state) => {
             const list = state.plans.find((plan) => plan.id === state.todo);
             state.todo = null;
-            if (list === undefined || list.kind !== "todo" || list.status !== "active") return;
-            if (list.steps.length === 0 || list.steps.some((step) => step.status !== "completed")) {
+            if (
+              list === undefined ||
+              list.kind !== "todo" ||
+              list.status !== "active"
+            )
+              return;
+            if (
+              list.steps.length === 0 ||
+              list.steps.some((step) => step.status !== "completed")
+            ) {
               return;
             }
             list.status = "completed";
             list.updatedAt = now;
           })
-          .catch((error: unknown) => bb.log.warn("The to-do list could not be closed", { error }));
+          .catch((error: unknown) =>
+            bb.log.warn("The to-do list could not be closed", { error }),
+          );
       });
     });
 
@@ -85,7 +108,11 @@ export const plansPlugin = definePlugin({
           parameters: Type.Object({
             steps: Type.Array(
               Type.Object({
-                id: Type.Optional(Type.String({ description: "A short id that stays the same" })),
+                id: Type.Optional(
+                  Type.String({
+                    description: "A short id that stays the same",
+                  }),
+                ),
                 text: Type.String({ description: "The step, in a few words" }),
                 status: Type.Union([
                   Type.Literal("pending"),
@@ -104,7 +131,9 @@ export const plansPlugin = definePlugin({
               const text = line(given.text, MAX_STEP);
               if (text === "") return refuse("Every step needs a `text`.");
               if (!STATUSES.includes(given.status)) {
-                return refuse(`A step's status is one of: ${STATUSES.join(", ")}.`);
+                return refuse(
+                  `A step's status is one of: ${STATUSES.join(", ")}.`,
+                );
               }
               const wanted = line(given.id, 60);
               const stepId =
@@ -113,7 +142,8 @@ export const plansPlugin = definePlugin({
                   : `s${index + 1}`;
               steps.push({ id: stepId, text, status: given.status });
             }
-            if (steps.length === 0) return refuse("Give the steps of the work, in `steps`.");
+            if (steps.length === 0)
+              return refuse("Give the steps of the work, in `steps`.");
             const explanation = line(args.explanation, MAX_EXPLANATION);
             const now = bb.now();
             const id = `t${crypto.randomUUID().slice(0, 8)}`;
@@ -150,9 +180,13 @@ export const plansPlugin = definePlugin({
               state.todo = id;
               trim(state.plans);
             });
-            const left = steps.filter((step) => step.status !== "completed").length;
+            const left = steps.filter(
+              (step) => step.status !== "completed",
+            ).length;
             return reply(
-              left === 0 ? "Noted: every step is done." : `Noted: ${left} of ${steps.length} left.`,
+              left === 0
+                ? "Noted: every step is done."
+                : `Noted: ${left} of ${steps.length} left.`,
             );
           },
         }),

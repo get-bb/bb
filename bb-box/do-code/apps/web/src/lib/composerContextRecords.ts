@@ -29,7 +29,10 @@ import {
   type ComposerContextReference,
   producerIdFromComposerContextId,
 } from "./composerContextReferences";
-import type { ComposerFileAttachment, ComposerImageAttachment } from "~/composerDraftStore";
+import type {
+  ComposerFileAttachment,
+  ComposerImageAttachment,
+} from "~/composerDraftStore";
 import type { AttachmentUploadState } from "./attachmentUploadState";
 import {
   formatTerminalContextLabel,
@@ -50,13 +53,17 @@ function clampContextText(value: string, max: number): string {
   return `${value.slice(0, Math.max(0, max - TRUNCATION_MARKER.length))}${TRUNCATION_MARKER}`;
 }
 
-type ReviewCommentPresentation = ReviewCommentContext | ReviewCommentContextRecord;
+type ReviewCommentPresentation =
+  | ReviewCommentContext
+  | ReviewCommentContextRecord;
 
 function basename(filePath: string): string {
   return filePath.split(/[\\/]/).at(-1) ?? filePath;
 }
 
-export function reviewCommentContextLabel(comment: ReviewCommentPresentation): string {
+export function reviewCommentContextLabel(
+  comment: ReviewCommentPresentation,
+): string {
   const pullRequestNumber = pullRequestContextNumber(comment);
   if (isPullRequestSummaryContext(comment) && pullRequestNumber !== null) {
     return `#${pullRequestNumber}`;
@@ -68,7 +75,9 @@ export function reviewCommentContextLabel(comment: ReviewCommentPresentation): s
   return `${basename(comment.filePath)} ${rangeLabel}`;
 }
 
-export function isPullRequestSummaryContext(comment: ReviewCommentPresentation): boolean {
+export function isPullRequestSummaryContext(
+  comment: ReviewCommentPresentation,
+): boolean {
   if (comment.pullRequest !== undefined) return true;
   return (
     comment.sectionId.startsWith("pull-request:") &&
@@ -77,29 +86,41 @@ export function isPullRequestSummaryContext(comment: ReviewCommentPresentation):
   );
 }
 
-function pullRequestContextNumber(comment: ReviewCommentPresentation): number | null {
+function pullRequestContextNumber(
+  comment: ReviewCommentPresentation,
+): number | null {
   if (comment.pullRequest !== undefined) return comment.pullRequest.number;
   const legacyNumber = /^PR #(\d+)$/u.exec(comment.filePath)?.[1];
   return legacyNumber === undefined ? null : Number(legacyNumber);
 }
 
-export type PullRequestContextDisplayState = "open" | "draft" | "merged" | "closed";
+export type PullRequestContextDisplayState =
+  | "open"
+  | "draft"
+  | "merged"
+  | "closed";
 
 export function pullRequestContextDisplayState(
   comment: ReviewCommentPresentation,
 ): PullRequestContextDisplayState | null {
   const pullRequest = comment.pullRequest;
   if (pullRequest === undefined) return null;
-  return pullRequest.state === "open" && pullRequest.isDraft ? "draft" : pullRequest.state;
+  return pullRequest.state === "open" && pullRequest.isDraft
+    ? "draft"
+    : pullRequest.state;
 }
 
-export function pullRequestContextKindLabel(comment: ReviewCommentPresentation): string {
+export function pullRequestContextKindLabel(
+  comment: ReviewCommentPresentation,
+): string {
   const state = pullRequestContextDisplayState(comment);
   if (state === null) return "Pull request";
   return `${state[0]!.toUpperCase()}${state.slice(1)} pull request`;
 }
 
-export function terminalContextReference(context: TerminalContextDraft): ComposerContextReference {
+export function terminalContextReference(
+  context: TerminalContextDraft,
+): ComposerContextReference {
   return {
     kind: "terminal",
     contextId: toKindScopedComposerContextId("terminal", context.id),
@@ -125,11 +146,16 @@ function threadContextId(threadId: ThreadId): ComposerContextId {
   return toKindScopedComposerContextId("thread", threadId);
 }
 
-export function threadContextReference(record: ThreadContextRecord): ComposerContextReference {
+export function threadContextReference(
+  record: ThreadContextRecord,
+): ComposerContextReference {
   return { kind: "thread", contextId: record.contextId, label: record.label };
 }
 
-export function threadContextRecord(ref: ScopedThreadRef, title: string): ThreadContextRecord {
+export function threadContextRecord(
+  ref: ScopedThreadRef,
+  title: string,
+): ThreadContextRecord {
   const label = sanitizeComposerContextLabel(title, "thread");
   return {
     version: 1,
@@ -142,12 +168,17 @@ export function threadContextRecord(ref: ScopedThreadRef, title: string): Thread
   };
 }
 
-export function terminalContextRecord(context: TerminalContextDraft): TerminalContextRecord {
+export function terminalContextRecord(
+  context: TerminalContextDraft,
+): TerminalContextRecord {
   return {
     version: 1,
     contextId: toKindScopedComposerContextId("terminal", context.id),
     kind: "terminal",
-    label: sanitizeComposerContextLabel(formatTerminalContextLabel(context), "terminal"),
+    label: sanitizeComposerContextLabel(
+      formatTerminalContextLabel(context),
+      "terminal",
+    ),
     terminalId: context.terminalId,
     terminalLabel: context.terminalLabel,
     lineStart: context.lineStart,
@@ -163,21 +194,36 @@ export function reviewCommentContextRecord(
     version: 1,
     contextId: reviewCommentContextId(comment.id),
     kind: "review-comment",
-    label: sanitizeComposerContextLabel(reviewCommentContextLabel(comment), "review-comment"),
+    label: sanitizeComposerContextLabel(
+      reviewCommentContextLabel(comment),
+      "review-comment",
+    ),
     sectionId: comment.sectionId,
     sectionTitle: comment.sectionTitle,
     filePath: comment.filePath,
     startIndex: comment.startIndex,
     endIndex: comment.endIndex,
     rangeLabel: comment.rangeLabel,
-    text: clampContextText(comment.text, COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS),
-    diff: clampContextText(comment.diff, COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS),
-    ...(comment.fenceLanguage !== undefined ? { fenceLanguage: comment.fenceLanguage } : {}),
-    ...(comment.pullRequest !== undefined ? { pullRequest: comment.pullRequest } : {}),
+    text: clampContextText(
+      comment.text,
+      COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS,
+    ),
+    diff: clampContextText(
+      comment.diff,
+      COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS,
+    ),
+    ...(comment.fenceLanguage !== undefined
+      ? { fenceLanguage: comment.fenceLanguage }
+      : {}),
+    ...(comment.pullRequest !== undefined
+      ? { pullRequest: comment.pullRequest }
+      : {}),
   };
 }
 
-export function imageContextReference(image: ComposerImageAttachment): ComposerContextReference {
+export function imageContextReference(
+  image: ComposerImageAttachment,
+): ComposerContextReference {
   return {
     kind: "image",
     contextId: toKindScopedComposerContextId("image", image.id),
@@ -185,7 +231,9 @@ export function imageContextReference(image: ComposerImageAttachment): ComposerC
   };
 }
 
-export function fileContextReference(file: ComposerFileAttachment): ComposerContextReference {
+export function fileContextReference(
+  file: ComposerFileAttachment,
+): ComposerContextReference {
   return {
     kind: "file",
     contextId: toKindScopedComposerContextId("file", file.id),
@@ -209,7 +257,9 @@ export function uploadedAttachmentContextRecord(
       : upload?.status === "ready"
         ? upload.attachmentId
         : undefined;
-  return attachmentId === undefined ? null : attachmentContextRecord({ attachment, attachmentId });
+  return attachmentId === undefined
+    ? null
+    : attachmentContextRecord({ attachment, attachmentId });
 }
 
 export function attachmentContextRecord(
@@ -225,7 +275,9 @@ export function attachmentContextRecord(
     mimeType: attachment.mimeType,
     sizeBytes: attachment.sizeBytes,
   };
-  return attachment.type === "image" ? { ...base, kind: "image" } : { ...base, kind: "file" };
+  return attachment.type === "image"
+    ? { ...base, kind: "image" }
+    : { ...base, kind: "file" };
 }
 
 export function buildMessageContext(input: {
@@ -275,9 +327,13 @@ export function selectedMessageContextFragment(input: {
   readonly messageId: MessageId;
 }): string | null {
   const selectedIds = new Set(
-    collectComposerContextReferences(input.markdown).map((occurrence) => occurrence.contextId),
+    collectComposerContextReferences(input.markdown).map(
+      (occurrence) => occurrence.contextId,
+    ),
   );
-  const records = input.records.filter((record) => selectedIds.has(record.contextId));
+  const records = input.records.filter((record) =>
+    selectedIds.has(record.contextId),
+  );
   if (records.length === 0) return null;
   return encodeComposerContextFragment({
     version: 1,
@@ -300,7 +356,9 @@ export function resolveUserMessageContext(message: {
   return {
     text: resolved.text,
     records: resolved.records,
-    recordsById: new Map(resolved.records.map((record) => [record.contextId, record])),
+    recordsById: new Map(
+      resolved.records.map((record) => [record.contextId, record]),
+    ),
   };
 }
 
@@ -320,7 +378,9 @@ export function terminalContextDraftFromRecord(
   };
 }
 
-export function reviewCommentFromRecord(record: ReviewCommentContextRecord): ReviewCommentContext {
+export function reviewCommentFromRecord(
+  record: ReviewCommentContextRecord,
+): ReviewCommentContext {
   return {
     id: producerIdFromComposerContextId("review-comment", record.contextId),
     sectionId: record.sectionId,
@@ -331,8 +391,12 @@ export function reviewCommentFromRecord(record: ReviewCommentContextRecord): Rev
     rangeLabel: record.rangeLabel,
     text: record.text,
     diff: record.diff,
-    ...(record.fenceLanguage !== undefined ? { fenceLanguage: record.fenceLanguage } : {}),
-    ...(record.pullRequest !== undefined ? { pullRequest: record.pullRequest } : {}),
+    ...(record.fenceLanguage !== undefined
+      ? { fenceLanguage: record.fenceLanguage }
+      : {}),
+    ...(record.pullRequest !== undefined
+      ? { pullRequest: record.pullRequest }
+      : {}),
   };
 }
 

@@ -58,7 +58,8 @@ export function isHeicImageFile(file: Pick<File, "name" | "type">): boolean {
     return true;
   }
   return (
-    (file.type === "" || file.type.toLowerCase() === "application/octet-stream") &&
+    (file.type === "" ||
+      file.type.toLowerCase() === "application/octet-stream") &&
     HEIC_IMAGE_EXTENSION.test(file.name)
   );
 }
@@ -105,7 +106,12 @@ async function validateHeicImageDimensions(
   const view = new DataView(metadata);
   const meta = findHeicMetadataBox(view, 0, view.byteLength, 0x6d657461);
   if (!meta || meta.payloadOffset + 4 > meta.endOffset) return "unreadable";
-  const properties = findHeicMetadataBox(view, meta.payloadOffset + 4, meta.endOffset, 0x69707270);
+  const properties = findHeicMetadataBox(
+    view,
+    meta.payloadOffset + 4,
+    meta.endOffset,
+    0x69707270,
+  );
   if (!properties) return "unreadable";
   const containers = findHeicMetadataBox(
     view,
@@ -118,7 +124,12 @@ async function validateHeicImageDimensions(
   let offset = containers.payloadOffset;
   let foundImageDimensions = false;
   while (offset < containers.endOffset) {
-    const image = findHeicMetadataBox(view, offset, containers.endOffset, 0x69737065);
+    const image = findHeicMetadataBox(
+      view,
+      offset,
+      containers.endOffset,
+      0x69737065,
+    );
     if (!image) break;
     if (image.payloadOffset + 12 > image.endOffset) return "unreadable";
     const width = view.getUint32(image.payloadOffset + 4);
@@ -150,11 +161,16 @@ export function readFileAsDataUrl(file: Blob): Promise<string> {
 
 function dataUrlLength(blob: Blob): number {
   return (
-    `data:${blob.type || "application/octet-stream"};base64,`.length + 4 * Math.ceil(blob.size / 3)
+    `data:${blob.type || "application/octet-stream"};base64,`.length +
+    4 * Math.ceil(blob.size / 3)
   );
 }
 
-export function dataUrlToFile(dataUrl: string, name: string, mimeType: string): File {
+export function dataUrlToFile(
+  dataUrl: string,
+  name: string,
+  mimeType: string,
+): File {
   const payload = dataUrl.slice(dataUrl.indexOf(",") + 1);
   const binary = atob(payload);
   const bytes = new Uint8Array(binary.length);
@@ -205,17 +221,27 @@ async function encodeCanvas(
   mimeType: string,
 ): Promise<Blob | null> {
   let blob: Blob | null;
-  if (typeof HTMLCanvasElement !== "undefined" && canvas instanceof HTMLCanvasElement) {
-    blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mimeType, quality));
+  if (
+    typeof HTMLCanvasElement !== "undefined" &&
+    canvas instanceof HTMLCanvasElement
+  ) {
+    blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, mimeType, quality),
+    );
   } else {
-    blob = await (canvas as OffscreenCanvas).convertToBlob({ type: mimeType, quality });
+    blob = await (canvas as OffscreenCanvas).convertToBlob({
+      type: mimeType,
+      quality,
+    });
   }
   return blob?.type === mimeType ? blob : null;
 }
 
 const composerThumbnails = new WeakMap<File, Promise<string | null>>();
 
-export function createComposerImageThumbnail(file: File): Promise<string | null> {
+export function createComposerImageThumbnail(
+  file: File,
+): Promise<string | null> {
   const cached = composerThumbnails.get(file);
   if (cached) return cached;
   const thumbnail = (async () => {
@@ -257,7 +283,10 @@ async function encodeWithinBudget(
   budgetChars: number,
   preferredMimeType?: "image/jpeg",
 ): Promise<{ blob: Blob; mimeType: string; imageSize: ImageSize } | null> {
-  const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(
+    1,
+    maxDimension / Math.max(bitmap.width, bitmap.height),
+  );
   const width = Math.max(1, Math.round(bitmap.width * scale));
   const height = Math.max(1, Math.round(bitmap.height * scale));
   const target = createCanvas(width, height);
@@ -318,7 +347,10 @@ async function reencodeWithinBudget(
     const pixelScale =
       limits === undefined
         ? 1
-        : Math.min(1, Math.sqrt(limits.maxPixels / (bitmap.width * bitmap.height)));
+        : Math.min(
+            1,
+            Math.sqrt(limits.maxPixels / (bitmap.width * bitmap.height)),
+          );
     const baseDimension = Math.min(
       limits?.maxDimension ?? MAX_DIMENSION,
       Math.floor(longEdge * pixelScale),
@@ -328,10 +360,18 @@ async function reencodeWithinBudget(
     // reported as too-large.
     let encodeFailed = false;
     for (const dimensionScale of [1, ...FALLBACK_SCALE_STEPS]) {
-      const targetDimension = Math.max(1, Math.round(baseDimension * dimensionScale));
+      const targetDimension = Math.max(
+        1,
+        Math.round(baseDimension * dimensionScale),
+      );
       let encoded: Awaited<ReturnType<typeof encodeWithinBudget>>;
       try {
-        encoded = await encodeWithinBudget(bitmap, targetDimension, budgetChars, preferredMimeType);
+        encoded = await encodeWithinBudget(
+          bitmap,
+          targetDimension,
+          budgetChars,
+          preferredMimeType,
+        );
       } catch {
         encodeFailed = true;
         continue;
@@ -387,13 +427,22 @@ export async function compressImageForStash(
   }
 }
 
-async function fitImageToMaxEdge(file: File): Promise<{ file: File; imageSize: ImageSize } | null> {
+async function fitImageToMaxEdge(
+  file: File,
+): Promise<{ file: File; imageSize: ImageSize } | null> {
   const mimeType = downscalableImageMimeType(file.type);
-  if (!mimeType || !canRecompress() || file.size > MAX_COMPRESSIBLE_SOURCE_BYTES) return null;
+  if (
+    !mimeType ||
+    !canRecompress() ||
+    file.size > MAX_COMPRESSIBLE_SOURCE_BYTES
+  )
+    return null;
   let bitmap: ImageBitmap | undefined;
   try {
     const header = readImageDimensions(
-      new Uint8Array(await file.slice(0, IMAGE_DIMENSIONS_HEADER_BYTES).arrayBuffer()),
+      new Uint8Array(
+        await file.slice(0, IMAGE_DIMENSIONS_HEADER_BYTES).arrayBuffer(),
+      ),
     );
     if (!header || !fitImageAttachmentSize(header)) return null;
     bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
@@ -406,7 +455,10 @@ async function fitImageToMaxEdge(file: File): Promise<{ file: File; imageSize: I
     const blob = await encodeCanvas(target.canvas, QUALITY_STEPS[0], mimeType);
     if (!blob) return null;
     return {
-      file: new File([blob], file.name, { type: mimeType, lastModified: file.lastModified }),
+      file: new File([blob], file.name, {
+        type: mimeType,
+        lastModified: file.lastModified,
+      }),
       imageSize,
     };
   } catch {
@@ -427,7 +479,12 @@ export async function compressImageToByteLimit(
 ): Promise<CompressImageFileResult> {
   const fitted = await fitImageToMaxEdge(file);
   if (fitted && fitted.file.size <= maxBytes) {
-    return { ok: true, file: fitted.file, recompressed: true, imageSize: fitted.imageSize };
+    return {
+      ok: true,
+      file: fitted.file,
+      recompressed: true,
+      imageSize: fitted.imageSize,
+    };
   }
   if (!fitted && file.size <= maxBytes) {
     return { ok: true, file, recompressed: false };
@@ -477,15 +534,23 @@ export async function prepareImageForAttachment(
       return { ok: false, reason: dimensionError };
     }
     const { heicTo } = await import("heic-to/csp");
-    converted = await heicTo({ blob: file, type: "image/jpeg", quality: QUALITY_STEPS[0] });
+    converted = await heicTo({
+      blob: file,
+      type: "image/jpeg",
+      quality: QUALITY_STEPS[0],
+    });
   } catch {
     return { ok: false, reason: "unreadable" };
   }
 
-  const jpeg = new File([converted], fileNameForMimeType(file.name || "image", "image/jpeg"), {
-    type: "image/jpeg",
-    lastModified: file.lastModified,
-  });
+  const jpeg = new File(
+    [converted],
+    fileNameForMimeType(file.name || "image", "image/jpeg"),
+    {
+      type: "image/jpeg",
+      lastModified: file.lastModified,
+    },
+  );
   const result = await compressImageToByteLimit(jpeg, maxBytes, {
     preferredMimeType: "image/jpeg",
     sourceSizeBytes: file.size,

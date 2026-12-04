@@ -44,8 +44,12 @@ export const PlaceShape = Type.Object({
   path: Type.Optional(field("path", "Where it is on that machine")),
   clone: Type.Optional(field("clone", "An address to clone it from")),
   base: Type.Optional(field("base", "The branch to start work from")),
-  setup: Type.Optional(field("setup", "How to set up a fresh copy, for example pnpm install")),
-  notes: Type.Optional(field("notes", "One line worth knowing before working there")),
+  setup: Type.Optional(
+    field("setup", "How to set up a fresh copy, for example pnpm install"),
+  ),
+  notes: Type.Optional(
+    field("notes", "One line worth knowing before working there"),
+  ),
 });
 export type Place = Static<typeof PlaceShape>;
 
@@ -59,7 +63,8 @@ export const KeptPlaceShape = Type.Object({
   ...PlaceShape.properties,
   touchedAt: Type.Optional(
     Type.Number({
-      description: "When it was last saved, changed or used to start work, in ms since the epoch",
+      description:
+        "When it was last saved, changed or used to start work, in ms since the epoch",
     }),
   ),
 });
@@ -117,7 +122,11 @@ export const memory = contract("memory", {
     kind: "write",
     input: Type.Object({
       ...InScope,
-      action: Type.Union([Type.Literal("add"), Type.Literal("replace"), Type.Literal("remove")]),
+      action: Type.Union([
+        Type.Literal("add"),
+        Type.Literal("replace"),
+        Type.Literal("remove"),
+      ]),
       /** The line, for add and replace. */
       content: Type.Optional(Type.String()),
       /** Text found in exactly one line, which says which line to replace or remove. */
@@ -138,7 +147,8 @@ export const memory = contract("memory", {
     input: Type.Object({ ...InScope, ...PlaceShape.properties }),
     own,
     output: MemoryShape,
-    description: "Remember where something lives, or change what is remembered about it",
+    description:
+      "Remember where something lives, or change what is remembered about it",
     doors: { http: { method: "PUT", path: "/memory/places" } },
   }),
   removePlace: op({

@@ -21,7 +21,9 @@ export function questionAttachmentDraftId(
   );
 }
 
-export const useQuestionAttachmentPreparation = create<{ counts: Record<string, number> }>(() => ({
+export const useQuestionAttachmentPreparation = create<{
+  counts: Record<string, number>;
+}>(() => ({
   counts: {},
 }));
 
@@ -30,16 +32,27 @@ export function countQuestionAttachments(keys: ReadonlyArray<DraftId>): number {
   const { counts } = useQuestionAttachmentPreparation.getState();
   return keys.reduce((total, key) => {
     const draft = store.getComposerDraft(key);
-    return total + (draft?.images.length ?? 0) + (draft?.files.length ?? 0) + (counts[key] ?? 0);
+    return (
+      total +
+      (draft?.images.length ?? 0) +
+      (draft?.files.length ?? 0) +
+      (counts[key] ?? 0)
+    );
   }, 0);
 }
 
-export function changeQuestionAttachmentPreparation(key: DraftId, delta: number): void {
+export function changeQuestionAttachmentPreparation(
+  key: DraftId,
+  delta: number,
+): void {
   useQuestionAttachmentPreparation.setState((state) =>
     delta < 0 && !(key in state.counts)
       ? state
       : {
-          counts: { ...state.counts, [key]: Math.max(0, (state.counts[key] ?? 0) + delta) },
+          counts: {
+            ...state.counts,
+            [key]: Math.max(0, (state.counts[key] ?? 0) + delta),
+          },
         },
   );
 }
@@ -50,7 +63,8 @@ export function clearQuestionAttachmentDraft(key: DraftId): void {
   if (draft) {
     releaseDraftAttachments([...draft.images, ...draft.files]);
     for (const image of draft.images) {
-      if (image.previewUrl.startsWith("blob:")) URL.revokeObjectURL(image.previewUrl);
+      if (image.previewUrl.startsWith("blob:"))
+        URL.revokeObjectURL(image.previewUrl);
     }
   }
   store.clearComposerContent(key);

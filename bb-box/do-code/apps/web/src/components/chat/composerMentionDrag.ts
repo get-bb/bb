@@ -2,19 +2,27 @@ import { PullRequestContextMetadata } from "@do-code/shared/types";
 import { serializeComposerFileLink } from "@do-code/shared/composerTrigger";
 import { Option, Schema } from "effect";
 
-export const COMPOSER_MENTION_DRAG_TYPE = "application/x-do-code-composer-mention";
+export const COMPOSER_MENTION_DRAG_TYPE =
+  "application/x-do-code-composer-mention";
 
 /**
  * Drag payload type carrying a pull request, as JSON `PullRequestContextMetadata`. Set on drags
  * that start on a pull request row; the composer drops it as the same chip the `#` picker adds.
  */
-export const COMPOSER_PULL_REQUEST_DRAG_TYPE = "application/x-do-code-pull-request";
+export const COMPOSER_PULL_REQUEST_DRAG_TYPE =
+  "application/x-do-code-pull-request";
 
-const PullRequestDragPayload = Schema.fromJsonString(PullRequestContextMetadata);
-const decodePullRequestPayload = Schema.decodeUnknownOption(PullRequestDragPayload);
+const PullRequestDragPayload = Schema.fromJsonString(
+  PullRequestContextMetadata,
+);
+const decodePullRequestPayload = Schema.decodeUnknownOption(
+  PullRequestDragPayload,
+);
 
 /** The `COMPOSER_PULL_REQUEST_DRAG_TYPE` data for a pull request row's drag. */
-export const encodePullRequestDragPayload = Schema.encodeSync(PullRequestDragPayload);
+export const encodePullRequestDragPayload = Schema.encodeSync(
+  PullRequestDragPayload,
+);
 
 export function composerMentionFromTreePath(treePath: string): string | null {
   const relativePath = treePath.replace(/\/+$/, "");
@@ -24,9 +32,12 @@ export function composerMentionFromTreePath(treePath: string): string | null {
   return serializeComposerFileLink(relativePath);
 }
 
-export function dataTransferHasComposerMention(types: ReadonlyArray<string>): boolean {
+export function dataTransferHasComposerMention(
+  types: ReadonlyArray<string>,
+): boolean {
   return (
-    types.includes(COMPOSER_MENTION_DRAG_TYPE) || types.includes(COMPOSER_PULL_REQUEST_DRAG_TYPE)
+    types.includes(COMPOSER_MENTION_DRAG_TYPE) ||
+    types.includes(COMPOSER_PULL_REQUEST_DRAG_TYPE)
   );
 }
 
@@ -101,7 +112,10 @@ export function makeComposerMentionDragHandlers(
         const pullRequest = decodePullRequestPayload(
           event.dataTransfer.getData(COMPOSER_PULL_REQUEST_DRAG_TYPE),
         );
-        if (Option.isSome(pullRequest) && !host.insertPullRequestAtEnd(pullRequest.value)) {
+        if (
+          Option.isSome(pullRequest) &&
+          !host.insertPullRequestAtEnd(pullRequest.value)
+        ) {
           host.onInsertRejected();
         }
         return;

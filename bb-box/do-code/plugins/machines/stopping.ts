@@ -18,7 +18,10 @@ export function stopIfAborted(signal: AbortSignal | undefined): void {
  * the call that asked for it is still there. What it fails with after the call has left is
  * dropped: there is no one left to tell.
  */
-export function unlessStopped<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+export function unlessStopped<T>(
+  work: Promise<T>,
+  signal: AbortSignal | undefined,
+): Promise<T> {
   if (signal === undefined) return work;
   if (signal.aborted) {
     work.catch(() => {});
@@ -30,6 +33,8 @@ export function unlessStopped<T>(work: Promise<T>, signal: AbortSignal | undefin
       reject(new CallStopped());
     };
     signal.addEventListener("abort", stopped, { once: true });
-    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stopped));
+    work
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", stopped));
   });
 }

@@ -16,7 +16,8 @@
 :root,
 [data-astryx-theme] {
   --font-sans:
-    "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    system-ui, sans-serif;
   --font-family-body: var(--font-sans);
   --font-family-heading: var(--font-sans);
   --color-background-surface: light-dark(#ffffff, #242424);
@@ -28,7 +29,11 @@
     0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 20%)),
     0 4px 12px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 0%)),
     0 8px 24px light-dark(oklch(0 0 0 / 0%), oklch(0 0 0 / 36%));
-  --focus-outline-color: color-mix(in oklab, var(--color-text-primary) 56%, transparent);
+  --focus-outline-color: color-mix(
+    in oklab,
+    var(--color-text-primary) 56%,
+    transparent
+  );
   /* The gap round the shell's sheet, which a page's own sheet keeps. */
   --shell-gap: 0.5rem;
 }

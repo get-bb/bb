@@ -1,4 +1,8 @@
-import { MessageId, ThreadId, type AssistantCitation } from "@do-code/shared/types";
+import {
+  MessageId,
+  ThreadId,
+  type AssistantCitation,
+} from "@do-code/shared/types";
 import { serializeAssistantCitation } from "@do-code/shared/assistantCitations";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -35,7 +39,9 @@ const citation: AssistantCitation = {
 
 describe("splitPromptIntoComposerSegments", () => {
   it("splits mention tokens followed by whitespace into mention segments", () => {
-    expect(splitPromptIntoComposerSegments("Inspect @AGENTS.md please")).toEqual([
+    expect(
+      splitPromptIntoComposerSegments("Inspect @AGENTS.md please"),
+    ).toEqual([
       { type: "text", text: "Inspect " },
       { type: "mention", path: "AGENTS.md", source: "@AGENTS.md" },
       { type: "text", text: " please" },
@@ -57,7 +63,9 @@ describe("splitPromptIntoComposerSegments", () => {
   });
 
   it("splits quoted mention tokens containing whitespace", () => {
-    expect(splitPromptIntoComposerSegments('Inspect @"My File.md" please')).toEqual([
+    expect(
+      splitPromptIntoComposerSegments('Inspect @"My File.md" please'),
+    ).toEqual([
       { type: "text", text: "Inspect " },
       { type: "mention", path: "My File.md", source: '@"My File.md"' },
       { type: "text", text: " please" },
@@ -65,7 +73,11 @@ describe("splitPromptIntoComposerSegments", () => {
   });
 
   it("unescapes quoted mention token content", () => {
-    expect(splitPromptIntoComposerSegments('Inspect @"docs/My \\"File\\".md" please')).toEqual([
+    expect(
+      splitPromptIntoComposerSegments(
+        'Inspect @"docs/My \\"File\\".md" please',
+      ),
+    ).toEqual([
       { type: "text", text: "Inspect " },
       {
         type: "mention",
@@ -94,8 +106,12 @@ describe("splitPromptIntoComposerSegments", () => {
 
   it("does not turn normal web links into file mention segments", () => {
     expect(
-      splitPromptIntoComposerSegments("Read [the docs](https://example.com/docs) first"),
-    ).toEqual([{ type: "text", text: "Read [the docs](https://example.com/docs) first" }]);
+      splitPromptIntoComposerSegments(
+        "Read [the docs](https://example.com/docs) first",
+      ),
+    ).toEqual([
+      { type: "text", text: "Read [the docs](https://example.com/docs) first" },
+    ]);
   });
 
   it("keeps multiple assistant citations atomic next to punctuation and Unicode", () => {
@@ -107,7 +123,9 @@ describe("splitPromptIntoComposerSegments", () => {
     };
     const otherSource = serializeAssistantCitation(otherCitation);
 
-    expect(splitPromptIntoComposerSegments(`前(${source}),${otherSource}後`)).toEqual([
+    expect(
+      splitPromptIntoComposerSegments(`前(${source}),${otherSource}後`),
+    ).toEqual([
       { type: "text", text: "前(" },
       { type: "citation", citation, source },
       { type: "text", text: ")," },
@@ -147,7 +165,9 @@ describe("splitPromptIntoComposerSegments", () => {
     });
 
     expect(
-      splitPromptIntoComposerSegments(`@AGENTS.md ${source}\n$review ${reference}${source}`),
+      splitPromptIntoComposerSegments(
+        `@AGENTS.md ${source}\n$review ${reference}${source}`,
+      ),
     ).toEqual([
       { type: "mention", path: "AGENTS.md", source: "@AGENTS.md" },
       { type: "text", text: " " },
@@ -170,24 +190,32 @@ describe("splitPromptIntoComposerSegments", () => {
     const prompt =
       "[Assistant quote](do-code-citation://v1/env/thread/message?text=missing+metadata)";
 
-    expect(splitPromptIntoComposerSegments(prompt)).toEqual([{ type: "text", text: prompt }]);
+    expect(splitPromptIntoComposerSegments(prompt)).toEqual([
+      { type: "text", text: prompt },
+    ]);
   });
 
   it.each(["@expo/ui", "@jane/foo.js", "@scope/pkg/sub/path"])(
     "does not turn scoped package reference %s into file mention segments",
     (reference) => {
       const prompt = `Install ${reference} next`;
-      expect(splitPromptIntoComposerSegments(prompt)).toEqual([{ type: "text", text: prompt }]);
+      expect(splitPromptIntoComposerSegments(prompt)).toEqual([
+        { type: "text", text: prompt },
+      ]);
     },
   );
 
   it("keeps IME-composed text containing a scoped package reference as text", () => {
     const prompt = "入力 @expo/ui　を追加";
-    expect(splitPromptIntoComposerSegments(prompt)).toEqual([{ type: "text", text: prompt }]);
+    expect(splitPromptIntoComposerSegments(prompt)).toEqual([
+      { type: "text", text: prompt },
+    ]);
   });
 
   it("turns canonical scoped folder links into file mention segments", () => {
-    expect(splitPromptIntoComposerSegments("Inspect [sub](@scope/pkg/sub) next")).toEqual([
+    expect(
+      splitPromptIntoComposerSegments("Inspect [sub](@scope/pkg/sub) next"),
+    ).toEqual([
       { type: "text", text: "Inspect " },
       {
         type: "mention",
@@ -215,7 +243,9 @@ describe("splitPromptIntoComposerSegments", () => {
   });
 
   it("splits skill tokens followed by whitespace into skill segments", () => {
-    expect(splitPromptIntoComposerSegments("Use $review-follow-up please")).toEqual([
+    expect(
+      splitPromptIntoComposerSegments("Use $review-follow-up please"),
+    ).toEqual([
       { type: "text", text: "Use " },
       { type: "skill", name: "review-follow-up", source: "$review-follow-up" },
       { type: "text", text: " please" },
@@ -253,7 +283,9 @@ describe("splitPromptIntoComposerSegments", () => {
 
   it("keeps context references at their prompt positions", () => {
     expect(
-      splitPromptIntoComposerSegments(`Inspect ${terminalReference} @AGENTS.md please`),
+      splitPromptIntoComposerSegments(
+        `Inspect ${terminalReference} @AGENTS.md please`,
+      ),
     ).toEqual([
       { type: "text", text: "Inspect " },
       terminalSegment,
@@ -264,9 +296,15 @@ describe("splitPromptIntoComposerSegments", () => {
   });
 
   it("preserves consecutive context references without dropping positions", () => {
-    expect(splitPromptIntoComposerSegments(`${terminalReference}${terminalReference}tail`)).toEqual(
-      [terminalSegment, terminalSegment, { type: "text", text: "tail" }],
-    );
+    expect(
+      splitPromptIntoComposerSegments(
+        `${terminalReference}${terminalReference}tail`,
+      ),
+    ).toEqual([
+      terminalSegment,
+      terminalSegment,
+      { type: "text", text: "tail" },
+    ]);
   });
 
   it("keeps skill parsing alongside mentions and context references", () => {
@@ -287,7 +325,9 @@ describe("splitPromptIntoComposerSegments", () => {
 
   it("leaves a context link with an unparsable href as text", () => {
     const prompt = "see [x](do-code-context://v1/terminal/ctx 1) now";
-    expect(splitPromptIntoComposerSegments(prompt)).toEqual([{ type: "text", text: prompt }]);
+    expect(splitPromptIntoComposerSegments(prompt)).toEqual([
+      { type: "text", text: prompt },
+    ]);
   });
 });
 
@@ -295,7 +335,13 @@ describe("selectionTouchesMentionBoundary", () => {
   it("does not treat text before a citation as an overlapping file mention", () => {
     const prompt = `before @${serializeAssistantCitation(citation)}`;
 
-    expect(selectionTouchesMentionBoundary(prompt, "before".length, "before ".length)).toBe(false);
+    expect(
+      selectionTouchesMentionBoundary(
+        prompt,
+        "before".length,
+        "before ".length,
+      ),
+    ).toBe(false);
   });
 
   it("returns true when selection includes the whitespace after a mention", () => {

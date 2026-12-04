@@ -1,4 +1,7 @@
-import { pullRequestHostOf, type RepositoryIdentity } from "@do-code/shared/types";
+import {
+  pullRequestHostOf,
+  type RepositoryIdentity,
+} from "@do-code/shared/types";
 import { parseChangeRequestUrl } from "@do-code/shared/changeRequestUrl";
 
 import { sourceControlClients } from "./sourceControlClients.ts";
@@ -36,11 +39,15 @@ export function parsePullRequestReference(input: string): string | null {
 }
 
 /** The thread project's repository, so a bare number resolves to one of its pull requests. */
-export function pullRequestLinkProject(identity: RepositoryIdentity | null | undefined) {
+export function pullRequestLinkProject(
+  identity: RepositoryIdentity | null | undefined,
+) {
   if (!identity) return null;
   const repository =
     identity.displayName ??
-    (identity.owner && identity.name ? `${identity.owner}/${identity.name}` : null);
+    (identity.owner && identity.name
+      ? `${identity.owner}/${identity.name}`
+      : null);
   if (repository === null) return null;
   const definition = sourceControlClients.get(identity.provider ?? "unknown");
   const host = pullRequestHostOf(identity, definition.kind);
@@ -82,10 +89,17 @@ export function resolveLinkPullRequestInput(input: {
   const url = parseChangeRequestUrl(parsed);
   if (url !== null) {
     if (!input.hasProject({ ...url, url: parsed })) {
-      return { error: `No project in this environment can read ${url.host}/${url.repository}.` };
+      return {
+        error: `No project in this environment can read ${url.host}/${url.repository}.`,
+      };
     }
     return {
-      link: { host: url.host, repository: url.repository, number: url.number, url: parsed },
+      link: {
+        host: url.host,
+        repository: url.repository,
+        number: url.number,
+        url: parsed,
+      },
     };
   }
   const number = Number(parsed);
@@ -99,7 +113,10 @@ export function resolveLinkPullRequestInput(input: {
   const webUrl = input.project.webUrl(number);
   const webReference = webUrl === null ? null : parseChangeRequestUrl(webUrl);
   if (webUrl === null || webReference === null) {
-    return { error: "Paste a full URL; this project's host has no known pull request URL." };
+    return {
+      error:
+        "Paste a full URL; this project's host has no known pull request URL.",
+    };
   }
   return {
     link: { ...webReference, url: webUrl },

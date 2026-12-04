@@ -10,7 +10,9 @@ function typeOn(target: Element, key: string): boolean {
     redirected = shouldTypeToFocusComposer(event);
   };
   window.addEventListener("keydown", listener, { capture: true });
-  target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, composed: true }));
+  target.dispatchEvent(
+    new KeyboardEvent("keydown", { key, bubbles: true, composed: true }),
+  );
   window.removeEventListener("keydown", listener, { capture: true });
   return redirected;
 }

@@ -7,7 +7,8 @@ const DIFF_THEME_NAMES = {
   dark: "do-code-dark",
 } as const;
 
-export type DiffThemeName = (typeof DIFF_THEME_NAMES)[keyof typeof DIFF_THEME_NAMES];
+export type DiffThemeName =
+  (typeof DIFF_THEME_NAMES)[keyof typeof DIFF_THEME_NAMES];
 
 export function resolveDiffThemeName(theme: "light" | "dark"): DiffThemeName {
   return theme === "dark" ? DIFF_THEME_NAMES.dark : DIFF_THEME_NAMES.light;
@@ -31,9 +32,16 @@ export function fnv1a32(
   return hash >>> 0;
 }
 
-export function buildPatchCacheKey(patch: string, scope = "diff-panel"): string {
+export function buildPatchCacheKey(
+  patch: string,
+  scope = "diff-panel",
+): string {
   const normalizedPatch = patch.trim();
-  const primary = fnv1a32(normalizedPatch, FNV_OFFSET_BASIS_32, FNV_PRIME_32).toString(36);
+  const primary = fnv1a32(
+    normalizedPatch,
+    FNV_OFFSET_BASIS_32,
+    FNV_PRIME_32,
+  ).toString(36);
   const secondary = fnv1a32(
     normalizedPatch,
     SECONDARY_HASH_SEED,
@@ -59,7 +67,9 @@ export interface DiffLineStat {
   deletions: number;
 }
 
-export function getDiffLineStat(files: ReadonlyArray<FileDiffMetadata>): DiffLineStat {
+export function getDiffLineStat(
+  files: ReadonlyArray<FileDiffMetadata>,
+): DiffLineStat {
   return files.reduce<DiffLineStat>(
     (total, file) => {
       for (const hunk of file.hunks) {
@@ -81,7 +91,9 @@ export function resolveFileDiffPath(fileDiff: FileDiffMetadata): string {
   return fileDiff.name ?? fileDiff.prevName ?? "";
 }
 
-export function resolveFileDiffPreviousPath(fileDiff: FileDiffMetadata): string {
+export function resolveFileDiffPreviousPath(
+  fileDiff: FileDiffMetadata,
+): string {
   return fileDiff.prevName ?? fileDiff.name ?? "";
 }
 
@@ -97,10 +109,15 @@ export function buildFileDiffRenderKey(fileDiff: FileDiffMetadata): string {
   const cacheKey = fileDiff.cacheKey;
   if (!cacheKey) return `${fileDiff.prevName ?? "none"}:${fileDiff.name}`;
 
-  return cacheKey.endsWith(":hydrated") ? cacheKey.slice(0, -":hydrated".length) : cacheKey;
+  return cacheKey.endsWith(":hydrated")
+    ? cacheKey.slice(0, -":hydrated".length)
+    : cacheKey;
 }
 
-function hashFileDiffPart(hash: number, value: string | number | boolean | undefined): number {
+function hashFileDiffPart(
+  hash: number,
+  value: string | number | boolean | undefined,
+): number {
   const serialized = value === undefined ? "undefined" : String(value);
   const withLength = fnv1a32(`${typeof value}:${serialized.length}:`, hash);
   return fnv1a32(serialized, withLength);
@@ -110,7 +127,9 @@ function hashFileDiffPart(hash: number, value: string | number | boolean | undef
  * Pierre's cache key includes the whole patch, so using it here would repaint
  * every file when one changes.
  */
-export function buildFileDiffContentVersion(fileDiff: FileDiffMetadata): number {
+export function buildFileDiffContentVersion(
+  fileDiff: FileDiffMetadata,
+): number {
   let hash = FNV_OFFSET_BASIS_32;
   const append = (value: string | number | boolean | undefined) => {
     hash = hashFileDiffPart(hash, value);
@@ -160,7 +179,9 @@ export function buildFileDiffContentVersion(fileDiff: FileDiffMetadata): number 
   return hash;
 }
 
-export function getDiffCollapseIconClassName(fileDiff: FileDiffMetadata): string {
+export function getDiffCollapseIconClassName(
+  fileDiff: FileDiffMetadata,
+): string {
   switch (fileDiff.type) {
     case "new":
       return "text-[var(--diffs-addition-base)]";

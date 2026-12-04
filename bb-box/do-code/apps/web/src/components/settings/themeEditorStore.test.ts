@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { OCEAN_THEME_ID, ORCHID_THEME_ID } from "../../themePalette";
-import { toggleThemeEditorForTheme, useThemeEditorStore } from "./themeEditorStore";
+import {
+  toggleThemeEditorForTheme,
+  useThemeEditorStore,
+} from "./themeEditorStore";
 
 afterEach(() => {
   useThemeEditorStore.getState().closeThemeEditor();

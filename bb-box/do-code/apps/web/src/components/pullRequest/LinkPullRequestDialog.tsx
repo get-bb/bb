@@ -1,7 +1,13 @@
 import type { ScopedThreadRef } from "@do-code/shared/types";
-import { pullRequestLinkProject, resolveLinkPullRequestInput } from "~/model/pullRequestLinkInput";
+import {
+  pullRequestLinkProject,
+  resolveLinkPullRequestInput,
+} from "~/model/pullRequestLinkInput";
 import { useAtomValue } from "@effect/atom-react";
-import { settlePromise, squashAtomCommandFailure } from "~/model/state/atomCommand";
+import {
+  settlePromise,
+  squashAtomCommandFailure,
+} from "~/model/state/atomCommand";
 import { useEffect, useRef, useState } from "react";
 
 import { useProject, useThreadShell } from "~/state/entities";
@@ -19,10 +25,9 @@ import { TextInput } from "@astryxdesign/core/TextInput";
  * pull-requests surface, detail panel) and rendered once by the chat view so the dialog outlives
  * a palette that closes the moment its command runs.
  */
-const linkPullRequestDialogThreadAtom = Atom.make<ScopedThreadRef | null>(null).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("pull-requests:link-dialog-thread"),
-);
+const linkPullRequestDialogThreadAtom = Atom.make<ScopedThreadRef | null>(
+  null,
+).pipe(Atom.keepAlive, Atom.withLabel("pull-requests:link-dialog-thread"));
 
 export function openLinkPullRequestDialog(threadRef: ScopedThreadRef): void {
   appAtomRegistry.set(linkPullRequestDialogThreadAtom, threadRef);
@@ -63,7 +68,9 @@ function LinkPullRequestDialog({
   const [dirty, setDirty] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const project = useProject();
-  const ownProject = pullRequestLinkProject(hasThread ? project?.repositoryIdentity : undefined);
+  const ownProject = pullRequestLinkProject(
+    hasThread ? project?.repositoryIdentity : undefined,
+  );
   const linking = usePullRequestLinking();
   const [pending, setPending] = useState(false);
 
@@ -99,7 +106,11 @@ function LinkPullRequestDialog({
     setPending(false);
     if (result._tag === "Failure") {
       const error = squashAtomCommandFailure(result);
-      setSubmitError(error instanceof Error ? error.message : "Could not link the pull request.");
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "Could not link the pull request.",
+      );
       return;
     }
     onOpenChange(false);
@@ -142,12 +153,15 @@ function LinkPullRequestDialog({
                   setReference(value);
                 }}
                 onEnter={() => void submit()}
-                {...(message ? { status: { type: "error" as const, message } } : {})}
+                {...(message
+                  ? { status: { type: "error" as const, message } }
+                  : {})}
                 statusVariant="detached"
               />
               {resolved !== null && "link" in resolved ? (
                 <Text type="supporting" color="secondary" maxLines={1}>
-                  {resolved.link.host}/{resolved.link.repository} #{resolved.link.number}
+                  {resolved.link.host}/{resolved.link.repository} #
+                  {resolved.link.number}
                 </Text>
               ) : null}
             </div>

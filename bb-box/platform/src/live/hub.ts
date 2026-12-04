@@ -141,7 +141,11 @@ export interface HubShape {
     to: (connection: EventConnection) => boolean,
     event: Record<string, unknown>,
   ) => void;
-  readonly subscribe: (connection: EventConnection, address: string, from?: string) => Subscribed;
+  readonly subscribe: (
+    connection: EventConnection,
+    address: string,
+    from?: string,
+  ) => Subscribed;
   readonly unsubscribe: (connection: EventConnection, address: string) => void;
   /** Forgets old events and quiet addresses now (it also happens every minute). */
   readonly sweep: () => void;
@@ -264,9 +268,14 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-box/Hub") {
           }
           connection.subscriptions.clear();
           for (const item of connection.asking) {
-            settle(item.address, (other) => other === item, "UnknownConnection");
+            settle(
+              item.address,
+              (other) => other === item,
+              "UnknownConnection",
+            );
           }
-          if (reason === undefined || response.destroyed) return void response.destroy();
+          if (reason === undefined || response.destroyed)
+            return void response.destroy();
           response.end(sse({ type: "closed", error: reason }));
           // A reader that does not take the last event does not keep the connection.
           const grace = setTimeout(() => response.destroy(), closeGraceMs);
@@ -318,7 +327,10 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-box/Hub") {
           unsent: () => response.writableLength,
         };
         connections.set(id, connection);
-        response.writeHead(200, { ...headers, "content-type": "text/event-stream" });
+        response.writeHead(200, {
+          ...headers,
+          "content-type": "text/event-stream",
+        });
         response.flushHeaders();
         response.socket?.setNoDelay(true);
         send(sse({ type: "open", connection: id }));
@@ -351,7 +363,11 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-box/Hub") {
           // of this address since it was last seen (not another address's, not from before a
           // restart), not ahead of it, and no later event may have been dropped. The event at
           // the position itself need not be kept.
-          if (match?.[1] !== channel.id || !(n <= channel.n) || n < oldest - 1) {
+          if (
+            match?.[1] !== channel.id ||
+            !(n <= channel.n) ||
+            n < oldest - 1
+          ) {
             return "PositionGone";
           }
           replay = channel.kept.filter((kept) => kept.n > n);
@@ -374,7 +390,11 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-box/Hub") {
         memberId: string | undefined,
         reason: { name: string; message: string },
       ) => {
-        settle(address, (item) => memberId === undefined || item.memberId === memberId, "Ended");
+        settle(
+          address,
+          (item) => memberId === undefined || item.memberId === memberId,
+          "Ended",
+        );
         const channel = channels.get(address);
         if (channel === undefined) return 0;
         let ended = 0;
@@ -394,7 +414,8 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-box/Hub") {
       ): Asking | "TooMany" | "UnknownConnection" => {
         const live = connections.get(connection.id);
         if (live === undefined) return "UnknownConnection";
-        if (live.subscriptions.size + live.asking.size >= maxSubscriptions) return "TooMany";
+        if (live.subscriptions.size + live.asking.size >= maxSubscriptions)
+          return "TooMany";
         const item: Pending = {
           memberId: live.memberId,
           address,
@@ -409,7 +430,8 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-box/Hub") {
         const done = () => {
           live.asking.delete(item);
           waiting.delete(item);
-          if (waiting.size === 0 && pending.get(address) === waiting) pending.delete(address);
+          if (waiting.size === 0 && pending.get(address) === waiting)
+            pending.delete(address);
         };
         return {
           signal: item.abort.signal,
@@ -432,7 +454,8 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-box/Hub") {
         connection: (id) => connections.get(id),
         tell: (to, event) => {
           const frame = sse(event);
-          for (const live of connections.values()) if (to(live)) live.send(frame);
+          for (const live of connections.values())
+            if (to(live)) live.send(frame);
         },
         subscribe,
         unsubscribe: (connection, address) => {
@@ -445,7 +468,10 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-box/Hub") {
         sweep,
         held: () => ({
           addresses: channels.size,
-          bytes: [...channels.values()].reduce((sum, channel) => sum + channel.bytes, 0),
+          bytes: [...channels.values()].reduce(
+            (sum, channel) => sum + channel.bytes,
+            0,
+          ),
         }),
       });
     }),

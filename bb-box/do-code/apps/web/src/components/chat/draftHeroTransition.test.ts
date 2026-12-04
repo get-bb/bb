@@ -18,8 +18,14 @@ describe("waitForDraftHeroTransition", () => {
     });
     vi.stubGlobal("document", {
       getAnimations: () => [
-        { id: "unrelated-animation", finished: new Promise<void>(() => undefined) },
-        { id: DRAFT_HERO_TRANSITION_ANIMATION_ID, finished: transitionFinished },
+        {
+          id: "unrelated-animation",
+          finished: new Promise<void>(() => undefined),
+        },
+        {
+          id: DRAFT_HERO_TRANSITION_ANIMATION_ID,
+          finished: transitionFinished,
+        },
       ],
     });
 
@@ -66,7 +72,9 @@ describe("runMobileComposerTransition", () => {
       },
     });
     vi.stubGlobal("window", {
-      matchMedia: (query: string) => ({ matches: query === "(max-width: 639px)" }),
+      matchMedia: (query: string) => ({
+        matches: query === "(max-width: 639px)",
+      }),
     });
 
     const transition = runMobileComposerTransition(() => undefined, {
@@ -98,11 +106,16 @@ describe("runMobileComposerTransition", () => {
       startViewTransition,
     });
     vi.stubGlobal("window", {
-      matchMedia: (query: string) => ({ matches: query === "(max-width: 639px)" }),
+      matchMedia: (query: string) => ({
+        matches: query === "(max-width: 639px)",
+      }),
     });
     const update = vi.fn();
 
-    await runMobileComposerTransition(update, { active: true, durationMs: 360 });
+    await runMobileComposerTransition(update, {
+      active: true,
+      durationMs: 360,
+    });
 
     expect(startViewTransition).toHaveBeenCalledOnce();
     expect(update).toHaveBeenCalledOnce();
@@ -110,7 +123,9 @@ describe("runMobileComposerTransition", () => {
       "--mobile-composer-transition-duration",
       "360ms",
     );
-    expect(style.removeProperty).toHaveBeenCalledWith("--mobile-composer-transition-duration");
+    expect(style.removeProperty).toHaveBeenCalledWith(
+      "--mobile-composer-transition-duration",
+    );
     expect(dataset).not.toHaveProperty("mobileComposerRouteTransition");
   });
 
@@ -125,7 +140,10 @@ describe("runMobileComposerTransition", () => {
     });
     const update = vi.fn();
 
-    await runMobileComposerTransition(update, { active: false, durationMs: 360 });
+    await runMobileComposerTransition(update, {
+      active: false,
+      durationMs: 360,
+    });
 
     expect(startViewTransition).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledOnce();
@@ -142,7 +160,10 @@ describe("runMobileComposerTransition", () => {
     });
     const update = vi.fn();
 
-    await runMobileComposerTransition(update, { active: true, durationMs: 360 });
+    await runMobileComposerTransition(update, {
+      active: true,
+      durationMs: 360,
+    });
 
     expect(startViewTransition).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledOnce();

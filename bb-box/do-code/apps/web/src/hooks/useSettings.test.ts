@@ -1,6 +1,16 @@
 import { DEFAULT_APP_SETTINGS } from "@do-code/protocol";
-import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@do-code/shared/types/settings";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  DEFAULT_CLIENT_SETTINGS,
+  type ClientSettings,
+} from "@do-code/shared/types/settings";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 const persistenceMocks = vi.hoisted(() => ({
   getClientSettings: vi.fn<() => Promise<ClientSettings | null>>(),
@@ -39,7 +49,10 @@ describe("client settings hydration", () => {
     wordWrap: false,
   };
   const onboardingCompletedAt = "2026-09-05T12:00:00.000Z";
-  const complete = (current: ClientSettings) => ({ ...current, onboardingCompletedAt });
+  const complete = (current: ClientSettings) => ({
+    ...current,
+    onboardingCompletedAt,
+  });
 
   it("rejects completion after a failed read and preserves saved preferences on retry", async () => {
     const failure = new Error("storage unavailable");
@@ -53,17 +66,28 @@ describe("client settings hydration", () => {
     expect(getClientSettings()).toBe(DEFAULT_CLIENT_SETTINGS);
 
     const completedSettings = { ...savedSettings, onboardingCompletedAt };
-    await expect(persistClientSettingsUpdate(complete)).resolves.toEqual(completedSettings);
-    expect(persistenceMocks.setClientSettings).toHaveBeenCalledExactlyOnceWith(completedSettings);
+    await expect(persistClientSettingsUpdate(complete)).resolves.toEqual(
+      completedSettings,
+    );
+    expect(persistenceMocks.setClientSettings).toHaveBeenCalledExactlyOnceWith(
+      completedSettings,
+    );
     expect(persistenceMocks.getClientSettings).toHaveBeenCalledTimes(2);
   });
 
   it("uses defaults only after storage confirms no saved settings exist", async () => {
-    const completedSettings = { ...DEFAULT_CLIENT_SETTINGS, onboardingCompletedAt };
+    const completedSettings = {
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt,
+    };
 
-    await expect(persistClientSettingsUpdate(complete)).resolves.toEqual(completedSettings);
+    await expect(persistClientSettingsUpdate(complete)).resolves.toEqual(
+      completedSettings,
+    );
     expect(persistenceMocks.getClientSettings).toHaveBeenCalledOnce();
-    expect(persistenceMocks.setClientSettings).toHaveBeenCalledExactlyOnceWith(completedSettings);
+    expect(persistenceMocks.setClientSettings).toHaveBeenCalledExactlyOnceWith(
+      completedSettings,
+    );
   });
 
   it("holds patches until a pending read supplies the saved preferences", async () => {
@@ -75,9 +99,11 @@ describe("client settings hydration", () => {
         }),
     );
     const persisted = new Promise<ClientSettings>((resolve) => {
-      persistenceMocks.setClientSettings.mockImplementationOnce(async (settings) => {
-        resolve(settings);
-      });
+      persistenceMocks.setClientSettings.mockImplementationOnce(
+        async (settings) => {
+          resolve(settings);
+        },
+      );
     });
 
     const hydration = ensureClientSettingsHydrated();
@@ -87,7 +113,10 @@ describe("client settings hydration", () => {
 
     finishRead(savedSettings);
     await hydration;
-    await expect(persisted).resolves.toEqual({ ...savedSettings, wordWrap: false });
+    await expect(persisted).resolves.toEqual({
+      ...savedSettings,
+      wordWrap: false,
+    });
     expect(persistenceMocks.getClientSettings).toHaveBeenCalledOnce();
   });
 
@@ -103,13 +132,18 @@ describe("client settings hydration", () => {
 
     persistenceMocks.getClientSettings.mockResolvedValue(savedSettings);
     const persisted = new Promise<ClientSettings>((resolve) => {
-      persistenceMocks.setClientSettings.mockImplementationOnce(async (settings) => {
-        resolve(settings);
-      });
+      persistenceMocks.setClientSettings.mockImplementationOnce(
+        async (settings) => {
+          resolve(settings);
+        },
+      );
     });
     persistClientSettingsPatch({ wordWrap: false });
 
-    await expect(persisted).resolves.toEqual({ ...savedSettings, wordWrap: false });
+    await expect(persisted).resolves.toEqual({
+      ...savedSettings,
+      wordWrap: false,
+    });
   });
 
   it("preserves patch order across hydration and a blocked completion write", async () => {
@@ -143,13 +177,20 @@ describe("client settings hydration", () => {
     finishRead(savedSettings);
     await completionWriteStarted;
     persistClientSettingsPatch({ wordWrap: true }, persist);
-    const finalWrite = persistClientSettingsUpdate((current) => current, persist);
+    const finalWrite = persistClientSettingsUpdate(
+      (current) => current,
+      persist,
+    );
 
     finishCompletionWrite();
     await completion;
     await finalWrite;
 
-    const expected = { ...savedSettings, onboardingCompletedAt, wordWrap: true };
+    const expected = {
+      ...savedSettings,
+      onboardingCompletedAt,
+      wordWrap: true,
+    };
     expect(getClientSettings()).toEqual(expected);
     expect(durableSettings).toEqual(expected);
   });
@@ -181,8 +222,14 @@ describe("persistClientSettingsPatch", () => {
     finishFirst();
     await Promise.all([first, second]);
 
-    expect(persistenceMocks.setClientSettings).toHaveBeenNthCalledWith(1, firstSettings);
-    expect(persistenceMocks.setClientSettings).toHaveBeenNthCalledWith(2, secondSettings);
+    expect(persistenceMocks.setClientSettings).toHaveBeenNthCalledWith(
+      1,
+      firstSettings,
+    );
+    expect(persistenceMocks.setClientSettings).toHaveBeenNthCalledWith(
+      2,
+      secondSettings,
+    );
   });
 });
 
@@ -203,9 +250,13 @@ describe("persistClientSettingsUpdate", () => {
       setClientSettings,
     );
 
-    expect(getClientSettings().timestampFormat).toBe(DEFAULT_CLIENT_SETTINGS.timestampFormat);
+    expect(getClientSettings().timestampFormat).toBe(
+      DEFAULT_CLIENT_SETTINGS.timestampFormat,
+    );
     finishPersistence();
-    await expect(pending).resolves.toMatchObject({ timestampFormat: "12-hour" });
+    await expect(pending).resolves.toMatchObject({
+      timestampFormat: "12-hour",
+    });
     expect(getClientSettings().timestampFormat).toBe("12-hour");
   });
 
@@ -240,7 +291,11 @@ describe("persistClientSettingsUpdate", () => {
         durableSettings = settings;
       });
     __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
-    const importedProfile = { id: "profile-import", name: "Imported", kind: "persistent" as const };
+    const importedProfile = {
+      id: "profile-import",
+      name: "Imported",
+      kind: "persistent" as const,
+    };
 
     const pending = persistClientSettingsUpdate(
       (current) => ({
@@ -258,7 +313,9 @@ describe("persistClientSettingsUpdate", () => {
     expect(persist.mock.calls[1]?.[0]).toMatchObject({
       wordWrap: false,
     });
-    expect(persist.mock.calls[1]?.[0].browserProfiles).toContainEqual(importedProfile);
+    expect(persist.mock.calls[1]?.[0].browserProfiles).toContainEqual(
+      importedProfile,
+    );
     expect(durableSettings.wordWrap).toBe(false);
     expect(durableSettings.browserProfiles).toContainEqual(importedProfile);
     expect(getClientSettings().wordWrap).toBe(false);
@@ -284,7 +341,11 @@ describe("persistClientSettingsUpdate", () => {
     __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
 
     void persistClientSettingsPatch({ wordWrap: false }, persist);
-    const importedProfile = { id: "profile-import", name: "Imported", kind: "persistent" as const };
+    const importedProfile = {
+      id: "profile-import",
+      name: "Imported",
+      kind: "persistent" as const,
+    };
     const registration = persistClientSettingsUpdate(
       (current) => ({
         ...current,
@@ -318,19 +379,28 @@ describe("persistClientSettingsUpdate", () => {
       ),
     ).rejects.toBe(failure);
     await expect(
-      persistClientSettingsUpdate((current) => ({ ...current, wordWrap: false }), persist),
+      persistClientSettingsUpdate(
+        (current) => ({ ...current, wordWrap: false }),
+        persist,
+      ),
     ).resolves.toMatchObject({ wordWrap: false });
   });
 });
 
 describe("resolveEnvironmentIdentificationMode", () => {
   it("keeps identification hidden until client settings hydrate", () => {
-    expect(resolveEnvironmentIdentificationMode({ mode: "artwork", settingsHydrated: false })).toBe(
-      "none",
-    );
-    expect(resolveEnvironmentIdentificationMode({ mode: "pill", settingsHydrated: true })).toBe(
-      "pill",
-    );
+    expect(
+      resolveEnvironmentIdentificationMode({
+        mode: "artwork",
+        settingsHydrated: false,
+      }),
+    ).toBe("none");
+    expect(
+      resolveEnvironmentIdentificationMode({
+        mode: "pill",
+        settingsHydrated: true,
+      }),
+    ).toBe("pill");
   });
 
   it("uses a pill instead of artwork with a palette theme", () => {
@@ -368,7 +438,11 @@ describe("resolveEnvironmentIdentificationMode", () => {
 describe("mergeEnvironmentSettings", () => {
   it("puts the person's settings over the device's", () => {
     const settings = mergeEnvironmentSettings(
-      { ...DEFAULT_APP_SETTINGS, followUp: "queue", favoriteModels: ["acme/thinker"] },
+      {
+        ...DEFAULT_APP_SETTINGS,
+        followUp: "queue",
+        favoriteModels: ["acme/thinker"],
+      },
       { ...DEFAULT_CLIENT_SETTINGS, wordWrap: false },
     );
     expect(settings.followUp).toBe("queue");
@@ -396,14 +470,16 @@ describe("onboarding completion persistence", () => {
       onboardingCompletedAt,
     });
 
-    await expect(persistClientSettingsUpdate(complete, persist)).rejects.toBe(failure);
+    await expect(persistClientSettingsUpdate(complete, persist)).rejects.toBe(
+      failure,
+    );
     expect(getClientSettings()).toBe(existingSettings);
     expect(getClientSettings().onboardingCompletedAt).toBeNull();
 
     const completedSettings = { ...existingSettings, onboardingCompletedAt };
-    await expect(persistClientSettingsUpdate(complete, persist)).resolves.toEqual(
-      completedSettings,
-    );
+    await expect(
+      persistClientSettingsUpdate(complete, persist),
+    ).resolves.toEqual(completedSettings);
     expect(getClientSettings()).toEqual(completedSettings);
     expect(persist).toHaveBeenLastCalledWith(completedSettings);
   });

@@ -17,6 +17,7 @@ looks like the shell, light or dark as the shell is, when it is drawn with:
   `Page`, `ListRow` and `TaskDialog` put `data-*` attributes on their element, for a page's
   tests. Everything else is Astryx's own component, imported from `@astryxdesign/core/<Name>`
   (its docs: `node_modules/@astryxdesign/core/docs.mjs`).
+
 - **`@bb-box/app-kit/react`**: `SessionProvider` and the hooks `useSession`, `useTheme`,
   `useConnection`, `useBackend`, `useCall`, `useLive` and `useMembers`, over
   `@bb-box/app-kit/frontend` (`connect`, calls, subscriptions, `navigate`, `open`).
@@ -99,7 +100,13 @@ function Notes() {
               <ListRow
                 key={note.id}
                 name={note.title}
-                end={<Button size="sm" label="Open" onClick={() => bb.navigate(`/n/${note.id}`)} />}
+                end={
+                  <Button
+                    size="sm"
+                    label="Open"
+                    onClick={() => bb.navigate(`/n/${note.id}`)}
+                  />
+                }
               />
             ))}
           </Group>

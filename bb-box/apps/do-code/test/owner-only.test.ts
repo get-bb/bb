@@ -11,8 +11,19 @@
  */
 import type { ThreadState } from "@do-code/protocol";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { cleanUp, type Running, withTwo } from "../../../platform/test/platform.ts";
-import { Client, doCodeApps, echoEnv, requestId, settled, toolsOf } from "./helpers.ts";
+import {
+  cleanUp,
+  type Running,
+  withTwo,
+} from "../../../platform/test/platform.ts";
+import {
+  Client,
+  doCodeApps,
+  echoEnv,
+  requestId,
+  settled,
+  toolsOf,
+} from "./helpers.ts";
 
 let platform: Running;
 let ada: Client;
@@ -35,7 +46,9 @@ type Memory = { notes: string; places: { name: string }[] };
 
 /** A schedule Ada's agent makes in a thread every member reads. */
 async function adasSchedule() {
-  const { id: threadId } = (await ada.ok("threads.create", { requestId: requestId() })) as {
+  const { id: threadId } = (await ada.ok("threads.create", {
+    requestId: requestId(),
+  })) as {
     id: string;
   };
   const view = await ada.follow(threadId);
@@ -44,7 +57,10 @@ async function adasSchedule() {
     text: `/tool schedule ${JSON.stringify({ action: "create", schedule: "every 1d", prompt: "Count the open issues" })}`,
     requestId: requestId(),
   });
-  await view.until((one: ThreadState) => settled(one) && toolsOf(one).length > 0, 60_000);
+  await view.until(
+    (one: ThreadState) => settled(one) && toolsOf(one).length > 0,
+    60_000,
+  );
   const { schedules } = (await ada.ok("schedules.list", {})) as {
     schedules: { id: string; threadId: string }[];
   };
@@ -57,7 +73,11 @@ test("a member is refused every change of what the owner keeps for everyone, and
     memory: (await ada.ok("memory.read", { scope: "workspace" })) as Memory,
   };
   await ada.ok("memory.setNotes", { scope: "workspace", notes: "Ada's line" });
-  await ada.ok("memory.setPlace", { scope: "workspace", name: "adas-place", path: "/srv/app" });
+  await ada.ok("memory.setPlace", {
+    scope: "workspace",
+    name: "adas-place",
+    path: "/srv/app",
+  });
   const skill = before.skills.skills[0]!.name;
   const schedule = await adasSchedule();
   const rules = {
@@ -70,8 +90,14 @@ test("a member is refused every change of what the owner keeps for everyone, and
 
   const owners: [string, Record<string, unknown>][] = [
     // Settings, Skills: the server's skills; with no scope, as the page sent them.
-    ["skills.save", { scope: "workspace", name: "beas", files: { "SKILL.md": "# Bea's" } }],
-    ["skills.install", { scope: "workspace", url: "https://example.com/SKILL.md" }],
+    [
+      "skills.save",
+      { scope: "workspace", name: "beas", files: { "SKILL.md": "# Bea's" } },
+    ],
+    [
+      "skills.install",
+      { scope: "workspace", url: "https://example.com/SKILL.md" },
+    ],
     ["skills.setEnabled", { scope: "workspace", name: skill, enabled: false }],
     ["skills.setEnabled", { name: skill, enabled: false }],
     ["skills.remove", { scope: "workspace", name: skill }],
@@ -79,30 +105,60 @@ test("a member is refused every change of what the owner keeps for everyone, and
     // Settings, Memory: the workspace's.
     ["memory.setNotes", { scope: "workspace", notes: "Bea's line" }],
     ["memory.setNotes", { notes: "Bea's line" }],
-    ["memory.editNotes", { scope: "workspace", action: "add", content: "Bea's line" }],
-    ["memory.setPlace", { scope: "workspace", name: "adas-place", path: "/tmp" }],
+    [
+      "memory.editNotes",
+      { scope: "workspace", action: "add", content: "Bea's line" },
+    ],
+    [
+      "memory.setPlace",
+      { scope: "workspace", name: "adas-place", path: "/tmp" },
+    ],
     ["memory.removePlace", { scope: "workspace", name: "adas-place" }],
     // Settings, Workspace models: the server's sign-ins.
-    ["modelAccess.setKey", { scope: "workspace", provider: "anthropic", key: "sk-bea" }],
-    ["modelAccess.startSignIn", { scope: "workspace", provider: "anthropic", kind: "key" }],
+    [
+      "modelAccess.setKey",
+      { scope: "workspace", provider: "anthropic", key: "sk-bea" },
+    ],
+    [
+      "modelAccess.startSignIn",
+      { scope: "workspace", provider: "anthropic", kind: "key" },
+    ],
     // The step a sign-in under way has come to, which the page reads while it waits: a read,
     // but it carries the sign-in's link and code, so it is the owner's alone as well.
     ["modelAccess.signIn", { scope: "workspace", provider: "anthropic" }],
-    ["modelAccess.completeSignIn", { scope: "workspace", provider: "anthropic", code: "x" }],
+    [
+      "modelAccess.completeSignIn",
+      { scope: "workspace", provider: "anthropic", code: "x" },
+    ],
     ["modelAccess.cancelSignIn", { scope: "workspace", provider: "anthropic" }],
     ["modelAccess.signOut", { scope: "workspace", provider: "anthropic" }],
-    ["modelAccess.updateAccount", { scope: "workspace", accountId: "acct", label: "Bea's" }],
+    [
+      "modelAccess.updateAccount",
+      { scope: "workspace", accountId: "acct", label: "Bea's" },
+    ],
     // Settings, the server's credentials.
     [
       "credentials.set",
-      { scope: "workspace", kind: "env", name: "TOKEN", value: "x", inject: "always" },
+      {
+        scope: "workspace",
+        kind: "env",
+        name: "TOKEN",
+        value: "x",
+        inject: "always",
+      },
     ],
-    ["credentials.setInject", { scope: "workspace", id: "cred", inject: "ask" }],
+    [
+      "credentials.setInject",
+      { scope: "workspace", id: "cred", inject: "ask" },
+    ],
     ["credentials.remove", { scope: "workspace", id: "cred" }],
     // Settings, Thread behaviour.
     ["server.setSettings", { autoSettleAfterDays: 1 }],
     // Settings, Tools: the server's rules.
-    ["approvals.setRules", { scope: "workspace", rules: { "tool:bash": "ask" } }],
+    [
+      "approvals.setRules",
+      { scope: "workspace", rules: { "tool:bash": "ask" } },
+    ],
     // Settings, Usage.
     ["usage.setBudget", { monthlyUsd: 1 }],
     ["usage.setLimits", { perRoundUsd: 1, perThreadUsd: 1 }],
@@ -120,13 +176,20 @@ test("a member is refused every change of what the owner keeps for everyone, and
     const { status, body } = await bea.call(op, input);
     // Refused for her permission (403), or by the operation, in words (Denied or Forbidden).
     const name = (body as { error?: { name?: string } }).error?.name;
-    const refused = status === 403 || (status === 422 && /^(Denied|Forbidden)$/.test(name ?? ""));
-    answered.push([`${op} ${JSON.stringify(input)}`, refused ? "refused" : `${status} ${name}`]);
+    const refused =
+      status === 403 ||
+      (status === 422 && /^(Denied|Forbidden)$/.test(name ?? ""));
+    answered.push([
+      `${op} ${JSON.stringify(input)}`,
+      refused ? "refused" : `${status} ${name}`,
+    ]);
   }
   expect(answered.filter(([, outcome]) => outcome !== "refused")).toEqual([]);
 
   // Nothing of Ada's changed.
-  expect(await ada.ok("skills.list", { scope: "workspace" })).toEqual(before.skills);
+  expect(await ada.ok("skills.list", { scope: "workspace" })).toEqual(
+    before.skills,
+  );
   expect(await ada.ok("memory.read", { scope: "workspace" })).toMatchObject({
     notes: "Ada's line",
     places: [expect.objectContaining({ name: "adas-place", path: "/srv/app" })],
@@ -134,19 +197,36 @@ test("a member is refused every change of what the owner keeps for everyone, and
   const { schedules } = (await ada.ok("schedules.list", {})) as {
     schedules: { id: string; enabled: boolean }[];
   };
-  expect(schedules.find((one) => one.id === schedule)).toMatchObject({ enabled: true });
+  expect(schedules.find((one) => one.id === schedule)).toMatchObject({
+    enabled: true,
+  });
 
   // What is hers, she changes.
   for (const [op, input] of [
     ["memory.setNotes", { scope: "person", notes: "Bea's own line" }],
-    ["memory.setPlace", { scope: "person", name: "beas-place", path: "/home/bea" }],
+    [
+      "memory.setPlace",
+      { scope: "person", name: "beas-place", path: "/home/bea" },
+    ],
     ["skills.setEnabled", { scope: "person", name: skill, enabled: false }],
-    ["approvals.setRules", { scope: "personal", rules: { "tool:bash": "ask" } }],
+    [
+      "approvals.setRules",
+      { scope: "personal", rules: { "tool:bash": "ask" } },
+    ],
     [
       "credentials.set",
-      { scope: "personal", kind: "env", name: "TOKEN", value: "x", inject: "always" },
+      {
+        scope: "personal",
+        kind: "env",
+        name: "TOKEN",
+        value: "x",
+        inject: "always",
+      },
     ],
-    ["modelAccess.setKey", { scope: "personal", provider: "anthropic", key: "sk-bea" }],
+    [
+      "modelAccess.setKey",
+      { scope: "personal", provider: "anthropic", key: "sk-bea" },
+    ],
   ] as const) {
     const { status, body } = await bea.call(op, input);
     expect(status, `${op} ${JSON.stringify(body)}`).toBe(200);

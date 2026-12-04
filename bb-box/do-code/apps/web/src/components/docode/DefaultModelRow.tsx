@@ -26,7 +26,10 @@ interface OfferedModels {
 
 const SERVER_DEFAULT = "__server-default__";
 
-const SOURCE_LABELS: Record<NonNullable<AccountModelOption["source"]>, string> = {
+const SOURCE_LABELS: Record<
+  NonNullable<AccountModelOption["source"]>,
+  string
+> = {
   personal: "your sign-in",
   workspace: "your workspace's sign-in",
   deployment: "this server",
@@ -34,7 +37,10 @@ const SOURCE_LABELS: Record<NonNullable<AccountModelOption["source"]>, string> =
 
 /** The models in the order they came, under the provider and sign-in each comes from. */
 function groupModels(models: ReadonlyArray<AccountModelOption>) {
-  const groups = new Map<string, { label: string; models: AccountModelOption[] }>();
+  const groups = new Map<
+    string,
+    { label: string; models: AccountModelOption[] }
+  >();
   for (const model of models) {
     const provider = model.provider ?? "This server";
     const label =
@@ -55,25 +61,36 @@ export function DefaultModelRow({
   readonly me: CurrentUser;
   readonly reload: () => Promise<void>;
 }) {
-  const offered = useApiQuery<OfferedModels>("models", (signal) => api.get("/models", { signal }));
+  const offered = useApiQuery<OfferedModels>("models", (signal) =>
+    api.get("/models", { signal }),
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const models = offered.data?.models ?? [];
   const groups = useMemo(() => groupModels(models), [models]);
   const chosen = me.defaults.model;
-  const nameOf = (id: string) => models.find((model) => model.id === id)?.name ?? id;
+  const nameOf = (id: string) =>
+    models.find((model) => model.id === id)?.name ?? id;
   const serverDefault = offered.data ? nameOf(offered.data.default) : null;
   const serverDefaultLabel =
-    serverDefault === null ? "Server default" : `Server default (${serverDefault})`;
+    serverDefault === null
+      ? "Server default"
+      : `Server default (${serverDefault})`;
   // A choice whose sign-in has since gone is still what is saved, so it is still shown.
-  const chosenIsOffered = chosen === null || models.some((model) => model.id === chosen);
+  const chosenIsOffered =
+    chosen === null || models.some((model) => model.id === chosen);
   const options: SelectorOptionType[] = [
     { value: SERVER_DEFAULT, label: serverDefaultLabel },
-    ...(!chosenIsOffered && chosen !== null ? [{ value: chosen, label: chosen }] : []),
+    ...(!chosenIsOffered && chosen !== null
+      ? [{ value: chosen, label: chosen }]
+      : []),
     ...groups.map((group) => ({
       type: "section" as const,
       title: group.label,
-      options: group.models.map((model) => ({ value: model.id, label: model.name })),
+      options: group.models.map((model) => ({
+        value: model.id,
+        label: model.name,
+      })),
     })),
   ];
 
@@ -116,7 +133,9 @@ export function DefaultModelRow({
           // One line, cut with an ellipsis where it is longer than the row's select.
           renderValue={(option) => (
             <span className="block truncate">
-              {option.value === SERVER_DEFAULT ? serverDefaultLabel : nameOf(option.value)}
+              {option.value === SERVER_DEFAULT
+                ? serverDefaultLabel
+                : nameOf(option.value)}
             </span>
           )}
           onChange={(value) => {

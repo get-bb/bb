@@ -36,7 +36,11 @@ export class DocStore {
     this.#harness = harness;
   }
 
-  #token(kind: string, version: number, initial: () => JsonObject): SessionDocToken<JsonObject> {
+  #token(
+    kind: string,
+    version: number,
+    initial: () => JsonObject,
+  ): SessionDocToken<JsonObject> {
     let token = this.#tokens.get(kind);
     if (token === undefined) {
       token = defineDoc<JsonObject>({
@@ -53,10 +57,15 @@ export class DocStore {
 
   /** A handle on a document held here. */
   handle<T extends JsonObject>(def: DocDef<T>): DocHandle<T> {
-    const token = this.#token(def.kind, def.version, def.initial) as unknown as SessionDocToken<T>;
+    const token = this.#token(
+      def.kind,
+      def.version,
+      def.initial,
+    ) as unknown as SessionDocToken<T>;
     return {
       get: async () =>
-        (await (await this.#harness()).snapshot(token, context)) ?? Object.freeze(def.initial()),
+        (await (await this.#harness()).snapshot(token, context)) ??
+        Object.freeze(def.initial()),
       update: async (change) =>
         (await this.#harness()).commit(async (tx) => {
           const result = change((await tx.doc(token)) as T);
@@ -69,7 +78,10 @@ export class DocStore {
   }
 
   /** Call `listener` after every change to a document held here. Resolves with how to stop. */
-  async watch<T extends JsonObject>(def: DocDef<T>, listener: () => void): Promise<() => void> {
+  async watch<T extends JsonObject>(
+    def: DocDef<T>,
+    listener: () => void,
+  ): Promise<() => void> {
     const token = this.#token(def.kind, def.version, def.initial);
     const harness = await this.#harness();
     // A document can only be watched once it exists.
@@ -97,7 +109,11 @@ export class DocStore {
    * Replace a document from afar, if it has not changed since `expected`. Resolves false when it
    * has, and the sender tries again from what is there now.
    */
-  async write(kind: string, expected: number, value: JsonObject): Promise<boolean> {
+  async write(
+    kind: string,
+    expected: number,
+    value: JsonObject,
+  ): Promise<boolean> {
     const harness = await this.#harness();
     const token = this.#token(kind, 1, () => ({}));
     return harness.commit(async (tx) => {
@@ -135,7 +151,8 @@ export function remoteDoc<T extends JsonObject>(
       `The document ${def.kind} was not answered within ${Math.round(waitMs / 1000)} s.`,
       async (signal) => {
         const response = await stub().fetch(new Request(path, { signal }));
-        if (!response.ok) throw new Error(`The document ${def.kind} could not be read`);
+        if (!response.ok)
+          throw new Error(`The document ${def.kind} could not be read`);
         const { value, rev } = (await response.json()) as StoredDoc;
         return { value: (value as T | null) ?? def.initial(), rev };
       },
@@ -161,7 +178,9 @@ export function remoteDoc<T extends JsonObject>(
         if (response.status !== 409)
           throw new Error(`The document ${def.kind} could not be changed`);
       }
-      throw new Error(`The document ${def.kind} kept changing while it was being changed`);
+      throw new Error(
+        `The document ${def.kind} kept changing while it was being changed`,
+      );
     },
   };
 }
@@ -174,9 +193,19 @@ export async function serveDocs(
 ): Promise<Response> {
   if (request.method === "GET") return Response.json(await store.read(kind));
   if (request.method === "PUT") {
-    const { expected, value } = (await request.json()) as { expected?: number; value?: JsonObject };
-    if (typeof expected !== "number" || typeof value !== "object" || value === null) {
-      return Response.json({ error: "expected and value are required" }, { status: 400 });
+    const { expected, value } = (await request.json()) as {
+      expected?: number;
+      value?: JsonObject;
+    };
+    if (
+      typeof expected !== "number" ||
+      typeof value !== "object" ||
+      value === null
+    ) {
+      return Response.json(
+        { error: "expected and value are required" },
+        { status: 400 },
+      );
     }
     const written = await store.write(kind, expected, value);
     return written

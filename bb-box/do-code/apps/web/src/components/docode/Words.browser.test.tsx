@@ -8,10 +8,14 @@ vi.mock(import("./api"), async (original) => {
   const actual = await original();
   const get = async (path: string) => {
     if (path === "/credentials") return { items: [] };
-    if (path === "/github/connection") return { connected: false, deviceFlow: false };
+    if (path === "/github/connection")
+      return { connected: false, deviceFlow: false };
     throw new actual.ApiError(`Nothing for ${path}`, 404, null);
   };
-  return { ...actual, api: { ...actual.api, get: get as typeof actual.api.get } };
+  return {
+    ...actual,
+    api: { ...actual.api, get: get as typeof actual.api.get },
+  };
 });
 
 import { CredentialsPage } from "./CredentialsPage";
@@ -24,7 +28,11 @@ import { licenseLine } from "../settings/OpenSourceLicenses";
 import { themeEditorHint } from "../settings/ThemeEditorPanel";
 
 const ready = () =>
-  useMeStore.setState({ status: "ready", error: null, me: { id: "user_1" } as never });
+  useMeStore.setState({
+    status: "ready",
+    error: null,
+    me: { id: "user_1" } as never,
+  });
 
 // do-code: bb box has no sandboxes: threads work on people's own computers, and the pages say
 // so, and nothing else, in words a person reads without knowing Do Code's insides.
@@ -34,9 +42,14 @@ describe("Settings words", () => {
     async (scope) => {
       ready();
       await using screen = await render(<CredentialsPage scope={scope} />, {
-        router: scope === "personal" ? "/settings/credentials" : "/settings/workspace-credentials",
+        router:
+          scope === "personal"
+            ? "/settings/credentials"
+            : "/settings/workspace-credentials",
       });
-      await expect.poll(() => screen.container.textContent).toContain("Stored credentials");
+      await expect
+        .poll(() => screen.container.textContent)
+        .toContain("Stored credentials");
       const text = screen.container.textContent ?? "";
       expect(text).not.toMatch(/sandbox/i);
       expect(text).toContain("There is none here");
@@ -45,27 +58,37 @@ describe("Settings words", () => {
 
   it("GitHub speaks of computers, not sandboxes", async () => {
     ready();
-    await using screen = await render(<GitHubSettings />, { router: "/settings/github" });
-    await expect.poll(() => screen.container.textContent).toContain("Not connected");
+    await using screen = await render(<GitHubSettings />, {
+      router: "/settings/github",
+    });
+    await expect
+      .poll(() => screen.container.textContent)
+      .toContain("Not connected");
     const text = screen.container.textContent ?? "";
     expect(text).not.toMatch(/sandbox/i);
     expect(text).toContain("never put on a computer");
   });
 
   it("a repository is drawn with a repository's mark, not initials that read as read-only", async () => {
-    await using screen = await render(<RepositoryTile name="repo" />, { router: false });
+    await using screen = await render(<RepositoryTile name="repo" />, {
+      router: false,
+    });
     expect(screen.container.textContent).toBe("");
-    expect(screen.container.querySelector("svg[data-repository-tile='repo']")).not.toBeNull();
+    expect(
+      screen.container.querySelector("svg[data-repository-tile='repo']"),
+    ).not.toBeNull();
   });
 });
 
 // No "·" between the parts of a line a person reads (bb box's rule).
 describe("No dots", () => {
   it("a Models account named apart from its sign-in reads as words", () => {
-    expect(accountTitle({ label: "Work", name: "ada@example.com" })).toBe("Work (ada@example.com)");
-    expect(accountTitle({ label: "ada@example.com", name: "ada@example.com" })).toBe(
-      "ada@example.com",
+    expect(accountTitle({ label: "Work", name: "ada@example.com" })).toBe(
+      "Work (ada@example.com)",
     );
+    expect(
+      accountTitle({ label: "ada@example.com", name: "ada@example.com" }),
+    ).toBe("ada@example.com");
   });
 
   it.each(["open", "draft", "closed", "merged"] as const)(
@@ -82,9 +105,12 @@ describe("No dots", () => {
         updatedAt: now - 3 * 3_600_000,
         mergedAt: state === "merged" ? now : null,
       };
-      await using screen = await render(<PullRequestRow pull={pull} now={now} />, {
-        router: false,
-      });
+      await using screen = await render(
+        <PullRequestRow pull={pull} now={now} />,
+        {
+          router: false,
+        },
+      );
       const text = screen.container.textContent ?? "";
       expect(text).not.toContain("·");
       expect(text).toContain("repo #12");
@@ -114,7 +140,9 @@ describe("No dots", () => {
   it("a license's line on Open source licenses", () => {
     const entry = { license: "MIT", bundles: ["web", "server"] } as const;
     expect(licenseLine(entry)).toBe("MIT in Web and Server");
-    expect(licenseLine({ license: "ISC", bundles: ["web"] })).toBe("ISC in Web");
+    expect(licenseLine({ license: "ISC", bundles: ["web"] })).toBe(
+      "ISC in Web",
+    );
     expect(licenseLine({ license: "ISC", bundles: [] })).toBe("ISC");
   });
 
@@ -122,15 +150,15 @@ describe("No dots", () => {
     expect(themeEditorHint({ inspecting: true, role: null, uses: null })).toBe(
       "Select an element, or press Esc to cancel",
     );
-    expect(themeEditorHint({ inspecting: false, role: "Background", uses: 3 })).toBe(
-      "Background, used 3 times",
-    );
-    expect(themeEditorHint({ inspecting: false, role: "Accent", uses: 1 })).toBe(
-      "Accent, used once",
-    );
-    expect(themeEditorHint({ inspecting: false, role: "Accent", uses: null })).toBe(
-      "Accent, not used",
-    );
+    expect(
+      themeEditorHint({ inspecting: false, role: "Background", uses: 3 }),
+    ).toBe("Background, used 3 times");
+    expect(
+      themeEditorHint({ inspecting: false, role: "Accent", uses: 1 }),
+    ).toBe("Accent, used once");
+    expect(
+      themeEditorHint({ inspecting: false, role: "Accent", uses: null }),
+    ).toBe("Accent, not used");
     expect(themeEditorHint({ inspecting: false, role: null, uses: null })).toBe(
       "Select a color below",
     );

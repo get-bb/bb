@@ -18,8 +18,17 @@ import {
   type ThreadTopicItem,
   type ToolPart,
 } from "@do-code/protocol";
-import { type Events, isOpen, openEvents } from "../../../platform/test/events.ts";
-import { appsDir, frameCall, type Person, type Running } from "../../../platform/test/platform.ts";
+import {
+  type Events,
+  isOpen,
+  openEvents,
+} from "../../../platform/test/events.ts";
+import {
+  appsDir,
+  frameCall,
+  type Person,
+  type Running,
+} from "../../../platform/test/platform.ts";
 
 import { doCodeApp } from "./backend.ts";
 
@@ -53,7 +62,10 @@ export class Client {
 
   async frameToken() {
     if (this.token === undefined || Date.now() - this.token.at > 120_000) {
-      this.token = { value: await this.person.frameToken("do-code"), at: Date.now() };
+      this.token = {
+        value: await this.person.frameToken("do-code"),
+        at: Date.now(),
+      };
     }
     return this.token.value;
   }
@@ -70,24 +82,34 @@ export class Client {
   /** The answer of a call that must succeed. */
   async ok(op: string, input: unknown) {
     const { status, body } = await this.call(op, input);
-    if (status !== 200) throw new Error(`${op} answered ${status}: ${JSON.stringify(body)}`);
+    if (status !== 200)
+      throw new Error(`${op} answered ${status}: ${JSON.stringify(body)}`);
     return body;
   }
 
   /** One event connection, with nothing subscribed yet. */
   async events(): Promise<Events> {
-    const events = await openEvents(this.platform.port, this.ws, await this.frameToken());
+    const events = await openEvents(
+      this.platform.port,
+      this.ws,
+      await this.frameToken(),
+    );
     if (!isOpen(events)) throw new Error(JSON.stringify(events));
     return events;
   }
 
   /** Subscribe on a connection; `from` replays what came after that platform position. */
   async subscribe(events: Events, topic: string, from?: string) {
-    return frameCall(this.platform.url, await this.frameToken(), `/api/w/${this.ws}/subscribe`, {
-      connection: events.connection,
-      topic: `${API}/${topic}`,
-      ...(from === undefined ? {} : { from }),
-    });
+    return frameCall(
+      this.platform.url,
+      await this.frameToken(),
+      `/api/w/${this.ws}/subscribe`,
+      {
+        connection: events.connection,
+        topic: `${API}/${topic}`,
+        ...(from === undefined ? {} : { from }),
+      },
+    );
   }
 
   /** Follow a thread as the page does: subscribe first, then read. */
@@ -128,7 +150,9 @@ export class Told {
   }
 
   all(): MemberEvent[] {
-    return eventsOn(this.events, `member/${this.id}`).map(({ item }) => item as MemberEvent);
+    return eventsOn(this.events, `member/${this.id}`).map(
+      ({ item }) => item as MemberEvent,
+    );
   }
 
   /** Waits for an event after the first `after` that `check` takes, and answers it. */
@@ -201,17 +225,24 @@ export class View {
 
   async read() {
     // As a page does: a backend that is starting again answers in a moment.
-    let answer = await this.client.call("threads.state", { threadId: this.threadId });
+    let answer = await this.client.call("threads.state", {
+      threadId: this.threadId,
+    });
     // `Unavailable` while the thread's publisher starts; a 5xx while the backend does.
     const again = () =>
       answer.status >= 500 ||
-      (answer.body as { error?: { name?: string } })?.error?.name === "Unavailable";
+      (answer.body as { error?: { name?: string } })?.error?.name ===
+        "Unavailable";
     for (let tries = 0; again() && tries < 60; tries++) {
       await new Promise((resolve) => setTimeout(resolve, 250));
-      answer = await this.client.call("threads.state", { threadId: this.threadId });
+      answer = await this.client.call("threads.state", {
+        threadId: this.threadId,
+      });
     }
     if (answer.status !== 200) {
-      throw new Error(`threads.state answered ${answer.status}: ${JSON.stringify(answer.body)}`);
+      throw new Error(
+        `threads.state answered ${answer.status}: ${JSON.stringify(answer.body)}`,
+      );
     }
     const { at, ...state } = answer.body as ThreadStateAt;
     if (at === null) throw new Error("threads.state gave a page no mark.");
@@ -239,7 +270,10 @@ export class View {
   }
 
   /** Waits until the state is as `done` says, from what arrives on the topic. */
-  async until(done: (state: ThreadState) => boolean, timeoutMs = 30_000): Promise<ThreadState> {
+  async until(
+    done: (state: ThreadState) => boolean,
+    timeoutMs = 30_000,
+  ): Promise<ThreadState> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
       await this.catchUp();
@@ -251,7 +285,10 @@ export class View {
       }
       const seen = this.events.messages.length;
       await this.events
-        .waitFor((messages) => messages.length > seen, Math.min(1000, deadline - Date.now()))
+        .waitFor(
+          (messages) => messages.length > seen,
+          Math.min(1000, deadline - Date.now()),
+        )
         .catch(() => undefined);
     }
   }
@@ -265,7 +302,9 @@ export const toolsOf = (state: ThreadState): ToolPart[] =>
 
 /** A thread that has come to rest with the agent's answer last. */
 export const settled = (state: ThreadState) =>
-  !state.busy && state.status !== "working" && state.messages.at(-1)?.role === "assistant";
+  !state.busy &&
+  state.status !== "working" &&
+  state.messages.at(-1)?.role === "assistant";
 
 /**
  * The key Do Code seals sign-ins and signs links with, as its backend derives it: from its app's
@@ -280,5 +319,7 @@ export function doCodeSecret(platformDataDir: string): string {
   const app = Buffer.from(
     hkdfSync("sha256", key, Buffer.alloc(0), "bb-box app secret\0do-code", 32),
   ).toString("base64url");
-  return Buffer.from(hkdfSync("sha256", app, "", "do-code auth", 32)).toString("base64url");
+  return Buffer.from(hkdfSync("sha256", app, "", "do-code auth", 32)).toString(
+    "base64url",
+  );
 }

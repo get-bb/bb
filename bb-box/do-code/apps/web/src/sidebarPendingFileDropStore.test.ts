@@ -47,15 +47,21 @@ describe("sidebarPendingFileDropStore", () => {
     store.queuePendingFileDrop(makeEntry("env-1", "thread-1", files));
 
     expect(
-      useSidebarPendingFileDropStore.getState().consumePendingFileDrop(refOf("env-1", "thread-1")),
+      useSidebarPendingFileDropStore
+        .getState()
+        .consumePendingFileDrop(refOf("env-1", "thread-1")),
     ).toEqual(files);
     expect(useSidebarPendingFileDropStore.getState().pending).toEqual([]);
   });
 
   it("accumulates repeat drops onto the same thread instead of replacing", () => {
     const store = useSidebarPendingFileDropStore.getState();
-    store.queuePendingFileDrop(makeEntry("env-1", "thread-1", makeFiles("a.png")));
-    store.queuePendingFileDrop(makeEntry("env-1", "thread-1", makeFiles("b.png")));
+    store.queuePendingFileDrop(
+      makeEntry("env-1", "thread-1", makeFiles("a.png")),
+    );
+    store.queuePendingFileDrop(
+      makeEntry("env-1", "thread-1", makeFiles("b.png")),
+    );
 
     expect(
       fileNames(
@@ -69,8 +75,12 @@ describe("sidebarPendingFileDropStore", () => {
 
   it("keeps drops for other threads when consuming one thread", () => {
     const store = useSidebarPendingFileDropStore.getState();
-    store.queuePendingFileDrop(makeEntry("env-1", "thread-1", makeFiles("a.png")));
-    store.queuePendingFileDrop(makeEntry("env-1", "thread-2", makeFiles("b.png")));
+    store.queuePendingFileDrop(
+      makeEntry("env-1", "thread-1", makeFiles("a.png")),
+    );
+    store.queuePendingFileDrop(
+      makeEntry("env-1", "thread-2", makeFiles("b.png")),
+    );
 
     expect(
       fileNames(
@@ -84,8 +94,12 @@ describe("sidebarPendingFileDropStore", () => {
 
   it("clears only the drop matching a stale navigation's id", () => {
     const store = useSidebarPendingFileDropStore.getState();
-    const firstId = store.queuePendingFileDrop(makeEntry("env-1", "thread-1", makeFiles("a.png")));
-    store.queuePendingFileDrop(makeEntry("env-1", "thread-1", makeFiles("b.png")));
+    const firstId = store.queuePendingFileDrop(
+      makeEntry("env-1", "thread-1", makeFiles("a.png")),
+    );
+    store.queuePendingFileDrop(
+      makeEntry("env-1", "thread-1", makeFiles("b.png")),
+    );
 
     useSidebarPendingFileDropStore.getState().clearPendingFileDrop(firstId);
     expect(
@@ -99,8 +113,12 @@ describe("sidebarPendingFileDropStore", () => {
 
   it("keeps a newer drop deliverable after the first navigation fails", () => {
     const store = useSidebarPendingFileDropStore.getState();
-    const firstId = store.queuePendingFileDrop(makeEntry("env-1", "thread-1", makeFiles("a.png")));
-    const secondId = store.queuePendingFileDrop(makeEntry("env-1", "thread-1", makeFiles("b.png")));
+    const firstId = store.queuePendingFileDrop(
+      makeEntry("env-1", "thread-1", makeFiles("a.png")),
+    );
+    const secondId = store.queuePendingFileDrop(
+      makeEntry("env-1", "thread-1", makeFiles("b.png")),
+    );
 
     useSidebarPendingFileDropStore.getState().clearPendingFileDrop(firstId);
     const remaining = useSidebarPendingFileDropStore.getState().pending;
@@ -120,9 +138,15 @@ describe("sidebarPendingFileDropStore", () => {
 
   it("clears every drop for a missing thread", () => {
     const store = useSidebarPendingFileDropStore.getState();
-    store.queuePendingFileDrop(makeEntry("env-1", "thread-1", makeFiles("a.png")));
-    store.queuePendingFileDrop(makeEntry("env-1", "thread-1", makeFiles("b.png")));
-    store.queuePendingFileDrop(makeEntry("env-1", "thread-2", makeFiles("c.png")));
+    store.queuePendingFileDrop(
+      makeEntry("env-1", "thread-1", makeFiles("a.png")),
+    );
+    store.queuePendingFileDrop(
+      makeEntry("env-1", "thread-1", makeFiles("b.png")),
+    );
+    store.queuePendingFileDrop(
+      makeEntry("env-1", "thread-2", makeFiles("c.png")),
+    );
 
     useSidebarPendingFileDropStore
       .getState()
@@ -142,7 +166,9 @@ describe("sidebarPendingFileDropStore", () => {
     store.queuePendingFileDrop(makeEntry("a", "b:c", makeFiles("a.png")));
 
     expect(
-      useSidebarPendingFileDropStore.getState().consumePendingFileDrop(refOf("a:b", "c")),
+      useSidebarPendingFileDropStore
+        .getState()
+        .consumePendingFileDrop(refOf("a:b", "c")),
     ).toBeNull();
     expect(useSidebarPendingFileDropStore.getState().pending).toHaveLength(1);
   });
@@ -150,8 +176,14 @@ describe("sidebarPendingFileDropStore", () => {
 
 describe("isSameSidebarThreadRef", () => {
   it("compares fields, not joined keys", () => {
-    expect(isSameSidebarThreadRef(refOf("a", "b:c"), refOf("a", "b:c"))).toBe(true);
-    expect(isSameSidebarThreadRef(refOf("a", "b:c"), refOf("a:b", "c"))).toBe(false);
-    expect(isSameSidebarThreadRef(refOf("a", "b"), refOf("a", "c"))).toBe(false);
+    expect(isSameSidebarThreadRef(refOf("a", "b:c"), refOf("a", "b:c"))).toBe(
+      true,
+    );
+    expect(isSameSidebarThreadRef(refOf("a", "b:c"), refOf("a:b", "c"))).toBe(
+      false,
+    );
+    expect(isSameSidebarThreadRef(refOf("a", "b"), refOf("a", "c"))).toBe(
+      false,
+    );
   });
 });

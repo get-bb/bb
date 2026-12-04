@@ -27,7 +27,8 @@
       const show = (path) => (where.textContent = `Drawn at ${path}`);
       const channel = new MessageChannel();
       channel.port1.onmessage = (event) => {
-        if (event.data.type === "init" || event.data.type === "navigate") show(event.data.path);
+        if (event.data.type === "init" || event.data.type === "navigate")
+          show(event.data.path);
       };
       parent.postMessage({ bb: 1, type: "ready" }, "*", [channel.port2]);
     </script>

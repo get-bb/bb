@@ -26,7 +26,11 @@ export const helloApi = defineApi({
       output: s.object({ greeting: s.string() }),
       errors: ["TooRude"],
     }),
-    count: query({ permission: "read", input: empty, output: s.object({ value: s.integer() }) }),
+    count: query({
+      permission: "read",
+      input: empty,
+      output: s.object({ value: s.integer() }),
+    }),
     increment: mutation({
       permission: "read",
       input: empty,

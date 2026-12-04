@@ -4,7 +4,12 @@
  */
 import { Effect } from "effect";
 import { once } from "node:events";
-import { createServer, request, type IncomingMessage, type Server } from "node:http";
+import {
+  createServer,
+  request,
+  type IncomingMessage,
+  type Server,
+} from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, expect, test } from "vitest";
 import { type EventConnection, Hub, type HubShape } from "../src/live/hub.ts";
@@ -29,7 +34,11 @@ const withHub = (body: (hub: HubShape) => Promise<void>) =>
 const reader = async (hub: HubShape) => {
   let connection: EventConnection | undefined;
   const server = createServer((_request, response) => {
-    connection = hub.open(response, { memberId: "m", sessionId: "s", appId: "a" }, {});
+    connection = hub.open(
+      response,
+      { memberId: "m", sessionId: "s", appId: "a" },
+      {},
+    );
   });
   servers.push(server);
   server.listen(0, "127.0.0.1");
@@ -39,7 +48,9 @@ const reader = async (hub: HubShape) => {
   const state = { ended: false };
   let buffered = "";
   const response: IncomingMessage = await new Promise((resolve, reject) => {
-    request({ port, host: "127.0.0.1", method: "POST" }, resolve).on("error", reject).end();
+    request({ port, host: "127.0.0.1", method: "POST" }, resolve)
+      .on("error", reject)
+      .end();
   });
   response.setEncoding("utf8");
   response.on("data", (chunk: string) => {
@@ -53,7 +64,8 @@ const reader = async (hub: HubShape) => {
   });
   response.on("close", () => (state.ended = true));
   response.on("error", () => (state.ended = true));
-  while (events.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+  while (events.length === 0)
+    await new Promise((resolve) => setTimeout(resolve, 5));
   return { connection: connection!, events, state };
 };
 
@@ -63,7 +75,8 @@ test("a replay bigger than a connection may hold unsent is PositionGone, and not
   withHub(async (hub) => {
     const from = hub.publish("api/big", { type: "m", n: 0 });
     const text = "x".repeat(40_000);
-    for (let n = 1; n <= 50; n++) hub.publish("api/big", { type: "m", n, text });
+    for (let n = 1; n <= 50; n++)
+      hub.publish("api/big", { type: "m", n, text });
     expect(hub.held().bytes).toBeLessThan(4 * 1024 * 1024); // all of it is kept
 
     const { connection, events, state } = await reader(hub);
@@ -77,17 +90,17 @@ test("a replay bigger than a connection may hold unsent is PositionGone, and not
     expect(fresh).toEqual({ position: expect.any(String) });
     hub.publish("api/big", { type: "m", n: 51 });
     await settle();
-    expect(events.map((event) => (event["event"] as { n?: number } | undefined)?.n)).toEqual([
-      undefined,
-      51,
-    ]);
+    expect(
+      events.map((event) => (event["event"] as { n?: number } | undefined)?.n),
+    ).toEqual([undefined, 51]);
   }));
 
 test("a replay that fits is delivered whole on a real connection, and the connection stays", () =>
   withHub(async (hub) => {
     const from = hub.publish("api/fits", { type: "m", n: 0 });
     const text = "x".repeat(40_000);
-    for (let n = 1; n <= 10; n++) hub.publish("api/fits", { type: "m", n, text });
+    for (let n = 1; n <= 10; n++)
+      hub.publish("api/fits", { type: "m", n, text });
 
     const { connection, events, state } = await reader(hub);
     expect(hub.subscribe(connection, "api/fits", from)).toEqual({
@@ -96,8 +109,8 @@ test("a replay that fits is delivered whole on a real connection, and the connec
     for (let waited = 0; events.length < 11 && waited < 5000; waited += 20) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
-    expect(events.slice(1).map((event) => (event["event"] as { n: number }).n)).toEqual([
-      1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
-    ]);
+    expect(
+      events.slice(1).map((event) => (event["event"] as { n: number }).n),
+    ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(state.ended).toBe(false);
   }));

@@ -21,7 +21,8 @@ export function parseFileUrlHref(
     const parsed = new URL(href);
     if (parsed.protocol.toLowerCase() !== "file:") return null;
 
-    const uncHostname = parsed.hostname.toLowerCase() === "localhost" ? "" : parsed.hostname;
+    const uncHostname =
+      parsed.hostname.toLowerCase() === "localhost" ? "" : parsed.hostname;
     const path = uncHostname
       ? `\\\\${uncHostname}${parsed.pathname.replaceAll("/", "\\")}`
       : parsed.pathname;
@@ -38,13 +39,17 @@ export interface FilePathPosition {
   readonly column?: number;
 }
 
-export function splitFilePathPosition(path: string, hash = ""): FilePathPosition {
+export function splitFilePathPosition(
+  path: string,
+  hash = "",
+): FilePathPosition {
   const suffixMatch = path.match(POSITION_SUFFIX_CAPTURE_PATTERN);
   const match = suffixMatch ?? hash.match(POSITION_HASH_PATTERN);
   if (!match?.[1]) return { path };
 
   const line = Number.parseInt(match[1], 10);
-  const column = match[2] === undefined ? undefined : Number.parseInt(match[2], 10);
+  const column =
+    match[2] === undefined ? undefined : Number.parseInt(match[2], 10);
   return {
     path: suffixMatch ? path.slice(0, -suffixMatch[0].length) : path,
     ...(line > 0 ? { line } : {}),
@@ -93,7 +98,10 @@ export function resolvePathLinkTarget(rawPath: string, cwd: string): string {
   const { path } = position;
 
   let resolvedPath = path;
-  if (path.startsWith("~/") || (isWindowsPathStyle(cwd) && path.startsWith("~\\"))) {
+  if (
+    path.startsWith("~/") ||
+    (isWindowsPathStyle(cwd) && path.startsWith("~\\"))
+  ) {
     const home = inferHomeFromCwd(cwd);
     if (home) {
       const separator: "/" | "\\" = isWindowsPathStyle(home) ? "\\" : "/";
@@ -109,7 +117,9 @@ export function resolvePathLinkTarget(rawPath: string, cwd: string): string {
 
 function pathParentSegments(path: string): string[] {
   const normalized = path.replaceAll("\\", "/");
-  const segments = normalized.split("/").filter((segment) => segment.length > 0);
+  const segments = normalized
+    .split("/")
+    .filter((segment) => segment.length > 0);
   return segments.slice(0, -1);
 }
 
@@ -119,7 +129,9 @@ export function buildFileLinkParentSuffixByPath(
   const groups = new Map<string, Set<string>>();
   for (const filePath of filePaths) {
     const normalizedPath = filePath.replaceAll("\\", "/");
-    const pathSegments = normalizedPath.split("/").filter((segment) => segment.length > 0);
+    const pathSegments = normalizedPath
+      .split("/")
+      .filter((segment) => segment.length > 0);
     const basename = pathSegments[pathSegments.length - 1];
     if (!basename) continue;
     const group = groups.get(basename) ?? new Set<string>();
@@ -159,7 +171,10 @@ export function buildFileLinkParentSuffixByPath(
       const segments = parentSegmentsByPath.get(filePath) ?? [];
       if (segments.length === 0) continue;
       const minUniqueDepth = minUniqueDepthByPath.get(filePath) ?? 1;
-      const suffixDepth = Math.min(segments.length, Math.max(minUniqueDepth, 2));
+      const suffixDepth = Math.min(
+        segments.length,
+        Math.max(minUniqueDepth, 2),
+      );
       suffixByPath.set(filePath, segments.slice(-suffixDepth).join("/"));
     }
   }
@@ -173,6 +188,10 @@ export function fileLinkLabel(
 ): string {
   const suffix = parentSuffixByPath.get(file.path.replaceAll("\\", "/"));
   // "index.ts in project/src, L42": no "·" between its parts.
-  const where = suffix ? `${fileBasename(file.path)} in ${suffix}` : fileBasename(file.path);
-  return file.line ? `${where}, L${file.line}${file.column ? `:C${file.column}` : ""}` : where;
+  const where = suffix
+    ? `${fileBasename(file.path)} in ${suffix}`
+    : fileBasename(file.path);
+  return file.line
+    ? `${where}, L${file.line}${file.column ? `:C${file.column}` : ""}`
+    : where;
 }

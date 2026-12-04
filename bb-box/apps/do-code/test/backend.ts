@@ -32,11 +32,15 @@ export const backendPid = (platform: Pick<Running, "child">): number => {
   walk(platform.child.pid!);
   const found = below.filter((pid) => {
     try {
-      return realpathSync(`/proc/${pid}/cwd`) === folder && childrenOf(pid).length === 0;
+      return (
+        realpathSync(`/proc/${pid}/cwd`) === folder &&
+        childrenOf(pid).length === 0
+      );
     } catch {
       return false;
     }
   });
-  if (found.length !== 1) throw new Error(`Expected one backend process, found ${found.length}.`);
+  if (found.length !== 1)
+    throw new Error(`Expected one backend process, found ${found.length}.`);
   return found[0]!;
 };

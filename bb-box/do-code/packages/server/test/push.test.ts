@@ -31,13 +31,17 @@ import type { Platform } from "../src/platform.ts";
 const ENDPOINT = "https://push.example.net/send/abc";
 
 async function database() {
-  const { app } = openNodeAppDatabase(join(mkdtempSync(join(tmpdir(), "dc-push-")), "app.sqlite"));
+  const { app } = openNodeAppDatabase(
+    join(mkdtempSync(join(tmpdir(), "dc-push-")), "app.sqlite"),
+  );
   await migrateAppDatabase(app);
   return app;
 }
 
 /** As much of a deployment as sending a notification reads. */
-async function deployment(baseUrl: string | undefined = "https://code.example.com") {
+async function deployment(
+  baseUrl: string | undefined = "https://code.example.com",
+) {
   const db = await database();
   const reported: unknown[] = [];
   const platform = {
@@ -83,8 +87,10 @@ const facts = (over: Partial<ThreadFacts> = {}): ThreadFacts => ({
 });
 const working = facts({ latestRun: run("running") });
 const done = facts({ latestRun: run("completed") });
-const asks = (id: string, kind: NonNullable<ThreadFacts["pending"]>["kind"] = "approval") =>
-  facts({ latestRun: run("running"), pending: { id, kind, createdAt: 3 } });
+const asks = (
+  id: string,
+  kind: NonNullable<ThreadFacts["pending"]>["kind"] = "approval",
+) => facts({ latestRun: run("running"), pending: { id, kind, createdAt: 3 } });
 
 describe("web push", () => {
   it("encrypts a message exactly as the example in RFC 8291 does", async () => {
@@ -126,7 +132,12 @@ describe("web push", () => {
   it("signs a request for the push service it goes to, for half a day", async () => {
     const keys = await generateVapidKeys();
     const now = Date.UTC(2026, 9, 14);
-    const header = await vapidAuthorization(keys, ENDPOINT, "https://code.example.com", now);
+    const header = await vapidAuthorization(
+      keys,
+      ENDPOINT,
+      "https://code.example.com",
+      now,
+    );
     const { key, valid, claims } = await readVapid(header);
     expect(valid).toBe(true);
     expect(key).toBe(keys.publicKey);
@@ -147,18 +158,33 @@ describe("web push", () => {
   });
 
   it("names the app's own address to push services only when it is a public one", () => {
-    expect(vapidSubject("https://code.example.com/")).toBe("https://code.example.com");
-    for (const address of ["http://code.example.com", "https://localhost:3000", undefined]) {
+    expect(vapidSubject("https://code.example.com/")).toBe(
+      "https://code.example.com",
+    );
+    for (const address of [
+      "http://code.example.com",
+      "https://localhost:3000",
+      undefined,
+    ]) {
       expect(vapidSubject(address)).toMatch(/^mailto:/);
     }
   });
 
   it("takes a browser's subscription and nothing that only looks like one", async () => {
     const good = (await fakeBrowser()).subscription(ENDPOINT);
-    expect(readSubscription(good)).toEqual({ endpoint: ENDPOINT, ...good.keys });
-    expect(readSubscription({ ...good, endpoint: "not an address" })).toBeUndefined();
-    expect(readSubscription({ ...good, keys: { ...good.keys, auth: "short" } })).toBeUndefined();
-    expect(readSubscription({ ...good, keys: { ...good.keys, p256dh: "AAAA" } })).toBeUndefined();
+    expect(readSubscription(good)).toEqual({
+      endpoint: ENDPOINT,
+      ...good.keys,
+    });
+    expect(
+      readSubscription({ ...good, endpoint: "not an address" }),
+    ).toBeUndefined();
+    expect(
+      readSubscription({ ...good, keys: { ...good.keys, auth: "short" } }),
+    ).toBeUndefined();
+    expect(
+      readSubscription({ ...good, keys: { ...good.keys, p256dh: "AAAA" } }),
+    ).toBeUndefined();
     expect(readSubscription({ endpoint: ENDPOINT })).toBeUndefined();
     expect(readSubscription(null)).toBeUndefined();
   });
@@ -174,29 +200,44 @@ describe("web push", () => {
       "https://printer.local/send",
       "file:///etc/passwd",
     ]) {
-      expect(readSubscription(browser.subscription(address)), address).toBeUndefined();
+      expect(
+        readSubscription(browser.subscription(address)),
+        address,
+      ).toBeUndefined();
     }
     // A deployment that allows private addresses (one run on a laptop, a test) takes them.
     const local = "http://127.0.0.1:4010/send/abc";
-    expect(readSubscription(browser.subscription(local), true)?.endpoint).toBe(local);
+    expect(readSubscription(browser.subscription(local), true)?.endpoint).toBe(
+      local,
+    );
   });
 });
 
 describe("what a thread's facts make news", () => {
   it("is a run that is done, with nothing queued behind it", () => {
     expect(pushEventOf(working, done)).toBe("completed");
-    expect(pushEventOf(working, facts({ latestRun: run("completed"), queued: 1 }))).toBeNull();
+    expect(
+      pushEventOf(working, facts({ latestRun: run("completed"), queued: 1 })),
+    ).toBeNull();
     // A run that began and ended between two tellings.
-    expect(pushEventOf(done, facts({ latestRun: run("completed", "m2") }))).toBe("completed");
+    expect(
+      pushEventOf(done, facts({ latestRun: run("completed", "m2") })),
+    ).toBe("completed");
   });
 
   it("is a run that failed, and says when it was the usage limit", () => {
-    const failed = facts({ latestRun: run("failed"), lastError: { message: "boom" } });
+    const failed = facts({
+      latestRun: run("failed"),
+      lastError: { message: "boom" },
+    });
     expect(pushEventOf(working, failed)).toBe("failed");
     expect(
       pushEventOf(
         working,
-        facts({ latestRun: run("failed"), lastError: { message: "limit", class: "usage_limit" } }),
+        facts({
+          latestRun: run("failed"),
+          lastError: { message: "limit", class: "usage_limit" },
+        }),
       ),
     ).toBe("limited");
   });
@@ -217,10 +258,14 @@ describe("what a thread's facts make news", () => {
     // A new thread, or an old one loaded for the first time since facts were kept.
     expect(pushEventOf(undefined, done)).toBeNull();
     expect(pushEventOf(undefined, asks("r1"))).toBeNull();
-    expect(pushEventOf(working, facts({ latestRun: run("interrupted") }))).toBeNull();
+    expect(
+      pushEventOf(working, facts({ latestRun: run("interrupted") })),
+    ).toBeNull();
     expect(pushEventOf(working, working)).toBeNull();
     expect(pushEventOf(done, { ...done, queueHeld: true })).toBeNull();
-    expect(pushEventOf(done, facts({ latestRun: run("running", "m2") }))).toBeNull();
+    expect(
+      pushEventOf(done, facts({ latestRun: run("running", "m2") })),
+    ).toBeNull();
     expect(pushEventOf(facts(), facts())).toBeNull();
   });
 });
@@ -254,7 +299,11 @@ describe("telling a person's devices of a thread", () => {
     endpoint = ENDPOINT,
   ) => {
     const browser = await fakeBrowser();
-    await registerDevice(db, userId, readSubscription(browser.subscription(endpoint))!);
+    await registerDevice(
+      db,
+      userId,
+      readSubscription(browser.subscription(endpoint))!,
+    );
     return browser;
   };
 
@@ -263,7 +312,11 @@ describe("telling a person's devices of a thread", () => {
     await thread(db, "t1");
     const browser = await device(db, "ada");
     const service = pushService();
-    expect(await notifyThread(platform, "t1", working, done, { fetcher: service.fetcher })).toBe(1);
+    expect(
+      await notifyThread(platform, "t1", working, done, {
+        fetcher: service.fetcher,
+      }),
+    ).toBe(1);
     const [request] = service.requests;
     expect(request!.url).toBe(ENDPOINT);
     expect(request!.headers.get("content-encoding")).toBe("aes128gcm");
@@ -285,13 +338,19 @@ describe("telling a person's devices of a thread", () => {
     const browser = await device(db, "ada");
     const service = pushService();
     const told = async (before: ThreadFacts, after: ThreadFacts) => {
-      await notifyThread(platform, "t1", before, after, { fetcher: service.fetcher });
-      return JSON.parse(await browser.read(service.requests.at(-1)!.body)).title as string;
+      await notifyThread(platform, "t1", before, after, {
+        fetcher: service.fetcher,
+      });
+      return JSON.parse(await browser.read(service.requests.at(-1)!.body))
+        .title as string;
     };
     expect(await told(working, asks("r1"))).toBe("Approval needed");
     expect(await told(working, asks("r2", "question"))).toBe("Input needed");
     expect(
-      await told(working, facts({ latestRun: run("failed"), lastError: { message: "boom" } })),
+      await told(
+        working,
+        facts({ latestRun: run("failed"), lastError: { message: "boom" } }),
+      ),
     ).toBe("Thread failed");
     expect(service.requests).toHaveLength(3);
   });
@@ -301,17 +360,27 @@ describe("telling a person's devices of a thread", () => {
     await thread(db, "t1");
     const service = pushService();
     // Nobody turned notifications on.
-    expect(await notifyThread(platform, "t1", working, done, { fetcher: service.fetcher })).toBe(0);
+    expect(
+      await notifyThread(platform, "t1", working, done, {
+        fetcher: service.fetcher,
+      }),
+    ).toBe(0);
     await device(db, "ada");
-    expect(await notifyThread(platform, "t1", working, working, { fetcher: service.fetcher })).toBe(
-      0,
-    );
-    expect(await notifyThread(platform, "t1", undefined, done, { fetcher: service.fetcher })).toBe(
-      0,
-    );
-    expect(await notifyThread(platform, "gone", working, done, { fetcher: service.fetcher })).toBe(
-      0,
-    );
+    expect(
+      await notifyThread(platform, "t1", working, working, {
+        fetcher: service.fetcher,
+      }),
+    ).toBe(0);
+    expect(
+      await notifyThread(platform, "t1", undefined, done, {
+        fetcher: service.fetcher,
+      }),
+    ).toBe(0);
+    expect(
+      await notifyThread(platform, "gone", working, done, {
+        fetcher: service.fetcher,
+      }),
+    ).toBe(0);
     expect(service.requests).toEqual([]);
   });
 
@@ -323,9 +392,15 @@ describe("telling a person's devices of a thread", () => {
     await device(db, "ada");
     const service = pushService();
     for (const id of ["child", "old"]) {
-      expect(await notifyThread(platform, id, working, done, { fetcher: service.fetcher })).toBe(0);
       expect(
-        await notifyThread(platform, id, working, asks("r1"), { fetcher: service.fetcher }),
+        await notifyThread(platform, id, working, done, {
+          fetcher: service.fetcher,
+        }),
+      ).toBe(0);
+      expect(
+        await notifyThread(platform, id, working, asks("r1"), {
+          fetcher: service.fetcher,
+        }),
       ).toBe(0);
     }
     expect(service.requests).toEqual([]);
@@ -337,13 +412,25 @@ describe("telling a person's devices of a thread", () => {
     await thread(db, "child", { parent: "t1", status: "working" });
     await device(db, "ada");
     const service = pushService();
-    expect(await notifyThread(platform, "t1", working, done, { fetcher: service.fetcher })).toBe(0);
+    expect(
+      await notifyThread(platform, "t1", working, done, {
+        fetcher: service.fetcher,
+      }),
+    ).toBe(0);
     // What it waits for, and a failure, are said all the same.
     expect(
-      await notifyThread(platform, "t1", working, asks("r1"), { fetcher: service.fetcher }),
+      await notifyThread(platform, "t1", working, asks("r1"), {
+        fetcher: service.fetcher,
+      }),
     ).toBe(1);
-    await db.run("UPDATE docode_threads SET status = 'idle' WHERE id = 'child'");
-    expect(await notifyThread(platform, "t1", working, done, { fetcher: service.fetcher })).toBe(1);
+    await db.run(
+      "UPDATE docode_threads SET status = 'idle' WHERE id = 'child'",
+    );
+    expect(
+      await notifyThread(platform, "t1", working, done, {
+        fetcher: service.fetcher,
+      }),
+    ).toBe(1);
   });
 
   it("tells its creator everything, someone watching only that a run is done, a reader nothing, and none but its creator of a private one", async () => {
@@ -370,15 +457,25 @@ describe("telling a person's devices of a thread", () => {
         .splice(0)
         .map((request) => request.url.split("/").at(-1))
         .sort();
-    expect(await notifyThread(platform, "t1", working, done, { fetcher: service.fetcher })).toBe(3);
+    expect(
+      await notifyThread(platform, "t1", working, done, {
+        fetcher: service.fetcher,
+      }),
+    ).toBe(3);
     expect(reached()).toEqual(["ada", "cy", "di"]);
     expect(
-      await notifyThread(platform, "t1", working, asks("r1"), { fetcher: service.fetcher }),
+      await notifyThread(platform, "t1", working, asks("r1"), {
+        fetcher: service.fetcher,
+      }),
     ).toBe(1);
     expect(reached()).toEqual(["ada"]);
     // Made private, it is news to its creator alone: who watched it no longer reads it.
     await db.run("UPDATE docode_threads SET private = 1 WHERE id = 't1'");
-    expect(await notifyThread(platform, "t1", working, done, { fetcher: service.fetcher })).toBe(1);
+    expect(
+      await notifyThread(platform, "t1", working, done, {
+        fetcher: service.fetcher,
+      }),
+    ).toBe(1);
     expect(reached()).toEqual(["ada"]);
   });
 
@@ -388,7 +485,10 @@ describe("telling a person's devices of a thread", () => {
     await device(db, "ada");
     const service = pushService();
     const told = (now: number) =>
-      notifyThread(platform, "t1", working, done, { fetcher: service.fetcher, now });
+      notifyThread(platform, "t1", working, done, {
+        fetcher: service.fetcher,
+        now,
+      });
     await attend(db, "ada", "tab-1", true, 1_000);
     expect(await told(2_000)).toBe(0);
     // A tab says so again every 25 seconds; one that stops is believed for 45.
@@ -410,7 +510,9 @@ describe("telling a person's devices of a thread", () => {
     );
     await device(db, "ben", "https://push.example.net/send/ben");
     expect(await told(203_000)).toBe(1);
-    expect(service.requests.at(-1)!.url).toBe("https://push.example.net/send/ben");
+    expect(service.requests.at(-1)!.url).toBe(
+      "https://push.example.net/send/ben",
+    );
   });
 
   it("writes what a tab says of its person for someone with a device, and nothing for someone with none", async () => {
@@ -425,10 +527,14 @@ describe("telling a person's devices of a thread", () => {
     // Once they have a device, what the tab says is written.
     await device(db, "ada");
     expect(await attendFor(db, "ada", "tab-1", true, 26_000)).toBe(true);
-    expect(await rows()).toEqual([{ until: 26_000 + ATTENTION_MS, holder: "tab-1" }]);
+    expect(await rows()).toEqual([
+      { until: 26_000 + ATTENTION_MS, holder: "tab-1" },
+    ]);
     // Another tab going to the back takes nothing away from the first.
     await attendFor(db, "ada", "tab-2", false, 27_000);
-    expect(await rows()).toEqual([{ until: 26_000 + ATTENTION_MS, holder: "tab-1" }]);
+    expect(await rows()).toEqual([
+      { until: 26_000 + ATTENTION_MS, holder: "tab-1" },
+    ]);
     // The tab itself going to the back does.
     await attendFor(db, "ada", "tab-1", false, 28_000);
     expect(await rows()).toEqual([{ until: 0, holder: "tab-1" }]);
@@ -440,11 +546,15 @@ describe("telling a person's devices of a thread", () => {
     await device(db, "ada");
     const endpoints = () => db.all("SELECT endpoint FROM docode_push_devices");
     expect(
-      await notifyThread(platform, "t1", working, done, { fetcher: pushService(500).fetcher }),
+      await notifyThread(platform, "t1", working, done, {
+        fetcher: pushService(500).fetcher,
+      }),
     ).toBe(0);
     expect(await endpoints()).toEqual([{ endpoint: ENDPOINT }]);
     expect(
-      await notifyThread(platform, "t1", working, done, { fetcher: pushService(410).fetcher }),
+      await notifyThread(platform, "t1", working, done, {
+        fetcher: pushService(410).fetcher,
+      }),
     ).toBe(0);
     expect(await endpoints()).toEqual([]);
   });
@@ -456,10 +566,14 @@ describe("telling a person's devices of a thread", () => {
     const broken = (async () => {
       throw new Error("the network is down");
     }) as unknown as typeof fetch;
-    expect(await notifyThread(platform, "t1", working, done, { fetcher: broken })).toBe(0);
+    expect(
+      await notifyThread(platform, "t1", working, done, { fetcher: broken }),
+    ).toBe(0);
     await db.run("DROP TABLE docode_push_attention");
     expect(
-      await notifyThread(platform, "t1", working, done, { fetcher: pushService().fetcher }),
+      await notifyThread(platform, "t1", working, done, {
+        fetcher: pushService().fetcher,
+      }),
     ).toBe(0);
     expect(reported).toHaveLength(1);
   });
@@ -468,25 +582,47 @@ describe("telling a person's devices of a thread", () => {
     const { db, platform } = await deployment();
     await thread(db, "t1");
     await thread(db, "t2", { owner: "ben" });
-    const subscription = readSubscription((await fakeBrowser()).subscription(ENDPOINT))!;
+    const subscription = readSubscription(
+      (await fakeBrowser()).subscription(ENDPOINT),
+    )!;
     await registerDevice(db, "ada", subscription);
     await registerDevice(db, "ben", subscription);
     const service = pushService();
-    expect(await notifyThread(platform, "t1", working, done, { fetcher: service.fetcher })).toBe(0);
-    expect(await notifyThread(platform, "t2", working, done, { fetcher: service.fetcher })).toBe(1);
+    expect(
+      await notifyThread(platform, "t1", working, done, {
+        fetcher: service.fetcher,
+      }),
+    ).toBe(0);
+    expect(
+      await notifyThread(platform, "t2", working, done, {
+        fetcher: service.fetcher,
+      }),
+    ).toBe(1);
     await forgetDevice(db, "ada", ENDPOINT);
-    expect(await notifyThread(platform, "t2", working, done, { fetcher: service.fetcher })).toBe(1);
+    expect(
+      await notifyThread(platform, "t2", working, done, {
+        fetcher: service.fetcher,
+      }),
+    ).toBe(1);
     await forgetDevice(db, "ben", ENDPOINT);
-    expect(await notifyThread(platform, "t2", working, done, { fetcher: service.fetcher })).toBe(0);
+    expect(
+      await notifyThread(platform, "t2", working, done, {
+        fetcher: service.fetcher,
+      }),
+    ).toBe(0);
   });
 
   it("sends a test to one browser of the person's own", async () => {
     const { db, platform } = await deployment();
     const browser = await device(db, "ada");
     const service = pushService();
-    expect(await sendTestPush(platform, "ben", ENDPOINT, service.fetcher)).toBe(false);
+    expect(await sendTestPush(platform, "ben", ENDPOINT, service.fetcher)).toBe(
+      false,
+    );
     expect(service.requests).toEqual([]);
-    expect(await sendTestPush(platform, "ada", ENDPOINT, service.fetcher)).toBe(true);
+    expect(await sendTestPush(platform, "ada", ENDPOINT, service.fetcher)).toBe(
+      true,
+    );
     expect(JSON.parse(await browser.read(service.requests[0]!.body))).toEqual({
       title: "Do Code",
       body: "Notifications are on. This is what one looks like.",

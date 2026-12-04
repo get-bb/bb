@@ -4,7 +4,10 @@ import { NOT_AVAILABLE_YET } from "@do-code/client/page";
 import { SettingsNote } from "../docode/DoCodeSettingsPage";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Slider } from "@astryxdesign/core/Slider";
 import { Spinner } from "@astryxdesign/core/Spinner";
@@ -51,7 +54,10 @@ import {
   useTheme,
 } from "../../hooks/useTheme";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
-import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import {
+  useScopedSettings,
+  useUpdateScopedSettings,
+} from "./useScopedSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { useThreadActions } from "../../hooks/useThreadActions";
 import { ensureLocalApi, readLocalApi } from "../../localApi";
@@ -68,8 +74,16 @@ import {
   resolveTerminalFontSizePreference,
   TYPOGRAPHY_ADVANCED_STORAGE_KEY,
 } from "../../appearanceFonts";
-import { CodeFontPreview, PromptFontPreview, TerminalFontPreview } from "./SettingsFontPreviews";
-import { discoverInstalledFonts, FontFamilyPicker, useFontEnumeration } from "./FontFamilyPicker";
+import {
+  CodeFontPreview,
+  PromptFontPreview,
+  TerminalFontPreview,
+} from "./SettingsFontPreviews";
+import {
+  discoverInstalledFonts,
+  FontFamilyPicker,
+  useFontEnumeration,
+} from "./FontFamilyPicker";
 import { stackedThreadToast, toastManager } from "~/toasts";
 import { ThemeLibrary } from "./ThemeSettings";
 import {
@@ -98,10 +112,12 @@ const RESPONSE_STREAMING_MODE_VALUES: Record<ResponseStreaming, string> = {
   paragraph: "Finished paragraphs",
 };
 
-const RESPONSE_STREAMING_MODE_DESCRIPTIONS: Record<ResponseStreaming, string> = {
-  turn: "Text appears once the agent finishes its turn.",
-  paragraph: "Each paragraph or code block appears as soon as it is complete.",
-};
+const RESPONSE_STREAMING_MODE_DESCRIPTIONS: Record<ResponseStreaming, string> =
+  {
+    turn: "Text appears once the agent finishes its turn.",
+    paragraph:
+      "Each paragraph or code block appears as soon as it is complete.",
+  };
 
 const TIMESTAMP_FORMAT_LABELS = {
   locale: "System default",
@@ -133,7 +149,10 @@ function DiffSchemeSwatch({ scheme }: { scheme: "red-green" | "blue-orange" }) {
   return (
     <span
       aria-hidden="true"
-      className={cn("flex shrink-0 gap-1", scheme === "blue-orange" && "flex-row-reverse")}
+      className={cn(
+        "flex shrink-0 gap-1",
+        scheme === "blue-orange" && "flex-row-reverse",
+      )}
     >
       <span className="size-2 rounded-full bg-diff-deletion" />
       <span className="size-2 rounded-full bg-diff-addition" />
@@ -158,18 +177,25 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(theme !== "system" ? ["Theme"] : []),
     ...(!followSystem ? ["Follow system"] : []),
     ...(themeHalves !== null ? ["Theme mix"] : []),
-    ...(settings.appearanceContrast !== DEFAULT_UNIFIED_SETTINGS.appearanceContrast
+    ...(settings.appearanceContrast !==
+    DEFAULT_UNIFIED_SETTINGS.appearanceContrast
       ? ["Contrast"]
       : []),
     ...(settings.diffColorScheme !== DEFAULT_UNIFIED_SETTINGS.diffColorScheme
       ? ["Diff colors"]
       : []),
-    ...(settings.chatWidth !== DEFAULT_UNIFIED_SETTINGS.chatWidth ? ["Chat width"] : []),
-    ...(settings.mathRenderingEnabled !== DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled
+    ...(settings.chatWidth !== DEFAULT_UNIFIED_SETTINGS.chatWidth
+      ? ["Chat width"]
+      : []),
+    ...(settings.mathRenderingEnabled !==
+    DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled
       ? ["Render math"]
       : []),
-    ...(settings.chatBackdrop !== DEFAULT_UNIFIED_SETTINGS.chatBackdrop ? ["Chat backdrop"] : []),
-    ...(settings.panelAnimationDurationMs !== DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs
+    ...(settings.chatBackdrop !== DEFAULT_UNIFIED_SETTINGS.chatBackdrop
+      ? ["Chat backdrop"]
+      : []),
+    ...(settings.panelAnimationDurationMs !==
+    DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs
       ? ["Panel animations"]
       : []),
     ...(settings.environmentIdentificationMode !==
@@ -182,61 +208,86 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.notificationMode !== DEFAULT_UNIFIED_SETTINGS.notificationMode
       ? ["Thread notifications"]
       : []),
-    ...(settings.inAppNotificationsEnabled !== DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled
+    ...(settings.inAppNotificationsEnabled !==
+    DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled
       ? ["In-app notifications"]
       : []),
-    ...(settings.sidebarThreadPreviewCount !== DEFAULT_UNIFIED_SETTINGS.sidebarThreadPreviewCount
+    ...(settings.sidebarThreadPreviewCount !==
+    DEFAULT_UNIFIED_SETTINGS.sidebarThreadPreviewCount
       ? ["Visible threads"]
       : []),
-    ...(settings.sidebarProjectGroupingMode !== DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode
+    ...(settings.sidebarProjectGroupingMode !==
+    DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode
       ? ["Project Grouping"]
       : []),
-    ...(settings.sidebarProjectSortOrder !== DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder
+    ...(settings.sidebarProjectSortOrder !==
+    DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder
       ? ["Project order"]
       : []),
-    ...(settings.wordWrap !== DEFAULT_UNIFIED_SETTINGS.wordWrap ? ["Word wrap"] : []),
+    ...(settings.wordWrap !== DEFAULT_UNIFIED_SETTINGS.wordWrap
+      ? ["Word wrap"]
+      : []),
     ...(settings.persistComposerContextStrip !==
     DEFAULT_UNIFIED_SETTINGS.persistComposerContextStrip
       ? ["Composer context"]
       : []),
     ...getChangedTypographySettingLabels(settings),
-    ...(settings.diffFilesCollapsed !== DEFAULT_UNIFIED_SETTINGS.diffFilesCollapsed
+    ...(settings.diffFilesCollapsed !==
+    DEFAULT_UNIFIED_SETTINGS.diffFilesCollapsed
       ? ["Default diff file state"]
       : []),
-    ...(settings.diffIgnoreWhitespace !== DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace
+    ...(settings.diffIgnoreWhitespace !==
+    DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace
       ? ["Diff whitespace changes"]
       : []),
-    ...(settings.diffLayout !== DEFAULT_UNIFIED_SETTINGS.diffLayout ? ["Diff layout"] : []),
-    ...(settings.proactivePanelsEnabled !== DEFAULT_UNIFIED_SETTINGS.proactivePanelsEnabled
+    ...(settings.diffLayout !== DEFAULT_UNIFIED_SETTINGS.diffLayout
+      ? ["Diff layout"]
+      : []),
+    ...(settings.proactivePanelsEnabled !==
+    DEFAULT_UNIFIED_SETTINGS.proactivePanelsEnabled
       ? ["Proactive panels"]
       : []),
-    ...(settings.showSkillsInSlashMenu !== DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu
+    ...(settings.showSkillsInSlashMenu !==
+    DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu
       ? ["Show skills in slash menu"]
       : []),
-    ...(settings.composerCollapseOnScroll !== DEFAULT_UNIFIED_SETTINGS.composerCollapseOnScroll
+    ...(settings.composerCollapseOnScroll !==
+    DEFAULT_UNIFIED_SETTINGS.composerCollapseOnScroll
       ? ["Collapse composer on scroll"]
       : []),
-    ...(settings.composerRichTextEnabled !== DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled
+    ...(settings.composerRichTextEnabled !==
+    DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled
       ? ["Rich text composer"]
       : []),
-    ...(settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut ? ["Send shortcut"] : []),
-    ...(settings.followUp !== DEFAULT_UNIFIED_SETTINGS.followUp ? ["Follow-up behaviour"] : []),
-    ...(settings.contextWindowMeterEnabled !== DEFAULT_UNIFIED_SETTINGS.contextWindowMeterEnabled
+    ...(settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut
+      ? ["Send shortcut"]
+      : []),
+    ...(settings.followUp !== DEFAULT_UNIFIED_SETTINGS.followUp
+      ? ["Follow-up behaviour"]
+      : []),
+    ...(settings.contextWindowMeterEnabled !==
+    DEFAULT_UNIFIED_SETTINGS.contextWindowMeterEnabled
       ? ["Context window indicator"]
       : []),
-    ...(settings.responseStreaming !== DEFAULT_UNIFIED_SETTINGS.responseStreaming
+    ...(settings.responseStreaming !==
+    DEFAULT_UNIFIED_SETTINGS.responseStreaming
       ? ["Response streaming"]
       : []),
-    ...(settings.confirmThreadUnpin !== DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin
+    ...(settings.confirmThreadUnpin !==
+    DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin
       ? ["Unpin confirmation"]
       : []),
-    ...(settings.confirmThreadArchive !== DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive
+    ...(settings.confirmThreadArchive !==
+    DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive
       ? ["Archive confirmation"]
       : []),
-    ...(settings.confirmThreadDelete !== DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete
+    ...(settings.confirmThreadDelete !==
+    DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete
       ? ["Delete confirmation"]
       : []),
-    ...(settings.confirmQuit !== DEFAULT_UNIFIED_SETTINGS.confirmQuit ? ["Quit shortcut"] : []),
+    ...(settings.confirmQuit !== DEFAULT_UNIFIED_SETTINGS.confirmQuit
+      ? ["Quit shortcut"]
+      : []),
     ...getChangedBrowserSettingLabels(settings),
   ];
 
@@ -244,9 +295,10 @@ export function useSettingsRestore(onRestored?: () => void) {
     if (changedSettingLabels.length === 0) return;
     const api = readLocalApi();
     const confirmed = await (api ?? ensureLocalApi()).dialogs.confirm(
-      ["Restore default settings?", `This will reset: ${changedSettingLabels.join(", ")}.`].join(
-        "\n",
-      ),
+      [
+        "Restore default settings?",
+        `This will reset: ${changedSettingLabels.join(", ")}.`,
+      ].join("\n"),
       { variant: "destructive" },
     );
     if (!confirmed) return;
@@ -263,7 +315,8 @@ export function useSettingsRestore(onRestored?: () => void) {
     const liveHalves = readThemeHalves();
     const needsThemeReset = previousTheme !== "system";
     const needsMixReset = liveHalves !== null;
-    const needsFollowSystemReset = readAppearanceModePreference(previousTheme) !== "system";
+    const needsFollowSystemReset =
+      readAppearanceModePreference(previousTheme) !== "system";
     const notifyThemeRestoreFailure = () => {
       toastManager.add(
         stackedThreadToast({
@@ -303,24 +356,32 @@ export function useSettingsRestore(onRestored?: () => void) {
       mathRenderingEnabled: DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled,
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
       notificationMode: DEFAULT_UNIFIED_SETTINGS.notificationMode,
-      inAppNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled,
+      inAppNotificationsEnabled:
+        DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled,
       wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap,
-      persistComposerContextStrip: DEFAULT_UNIFIED_SETTINGS.persistComposerContextStrip,
+      persistComposerContextStrip:
+        DEFAULT_UNIFIED_SETTINGS.persistComposerContextStrip,
       diffFilesCollapsed: DEFAULT_UNIFIED_SETTINGS.diffFilesCollapsed,
       diffIgnoreWhitespace: DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace,
       diffLayout: DEFAULT_UNIFIED_SETTINGS.diffLayout,
       proactivePanelsEnabled: DEFAULT_UNIFIED_SETTINGS.proactivePanelsEnabled,
       showSkillsInSlashMenu: DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
-      composerCollapseOnScroll: DEFAULT_UNIFIED_SETTINGS.composerCollapseOnScroll,
+      composerCollapseOnScroll:
+        DEFAULT_UNIFIED_SETTINGS.composerCollapseOnScroll,
       composerRichTextEnabled: DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled,
       sendShortcut: DEFAULT_UNIFIED_SETTINGS.sendShortcut,
       followUp: DEFAULT_UNIFIED_SETTINGS.followUp,
-      contextWindowMeterEnabled: DEFAULT_UNIFIED_SETTINGS.contextWindowMeterEnabled,
-      environmentIdentificationMode: DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode,
+      contextWindowMeterEnabled:
+        DEFAULT_UNIFIED_SETTINGS.contextWindowMeterEnabled,
+      environmentIdentificationMode:
+        DEFAULT_UNIFIED_SETTINGS.environmentIdentificationMode,
       chatBackdrop: DEFAULT_UNIFIED_SETTINGS.chatBackdrop,
-      panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
-      sidebarThreadPreviewCount: DEFAULT_UNIFIED_SETTINGS.sidebarThreadPreviewCount,
-      sidebarProjectGroupingMode: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
+      panelAnimationDurationMs:
+        DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
+      sidebarThreadPreviewCount:
+        DEFAULT_UNIFIED_SETTINGS.sidebarThreadPreviewCount,
+      sidebarProjectGroupingMode:
+        DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupingMode,
       sidebarProjectSortOrder: DEFAULT_UNIFIED_SETTINGS.sidebarProjectSortOrder,
       responseStreaming: DEFAULT_UNIFIED_SETTINGS.responseStreaming,
       confirmThreadArchive: DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive,
@@ -336,16 +397,23 @@ export function useSettingsRestore(onRestored?: () => void) {
       fontSizeCode: DEFAULT_UNIFIED_SETTINGS.fontSizeCode,
       fontSizeTerminal: DEFAULT_UNIFIED_SETTINGS.fontSizeTerminal,
       browserDefaultViewport: DEFAULT_UNIFIED_SETTINGS.browserDefaultViewport,
-      browserDefaultZoomFactor: DEFAULT_UNIFIED_SETTINGS.browserDefaultZoomFactor,
-      browserDefaultAppearance: DEFAULT_UNIFIED_SETTINGS.browserDefaultAppearance,
-      browserRecordingFrameRate: DEFAULT_UNIFIED_SETTINGS.browserRecordingFrameRate,
-      browserRecordingShowKeyPresses: DEFAULT_UNIFIED_SETTINGS.browserRecordingShowKeyPresses,
-      browserRecordingShowMousePresses: DEFAULT_UNIFIED_SETTINGS.browserRecordingShowMousePresses,
+      browserDefaultZoomFactor:
+        DEFAULT_UNIFIED_SETTINGS.browserDefaultZoomFactor,
+      browserDefaultAppearance:
+        DEFAULT_UNIFIED_SETTINGS.browserDefaultAppearance,
+      browserRecordingFrameRate:
+        DEFAULT_UNIFIED_SETTINGS.browserRecordingFrameRate,
+      browserRecordingShowKeyPresses:
+        DEFAULT_UNIFIED_SETTINGS.browserRecordingShowKeyPresses,
+      browserRecordingShowMousePresses:
+        DEFAULT_UNIFIED_SETTINGS.browserRecordingShowMousePresses,
       browserLinkTarget: DEFAULT_UNIFIED_SETTINGS.browserLinkTarget,
       browserSearchEngine: DEFAULT_UNIFIED_SETTINGS.browserSearchEngine,
       browserCustomSearchUrl: DEFAULT_UNIFIED_SETTINGS.browserCustomSearchUrl,
-      browserAutoShowFloatingPreview: DEFAULT_UNIFIED_SETTINGS.browserAutoShowFloatingPreview,
-      pullRequestLinksOpenInApp: DEFAULT_UNIFIED_SETTINGS.pullRequestLinksOpenInApp,
+      browserAutoShowFloatingPreview:
+        DEFAULT_UNIFIED_SETTINGS.browserAutoShowFloatingPreview,
+      pullRequestLinksOpenInApp:
+        DEFAULT_UNIFIED_SETTINGS.pullRequestLinksOpenInApp,
     });
     onRestored?.();
   };
@@ -373,8 +441,16 @@ export function AppearanceSettingsPanel() {
   const updateSettings = useUpdateScopedSettings();
 
   return (
-    <SettingsPageContainer title="Appearance" description="Themes, colors, type and motion.">
-      <SettingsSection id="appearance" title="Colors & themes" variant="plain" hideTitle>
+    <SettingsPageContainer
+      title="Appearance"
+      description="Themes, colors, type and motion."
+    >
+      <SettingsSection
+        id="appearance"
+        title="Colors & themes"
+        variant="plain"
+        hideTitle
+      >
         <div id={searchableSetting("theme").id}>
           <ThemeLibrary
             appearanceMode={appearanceMode}
@@ -397,12 +473,14 @@ export function AppearanceSettingsPanel() {
           {...searchableSetting("setting-appearance-contrast")}
           description="Adjust the contrast of colors and borders across the interface."
           resetAction={
-            settings.appearanceContrast !== DEFAULT_UNIFIED_SETTINGS.appearanceContrast ? (
+            settings.appearanceContrast !==
+            DEFAULT_UNIFIED_SETTINGS.appearanceContrast ? (
               <SettingResetButton
                 label="contrast"
                 onClick={() =>
                   updateSettings({
-                    appearanceContrast: DEFAULT_UNIFIED_SETTINGS.appearanceContrast,
+                    appearanceContrast:
+                      DEFAULT_UNIFIED_SETTINGS.appearanceContrast,
                   })
                 }
               />
@@ -419,7 +497,9 @@ export function AppearanceSettingsPanel() {
               value={settings.appearanceContrast}
               valueDisplay="text"
               formatValue={(value) => `${value}%`}
-              onChange={(appearanceContrast: number) => updateSettings({ appearanceContrast })}
+              onChange={(appearanceContrast: number) =>
+                updateSettings({ appearanceContrast })
+              }
             />
           }
         />
@@ -428,11 +508,14 @@ export function AppearanceSettingsPanel() {
           {...searchableSetting("diff-color-scheme")}
           description="Choose colors for additions and deletions, including change counts."
           resetAction={
-            settings.diffColorScheme !== DEFAULT_UNIFIED_SETTINGS.diffColorScheme ? (
+            settings.diffColorScheme !==
+            DEFAULT_UNIFIED_SETTINGS.diffColorScheme ? (
               <SettingResetButton
                 label="diff colors"
                 onClick={() =>
-                  updateSettings({ diffColorScheme: DEFAULT_UNIFIED_SETTINGS.diffColorScheme })
+                  updateSettings({
+                    diffColorScheme: DEFAULT_UNIFIED_SETTINGS.diffColorScheme,
+                  })
                 }
               />
             ) : null
@@ -471,7 +554,11 @@ export function AppearanceSettingsPanel() {
             settings.chatWidth !== DEFAULT_UNIFIED_SETTINGS.chatWidth ? (
               <SettingResetButton
                 label="chat width"
-                onClick={() => updateSettings({ chatWidth: DEFAULT_UNIFIED_SETTINGS.chatWidth })}
+                onClick={() =>
+                  updateSettings({
+                    chatWidth: DEFAULT_UNIFIED_SETTINGS.chatWidth,
+                  })
+                }
               />
             ) : null
           }
@@ -481,13 +568,26 @@ export function AppearanceSettingsPanel() {
               label="Chat width"
               value={settings.chatWidth}
               onChange={(value) => {
-                if (value === "comfortable" || value === "wide" || value === "full")
+                if (
+                  value === "comfortable" ||
+                  value === "wide" ||
+                  value === "full"
+                )
                   updateSettings({ chatWidth: value });
               }}
             >
-              <SegmentedControlItem value="comfortable" label={CHAT_WIDTH_LABELS.comfortable} />
-              <SegmentedControlItem value="wide" label={CHAT_WIDTH_LABELS.wide} />
-              <SegmentedControlItem value="full" label={CHAT_WIDTH_LABELS.full} />
+              <SegmentedControlItem
+                value="comfortable"
+                label={CHAT_WIDTH_LABELS.comfortable}
+              />
+              <SegmentedControlItem
+                value="wide"
+                label={CHAT_WIDTH_LABELS.wide}
+              />
+              <SegmentedControlItem
+                value="full"
+                label={CHAT_WIDTH_LABELS.full}
+              />
             </SegmentedControl>
           }
         />
@@ -495,12 +595,14 @@ export function AppearanceSettingsPanel() {
           {...searchableSetting("math-rendering")}
           description="Typeset LaTeX math, such as $x^2$ or \[x^2\], in messages and Markdown previews. The composer keeps TeX source editable."
           resetAction={
-            settings.mathRenderingEnabled !== DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled ? (
+            settings.mathRenderingEnabled !==
+            DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled ? (
               <SettingResetButton
                 label="math rendering"
                 onClick={() =>
                   updateSettings({
-                    mathRenderingEnabled: DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled,
+                    mathRenderingEnabled:
+                      DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled,
                   })
                 }
               />
@@ -511,7 +613,9 @@ export function AppearanceSettingsPanel() {
               size="sm"
               isLabelHidden
               value={settings.mathRenderingEnabled}
-              onChange={(checked) => updateSettings({ mathRenderingEnabled: Boolean(checked) })}
+              onChange={(checked) =>
+                updateSettings({ mathRenderingEnabled: Boolean(checked) })
+              }
               label="Render math"
             />
           }
@@ -527,7 +631,9 @@ export function AppearanceSettingsPanel() {
               <SettingResetButton
                 label="chat backdrop"
                 onClick={() =>
-                  updateSettings({ chatBackdrop: DEFAULT_UNIFIED_SETTINGS.chatBackdrop })
+                  updateSettings({
+                    chatBackdrop: DEFAULT_UNIFIED_SETTINGS.chatBackdrop,
+                  })
                 }
               />
             ) : null
@@ -541,7 +647,9 @@ export function AppearanceSettingsPanel() {
               value={settings.chatBackdrop}
               options={CHAT_BACKDROP_OPTIONS}
               onChange={(value) => {
-                const chosen = CHAT_BACKDROP_OPTIONS.find((option) => option.value === value);
+                const chosen = CHAT_BACKDROP_OPTIONS.find(
+                  (option) => option.value === value,
+                );
                 if (chosen) updateSettings({ chatBackdrop: chosen.value });
               }}
             />
@@ -552,7 +660,9 @@ export function AppearanceSettingsPanel() {
           description="Set how fast panels open and close."
           control={
             <div className="grid w-full grid-cols-[5rem_minmax(0,1fr)] items-center gap-3 sm:w-auto sm:grid-cols-[7rem_13rem] sm:gap-4">
-              <PanelAnimationsPreview durationMs={settings.panelAnimationDurationMs} />
+              <PanelAnimationsPreview
+                durationMs={settings.panelAnimationDurationMs}
+              />
               <Slider
                 label="Panel animation duration"
                 isLabelHidden
@@ -575,7 +685,8 @@ export function AppearanceSettingsPanel() {
                 label="panel animations"
                 onClick={() =>
                   updateSettings({
-                    panelAnimationDurationMs: DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
+                    panelAnimationDurationMs:
+                      DEFAULT_UNIFIED_SETTINGS.panelAnimationDurationMs,
                   })
                 }
               />
@@ -592,8 +703,10 @@ export function AppearanceSettingsPanel() {
 function useFontDefaultFamilies() {
   const settings = useScopedSettings();
   const [defaults] = useState(() => ({
-    sans: resolveDefaultFamilyLabel(DEFAULT_SANS_FONT_STACK) ?? "System default",
-    code: resolveDefaultFamilyLabel(DEFAULT_CODE_FONT_STACK) ?? "System monospace",
+    sans:
+      resolveDefaultFamilyLabel(DEFAULT_SANS_FONT_STACK) ?? "System default",
+    code:
+      resolveDefaultFamilyLabel(DEFAULT_CODE_FONT_STACK) ?? "System monospace",
   }));
   return {
     sans: defaults.sans,
@@ -644,7 +757,9 @@ function PromptFontRow() {
       defaultFamily={defaults.interfaceFamily}
       defaultValue={DEFAULT_UNIFIED_SETTINGS.fontFamilyComposer}
       value={settings.fontFamilyComposer}
-      onValueChange={(fontFamilyComposer) => updateSettings({ fontFamilyComposer })}
+      onValueChange={(fontFamilyComposer) =>
+        updateSettings({ fontFamilyComposer })
+      }
       onReset={() =>
         updateSettings({
           fontFamilyComposer: DEFAULT_UNIFIED_SETTINGS.fontFamilyComposer,
@@ -716,7 +831,9 @@ function TerminalFontRow() {
       defaultFamily={defaults.code}
       defaultValue={DEFAULT_UNIFIED_SETTINGS.fontFamilyTerminal}
       value={settings.fontFamilyTerminal}
-      onValueChange={(fontFamilyTerminal) => updateSettings({ fontFamilyTerminal })}
+      onValueChange={(fontFamilyTerminal) =>
+        updateSettings({ fontFamilyTerminal })
+      }
       onReset={() =>
         updateSettings({
           fontFamilyTerminal: DEFAULT_UNIFIED_SETTINGS.fontFamilyTerminal,
@@ -759,7 +876,9 @@ function FontSmoothingRow() {
           <SettingResetButton
             label="font smoothing"
             onClick={() =>
-              updateSettings({ fontSmoothing: DEFAULT_UNIFIED_SETTINGS.fontSmoothing })
+              updateSettings({
+                fontSmoothing: DEFAULT_UNIFIED_SETTINGS.fontSmoothing,
+              })
             }
           />
         ) : null
@@ -769,7 +888,9 @@ function FontSmoothingRow() {
           size="sm"
           isLabelHidden
           value={settings.fontSmoothing}
-          onChange={(checked) => updateSettings({ fontSmoothing: Boolean(checked) })}
+          onChange={(checked) =>
+            updateSettings({ fontSmoothing: Boolean(checked) })
+          }
           label="Font smoothing"
         />
       }
@@ -788,7 +909,9 @@ function WordWrapRow() {
         settings.wordWrap !== DEFAULT_UNIFIED_SETTINGS.wordWrap ? (
           <SettingResetButton
             label="word wrapping"
-            onClick={() => updateSettings({ wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap })}
+            onClick={() =>
+              updateSettings({ wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap })
+            }
           />
         ) : null
       }
@@ -866,7 +989,11 @@ function TypographySection() {
   const searchTargetId = useSettingsSearchTargetId();
   const lastExpandedTargetRef = useRef<string | null>(null);
   useEffect(() => {
-    if (searchTargetId === null || !ADVANCED_TYPOGRAPHY_TARGET_IDS.has(searchTargetId)) return;
+    if (
+      searchTargetId === null ||
+      !ADVANCED_TYPOGRAPHY_TARGET_IDS.has(searchTargetId)
+    )
+      return;
     if (lastExpandedTargetRef.current === searchTargetId) return;
     lastExpandedTargetRef.current = searchTargetId;
     setAdvanced(true);
@@ -928,9 +1055,13 @@ function FontFamilySettingsRow({
   const [draftSettled, setDraftSettled] = useState(true);
   // Each pending commit remembers the value it was typed against, so one that outlives
   // an external change (hydration, reset, picker selection) drops its stale draft.
-  const commitTimerRef = useRef<{ readonly id: number; readonly value: string } | null>(null);
+  const commitTimerRef = useRef<{
+    readonly id: number;
+    readonly value: string;
+  } | null>(null);
   const cancelPendingCommit = () => {
-    if (commitTimerRef.current !== null) window.clearTimeout(commitTimerRef.current.id);
+    if (commitTimerRef.current !== null)
+      window.clearTimeout(commitTimerRef.current.id);
     commitTimerRef.current = null;
   };
   // Bumped on every external value change, so a pending commit typed before one never lands,
@@ -944,12 +1075,14 @@ function FontFamilySettingsRow({
   const readAdoptedGeneration = useEffectEvent(() => adopted.generation);
   useEffect(
     () => () => {
-      if (commitTimerRef.current !== null) window.clearTimeout(commitTimerRef.current.id);
+      if (commitTimerRef.current !== null)
+        window.clearTimeout(commitTimerRef.current.id);
     },
     [],
   );
   const acceptsFamily = (candidate: string) =>
-    isFontFamilyAvailable(candidate) && (!requireMonospace || isMonospaceFamily(candidate));
+    isFontFamilyAvailable(candidate) &&
+    (!requireMonospace || isMonospaceFamily(candidate));
   const commitDraft = (next: string) => {
     setDraftSettled(true);
     if (next.trim().length === 0 || acceptsFamily(next)) {
@@ -962,7 +1095,8 @@ function FontFamilySettingsRow({
     if (pending !== null && pending.value === value) commitDraft(draft);
   };
   const draftTrimmed = draft.trim();
-  const draftPending = draftSettled && draftTrimmed.length > 0 && draftTrimmed !== trimmed;
+  const draftPending =
+    draftSettled && draftTrimmed.length > 0 && draftTrimmed !== trimmed;
   const resetToDefault = () => {
     cancelPendingCommit();
     setDraft(defaultValue);
@@ -971,7 +1105,10 @@ function FontFamilySettingsRow({
   };
   const resetAction =
     value !== defaultValue || size.value !== size.defaultValue ? (
-      <SettingResetButton label={title.toLowerCase()} onClick={resetToDefault} />
+      <SettingResetButton
+        label={title.toLowerCase()}
+        onClick={resetToDefault}
+      />
     ) : null;
   const fontEnumeration = useFontEnumeration();
   const familyControl =
@@ -1003,7 +1140,8 @@ function FontFamilySettingsRow({
           commitTimerRef.current = {
             id: window.setTimeout(() => {
               commitTimerRef.current = null;
-              if (readAdoptedGeneration() === typedInGeneration) commitDraft(next);
+              if (readAdoptedGeneration() === typedInGeneration)
+                commitDraft(next);
             }, 400),
             value: typedAgainst,
           };
@@ -1043,7 +1181,11 @@ function FontFamilySettingsRow({
         })}
         onChange={(next) => {
           const parsed = Number(next);
-          if (Number.isInteger(parsed) && parsed >= size.min && parsed <= size.max) {
+          if (
+            Number.isInteger(parsed) &&
+            parsed >= size.min &&
+            parsed <= size.max
+          ) {
             size.onChange(parsed);
           }
         }}
@@ -1106,7 +1248,9 @@ function LegacyFeaturesSection() {
                   isLabelHidden
                   value={settings.contextWindowMeterEnabled}
                   onChange={(checked) =>
-                    updateSettings({ contextWindowMeterEnabled: Boolean(checked) })
+                    updateSettings({
+                      contextWindowMeterEnabled: Boolean(checked),
+                    })
                   }
                   label="Context window indicator (legacy)"
                 />
@@ -1123,7 +1267,10 @@ export function GeneralSettingsPanel() {
   const modifierLabel = isMacPlatform(navigator.platform) ? "⌘" : "Ctrl";
   const sendShortcutOptions = [
     { value: "enter", label: "Enter" },
-    { value: "mod-enter-multiline", label: `${modifierLabel} + Enter for multiline prompts` },
+    {
+      value: "mod-enter-multiline",
+      label: `${modifierLabel} + Enter for multiline prompts`,
+    },
     { value: "mod-enter", label: `${modifierLabel} + Enter always` },
   ] as const;
   const settings = useScopedSettings();
@@ -1143,12 +1290,14 @@ export function GeneralSettingsPanel() {
           {...searchableSetting("compact-idle-threads")}
           description="Compact long idle Claude threads just before their prompt cache expires, so coming back costs less."
           resetAction={
-            settings.compactIdleThreads !== DEFAULT_UNIFIED_SETTINGS.compactIdleThreads ? (
+            settings.compactIdleThreads !==
+            DEFAULT_UNIFIED_SETTINGS.compactIdleThreads ? (
               <SettingResetButton
                 label="compact idle Claude threads"
                 onClick={() =>
                   updateSettings({
-                    compactIdleThreads: DEFAULT_UNIFIED_SETTINGS.compactIdleThreads,
+                    compactIdleThreads:
+                      DEFAULT_UNIFIED_SETTINGS.compactIdleThreads,
                   })
                 }
               />
@@ -1159,7 +1308,9 @@ export function GeneralSettingsPanel() {
               size="sm"
               isLabelHidden
               value={settings.compactIdleThreads}
-              onChange={(checked) => updateSettings({ compactIdleThreads: Boolean(checked) })}
+              onChange={(checked) =>
+                updateSettings({ compactIdleThreads: Boolean(checked) })
+              }
               label="Compact idle Claude threads (beta)"
             />
           }
@@ -1176,7 +1327,9 @@ export function GeneralSettingsPanel() {
               size="sm"
               isLabelHidden
               value={settings.inAppNotificationsEnabled}
-              onChange={(checked) => updateSettings({ inAppNotificationsEnabled: checked })}
+              onChange={(checked) =>
+                updateSettings({ inAppNotificationsEnabled: checked })
+              }
               label="In-app notifications"
             />
           }
@@ -1185,7 +1338,8 @@ export function GeneralSettingsPanel() {
           {...searchableSetting("time-format")}
           description="System default follows your browser or OS clock preference."
           resetAction={
-            settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat ? (
+            settings.timestampFormat !==
+            DEFAULT_UNIFIED_SETTINGS.timestampFormat ? (
               <SettingResetButton
                 label="time format"
                 onClick={() =>
@@ -1203,12 +1357,18 @@ export function GeneralSettingsPanel() {
               label="Timestamp format"
               isLabelHidden
               value={settings.timestampFormat}
-              options={(["locale", "12-hour", "24-hour"] as const).map((value) => ({
-                value,
-                label: TIMESTAMP_FORMAT_LABELS[value],
-              }))}
+              options={(["locale", "12-hour", "24-hour"] as const).map(
+                (value) => ({
+                  value,
+                  label: TIMESTAMP_FORMAT_LABELS[value],
+                }),
+              )}
               onChange={(value) => {
-                if (value === "locale" || value === "12-hour" || value === "24-hour") {
+                if (
+                  value === "locale" ||
+                  value === "12-hour" ||
+                  value === "24-hour"
+                ) {
                   updateSettings({ timestampFormat: value });
                 }
               }}
@@ -1219,14 +1379,18 @@ export function GeneralSettingsPanel() {
           serverScoped
           settingKeys={["responseStreaming"]}
           {...searchableSetting("response-streaming")}
-          description={RESPONSE_STREAMING_MODE_DESCRIPTIONS[settings.responseStreaming]}
+          description={
+            RESPONSE_STREAMING_MODE_DESCRIPTIONS[settings.responseStreaming]
+          }
           resetAction={
-            settings.responseStreaming !== DEFAULT_UNIFIED_SETTINGS.responseStreaming ? (
+            settings.responseStreaming !==
+            DEFAULT_UNIFIED_SETTINGS.responseStreaming ? (
               <SettingResetButton
                 label="response streaming"
                 onClick={() =>
                   updateSettings({
-                    responseStreaming: DEFAULT_UNIFIED_SETTINGS.responseStreaming,
+                    responseStreaming:
+                      DEFAULT_UNIFIED_SETTINGS.responseStreaming,
                   })
                 }
               />
@@ -1247,7 +1411,11 @@ export function GeneralSettingsPanel() {
               // do-code: the row's select is one line, as wide as the others.
               renderValue={(option) => (
                 <span className="block truncate">
-                  {RESPONSE_STREAMING_MODE_VALUES[option.value as ResponseStreaming]}
+                  {
+                    RESPONSE_STREAMING_MODE_VALUES[
+                      option.value as ResponseStreaming
+                    ]
+                  }
                 </span>
               )}
               onChange={(value) => {
@@ -1262,12 +1430,14 @@ export function GeneralSettingsPanel() {
           {...searchableSetting("hide-whitespace-changes")}
           description="Set whether the Changes panel ignores whitespace-only edits by default."
           resetAction={
-            settings.diffIgnoreWhitespace !== DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace ? (
+            settings.diffIgnoreWhitespace !==
+            DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace ? (
               <SettingResetButton
                 label="diff whitespace changes"
                 onClick={() =>
                   updateSettings({
-                    diffIgnoreWhitespace: DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace,
+                    diffIgnoreWhitespace:
+                      DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace,
                   })
                 }
               />
@@ -1278,7 +1448,9 @@ export function GeneralSettingsPanel() {
               size="sm"
               isLabelHidden
               value={settings.diffIgnoreWhitespace}
-              onChange={(checked) => updateSettings({ diffIgnoreWhitespace: Boolean(checked) })}
+              onChange={(checked) =>
+                updateSettings({ diffIgnoreWhitespace: Boolean(checked) })
+              }
               label="Hide whitespace changes by default"
             />
           }
@@ -1287,12 +1459,14 @@ export function GeneralSettingsPanel() {
           {...searchableSetting("default-diff-file-state")}
           description="Start with files expanded or collapsed when opening diffs or a pull request's Code tab."
           resetAction={
-            settings.diffFilesCollapsed !== DEFAULT_UNIFIED_SETTINGS.diffFilesCollapsed ? (
+            settings.diffFilesCollapsed !==
+            DEFAULT_UNIFIED_SETTINGS.diffFilesCollapsed ? (
               <SettingResetButton
                 label="default diff file state"
                 onClick={() =>
                   updateSettings({
-                    diffFilesCollapsed: DEFAULT_UNIFIED_SETTINGS.diffFilesCollapsed,
+                    diffFilesCollapsed:
+                      DEFAULT_UNIFIED_SETTINGS.diffFilesCollapsed,
                   })
                 }
               />
@@ -1321,7 +1495,11 @@ export function GeneralSettingsPanel() {
             settings.diffLayout !== DEFAULT_UNIFIED_SETTINGS.diffLayout ? (
               <SettingResetButton
                 label="diff layout"
-                onClick={() => updateSettings({ diffLayout: DEFAULT_UNIFIED_SETTINGS.diffLayout })}
+                onClick={() =>
+                  updateSettings({
+                    diffLayout: DEFAULT_UNIFIED_SETTINGS.diffLayout,
+                  })
+                }
               />
             ) : null
           }
@@ -1336,8 +1514,14 @@ export function GeneralSettingsPanel() {
                 }
               }}
             >
-              <SegmentedControlItem value="stacked" label={DIFF_LAYOUT_LABELS.stacked} />
-              <SegmentedControlItem value="split" label={DIFF_LAYOUT_LABELS.split} />
+              <SegmentedControlItem
+                value="stacked"
+                label={DIFF_LAYOUT_LABELS.stacked}
+              />
+              <SegmentedControlItem
+                value="split"
+                label={DIFF_LAYOUT_LABELS.split}
+              />
             </SegmentedControl>
           }
         />
@@ -1346,12 +1530,14 @@ export function GeneralSettingsPanel() {
           {...searchableSetting("skills-in-slash-menu")}
           description="Also include skills in the / command menu. Skills always appear when you type $."
           resetAction={
-            settings.showSkillsInSlashMenu !== DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu ? (
+            settings.showSkillsInSlashMenu !==
+            DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu ? (
               <SettingResetButton
                 label="skills in slash menu"
                 onClick={() =>
                   updateSettings({
-                    showSkillsInSlashMenu: DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
+                    showSkillsInSlashMenu:
+                      DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
                   })
                 }
               />
@@ -1362,7 +1548,9 @@ export function GeneralSettingsPanel() {
               size="sm"
               isLabelHidden
               value={settings.showSkillsInSlashMenu}
-              onChange={(checked) => updateSettings({ showSkillsInSlashMenu: Boolean(checked) })}
+              onChange={(checked) =>
+                updateSettings({ showSkillsInSlashMenu: Boolean(checked) })
+              }
               label="Show skills in slash menu"
             />
           }
@@ -1378,7 +1566,8 @@ export function GeneralSettingsPanel() {
                 label="rich text composer"
                 onClick={() =>
                   updateSettings({
-                    composerRichTextEnabled: DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled,
+                    composerRichTextEnabled:
+                      DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled,
                   })
                 }
               />
@@ -1389,7 +1578,9 @@ export function GeneralSettingsPanel() {
               size="sm"
               isLabelHidden
               value={settings.composerRichTextEnabled}
-              onChange={(checked) => updateSettings({ composerRichTextEnabled: Boolean(checked) })}
+              onChange={(checked) =>
+                updateSettings({ composerRichTextEnabled: Boolean(checked) })
+              }
               label="Rich text composer"
             />
           }
@@ -1405,7 +1596,8 @@ export function GeneralSettingsPanel() {
                 label="collapse composer on scroll"
                 onClick={() =>
                   updateSettings({
-                    composerCollapseOnScroll: DEFAULT_UNIFIED_SETTINGS.composerCollapseOnScroll,
+                    composerCollapseOnScroll:
+                      DEFAULT_UNIFIED_SETTINGS.composerCollapseOnScroll,
                   })
                 }
               />
@@ -1416,7 +1608,9 @@ export function GeneralSettingsPanel() {
               size="sm"
               isLabelHidden
               value={settings.composerCollapseOnScroll}
-              onChange={(checked) => updateSettings({ composerCollapseOnScroll: Boolean(checked) })}
+              onChange={(checked) =>
+                updateSettings({ composerCollapseOnScroll: Boolean(checked) })
+              }
               label="Collapse composer on scroll"
             />
           }
@@ -1430,7 +1624,9 @@ export function GeneralSettingsPanel() {
               <SettingResetButton
                 label="send shortcut"
                 onClick={() =>
-                  updateSettings({ sendShortcut: DEFAULT_UNIFIED_SETTINGS.sendShortcut })
+                  updateSettings({
+                    sendShortcut: DEFAULT_UNIFIED_SETTINGS.sendShortcut,
+                  })
                 }
               />
             ) : null
@@ -1444,7 +1640,9 @@ export function GeneralSettingsPanel() {
               value={settings.sendShortcut}
               options={sendShortcutOptions.map((option) => ({ ...option }))}
               onChange={(value) => {
-                const option = sendShortcutOptions.find((option) => option.value === value);
+                const option = sendShortcutOptions.find(
+                  (option) => option.value === value,
+                );
                 if (option) updateSettings({ sendShortcut: option.value });
               }}
             />
@@ -1496,12 +1694,14 @@ export function GeneralSettingsPanel() {
           {...searchableSetting("unpin-confirmation")}
           description="Ask before unpinning a thread from the pinned section."
           resetAction={
-            settings.confirmThreadUnpin !== DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin ? (
+            settings.confirmThreadUnpin !==
+            DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin ? (
               <SettingResetButton
                 label="unpin confirmation"
                 onClick={() =>
                   updateSettings({
-                    confirmThreadUnpin: DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin,
+                    confirmThreadUnpin:
+                      DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin,
                   })
                 }
               />
@@ -1512,7 +1712,9 @@ export function GeneralSettingsPanel() {
               size="sm"
               isLabelHidden
               value={settings.confirmThreadUnpin}
-              onChange={(checked) => updateSettings({ confirmThreadUnpin: Boolean(checked) })}
+              onChange={(checked) =>
+                updateSettings({ confirmThreadUnpin: Boolean(checked) })
+              }
               label="Confirm thread unpinning"
             />
           }
@@ -1522,12 +1724,14 @@ export function GeneralSettingsPanel() {
           {...searchableSetting("archive-confirmation")}
           description="Require a second click on the inline archive action before a thread is archived."
           resetAction={
-            settings.confirmThreadArchive !== DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive ? (
+            settings.confirmThreadArchive !==
+            DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive ? (
               <SettingResetButton
                 label="archive confirmation"
                 onClick={() =>
                   updateSettings({
-                    confirmThreadArchive: DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive,
+                    confirmThreadArchive:
+                      DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive,
                   })
                 }
               />
@@ -1538,7 +1742,9 @@ export function GeneralSettingsPanel() {
               size="sm"
               isLabelHidden
               value={settings.confirmThreadArchive}
-              onChange={(checked) => updateSettings({ confirmThreadArchive: Boolean(checked) })}
+              onChange={(checked) =>
+                updateSettings({ confirmThreadArchive: Boolean(checked) })
+              }
               label="Confirm thread archiving"
             />
           }
@@ -1548,12 +1754,14 @@ export function GeneralSettingsPanel() {
           {...searchableSetting("delete-confirmation")}
           description="Ask before deleting a thread and its chat history."
           resetAction={
-            settings.confirmThreadDelete !== DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete ? (
+            settings.confirmThreadDelete !==
+            DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete ? (
               <SettingResetButton
                 label="delete confirmation"
                 onClick={() =>
                   updateSettings({
-                    confirmThreadDelete: DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete,
+                    confirmThreadDelete:
+                      DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete,
                   })
                 }
               />
@@ -1564,7 +1772,9 @@ export function GeneralSettingsPanel() {
               size="sm"
               isLabelHidden
               value={settings.confirmThreadDelete}
-              onChange={(checked) => updateSettings({ confirmThreadDelete: Boolean(checked) })}
+              onChange={(checked) =>
+                updateSettings({ confirmThreadDelete: Boolean(checked) })
+              }
               label="Confirm thread deletion"
             />
           }
@@ -1580,7 +1790,9 @@ export function GeneralSettingsPanel() {
             <Button
               size="sm"
               label="View licenses"
-              onClick={() => void navigate({ to: "/settings/open-source-licenses" })}
+              onClick={() =>
+                void navigate({ to: "/settings/open-source-licenses" })
+              }
             />
           }
         />
@@ -1610,7 +1822,8 @@ export function ArchivedThreadsPanel() {
 
 function ArchivedThreadsList() {
   const { unarchiveThread, confirmAndDeleteThread } = useThreadActions();
-  const { threads: archivedRows, isLoading: isLoadingArchive } = useArchivedThreads();
+  const { threads: archivedRows, isLoading: isLoadingArchive } =
+    useArchivedThreads();
 
   // Every thread is in the server's one workspace: one group of archived threads.
   const archivedThreads = archivedRows.toSorted((left, right) => {
@@ -1619,7 +1832,9 @@ function ArchivedThreadsList() {
     return rightKey.localeCompare(leftKey) || right.id.localeCompare(left.id);
   });
   const archivedGroups =
-    archivedThreads.length === 0 ? [] : [{ key: "archived", threads: archivedThreads }];
+    archivedThreads.length === 0
+      ? []
+      : [{ key: "archived", threads: archivedThreads }];
 
   const handleArchivedThreadContextMenu = async (
     threadRef: ScopedThreadRef,
@@ -1643,7 +1858,8 @@ function ArchivedThreadsList() {
           stackedThreadToast({
             type: "error",
             title: "Failed to unarchive thread",
-            description: error instanceof Error ? error.message : "An error occurred.",
+            description:
+              error instanceof Error ? error.message : "An error occurred.",
           }),
         );
       }
@@ -1658,7 +1874,8 @@ function ArchivedThreadsList() {
           stackedThreadToast({
             type: "error",
             title: "Failed to delete thread",
-            description: error instanceof Error ? error.message : "An error occurred.",
+            description:
+              error instanceof Error ? error.message : "An error occurred.",
           }),
         );
       }
@@ -1706,10 +1923,13 @@ function ArchivedThreadsList() {
                   event.preventDefault();
                   void (async () => {
                     const result = await settlePromise(() =>
-                      handleArchivedThreadContextMenu(scopeThreadRef(thread.id), {
-                        x: event.clientX,
-                        y: event.clientY,
-                      }),
+                      handleArchivedThreadContextMenu(
+                        scopeThreadRef(thread.id),
+                        {
+                          x: event.clientX,
+                          y: event.clientY,
+                        },
+                      ),
                     );
                     if (result._tag === "Failure") {
                       const error = squashAtomCommandFailure(result);
@@ -1718,7 +1938,9 @@ function ArchivedThreadsList() {
                           type: "error",
                           title: "Archived thread action failed",
                           description:
-                            error instanceof Error ? error.message : "An error occurred.",
+                            error instanceof Error
+                              ? error.message
+                              : "An error occurred.",
                         }),
                       );
                     }
@@ -1727,7 +1949,10 @@ function ArchivedThreadsList() {
                 title={thread.title}
                 description={
                   <span>
-                    Archived <RelativeTime timestamp={thread.archivedAt ?? thread.createdAt} />
+                    Archived{" "}
+                    <RelativeTime
+                      timestamp={thread.archivedAt ?? thread.createdAt}
+                    />
                     {", created "}
                     <RelativeTime timestamp={thread.createdAt} />
                   </span>
@@ -1739,7 +1964,9 @@ function ArchivedThreadsList() {
                     icon={<ArchiveX className="size-3.5" />}
                     onClick={() => {
                       void (async () => {
-                        const result = await unarchiveThread(scopeThreadRef(thread.id));
+                        const result = await unarchiveThread(
+                          scopeThreadRef(thread.id),
+                        );
                         if (result._tag === "Success") return;
                         if (!isAtomCommandInterrupted(result)) {
                           const error = squashAtomCommandFailure(result);
@@ -1748,7 +1975,9 @@ function ArchivedThreadsList() {
                               type: "error",
                               title: "Failed to unarchive thread",
                               description:
-                                error instanceof Error ? error.message : "An error occurred.",
+                                error instanceof Error
+                                  ? error.message
+                                  : "An error occurred.",
                             }),
                           );
                         }

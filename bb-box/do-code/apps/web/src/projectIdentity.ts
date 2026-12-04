@@ -5,7 +5,8 @@ function normalizeProjectName(projectName: string): string {
 
 /** The one or two letters a project is drawn as where it has no icon. */
 export function projectMonogram(projectName: string): string {
-  const words = normalizeProjectName(projectName).match(/[\p{L}\p{N}]+/gu) ?? [];
+  const words =
+    normalizeProjectName(projectName).match(/[\p{L}\p{N}]+/gu) ?? [];
   const firstWord = words[0];
   if (!firstWord) return "PR";
 

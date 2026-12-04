@@ -4,11 +4,16 @@ import { describe, expect, it } from "vite-plus/test";
 import { resolveUserMessagePresentation } from "./userMessage.ts";
 
 describe("resolveUserMessagePresentation", () => {
-  const legacyText = "[Triggered by schedule task: Daily audit]\n\nCheck for crashes.\n";
+  const legacyText =
+    "[Triggered by schedule task: Daily audit]\n\nCheck for crashes.\n";
 
   it("removes attribution from legacy scheduled prompts", () => {
     expect(
-      resolveUserMessagePresentation({ role: "user", createdBy: "agent", text: legacyText }),
+      resolveUserMessagePresentation({
+        role: "user",
+        createdBy: "agent",
+        text: legacyText,
+      }),
     ).toEqual({
       text: "Check for crashes.\n",
       attribution: "automation",
@@ -24,7 +29,11 @@ describe("resolveUserMessagePresentation", () => {
         scheduledTaskId: ScheduledTaskId.make("task-1"),
         text: legacyText,
       }),
-    ).toEqual({ text: legacyText, attribution: "automation", scheduledTaskId: "task-1" });
+    ).toEqual({
+      text: legacyText,
+      attribution: "automation",
+      scheduledTaskId: "task-1",
+    });
   });
 
   it("preserves user-written and assistant-quoted schedule headers", () => {
@@ -33,7 +42,9 @@ describe("resolveUserMessagePresentation", () => {
       { role: "user" },
       { role: "assistant", createdBy: "agent" as const },
     ]) {
-      expect(resolveUserMessagePresentation({ ...message, text: legacyText })).toEqual({
+      expect(
+        resolveUserMessagePresentation({ ...message, text: legacyText }),
+      ).toEqual({
         text: legacyText,
         attribution: null,
         scheduledTaskId: undefined,
@@ -47,7 +58,13 @@ describe("resolveUserMessagePresentation", () => {
       `Quoted prompt:\n${legacyText}`,
       "[Triggered by schedule task: Daily audit]",
     ]) {
-      expect(resolveUserMessagePresentation({ role: "user", createdBy: "agent", text })).toEqual({
+      expect(
+        resolveUserMessagePresentation({
+          role: "user",
+          createdBy: "agent",
+          text,
+        }),
+      ).toEqual({
         text,
         attribution: "agent",
         scheduledTaskId: undefined,
@@ -67,7 +84,12 @@ describe("resolveUserMessagePresentation", () => {
     ).toMatchObject({ attribution: "do-code" });
     for (const creationSource of ["mcp", "provider"] as const) {
       expect(
-        resolveUserMessagePresentation({ role: "user", createdBy: "agent", creationSource, text }),
+        resolveUserMessagePresentation({
+          role: "user",
+          createdBy: "agent",
+          creationSource,
+          text,
+        }),
       ).toMatchObject({ attribution: "agent" });
     }
   });

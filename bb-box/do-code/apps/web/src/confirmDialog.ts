@@ -1,7 +1,13 @@
-import type { ConfirmDialogOptions, ConfirmDialogVariant } from "@do-code/shared/types";
+import type {
+  ConfirmDialogOptions,
+  ConfirmDialogVariant,
+} from "@do-code/shared/types";
 
 /** do-code: a checkbox under the question, such as "Remove worktree". */
-export type ConfirmDialogOption = { readonly label: string; readonly checked: boolean };
+export type ConfirmDialogOption = {
+  readonly label: string;
+  readonly checked: boolean;
+};
 
 export type ConfirmDialogState =
   | { readonly status: "idle" }
@@ -110,7 +116,8 @@ function enqueue(
       message,
       variant,
       ...(option === undefined ? {} : { option }),
-      resolve: (confirmed: boolean, checked: boolean) => resolve({ confirmed, checked }),
+      resolve: (confirmed: boolean, checked: boolean) =>
+        resolve({ confirmed, checked }),
     } satisfies PendingConfirmation;
     if (activeConfirmation || state.status === "closing") {
       queuedConfirmations.push(pending);
@@ -130,10 +137,17 @@ const confirmingState = (pending: PendingConfirmation): ConfirmDialogState => ({
 });
 
 export function isConfirmDialogActive(): boolean {
-  return state.status !== "idle" || activeConfirmation !== null || queuedConfirmations.length > 0;
+  return (
+    state.status !== "idle" ||
+    activeConfirmation !== null ||
+    queuedConfirmations.length > 0
+  );
 }
 
-export function respondToConfirmDialog(confirmed: boolean, checked = false): void {
+export function respondToConfirmDialog(
+  confirmed: boolean,
+  checked = false,
+): void {
   if (state.status !== "confirming" || !activeConfirmation) return;
 
   const confirmation = activeConfirmation;

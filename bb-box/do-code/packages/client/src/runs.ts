@@ -28,8 +28,9 @@ export type ChatRuns = {
 
 export const runIdOf = (messageId: string): string => `run:${messageId}`;
 /** The id a person's message is known by: the one its sender gave, where it gave one. */
-export const userMessageIdOf = (message: Pick<ChatMessage, "id" | "clientId">): string =>
-  message.clientId ?? message.id;
+export const userMessageIdOf = (
+  message: Pick<ChatMessage, "id" | "clientId">,
+): string => message.clientId ?? message.id;
 
 export function runsOf(
   state: Pick<ChatState, "messages" | "busy">,
@@ -57,12 +58,16 @@ export function runsOf(
     if (last === undefined) return state.busy;
     if (last.status === "streaming") return true;
     // An answer that ends on a tool call is a run in the middle of its tool round.
-    return last.status === "done" && last.parts[last.parts.length - 1]?.type === "tool";
+    return (
+      last.status === "done" &&
+      last.parts[last.parts.length - 1]?.type === "tool"
+    );
   };
   messages.forEach((message, index) => {
     if (message.role === "user") {
       const intent =
-        message.intent ?? (current !== undefined && isOpen(current) ? "steer" : "start");
+        message.intent ??
+        (current !== undefined && isOpen(current) ? "steer" : "start");
       const begins = intent !== "steer" || current === undefined;
       if (begins) {
         const id = userMessageIdOf(message);
@@ -70,14 +75,24 @@ export function runsOf(
         current = {
           id: runIdOf(id),
           userMessageId: id,
-          requestedAt: Math.min(message.queuedAt ?? times[index]!, times[index]!),
+          requestedAt: Math.min(
+            message.queuedAt ?? times[index]!,
+            times[index]!,
+          ),
           startedAt: times[index]!,
           members: [],
         };
         runs.push(current);
       }
-      intents[index] = !begins ? "steer" : intent === "queued" ? "queued_turn" : "turn_start";
-    } else if (message.role === "assistant" && (current === undefined || message.wake === true)) {
+      intents[index] = !begins
+        ? "steer"
+        : intent === "queued"
+          ? "queued_turn"
+          : "turn_start";
+    } else if (
+      message.role === "assistant" &&
+      (current === undefined || message.wake === true)
+    ) {
       // Work nobody wrote a message for: still a run, so that the thread can read as working.
       // `userMessageId` then names a message that does not exist. A wake is that too, on a
       // thread that has runs: left in the run before it, its reply would be that run's last,
@@ -93,7 +108,12 @@ export function runsOf(
       )
         from--;
       const before = current;
-      current = { id: runIdOf(id), userMessageId: id, requestedAt: times[from]!, members: [] };
+      current = {
+        id: runIdOf(id),
+        userMessageId: id,
+        requestedAt: times[from]!,
+        members: [],
+      };
       runs.push(current);
       for (let row = from; row < index; row++) {
         before?.members.splice(before.members.indexOf(row), 1);
@@ -155,7 +175,11 @@ export type SeenQueue = {
  */
 export function threadRunsOf(
   state: Pick<ChatState, "messages" | "busy" | "queued">,
-  options: { createdAt: number; idOf?: (messageId: string) => string; seen?: SeenQueue },
+  options: {
+    createdAt: number;
+    idOf?: (messageId: string) => string;
+    seen?: SeenQueue;
+  },
 ): ThreadRuns {
   const chatRuns = runsOf(state, options);
   const messages = state.messages;
@@ -164,18 +188,24 @@ export function threadRunsOf(
   const lastTime = times[times.length - 1] ?? options.createdAt;
   const runs: ThreadRun[] = chatRuns.runs.map((run, index) => {
     const members = run.members.map((member) => messages[member]!);
-    const lastAssistant = members.findLast((message) => message.role === "assistant");
+    const lastAssistant = members.findLast(
+      (message) => message.role === "assistant",
+    );
     const failedNotice = members.some(
       (message) =>
         message.role === "notice" &&
-        message.parts.some((part) => part.type === "notice" && part.kind === "error"),
+        message.parts.some(
+          (part) => part.type === "notice" && part.kind === "error",
+        ),
     );
     const active = index === transcriptRuns - 1 && state.busy;
     const status: ThreadRunStatus = active
       ? "running"
-      : lastAssistant?.status === "error" || (failedNotice && lastAssistant?.status !== "aborted")
+      : lastAssistant?.status === "error" ||
+          (failedNotice && lastAssistant?.status !== "aborted")
         ? "failed"
-        : lastAssistant?.status === "aborted" || lastAssistant?.status === "streaming"
+        : lastAssistant?.status === "aborted" ||
+            lastAssistant?.status === "streaming"
           ? "interrupted"
           : "completed";
     const lastMember = run.members[run.members.length - 1];
@@ -187,7 +217,10 @@ export function threadRunsOf(
           run.requestedAt,
         );
     // The same object `runOf` holds, so that a message's run says how it stands.
-    return Object.assign(run, { status, ...(endedAt === undefined ? {} : { endedAt }) });
+    return Object.assign(run, {
+      status,
+      ...(endedAt === undefined ? {} : { endedAt }),
+    });
   });
   // Queued inputs are runs too. One that is already in the chat has been delivered and is not
   // queued twice; one that left the queue without being delivered is kept as cancelled.
@@ -195,14 +228,17 @@ export function threadRunsOf(
   // A steer waits in the backend's queue until the run at work reaches its next step. To the
   // views it is said already: a message of that run, not a queued run. It is left out of
   // `known`, so a queued run the page showed before it was made a steer reads as cancelled.
-  const steered = state.busy && transcriptRuns > 0 ? runs[transcriptRuns - 1] : undefined;
+  const steered =
+    state.busy && transcriptRuns > 0 ? runs[transcriptRuns - 1] : undefined;
   const inTranscript = new Set(
     messages.filter((message) => message.role === "user").map(userMessageIdOf),
   );
   const seen = [...(options.seen?.queued ?? [])];
   // One that has left the queue and is not in the chat yet is on its way there: it stays said,
   // so that nothing is taken away between the two events.
-  const leaving = seen.filter((queued) => !state.queued.some((other) => other.id === queued.id));
+  const leaving = seen.filter(
+    (queued) => !state.queued.some((other) => other.id === queued.id),
+  );
   const pendingSteers =
     steered === undefined
       ? []
@@ -212,7 +248,10 @@ export function threadRunsOf(
             !known.has(runIdOf(queued.id)) &&
             !inTranscript.has(queued.id),
         );
-  const said = new Set([...pendingSteers.map((queued) => queued.id), ...inTranscript]);
+  const said = new Set([
+    ...pendingSteers.map((queued) => queued.id),
+    ...inTranscript,
+  ]);
   state.queued.forEach((queued, index) => {
     if (known.has(runIdOf(queued.id)) || pendingSteers.includes(queued)) return;
     known.add(runIdOf(queued.id));
@@ -228,7 +267,8 @@ export function threadRunsOf(
   });
   for (const queued of seen) {
     // A steer sent straight to the run at work was never a queued run, so it leaves none behind.
-    if (known.has(runIdOf(queued.id)) || !options.seen!.shown.has(queued.id)) continue;
+    if (known.has(runIdOf(queued.id)) || !options.seen!.shown.has(queued.id))
+      continue;
     const requestedAt = queued.createdAt || lastTime;
     runs.push({
       id: runIdOf(queued.id),

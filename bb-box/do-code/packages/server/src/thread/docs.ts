@@ -1,5 +1,9 @@
 import { checkpointDocument } from "../document-checkpoints.ts";
-import type { ThinkingLevel, ThreadKind, ThreadStatus } from "@do-code/protocol";
+import type {
+  ThinkingLevel,
+  ThreadKind,
+  ThreadStatus,
+} from "@do-code/protocol";
 import { defineDoc } from "@earendil-works/pi-durable";
 
 export const DEFAULT_THREAD_TITLE = "New thread";
@@ -61,4 +65,5 @@ export const ThreadDoc = defineDoc<ThreadRecord>({
 /** Whether the gateway has set the thread up (`threads.init`). */
 export const isSetUp = (
   record: Readonly<ThreadRecord> | undefined,
-): record is Readonly<ThreadRecord> => record !== undefined && record.createdAt !== 0;
+): record is Readonly<ThreadRecord> =>
+  record !== undefined && record.createdAt !== 0;

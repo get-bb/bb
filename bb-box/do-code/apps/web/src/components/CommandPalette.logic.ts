@@ -53,7 +53,11 @@ export function reduceCommandPaletteUiState(
         ? { open: true, mode: "command", openIntent: null }
         : state;
     case "OpenChangeTheme":
-      return { open: true, mode: "command", openIntent: { kind: "change-theme" } };
+      return {
+        open: true,
+        mode: "command",
+        openIntent: { kind: "change-theme" },
+      };
     case "ClearOpenIntent":
       return state.openIntent ? { ...state, openIntent: null } : state;
   }
@@ -98,7 +102,9 @@ export interface CommandPaletteSubmenuItem extends CommandPaletteItem {
 export interface CommandPaletteGroup {
   readonly value: string;
   readonly label: string;
-  readonly items: ReadonlyArray<CommandPaletteActionItem | CommandPaletteSubmenuItem>;
+  readonly items: ReadonlyArray<
+    CommandPaletteActionItem | CommandPaletteSubmenuItem
+  >;
 }
 
 export interface CommandPaletteView {
@@ -116,7 +122,9 @@ export interface CommandPaletteSearchState {
   }>;
 }
 
-export function createCommandPaletteSearchState(query = ""): CommandPaletteSearchState {
+export function createCommandPaletteSearchState(
+  query = "",
+): CommandPaletteSearchState {
   return { query, views: [] };
 }
 
@@ -134,11 +142,16 @@ export function reduceCommandPaletteSearchState(
     case "push":
       return {
         query: action.view.initialQuery ?? "",
-        views: [...state.views, { view: action.view, parentQuery: state.query }],
+        views: [
+          ...state.views,
+          { view: action.view, parentQuery: state.query },
+        ],
       };
     case "back": {
       const parent = state.views.at(-1);
-      return parent ? { query: parent.parentQuery, views: state.views.slice(0, -1) } : state;
+      return parent
+        ? { query: parent.parentQuery, views: state.views.slice(0, -1) }
+        : state;
     }
     case "reset":
       return createCommandPaletteSearchState(action.query);
@@ -159,7 +172,9 @@ export type CommandPaletteRow =
       readonly itemIndex: number | null;
     };
 
-export function buildCommandPaletteRows(groups: ReadonlyArray<CommandPaletteGroup>) {
+export function buildCommandPaletteRows(
+  groups: ReadonlyArray<CommandPaletteGroup>,
+) {
   const rows: CommandPaletteRow[] = [];
   const itemValues: string[] = [];
   const rowIndexByItemIndex: number[] = [];
@@ -178,7 +193,12 @@ export function buildCommandPaletteRows(groups: ReadonlyArray<CommandPaletteGrou
         itemValues.push(item.value);
         rowIndexByItemIndex.push(rows.length);
       }
-      rows.push({ kind: "item", key: `${group.value}:${item.value}`, item, itemIndex });
+      rows.push({
+        kind: "item",
+        key: `${group.value}:${item.value}`,
+        item,
+        itemIndex,
+      });
     }
   }
   return { rows, itemValues, rowIndexByItemIndex };
@@ -209,7 +229,11 @@ export function enumerateCommandPaletteItems(
   });
 }
 
-export type CommandPaletteMode = "root" | "root-browse" | "submenu" | "submenu-browse";
+export type CommandPaletteMode =
+  | "root"
+  | "root-browse"
+  | "submenu"
+  | "submenu-browse";
 
 export type CommandPaletteProject = Project & { readonly displayName: string };
 
@@ -234,7 +258,9 @@ export function buildProjectActionItems(input: {
     title: project.displayName,
     description: input.renderDescription?.(project) ?? project.workspaceRoot,
     icon: input.icon(project),
-    ...(input.shortcutCommand !== undefined ? { shortcutCommand: input.shortcutCommand } : {}),
+    ...(input.shortcutCommand !== undefined
+      ? { shortcutCommand: input.shortcutCommand }
+      : {}),
     run: async () => {
       await input.runProject(project);
     },
@@ -243,14 +269,22 @@ export function buildProjectActionItems(input: {
 
 export type BuildThreadActionItemsThread = Pick<
   SidebarThreadSummary,
-  "archivedAt" | "branch" | "createdAt" | "id" | "runtime" | "title" | "worktreePath"
+  | "archivedAt"
+  | "branch"
+  | "createdAt"
+  | "id"
+  | "runtime"
+  | "title"
+  | "worktreePath"
 > & {
   pullRequests?: SidebarThreadSummary["pullRequests"];
   updatedAt: string;
   latestUserMessageAt?: string | null;
 };
 
-export function buildThreadActionItems<TThread extends BuildThreadActionItemsThread>(input: {
+export function buildThreadActionItems<
+  TThread extends BuildThreadActionItemsThread,
+>(input: {
   threads: ReadonlyArray<TThread>;
   activeThreadId?: Thread["id"];
   /** The title of the workspace every thread is in. */
@@ -259,8 +293,13 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
   icon: ReactNode;
   renderLeadingContent?: (thread: TThread) => ReactNode;
   renderTrailingContent?: (thread: TThread) => ReactNode;
-  renderDescription?: (thread: TThread, meta: { projectTitle: string | undefined }) => ReactNode;
-  getContentMatch?: (thread: TThread) => CommandPaletteThreadContentMatch | undefined;
+  renderDescription?: (
+    thread: TThread,
+    meta: { projectTitle: string | undefined },
+  ) => ReactNode;
+  getContentMatch?: (
+    thread: TThread,
+  ) => CommandPaletteThreadContentMatch | undefined;
   runThread: (thread: Pick<SidebarThreadSummary, "id">) => Promise<void>;
   limit?: number;
 }): CommandPaletteActionItem[] {
@@ -269,7 +308,9 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
     input.sortOrder,
   );
   const visibleThreads =
-    input.limit === undefined ? sortedThreads : sortedThreads.slice(0, input.limit);
+    input.limit === undefined
+      ? sortedThreads
+      : sortedThreads.slice(0, input.limit);
 
   return visibleThreads.map((thread) => {
     const projectTitle = input.projectTitle;
@@ -438,7 +479,8 @@ export function filterCommandPaletteGroups(input: {
     })
       .toSorted(
         (left, right) =>
-          Number(left.item.secondary ?? false) - Number(right.item.secondary ?? false) ||
+          Number(left.item.secondary ?? false) -
+            Number(right.item.secondary ?? false) ||
           right.rank - left.rank ||
           (right.item.searchRecency ?? 0) - (left.item.searchRecency ?? 0) ||
           left.index - right.index,
@@ -502,14 +544,24 @@ export function filterPinnedBrowseEntries(input: {
   caseSensitive: boolean;
 }): ReturnType<typeof filterFilesystemBrowseEntries> {
   const namesMatch = (left: string, right: string) =>
-    input.caseSensitive ? left === right : left.toLowerCase() === right.toLowerCase();
-  const visibleFilterQuery = namesMatch(input.filterQuery, input.pinnedDirectoryName)
+    input.caseSensitive
+      ? left === right
+      : left.toLowerCase() === right.toLowerCase();
+  const visibleFilterQuery = namesMatch(
+    input.filterQuery,
+    input.pinnedDirectoryName,
+  )
     ? ""
     : input.filterQuery;
-  const { visibleEntries } = filterFilesystemBrowseEntries(input.browseEntries, visibleFilterQuery);
+  const { visibleEntries } = filterFilesystemBrowseEntries(
+    input.browseEntries,
+    visibleFilterQuery,
+  );
   const exactEntry =
     input.filterQuery.length > 0
-      ? (input.browseEntries.find((entry) => namesMatch(entry.name, input.filterQuery)) ?? null)
+      ? (input.browseEntries.find((entry) =>
+          namesMatch(entry.name, input.filterQuery),
+        ) ?? null)
       : null;
   return { visibleEntries, exactEntry };
 }
@@ -525,12 +577,18 @@ export function getCommandPaletteMode(input: {
 }
 
 export function buildRootGroups(input: {
-  actionItems: ReadonlyArray<CommandPaletteActionItem | CommandPaletteSubmenuItem>;
+  actionItems: ReadonlyArray<
+    CommandPaletteActionItem | CommandPaletteSubmenuItem
+  >;
   recentThreadItems: ReadonlyArray<CommandPaletteActionItem>;
 }): CommandPaletteGroup[] {
   const groups: CommandPaletteGroup[] = [];
   if (input.actionItems.length > 0) {
-    groups.push({ value: "actions", label: "Actions", items: input.actionItems });
+    groups.push({
+      value: "actions",
+      label: "Actions",
+      items: input.actionItems,
+    });
   }
   if (input.recentThreadItems.length > 0) {
     groups.push({
@@ -542,7 +600,9 @@ export function buildRootGroups(input: {
   return groups;
 }
 
-export function getCommandPaletteInputPlaceholder(mode: CommandPaletteMode): string {
+export function getCommandPaletteInputPlaceholder(
+  mode: CommandPaletteMode,
+): string {
   switch (mode) {
     case "root":
       return "Search commands and threads...";

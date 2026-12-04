@@ -4,13 +4,18 @@ import {
   sortPinnedThreadsByOrderKey,
   sortThreads,
 } from "~/model/state/threadSort";
-import { formatHourShort, formatRelativeHourShort } from "@do-code/shared/usageFormat";
+import {
+  formatHourShort,
+  formatRelativeHourShort,
+} from "@do-code/shared/usageFormat";
 import { describe, test } from "vite-plus/test";
 
 const projectId = ProjectId.make("benchmark-project");
 const start = Date.parse("2026-08-11T00:00:00.000Z");
 const threads = Array.from({ length: 1_000 }, (_, index) => {
-  const timestamp = new Date(start + ((index * 997) % 1_000) * 60_000).toISOString();
+  const timestamp = new Date(
+    start + ((index * 997) % 1_000) * 60_000,
+  ).toISOString();
   return {
     id: `thread-${index}`,
     projectId,

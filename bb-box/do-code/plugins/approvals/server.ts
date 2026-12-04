@@ -93,12 +93,19 @@ const ABILITIES: readonly Ability[] = [
   {
     id: "tool:files",
     label: "Create and change files",
-    description: "Also applies to running commands, since a command can change files.",
+    description:
+      "Also applies to running commands, since a command can change files.",
     // A command can write any file.
     tools: ["write", "edit", "bash"],
     default: "allow",
   },
-  { id: "tool:read", label: "Read files", description: "", tools: ["read"], default: "allow" },
+  {
+    id: "tool:read",
+    label: "Read files",
+    description: "",
+    tools: ["read"],
+    default: "allow",
+  },
 ];
 
 /** What each built-in tool does, for naming a request. */
@@ -126,12 +133,15 @@ const SUBJECT = /^(tool|machine):[\w. -]{1,80}$/;
 export const MAX_RULES = 256;
 const strictest = (rules: readonly ApprovalRule[]): ApprovalRule =>
   rules.reduce<ApprovalRule>(
-    (worst, rule) => (RULES.indexOf(rule) > RULES.indexOf(worst) ? rule : worst),
+    (worst, rule) =>
+      RULES.indexOf(rule) > RULES.indexOf(worst) ? rule : worst,
     "allow",
   );
 
-const own = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined =>
-  Object.hasOwn(record, key) ? record[key] : undefined;
+const own = <T>(
+  record: Readonly<Record<string, T>>,
+  key: string,
+): T | undefined => (Object.hasOwn(record, key) ? record[key] : undefined);
 
 /** The part of a call's arguments a person would want to see before saying yes. */
 function describe(args: Record<string, unknown>): string {
@@ -151,7 +161,12 @@ function describe(args: Record<string, unknown>): string {
 const whatOf = (request: { title: string; detail: string }) =>
   request.detail === "" ? request.title : `${request.title}: ${request.detail}`;
 
-type Answered = { title: string; detail: string; decision: ApprovalDecision; by: string | null };
+type Answered = {
+  title: string;
+  detail: string;
+  decision: ApprovalDecision;
+  by: string | null;
+};
 
 /**
  * Limits on what the agent does without asking. A rule can be set for something the agent can
@@ -167,7 +182,8 @@ export const approvalsPlugin = definePlugin({
   manifest: {
     id: "approvals",
     name: "Approvals",
-    description: "What the agent may do without asking: allow, ask first, or never.",
+    description:
+      "What the agent may do without asking: allow, ask first, or never.",
     core: true,
   },
   contracts: [approvals, tools],
@@ -193,7 +209,8 @@ export const approvalsPlugin = definePlugin({
 
     const abilityOf = (id: string) => bb.find(approvals.ability, id);
     /** The rule for a subject that nobody has set one for. */
-    const defaultRule = (subject: string): ApprovalRule => abilityOf(subject)?.default ?? "allow";
+    const defaultRule = (subject: string): ApprovalRule =>
+      abilityOf(subject)?.default ?? "allow";
     /** The rule a subject answers to: the one set for it, or its default. */
     const ruleOf = (rules: Readonly<Rules>, subject: string): ApprovalRule =>
       own(rules, subject) ?? defaultRule(subject);
@@ -203,7 +220,9 @@ export const approvalsPlugin = definePlugin({
      */
     const effectiveOf = (held: Held, subject: string): ApprovalRule => {
       const server = ruleOf(held.rules, subject);
-      const personal = held.locked.includes(subject) ? undefined : own(held.personal, subject);
+      const personal = held.locked.includes(subject)
+        ? undefined
+        : own(held.personal, subject);
       return personal === undefined ? server : strictest([server, personal]);
     };
     /** The abilities every call of a tool exercises, whatever its arguments. */
@@ -220,13 +239,19 @@ export const approvalsPlugin = definePlugin({
       return ids.length > 0 ? ids : [`tool:${name}`];
     };
     /** A tool's line in the list, by the rules alone. */
-    const listed = (held: Held, name: string, description: string): ListedTool => {
+    const listed = (
+      held: Held,
+      name: string,
+      description: string,
+    ): ListedTool => {
       const abilities = wholeOf(name);
       const personal = abilities.flatMap((id) => own(held.personal, id) ?? []);
       return {
         name,
         description,
-        ability: abilities.includes(`tool:${name}`) ? `tool:${name}` : abilities[0]!,
+        ability: abilities.includes(`tool:${name}`)
+          ? `tool:${name}`
+          : abilities[0]!,
         abilities,
         serverRule: strictest(abilities.map((id) => ruleOf(held.rules, id))),
         personalRule: personal.length === 0 ? null : strictest(personal),
@@ -242,10 +267,14 @@ export const approvalsPlugin = definePlugin({
         if (threadId !== undefined) return bb.call(tools.thread, { threadId });
         const mine = await bb
           .call(threads.list, { scope: "all" })
-          .then((result) => result.threads.find((thread) => thread.createdBy === caller.user))
+          .then((result) =>
+            result.threads.find((thread) => thread.createdBy === caller.user),
+          )
           .catch(() => undefined);
         if (mine !== undefined) {
-          const found = await bb.call(tools.thread, { threadId: mine.id }).catch(() => undefined);
+          const found = await bb
+            .call(tools.thread, { threadId: mine.id })
+            .catch(() => undefined);
           if (found !== undefined) return found;
         }
         const [server, personal] = await Promise.all([
@@ -260,7 +289,9 @@ export const approvalsPlugin = definePlugin({
         const labels = new Map(
           bb
             .read(approvals.ability)
-            .flatMap((ability) => ability.tools.map((tool) => [tool, ability.label] as const))
+            .flatMap((ability) =>
+              ability.tools.map((tool) => [tool, ability.label] as const),
+            )
             .reverse(),
         );
         return {
@@ -268,7 +299,9 @@ export const approvalsPlugin = definePlugin({
           groups: [
             {
               source: { kind: "builtin" as const, id: "core", name: "Do Code" },
-              tools: [...labels].reverse().map(([name, label]) => listed(held, name, label)),
+              tools: [...labels]
+                .reverse()
+                .map(([name, label]) => listed(held, name, label)),
             },
           ],
         };
@@ -301,7 +334,9 @@ export const approvalsPlugin = definePlugin({
           ...bb.read(approvals.ability).map((ability): Subject => ({
             id: ability.id,
             label: ability.label,
-            ...(ability.description === "" ? {} : { description: ability.description }),
+            ...(ability.description === ""
+              ? {}
+              : { description: ability.description }),
             kind: "tool",
             default: ability.default,
           })),
@@ -313,10 +348,14 @@ export const approvalsPlugin = definePlugin({
           })),
         ];
         // A person's own are the ones they set, and nothing else: no default is theirs.
-        if (scope === "personal") return { scope, rules: { ...set }, locked: [], subjects };
+        if (scope === "personal")
+          return { scope, rules: { ...set }, locked: [], subjects };
         // What is said here is what holds: the rules that were set, and the defaults that ask.
         const rules: Rules = {};
-        for (const id of new Set([...Object.keys(set), ...subjects.map((subject) => subject.id)])) {
+        for (const id of new Set([
+          ...Object.keys(set),
+          ...subjects.map((subject) => subject.id),
+        ])) {
           const rule = ruleOf(set, id);
           if (rule !== "allow") rules[id] = rule;
         }
@@ -329,65 +368,86 @@ export const approvalsPlugin = definePlugin({
         personal: { ...((await rulesDoc.get()).personal ?? {}) },
       }));
 
-      bb.implement(approvals.setRules, async ({ rules: change, locked }, { caller }) => {
-        // The rules are for people to set: the agent does not lift its own.
-        if (caller.door === "agent" || caller.user === null) {
-          deny("Only a person can change what the agent may do without asking.");
-        }
-        // The server's rules bind everyone, so they are the owner's to set.
-        if (scope === "workspace" && caller.role === "member") {
-          deny("Only the owner may change the server's rules. Your own rules are yours to set.");
-        }
-        if (scope === "personal" && locked !== undefined) {
-          fail("invalid", "Only a rule of the server's can be locked.");
-        }
-        for (const subject of Object.keys(locked ?? {})) {
-          if (!SUBJECT.test(subject)) {
-            fail("invalid", `"${subject}" is not something a rule can be set for.`);
+      bb.implement(
+        approvals.setRules,
+        async ({ rules: change, locked }, { caller }) => {
+          // The rules are for people to set: the agent does not lift its own.
+          if (caller.door === "agent" || caller.user === null) {
+            deny(
+              "Only a person can change what the agent may do without asking.",
+            );
           }
-        }
-        for (const [subject, rule] of Object.entries(change)) {
-          if (!SUBJECT.test(subject)) {
-            fail("invalid", `"${subject}" is not something a rule can be set for.`);
+          // The server's rules bind everyone, so they are the owner's to set.
+          if (scope === "workspace" && caller.role === "member") {
+            deny(
+              "Only the owner may change the server's rules. Your own rules are yours to set.",
+            );
           }
-          if (!RULES.includes(rule)) fail("invalid", `A rule is one of: ${RULES.join(", ")}.`);
-        }
-        const defaults = Object.fromEntries(
-          Object.keys(change).map((subject) => [subject, defaultRule(subject)]),
-        );
-        const tooMany = () =>
-          fail("invalid", `At most ${MAX_RULES} rules are kept; take some away to set others.`);
-        await rulesDoc.update((doc) => {
-          if (scope === "personal") {
-            const personal = { ...doc.personal };
-            for (const [subject, rule] of Object.entries(change)) {
-              // "Allow" is no opinion of one's own: the server's rule is the ceiling anyway.
-              if (rule === "allow") delete personal[subject];
-              else personal[subject] = rule;
+          if (scope === "personal" && locked !== undefined) {
+            fail("invalid", "Only a rule of the server's can be locked.");
+          }
+          for (const subject of Object.keys(locked ?? {})) {
+            if (!SUBJECT.test(subject)) {
+              fail(
+                "invalid",
+                `"${subject}" is not something a rule can be set for.`,
+              );
             }
-            if (Object.keys(personal).length > MAX_RULES) tooMany();
-            doc.personal = personal;
-            return;
           }
-          const rules = { ...doc.rules };
           for (const [subject, rule] of Object.entries(change)) {
-            // A rule that is the subject's default is not kept.
-            if (rule === defaults[subject]) delete rules[subject];
-            else rules[subject] = rule;
+            if (!SUBJECT.test(subject)) {
+              fail(
+                "invalid",
+                `"${subject}" is not something a rule can be set for.`,
+              );
+            }
+            if (!RULES.includes(rule))
+              fail("invalid", `A rule is one of: ${RULES.join(", ")}.`);
           }
-          const held = new Set(doc.locked ?? []);
-          for (const [subject, lock] of Object.entries(locked ?? {})) {
-            if (lock) held.add(subject);
-            else held.delete(subject);
-          }
-          if (Object.keys(rules).length > MAX_RULES || held.size > MAX_RULES) tooMany();
-          doc.rules = rules;
-          doc.locked = [...held].sort();
-        });
-        bb.emit(approvals.changed, {});
-        bb.changed(approvals.rules);
-        return state();
-      });
+          const defaults = Object.fromEntries(
+            Object.keys(change).map((subject) => [
+              subject,
+              defaultRule(subject),
+            ]),
+          );
+          const tooMany = () =>
+            fail(
+              "invalid",
+              `At most ${MAX_RULES} rules are kept; take some away to set others.`,
+            );
+          await rulesDoc.update((doc) => {
+            if (scope === "personal") {
+              const personal = { ...doc.personal };
+              for (const [subject, rule] of Object.entries(change)) {
+                // "Allow" is no opinion of one's own: the server's rule is the ceiling anyway.
+                if (rule === "allow") delete personal[subject];
+                else personal[subject] = rule;
+              }
+              if (Object.keys(personal).length > MAX_RULES) tooMany();
+              doc.personal = personal;
+              return;
+            }
+            const rules = { ...doc.rules };
+            for (const [subject, rule] of Object.entries(change)) {
+              // A rule that is the subject's default is not kept.
+              if (rule === defaults[subject]) delete rules[subject];
+              else rules[subject] = rule;
+            }
+            const held = new Set(doc.locked ?? []);
+            for (const [subject, lock] of Object.entries(locked ?? {})) {
+              if (lock) held.add(subject);
+              else held.delete(subject);
+            }
+            if (Object.keys(rules).length > MAX_RULES || held.size > MAX_RULES)
+              tooMany();
+            doc.rules = rules;
+            doc.locked = [...held].sort();
+          });
+          bb.emit(approvals.changed, {});
+          bb.changed(approvals.rules);
+          return state();
+        },
+      );
     }
 
     function threadPart(
@@ -402,7 +462,11 @@ export const approvalsPlugin = definePlugin({
       let cached: { at: number; held: Held } | undefined;
       /** The rules this thread answers to: the server's, and its owner's own. */
       const rulesNow = async (fresh = false): Promise<Held> => {
-        if (!fresh && cached !== undefined && bb.now() - cached.at < RULES_TTL_MS) {
+        if (
+          !fresh &&
+          cached !== undefined &&
+          bb.now() - cached.at < RULES_TTL_MS
+        ) {
           return cached.held;
         }
         const kept = await rulesDoc.get();
@@ -416,7 +480,11 @@ export const approvalsPlugin = definePlugin({
                 .call(approvals.held, {})
                 .then((result) => result.personal as Rules)
                 .catch(() => cached?.held.personal ?? {});
-        const held = { rules: { ...kept.rules }, locked: [...(kept.locked ?? [])], personal };
+        const held = {
+          rules: { ...kept.rules },
+          locked: [...(kept.locked ?? [])],
+          personal,
+        };
         cached = { at: bb.now(), held };
         return held;
       };
@@ -428,7 +496,9 @@ export const approvalsPlugin = definePlugin({
           const held = await rulesNow(true);
           return (await thread.tools())
             .map((tool) => tool.name)
-            .filter((name) => wholeOf(name).some((id) => effectiveOf(held, id) === "off"));
+            .filter((name) =>
+              wholeOf(name).some((id) => effectiveOf(held, id) === "off"),
+            );
         },
       });
 
@@ -441,20 +511,31 @@ export const approvalsPlugin = definePlugin({
           .then((result) => result.tools)
           .catch(() => []);
         const connectorOf = new Map(offered.map((tool) => [tool.name, tool]));
-        const groups = new Map<string, { source: ToolSource; tools: ListedTool[] }>();
+        const groups = new Map<
+          string,
+          { source: ToolSource; tools: ListedTool[] }
+        >();
         for (const tool of await thread.tools()) {
           const connector =
-            tool.source.id === "connectors" ? connectorOf.get(tool.name) : undefined;
+            tool.source.id === "connectors"
+              ? connectorOf.get(tool.name)
+              : undefined;
           const source: ToolSource =
             connector === undefined
               ? tool.source
-              : { kind: "connector", id: connector.connectorId, name: connector.connector };
+              : {
+                  kind: "connector",
+                  id: connector.connectorId,
+                  name: connector.connector,
+                };
           const line = listed(held, tool.name, tool.description);
           // A tool whose every ask was allowed for this thread is shown as allowed.
           if (
             line.effective === "ask" &&
             line.abilities.every(
-              (id) => effectiveOf(held, id) !== "ask" || (kept.allowed ?? []).includes(id),
+              (id) =>
+                effectiveOf(held, id) !== "ask" ||
+                (kept.allowed ?? []).includes(id),
             )
           ) {
             line.effective = "allow";
@@ -476,7 +557,8 @@ export const approvalsPlugin = definePlugin({
             (ability) =>
               ability.tools.includes(call.name) &&
               (ability.actions === undefined ||
-                (typeof action === "string" && ability.actions.includes(action))) &&
+                (typeof action === "string" &&
+                  ability.actions.includes(action))) &&
               ability.when?.(call.arguments) !== false,
           )
           .map((ability) => ability.id);
@@ -494,7 +576,9 @@ export const approvalsPlugin = definePlugin({
         }
         if (!MACHINE_TOOLS.has(call.name)) return null;
         const current = await bb.call(machines.current, { threadId });
-        return current.machine === null ? null : { name: current.machine.name, named: false };
+        return current.machine === null
+          ? null
+          : { name: current.machine.name, named: false };
       };
 
       /** What a call touches, as subjects rules can be set for, and what to call it when asking. */
@@ -513,7 +597,9 @@ export const approvalsPlugin = definePlugin({
         return { subjects, title };
       };
 
-      const check = async (call: ToolCall): Promise<{ block: string } | undefined> => {
+      const check = async (
+        call: ToolCall,
+      ): Promise<{ block: string } | undefined> => {
         const held = await rulesNow();
         // What holds by the rules, for everything either the server or the owner set one for.
         const base: Rules = {};
@@ -523,7 +609,8 @@ export const approvalsPlugin = definePlugin({
         ])) {
           base[subject] = effectiveOf(held, subject);
         }
-        const kept = Object.keys(base).length === 0 ? null : await requestsDoc.get();
+        const kept =
+          Object.keys(base).length === 0 ? null : await requestsDoc.get();
         const rules: Rules = { ...base };
         // A rule that asks, lifted for this thread by a person's "always allow".
         for (const subject of kept?.allowed ?? []) {
@@ -548,13 +635,19 @@ export const approvalsPlugin = definePlugin({
           };
         }
         const { subjects, title: what } = touched;
-        const governed = subjects.filter((subject) => ruleOf(rules, subject) !== "allow");
-        const decision = strictest(governed.map((subject) => ruleOf(rules, subject)));
+        const governed = subjects.filter(
+          (subject) => ruleOf(rules, subject) !== "allow",
+        );
+        const decision = strictest(
+          governed.map((subject) => ruleOf(rules, subject)),
+        );
         if (decision === "allow") return undefined;
         if (decision === "off") {
           // Whose rule it is: the server's holds for everyone, and where it leaves the tool on,
           // it is the rule the thread's owner set for their own threads.
-          const whose = governed.some((subject) => ruleOf(held.rules, subject) === "off")
+          const whose = governed.some(
+            (subject) => ruleOf(held.rules, subject) === "off",
+          )
             ? "the workspace's rule"
             : "the thread owner's own rule";
           return {
@@ -598,7 +691,8 @@ export const approvalsPlugin = definePlugin({
           }
           // The same call again, by a retry or an impatient model, is the same question.
           const existing = Object.values(doc.requests).some(
-            (request) => request.status === "pending" && request.callKey === callKey,
+            (request) =>
+              request.status === "pending" && request.callKey === callKey,
           );
           if (existing) return { allowed: false as const };
           doc.requests[newId] = {
@@ -643,7 +737,8 @@ export const approvalsPlugin = definePlugin({
       bb.add(threadHost.requests, {
         id: "approvals",
         list: pending,
-        watch: async (listener) => (await requestsDoc.watch?.(listener)) ?? (() => {}),
+        watch: async (listener) =>
+          (await requestsDoc.watch?.(listener)) ?? (() => {}),
       });
 
       /**
@@ -652,103 +747,120 @@ export const approvalsPlugin = definePlugin({
        * server's rules that asked. Anyone who can see the thread may answer, and the agent and
        * the others are told who did.
        */
-      bb.implement(approvals.answer, async ({ requestId, action: decision }, { caller }) => {
-        // The agent does not answer what it asked.
-        if (caller.door === "agent" || caller.user === null) {
-          deny("Only a person can answer a request for approval.");
-        }
-        const by = caller.user;
-        const asked = own((await requestsDoc.get()).requests, requestId);
-        if (asked === undefined) fail("not_found", "There is no such request in this thread.");
-        if (asked!.status !== "pending")
-          fail("conflict", "That request has already been answered.");
-        // What the server's rules asked about is lifted there.
-        const ofRules = asked!.subjects;
-        const held = decision === "always" && ofRules.length > 0 ? await rulesNow(true) : null;
-        // The server's rules are the owner's to change. Anyone else's "always" holds for this
-        // thread, as does anyone's where it is the owner's own rule that asks.
-        const ofServer =
-          held === null || caller.role === "member"
-            ? []
-            : ofRules.filter((subject) => ruleOf(held.rules, subject) === "ask");
-        const ofThread =
-          held === null
-            ? []
-            : ofRules.filter(
-                (subject) =>
-                  !ofServer.includes(subject) ||
-                  effectiveOf(
-                    { ...held, rules: { ...held.rules, [subject]: "allow" } },
-                    subject,
-                  ) === "ask",
-              );
-        if (decision === "always" && ofThread.length > 0) {
-          await requestsDoc.update((doc) => {
-            doc.allowed = [...new Set([...(doc.allowed ?? []), ...ofThread])];
-          });
-        }
-        if (decision === "always" && ofServer.length > 0) {
-          const defaults = Object.fromEntries(
-            ofServer.map((subject) => [subject, defaultRule(subject)]),
-          );
-          await rulesDoc.update((doc) => {
-            for (const subject of ofServer) {
-              // Allowed from here on: said outright where the default would ask again.
-              if (defaults[subject] === "allow") delete doc.rules[subject];
-              else doc.rules[subject] = "allow";
-            }
-          });
-          cached = undefined;
-          bb.emit(approvals.changed, {});
-        }
-        const now = bb.now();
-        const request = await requestsDoc.update((doc) => {
-          const found = own(doc.requests, requestId);
-          if (found === undefined || found.status !== "pending") return undefined;
-          found.status = decision === "deny" ? "denied" : "approved";
-          found.resolvedAt = now;
-          found.decision = decision;
-          found.by = by;
-          if (decision !== "deny") {
-            doc.grants ??= {};
-            doc.grants[requestId] = {
-              subjects: [...found.subjects],
-              expiresAt: now + GRANT_TTL_MS,
-            };
+      bb.implement(
+        approvals.answer,
+        async ({ requestId, action: decision }, { caller }) => {
+          // The agent does not answer what it asked.
+          if (caller.door === "agent" || caller.user === null) {
+            deny("Only a person can answer a request for approval.");
           }
-          // Keep a short record of what was answered; drop the oldest beyond it.
-          const resolved = Object.entries(doc.requests)
-            .filter(([, entry]) => entry.status !== "pending")
-            .sort(([, a], [, b]) => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0));
-          for (const [old] of resolved.slice(MAX_RESOLVED)) delete doc.requests[old];
-          return { title: found.title, detail: found.detail };
-        });
-        if (request === undefined) fail("conflict", "That request has already been answered.");
+          const by = caller.user;
+          const asked = own((await requestsDoc.get()).requests, requestId);
+          if (asked === undefined)
+            fail("not_found", "There is no such request in this thread.");
+          if (asked!.status !== "pending")
+            fail("conflict", "That request has already been answered.");
+          // What the server's rules asked about is lifted there.
+          const ofRules = asked!.subjects;
+          const held =
+            decision === "always" && ofRules.length > 0
+              ? await rulesNow(true)
+              : null;
+          // The server's rules are the owner's to change. Anyone else's "always" holds for this
+          // thread, as does anyone's where it is the owner's own rule that asks.
+          const ofServer =
+            held === null || caller.role === "member"
+              ? []
+              : ofRules.filter(
+                  (subject) => ruleOf(held.rules, subject) === "ask",
+                );
+          const ofThread =
+            held === null
+              ? []
+              : ofRules.filter(
+                  (subject) =>
+                    !ofServer.includes(subject) ||
+                    effectiveOf(
+                      { ...held, rules: { ...held.rules, [subject]: "allow" } },
+                      subject,
+                    ) === "ask",
+                );
+          if (decision === "always" && ofThread.length > 0) {
+            await requestsDoc.update((doc) => {
+              doc.allowed = [...new Set([...(doc.allowed ?? []), ...ofThread])];
+            });
+          }
+          if (decision === "always" && ofServer.length > 0) {
+            const defaults = Object.fromEntries(
+              ofServer.map((subject) => [subject, defaultRule(subject)]),
+            );
+            await rulesDoc.update((doc) => {
+              for (const subject of ofServer) {
+                // Allowed from here on: said outright where the default would ask again.
+                if (defaults[subject] === "allow") delete doc.rules[subject];
+                else doc.rules[subject] = "allow";
+              }
+            });
+            cached = undefined;
+            bb.emit(approvals.changed, {});
+          }
+          const now = bb.now();
+          const request = await requestsDoc.update((doc) => {
+            const found = own(doc.requests, requestId);
+            if (found === undefined || found.status !== "pending")
+              return undefined;
+            found.status = decision === "deny" ? "denied" : "approved";
+            found.resolvedAt = now;
+            found.decision = decision;
+            found.by = by;
+            if (decision !== "deny") {
+              doc.grants ??= {};
+              doc.grants[requestId] = {
+                subjects: [...found.subjects],
+                expiresAt: now + GRANT_TTL_MS,
+              };
+            }
+            // Keep a short record of what was answered; drop the oldest beyond it.
+            const resolved = Object.entries(doc.requests)
+              .filter(([, entry]) => entry.status !== "pending")
+              .sort(
+                ([, a], [, b]) => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0),
+              );
+            for (const [old] of resolved.slice(MAX_RESOLVED))
+              delete doc.requests[old];
+            return { title: found.title, detail: found.detail };
+          });
+          if (request === undefined)
+            fail("conflict", "That request has already been answered.");
 
-        // The name of whoever answered, which is what the others and the agent are told.
-        const name = by === null ? null : ((await bb.person(by))?.name ?? null);
-        const who = name === null ? "A person in this workspace" : name;
-        const verdict = decision === "deny" ? "Not allowed" : "Approved";
-        const note =
-          decision === "deny"
-            ? `${who} said no to this. Do not do it, and do not do the same thing another way. Carry on without it, or ask what they would prefer.`
-            : `${who} approved this${
-                decision === "always" ? ", and you no longer need to ask for it" : ""
-              }. Do it now, exactly as you asked, and carry on with what you were doing.`;
-        const data: Answered = {
-          title: request!.title,
-          detail: request!.detail,
-          decision,
-          by: name ?? by,
-        };
-        await thread.report({
-          kind: "approvals.answered",
-          data,
-          note: `${verdict}: ${whatOf(request!)}\n${note}`,
-          key: requestId,
-        });
-        return { ok: true as const };
-      });
+          // The name of whoever answered, which is what the others and the agent are told.
+          const name =
+            by === null ? null : ((await bb.person(by))?.name ?? null);
+          const who = name === null ? "A person in this workspace" : name;
+          const verdict = decision === "deny" ? "Not allowed" : "Approved";
+          const note =
+            decision === "deny"
+              ? `${who} said no to this. Do not do it, and do not do the same thing another way. Carry on without it, or ask what they would prefer.`
+              : `${who} approved this${
+                  decision === "always"
+                    ? ", and you no longer need to ask for it"
+                    : ""
+                }. Do it now, exactly as you asked, and carry on with what you were doing.`;
+          const data: Answered = {
+            title: request!.title,
+            detail: request!.detail,
+            decision,
+            by: name ?? by,
+          };
+          await thread.report({
+            kind: "approvals.answered",
+            data,
+            note: `${verdict}: ${whatOf(request!)}\n${note}`,
+            key: requestId,
+          });
+          return { ok: true as const };
+        },
+      );
 
       // Take back what the thread asked for and was not answered, when its work has been stopped.
       bb.on(threads.stop, async (input, next) => {
@@ -762,7 +874,9 @@ export const approvalsPlugin = definePlugin({
               request.resolvedAt = now;
             }
           })
-          .catch((error: unknown) => bb.log.warn("Requests could not be withdrawn", { error }));
+          .catch((error: unknown) =>
+            bb.log.warn("Requests could not be withdrawn", { error }),
+          );
         return result;
       });
 

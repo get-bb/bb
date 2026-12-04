@@ -80,7 +80,9 @@ function composer(text = "") {
       for (let i = 1; i <= s.length; i += 1) {
         clock += 80;
         dispatch(
-          state.tr.insertText(s.slice(0, i), start, start + i - 1).setMeta("composition", 1),
+          state.tr
+            .insertText(s.slice(0, i), start, start + i - 1)
+            .setMeta("composition", 1),
         );
       }
       return api;
@@ -104,7 +106,10 @@ describe("composer undo grouping", () => {
   });
 
   it("gives a store rewrite its own step, and typing after it another", () => {
-    const editor = composer("draft ").type("one").rewrite("draft one @chip ").type("then");
+    const editor = composer("draft ")
+      .type("one")
+      .rewrite("draft one @chip ")
+      .type("then");
     expect(editor.undo().text()).toBe("draft one @chip ");
     expect(editor.undo().text()).toBe("draft one");
     expect(editor.undo().text()).toBe("draft ");
@@ -117,7 +122,11 @@ describe("composer undo grouping", () => {
   });
 
   it("gives a cut its own step between deletions", () => {
-    const editor = composer().type("hello world").backspace(1).cut(3).backspace(1);
+    const editor = composer()
+      .type("hello world")
+      .backspace(1)
+      .cut(3)
+      .backspace(1);
     expect(editor.text()).toBe("hello ");
     expect(editor.undo().text()).toBe("hello w");
     expect(editor.undo().text()).toBe("hello worl");
@@ -129,7 +138,11 @@ describe("composer undo grouping", () => {
   });
 
   it("merges typing across a short pause and splits it across a long one", () => {
-    expect(composer().type("hello").wait(700).type(" world").undo().text()).toBe("");
-    expect(composer().type("hello").wait(1100).type(" world").undo().text()).toBe("hello");
+    expect(
+      composer().type("hello").wait(700).type(" world").undo().text(),
+    ).toBe("");
+    expect(
+      composer().type("hello").wait(1100).type(" world").undo().text(),
+    ).toBe("hello");
   });
 });

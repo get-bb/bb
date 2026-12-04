@@ -1,7 +1,9 @@
 import { act, render, stubGlobal, type Screen } from "../../../test/render";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-const { refresh } = vi.hoisted(() => ({ refresh: vi.fn<() => Promise<string | null>>() }));
+const { refresh } = vi.hoisted(() => ({
+  refresh: vi.fn<() => Promise<string | null>>(),
+}));
 
 vi.mock(import("~/assets/assetUrls"), async (original) => ({
   ...(await original()),
@@ -20,7 +22,10 @@ describe("attachment HTML preview recovery", () => {
   const renewedUrl = "data:text/html,renewed";
 
   function setup() {
-    refresh.mockReset().mockResolvedValueOnce(originalUrl).mockResolvedValue(renewedUrl);
+    refresh
+      .mockReset()
+      .mockResolvedValueOnce(originalUrl)
+      .mockResolvedValue(renewedUrl);
   }
 
   const openRemote = () =>
@@ -40,7 +45,8 @@ describe("attachment HTML preview recovery", () => {
     expect(button, label).not.toBeNull();
     await act(async () => button!.click());
   };
-  const alert = (screen: Screen) => screen.container.querySelector('[role="alert"]');
+  const alert = (screen: Screen) =>
+    screen.container.querySelector('[role="alert"]');
 
   it("keeps a renewed URL for subsequent rendered and source views", async () => {
     setup();
@@ -51,22 +57,34 @@ describe("attachment HTML preview recovery", () => {
       vi.fn(async () => new Response("<p>Captured HTML</p>")),
     );
     await using screen = await openRemote();
-    expect(screen.container.querySelector("iframe")?.getAttribute("src")).toBe(originalUrl);
+    expect(screen.container.querySelector("iframe")?.getAttribute("src")).toBe(
+      originalUrl,
+    );
     now = 61 * 60_000;
     await toggleMode(screen, "Show HTML source");
     await act(async () => {
       await import("./ReadOnlySourcePreview");
     });
-    expect(fetch).toHaveBeenCalledExactlyOnceWith(renewedUrl, expect.any(Object));
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      renewedUrl,
+      expect.any(Object),
+    );
     await vi.waitFor(() =>
-      expect(screen.container.querySelector("pre")?.textContent).toBe("<p>Captured HTML</p>"),
+      expect(screen.container.querySelector("pre")?.textContent).toBe(
+        "<p>Captured HTML</p>",
+      ),
     );
 
     await toggleMode(screen, "Show rendered page");
-    expect(screen.container.querySelector("iframe")?.getAttribute("src")).toBe(renewedUrl);
+    expect(screen.container.querySelector("iframe")?.getAttribute("src")).toBe(
+      renewedUrl,
+    );
     await toggleMode(screen, "Show HTML source");
     expect(refresh).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([renewedUrl, renewedUrl]);
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([
+      renewedUrl,
+      renewedUrl,
+    ]);
   });
 
   it("does not fetch or mark an expired URL fresh when reauthorization is unavailable", async () => {
@@ -82,7 +100,9 @@ describe("attachment HTML preview recovery", () => {
     refresh.mockResolvedValue(null);
     await toggleMode(screen, "Show HTML source");
     expect(fetch).not.toHaveBeenCalled();
-    expect(alert(screen)?.textContent).toContain("Reconnect to the environment and try again.");
+    expect(alert(screen)?.textContent).toContain(
+      "Reconnect to the environment and try again.",
+    );
 
     await toggleMode(screen, "Show rendered page");
     await toggleMode(screen, "Show HTML source");
@@ -98,7 +118,9 @@ describe("attachment HTML preview recovery", () => {
       "fetch",
       vi.fn(async () => new Response("<p>Captured HTML</p>")),
     );
-    const file = new Blob([new Uint8Array([0x3c, 0x70, 0x3e, 0xe9])], { type: "text/html" });
+    const file = new Blob([new Uint8Array([0x3c, 0x70, 0x3e, 0xe9])], {
+      type: "text/html",
+    });
     await using screen = await render(
       <AttachmentFilePreview
         name="document.html"
@@ -108,10 +130,14 @@ describe("attachment HTML preview recovery", () => {
       />,
     );
     await toggleMode(screen, "Show HTML source");
-    await vi.waitFor(() => expect(alert(screen)?.textContent).toContain("not UTF-8"));
+    await vi.waitFor(() =>
+      expect(alert(screen)?.textContent).toContain("not UTF-8"),
+    );
 
     await toggleMode(screen, "Show rendered page");
     expect(alert(screen)).toBeNull();
-    expect(screen.container.querySelector("iframe")?.title).toBe("document.html");
+    expect(screen.container.querySelector("iframe")?.title).toBe(
+      "document.html",
+    );
   });
 });

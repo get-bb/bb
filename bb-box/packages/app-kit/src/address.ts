@@ -35,12 +35,21 @@ const ipv6Groups = (address: string): number[] | undefined => {
       : part.split(":").flatMap((group) => {
           // A dotted IPv4 tail is the last two groups.
           if (!group.includes(".")) return [parseInt(group, 16)];
-          const [a, b, c, d] = group.split(".").map(Number) as [number, number, number, number];
+          const [a, b, c, d] = group.split(".").map(Number) as [
+            number,
+            number,
+            number,
+            number,
+          ];
           return [(a << 8) | b, (c << 8) | d];
         });
   const front = groupsOf(halves[0]!);
   const back = halves.length === 2 ? groupsOf(halves[1]!) : [];
-  return [...front, ...Array<number>(8 - front.length - back.length).fill(0), ...back];
+  return [
+    ...front,
+    ...Array<number>(8 - front.length - back.length).fill(0),
+    ...back,
+  ];
 };
 
 /**
@@ -53,8 +62,16 @@ export const addressKey = (address: string) => {
   if (isIPv4(address)) return address;
   const groups = ipv6Groups(address);
   if (groups === undefined) return address;
-  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
-    return [groups[6]! >> 8, groups[6]! & 255, groups[7]! >> 8, groups[7]! & 255].join(".");
+  if (
+    groups.slice(0, 5).every((group) => group === 0) &&
+    groups[5] === 0xffff
+  ) {
+    return [
+      groups[6]! >> 8,
+      groups[6]! & 255,
+      groups[7]! >> 8,
+      groups[7]! & 255,
+    ].join(".");
   }
   return `${groups
     .slice(0, 4)

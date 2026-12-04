@@ -83,13 +83,17 @@ class PlaceNotHeld extends Error {
   }
 }
 
-const sentence = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const sentence = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
 /** A look the backend refused as unavailable: the thread cannot use the computer now. */
 const unavailableIn = (error: unknown): string | undefined => {
   const code = (error as { code?: unknown } | null)?.code;
-  return code === "Unavailable" || code === "unavailable" ? sentence(error) : undefined;
+  return code === "Unavailable" || code === "unavailable"
+    ? sentence(error)
+    : undefined;
 };
-const same = (a: RepositoryStatus, b: RepositoryStatus) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: RepositoryStatus, b: RepositoryStatus) =>
+  JSON.stringify(a) === JSON.stringify(b);
 
 /** Wait this long, or until the signal is aborted, whichever is first. */
 const pause = (ms: number, ended: AbortSignal): Promise<void> =>
@@ -106,7 +110,11 @@ const pause = (ms: number, ended: AbortSignal): Promise<void> =>
 
 export type Repository = ReturnType<typeof createRepository>;
 
-export function createRepository(options: { call: Call; places: Places; looks: Looks }) {
+export function createRepository(options: {
+  call: Call;
+  places: Places;
+  looks: Looks;
+}) {
   const { call, places, looks } = options;
   const gitStatus = (place: Place, wake: boolean) =>
     call("git.status", {
@@ -116,7 +124,10 @@ export function createRepository(options: { call: Call; places: Places; looks: L
     }) as Promise<GitStatus>;
 
   /** The state at a place. A look that is not a person's asking (`wake` false) starts no machine. */
-  const statusOf = async (place: Place | undefined, wake = true): Promise<RepositoryStatus> => {
+  const statusOf = async (
+    place: Place | undefined,
+    wake = true,
+  ): Promise<RepositoryStatus> => {
     // Not "no repository": what the thread's row says of it stands until the page holds it.
     if (place === undefined) throw new PlaceNotHeld();
     if (!place.git || place.resourceId === null) return NOT_REPOSITORY;
@@ -152,7 +163,10 @@ export function createRepository(options: { call: Call; places: Places; looks: L
    * a look last saw there, else what the thread's summary says of where it works (a repository
    * and its branch; the counts of changed files are not among a thread's facts).
    */
-  const storedAt = (key: string, threadId: string): RepositoryStatus | undefined => {
+  const storedAt = (
+    key: string,
+    threadId: string,
+  ): RepositoryStatus | undefined => {
     const last = seen.get(key);
     if (last !== undefined) return last;
     const place = looks.known(threadId).summary?.facts?.workplace;
@@ -225,7 +239,9 @@ export function createRepository(options: { call: Call; places: Places; looks: L
       new Promise<void>((resolve) => {
         if (ended.aborted || told.size > 0) return resolve();
         const timer =
-          ms === undefined ? undefined : setTimeout(() => (told.add("time"), over()), ms);
+          ms === undefined
+            ? undefined
+            : setTimeout(() => (told.add("time"), over()), ms);
         const over = () => {
           clearTimeout(timer);
           ended.removeEventListener("abort", over);
@@ -249,7 +265,10 @@ export function createRepository(options: { call: Call; places: Places; looks: L
         told.clear();
         let status: RepositoryStatus | undefined;
         const again = notHeld > 0 && notHeld <= NOT_HELD_TRIES && why.size > 0;
-        if ((first || again || why.has("work") || why.has("time")) && !atRest(threadId)) {
+        if (
+          (first || again || why.has("work") || why.has("time")) &&
+          !atRest(threadId)
+        ) {
           // Things that happen together (a tool call ends, the run rests) are one look.
           if (why.has("work")) {
             await pause(SETTLE_MS, ended);
@@ -278,12 +297,17 @@ export function createRepository(options: { call: Call; places: Places; looks: L
         // that could not be made.
         if (first) status ??= storedAt(key, threadId) ?? NOT_REPOSITORY;
         else if (why.has("seen")) status ??= seen.get(key);
-        if (status !== undefined && (last === undefined || !same(status, last))) {
+        if (
+          status !== undefined &&
+          (last === undefined || !same(status, last))
+        ) {
           last = status;
           listener(status);
         }
         const byClock =
-          follower === "panel" && !stopped && !atRest(threadId) ? PANEL_EVERY_MS : undefined;
+          follower === "panel" && !stopped && !atRest(threadId)
+            ? PANEL_EVERY_MS
+            : undefined;
         await wait(
           notHeld > 0 && notHeld <= NOT_HELD_TRIES
             ? Math.min(
@@ -331,10 +355,14 @@ export function createRepository(options: { call: Call; places: Places; looks: L
     file?: { path: string; kind: DiffKind },
   ): Promise<RepositoryDiff[]> => {
     const place = await places.placeAt(key);
-    if (place === undefined || !place.git || place.resourceId === null) return [];
+    if (place === undefined || !place.git || place.resourceId === null)
+      return [];
     const { state } = await gitStatus(place, true);
-    const kinds: DiffKind[] = file === undefined ? ["working-tree", "branch-range"] : [file.kind];
-    return Promise.all(kinds.map((kind) => diffOf(place, kind, state, file?.path)));
+    const kinds: DiffKind[] =
+      file === undefined ? ["working-tree", "branch-range"] : [file.kind];
+    return Promise.all(
+      kinds.map((kind) => diffOf(place, kind, state, file?.path)),
+    );
   };
 
   /** A changed file's text before and after, for a diff of the given kind. */
@@ -360,7 +388,9 @@ export function createRepository(options: { call: Call; places: Places; looks: L
         }) as Promise<GitFileAt>
       ).then((found) => found.text ?? "");
     const [before, after] = await Promise.all([
-      file.change === "new" ? "" : at(file.oldPath, file.kind === "working-tree" ? "head" : "base"),
+      file.change === "new"
+        ? ""
+        : at(file.oldPath, file.kind === "working-tree" ? "head" : "base"),
       file.change === "deleted" ? "" : at(file.newPath, "worktree"),
     ]);
     return { before, after };

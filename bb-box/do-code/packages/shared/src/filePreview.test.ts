@@ -49,10 +49,13 @@ describe("media path parsing", () => {
     ["recording%2Emp4", "video", false],
     ["recording#take2.mp4", null, true],
     ["recording?take2.mp4", null, true],
-  ])("distinguishes authored URLs from literal filenames in %s", (source, kind, literalVideo) => {
-    expect(mediaKindFromPath(source)).toBe(kind);
-    expect(isWorkspaceVideoPreviewPath(source)).toBe(literalVideo);
-  });
+  ])(
+    "distinguishes authored URLs from literal filenames in %s",
+    (source, kind, literalVideo) => {
+      expect(mediaKindFromPath(source)).toBe(kind);
+      expect(isWorkspaceVideoPreviewPath(source)).toBe(literalVideo);
+    },
+  );
 });
 
 describe("attachment preview classification", () => {
@@ -71,7 +74,9 @@ describe("attachment preview classification", () => {
     expect(filePreviewKind({ name, mimeType })).toBe(expected);
   });
   it("rejects binary and invalid UTF-8 data", () => {
-    expect(() => decodeFilePreviewText(new Uint8Array([65, 0, 66]))).toThrow("binary");
+    expect(() => decodeFilePreviewText(new Uint8Array([65, 0, 66]))).toThrow(
+      "binary",
+    );
     expect(() => decodeFilePreviewText(new Uint8Array([255]))).toThrow("UTF-8");
   });
   it("does not corrupt a multi-byte character at the preview boundary", () => {

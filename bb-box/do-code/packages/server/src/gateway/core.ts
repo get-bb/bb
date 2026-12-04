@@ -26,7 +26,12 @@ import {
   type ThinkingLevel,
   type ThreadSummary,
 } from "@do-code/protocol";
-import { attendFor, forgetDevice, registerDevice, sendTestPush } from "../app/push.ts";
+import {
+  attendFor,
+  forgetDevice,
+  registerDevice,
+  sendTestPush,
+} from "../app/push.ts";
 import { readSubscription, vapidKeys } from "../app/web-push.ts";
 import {
   isMember,
@@ -139,7 +144,11 @@ const READABLE = "(r.owns = 1 OR r.hidden = 0)";
  * What core implements in the gateway, beside the app database: the people, the server's
  * settings, and the directory of threads. Written with the verbs any plugin has.
  */
-export function implementCore(realm: RealmHost, platform: Platform, holds: ReaderHolds): void {
+export function implementCore(
+  realm: RealmHost,
+  platform: Platform,
+  holds: ReaderHolds,
+): void {
   const { db } = platform;
   const core = realm.core;
   const now = () => Date.now();
@@ -158,12 +167,18 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
   // what a thread's owner can run, only by someone who may write in it.
   core.implement(models.list, async (input, { caller }) => {
     if (input.threadId !== undefined) await write(caller, input.threadId);
-    return { models: [...platform.models.options], default: platform.models.defaultModel };
+    return {
+      models: [...platform.models.options],
+      default: platform.models.defaultModel,
+    };
   });
   /** What a caller may run a thread on: the deployment's models and those of their sign-ins. */
   const offeredTo = async (caller: Caller) => {
     if (caller.user === null) {
-      return { models: [...platform.models.options], default: platform.models.defaultModel };
+      return {
+        models: [...platform.models.options],
+        default: platform.models.defaultModel,
+      };
     }
     return realm.call(caller, models.list, {});
   };
@@ -179,13 +194,20 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         WHERE user_id = ?`,
       userId,
     );
-  const defaultsOf = async (userId: string, offered?: readonly { id: string }[]) =>
-    defaultsFrom(await defaultsRowOf(userId), offered);
-  const defaultsFrom = (row: DefaultsRow | undefined, offered?: readonly { id: string }[]) => {
+  const defaultsOf = async (
+    userId: string,
+    offered?: readonly { id: string }[],
+  ) => defaultsFrom(await defaultsRowOf(userId), offered);
+  const defaultsFrom = (
+    row: DefaultsRow | undefined,
+    offered?: readonly { id: string }[],
+  ) => {
     // A model this deployment no longer offers is not anyone's default.
     const model =
       row?.default_model != null &&
-      (offered ?? platform.models.options).some((option) => option.id === row.default_model)
+      (offered ?? platform.models.options).some(
+        (option) => option.id === row.default_model,
+      )
         ? row.default_model
         : null;
     return {
@@ -214,7 +236,8 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     }
     const before = await defaultsOf(person.id, offered);
     const model = input.model === undefined ? before.model : input.model;
-    const thinking = input.thinking === undefined ? before.thinking : input.thinking;
+    const thinking =
+      input.thinking === undefined ? before.thinking : input.thinking;
     const hidden = input.private ?? before.private;
     await db.run(
       `INSERT INTO docode_user_settings (user_id, default_model, default_thinking, default_private)
@@ -283,7 +306,8 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
   core.implement(users.keep, async ({ key, value }, { caller }) => {
     const person = await who(caller);
     const bytes = value === null ? 0 : new TextEncoder().encode(value).length;
-    if (bytes > MAX_KEPT_VALUE_BYTES) fail("invalid", "That is too large to keep.");
+    if (bytes > MAX_KEPT_VALUE_BYTES)
+      fail("invalid", "That is too large to keep.");
     // A number for this write. One that is given out and not used leaves a gap, which is
     // nothing: only which of two writes of a key is later matters.
     const { revision } = (await db.get<{ revision: number }>(
@@ -369,10 +393,16 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       person.id,
       Math.floor(since / HOUR_MS) * HOUR_MS,
     );
-    return { since, hours: rows.map((row) => [row.hour, row.messages] as [number, number]) };
+    return {
+      since,
+      hours: rows.map((row) => [row.hour, row.messages] as [number, number]),
+    };
   });
   /** One statement per start: the first message's id, or `c` for a thread made by a command. */
-  const startOf = (input: { messageId?: string | undefined; command?: boolean | undefined }) =>
+  const startOf = (input: {
+    messageId?: string | undefined;
+    command?: boolean | undefined;
+  }) =>
     input.messageId !== undefined && input.messageId !== ""
       ? `m:${input.messageId}`
       : input.command === true
@@ -383,7 +413,10 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     const start = startOf(input);
     // A statement for a draft rather than for one start could be another tab's.
     if (start === undefined)
-      fail("invalid", "Say which message starts the thread, or that a command does");
+      fail(
+        "invalid",
+        "Say which message starts the thread, or that a command does",
+      );
     // Saying nothing is what a start with no statement gets: their default, nothing to keep.
     if (input.private === undefined) {
       await db.run(
@@ -420,17 +453,26 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
             start,
           );
     return {
-      private: row === undefined ? (await defaultsOf(person.id)).private : row.private === 1,
+      private:
+        row === undefined
+          ? (await defaultsOf(person.id)).private
+          : row.private === 1,
     };
   });
 
   // Notifications on a person's own devices. The key pair is made the first time it is asked
   // for and never changes: every browser's subscription is tied to it.
-  core.implement(push.key, async () => ({ publicKey: (await vapidKeys(db)).publicKey }));
+  core.implement(push.key, async () => ({
+    publicKey: (await vapidKeys(db)).publicKey,
+  }));
   core.implement(push.register, async ({ subscription }, { caller }) => {
     const person = await who(caller);
-    const read = readSubscription(subscription, platform.config.allowPrivateHosts);
-    if (read === undefined) fail("invalid", "That is not a browser's push subscription.");
+    const read = readSubscription(
+      subscription,
+      platform.config.allowPrivateHosts,
+    );
+    if (read === undefined)
+      fail("invalid", "That is not a browser's push subscription.");
     await registerDevice(db, person.id, read, now());
     return { ok: true };
   });
@@ -439,7 +481,13 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     return { ok: true };
   });
   core.implement(push.attention, async ({ looking, holder }, { caller }) => ({
-    devices: await attendFor(db, (await who(caller)).id, holder, looking, now()),
+    devices: await attendFor(
+      db,
+      (await who(caller)).id,
+      holder,
+      looking,
+      now(),
+    ),
   }));
   core.implement(push.test, async ({ endpoint }, { caller }) => ({
     sent: await sendTestPush(platform, (await who(caller)).id, endpoint),
@@ -456,14 +504,24 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       .then((response) => response.body?.cancel())
       .catch(() => undefined);
 
-  const mine = async (threadId: string, userId: string): Promise<ThreadSummary> => {
-    const row = await db.get<ThreadUserRow>(`${MINE} WHERE t.id = ?`, userId, threadId);
+  const mine = async (
+    threadId: string,
+    userId: string,
+  ): Promise<ThreadSummary> => {
+    const row = await db.get<ThreadUserRow>(
+      `${MINE} WHERE t.id = ?`,
+      userId,
+      threadId,
+    );
     if (row === undefined) fail("not_found", "There is no such thread");
     return summary(row!);
   };
 
   /** The thread, if the caller may reach it. Decided from the app database, as everywhere. */
-  const reach = async (caller: Caller, threadId: string): Promise<ThreadAccess> => {
+  const reach = async (
+    caller: Caller,
+    threadId: string,
+  ): Promise<ThreadAccess> => {
     if (caller.role === "system") {
       const row = await threadRow(platform, threadId);
       if (row === undefined) fail("not_found", "There is no such thread");
@@ -477,7 +535,10 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         writes: true,
       };
     }
-    const access = caller.user === null ? undefined : await threadAccess(db, caller.user, threadId);
+    const access =
+      caller.user === null
+        ? undefined
+        : await threadAccess(db, caller.user, threadId);
     if (access === undefined) fail("not_found", "There is no such thread");
     return access!;
   };
@@ -488,7 +549,8 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
    */
   const write = async (caller: Caller, threadId: string) => {
     const access = await reach(caller, threadId);
-    if (!access.writes) throw new OpError("forbidden", await onlyTheCreator(db, access));
+    if (!access.writes)
+      throw new OpError("forbidden", await onlyTheCreator(db, access));
     return access;
   };
 
@@ -513,7 +575,9 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     const at = now();
     const columns = Object.keys(sets);
     const changes = [
-      ...columns.filter((column) => !(column in exprs)).map((c) => `${c} = excluded.${c}`),
+      ...columns
+        .filter((column) => !(column in exprs))
+        .map((c) => `${c} = excluded.${c}`),
       ...Object.entries(exprs).map(([column, sql]) => `${column} = ${sql}`),
       "updated_at = excluded.updated_at",
     ];
@@ -533,10 +597,13 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
   /** Settle the thread itself or bring it back, tell everyone, and tell the plugins. */
   const settleThread = async (
     threadId: string,
-    change: { settled: true; by: "owner" | "auto" } | { settled: false; by: "owner" | "message" },
+    change:
+      | { settled: true; by: "owner" | "auto" }
+      | { settled: false; by: "owner" | "message" },
   ): Promise<boolean> => {
     const before = await threadRow(platform, threadId);
-    if (before === undefined || (before.settled_at !== null) === change.settled) return false;
+    if (before === undefined || (before.settled_at !== null) === change.settled)
+      return false;
     const at = now();
     if (change.settled) {
       await db.run(
@@ -652,7 +719,9 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     const userId = caller.user;
     // A thread another thread starts is that thread's to write in, and reports back to it.
     const parentId =
-      caller.door === "agent" || caller.role === "system" ? input.parentId : undefined;
+      caller.door === "agent" || caller.role === "system"
+        ? input.parentId
+        : undefined;
     const id = input.id ?? randomId("thr");
     // Everything this asks of the database before it writes is asked at once: a person waits
     // for all of it before their first message is even sent. The answers are still looked at in
@@ -664,7 +733,9 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       return asked;
     };
     const member =
-      caller.role === "system" || userId === null ? undefined : ask(() => isMember(db, userId));
+      caller.role === "system" || userId === null
+        ? undefined
+        : ask(() => isMember(db, userId));
     // Sending the same request twice starts one thread.
     const requestId = input.requestId;
     const known =
@@ -681,10 +752,19 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     const existing =
       chosen === undefined
         ? undefined
-        : ask(() => db.get<{ id: string }>("SELECT id FROM docode_threads WHERE id = ?", chosen));
+        : ask(() =>
+            db.get<{ id: string }>(
+              "SELECT id FROM docode_threads WHERE id = ?",
+              chosen,
+            ),
+          );
     const offering = ask(() => offeredTo(caller));
-    const choices = userId === null ? undefined : ask(() => defaultsRowOf(userId));
-    const parenting = parentId === undefined ? undefined : ask(() => threadRow(platform, parentId));
+    const choices =
+      userId === null ? undefined : ask(() => defaultsRowOf(userId));
+    const parenting =
+      parentId === undefined
+        ? undefined
+        : ask(() => threadRow(platform, parentId));
     if (caller.role !== "system") {
       if (userId === null || (await member) !== true) {
         throw new OpError("forbidden", "You are no longer a member here.");
@@ -693,7 +773,8 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     const knownId = (await known)?.id;
     if (knownId !== undefined) return mine(knownId, userId!);
     // An id the caller chose is theirs only if no thread has it. Whose thread that is, is not said.
-    const taken = () => fail("conflict", "There is already a thread with that id");
+    const taken = () =>
+      fail("conflict", "There is already a thread with that id");
     if ((await existing) !== undefined) taken();
     // The thread's actor is loaded meanwhile (its session and its plugins opened), which is
     // most of what setting it up waits for. Only
@@ -708,11 +789,16 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         ? { model: null, thinking: null, private: false }
         : defaultsFrom(await choices, offered.models);
     const model = input.model ?? defaults.model ?? offered.default;
-    if (userId !== null && !offered.models.some((option) => option.id === model)) {
+    if (
+      userId !== null &&
+      !offered.models.some((option) => option.id === model)
+    ) {
       fail("invalid", `Unknown model "${model}"`);
     }
     const wanted = input.thinking ?? defaults.thinking ?? DEFAULT_THINKING;
-    const thinking: ThinkingLevel = isThinkingLevel(wanted) ? wanted : DEFAULT_THINKING;
+    const thinking: ThinkingLevel = isThinkingLevel(wanted)
+      ? wanted
+      : DEFAULT_THINKING;
     const kind =
       input.kind !== undefined && caller.role === "system"
         ? input.kind
@@ -726,13 +812,23 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     // One asked for under a thread that is not here (deleted meanwhile) is not made at all: it
     // would run as nobody's, or as whoever asked.
     if (parentId !== undefined && parent === undefined) {
-      fail("not_found", "The thread this would be started under is not here any more.");
+      fail(
+        "not_found",
+        "The thread this would be started under is not here any more.",
+      );
     }
     const ownerId = parent === undefined ? (userId ?? null) : parent.owner_id;
     // Nothing new runs as someone who is no longer a member here.
-    if (ownerId !== null && ownerId !== userId && !(await isMember(db, ownerId))) {
+    if (
+      ownerId !== null &&
+      ownerId !== userId &&
+      !(await isMember(db, ownerId))
+    ) {
       const name = (
-        await db.get<{ name: string }>("SELECT name FROM docode_people WHERE id = ?", ownerId)
+        await db.get<{ name: string }>(
+          "SELECT name FROM docode_people WHERE id = ?",
+          ownerId,
+        )
       )?.name;
       fail(
         "unavailable",
@@ -743,7 +839,9 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     // private as it is, whatever was asked for. Asked for nothing, a person's own thread is as
     // private as they said their threads start.
     const hidden =
-      parent === undefined ? (input.private ?? defaults.private) : parent.private === 1;
+      parent === undefined
+        ? (input.private ?? defaults.private)
+        : parent.private === 1;
     const insert = db.batch([
       {
         // Made only while the thread above is there, in the same statement, and as private as
@@ -793,9 +891,13 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       });
     }
     // Under a thread, what was made is read back: nothing, when that thread went meanwhile.
-    const made = parentId === undefined ? undefined : await threadRow(platform, id);
+    const made =
+      parentId === undefined ? undefined : await threadRow(platform, id);
     if (parentId !== undefined && made === undefined) {
-      fail("not_found", "The thread this would be started under is not here any more.");
+      fail(
+        "not_found",
+        "The thread this would be started under is not here any more.",
+      );
     }
     const audience = made === undefined ? hidden : made.private === 1;
     try {
@@ -810,7 +912,10 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       });
     } catch (error) {
       await db.batch([
-        { sql: "DELETE FROM docode_thread_users WHERE thread_id = ?", params: [id] },
+        {
+          sql: "DELETE FROM docode_thread_users WHERE thread_id = ?",
+          params: [id],
+        },
         { sql: "DELETE FROM docode_threads WHERE id = ?", params: [id] },
       ]);
       throw error;
@@ -840,7 +945,9 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       // A thread another thread starts is written in by that thread, which the host vouches for:
       // no person can write in it, so the message goes as the host's own, for the same person.
       const sender: Caller =
-        kind === "chat" ? caller : { ...caller, role: "system", door: "system", person: false };
+        kind === "chat"
+          ? caller
+          : { ...caller, role: "system", door: "system", person: false };
       await realm.call(
         { ...sender, thread: id },
         threads.send,
@@ -848,16 +955,22 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
           threadId: id,
           text: input.text,
           requestId: `${input.requestId ?? id}:first`,
-          ...(input.messageId === undefined ? {} : { messageId: input.messageId }),
+          ...(input.messageId === undefined
+            ? {}
+            : { messageId: input.messageId }),
         },
         context.signal,
       );
-      return userId === null ? hostSummary((await threadRow(platform, id))!) : mine(id, userId);
+      return userId === null
+        ? hostSummary((await threadRow(platform, id))!)
+        : mine(id, userId);
     }
     // Nothing was said in it: the row read above is the row as it is.
     return userId === null ? hostSummary(row!) : summary(row as ThreadUserRow);
   };
-  core.implement(threads.create, (input, context) => createThread(input, context));
+  core.implement(threads.create, (input, context) =>
+    createThread(input, context),
+  );
 
   core.implement(threads.access, async ({ threadId }, { caller }) => ({
     writes: (await reach(caller, threadId)).writes,
@@ -869,8 +982,16 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       : mine(threadId, caller.user);
   });
 
-  const update = async (threadId: string, sql: string, ...params: (string | number | null)[]) => {
-    await db.run(`UPDATE docode_threads SET ${sql} WHERE id = ?`, ...params, threadId);
+  const update = async (
+    threadId: string,
+    sql: string,
+    ...params: (string | number | null)[]
+  ) => {
+    await db.run(
+      `UPDATE docode_threads SET ${sql} WHERE id = ?`,
+      ...params,
+      threadId,
+    );
     const row = await threadRow(platform, threadId);
     if (row !== undefined) await announceThread(platform, row);
   };
@@ -911,7 +1032,11 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       else await write();
     }
     if (title !== undefined) {
-      await db.run("UPDATE docode_threads SET title = ? WHERE id = ?", title, input.threadId);
+      await db.run(
+        "UPDATE docode_threads SET title = ? WHERE id = ?",
+        title,
+        input.threadId,
+      );
     }
     if (input.place !== undefined) {
       await db.run(
@@ -933,7 +1058,10 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         );
       }
     }
-    const changed = title !== undefined || input.place !== undefined || input.private !== undefined;
+    const changed =
+      title !== undefined ||
+      input.place !== undefined ||
+      input.private !== undefined;
     for (const threadId of changed ? [input.threadId, ...started] : []) {
       const row = await threadRow(platform, threadId);
       if (row !== undefined) await announceThread(platform, row);
@@ -941,17 +1069,25 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     if (input.private !== undefined) {
       await announceReaders(platform);
       // Whoever had it open and may no longer read it has their stream ended, by the thread.
-      if (input.private) await endStreams(platform, { threadIds: [input.threadId, ...started] });
+      if (input.private)
+        await endStreams(platform, { threadIds: [input.threadId, ...started] });
     }
     if (input.retitle === true) {
-      await realm.call({ ...SYSTEM_CALLER, thread: input.threadId }, threads.retitle, {
-        threadId: input.threadId,
-      });
+      await realm.call(
+        { ...SYSTEM_CALLER, thread: input.threadId },
+        threads.retitle,
+        {
+          threadId: input.threadId,
+        },
+      );
     }
     // The thread keeps a copy of its own title and privacy, which its open tabs follow.
     if (input.title !== undefined || input.private !== undefined) {
       const row = await threadRow(platform, input.threadId);
-      const sync = (threadId: string, change: { title?: string; private?: boolean }) =>
+      const sync = (
+        threadId: string,
+        change: { title?: string; private?: boolean },
+      ) =>
         realm
           .call({ ...SYSTEM_CALLER, thread: threadId }, threads.sync, {
             threadId,
@@ -959,11 +1095,14 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
           })
           .catch((error: unknown) => platform.onReport?.(error));
       await sync(input.threadId, {
-        ...(input.title === undefined || row === undefined ? {} : { title: row.title }),
+        ...(input.title === undefined || row === undefined
+          ? {}
+          : { title: row.title }),
         ...(input.private === undefined ? {} : { private: input.private }),
       });
       if (input.private !== undefined) {
-        for (const threadId of started) await sync(threadId, { private: input.private });
+        for (const threadId of started)
+          await sync(threadId, { private: input.private });
       }
     }
     return caller.user === null
@@ -993,7 +1132,10 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
   core.implement(threads.delete, async ({ threadId }, { caller }) => {
     const access = await reach(caller, threadId);
     if (!mayRemoveThread(access)) {
-      throw new OpError("forbidden", "Only a thread's owner, or the owner here, can delete it");
+      throw new OpError(
+        "forbidden",
+        "Only a thread's owner, or the owner here, can delete it",
+      );
     }
     // What the thread started goes with it, before it: a sub-thread is no row of anybody's list,
     // so once the thread above it is gone nobody could find it, or the sandbox it was given, to
@@ -1025,9 +1167,14 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
           // is told to them alone, so that nobody else learns there was one.
           told.set(id, (await readersOfThread(db, id))?.only ?? null);
           // The thread's own store first, while the directory still says where it is.
-          await realm.call({ ...SYSTEM_CALLER, thread: id }, threads.destroy, { threadId: id });
+          await realm.call({ ...SYSTEM_CALLER, thread: id }, threads.destroy, {
+            threadId: id,
+          });
           await db.batch([
-            { sql: "DELETE FROM docode_thread_users WHERE thread_id = ?", params: [id] },
+            {
+              sql: "DELETE FROM docode_thread_users WHERE thread_id = ?",
+              params: [id],
+            },
             { sql: "DELETE FROM docode_threads WHERE id = ?", params: [id] },
           ]);
         }
@@ -1038,7 +1185,8 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         ...removed,
       );
       batch = [];
-      for (const { id } of left) batch.push(...(await threadAndBelow(platform, id)).reverse());
+      for (const { id } of left)
+        batch.push(...(await threadAndBelow(platform, id)).reverse());
     }
     for (const id of removed) {
       await tell(
@@ -1059,7 +1207,10 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
       threadId,
       userId,
       { visited_at: at },
-      { visited_at: "MAX(COALESCE(docode_thread_users.visited_at, 0), excluded.visited_at)" },
+      {
+        visited_at:
+          "MAX(COALESCE(docode_thread_users.visited_at, 0), excluded.visited_at)",
+      },
     );
   core.implement(threads.visit, async ({ threadId, at }, { caller }) => {
     const { userId } = await own(caller, threadId);
@@ -1079,35 +1230,46 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     return OK;
   });
 
-  core.implement(threads.pin, async ({ threadId, pinned, orderKey }, { caller }) => {
-    const { access, userId } = await own(caller, threadId);
-    if (!pinned) {
-      await setRow(threadId, userId, { pinned_at: null, pin_order_key: null });
+  core.implement(
+    threads.pin,
+    async ({ threadId, pinned, orderKey }, { caller }) => {
+      const { access, userId } = await own(caller, threadId);
+      if (!pinned) {
+        await setRow(threadId, userId, {
+          pinned_at: null,
+          pin_order_key: null,
+        });
+        return mine(threadId, userId);
+      }
+      // Pinning brings a thread back from settled and from snoozed. Its owner's pin brings the
+      // thread itself back, or it would be pinned on a shelf nobody looks at.
+      await setRow(threadId, userId, {
+        pinned_at: now(),
+        pin_order_key: orderKey ?? null,
+        settled_at: null,
+        snoozed_until: null,
+        snoozed_at: null,
+      });
+      if (access.part === "owner") {
+        await settleThread(threadId, { settled: false, by: "owner" });
+      }
       return mine(threadId, userId);
-    }
-    // Pinning brings a thread back from settled and from snoozed. Its owner's pin brings the
-    // thread itself back, or it would be pinned on a shelf nobody looks at.
-    await setRow(threadId, userId, {
-      pinned_at: now(),
-      pin_order_key: orderKey ?? null,
-      settled_at: null,
-      snoozed_until: null,
-      snoozed_at: null,
-    });
-    if (access.part === "owner") {
-      await settleThread(threadId, { settled: false, by: "owner" });
-    }
-    return mine(threadId, userId);
-  });
-  core.implement(threads.reorder, async ({ threadId, shelf, orderKey }, { caller }) => {
-    const { userId } = await own(caller, threadId);
-    await setRow(
-      threadId,
-      userId,
-      shelf === "pinned" ? { pin_order_key: orderKey } : { active_order_key: orderKey },
-    );
-    return mine(threadId, userId);
-  });
+    },
+  );
+  core.implement(
+    threads.reorder,
+    async ({ threadId, shelf, orderKey }, { caller }) => {
+      const { userId } = await own(caller, threadId);
+      await setRow(
+        threadId,
+        userId,
+        shelf === "pinned"
+          ? { pin_order_key: orderKey }
+          : { active_order_key: orderKey },
+      );
+      return mine(threadId, userId);
+    },
+  );
   core.implement(threads.snooze, async ({ threadId, until }, { caller }) => {
     const { userId } = await own(caller, threadId);
     const at = now();
@@ -1140,7 +1302,9 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     if (access.part === "owner") {
       await settleThread(
         threadId,
-        settled ? { settled: true, by: "owner" } : { settled: false, by: "owner" },
+        settled
+          ? { settled: true, by: "owner" }
+          : { settled: false, by: "owner" },
       );
     }
     return mine(threadId, userId);
@@ -1162,7 +1326,10 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     }
     // Its creator has it in their inbox for good. Anyone else who watches it may stop.
     if (access.part === "owner") {
-      fail("conflict", "Your own thread stays in your inbox. Settle it instead.");
+      fail(
+        "conflict",
+        "Your own thread stays in your inbox. Settle it instead.",
+      );
     }
     // A watcher's row is the watching: it goes, with what they kept about the thread.
     await db.run(
@@ -1174,12 +1341,19 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     return mine(threadId, userId);
   });
 
-  core.implement(threads.setAutoSettle, async ({ threadId, enabled }, { caller }) => {
-    await write(caller, threadId);
-    await update(threadId, "auto_settle_disabled_at = ?", enabled ? null : now());
-    await resync(threadId);
-    return after(caller, threadId);
-  });
+  core.implement(
+    threads.setAutoSettle,
+    async ({ threadId, enabled }, { caller }) => {
+      await write(caller, threadId);
+      await update(
+        threadId,
+        "auto_settle_disabled_at = ?",
+        enabled ? null : now(),
+      );
+      await resync(threadId);
+      return after(caller, threadId);
+    },
+  );
 
   // A person wrote in the thread themselves. Their row comes back from settled and snoozed, the
   // thread comes back for everyone, and settling by itself counts from here.
@@ -1204,7 +1378,8 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
         {
           role: "COALESCE(docode_thread_users.role, excluded.role)",
           inbox_at: "COALESCE(docode_thread_users.inbox_at, excluded.inbox_at)",
-          visited_at: "MAX(COALESCE(docode_thread_users.visited_at, 0), excluded.visited_at)",
+          visited_at:
+            "MAX(COALESCE(docode_thread_users.visited_at, 0), excluded.visited_at)",
           // Only a row that was snoozed was woken.
           last_snooze_wake_at: `CASE WHEN docode_thread_users.snoozed_until IS NULL
           THEN docode_thread_users.last_snooze_wake_at ELSE excluded.last_snooze_wake_at END`,
@@ -1225,14 +1400,17 @@ export function implementCore(realm: RealmHost, platform: Platform, holds: Reade
     ]);
     await settleThread(threadId, { settled: false, by: "message" });
     const fresh = await threadRow(platform, threadId);
-    return { settleAt: fresh === undefined ? null : await settleTime(platform, fresh) };
+    return {
+      settleAt: fresh === undefined ? null : await settleTime(platform, fresh),
+    };
   });
 
   // Asked by a thread that says it is at rest. The directory's half of the rule is checked here,
   // against the row as it is now, and the settling is one conditional write.
   core.implement(threads.settleDue, async ({ threadId, settle }) => {
     const row = await threadRow(platform, threadId);
-    if (row === undefined) return { settled: false, settleAt: null, threadSettled: false };
+    if (row === undefined)
+      return { settled: false, settleAt: null, threadSettled: false };
     const settleAt = await settleTime(platform, row);
     const threadSettled = row.settled_at !== null;
     if (!settle || settleAt === null || settleAt > now()) {

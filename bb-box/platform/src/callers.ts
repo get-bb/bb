@@ -127,12 +127,21 @@ export const callerOf = (
     return forbidden(`A backend calls only on http://${loopback}.`);
   }
   if (headers.asItself === true && headers.member !== undefined) {
-    return invalidInput("A backend follows topics as itself: send no BB-Member.");
+    return invalidInput(
+      "A backend follows topics as itself: send no BB-Member.",
+    );
   }
-  return callers.fromApp(app, token, headers.member, () => appForToken(token)?.id === app.id);
+  return callers.fromApp(
+    app,
+    token,
+    headers.member,
+    () => appForToken(token)?.id === app.id,
+  );
 };
 
-export class Callers extends Context.Service<Callers, CallersShape>()("bb-box/Callers") {
+export class Callers extends Context.Service<Callers, CallersShape>()(
+  "bb-box/Callers",
+) {
   static readonly layer = Layer.effect(
     Callers,
     Effect.gen(function* () {
@@ -174,10 +183,18 @@ export class Callers extends Context.Service<Callers, CallersShape>()("bb-box/Ca
           );
         }
         const member = members.byId(claims["sub"]);
-        if (member === undefined || !sessionAlive(claims["sid"], claims["sub"])) {
+        if (
+          member === undefined ||
+          !sessionAlive(claims["sid"], claims["sub"])
+        ) {
           return unauthenticated("The sign-in this token came from has ended.");
         }
-        return { via: "browser", member, sessionId: claims["sid"], appId: claims["app"] };
+        return {
+          via: "browser",
+          member,
+          sessionId: claims["sid"],
+          appId: claims["app"],
+        };
       };
 
       const memberAlive = (memberId: string) =>
@@ -190,14 +207,24 @@ export class Callers extends Context.Service<Callers, CallersShape>()("bb-box/Ca
         running: () => boolean,
       ): AppCaller | Refused => {
         if (memberHeader === undefined) {
-          return { via: "app", member: undefined, appId: app.id, appToken, running };
+          return {
+            via: "app",
+            member: undefined,
+            appId: app.id,
+            appToken,
+            running,
+          };
         }
         if (!/^[A-Za-z0-9_-]{1,100}$/.test(memberHeader)) {
           return invalidInput("BB-Member must be a member's id.");
         }
-        const member = access.revoking(memberHeader) ? undefined : members.byId(memberHeader);
+        const member = access.revoking(memberHeader)
+          ? undefined
+          : members.byId(memberHeader);
         if (member === undefined) {
-          return unknownMember(`There is no member ${memberHeader} in this workspace.`);
+          return unknownMember(
+            `There is no member ${memberHeader} in this workspace.`,
+          );
         }
         return { via: "app", member, appId: app.id, appToken, running };
       };
@@ -205,20 +232,29 @@ export class Callers extends Context.Service<Callers, CallersShape>()("bb-box/Ca
       const stillAllowed = (caller: Caller) =>
         caller.via === "browser"
           ? sessionAlive(caller.sessionId, caller.member.id)
-          : caller.running() && (caller.member === undefined || memberAlive(caller.member.id));
+          : caller.running() &&
+            (caller.member === undefined || memberAlive(caller.member.id));
 
       const workspace = (id: string) =>
         id === members.workspace().id
           ? undefined
           : unknownWorkspace("This server has no workspace by that id.");
 
-      const mayUse = (caller: Caller, server: App, item: Usable, what: string) => {
+      const mayUse = (
+        caller: Caller,
+        server: App,
+        item: Usable,
+        what: string,
+      ) => {
         const app = apps.byId(caller.appId);
-        if (app === undefined) return forbidden("The app holding this token is not installed.");
+        if (app === undefined)
+          return forbidden("The app holding this token is not installed.");
         const serves = server.id === app.id;
         const apiName = server.api?.name ?? "";
         if (!serves && !app.uses.includes(apiName)) {
-          return forbidden(`${app.name} does not list ${apiName} among the APIs it uses.`);
+          return forbidden(
+            `${app.name} does not list ${apiName} among the APIs it uses.`,
+          );
         }
         if (item.visibility === "private" && !serves) {
           return forbidden(`${what} is private to ${server.name}.`);
@@ -227,7 +263,8 @@ export class Callers extends Context.Service<Callers, CallersShape>()("bb-box/Ca
         const bundle = Object.hasOwn(permissions, item.permission)
           ? permissions[item.permission]
           : undefined;
-        if (bundle === undefined) return forbidden(`${what} names no permission.`);
+        if (bundle === undefined)
+          return forbidden(`${what} names no permission.`);
         // A backend calling with no member holds only what is granted to apps too.
         if (caller.member === undefined) {
           if (bundle.apps !== true) {
@@ -255,7 +292,12 @@ export class Callers extends Context.Service<Callers, CallersShape>()("bb-box/Ca
           aud: server.id,
           ...(member === undefined
             ? {}
-            : { sub: member.id, name: member.name, email: member.email, role: member.role }),
+            : {
+                sub: member.id,
+                name: member.name,
+                email: member.email,
+                role: member.role,
+              }),
           ws: members.workspace().id,
           app: caller.appId,
           via: caller.via,

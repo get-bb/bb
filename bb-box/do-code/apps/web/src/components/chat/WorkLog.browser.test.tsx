@@ -17,7 +17,8 @@ async function setup() {
   stack.defer(() =>
     keys.forEach((key, i) => {
       const descriptor = original[i];
-      if (descriptor) Object.defineProperty(HTMLDivElement.prototype, key, descriptor);
+      if (descriptor)
+        Object.defineProperty(HTMLDivElement.prototype, key, descriptor);
       else Reflect.deleteProperty(HTMLDivElement.prototype, key);
     }),
   );
@@ -41,7 +42,8 @@ async function setup() {
     );
   const scroller = () => {
     const element = screen.container.firstElementChild;
-    if (!(element instanceof HTMLDivElement)) throw new Error("missing scroller");
+    if (!(element instanceof HTMLDivElement))
+      throw new Error("missing scroller");
     return element;
   };
   const stream = async (followLive: boolean, text: string) => {
@@ -77,7 +79,8 @@ describe("WorkLogDetails followLive", () => {
 
   it("stops following when the reader scrolls up and resumes at the end", async () => {
     await using fixture = await setup();
-    const { render, stream, readerScrollsTo, maxScrollTop, getScrollTop } = fixture;
+    const { render, stream, readerScrollsTo, maxScrollTop, getScrollTop } =
+      fixture;
     await render(true, "a");
     await readerScrollsTo(100);
 

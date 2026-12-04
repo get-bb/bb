@@ -12,7 +12,8 @@ export interface FileCommentAnnotationGroup {
   entries: FileCommentAnnotationEntry[];
 }
 
-export type FileCommentLineAnnotation = LineAnnotation<FileCommentAnnotationGroup>;
+export type FileCommentLineAnnotation =
+  LineAnnotation<FileCommentAnnotationGroup>;
 
 let fileCommentSequence = 0;
 
@@ -31,8 +32,13 @@ export function normalizeFileCommentRange(range: SelectedLineRange): {
   };
 }
 
-export function formatFileCommentRange(startLine: number, endLine: number): string {
-  return startLine === endLine ? `L${startLine}` : `L${startLine} to L${endLine}`;
+export function formatFileCommentRange(
+  startLine: number,
+  endLine: number,
+): string {
+  return startLine === endLine
+    ? `L${startLine}`
+    : `L${startLine} to L${endLine}`;
 }
 
 export function remapFileCommentAnnotations(

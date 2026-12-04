@@ -16,8 +16,18 @@ function fileWithHunks(
 
 describe("isLineInFileDiff", () => {
   const file = fileWithHunks([
-    { deletionStart: 10, deletionCount: 3, additionStart: 10, additionCount: 5 },
-    { deletionStart: 40, deletionCount: 0, additionStart: 42, additionCount: 2 },
+    {
+      deletionStart: 10,
+      deletionCount: 3,
+      additionStart: 10,
+      additionCount: 5,
+    },
+    {
+      deletionStart: 40,
+      deletionCount: 0,
+      additionStart: 42,
+      additionCount: 2,
+    },
   ]);
 
   it("places a line inside a hunk, on the side that hunk counts", () => {

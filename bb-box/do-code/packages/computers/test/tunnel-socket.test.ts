@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { DaemonCore, type DaemonIO, type TunnelSocketRequest } from "../src/daemon-core.ts";
-import { LinkCore, RemoteError, type TunnelSocketEvent } from "../src/link-core.ts";
+import {
+  DaemonCore,
+  type DaemonIO,
+  type TunnelSocketRequest,
+} from "../src/daemon-core.ts";
+import {
+  LinkCore,
+  RemoteError,
+  type TunnelSocketEvent,
+} from "../src/link-core.ts";
 
 /** A link and a daemon wired back to back, and the WebSockets the daemon was asked to open. */
 function wire(refuse?: Error) {
@@ -12,7 +20,11 @@ function wire(refuse?: Error) {
     audit: () => {},
     ws: async (request) => {
       if (refuse !== undefined) throw refuse;
-      const held = { ...request, sent: [] as (string | Uint8Array)[], closed: undefined as never };
+      const held = {
+        ...request,
+        sent: [] as (string | Uint8Array)[],
+        closed: undefined as never,
+      };
       dialled.push(held);
       return {
         protocol: request.protocols.includes("chat") ? "chat" : "",
@@ -22,10 +34,11 @@ function wire(refuse?: Error) {
     },
   };
   let up = true;
-  const deliver = (to: () => { onFrame(raw: unknown): void }) => (frame: string) => {
-    if (up) queueMicrotask(() => to().onFrame(frame));
-    return up;
-  };
+  const deliver =
+    (to: () => { onFrame(raw: unknown): void }) => (frame: string) => {
+      if (up) queueMicrotask(() => to().onFrame(frame));
+      return up;
+    };
   const link: LinkCore = new LinkCore(deliver(() => daemon));
   const daemon: DaemonCore = new DaemonCore(
     io as DaemonIO,
@@ -42,7 +55,8 @@ const ask = {
 const tick = () => new Promise((done) => setTimeout(done, 5));
 const read = async (events: ReadableStream<TunnelSocketEvent>) => {
   const all: TunnelSocketEvent[] = [];
-  for await (const event of events as never as AsyncIterable<TunnelSocketEvent>) all.push(event);
+  for await (const event of events as never as AsyncIterable<TunnelSocketEvent>)
+    all.push(event);
   return all;
 };
 
@@ -86,8 +100,12 @@ describe("a WebSocket through the tunnel", () => {
   });
 
   it("says so when nothing listens, and ends what was open when the daemon's connection drops", async () => {
-    const refused = wire(Object.assign(new Error("refused"), { code: "ECONNREFUSED" }));
-    await expect(refused.link.socket(ask)).rejects.toMatchObject({ code: "not_found" });
+    const refused = wire(
+      Object.assign(new Error("refused"), { code: "ECONNREFUSED" }),
+    );
+    await expect(refused.link.socket(ask)).rejects.toMatchObject({
+      code: "not_found",
+    });
     const { link, daemon, dialled, drop } = wire();
     const socket = await link.socket(ask);
     drop();

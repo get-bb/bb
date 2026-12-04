@@ -23,7 +23,11 @@ type DraftThreadRouteState = {
  * `archived`: there, but archived (the shell no longer lists it). do-code: its creator opens it,
  * marked archived; anyone else is told it is not here.
  */
-export type ThreadRouteRenderState = "loading" | "ready" | "missing" | "archived";
+export type ThreadRouteRenderState =
+  | "loading"
+  | "ready"
+  | "missing"
+  | "archived";
 
 export function isThreadRouteSnapshotAuthoritative(
   status: EnvironmentShellStatus | null | undefined,
@@ -83,12 +87,17 @@ export function followsUnlistedThread(input: {
   return input.teammate === "readable" || input.access !== "unknown";
 }
 
-export function buildThreadRouteParams(ref: ScopedThreadRef): { threadId: ThreadId } {
+export function buildThreadRouteParams(ref: ScopedThreadRef): {
+  threadId: ThreadId;
+} {
   return { threadId: ref.threadId };
 }
 
 /** Whether a (decoded) location pathname is `ref`'s own thread route, `/$threadId`. */
-export function isThreadRoutePathname(pathname: string, ref: ScopedThreadRef): boolean {
+export function isThreadRoutePathname(
+  pathname: string,
+  ref: ScopedThreadRef,
+): boolean {
   return pathname.replace(/\/$/, "") === `/${ref.threadId}`;
 }
 

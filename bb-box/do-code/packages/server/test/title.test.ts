@@ -2,14 +2,21 @@
 // answer, and what happens when it does not give one. No real provider is asked anything.
 import { createModels, type Models } from "@earendil-works/pi-ai/models";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
-import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai/providers/faux";
+import {
+  fauxAssistantMessage,
+  fauxProvider,
+} from "@earendil-works/pi-ai/providers/faux";
 import { githubCopilotProvider } from "@earendil-works/pi-ai/providers/github-copilot";
 import { googleProvider } from "@earendil-works/pi-ai/providers/google";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { describe, expect, it } from "vitest";
-import { cleanTitle, generateTitle, smallSibling } from "../src/thread/title.ts";
+import {
+  cleanTitle,
+  generateTitle,
+  smallSibling,
+} from "../src/thread/title.ts";
 
 const catalog = (): Models => {
   const models = createModels();
@@ -36,16 +43,25 @@ describe("the small model that titles a thread", () => {
     expect(sibling("anthropic", "claude-opus-5-5")).toBe("claude-haiku-5-5");
     expect(sibling("openai-codex", "gpt-6-sol")).toBe("gpt-6-luna");
     expect(sibling("openai", "gpt-6-sol")).toBe("gpt-6-luna");
-    expect(sibling("google", "gemini-3.1-pro-preview")).toMatch(/^gemini-.*flash-lite/);
+    expect(sibling("google", "gemini-3.1-pro-preview")).toMatch(
+      /^gemini-.*flash-lite/,
+    );
     // One provider with several vendors' models: Claude is titled by Claude, GPT by GPT.
-    expect(sibling("github-copilot", "claude-opus-5.5")).toBe("claude-haiku-5.5");
+    expect(sibling("github-copilot", "claude-opus-5.5")).toBe(
+      "claude-haiku-5.5",
+    );
     expect(sibling("github-copilot", "gpt-6-sol")).toBe("gpt-6-luna");
-    expect(sibling("openrouter", "anthropic/claude-sonnet-5.5")).toBe("anthropic/claude-haiku-5.5");
+    expect(sibling("openrouter", "anthropic/claude-sonnet-5.5")).toBe(
+      "anthropic/claude-haiku-5.5",
+    );
   });
 
   it("is never a batch, image or audio model, nor one that costs nothing", () => {
     for (const model of models.getModels()) {
-      const found = smallSibling(models, { provider: model.provider, modelId: model.id });
+      const found = smallSibling(models, {
+        provider: model.provider,
+        modelId: model.id,
+      });
       if (found === undefined) continue;
       expect(found.provider).toBe(model.provider);
       expect(found.id).not.toMatch(/:|batch|image|audio|live|realtime/);
@@ -68,10 +84,14 @@ describe("a model's answer as a title", () => {
     expect(cleanTitle('\n"Fix Thread Auto Naming."\n\nThat is my title.')).toBe(
       "Fix Thread Auto Naming",
     );
-    expect(cleanTitle("Title: **Fix Thread Auto Naming**")).toBe("Fix Thread Auto Naming");
-    expect(cleanTitle('{"title": "Fix Thread Auto Naming", "needsRefinement": false}')).toBe(
+    expect(cleanTitle("Title: **Fix Thread Auto Naming**")).toBe(
       "Fix Thread Auto Naming",
     );
+    expect(
+      cleanTitle(
+        '{"title": "Fix Thread Auto Naming", "needsRefinement": false}',
+      ),
+    ).toBe("Fix Thread Auto Naming");
   });
   it("is cut where it runs long, and nothing where there are no words", () => {
     expect(cleanTitle("word ".repeat(40))!.length).toBeLessThanOrEqual(60);
@@ -82,7 +102,12 @@ describe("a model's answer as a title", () => {
 
 /** A provider with a big model and a small one, which notes which was asked and with what. */
 function standIn() {
-  const cost = (each: number) => ({ input: each, output: each, cacheRead: 0, cacheWrite: 0 });
+  const cost = (each: number) => ({
+    input: each,
+    output: each,
+    cacheRead: 0,
+    cacheWrite: 0,
+  });
   const faux = fauxProvider({
     provider: "standin",
     models: [
@@ -119,13 +144,18 @@ describe("writing a title", () => {
     });
     expect(title).toBe("Fix Thread Auto Naming");
     expect(asked.map((one) => one.model)).toEqual(["kind-small-2"]);
-    expect(asked[0]!.prompt).toContain("auto naming the thread titles doesn't work");
+    expect(asked[0]!.prompt).toContain(
+      "auto naming the thread titles doesn't work",
+    );
   });
 
   it("asks the thread's own model when the small one fails", async () => {
     const { faux, models, asked } = standIn();
     faux.appendResponses([
-      fauxAssistantMessage("", { stopReason: "error", errorMessage: "not on this plan" }),
+      fauxAssistantMessage("", {
+        stopReason: "error",
+        errorMessage: "not on this plan",
+      }),
       fauxAssistantMessage("Fix Thread Auto Naming"),
     ]);
     const title = await generateTitle({
@@ -135,7 +165,10 @@ describe("writing a title", () => {
       signal: never(),
     });
     expect(title).toBe("Fix Thread Auto Naming");
-    expect(asked.map((one) => one.model)).toEqual(["kind-small-2", "kind-big-2"]);
+    expect(asked.map((one) => one.model)).toEqual([
+      "kind-small-2",
+      "kind-big-2",
+    ]);
   });
 
   it("asks the model the deployment names instead, where it names one", async () => {
@@ -153,10 +186,16 @@ describe("writing a title", () => {
 
   it("gives nothing when nobody answers, and does not throw", async () => {
     const { faux, models, asked } = standIn();
-    const failed = () => fauxAssistantMessage("", { stopReason: "error", errorMessage: "down" });
+    const failed = () =>
+      fauxAssistantMessage("", { stopReason: "error", errorMessage: "down" });
     faux.appendResponses([failed(), failed()]);
     expect(
-      await generateTitle({ models, model: BIG, source: { message: "hello" }, signal: never() }),
+      await generateTitle({
+        models,
+        model: BIG,
+        source: { message: "hello" },
+        signal: never(),
+      }),
     ).toBeUndefined();
     expect(asked).toHaveLength(2);
     const stopped = new AbortController();
@@ -182,13 +221,18 @@ describe("writing a title", () => {
         previous: "I noticed that auto naming",
         conversation: [
           { role: "user", text: "I noticed that auto naming doesn't work" },
-          { role: "assistant", text: "There is no title generation in the backend." },
+          {
+            role: "assistant",
+            text: "There is no title generation in the backend.",
+          },
         ],
       },
       signal: never(),
     });
     expect(title).toBe("Thread Title Generation");
     expect(asked[0]!.prompt).toContain("I noticed that auto naming");
-    expect(asked[0]!.prompt).toContain("There is no title generation in the backend.");
+    expect(asked[0]!.prompt).toContain(
+      "There is no title generation in the backend.",
+    );
   });
 });

@@ -21,7 +21,10 @@ import {
   type ThreadTool,
   type StoreApi,
 } from "@do-code/plugin";
-import type { TrustedDatabase, TrustedServerApi } from "@do-code/plugin/trusted";
+import type {
+  TrustedDatabase,
+  TrustedServerApi,
+} from "@do-code/plugin/trusted";
 import type { Extension, Harness } from "@earendil-works/pi-durable";
 
 type MaybePromise<T> = T | Promise<T>;
@@ -39,7 +42,12 @@ export type RealmOptions = {
   readonly plugins: readonly PluginDefinition[];
   now(): number;
   /** Receives what plugins log, and failures that did not fail a call. */
-  log(level: keyof Logger, plugin: string, message: string, fields?: Record<string, unknown>): void;
+  log(
+    level: keyof Logger,
+    plugin: string,
+    message: string,
+    fields?: Record<string, unknown>,
+  ): void;
   record(entry: AuditRecord): void;
   /** Whether an operation runs here for this input. */
   home(op: Op, input: unknown): boolean;
@@ -61,7 +69,10 @@ export type RealmOptions = {
   /** Looks a person up by id, where this place can. */
   person?(
     userId: string,
-  ): Promise<{ id: string; name: string; member?: boolean; role?: "owner" | "member" } | undefined>;
+  ): Promise<
+    | { id: string; name: string; member?: boolean; role?: "owner" | "member" }
+    | undefined
+  >;
   /** Called when a plugin's agent extension is added or replaced. */
   extended?(extension: Extension): void;
   /**
@@ -84,7 +95,12 @@ export type RealmHost = {
   readonly core: PluginScope;
   /** Run `work` with `caller` as the current caller. */
   as<T>(caller: Caller, work: () => T): T;
-  call<O extends Op>(caller: Caller, op: O, input: In<O>, signal?: AbortSignal): Promise<Out<O>>;
+  call<O extends Op>(
+    caller: Caller,
+    op: O,
+    input: In<O>,
+    signal?: AbortSignal,
+  ): Promise<Out<O>>;
   /** What plugins add to an agent, one extension per plugin, in the order plugins were loaded. */
   extensions(): Extension[];
   /** Every plugin loaded here: part of the core, or a feature beside it. */
@@ -140,13 +156,17 @@ export function createRealm(options: RealmOptions): RealmHost {
   const core = kernel.scope("core", "product");
   const extensions = new Map<string, Extension>();
   const wakes: Wake[] = [];
-  const starts: { plugin: string; start: () => MaybePromise<void | Stop> }[] = [];
+  const starts: { plugin: string; start: () => MaybePromise<void | Stop> }[] =
+    [];
   const stops: { plugin: string; stop: Stop }[] = [];
   const scopes: PluginScope[] = [];
   const scopeOf = new Map<string, PluginScope>();
   let started = false;
 
-  const begin = async (plugin: string, start: () => MaybePromise<void | Stop>) => {
+  const begin = async (
+    plugin: string,
+    start: () => MaybePromise<void | Stop>,
+  ) => {
     try {
       const stop = await start();
       if (typeof stop === "function") stops.push({ plugin, stop });
@@ -166,13 +186,17 @@ export function createRealm(options: RealmOptions): RealmHost {
     };
   const asAgent = (extension: Extension): Extension => {
     if (options.agentCaller === undefined) return extension;
-    const tool = <Tool extends { execute: (...args: never[]) => unknown }>(one: Tool): Tool => ({
+    const tool = <Tool extends { execute: (...args: never[]) => unknown }>(
+      one: Tool,
+    ): Tool => ({
       ...one,
       execute: acting(one.execute as (...args: unknown[]) => unknown),
     });
     return {
       ...extension,
-      ...(extension.tools === undefined ? {} : { tools: extension.tools.map(tool) }),
+      ...(extension.tools === undefined
+        ? {}
+        : { tools: extension.tools.map(tool) }),
       ...(extension.sections === undefined
         ? {}
         : {
@@ -203,7 +227,8 @@ export function createRealm(options: RealmOptions): RealmHost {
               "tool" in wrap
                 ? {
                     ...wrap,
-                    wrap: (inner: Parameters<typeof wrap.wrap>[0]) => tool(wrap.wrap(inner)),
+                    wrap: (inner: Parameters<typeof wrap.wrap>[0]) =>
+                      tool(wrap.wrap(inner)),
                   }
                 : wrap,
             ),
@@ -219,7 +244,8 @@ export function createRealm(options: RealmOptions): RealmHost {
       id,
       name: definition.manifest.name ?? id,
     });
-    for (const members of definition.contracts ?? []) kernel.declare(id, members);
+    for (const members of definition.contracts ?? [])
+      kernel.declare(id, members);
     if (definition.server === undefined) return;
     const scope = kernel.scope(id, definition.tier ?? "product");
     scopes.push(scope);
@@ -264,13 +290,16 @@ export function createRealm(options: RealmOptions): RealmHost {
               }),
             ),
         ),
-      person: async (userId) => (await options.person?.(userId).catch(() => undefined)) ?? null,
+      person: async (userId) =>
+        (await options.person?.(userId).catch(() => undefined)) ?? null,
       db: options.db ?? null,
       harness: () => options.harness?.() ?? null,
       env: options.env ?? {},
       actor: options.actor ?? null,
     };
-    await (definition.server as (bb: TrustedServerApi) => void | Promise<void>)(bb);
+    await (definition.server as (bb: TrustedServerApi) => void | Promise<void>)(
+      bb,
+    );
   };
 
   const host: RealmHost = {
@@ -291,7 +320,8 @@ export function createRealm(options: RealmOptions): RealmHost {
       started = true;
       for (const definition of options.plugins) await load(definition);
       await between?.();
-      for (const { plugin, start } of starts.splice(0)) await begin(plugin, start);
+      for (const { plugin, start } of starts.splice(0))
+        await begin(plugin, start);
     },
     sources: () => [...sources.values()],
     busy: () => working.size > 0,

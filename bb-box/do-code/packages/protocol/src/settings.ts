@@ -43,7 +43,8 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 function modelChoiceOf(value: unknown): ModelChoice | null | undefined {
   if (value === null) return null;
-  if (!isObject(value) || typeof value.model !== "string" || value.model === "") return undefined;
+  if (!isObject(value) || typeof value.model !== "string" || value.model === "")
+    return undefined;
   return typeof value.thinking === "string" && isThinkingLevel(value.thinking)
     ? { model: value.model, thinking: value.thinking }
     : { model: value.model };
@@ -59,8 +60,12 @@ export function readAppSettings(saved: unknown): Partial<AppSettings> {
   const read: { -readonly [K in keyof AppSettings]?: AppSettings[K] } = {};
   const model = modelChoiceOf(saved.newThreadModel);
   if (model !== undefined) read.newThreadModel = model;
-  if (saved.followUp === "steer" || saved.followUp === "queue") read.followUp = saved.followUp;
-  if (saved.responseStreaming === "paragraph" || saved.responseStreaming === "turn") {
+  if (saved.followUp === "steer" || saved.followUp === "queue")
+    read.followUp = saved.followUp;
+  if (
+    saved.responseStreaming === "paragraph" ||
+    saved.responseStreaming === "turn"
+  ) {
     read.responseStreaming = saved.responseStreaming;
   }
   if (typeof saved.compactIdleThreads === "boolean")

@@ -7,7 +7,9 @@ import { remarkGithubAlerts } from "@do-code/shared/markdownGithubAlerts";
 
 function renderMarkdown(markdown: string): string {
   return renderToStaticMarkup(
-    <ReactMarkdown remarkPlugins={[remarkGfm, remarkGithubAlerts]}>{markdown}</ReactMarkdown>,
+    <ReactMarkdown remarkPlugins={[remarkGfm, remarkGithubAlerts]}>
+      {markdown}
+    </ReactMarkdown>,
   );
 }
 
@@ -21,7 +23,9 @@ describe("remarkGithubAlerts", () => {
   });
 
   it("keeps content that follows a marker-only paragraph", () => {
-    const html = renderMarkdown("> [!WARNING]\n>\n> ### A heading\n>\n> And a paragraph.");
+    const html = renderMarkdown(
+      "> [!WARNING]\n>\n> ### A heading\n>\n> And a paragraph.",
+    );
 
     expect(html).toContain('data-alert="warning"');
     expect(html).not.toContain("[!WARNING]");
@@ -30,7 +34,9 @@ describe("remarkGithubAlerts", () => {
   });
 
   it("tags a quote whose next line opens with an inline node rather than text", () => {
-    const html = renderMarkdown("> [!NOTE]\n> **Medium Risk** Changes live transcript routing.");
+    const html = renderMarkdown(
+      "> [!NOTE]\n> **Medium Risk** Changes live transcript routing.",
+    );
 
     expect(html).toContain('data-alert="note"');
     expect(html).not.toContain("[!NOTE]");

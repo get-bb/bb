@@ -40,7 +40,9 @@ describe("FileBrowserPanel", () => {
       />,
       { container: column },
     );
-    const panel = screen.container.querySelector<HTMLElement>("[data-file-browser-panel]")!;
+    const panel = screen.container.querySelector<HTMLElement>(
+      "[data-file-browser-panel]",
+    )!;
     expect(panel).not.toBeNull();
     const search = screen.container.querySelector<HTMLElement>("input")!;
     expect(Math.round(panel.getBoundingClientRect().width)).toBe(256);
@@ -64,9 +66,16 @@ describe("FileBrowserPanel", () => {
       />,
     );
     const host = await expect
-      .poll(() => screen.container.querySelector("file-tree-container")?.shadowRoot ?? null)
+      .poll(
+        () =>
+          screen.container.querySelector("file-tree-container")?.shadowRoot ??
+          null,
+      )
       .not.toBeNull()
-      .then(() => screen.container.querySelector("file-tree-container")!.shadowRoot!);
+      .then(
+        () =>
+          screen.container.querySelector("file-tree-container")!.shadowRoot!,
+      );
     const probe = document.createElement("span");
     probe.style.cssText =
       "color: var(--trees-accent); background-color: var(--trees-focus-ring-color);";

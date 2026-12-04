@@ -7,7 +7,13 @@ import {
 } from "@do-code/shared/promptLinks";
 import { useAtomValue } from "@effect/atom-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { threadOfPullRequest } from "../../pullRequests";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
@@ -28,11 +34,21 @@ import { placeLinkedPrompt } from "./linkedPrompt";
 type LinkState =
   | { readonly status: "opening" }
   | { readonly status: "opened" }
-  | { readonly status: "failed"; readonly message: string; readonly title?: string }
-  | { readonly status: "missing-repository"; readonly repository: PromptLinkRepository };
+  | {
+      readonly status: "failed";
+      readonly message: string;
+      readonly title?: string;
+    }
+  | {
+      readonly status: "missing-repository";
+      readonly repository: PromptLinkRepository;
+    };
 
 type LinkLaunch =
-  | { readonly kind: "thread"; readonly thread: ReturnType<typeof useThreadShells>[number] }
+  | {
+      readonly kind: "thread";
+      readonly thread: ReturnType<typeof useThreadShells>[number];
+    }
   | { readonly kind: "draft"; readonly project: EnvironmentProject }
   | { readonly kind: "scratch" }
   | { readonly kind: "settled" };
@@ -40,7 +56,9 @@ type LinkLaunch =
 const openedLinkKeys = new Set<string>();
 
 export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
-  const locationKey = useLocation({ select: (location) => location.state.__TSR_key ?? "" });
+  const locationKey = useLocation({
+    select: (location) => location.state.__TSR_key ?? "",
+  });
   const navigate = useNavigate();
   const ready = useAtomValue(allReachableShellsLiveAtom);
   const threads = useThreadShells();
@@ -48,32 +66,45 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   const handleNewThread = useNewThreadHandler();
   const { canStartScratch, openScratchProject } = useScratchProject();
   const [state, setState] = useState<LinkState>(() =>
-    openedLinkKeys.has(locationKey) ? { status: "opened" } : { status: "opening" },
+    openedLinkKeys.has(locationKey)
+      ? { status: "opened" }
+      : { status: "opening" },
   );
   const [started, setStarted] = useState(false);
   const [launch, setLaunch] = useState<LinkLaunch | null>(null);
   const launchedRef = useRef<LinkLaunch | null>(null);
 
-  const openDraft = async (project: EnvironmentProject, extraPrompt?: string) => {
+  const openDraft = async (
+    project: EnvironmentProject,
+    extraPrompt?: string,
+  ) => {
     const opened = await handleNewThread({
       replace: true,
     }).catch(() => null);
     if (opened === null) {
-      setState({ status: "failed", message: "Do Code could not open a new thread." });
+      setState({
+        status: "failed",
+        message: "Do Code could not open a new thread.",
+      });
       return;
     }
     setState({ status: "opened" });
     const notes: Array<string> = [];
     if (link.kind === "new" && link.provider !== null) {
-      const resolved = promptLinkModelOf(appAtomRegistry.get(modelCatalogAtom), {
-        provider: link.provider,
-        model: link.model,
-      });
+      const resolved = promptLinkModelOf(
+        appAtomRegistry.get(modelCatalogAtom),
+        {
+          provider: link.provider,
+          model: link.model,
+        },
+      );
       if (resolved !== null) {
-        useComposerDraftStore.getState().setModel(opened.draftId, resolved.model, {
-          explicit: true,
-          replaceThinking: true,
-        });
+        useComposerDraftStore
+          .getState()
+          .setModel(opened.draftId, resolved.model, {
+            explicit: true,
+            replaceThinking: true,
+          });
       }
       if (resolved === null || !resolved.exact) {
         notes.push(
@@ -99,13 +130,16 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
     if (project === null) {
       setState({
         status: "failed",
-        message: "None of your machines can start a thread without a project right now.",
+        message:
+          "None of your machines can start a thread without a project right now.",
       });
       return;
     }
     await openDraft(
       project,
-      link.kind === "pull-request" ? promptLinkPullRequestUrl(link.pullRequest) : undefined,
+      link.kind === "pull-request"
+        ? promptLinkPullRequestUrl(link.pullRequest)
+        : undefined,
     );
   };
 
@@ -126,7 +160,9 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   if (ready && state.status === "opening" && !started) {
     setStarted(true);
     const pullRequestThread =
-      link.kind === "pull-request" ? threadOfPullRequest(threads, link.pullRequest) : undefined;
+      link.kind === "pull-request"
+        ? threadOfPullRequest(threads, link.pullRequest)
+        : undefined;
     const repository = link.kind === "new" ? link.repository : link.pullRequest;
     // do-code: the server's one workspace is no repository's checkout, so a link that names a
     // repository finds none.
@@ -190,7 +226,10 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
       );
     case "failed":
       return (
-        <LinkPage title={state.title ?? "Could not open the link"} description={state.message} />
+        <LinkPage
+          title={state.title ?? "Could not open the link"}
+          description={state.message}
+        />
       );
     case "missing-repository": {
       const name = `${state.repository.owner}/${state.repository.name}`;
@@ -204,7 +243,11 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
             variant="primary"
             onClick={() => cloneRepository(state.repository)}
           />
-          <Button label="Use without project" variant="secondary" onClick={openWithoutProject} />
+          <Button
+            label="Use without project"
+            variant="secondary"
+            onClick={openWithoutProject}
+          />
         </LinkPage>
       );
     }

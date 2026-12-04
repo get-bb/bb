@@ -40,7 +40,9 @@ export const SearchShape = Type.Object({
 });
 export type Search = Static<typeof SearchShape>;
 
-const query = Type.String({ description: 'Words to find. Quote a "whole phrase".' });
+const query = Type.String({
+  description: 'Words to find. Quote a "whole phrase".',
+});
 // A query string can only say a number as text; the host turns it back into one for a GET.
 const limit = Type.Optional(Type.Number({ minimum: 1, maximum: MAX_HITS }));
 

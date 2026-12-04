@@ -5,9 +5,22 @@
 // Do Code's projection (`projectThread`, kept by the page as `shareProjection` kept it), taken
 // while that was still made; it was deleted with step 2.3.
 import { besideOf } from "@do-code/client/beside";
-import { heardMessagesOf, keepHeardOrder, latestUserMessageOf } from "@do-code/client/heard";
-import { aliasOf, createIdAliases, threadRunsOfAliases } from "@do-code/client/page/aliases";
-import type { ChatMessage, PendingRequest, QueuedInput, ThreadState } from "@do-code/protocol";
+import {
+  heardMessagesOf,
+  keepHeardOrder,
+  latestUserMessageOf,
+} from "@do-code/client/heard";
+import {
+  aliasOf,
+  createIdAliases,
+  threadRunsOfAliases,
+} from "@do-code/client/page/aliases";
+import type {
+  ChatMessage,
+  PendingRequest,
+  QueuedInput,
+  ThreadState,
+} from "@do-code/protocol";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -20,7 +33,11 @@ import { threadWorkOfChat } from "./threadStatus";
 
 const T0 = Date.UTC(2026, 10, 10);
 const at = (seconds: number) => T0 + seconds * 1_000;
-const user = (id: string, s: number, extra: Partial<ChatMessage> = {}): ChatMessage => ({
+const user = (
+  id: string,
+  s: number,
+  extra: Partial<ChatMessage> = {},
+): ChatMessage => ({
   id: `entry_${id}`,
   clientId: id,
   role: "user",
@@ -42,7 +59,11 @@ const reply = (
   createdAt: at(s),
   ...(status === "streaming" ? {} : { endedAt: at(s + 1) }),
 });
-const queued = (id: string, position: number, extra: Partial<QueuedInput> = {}): QueuedInput => ({
+const queued = (
+  id: string,
+  position: number,
+  extra: Partial<QueuedInput> = {},
+): QueuedInput => ({
   id,
   mode: "followUp",
   text: `queued ${id}`,
@@ -50,7 +71,11 @@ const queued = (id: string, position: number, extra: Partial<QueuedInput> = {}):
   position,
   ...extra,
 });
-const request = (id: string, s: number, extra: Partial<PendingRequest> = {}): PendingRequest => ({
+const request = (
+  id: string,
+  s: number,
+  extra: Partial<PendingRequest> = {},
+): PendingRequest => ({
   id,
   plugin: "approvals",
   kind: "approval",
@@ -129,10 +154,20 @@ const MOMENTS: ThreadState[] = [
   stateOf([user("u1", 1)], [], true),
   stateOf([user("u1", 1), reply("a1", 2, "streaming")], [], true),
   // Queued during the run: the newest, though the thread lists it before the run's.
-  stateOf([user("u1", 1), reply("a1", 2, "streaming")], [queued("q1", 0)], true),
+  stateOf(
+    [user("u1", 1), reply("a1", 2, "streaming")],
+    [queued("q1", 0)],
+    true,
+  ),
   // A steer waiting for the run's next step.
   stateOf(
-    [user("u1", 1), reply("a1", 2, "streaming", [{ type: "text", text: "ok" }, tool("c1", 3)])],
+    [
+      user("u1", 1),
+      reply("a1", 2, "streaming", [
+        { type: "text", text: "ok" },
+        tool("c1", 3),
+      ]),
+    ],
     [queued("q1", 0), queued("s1", 1, { mode: "steer" })],
     true,
   ),
@@ -171,9 +206,19 @@ const MOMENTS: ThreadState[] = [
     [queued("q2", 0)],
     false,
   ),
-  stateOf([user("q1", 7), reply("a3", 8), user("u9", 20), reply("a9", 21, "error")], [], false),
   stateOf(
-    [user("q1", 7), reply("a3", 8), user("u9", 20), reply("a9", 21, "error"), user("u10", 30)],
+    [user("q1", 7), reply("a3", 8), user("u9", 20), reply("a9", 21, "error")],
+    [],
+    false,
+  ),
+  stateOf(
+    [
+      user("q1", 7),
+      reply("a3", 8),
+      user("u9", 20),
+      reply("a9", 21, "error"),
+      user("u10", 30),
+    ],
     [],
     true,
   ),
@@ -226,7 +271,8 @@ describe("threadAttemptsOf", () => {
         if (
           before !== undefined &&
           before.status === attempt.status &&
-          before.completedAt?.epochMilliseconds === attempt.completedAt?.epochMilliseconds
+          before.completedAt?.epochMilliseconds ===
+            attempt.completedAt?.epochMilliseconds
         ) {
           expect(attempt).toBe(before);
         }
@@ -243,14 +289,29 @@ describe("threadBesideOf", () => {
       stateOf([]),
       stateOf([], [], false, {
         resources: [
-          { id: "p1", kind: "preview", title: "Site", data: { url: "https://a.test" } },
-          { id: "w1", kind: "worktree", title: "repo", data: { machine: "m", path: "/w" } },
+          {
+            id: "p1",
+            kind: "preview",
+            title: "Site",
+            data: { url: "https://a.test" },
+          },
+          {
+            id: "w1",
+            kind: "worktree",
+            title: "repo",
+            data: { machine: "m", path: "/w" },
+          },
         ] as never,
         panels: [{ id: "panel_1", title: "Notes", updatedAt: at(3) }] as never,
       }),
       stateOf([], [], false, {
         resources: [
-          { id: "p1", kind: "preview", title: "Site", data: { url: "https://b.test" } },
+          {
+            id: "p1",
+            kind: "preview",
+            title: "Site",
+            data: { url: "https://b.test" },
+          },
         ] as never,
       }),
     ];
@@ -262,15 +323,25 @@ describe("threadBesideOf", () => {
   });
 });
 
-const SHELL_CASES: Array<{ name: string; states: ThreadState[]; summary?: object }> = [
+const SHELL_CASES: Array<{
+  name: string;
+  states: ThreadState[];
+  summary?: object;
+}> = [
   { name: "the moments of a thread", states: MOMENTS },
   {
     name: "a thread waiting on requests",
     states: [
       stateOf([user("u1", 1), reply("a1", 2)], [], false, {
         requests: [
-          request("r1", 2.5, { data: { tool: "bash", command: "rm -rf build" } }),
-          request("q1", 3, { plugin: "ask", kind: "question", title: "Which?" }),
+          request("r1", 2.5, {
+            data: { tool: "bash", command: "rm -rf build" },
+          }),
+          request("q1", 3, {
+            plugin: "ask",
+            kind: "question",
+            title: "Which?",
+          }),
         ],
       }),
       stateOf([user("u1", 1), reply("a1", 2)], [], false, {
@@ -281,7 +352,12 @@ const SHELL_CASES: Array<{ name: string; states: ThreadState[]; summary?: object
             kind: "credentials",
             data: {
               items: [
-                { id: "npm", name: "NPM_TOKEN", kind: "variable", label: "npm" },
+                {
+                  id: "npm",
+                  name: "NPM_TOKEN",
+                  kind: "variable",
+                  label: "npm",
+                },
                 { id: "gh", name: "GH_TOKEN", kind: "variable", label: "gh" },
               ],
             },
@@ -291,12 +367,20 @@ const SHELL_CASES: Array<{ name: string; states: ThreadState[]; summary?: object
       stateOf([user("u1", 1), reply("a1", 2)], [], false, {
         requests: [
           request("r1", 2.5, { data: { name: "read" } }),
-          request("s1", 5, { plugin: "secrets", kind: "secret", title: "A key" }),
+          request("s1", 5, {
+            plugin: "secrets",
+            kind: "secret",
+            title: "A key",
+          }),
         ],
       }),
       stateOf([user("u1", 1), reply("a1", 2)], [], true, {
         requests: [
-          request("r2", 6, { threadId: "thr_child", from: "helper", data: { tool: "edit" } }),
+          request("r2", 6, {
+            threadId: "thr_child",
+            from: "helper",
+            data: { tool: "edit" },
+          }),
         ],
       }),
     ],
@@ -347,27 +431,30 @@ const SHELL_CASES: Array<{ name: string; states: ThreadState[]; summary?: object
 ];
 
 describe("unlistedThreadShellOf", () => {
-  it.each(SHELL_CASES)("draws $name as the projection did", ({ states, summary: extra }) => {
-    const summary = { ...(SUMMARY as object), ...extra } as never;
-    const page = follow(summary);
-    for (const state of states) {
-      const { heard, runs, idOf } = page(state);
-      const chat = { state, summary, runs, idOf };
-      const work = threadWorkOfChat(chat);
-      // Asserted equal, when this was written, to Do Code's presenting of the row as it was made
-      // before (`presentThreadShell`), with the thread's own run and runtime.
-      const own = unlistedThreadShellOf({
-        state,
-        summary,
-        runs,
-        latestUserMessage: latestUserMessageOf(heard),
-        latestRun: work.latestRun,
-        runtime: work.runtime,
-        itemCount: 7,
-      });
-      expect(own).toMatchSnapshot();
-    }
-  });
+  it.each(SHELL_CASES)(
+    "draws $name as the projection did",
+    ({ states, summary: extra }) => {
+      const summary = { ...(SUMMARY as object), ...extra } as never;
+      const page = follow(summary);
+      for (const state of states) {
+        const { heard, runs, idOf } = page(state);
+        const chat = { state, summary, runs, idOf };
+        const work = threadWorkOfChat(chat);
+        // Asserted equal, when this was written, to Do Code's presenting of the row as it was made
+        // before (`presentThreadShell`), with the thread's own run and runtime.
+        const own = unlistedThreadShellOf({
+          state,
+          summary,
+          runs,
+          latestUserMessage: latestUserMessageOf(heard),
+          latestRun: work.latestRun,
+          runtime: work.runtime,
+          itemCount: 7,
+        });
+        expect(own).toMatchSnapshot();
+      }
+    },
+  );
 });
 
 describe("unlistedThreadOf", () => {
@@ -375,7 +462,13 @@ describe("unlistedThreadOf", () => {
   const summary = { ...(SUMMARY as object), ...archived.summary } as never;
   const state = archived.states[0]!;
   const { heard, runs, idOf } = follow(summary)(state);
-  const chat = { state, summary, runs, idOf, latestUserMessage: latestUserMessageOf(heard) };
+  const chat = {
+    state,
+    summary,
+    runs,
+    idOf,
+    latestUserMessage: latestUserMessageOf(heard),
+  };
   const work = threadWorkOfChat(chat);
 
   it("is the row unlistedThreadShellOf makes, with the thread's work", () => {
@@ -407,7 +500,12 @@ describe("unlistedThreadOf", () => {
   it("is none until the thread's state is held", () => {
     expect(
       unlistedThreadOf(
-        { state: undefined, summary: undefined, runs: undefined, latestUserMessage: null },
+        {
+          state: undefined,
+          summary: undefined,
+          runs: undefined,
+          latestUserMessage: null,
+        },
         work,
         0,
       ),

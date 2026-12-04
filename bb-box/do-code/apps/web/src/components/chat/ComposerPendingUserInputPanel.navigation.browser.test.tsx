@@ -1,5 +1,9 @@
 import type { PendingRequest, ThreadState } from "@do-code/protocol";
-import { EnvironmentId, RuntimeRequestId, ThreadId } from "@do-code/shared/types";
+import {
+  EnvironmentId,
+  RuntimeRequestId,
+  ThreadId,
+} from "@do-code/shared/types";
 import { useLayoutEffect, useRef, useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -17,7 +21,10 @@ import { act, fakeTimers, render } from "../../../test/render";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { usePendingThreadRequests } from "./usePendingThreadRequests";
 
-const threadRef = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("thread") };
+const threadRef = {
+  environmentId: EnvironmentId.make("env"),
+  threadId: ThreadId.make("thread"),
+};
 
 const prompt = {
   requestId: RuntimeRequestId.make("question-navigation"),
@@ -33,13 +40,17 @@ const prompt = {
 
 function Questions({ initialIndex = 0 }: { initialIndex?: number }) {
   const [questionIndex, setQuestionIndex] = useState(initialIndex);
-  const [answers, setAnswers] = useState<Record<string, PendingUserInputDraftAnswer>>({});
+  const [answers, setAnswers] = useState<
+    Record<string, PendingUserInputDraftAnswer>
+  >({});
   const advance = () => setQuestionIndex(questionIndex + 1);
   return (
     <>
       <output>{questionIndex}</output>
       <button onClick={advance}>Next</button>
-      <button onClick={() => setQuestionIndex(questionIndex - 1)}>Previous</button>
+      <button onClick={() => setQuestionIndex(questionIndex - 1)}>
+        Previous
+      </button>
       <ComposerPendingUserInputPanel
         pendingUserInputs={[prompt]}
         cwd="/repo"
@@ -50,7 +61,9 @@ function Questions({ initialIndex = 0 }: { initialIndex?: number }) {
         questionIndex={questionIndex}
         onAdvance={advance}
         onToggleOption={(questionId, value) => {
-          const question = prompt.questions.find((entry) => entry.id === questionId)!;
+          const question = prompt.questions.find(
+            (entry) => entry.id === questionId,
+          )!;
           setAnswers((existing) => ({
             ...existing,
             [questionId]: togglePendingUserInputOptionSelection(
@@ -163,10 +176,17 @@ function PendingRequestsProbe({
 it("retains answers and selections after leaving chat, including while the thread reloads", async () => {
   using _timers = fakeTimers();
   const chat = questionChat(threadRef.threadId);
-  const probe = (loading = false) => <PendingRequestsProbe chat={chat} loading={loading} />;
+  const probe = (loading = false) => (
+    <PendingRequestsProbe chat={chat} loading={loading} />
+  );
   await using screen = await render(probe());
   expect(requests.activePendingUserInput?.requestId).toBe("first");
-  await act(() => requests.onChangeActivePendingUserInputCustomAnswer("answer", "Keep my text"));
+  await act(() =>
+    requests.onChangeActivePendingUserInputCustomAnswer(
+      "answer",
+      "Keep my text",
+    ),
+  );
   const expected = {
     activePendingQuestionIndex: 0,
     activePendingDraftAnswers: { answer: { customAnswer: "Keep my text" } },
@@ -184,7 +204,9 @@ it("retains answers and selections after leaving chat, including while the threa
   await screen.rerender(probe());
   expect(requests).toMatchObject(expected);
 
-  await act(() => requests.onSelectActivePendingUserInputOption("answer", "incremental"));
+  await act(() =>
+    requests.onSelectActivePendingUserInputOption("answer", "incremental"),
+  );
   expect(requests.activePendingDraftAnswers.answer).toMatchObject({
     selectedOptionValues: ["incremental"],
   });

@@ -48,7 +48,10 @@ export const SignInShape = Type.Object({
   subscription: Type.Boolean(),
   scope: Scope,
   /** Who signed in, and when (milliseconds since the epoch). */
-  by: Type.Object({ id: Type.Union([Type.String(), Type.Null()]), name: Type.String() }),
+  by: Type.Object({
+    id: Type.Union([Type.String(), Type.Null()]),
+    name: Type.String(),
+  }),
   at: Type.Number(),
   /** For a subscription: when its token runs out. It is exchanged for a new one before then. */
   expiresAt: Type.Optional(Type.Number()),
@@ -64,12 +67,19 @@ export const ProviderShape = Type.Object({
   featured: Type.Boolean(),
   /** The ways it can be signed in to: `subscription` and `key`, either or both. */
   methods: Type.Array(
-    Type.Object({ kind: Kind, label: Type.String(), subscription: Type.Boolean() }),
+    Type.Object({
+      kind: Kind,
+      label: Type.String(),
+      subscription: Type.Boolean(),
+    }),
   ),
 });
 export type ProviderInfo = Static<typeof ProviderShape>;
 
-const Link = Type.Object({ url: Type.String(), label: Type.Optional(Type.String()) });
+const Link = Type.Object({
+  url: Type.String(),
+  label: Type.Optional(Type.String()),
+});
 
 /**
  * Where a sign-in under way stands, as data to draw. Any of `authUrl` (a page to open),
@@ -125,7 +135,10 @@ export const StepShape = Type.Object({
   ]),
   authUrl: Type.Union([
     Type.Null(),
-    Type.Object({ url: Type.String(), instructions: Type.Optional(Type.String()) }),
+    Type.Object({
+      url: Type.String(),
+      instructions: Type.Optional(Type.String()),
+    }),
   ]),
   deviceCode: Type.Union([
     Type.Null(),
@@ -137,7 +150,10 @@ export const StepShape = Type.Object({
   ]),
   progress: Type.Union([Type.String(), Type.Null()]),
   notes: Type.Array(
-    Type.Object({ message: Type.String(), links: Type.Optional(Type.Array(Link)) }),
+    Type.Object({
+      message: Type.String(),
+      links: Type.Optional(Type.Array(Link)),
+    }),
   ),
   error: Type.Union([Type.String(), Type.Null()]),
   /** The sign-in it came to, once `status` is `done`. */
@@ -145,7 +161,10 @@ export const StepShape = Type.Object({
 });
 export type Step = Static<typeof StepShape>;
 
-const By = Type.Object({ id: Type.Union([Type.String(), Type.Null()]), name: Type.String() });
+const By = Type.Object({
+  id: Type.Union([Type.String(), Type.Null()]),
+  name: Type.String(),
+});
 
 /** What a thread is told when it asks what a provider's requests are made with. */
 export type Resolved = {
@@ -176,7 +195,8 @@ export const modelAccess = contract("model-access", {
     scope: "app",
     input: Type.Object(Holder),
     output: Type.Object({ signIns: Type.Array(SignInShape) }),
-    description: "The sign-ins of a person or of the server, without their credentials",
+    description:
+      "The sign-ins of a person or of the server, without their credentials",
     doors: { http: { method: "GET", path: "/model-access/sign-ins" } },
   }),
   startSignIn: op({
@@ -191,7 +211,8 @@ export const modelAccess = contract("model-access", {
       label: Type.Optional(Type.String({ maxLength: 60 })),
     }),
     output: Type.Object({ step: StepShape }),
-    description: "Begin signing in to a provider: the answer is the next step for the person",
+    description:
+      "Begin signing in to a provider: the answer is the next step for the person",
     doors: { http: { method: "POST", path: "/model-access/sign-ins/start" } },
   }),
   /** Where the sign-in under way stands. `wait` (ms, at most 25000) holds the answer until it moves past `rev`. */
@@ -223,8 +244,11 @@ export const modelAccess = contract("model-access", {
     }),
     output: Type.Object({ step: StepShape }),
     secret: ["code"],
-    description: "Answer a sign-in's question: the code the provider showed, or a choice",
-    doors: { http: { method: "POST", path: "/model-access/sign-ins/complete" } },
+    description:
+      "Answer a sign-in's question: the code the provider showed, or a choice",
+    doors: {
+      http: { method: "POST", path: "/model-access/sign-ins/complete" },
+    },
   }),
   cancelSignIn: op({
     scope: "app",
@@ -274,8 +298,11 @@ export const modelAccess = contract("model-access", {
       default: Type.Optional(Type.Literal(true)),
     }),
     output: Type.Object({ signIn: SignInShape }),
-    description: "Rename a model sign-in, or make it the default for its provider",
-    doors: { http: { method: "PATCH", path: "/model-access/sign-ins/account" } },
+    description:
+      "Rename a model sign-in, or make it the default for its provider",
+    doors: {
+      http: { method: "PATCH", path: "/model-access/sign-ins/account" },
+    },
   }),
 
   /**
@@ -297,7 +324,11 @@ export const modelAccess = contract("model-access", {
       /** What the thread chose itself, or its parent did for it; null: its default. */
       chosen: Type.Union([AccountRef, Type.Null()]),
       /** Where the choice comes from. */
-      via: Type.Union([Type.Literal("thread"), Type.Literal("parent"), Type.Literal("default")]),
+      via: Type.Union([
+        Type.Literal("thread"),
+        Type.Literal("parent"),
+        Type.Literal("default"),
+      ]),
       /** The account its next request is made with, or none. */
       inUse: Type.Union([AccountRef, Type.Null()]),
       /** The account it would use with no choice of its own. */
@@ -305,7 +336,8 @@ export const modelAccess = contract("model-access", {
       /** Only a thread's owner chooses for it. */
       canChoose: Type.Boolean(),
     }),
-    description: "The accounts a thread can use for a provider, and the one it uses",
+    description:
+      "The accounts a thread can use for a provider, and the one it uses",
     doors: { http: { method: "GET", path: "/model-access/accounts" } },
   }),
   /**
@@ -340,7 +372,11 @@ export const modelAccess = contract("model-access", {
     }),
     output: Type.Object({
       account: Type.Union([AccountRef, Type.Null()]),
-      via: Type.Union([Type.Literal("thread"), Type.Literal("parent"), Type.Null()]),
+      via: Type.Union([
+        Type.Literal("thread"),
+        Type.Literal("parent"),
+        Type.Null(),
+      ]),
     }),
   }),
 
@@ -370,7 +406,8 @@ export const modelAccess = contract("model-access", {
       /** The holder is offered the models the deployment added to a provider's list. */
       extra: Type.Optional(Type.Boolean()),
     }),
-    own: (input) => (input.scope === "personal" ? (input.person ?? true) : false),
+    own: (input) =>
+      input.scope === "personal" ? (input.person ?? true) : false,
     output: Type.Unknown(),
     secret: ["value"],
   }),

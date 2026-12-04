@@ -25,7 +25,10 @@ import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { Button } from "@astryxdesign/core/Button";
 import { MorphIcon } from "~/components/MorphIcon";
 import { ShellMain } from "~/components/shell/ShellMain";
-import { StandalonePage, StandalonePageHeader } from "~/components/common/StandalonePage";
+import {
+  StandalonePage,
+  StandalonePageHeader,
+} from "~/components/common/StandalonePage";
 import { ToastHost } from "../toasts";
 import { cn } from "../lib/utils";
 import { applyAppearanceFontVariables } from "~/appearanceFonts";
@@ -48,7 +51,10 @@ export const Route = createRootRoute({
 // it was typed.
 function RootRouteNotFoundView() {
   return (
-    <ShellMain className="items-center justify-center gap-2 p-8 text-center" data-not-found="true">
+    <ShellMain
+      className="items-center justify-center gap-2 p-8 text-center"
+      data-not-found="true"
+    >
       <h1 className="font-medium text-base">This page is not here</h1>
       <p className="max-w-sm text-muted-foreground text-sm">
         There is no page at this address in {DO_CODE_APP_NAME}.
@@ -95,8 +101,12 @@ function EnvironmentThemeSync() {
 }
 
 function ContrastAppearanceSync() {
-  const appearanceContrast = useClientSettings((settings) => settings.appearanceContrast);
-  const diffColorScheme = useClientSettings((settings) => settings.diffColorScheme);
+  const appearanceContrast = useClientSettings(
+    (settings) => settings.appearanceContrast,
+  );
+  const diffColorScheme = useClientSettings(
+    (settings) => settings.diffColorScheme,
+  );
 
   useEffect(() => {
     document.documentElement.dataset.diffColorScheme = diffColorScheme;
@@ -115,11 +125,21 @@ function ContrastAppearanceSync() {
 }
 
 function FontAppearanceSync() {
-  const fontFamilySans = useClientSettings((settings) => settings.fontFamilySans);
-  const fontFamilyCode = useClientSettings((settings) => settings.fontFamilyCode);
-  const fontFamilyComposer = useClientSettings((settings) => settings.fontFamilyComposer);
-  const fontSizeInterface = useClientSettings((settings) => settings.fontSizeInterface);
-  const fontSizePrompt = useClientSettings((settings) => settings.fontSizePrompt);
+  const fontFamilySans = useClientSettings(
+    (settings) => settings.fontFamilySans,
+  );
+  const fontFamilyCode = useClientSettings(
+    (settings) => settings.fontFamilyCode,
+  );
+  const fontFamilyComposer = useClientSettings(
+    (settings) => settings.fontFamilyComposer,
+  );
+  const fontSizeInterface = useClientSettings(
+    (settings) => settings.fontSizeInterface,
+  );
+  const fontSizePrompt = useClientSettings(
+    (settings) => settings.fontSizePrompt,
+  );
   const fontSizeCode = useClientSettings((settings) => settings.fontSizeCode);
   const fontSmoothing = useClientSettings((settings) => settings.fontSmoothing);
 
@@ -203,7 +223,9 @@ function RootRouteErrorView({ error }: ErrorComponentProps) {
       </div>
 
       <div className="mt-5 overflow-hidden rounded-lg border border-border/70 bg-background/55">
-        <p className="px-3 py-1.5 text-xs font-medium text-muted-foreground">Error report</p>
+        <p className="px-3 py-1.5 text-xs font-medium text-muted-foreground">
+          Error report
+        </p>
         <pre className="max-h-64 overflow-auto border-t border-border/70 bg-background/80 px-3 py-2 text-xs whitespace-pre-wrap text-foreground/85">
           {report}
         </pre>
@@ -213,7 +235,9 @@ function RootRouteErrorView({ error }: ErrorComponentProps) {
 }
 
 function CopyErrorButton({ report }: { report: string }) {
-  const { copyToClipboard, isCopied } = useCopyToClipboard({ target: "error-report" });
+  const { copyToClipboard, isCopied } = useCopyToClipboard({
+    target: "error-report",
+  });
 
   return (
     <Button
@@ -273,7 +297,11 @@ function errorReport(error: unknown, pathname: string): string {
     errorDetails(error),
   ];
   let cause = error instanceof Error ? error.cause : undefined;
-  for (let depth = 0; cause !== undefined && depth < MAX_ERROR_CAUSE_DEPTH; depth += 1) {
+  for (
+    let depth = 0;
+    cause !== undefined && depth < MAX_ERROR_CAUSE_DEPTH;
+    depth += 1
+  ) {
     lines.push("", "Caused by:", errorDetails(cause));
     cause = cause instanceof Error ? cause.cause : undefined;
   }

@@ -10,7 +10,13 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { CheckIcon, CopyIcon, ExternalLinkIcon } from "~/lib/icons";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { api, errorMessage } from "./api";
 import { signInAnswer } from "./ModelSignInsModel";
@@ -76,7 +82,10 @@ export interface ModelSignInStep {
     }>;
   } | null;
   /** `instructions` is what the provider says beside its link, worded by the server for a page. */
-  readonly authUrl: { readonly url: string; readonly instructions?: string } | null;
+  readonly authUrl: {
+    readonly url: string;
+    readonly instructions?: string;
+  } | null;
   readonly deviceCode: {
     readonly userCode: string;
     readonly verificationUri: string;
@@ -85,7 +94,10 @@ export interface ModelSignInStep {
   readonly progress: string | null;
   readonly notes: ReadonlyArray<{
     readonly message: string;
-    readonly links?: ReadonlyArray<{ readonly url: string; readonly label?: string }>;
+    readonly links?: ReadonlyArray<{
+      readonly url: string;
+      readonly label?: string;
+    }>;
   }>;
   readonly error: string | null;
   readonly signIn?: ModelSignIn;
@@ -129,11 +141,14 @@ export function ModelKeyDialog({
     setSaving(true);
     setError(null);
     try {
-      const { signIn } = await api.put<{ signIn: ModelSignIn }>("/model-access/sign-ins/key", {
-        ...holder,
-        provider: provider.id,
-        key: key.trim(),
-      });
+      const { signIn } = await api.put<{ signIn: ModelSignIn }>(
+        "/model-access/sign-ins/key",
+        {
+          ...holder,
+          provider: provider.id,
+          key: key.trim(),
+        },
+      );
       onDone(signIn);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -154,7 +169,12 @@ export function ModelKeyDialog({
       }}
       footer={
         <>
-          <Button variant="ghost" label="Cancel" isDisabled={saving} onClick={onClose} />
+          <Button
+            variant="ghost"
+            label="Cancel"
+            isDisabled={saving}
+            onClick={onClose}
+          />
           <Button
             type="submit"
             variant="primary"
@@ -186,7 +206,13 @@ function CopyCodeButton({ code }: { readonly code: string }) {
     <Button
       size="sm"
       label={copied ? "Copied" : "Copy"}
-      icon={copied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
+      icon={
+        copied ? (
+          <CheckIcon className="size-4" />
+        ) : (
+          <CopyIcon className="size-4" />
+        )
+      }
       onClick={() => {
         void navigator.clipboard?.writeText(code).then(
           () => setCopied(true),
@@ -258,24 +284,27 @@ export function ModelSignInFlowDialog({
       let known = rev;
       while (!stopped) {
         try {
-          const { step: next } = await api.get<{ step: ModelSignInStep | null }>(
-            "/model-access/sign-ins/step",
-            {
-              query: {
-                ...holderRef.current,
-                provider: provider.id,
-                rev: known,
-                wait: LONG_POLL_MS,
-              },
-              signal: controller.signal,
+          const { step: next } = await api.get<{
+            step: ModelSignInStep | null;
+          }>("/model-access/sign-ins/step", {
+            query: {
+              ...holderRef.current,
+              provider: provider.id,
+              rev: known,
+              wait: LONG_POLL_MS,
             },
-          );
+            signal: controller.signal,
+          });
           if (stopped) return;
           if (next === null || next.id !== stepId) return;
           if (next.rev !== known) {
             known = next.rev;
             setStep((current) =>
-              current !== null && current.id === next.id && current.rev < next.rev ? next : current,
+              current !== null &&
+              current.id === next.id &&
+              current.rev < next.rev
+                ? next
+                : current,
             );
             if (next.status !== "waiting") return;
           }
@@ -309,7 +338,10 @@ export function ModelSignInFlowDialog({
     () => () => {
       if (!waitingRef.current) return;
       api
-        .post("/model-access/sign-ins/cancel", { ...holderRef.current, provider: provider.id })
+        .post("/model-access/sign-ins/cancel", {
+          ...holderRef.current,
+          provider: provider.id,
+        })
         .catch(() => undefined);
     },
     [provider.id],
@@ -347,7 +379,11 @@ export function ModelSignInFlowDialog({
       subtitle={`${method.label}. ${usageSentence(holder.scope)}`}
       footer={
         <>
-          <Button variant="ghost" label={failed ? "Close" : "Cancel"} onClick={onClose} />
+          <Button
+            variant="ghost"
+            label={failed ? "Close" : "Cancel"}
+            onClick={onClose}
+          />
           {failed || (step === null && !busy) ? (
             <Button
               variant="primary"
@@ -368,7 +404,10 @@ export function ModelSignInFlowDialog({
 
         {step?.status === "waiting" && step.authUrl !== null ? (
           <div className="grid justify-items-start gap-2">
-            <p className="text-muted-foreground" data-docode-sign-in-instructions>
+            <p
+              className="text-muted-foreground"
+              data-docode-sign-in-instructions
+            >
               {step.authUrl.instructions ??
                 `Open ${provider.name}'s sign-in page and follow it to the end.`}
             </p>
@@ -392,7 +431,10 @@ export function ModelSignInFlowDialog({
                 rel="noreferrer noopener"
               >
                 {step.deviceCode.verificationUri}
-                <ExternalLinkIcon aria-hidden className="ml-0.5 inline size-3" />
+                <ExternalLinkIcon
+                  aria-hidden
+                  className="ml-0.5 inline size-3"
+                />
               </Link>
             </p>
             <div className="flex items-center gap-3">
@@ -420,7 +462,10 @@ export function ModelSignInFlowDialog({
                 {" "}
                 <Link href={link.url} target="_blank" rel="noreferrer noopener">
                   {link.label ?? link.url}
-                  <ExternalLinkIcon aria-hidden className="ml-0.5 inline size-3" />
+                  <ExternalLinkIcon
+                    aria-hidden
+                    className="ml-0.5 inline size-3"
+                  />
                 </Link>
               </span>
             ))}
@@ -436,7 +481,9 @@ export function ModelSignInFlowDialog({
                   <ListItem
                     key={option.id}
                     label={option.label}
-                    {...(option.description ? { description: option.description } : {})}
+                    {...(option.description
+                      ? { description: option.description }
+                      : {})}
                     isDisabled={busy}
                     onClick={() => void complete(option.id)}
                   />

@@ -4,7 +4,10 @@ import { describe, expect, it } from "vite-plus/test";
 import { act, render } from "../../../test/render";
 
 import { importComposerThreadAttachment } from "./composerThreadImport";
-import { THREAD_CONTEXT_DROP_EVENT, useThreadContextDrop } from "./threadContextDrag";
+import {
+  THREAD_CONTEXT_DROP_EVENT,
+  useThreadContextDrop,
+} from "./threadContextDrag";
 
 function deferredFile() {
   let resolve!: (file: File) => void;
@@ -24,7 +27,13 @@ describe("importComposerThreadAttachment from a thread drop", () => {
       const attached: string[] = [];
       const expandedAtDrop: boolean[] = [];
       let importing!: Promise<void>;
-      function Composer({ targetKey, expanded }: { targetKey: string; expanded: boolean }) {
+      function Composer({
+        targetKey,
+        expanded,
+      }: {
+        targetKey: string;
+        expanded: boolean;
+      }) {
         const targetRef = useRef<EventTarget | null>(target);
         useThreadContextDrop(targetRef, targetKey, (_refs, isActive) => {
           expandedAtDrop.push(expanded);
@@ -52,7 +61,9 @@ describe("importComposerThreadAttachment from a thread drop", () => {
       };
       await using screen = await render(<Composer {...props} />);
       await act(() =>
-        target.dispatchEvent(new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: [] })),
+        target.dispatchEvent(
+          new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: [] }),
+        ),
       );
       expect(pendingImports.get("draft")).toBe(1);
       if (change === "unmount") {
@@ -62,7 +73,9 @@ describe("importComposerThreadAttachment from a thread drop", () => {
           <Composer
             {...props}
             expanded
-            {...(change === "draft switch" ? { targetKey: "another-draft" } : {})}
+            {...(change === "draft switch"
+              ? { targetKey: "another-draft" }
+              : {})}
           />,
         );
         if (change !== "expand") {
@@ -75,7 +88,9 @@ describe("importComposerThreadAttachment from a thread drop", () => {
       expect(pendingImports.size).toBe(0);
       if (change === "expand") {
         await act(() =>
-          target.dispatchEvent(new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: [] })),
+          target.dispatchEvent(
+            new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: [] }),
+          ),
         );
         await act(() => importing);
         expect(expandedAtDrop).toEqual([false, true]);

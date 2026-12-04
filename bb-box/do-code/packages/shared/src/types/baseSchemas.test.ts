@@ -17,12 +17,18 @@ import {
 
 const at = "2026-10-05T00:00:00.000Z";
 const Shape = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("circle"), radius: Schema.Number, at: Schema.DateTimeUtc }),
+  Schema.Struct({
+    kind: Schema.Literal("circle"),
+    radius: Schema.Number,
+    at: Schema.DateTimeUtc,
+  }),
   Schema.Struct({ kind: Schema.Literal("square"), side: Schema.Number }),
 ]);
 const members = Shape.members;
 const fromWire = <S extends Schema.Top>(schema: S) =>
-  Schema.decodeUnknownSync(Schema.toCodecJson(schema) as never) as (value: unknown) => S["Type"];
+  Schema.decodeUnknownSync(Schema.toCodecJson(schema) as never) as (
+    value: unknown,
+  ) => S["Type"];
 
 describe("ForwardCompatibleArray", () => {
   it("decodes elements through their own codec and drops ones it cannot read", () => {
@@ -42,12 +48,16 @@ describe("ForwardCompatibleArray", () => {
         Schema.withDecodingDefaultKey(Effect.succeed(7)),
       ),
     });
-    expect(Schema.decodeUnknownSync(ForwardCompatibleArray(WithDefault))([{ name: "a" }])).toEqual([
-      { name: "a", count: 7 },
-    ]);
+    expect(
+      Schema.decodeUnknownSync(ForwardCompatibleArray(WithDefault))([
+        { name: "a" },
+      ]),
+    ).toEqual([{ name: "a", count: 7 }]);
   });
 
-  const Named = ForwardCompatibleArray(Schema.Struct({ name: TrimmedNonEmptyString }));
+  const Named = ForwardCompatibleArray(
+    Schema.Struct({ name: TrimmedNonEmptyString }),
+  );
 
   it("drops an element it cannot encode instead of failing the array", () => {
     const wire = JSON.parse(
@@ -66,7 +76,10 @@ describe("ForwardCompatibleArray", () => {
   it("drops it too when a wrapper reads the encoded array as JSON values", () => {
     const Wrapped = Schema.Array(Schema.Unknown).pipe(Schema.decodeTo(Named));
     expect(
-      Schema.encodeUnknownSync(Schema.toCodecJson(Wrapped))([{ name: "a" }, { name: " " }]),
+      Schema.encodeUnknownSync(Schema.toCodecJson(Wrapped))([
+        { name: "a" },
+        { name: " " },
+      ]),
     ).toEqual([{ name: "a" }]);
   });
 
@@ -107,8 +120,12 @@ describe("ForwardCompatibleUnion", () => {
   });
 
   it("refuses to encode an unknown member", () => {
-    const encode = Schema.encodeSync(ForwardCompatibleUnion(members, "kind") as never);
-    expect(() => encode(new UnknownUnionMember("kind", "triangle") as never)).toThrow();
+    const encode = Schema.encodeSync(
+      ForwardCompatibleUnion(members, "kind") as never,
+    );
+    expect(() =>
+      encode(new UnknownUnionMember("kind", "triangle") as never),
+    ).toThrow();
   });
 });
 
@@ -121,7 +138,9 @@ describe("ForwardCompatibleUnionArray", () => {
       value: Schema.String,
     });
     const flag = { kind: "flag", _unknown: true, tag: "kind", value: "x" };
-    expect(fromWire(ForwardCompatibleUnionArray([Flagged], "kind"))([flag])).toEqual([flag]);
+    expect(
+      fromWire(ForwardCompatibleUnionArray([Flagged], "kind"))([flag]),
+    ).toEqual([flag]);
   });
 
   const decode = fromWire(ForwardCompatibleUnionArray(members, "kind"));
@@ -179,14 +198,27 @@ describe("trimmed non-empty strings", () => {
   ] as const;
 
   const whitespace = Arbitrary.schema(
-    Schema.Literals([" ", "\t", "\n", "\r\n", "\v", "\f", "\u00a0", "\u2028", "\u3000", "\ufeff"]),
+    Schema.Literals([
+      " ",
+      "\t",
+      "\n",
+      "\r\n",
+      "\v",
+      "\f",
+      "\u00a0",
+      "\u2028",
+      "\u3000",
+      "\ufeff",
+    ]),
   );
   const padding = Arbitrary.array(whitespace, { maxLength: 4 }).pipe(
     Arbitrary.map((parts) => parts.join("")),
   );
-  const paddedString = Arbitrary.all([padding, Arbitrary.schema(Schema.String), padding]).pipe(
-    Arbitrary.map(([before, value, after]) => before + value + after),
-  );
+  const paddedString = Arbitrary.all([
+    padding,
+    Arbitrary.schema(Schema.String),
+    padding,
+  ]).pipe(Arbitrary.map(([before, value, after]) => before + value + after));
   const options = { arbitrary: { runs: 500 } };
 
   for (const [name, schema] of schemas) {
@@ -221,7 +253,9 @@ describe("trimmed non-empty strings", () => {
           return;
         }
         expect(decoded.value).toBe(input.trim());
-        expect(encode(decoded.value)).toStrictEqual(Exit.succeed(decoded.value));
+        expect(encode(decoded.value)).toStrictEqual(
+          Exit.succeed(decoded.value),
+        );
       },
       options,
     );
@@ -233,7 +267,9 @@ describe("trimmed non-empty strings", () => {
         const encoded = encode(value);
         expect(Exit.isSuccess(encoded)).toBe(true);
         if (Exit.isSuccess(encoded))
-          expect(decode(encoded.value)).toStrictEqual(Exit.succeed(value.trim()));
+          expect(decode(encoded.value)).toStrictEqual(
+            Exit.succeed(value.trim()),
+          );
       },
       options,
     );
@@ -257,7 +293,9 @@ describe("trimmed non-empty strings", () => {
       Exit.succeed("thread-1"),
     );
     expect(encodeThreadId("  a b  ")).toStrictEqual(Exit.succeed("a b"));
-    expect(Schema.toJsonSchemaDocument(Schema.toType(BaseSchemas.ThreadId)).schema).toEqual({
+    expect(
+      Schema.toJsonSchemaDocument(Schema.toType(BaseSchemas.ThreadId)).schema,
+    ).toEqual({
       type: "string",
       minLength: 1,
     });

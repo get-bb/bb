@@ -6,7 +6,10 @@ import type { ApiToken, Delivery, Webhook } from "../remote/contract.ts";
 import { createRemotePlugin } from "../remote/server.ts";
 import { type Bb, deployment, newThread, settled } from "./helpers.ts";
 
-type Received = { headers: Record<string, string | string[] | undefined>; body: string };
+type Received = {
+  headers: Record<string, string | string[] | undefined>;
+  body: string;
+};
 type Made = { token: ApiToken; secret: string };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -18,7 +21,8 @@ async function until<T>(
   const end = Date.now() + ms;
   for (;;) {
     const value = await read();
-    if (value !== undefined && value !== null && value !== false) return value as NonNullable<T>;
+    if (value !== undefined && value !== null && value !== false)
+      return value as NonNullable<T>;
     if (Date.now() > end) throw new Error(`Timed out waiting for ${what}`);
     await sleep(25);
   }
@@ -34,16 +38,27 @@ describe("remote: API tokens and webhooks", () => {
   const events = (name: string) =>
     received
       .filter((entry) => entry.headers["x-docode-event"] === name)
-      .map((entry) => JSON.parse(entry.body) as { id: string; event: string; data: any });
+      .map(
+        (entry) =>
+          JSON.parse(entry.body) as { id: string; event: string; data: any },
+      );
 
-  const token = (user: string, scope: "read" | "write", name = `${scope} token`) =>
-    bb.api<Made>(user, "POST", "/api/v1/tokens", { name, scope });
+  const token = (
+    user: string,
+    scope: "read" | "write",
+    name = `${scope} token`,
+  ) => bb.api<Made>(user, "POST", "/api/v1/tokens", { name, scope });
   const hook = (events: string[], name = "hook") =>
-    bb.api<{ webhook: Webhook; secret: string }>("sawyer", "POST", "/api/v1/webhooks", {
-      name,
-      url,
-      events,
-    });
+    bb.api<{ webhook: Webhook; secret: string }>(
+      "sawyer",
+      "POST",
+      "/api/v1/webhooks",
+      {
+        name,
+        url,
+        events,
+      },
+    );
   const deliveriesOf = async (webhookId: string) =>
     (
       await bb.api<{ deliveries: Delivery[] }>(
@@ -58,13 +73,18 @@ describe("remote: API tokens and webhooks", () => {
       const chunks: Buffer[] = [];
       request.on("data", (chunk: Buffer) => chunks.push(chunk));
       request.on("end", () => {
-        received.push({ headers: request.headers, body: Buffer.concat(chunks).toString("utf8") });
+        received.push({
+          headers: request.headers,
+          body: Buffer.concat(chunks).toString("utf8"),
+        });
         response.statusCode = failing > 0 ? 500 : 200;
         if (failing > 0) failing -= 1;
         response.end("ok");
       });
     });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
     url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/hook`;
     bb = await deployment({ DOCODE_ALLOW_PRIVATE_HOSTS: "1" }, [
       createRemotePlugin({ retryDelaysMs: [60, 60, 60], timeoutMs: 2_000 }),
@@ -88,12 +108,16 @@ describe("remote: API tokens and webhooks", () => {
         .then((found) => found.tokens.map((entry) => entry.id));
     // A member sees their own; the owner sees everyone's. The secret is in neither.
     expect(await list("maya")).toEqual([hers.token.id]);
-    expect(await list("sawyer")).toEqual(expect.arrayContaining([mine.token.id, hers.token.id]));
+    expect(await list("sawyer")).toEqual(
+      expect.arrayContaining([mine.token.id, hers.token.id]),
+    );
     const raw = await bb.request("sawyer", "GET", `/api/v1/tokens`);
     expect(await raw.text()).not.toContain(mine.secret);
     // A member cannot revoke somebody else's; the owner can.
     const path = (id: string) => `/api/v1/tokens/${id}`;
-    expect((await bb.request("maya", "DELETE", path(mine.token.id))).status).toBe(404);
+    expect(
+      (await bb.request("maya", "DELETE", path(mine.token.id))).status,
+    ).toBe(404);
     await bb.api("sawyer", "DELETE", path(hers.token.id));
     expect(await list("maya")).toEqual([]);
   });
@@ -120,44 +144,68 @@ describe("remote: API tokens and webhooks", () => {
       `/api/v1/webhooks/${webhook.id}/test`,
       {},
     );
-    expect(delivery).toMatchObject({ event: "ping", status: "delivered", attempts: 1 });
+    expect(delivery).toMatchObject({
+      event: "ping",
+      status: "delivered",
+      attempts: 1,
+    });
     const got = received[before]!;
     expect(got.headers["x-docode-event"]).toBe("ping");
     expect(got.headers["x-docode-delivery"]).toBe(delivery.id);
     const [, t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(
       String(got.headers["x-docode-signature"]),
     )!;
-    expect(createHmac("sha256", secret).update(`${t}.${got.body}`).digest("hex")).toBe(v1);
+    expect(
+      createHmac("sha256", secret).update(`${t}.${got.body}`).digest("hex"),
+    ).toBe(v1);
     expect(JSON.parse(got.body)).toMatchObject({
       id: delivery.id,
       event: "ping",
     });
-    const shown = await bb.api<{ webhooks: Webhook[] }>("sawyer", "GET", `/api/v1/webhooks`);
+    const shown = await bb.api<{ webhooks: Webhook[] }>(
+      "sawyer",
+      "GET",
+      `/api/v1/webhooks`,
+    );
     expect(JSON.stringify(shown)).not.toContain(secret);
-    expect(shown.webhooks.find((entry) => entry.id === webhook.id)?.last?.status).toBe("delivered");
+    expect(
+      shown.webhooks.find((entry) => entry.id === webhook.id)?.last?.status,
+    ).toBe("delivered");
     await bb.api("sawyer", "DELETE", `/api/v1/webhooks/${webhook.id}`);
   });
 
   it("tells a webhook of a thread made and come to rest, and stops when it is removed", async () => {
     const { webhook, secret } = await hook(["*"], "threads");
-    const thread = await newThread(bb, "sawyer", { private: false, text: "hello there" });
+    const thread = await newThread(bb, "sawyer", {
+      private: false,
+      text: "hello there",
+    });
     await bb.follow("sawyer", thread.id, settled);
     const rest = await until(
-      () => events("thread.status").find((event) => event.data.id === thread.id),
+      () =>
+        events("thread.status").find((event) => event.data.id === thread.id),
       "thread.status",
     );
     expect(rest.data).toMatchObject({ id: thread.id, status: "done" });
     expect(typeof rest.data.title).toBe("string");
     await until(
-      () => events("thread.created").find((event) => event.data.id === thread.id),
+      () =>
+        events("thread.created").find((event) => event.data.id === thread.id),
       "thread.created",
     );
-    const sent = received.find((entry) => entry.headers["x-docode-delivery"] === rest.id)!;
-    const [, t, v1] = /^t=(\d+),v1=([0-9a-f]+)$/.exec(String(sent.headers["x-docode-signature"]))!;
-    expect(createHmac("sha256", secret).update(`${t}.${sent.body}`).digest("hex")).toBe(v1);
+    const sent = received.find(
+      (entry) => entry.headers["x-docode-delivery"] === rest.id,
+    )!;
+    const [, t, v1] = /^t=(\d+),v1=([0-9a-f]+)$/.exec(
+      String(sent.headers["x-docode-signature"]),
+    )!;
+    expect(
+      createHmac("sha256", secret).update(`${t}.${sent.body}`).digest("hex"),
+    ).toBe(v1);
     const log = await until(async () => {
       const all = await deliveriesOf(webhook.id);
-      return all.length >= 2 && all.every((entry) => entry.status === "delivered")
+      return all.length >= 2 &&
+        all.every((entry) => entry.status === "delivered")
         ? all
         : undefined;
     }, "the deliveries to be recorded");
@@ -167,7 +215,10 @@ describe("remote: API tokens and webhooks", () => {
 
     await bb.api("sawyer", "DELETE", `/api/v1/webhooks/${webhook.id}`);
     const count = received.length;
-    const quiet = await newThread(bb, "sawyer", { private: false, text: "hello again" });
+    const quiet = await newThread(bb, "sawyer", {
+      private: false,
+      text: "hello again",
+    });
     await bb.follow("sawyer", quiet.id, settled);
     await sleep(300);
     expect(received.length).toBe(count);
@@ -186,7 +237,9 @@ describe("remote: API tokens and webhooks", () => {
     expect(delivery).toMatchObject({ status: "pending", attempts: 1 });
     expect(delivery.error).toContain("500");
     const done = await until(async () => {
-      const found = (await deliveriesOf(webhook.id)).find((entry) => entry.id === delivery.id);
+      const found = (await deliveriesOf(webhook.id)).find(
+        (entry) => entry.id === delivery.id,
+      );
       return found?.status === "delivered" ? found : undefined;
     }, "the retry to arrive");
     expect(done.attempts).toBe(3);
@@ -203,7 +256,9 @@ describe("remote: API tokens and webhooks", () => {
       {},
     );
     const gone = await until(async () => {
-      const found = (await deliveriesOf(webhook.id)).find((entry) => entry.id === lost.delivery.id);
+      const found = (await deliveriesOf(webhook.id)).find(
+        (entry) => entry.id === lost.delivery.id,
+      );
       return found?.status === "failed" ? found : undefined;
     }, "the delivery to be given up on");
     expect(gone.attempts).toBe(4);
@@ -220,11 +275,16 @@ describe("remote: API tokens and webhooks", () => {
         "https://169.254.169.254/x",
         "http://example.com/x",
       ]) {
-        const refused = await strict.request("sawyer", "POST", "/api/v1/webhooks", {
-          name: "inside",
-          url: address,
-          events: ["*"],
-        });
+        const refused = await strict.request(
+          "sawyer",
+          "POST",
+          "/api/v1/webhooks",
+          {
+            name: "inside",
+            url: address,
+            events: ["*"],
+          },
+        );
         expect(refused.status, address).toBe(400);
       }
     } finally {

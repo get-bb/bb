@@ -31,11 +31,11 @@ the public agents API, so whatever is missing from it is missing from that clien
 
 A catalog of named operations and topics, each described in JSON Schema:
 
-| Kind | What it is | Realtime |
-|---|---|---|
-| `query` | Reads. No side effects. | A query with a small, bounded answer can be followed: the caller gets the answer, then the new answer each time it changes. Anything that grows is read as pages plus a topic. |
-| `mutation` | Writes. Carries a request id so a retry lands once. | |
-| topic | Not an operation: something the backend publishes and others subscribe to, through the platform. For anything that grows or changes: a reply being written, which threads changed. | The platform delivers events and replays recent ones after a reconnect. |
+| Kind       | What it is                                                                                                                                                                         | Realtime                                                                                                                                                                       |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `query`    | Reads. No side effects.                                                                                                                                                            | A query with a small, bounded answer can be followed: the caller gets the answer, then the new answer each time it changes. Anything that grows is read as pages plus a topic. |
+| `mutation` | Writes. Carries a request id so a retry lands once.                                                                                                                                |                                                                                                                                                                                |
+| topic      | Not an operation: something the backend publishes and others subscribe to, through the platform. For anything that grows or changes: a reply being written, which threads changed. | The platform delivers events and replays recent ones after a reconnect.                                                                                                        |
 
 Each operation also says which permission it needs and whether it is public or private.
 
@@ -43,8 +43,8 @@ Each operation also says which permission it needs and whether it is public or p
 export default defineApi({
   name: "app.bb.agents",
   public: {
-    "threads.list":  query({ input, output, permission: "read" }),
-    "threads.send":  mutation({ input, output, permission: "write" }),
+    "threads.list": query({ input, output, permission: "read" }),
+    "threads.send": mutation({ input, output, permission: "write" }),
   },
   topics: {
     thread: topic({ keyed: true, event, permission: "read" }),
@@ -53,7 +53,7 @@ export default defineApi({
     "panels.layout": query({ input, output }),
   },
   uses: ["app.bb.docs"],
-})
+});
 ```
 
 It is written in TypeScript and emitted as a JSON catalog at build time, so the server can check
@@ -84,13 +84,13 @@ Declared operations are the part of an app that agents and other apps can unders
 does not have to fit all of itself into them. It can also declare **raw routes**: a path prefix
 the platform passes straight through, as plain HTTP, server-sent events or a WebSocket, untyped.
 
-| | Declared operation | Raw route |
-|---|---|---|
-| The platform checks | Who is calling, the operation's permission, the input | Who is calling and the route's permission. It does not look inside. |
-| Agents and other apps can use it | Yes, as a tool or a typed call | No: there is no description to go on |
-| The "only grows" rule can be checked | Yes | No |
-| Closed when access is taken away | Yes | Yes |
-| Good for | Anything another caller should be able to use | An app's own live protocol: an editor's shared cursor channel, a terminal, an existing app brought in as it is |
+|                                      | Declared operation                                    | Raw route                                                                                                      |
+| ------------------------------------ | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| The platform checks                  | Who is calling, the operation's permission, the input | Who is calling and the route's permission. It does not look inside.                                            |
+| Agents and other apps can use it     | Yes, as a tool or a typed call                        | No: there is no description to go on                                                                           |
+| The "only grows" rule can be checked | Yes                                                   | No                                                                                                             |
+| Closed when access is taken away     | Yes                                                   | Yes                                                                                                            |
+| Good for                             | Anything another caller should be able to use         | An app's own live protocol: an editor's shared cursor channel, a terminal, an existing app brought in as it is |
 
 A raw route is public or private like an operation, and names a permission. This is what lets
 most existing web apps become apps here by adding a manifest: their own API and their own socket
@@ -155,14 +155,14 @@ flowchart TB
 
 ## What each thing becomes
 
-| Thing | Backend API | Frontend |
-|---|---|---|
-| Agents (the agent server) | Kinds, threads, standing agents, asks. Built in to every workspace. | None of its own |
-| Code (bb, Do Code) | Uses the agents API; adds its coding kinds | Thread list, diff, terminal |
-| Assistant (Do Computer) | Uses the agents API; adds its kinds and a process for triggers | One main chat |
-| Docs | Its own: documents and their revisions | The editor |
-| GitHub, Slack | Its own: the integration | None. Agents and other apps call it. |
-| A team's notes app | Its own | Its own |
+| Thing                     | Backend API                                                         | Frontend                             |
+| ------------------------- | ------------------------------------------------------------------- | ------------------------------------ |
+| Agents (the agent server) | Kinds, threads, standing agents, asks. Built in to every workspace. | None of its own                      |
+| Code (bb, Do Code)        | Uses the agents API; adds its coding kinds                          | Thread list, diff, terminal          |
+| Assistant (Do Computer)   | Uses the agents API; adds its kinds and a process for triggers      | One main chat                        |
+| Docs                      | Its own: documents and their revisions                              | The editor                           |
+| GitHub, Slack             | Its own: the integration                                            | None. Agents and other apps call it. |
+| A team's notes app        | Its own                                                             | Its own                              |
 
 ## What the one API buys
 
@@ -202,14 +202,14 @@ Other systems where a server has a set of apps, apps use other apps' APIs, and a
 dependencies on each other. Checked by web search on 2026-12-02; rows marked (memory) were not
 re-checked.
 
-| System | A server with apps | Apps call apps' APIs | Declared dependencies | Where it stops short |
-|---|---|---|---|---|
-| Nextcloud, with ExApps | Yes. ExApps are containers in any language, signed in to through AppAPI | Yes, over HTTP | No hard ones between apps, on purpose; the advice is to treat another app as optional | PHP core built around files; no declared realtime; agents are not a caller of every API |
-| Home Assistant | Yes: integrations | Yes: every integration's actions, plus an event bus | Yes: `dependencies` (required) and `after_dependencies` (used if present) | Python, in one process; one household, so permissions are thin |
-| Sandstorm | Yes; the platform owns identity and sharing | By design: an app exports an API and another asks for it through the "powerbox" | No | Status of the project and of the powerbox unclear |
-| Umbrel | Yes: containers in any language | Informally: connection details arrive as environment variables | Yes: a list of app ids in the manifest | No declared API, no permission check on calls between apps |
-| VS Code extensions (memory) | A host with extensions, not a server | Yes: an extension exports an API object | Yes: `extensionDependencies` | In one process, one user |
-| Odoo (memory) | Yes: modules | Yes, in process | Yes: `depends` | One language, one database, apps not isolated |
+| System                      | A server with apps                                                      | Apps call apps' APIs                                                            | Declared dependencies                                                                 | Where it stops short                                                                    |
+| --------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Nextcloud, with ExApps      | Yes. ExApps are containers in any language, signed in to through AppAPI | Yes, over HTTP                                                                  | No hard ones between apps, on purpose; the advice is to treat another app as optional | PHP core built around files; no declared realtime; agents are not a caller of every API |
+| Home Assistant              | Yes: integrations                                                       | Yes: every integration's actions, plus an event bus                             | Yes: `dependencies` (required) and `after_dependencies` (used if present)             | Python, in one process; one household, so permissions are thin                          |
+| Sandstorm                   | Yes; the platform owns identity and sharing                             | By design: an app exports an API and another asks for it through the "powerbox" | No                                                                                    | Status of the project and of the powerbox unclear                                       |
+| Umbrel                      | Yes: containers in any language                                         | Informally: connection details arrive as environment variables                  | Yes: a list of app ids in the manifest                                                | No declared API, no permission check on calls between apps                              |
+| VS Code extensions (memory) | A host with extensions, not a server                                    | Yes: an extension exports an API object                                         | Yes: `extensionDependencies`                                                          | In one process, one user                                                                |
+| Odoo (memory)               | Yes: modules                                                            | Yes, in process                                                                 | Yes: `depends`                                                                        | One language, one database, apps not isolated                                           |
 
 Nothing found does all of it together: any language, a declared public and private API with
 realtime, the platform checking every call between apps as the person, agents as a caller of
@@ -230,17 +230,17 @@ Worth borrowing:
 Not the whole thing. Three of its parts, yes, and those map closely. Checked by web search on
 2026-12-02, mostly from secondary sources.
 
-| Here | AT Protocol | Fit |
-|---|---|---|
-| The API format: query, mutation, stream | Lexicon: `query`, `procedure`, `subscription`, over XRPC | Direct. It has no query you can follow. |
-| Who you are | A DID and a handle; sign-in by OAuth | Direct, and one identity across every workspace. Assumes the public internet. |
-| Your server forwards a call to an app, as you | Service proxying: the `atproto-proxy` header names the service, and the PDS forwards with a short-lived token signed by the user's key | The same mechanism |
-| An app's reach is a grant | OAuth permissions of the form `rpc:<method>` for a named service, grouped into permission sets | Close |
-| An app's backend | A service with its own DID and Lexicon methods | Direct |
-| A workspace, its members and roles | Nothing | Ours to build |
-| Threads, agent state, code | Repositories of records, owned by one person, public by default. "Spaces" add permissioned repositories; public beta since 2026-12-01; access control, not encryption | Poor: this data belongs to a workspace, is private, and changes many times a second |
-| Runners | Nothing | Ours to build |
-| One command on a laptop, reached over Tailscale | A PDS expects a public name and ports 80 and 443; `did:plc` resolves through plc.directory; OAuth on localhost is a development exception | Conflict |
+| Here                                            | AT Protocol                                                                                                                                                           | Fit                                                                                 |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| The API format: query, mutation, stream         | Lexicon: `query`, `procedure`, `subscription`, over XRPC                                                                                                              | Direct. It has no query you can follow.                                             |
+| Who you are                                     | A DID and a handle; sign-in by OAuth                                                                                                                                  | Direct, and one identity across every workspace. Assumes the public internet.       |
+| Your server forwards a call to an app, as you   | Service proxying: the `atproto-proxy` header names the service, and the PDS forwards with a short-lived token signed by the user's key                                | The same mechanism                                                                  |
+| An app's reach is a grant                       | OAuth permissions of the form `rpc:<method>` for a named service, grouped into permission sets                                                                        | Close                                                                               |
+| An app's backend                                | A service with its own DID and Lexicon methods                                                                                                                        | Direct                                                                              |
+| A workspace, its members and roles              | Nothing                                                                                                                                                               | Ours to build                                                                       |
+| Threads, agent state, code                      | Repositories of records, owned by one person, public by default. "Spaces" add permissioned repositories; public beta since 2026-12-01; access control, not encryption | Poor: this data belongs to a workspace, is private, and changes many times a second |
+| Runners                                         | Nothing                                                                                                                                                               | Ours to build                                                                       |
+| One command on a laptop, reached over Tailscale | A PDS expects a public name and ports 80 and 443; `did:plc` resolves through plc.directory; OAuth on localhost is a development exception                             | Conflict                                                                            |
 
 Tangled, a code forge on AT Protocol, is the precedent for the mix: identity from the protocol,
 and its own servers ("knots") holding the repositories and, since a 2026 release, their own

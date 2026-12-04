@@ -27,7 +27,9 @@ export function resolveFilesystemReadAccess(input: {
     return {
       canReadFiles: false,
       isPending,
-      error: isPending ? null : (input.connection?.error ?? "This environment is not connected."),
+      error: isPending
+        ? null
+        : (input.connection?.error ?? "This environment is not connected."),
     };
   }
   return {
@@ -49,7 +51,9 @@ export function filterFilesystemBrowseEntries(
       (showHidden || !entry.name.startsWith(".")),
   );
   const exactEntry =
-    query.length > 0 ? (visibleEntries.find((entry) => entry.name === query) ?? null) : null;
+    query.length > 0
+      ? (visibleEntries.find((entry) => entry.name === query) ?? null)
+      : null;
 
   return { visibleEntries, exactEntry };
 }

@@ -45,7 +45,11 @@ const signUp = (
       new Request(`http://127.0.0.1:${port}/shell/auth/sign-up/email`, {
         method: "POST",
         headers: { "content-type": "application/json", ...headers },
-        body: JSON.stringify({ name: email.split("@")[0], email, password: "correct horse" }),
+        body: JSON.stringify({
+          name: email.split("@")[0],
+          email,
+          password: "correct horse",
+        }),
       }),
     );
     if (!response.ok) throw new Error(await response.text());
@@ -53,7 +57,9 @@ const signUp = (
   });
 
 const count = (dataDir: string, sql: string, id: string) => {
-  const db = new DatabaseSync(join(dataDir, "platform.sqlite"), { readOnly: true });
+  const db = new DatabaseSync(join(dataDir, "platform.sqlite"), {
+    readOnly: true,
+  });
   try {
     return (db.prepare(sql).get(id) as { n: number }).n;
   } finally {
@@ -70,11 +76,28 @@ test("endEverything ends the member's sessions by itself, and leaves the account
       const { dataDir } = yield* Settings;
       const setup = auth.setupLink!.split("/setup/")[1]!;
       const id = yield* signUp(auth, "ada@example.com", { "bb-setup": setup });
-      expect(count(dataDir, `select count(*) as n from session where userId = ?`, id)).toBe(1);
+      expect(
+        count(
+          dataDir,
+          `select count(*) as n from session where userId = ?`,
+          id,
+        ),
+      ).toBe(1);
       yield* access.endEverything(id);
-      expect(count(dataDir, `select count(*) as n from session where userId = ?`, id)).toBe(0);
-      expect(count(dataDir, `select count(*) as n from "user" where id = ?`, id)).toBe(1);
-    }).pipe(Effect.provide(Access.layer.pipe(Layer.provideMerge(base(settings)))), Effect.scoped),
+      expect(
+        count(
+          dataDir,
+          `select count(*) as n from session where userId = ?`,
+          id,
+        ),
+      ).toBe(0);
+      expect(
+        count(dataDir, `select count(*) as n from "user" where id = ?`, id),
+      ).toBe(1);
+    }).pipe(
+      Effect.provide(Access.layer.pipe(Layer.provideMerge(base(settings)))),
+      Effect.scoped,
+    ),
   );
 });
 
@@ -97,9 +120,13 @@ test("removing a member goes through endEverything", async () => {
       const auth = yield* Auth;
       const members = yield* Members;
       const setup = auth.setupLink!.split("/setup/")[1]!;
-      const adaId = yield* signUp(auth, "ada@example.com", { "bb-setup": setup });
+      const adaId = yield* signUp(auth, "ada@example.com", {
+        "bb-setup": setup,
+      });
       const { token } = members.invite(members.byId(adaId)!);
-      const beaId = yield* signUp(auth, "bea@example.com", { "bb-invitation": token });
+      const beaId = yield* signUp(auth, "bea@example.com", {
+        "bb-invitation": token,
+      });
       yield* members.remove(beaId);
       expect(ended).toEqual([beaId]);
       expect(members.byId(beaId)).toBeUndefined();
@@ -122,9 +149,9 @@ test("removal ends the sessions first and closes after, so what opens meanwhile 
     session: () => Effect.succeed({ signedIn: undefined, setCookies: [] }),
     // Ending sessions takes a while: something opens in the meantime.
     endSessions: () =>
-      Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 50))).pipe(
-        Effect.tap(() => Effect.sync(() => steps.push("sessions ended"))),
-      ),
+      Effect.promise(
+        () => new Promise<void>((resolve) => setTimeout(resolve, 50)),
+      ).pipe(Effect.tap(() => Effect.sync(() => steps.push("sessions ended")))),
     deleteUser: () => Effect.sync(() => void steps.push("account deleted")),
     setupLink: undefined,
     onCreated: () => () => undefined,
@@ -140,9 +167,16 @@ test("removal ends the sessions first and closes after, so what opens meanwhile 
     Effect.gen(function* () {
       const access = yield* Access;
       const auth = yield* Auth;
-      const early = { memberId: "mem_b", sessionId: "s1", kind: "raw" as const, closed: false };
+      const early = {
+        memberId: "mem_b",
+        sessionId: "s1",
+        kind: "raw" as const,
+        closed: false,
+      };
       access.track({ ...early, close: () => void (early.closed = true) });
-      const removal = Effect.runFork(access.endEverything("mem_b", auth.deleteUser("mem_b")));
+      const removal = Effect.runFork(
+        access.endEverything("mem_b", auth.deleteUser("mem_b")),
+      );
       yield* Effect.sleep("10 millis");
       // Opened while the sessions are being ended: its own check after registering fails...
       expect(access.revoking("mem_b")).toBe(true);
@@ -156,11 +190,17 @@ test("removal ends the sessions first and closes after, so what opens meanwhile 
       // ...and even had it passed, it is registered before the close that comes last.
       yield* Effect.promise(() => Effect.runPromise(Fiber.join(removal)));
       steps.push(`closed ${early.closed} ${lateClosed}`);
-      expect(steps).toEqual(["sessions ended", "account deleted", "closed true true"]);
+      expect(steps).toEqual([
+        "sessions ended",
+        "account deleted",
+        "closed true true",
+      ]);
       expect(access.revoking("mem_b")).toBe(false);
       expect(access.count("s1", "events")).toBe(0);
     }).pipe(
-      Effect.provide(Access.layer.pipe(Layer.provideMerge(Layer.mergeAll(slowAuth, noDb)))),
+      Effect.provide(
+        Access.layer.pipe(Layer.provideMerge(Layer.mergeAll(slowAuth, noDb))),
+      ),
       Effect.scoped,
     ),
   );
@@ -176,7 +216,9 @@ test("the sweep asks once per sign-in, however much it has open, and closes what
       // Session s1 is alive; s2 has ended.
       get: <Row>(_sql: string, ...params: ReadonlyArray<unknown>) => {
         asked.push(String(params[0]));
-        return (params[0] === "s1" ? { expiresAt: Date.now() + 60_000 } : undefined) as Row;
+        return (
+          params[0] === "s1" ? { expiresAt: Date.now() + 60_000 } : undefined
+        ) as Row;
       },
       run: () => 0,
       exec: () => undefined,
@@ -206,7 +248,9 @@ test("the sweep asks once per sign-in, however much it has open, and closes what
         expect(closed).toBe(100);
         expect(access.count("s1", "raw")).toBe(100);
       }).pipe(
-        Effect.provide(Access.layer.pipe(Layer.provideMerge(Layer.mergeAll(auth, db)))),
+        Effect.provide(
+          Access.layer.pipe(Layer.provideMerge(Layer.mergeAll(auth, db))),
+        ),
         Effect.scoped,
       ),
     );

@@ -22,9 +22,13 @@ it("unmounts, removes the container and detaches the router on dispose", async (
   const onUnmount = vi.fn();
   let mounted: Screen;
   {
-    await using screen = await render(<RoutedProbe onUnmount={onUnmount} />, { router: "/start" });
+    await using screen = await render(<RoutedProbe onUnmount={onUnmount} />, {
+      router: "/start",
+    });
     mounted = screen;
-    await expect.element(screen.getByRole("link", { name: "home" })).toBeVisible();
+    await expect
+      .element(screen.getByRole("link", { name: "home" }))
+      .toBeVisible();
     expect(screen.router?.state.location.pathname).toBe("/start");
     expect(screen.router?.history.subscribers.size).toBeGreaterThan(0);
   }

@@ -1,5 +1,11 @@
-import type { AssetResource, OrchestrationV2TurnItem } from "@do-code/shared/types";
-import { readToolOutputImage, toolOutputImages } from "@do-code/shared/toolOutput";
+import type {
+  AssetResource,
+  OrchestrationV2TurnItem,
+} from "@do-code/shared/types";
+import {
+  readToolOutputImage,
+  toolOutputImages,
+} from "@do-code/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
 
 const MAX_TEXT_BLOCK_DEPTH = 4;
@@ -9,7 +15,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isSummarizedValue(value: unknown): boolean {
-  return isRecord(value) && value.truncated === true && typeof value.summary === "string";
+  return (
+    isRecord(value) &&
+    value.truncated === true &&
+    typeof value.summary === "string"
+  );
 }
 
 function textFromBlocks(value: unknown, depth: number): string | null {
@@ -22,17 +32,27 @@ function textFromBlocks(value: unknown, depth: number): string | null {
       : null;
   }
   if (!isRecord(value)) return null;
-  if (value.type === "text" && typeof value.text === "string") return value.text;
-  if (value.type === "image") return readToolOutputImage(value) ? "" : "[image]";
-  if (value.type === "resource_link" && typeof value.uri === "string") return value.uri;
+  if (value.type === "text" && typeof value.text === "string")
+    return value.text;
+  if (value.type === "image")
+    return readToolOutputImage(value) ? "" : "[image]";
+  if (value.type === "resource_link" && typeof value.uri === "string")
+    return value.uri;
   if (value.type === "resource" && isRecord(value.resource)) {
     const resource = value.resource;
     if (typeof resource.text === "string") return resource.text;
     if (typeof resource.uri === "string") return resource.uri;
   }
-  const keys = Object.keys(value).filter((key) => key !== "isError" && key !== "is_error");
-  if (keys.length === 1 && keys[0] === "content") return textFromBlocks(value.content, depth + 1);
-  if (keys.length === 2 && keys.includes("content") && keys.includes("structuredContent")) {
+  const keys = Object.keys(value).filter(
+    (key) => key !== "isError" && key !== "is_error",
+  );
+  if (keys.length === 1 && keys[0] === "content")
+    return textFromBlocks(value.content, depth + 1);
+  if (
+    keys.length === 2 &&
+    keys.includes("content") &&
+    keys.includes("structuredContent")
+  ) {
     const text = textFromBlocks(value.content, depth + 1);
     return text?.trim() ? text : null;
   }
@@ -55,10 +75,15 @@ function prettyJsonText(text: string): string {
   const lines = trimmed.split("\n").filter((line) => line.trim());
   const documents = lines.map((line) => parseJson(line.trim()));
   if (documents.some((document) => document === undefined)) return text;
-  return documents.map((document) => JSON.stringify(document, null, 2)).join("\n\n");
+  return documents
+    .map((document) => JSON.stringify(document, null, 2))
+    .join("\n\n");
 }
 
-function formatToolValue(value: unknown, hasImagePreview = false): string | null {
+function formatToolValue(
+  value: unknown,
+  hasImagePreview = false,
+): string | null {
   if (value === undefined || value === null) return null;
   if (hasImagePreview && isRecord(value) && value.type === "image") return null;
   const text = textFromBlocks(value, 0);
@@ -101,31 +126,37 @@ export function toolCallLines(input: {
         ];
       },
     );
-    return { command: null, args: entries.length > 0 ? entries : null, argsText: null };
+    return {
+      command: null,
+      args: entries.length > 0 ? entries : null,
+      argsText: null,
+    };
   }
   return { command: null, args: null, argsText: formatToolValue(args) };
 }
 
 function toolCallHasLines(lines: ReturnType<typeof toolCallLines>): boolean {
-  return lines.command !== null || lines.args !== null || lines.argsText !== null;
+  return (
+    lines.command !== null || lines.args !== null || lines.argsText !== null
+  );
 }
 
-const LIVE_TURN_ITEM_STATUSES: ReadonlySet<OrchestrationV2TurnItem["status"]> = new Set([
-  "idle",
-  "pending",
-  "running",
-  "waiting",
-]);
+const LIVE_TURN_ITEM_STATUSES: ReadonlySet<OrchestrationV2TurnItem["status"]> =
+  new Set(["idle", "pending", "running", "waiting"]);
 
 /**
  * A running item keeps one key, so an open row fetches once while it streams and
  * again when it finishes, not on every update.
  */
 export function turnItemDetailRevision(item: OrchestrationV2TurnItem): string {
-  return LIVE_TURN_ITEM_STATUSES.has(item.status) ? "live" : DateTime.formatIso(item.updatedAt);
+  return LIVE_TURN_ITEM_STATUSES.has(item.status)
+    ? "live"
+    : DateTime.formatIso(item.updatedAt);
 }
 
-export function turnItemNeedsDetailFetch(item: OrchestrationV2TurnItem): boolean {
+export function turnItemNeedsDetailFetch(
+  item: OrchestrationV2TurnItem,
+): boolean {
   switch (item.type) {
     case "command_execution":
       return item.outputOmitted === true;
@@ -148,14 +179,21 @@ function commandOutputText(output: string): string {
     return output;
   }
   return [parsed.stdout, parsed.stderr]
-    .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
+    .filter(
+      (part): part is string =>
+        typeof part === "string" && part.trim().length > 0,
+    )
     .join("\n");
 }
 
-export function turnItemOutputText(item: OrchestrationV2TurnItem): string | null {
+export function turnItemOutputText(
+  item: OrchestrationV2TurnItem,
+): string | null {
   switch (item.type) {
     case "command_execution":
-      return item.output?.trim() ? commandOutputText(item.output) || null : null;
+      return item.output?.trim()
+        ? commandOutputText(item.output) || null
+        : null;
     case "dynamic_tool":
       return item.outputOmitted === true
         ? null
@@ -194,7 +232,9 @@ export function turnItemOutputText(item: OrchestrationV2TurnItem): string | null
 
 export function turnItemOutputImages(
   item: OrchestrationV2TurnItem,
-): ReadonlyArray<Extract<AssetResource, { readonly _tag: "tool-output-image" }>> {
+): ReadonlyArray<
+  Extract<AssetResource, { readonly _tag: "tool-output-image" }>
+> {
   if (item.type !== "dynamic_tool" || item.outputOmitted === true) return [];
   return toolOutputImages(item.output).map((_, index) => ({
     _tag: "tool-output-image",
@@ -223,9 +263,14 @@ export function turnItemHasDetail(item: OrchestrationV2TurnItem): boolean {
     case "file_search":
       return (item.results?.length ?? 0) > 0 || Boolean(item.pattern?.trim());
     case "web_search":
-      return (item.results?.length ?? 0) > 0 || (item.patterns?.length ?? 0) > 0;
+      return (
+        (item.results?.length ?? 0) > 0 || (item.patterns?.length ?? 0) > 0
+      );
     case "dynamic_tool":
-      return item.outputOmitted === true || toolCallHasLines(toolCallLines({ args: item.input }));
+      return (
+        item.outputOmitted === true ||
+        toolCallHasLines(toolCallLines({ args: item.input }))
+      );
     case "approval_request":
       return Boolean(item.prompt?.trim());
     case "user_input_request":

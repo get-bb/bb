@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { resolvePullRequestConflict, resolvePullRequestState } from "./pullRequestPresentation";
+import {
+  resolvePullRequestConflict,
+  resolvePullRequestState,
+} from "./pullRequestPresentation";
 import { PullRequestGlyph } from "./pullRequestIcons";
 
 describe("resolvePullRequestState", () => {
@@ -45,14 +48,18 @@ describe("resolvePullRequestState", () => {
   );
 
   it("keeps a merged pull request merged when stale draft metadata is also present", () => {
-    expect(resolvePullRequestState({ state: "merged", isDraft: true })).toMatchObject({
+    expect(
+      resolvePullRequestState({ state: "merged", isDraft: true }),
+    ).toMatchObject({
       Icon: PullRequestGlyph.merged,
       label: "Merged",
     });
   });
 
   it("keeps a closed pull request closed when stale draft metadata is also present", () => {
-    expect(resolvePullRequestState({ state: "closed", isDraft: true })).toMatchObject({
+    expect(
+      resolvePullRequestState({ state: "closed", isDraft: true }),
+    ).toMatchObject({
       Icon: PullRequestGlyph.closed,
       label: "Closed",
     });
@@ -99,14 +106,17 @@ describe("resolvePullRequestConflict", () => {
     ["omitted", undefined],
     ["unknown", "unknown"],
     ["mergeable", "mergeable"],
-  ] as const)("does not report an open conflict when mergeability is %s", (_name, mergeability) => {
-    const input = {
-      state: "open" as const,
-      isDraft: false,
-      ...(mergeability === undefined ? {} : { mergeability }),
-    };
-    expect(resolvePullRequestConflict(input)).toBeNull();
-  });
+  ] as const)(
+    "does not report an open conflict when mergeability is %s",
+    (_name, mergeability) => {
+      const input = {
+        state: "open" as const,
+        isDraft: false,
+        ...(mergeability === undefined ? {} : { mergeability }),
+      };
+      expect(resolvePullRequestConflict(input)).toBeNull();
+    },
+  );
 
   it("reports a known conflict with its base branch", () => {
     expect(

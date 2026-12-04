@@ -67,7 +67,10 @@ export function rehypeRawWhenLoaded() {
       return undefined;
     }
     const transform = (
-      rehypeRaw as unknown as () => (tree: HastLikeNode, file: unknown) => unknown
+      rehypeRaw as unknown as () => (
+        tree: HastLikeNode,
+        file: unknown,
+      ) => unknown
     )();
     return transform(tree, file);
   };

@@ -9,7 +9,10 @@ import { createPanels, type Panels } from "../panels/index.ts";
 import { createAppSettings, type AppSettingsStore } from "../appSettings.ts";
 import { createThreadRows, type ThreadRows } from "../threadRows.ts";
 import { createThreadSearch, type ThreadSearch } from "../search.ts";
-import { createPullRequestLinks, type PullRequestLinks } from "../pullRequestLinks.ts";
+import {
+  createPullRequestLinks,
+  type PullRequestLinks,
+} from "../pullRequestLinks.ts";
 import { createPages, type Pages } from "../pages.ts";
 import { createUploads, type Uploads } from "../uploads.ts";
 import { CallError, GivenUp, runCall, Unreached } from "./calls.ts";
@@ -29,9 +32,20 @@ export type {
   ThreadInput,
 } from "./threadCommands.ts";
 import type { CallOptions, PageHost, SessionUser } from "./host.ts";
-export type { CallOptions, PageHost, SessionUser, TopicHandlers } from "./host.ts";
+export type {
+  CallOptions,
+  PageHost,
+  SessionUser,
+  TopicHandlers,
+} from "./host.ts";
 export { DO_CODE_API, frameHost, NOT_AVAILABLE_YET } from "./frame.ts";
-export { CallError, GivenUp, isNotServed, NotServed, Unreached } from "./calls.ts";
+export {
+  CallError,
+  GivenUp,
+  isNotServed,
+  NotServed,
+  Unreached,
+} from "./calls.ts";
 export type { Viewer } from "./viewer.ts";
 
 /**
@@ -40,7 +54,8 @@ export type { Viewer } from "./viewer.ts";
  */
 type ConnectionTap = (what: "opened" | "closed") => void;
 const connectionTapOf = (): ConnectionTap | undefined => {
-  const taps = (globalThis as { __doCodeConnectionTaps?: ConnectionTap[] }).__doCodeConnectionTaps;
+  const taps = (globalThis as { __doCodeConnectionTaps?: ConnectionTap[] })
+    .__doCodeConnectionTaps;
   if (taps === undefined || taps.length === 0) return undefined;
   return (what) => {
     for (const tap of taps) tap(what);
@@ -238,11 +253,16 @@ export function createPage(
     for (const listener of [...backListeners]) listener();
   };
   /** While away, a read waits until the backend is back. Rejects with `GivenUp` when `signal` is aborted or the thread it is about is left first. */
-  const whenBack = async (op: string, input: unknown, signal: AbortSignal | undefined) => {
+  const whenBack = async (
+    op: string,
+    input: unknown,
+    signal: AbortSignal | undefined,
+  ) => {
     if (signal?.aborted) throw new GivenUp(op);
     if (away === undefined || !WAITS_WHILE_AWAY.has(op)) return;
     const waited = away.heard;
-    const threadId = (input as { threadId?: unknown } | null | undefined)?.threadId;
+    const threadId = (input as { threadId?: unknown } | null | undefined)
+      ?.threadId;
     await new Promise<void>((resolve, reject) => {
       const giveUp = () => {
         settle();
@@ -250,7 +270,9 @@ export function createPage(
       };
       signal?.addEventListener("abort", giveUp, { once: true });
       const stopWatching =
-        typeof threadId === "string" ? threadsKept?.threads.whenLeft(threadId, giveUp) : undefined;
+        typeof threadId === "string"
+          ? threadsKept?.threads.whenLeft(threadId, giveUp)
+          : undefined;
       let settled = false;
       void waited.then(done);
       function settle() {
@@ -296,7 +318,8 @@ export function createPage(
     }
   });
   /** Not reached, for a try of the page's connection made while the backend is away. */
-  const awayNow = () => new Unreached("users.current", "Do Code's server cannot be reached.");
+  const awayNow = () =>
+    new Unreached("users.current", "Do Code's server cannot be reached.");
   // The rows and the people share the member's topic.
   const follow = shareFollow(followMemberByTopic(host));
   /** The rows of the person signed in: one store for the life of the page. */
@@ -307,8 +330,10 @@ export function createPage(
     const viewer = first;
     const rows = createThreadRows({
       me: viewer.user.id,
-      call: (op, input, callOptions) => runCall(viewer, { op, input }, callOptions),
-      statusOf: (error) => (error instanceof CallError ? error.status : undefined),
+      call: (op, input, callOptions) =>
+        runCall(viewer, { op, input }, callOptions),
+      statusOf: (error) =>
+        error instanceof CallError ? error.status : undefined,
       follow: (handlers) => follow(viewer, handlers),
       unreachable: drop,
       everyThread: true,
@@ -325,8 +350,10 @@ export function createPage(
     if (threadsKept?.userId === viewer.user.id) return threadsKept.threads;
     threadsKept?.threads.close();
     const threads = createThreads({
-      call: (op, input, callOptions) => runCall(viewer, { op, input }, callOptions),
-      statusOf: (error) => (error instanceof CallError ? error.status : undefined),
+      call: (op, input, callOptions) =>
+        runCall(viewer, { op, input }, callOptions),
+      statusOf: (error) =>
+        error instanceof CallError ? error.status : undefined,
       events: (threadId, signal) => threadEvents(viewer, threadId, signal),
       // The person may no longer read it: its row goes, and what the web app holds of it.
       lost: (threadId) => {
@@ -343,7 +370,8 @@ export function createPage(
     if (panelsKept?.userId === viewer.user.id) return panelsKept.panels;
     const panels = createPanels({
       call: (op, input) => runCall(viewer, { op, input }),
-      statusOf: (error) => (error instanceof CallError ? error.status : undefined),
+      statusOf: (error) =>
+        error instanceof CallError ? error.status : undefined,
       looks: session.looks,
     });
     panelsKept = { userId: viewer.user.id, panels };
@@ -442,15 +470,22 @@ export function createPage(
     async pages() {
       const viewer = await session.viewer().catch(() => undefined);
       if (viewer === undefined) return undefined;
-      return createPages({ call: (op, input) => runCall(viewer, { op, input }) });
+      return createPages({
+        call: (op, input) => runCall(viewer, { op, input }),
+      });
     },
     async uploads() {
       const viewer = await session.viewer().catch(() => undefined);
       if (viewer === undefined) return undefined;
-      return createUploads({ call: (op, input) => runCall(viewer, { op, input }) });
+      return createUploads({
+        call: (op, input) => runCall(viewer, { op, input }),
+      });
     },
     async hold() {
-      if ((globalThis as { navigator?: { onLine?: boolean } }).navigator?.onLine === false)
+      if (
+        (globalThis as { navigator?: { onLine?: boolean } }).navigator
+          ?.onLine === false
+      )
         return undefined;
       // Away: the try fails at once, and the connection tries again when the backend is back
       // (`onBack`). Not reached: the try is refused with the reason, which the page shows.

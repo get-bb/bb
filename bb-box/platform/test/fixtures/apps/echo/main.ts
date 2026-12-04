@@ -41,7 +41,9 @@ const server = serve(
           }
           if (path !== "/request") {
             response.writeHead(404, { "content-type": "application/json" });
-            return void response.end('{"error":{"name":"NotFound","message":"Nothing here."}}');
+            return void response.end(
+              '{"error":{"name":"NotFound","message":"Nothing here."}}',
+            );
           }
           const chunks: Buffer[] = [];
           let size = 0;
@@ -49,14 +51,19 @@ const server = serve(
             size += chunk.length;
             if (size > maxBody) {
               response.writeHead(413, { "content-type": "application/json" });
-              response.end('{"error":{"name":"TooLarge","message":"At most 64 KB."}}');
+              response.end(
+                '{"error":{"name":"TooLarge","message":"At most 64 KB."}}',
+              );
               return void request.destroy();
             }
             chunks.push(chunk);
           }
           const url = new URL(request.url ?? "/", "http://backend");
           const { "bb-caller": token, ...headers } = request.headers;
-          response.writeHead(200, { "content-type": "application/json", "x-echo": "yes" });
+          response.writeHead(200, {
+            "content-type": "application/json",
+            "x-echo": "yes",
+          });
           response.end(
             JSON.stringify({
               method: request.method,
@@ -82,7 +89,9 @@ const odd = (request: IncomingMessage, socket: Duplex) => {
   socket.on("error", () => undefined);
   const path = new URL(request.url ?? "/", "http://backend").pathname;
   const accept = createHash("sha1")
-    .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+    .update(
+      `${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`,
+    )
     .digest("base64");
   const head = (status: string, lines: string[]) =>
     socket.write([`HTTP/1.1 ${status}`, ...lines].join("\r\n") + "\r\n\r\n");
@@ -108,16 +117,27 @@ const odd = (request: IncomingMessage, socket: Duplex) => {
   } else if (path === "/bb/raw/odd/keep") {
     // Not an upgrade, and the connection kept open: whatever comes next would reach this
     // backend unchecked, were it passed on.
-    head("200 OK", ["Content-Type: text/plain", "Content-Length: 5", "Connection: keep-alive"]);
+    head("200 OK", [
+      "Content-Type: text/plain",
+      "Content-Length: 5",
+      "Connection: keep-alive",
+    ]);
     socket.write("hello");
     socket.on("data", (data) => (afterRefusal += data.length));
   } else {
-    head("200 OK", ["Content-Type: text/plain", "Content-Length: 5", "Set-Cookie: taken=1"]);
+    head("200 OK", [
+      "Content-Type: text/plain",
+      "Content-Length: 5",
+      "Set-Cookie: taken=1",
+    ]);
     socket.end("hello");
   }
 };
 
-const emit = server.emit.bind(server) as (event: string, ...args: unknown[]) => boolean;
+const emit = server.emit.bind(server) as (
+  event: string,
+  ...args: unknown[]
+) => boolean;
 server.emit = ((event: string, ...args: unknown[]) => {
   const request = args[0] as IncomingMessage;
   if (event === "upgrade" && (request.url ?? "").startsWith("/bb/raw/odd/")) {

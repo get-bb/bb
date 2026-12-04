@@ -13,7 +13,9 @@ describe("normalizeSearchQuery", () => {
   });
 
   it("can strip leading trigger characters", () => {
-    expect(normalizeSearchQuery("  $ui", { trimLeadingPattern: /^\$+/ })).toBe("ui");
+    expect(normalizeSearchQuery("  $ui", { trimLeadingPattern: /^\$+/ })).toBe(
+      "ui",
+    );
   });
 });
 
@@ -85,8 +87,16 @@ describe("insertRankedSearchResult", () => {
       { item: "d", score: 40, tieBreaker: "d" },
     ];
 
-    insertRankedSearchResult(ranked, { item: "a", score: 10, tieBreaker: "a" }, 2);
-    insertRankedSearchResult(ranked, { item: "c", score: 30, tieBreaker: "c" }, 2);
+    insertRankedSearchResult(
+      ranked,
+      { item: "a", score: 10, tieBreaker: "a" },
+      2,
+    );
+    insertRankedSearchResult(
+      ranked,
+      { item: "c", score: 30, tieBreaker: "c" },
+      2,
+    );
 
     expect(ranked.map((entry) => entry.item)).toEqual(["a", "b"]);
   });

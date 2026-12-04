@@ -2,7 +2,12 @@
 // place, from its machine (`machines.listDir`, `search`, `readFile`). Paths are from the place's
 // root; one that climbs out of it is refused here and on the machine. `.git` and bb box's own
 // `.bb-box` folder (its program's, and attachments) are left out.
-import type { DirListing, FileRead, FoundEntry, SearchResult } from "@do-code/protocol";
+import type {
+  DirListing,
+  FileRead,
+  FoundEntry,
+  SearchResult,
+} from "@do-code/protocol";
 import { within, type Call, type Places } from "./places.ts";
 
 /** bb box's own folder in a machine's home: not something a thread works on. */
@@ -18,7 +23,12 @@ export type PlaceFile = { path: string; text: string; size: number };
  * Why a file could not be shown: it is outside the place, not text, too large, a folder, or not
  * there.
  */
-export type FileReadFailure = "outside" | "binary" | "tooLarge" | "folder" | "missing";
+export type FileReadFailure =
+  | "outside"
+  | "binary"
+  | "tooLarge"
+  | "folder"
+  | "missing";
 
 export class FileReadError extends Error {
   // Declared, not a parameter property: Node runs this file as it is (the bench), stripping types.
@@ -31,18 +41,29 @@ export class FileReadError extends Error {
 }
 
 const byKindThenPath = (a: PlaceEntry, b: PlaceEntry) =>
-  a.kind === b.kind ? a.path.localeCompare(b.path) : a.kind === "directory" ? -1 : 1;
+  a.kind === b.kind
+    ? a.path.localeCompare(b.path)
+    : a.kind === "directory"
+      ? -1
+      : 1;
 
 export type Files = ReturnType<typeof createFiles>;
 
 export function createFiles(options: { call: Call; places: Places }) {
   const { call, places } = options;
   const listDir = (threadId: string, machine: string, path: string) =>
-    call("machines.listDir", { threadId, machine, path }) as Promise<DirListing>;
+    call("machines.listDir", {
+      threadId,
+      machine,
+      path,
+    }) as Promise<DirListing>;
 
   return {
     /** What is in a folder of the place (`""` for its root), folders first. */
-    async list(key: string, folder = ""): Promise<{ entries: PlaceEntry[]; truncated: boolean }> {
+    async list(
+      key: string,
+      folder = "",
+    ): Promise<{ entries: PlaceEntry[]; truncated: boolean }> {
       const place = await places.needPlace(key);
       const inside = folder.replace(/^\/+|\/+$/g, "");
       const directory = within(place.path, inside);
@@ -51,7 +72,9 @@ export function createFiles(options: { call: Call; places: Places }) {
       const listed = await listDir(place.threadId, place.machine, directory);
       const entries = listed.entries
         .filter(
-          (entry) => entry.name !== ".git" && !(inside === "" && entry.name === DAEMON_FOLDER),
+          (entry) =>
+            entry.name !== ".git" &&
+            !(inside === "" && entry.name === DAEMON_FOLDER),
         )
         .map((entry): PlaceEntry => ({
           path: inside === "" ? entry.name : `${inside}/${entry.name}`,
@@ -74,17 +97,23 @@ export function createFiles(options: { call: Call; places: Places }) {
       const place = await places.placeAt(key);
       if (place === undefined) return { entries: [], truncated: false };
       const asked = query.trim().replace(/^[@./]+/, "");
-      const wanted = (entry: PlaceEntry) => kind === undefined || entry.kind === kind;
+      const wanted = (entry: PlaceEntry) =>
+        kind === undefined || entry.kind === kind;
       if (asked === "") {
         const listed = await listDir(place.threadId, place.machine, place.path);
         const entries = listed.entries
-          .filter((entry) => entry.name !== ".git" && entry.name !== DAEMON_FOLDER)
+          .filter(
+            (entry) => entry.name !== ".git" && entry.name !== DAEMON_FOLDER,
+          )
           .map((entry): PlaceEntry => ({
             path: entry.name,
             kind: entry.kind === "directory" ? "directory" : "file",
           }))
           .filter(wanted);
-        return { entries: entries.slice(0, limit), truncated: entries.length > limit };
+        return {
+          entries: entries.slice(0, limit),
+          truncated: entries.length > limit,
+        };
       }
       const found = (await call("machines.search", {
         threadId: place.threadId,
@@ -111,9 +140,13 @@ export function createFiles(options: { call: Call; places: Places }) {
           ? asked.slice(root.length + 1)
           : undefined
         : asked;
-      const path = relative === undefined ? undefined : within(place.path, relative);
+      const path =
+        relative === undefined ? undefined : within(place.path, relative);
       if (relative === undefined || path === undefined) {
-        throw new FileReadError("outside", "That file is outside where the thread works.");
+        throw new FileReadError(
+          "outside",
+          "That file is outside where the thread works.",
+        );
       }
       const read = (await call("machines.readFile", {
         threadId: place.threadId,
@@ -121,8 +154,13 @@ export function createFiles(options: { call: Call; places: Places }) {
         path,
       })) as FileRead;
       if (read.text !== null)
-        return { path: relative, text: read.text, size: read.size ?? read.text.length };
-      if (read.binary === true) throw new FileReadError("binary", "This file is not text.");
+        return {
+          path: relative,
+          text: read.text,
+          size: read.size ?? read.text.length,
+        };
+      if (read.binary === true)
+        throw new FileReadError("binary", "This file is not text.");
       if (read.tooLarge === true)
         throw new FileReadError("tooLarge", "This file is too large to show.");
       const folder = await listDir(place.threadId, place.machine, path).then(

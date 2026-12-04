@@ -10,7 +10,13 @@
  * is made private) stops hearing it at once, however slow the platform is to end their
  * subscription (the backend's `endFollowing`, which ends it with the platform's `Live.revoke`).
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Op, threadNeed } from "@do-code/plugin";
@@ -43,7 +49,9 @@ const folder = mkdtempSync(join(tmpdir(), "bbx-do-code-single-"));
  */
 const fault = join(folder, "revoke");
 const tries = () =>
-  existsSync(`${fault}.tries`) ? readFileSync(`${fault}.tries`, "utf8").split("\n").length - 1 : 0;
+  existsSync(`${fault}.tries`)
+    ? readFileSync(`${fault}.tries`, "utf8").split("\n").length - 1
+    : 0;
 
 let platform: Running;
 let ws: string;
@@ -72,7 +80,8 @@ afterAll(async () => {
 
 /** Whether a reply that says this is in the thread. */
 const replied = (text: string) => (state: Parameters<typeof settled>[0]) =>
-  settled(state) && JSON.stringify(state.messages).includes(`You said: ${text}`);
+  settled(state) &&
+  JSON.stringify(state.messages).includes(`You said: ${text}`);
 
 /** A thread of the client's, answered once: shared, unless it says private. */
 async function threadOf(client: Client, options: { private?: boolean } = {}) {
@@ -105,13 +114,19 @@ const onThread = (threadId: string) => {
     const { name } = op;
     const schema = op.input as { properties?: Record<string, unknown> };
     if (!("threadId" in (schema.properties ?? {}))) return [];
-    expect(op.thread, `${name} says what it needs of the caller in the thread`).toBeDefined();
+    expect(
+      op.thread,
+      `${name} says what it needs of the caller in the thread`,
+    ).toBeDefined();
     const input = {
       ...(name in GIVEN ? {} : (Value.Create(op.input as never) as object)),
       ...GIVEN[name],
       threadId,
     };
-    expect(Value.Check(op.input as never, input), `${name} ${JSON.stringify(input)}`).toBe(true);
+    expect(
+      Value.Check(op.input as never, input),
+      `${name} ${JSON.stringify(input)}`,
+    ).toBe(true);
     return [{ name, need: threadNeed(op), input }];
   });
 };
@@ -119,7 +134,11 @@ const onThread = (threadId: string) => {
 /** What a call answered: its status, and the name and words of a refusal. */
 const answer = async (client: Client, op: string, input: unknown) => {
   const { status, body } = await client.call(op, input);
-  return { status, name: body?.error?.name as string | undefined, message: body?.error?.message };
+  return {
+    status,
+    name: body?.error?.name as string | undefined,
+    message: body?.error?.message,
+  };
 };
 
 describe("a shared thread", () => {
@@ -140,15 +159,27 @@ describe("a shared thread", () => {
       if (need === "read") {
         expect(got.name, `${name}: ${JSON.stringify(got)}`).not.toBe("Denied");
       } else {
-        expect(got, name).toEqual({ status: 422, name: "Denied", message: only[need] });
+        expect(got, name).toEqual({
+          status: 422,
+          name: "Denied",
+          message: only[need],
+        });
       }
     }
     // She read it all along, and it is as Ada left it: nothing she asked was done.
-    const state = (await bea.ok("threads.state", { threadId })) as { messages: unknown[] };
+    const state = (await bea.ok("threads.state", { threadId })) as {
+      messages: unknown[];
+    };
     expect(state.messages).toHaveLength(2);
-    expect(await bea.ok("threads.access", { threadId })).toMatchObject({ writes: false });
-    expect(await ada.ok("threads.access", { threadId })).toMatchObject({ writes: true });
-    const listed = (await bea.ok("threads.list", { scope: "all" })) as { threads: ThreadSummary[] };
+    expect(await bea.ok("threads.access", { threadId })).toMatchObject({
+      writes: false,
+    });
+    expect(await ada.ok("threads.access", { threadId })).toMatchObject({
+      writes: true,
+    });
+    const listed = (await bea.ok("threads.list", { scope: "all" })) as {
+      threads: ThreadSummary[];
+    };
     expect(listed.threads.find((one) => one.id === threadId)).toMatchObject({
       ownerId: expect.any(String),
       archivedAt: null,
@@ -169,7 +200,9 @@ describe("a shared thread", () => {
       });
     }
     expect(await ada.ok("threads.delete", { threadId })).toEqual({ ok: true });
-    expect((await answer(bea, "threads.state", { threadId })).name).toBe("NotFound");
+    expect((await answer(bea, "threads.state", { threadId })).name).toBe(
+      "NotFound",
+    );
   });
 
   test("keeps a reader's own marks on it to herself: read and unread, pin, snooze, settle, watch", async () => {
@@ -179,7 +212,9 @@ describe("a shared thread", () => {
     await bea.ok("threads.watch", { threadId, watching: true });
     expect((await mine(bea)).viewer).toMatchObject({ role: "watcher" });
     await bea.ok("threads.pin", { threadId, pinned: true });
-    expect((await mine(bea)).viewer).toMatchObject({ pinnedAt: expect.any(Number) });
+    expect((await mine(bea)).viewer).toMatchObject({
+      pinnedAt: expect.any(Number),
+    });
     await bea.ok("threads.snooze", { threadId, until: Date.now() + 3_600_000 });
     expect((await mine(bea)).viewer!.snoozedUntil).toBeGreaterThan(Date.now());
     await bea.ok("threads.settle", { threadId, settled: true });
@@ -191,7 +226,12 @@ describe("a shared thread", () => {
     // Ada's are as they were, and so is the thread.
     expect(await mine(ada)).toMatchObject({
       settledAt: null,
-      viewer: { role: "owner", pinnedAt: null, settledAt: null, snoozedUntil: null },
+      viewer: {
+        role: "owner",
+        pinnedAt: null,
+        settledAt: null,
+        snoozedUntil: null,
+      },
     });
     await bea.ok("threads.watch", { threadId, watching: false });
     expect((await mine(bea)).viewer!.role).toBeNull();
@@ -207,28 +247,44 @@ describe("a private thread", () => {
       const nothing = await answer(ada, name, { ...input, threadId: none });
       expect(nothing.name, name).toBe("NotFound");
       const got = await answer(ada, name, input);
-      expect(JSON.stringify(got).replaceAll(threadId, none), name).toBe(JSON.stringify(nothing));
+      expect(JSON.stringify(got).replaceAll(threadId, none), name).toBe(
+        JSON.stringify(nothing),
+      );
       expect(JSON.stringify(got), name).not.toContain(threadId);
     }
     for (const archived of [false, true]) {
-      const listed = (await ada.ok("threads.list", { scope: "all", archived })) as {
+      const listed = (await ada.ok("threads.list", {
+        scope: "all",
+        archived,
+      })) as {
         threads: ThreadSummary[];
       };
       expect(listed.threads.map((one) => one.id)).not.toContain(threadId);
     }
     const events = await ada.events();
-    expect((await ada.subscribe(events, `thread/${threadId}`)).status).toBe(403);
+    expect((await ada.subscribe(events, `thread/${threadId}`)).status).toBe(
+      403,
+    );
     // Bea does everything in it.
     await bea.ok("threads.update", { threadId, title: "Mine" });
-    expect(await bea.ok("threads.access", { threadId })).toMatchObject({ writes: true });
+    expect(await bea.ok("threads.access", { threadId })).toMatchObject({
+      writes: true,
+    });
   });
 });
 
 describe("a reader who loses a thread", () => {
   test("stops hearing it when it is made private, and may not read it", async () => {
     const threadId = await threadOf(ada);
-    const [mine, theirs] = await Promise.all([ada.follow(threadId), bea.follow(threadId)]);
-    await ada.ok("threads.send", { threadId, text: "before", requestId: requestId() });
+    const [mine, theirs] = await Promise.all([
+      ada.follow(threadId),
+      bea.follow(threadId),
+    ]);
+    await ada.ok("threads.send", {
+      threadId,
+      text: "before",
+      requestId: requestId(),
+    });
     await mine.until(replied("before"));
     await theirs.until(replied("before"));
 
@@ -244,19 +300,30 @@ describe("a reader who loses a thread", () => {
     /** The thread's items Bea's connection carried (the `ended` frame has its topic, no event). */
     const heard = () =>
       theirs.events.messages.filter(
-        (message) => message["topic"] === topic && message["event"] !== undefined,
+        (message) =>
+          message["topic"] === topic && message["event"] !== undefined,
       ).length;
     const heardBefore = heard();
 
     // What is said after reaches Ada, and not Bea.
-    await ada.ok("threads.send", { threadId, text: "after", requestId: requestId() });
+    await ada.ok("threads.send", {
+      threadId,
+      text: "after",
+      requestId: requestId(),
+    });
     await mine.until(replied("after"));
     expect(heard()).toBe(heardBefore);
-    expect(JSON.stringify(theirs.events.messages)).not.toContain("You said: after");
+    expect(JSON.stringify(theirs.events.messages)).not.toContain(
+      "You said: after",
+    );
 
     // She may not read it, nor subscribe to it again.
-    expect((await answer(bea, "threads.state", { threadId })).name).toBe("NotFound");
-    expect((await bea.subscribe(theirs.events, `thread/${threadId}`)).status).toBe(403);
+    expect((await answer(bea, "threads.state", { threadId })).name).toBe(
+      "NotFound",
+    );
+    expect(
+      (await bea.subscribe(theirs.events, `thread/${threadId}`)).status,
+    ).toBe(403);
     // Her connection itself carries on: only the thread's subscription ended.
     expect(theirs.events.ended()).toBe(false);
   });
@@ -274,7 +341,9 @@ describe("a reader who loses a thread", () => {
     await mine.next(
       me,
       (event) =>
-        event.type === "thread" && event.thread.id === threadId && event.thread.title === secret,
+        event.type === "thread" &&
+        event.thread.id === threadId &&
+        event.thread.title === secret,
     );
   });
 
@@ -285,7 +354,11 @@ describe("a reader who loses a thread", () => {
       const hiding = ada.ok("threads.update", { threadId, private: true });
       // Made private and its revoke asked for; the platform has not answered it.
       await waitUntil(() => tries() > 0, 60_000);
-      await ada.ok("threads.send", { threadId, text: "harbourmaster", requestId: requestId() });
+      await ada.ok("threads.send", {
+        threadId,
+        text: "harbourmaster",
+        requestId: requestId(),
+      });
       await answered(threadId, "harbourmaster");
       rmSync(fault);
       await hiding;
@@ -295,7 +368,9 @@ describe("a reader who loses a thread", () => {
     }
     await ended(theirs);
     await mine.until(replied("harbourmaster"));
-    expect(JSON.stringify(theirs.events.messages)).not.toContain("harbourmaster");
+    expect(JSON.stringify(theirs.events.messages)).not.toContain(
+      "harbourmaster",
+    );
   });
 
   test("hears nothing more while the platform refuses to end her subscription, and its creator hears everything after", async () => {
@@ -303,11 +378,17 @@ describe("a reader who loses a thread", () => {
     writeFileSync(fault, "refuse");
     try {
       await ada.ok("threads.update", { threadId, private: true });
-      await ada.ok("threads.send", { threadId, text: "lighthouse", requestId: requestId() });
+      await ada.ok("threads.send", {
+        threadId,
+        text: "lighthouse",
+        requestId: requestId(),
+      });
       await answered(threadId, "lighthouse");
       // Refused more often than a few tries would ask: it is asked again, without end.
       await waitUntil(() => tries() > 4, 60_000);
-      expect(JSON.stringify(theirs.events.messages)).not.toContain("lighthouse");
+      expect(JSON.stringify(theirs.events.messages)).not.toContain(
+        "lighthouse",
+      );
       rmSync(fault);
     } finally {
       rmSync(fault, { force: true });
@@ -320,10 +401,21 @@ describe("a reader who loses a thread", () => {
 });
 
 /** Ada's shared thread, both following it, and a first reply seen by both. */
-async function together(): Promise<{ threadId: string; mine: View; theirs: View }> {
+async function together(): Promise<{
+  threadId: string;
+  mine: View;
+  theirs: View;
+}> {
   const threadId = await threadOf(ada);
-  const [mine, theirs] = await Promise.all([ada.follow(threadId), bea.follow(threadId)]);
-  await ada.ok("threads.send", { threadId, text: "before", requestId: requestId() });
+  const [mine, theirs] = await Promise.all([
+    ada.follow(threadId),
+    bea.follow(threadId),
+  ]);
+  await ada.ok("threads.send", {
+    threadId,
+    text: "before",
+    requestId: requestId(),
+  });
   await mine.until(replied("before"));
   await theirs.until(replied("before"));
   return { threadId, mine, theirs };
@@ -342,7 +434,8 @@ const ended = (theirs: View) =>
     (messages) =>
       messages.some(
         (message) =>
-          message["type"] === "ended" && message["topic"] === `${API}/thread/${theirs.threadId}`,
+          message["type"] === "ended" &&
+          message["topic"] === `${API}/thread/${theirs.threadId}`,
       ),
     60_000,
   );

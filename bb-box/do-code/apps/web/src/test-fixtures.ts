@@ -32,7 +32,11 @@ export function makeThreadProjectionFixture(): OrchestrationV2ThreadProjection {
       branch: null,
       worktreePath: null,
       activeProviderThreadId: null,
-      lineage: { rootThreadId: id, parentThreadId: null, relationshipToParent: null },
+      lineage: {
+        rootThreadId: id,
+        parentThreadId: null,
+        relationshipToParent: null,
+      },
       forkedFrom: null,
       createdBy: "user",
       creationSource: "web",
@@ -64,7 +68,9 @@ export function makeThreadProjectionFixture(): OrchestrationV2ThreadProjection {
   };
 }
 
-export function makeThreadFixture(overrides: ThreadFixtureOverrides = {}): Thread {
+export function makeThreadFixture(
+  overrides: ThreadFixtureOverrides = {},
+): Thread {
   const id = overrides.id ?? ThreadId.make("thread-test");
   const model = overrides.model ?? { model: "gpt-5.4" };
   const draft = draftThreadShellOf({
@@ -105,7 +111,8 @@ export function makeStreamingTimelineFixture(text = "") {
   const threadId = ThreadId.make("streaming-thread");
   const runId = RunId.make("live-run");
   const historyRunId = RunId.make("history-run");
-  const time = (second: number) => new Date(Date.UTC(2026, 8, 4, 0, 0, second)).toISOString();
+  const time = (second: number) =>
+    new Date(Date.UTC(2026, 8, 4, 0, 0, second)).toISOString();
   const base = (id: string, run: typeof runId, second: number) => ({
     id: TurnItemId.make(id),
     threadId,
@@ -176,12 +183,14 @@ export function makeStreamingTimelineFixture(text = "") {
       completedAt: null,
     },
   ];
-  const visibleTurnItems: OrchestrationV2ProjectedTurnItem[] = items.map((item, position) => ({
-    position,
-    visibility: "local",
-    sourceThreadId: threadId,
-    sourceItemId: item.id,
-    item,
-  }));
+  const visibleTurnItems: OrchestrationV2ProjectedTurnItem[] = items.map(
+    (item, position) => ({
+      position,
+      visibility: "local",
+      sourceThreadId: threadId,
+      sourceItemId: item.id,
+      item,
+    }),
+  );
   return { threadId, runId, historyRunId, visibleTurnItems, time };
 }

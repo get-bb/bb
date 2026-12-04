@@ -4,10 +4,21 @@
 // out of a draft, are written at once: left in that wait, the page would bring the sent words,
 // or the file, back.
 import { keepFrameStorage, type Keeper } from "@do-code/client/frameStorage";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import { COMPOSER_DRAFT_KEY_PREFIX } from "./composerDraftKeeping";
-import { DraftId, useComposerDraftStore, type ComposerFileAttachment } from "./composerDraftStore";
+import {
+  DraftId,
+  useComposerDraftStore,
+  type ComposerFileAttachment,
+} from "./composerDraftStore";
 import { keptWriteDelay } from "./kept";
 
 const draftId = DraftId.make("draft-kept-at-once");
@@ -38,8 +49,14 @@ const draftWrites = () =>
     .filter((write) => write.key === KEY)
     .map((write) => {
       if (write.value === null) return null;
-      const draft = JSON.parse(write.value) as { prompt: string; files?: { name: string }[] };
-      return { prompt: draft.prompt, files: (draft.files ?? []).map((one) => one.name) };
+      const draft = JSON.parse(write.value) as {
+        prompt: string;
+        files?: { name: string }[];
+      };
+      return {
+        prompt: draft.prompt,
+        files: (draft.files ?? []).map((one) => one.name),
+      };
     });
 
 beforeEach(async () => {
@@ -56,15 +73,21 @@ afterEach(() => {
 
 describe("A draft's changes, written to the backend", () => {
   it("waits for the next keystroke after words are typed", async () => {
-    useComposerDraftStore.getState().setPrompt(draftId, "Plan the pricing cache");
+    useComposerDraftStore
+      .getState()
+      .setPrompt(draftId, "Plan the pricing cache");
     await vi.advanceTimersByTimeAsync(899);
     expect(draftWrites()).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
-    expect(draftWrites()).toEqual([{ prompt: "Plan the pricing cache", files: [] }]);
+    expect(draftWrites()).toEqual([
+      { prompt: "Plan the pricing cache", files: [] },
+    ]);
   });
 
   it("writes a draft emptied by a send at once", async () => {
-    useComposerDraftStore.getState().setPrompt(draftId, "Plan the pricing cache");
+    useComposerDraftStore
+      .getState()
+      .setPrompt(draftId, "Plan the pricing cache");
     await vi.advanceTimersByTimeAsync(1_000);
     written = [];
     useComposerDraftStore.getState().clearComposerContent(draftId);
@@ -76,7 +99,10 @@ describe("A draft's changes, written to the backend", () => {
     store.setPrompt(draftId, "Read this");
     store.addFiles(draftId, [file]);
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(draftWrites().at(-1)).toEqual({ prompt: "Read this", files: ["notes.txt"] });
+    expect(draftWrites().at(-1)).toEqual({
+      prompt: "Read this",
+      files: ["notes.txt"],
+    });
     written = [];
     store.removeFile(draftId, file.id);
     expect(draftWrites()).toEqual([{ prompt: "Read this", files: [] }]);

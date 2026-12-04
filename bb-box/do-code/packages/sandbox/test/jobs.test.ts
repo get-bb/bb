@@ -12,7 +12,11 @@ describe("jobs on a machine with a shell", () => {
     const { sandbox, jobs } = open();
     let streamed = "";
     const done = await jobs.start(
-      { id: "a", command: "echo out; echo err >&2; pwd; exit 3", lifeMs: 60_000 },
+      {
+        id: "a",
+        command: "echo out; echo err >&2; pwd; exit 3",
+        lifeMs: 60_000,
+      },
       {
         waitMs: 10_000,
         onOutput: (text) => (streamed += text),
@@ -54,9 +58,20 @@ describe("jobs on a machine with a shell", () => {
       { id: "slow", command: "echo one; sleep 1; echo two", lifeMs: 60_000 },
       { waitMs: 200 },
     );
-    expect(first).toEqual({ state: "running", output: "one\n", next: 4, kept: true });
-    expect((await jobs.check(["slow"])).slow).toEqual({ state: "running", size: 4 });
-    const rest = await jobs.follow("slow", { from: first.next, waitMs: 10_000 });
+    expect(first).toEqual({
+      state: "running",
+      output: "one\n",
+      next: 4,
+      kept: true,
+    });
+    expect((await jobs.check(["slow"])).slow).toEqual({
+      state: "running",
+      size: 4,
+    });
+    const rest = await jobs.follow("slow", {
+      from: first.next,
+      waitMs: 10_000,
+    });
     expect(rest).toEqual({
       state: "exited",
       exitCode: 0,
@@ -78,7 +93,11 @@ describe("jobs on a machine with a shell", () => {
   it("stops a job and what it started", async () => {
     const { sandbox, jobs } = open();
     const started = await jobs.start(
-      { id: "s", command: "sleep 300 & echo $! > child; wait", lifeMs: 600_000 },
+      {
+        id: "s",
+        command: "sleep 300 & echo $! > child; wait",
+        lifeMs: 600_000,
+      },
       { waitMs: 300 },
     );
     expect(started.state).toBe("running");
@@ -107,17 +126,24 @@ describe("jobs on a machine with a shell", () => {
     const { sandbox, jobs } = open();
     const folder = jobs.log("l").replace("/output.log", "");
     const childAlive = async () =>
-      (await sandbox.exec('test -s child && kill -0 "$(cat child)"')).exitCode === 0;
+      (await sandbox.exec('test -s child && kill -0 "$(cat child)"'))
+        .exitCode === 0;
     try {
       const started = await jobs.start(
-        { id: "l", command: "echo $$ > child; exec sleep 300", lifeMs: 600_000 },
+        {
+          id: "l",
+          command: "echo $$ > child; exec sleep 300",
+          lifeMs: 600_000,
+        },
         { waitMs: 100 },
       );
       expect(started.state).toBe("running");
       await expect.poll(childAlive).toBe(true);
       // Lose the supervisor without an exit record, just as on restart. Keep timeout
       // alive: killing it too would orphan sleep and leave dd waiting on its pipe.
-      expect((await sandbox.exec(`kill -KILL "$(cat '${folder}/pid')"`)).exitCode).toBe(0);
+      expect(
+        (await sandbox.exec(`kill -KILL "$(cat '${folder}/pid')"`)).exitCode,
+      ).toBe(0);
     } finally {
       // TERM goes to this job's timeout, which signals and reaps its own command.
       await jobs.stop("l");
@@ -126,7 +152,10 @@ describe("jobs on a machine with a shell", () => {
     await expect
       .poll(async () => (await jobs.check(["l", "never"])).l)
       .toEqual({ state: "lost", size: 0 });
-    expect((await jobs.check(["never"])).never).toEqual({ state: "lost", size: 0 });
+    expect((await jobs.check(["never"])).never).toEqual({
+      state: "lost",
+      size: 0,
+    });
     await jobs.remove(["l"]);
     expect(await sandbox.fs.stat(jobs.log("l"))).toBe(undefined);
   });
@@ -134,7 +163,11 @@ describe("jobs on a machine with a shell", () => {
   it("keeps the trailer out of what it passes on, however the output is cut up", async () => {
     const { jobs } = open();
     const done = await jobs.start(
-      { id: "m", command: "printf 'a\\n<<job:not-it>> 1 1 running\\nb'", lifeMs: 60_000 },
+      {
+        id: "m",
+        command: "printf 'a\\n<<job:not-it>> 1 1 running\\nb'",
+        lifeMs: 60_000,
+      },
       { waitMs: 10_000 },
     );
     expect(done.output).toBe("a\n<<job:not-it>> 1 1 running\nb");

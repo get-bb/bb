@@ -1,4 +1,7 @@
-import { isOrchestrationV2WorkActive, type OrchestrationV2Subagent } from "./types/index.ts";
+import {
+  isOrchestrationV2WorkActive,
+  type OrchestrationV2Subagent,
+} from "./types/index.ts";
 
 export function deriveSubagentElapsedMs(
   agent: {
@@ -16,7 +19,9 @@ export function deriveSubagentElapsedMs(
       : Date.parse(agent.completedAt);
   if (end === null) return null;
   const start = Date.parse(agent.startedAt);
-  return Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : null;
+  return Number.isFinite(start) && Number.isFinite(end)
+    ? Math.max(0, end - start)
+    : null;
 }
 
 export function formatDuration(durationMs: number): string {

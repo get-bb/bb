@@ -12,14 +12,21 @@ import {
 describe("largePasteAttachedToast", () => {
   it("names the file and its size, and the shortcut that keeps a paste inline, without a dot", () => {
     expect(
-      largePasteAttachedToast({ name: "pasted-text.txt", size: "48 KB", macPlatform: true }),
+      largePasteAttachedToast({
+        name: "pasted-text.txt",
+        size: "48 KB",
+        macPlatform: true,
+      }),
     ).toEqual({
       title: "Large paste attached as pasted-text.txt (48 KB)",
       description: "Use ⌘⇧V to keep a large paste inline.",
     });
     expect(
-      largePasteAttachedToast({ name: "pasted-text.txt", size: "1.2 MB", macPlatform: false })
-        .description,
+      largePasteAttachedToast({
+        name: "pasted-text.txt",
+        size: "1.2 MB",
+        macPlatform: false,
+      }).description,
     ).toBe("Use Ctrl+Shift+V to keep a large paste inline.");
   });
 });
@@ -48,9 +55,13 @@ describe("pasted text disposition", () => {
 
   it("keeps text inline for the explicit bypass or without attachment support", () => {
     const text = "x".repeat(PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES);
-    expect(pastedTextDisposition({ text, canAttach: true, bypassAutoAttachment: true })).toBe(
-      "inline",
-    );
+    expect(
+      pastedTextDisposition({
+        text,
+        canAttach: true,
+        bypassAutoAttachment: true,
+      }),
+    ).toBe("inline");
     expect(pastedTextDisposition({ text, canAttach: false })).toBe("inline");
   });
 
@@ -68,9 +79,9 @@ describe("pasted text disposition", () => {
 describe("pasted text attachment names", () => {
   it("uses the first available readable sequence", () => {
     expect(nextPastedTextFileName([])).toBe("pasted-text.txt");
-    expect(nextPastedTextFileName(["PASTED-TEXT.TXT", "pasted-text-2.txt"])).toBe(
-      "pasted-text-3.txt",
-    );
+    expect(
+      nextPastedTextFileName(["PASTED-TEXT.TXT", "pasted-text-2.txt"]),
+    ).toBe("pasted-text-3.txt");
   });
 });
 
@@ -78,20 +89,23 @@ describe("paste-as-text shortcut", () => {
   it.each([
     { metaKey: true, ctrlKey: false, macPlatform: true },
     { metaKey: false, ctrlKey: true, macPlatform: false },
-  ])("accepts the platform modifier with Shift", ({ metaKey, ctrlKey, macPlatform }) => {
-    expect(
-      isPasteAsTextShortcut(
-        {
-          key: "V",
-          metaKey,
-          ctrlKey,
-          shiftKey: true,
-          altKey: false,
-        },
-        macPlatform,
-      ),
-    ).toBe(true);
-  });
+  ])(
+    "accepts the platform modifier with Shift",
+    ({ metaKey, ctrlKey, macPlatform }) => {
+      expect(
+        isPasteAsTextShortcut(
+          {
+            key: "V",
+            metaKey,
+            ctrlKey,
+            shiftKey: true,
+            altKey: false,
+          },
+          macPlatform,
+        ),
+      ).toBe(true);
+    },
+  );
 
   it("does not claim ordinary or alternate paste chords", () => {
     expect(
@@ -129,7 +143,9 @@ describe("paste-as-text shortcut", () => {
       altKey: false,
     };
     expect(isPasteAsTextShortcut(event, true)).toBe(false);
-    expect(isPasteAsTextShortcut({ ...event, metaKey: true, ctrlKey: false }, false)).toBe(false);
+    expect(
+      isPasteAsTextShortcut({ ...event, metaKey: true, ctrlKey: false }, false),
+    ).toBe(false);
   });
 });
 

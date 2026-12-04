@@ -3,21 +3,27 @@ import { resolveRenameCommit } from "./ChatHeader";
 
 describe("resolveRenameCommit", () => {
   it("commits a trimmed changed title", () => {
-    expect(resolveRenameCommit({ title: "  New title ", originalTitle: "Old" })).toEqual({
+    expect(
+      resolveRenameCommit({ title: "  New title ", originalTitle: "Old" }),
+    ).toEqual({
       action: "commit",
       title: "New title",
     });
   });
 
   it("commits an empty title too, for the backend to refuse in its own words", () => {
-    expect(resolveRenameCommit({ title: "   ", originalTitle: "Old" })).toEqual({
-      action: "commit",
-      title: "",
-    });
+    expect(resolveRenameCommit({ title: "   ", originalTitle: "Old" })).toEqual(
+      {
+        action: "commit",
+        title: "",
+      },
+    );
   });
 
   it("no-ops when the trimmed title is unchanged", () => {
-    expect(resolveRenameCommit({ title: " Old ", originalTitle: "Old" })).toEqual({
+    expect(
+      resolveRenameCommit({ title: " Old ", originalTitle: "Old" }),
+    ).toEqual({
       action: "noop",
     });
   });

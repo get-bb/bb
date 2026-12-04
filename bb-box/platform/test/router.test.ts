@@ -2,7 +2,12 @@
  * Calls through the router, against a real platform running the hello backend, the Python
  * whoami backend, a backend that never stays up, and two frontend-only fixture apps.
  */
-import { createPrivateKey, generateKeyPairSync, type KeyObject, sign } from "node:crypto";
+import {
+  createPrivateKey,
+  generateKeyPairSync,
+  type KeyObject,
+  sign,
+} from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { join } from "node:path";
@@ -36,15 +41,26 @@ const tokens: Record<string, string> = {};
 const apps = () =>
   appsDir(
     helloApp,
-    ...["whoami-py", "other", "peer", "down", "pictures"].map((name) => fixture("apps", name)),
+    ...["whoami-py", "other", "peer", "down", "pictures"].map((name) =>
+      fixture("apps", name),
+    ),
   );
 
 beforeAll(async () => {
   ({ platform, ada, bea, workspace: ws } = await withTwo({ apps: apps() }));
-  helloPort = Number((await platform.waitFor(/\[hello\] ready on 127\.0\.0\.1:(\d+)/))[1]);
-  pythonPort = Number((await platform.waitFor(/\[whoami-py\] ready on 127\.0\.0\.1:(\d+)/))[1]);
-  const stored = JSON.parse(readFileSync(join(platform.dataDir, "signing-key.json"), "utf8"));
-  key = { key: createPrivateKey({ key: stored.jwk, format: "jwk" }), kid: stored.kid };
+  helloPort = Number(
+    (await platform.waitFor(/\[hello\] ready on 127\.0\.0\.1:(\d+)/))[1],
+  );
+  pythonPort = Number(
+    (await platform.waitFor(/\[whoami-py\] ready on 127\.0\.0\.1:(\d+)/))[1],
+  );
+  const stored = JSON.parse(
+    readFileSync(join(platform.dataDir, "signing-key.json"), "utf8"),
+  );
+  key = {
+    key: createPrivateKey({ key: stored.jwk, format: "jwk" }),
+    kid: stored.kid,
+  };
   for (const app of ["hello", "other", "peer"]) {
     tokens[`ada:${app}`] = await ada.frameToken(app);
     tokens[`bea:${app}`] = await bea.frameToken(app);
@@ -72,7 +88,8 @@ const expectRefused = (
   expect(typeof answer.body.error.message).toBe("string");
 };
 
-const stats = async () => (await call(tokens["ada:hello"], "app.bb.hello", "internal.stats")).body;
+const stats = async () =>
+  (await call(tokens["ada:hello"], "app.bb.hello", "internal.stats")).body;
 
 describe("refusal 1: a backend refuses what did not come through the platform", () => {
   const now = () => Math.floor(Date.now() / 1000);
@@ -95,10 +112,16 @@ describe("refusal 1: a backend refuses what did not come through the platform", 
       signer.key,
       signer.kid,
     );
-  const otherKey = () => ({ key: generateKeyPairSync("ed25519").privateKey, kid: key.kid });
+  const otherKey = () => ({
+    key: generateKeyPairSync("ed25519").privateKey,
+    kid: key.kid,
+  });
   const part = (value: unknown) =>
-    Buffer.from(typeof value === "string" ? value : JSON.stringify(value)).toString("base64url");
-  const unsigned = (header: unknown, claims: unknown) => `${part(header)}.${part(claims)}.`;
+    Buffer.from(
+      typeof value === "string" ? value : JSON.stringify(value),
+    ).toString("base64url");
+  const unsigned = (header: unknown, claims: unknown) =>
+    `${part(header)}.${part(claims)}.`;
   /** A token signed with the platform's key over a payload written by hand. */
   const signedRaw = (payload: string) => {
     const head = `${part({ alg: "EdDSA", kid: key.kid })}.${part(payload)}`;
@@ -154,11 +177,17 @@ describe("refusal 1: a backend refuses what did not come through the platform", 
 describe("refusal 2: permissions are checked before the backend sees the call", () => {
   test("a member calling greet is refused, and hello never receives it", async () => {
     const before = (await stats()).calls.greet;
-    const refused = await call(tokens["bea:hello"], "app.bb.hello", "greet", { greeting: "Hi" });
+    const refused = await call(tokens["bea:hello"], "app.bb.hello", "greet", {
+      greeting: "Hi",
+    });
     expectRefused(refused, 403, "Forbidden");
-    expect(refused.body.error.message).toBe('You need "Change the greeting" for this.');
+    expect(refused.body.error.message).toBe(
+      'You need "Change the greeting" for this.',
+    );
     expect((await stats()).calls.greet).toBe(before);
-    const allowed = await call(tokens["ada:hello"], "app.bb.hello", "greet", { greeting: "Hi" });
+    const allowed = await call(tokens["ada:hello"], "app.bb.hello", "greet", {
+      greeting: "Hi",
+    });
     expect(allowed.status).toBe(200);
     expect((await stats()).calls.greet).toBe(before + 1);
   });
@@ -166,16 +195,29 @@ describe("refusal 2: permissions are checked before the backend sees the call", 
 
 describe("refusal 3: an app calls only what it uses, and private operations only its own", () => {
   test("an app that does not use app.bb.hello cannot call whoami", async () => {
-    expectRefused(await call(tokens["ada:other"], "app.bb.hello", "whoami"), 403, "Forbidden");
+    expectRefused(
+      await call(tokens["ada:other"], "app.bb.hello", "whoami"),
+      403,
+      "Forbidden",
+    );
   });
   test("an app that uses it can call whoami, but not internal.stats", async () => {
     const whoami = await call(tokens["bea:peer"], "app.bb.hello", "whoami");
     expect(whoami.body).toEqual({ name: "Bea", role: "member" });
     // For the owner too: a private operation is its own app's.
-    const refused = await call(tokens["ada:peer"], "app.bb.hello", "internal.stats");
+    const refused = await call(
+      tokens["ada:peer"],
+      "app.bb.hello",
+      "internal.stats",
+    );
     expectRefused(refused, 403, "Forbidden");
-    expect(refused.body.error.message).toBe("app.bb.hello/internal.stats is private to Hello.");
-    expect((await call(tokens["ada:hello"], "app.bb.hello", "internal.stats")).status).toBe(200);
+    expect(refused.body.error.message).toBe(
+      "app.bb.hello/internal.stats is private to Hello.",
+    );
+    expect(
+      (await call(tokens["ada:hello"], "app.bb.hello", "internal.stats"))
+        .status,
+    ).toBe(200);
   });
 });
 
@@ -185,10 +227,24 @@ describe("the seven checks, in order", () => {
     const claims = JSON.parse(
       Buffer.from(tokens["ada:hello"]!.split(".")[1]!, "base64url").toString(),
     );
-    const forged = signJwt(claims, generateKeyPairSync("ed25519").privateKey, key.kid);
+    const forged = signJwt(
+      claims,
+      generateKeyPairSync("ed25519").privateKey,
+      key.kid,
+    );
     const expired = signJwt({ ...claims, exp: now - 1 }, key.key, key.kid);
-    const notForTheRouter = signJwt({ ...claims, aud: "hello" }, key.key, key.kid);
-    for (const token of [undefined, "nonsense", forged, expired, notForTheRouter]) {
+    const notForTheRouter = signJwt(
+      { ...claims, aud: "hello" },
+      key.key,
+      key.kid,
+    );
+    for (const token of [
+      undefined,
+      "nonsense",
+      forged,
+      expired,
+      notForTheRouter,
+    ]) {
       // It is the first check: a wrong workspace and operation do not change the answer.
       expectRefused(
         await call(token, "app.bb.nope", "nope", {}, "ws_nope"),
@@ -202,8 +258,14 @@ describe("the seven checks, in order", () => {
     const second = await bea.another("bea@example.com");
     const token = await second.frameToken("hello");
     expect((await call(token, "app.bb.hello", "whoami")).status).toBe(200);
-    expect((await second.call("POST", "/shell/auth/sign-out", {})).status).toBe(200);
-    expectRefused(await call(token, "app.bb.hello", "whoami"), 401, "Unauthenticated");
+    expect((await second.call("POST", "/shell/auth/sign-out", {})).status).toBe(
+      200,
+    );
+    expectRefused(
+      await call(token, "app.bb.hello", "whoami"),
+      401,
+      "Unauthenticated",
+    );
   });
 
   test("2. UnknownWorkspace", async () => {
@@ -221,7 +283,11 @@ describe("the seven checks, in order", () => {
       ["app.bb.hello", "constructor"],
       ["app.bb.hello", "__proto__"],
     ]) {
-      expectRefused(await call(tokens["ada:other"], api!, op!), 404, "UnknownOperation");
+      expectRefused(
+        await call(tokens["ada:other"], api!, op!),
+        404,
+        "UnknownOperation",
+      );
     }
   });
 
@@ -242,12 +308,16 @@ describe("the seven checks, in order", () => {
   });
 
   test("6. InvalidInput, naming the first field that does not fit", async () => {
-    const greet = (body: unknown) => call(tokens["ada:hello"], "app.bb.hello", "greet", body);
+    const greet = (body: unknown) =>
+      call(tokens["ada:hello"], "app.bb.hello", "greet", body);
     const cases: Array<[unknown, string]> = [
       ["not json", "The body must be JSON."],
       [{}, "`greeting` is required."],
       [{ greeting: 5 }, "`greeting` must be a string."],
-      [{ greeting: "x".repeat(81) }, "`greeting` must be at most 80 characters."],
+      [
+        { greeting: "x".repeat(81) },
+        "`greeting` must be at most 80 characters.",
+      ],
       [[], "The input must be an object."],
     ];
     for (const [body, message] of cases) {
@@ -271,7 +341,9 @@ describe("the seven checks, in order", () => {
     const whoami = await call(tokens["ada:peer"], "test.bb.whoamipy", "whoami");
     expect(whoami.status).toBe(200);
     expect(whoami.body).toMatchObject({ name: "Ada", role: "owner" });
-    const rude = await call(tokens["ada:hello"], "app.bb.hello", "greet", { greeting: "Shut up" });
+    const rude = await call(tokens["ada:hello"], "app.bb.hello", "greet", {
+      greeting: "Shut up",
+    });
     expectRefused(rude, 422, "TooRude", "app");
     expect(rude.body.error.message).toBe("That greeting is too rude.");
     expectRefused(
@@ -285,16 +357,25 @@ describe("the seven checks, in order", () => {
 describe("around the router", () => {
   test("answers allow any origin, are never cached, and preflights pass", async () => {
     const answer = await call(undefined, "app.bb.hello", "whoami");
-    expect(answer.response.headers.get("access-control-allow-origin")).toBe("*");
+    expect(answer.response.headers.get("access-control-allow-origin")).toBe(
+      "*",
+    );
     expect(answer.response.headers.get("cache-control")).toBe("no-store");
-    const preflight = await raw(platform.port, "OPTIONS", `/api/w/${ws}/app.bb.hello/whoami`, {
-      origin: "null",
-      "access-control-request-method": "POST",
-      "access-control-request-headers": "authorization, content-type",
-    });
+    const preflight = await raw(
+      platform.port,
+      "OPTIONS",
+      `/api/w/${ws}/app.bb.hello/whoami`,
+      {
+        origin: "null",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "authorization, content-type",
+      },
+    );
     expect(preflight.status).toBe(204);
     expect(preflight.headers["access-control-allow-origin"]).toBe("*");
-    expect(preflight.headers["access-control-allow-headers"]).toMatch(/authorization/);
+    expect(preflight.headers["access-control-allow-headers"]).toMatch(
+      /authorization/,
+    );
     // A cookie is no use under /api.
     const withCookie = await frameCall(
       platform.url,
@@ -311,17 +392,29 @@ describe("around the router", () => {
   test("the catalog and the public keys", async () => {
     const get = (path: string, token?: string) =>
       fetch(platform.url + path, {
-        headers: token === undefined ? {} : { authorization: `Bearer ${token}` },
+        headers:
+          token === undefined ? {} : { authorization: `Bearer ${token}` },
       });
-    const catalog = await get(`/api/w/${ws}/catalog/app.bb.hello`, tokens["bea:peer"]);
-    expect(catalog.status).toBe(200);
-    expect(JSON.parse(readFileSync(join(helloApp, "api.json"), "utf8"))).toEqual(
-      await catalog.json(),
+    const catalog = await get(
+      `/api/w/${ws}/catalog/app.bb.hello`,
+      tokens["bea:peer"],
     );
+    expect(catalog.status).toBe(200);
+    expect(
+      JSON.parse(readFileSync(join(helloApp, "api.json"), "utf8")),
+    ).toEqual(await catalog.json());
     expect((await get(`/api/w/${ws}/catalog/app.bb.hello`)).status).toBe(401);
-    expect((await get(`/api/w/${ws}/catalog/app.bb.nope`, tokens["bea:peer"])).status).toBe(404);
+    expect(
+      (await get(`/api/w/${ws}/catalog/app.bb.nope`, tokens["bea:peer"]))
+        .status,
+    ).toBe(404);
     const jwks = await (await get("/.well-known/jwks.json")).json();
-    expect(jwks.keys[0]).toMatchObject({ kty: "OKP", crv: "Ed25519", alg: "EdDSA", kid: key.kid });
+    expect(jwks.keys[0]).toMatchObject({
+      kty: "OKP",
+      crv: "Ed25519",
+      alg: "EdDSA",
+      kid: key.kid,
+    });
     expect(jwks.keys[0].d).toBeUndefined();
   });
 
@@ -336,11 +429,19 @@ describe("around the router", () => {
       "increment",
     ]);
     const hello = await ada.call("POST", "/shell/token", { app: "hello" });
-    expect(hello.body.workspaces[0].apis["app.bb.hello"].operations).toContain("internal.stats");
-    expect((await ada.call("POST", "/shell/token", { app: "whoami-py" })).status).toBe(404);
-    expect((await ada.call("POST", "/shell/token", { app: "nope" })).status).toBe(404);
+    expect(hello.body.workspaces[0].apis["app.bb.hello"].operations).toContain(
+      "internal.stats",
+    );
     expect(
-      (await ada.call("GET", "/shell/apps")).body.apps.map((a: { id: string }) => a.id),
+      (await ada.call("POST", "/shell/token", { app: "whoami-py" })).status,
+    ).toBe(404);
+    expect(
+      (await ada.call("POST", "/shell/token", { app: "nope" })).status,
+    ).toBe(404);
+    expect(
+      (await ada.call("GET", "/shell/apps")).body.apps.map(
+        (a: { id: string }) => a.id,
+      ),
     ).toEqual(["hello", "other", "peer", "pictures"]);
   });
 
@@ -356,15 +457,21 @@ describe("around the router", () => {
     const route = await file("/apps/hello/sandbox");
     expect(route.body.text).toContain('<div id="root">');
     expect(route.headers["content-security-policy"]).toMatch(/^sandbox/);
-    const script = /src="(\/apps\/hello\/assets\/[^"]+\.js)"/.exec(page.body.text)![1]!;
+    const script = /src="(\/apps\/hello\/assets\/[^"]+\.js)"/.exec(
+      page.body.text,
+    )![1]!;
     const js = await file(script, "script");
     expect(js.headers["content-type"]).toMatch(/javascript/);
     expect(js.headers["access-control-allow-origin"]).toBe("*");
     // The sandbox is on every answer, whatever its type: a script, and an SVG with a script.
-    expect(js.headers["content-security-policy"]).toMatch(/^sandbox allow-scripts/);
+    expect(js.headers["content-security-policy"]).toMatch(
+      /^sandbox allow-scripts/,
+    );
     const svg = await file("/apps/pictures/x.svg", "iframe");
     expect(svg.headers["content-type"]).toBe("image/svg+xml");
-    expect(svg.headers["content-security-policy"]).toMatch(/^sandbox allow-scripts/);
+    expect(svg.headers["content-security-policy"]).toMatch(
+      /^sandbox allow-scripts/,
+    );
     const outside = await file("/apps/hello/sandbox?x=1", "document");
     expect(outside.status).toBe(302);
     expect(outside.headers["location"]).toBe("/a/hello/sandbox?x=1");
@@ -379,7 +486,11 @@ describe("backends", () => {
     const first = (await stats()).pid as number;
     process.kill(first, "SIGKILL");
     await waitUntil(async () => {
-      const answer = await call(tokens["ada:hello"], "app.bb.hello", "internal.stats");
+      const answer = await call(
+        tokens["ada:hello"],
+        "app.bb.hello",
+        "internal.stats",
+      );
       return answer.status === 200 && answer.body.pid !== first;
     });
     expect(platform.output()).toMatch(/\[hello\] exited/);
@@ -387,13 +498,17 @@ describe("backends", () => {
 
   test("a health answer that comes after the backend exited, and a health redirect, are not ready", async () => {
     const other = await startPlatform({
-      apps: appsDir(...["late", "redirector"].map((name) => fixture("apps", name))),
+      apps: appsDir(
+        ...["late", "redirector"].map((name) => fixture("apps", name)),
+      ),
     });
     await other.waitFor(
       /\[late\] exited \(code 0\)[^]*\[late\] health asked[^]*\[late\] exited/,
       15_000,
     );
-    await other.waitFor(/\[redirector\] health asked[^]*\[redirector\] health asked/);
+    await other.waitFor(
+      /\[redirector\] health asked[^]*\[redirector\] health asked/,
+    );
     // Long enough for the late answers to have come.
     await new Promise((resolve) => setTimeout(resolve, 1500));
     expect(other.output()).not.toMatch(/\[late\] ready/);
@@ -401,9 +516,15 @@ describe("backends", () => {
   });
 
   test("a backend that keeps failing is started again, more slowly each time", async () => {
-    await platform.waitFor(/\[down\] exited \(code 3\); starting it again in 1s/);
-    await platform.waitFor(/\[down\] exited \(code 3\); starting it again in 2s/);
-    await platform.waitFor(/\[down\] exited \(code 3\); starting it again in 4s/);
+    await platform.waitFor(
+      /\[down\] exited \(code 3\); starting it again in 1s/,
+    );
+    await platform.waitFor(
+      /\[down\] exited \(code 3\); starting it again in 2s/,
+    );
+    await platform.waitFor(
+      /\[down\] exited \(code 3\); starting it again in 4s/,
+    );
   });
 });
 
@@ -414,11 +535,18 @@ describe("what reaches a backend", () => {
       reached++;
       response.end("{}");
     });
-    await new Promise<void>((resolve) => listener.listen(portBase + 57, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) =>
+      listener.listen(portBase + 57, "127.0.0.1", resolve),
+    );
     try {
-      const answer = await call(tokens["ada:peer"], "test.bb.whoamipy", "bounce", {
-        to: portBase + 57,
-      });
+      const answer = await call(
+        tokens["ada:peer"],
+        "test.bb.whoamipy",
+        "bounce",
+        {
+          to: portBase + 57,
+        },
+      );
       expectRefused(answer, 502, "BackendFailed");
       expect(reached).toBe(0);
     } finally {
@@ -435,10 +563,19 @@ describe("what reaches a backend", () => {
       "InvalidInput",
     );
     expect(
-      (await call(tokens["ada:peer"], "test.bb.whoamipy", "tree", { child: { child: {} } })).status,
+      (
+        await call(tokens["ada:peer"], "test.bb.whoamipy", "tree", {
+          child: { child: {} },
+        })
+      ).status,
     ).toBe(200);
     expectRefused(
-      await call(tokens["ada:hello"], "app.bb.hello", "greet", '{"greeting":"x","n":1e999}'),
+      await call(
+        tokens["ada:hello"],
+        "app.bb.hello",
+        "greet",
+        '{"greeting":"x","n":1e999}',
+      ),
       400,
       "InvalidInput",
     );
@@ -460,11 +597,22 @@ describe("body limits", () => {
       text: "😀".repeat(20_000),
     });
     expect(emoji.status).toBe(200);
-    const padded = (size: number) => JSON.stringify({ pad: "x".repeat(size - 10) });
+    const padded = (size: number) =>
+      JSON.stringify({ pad: "x".repeat(size - 10) });
     expect(Buffer.byteLength(padded(256 * 1024))).toBe(256 * 1024);
-    const under = await call(tokens["ada:hello"], "app.bb.hello", "whoami", padded(256 * 1024));
+    const under = await call(
+      tokens["ada:hello"],
+      "app.bb.hello",
+      "whoami",
+      padded(256 * 1024),
+    );
     expect(under.status).toBe(200);
-    const over = await call(tokens["ada:hello"], "app.bb.hello", "whoami", padded(256 * 1024 + 1));
+    const over = await call(
+      tokens["ada:hello"],
+      "app.bb.hello",
+      "whoami",
+      padded(256 * 1024 + 1),
+    );
     expectRefused(over, 400, "InvalidInput");
     expect(over.body.error.message).toMatch(/256 KB/);
     const subscribe = await frameCall(
@@ -482,38 +630,46 @@ describe("removal", () => {
   test("a call whose body was still arriving when the member was removed is refused", async () => {
     const token = tokens["bea:peer"]!;
     expect((await call(token, "app.bb.hello", "whoami")).status).toBe(200);
-    const answer = new Promise<{ status: number; body: any }>((resolve, reject) => {
-      const request = httpRequest(
-        {
-          host: "127.0.0.1",
-          port: platform.port,
-          method: "POST",
-          path: `/api/w/${ws}/app.bb.hello/whoami`,
-          headers: {
-            authorization: `Bearer ${token}`,
-            "content-type": "application/json",
-            "content-length": "2",
+    const answer = new Promise<{ status: number; body: any }>(
+      (resolve, reject) => {
+        const request = httpRequest(
+          {
+            host: "127.0.0.1",
+            port: platform.port,
+            method: "POST",
+            path: `/api/w/${ws}/app.bb.hello/whoami`,
+            headers: {
+              authorization: `Bearer ${token}`,
+              "content-type": "application/json",
+              "content-length": "2",
+            },
           },
-        },
-        (response) => {
-          let text = "";
-          response.on("data", (chunk) => (text += chunk));
-          response.on("end", () =>
-            resolve({ status: response.statusCode!, body: JSON.parse(text) }),
-          );
-        },
-      );
-      request.on("error", reject);
-      request.write("{");
-      void (async () => {
-        const beaId = (await bea.call("GET", "/shell/me")).body.me.id;
-        expect((await ada.call("DELETE", `/shell/members/${beaId}`)).status).toBe(200);
-        request.end("}");
-      })();
-    });
+          (response) => {
+            let text = "";
+            response.on("data", (chunk) => (text += chunk));
+            response.on("end", () =>
+              resolve({ status: response.statusCode!, body: JSON.parse(text) }),
+            );
+          },
+        );
+        request.on("error", reject);
+        request.write("{");
+        void (async () => {
+          const beaId = (await bea.call("GET", "/shell/me")).body.me.id;
+          expect(
+            (await ada.call("DELETE", `/shell/members/${beaId}`)).status,
+          ).toBe(200);
+          request.end("}");
+        })();
+      },
+    );
     expectRefused(await answer, 401, "Unauthenticated");
     // And every later call with the token.
-    expectRefused(await call(token, "app.bb.hello", "whoami"), 401, "Unauthenticated");
+    expectRefused(
+      await call(token, "app.bb.hello", "whoami"),
+      401,
+      "Unauthenticated",
+    );
   });
 });
 
@@ -527,10 +683,18 @@ describe("stopping the platform", () => {
       const peer = await owner.frameToken("peer");
       const otherWs = (await owner.call("GET", "/shell/me")).body.workspace.id;
       const helloPid = (
-        await frameCall(other.url, token, `/api/w/${otherWs}/app.bb.hello/internal.stats`)
+        await frameCall(
+          other.url,
+          token,
+          `/api/w/${otherWs}/app.bb.hello/internal.stats`,
+        )
       ).body.pid;
       const pythonPid = (
-        await frameCall(other.url, peer, `/api/w/${otherWs}/test.bb.whoamipy/whoami`)
+        await frameCall(
+          other.url,
+          peer,
+          `/api/w/${otherWs}/test.bb.whoamipy/whoami`,
+        )
       ).body.pid;
       const supervisors = childrenOf(other.child.pid!);
       expect(supervisors.length).toBeGreaterThanOrEqual(2);

@@ -10,12 +10,17 @@ import {
 import { Selector } from "@astryxdesign/core/Selector";
 import { SettingsRow } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
-import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import {
+  useScopedSettings,
+  useUpdateScopedSettings,
+} from "./useScopedSettings";
 
 export function NotificationSettings() {
   const mode = useScopedSettings((settings) => settings.notificationMode);
   const updateSettings = useUpdateScopedSettings();
-  const [permissionMessage, setPermissionMessage] = useState<string | null>(null);
+  const [permissionMessage, setPermissionMessage] = useState<string | null>(
+    null,
+  );
   const [requesting, setRequesting] = useState(false);
 
   return (
@@ -35,10 +40,12 @@ export function NotificationSettings() {
           value={mode}
           isDisabled={requesting}
           isLoading={requesting}
-          options={Object.entries(NOTIFICATION_MODE_LABELS).map(([value, label]) => ({
-            value,
-            label,
-          }))}
+          options={Object.entries(NOTIFICATION_MODE_LABELS).map(
+            ([value, label]) => ({
+              value,
+              label,
+            }),
+          )}
           onChange={async (value) => {
             if (
               value !== "off" &&
@@ -50,14 +57,19 @@ export function NotificationSettings() {
             setPermissionMessage(null);
             if (hasNotificationSound(value)) unlockNotificationAudio();
             if (hasDesktopNotifications(value)) {
-              if (typeof Notification === "undefined" || !window.isSecureContext) {
+              if (
+                typeof Notification === "undefined" ||
+                !window.isSecureContext
+              ) {
                 setPermissionMessage(
                   "Notifications need a supported browser over HTTPS, or the desktop app. Sound only is still available.",
                 );
                 return;
               }
               setRequesting(true);
-              const permission = await settlePromise(() => Notification.requestPermission());
+              const permission = await settlePromise(() =>
+                Notification.requestPermission(),
+              );
               setRequesting(false);
               if (permission._tag === "Failure") {
                 setPermissionMessage(

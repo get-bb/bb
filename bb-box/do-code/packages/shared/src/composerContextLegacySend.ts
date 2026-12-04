@@ -1,4 +1,7 @@
-import type { ComposerContextRecord, ElementContextDetails } from "./types/index.ts";
+import type {
+  ComposerContextRecord,
+  ElementContextDetails,
+} from "./types/index.ts";
 
 import { collectComposerContextReferences } from "./composerContextReferences.ts";
 
@@ -11,7 +14,9 @@ export function serializeLegacyContextMessage(input: {
   text: string;
   records: ReadonlyArray<ComposerContextRecord>;
 }): string {
-  const recordsById = new Map(input.records.map((record) => [record.contextId, record]));
+  const recordsById = new Map(
+    input.records.map((record) => [record.contextId, record]),
+  );
   const used = new Set<string>();
 
   let text = input.text;
@@ -21,28 +26,42 @@ export function serializeLegacyContextMessage(input: {
     if (!record) continue;
     used.add(occurrence.contextId);
     const replacement =
-      record.kind === "review-comment" ? renderReviewComment(record) : inlineLabel(record);
+      record.kind === "review-comment"
+        ? renderReviewComment(record)
+        : inlineLabel(record);
     text = `${text.slice(0, occurrence.start)}${replacement}${text.slice(occurrence.end)}`;
   }
 
   const blocks = [
     renderBlock(
       "terminal_context",
-      input.records.filter((record) => record.kind === "terminal").map(renderTerminalEntry),
+      input.records
+        .filter((record) => record.kind === "terminal")
+        .map(renderTerminalEntry),
     ),
     renderBlock(
       "element_context",
-      input.records.filter((record) => record.kind === "element").map(renderElementEntry),
+      input.records
+        .filter((record) => record.kind === "element")
+        .map(renderElementEntry),
     ),
     ...input.records
       .filter((record) => record.kind === "preview-annotation")
-      .map((record) => `<preview_annotation>\n${renderPreviewBody(record)}\n</preview_annotation>`),
+      .map(
+        (record) =>
+          `<preview_annotation>\n${renderPreviewBody(record)}\n</preview_annotation>`,
+      ),
     ...input.records
-      .filter((record) => record.kind === "review-comment" && !used.has(record.contextId))
+      .filter(
+        (record) =>
+          record.kind === "review-comment" && !used.has(record.contextId),
+      )
       .map(renderReviewComment),
   ].filter((block) => block.length > 0);
 
-  return [text.trimEnd(), ...blocks].filter((part) => part.length > 0).join("\n\n");
+  return [text.trimEnd(), ...blocks]
+    .filter((part) => part.length > 0)
+    .join("\n\n");
 }
 
 function inlineLabel(record: ComposerContextRecord): string {
@@ -107,11 +126,17 @@ function renderElementDetailsEntry(record: ElementContextDetails): string {
 
 function renderPreviewBody(record: ComposerContextRecord): string {
   if (!("annotationId" in record)) return "";
-  const lines = [`Id: ${record.annotationId}`, `Page: ${record.pageUrl || record.pageTitle || ""}`];
+  const lines = [
+    `Id: ${record.annotationId}`,
+    `Page: ${record.pageUrl || record.pageTitle || ""}`,
+  ];
   if (record.comment) lines.push(`Comment: ${record.comment}`);
   if (record.targetSummary) lines.push(`Targets: ${record.targetSummary}`);
   if (record.styleChanges.length > 0) {
-    lines.push("Requested visual changes:", ...record.styleChanges.map((change) => `- ${change}`));
+    lines.push(
+      "Requested visual changes:",
+      ...record.styleChanges.map((change) => `- ${change}`),
+    );
   }
   if (record.elements && record.elements.length > 0) {
     lines.push(

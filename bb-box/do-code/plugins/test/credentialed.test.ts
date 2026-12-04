@@ -34,12 +34,15 @@ describe("a command on a machine, when the thread's stored credentials are not a
     const dressed = withCredentials(machine(ran), {
       ...options,
       // The workspace takes the first request and never answers it; it answers the second.
-      give: () => (++asked === 1 ? never() : Promise.resolve({ env: {}, files: [] })),
+      give: () =>
+        ++asked === 1 ? never() : Promise.resolve({ env: {}, files: [] }),
     });
     const began = Date.now();
     const first = dressed.exec("echo one");
     await expect(first).rejects.toBeInstanceOf(DeadlineError);
-    await expect(first).rejects.toThrow(/stored credentials were not handed over within/);
+    await expect(first).rejects.toThrow(
+      /stored credentials were not handed over within/,
+    );
     expect(Date.now() - began).toBeLessThan(2_000);
     expect(ran).toEqual([]);
     await dressed.exec("echo two");
@@ -53,7 +56,9 @@ describe("a command on a machine, when the thread's stored credentials are not a
       give: async () => ({ env: {}, files: [] }),
       mask: () => never(),
     });
-    await expect(dressed.exec("echo one")).rejects.toThrow(/What to hide .* was not answered/);
+    await expect(dressed.exec("echo one")).rejects.toThrow(
+      /What to hide .* was not answered/,
+    );
     expect(ran).toEqual([]);
   });
 });

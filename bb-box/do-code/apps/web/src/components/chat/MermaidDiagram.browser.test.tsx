@@ -26,13 +26,17 @@ describe("sanitizeMermaidSvg", () => {
     expect(math?.getAttribute("display")).toBe("block");
     expect(math?.querySelector("mfrac")?.textContent).toBe("ddx");
     expect(math?.querySelector("msqrt")?.textContent).toBe("2");
-    expect(math?.querySelector("mi[mathvariant='bold']")?.textContent).toBe("v");
+    expect(math?.querySelector("mi[mathvariant='bold']")?.textContent).toBe(
+      "v",
+    );
     expect(math?.querySelectorAll("mo[fence='true']")).toHaveLength(2);
   });
 
   it("keeps spaced math labels parseable as an SVG image", () => {
     // KaTeX renders \text{total cost} with a no-break space.
-    const svg = sanitizeMermaidSvg(noteSvg("<math><mrow><mtext>total cost</mtext></mrow></math>"));
+    const svg = sanitizeMermaidSvg(
+      noteSvg("<math><mrow><mtext>total cost</mtext></mrow></math>"),
+    );
 
     const image = new DOMParser().parseFromString(svg, "image/svg+xml");
     expect(image.documentElement.localName).toBe("svg");
@@ -49,10 +53,14 @@ describe("sanitizeMermaidSvg", () => {
     const math = host.querySelector("math");
     expect(math).not.toBeNull();
     expect(math?.querySelector("mi")?.textContent).toBe("x");
-    expect(host.querySelector("[href], [onclick], [src], [onerror]")).toBeNull();
-    expect(host.querySelector("maction, mglyph, annotation-xml, annotation, semantics, img")).toBe(
-      null,
-    );
+    expect(
+      host.querySelector("[href], [onclick], [src], [onerror]"),
+    ).toBeNull();
+    expect(
+      host.querySelector(
+        "maction, mglyph, annotation-xml, annotation, semantics, img",
+      ),
+    ).toBe(null);
   });
 
   it("only accepts math as an HTML label and keeps its attributes on MathML", () => {

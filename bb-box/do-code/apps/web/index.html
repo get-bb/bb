@@ -4,7 +4,10 @@
     <meta charset="UTF-8" />
     <!-- do-code: a frame's viewport is its parent's: the shell says how the page scales and how
          the keyboard resizes it. -->
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
     <meta name="theme-color" content="#0a0a0a" />
     <script>
       (() => {
@@ -16,7 +19,8 @@
         const DARK_BACKGROUND = "#0a0a0a";
         const CUSTOM_THEMES_STORAGE_KEY = "do-code:themes:v1";
         const THEME_FOLLOW_SYSTEM_STORAGE_KEY = "do-code:theme-follow-system";
-        const THEME_APPEARANCE_MODE_STORAGE_KEY = "do-code:theme-appearance-mode";
+        const THEME_APPEARANCE_MODE_STORAGE_KEY =
+          "do-code:theme-appearance-mode";
         const THEME_HALVES_STORAGE_KEY = "do-code:theme-halves:v1";
         const SPLASH_COLORS = {
           light: {
@@ -143,7 +147,9 @@
         // Update every theme-color meta so any element another layer added
         // carries the resolved color too.
         const setThemeColor = (color) => {
-          for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+          for (const meta of document.querySelectorAll(
+            'meta[name="theme-color"]',
+          )) {
             meta.setAttribute("content", color);
           }
         };
@@ -153,17 +159,22 @@
         const SYSTEM_COLOR_KEYWORD =
           /^(?:accentcolor(?:text)?|active(?:border|caption|text)|appworkspace|background|button(?:border|face|highlight|shadow|text)|canvas(?:text)?|captiontext|field(?:text)?|graytext|highlight(?:text)?|inactive(?:border|caption(?:text)?)|info(?:background|text)|linktext|mark(?:text)?|menu(?:text)?|scrollbar|selecteditem(?:text)?|threed(?:darkshadow|face|highlight|lightshadow|shadow)|visitedtext|window(?:frame|text)?)$/i;
         const isThemeColor = (value) => {
-          if (typeof value !== "string" || typeof CSS === "undefined") return false;
+          if (typeof value !== "string" || typeof CSS === "undefined")
+            return false;
           const color = value.trim();
           if (
-            /^(?:currentcolor|inherit|initial|revert|revert-layer|unset)$/i.test(color) ||
+            /^(?:currentcolor|inherit|initial|revert|revert-layer|unset)$/i.test(
+              color,
+            ) ||
             SYSTEM_COLOR_KEYWORD.test(color) ||
             /\bfrom\b|(?:var|env|attr|calc|min|max|clamp)\(/i.test(color)
           ) {
             return false;
           }
           const isLiteralColor =
-            /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color) ||
+            /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(
+              color,
+            ) ||
             /^[a-z]+$/i.test(color) ||
             /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i.test(color);
           return isLiteralColor && CSS.supports("color", color);
@@ -171,12 +182,16 @@
         const isRecord = (value) =>
           typeof value === "object" && value !== null && !Array.isArray(value);
         const isThemeId = (value) =>
-          typeof value === "string" && /^[a-z0-9](?:[a-z0-9-]{0,47})$/.test(value);
+          typeof value === "string" &&
+          /^[a-z0-9](?:[a-z0-9-]{0,47})$/.test(value);
         const isThemeLabel = (value) =>
-          typeof value === "string" && value.trim().length > 0 && value.trim().length <= 48;
+          typeof value === "string" &&
+          value.trim().length > 0 &&
+          value.trim().length <= 48;
         const isThemePreferenceMode = (value) =>
           value === "light" || value === "dark" || value === "system";
-        const isThemeAppearance = (value) => value === "light" || value === "dark";
+        const isThemeAppearance = (value) =>
+          value === "light" || value === "dark";
         const isStoredCustomTheme = (value) => {
           if (
             !isRecord(value) ||
@@ -199,10 +214,14 @@
         const findCustomTheme = (themeId) => {
           if (RESERVED_THEME_IDS.includes(themeId)) return null;
           try {
-            const parsed = JSON.parse(kept.getItem(CUSTOM_THEMES_STORAGE_KEY) ?? "null");
+            const parsed = JSON.parse(
+              kept.getItem(CUSTOM_THEMES_STORAGE_KEY) ?? "null",
+            );
             if (!Array.isArray(parsed)) return null;
             return (
-              parsed.find((value) => isStoredCustomTheme(value) && value.id === themeId) ?? null
+              parsed.find(
+                (value) => isStoredCustomTheme(value) && value.id === themeId,
+              ) ?? null
             );
           } catch {
             return null;
@@ -211,7 +230,9 @@
 
         try {
           const storedTheme = kept.getItem("do-code:theme");
-          const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+          const prefersDark = window.matchMedia(
+            "(prefers-color-scheme: dark)",
+          ).matches;
           const themeId = storedTheme ?? "";
           const builtInModes = BUILT_IN_THEME_MODES[themeId] ?? null;
           const customTheme = builtInModes ? null : findCustomTheme(themeId);
@@ -219,7 +240,9 @@
             builtInModes ??
             (customTheme
               ? ["light", "dark"].filter(
-                  (mode) => mode === customTheme.appearance || customTheme.variants?.[mode],
+                  (mode) =>
+                    mode === customTheme.appearance ||
+                    customTheme.variants?.[mode],
                 )
               : null);
           // Mirrors the runtime's isKnownThemePreference.
@@ -232,11 +255,16 @@
           const isThemed = isKnownTheme && themeModes !== null;
           const baseAppearance = customTheme ? customTheme.appearance : "light";
           const systemMode = prefersDark ? "dark" : "light";
-          const storedAppearanceMode = kept.getItem(THEME_APPEARANCE_MODE_STORAGE_KEY);
-          const storedFollowSystem = kept.getItem(THEME_FOLLOW_SYSTEM_STORAGE_KEY);
+          const storedAppearanceMode = kept.getItem(
+            THEME_APPEARANCE_MODE_STORAGE_KEY,
+          );
+          const storedFollowSystem = kept.getItem(
+            THEME_FOLLOW_SYSTEM_STORAGE_KEY,
+          );
           // Mirrors the runtime's getThemePreferenceMode fallback: a bare
           // "light"/"dark" preference names its own mode.
-          const preferenceMode = theme === "light" || theme === "dark" ? theme : baseAppearance;
+          const preferenceMode =
+            theme === "light" || theme === "dark" ? theme : baseAppearance;
           const appearanceMode = isThemePreferenceMode(storedAppearanceMode)
             ? storedAppearanceMode
             : storedFollowSystem === "true"
@@ -249,12 +277,17 @@
           // A valid mix half for the wanted appearance takes over: it decides
           // light vs dark even when the base theme cannot render that mode.
           // Mirrors the runtime's halves-aware resolveThemeAppearance.
-          const wantedMode = appearanceMode === "system" ? systemMode : appearanceMode;
+          const wantedMode =
+            appearanceMode === "system" ? systemMode : appearanceMode;
           let halfThemeId = null;
           let halfCustomTheme = null;
           try {
-            const halvesRaw = JSON.parse(kept.getItem(THEME_HALVES_STORAGE_KEY) ?? "null");
-            const candidate = isRecord(halvesRaw) ? halvesRaw[wantedMode] : null;
+            const halvesRaw = JSON.parse(
+              kept.getItem(THEME_HALVES_STORAGE_KEY) ?? "null",
+            );
+            const candidate = isRecord(halvesRaw)
+              ? halvesRaw[wantedMode]
+              : null;
             if (typeof candidate === "string") {
               const halfId = candidate;
               const halfBuiltIn = BUILT_IN_THEME_MODES[halfId] ?? null;
@@ -263,7 +296,9 @@
                 halfBuiltIn ??
                 (halfCustom
                   ? ["light", "dark"].filter(
-                      (mode) => mode === halfCustom.appearance || halfCustom.variants?.[mode],
+                      (mode) =>
+                        mode === halfCustom.appearance ||
+                        halfCustom.variants?.[mode],
                     )
                   : null);
               if (halfModes && halfModes.includes(wantedMode)) {
@@ -293,8 +328,10 @@
                   : appearanceMode === "dark";
           const effectiveIsThemed = halfThemeId !== null || isThemed;
           const effectiveThemeId = halfThemeId ?? themeId;
-          const effectiveCustomTheme = halfThemeId !== null ? halfCustomTheme : customTheme;
-          const effectiveThemeMode = halfThemeId !== null ? wantedMode : themeMode;
+          const effectiveCustomTheme =
+            halfThemeId !== null ? halfCustomTheme : customTheme;
+          const effectiveThemeMode =
+            halfThemeId !== null ? wantedMode : themeMode;
           const customColors =
             effectiveIsThemed && effectiveCustomTheme
               ? effectiveThemeMode === effectiveCustomTheme.appearance
@@ -310,9 +347,13 @@
           // per role rather than dropping the theme.
           const builtInSplash =
             effectiveIsThemed && !effectiveCustomTheme && effectiveThemeMode
-              ? (BUILT_IN_THEME_PALETTES[effectiveThemeId]?.[effectiveThemeMode] ?? null)
+              ? (BUILT_IN_THEME_PALETTES[effectiveThemeId]?.[
+                  effectiveThemeMode
+                ] ?? null)
               : null;
-          const fallbackSplash = isDark ? SPLASH_COLORS.dark : SPLASH_COLORS.light;
+          const fallbackSplash = isDark
+            ? SPLASH_COLORS.dark
+            : SPLASH_COLORS.light;
           const customSplash = customColors
             ? {
                 background: isThemeColor(customColors.canvas)
@@ -335,7 +376,8 @@
           }
           // A resolved half is a selection even when the base theme is gone
           // (deleting the base leaves the mix pointing at a real theme).
-          const hasSelection = halfThemeId !== null || (isKnownTheme && storedTheme !== null);
+          const hasSelection =
+            halfThemeId !== null || (isKnownTheme && storedTheme !== null);
           if (hasSelection) {
             document.documentElement.dataset.themeSelected = "true";
           } else {
@@ -354,9 +396,13 @@
                 : LIGHT_BACKGROUND;
           document.documentElement.style.backgroundColor = chromeColor;
           if (hasSelection) {
-            const splashColors = customSplash ?? builtInSplash ?? fallbackSplash;
+            const splashColors =
+              customSplash ?? builtInSplash ?? fallbackSplash;
             for (const [name, value] of Object.entries(splashColors)) {
-              document.documentElement.style.setProperty(`--boot-${name}`, value);
+              document.documentElement.style.setProperty(
+                `--boot-${name}`,
+                value,
+              );
             }
           }
           setThemeColor(chromeColor);
@@ -364,15 +410,21 @@
           // Mirror the runtime's storage-failure fallback: follow the OS.
           let prefersDark = true;
           try {
-            prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+            prefersDark = window.matchMedia(
+              "(prefers-color-scheme: dark)",
+            ).matches;
           } catch {
             // Keep the dark default when even matchMedia is unavailable.
           }
           delete document.documentElement.dataset.themeId;
           delete document.documentElement.dataset.themeSelected;
           document.documentElement.classList.toggle("dark", prefersDark);
-          document.documentElement.dataset.theme = prefersDark ? "dark" : "light";
-          const fallbackColor = prefersDark ? DARK_BACKGROUND : LIGHT_BACKGROUND;
+          document.documentElement.dataset.theme = prefersDark
+            ? "dark"
+            : "light";
+          const fallbackColor = prefersDark
+            ? DARK_BACKGROUND
+            : LIGHT_BACKGROUND;
           document.documentElement.style.backgroundColor = fallbackColor;
           setThemeColor(fallbackColor);
         }
@@ -396,7 +448,8 @@
       body {
         background: #ffffff;
         color: #262626;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
       }
 
       html.dark body {
@@ -430,7 +483,11 @@
 
       html[data-theme-selected="true"] #boot-shell {
         --boot-main: var(--boot-background);
-        --boot-wash: color-mix(in oklch, var(--boot-background) 93%, var(--boot-foreground));
+        --boot-wash: color-mix(
+          in oklch,
+          var(--boot-background) 93%,
+          var(--boot-foreground)
+        );
         --boot-ink: var(--boot-foreground);
       }
 
@@ -636,7 +693,10 @@
           <div id="boot-sidebar" aria-hidden="true">
             <div id="boot-sidebar-head">
               <div class="boot-row">
-                <div class="bone" style="width: 16px; height: 16px; border-radius: 50%"></div>
+                <div
+                  class="bone"
+                  style="width: 16px; height: 16px; border-radius: 50%"
+                ></div>
                 <div class="bone" style="width: 84px; height: 12px"></div>
               </div>
               <div class="bone" style="width: 16px; height: 16px"></div>
@@ -676,15 +736,24 @@
           </div>
           <div id="boot-main" aria-hidden="true">
             <div id="boot-topbar">
-              <div class="bone boot-toggle" style="width: 20px; height: 20px"></div>
-              <div class="bone boot-title" style="width: 180px; height: 12px"></div>
+              <div
+                class="bone boot-toggle"
+                style="width: 20px; height: 20px"
+              ></div>
+              <div
+                class="bone boot-title"
+                style="width: 180px; height: 12px"
+              ></div>
             </div>
             <div id="boot-content">
               <div id="boot-messages" class="boot-column">
                 <div class="bone boot-ask"></div>
                 <div class="bone" style="width: 92%; height: 11px"></div>
                 <div class="bone" style="width: 86%; height: 11px"></div>
-                <div class="bone" style="width: 64%; height: 11px; margin-bottom: 20px"></div>
+                <div
+                  class="bone"
+                  style="width: 64%; height: 11px; margin-bottom: 20px"
+                ></div>
                 <div class="bone" style="width: 88%; height: 11px"></div>
                 <div class="bone" style="width: 48%; height: 11px"></div>
               </div>
@@ -696,7 +765,10 @@
                     <div class="bone" style="width: 16px; height: 16px"></div>
                     <div class="bone" style="width: 64px; height: 12px"></div>
                   </div>
-                  <div class="bone" style="width: 30px; height: 30px; border-radius: 8px"></div>
+                  <div
+                    class="bone"
+                    style="width: 30px; height: 30px; border-radius: 8px"
+                  ></div>
                 </div>
               </div>
             </div>

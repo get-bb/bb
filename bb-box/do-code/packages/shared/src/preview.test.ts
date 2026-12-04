@@ -13,7 +13,9 @@ describe("previewPdfAssetUrl", () => {
         "http://127.0.0.1:14537/api/assets/signed-token/Study%20guide.PDF?revision=2#page=8",
         base,
       ),
-    ).toBe(`${base}/api/assets/signed-token/Study%20guide.PDF?revision=2#page=8`);
+    ).toBe(
+      `${base}/api/assets/signed-token/Study%20guide.PDF?revision=2#page=8`,
+    );
   });
 
   it.each([
@@ -27,14 +29,18 @@ describe("previewPdfAssetUrl", () => {
   });
 
   it("waits for the environment connection", () => {
-    expect(previewPdfAssetUrl("http://localhost/api/assets/token/paper.pdf", null)).toBeNull();
+    expect(
+      previewPdfAssetUrl("http://localhost/api/assets/token/paper.pdf", null),
+    ).toBeNull();
   });
 
   it.each(["another-environment.test", "127.0.0.2.example.com", "128.0.0.1"])(
     "preserves matching PDF URLs on unrelated host %s",
     (host) => {
       const source = `https://${host}/api/assets/token/guide.pdf?revision=2#page=3`;
-      expect(previewPdfAssetUrl(source, "https://environment.test")).toBe(source);
+      expect(previewPdfAssetUrl(source, "https://environment.test")).toBe(
+        source,
+      );
     },
   );
 
@@ -51,7 +57,9 @@ describe("previewPdfAssetUrl", () => {
           `http://${host}:14537/api/assets/token/guide.pdf?revision=2#page=3`,
           "https://remote.test",
         ),
-      ).toBe("https://remote.test/api/assets/token/guide.pdf?revision=2#page=3");
+      ).toBe(
+        "https://remote.test/api/assets/token/guide.pdf?revision=2#page=3",
+      );
     },
   );
 });

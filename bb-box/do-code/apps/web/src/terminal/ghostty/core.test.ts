@@ -11,7 +11,11 @@ import {
 } from "@do-code/client/panels";
 
 import { writeTerminalOutputUpdate } from "../../components/ThreadTerminalDrawer";
-import { GHOSTTY_CELL_WIDE, GhosttyTerminalCore, ghosttyCellText } from "./core";
+import {
+  GHOSTTY_CELL_WIDE,
+  GhosttyTerminalCore,
+  ghosttyCellText,
+} from "./core";
 import { loadGhosttyRuntime } from "./runtime";
 
 vi.mock("./vendor/ghostty-vt.wasm?url", async () => ({
@@ -23,7 +27,9 @@ vi.mock("./vendor/ghostty-write-pty.wasm?url&no-inline", async () => ({
 
 function codepointView(codepoints: ReadonlyArray<number>): DataView {
   const view = new DataView(new ArrayBuffer(codepoints.length * 4));
-  codepoints.forEach((codepoint, index) => view.setUint32(index * 4, codepoint, true));
+  codepoints.forEach((codepoint, index) =>
+    view.setUint32(index * 4, codepoint, true),
+  );
   return view;
 }
 
@@ -32,7 +38,11 @@ describe("ghosttyCellText", () => {
     const graphemeLength = 130_000;
     const view = new DataView(new ArrayBuffer(graphemeLength * 4));
     for (let index = 0; index < graphemeLength; index += 1) {
-      view.setUint32(index * 4, index === 0 ? "a".codePointAt(0)! : 0x301, true);
+      view.setUint32(
+        index * 4,
+        index === 0 ? "a".codePointAt(0)! : 0x301,
+        true,
+      );
     }
     const text = ghosttyCellText(view, graphemeLength);
     expect(text.length).toBe(graphemeLength);
@@ -96,28 +106,33 @@ describe("GhosttyTerminalCore snapshots", () => {
     { code: "Delete", key: "Backspace", expected: "\x1b[3~" },
     { code: "", key: "a", expected: "a" },
     { code: "", key: "Unidentified", expected: "" },
-  ])("encodes key $key with physical code '$code'", async ({ code, key, expected }) => {
-    const core = await createCore();
-    const event = {
-      code,
-      key,
-      repeat: false,
-      shiftKey: false,
-      ctrlKey: false,
-      altKey: false,
-      metaKey: false,
-      isComposing: false,
-      getModifierState: () => false,
-    } as unknown as KeyboardEvent;
+  ])(
+    "encodes key $key with physical code '$code'",
+    async ({ code, key, expected }) => {
+      const core = await createCore();
+      const event = {
+        code,
+        key,
+        repeat: false,
+        shiftKey: false,
+        ctrlKey: false,
+        altKey: false,
+        metaKey: false,
+        isComposing: false,
+        getModifierState: () => false,
+      } as unknown as KeyboardEvent;
 
-    expect(core.encodeKey(event)).toBe(expected);
-  });
+      expect(core.encodeKey(event)).toBe(expected);
+    },
+  );
 
   it("preserves styles, wide cells, and selection after shared memory grows", async () => {
     const core = await createCore();
     const runtime = await loadGhosttyRuntime();
     const grapheme = `e${"\u0301".repeat(64)}`;
-    core.write(`\x1b[1;3;4;8;9;53;38;2;123;45;67;48;2;9;8;7m${grapheme}\x1b[0m界🙂`);
+    core.write(
+      `\x1b[1;3;4;8;9;53;38;2;123;45;67;48;2;9;8;7m${grapheme}\x1b[0m界🙂`,
+    );
     const cells = core.snapshot().rowData[0]!.cells;
     expect(cells[0]).toEqual({
       text: grapheme,
@@ -132,16 +147,21 @@ describe("GhosttyTerminalCore snapshots", () => {
       underline: true,
       selected: false,
     });
-    expect(cells.slice(1, 5).map(({ text, wide }) => ({ text, wide }))).toEqual([
-      { text: "界", wide: 0 },
-      { text: "", wide: GHOSTTY_CELL_WIDE.spacerTail },
-      { text: "🙂", wide: 0 },
-      { text: "", wide: GHOSTTY_CELL_WIDE.spacerTail },
-    ]);
+    expect(cells.slice(1, 5).map(({ text, wide }) => ({ text, wide }))).toEqual(
+      [
+        { text: "界", wide: 0 },
+        { text: "", wide: GHOSTTY_CELL_WIDE.spacerTail },
+        { text: "🙂", wide: 0 },
+        { text: "", wide: GHOSTTY_CELL_WIDE.spacerTail },
+      ],
+    );
 
     runtime.memory.grow(1);
     core.setSelection({ x: 0, y: 0 }, { x: 2, y: 0 });
-    expect(core.snapshot().rowData[0]!.cells[0]).toEqual({ ...cells[0], selected: true });
+    expect(core.snapshot().rowData[0]!.cells[0]).toEqual({
+      ...cells[0],
+      selected: true,
+    });
     core.clearSelection();
     expect(core.snapshot().rowData[0]!.cells[0]).toEqual(cells[0]);
 
@@ -165,14 +185,42 @@ describe("GhosttyTerminalCore snapshots", () => {
       core
         .snapshot()
         .rowData[0]!.cells.slice(0, 6)
-        .map(({ text, foreground, background }) => ({ text, foreground, background })),
+        .map(({ text, foreground, background }) => ({
+          text,
+          foreground,
+          background,
+        })),
     ).toEqual([
-      { text: "F", foreground: { r: 123, g: 45, b: 67 }, background: { r: 0, g: 0, b: 0 } },
-      { text: "B", foreground: { r: 255, g: 255, b: 255 }, background: { r: 9, g: 8, b: 7 } },
-      { text: "D", foreground: { r: 255, g: 255, b: 255 }, background: { r: 0, g: 0, b: 0 } },
-      { text: "C", foreground: { r: 12, g: 34, b: 56 }, background: { r: 78, g: 90, b: 123 } },
-      { text: "E", foreground: { r: 255, g: 255, b: 255 }, background: { r: 0, g: 0, b: 0 } },
-      { text: "", foreground: { r: 255, g: 255, b: 255 }, background: { r: 0, g: 0, b: 0 } },
+      {
+        text: "F",
+        foreground: { r: 123, g: 45, b: 67 },
+        background: { r: 0, g: 0, b: 0 },
+      },
+      {
+        text: "B",
+        foreground: { r: 255, g: 255, b: 255 },
+        background: { r: 9, g: 8, b: 7 },
+      },
+      {
+        text: "D",
+        foreground: { r: 255, g: 255, b: 255 },
+        background: { r: 0, g: 0, b: 0 },
+      },
+      {
+        text: "C",
+        foreground: { r: 12, g: 34, b: 56 },
+        background: { r: 78, g: 90, b: 123 },
+      },
+      {
+        text: "E",
+        foreground: { r: 255, g: 255, b: 255 },
+        background: { r: 0, g: 0, b: 0 },
+      },
+      {
+        text: "",
+        foreground: { r: 255, g: 255, b: 255 },
+        background: { r: 0, g: 0, b: 0 },
+      },
     ]);
   });
 
@@ -183,14 +231,21 @@ describe("GhosttyTerminalCore snapshots", () => {
       background: { r: 0, g: 0, b: 0 },
       cursor: { r: 255, g: 255, b: 255 },
     };
-    const palette = Array.from({ length: 16 }, (_, index) => ({ r: index, g: 1, b: 2 }));
+    const palette = Array.from({ length: 16 }, (_, index) => ({
+      r: index,
+      g: 1,
+      b: 2,
+    }));
     core.write("\x1b[31mR\x1b[38;5;196mX\x1b[0m");
     core.setTheme({ ...theme, palette });
     let cells = core.snapshot().rowData[0]!.cells;
     expect(cells[0]!.foreground).toEqual({ r: 1, g: 1, b: 2 });
     expect(cells[1]!.foreground).toEqual({ r: 255, g: 0, b: 0 });
 
-    core.setTheme({ ...theme, palette: palette.map((color) => ({ ...color, g: 9 })) });
+    core.setTheme({
+      ...theme,
+      palette: palette.map((color) => ({ ...color, g: 9 })),
+    });
     cells = core.snapshot().rowData[0]!.cells;
     expect(cells[0]!.foreground).toEqual({ r: 1, g: 9, b: 2 });
     expect(cells[1]!.foreground).toEqual({ r: 255, g: 0, b: 0 });
@@ -214,7 +269,8 @@ describe("GhosttyTerminalCore snapshots", () => {
     ).toEqual([grapheme, "X"]);
     expect(alloc).toHaveBeenCalledTimes(1);
     const allocation = alloc.mock.results[0]!;
-    if (allocation.type !== "return") throw new Error("Grapheme allocation did not return");
+    if (allocation.type !== "return")
+      throw new Error("Grapheme allocation did not return");
     const buffer = allocation.value;
     const capacity = alloc.mock.calls[0]![0];
 
@@ -232,7 +288,10 @@ describe("GhosttyTerminalCore snapshots", () => {
       const [core, reference] = await Promise.all([createCore(), createCore()]);
       const initial = "\x1b[31m";
       let state = createSession(initial);
-      const first = readTerminalOutputUpdate(state.output, INITIAL_TERMINAL_OUTPUT_CURSOR);
+      const first = readTerminalOutputUpdate(
+        state.output,
+        INITIAL_TERMINAL_OUTPUT_CURSOR,
+      );
       writeTerminalOutputUpdate(core, first);
       reference.resetAndWrite(initial);
       let cursor = first.cursor;
@@ -248,7 +307,8 @@ describe("GhosttyTerminalCore snapshots", () => {
         inputs.push(data);
         state = append(state, data);
         const update = readTerminalOutputUpdate(state.output, cursor);
-        if (update.type !== "append") throw new Error(`Expected append, received ${update.type}`);
+        if (update.type !== "append")
+          throw new Error(`Expected append, received ${update.type}`);
         receivedCharacters += update.data.length;
         writeTerminalOutputUpdate(core, update);
         cursor = update.cursor;
@@ -265,7 +325,10 @@ describe("GhosttyTerminalCore snapshots", () => {
   it("preserves Unicode and split ANSI parser state across batched renderer reads", async () => {
     const [core, reference] = await Promise.all([createCore(), createCore()]);
     let state = createSession("");
-    const first = readTerminalOutputUpdate(state.output, INITIAL_TERMINAL_OUTPUT_CURSOR);
+    const first = readTerminalOutputUpdate(
+      state.output,
+      INITIAL_TERMINAL_OUTPUT_CURSOR,
+    );
     writeTerminalOutputUpdate(core, first);
     let cursor = first.cursor;
     const reset = vi.spyOn(core, "resetAndWrite");
@@ -290,7 +353,8 @@ describe("GhosttyTerminalCore snapshots", () => {
       state = append(state, data);
       if (index % 3 !== 0 && index !== inputs.length - 1) continue;
       const update = readTerminalOutputUpdate(state.output, cursor);
-      if (update.type !== "append") throw new Error(`Expected append, received ${update.type}`);
+      if (update.type !== "append")
+        throw new Error(`Expected append, received ${update.type}`);
       received += update.data;
       writeTerminalOutputUpdate(core, update);
       cursor = update.cursor;
@@ -310,7 +374,10 @@ describe("GhosttyTerminalCore snapshots", () => {
     replies.length = 0;
 
     let state = createSession("");
-    const initial = readTerminalOutputUpdate(state.output, INITIAL_TERMINAL_OUTPUT_CURSOR);
+    const initial = readTerminalOutputUpdate(
+      state.output,
+      INITIAL_TERMINAL_OUTPUT_CURSOR,
+    );
     writeTerminalOutputUpdate(core, initial);
     let cursor = initial.cursor;
     for (let index = 0; index < 1000; index += 1) {
@@ -324,21 +391,30 @@ describe("GhosttyTerminalCore snapshots", () => {
     const update = readTerminalOutputUpdate(state.output, cursor);
     writeTerminalOutputUpdate(core, update);
 
-    expect({ type: update.type, replies }).toEqual({ type: "append", replies: ["\x1b[0n"] });
+    expect({ type: update.type, replies }).toEqual({
+      type: "append",
+      replies: ["\x1b[0n"],
+    });
   });
 
   it("recovers a lagging renderer once from bounded output and resumes appending", async () => {
     const [core, reference] = await Promise.all([createCore(), createCore()]);
     let state = createSession("\x1b[31mold");
-    const initial = readTerminalOutputUpdate(state.output, INITIAL_TERMINAL_OUTPUT_CURSOR);
+    const initial = readTerminalOutputUpdate(
+      state.output,
+      INITIAL_TERMINAL_OUTPUT_CURSOR,
+    );
     writeTerminalOutputUpdate(core, initial);
     const reset = vi.spyOn(core, "resetAndWrite");
     const data = "line\r\n".repeat(8192);
     for (let index = 0; index < 16; index += 1) state = append(state, data);
 
     const recovery = readTerminalOutputUpdate(state.output, initial.cursor);
-    if (recovery.type !== "reset") throw new Error(`Expected reset, received ${recovery.type}`);
-    expect(new TextEncoder().encode(recovery.data).byteLength).toBe(MAX_TERMINAL_SCREEN_BYTES);
+    if (recovery.type !== "reset")
+      throw new Error(`Expected reset, received ${recovery.type}`);
+    expect(new TextEncoder().encode(recovery.data).byteLength).toBe(
+      MAX_TERMINAL_SCREEN_BYTES,
+    );
     writeTerminalOutputUpdate(core, recovery);
     reference.resetAndWrite(recovery.data);
     expect(core.snapshot()).toEqual(reference.snapshot());
@@ -358,7 +434,10 @@ describe("GhosttyTerminalCore snapshots", () => {
     state = append(state, "\r\nduring ");
     state = append(state, "🙂 load");
     const core = await pendingCore;
-    const first = readTerminalOutputUpdate(state.output, INITIAL_TERMINAL_OUTPUT_CURSOR);
+    const first = readTerminalOutputUpdate(
+      state.output,
+      INITIAL_TERMINAL_OUTPUT_CURSOR,
+    );
     writeTerminalOutputUpdate(core, first);
     const reference = await createCore();
     reference.resetAndWrite(terminalOutputText(state.output));
@@ -376,7 +455,10 @@ describe("GhosttyTerminalCore snapshots", () => {
   it("resets real Ghostty for a repeated scroll-back and a fresh attach", async () => {
     const [core, reference] = await Promise.all([createCore(), createCore()]);
     let state = createSession("hello");
-    const initial = readTerminalOutputUpdate(state.output, INITIAL_TERMINAL_OUTPUT_CURSOR);
+    const initial = readTerminalOutputUpdate(
+      state.output,
+      INITIAL_TERMINAL_OUTPUT_CURSOR,
+    );
     writeTerminalOutputUpdate(core, initial);
     let cursor = initial.cursor;
 

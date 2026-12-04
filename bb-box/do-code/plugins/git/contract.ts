@@ -128,7 +128,10 @@ const OnResource = { threadId: Type.String(), resourceId: Type.String() };
  * For what looks at a thread's work without having picked a resource: without `resourceId` it
  * is the worktree or repository the thread is standing in, else the one it made last.
  */
-const OnWork = { threadId: Type.String(), resourceId: Type.Optional(Type.String()) };
+const OnWork = {
+  threadId: Type.String(),
+  resourceId: Type.Optional(Type.String()),
+};
 
 export const git = contract("git", {
   worktree: op({
@@ -143,14 +146,21 @@ export const git = contract("git", {
       }),
       base: Type.Optional(
         Type.String({
-          description: "The branch to start from. Default: the repository's default branch.",
+          description:
+            "The branch to start from. Default: the repository's default branch.",
         }),
       ),
       branch: Type.Optional(
-        Type.String({ description: "A name for the new branch. Default: named after the thread." }),
+        Type.String({
+          description:
+            "A name for the new branch. Default: named after the thread.",
+        }),
       ),
       machine: Type.Optional(
-        Type.String({ description: "The machine, by name. Default: the one you are working on." }),
+        Type.String({
+          description:
+            "The machine, by name. Default: the one you are working on.",
+        }),
       ),
       setup: Type.Optional(
         Type.String({
@@ -173,14 +183,17 @@ export const git = contract("git", {
        * How the setup command ended, when this call saw it end: it was over at once, or the
        * machine cannot run a command in the background and the call waited for it.
        */
-      setup: Type.Optional(Type.Object({ exitCode: Type.Number(), output: Type.String() })),
+      setup: Type.Optional(
+        Type.Object({ exitCode: Type.Number(), output: Type.String() }),
+      ),
       /**
        * The background command the setup is running as, such as `b1`, when this call started
        * it and left it running. The thread is sent word when it ends.
        */
       setupJob: Type.Optional(Type.String()),
     }),
-    description: "Make a git worktree on a new branch for a thread and have the thread work in it",
+    description:
+      "Make a git worktree on a new branch for a thread and have the thread work in it",
     doors: {
       agent: {
         name: "worktree",
@@ -211,8 +224,11 @@ export const git = contract("git", {
       state: StateShape,
       files: Type.Array(Type.Unsafe<GitFile>(Type.Any())),
     }),
-    description: "A worktree's or repository's state, and the files that differ from its base",
-    doors: { http: { method: "GET", path: "/git/:threadId/:resourceId/status" } },
+    description:
+      "A worktree's or repository's state, and the files that differ from its base",
+    doors: {
+      http: { method: "GET", path: "/git/:threadId/:resourceId/status" },
+    },
   }),
   diff: op({
     scope: "thread",
@@ -227,7 +243,11 @@ export const git = contract("git", {
        * next commit would take.
        */
       against: Type.Optional(
-        Type.Union([Type.Literal("base"), Type.Literal("head"), Type.Literal("staged")]),
+        Type.Union([
+          Type.Literal("base"),
+          Type.Literal("head"),
+          Type.Literal("staged"),
+        ]),
       ),
     }),
     output: Type.Object({
@@ -236,7 +256,8 @@ export const git = contract("git", {
       /** Whether the patch was cut for being too long. */
       truncated: Type.Boolean(),
     }),
-    description: "Everything a worktree or repository changed against its base, as a patch",
+    description:
+      "Everything a worktree or repository changed against its base, as a patch",
     doors: { http: { method: "GET", path: "/git/:threadId/:resourceId/diff" } },
   }),
   /** A file as it was at a revision, for showing it whole beside what it became. */
@@ -303,10 +324,16 @@ export const git = contract("git", {
       worktrees: Type.Array(Type.Unsafe<ListedWorktree>(Type.Any())),
       /** Machines that could not be asked, with why: their worktrees are listed as last known. */
       unreachable: Type.Array(
-        Type.Object({ machineId: Type.String(), machine: Type.String(), reason: Type.String() }),
+        Type.Object({
+          machineId: Type.String(),
+          machine: Type.String(),
+          reason: Type.String(),
+        }),
       ),
       rules: Type.Optional(Type.Unsafe<WorktreeRules>(Type.Any())),
-      lastRun: Type.Optional(Type.Union([Type.Unsafe<WorktreeReport>(Type.Any()), Type.Null()])),
+      lastRun: Type.Optional(
+        Type.Union([Type.Unsafe<WorktreeReport>(Type.Any()), Type.Null()]),
+      ),
     }),
     description: "The worktrees your threads made, on every machine",
     doors: { http: { method: "GET", path: "/worktrees" } },
@@ -319,12 +346,18 @@ export const git = contract("git", {
     scope: "store",
     kind: "write",
     input: Type.Object({
-      worktrees: Type.Array(Type.Object({ machineId: Type.String(), path: Type.String() }), {
-        maxItems: 500,
-      }),
+      worktrees: Type.Array(
+        Type.Object({ machineId: Type.String(), path: Type.String() }),
+        {
+          maxItems: 500,
+        },
+      ),
     }),
-    output: Type.Object({ results: Type.Array(Type.Unsafe<WorktreeOutcome>(Type.Any())) }),
-    description: "Remove worktrees from their machines, keeping any with uncommitted changes",
+    output: Type.Object({
+      results: Type.Array(Type.Unsafe<WorktreeOutcome>(Type.Any())),
+    }),
+    description:
+      "Remove worktrees from their machines, keeping any with uncommitted changes",
     doors: { http: { method: "POST", path: "/worktrees/remove" } },
   }),
   setWorktreeRules: op({
@@ -334,10 +367,19 @@ export const git = contract("git", {
     input: Type.Object({
       rules: Type.Object({
         threadDeleted: Type.Boolean(),
-        archivedDays: Type.Union([Type.Integer({ minimum: 0, maximum: 3650 }), Type.Null()]),
+        archivedDays: Type.Union([
+          Type.Integer({ minimum: 0, maximum: 3650 }),
+          Type.Null(),
+        ]),
         prMerged: Type.Boolean(),
-        idleDays: Type.Union([Type.Integer({ minimum: 1, maximum: 3650 }), Type.Null()]),
-        keepAtMost: Type.Union([Type.Integer({ minimum: 1, maximum: 10_000 }), Type.Null()]),
+        idleDays: Type.Union([
+          Type.Integer({ minimum: 1, maximum: 3650 }),
+          Type.Null(),
+        ]),
+        keepAtMost: Type.Union([
+          Type.Integer({ minimum: 1, maximum: 10_000 }),
+          Type.Null(),
+        ]),
       }),
     }),
     output: Type.Unsafe<WorktreeRules>(Type.Any()),
@@ -381,7 +423,9 @@ export const git = contract("git", {
     audit: false,
     input: Type.Object({
       threadId: Type.String(),
-      worktree: Type.Optional(Type.Object({ machineId: Type.String(), path: Type.String() })),
+      worktree: Type.Optional(
+        Type.Object({ machineId: Type.String(), path: Type.String() }),
+      ),
       tracked: Type.Optional(
         Type.Array(
           Type.Object({

@@ -14,7 +14,11 @@ import {
   type LivenessTimings,
   watchLiveness,
 } from "@do-code/computers/liveness";
-import { CONNECT_PATH, REVOKED_CLOSE_CODE, SUPERSEDED_CLOSE_CODE } from "@do-code/protocol";
+import {
+  CONNECT_PATH,
+  REVOKED_CLOSE_CODE,
+  SUPERSEDED_CLOSE_CODE,
+} from "@do-code/protocol";
 import WebSocket from "ws";
 import { afterTry, believed, noRefusals } from "./refused.ts";
 
@@ -106,7 +110,10 @@ export async function keepConnected(
     if (stopped()) break;
     if (closed === REVOKED_CLOSE_CODE) return "revoked";
     if (closed === SUPERSEDED_CLOSE_CODE) return "superseded";
-    const delay = Math.min((options.backoffMs ?? 1_000) * 2 ** attempt++, MAX_BACKOFF_MS);
+    const delay = Math.min(
+      (options.backoffMs ?? 1_000) * 2 ** attempt++,
+      MAX_BACKOFF_MS,
+    );
     const inSeconds = Math.round(delay / 100) / 10;
     log(
       refusals.count > 0
@@ -115,7 +122,11 @@ export async function keepConnected(
     );
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, delay);
-      signal?.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
+      signal?.addEventListener(
+        "abort",
+        () => (clearTimeout(timer), resolve()),
+        { once: true },
+      );
     });
   }
   return "stopped";

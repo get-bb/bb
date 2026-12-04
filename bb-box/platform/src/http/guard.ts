@@ -13,7 +13,11 @@
  * loopback-only `/bb/publish`) are attached to those routes, never decided here from a prefix.
  */
 import { ByteSize, Effect } from "effect";
-import { HttpIncomingMessage, HttpRouter, HttpServerRequest } from "effect/http";
+import {
+  HttpIncomingMessage,
+  HttpRouter,
+  HttpServerRequest,
+} from "effect/http";
 import { forbidden, invalidInput } from "../errors.ts";
 import { originFor, Settings } from "../settings.ts";
 import { isPlainPath } from "../plain.ts";
@@ -28,7 +32,9 @@ export const Guard = HttpRouter.middleware(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         if (originFor(settings, header(request, "host")) === undefined) {
-          return refusal(forbidden("The platform does not answer to this address."));
+          return refusal(
+            forbidden("The platform does not answer to this address."),
+          );
         }
         if (!isPlainPath(request.url)) {
           return refusal(invalidInput("This address is not in plain form."));

@@ -12,7 +12,9 @@ export interface SafeErrorLogAttributes {
 }
 
 function readSafeLabel(value: unknown): string | undefined {
-  return typeof value === "string" && SAFE_ERROR_LABEL.test(value) ? value : undefined;
+  return typeof value === "string" && SAFE_ERROR_LABEL.test(value)
+    ? value
+    : undefined;
 }
 
 function sanitizeStackUrl(value: string): string {
@@ -36,7 +38,10 @@ function readSafeStack(error: Error): string | undefined {
   try {
     const frames = error.stack
       ?.split(/\r?\n/)
-      .filter((line) => /^\s*at\s+/.test(line) || /^[^@\s]+@(?:https?|file):\/\//.test(line))
+      .filter(
+        (line) =>
+          /^\s*at\s+/.test(line) || /^[^@\s]+@(?:https?|file):\/\//.test(line),
+      )
       .slice(0, STACK_FRAME_LIMIT)
       .map(sanitizeStackFrame);
     return frames && frames.length > 0 ? frames.join("\n") : undefined;
@@ -61,10 +66,20 @@ function readTraceId(error: unknown): string | undefined {
     const seen = new Set<object>();
     let current: unknown = error;
 
-    while (typeof current === "object" && current !== null && !seen.has(current)) {
+    while (
+      typeof current === "object" &&
+      current !== null &&
+      !seen.has(current)
+    ) {
       seen.add(current);
-      const record = current as { readonly cause?: unknown; readonly traceId?: unknown };
-      if (typeof record.traceId === "string" && SAFE_TRACE_ID.test(record.traceId)) {
+      const record = current as {
+        readonly cause?: unknown;
+        readonly traceId?: unknown;
+      };
+      if (
+        typeof record.traceId === "string" &&
+        SAFE_TRACE_ID.test(record.traceId)
+      ) {
         return record.traceId;
       }
       current = record.cause;

@@ -8,12 +8,19 @@ import {
 } from "react";
 import { useLocation } from "@tanstack/react-router";
 
-import { getSwipeRightPanel, listenForSwipes, resolveSwipeAction } from "../doCodeSwipe"; // do-code
+import {
+  getSwipeRightPanel,
+  listenForSwipes,
+  resolveSwipeAction,
+} from "../doCodeSwipe"; // do-code
 import { isRichTextBoldShortcut, resolveShortcutCommand } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
-import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
+import {
+  selectThreadTerminalUiState,
+  useTerminalUiStateStore,
+} from "../terminalUiStateStore";
 import { keybindingsAtom } from "../state/server";
 import {
   PanelAnimationSuppressionProvider,
@@ -23,7 +30,10 @@ import {
 import { useThreadVisitedMigration } from "../hooks/useThreadVisitedMigration";
 import ThreadSidebar from "./Sidebar";
 import { SettingsSidebarNav } from "./settings/SettingsSidebarNav";
-import { SidebarBrandWidthProbe, SidebarChromeHeader } from "./sidebar/SidebarChrome";
+import {
+  SidebarBrandWidthProbe,
+  SidebarChromeHeader,
+} from "./sidebar/SidebarChrome";
 import { MainAppLocationTracker } from "./sidebar/mainAppLocation";
 import { useProject } from "../state/entities";
 import {
@@ -45,7 +55,9 @@ function readViewportWidth(): number {
 }
 
 function SidebarControl() {
-  const usagePageOpen = useLocation({ select: (location) => location.pathname === "/usage" });
+  const usagePageOpen = useLocation({
+    select: (location) => location.pathname === "/usage",
+  });
   const keybindings = useAtomValue(keybindingsAtom);
   const { toggleSidebar, isMobile, open, openMobile } = useAppSidebar();
 
@@ -68,8 +80,9 @@ function SidebarControl() {
         return;
       }
       if (
-        resolveShortcutCommand(event, keybindings, { context: { usagePageOpen } }) !==
-        "sidebar.toggle"
+        resolveShortcutCommand(event, keybindings, {
+          context: { usagePageOpen },
+        }) !== "sidebar.toggle"
       )
         return;
 
@@ -105,7 +118,8 @@ function SwipeNavigation() {
   useEffect(() => {
     if (!isMobile) return;
     return listenForSwipes({
-      isSidebarOpen: () => openMobile || getSwipeRightPanel()?.isOpen() === true,
+      isSidebarOpen: () =>
+        openMobile || getSwipeRightPanel()?.isOpen() === true,
       onSwipe: (direction) => {
         const rightPanel = getSwipeRightPanel();
         const action = resolveSwipeAction(direction, {
@@ -152,7 +166,8 @@ function NavigationHistoryShortcuts() {
           modelPickerOpen: isModelPickerOpen(),
         },
       });
-      if (command !== "navigation.back" && command !== "navigation.forward") return;
+      if (command !== "navigation.back" && command !== "navigation.forward")
+        return;
 
       event.preventDefault();
       event.stopPropagation();
@@ -189,19 +204,29 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
  * window's edges on a wide screen and the whole window on a phone.
  */
 function AppShellFrame({ children }: { children: ReactNode }) {
-  const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
-    usePanelAnimationSettings();
+  const {
+    active: panelAnimationsActive,
+    durationMs: panelAnimationDurationMs,
+  } = usePanelAnimationSettings();
   useThreadVisitedMigration();
   const { isMobile, state, openMobile } = useAppSidebar();
   const pathname = useLocation({ select: (location) => location.pathname });
   const panelAnimationsSuppressed = usePanelNavigationSuppression(pathname);
-  const routePanelAnimationsActive = panelAnimationsActive && !panelAnimationsSuppressed;
-  const isOnSettings = pathname === "/settings" || pathname.startsWith("/settings/");
+  const routePanelAnimationsActive =
+    panelAnimationsActive && !panelAnimationsSuppressed;
+  const isOnSettings =
+    pathname === "/settings" || pathname.startsWith("/settings/");
   // Subscribed rather than read once: the sidebar's widest must track the window's size.
-  const viewportWidth = useSyncExternalStore(subscribeToViewportWidth, readViewportWidth);
+  const viewportWidth = useSyncExternalStore(
+    subscribeToViewportWidth,
+    readViewportWidth,
+  );
   const [brandWidth, setBrandWidth] = useState(0);
   const sidebarMinimumWidth = resolveThreadSidebarMinimumWidth(brandWidth);
-  const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(viewportWidth, sidebarMinimumWidth);
+  const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(
+    viewportWidth,
+    sidebarMinimumWidth,
+  );
 
   return (
     <PanelAnimationSuppressionProvider value={panelAnimationsSuppressed}>
@@ -212,7 +237,11 @@ function AppShellFrame({ children }: { children: ReactNode }) {
         data-left-sidebar={state}
         data-mobile-sheet={isMobile && openMobile ? "" : undefined}
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
-        style={{ "--panel-animation-duration": `${panelAnimationDurationMs}ms` } as CSSProperties}
+        style={
+          {
+            "--panel-animation-duration": `${panelAnimationDurationMs}ms`,
+          } as CSSProperties
+        }
       >
         <SidebarBrandWidthProbe onWidthChange={setBrandWidth} />
         <ProjectProjectionRetention />

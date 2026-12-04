@@ -27,23 +27,29 @@ function Probe() {
 function mockLayout() {
   const stack = new DisposableStack();
   fontSize = 16;
-  stack.use(vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1800));
-  stack.use(vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(1000));
   stack.use(
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      if (this.hasAttribute("data-thread-find-bar")) {
-        const gap = 0.75 * fontSize;
-        return new DOMRect(
-          200 + 1800 - gap - 17.5 * fontSize,
-          100 + gap,
-          17.5 * fontSize,
-          2.25 * fontSize,
-        );
-      }
-      return new DOMRect(200, 100, 1800, 1000);
-    }),
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1800),
+  );
+  stack.use(
+    vi
+      .spyOn(HTMLElement.prototype, "clientHeight", "get")
+      .mockReturnValue(1000),
+  );
+  stack.use(
+    vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.hasAttribute("data-thread-find-bar")) {
+          const gap = 0.75 * fontSize;
+          return new DOMRect(
+            200 + 1800 - gap - 17.5 * fontSize,
+            100 + gap,
+            17.5 * fontSize,
+            2.25 * fontSize,
+          );
+        }
+        return new DOMRect(200, 100, 1800, 1000);
+      }),
   );
   stack.use(
     vi.spyOn(window, "getComputedStyle").mockReturnValue({
@@ -58,7 +64,10 @@ function mockLayout() {
 
 function find(open: boolean) {
   return (
-    <ChatCanvas composerOverlayElement={null} detailsCardTopInset={open ? 48 : 0}>
+    <ChatCanvas
+      composerOverlayElement={null}
+      detailsCardTopInset={open ? 48 : 0}
+    >
       {open ? <div data-thread-find-bar /> : null}
       <Probe />
     </ChatCanvas>

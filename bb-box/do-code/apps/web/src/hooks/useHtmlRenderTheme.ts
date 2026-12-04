@@ -1,4 +1,7 @@
-import { HTML_RENDER_DEFAULT_FONTS, htmlRenderTheme } from "@do-code/shared/htmlRender";
+import {
+  HTML_RENDER_DEFAULT_FONTS,
+  htmlRenderTheme,
+} from "@do-code/shared/htmlRender";
 import { useSyncExternalStore } from "react";
 
 import { appearanceFontStack } from "../appearanceFonts";
@@ -21,7 +24,9 @@ function resolveActiveThemeColors(
   halves: ThemeHalves | null,
   appearance: ThemeAppearance,
 ) {
-  const definition = getThemeDefinition(resolveThemeHalf(theme, halves, appearance));
+  const definition = getThemeDefinition(
+    resolveThemeHalf(theme, halves, appearance),
+  );
   return definition === null
     ? getStandardThemeColors(appearance)
     : (getThemeColorsForMode(definition, appearance) ?? definition.colors);
@@ -39,7 +44,10 @@ export function useHtmlRenderTheme() {
   const mono = useClientSettings((settings) => settings.fontFamilyCode);
   return htmlRenderTheme(
     Object.fromEntries(
-      Object.entries(colors).map(([role, color]) => [role, themeColorToHex(color) ?? color]),
+      Object.entries(colors).map(([role, color]) => [
+        role,
+        themeColorToHex(color) ?? color,
+      ]),
     ) as typeof colors,
     resolvedTheme,
     {

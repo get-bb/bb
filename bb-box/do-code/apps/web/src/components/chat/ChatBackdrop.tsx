@@ -115,7 +115,9 @@ function Backdrop({
       if (!hasFastWebGL()) return;
       setColors(readColors(host));
       // A theme's colours are custom properties in the root's inline style.
-      theme = new MutationObserver(() => setColors((current) => readColors(host) ?? current));
+      theme = new MutationObserver(() =>
+        setColors((current) => readColors(host) ?? current),
+      );
       theme.observe(document.documentElement, {
         attributes: true,
         attributeFilter: ["class", "data-theme-id", "style"],
@@ -135,7 +137,10 @@ function Backdrop({
       data-quiet={quiet ? "true" : "false"}
       className="chat-backdrop"
     >
-      <div className="chat-backdrop-wash" data-covered={shown ? "" : undefined} />
+      <div
+        className="chat-backdrop-wash"
+        data-covered={shown ? "" : undefined}
+      />
       {colors !== null ? (
         <div className="chat-backdrop-live" data-shown={shown ? "" : undefined}>
           <LiveShader

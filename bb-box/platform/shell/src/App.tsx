@@ -44,7 +44,8 @@ import { PhoneBar, Rail, usePhone } from "./Rail.tsx";
  * The browser's own checks on a field (required, a least length), which Astryx's TextInput does
  * not name but hands to its input with any other attribute.
  */
-const checks = (attributes: InputHTMLAttributes<HTMLInputElement>) => attributes as object;
+const checks = (attributes: InputHTMLAttributes<HTMLInputElement>) =>
+  attributes as object;
 
 const messageOf = (failure: unknown) =>
   failure instanceof Error ? failure.message : "Something went wrong.";
@@ -70,7 +71,9 @@ export const appInPath = (address: string) => {
   const match = /^\/a\/([a-z0-9-]+)(\/.*)?$/.exec(url.pathname);
   // The query and fragment as written: a bare `?` or `#` included.
   const rest = url.href.slice(url.origin.length + url.pathname.length);
-  return match === null ? undefined : { id: match[1]!, path: `${match[2] ?? "/"}${rest}` };
+  return match === null
+    ? undefined
+    : { id: match[1]!, path: `${match[2] ?? "/"}${rest}` };
 };
 
 /** Where the shell is: its path, query and fragment (a bare `?` or `#` included). */
@@ -140,10 +143,13 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
     setValues((current) => ({ ...current, [field]: value }));
 
   useEffect(() => {
-    api.signUpState(link).then(setState, (failure) => setError(messageOf(failure)));
+    api
+      .signUpState(link)
+      .then(setState, (failure) => setError(messageOf(failure)));
   }, [link]);
 
-  if (state === undefined) return error === undefined ? null : <PageError message={error} />;
+  if (state === undefined)
+    return error === undefined ? null : <PageError message={error} />;
 
   const signingUp = state.signUp === "setup" || state.signUp === "invitation";
 
@@ -156,11 +162,18 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
     try {
       if (signingUp) {
         await api.signUp(
-          { name: field("name"), email: field("email"), password: field("password") },
+          {
+            name: field("name"),
+            email: field("email"),
+            password: field("password"),
+          },
           link,
         );
       } else {
-        await api.signIn({ email: field("email"), password: field("password") });
+        await api.signIn({
+          email: field("email"),
+          password: field("password"),
+        });
       }
       await onSignedIn();
     } catch (failure) {
@@ -184,8 +197,8 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
           justify="center"
           className="lead"
         >
-          Open the setup address printed where the platform was started. It makes the owner's
-          account.
+          Open the setup address printed where the platform was started. It
+          makes the owner's account.
         </Text>
       </CardPage>
     );
@@ -267,7 +280,14 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
           value={values.password}
           onChange={set("password")}
         />
-        {error && <Banner status="error" role="alert" title={error} collapsible={false} />}
+        {error && (
+          <Banner
+            status="error"
+            role="alert"
+            title={error}
+            collapsible={false}
+          />
+        )}
         <Button
           label={signingUp ? "Create account" : "Sign in"}
           type="submit"
@@ -329,13 +349,17 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   );
 
   const shown = appInPath(location_);
-  const app = shown === undefined ? undefined : apps.find((candidate) => candidate.id === shown.id);
+  const app =
+    shown === undefined
+      ? undefined
+      : apps.find((candidate) => candidate.id === shown.id);
   const rail = {
     me,
     apps,
     open: shown?.id,
     go,
-    signOut: () => void api.signOut().finally(() => tellFramesSignedOut().then(onSignedOut)),
+    signOut: () =>
+      void api.signOut().finally(() => tellFramesSignedOut().then(onSignedOut)),
   };
 
   return (
@@ -379,7 +403,13 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
  * bb box's own settings: one page of sections, each a component of its own with its heading.
  * Members is the only one today; another is one more line here.
  */
-function SettingsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
+function SettingsPage({
+  me,
+  onSignedOut,
+}: {
+  me: Me;
+  onSignedOut: () => void;
+}) {
   return (
     <Page title="Settings" description={me.workspace.name}>
       <MembersSection me={me} onSignedOut={onSignedOut} />
@@ -387,14 +417,20 @@ function SettingsPage({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) 
   );
 }
 
-function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
+function MembersSection({
+  me,
+  onSignedOut,
+}: {
+  me: Me;
+  onSignedOut: () => void;
+}) {
   const [members, setMembers] = useState<Person[]>([]);
   /** The list's version as last read: it changes with each join and each removal, and only then. */
   const [version, setVersion] = useState<string | undefined>(undefined);
   /** The invitation link made here, and whether someone has used it since. */
-  const [link, setLink] = useState<{ url: string; token: string; used: boolean } | undefined>(
-    undefined,
-  );
+  const [link, setLink] = useState<
+    { url: string; token: string; used: boolean } | undefined
+  >(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
   /** Why the list cannot be followed right now, while it cannot. */
   const [unfollowed, setUnfollowed] = useState<string | undefined>(undefined);
@@ -408,7 +444,8 @@ function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
       try {
         await action();
       } catch (failure) {
-        if (failure instanceof CallFailed && failure.status === 401) return onSignedOut();
+        if (failure instanceof CallFailed && failure.status === 401)
+          return onSignedOut();
         setError(messageOf(failure));
       }
     },
@@ -443,7 +480,8 @@ function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
           version = page.version;
         } catch (failure) {
           if (stop.signal.aborted) return;
-          if (failure instanceof CallFailed && failure.status === 401) return onSignedOut();
+          if (failure instanceof CallFailed && failure.status === 401)
+            return onSignedOut();
           setUnfollowed(messageOf(failure));
           await new Promise((resolve) => setTimeout(resolve, 5000));
         }
@@ -460,7 +498,8 @@ function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
     void api
       .signUpState({ kind: "invitation", token: link.token })
       .then((state) => {
-        if (current && state.signUp !== "invitation") setLink({ ...link, used: true });
+        if (current && state.signUp !== "invitation")
+          setLink({ ...link, used: true });
       })
       .catch(() => undefined);
     return () => void (current = false);
@@ -469,7 +508,12 @@ function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
   return (
     <Section title="Members" description="Everyone in this workspace.">
       {(error ?? unfollowed) && (
-        <Banner status="error" role="alert" title={error ?? unfollowed} collapsible={false} />
+        <Banner
+          status="error"
+          role="alert"
+          title={error ?? unfollowed}
+          collapsible={false}
+        />
       )}
       <Group title="People" list>
         {members.map((person) => (
@@ -481,7 +525,9 @@ function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
             end={
               <>
                 <Mark>{person.role === "owner" ? "Owner" : "Member"}</Mark>
-                {isOwner && person.role === "owner" && <span className="remove-gap" />}
+                {isOwner && person.role === "owner" && (
+                  <span className="remove-gap" />
+                )}
                 {isOwner && person.role !== "owner" && (
                   <Button
                     size="sm"
@@ -512,7 +558,11 @@ function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
                 onClick={() =>
                   act(async () => {
                     const { token, path } = await api.invite();
-                    setLink({ url: location.origin + path, token, used: false });
+                    setLink({
+                      url: location.origin + path,
+                      token,
+                      used: false,
+                    });
                   })
                 }
               />
@@ -541,7 +591,8 @@ function MembersSection({ me, onSignedOut }: { me: Me; onSignedOut: () => void }
           try {
             await api.remove(removing!.id);
           } catch (failure) {
-            if (failure instanceof CallFailed && failure.status === 401) onSignedOut();
+            if (failure instanceof CallFailed && failure.status === 401)
+              onSignedOut();
             throw failure;
           }
           await refresh();

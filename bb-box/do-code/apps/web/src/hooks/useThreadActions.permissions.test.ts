@@ -47,19 +47,25 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("../state/session", () => ({
   environmentSession: { sessionStateAtom: "session" },
-  readEnvironmentScope: (scope: string) => state.scopes.get(TEST_SERVER_ID)?.has(scope) === true,
+  readEnvironmentScope: (scope: string) =>
+    state.scopes.get(TEST_SERVER_ID)?.has(scope) === true,
 }));
 vi.mock("../state/use-atom-command", () => ({
-  useAtomCommand: (action: string) => async (request: { threadId?: string }) => {
-    state.requests.push({ action, ...request });
-    const scope =
-      action === "removeWorktree" ? AuthSourceControlWriteScope : AuthOrchestrationOperateScope;
-    if (!state.scopes.get(TEST_SERVER_ID)?.has(scope)) {
-      return AsyncResult.failure(Cause.fail(new Error("Server denied the request")));
-    }
-    state.afterRequest?.(action);
-    return AsyncResult.success(undefined);
-  },
+  useAtomCommand:
+    (action: string) => async (request: { threadId?: string }) => {
+      state.requests.push({ action, ...request });
+      const scope =
+        action === "removeWorktree"
+          ? AuthSourceControlWriteScope
+          : AuthOrchestrationOperateScope;
+      if (!state.scopes.get(TEST_SERVER_ID)?.has(scope)) {
+        return AsyncResult.failure(
+          Cause.fail(new Error("Server denied the request")),
+        );
+      }
+      state.afterRequest?.(action);
+      return AsyncResult.success(undefined);
+    },
 }));
 vi.mock("../state/use-atom-query-runner", () => ({
   useAtomQueryRunner: () => async () =>
@@ -94,7 +100,8 @@ vi.mock("../state/entities", () => ({
   readThreadShell: (ref: ScopedThreadRef) =>
     state.threads.find((thread) => thread.id === ref.threadId) ?? null,
   readThreadShells: () => state.threads,
-  readEnvironmentThreadRefs: () => state.threads.map((thread) => ({ threadId: thread.id })),
+  readEnvironmentThreadRefs: () =>
+    state.threads.map((thread) => ({ threadId: thread.id })),
   readProject: () => ({ workspaceRoot: "/project" }),
 }));
 vi.mock("../components/Sidebar.logic", () => ({
@@ -105,7 +112,8 @@ vi.mock("../composerDraftStore", () => ({
   useComposerDraftStore: (select: (store: unknown) => unknown) =>
     select({
       clearDraftThread: () => state.localEffects.push("clear-draft"),
-      clearProjectDraftThreadById: () => state.localEffects.push("clear-project-draft"),
+      clearProjectDraftThreadById: () =>
+        state.localEffects.push("clear-project-draft"),
     }),
 }));
 vi.mock("../terminalUiStateStore", () => ({
@@ -145,7 +153,9 @@ vi.mock("~/toasts", () => ({
     },
   },
 }));
-vi.mock("./useHandleNewThread", () => ({ useNewThreadHandler: () => async () => {} }));
+vi.mock("./useHandleNewThread", () => ({
+  useNewThreadHandler: () => async () => {},
+}));
 vi.mock("./useSettings", () => ({
   useClientSettings: (select: (settings: unknown) => unknown) =>
     select({
@@ -167,19 +177,23 @@ type ThreadActions = ReturnType<typeof useThreadActions>;
 const operations = [
   {
     name: "archive",
-    run: (actions: ThreadActions, ref: ScopedThreadRef) => actions.archiveThread(ref),
+    run: (actions: ThreadActions, ref: ScopedThreadRef) =>
+      actions.archiveThread(ref),
   },
   {
     name: "unarchive",
-    run: (actions: ThreadActions, ref: ScopedThreadRef) => actions.unarchiveThread(ref),
+    run: (actions: ThreadActions, ref: ScopedThreadRef) =>
+      actions.unarchiveThread(ref),
   },
   {
     name: "settle",
-    run: (actions: ThreadActions, ref: ScopedThreadRef) => actions.settleThread(ref),
+    run: (actions: ThreadActions, ref: ScopedThreadRef) =>
+      actions.settleThread(ref),
   },
   {
     name: "unsettle",
-    run: (actions: ThreadActions, ref: ScopedThreadRef) => actions.unsettleThread(ref),
+    run: (actions: ThreadActions, ref: ScopedThreadRef) =>
+      actions.unsettleThread(ref),
   },
   {
     name: "snooze",
@@ -188,16 +202,23 @@ const operations = [
   },
   {
     name: "unsnooze",
-    run: (actions: ThreadActions, ref: ScopedThreadRef) => actions.unsnoozeThread(ref),
+    run: (actions: ThreadActions, ref: ScopedThreadRef) =>
+      actions.unsnoozeThread(ref),
   },
-  { name: "pin", run: (actions: ThreadActions, ref: ScopedThreadRef) => actions.pinThread(ref) },
+  {
+    name: "pin",
+    run: (actions: ThreadActions, ref: ScopedThreadRef) =>
+      actions.pinThread(ref),
+  },
   {
     name: "unpin",
-    run: (actions: ThreadActions, ref: ScopedThreadRef) => actions.unpinThread(ref),
+    run: (actions: ThreadActions, ref: ScopedThreadRef) =>
+      actions.unpinThread(ref),
   },
   {
     name: "reorderPin",
-    run: (actions: ThreadActions, ref: ScopedThreadRef) => actions.reorderPinnedThread(ref, "b"),
+    run: (actions: ThreadActions, ref: ScopedThreadRef) =>
+      actions.reorderPinnedThread(ref, "b"),
   },
 ] as const;
 
@@ -225,20 +246,26 @@ beforeEach(() => {
 });
 
 describe("thread action permissions", () => {
-  it.each(operations)("$name requires the target environment's grant", async ({ run }) => {
-    const result = await run(useThreadActions(), target);
-    expect(result._tag).toBe("Failure");
-    expect(state.requests).toEqual([]);
-    expect(state.localEffects).toEqual([]);
-  });
+  it.each(operations)(
+    "$name requires the target environment's grant",
+    async ({ run }) => {
+      const result = await run(useThreadActions(), target);
+      expect(result._tag).toBe("Failure");
+      expect(state.requests).toEqual([]);
+      expect(state.localEffects).toEqual([]);
+    },
+  );
 
-  it.each(operations)("$name rechecks a retained callback after revocation", async ({ run }) => {
-    state.scopes.get(secondary)!.add(AuthOrchestrationOperateScope);
-    const actions = useThreadActions();
-    state.scopes.get(secondary)!.clear();
-    await run(actions, target);
-    expect(state.requests).toEqual([]);
-  });
+  it.each(operations)(
+    "$name rechecks a retained callback after revocation",
+    async ({ run }) => {
+      state.scopes.get(secondary)!.add(AuthOrchestrationOperateScope);
+      const actions = useThreadActions();
+      state.scopes.get(secondary)!.clear();
+      await run(actions, target);
+      expect(state.requests).toEqual([]);
+    },
+  );
 
   it.each(operations)(
     "$name works after the target gains only task permission",
@@ -247,7 +274,9 @@ describe("thread action permissions", () => {
       state.scopes.get(primary)!.clear();
       state.scopes.get(secondary)!.add(AuthOrchestrationOperateScope);
       expect((await run(actions, target))._tag).toBe("Success");
-      expect(state.requests).toEqual([expect.objectContaining({ action: name })]);
+      expect(state.requests).toEqual([
+        expect.objectContaining({ action: name }),
+      ]);
     },
   );
 
@@ -280,10 +309,13 @@ describe("thread action permissions", () => {
     const result = await useThreadActions().deleteThread(target);
 
     expect(result._tag).toBe("Failure");
-    if (result._tag !== "Failure") throw new Error("Expected permission denial");
+    if (result._tag !== "Failure")
+      throw new Error("Expected permission denial");
     const error = Cause.squash<unknown>(result.cause);
     expect(error).toBeInstanceOf(EnvironmentAuthorizationError);
-    expect(error).toMatchObject({ requiredScope: AuthOrchestrationOperateScope });
+    expect(error).toMatchObject({
+      requiredScope: AuthOrchestrationOperateScope,
+    });
     expect(state.requests).toEqual([]);
     expect(state.localEffects).toEqual([]);
   });
@@ -295,13 +327,17 @@ describe("thread action permissions", () => {
     expect(state.requests).toEqual([]);
     state.scopes.get(secondary)!.add(AuthOrchestrationOperateScope);
     expect((await actions.deleteThread(target))._tag).toBe("Success");
-    expect(state.requests).toEqual([expect.objectContaining({ action: "delete" })]);
+    expect(state.requests).toEqual([
+      expect.objectContaining({ action: "delete" }),
+    ]);
   });
 
   it("deletes a worktree thread and keeps its worktree", async () => {
     state.scopes.get(secondary)!.add(AuthOrchestrationOperateScope);
     state.threads[0]!.worktreePath = "/worktrees/thread";
-    expect((await useThreadActions().deleteThread(target))._tag).toBe("Success");
+    expect((await useThreadActions().deleteThread(target))._tag).toBe(
+      "Success",
+    );
     expect(state.confirm).not.toHaveBeenCalled();
     expect(state.requests.map((request) => request.action)).toEqual(["delete"]);
     expect(state.localEffects).toContain("clear-terminal-ui");

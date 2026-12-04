@@ -6,7 +6,12 @@
 import { formatDiffCount } from "~/model/diffCount";
 import { scopeThreadRef } from "~/model/environment";
 import type { ThreadId } from "@do-code/shared/types";
-import { FileDiffIcon, FolderIcon, GitBranchIcon, ServerIcon } from "~/lib/icons";
+import {
+  FileDiffIcon,
+  FolderIcon,
+  GitBranchIcon,
+  ServerIcon,
+} from "~/lib/icons";
 import type { ReactNode } from "react";
 
 import { parseDoCodePlace } from "../../doCodePlace";
@@ -19,7 +24,12 @@ import {
   type LostMachine,
   type Machine,
 } from "./MachinesModel";
-import { accessOf, asksAsCreator, knownCreator, usePeople } from "./people/store";
+import {
+  accessOf,
+  asksAsCreator,
+  knownCreator,
+  usePeople,
+} from "./people/store";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { cn } from "../../lib/utils";
 import { useThreadShell } from "../../state/entities";
@@ -54,7 +64,9 @@ function Fact(props: {
         "flex",
         THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
         // A second line: the row grows to hold it, the icon beside the first.
-        detail === null ? "items-center" : "h-auto items-start py-2 sm:h-auto [&>svg]:mt-px",
+        detail === null
+          ? "items-center"
+          : "h-auto items-start py-2 sm:h-auto [&>svg]:mt-px",
       )}
       aria-label={`${props.label}: ${props.value}${detail === null ? "" : `. ${detail}`}`}
       title={props.value}
@@ -64,7 +76,10 @@ function Fact(props: {
       <span className="flex min-w-0 flex-1 flex-col">
         <MiddleTruncate value={props.value} showTitle={false} />
         {detail === null ? null : (
-          <span className="mt-1 text-xs leading-snug text-muted-foreground" data-thread-detail-line>
+          <span
+            className="mt-1 text-xs leading-snug text-muted-foreground"
+            data-thread-detail-line
+          >
             {detail}
           </span>
         )}
@@ -81,12 +96,16 @@ function Fact(props: {
 function openComputers(): (() => void) | null {
   if (!inFrame()) return null;
   const session = frame();
-  const home = session.workspaces.find((workspace) => workspace.id === session.home);
+  const home = session.workspaces.find(
+    (workspace) => workspace.id === session.home,
+  );
   if (home?.apis["app.bb.machines"] === undefined) return null;
   return () =>
     void session
       .open("machines", "/")
-      .catch((failure: unknown) => console.warn("do-code: Machines did not open", failure));
+      .catch((failure: unknown) =>
+        console.warn("do-code: Machines did not open", failure),
+      );
 }
 
 /** A quiet link under a row's words. */
@@ -124,7 +143,11 @@ type Current = {
  * made read-only, removed). Only the creator may ask; whoever else reads the thread is never
  * asked for it.
  */
-function useThreadComputer(threadId: ThreadId, tracked: string | null, place: string | null) {
+function useThreadComputer(
+  threadId: ThreadId,
+  tracked: string | null,
+  place: string | null,
+) {
   const people = usePeople();
   const reads = accessOf(people, threadId) === "read";
   // Asked only for a thread listed as theirs: one that has just left the list (made private as
@@ -133,7 +156,8 @@ function useThreadComputer(threadId: ThreadId, tracked: string | null, place: st
   const seen = useComputersSeen();
   const current = useApiQuery<Current>(
     asks ? `thread-computer:${threadId}:${place ?? ""}:${seen}` : null,
-    async () => (await thisPage().call("machines.current", { threadId })) as Current,
+    async () =>
+      (await thisPage().call("machines.current", { threadId })) as Current,
     { keepAcrossKeys: true },
   );
   const computer = threadComputerOf({
@@ -144,7 +168,9 @@ function useThreadComputer(threadId: ThreadId, tracked: string | null, place: st
     me: people.me?.id ?? null,
     members: people.members,
   });
-  const directory = asks ? (current.data?.cwd ?? current.data?.home ?? null) : null;
+  const directory = asks
+    ? (current.data?.cwd ?? current.data?.home ?? null)
+    : null;
   return { computer, directory };
 }
 
@@ -155,7 +181,9 @@ const CARD_COUNT_FORMAT = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 1,
 });
 function formatCardCount(count: number): string {
-  return count < 1000 ? formatDiffCount(count) : CARD_COUNT_FORMAT.format(count);
+  return count < 1000
+    ? formatDiffCount(count)
+    : CARD_COUNT_FORMAT.format(count);
 }
 
 type Density = "full" | "compact" | "essential";
@@ -168,7 +196,10 @@ export function useThreadCardIsEmpty(threadId: ThreadId): boolean {
   return threadCardIsEmpty({ reads, worktreePath: thread?.worktreePath });
 }
 
-export function ThreadPlaceRows(props: { threadId: ThreadId; density: Density }) {
+export function ThreadPlaceRows(props: {
+  threadId: ThreadId;
+  density: Density;
+}) {
   const thread = useThreadShell(scopeThreadRef(props.threadId));
   const place = parseDoCodePlace(thread?.worktreePath);
   const repository = thread?.doCodeRepository ?? null;
@@ -187,13 +218,17 @@ export function ThreadPlaceRows(props: { threadId: ThreadId; density: Density })
         className={cn(
           "flex text-muted-foreground",
           THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
-          computers === null ? "items-center" : "h-auto items-start py-2 sm:h-auto [&>svg]:mt-px",
+          computers === null
+            ? "items-center"
+            : "h-auto items-start py-2 sm:h-auto [&>svg]:mt-px",
         )}
         data-thread-detail="no-machine"
       >
         <ServerIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className={THREAD_DETAILS_PANEL_LABEL_CLASS}>No machine yet</span>
+          <span className={THREAD_DETAILS_PANEL_LABEL_CLASS}>
+            No machine yet
+          </span>
           {computers === null ? null : (
             <ComputersLink open={computers}>Connect a computer</ComputersLink>
           )}
@@ -216,25 +251,37 @@ export function ThreadPlaceRows(props: { threadId: ThreadId; density: Density })
             <ComputersLink open={computers}>Computers</ComputersLink>
           )
         }
-        icon={<ServerIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />}
+        icon={
+          <ServerIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
+        }
       />
       {repository !== null && !folded ? (
         <Fact
           name="repository"
           label="Repository"
           value={repository}
-          icon={<RepositoryTile name={repository} className="size-4 shrink-0" />}
+          icon={
+            <RepositoryTile name={repository} className="size-4 shrink-0" />
+          }
         />
       ) : null}
       {/* The directory, unless it is the repository's own folder, which the row above names. */}
       {!folded &&
       (place !== null || path !== null) &&
-      !(repository !== null && path?.split("/").filter(Boolean).at(-1) === repository) ? (
+      !(
+        repository !== null &&
+        path?.split("/").filter(Boolean).at(-1) === repository
+      ) ? (
         <Fact
           name="directory"
           label="Directory"
           value={path ?? "~"}
-          icon={<FolderIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />}
+          icon={
+            <FolderIcon
+              className={THREAD_DETAILS_PANEL_ICON_CLASS}
+              aria-hidden
+            />
+          }
         />
       ) : null}
     </>
@@ -255,7 +302,9 @@ export function ThreadSourceControl(props: {
   // it is not asked before whose the thread is is known.
   const asks = asksAsCreator(accessOf(usePeople(), props.threadId));
   const status = useEnvironmentQuery(
-    thread?.worktreePath && asks ? repositoryStatusAtom(thread.worktreePath) : null,
+    thread?.worktreePath && asks
+      ? repositoryStatusAtom(thread.worktreePath)
+      : null,
   ).data;
   const branch = thread?.branch ?? null;
   const pullRequests = thread?.pullRequests ?? [];
@@ -267,7 +316,12 @@ export function ThreadSourceControl(props: {
   const folded = props.density === "essential";
 
   if (thread?.worktreePath == null) return null;
-  if (branch === null && pullRequests.length === 0 && changes === null && unavailable === null) {
+  if (
+    branch === null &&
+    pullRequests.length === 0 &&
+    changes === null &&
+    unavailable === null
+  ) {
     return null;
   }
   return (
@@ -282,14 +336,24 @@ export function ThreadSourceControl(props: {
             name="branch"
             label="Branch"
             value={branch}
-            icon={<GitBranchIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />}
+            icon={
+              <GitBranchIcon
+                className={THREAD_DETAILS_PANEL_ICON_CLASS}
+                aria-hidden
+              />
+            }
           />
         ) : null}
         {pullRequests.length > 0 && !folded ? (
-          <div className="px-1.5 py-1 text-xs" data-thread-detail="pull-requests">
+          <div
+            className="px-1.5 py-1 text-xs"
+            data-thread-detail="pull-requests"
+          >
             <ThreadPullRequestsMiniList
               pullRequests={pullRequests}
-              onOpenPullRequest={(event, url) => openPrLink(event, url, threadRef)}
+              onOpenPullRequest={(event, url) =>
+                openPrLink(event, url, threadRef)
+              }
             />
           </div>
         ) : null}
@@ -300,9 +364,15 @@ export function ThreadSourceControl(props: {
             onClick={props.onOpenChanges}
             data-thread-detail="changes"
           >
-            <FileDiffIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
+            <FileDiffIcon
+              className={THREAD_DETAILS_PANEL_ICON_CLASS}
+              aria-hidden
+            />
             <span
-              className={cn("min-w-0 flex-1 truncate text-left", THREAD_DETAILS_PANEL_LABEL_CLASS)}
+              className={cn(
+                "min-w-0 flex-1 truncate text-left",
+                THREAD_DETAILS_PANEL_LABEL_CLASS,
+              )}
             >
               Changes
             </span>
@@ -310,8 +380,12 @@ export function ThreadSourceControl(props: {
               className="flex shrink-0 items-center gap-1 font-mono text-xs tabular-nums"
               title={`+${formatDiffCount(changes.added)} -${formatDiffCount(changes.removed)}`}
             >
-              <span className="text-success">+{formatCardCount(changes.added)}</span>
-              <span className="text-destructive">-{formatCardCount(changes.removed)}</span>
+              <span className="text-success">
+                +{formatCardCount(changes.added)}
+              </span>
+              <span className="text-destructive">
+                -{formatCardCount(changes.removed)}
+              </span>
             </span>
           </ThreadDetailsControl>
         ) : null}

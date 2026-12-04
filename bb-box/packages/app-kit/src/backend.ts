@@ -14,7 +14,12 @@
  * under `/bb/raw/<prefix>/...`, HTTP or WebSocket, verified the same way with `op` `raw:<prefix>`.
  */
 import { createPublicKey, type KeyObject, verify } from "node:crypto";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
 import type { Duplex } from "node:stream";
 import { type WebSocket, WebSocketServer } from "ws";
 import type {
@@ -91,7 +96,11 @@ export interface RawHandlers {
     path: string,
   ) => void | Promise<void>;
   /** What it throws or rejects with closes the socket with `1011`. */
-  readonly websocket?: (socket: WebSocket, caller: Caller, path: string) => void | Promise<void>;
+  readonly websocket?: (
+    socket: WebSocket,
+    caller: Caller,
+    path: string,
+  ) => void | Promise<void>;
 }
 
 /**
@@ -108,7 +117,10 @@ export interface OpenHandlers {
     path: string,
   ) => void | Promise<void>;
   /** Whether to take this WebSocket (its `Authorization`, say); refused with `401` if not. */
-  readonly allow?: (request: IncomingMessage, path: string) => boolean | Promise<boolean>;
+  readonly allow?: (
+    request: IncomingMessage,
+    path: string,
+  ) => boolean | Promise<boolean>;
   /** What it throws or rejects with closes the socket with `1011`. */
   readonly websocket?: (
     socket: WebSocket,
@@ -130,7 +142,10 @@ export interface ServeOptions<A extends Api = Api> {
    * what is at hand.
    */
   readonly maySubscribe?: {
-    [T in TopicName<A>]?: (key: string, caller: FollowerOf<A, T>) => boolean | Promise<boolean>;
+    [T in TopicName<A>]?: (
+      key: string,
+      caller: FollowerOf<A, T>,
+    ) => boolean | Promise<boolean>;
   };
   /** Handlers for the open routes the manifest declares (`backend.open`), by prefix. */
   readonly open?: Record<string, OpenHandlers>;
@@ -176,7 +191,12 @@ const env = (name: string) => {
 
 const callerOf = (claims: Record<string, unknown>): Caller | AppCaller =>
   typeof claims["sub"] !== "string"
-    ? { id: undefined, workspace: String(claims["ws"]), app: String(claims["app"]), via: "app" }
+    ? {
+        id: undefined,
+        workspace: String(claims["ws"]),
+        app: String(claims["app"]),
+        via: "app",
+      }
     : {
         id: claims["sub"],
         name: String(claims["name"]),
@@ -189,7 +209,8 @@ const callerOf = (claims: Record<string, unknown>): Caller | AppCaller =>
 
 /** Whether a token with no member may reach what needs `permission`: only with `apps: true`. */
 const forApps = (api: Api, permission: string) =>
-  Object.hasOwn(api.permissions, permission) && api.permissions[permission]!.apps === true;
+  Object.hasOwn(api.permissions, permission) &&
+  api.permissions[permission]!.apps === true;
 
 /** How long `call` waits for an answer unless told otherwise: past the platform's own 60 s. */
 export const backendCallTimeoutMs = 70_000;
@@ -227,7 +248,9 @@ export const call = async <A extends Api, K extends OperationName<A>>(
       headers: {
         authorization: `Bearer ${appToken()}`,
         "content-type": "application/json",
-        ...(options.member === undefined ? {} : { "bb-member": options.member }),
+        ...(options.member === undefined
+          ? {}
+          : { "bb-member": options.member }),
       },
       body: JSON.stringify(input),
       signal: AbortSignal.timeout(options.timeoutMs ?? backendCallTimeoutMs),
@@ -243,7 +266,8 @@ export const call = async <A extends Api, K extends OperationName<A>>(
   follower?.heard();
   if (!response.ok) {
     const refused = await failure(response);
-    if (stoppingAnswer(refused.status, refused)) throw new PlatformStopping(refused.message);
+    if (stoppingAnswer(refused.status, refused))
+      throw new PlatformStopping(refused.message);
     throw refused;
   }
   return (await response.json()) as OutputOf<A, K>;
@@ -266,7 +290,8 @@ export class PlatformStopping extends BbError {
 const stoppingAnswer = (
   status: number,
   error: { name?: unknown; from?: unknown } | undefined,
-): boolean => status === 503 && error?.name === "Unavailable" && error.from === "platform";
+): boolean =>
+  status === 503 && error?.name === "Unavailable" && error.from === "platform";
 
 /** The backend's one event connection, for `follow`, made when first needed. */
 let follower: ReturnType<typeof events> | undefined;
@@ -299,7 +324,10 @@ export const follow = <A extends Api, T extends TopicName<A>>(
   topic: T,
   key: string | undefined,
   handler: (event: EventOf<A, T>) => void,
-  options: { readonly onGone?: () => void; readonly onRefused?: (error: BbError) => void } = {},
+  options: {
+    readonly onGone?: () => void;
+    readonly onRefused?: (error: BbError) => void;
+  } = {},
 ): Promise<() => void> =>
   following().subscribe(
     `${api.name}/${topic}${key === undefined ? "" : `/${key}`}`,
@@ -312,8 +340,10 @@ export const follow = <A extends Api, T extends TopicName<A>>(
  * event connection `follow` opens (so only while this backend follows a topic): called at once
  * (`running` until told otherwise), then on each change. Returns a function that stops it.
  */
-export const onBackend = (apiName: string, listener: (state: BackendState) => void) =>
-  following().onBackend(apiName, listener);
+export const onBackend = (
+  apiName: string,
+  listener: (state: BackendState) => void,
+) => following().onBackend(apiName, listener);
 
 /** How long `publish` waits for the platform's answer unless told otherwise. */
 export const publishTimeoutMs = 10_000;
@@ -336,7 +366,10 @@ export const publish = async <A extends Api, T extends TopicName<A>>(
   const failed = (why: string | number) =>
     new Error(`Publishing on ${api.name}/${topic} failed: ${why}`);
   let response: Response;
-  let body: { position?: string; error?: { name?: string; message?: string; from?: string } };
+  let body: {
+    position?: string;
+    error?: { name?: string; message?: string; from?: string };
+  };
   try {
     response = await fetch(`${env("BB_PLATFORM_URL")}/bb/publish`, {
       method: "POST",
@@ -344,7 +377,11 @@ export const publish = async <A extends Api, T extends TopicName<A>>(
         authorization: `Bearer ${appToken()}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({ topic, ...(key === undefined ? {} : { key }), event }),
+      body: JSON.stringify({
+        topic,
+        ...(key === undefined ? {} : { key }),
+        event,
+      }),
       signal,
     });
     body = (await response.json().catch((error: unknown) => {
@@ -353,11 +390,15 @@ export const publish = async <A extends Api, T extends TopicName<A>>(
     })) as typeof body;
   } catch (error) {
     throw failed(
-      signal.aborted ? `no answer within ${timeoutMs / 1000} s` : (error as Error).message,
+      signal.aborted
+        ? `no answer within ${timeoutMs / 1000} s`
+        : (error as Error).message,
     );
   }
   if (stoppingAnswer(response.status, body.error)) {
-    throw new PlatformStopping(`Publishing on ${api.name}/${topic} failed: ${body.error!.message}`);
+    throw new PlatformStopping(
+      `Publishing on ${api.name}/${topic} failed: ${body.error!.message}`,
+    );
   }
   if (!response.ok || body.position === undefined) {
     throw failed(body.error?.message ?? response.status);
@@ -385,11 +426,17 @@ export const revoke = async <A extends Api, T extends TopicName<A>>(
   const failed = (why: string | number) =>
     new Error(`Ending subscriptions to ${api.name}/${topic} failed: ${why}`);
   let response: Response;
-  let body: { ended?: number; error?: { name?: string; message?: string; from?: string } };
+  let body: {
+    ended?: number;
+    error?: { name?: string; message?: string; from?: string };
+  };
   try {
     response = await fetch(`${env("BB_PLATFORM_URL")}/bb/revoke`, {
       method: "POST",
-      headers: { authorization: `Bearer ${appToken()}`, "content-type": "application/json" },
+      headers: {
+        authorization: `Bearer ${appToken()}`,
+        "content-type": "application/json",
+      },
       body: JSON.stringify({
         topic,
         ...(key === undefined ? {} : { key }),
@@ -422,7 +469,11 @@ export interface Member {
 }
 
 /** A call of the backend's own to the platform (`/bb/...`), with its app token. */
-const platformGet = async <T>(path: string, timeoutMs: number, stop?: AbortSignal): Promise<T> => {
+const platformGet = async <T>(
+  path: string,
+  timeoutMs: number,
+  stop?: AbortSignal,
+): Promise<T> => {
   const response = await fetch(`${env("BB_PLATFORM_URL")}${path}`, {
     headers: { authorization: `Bearer ${appToken()}` },
     signal:
@@ -444,7 +495,8 @@ const platformGet = async <T>(path: string, timeoutMs: number, stop?: AbortSigna
 
 /** Every member of the workspace now (docs/protocol/2-calls.md, "A backend calling the platform"). */
 export const members = async (): Promise<Member[]> =>
-  (await platformGet<{ members: Member[] }>("/bb/members", publishTimeoutMs)).members;
+  (await platformGet<{ members: Member[] }>("/bb/members", publishTimeoutMs))
+    .members;
 
 /**
  * Follows one of the platform's member records from a cursor (`/bb/members/removed` or
@@ -471,7 +523,11 @@ const followMembers = <K extends "removed" | "joined">(
       try {
         const answer = await platformGet<
           { cursor: string } & Record<K, Array<{ id: string; at: number }>>
-        >(`/bb/members/${kind}?after=${encodeURIComponent(cursor)}&wait=25`, 35_000, stop.signal);
+        >(
+          `/bb/members/${kind}?after=${encodeURIComponent(cursor)}&wait=25`,
+          35_000,
+          stop.signal,
+        );
         if (stopped) return;
         if (answer[kind].length > 0) await onPage(answer[kind], answer.cursor);
         cursor = answer.cursor;
@@ -481,9 +537,14 @@ const followMembers = <K extends "removed" | "joined">(
         if (stopped) return;
         if (error instanceof PlatformStopping) platformStopping = true;
         if (!platformStopping)
-          console.error(`Following ${kind} members: ${(error as Error).message}`);
+          console.error(
+            `Following ${kind} members: ${(error as Error).message}`,
+          );
         await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, Math.min(1000 * 2 ** failures++, 30_000));
+          const timer = setTimeout(
+            resolve,
+            Math.min(1000 * 2 ** failures++, 30_000),
+          );
           wake = () => {
             clearTimeout(timer);
             resolve();
@@ -539,7 +600,10 @@ export const serve = <A extends Api>(
   const app = options.app ?? env("BB_APP");
   const keys = jwks(options.jwksUrl ?? env("BB_JWKS_URL"));
   const port = options.port ?? Number(env("PORT"));
-  const rawHandlers = (options.raw ?? {}) as Record<string, RawHandlers | undefined>;
+  const rawHandlers = (options.raw ?? {}) as Record<
+    string,
+    RawHandlers | undefined
+  >;
   const openHandlers = options.open ?? {};
   const maySubscribe = (options.maySubscribe ?? {}) as Record<
     string,
@@ -564,183 +628,284 @@ export const serve = <A extends Api>(
   });
 
   /** The claims of the caller token, if it may make the call `op`. */
-  const verified = async (header: string | string[] | undefined, op: string) => {
-    const claims = typeof header === "string" ? await keys.verify(header) : undefined;
+  const verified = async (
+    header: string | string[] | undefined,
+    op: string,
+  ) => {
+    const claims =
+      typeof header === "string" ? await keys.verify(header) : undefined;
     return claims !== undefined && claims["aud"] === app && claims["op"] === op
       ? claims
       : undefined;
   };
 
   /** The route a path under `base` (`/bb/raw`, `/bb/open`) is for, and what follows its prefix. */
-  const routeOf = (pathname: string, base: string, prefixes: ReadonlyArray<string>) => {
+  const routeOf = (
+    pathname: string,
+    base: string,
+    prefixes: ReadonlyArray<string>,
+  ) => {
     if (!pathname.startsWith(`${base}/`)) return undefined;
     const path = pathname.slice(base.length);
     const prefix = prefixes
       .filter((p) => path === p || path.startsWith(`${p}/`))
       .sort((a, b) => b.length - a.length)[0];
-    return prefix === undefined ? undefined : { prefix, rest: path.slice(prefix.length) };
+    return prefix === undefined
+      ? undefined
+      : { prefix, rest: path.slice(prefix.length) };
   };
-  const rawRoute = (pathname: string) => routeOf(pathname, "/bb/raw", Object.keys(api.raw ?? {}));
-  const openRoute = (pathname: string) => routeOf(pathname, "/bb/open", Object.keys(openHandlers));
+  const rawRoute = (pathname: string) =>
+    routeOf(pathname, "/bb/raw", Object.keys(api.raw ?? {}));
+  const openRoute = (pathname: string) =>
+    routeOf(pathname, "/bb/open", Object.keys(openHandlers));
 
   // No request timeout of its own (Node's is 5 minutes): the platform holds the deadlines, up to
   // 10 minutes for an upload on an open route (docs/protocol/3-live.md).
-  const server: Server = createServer({ requestTimeout: 0 }, async (request, response) => {
-    try {
-      const url = new URL(request.url ?? "/", "http://backend");
-      if (request.method === "GET" && url.pathname === "/bb/health")
-        return send(response, 200, { ok: true });
-      // An open route: no caller to verify, and the handler is told there is none.
-      const open = openRoute(url.pathname);
-      if (open !== undefined) {
-        const handle = openHandlers[open.prefix]?.http;
-        if (handle === undefined) return send(response, 404, error("NotFound", "Nothing here."));
-        return await handle(request, response, null, open.rest);
-      }
-      const raw = rawRoute(url.pathname);
-      if (raw !== undefined) {
-        const claims = await verified(request.headers["bb-caller"], `raw:${raw.prefix}`);
-        if (claims === undefined) {
+  const server: Server = createServer(
+    { requestTimeout: 0 },
+    async (request, response) => {
+      try {
+        const url = new URL(request.url ?? "/", "http://backend");
+        if (request.method === "GET" && url.pathname === "/bb/health")
+          return send(response, 200, { ok: true });
+        // An open route: no caller to verify, and the handler is told there is none.
+        const open = openRoute(url.pathname);
+        if (open !== undefined) {
+          const handle = openHandlers[open.prefix]?.http;
+          if (handle === undefined)
+            return send(response, 404, error("NotFound", "Nothing here."));
+          return await handle(request, response, null, open.rest);
+        }
+        const raw = rawRoute(url.pathname);
+        if (raw !== undefined) {
+          const claims = await verified(
+            request.headers["bb-caller"],
+            `raw:${raw.prefix}`,
+          );
+          if (claims === undefined) {
+            return send(
+              response,
+              401,
+              error(
+                "Unauthenticated",
+                "The caller token is missing or not for this route.",
+              ),
+            );
+          }
+          const handle = rawHandlers[raw.prefix]?.http;
+          if (handle === undefined)
+            return send(response, 404, error("NotFound", "Nothing here."));
+          const caller = callerOf(claims);
+          if (caller.id === undefined) {
+            return send(
+              response,
+              401,
+              error("Unauthenticated", "A raw route needs a member."),
+            );
+          }
+          return await handle(request, response, caller, raw.rest);
+        }
+        // May the caller subscribe to this key? Verified like a call, with `op` naming the topic.
+        const asked = /^\/bb\/subscribe\/([A-Za-z0-9.]+)$/.exec(
+          url.pathname,
+        )?.[1];
+        if (asked !== undefined && request.method === "POST") {
+          const answer = Object.hasOwn(maySubscribe, asked)
+            ? maySubscribe[asked]
+            : undefined;
+          if (answer === undefined)
+            return send(response, 404, error("NotFound", "No such topic."));
+          const claims = await verified(
+            request.headers["bb-caller"],
+            `subscribe:${api.name}/${asked}`,
+          );
+          if (claims === undefined) {
+            return send(
+              response,
+              401,
+              error(
+                "Unauthenticated",
+                "The caller token is missing or not for this topic.",
+              ),
+            );
+          }
+          let key: unknown;
+          try {
+            key = (JSON.parse(await readBody(request)) as { key?: unknown })
+              .key;
+          } catch {
+            return send(
+              response,
+              400,
+              error("InvalidInput", "The body must be JSON."),
+            );
+          }
+          if (typeof key !== "string") {
+            return send(
+              response,
+              400,
+              error("InvalidInput", "The body must have a key."),
+            );
+          }
+          const caller = callerOf(claims);
+          if (
+            caller.id === undefined &&
+            !forApps(api, api.topics?.[asked]?.permission ?? "")
+          ) {
+            return send(
+              response,
+              401,
+              error("Unauthenticated", "This topic needs a member."),
+            );
+          }
+          return (await answer(key, caller as Caller))
+            ? send(response, 200, {})
+            : send(
+                response,
+                403,
+                error("Forbidden", "You may not follow this."),
+              );
+        }
+        const match = /^\/bb\/op\/([A-Za-z0-9.]+)$/.exec(url.pathname);
+        const name = match?.[1];
+        if (
+          request.method !== "POST" ||
+          name === undefined ||
+          !Object.hasOwn(api.operations, name)
+        ) {
           return send(
             response,
-            401,
-            error("Unauthenticated", "The caller token is missing or not for this route."),
+            404,
+            error("NotFound", "There is no such operation."),
           );
         }
-        const handle = rawHandlers[raw.prefix]?.http;
-        if (handle === undefined) return send(response, 404, error("NotFound", "Nothing here."));
-        const caller = callerOf(claims);
-        if (caller.id === undefined) {
-          return send(response, 401, error("Unauthenticated", "A raw route needs a member."));
-        }
-        return await handle(request, response, caller, raw.rest);
-      }
-      // May the caller subscribe to this key? Verified like a call, with `op` naming the topic.
-      const asked = /^\/bb\/subscribe\/([A-Za-z0-9.]+)$/.exec(url.pathname)?.[1];
-      if (asked !== undefined && request.method === "POST") {
-        const answer = Object.hasOwn(maySubscribe, asked) ? maySubscribe[asked] : undefined;
-        if (answer === undefined) return send(response, 404, error("NotFound", "No such topic."));
         const claims = await verified(
           request.headers["bb-caller"],
-          `subscribe:${api.name}/${asked}`,
+          `${api.name}/${name}`,
         );
         if (claims === undefined) {
           return send(
             response,
             401,
-            error("Unauthenticated", "The caller token is missing or not for this topic."),
+            error(
+              "Unauthenticated",
+              "The caller token is missing or not for this call.",
+            ),
           );
         }
-        let key: unknown;
+        let input: unknown;
         try {
-          key = (JSON.parse(await readBody(request)) as { key?: unknown }).key;
+          // At least what the platform lets through for this operation.
+          input = JSON.parse(
+            await readBody(
+              request,
+              Math.max(api.operations[name]!.maxInputBytes ?? 0, 1024 * 1024),
+            ),
+          );
         } catch {
-          return send(response, 400, error("InvalidInput", "The body must be JSON."));
+          return send(
+            response,
+            400,
+            error("InvalidInput", "The body must be JSON."),
+          );
         }
-        if (typeof key !== "string") {
-          return send(response, 400, error("InvalidInput", "The body must have a key."));
-        }
+        const handler = handlers[name as OperationName<A>] as (
+          input: unknown,
+          caller: Caller | AppCaller,
+        ) => unknown;
         const caller = callerOf(claims);
-        if (caller.id === undefined && !forApps(api, api.topics?.[asked]?.permission ?? "")) {
-          return send(response, 401, error("Unauthenticated", "This topic needs a member."));
+        // The platform sends no call without a member to an operation that does not take one.
+        if (
+          caller.id === undefined &&
+          !forApps(api, api.operations[name]!.permission)
+        ) {
+          return send(
+            response,
+            401,
+            error("Unauthenticated", "This operation needs a member."),
+          );
         }
-        return (await answer(key, caller as Caller))
-          ? send(response, 200, {})
-          : send(response, 403, error("Forbidden", "You may not follow this."));
-      }
-      const match = /^\/bb\/op\/([A-Za-z0-9.]+)$/.exec(url.pathname);
-      const name = match?.[1];
-      if (request.method !== "POST" || name === undefined || !Object.hasOwn(api.operations, name)) {
-        return send(response, 404, error("NotFound", "There is no such operation."));
-      }
-      const claims = await verified(request.headers["bb-caller"], `${api.name}/${name}`);
-      if (claims === undefined) {
-        return send(
-          response,
-          401,
-          error("Unauthenticated", "The caller token is missing or not for this call."),
-        );
-      }
-      let input: unknown;
-      try {
-        // At least what the platform lets through for this operation.
-        input = JSON.parse(
-          await readBody(request, Math.max(api.operations[name]!.maxInputBytes ?? 0, 1024 * 1024)),
-        );
-      } catch {
-        return send(response, 400, error("InvalidInput", "The body must be JSON."));
-      }
-      const handler = handlers[name as OperationName<A>] as (
-        input: unknown,
-        caller: Caller | AppCaller,
-      ) => unknown;
-      const caller = callerOf(claims);
-      // The platform sends no call without a member to an operation that does not take one.
-      if (caller.id === undefined && !forApps(api, api.operations[name]!.permission)) {
-        return send(response, 401, error("Unauthenticated", "This operation needs a member."));
-      }
-      try {
-        return send(response, 200, await handler(input, caller));
+        try {
+          return send(response, 200, await handler(input, caller));
+        } catch (failure) {
+          const declared = api.operations[name]!.errors;
+          if (failure instanceof AppError && declared.includes(failure.name)) {
+            return send(response, 422, error(failure.name, failure.message));
+          }
+          throw failure;
+        }
       } catch (failure) {
-        const declared = api.operations[name]!.errors;
-        if (failure instanceof AppError && declared.includes(failure.name)) {
-          return send(response, 422, error(failure.name, failure.message));
-        }
-        throw failure;
-      }
-    } catch (failure) {
-      console.error(failure);
-      if (!response.headersSent) send(response, 500, error("Failed", "Something went wrong."));
-    }
-  });
-
-  server.on("upgrade", async (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-    socket.on("error", () => undefined);
-    const refuse = (status: string) => {
-      if (socket.writable) socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
-      else socket.destroy();
-    };
-    /** The app's socket code, run so that what it throws ends that socket, not the backend. */
-    /** Runs a socket's handler: what it throws or rejects with closes that socket alone. */
-    const accepted = (ws: WebSocket, handle: (ws: WebSocket) => void | Promise<void>) => {
-      const failed = (failure: unknown) => {
         console.error(failure);
-        ws.close(1011, "Something went wrong.");
+        if (!response.headersSent)
+          send(response, 500, error("Failed", "Something went wrong."));
+      }
+    },
+  );
+
+  server.on(
+    "upgrade",
+    async (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+      socket.on("error", () => undefined);
+      const refuse = (status: string) => {
+        if (socket.writable)
+          socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
+        else socket.destroy();
       };
-      try {
-        void Promise.resolve(handle(ws)).catch(failed);
-      } catch (failure) {
-        failed(failure);
-      }
-    };
-    // What the app's check throws or rejects refuses this socket, and nothing else.
-    try {
-      const pathname = new URL(request.url ?? "/", "http://backend").pathname;
-      const open = openRoute(pathname);
-      if (open !== undefined) {
-        const handlers = openHandlers[open.prefix];
-        if (handlers?.websocket === undefined) return refuse("404 Not Found");
-        if (handlers.allow !== undefined && !(await handlers.allow(request, open.rest))) {
-          return refuse("401 Unauthorized");
+      /** The app's socket code, run so that what it throws ends that socket, not the backend. */
+      /** Runs a socket's handler: what it throws or rejects with closes that socket alone. */
+      const accepted = (
+        ws: WebSocket,
+        handle: (ws: WebSocket) => void | Promise<void>,
+      ) => {
+        const failed = (failure: unknown) => {
+          console.error(failure);
+          ws.close(1011, "Something went wrong.");
+        };
+        try {
+          void Promise.resolve(handle(ws)).catch(failed);
+        } catch (failure) {
+          failed(failure);
         }
-        return openSockets.handleUpgrade(request, socket, head, (ws) =>
-          accepted(ws, (ws) => handlers.websocket!(ws, null, open.rest, request)),
+      };
+      // What the app's check throws or rejects refuses this socket, and nothing else.
+      try {
+        const pathname = new URL(request.url ?? "/", "http://backend").pathname;
+        const open = openRoute(pathname);
+        if (open !== undefined) {
+          const handlers = openHandlers[open.prefix];
+          if (handlers?.websocket === undefined) return refuse("404 Not Found");
+          if (
+            handlers.allow !== undefined &&
+            !(await handlers.allow(request, open.rest))
+          ) {
+            return refuse("401 Unauthorized");
+          }
+          return openSockets.handleUpgrade(request, socket, head, (ws) =>
+            accepted(ws, (ws) =>
+              handlers.websocket!(ws, null, open.rest, request),
+            ),
+          );
+        }
+        const raw = rawRoute(pathname);
+        const handle =
+          raw === undefined ? undefined : rawHandlers[raw.prefix]?.websocket;
+        if (raw === undefined || handle === undefined)
+          return refuse("404 Not Found");
+        const claims = await verified(
+          request.headers["bb-caller"],
+          `raw:${raw.prefix}`,
         );
+        const caller = claims === undefined ? undefined : callerOf(claims);
+        if (caller?.id === undefined) return refuse("401 Unauthorized");
+        sockets.handleUpgrade(request, socket, head, (ws) =>
+          accepted(ws, (ws) => handle(ws, caller, raw.rest)),
+        );
+      } catch (failure) {
+        console.error(failure);
+        refuse("500 Internal Server Error");
       }
-      const raw = rawRoute(pathname);
-      const handle = raw === undefined ? undefined : rawHandlers[raw.prefix]?.websocket;
-      if (raw === undefined || handle === undefined) return refuse("404 Not Found");
-      const claims = await verified(request.headers["bb-caller"], `raw:${raw.prefix}`);
-      const caller = claims === undefined ? undefined : callerOf(claims);
-      if (caller?.id === undefined) return refuse("401 Unauthorized");
-      sockets.handleUpgrade(request, socket, head, (ws) =>
-        accepted(ws, (ws) => handle(ws, caller, raw.rest)),
-      );
-    } catch (failure) {
-      console.error(failure);
-      refuse("500 Internal Server Error");
-    }
-  });
+    },
+  );
 
   server.listen(port, "127.0.0.1");
   return server;
@@ -777,11 +942,20 @@ const jwks = (url: string) => {
   const load = async () => {
     try {
       const response = await fetch(url);
-      const body = (await response.json()) as { keys?: Array<Record<string, unknown>> };
+      const body = (await response.json()) as {
+        keys?: Array<Record<string, unknown>>;
+      };
       for (const jwk of body.keys ?? []) {
-        if (typeof jwk["kid"] !== "string" || jwk["kty"] !== "OKP" || jwk["crv"] !== "Ed25519")
+        if (
+          typeof jwk["kid"] !== "string" ||
+          jwk["kty"] !== "OKP" ||
+          jwk["crv"] !== "Ed25519"
+        )
           continue;
-        keys.set(jwk["kid"], createPublicKey({ key: jwk as never, format: "jwk" }));
+        keys.set(
+          jwk["kid"],
+          createPublicKey({ key: jwk as never, format: "jwk" }),
+        );
       }
     } catch {
       // The platform is not answering; the token is refused and a later one tries again.
@@ -798,26 +972,39 @@ const jwks = (url: string) => {
     return inFlight;
   };
   return {
-    verify: async (token: string): Promise<Record<string, unknown> | undefined> => {
+    verify: async (
+      token: string,
+    ): Promise<Record<string, unknown> | undefined> => {
       const parts = token.split(".");
       if (parts.length !== 3) return undefined;
       const [head, body, signature] = parts as [string, string, string];
       try {
         const header = JSON.parse(Buffer.from(head, "base64url").toString());
         if (typeof header !== "object" || header === null) return undefined;
-        if (header.alg !== "EdDSA" || typeof header.kid !== "string") return undefined;
+        if (header.alg !== "EdDSA" || typeof header.kid !== "string")
+          return undefined;
         if (!keys.has(header.kid)) await refresh();
         const key = keys.get(header.kid);
         if (key === undefined) return undefined;
         if (
-          !verify(null, Buffer.from(`${head}.${body}`), key, Buffer.from(signature, "base64url"))
+          !verify(
+            null,
+            Buffer.from(`${head}.${body}`),
+            key,
+            Buffer.from(signature, "base64url"),
+          )
         ) {
           return undefined;
         }
         const claims = JSON.parse(Buffer.from(body, "base64url").toString());
-        if (typeof claims !== "object" || claims === null || Array.isArray(claims))
+        if (
+          typeof claims !== "object" ||
+          claims === null ||
+          Array.isArray(claims)
+        )
           return undefined;
-        if (!Number.isFinite(claims.exp) || claims.exp <= Date.now() / 1000) return undefined;
+        if (!Number.isFinite(claims.exp) || claims.exp <= Date.now() / 1000)
+          return undefined;
         return claims as Record<string, unknown>;
       } catch {
         return undefined;

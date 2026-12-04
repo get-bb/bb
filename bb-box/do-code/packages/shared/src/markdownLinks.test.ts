@@ -59,35 +59,51 @@ describe("inlineCodeFilePathCandidate", () => {
     ["usr/lib/libfoo.so.1", "usr/lib/libfoo.so.1"],
     ["vendor/jquery-3.6.0.min.js", "vendor/jquery-3.6.0.min.js"],
     ["./models/glm-5.3", "./models/glm-5.3"],
-  ])("distinguishes file paths from code and hostnames in %s", (source, candidate) => {
-    expect(inlineCodeFilePathCandidate(source)).toBe(candidate);
-  });
+  ])(
+    "distinguishes file paths from code and hostnames in %s",
+    (source, candidate) => {
+      expect(inlineCodeFilePathCandidate(source)).toBe(candidate);
+    },
+  );
 });
 
 describe("parseFileUrlHref", () => {
   it.each([
-    ["file:///Users/julius/project/src/main.ts#L42", "/Users/julius/project/src/main.ts", "#L42"],
+    [
+      "file:///Users/julius/project/src/main.ts#L42",
+      "/Users/julius/project/src/main.ts",
+      "#L42",
+    ],
     [
       "file:///D:/Programme/widgets/OpenInPicker.tsx#L69",
       "D:/Programme/widgets/OpenInPicker.tsx",
       "#L69",
     ],
-    ["file://server/share/workspace-image.svg", "\\\\server\\share\\workspace-image.svg", ""],
+    [
+      "file://server/share/workspace-image.svg",
+      "\\\\server\\share\\workspace-image.svg",
+      "",
+    ],
     ["file://localhost/home/me/notes.md", "/home/me/notes.md", ""],
   ])("parses %s", (href, path, hash) => {
     expect(parseFileUrlHref(href)).toEqual({ path, hash });
   });
 
   it("keeps percent-encoding so the caller decodes once", () => {
-    expect(parseFileUrlHref("file:///Users/julius/project/file%2520name.md")?.path).toBe(
-      "/Users/julius/project/file%2520name.md",
+    expect(
+      parseFileUrlHref("file:///Users/julius/project/file%2520name.md")?.path,
+    ).toBe("/Users/julius/project/file%2520name.md");
+    expect(parseFileUrlHref("file:///c%3A/Users/x/shot.png")?.path).toBe(
+      "/c%3A/Users/x/shot.png",
     );
-    expect(parseFileUrlHref("file:///c%3A/Users/x/shot.png")?.path).toBe("/c%3A/Users/x/shot.png");
   });
 
-  it.each(["https://example.com/a.ts", "file://%", "/Users/julius/a.ts"])("rejects %s", (href) => {
-    expect(parseFileUrlHref(href)).toBeNull();
-  });
+  it.each(["https://example.com/a.ts", "file://%", "/Users/julius/a.ts"])(
+    "rejects %s",
+    (href) => {
+      expect(parseFileUrlHref(href)).toBeNull();
+    },
+  );
 });
 
 describe("splitFilePathPosition", () => {
@@ -111,13 +127,28 @@ describe("parseMarkdownFileLink", () => {
     ["/usr/local/bin/tool", "/usr/local/bin/tool"],
     ["/workspace/Makefile", "/workspace/Makefile"],
     ["/tmp/favicons/", "/tmp/favicons/"],
-    ["C:\\Users\\mike\\project\\src\\main.ts", "C:\\Users\\mike\\project\\src\\main.ts"],
+    [
+      "C:\\Users\\mike\\project\\src\\main.ts",
+      "C:\\Users\\mike\\project\\src\\main.ts",
+    ],
     ["C:%5Crepo%5Cimage.png", "C:\\repo\\image.png"],
     ["\\\\server\\share\\image.png", "\\\\server\\share\\image.png"],
-    ["/D:/Programme/widgets/OpenInPicker.tsx", "D:/Programme/widgets/OpenInPicker.tsx"],
-    ["</D:/Programme/widgets/ChatMarkdown.tsx:1>", "D:/Programme/widgets/ChatMarkdown.tsx"],
-    ["file:///Users/julius/project/file%2520name.md", "/Users/julius/project/file%20name.md"],
-    ["file://server/share/workspace-image.svg", "\\\\server\\share\\workspace-image.svg"],
+    [
+      "/D:/Programme/widgets/OpenInPicker.tsx",
+      "D:/Programme/widgets/OpenInPicker.tsx",
+    ],
+    [
+      "</D:/Programme/widgets/ChatMarkdown.tsx:1>",
+      "D:/Programme/widgets/ChatMarkdown.tsx",
+    ],
+    [
+      "file:///Users/julius/project/file%2520name.md",
+      "/Users/julius/project/file%20name.md",
+    ],
+    [
+      "file://server/share/workspace-image.svg",
+      "\\\\server\\share\\workspace-image.svg",
+    ],
     ["file://localhost/home/me/notes.md", "/home/me/notes.md"],
     ["apps/mobile/src/index.ts:10", "apps/mobile/src/index.ts"],
     ["docs/My%20Folder/checklist.xml", "docs/My Folder/checklist.xml"],
@@ -149,17 +180,26 @@ describe("parseMarkdownFileLink", () => {
 
   it("accepts conventional extensionless names with or without a position", () => {
     expect(parseMarkdownFileLink("Makefile")).toEqual({ path: "Makefile" });
-    expect(parseMarkdownFileLink("Dockerfile:8")).toEqual({ path: "Dockerfile", line: 8 });
-    expect(parseMarkdownFileLink("/srv/app/Makefile")).toEqual({ path: "/srv/app/Makefile" });
+    expect(parseMarkdownFileLink("Dockerfile:8")).toEqual({
+      path: "Dockerfile",
+      line: 8,
+    });
+    expect(parseMarkdownFileLink("/srv/app/Makefile")).toEqual({
+      path: "/srv/app/Makefile",
+    });
   });
 
   it("reads positions from suffixes and line anchors", () => {
-    expect(parseMarkdownFileLink("/Users/julius/project/src/main.ts#L42C7")).toEqual({
+    expect(
+      parseMarkdownFileLink("/Users/julius/project/src/main.ts#L42C7"),
+    ).toEqual({
       path: "/Users/julius/project/src/main.ts",
       line: 42,
       column: 7,
     });
-    expect(parseMarkdownFileLink("file://server/share/src/main.ts#L42C7")).toMatchObject({
+    expect(
+      parseMarkdownFileLink("file://server/share/src/main.ts#L42C7"),
+    ).toMatchObject({
       path: "\\\\server\\share\\src\\main.ts",
       line: 42,
       column: 7,
@@ -188,15 +228,27 @@ describe("workspaceRelativeFilePath", () => {
     ["C:/", "c:/", "."],
     ["/repo/project/src/main.ts", "/repo/project", "src/main.ts"],
     ["/repo/project/src/main.ts", "/repo/project/", "src/main.ts"],
-    ["C:\\Users\\mike\\widgets\\apps\\web\\a.ts", "C:/Users/mike/widgets", "apps/web/a.ts"],
-    ["/C:/Users/mike/widgets/apps/web/a.ts", "C:/Users/mike/widgets", "apps/web/a.ts"],
+    [
+      "C:\\Users\\mike\\widgets\\apps\\web\\a.ts",
+      "C:/Users/mike/widgets",
+      "apps/web/a.ts",
+    ],
+    [
+      "/C:/Users/mike/widgets/apps/web/a.ts",
+      "C:/Users/mike/widgets",
+      "apps/web/a.ts",
+    ],
     ["/Repo/Project/src/main.ts", "/repo/project", null],
     ["/tmp/case/project/probe.txt", "/tmp/case/Project", null],
     ["//tmp/case/project/probe.txt", "//tmp/case/Project", null],
     ["/tmp/case/Project/probe.txt", "/tmp/case/Project", "probe.txt"],
     ["C:/USERS/mike/widgets/main.ts", "c:/users/MIKE/widgets", "main.ts"],
     ["/C:/USERS/mike/widgets/main.ts", "/c:/users/MIKE/widgets", "main.ts"],
-    ["\\\\server\\share\\PROJECT\\main.ts", "\\\\Server\\Share\\Project", "main.ts"],
+    [
+      "\\\\server\\share\\PROJECT\\main.ts",
+      "\\\\Server\\Share\\Project",
+      "main.ts",
+    ],
     ["/tmp/repo/file.ts", "/", "tmp/repo/file.ts"],
     ["C:/Users/MIKE/main.ts", "c:/", "Users/MIKE/main.ts"],
     ["\\\\server\\SHARE\\file.ts", "\\\\Server\\Share\\", "file.ts"],
@@ -258,62 +310,71 @@ describe("extractMarkdownLinkHrefs", () => {
 
 describe("resolveMarkdownFileLinkTarget", () => {
   it("resolves absolute posix file paths", () => {
-    expect(resolveMarkdownFileLinkTarget("/Users/julius/project/AGENTS.md")).toBe(
-      "/Users/julius/project/AGENTS.md",
-    );
+    expect(
+      resolveMarkdownFileLinkTarget("/Users/julius/project/AGENTS.md"),
+    ).toBe("/Users/julius/project/AGENTS.md");
   });
 
   it("resolves relative file paths against cwd", () => {
-    expect(resolveMarkdownFileLinkTarget("src/processRunner.ts:71", "/Users/julius/project")).toBe(
-      "/Users/julius/project/src/processRunner.ts:71",
-    );
+    expect(
+      resolveMarkdownFileLinkTarget(
+        "src/processRunner.ts:71",
+        "/Users/julius/project",
+      ),
+    ).toBe("/Users/julius/project/src/processRunner.ts:71");
   });
 
   it("does not treat filename line references as external schemes", () => {
-    expect(resolveMarkdownFileLinkTarget("script.ts:10", "/Users/julius/project")).toBe(
-      "/Users/julius/project/script.ts:10",
-    );
+    expect(
+      resolveMarkdownFileLinkTarget("script.ts:10", "/Users/julius/project"),
+    ).toBe("/Users/julius/project/script.ts:10");
   });
 
   it("resolves bare file names against cwd", () => {
-    expect(resolveMarkdownFileLinkTarget("AGENTS.md", "/Users/julius/project")).toBe(
-      "/Users/julius/project/AGENTS.md",
-    );
+    expect(
+      resolveMarkdownFileLinkTarget("AGENTS.md", "/Users/julius/project"),
+    ).toBe("/Users/julius/project/AGENTS.md");
   });
 
   it("maps #L line anchors to editor line suffixes", () => {
-    expect(resolveMarkdownFileLinkTarget("/Users/julius/project/src/main.ts#L42C7")).toBe(
-      "/Users/julius/project/src/main.ts:42:7",
-    );
+    expect(
+      resolveMarkdownFileLinkTarget("/Users/julius/project/src/main.ts#L42C7"),
+    ).toBe("/Users/julius/project/src/main.ts:42:7");
   });
 
   it("ignores external urls", () => {
-    expect(resolveMarkdownFileLinkTarget("https://example.com/docs")).toBeNull();
-    expect(resolveMarkdownFileLinkTarget("//cdn.example.com/clip.mp4", "/workspace")).toBeNull();
+    expect(
+      resolveMarkdownFileLinkTarget("https://example.com/docs"),
+    ).toBeNull();
+    expect(
+      resolveMarkdownFileLinkTarget("//cdn.example.com/clip.mp4", "/workspace"),
+    ).toBeNull();
   });
 
   it("does not double-decode file URLs", () => {
-    expect(resolveMarkdownFileLinkTarget("file:///Users/julius/project/file%2520name.md")).toBe(
-      "/Users/julius/project/file%20name.md",
-    );
+    expect(
+      resolveMarkdownFileLinkTarget(
+        "file:///Users/julius/project/file%2520name.md",
+      ),
+    ).toBe("/Users/julius/project/file%20name.md");
   });
 
   it("resolves file uri authorities as windows UNC paths", () => {
-    expect(resolveMarkdownFileLinkTarget("file://server/share/workspace-image.svg")).toBe(
-      "\\\\server\\share\\workspace-image.svg",
-    );
+    expect(
+      resolveMarkdownFileLinkTarget("file://server/share/workspace-image.svg"),
+    ).toBe("\\\\server\\share\\workspace-image.svg");
   });
 
   it("resolves a localhost file uri as a local path", () => {
-    expect(resolveMarkdownFileLinkTarget("file://localhost/home/me/notes.md")).toBe(
-      "/home/me/notes.md",
-    );
+    expect(
+      resolveMarkdownFileLinkTarget("file://localhost/home/me/notes.md"),
+    ).toBe("/home/me/notes.md");
   });
 
   it("keeps an encoded final space in the absolute target", () => {
-    expect(resolveMarkdownFileLinkTarget("/tmp/repo/file.ts%20", "/tmp/repo")).toBe(
-      "/tmp/repo/file.ts ",
-    );
+    expect(
+      resolveMarkdownFileLinkTarget("/tmp/repo/file.ts%20", "/tmp/repo"),
+    ).toBe("/tmp/repo/file.ts ");
   });
 
   it("normalizes slash-prefixed windows drive paths before resolving", () => {
@@ -321,7 +382,9 @@ describe("resolveMarkdownFileLinkTarget", () => {
       resolveMarkdownFileLinkTarget(
         "/D:/Programme/widgets/apps/web/src/components/chat/OpenInPicker.tsx#L69",
       ),
-    ).toBe("D:/Programme/widgets/apps/web/src/components/chat/OpenInPicker.tsx:69");
+    ).toBe(
+      "D:/Programme/widgets/apps/web/src/components/chat/OpenInPicker.tsx:69",
+    );
   });
 
   it("resolves angle-bracketed windows drive paths", () => {
@@ -334,7 +397,9 @@ describe("resolveMarkdownFileLinkTarget", () => {
 
   it("does not treat app routes as file links, even with a line anchor", () => {
     expect(resolveMarkdownFileLinkTarget("/chat/settings")).toBeNull();
-    expect(resolveMarkdownFileLinkTarget("/chat/settings#L3", "/repo")).toBeNull();
+    expect(
+      resolveMarkdownFileLinkTarget("/chat/settings#L3", "/repo"),
+    ).toBeNull();
   });
 
   it("decodes an encoded drive colon in a file uri before dropping its slash", () => {

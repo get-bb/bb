@@ -18,7 +18,10 @@ const FAILURE_OPERATION_BY_ACTION = {
   "copy-link": "copy-link",
   "link-to-thread": "link-pull-request-to-thread",
   "unlink-from-thread": "unlink-pull-request-from-thread",
-} as const satisfies Record<ExternalLinkContextMenuAction, ExternalLinkContextMenuFailureOperation>;
+} as const satisfies Record<
+  ExternalLinkContextMenuAction,
+  ExternalLinkContextMenuFailureOperation
+>;
 
 const EXTERNAL_LINK_CONTEXT_MENU_ITEMS = [
   { id: "open-external", label: "Open in system browser" },
@@ -26,7 +29,10 @@ const EXTERNAL_LINK_CONTEXT_MENU_ITEMS = [
 ] as const satisfies readonly ContextMenuItem<ExternalLinkContextMenuAction>[];
 
 function externalLinkContextMenuItems(options: {
-  readonly threadLinkAction?: "link-to-thread" | "unlink-from-thread" | undefined;
+  readonly threadLinkAction?:
+    | "link-to-thread"
+    | "unlink-from-thread"
+    | undefined;
 }): readonly ContextMenuItem<ExternalLinkContextMenuAction>[] {
   const items = EXTERNAL_LINK_CONTEXT_MENU_ITEMS;
   if (options.threadLinkAction === undefined) return items;
@@ -34,7 +40,9 @@ function externalLinkContextMenuItems(options: {
     {
       id: options.threadLinkAction,
       label:
-        options.threadLinkAction === "link-to-thread" ? "Link to thread" : "Unlink from thread",
+        options.threadLinkAction === "link-to-thread"
+          ? "Link to thread"
+          : "Unlink from thread",
     },
     ...items,
   ];
@@ -43,7 +51,10 @@ function externalLinkContextMenuItems(options: {
 interface ShowExternalLinkContextMenuOptions {
   readonly href: string;
   readonly position: { readonly x: number; readonly y: number };
-  readonly threadLinkAction?: "link-to-thread" | "unlink-from-thread" | undefined;
+  readonly threadLinkAction?:
+    | "link-to-thread"
+    | "unlink-from-thread"
+    | undefined;
   readonly showContextMenu: (
     items: readonly ContextMenuItem<ExternalLinkContextMenuAction>[],
     position: { readonly x: number; readonly y: number },
@@ -68,11 +79,15 @@ function resolveExternalWebLink(href: string | null | undefined): URL | null {
   }
 }
 
-export function resolveExternalWebLinkHref(href: string | null | undefined): string | null {
+export function resolveExternalWebLinkHref(
+  href: string | null | undefined,
+): string | null {
   return resolveExternalWebLink(href)?.href ?? null;
 }
 
-export function resolveExternalWebLinkHost(href: string | undefined): string | null {
+export function resolveExternalWebLinkHost(
+  href: string | undefined,
+): string | null {
   return resolveExternalWebLink(href)?.hostname || null;
 }
 
@@ -88,7 +103,10 @@ export async function showExternalLinkContextMenu({
 }: ShowExternalLinkContextMenuOptions): Promise<void> {
   let action: ExternalLinkContextMenuAction | null;
   try {
-    action = await showContextMenu(externalLinkContextMenuItems({ threadLinkAction }), position);
+    action = await showContextMenu(
+      externalLinkContextMenuItems({ threadLinkAction }),
+      position,
+    );
   } catch (cause) {
     reportFailure("show-link-context-menu", cause);
     return;

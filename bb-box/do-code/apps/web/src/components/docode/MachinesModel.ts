@@ -95,7 +95,10 @@ export function threadComputerOf(input: {
   /** `machines.current`'s `lost`: the computer it settled on, where it can no longer use it. */
   readonly lost?: LostMachine | null;
   readonly me: string | null;
-  readonly members: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  readonly members: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+  }>;
 }): ThreadComputer | "none" | null {
   const { reads, tracked, current, me, members } = input;
   if (reads || current === undefined) {
@@ -145,7 +148,8 @@ export function computerNote(
   me: string | null,
   members: Members,
 ): string | undefined {
-  const whose = machine.ownerId === me ? null : whoseComputer(machine, me, members);
+  const whose =
+    machine.ownerId === me ? null : whoseComputer(machine, me, members);
   if (machine.online !== false) return whose ?? undefined;
   // Said short: a menu's line is one line, on a phone too. "Bea's computer" is "Bea's" here.
   const until = "nothing runs until it is back";
@@ -157,7 +161,9 @@ export function computerNote(
 function lostComputer(lost: LostMachine): ThreadComputer {
   const name = lost.name ?? "Its computer";
   const why =
-    lost.reason === "removed" ? `${name} was removed` : `${name} is no longer shared with you`;
+    lost.reason === "removed"
+      ? `${name} was removed`
+      : `${name} is no longer shared with you`;
   return {
     name,
     detail: `${why}, so nothing runs there. This thread does not move to another computer by itself.`,

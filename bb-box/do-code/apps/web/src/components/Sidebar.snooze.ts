@@ -43,11 +43,16 @@ export function snoozeWakeDescription(
   const time = timeOfDayLabel(wake, timestampFormat);
   const startOfToday = new Date(now);
   startOfToday.setHours(0, 0, 0, 0);
-  const dayDelta = Math.floor((wake.getTime() - startOfToday.getTime()) / DAY_MS);
+  const dayDelta = Math.floor(
+    (wake.getTime() - startOfToday.getTime()) / DAY_MS,
+  );
   if (dayDelta === 0) return time;
   if (dayDelta === 1) return `tomorrow ${time}`;
   const weekday = wake.toLocaleDateString(undefined, { weekday: "short" });
   if (dayDelta < 7) return `${weekday} ${time}`;
-  const date = wake.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const date = wake.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
   return `${date}, ${time}`;
 }

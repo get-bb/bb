@@ -17,9 +17,13 @@ import { PanelAnimationsPreview } from "./settings/PanelAnimationsPreview";
 // do-code: a keyboard user sees where she is. Tailwind's `outline-none` leaves
 // `--tw-outline-style: none`, which `focus-visible:outline-2` reads: a ring with a width and a
 // colour but no style draws nothing. Each control here says `focus-visible:outline-solid`.
-async function tabUntil(container: HTMLElement, matches: (element: Element) => boolean) {
+async function tabUntil(
+  container: HTMLElement,
+  matches: (element: Element) => boolean,
+) {
   container.querySelector<HTMLButtonElement>("[data-before]")!.focus();
-  for (let step = 0; step < 6 && !matches(document.activeElement!); step++) await userEvent.tab();
+  for (let step = 0; step < 6 && !matches(document.activeElement!); step++)
+    await userEvent.tab();
   const target = document.activeElement as HTMLElement;
   expect(matches(target)).toBe(true);
   expect(target.matches(":focus-visible")).toBe(true);
@@ -83,12 +87,16 @@ describe("Outline focus rings", () => {
   });
 
   it("on Appearance's panel animation preview", async () => {
-    await using screen = await render(withBefore(<PanelAnimationsPreview durationMs={200} />), {
-      router: false,
-    });
+    await using screen = await render(
+      withBefore(<PanelAnimationsPreview durationMs={200} />),
+      {
+        router: false,
+      },
+    );
     const preview = await tabUntil(
       screen.container,
-      (element) => element.getAttribute("aria-label") === "Replay panel animation preview",
+      (element) =>
+        element.getAttribute("aria-label") === "Replay panel animation preview",
     );
     expect(ringOf(preview)).toEqual({ style: "solid", width: "2px" });
   });

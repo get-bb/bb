@@ -7,13 +7,13 @@ Goes with `design.md` and `layers.md`.
 The platform owns what has to be the same for every app, or what no app can be trusted to decide
 for itself. Apps own everything that makes a product.
 
-| The platform owns | Apps own |
-|---|---|
-| **Who you are:** members, sign-in, roles, groups | **The product's data:** threads, notes, an assistant's memory, saved layouts |
-| **What you may do:** grants per app, the audit log | What a permission means inside the app |
-| **Running apps:** install, the backend process, serving the frontend, storage and backup for each app, logs | The backend's code and how it stores things |
-| **The API catalog and router:** every app's declared API, the permission check before a call reaches an app, routing by workspace and app, follows and streams, calls between apps | The operations themselves, public and private |
-| **The shell and your connections** to other workspaces | Frontends |
+| The platform owns                                                                                                                                                                                                                         | Apps own                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Who you are:** members, sign-in, roles, groups                                                                                                                                                                                          | **The product's data:** threads, notes, an assistant's memory, saved layouts                          |
+| **What you may do:** grants per app, the audit log                                                                                                                                                                                        | What a permission means inside the app                                                                |
+| **Running apps:** install, the backend process, serving the frontend, storage and backup for each app, logs                                                                                                                               | The backend's code and how it stores things                                                           |
+| **The API catalog and router:** every app's declared API, the permission check before a call reaches an app, routing by workspace and app, follows and streams, calls between apps                                                        | The operations themselves, public and private                                                         |
+| **The shell and your connections** to other workspaces                                                                                                                                                                                    | Frontends                                                                                             |
 | Nothing of machines: enrolling a machine, pairing it and who owns it are the Machines app's (the owner's decision of 2026-12-03); the platform gives it what any app has, open routes for its daemons and calls from other apps' backends | Machines (an app): enrolling and pairing machines, who owns each, and everything a runner does on one |
 
 **Open routes and other sites.** An open route serves anyone, never with the member's cookie.
@@ -97,14 +97,14 @@ the thread. Solid arrows are an app's own backend calling as the person looking,
 
 ### Each app, by what it has
 
-| App | Its own data | Public API (others may call) | Private API (its own frontend only) | Calls |
-|---|---|---|---|---|
-| **Agents** | Threads, kinds, standing agents, runners in use, logins | Start and follow threads, define kinds, list and answer the inbox, run on a runner | Almost none | Every other app's public API, as tools |
-| **Do Computer** | The assistant's memory, profile, schedules | What is scheduled, send the assistant a message | Settings, memory editor | Agents and Slack |
-| **Notes** | Notes and their history | List, read, write and follow notes | Editor state such as cursors | Nothing |
-| **Linear board** | A copy of the issues, which member is which Linear user | List, create, move and follow issues | Board layout | Linear, the service |
-| **Slack** | Which member is which Slack user, channel list | Send a message, follow mentions | None: it has no frontend | Slack, the service |
-| **Dashboard** | Saved layouts | None | Layouts | Agents, Notes, Linear board, Do Computer |
+| App              | Its own data                                            | Public API (others may call)                                                       | Private API (its own frontend only) | Calls                                    |
+| ---------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------- | ---------------------------------------- |
+| **Agents**       | Threads, kinds, standing agents, runners in use, logins | Start and follow threads, define kinds, list and answer the inbox, run on a runner | Almost none                         | Every other app's public API, as tools   |
+| **Do Computer**  | The assistant's memory, profile, schedules              | What is scheduled, send the assistant a message                                    | Settings, memory editor             | Agents and Slack                         |
+| **Notes**        | Notes and their history                                 | List, read, write and follow notes                                                 | Editor state such as cursors        | Nothing                                  |
+| **Linear board** | A copy of the issues, which member is which Linear user | List, create, move and follow issues                                               | Board layout                        | Linear, the service                      |
+| **Slack**        | Which member is which Slack user, channel list          | Send a message, follow mentions                                                    | None: it has no frontend            | Slack, the service                       |
+| **Dashboard**    | Saved layouts                                           | None                                                                               | Layouts                             | Agents, Notes, Linear board, Do Computer |
 
 ### What the example shows
 

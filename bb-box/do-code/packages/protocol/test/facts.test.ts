@@ -9,7 +9,11 @@ import {
   threadFacts,
 } from "../src/index.ts";
 
-const user = (id: string, at: number, more: Partial<ChatMessage> = {}): ChatMessage => ({
+const user = (
+  id: string,
+  at: number,
+  more: Partial<ChatMessage> = {},
+): ChatMessage => ({
   id,
   role: "user",
   parts: [{ type: "text", text: `asked ${id}` }],
@@ -18,7 +22,11 @@ const user = (id: string, at: number, more: Partial<ChatMessage> = {}): ChatMess
   author: { id: "sawyer", name: "Sawyer" },
   ...more,
 });
-const reply = (id: string, at: number, more: Partial<ChatMessage> = {}): ChatMessage => ({
+const reply = (
+  id: string,
+  at: number,
+  more: Partial<ChatMessage> = {},
+): ChatMessage => ({
   id,
   role: "assistant",
   parts: [{ type: "text", text: `answered ${id}` }],
@@ -27,15 +35,21 @@ const reply = (id: string, at: number, more: Partial<ChatMessage> = {}): ChatMes
   endedAt: at + 5,
   ...more,
 });
-const request = (id: string, kind: string, createdAt: number): PendingRequest => ({
+const request = (
+  id: string,
+  kind: string,
+  createdAt: number,
+): PendingRequest => ({
   id,
   plugin: "test",
   kind,
   title: id,
   createdAt,
 });
-const of = (messages: ChatMessage[], more: Partial<Parameters<typeof threadFacts>[0]> = {}) =>
-  threadFacts({ messages, busy: false, queued: [], requests: [], ...more });
+const of = (
+  messages: ChatMessage[],
+  more: Partial<Parameters<typeof threadFacts>[0]> = {},
+) => threadFacts({ messages, busy: false, queued: [], requests: [], ...more });
 
 describe("threadFacts", () => {
   it("says nothing happened in a thread with no messages", () => {
@@ -52,7 +66,10 @@ describe("threadFacts", () => {
   });
 
   it("carries the pull requests on the thread's list, the last few, and says which a list shows", () => {
-    const tracked = (number: number, state?: Record<string, unknown>): Resource => ({
+    const tracked = (
+      number: number,
+      state?: Record<string, unknown>,
+    ): Resource => ({
       id: `res_${number}`,
       kind: "pull-request",
       ownership: "referenced",
@@ -85,7 +102,13 @@ describe("threadFacts", () => {
         { ...tracked(9), kind: "folder" },
         tracked(1),
         tracked(2, read),
-        tracked(3, { ...read, state: "merged", draft: false, mergedAt: 700, closedAt: 700 }),
+        tracked(3, {
+          ...read,
+          state: "merged",
+          draft: false,
+          mergedAt: 700,
+          closedAt: 700,
+        }),
       ],
     }).pullRequests!;
     expect(facts.map((one) => one.number)).toEqual([1, 2, 3]);
@@ -170,21 +193,40 @@ describe("threadFacts", () => {
       endedAt: 26,
     });
     expect(facts.lastUserMessageAt).toBe(20);
-    expect(facts.latestMessage).toEqual({ id: "4", role: "assistant", text: "answered 4", at: 26 });
+    expect(facts.latestMessage).toEqual({
+      id: "4",
+      role: "assistant",
+      text: "answered 4",
+      at: 26,
+    });
   });
 
   it("keeps a steer inside the run it joined, and a queued message's wait in its request time", () => {
     const steered = of(
-      [user("1", 10, { intent: "start" }), user("2", 12, { clientId: "s", intent: "steer" })],
+      [
+        user("1", 10, { intent: "start" }),
+        user("2", 12, { clientId: "s", intent: "steer" }),
+      ],
       { busy: true },
     );
-    expect(steered.latestRun).toMatchObject({ id: "1", status: "running", endedAt: null });
+    expect(steered.latestRun).toMatchObject({
+      id: "1",
+      status: "running",
+      endedAt: null,
+    });
     expect(steered.lastUserMessageAt).toBe(12);
     expect(steered.latestMessage).toMatchObject({ id: "s", role: "user" });
-    const waited = of([user("3", 30, { clientId: "q", intent: "queued", queuedAt: 25 })], {
-      busy: true,
+    const waited = of(
+      [user("3", 30, { clientId: "q", intent: "queued", queuedAt: 25 })],
+      {
+        busy: true,
+      },
+    );
+    expect(waited.latestRun).toMatchObject({
+      id: "q",
+      requestedAt: 25,
+      startedAt: 30,
     });
-    expect(waited.latestRun).toMatchObject({ id: "q", requestedAt: 25, startedAt: 30 });
   });
 
   it("says how a run that did not complete ended, and what failed it", () => {
@@ -198,10 +240,14 @@ describe("threadFacts", () => {
       }),
     ]);
     expect(failed.latestRun!.status).toBe("failed");
-    expect(failed.lastError).toEqual({ message: "429 rate limit", class: "usage_limit" });
-    expect(of([user("1", 10), reply("2", 11, { status: "aborted" })]).latestRun!.status).toBe(
-      "interrupted",
-    );
+    expect(failed.lastError).toEqual({
+      message: "429 rate limit",
+      class: "usage_limit",
+    });
+    expect(
+      of([user("1", 10), reply("2", 11, { status: "aborted" })]).latestRun!
+        .status,
+    ).toBe("interrupted");
     // Stopped before the model said anything.
     expect(of([user("1", 10)])).toMatchObject({
       latestRun: { status: "interrupted", endedAt: 10 },
@@ -246,26 +292,37 @@ describe("threadFacts", () => {
       user("3", 20, { intent: "steer" }),
       reply("4", 21, { status: "aborted", endedAt: 33 }),
     ]);
-    expect(writing.latestRun).toMatchObject({ id: "1", status: "interrupted", endedAt: 33 });
+    expect(writing.latestRun).toMatchObject({
+      id: "1",
+      status: "interrupted",
+      endedAt: 33,
+    });
     // A plugin's row written while the run was going has no time of its own: it takes the
     // time of what is before it, which is not when the run ended.
     const row: ChatMessage = {
       id: "5",
       role: "notice",
-      parts: [{ type: "row", kind: "commands.ended", title: "A command ended" }],
+      parts: [
+        { type: "row", kind: "commands.ended", title: "A command ended" },
+      ],
       status: "done",
       createdAt: 21,
     };
     expect(
-      of([user("1", 10), reply("4", 21, { status: "aborted", endedAt: 33 }), row]).latestRun,
+      of([
+        user("1", 10),
+        reply("4", 21, { status: "aborted", endedAt: 33 }),
+        row,
+      ]).latestRun,
     ).toMatchObject({
       status: "interrupted",
       endedAt: 33,
     });
     // While it is still going it is running, whatever its messages say.
     expect(
-      of([user("1", 10), reply("2", 11, { status: "aborted", endedAt: 33 })], { busy: true })
-        .latestRun,
+      of([user("1", 10), reply("2", 11, { status: "aborted", endedAt: 33 })], {
+        busy: true,
+      }).latestRun,
     ).toMatchObject({ status: "running", endedAt: null });
     // The run after a stopped one is its own.
     expect(
@@ -284,29 +341,49 @@ describe("threadFacts", () => {
       requests: [request("b", "approval", 30), request("a", "plan", 20)],
     });
     expect(facts.pending).toEqual({ id: "a", kind: "other", createdAt: 20 });
-    expect(of([], { requests: [request("c", "secret", 5)] }).pending!.kind).toBe("secret");
+    expect(
+      of([], { requests: [request("c", "secret", 5)] }).pending!.kind,
+    ).toBe("secret");
   });
 
   it("counts what waits in the thread's own queue, not what the running work has yet to take in", () => {
     const facts = of([], {
       queued: [
         { id: "s", mode: "steer", text: "now", createdAt: 1, position: 0 },
-        { id: "a", mode: "followUp", text: "next", createdAt: 2, position: 1, held: true },
-        { id: "b", mode: "followUp", text: "then", createdAt: 3, position: 2, held: true },
+        {
+          id: "a",
+          mode: "followUp",
+          text: "next",
+          createdAt: 2,
+          position: 1,
+          held: true,
+        },
+        {
+          id: "b",
+          mode: "followUp",
+          text: "then",
+          createdAt: 3,
+          position: 2,
+          held: true,
+        },
       ],
     });
     expect(facts).toMatchObject({ queued: 2, queueHeld: true });
   });
 
   it("cuts the preview line to 240 characters", () => {
-    const long = reply("2", 11, { parts: [{ type: "text", text: "x".repeat(500) }] });
+    const long = reply("2", 11, {
+      parts: [{ type: "text", text: "x".repeat(500) }],
+    });
     expect(of([user("1", 10), long]).latestMessage!.text).toHaveLength(240);
   });
 });
 
 describe("errorClassOf", () => {
   it("tells a usage or rate limit from another answer of the provider's, and from neither", () => {
-    expect(errorClassOf('429 {"error":{"message":"Rate limit exceeded"}}')).toBe("usage_limit");
+    expect(
+      errorClassOf('429 {"error":{"message":"Rate limit exceeded"}}'),
+    ).toBe("usage_limit");
     expect(errorClassOf("402 insufficient credits")).toBe("usage_limit");
     expect(errorClassOf("500 internal server error")).toBe("provider_error");
     expect(errorClassOf("")).toBe("unknown");

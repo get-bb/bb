@@ -18,14 +18,19 @@ export interface ProjectScriptInput {
   readonly autoOpenPreview: boolean;
 }
 
-export function buildProjectScript(id: string, input: ProjectScriptInput): ProjectScript {
+export function buildProjectScript(
+  id: string,
+  input: ProjectScriptInput,
+): ProjectScript {
   return {
     id,
     name: input.name,
     command: input.command,
     icon: input.icon,
     runOnWorktreeCreate: input.runOnWorktreeCreate,
-    ...(input.runOnWorktreeCreate && input.waitForSetup ? { async: false } : {}),
+    ...(input.runOnWorktreeCreate && input.waitForSetup
+      ? { async: false }
+      : {}),
     ...(input.runOnSettle ? { runOnSettle: true } : {}),
     ...(input.previewUrl === null
       ? {}
@@ -65,7 +70,9 @@ function normalizeScriptId(value: string): string {
   return cleaned.slice(0, MAX_SCRIPT_ID_LENGTH).replace(/-+$/g, "") || "script";
 }
 
-export function commandForProjectScript(scriptId: string): KeybindingCommand | null {
+export function commandForProjectScript(
+  scriptId: string,
+): KeybindingCommand | null {
   const command = `script.${scriptId}.run`;
   return isScriptRunCommand(command) ? command : null;
 }
@@ -79,7 +86,10 @@ export function projectScriptIdFromCommand(command: string): string | null {
   return trimmed.slice(prefix.literal.length, -suffix.literal.length);
 }
 
-export function nextProjectScriptId(name: string, existingIds: Iterable<string>): string {
+export function nextProjectScriptId(
+  name: string,
+  existingIds: Iterable<string>,
+): string {
   const taken = new Set(Array.from(existingIds));
   const baseId = normalizeScriptId(name);
   if (!taken.has(baseId)) return baseId;
@@ -100,7 +110,11 @@ export function nextProjectScriptId(name: string, existingIds: Iterable<string>)
   return `${baseId}-${Date.now()}`.slice(0, MAX_SCRIPT_ID_LENGTH);
 }
 
-export function primaryProjectScript(scripts: ReadonlyArray<ProjectScript>): ProjectScript | null {
-  const regular = scripts.find((script) => !script.runOnWorktreeCreate && !script.runOnSettle);
+export function primaryProjectScript(
+  scripts: ReadonlyArray<ProjectScript>,
+): ProjectScript | null {
+  const regular = scripts.find(
+    (script) => !script.runOnWorktreeCreate && !script.runOnSettle,
+  );
   return regular ?? scripts.find((script) => !script.runOnSettle) ?? null;
 }

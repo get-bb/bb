@@ -9,9 +9,12 @@ const afterFailure = DateTime.makeUnsafe("2026-10-09T12:48:00.000Z");
 
 describe("subagentResumedSince", () => {
   it("is true while a resumed subagent runs", () => {
-    expect(subagentResumedSince({ status: "running", startedAt: afterFailure }, failedAt)).toBe(
-      true,
-    );
+    expect(
+      subagentResumedSince(
+        { status: "running", startedAt: afterFailure },
+        failedAt,
+      ),
+    ).toBe(true);
   });
 
   it("is true while it runs even when the notification was delivered after the resume", () => {
@@ -24,18 +27,26 @@ describe("subagentResumedSince", () => {
   });
 
   it("is true once a run started after the notification has settled", () => {
-    expect(subagentResumedSince({ status: "completed", startedAt: afterFailure }, failedAt)).toBe(
-      true,
-    );
+    expect(
+      subagentResumedSince(
+        { status: "completed", startedAt: afterFailure },
+        failedAt,
+      ),
+    ).toBe(true);
   });
 
   it("is false for the run the notification reported on", () => {
-    expect(subagentResumedSince({ status: "failed", startedAt: beforeFailure }, failedAt)).toBe(
-      false,
-    );
+    expect(
+      subagentResumedSince(
+        { status: "failed", startedAt: beforeFailure },
+        failedAt,
+      ),
+    ).toBe(false);
   });
 
   it("is false for a settled subagent with no start time", () => {
-    expect(subagentResumedSince({ status: "failed", startedAt: null }, failedAt)).toBe(false);
+    expect(
+      subagentResumedSince({ status: "failed", startedAt: null }, failedAt),
+    ).toBe(false);
   });
 });

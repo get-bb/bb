@@ -1,9 +1,16 @@
-import { DEFAULT_CLIENT_SETTINGS, type ScopedThreadRef } from "@do-code/shared/types";
+import {
+  DEFAULT_CLIENT_SETTINGS,
+  type ScopedThreadRef,
+} from "@do-code/shared/types";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { type ClosedViewEntry, useClosedViewStore } from "./closedViewStore";
 import { __setClientSettingsForTests } from "./hooks/useSettings";
-import { planNextReopen, type ReopenOwnerState, reopenClosedView } from "./reopenClosedView";
+import {
+  planNextReopen,
+  type ReopenOwnerState,
+  reopenClosedView,
+} from "./reopenClosedView";
 import {
   selectThreadRightPanelState,
   type ThreadRightPanelState,
@@ -16,7 +23,10 @@ const threadRef = {
 beforeEach(() => {
   __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
   useClosedViewStore.setState({ entries: [] });
-  useRightPanelStore.setState({ byThreadKey: {}, userActionRevisionByThreadKey: {} });
+  useRightPanelStore.setState({
+    byThreadKey: {},
+    userActionRevisionByThreadKey: {},
+  });
 });
 
 describe("reopenClosedView", () => {
@@ -36,9 +46,14 @@ describe("reopenClosedView", () => {
       { workspaceAvailable: true },
     );
     expect(reopened).toBe(true);
-    const state = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef);
+    const state = selectThreadRightPanelState(
+      useRightPanelStore.getState().byThreadKey,
+      threadRef,
+    );
     expect(state.isOpen).toBe(true);
-    expect(state.surfaces).toMatchObject([{ id: "file:src/app.ts", revealLine: 18 }]);
+    expect(state.surfaces).toMatchObject([
+      { id: "file:src/app.ts", revealLine: 18 },
+    ]);
   });
 
   it("does not reopen workspace tabs without an available project", async () => {
@@ -55,20 +70,36 @@ describe("reopenClosedView", () => {
         revealRequestId: 0,
       },
     ] as const) {
-      expect(await reopenClosedView({ kind: "panel-tab", threadRef, surface }, options)).toBe(
-        false,
-      );
+      expect(
+        await reopenClosedView(
+          { kind: "panel-tab", threadRef, surface },
+          options,
+        ),
+      ).toBe(false);
     }
     expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces,
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        threadRef,
+      ).surfaces,
     ).toEqual([]);
   });
 });
 
 describe("planNextReopen", () => {
   const entries: ClosedViewEntry[] = [
-    { id: "a", kind: "panel-tab", threadRef, surface: { kind: "diff", id: "diff" } },
-    { id: "b", kind: "panel-tab", threadRef, surface: { kind: "files", id: "files" } },
+    {
+      id: "a",
+      kind: "panel-tab",
+      threadRef,
+      surface: { kind: "diff", id: "diff" },
+    },
+    {
+      id: "b",
+      kind: "panel-tab",
+      threadRef,
+      surface: { kind: "files", id: "files" },
+    },
   ];
   const known: ReopenOwnerState = {
     environmentKnown: true,
@@ -109,7 +140,12 @@ describe("planNextReopen", () => {
       [],
       null,
     ],
-    ["drops a tab that is already open", [{ ...known, panel: openDiff }, known], ["a"], "b"],
+    [
+      "drops a tab that is already open",
+      [{ ...known, panel: openDiff }, known],
+      ["a"],
+      "b",
+    ],
     [
       "restores a tab whose panel is hidden",
       [{ ...known, panel: { ...openDiff, isOpen: false } }],

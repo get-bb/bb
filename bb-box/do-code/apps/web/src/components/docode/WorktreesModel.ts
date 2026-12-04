@@ -22,7 +22,11 @@ export interface Worktree {
   readonly threadId: string | null;
   readonly threadGoneAt?: number;
   readonly kept?: boolean;
-  readonly pr?: { url: string; number: number; state: "open" | "closed" | "merged" };
+  readonly pr?: {
+    url: string;
+    number: number;
+    state: "open" | "closed" | "merged";
+  };
   readonly thread: {
     readonly id: string;
     readonly title: string | null;
@@ -56,7 +60,11 @@ export interface WorktreeReport {
 export interface WorktreeList {
   readonly worktrees: ReadonlyArray<Worktree>;
   /** Computers that could not be asked, with why: their worktrees are listed as last known. */
-  readonly unreachable: ReadonlyArray<{ machineId: string; machine: string; reason: string }>;
+  readonly unreachable: ReadonlyArray<{
+    machineId: string;
+    machine: string;
+    reason: string;
+  }>;
   /** The owner's alone: absent from a member's answer. */
   readonly rules?: WorktreeRules;
   /** The last sweep or removal by the rules, the owner's alone like them. */
@@ -70,8 +78,11 @@ export const worktreesApi = {
       ...(signal ? { signal } : {}),
     }),
   remove: (worktrees: ReadonlyArray<{ machineId: string; path: string }>) =>
-    api.post<{ results: WorktreeOutcome[] }>("/worktrees/remove", { worktrees }),
-  setRules: (rules: WorktreeRules) => api.put<WorktreeRules>("/worktrees/rules", { rules }),
+    api.post<{ results: WorktreeOutcome[] }>("/worktrees/remove", {
+      worktrees,
+    }),
+  setRules: (rules: WorktreeRules) =>
+    api.put<WorktreeRules>("/worktrees/rules", { rules }),
   sweep: () => api.post<WorktreeReport>("/worktrees/sweep", {}),
 };
 
@@ -85,9 +96,14 @@ export const isOrphaned = (worktree: Worktree) => worktree.thread === null;
  * What "Remove merged and orphaned" picks: a merged branch's, or one with no thread, that has
  * nothing uncommitted and nothing working in it. The server checks again before it removes.
  */
-export const mergedOrOrphaned = (worktrees: ReadonlyArray<Worktree>): Worktree[] =>
+export const mergedOrOrphaned = (
+  worktrees: ReadonlyArray<Worktree>,
+): Worktree[] =>
   worktrees.filter(
-    (one) => (one.pr?.state === "merged" || isOrphaned(one)) && one.dirty === 0 && !one.inUse,
+    (one) =>
+      (one.pr?.state === "merged" || isOrphaned(one)) &&
+      one.dirty === 0 &&
+      !one.inUse,
   );
 
 /**
@@ -107,12 +123,17 @@ export function byMachine(
       machine: list[0]!.machine,
       worktrees: list.sort((a, b) => a.path.localeCompare(b.path)),
     }))
-    .sort((a, b) => a.machine.localeCompare(b.machine) || a.machineId.localeCompare(b.machineId));
+    .sort(
+      (a, b) =>
+        a.machine.localeCompare(b.machine) ||
+        a.machineId.localeCompare(b.machineId),
+    );
 }
 
 /** The repository's name: the last part of its path. */
 export const repositoryName = (worktree: Worktree): string =>
-  (worktree.repository ?? worktree.path).split("/").filter(Boolean).at(-1) ?? worktree.path;
+  (worktree.repository ?? worktree.path).split("/").filter(Boolean).at(-1) ??
+  worktree.path;
 
 export function formatBytes(bytes: number): string {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;

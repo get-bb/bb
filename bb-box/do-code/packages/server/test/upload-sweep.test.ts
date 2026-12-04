@@ -10,10 +10,19 @@ import { join } from "node:path";
 import { FileBlobStore } from "@do-code/runtime/node";
 import type { ThreadState, ThreadSummary } from "@do-code/protocol";
 import { afterEach, expect, it, vi } from "vitest";
-import { linkSecret, pageLinkFor, PAGES_PREFIX, UPLOAD_LINK_THREAD } from "../src/pages.ts";
+import {
+  linkSecret,
+  pageLinkFor,
+  PAGES_PREFIX,
+  UPLOAD_LINK_THREAD,
+} from "../src/pages.ts";
 import { blobFolder } from "../src/platform.node.ts";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
-import { sweepUploads, UPLOAD_BRIEF_MS, UPLOAD_KEPT_MS } from "../src/uploads.ts";
+import {
+  sweepUploads,
+  UPLOAD_BRIEF_MS,
+  UPLOAD_KEPT_MS,
+} from "../src/uploads.ts";
 
 const bytes = new TextEncoder().encode("# A plan\n");
 
@@ -37,13 +46,20 @@ it("one made to be saved by its link goes an hour after it came, any other a wee
   bb = await createTestDeployment({ dataDir });
   await bb.person("ada");
   const up = async (brief: boolean) => {
-    const place = await bb!.op<{ id: string; url: string }>("ada", "uploads.place", {
-      size: bytes.length,
-      contentType: "text/markdown",
-      ...(brief ? { brief } : {}),
-    });
+    const place = await bb!.op<{ id: string; url: string }>(
+      "ada",
+      "uploads.place",
+      {
+        size: bytes.length,
+        contentType: "text/markdown",
+        ...(brief ? { brief } : {}),
+      },
+    );
     const posted = await bb!.serve(
-      new Request(`http://docode.test${place.url}`, { method: "POST", body: bytes }),
+      new Request(`http://docode.test${place.url}`, {
+        method: "POST",
+        body: bytes,
+      }),
       null,
     );
     expect(posted?.status).toBe(204);
@@ -55,7 +71,9 @@ it("one made to be saved by its link goes an hour after it came, any other a wee
   const sent = await up(false);
 
   const store = new FileBlobStore(blobFolder(dataDir, "uploads"));
-  const kept = new Map((await store.list("")).map((one) => [one.key.split("/").at(-1)!, one]));
+  const kept = new Map(
+    (await store.list("")).map((one) => [one.key.split("/").at(-1)!, one]),
+  );
   const due = kept.get(saved)!.expiresAt!;
   expect(due).toBeGreaterThanOrEqual(before + UPLOAD_BRIEF_MS);
   expect(due).toBeLessThanOrEqual(after + UPLOAD_BRIEF_MS);
@@ -65,7 +83,10 @@ it("one made to be saved by its link goes an hour after it came, any other a wee
 
   expect(await sweepUploads(store, "", due - 1)).toBe(0);
   expect(await sweepUploads(store, "", due)).toBe(1);
-  expect([await about(saved), await about(sent)]).toEqual([null, expect.anything()]);
+  expect([await about(saved), await about(sent)]).toEqual([
+    null,
+    expect.anything(),
+  ]);
   const week = kept.get(sent)!.uploadedAt + UPLOAD_KEPT_MS;
   expect(await sweepUploads(store, "", week - 1)).toBe(0);
   expect(await sweepUploads(store, "", week)).toBe(1);
@@ -78,7 +99,10 @@ it("the server's store lets go of every person's uploads whose time is up, by it
   const due = `ada/u${"a".repeat(32)}`;
   const waiting = `bea/u${"b".repeat(32)}`;
   // Left by a page closed before it let go of it, and a file a draft of Bea's waits with.
-  await store.put(due, bytes, { contentType: "text/markdown", expiresAt: Date.now() - 1 });
+  await store.put(due, bytes, {
+    contentType: "text/markdown",
+    expiresAt: Date.now() - 1,
+  });
   await store.put(waiting, bytes, { contentType: "text/plain" });
   bb = await createTestDeployment({ dataDir });
   await bb.person("ada");
@@ -93,7 +117,10 @@ it("one whose time is up is there for nobody before the sweep comes; one sent in
   const store = bb.platform.uploads;
   // The server's store opens, and lets go of what is due as it does; not again for an hour.
   const swept = `ada/u${"e".repeat(32)}`;
-  await store.put(swept, bytes, { contentType: "text/markdown", expiresAt: Date.now() - 1 });
+  await store.put(swept, bytes, {
+    contentType: "text/markdown",
+    expiresAt: Date.now() - 1,
+  });
   await bb.op("ada", "server.presence", {});
   await until(async () => (await store.head(swept)) === undefined);
 
@@ -101,7 +128,10 @@ it("one whose time is up is there for nobody before the sweep comes; one sent in
   const due = Date.now() + 60_000;
   const early = `u${"d".repeat(32)}`;
   const brief = { contentType: "text/markdown", name: "plan.md" };
-  await store.put(`ada/${late}`, bytes, { ...brief, expiresAt: Date.now() - 1 });
+  await store.put(`ada/${late}`, bytes, {
+    ...brief,
+    expiresAt: Date.now() - 1,
+  });
   await store.put(`ada/${early}`, bytes, { ...brief, expiresAt: due });
   const status = async (name: string, input: object) =>
     (await bb!.request("ada", "POST", `/api/v1/ops/${name}`, input)).status;
@@ -110,9 +140,13 @@ it("one whose time is up is there for nobody before the sweep comes; one sent in
 
   // Past its time: not read back, given no link, not served under one made before, not sent.
   expect(
-    (await bb.op<{ upload: unknown }>("ada", "uploads.about", { id: late })).upload,
+    (await bb.op<{ upload: unknown }>("ada", "uploads.about", { id: late }))
+      .upload,
   ).toBeNull();
-  expect((await bb.op<{ upload: unknown }>("ada", "uploads.read", { id: late })).upload).toBeNull();
+  expect(
+    (await bb.op<{ upload: unknown }>("ada", "uploads.read", { id: late }))
+      .upload,
+  ).toBeNull();
   expect(await status("pages.link", { kind: "upload", id: late })).toBe(404);
   const before = await pageLinkFor(
     linkSecret(bb.platform),
@@ -121,8 +155,14 @@ it("one whose time is up is there for nobody before the sweep comes; one sent in
     PAGES_PREFIX,
   );
   expect(await served(before.url)).toBe(404);
-  const thread = await bb.api<ThreadSummary>("ada", "POST", "/api/v1/threads", { text: "hi" });
-  const file = { name: "plan.md", mimeType: "text/markdown", size: bytes.length };
+  const thread = await bb.api<ThreadSummary>("ada", "POST", "/api/v1/threads", {
+    text: "hi",
+  });
+  const file = {
+    name: "plan.md",
+    mimeType: "text/markdown",
+    size: bytes.length,
+  };
   const send = (id: string, requestId: string) =>
     bb!.request("ada", "POST", `/api/v1/threads/${thread.id}/messages`, {
       text: "the plan",
@@ -135,10 +175,14 @@ it("one whose time is up is there for nobody before the sweep comes; one sent in
   expect(await refused.text()).toContain("no longer on the server");
 
   // In its time: its link lasts no longer than it does.
-  const link = await bb.op<{ url: string; expiresAt: number }>("ada", "pages.link", {
-    kind: "upload",
-    id: early,
-  });
+  const link = await bb.op<{ url: string; expiresAt: number }>(
+    "ada",
+    "pages.link",
+    {
+      kind: "upload",
+      id: early,
+    },
+  );
   expect(link.expiresAt).toBe(due);
   expect(await served(link.url)).toBe(200);
   // Sent with a message, it is the thread's file, kept as any other is: after its hour too.
@@ -147,7 +191,8 @@ it("one whose time is up is there for nobody before the sweep comes; one sent in
   // Sent to wait behind the reply to "hi", it is the queue's until that run has rested and the
   // next one takes it: the thread is followed until then, before the clock is moved on.
   const filed = (state: ThreadState) =>
-    state.messages.find((one) => one.role === "user" && one.files?.length)?.files;
+    state.messages.find((one) => one.role === "user" && one.files?.length)
+      ?.files;
   await bb.follow(
     "ada",
     thread.id,
@@ -158,7 +203,11 @@ it("one whose time is up is there for nobody before the sweep comes; one sent in
       state.messages.at(-1)?.role === "assistant",
   );
   vi.spyOn(Date, "now").mockReturnValue(due + 1);
-  const state = await bb.api<ThreadState>("ada", "GET", `/api/v1/threads/${thread.id}/state`);
+  const state = await bb.api<ThreadState>(
+    "ada",
+    "GET",
+    `/api/v1/threads/${thread.id}/state`,
+  );
   expect(filed(state)).toEqual([{ ...file, id: early }]);
   const kept = await bb.op<{ url: string }>("ada", "pages.link", {
     kind: "file",

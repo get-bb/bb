@@ -29,7 +29,10 @@ export const ModelIcon = memo(function ModelIcon(props: {
   // A gateway's label is "<maker> via <gateway>": the initials are the maker's alone, so a
   // grok model reads "XA", not "XAVO".
   const initialsOf = vendor?.label.split(" via ")[0] ?? props.fallbackName;
-  const iconClassName = cn(props.size === "compact" && "size-3.5", props.iconClassName);
+  const iconClassName = cn(
+    props.size === "compact" && "size-3.5",
+    props.iconClassName,
+  );
 
   return (
     <span

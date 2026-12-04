@@ -10,10 +10,17 @@ export function projectPendingUserInputAnswer(
   threadContexts: ReadonlyArray<ThreadContextRecord>,
 ) {
   if (typeof answer !== "string" || threadContexts.length === 0) return answer;
-  const recordsById = new Map(threadContexts.map((record) => [record.contextId, record]));
+  const recordsById = new Map(
+    threadContexts.map((record) => [record.contextId, record]),
+  );
   return replaceComposerContextReferences(answer, (reference) => {
-    const record = reference.kind === "thread" ? recordsById.get(reference.contextId) : undefined;
-    return record ? formatThreadLink(record.threadId, reference.label) : reference.source;
+    const record =
+      reference.kind === "thread"
+        ? recordsById.get(reference.contextId)
+        : undefined;
+    return record
+      ? formatThreadLink(record.threadId, reference.label)
+      : reference.source;
   });
 }
 
@@ -62,7 +69,9 @@ function normalizeSelectedOptionValues(value: string[] | undefined): string[] {
   }
 
   // Provider option IDs must stay unchanged, including whitespace.
-  return Array.from(new Set(value.filter((entry) => typeof entry === "string")));
+  return Array.from(
+    new Set(value.filter((entry) => typeof entry === "string")),
+  );
 }
 
 export function resolvePendingUserInputAnswer(
@@ -71,25 +80,34 @@ export function resolvePendingUserInputAnswer(
 ): string | string[] | null {
   if (draft?.attachmentsBlocked) return null;
   const customAnswer =
-    question.allowCustomAnswer === false ? null : normalizeDraftAnswer(draft?.customAnswer);
+    question.allowCustomAnswer === false
+      ? null
+      : normalizeDraftAnswer(draft?.customAnswer);
   if (customAnswer !== null && customAnswer.length > 0) {
     return customAnswer;
   }
 
-  const selectedOptionValues = normalizeSelectedOptionValues(draft?.selectedOptionValues).filter(
-    (value) => question.options.some((option) => (option.value ?? option.label) === value),
+  const selectedOptionValues = normalizeSelectedOptionValues(
+    draft?.selectedOptionValues,
+  ).filter((value) =>
+    question.options.some((option) => (option.value ?? option.label) === value),
   );
   if (question.multiSelect) {
     return selectedOptionValues.length > 0
       ? selectedOptionValues
       : (customAnswer ??
-          (question.allowCustomAnswer !== false && (draft?.attachmentCount ?? 0) > 0 ? "" : null));
+          (question.allowCustomAnswer !== false &&
+          (draft?.attachmentCount ?? 0) > 0
+            ? ""
+            : null));
   }
 
   return (
     selectedOptionValues[0] ??
     customAnswer ??
-    (question.allowCustomAnswer !== false && (draft?.attachmentCount ?? 0) > 0 ? "" : null)
+    (question.allowCustomAnswer !== false && (draft?.attachmentCount ?? 0) > 0
+      ? ""
+      : null)
   );
 }
 
@@ -104,7 +122,9 @@ export function setPendingUserInputCustomAnswer(
 
   return {
     customAnswer,
-    ...(selectedOptionValues && selectedOptionValues.length > 0 ? { selectedOptionValues } : {}),
+    ...(selectedOptionValues && selectedOptionValues.length > 0
+      ? { selectedOptionValues }
+      : {}),
   };
 }
 
@@ -123,7 +143,9 @@ export function pruneResolvedUserInputDrafts<T>(
 ): Record<string, T> {
   const threadPrefix = JSON.stringify([threadId]).slice(0, -1);
   const pendingKeys = new Set(
-    pendingRequestIds.map((requestId) => pendingUserInputRequestKey(threadId, requestId)),
+    pendingRequestIds.map((requestId) =>
+      pendingUserInputRequestKey(threadId, requestId),
+    ),
   );
   const retained = Object.entries(draftsByRequestKey).filter(
     ([key]) => !key.startsWith(threadPrefix) || pendingKeys.has(key),
@@ -155,7 +177,9 @@ export function togglePendingUserInputOptionSelection(
   optionValue: string,
 ): PendingUserInputDraftAnswer {
   if (question.multiSelect) {
-    const selectedOptionValues = normalizeSelectedOptionValues(draft?.selectedOptionValues);
+    const selectedOptionValues = normalizeSelectedOptionValues(
+      draft?.selectedOptionValues,
+    );
     const nextSelectedOptionValues = selectedOptionValues.includes(optionValue)
       ? selectedOptionValues.filter((value) => value !== optionValue)
       : [...selectedOptionValues, optionValue];
@@ -181,7 +205,10 @@ export function buildPendingUserInputAnswers(
   const answers: Record<string, string | string[]> = {};
 
   for (const question of questions) {
-    const answer = resolvePendingUserInputAnswer(question, draftAnswers[question.id]);
+    const answer = resolvePendingUserInputAnswer(
+      question,
+      draftAnswers[question.id],
+    );
     if (answer === null) {
       return null;
     }
@@ -196,7 +223,10 @@ export function countAnsweredPendingUserInputQuestions(
   draftAnswers: Record<string, PendingUserInputDraftAnswer>,
 ): number {
   return questions.reduce((count, question) => {
-    return resolvePendingUserInputAnswer(question, draftAnswers[question.id]) !== null
+    return resolvePendingUserInputAnswer(
+      question,
+      draftAnswers[question.id],
+    ) !== null
       ? count + 1
       : count;
   }, 0);
@@ -207,10 +237,14 @@ export function findFirstUnansweredPendingUserInputQuestionIndex(
   draftAnswers: Record<string, PendingUserInputDraftAnswer>,
 ): number {
   const unansweredIndex = questions.findIndex(
-    (question) => resolvePendingUserInputAnswer(question, draftAnswers[question.id]) === null,
+    (question) =>
+      resolvePendingUserInputAnswer(question, draftAnswers[question.id]) ===
+      null,
   );
 
-  return unansweredIndex === -1 ? Math.max(questions.length - 1, 0) : unansweredIndex;
+  return unansweredIndex === -1
+    ? Math.max(questions.length - 1, 0)
+    : unansweredIndex;
 }
 
 export function derivePendingUserInputProgress(
@@ -219,23 +253,36 @@ export function derivePendingUserInputProgress(
   questionIndex: number,
 ): PendingUserInputProgress {
   const normalizedQuestionIndex =
-    questions.length === 0 ? 0 : Math.max(0, Math.min(questionIndex, questions.length - 1));
+    questions.length === 0
+      ? 0
+      : Math.max(0, Math.min(questionIndex, questions.length - 1));
   const activeQuestion = questions[normalizedQuestionIndex] ?? null;
-  const activeDraft = activeQuestion ? draftAnswers[activeQuestion.id] : undefined;
+  const activeDraft = activeQuestion
+    ? draftAnswers[activeQuestion.id]
+    : undefined;
   const resolvedAnswer = activeQuestion
     ? resolvePendingUserInputAnswer(activeQuestion, activeDraft)
     : null;
   const customAnswer =
-    activeQuestion?.allowCustomAnswer === false ? "" : (activeDraft?.customAnswer ?? "");
-  const answeredQuestionCount = countAnsweredPendingUserInputQuestions(questions, draftAnswers);
+    activeQuestion?.allowCustomAnswer === false
+      ? ""
+      : (activeDraft?.customAnswer ?? "");
+  const answeredQuestionCount = countAnsweredPendingUserInputQuestions(
+    questions,
+    draftAnswers,
+  );
   const isLastQuestion =
-    questions.length === 0 ? true : normalizedQuestionIndex >= questions.length - 1;
+    questions.length === 0
+      ? true
+      : normalizedQuestionIndex >= questions.length - 1;
 
   return {
     questionIndex: normalizedQuestionIndex,
     activeQuestion,
     activeDraft,
-    selectedOptionValues: normalizeSelectedOptionValues(activeDraft?.selectedOptionValues),
+    selectedOptionValues: normalizeSelectedOptionValues(
+      activeDraft?.selectedOptionValues,
+    ),
     customAnswer,
     resolvedAnswer,
     usingCustomAnswer: customAnswer.trim().length > 0,

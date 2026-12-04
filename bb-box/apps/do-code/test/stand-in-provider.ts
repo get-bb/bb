@@ -17,7 +17,10 @@ import {
   withExtraModels,
 } from "@do-code/builtin-plugins/model-access/extra-models.ts";
 import type { Provider } from "@earendil-works/pi-ai/models";
-import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai/providers/faux";
+import {
+  fauxAssistantMessage,
+  fauxProvider,
+} from "@earendil-works/pi-ai/providers/faux";
 
 const base = process.env["DOCODE_TEST_STAND_IN_URL"] ?? "";
 
@@ -29,11 +32,18 @@ const tokens = async (body: Record<string, string>) => {
   });
   const text = await response.text();
   if (!response.ok) {
-    throw new Error(`Stand-in token exchange failed (${response.status}): ${text}`);
+    throw new Error(
+      `Stand-in token exchange failed (${response.status}): ${text}`,
+    );
   }
   const json = JSON.parse(text) as Record<string, unknown>;
-  if (typeof json["access_token"] !== "string" || typeof json["refresh_token"] !== "string") {
-    throw new Error(`Stand-in token exchange response missing fields: ${JSON.stringify(json)}`);
+  if (
+    typeof json["access_token"] !== "string" ||
+    typeof json["refresh_token"] !== "string"
+  ) {
+    throw new Error(
+      `Stand-in token exchange response missing fields: ${JSON.stringify(json)}`,
+    );
   }
   return {
     type: "oauth" as const,
@@ -76,7 +86,9 @@ export function providers(): Provider[] {
           key: await ask.prompt({ type: "secret", message: "Paste the key" }),
         }),
         resolve: async ({ credential }: { credential?: { key?: string } }) =>
-          credential?.key === undefined ? undefined : { auth: { apiKey: credential.key } },
+          credential?.key === undefined
+            ? undefined
+            : { auth: { apiKey: credential.key } },
       },
       oauth: {
         name: "Stand-in Plan",
@@ -99,8 +111,13 @@ export function providers(): Provider[] {
           return tokens({ grant_type: "authorization_code", code });
         },
         refresh: async (credential: { refresh: string }) =>
-          tokens({ grant_type: "refresh_token", refresh_token: credential.refresh }),
-        toAuth: async (credential: { access: string }) => ({ apiKey: credential.access }),
+          tokens({
+            grant_type: "refresh_token",
+            refresh_token: credential.refresh,
+          }),
+        toAuth: async (credential: { access: string }) => ({
+          apiKey: credential.access,
+        }),
       },
     },
   } as unknown as Provider;

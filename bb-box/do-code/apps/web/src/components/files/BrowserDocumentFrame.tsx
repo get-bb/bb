@@ -22,7 +22,13 @@ import {
   matchesKeybindingShortcut,
   normalizeEventKey,
 } from "@do-code/shared/keybindings";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { useOpenLink } from "~/browser/useOpenLink";
 import { ExpandedImageDialog } from "~/components/chat/ExpandedImageDialog";
@@ -124,11 +130,17 @@ export function HtmlRenderDocument(props: {
 }) {
   const theme = useHtmlRenderTheme();
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const [src] = useState(() => `${props.src.split("#", 1)[0]}${htmlRenderThemeFragment(theme)}`);
+  const [src] = useState(
+    () => `${props.src.split("#", 1)[0]}${htmlRenderThemeFragment(theme)}`,
+  );
   const [loaded, setLoaded] = useState(false);
-  const [expandedImage, setExpandedImage] = useState<ExpandedImagePreview | null>(null);
+  const [expandedImage, setExpandedImage] =
+    useState<ExpandedImagePreview | null>(null);
   const postTheme = () => {
-    frameRef.current?.contentWindow?.postMessage(htmlRenderThemeMessage(theme), "*");
+    frameRef.current?.contentWindow?.postMessage(
+      htmlRenderThemeMessage(theme),
+      "*",
+    );
   };
   useEffect(postTheme, [theme]);
   const keybindings = useAtomValue(keybindingsAtom);
@@ -173,27 +185,37 @@ export function HtmlRenderDocument(props: {
   const isShortcut = useEffectEvent(
     (key: NonNullable<ReturnType<typeof readHtmlRenderKeyDown>>) => {
       const matches = (shortcut: HtmlRenderShortcut) =>
-        matchesKeybindingShortcut(key, { ...shortcut, modKey: false }, navigator.platform);
+        matchesKeybindingShortcut(
+          key,
+          { ...shortcut, modKey: false },
+          navigator.platform,
+        );
       const allowed = shortcuts.filter(matches);
       return (
         allowed.length > 0 &&
         !blocked.some(matches) &&
         (key.key.length === 1 ||
           key.key === "Dead" ||
-          allowed.some((shortcut) => shortcut.key === normalizeEventKey(key.key)))
+          allowed.some(
+            (shortcut) => shortcut.key === normalizeEventKey(key.key),
+          ))
       );
     },
   );
   const openLink = useOpenLink(props.threadRef);
-  const open = useEffectEvent((url: string, modifiers: { metaKey: boolean; ctrlKey: boolean }) => {
-    if (modifiers.metaKey || modifiers.ctrlKey) {
-      void readLocalApi()
-        ?.shell.openExternal(url)
-        .catch((cause: unknown) => console.error(cause));
-      return;
-    }
-    void openLink(url, { event: modifiers }).catch((cause: unknown) => console.error(cause));
-  });
+  const open = useEffectEvent(
+    (url: string, modifiers: { metaKey: boolean; ctrlKey: boolean }) => {
+      if (modifiers.metaKey || modifiers.ctrlKey) {
+        void readLocalApi()
+          ?.shell.openExternal(url)
+          .catch((cause: unknown) => console.error(cause));
+        return;
+      }
+      void openLink(url, { event: modifiers }).catch((cause: unknown) =>
+        console.error(cause),
+      );
+    },
+  );
   // It asks the client, which opens the link only while this frame has focus
   // and the reader has just used the app. A page can take focus by script, so
   // this stops opens on load, not a page that waits for the reader's next click
@@ -232,7 +254,11 @@ export function HtmlRenderDocument(props: {
       }
       if (!isShortcut(key)) return;
       frame.dispatchEvent(
-        new KeyboardEvent("keydown", { ...key, bubbles: true, cancelable: true }),
+        new KeyboardEvent("keydown", {
+          ...key,
+          bubbles: true,
+          cancelable: true,
+        }),
       );
     };
     window.addEventListener("message", replayKey);
@@ -252,7 +278,10 @@ export function HtmlRenderDocument(props: {
       ) {
         return;
       }
-      setExpandedImage({ images: [{ src: request.src, name: request.name }], index: 0 });
+      setExpandedImage({
+        images: [{ src: request.src, name: request.name }],
+        index: 0,
+      });
     };
     window.addEventListener("message", openImage);
     return () => window.removeEventListener("message", openImage);
@@ -270,7 +299,10 @@ export function HtmlRenderDocument(props: {
     if (onContentHeight === undefined) return;
     const resize = (event: MessageEvent) => {
       const height = readHtmlRenderContentHeight(event.data);
-      if (height !== undefined && event.source === frameRef.current?.contentWindow) {
+      if (
+        height !== undefined &&
+        event.source === frameRef.current?.contentWindow
+      ) {
         onContentHeight(height);
       }
     };
@@ -299,7 +331,10 @@ export function HtmlRenderDocument(props: {
         style={loaded ? { colorScheme: theme.appearance } : undefined}
       />
       {expandedImage !== null ? (
-        <ExpandedImageDialog preview={expandedImage} onClose={() => setExpandedImage(null)} />
+        <ExpandedImageDialog
+          preview={expandedImage}
+          onClose={() => setExpandedImage(null)}
+        />
       ) : null}
     </>
   );

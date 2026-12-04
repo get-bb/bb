@@ -15,7 +15,12 @@ import {
 vi.mock(import("../../hooks/useTheme"), async (original) => ({
   ...(await original()),
   useTheme: () =>
-    ({ theme: "system", themeHalves: null, setTheme: vi.fn(), refreshTheme: vi.fn() }) as never,
+    ({
+      theme: "system",
+      themeHalves: null,
+      setTheme: vi.fn(),
+      refreshTheme: vi.fn(),
+    }) as never,
 }));
 // The real panel is a large lazy editor; this stand-in shows which theme the host hands it.
 vi.mock(import("./ThemeEditorPanel"), async (original) => ({
@@ -29,9 +34,15 @@ vi.mock(import("./ThemeEditorPanel"), async (original) => ({
   }) => (
     <dl>
       <dt>editingTheme</dt>
-      <dd>{editingTheme ? themeColorToHex(editingTheme.colors.accent ?? "") : "none"}</dd>
+      <dd>
+        {editingTheme
+          ? themeColorToHex(editingTheme.colors.accent ?? "")
+          : "none"}
+      </dd>
       <dt>seedTheme</dt>
-      <dd>{seedTheme ? themeColorToHex(seedTheme.colors.accent ?? "") : "none"}</dd>
+      <dd>
+        {seedTheme ? themeColorToHex(seedTheme.colors.accent ?? "") : "none"}
+      </dd>
     </dl>
   )) as never,
 }));
@@ -67,7 +78,8 @@ async function shown(container: HTMLElement, field: Field) {
     timeout: 5_000,
   });
   const terms = [...container.querySelectorAll("dt")];
-  return terms.find((term) => term.textContent === field)?.nextElementSibling?.textContent;
+  return terms.find((term) => term.textContent === field)?.nextElementSibling
+    ?.textContent;
 }
 
 async function setup() {
@@ -100,7 +112,10 @@ describe("ThemeEditorHost", () => {
 
       await act(async () => useThemeEditorStore.getState().closeThemeEditor());
       expect(container.querySelector("dl")).toBeNull();
-      updateCustomTheme({ ...theme, colors: { ...theme.colors, accent: "#7241b8" } });
+      updateCustomTheme({
+        ...theme,
+        colors: { ...theme.colors, accent: "#7241b8" },
+      });
       await open(field, theme.id);
 
       expect(await shown(container, field)).toBe("#7241b8");
@@ -118,7 +133,10 @@ describe("ThemeEditorHost", () => {
       expect(await shown(container, field)).toBe("#1f6e4a");
 
       await act(async () =>
-        updateCustomTheme({ ...theme, colors: { ...theme.colors, accent: "#7241b8" } }),
+        updateCustomTheme({
+          ...theme,
+          colors: { ...theme.colors, accent: "#7241b8" },
+        }),
       );
 
       expect(await shown(container, field)).toBe("#7241b8");

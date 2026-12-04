@@ -18,7 +18,9 @@ describe("middleTruncateAttachmentName", () => {
   });
 
   it("truncates Unicode names without splitting a character", () => {
-    expect(middleTruncateAttachmentName("😀😀😀😀😀😀.png", 8)).toBe("😀😀😀….png");
+    expect(middleTruncateAttachmentName("😀😀😀😀😀😀.png", 8)).toBe(
+      "😀😀😀….png",
+    );
   });
 
   it("honours very small limits", () => {
@@ -28,11 +30,17 @@ describe("middleTruncateAttachmentName", () => {
   });
 
   it("keeps useful ends for multi-dot names and names without extensions", () => {
-    expect(middleTruncateAttachmentName("customer.export.final.very-long-name.json", 24)).toMatch(
-      /long-name\.json$/,
-    );
-    expect(middleTruncateAttachmentName("a-very-long-filename-without-an-extension", 20)).toMatch(
-      /^a-ver.*extension$/,
-    );
+    expect(
+      middleTruncateAttachmentName(
+        "customer.export.final.very-long-name.json",
+        24,
+      ),
+    ).toMatch(/long-name\.json$/);
+    expect(
+      middleTruncateAttachmentName(
+        "a-very-long-filename-without-an-extension",
+        20,
+      ),
+    ).toMatch(/^a-ver.*extension$/);
   });
 });

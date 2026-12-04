@@ -18,7 +18,10 @@
  */
 import { BbError, call } from "@bb-box/app-kit";
 import { definePlugin, OpError } from "@do-code/plugin";
-import type { HeldComputer, HeldComputers } from "@do-code/builtin-plugins/machines/connector.ts";
+import type {
+  HeldComputer,
+  HeldComputers,
+} from "@do-code/builtin-plugins/machines/connector.ts";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import { machines } from "@do-code/builtin-plugins/machines/contract.ts";
 import { HELD_COMPUTER } from "@do-code/builtin-plugins/machines/providers.ts";
@@ -85,16 +88,24 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
       if (!(error instanceof BbError)) throw error;
       const code = FILE_CODES[error.name];
       if (path !== undefined && code !== undefined) {
-        throw Object.assign(new SandboxError(code, error.message, path), { refusal: error.name });
+        throw Object.assign(new SandboxError(code, error.message, path), {
+          refusal: error.name,
+        });
       }
-      if (error.name === "Disconnected") throw new JobConnectionLost(error.message);
+      if (error.name === "Disconnected")
+        throw new JobConnectionLost(error.message);
       throw new Error(error.message);
     }
   };
   const envOf = (env: Readonly<Record<string, string>> | undefined) =>
-    env === undefined ? {} : { env: Object.entries(env).map(([name, value]) => ({ name, value })) };
+    env === undefined
+      ? {}
+      : { env: Object.entries(env).map(([name, value]) => ({ name, value })) };
 
-  const exec = async (command: string, given: ExecOptions = {}): Promise<ExecOutcome> => {
+  const exec = async (
+    command: string,
+    given: ExecOptions = {},
+  ): Promise<ExecOutcome> => {
     const run = randomUUID();
     const { signal } = given;
     if (signal?.aborted) throw new Error("Command was aborted");
@@ -108,7 +119,12 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
         ...envOf(given.env),
         ...(given.timeoutMs === undefined
           ? {}
-          : { timeoutMs: Math.min(Math.max(1, Math.round(given.timeoutMs)), 600_000) }),
+          : {
+              timeoutMs: Math.min(
+                Math.max(1, Math.round(given.timeoutMs)),
+                600_000,
+              ),
+            }),
         waitMs: STEP_MS,
       });
       while (!ran.done) {
@@ -117,7 +133,11 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
       }
       if (signal?.aborted) throw new Error("Command was aborted");
       if (ran.output !== "") given.onOutput?.(ran.output);
-      return { exitCode: ran.exitCode ?? 1, output: ran.output, timedOut: ran.timedOut === true };
+      return {
+        exitCode: ran.exitCode ?? 1,
+        output: ran.output,
+        timedOut: ran.timedOut === true,
+      };
     } finally {
       signal?.removeEventListener("abort", cancel);
     }
@@ -125,7 +145,9 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
 
   const readFile = async (path: string): Promise<Uint8Array> => {
     try {
-      return new Uint8Array(Buffer.from((await ask("files.read", { path }, path)).data, "base64"));
+      return new Uint8Array(
+        Buffer.from((await ask("files.read", { path }, path)).data, "base64"),
+      );
     } catch (error) {
       if ((error as { refusal?: string }).refusal !== "TooLarge") throw error;
     }
@@ -147,10 +169,18 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
       await ask("files.write", { path, data: bytes.toString("base64") }, path);
       return;
     }
-    const { handle } = await ask("files.stage", { path, size: bytes.length }, path);
+    const { handle } = await ask(
+      "files.stage",
+      { path, size: bytes.length },
+      path,
+    );
     for (let seq = 0; seq * FILE_PART < bytes.length; seq++) {
       const part = bytes.subarray(seq * FILE_PART, (seq + 1) * FILE_PART);
-      await ask("files.part", { handle, seq, data: part.toString("base64") }, path);
+      await ask(
+        "files.part",
+        { handle, seq, data: part.toString("base64") },
+        path,
+      );
     }
     await ask("files.commit", { handle }, path);
   };
@@ -163,7 +193,8 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
   let jobsDir: string | undefined;
   const knowJobsDir = async () => {
     if (jobsDir !== undefined) return;
-    jobsDir = (await ask("get", {}).catch(() => undefined))?.jobsDir ?? undefined;
+    jobsDir =
+      (await ask("get", {}).catch(() => undefined))?.jobsDir ?? undefined;
   };
 
   const jobs = (scope: string): SandboxJobs => {
@@ -179,7 +210,9 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
       const early = follow.onOutput !== undefined;
       const left = () => Math.min(STEP_MS, Math.max(0, until - Date.now()));
       const removeUnder =
-        follow.removeUnder === undefined ? {} : { removeUnder: follow.removeUnder };
+        follow.removeUnder === undefined
+          ? {}
+          : { removeUnder: follow.removeUnder };
       const abortable = <T>(work: Promise<T>) =>
         follow.signal === undefined
           ? work
@@ -189,7 +222,9 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
               follow.signal!.addEventListener("abort", abort, { once: true });
               work
                 .then(resolve, reject)
-                .finally(() => follow.signal!.removeEventListener("abort", abort));
+                .finally(() =>
+                  follow.signal!.removeEventListener("abort", abort),
+                );
             });
       let got = await abortable(first(left(), early));
       let output = got.output;
@@ -224,14 +259,17 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
               lifeMs: Math.max(1000, Math.round(job.lifeMs)),
               waitMs,
               early,
-              ...(follow.removeUnder === undefined ? {} : { removeUnder: follow.removeUnder }),
+              ...(follow.removeUnder === undefined
+                ? {}
+                : { removeUnder: follow.removeUnder }),
             }) as Promise<JobFollowed>,
           0,
           follow,
           job.id,
         ).catch((error: unknown) => {
           // A start that was stopped is stopped on the computer too, even if it arrives later.
-          if (follow.signal?.aborted) void ask("jobs.stop", { scope, id: job.id }).catch(() => {});
+          if (follow.signal?.aborted)
+            void ask("jobs.stop", { scope, id: job.id }).catch(() => {});
           throw error;
         }),
       follow: (id, follow) =>
@@ -243,7 +281,9 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
               from: follow.from,
               waitMs,
               early,
-              ...(follow.removeUnder === undefined ? {} : { removeUnder: follow.removeUnder }),
+              ...(follow.removeUnder === undefined
+                ? {}
+                : { removeUnder: follow.removeUnder }),
             }) as Promise<JobFollowed>,
           follow.from,
           follow,
@@ -253,7 +293,10 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
       check: async (ids) => {
         const found: Awaited<ReturnType<SandboxJobs["check"]>> = {};
         for (let at = 0; at < ids.length; at += 100) {
-          const { jobs } = await ask("jobs.check", { scope, ids: ids.slice(at, at + 100) });
+          const { jobs } = await ask("jobs.check", {
+            scope,
+            ids: ids.slice(at, at + 100),
+          });
           for (const { id, size, ...stands } of jobs) {
             found[id] =
               stands.state === "exited"
@@ -261,7 +304,9 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
                     state: "exited",
                     exitCode: stands.exitCode ?? 1,
                     timedOut: stands.timedOut === true,
-                    ...(stands.ranMs === undefined ? {} : { ranMs: stands.ranMs }),
+                    ...(stands.ranMs === undefined
+                      ? {}
+                      : { ranMs: stands.ranMs }),
                     size,
                   }
                 : { state: stands.state, size };
@@ -279,7 +324,10 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
       watch: async (ids) => {
         let watching = true;
         for (let at = 0; at < ids.length; at += 100) {
-          const answer = await ask("jobs.watch", { scope, ids: ids.slice(at, at + 100) });
+          const answer = await ask("jobs.watch", {
+            scope,
+            ids: ids.slice(at, at + 100),
+          });
           watching &&= answer.watching;
         }
         return watching;
@@ -332,12 +380,19 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
         ...env,
       });
     },
-    write: async (id, data) => void (await terminal("terminals.write", { scope, id, data })),
+    write: async (id, data) =>
+      void (await terminal("terminals.write", { scope, id, data })),
     resize: async (id, cols, rows) =>
       void (await terminal("terminals.resize", { scope, id, cols, rows })),
-    close: async (id) => void (await terminal("terminals.close", { scope, id })),
+    close: async (id) =>
+      void (await terminal("terminals.close", { scope, id })),
     read: (id, from, waitMs) =>
-      terminal("terminals.read", { scope, id, from, waitMs: Math.min(20_000, waitMs) }),
+      terminal("terminals.read", {
+        scope,
+        id,
+        from,
+        waitMs: Math.min(20_000, waitMs),
+      }),
     list: async () => (await terminal("terminals.list", { scope })).terminals,
     release: async () => void (await terminal("terminals.release", { scope })),
   });
@@ -351,7 +406,8 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
     terminals,
     flush: async () => {},
     fs: {
-      stat: async (path) => (await ask("files.stat", { path }, path)).stat ?? undefined,
+      stat: async (path) =>
+        (await ask("files.stat", { path }, path)).stat ?? undefined,
       list: async (path) => {
         const entries: DirectoryEntry[] = [];
         let after: string | undefined;
@@ -372,8 +428,10 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
         void (await ask("files.mkdir", { path, recursive }, path)),
       remove: async (path, { recursive, force }) =>
         void (await ask("files.remove", { path, recursive, force }, path)),
-      rename: async (from, to) => void (await ask("files.rename", { path: from, to }, from)),
-      realpath: async (path) => (await ask("files.realpath", { path }, path)).path,
+      rename: async (from, to) =>
+        void (await ask("files.rename", { path: from, to }, from)),
+      realpath: async (path) =>
+        (await ask("files.realpath", { path }, path)).path,
     },
   };
 }
@@ -382,7 +440,11 @@ export function machineSandbox(options: MachineSandboxOptions): Sandbox {
 const refused = (error: unknown): never => {
   if (!(error instanceof BbError)) throw error;
   const code = (
-    { NotFound: "not_found", Denied: "forbidden", Invalid: "invalid" } as Record<string, string>
+    {
+      NotFound: "not_found",
+      Denied: "forbidden",
+      Invalid: "invalid",
+    } as Record<string, string>
   )[error.name];
   throw new OpError((code ?? "unavailable") as never, error.message);
 };
@@ -439,7 +501,9 @@ export const machinesAppPlugin = definePlugin({
     const thread = bb.thread;
     // Only whoever created the thread makes it act (single player), so every call is theirs.
     const member = async () =>
-      thread === null ? undefined : ((await thread.info()).createdBy ?? undefined);
+      thread === null
+        ? undefined
+        : ((await thread.info()).createdBy ?? undefined);
     bb.add(machines.connector, {
       id: "machines",
       label: "A computer",
@@ -461,7 +525,9 @@ export const machinesAppPlugin = definePlugin({
           { settle: true },
           { member: starter },
         );
-        const known = listed.filter((one) => one.home !== null && one.owner !== undefined);
+        const known = listed.filter(
+          (one) => one.home !== null && one.owner !== undefined,
+        );
         // Theirs, then those shared with them: with everyone, or with them by name.
         return [
           ...known.filter((one) => one.owner === starter),

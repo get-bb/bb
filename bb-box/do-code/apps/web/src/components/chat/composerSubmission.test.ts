@@ -105,7 +105,10 @@ describe("submitComposerDraft", () => {
       onSend,
     });
 
-    expect(correctedResult).toEqual({ validationMessage: null, didDispatch: true });
+    expect(correctedResult).toEqual({
+      validationMessage: null,
+      didDispatch: true,
+    });
     expect(onSend).toHaveBeenCalledOnce();
   });
 
@@ -151,7 +154,9 @@ describe("submitComposerDraft", () => {
       const onSend = vi.fn();
       const preventDefault = vi.fn();
 
-      expect(providerInput.length).toBeLessThan(PROVIDER_SEND_TURN_MAX_INPUT_CHARS);
+      expect(providerInput.length).toBeLessThan(
+        PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+      );
       const result = submitComposerDraft({
         prompt: source === "draft" ? providerInput : "Explain the quote",
         ...(source === "composed provider input" ? { providerInput } : {}),
@@ -202,7 +207,8 @@ describe("submitComposerDraft", () => {
   it("sends canonical citations when expanded input fits exactly after trimming", () => {
     const citation = serializeAssistantCitation(assistantCitation);
     const draft = ` ${"x".repeat(
-      PROVIDER_SEND_TURN_MAX_INPUT_CHARS - expandAssistantCitationsForProvider(citation).length,
+      PROVIDER_SEND_TURN_MAX_INPUT_CHARS -
+        expandAssistantCitationsForProvider(citation).length,
     )}${citation} \n`;
     const dispatchedDrafts: string[] = [];
 
@@ -235,7 +241,9 @@ describe("submitComposerDraft", () => {
     });
 
     expect(result.didDispatch).toBe(false);
-    expect(result.validationMessage).toContain("over the 120,000-character limit");
+    expect(result.validationMessage).toContain(
+      "over the 120,000-character limit",
+    );
     expect(onSend).not.toHaveBeenCalled();
   });
 

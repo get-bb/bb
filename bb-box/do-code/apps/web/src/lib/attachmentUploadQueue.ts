@@ -26,7 +26,10 @@ import { deleteUpload, placeUpload } from "../state/uploads";
 import { CallError } from "@do-code/client/page";
 import { toastManager } from "../toasts";
 import { readEnvironmentScope, readPreparedConnection } from "../state/session";
-import type { AttachmentUploadState, ReadyAttachmentUpload } from "./attachmentUploadState";
+import type {
+  AttachmentUploadState,
+  ReadyAttachmentUpload,
+} from "./attachmentUploadState";
 
 const MAX_CONCURRENT_UPLOADS = 3;
 const UPLOAD_TIMEOUT_MS = 5 * 60_000;
@@ -103,11 +106,15 @@ function clearUploadState(imageId: string): void {
   });
 }
 
-export function readAttachmentUpload(imageId: string): AttachmentUploadState | undefined {
+export function readAttachmentUpload(
+  imageId: string,
+): AttachmentUploadState | undefined {
   return useAttachmentUploadStore.getState().uploadsByImageId[imageId];
 }
 
-function resolveCurrentFileDraftTarget(job: UploadJob): ComposerThreadTarget | undefined {
+function resolveCurrentFileDraftTarget(
+  job: UploadJob,
+): ComposerThreadTarget | undefined {
   if (job.draftTarget === undefined || job.image.type !== "file") {
     return undefined;
   }
@@ -141,7 +148,9 @@ function stampDraftFileUpload(job: UploadJob, attachmentId: string): void {
   if (draftTarget === undefined) {
     return;
   }
-  useComposerDraftStore.getState().setFileUpload(draftTarget, job.image.id, attachmentId);
+  useComposerDraftStore
+    .getState()
+    .setFileUpload(draftTarget, job.image.id, attachmentId);
 }
 
 /** A file the backend refused stays in its draft until taken off, but is not kept with it. */
@@ -168,7 +177,11 @@ export function uploadBytes(input: {
   let xhr: XMLHttpRequest | null = null;
   let aborted = false;
   let stopWaiting: (() => void) | null = null;
-  const post = (attempt: number, resolve: () => void, reject: (error: Error) => void) => {
+  const post = (
+    attempt: number,
+    resolve: () => void,
+    reject: (error: Error) => void,
+  ) => {
     const request = new XMLHttpRequest();
     xhr = request;
     request.open("POST", input.url, true);
@@ -193,7 +206,10 @@ export function uploadBytes(input: {
           stopWaiting = null;
           if (!aborted) post(attempt + 1, resolve, reject);
         };
-        const timer = setTimeout(again, BUSY_AGAIN_MS[Math.min(attempt, BUSY_AGAIN_MS.length - 1)]);
+        const timer = setTimeout(
+          again,
+          BUSY_AGAIN_MS[Math.min(attempt, BUSY_AGAIN_MS.length - 1)],
+        );
         busyWaiters.add(again);
         stopWaiting = () => {
           clearTimeout(timer);
@@ -202,7 +218,10 @@ export function uploadBytes(input: {
         return;
       }
       // A refusal below 500 is the backend's, said in its words.
-      const words = typeof request.responseText === "string" ? request.responseText.trim() : "";
+      const words =
+        typeof request.responseText === "string"
+          ? request.responseText.trim()
+          : "";
       reject(
         new UploadRefused(
           request.status,
@@ -213,8 +232,12 @@ export function uploadBytes(input: {
       );
     });
     request.addEventListener("error", () => reject(new Error("Upload failed")));
-    request.addEventListener("timeout", () => reject(new Error("Upload timed out")));
-    request.addEventListener("abort", () => reject(new Error("Upload cancelled")));
+    request.addEventListener("timeout", () =>
+      reject(new Error("Upload timed out")),
+    );
+    request.addEventListener("abort", () =>
+      reject(new Error("Upload cancelled")),
+    );
     request.send(input.file);
   };
   let cancel: (error: Error) => void = () => {};
@@ -265,13 +288,21 @@ async function runUpload(job: UploadJob): Promise<void> {
       stampDraftFileUpload(job, job.persistedAttachmentId);
       return;
     }
-    if (verification.status === "missing" && !job.image.file && job.image.type === "file") {
+    if (
+      verification.status === "missing" &&
+      !job.image.file &&
+      job.image.type === "file"
+    ) {
       const draftTarget = resolveCurrentFileDraftTarget(job);
       if (
         draftTarget !== undefined &&
         useComposerDraftStore
           .getState()
-          .markFileUploadMissing(draftTarget, job.image.id, job.persistedAttachmentId)
+          .markFileUploadMissing(
+            draftTarget,
+            job.image.id,
+            job.persistedAttachmentId,
+          )
       ) {
         clearUploadState(job.image.id);
         return;
@@ -298,7 +329,8 @@ async function runUpload(job: UploadJob): Promise<void> {
     job.image.type === "file"
       ? job.image.mimeType.toLowerCase()
       : PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES.find(
-          (supportedMimeType) => supportedMimeType === job.image.mimeType.toLowerCase(),
+          (supportedMimeType) =>
+            supportedMimeType === job.image.mimeType.toLowerCase(),
         );
   if (!mimeType) {
     setUploadState(job.image.id, {
@@ -337,11 +369,16 @@ async function runUpload(job: UploadJob): Promise<void> {
       }),
     remove: deleteUpload,
     resolveUploadUrl: (relativeUrl) => {
-      if (job.cancelled || !readEnvironmentScope(AuthOrchestrationOperateScope)) {
+      if (
+        job.cancelled ||
+        !readEnvironmentScope(AuthOrchestrationOperateScope)
+      ) {
         return null;
       }
       const connection = readPreparedConnection();
-      return connection ? resolveAssetUrl(connection.httpBaseUrl, relativeUrl) : null;
+      return connection
+        ? resolveAssetUrl(connection.httpBaseUrl, relativeUrl)
+        : null;
     },
     transport: (url) =>
       uploadBytes({
@@ -362,7 +399,10 @@ async function runUpload(job: UploadJob): Promise<void> {
         },
       }),
     onMinted: (attachmentId) => {
-      if (job.cancelled && readEnvironmentScope(AuthOrchestrationOperateScope)) {
+      if (
+        job.cancelled &&
+        readEnvironmentScope(AuthOrchestrationOperateScope)
+      ) {
         return "cancel";
       }
       job.attachmentId = attachmentId;
@@ -490,7 +530,9 @@ export function startAttachmentUpload(input: {
   });
   const job: UploadJob = {
     image: input.image,
-    ...(input.draftTarget !== undefined ? { draftTarget: input.draftTarget } : {}),
+    ...(input.draftTarget !== undefined
+      ? { draftTarget: input.draftTarget }
+      : {}),
     ...(previous ? { previous } : {}),
     ...(input.image.type === "file" && input.image.uploadedAttachmentId
       ? { persistedAttachmentId: input.image.uploadedAttachmentId }
@@ -505,7 +547,8 @@ export function startAttachmentUpload(input: {
 
   jobsByImageId.set(input.image.id, job);
   const connectionAtom = connectionStateAtom;
-  const isConnected = () => appAtomRegistry.get(connectionAtom).phase === "connected";
+  const isConnected = () =>
+    appAtomRegistry.get(connectionAtom).phase === "connected";
   let wasConnected = isConnected();
   job.stopWatchingConnection = appAtomRegistry.subscribe(connectionAtom, () => {
     const connected = isConnected();
@@ -573,7 +616,10 @@ export function releasePersistedAttachmentUpload(input: {
   readonly attachmentId: string;
 }): void {
   const upload = readAttachmentUpload(input.id);
-  if (upload?.status === "ready" && upload.attachmentId === input.attachmentId) {
+  if (
+    upload?.status === "ready" &&
+    upload.attachmentId === input.attachmentId
+  ) {
     releaseAttachmentUpload(input.id);
     return;
   }
@@ -617,12 +663,18 @@ export function verifyStashedAttachmentUpload(input: {
   });
 }
 
-export async function awaitAttachmentUploads(imageIds: ReadonlyArray<string>): Promise<void> {
-  await Promise.all(imageIds.map((imageId) => jobsByImageId.get(imageId)?.settled));
+export async function awaitAttachmentUploads(
+  imageIds: ReadonlyArray<string>,
+): Promise<void> {
+  await Promise.all(
+    imageIds.map((imageId) => jobsByImageId.get(imageId)?.settled),
+  );
 }
 
 export function getUploadedAttachments(input: {
-  readonly images: ReadonlyArray<ComposerImageAttachment | ComposerFileAttachment>;
+  readonly images: ReadonlyArray<
+    ComposerImageAttachment | ComposerFileAttachment
+  >;
 }): ChatAttachment[] | null {
   const attachments: ChatAttachment[] = [];
   for (const image of input.images) {
@@ -650,12 +702,18 @@ export function getUploadedAttachments(input: {
 export function releaseDraftAttachment(
   attachment: ComposerImageAttachment | ComposerFileAttachment,
 ): void {
-  if (attachment.type === "file" && attachment.uploadedAttachmentId !== undefined) {
+  if (
+    attachment.type === "file" &&
+    attachment.uploadedAttachmentId !== undefined
+  ) {
     releasePersistedAttachmentUpload({
       id: attachment.id,
       attachmentId: attachment.uploadedAttachmentId,
     });
-    if (jobsByImageId.has(attachment.id) || readAttachmentUpload(attachment.id)) {
+    if (
+      jobsByImageId.has(attachment.id) ||
+      readAttachmentUpload(attachment.id)
+    ) {
       releaseAttachmentUpload(attachment.id);
     }
     return;

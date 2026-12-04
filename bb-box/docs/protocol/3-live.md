@@ -102,14 +102,14 @@ POST /api/w/<workspace>/unsubscribe
 permission in place of the operation's) and answers `200` with `{ "position": "<latest>" }`, or an
 error. Beside page 2's errors it can answer:
 
-| Name | Status | When |
-|---|---|---|
-| `UnknownConnection` | 404 | No such connection, or one opened by another member, sign-in or app |
-| `PositionGone` | 410 | `from` is no longer kept, or its replay is too big (below) |
-| `Forbidden` | 403 | Beside page 2's reasons: a key the member may not have ("Who may subscribe") |
-| `TooManySubscriptions` | 400 | The connection already holds 100 subscriptions, counting those still being asked about |
-| `Unsubscribed` | 409 | The frame unsubscribed while the backend was being asked ("Who may subscribe") |
-| `Unauthenticated` | 401 | Beside page 2's reasons: the sign-in ended while the backend was being asked |
+| Name                   | Status | When                                                                                   |
+| ---------------------- | ------ | -------------------------------------------------------------------------------------- |
+| `UnknownConnection`    | 404    | No such connection, or one opened by another member, sign-in or app                    |
+| `PositionGone`         | 410    | `from` is no longer kept, or its replay is too big (below)                             |
+| `Forbidden`            | 403    | Beside page 2's reasons: a key the member may not have ("Who may subscribe")           |
+| `TooManySubscriptions` | 400    | The connection already holds 100 subscriptions, counting those still being asked about |
+| `Unsubscribed`         | 409    | The frame unsubscribed while the backend was being asked ("Who may subscribe")         |
+| `Unauthenticated`      | 401    | Beside page 2's reasons: the sign-in ended while the backend was being asked           |
 
 Events then arrive on the connection:
 
@@ -288,6 +288,7 @@ Content-Type: application/json
   The connection and the member's other subscriptions carry on: this is not being signed out.
   A subscribe of theirs to that address still waiting for the backend's answer is refused, even
   if the answer is yes.
+
 - The answer, `200` with `{ "ended": <how many> }`, comes once they have ended. So to keep
   someone from hearing what comes next: end their subscription, then publish.
 - It ends what is open; whether they may subscribe again is the topic's `keys`. On an `ask`
@@ -337,7 +338,7 @@ safety:
 A browser cannot put a header on a WebSocket, so the frame token travels as a subprotocol:
 
 ```js
-new WebSocket(url, ["bb.v1", "bb.token." + token])
+new WebSocket(url, ["bb.v1", "bb.token." + token]);
 ```
 
 The upgrade must be a WebSocket handshake: `GET`, a `Sec-WebSocket-Key`,
@@ -453,7 +454,7 @@ manifest's word, below, and the platform's alone), `Service-Worker-Allowed`, `Li
 
 - `Content-Security-Policy: sandbox <the frame's flags>`, every flag of page 4 ("What a frame
   may do") and no other, as on the wire now: `sandbox allow-scripts allow-forms allow-downloads
-  allow-modals allow-pointer-lock allow-popups allow-popups-to-escape-sandbox`. It is a header
+allow-modals allow-pointer-lock allow-popups allow-popups-to-escape-sandbox`. It is a header
   of its own beside any the backend sent (a browser applies every policy it is given, so the
   backend can only make it stricter), unless the backend's `Connection` named its policy. Whatever renders from an open route, an HTML page, an
   SVG with a script, a page opened in a tab of its own, runs with an opaque origin: it cannot
@@ -485,7 +486,7 @@ answer, see an upload's progress, or send a type a form could not. A manifest en
 - Every final HTTP answer on the route, the backend's (a `HEAD`, a `304` included) and the
   platform's own refusals alike (`400` for a body too large, `404`, `408`, `429`, `502`),
   carries `Access-Control-Allow-Origin: *` and `Access-Control-Expose-Headers: Content-Length,
-  Content-Range, Content-Disposition, Retry-After`. A WebSocket handshake, accepted or refused,
+Content-Range, Content-Disposition, Retry-After`. A WebSocket handshake, accepted or refused,
   carries none: there is no CORS for WebSockets.
 - Never `Access-Control-Allow-Credentials`: a request with credentials is refused by the
   browser. The backend's own `Access-Control-*` are dropped here too: the declaration is the

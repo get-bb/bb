@@ -1,5 +1,8 @@
 import type { PreviewViewportSetting } from "@do-code/shared/types";
-import { DEFAULT_UNIFIED_SETTINGS, type UnifiedSettings } from "~/hooks/useSettings";
+import {
+  DEFAULT_UNIFIED_SETTINGS,
+  type UnifiedSettings,
+} from "~/hooks/useSettings";
 
 type TypographySettings = Pick<
   UnifiedSettings,
@@ -13,13 +16,16 @@ type TypographySettings = Pick<
   | "fontSizeTerminal"
 >;
 
-export function getChangedTypographySettingLabels(settings: TypographySettings): string[] {
+export function getChangedTypographySettingLabels(
+  settings: TypographySettings,
+): string[] {
   return [
     ...(settings.fontFamilySans !== DEFAULT_UNIFIED_SETTINGS.fontFamilySans ||
     settings.fontSizeInterface !== DEFAULT_UNIFIED_SETTINGS.fontSizeInterface
       ? ["Interface font"]
       : []),
-    ...(settings.fontFamilyComposer !== DEFAULT_UNIFIED_SETTINGS.fontFamilyComposer ||
+    ...(settings.fontFamilyComposer !==
+      DEFAULT_UNIFIED_SETTINGS.fontFamilyComposer ||
     settings.fontSizePrompt !== DEFAULT_UNIFIED_SETTINGS.fontSizePrompt
       ? ["Prompt font"]
       : []),
@@ -27,7 +33,8 @@ export function getChangedTypographySettingLabels(settings: TypographySettings):
     settings.fontSizeCode !== DEFAULT_UNIFIED_SETTINGS.fontSizeCode
       ? ["Code font"]
       : []),
-    ...(settings.fontFamilyTerminal !== DEFAULT_UNIFIED_SETTINGS.fontFamilyTerminal ||
+    ...(settings.fontFamilyTerminal !==
+      DEFAULT_UNIFIED_SETTINGS.fontFamilyTerminal ||
     settings.fontSizeTerminal !== DEFAULT_UNIFIED_SETTINGS.fontSizeTerminal
       ? ["Terminal font"]
       : []),
@@ -61,7 +68,9 @@ function isSamePreviewViewport(
     : true;
 }
 
-export function getChangedBrowserSettingLabels(settings: BrowserDefaultSettings): string[] {
+export function getChangedBrowserSettingLabels(
+  settings: BrowserDefaultSettings,
+): string[] {
   return [
     ...(isSamePreviewViewport(
       settings.browserDefaultViewport,
@@ -69,29 +78,40 @@ export function getChangedBrowserSettingLabels(settings: BrowserDefaultSettings)
     )
       ? []
       : ["Browser viewport"]),
-    ...(settings.browserDefaultZoomFactor !== DEFAULT_UNIFIED_SETTINGS.browserDefaultZoomFactor
+    ...(settings.browserDefaultZoomFactor !==
+    DEFAULT_UNIFIED_SETTINGS.browserDefaultZoomFactor
       ? ["Browser zoom"]
       : []),
-    ...(settings.browserDefaultAppearance !== DEFAULT_UNIFIED_SETTINGS.browserDefaultAppearance
+    ...(settings.browserDefaultAppearance !==
+    DEFAULT_UNIFIED_SETTINGS.browserDefaultAppearance
       ? ["Browser appearance"]
       : []),
-    ...(settings.browserRecordingFrameRate !== DEFAULT_UNIFIED_SETTINGS.browserRecordingFrameRate
+    ...(settings.browserRecordingFrameRate !==
+    DEFAULT_UNIFIED_SETTINGS.browserRecordingFrameRate
       ? ["Recording frame rate"]
       : []),
-    ...(settings.browserRecordingShowKeyPresses ? ["Recording key presses"] : []),
-    ...(settings.browserRecordingShowMousePresses ? ["Recording mouse presses"] : []),
-    ...(settings.browserLinkTarget !== DEFAULT_UNIFIED_SETTINGS.browserLinkTarget
+    ...(settings.browserRecordingShowKeyPresses
+      ? ["Recording key presses"]
+      : []),
+    ...(settings.browserRecordingShowMousePresses
+      ? ["Recording mouse presses"]
+      : []),
+    ...(settings.browserLinkTarget !==
+    DEFAULT_UNIFIED_SETTINGS.browserLinkTarget
       ? ["Open links in"]
       : []),
-    ...(settings.browserSearchEngine !== DEFAULT_UNIFIED_SETTINGS.browserSearchEngine ||
-    settings.browserCustomSearchUrl !== DEFAULT_UNIFIED_SETTINGS.browserCustomSearchUrl
+    ...(settings.browserSearchEngine !==
+      DEFAULT_UNIFIED_SETTINGS.browserSearchEngine ||
+    settings.browserCustomSearchUrl !==
+      DEFAULT_UNIFIED_SETTINGS.browserCustomSearchUrl
       ? ["Search engine"]
       : []),
     ...(settings.browserAutoShowFloatingPreview !==
     DEFAULT_UNIFIED_SETTINGS.browserAutoShowFloatingPreview
       ? ["Floating preview"]
       : []),
-    ...(settings.pullRequestLinksOpenInApp !== DEFAULT_UNIFIED_SETTINGS.pullRequestLinksOpenInApp
+    ...(settings.pullRequestLinksOpenInApp !==
+    DEFAULT_UNIFIED_SETTINGS.pullRequestLinksOpenInApp
       ? ["Open pull requests in Do Code"]
       : []),
   ];

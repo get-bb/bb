@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { resolveSwipe, resolveSwipeAction, resolveSwipeAxis } from "./doCodeSwipe";
+import {
+  resolveSwipe,
+  resolveSwipeAction,
+  resolveSwipeAxis,
+} from "./doCodeSwipe";
 
 const at = (x: number, y: number, time = 0) => ({ x, y, time });
 
@@ -31,19 +35,35 @@ describe("resolveSwipe", () => {
 
 describe("resolveSwipeAction", () => {
   it("opens the sidebar on the side the swipe comes from", () => {
-    expect(resolveSwipeAction("right", { leftOpen: false, rightOpen: false })).toBe("open-left");
-    expect(resolveSwipeAction("left", { leftOpen: false, rightOpen: false })).toBe("open-right");
+    expect(
+      resolveSwipeAction("right", { leftOpen: false, rightOpen: false }),
+    ).toBe("open-left");
+    expect(
+      resolveSwipeAction("left", { leftOpen: false, rightOpen: false }),
+    ).toBe("open-right");
   });
 
   it("closes an open sidebar with the opposite swipe, and opens nothing over it", () => {
-    expect(resolveSwipeAction("left", { leftOpen: true, rightOpen: false })).toBe("close-left");
-    expect(resolveSwipeAction("right", { leftOpen: true, rightOpen: false })).toBeNull();
-    expect(resolveSwipeAction("right", { leftOpen: false, rightOpen: true })).toBe("close-right");
-    expect(resolveSwipeAction("left", { leftOpen: false, rightOpen: true })).toBeNull();
+    expect(
+      resolveSwipeAction("left", { leftOpen: true, rightOpen: false }),
+    ).toBe("close-left");
+    expect(
+      resolveSwipeAction("right", { leftOpen: true, rightOpen: false }),
+    ).toBeNull();
+    expect(
+      resolveSwipeAction("right", { leftOpen: false, rightOpen: true }),
+    ).toBe("close-right");
+    expect(
+      resolveSwipeAction("left", { leftOpen: false, rightOpen: true }),
+    ).toBeNull();
   });
 
   it("opens no right panel where there is none", () => {
-    expect(resolveSwipeAction("left", { leftOpen: false, rightOpen: null })).toBeNull();
-    expect(resolveSwipeAction("right", { leftOpen: false, rightOpen: null })).toBe("open-left");
+    expect(
+      resolveSwipeAction("left", { leftOpen: false, rightOpen: null }),
+    ).toBeNull();
+    expect(
+      resolveSwipeAction("right", { leftOpen: false, rightOpen: null }),
+    ).toBe("open-left");
   });
 });

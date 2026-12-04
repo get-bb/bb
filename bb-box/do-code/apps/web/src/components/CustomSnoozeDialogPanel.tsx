@@ -8,7 +8,10 @@ import { DateInput } from "@astryxdesign/core/DateInput";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TimeInput, type ISOTimeString } from "@astryxdesign/core/TimeInput";
 import {
@@ -39,7 +42,8 @@ export default function CustomSnoozeDialog({
   const [amount, setAmount] = useState("2");
   const [unit, setUnit] = useState<"minutes" | "hours" | "days">("hours");
   const [error, setError] = useState<string | null>(null);
-  const input: CustomSnoozeInput = mode === "date" ? { mode, date, time } : { mode, amount, unit };
+  const input: CustomSnoozeInput =
+    mode === "date" ? { mode, date, time } : { mode, amount, unit };
   const close = () => finish(null);
   return (
     <Dialog
@@ -84,7 +88,8 @@ export default function CustomSnoozeDialog({
                   layout="fill"
                   value={mode}
                   onChange={(value) => {
-                    if (value === "date" || value === "duration") setMode(value);
+                    if (value === "date" || value === "duration")
+                      setMode(value);
                     setError(null);
                   }}
                 >
@@ -134,14 +139,20 @@ export default function CustomSnoozeDialog({
                       options={UNIT_OPTIONS}
                       value={unit}
                       onChange={(value) => {
-                        if (value === "minutes" || value === "hours" || value === "days")
+                        if (
+                          value === "minutes" ||
+                          value === "hours" ||
+                          value === "days"
+                        )
                           setUnit(value);
                         setError(null);
                       }}
                     />
                   </div>
                 )}
-                {error ? <Banner status="error" title={error} role="alert" /> : null}
+                {error ? (
+                  <Banner status="error" title={error} role="alert" />
+                ) : null}
               </div>
             </LayoutContent>
           }

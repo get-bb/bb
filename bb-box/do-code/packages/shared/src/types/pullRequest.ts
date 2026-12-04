@@ -21,13 +21,25 @@ export const PullRequestReviewDecision = Schema.Literals([
 ]);
 export type PullRequestReviewDecision = typeof PullRequestReviewDecision.Type;
 
-export const PullRequestChecksState = Schema.Literals(["passing", "failing", "pending"]);
+export const PullRequestChecksState = Schema.Literals([
+  "passing",
+  "failing",
+  "pending",
+]);
 export type PullRequestChecksState = typeof PullRequestChecksState.Type;
 
-export const PullRequestMergeability = Schema.Literals(["mergeable", "conflicting", "unknown"]);
+export const PullRequestMergeability = Schema.Literals([
+  "mergeable",
+  "conflicting",
+  "unknown",
+]);
 export type PullRequestMergeability = typeof PullRequestMergeability.Type;
 
-export const PullRequestMergeMethod = Schema.Literals(["merge", "squash", "rebase"]);
+export const PullRequestMergeMethod = Schema.Literals([
+  "merge",
+  "squash",
+  "rebase",
+]);
 export type PullRequestMergeMethod = typeof PullRequestMergeMethod.Type;
 
 export const PullRequestAction = Schema.Literals([
@@ -88,7 +100,11 @@ export const PullRequestReaction = Schema.Struct({
 });
 export type PullRequestReaction = typeof PullRequestReaction.Type;
 
-const PullRequestCommentKind = Schema.Literals(["issue-comment", "review-comment", "review"]);
+const PullRequestCommentKind = Schema.Literals([
+  "issue-comment",
+  "review-comment",
+  "review",
+]);
 type PullRequestCommentKind = typeof PullRequestCommentKind.Type;
 
 export const PullRequestComment = Schema.Struct({
@@ -109,7 +125,11 @@ export type PullRequestComment = typeof PullRequestComment.Type;
 export const PullRequestDiffSide = Schema.Literals(["left", "right"]);
 export type PullRequestDiffSide = typeof PullRequestDiffSide.Type;
 
-export const PullRequestReviewVerdict = Schema.Literals(["comment", "approve", "request-changes"]);
+export const PullRequestReviewVerdict = Schema.Literals([
+  "comment",
+  "approve",
+  "request-changes",
+]);
 export type PullRequestReviewVerdict = typeof PullRequestReviewVerdict.Type;
 
 const PullRequestThreadComment = Schema.Struct({
@@ -201,7 +221,9 @@ export class PullRequestOperationError extends Schema.TaggedError<PullRequestOpe
   { httpApiStatus: 502 },
 ) {
   [HttpServerRespondable.symbol]() {
-    return HttpServerResponse.schemaJson(PullRequestOperationError)(this, { status: 502 });
+    return HttpServerResponse.schemaJson(PullRequestOperationError)(this, {
+      status: 502,
+    });
   }
 
   override get message(): string {

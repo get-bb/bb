@@ -66,11 +66,16 @@ export interface SandboxJobs {
   /** Start a job and follow it. It carries on when the wait ends first. */
   start(job: JobStart, follow: JobFollowOptions): Promise<JobFollowed>;
   /** Follow a job from `from` bytes into its log. */
-  follow(id: string, options: JobFollowOptions & { readonly from: number }): Promise<JobFollowed>;
+  follow(
+    id: string,
+    options: JobFollowOptions & { readonly from: number },
+  ): Promise<JobFollowed>;
   /** Ask a job and everything it started to stop; they are killed a few seconds later. */
   stop(id: string): Promise<void>;
   /** How each job stands and how much it has printed, in one look. */
-  check(ids: readonly string[]): Promise<Record<string, JobState & { readonly size: number }>>;
+  check(
+    ids: readonly string[],
+  ): Promise<Record<string, JobState & { readonly size: number }>>;
   /** Remove the folders of jobs that are over. */
   remove(ids: readonly string[]): Promise<void>;
   /**
@@ -182,7 +187,9 @@ function parseState(words: readonly string[]): JobState {
       state: "exited",
       exitCode: Number.isInteger(exitCode) ? exitCode : 1,
       timedOut: words[2] === "1",
-      ...(words[3] !== undefined && Number.isFinite(ranMs) && ranMs >= 0 ? { ranMs } : {}),
+      ...(words[3] !== undefined && Number.isFinite(ranMs) && ranMs >= 0
+        ? { ranMs }
+        : {}),
     };
   }
   return { state: "lost" };
@@ -192,7 +199,10 @@ function parseState(words: readonly string[]): JobState {
  * Passes on what a follow prints, less its last line, which is for this side. The line can
  * arrive in pieces, so the end of what has come is held back while it could be its beginning.
  */
-function withoutTrailer(marker: string, onOutput: ((text: string) => void) | undefined) {
+function withoutTrailer(
+  marker: string,
+  onOutput: ((text: string) => void) | undefined,
+) {
   const start = `\n${marker} `;
   let held = "";
   return (text: string) => {
@@ -206,7 +216,8 @@ function withoutTrailer(marker: string, onOutput: ((text: string) => void) | und
     }
     // The longest ending that the trailer could begin with.
     let keep = Math.min(held.length, start.length - 1);
-    while (keep > 0 && !start.startsWith(held.slice(held.length - keep))) keep--;
+    while (keep > 0 && !start.startsWith(held.slice(held.length - keep)))
+      keep--;
     if (held.length > keep) onOutput(held.slice(0, held.length - keep));
     held = held.slice(held.length - keep);
   };
@@ -219,10 +230,14 @@ type Exec = (command: string, options?: ExecOptions) => Promise<ExecOutcome>;
  * in a folder under `~/.do-code/jobs/<scope>`, so whoever shares the machine sees only their
  * own. Uses `setsid`, GNU `timeout` and coreutils.
  */
-export function shellJobs(sandbox: { exec: Exec; home: string }, scope: string): SandboxJobs {
+export function shellJobs(
+  sandbox: { exec: Exec; home: string },
+  scope: string,
+): SandboxJobs {
   const base = `${sandbox.home}/.do-code/jobs/${scope.replace(/[^A-Za-z0-9_-]/g, "_")}`;
   const dir = (id: string) => {
-    if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error(`"${id}" cannot name a job`);
+    if (!/^[A-Za-z0-9_-]+$/.test(id))
+      throw new Error(`"${id}" cannot name a job`);
     return `${base}/${id}`;
   };
 
@@ -260,8 +275,16 @@ export function shellJobs(sandbox: { exec: Exec; home: string }, scope: string):
     const at = outcome.output.lastIndexOf(`\n${marker} `);
     if (at === -1) {
       // The follower was cut short, or the job could not be started at all.
-      const stands = (await check([id]))[id] ?? { state: "lost" as const, size: options.from };
-      return { ...stands, output: outcome.output, next: stands.size, kept: true };
+      const stands = (await check([id]))[id] ?? {
+        state: "lost" as const,
+        size: options.from,
+      };
+      return {
+        ...stands,
+        output: outcome.output,
+        next: stands.size,
+        kept: true,
+      };
     }
     const [next, kept, ...state] = outcome.output
       .slice(at + marker.length + 2)
@@ -311,9 +334,12 @@ find ${quote(base)} -mindepth 1 -maxdepth 1 -type d -mtime +${KEEP_DAYS} -exec r
     check,
     remove: async (ids) => {
       if (ids.length === 0) return;
-      await sandbox.exec(`rm -rf -- ${ids.map((id) => quote(dir(id))).join(" ")}`, {
-        timeoutMs: 60_000,
-      });
+      await sandbox.exec(
+        `rm -rf -- ${ids.map((id) => quote(dir(id))).join(" ")}`,
+        {
+          timeoutMs: 60_000,
+        },
+      );
     },
     log: (id) => `${dir(id)}/output.log`,
   };

@@ -13,7 +13,9 @@ import {
   serializeEditorDoc,
 } from "./composer-rich-text-doc";
 
-const mac = typeof navigator !== "undefined" && /Mac|iP(hone|[oa]d)/.test(navigator.platform);
+const mac =
+  typeof navigator !== "undefined" &&
+  /Mac|iP(hone|[oa]d)/.test(navigator.platform);
 
 function chord(spec: string) {
   const parts = spec.split("-");
@@ -51,9 +53,14 @@ function press(value: string, spec: string) {
       ComposerTaskListExtension,
       ComposerTaskItemExtension,
     ],
-    content: buildDocJson(value, (name) => ({ label: name, description: null })),
+    content: buildDocJson(value, (name) => ({
+      label: name,
+      description: null,
+    })),
   });
-  editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)));
+  editor.view.dispatch(
+    editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)),
+  );
   const event = chord(spec);
   const before = editor.state.doc;
   const handled = editor.extensionManager.plugins.some((plugin) =>

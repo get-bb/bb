@@ -29,7 +29,9 @@ const itemPathOf = (node: unknown): string | null => {
     return null;
   }
   const element = node as { getAttribute?: (name: string) => string | null };
-  return typeof element.getAttribute === "function" ? element.getAttribute("data-item-path") : null;
+  return typeof element.getAttribute === "function"
+    ? element.getAttribute("data-item-path")
+    : null;
 };
 
 export function createFileTreeDragMentionController(
@@ -71,7 +73,10 @@ export function createFileTreeDragMentionController(
         return;
       }
       draggedPaths = dragged;
-      event.dataTransfer.setData(COMPOSER_MENTION_DRAG_TYPE, mentions.join(" "));
+      event.dataTransfer.setData(
+        COMPOSER_MENTION_DRAG_TYPE,
+        mentions.join(" "),
+      );
     },
     handleDragEnd(deselect) {
       if (draggedPaths.length === 0) {

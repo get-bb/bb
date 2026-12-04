@@ -21,12 +21,20 @@ describe("file preview read errors", () => {
     ["folder", "The path is a directory or special file, not a regular file."],
     ["binary", "The file is binary and cannot be displayed as text."],
     ["outside", "The requested path is outside the workspace."],
-    ["tooLarge", "The file could not be accessed or read. It may be missing or inaccessible."],
-    ["missing", "The file could not be accessed or read. It may be missing or inaccessible."],
+    [
+      "tooLarge",
+      "The file could not be accessed or read. It may be missing or inaccessible.",
+    ],
+    [
+      "missing",
+      "The file could not be accessed or read. It may be missing or inaccessible.",
+    ],
   ] as const)("describes %s in the panel's words", (reason, message) => {
-    expect(filePreviewReadErrorMessage(new FileReadError(reason, "As the machine said it."))).toBe(
-      message,
-    );
+    expect(
+      filePreviewReadErrorMessage(
+        new FileReadError(reason, "As the machine said it."),
+      ),
+    ).toBe(message);
   });
 });
 
@@ -136,9 +144,15 @@ describe("setMarkdownTaskChecked", () => {
   const markdown = "- [ ] First\n- [x] Second\n";
 
   it("checks and unchecks the task marker at the supplied offset", () => {
-    expect(setMarkdownTaskChecked(markdown, 2, true)).toBe("- [x] First\n- [x] Second\n");
-    expect(setMarkdownTaskChecked(markdown, 14, false)).toBe("- [ ] First\n- [ ] Second\n");
-    expect(setMarkdownTaskChecked("1. [X] Ordered\n", 3, false)).toBe("1. [ ] Ordered\n");
+    expect(setMarkdownTaskChecked(markdown, 2, true)).toBe(
+      "- [x] First\n- [x] Second\n",
+    );
+    expect(setMarkdownTaskChecked(markdown, 14, false)).toBe(
+      "- [ ] First\n- [ ] Second\n",
+    );
+    expect(setMarkdownTaskChecked("1. [X] Ordered\n", 3, false)).toBe(
+      "1. [ ] Ordered\n",
+    );
   });
 
   it("leaves the document unchanged for a stale or invalid marker offset", () => {
@@ -162,7 +176,11 @@ describe("resolveFilePreviewPath", () => {
     expect(relativePath).toBe(expected);
     if (expected === null) {
       expect(
-        shouldShowFileExplorer({ relativePath, explorerOpen: false, attachmentOpen: false }),
+        shouldShowFileExplorer({
+          relativePath,
+          explorerOpen: false,
+          attachmentOpen: false,
+        }),
       ).toBe(true);
     }
   });

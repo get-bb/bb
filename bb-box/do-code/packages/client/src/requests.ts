@@ -4,17 +4,32 @@
 import type { Json, PendingRequest } from "@do-code/protocol";
 
 /** The five decisions an approval is answered with. */
-export type Decision = "accept" | "acceptForSession" | "acceptAlways" | "decline" | "cancel";
+export type Decision =
+  | "accept"
+  | "acceptForSession"
+  | "acceptAlways"
+  | "decline"
+  | "cancel";
 
 /** What a request is about: what the tool call it guards does, else a permission or a question. */
-export type RequestKind = "user_input" | "command" | "file-change" | "file-read" | "permission";
+export type RequestKind =
+  | "user_input"
+  | "command"
+  | "file-change"
+  | "file-read"
+  | "permission";
 
-const nonBlank = (text: string | null | undefined, fallback: string): string => {
+const nonBlank = (
+  text: string | null | undefined,
+  fallback: string,
+): string => {
   const trimmed = (text ?? "").trim();
   return trimmed === "" ? fallback : trimmed;
 };
 const record = (value: Json | undefined): Record<string, Json> =>
-  typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value
+    : {};
 const str = (value: Json | undefined): string | undefined =>
   typeof value === "string" ? value : undefined;
 
@@ -46,13 +61,21 @@ export function decisionsOf(
                 : "accept";
     if (taken.has(decision)) return;
     taken.add(decision);
-    out.push({ decision, actionId: action.id, label: nonBlank(action.label, action.id) });
+    out.push({
+      decision,
+      actionId: action.id,
+      label: nonBlank(action.label, action.id),
+    });
   });
   // An approval shows two buttons, accept and decline, and puts every other choice in a
   // menu. A request whose only "no" is a "Not now" (a plugin to install, to try) has it as
   // its decline, so it is a button. A question's skip stays the app's dismiss.
   const later = out.find((one) => one.decision === "cancel");
-  if (request.kind !== "question" && later !== undefined && !taken.has("decline"))
+  if (
+    request.kind !== "question" &&
+    later !== undefined &&
+    !taken.has("decline")
+  )
     later.decision = "decline";
   return out;
 }
@@ -65,7 +88,8 @@ export function decisionsOf(
 export function credentialChoices(
   request: PendingRequest,
 ): { id: string; label: string; description: string }[] | undefined {
-  if (request.plugin !== "credentials" || request.kind !== "credentials") return undefined;
+  if (request.plugin !== "credentials" || request.kind !== "credentials")
+    return undefined;
   const items = record(request.data).items;
   if (!Array.isArray(items) || items.length < 2) return undefined;
   return items.map((item) => {
@@ -91,22 +115,36 @@ export function requestKindOf(kind: string, data?: Json): RequestKind {
   const fields = record(data);
   // The approvals plugin says what a call touches as subjects: `tool:bash`, `tool:files`. A
   // machine's subject is its name, which says nothing about the kind of call.
-  const subjects = (Array.isArray(fields.subjects) ? fields.subjects : []).filter(
+  const subjects = (
+    Array.isArray(fields.subjects) ? fields.subjects : []
+  ).filter(
     (subject) => typeof subject === "string" && subject.startsWith("tool:"),
   );
-  const about = [fields.tool, fields.name, fields.kind, fields.type, ...subjects]
+  const about = [
+    fields.tool,
+    fields.name,
+    fields.kind,
+    fields.type,
+    ...subjects,
+  ]
     .filter((value): value is string => typeof value === "string")
     .join(" ")
     .toLowerCase();
-  if (/bash|command|shell|exec/.test(about) || typeof fields.command === "string") return "command";
-  if (/write|edit|patch|file-change|file_change|tool:files/.test(about)) return "file-change";
+  if (
+    /bash|command|shell|exec/.test(about) ||
+    typeof fields.command === "string"
+  )
+    return "command";
+  if (/write|edit|patch|file-change|file_change|tool:files/.test(about))
+    return "file-change";
   if (/read/.test(about)) return "file-read";
   return "permission";
 }
 
 /** A request for secrets (`plugins/secrets`, the agent's `request_secret`): answered from its card. */
-export const isSecretRequest = (request: Pick<PendingRequest, "plugin" | "kind">) =>
-  request.plugin === "secrets" || request.kind === "secret";
+export const isSecretRequest = (
+  request: Pick<PendingRequest, "plugin" | "kind">,
+) => request.plugin === "secrets" || request.kind === "secret";
 
 /** Whether a question takes a person's own words (the ask plugin's `allowOther`). */
 export const takesOwnWords = (request: PendingRequest): boolean =>
@@ -150,7 +188,9 @@ function answerText(value: unknown): string | undefined {
   if (Array.isArray(value)) return answerText(value[0]);
   if (typeof value === "object" && value !== null) {
     const inner = value as Record<string, unknown>;
-    return answerText(inner.value ?? inner.answer ?? inner.answers ?? inner.label ?? inner.text);
+    return answerText(
+      inner.value ?? inner.answer ?? inner.answers ?? inner.label ?? inner.text,
+    );
   }
   return undefined;
 }
@@ -158,7 +198,10 @@ function answerText(value: unknown): string | undefined {
 /** What an answer picks of a request: an action's id, words of the person's own, or stored credentials to allow. */
 type Picked = string | { text: string } | { allow: string[] };
 
-function pickOf(request: PendingRequest, answer: RequestAnswer): Picked | undefined {
+function pickOf(
+  request: PendingRequest,
+  answer: RequestAnswer,
+): Picked | undefined {
   const decisions = decisionsOf(request);
   if ("dismiss" in answer) {
     return (
@@ -178,7 +221,9 @@ function pickOf(request: PendingRequest, answer: RequestAnswer): Picked | undefi
             ? ["decline", "cancel"]
             : [wanted];
     for (const decision of order) {
-      const match = decisions.find((candidate) => candidate.decision === decision);
+      const match = decisions.find(
+        (candidate) => candidate.decision === decision,
+      );
       if (match !== undefined) return match.actionId;
     }
     return undefined;
@@ -192,7 +237,9 @@ function pickOf(request: PendingRequest, answer: RequestAnswer): Picked | undefi
       (one): one is string => typeof one === "string",
     );
     const allow = choices
-      .filter((choice) => ticked.includes(choice.id) || ticked.includes(choice.label))
+      .filter(
+        (choice) => ticked.includes(choice.id) || ticked.includes(choice.label),
+      )
       .map((choice) => choice.id);
     return allow.length === 0 ? undefined : { allow };
   }
@@ -205,7 +252,9 @@ function pickOf(request: PendingRequest, answer: RequestAnswer): Picked | undefi
     actions.find((action) => action.label.trim() === text.trim())
   )?.id;
   if (choice !== undefined) return choice;
-  return takesOwnWords(request) && text.trim() !== "" ? { text: text.trim() } : undefined;
+  return takesOwnWords(request) && text.trim() !== ""
+    ? { text: text.trim() }
+    : undefined;
 }
 
 /**
@@ -219,10 +268,13 @@ export function planAnswer(
   request: PendingRequest | undefined,
   answer: RequestAnswer,
 ): AnswerCall | AnswerRefusal {
-  if (request === undefined) return { refuse: "That request is no longer waiting for an answer." };
-  if (request.answer === undefined) return { refuse: "That request cannot be answered from here." };
+  if (request === undefined)
+    return { refuse: "That request is no longer waiting for an answer." };
+  if (request.answer === undefined)
+    return { refuse: "That request cannot be answered from here." };
   const picked = pickOf(request, answer);
-  if (picked === undefined) return { refuse: "That answer is not one of the choices." };
+  if (picked === undefined)
+    return { refuse: "That answer is not one of the choices." };
   return {
     op: request.answer,
     input: {
@@ -254,7 +306,11 @@ export type SecretAnswer = {
 };
 
 /** Why a secret's answer is not sent, or was refused. */
-export type SecretRefusalReason = "load_failed" | "not_found" | "already_answered" | "store_failed";
+export type SecretRefusalReason =
+  | "load_failed"
+  | "not_found"
+  | "already_answered"
+  | "store_failed";
 
 /** What the card says for each refusal. */
 export const SECRET_REFUSALS: Record<SecretRefusalReason, string> = {
@@ -281,7 +337,10 @@ export function planSecretAnswer(
       : requests.find((one) => one.id === requestId && isSecretRequest(one));
   if (requestId === undefined || request === undefined) {
     return {
-      refuse: requestId !== undefined && answered(requestId) ? "already_answered" : "not_found",
+      refuse:
+        requestId !== undefined && answered(requestId)
+          ? "already_answered"
+          : "not_found",
     };
   }
   const op = request.answer ?? "secrets.answer";
@@ -291,19 +350,30 @@ export function planSecretAnswer(
   const { values, keep } = input.answer;
   return {
     op,
-    input: { threadId, requestId, values: { ...values }, ...(keep === undefined ? {} : { keep }) },
+    input: {
+      threadId,
+      requestId,
+      values: { ...values },
+      ...(keep === undefined ? {} : { keep }),
+    },
   };
 }
 
 /** A refusal's sentence, unless it repeats something that was typed: then nothing is said. */
-export function safeSentence(sentence: string, call: AnswerCall | undefined): string | undefined {
+export function safeSentence(
+  sentence: string,
+  call: AnswerCall | undefined,
+): string | undefined {
   const given = call?.input.values;
   const values = (
     typeof given === "object" && given !== null && !Array.isArray(given)
       ? Object.values(given as Record<string, unknown>)
       : []
-  ).filter((value): value is string => typeof value === "string" && value !== "");
-  return sentence.trim() === "" || values.some((value) => sentence.includes(value))
+  ).filter(
+    (value): value is string => typeof value === "string" && value !== "",
+  );
+  return sentence.trim() === "" ||
+    values.some((value) => sentence.includes(value))
     ? undefined
     : sentence;
 }

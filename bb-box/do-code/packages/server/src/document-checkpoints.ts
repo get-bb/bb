@@ -79,7 +79,8 @@ export async function checkpointStoredDocuments(
       BACKGROUND_CONTEXT,
     );
     if (result.kind === "refused") throw result.refused;
-    if (result.stored !== 1) throw new Error("Document checkpoint was not stored");
+    if (result.stored !== 1)
+      throw new Error("Document checkpoint was not stored");
     console.log(
       `[documents] checkpointed ${JSON.stringify({ kind: stored.record.kind, revisions: stored.deltasSinceBase })}`,
     );

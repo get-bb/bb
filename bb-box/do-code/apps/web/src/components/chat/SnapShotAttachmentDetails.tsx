@@ -29,7 +29,11 @@ export function SnapShotAccessibilityData({
     details.format === "json" ? (
       <RenderErrorBoundary fallback={details.content}>
         <Suspense fallback={details.content}>
-          <HighlightedTokens code={details.content} language="json" theme={resolvedTheme} />
+          <HighlightedTokens
+            code={details.content}
+            language="json"
+            theme={resolvedTheme}
+          />
         </Suspense>
       </RenderErrorBoundary>
     ) : (
@@ -82,7 +86,9 @@ export function SnapShotContentsButton({
   const includesAccessibility = snapShotIncludesAccessibility(source);
   const ContentsIcon = includesAccessibility ? TextIcon : ImageIcon;
   const accessibilityDetails = snapShotAccessibilityDetails(source);
-  const tooltip = includesAccessibility ? "Accessibility data" : "No accessibility data";
+  const tooltip = includesAccessibility
+    ? "Accessibility data"
+    : "No accessibility data";
 
   return (
     <Popover
@@ -109,7 +115,11 @@ export function SnapShotContentsButton({
       }
     >
       <IconButton
-        label={includesAccessibility ? "View accessibility data" : "No accessibility data"}
+        label={
+          includesAccessibility
+            ? "View accessibility data"
+            : "No accessibility data"
+        }
         tooltip={tooltip}
         size="sm"
         variant="ghost"
@@ -143,7 +153,11 @@ export function SnapShotAttachmentDetails({
       )}
     >
       {source.appIconDataUrl ? (
-        <img src={source.appIconDataUrl} alt="" className="size-7 shrink-0 rounded-md" />
+        <img
+          src={source.appIconDataUrl}
+          alt=""
+          className="size-7 shrink-0 rounded-md"
+        />
       ) : (
         <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-white/20 text-3xs font-medium text-white uppercase">
           {source.appName.slice(0, 1)}
@@ -152,7 +166,10 @@ export function SnapShotAttachmentDetails({
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5 text-2xs font-medium leading-3.5 text-white">
           <span className="truncate">{source.appName}</span>
-          <SnapShotContentsButton source={source} className="pointer-events-auto" />
+          <SnapShotContentsButton
+            source={source}
+            className="pointer-events-auto"
+          />
         </div>
         <div className="truncate text-3xs leading-3.5 text-white/70">
           {source.windowTitle || "Captured window"}

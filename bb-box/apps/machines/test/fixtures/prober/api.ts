@@ -13,19 +13,31 @@ export const proberApi = (name: string) =>
       /** One Machines operation, for the caller or as this app itself, and what it answered. */
       call: mutation({
         permission: "use",
-        input: s.object({ op: s.string(), input: s.string(), asItself: s.boolean() }),
+        input: s.object({
+          op: s.string(),
+          input: s.string(),
+          asItself: s.boolean(),
+        }),
         output: s.object({ answer: s.string() }),
       }),
       /** The cost of calls to Machines, measured from here. */
       measure: mutation({
         permission: "use",
-        input: s.object({ machine: s.string(), quiet: s.integer(), held: s.integer() }),
+        input: s.object({
+          machine: s.string(),
+          quiet: s.integer(),
+          held: s.integer(),
+        }),
         output: s.object({ report: s.string() }),
       }),
       /** A job printing a stored value in two halves, through Do Code's adapter and masker. */
       mask: mutation({
         permission: "use",
-        input: s.object({ machine: s.string(), home: s.string(), value: s.string() }),
+        input: s.object({
+          machine: s.string(),
+          home: s.string(),
+          value: s.string(),
+        }),
         output: s.object({
           output: s.string(),
           chunks: s.array(s.string()),

@@ -49,8 +49,14 @@ export const DEVICE_POLL_FAILURES = 3;
 /** How long past the code's own end the page still asks, in case its clock runs ahead. */
 const EXPIRY_GRACE_MS = 30_000;
 
-export const pollDelayMs = (interval: number | undefined, otherwise = 5): number => {
-  const seconds = typeof interval === "number" && Number.isFinite(interval) ? interval : otherwise;
+export const pollDelayMs = (
+  interval: number | undefined,
+  otherwise = 5,
+): number => {
+  const seconds =
+    typeof interval === "number" && Number.isFinite(interval)
+      ? interval
+      : otherwise;
   return Math.min(MAX_INTERVAL_S, Math.max(MIN_INTERVAL_S, seconds)) * 1000;
 };
 
@@ -80,15 +86,22 @@ export async function waitForDeviceCode(options: {
       if (signal.aborted) return { kind: "cancelled" };
       failures += 1;
       if (failures >= DEVICE_POLL_FAILURES) {
-        const said = cause instanceof Error && cause.message.length > 0 ? cause.message : null;
-        return { kind: "failed", message: said ?? "Could not ask the server about the code." };
+        const said =
+          cause instanceof Error && cause.message.length > 0
+            ? cause.message
+            : null;
+        return {
+          kind: "failed",
+          message: said ?? "Could not ask the server about the code.",
+        };
       }
       continue;
     }
     failures = 0;
     // An answer that arrives after cancelling still counts when it says the account is
     // connected: the server has it by then, and the page must not say otherwise.
-    if (answer.status === "done") return { kind: "done", connection: answer.connection ?? null };
+    if (answer.status === "done")
+      return { kind: "done", connection: answer.connection ?? null };
     if (signal.aborted) return { kind: "cancelled" };
     if (answer.status === "expired") return { kind: "expired" };
     if (answer.status === "denied") return { kind: "denied" };
@@ -97,7 +110,9 @@ export async function waitForDeviceCode(options: {
 }
 
 /** What the page says when a code did not end in a connection; nothing for the other ends. */
-export function deviceOutcomeMessage(outcome: GitHubDeviceOutcome): string | null {
+export function deviceOutcomeMessage(
+  outcome: GitHubDeviceOutcome,
+): string | null {
   switch (outcome.kind) {
     case "expired":
       return "The code ran out before it was used. Get a new code to try again.";
@@ -118,19 +133,24 @@ export const connectionTitle = (connection: GitHubConnection): string =>
 
 /** The letter drawn where the picture is missing or does not load. */
 export const avatarLetter = (connection: GitHubConnection): string =>
-  (connection.login ?? connection.name ?? "?").trim().charAt(0).toUpperCase() || "?";
+  (connection.login ?? connection.name ?? "?").trim().charAt(0).toUpperCase() ||
+  "?";
 
 /**
  * Whether a token that lists its scopes can push and open pull requests. `null` where the
  * token lists none (a fine-grained token, whose permissions are set at GitHub).
  */
-export function canWriteRepositories(scopes: ReadonlyArray<string> | undefined): boolean | null {
+export function canWriteRepositories(
+  scopes: ReadonlyArray<string> | undefined,
+): boolean | null {
   if (scopes === undefined) return null;
   return scopes.some((scope) => scope === "repo" || scope === "public_repo");
 }
 
 /** What the page says about what the token may do, under the list of its scopes. */
-export function scopesNote(scopes: ReadonlyArray<string> | undefined): string | null {
+export function scopesNote(
+  scopes: ReadonlyArray<string> | undefined,
+): string | null {
   const writes = canWriteRepositories(scopes);
   if (writes === null) {
     return "GitHub does not list scopes for this kind of token. What it may do is set on the token at GitHub.";
@@ -157,7 +177,10 @@ export function expiryNote(
     };
   }
   const soon = expiresAt - now < 7 * 24 * 60 * 60 * 1000;
-  return { tone: soon ? "warning" : "muted", text: `The token runs out on ${day(expiresAt)}.` };
+  return {
+    tone: soon ? "warning" : "muted",
+    text: `The token runs out on ${day(expiresAt)}.`,
+  };
 }
 
 /** A pasted token as it is sent: without the spaces and line ends a copy brings along. */

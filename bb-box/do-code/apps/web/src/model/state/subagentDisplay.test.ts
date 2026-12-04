@@ -10,7 +10,9 @@ describe("subagentGroupSummary", () => {
   it.each(["pending", "running", "waiting"] as const)(
     "keeps a mixed group live while a member is %s",
     (status) => {
-      expect(subagentGroupSummary([{ status: "completed" }, { status }])).toEqual({
+      expect(
+        subagentGroupSummary([{ status: "completed" }, { status }]),
+      ).toEqual({
         label: "Kicked off 2 subagents",
         active: true,
         failed: false,
@@ -25,7 +27,9 @@ describe("subagentGroupSummary", () => {
       "cancelled",
       "interrupted",
     ];
-    expect(subagentGroupSummary(statuses.map((status) => ({ status })))).toEqual({
+    expect(
+      subagentGroupSummary(statuses.map((status) => ({ status }))),
+    ).toEqual({
       label: "Ran 4 subagents",
       active: false,
       failed: true,
@@ -50,7 +54,10 @@ describe("resolveSubagentWorkspace", () => {
       resolveSubagentWorkspace({
         parentThread,
         parentProject,
-        childThread: { branch: "fix/agents", worktreePath: "/worktrees/agents" },
+        childThread: {
+          branch: "fix/agents",
+          worktreePath: "/worktrees/agents",
+        },
         childProject: { workspaceRoot: "/other" },
       }),
     ).toEqual([{ label: "Branch", value: "fix/agents" }]);
@@ -82,17 +89,30 @@ describe("resolveSubagentWorkspace", () => {
         childProject: { workspaceRoot: "/repo" },
       }),
     ).toEqual([]);
-    expect(resolveSubagentWorkspace({ parentThread, parentProject })).toEqual([]);
+    expect(resolveSubagentWorkspace({ parentThread, parentProject })).toEqual(
+      [],
+    );
   });
 });
 
 describe("subagentDetailPreview", () => {
   it("prefers progress for live work and results for settled work", () => {
-    const details = { progress: "Reading files", result: "Found two\n  problems" };
-    expect(subagentDetailPreview({ ...details, status: "running" })).toBe("Reading files");
-    expect(subagentDetailPreview({ ...details, status: "completed" })).toBe("Found two problems");
+    const details = {
+      progress: "Reading files",
+      result: "Found two\n  problems",
+    };
+    expect(subagentDetailPreview({ ...details, status: "running" })).toBe(
+      "Reading files",
+    );
+    expect(subagentDetailPreview({ ...details, status: "completed" })).toBe(
+      "Found two problems",
+    );
     expect(
-      subagentDetailPreview({ status: "failed", progress: "Last progress", result: " " }),
+      subagentDetailPreview({
+        status: "failed",
+        progress: "Last progress",
+        result: " ",
+      }),
     ).toBe("Last progress");
     expect(subagentDetailPreview({ status: "pending" })).toBeNull();
   });

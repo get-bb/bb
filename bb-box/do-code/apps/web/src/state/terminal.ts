@@ -47,13 +47,18 @@ export interface KnownTerminalSession {
   readonly state: TerminalSessionState;
 }
 
-export const EMPTY_TERMINAL_SESSION_STATE = Object.freeze<TerminalSessionState>({
-  ...EMPTY_TERMINAL_SCREEN,
-  summary: null,
-  hasRunningSubprocess: false,
-});
+export const EMPTY_TERMINAL_SESSION_STATE = Object.freeze<TerminalSessionState>(
+  {
+    ...EMPTY_TERMINAL_SCREEN,
+    summary: null,
+    hasRunningSubprocess: false,
+  },
+);
 
-function latestTimestamp(left: string | null, right: string | null): string | null {
+function latestTimestamp(
+  left: string | null,
+  right: string | null,
+): string | null {
   if (left === null) return right;
   if (right === null) return left;
   return Date.parse(left) >= Date.parse(right) ? left : right;
@@ -66,7 +71,8 @@ export function combineTerminalSessionState(
   return {
     ...screen,
     summary,
-    status: screen.version > 0 ? screen.status : (summary?.status ?? screen.status),
+    status:
+      screen.version > 0 ? screen.status : (summary?.status ?? screen.status),
     hasRunningSubprocess: summary?.hasRunningSubprocess ?? false,
     updatedAt: latestTimestamp(summary?.updatedAt ?? null, screen.updatedAt),
   };
@@ -91,7 +97,9 @@ const summaryOf = (known: KnownTerminal): TerminalSummary => {
 };
 
 const signedOut = () =>
-  AsyncResult.failure(Cause.fail(new Error("You are signed out. Sign in again.")));
+  AsyncResult.failure(
+    Cause.fail(new Error("You are signed out. Sign in again.")),
+  );
 
 /** The terminals the page opened or attached to, in every thread. */
 export const knownTerminalsAtom = Atom.make(
@@ -106,7 +114,9 @@ export const knownTerminalsAtom = Atom.make(
       if (!alive) return;
       if (panels === undefined) return get.setSelf(signedOut());
       const update = () =>
-        get.setSelf(AsyncResult.success(panels.terminals.known().map(summaryOf)));
+        get.setSelf(
+          AsyncResult.success(panels.terminals.known().map(summaryOf)),
+        );
       stop = panels.terminals.subscribe(update);
       update();
     });
@@ -118,7 +128,10 @@ export const knownTerminalsAtom = Atom.make(
 const SCREEN_IDLE_TTL_MS = 5 * 60_000;
 
 const screenFamily = Atom.family((key: string) => {
-  const { launch, observe } = JSON.parse(key) as { launch: TerminalLaunch; observe: boolean };
+  const { launch, observe } = JSON.parse(key) as {
+    launch: TerminalLaunch;
+    observe: boolean;
+  };
   return Atom.make((get): TerminalScreen => {
     let stop = () => {};
     let alive = true;
@@ -136,10 +149,15 @@ const screenFamily = Atom.family((key: string) => {
           version: 1,
         });
       }
-      stop = panels.terminals.attach(launch, (screen) => get.setSelf(screen), { observe });
+      stop = panels.terminals.attach(launch, (screen) => get.setSelf(screen), {
+        observe,
+      });
     });
     return EMPTY_TERMINAL_SCREEN;
-  }).pipe(Atom.setIdleTTL(SCREEN_IDLE_TTL_MS), Atom.withLabel(`do-code-terminal:${key}`));
+  }).pipe(
+    Atom.setIdleTTL(SCREEN_IDLE_TTL_MS),
+    Atom.withLabel(`do-code-terminal:${key}`),
+  );
 });
 
 /**
@@ -150,26 +168,39 @@ export const terminalScreenAtom = (launch: TerminalLaunch, observe = false) =>
   screenFamily(JSON.stringify({ launch, observe }));
 
 const failed = (error: unknown): AtomCommandResult<void, Error> =>
-  AsyncResult.failure(Cause.fail(error instanceof Error ? error : new Error(String(error))));
+  AsyncResult.failure(
+    Cause.fail(error instanceof Error ? error : new Error(String(error))),
+  );
 
 /** Opening, starting again and closing a thread's terminals go one at a time. */
 const lifecycle = createAtomCommandScheduler();
-const byThread = { mode: "serial" as const, key: (input: TerminalTarget) => input.threadId };
+const byThread = {
+  mode: "serial" as const,
+  key: (input: TerminalTarget) => input.threadId,
+};
 /** Of the sizes a terminal is given in a burst, only the last is sent. */
 const resizes = createAtomCommandScheduler();
 
 function terminalCommand<Input extends TerminalTarget>(
   label: string,
   run: (
-    terminals: NonNullable<Awaited<ReturnType<typeof threadPanels>>>["terminals"],
+    terminals: NonNullable<
+      Awaited<ReturnType<typeof threadPanels>>
+    >["terminals"],
     input: Input,
   ) => Promise<void>,
-  schedule?: { scheduler: typeof lifecycle; concurrency: AtomCommandConcurrency<Input> },
+  schedule?: {
+    scheduler: typeof lifecycle;
+    concurrency: AtomCommandConcurrency<Input>;
+  },
 ): AtomCommand<Input, void, Error> {
-  const execute = async (input: Input): Promise<AtomCommandResult<void, Error>> => {
+  const execute = async (
+    input: Input,
+  ): Promise<AtomCommandResult<void, Error>> => {
     try {
       const panels = await threadPanels();
-      if (panels === undefined) return failed(new Error("You are signed out. Sign in again."));
+      if (panels === undefined)
+        return failed(new Error("You are signed out. Sign in again."));
       await run(panels.terminals, input);
       return AsyncResult.success(undefined);
     } catch (error) {
@@ -181,7 +212,12 @@ function terminalCommand<Input extends TerminalTarget>(
     run: (registry, input) =>
       schedule === undefined
         ? execute(input)
-        : schedule.scheduler.schedule(registry, schedule.concurrency, input, () => execute(input)),
+        : schedule.scheduler.schedule(
+            registry,
+            schedule.concurrency,
+            input,
+            () => execute(input),
+          ),
   };
 }
 
@@ -190,9 +226,10 @@ export const openTerminal = terminalCommand<TerminalLaunch>(
   (terminals, input) => terminals.open(input),
   { scheduler: lifecycle, concurrency: byThread },
 );
-export const writeTerminal = terminalCommand<TerminalTarget & { readonly data: string }>(
-  "do-code:terminal:write",
-  (terminals, input) => terminals.write(input, input.data),
+export const writeTerminal = terminalCommand<
+  TerminalTarget & { readonly data: string }
+>("do-code:terminal:write", (terminals, input) =>
+  terminals.write(input, input.data),
 );
 export const resizeTerminal = terminalCommand<
   TerminalTarget & { readonly cols: number; readonly rows: number }

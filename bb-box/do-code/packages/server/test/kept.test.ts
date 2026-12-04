@@ -1,6 +1,10 @@
 // What a person's page keeps across a reload (`users.kept`, `users.keep`): a frame has no storage
 // of its own, so drafts and the page's own settings are kept here, for that person alone.
-import { MAX_KEPT_BYTES, MAX_KEPT_KEYS, MAX_KEPT_VALUE_BYTES } from "@do-code/plugin";
+import {
+  MAX_KEPT_BYTES,
+  MAX_KEPT_KEYS,
+  MAX_KEPT_VALUE_BYTES,
+} from "@do-code/plugin";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
@@ -23,12 +27,20 @@ const keep = (userId: string, key: string, value: string | null) =>
 
 describe("what a page keeps", () => {
   it("is kept for the person alone, numbered, and forgotten when they say", async () => {
-    const first = await keep("ada", "do-code:composer-drafts:v1", '{"thr_1":"half a thought"}');
+    const first = await keep(
+      "ada",
+      "do-code:composer-drafts:v1",
+      '{"thr_1":"half a thought"}',
+    );
     const second = await keep("ada", "do-code:theme", "dark");
     expect(second.revision).toBeGreaterThan(first.revision);
     expect(await kept("ada")).toEqual({
       items: [
-        { key: "do-code:composer-drafts:v1", value: '{"thr_1":"half a thought"}', revision: 1 },
+        {
+          key: "do-code:composer-drafts:v1",
+          value: '{"thr_1":"half a thought"}',
+          revision: 1,
+        },
         { key: "do-code:theme", value: "dark", revision: 2 },
       ],
     });
@@ -56,8 +68,16 @@ describe("what a page keeps", () => {
         name: "users.kept",
         value: { key: "do-code:composer-drafts:v1", revision: 1 },
       },
-      { type: "live", name: "users.kept", value: { key: "do-code:theme", revision: 2 } },
-      { type: "live", name: "users.kept", value: { key: "do-code:theme", revision: 3 } },
+      {
+        type: "live",
+        name: "users.kept",
+        value: { key: "do-code:theme", revision: 2 },
+      },
+      {
+        type: "live",
+        name: "users.kept",
+        value: { key: "do-code:theme", revision: 3 },
+      },
     ]);
     expect(
       bb
@@ -76,21 +96,24 @@ describe("what a page keeps", () => {
   it("keeps no more than its limits, counted in bytes", async () => {
     await bb.person("cy");
     // Two bytes a character: over the limit in bytes, under it in characters.
-    await expect(keep("cy", "big", "é".repeat(MAX_KEPT_VALUE_BYTES / 2 + 1))).rejects.toMatchObject(
-      { code: "invalid_input" },
-    );
+    await expect(
+      keep("cy", "big", "é".repeat(MAX_KEPT_VALUE_BYTES / 2 + 1)),
+    ).rejects.toMatchObject({ code: "invalid_input" });
     await keep("cy", "big", "é".repeat(MAX_KEPT_VALUE_BYTES / 2));
     const values = Math.floor(MAX_KEPT_BYTES / MAX_KEPT_VALUE_BYTES);
     for (let index = 1; index < values; index++) {
       await keep("cy", `big-${index}`, "x".repeat(MAX_KEPT_VALUE_BYTES));
     }
-    await expect(keep("cy", "one more", "x")).rejects.toMatchObject({ code: "invalid_input" });
+    await expect(keep("cy", "one more", "x")).rejects.toMatchObject({
+      code: "invalid_input",
+    });
     // Writing a key again counts it once.
     await keep("cy", "big", "small now");
     await keep("cy", "one more", "x");
     for (const { key } of (await kept("cy")).items) await keep("cy", key, null);
 
-    for (let index = 0; index < MAX_KEPT_KEYS; index++) await keep("cy", `k${index}`, "v");
+    for (let index = 0; index < MAX_KEPT_KEYS; index++)
+      await keep("cy", `k${index}`, "v");
     await expect(keep("cy", "one key too many", "v")).rejects.toMatchObject({
       code: "invalid_input",
     });
@@ -102,7 +125,10 @@ describe("what a page keeps", () => {
     await keep("dee", "do-code:prompt-stash:v2", "for later");
     await bb.remove("dee");
     expect(
-      await bb.platform.db.get("SELECT 1 AS kept FROM docode_kept WHERE user_id = ?", "dee"),
+      await bb.platform.db.get(
+        "SELECT 1 AS kept FROM docode_kept WHERE user_id = ?",
+        "dee",
+      ),
     ).toBeUndefined();
   });
 });

@@ -19,7 +19,11 @@ describe("modelVendor", () => {
       label: "Google",
       maker: "google",
     });
-    expect(modelVendor("echo/echo-1")).toEqual({ id: "echo", label: "Echo", maker: null });
+    expect(modelVendor("echo/echo-1")).toEqual({
+      id: "echo",
+      label: "Echo",
+      maker: null,
+    });
   });
 
   it("names a gateway's model after its maker and the gateway, with the maker's glyph", () => {

@@ -14,15 +14,15 @@ Open http://127.0.0.1:20891/apps/hello/ for the same app as a tab.
 
 **Answer (Chromium 2026-12-02; Firefox and Safari not tried).** It works.
 
-| Check | Result |
-|---|---|
-| The app's origin | `null` (opaque), in a frame and as a tab |
-| `localStorage`, `document.cookie` | Both throw `SecurityError`: an app keeps nothing in the browser |
-| The platform's session cookie on the app's requests | Not sent |
-| `history.pushState` and hash routing | Both work |
-| Module scripts and `import()` | Work, when the platform serves the files with `Access-Control-Allow-Origin` |
-| Token handed from the shell by `postMessage` | Works; the shell checks the sender by `event.source`, since every sandboxed frame's origin reads `null` |
-| A streamed `fetch` with that token as a bearer | Works, 3 chunks arrived as written |
+| Check                                               | Result                                                                                                  |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| The app's origin                                    | `null` (opaque), in a frame and as a tab                                                                |
+| `localStorage`, `document.cookie`                   | Both throw `SecurityError`: an app keeps nothing in the browser                                         |
+| The platform's session cookie on the app's requests | Not sent                                                                                                |
+| `history.pushState` and hash routing                | Both work                                                                                               |
+| Module scripts and `import()`                       | Work, when the platform serves the files with `Access-Control-Allow-Origin`                             |
+| Token handed from the shell by `postMessage`        | Works; the shell checks the sender by `event.source`, since every sandboxed frame's origin reads `null` |
+| A streamed `fetch` with that token as a bearer      | Works, 3 chunks arrived as written                                                                      |
 
 So an app's frontend is written to three rules: no cookies and no browser storage, the token
 comes from the shell, and every call carries it. An app that keeps those rules also works

@@ -8,7 +8,12 @@ import {
   threads,
   timeline,
 } from "@do-code/plugin";
-import { hook, section, type ToolExecutionResult, ToolTask } from "@do-code/plugin/agent";
+import {
+  hook,
+  section,
+  type ToolExecutionResult,
+  ToolTask,
+} from "@do-code/plugin/agent";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import type { PendingRequest } from "@do-code/protocol";
 import type { ConnectorTraits, MachineOwner } from "../machines/connector.ts";
@@ -30,7 +35,13 @@ import {
   type StoredItem,
 } from "./contract.ts";
 import { newSalt, open, type StoreKey, seal, storeKey } from "./crypto.ts";
-import { auditMasker, fileSecrets, type Masker, masker, type Secret } from "./mask.ts";
+import {
+  auditMasker,
+  fileSecrets,
+  type Masker,
+  masker,
+  type Secret,
+} from "./mask.ts";
 
 const DEFAULT_MODE = 0o600;
 /** How long what was read from the stores is gone by before it is read again. */
@@ -40,7 +51,10 @@ const ANSWERED = "credentials.answered";
 /** The tools that work on a machine without being asked to by name. */
 const MACHINE_TOOLS = new Set(["bash", "read", "write", "edit"]);
 
-const StoreDoc = doc<StoredCredentials>("credentials.store", () => ({ salt: "", items: [] }));
+const StoreDoc = doc<StoredCredentials>("credentials.store", () => ({
+  salt: "",
+  items: [],
+}));
 
 type Asked = CredentialsRequestData["items"][number];
 /** What a thread remembers of its credentials: names and answers, never a value. */
@@ -48,11 +62,21 @@ const ThreadDoc = doc<{
   /** What the owner said for this thread, by `<scope>:<item id>`. */
   answers: Record<string, "allow" | "decline">;
   /** The one open request: the items nobody has answered for yet. */
-  request: { id: string; machine: string; items: Asked[]; createdAt: number } | null;
+  request: {
+    id: string;
+    machine: string;
+    items: Asked[];
+    createdAt: number;
+  } | null;
   closed: string[];
   /** What was last written down as given to each machine, by machine id. */
   used: Record<string, string>;
-}>("credentials.thread", () => ({ answers: {}, request: null, closed: [], used: {} }));
+}>("credentials.thread", () => ({
+  answers: {},
+  request: null,
+  closed: [],
+  used: {},
+}));
 
 /** What the row of an answer is drawn from. Names only. */
 type Answered = { by: string; allowed: string[]; declined: string[] };
@@ -60,12 +84,17 @@ type Answered = { by: string; allowed: string[]; declined: string[] };
 /** An item with its value, in a thread that is about to use it or to mask it. */
 type Opened = { scope: Scope; item: CredentialItem; value: string };
 
-const titleOf = (item: CredentialItem): string => (item.kind === "env" ? item.name! : item.path!);
+const titleOf = (item: CredentialItem): string =>
+  item.kind === "env" ? item.name! : item.path!;
 /** What a sealed value is bound to: moved to another item, it no longer opens. */
-const boundTo = (item: Pick<CredentialItem, "id" | "kind" | "name" | "path">): string =>
-  `${item.id}\n${item.kind}\n${item.name ?? item.path ?? ""}`;
-const listed = ({ nonce: _nonce, ciphertext: _ciphertext, ...item }: StoredItem): CredentialItem =>
-  item;
+const boundTo = (
+  item: Pick<CredentialItem, "id" | "kind" | "name" | "path">,
+): string => `${item.id}\n${item.kind}\n${item.name ?? item.path ?? ""}`;
+const listed = ({
+  nonce: _nonce,
+  ciphertext: _ciphertext,
+  ...item
+}: StoredItem): CredentialItem => item;
 const keyOf = (scope: Scope, id: string) => `${scope}:${id}`;
 const sameSet = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((one) => b.includes(one));
@@ -115,10 +144,15 @@ export const credentialsPlugin = definePlugin({
         return allowed.length > 0
           ? {
               title: `${by} allowed: ${allowed.join(", ")}`,
-              ...(declined.length > 0 ? { detail: `Not used: ${declined.join(", ")}` } : {}),
+              ...(declined.length > 0
+                ? { detail: `Not used: ${declined.join(", ")}` }
+                : {}),
               status: "done" as const,
             }
-          : { title: `${by} did not allow: ${declined.join(", ")}`, status: "error" as const };
+          : {
+              title: `${by} did not allow: ${declined.join(", ")}`,
+              status: "error" as const,
+            };
       },
     });
 
@@ -126,7 +160,10 @@ export const credentialsPlugin = definePlugin({
     const keys = new Map<string, Promise<StoreKey>>();
     const keyFor = (salt: string): Promise<StoreKey> => {
       if (secret === "") {
-        fail("unavailable", "This deployment has no secret to keep credentials under.");
+        fail(
+          "unavailable",
+          "This deployment has no secret to keep credentials under.",
+        );
       }
       let key = keys.get(salt);
       if (key === undefined) keys.set(salt, (key = storeKey(secret, salt)));
@@ -187,34 +224,49 @@ export const credentialsPlugin = definePlugin({
         const replaced =
           wanted.id !== undefined
             ? before.find((item) => item.id === wanted.id)
-            : before.find((item) => item.kind === wanted.kind && titleOf(item) === title);
+            : before.find(
+                (item) => item.kind === wanted.kind && titleOf(item) === title,
+              );
         if (wanted.id !== undefined && replaced === undefined) {
           fail("not_found", "There is no such item in this store.");
         }
         const taken = before.find(
           (item) =>
-            item.id !== replaced?.id && item.kind === wanted.kind && titleOf(item) === title,
+            item.id !== replaced?.id &&
+            item.kind === wanted.kind &&
+            titleOf(item) === title,
         );
-        if (taken !== undefined) fail("conflict", `${title} is already stored as another item.`);
+        if (taken !== undefined)
+          fail("conflict", `${title} is already stored as another item.`);
         if (replaced === undefined && before.length >= MAX_ITEMS) {
           fail("conflict", `A store holds at most ${MAX_ITEMS} items.`);
         }
         const item: CredentialItem = {
           id: replaced?.id ?? newId,
           kind: wanted.kind,
-          ...(wanted.kind === "env" ? { name: wanted.name! } : { path: wanted.path! }),
-          ...(wanted.kind === "file" ? { mode: wanted.mode ?? DEFAULT_MODE } : {}),
+          ...(wanted.kind === "env"
+            ? { name: wanted.name! }
+            : { path: wanted.path! }),
+          ...(wanted.kind === "file"
+            ? { mode: wanted.mode ?? DEFAULT_MODE }
+            : {}),
           ...(wanted.label === undefined ? {} : { label: wanted.label }),
           inject: wanted.inject,
           createdAt: replaced?.createdAt ?? now,
           updatedAt: now,
           createdBy: replaced?.createdBy ?? by,
         };
-        const stored: StoredItem = { ...item, ...(await seal(key, value, boundTo(item))) };
+        const stored: StoredItem = {
+          ...item,
+          ...(await seal(key, value, boundTo(item))),
+        };
         await store.update((state) => {
           // Two writes of one name that started together leave one item: the later one.
           const twin = state.items.findIndex(
-            (one) => one.id !== stored.id && one.kind === stored.kind && titleOf(one) === title,
+            (one) =>
+              one.id !== stored.id &&
+              one.kind === stored.kind &&
+              titleOf(one) === title,
           );
           if (twin >= 0) state.items.splice(twin, 1);
           const at = state.items.findIndex((one) => one.id === stored.id);
@@ -247,10 +299,21 @@ export const credentialsPlugin = definePlugin({
             );
           }
           const value = input.value ?? "";
-          if (value === "" || value.length > MAX_ENV_CHARS || value.includes("\0")) {
-            fail("invalid", `Give ${name} a value of at most ${MAX_ENV_CHARS / 1024} KiB.`);
+          if (
+            value === "" ||
+            value.length > MAX_ENV_CHARS ||
+            value.includes("\0")
+          ) {
+            fail(
+              "invalid",
+              `Give ${name} a value of at most ${MAX_ENV_CHARS / 1024} KiB.`,
+            );
           }
-          const item = await put({ ...common, kind: "env", name }, value, caller.user!);
+          const item = await put(
+            { ...common, kind: "env", name },
+            value,
+            caller.user!,
+          );
           bb.changed(credentials.list);
           return { item };
         }
@@ -266,7 +329,10 @@ export const credentialsPlugin = definePlugin({
           fail("invalid", "Give the file's content, as text.");
         }
         if (new TextEncoder().encode(content).length > MAX_FILE_BYTES) {
-          fail("invalid", `A stored file is at most ${MAX_FILE_BYTES / 1024} KiB.`);
+          fail(
+            "invalid",
+            `A stored file is at most ${MAX_FILE_BYTES / 1024} KiB.`,
+          );
         }
         const mode = input.mode ?? DEFAULT_MODE;
         if (!Number.isInteger(mode) || mode < 0 || mode > 0o777) {
@@ -281,20 +347,24 @@ export const credentialsPlugin = definePlugin({
         return { item };
       });
 
-      bb.implement(credentials.setInject, async ({ scope, id, inject }, { caller }) => {
-        admit(scope, caller, true);
-        const now = bb.now();
-        const item = await store.update((state) => {
-          const found = state.items.find((one) => one.id === id);
-          if (found === undefined) return undefined;
-          found.inject = inject;
-          found.updatedAt = now;
-          return listed({ ...found });
-        });
-        if (item === undefined) fail("not_found", "There is no such item in this store.");
-        bb.changed(credentials.list);
-        return { item: item! };
-      });
+      bb.implement(
+        credentials.setInject,
+        async ({ scope, id, inject }, { caller }) => {
+          admit(scope, caller, true);
+          const now = bb.now();
+          const item = await store.update((state) => {
+            const found = state.items.find((one) => one.id === id);
+            if (found === undefined) return undefined;
+            found.inject = inject;
+            found.updatedAt = now;
+            return listed({ ...found });
+          });
+          if (item === undefined)
+            fail("not_found", "There is no such item in this store.");
+          bb.changed(credentials.list);
+          return { item: item! };
+        },
+      );
 
       bb.implement(credentials.remove, async ({ scope, id }, { caller }) => {
         admit(scope, caller, true);
@@ -316,7 +386,9 @@ export const credentialsPlugin = definePlugin({
 
       // What this store's audit log is masked with: the values kept in it. It is opened again
       // only when the store has changed. A thread's lines arrive masked with its owner's own too.
-      let auditing: { of: string; mask: Promise<(text: string) => string> } | undefined;
+      let auditing:
+        | { of: string; mask: Promise<(text: string) => string> }
+        | undefined;
       bb.add(audit.mask, async () => {
         const { salt, items } = await store.get();
         const of = `${salt} ${items.map((item) => `${item.id}:${item.nonce}`).join(" ")}`;
@@ -327,7 +399,11 @@ export const credentialsPlugin = definePlugin({
           const key = await keyFor(salt);
           for (const { nonce, ciphertext, ...item } of items) {
             // One that cannot be opened cannot be given to a command either, so it is in no line.
-            const value = await open(key, { nonce, ciphertext }, boundTo(item)).catch(() => null);
+            const value = await open(
+              key,
+              { nonce, ciphertext },
+              boundTo(item),
+            ).catch(() => null);
             if (value === null) continue;
             if (item.kind === "env") found.push({ name: item.name!, value });
             else found.push(...fileSecrets(item.path!, value));
@@ -346,7 +422,12 @@ export const credentialsPlugin = definePlugin({
         if (home.person !== by) deny("That is not this person's store.");
         const kept: string[] = [];
         for (const [name, value] of Object.entries(values)) {
-          if (!ENV_NAME.test(name) || value === "" || value.length > MAX_ENV_CHARS) continue;
+          if (
+            !ENV_NAME.test(name) ||
+            value === "" ||
+            value.length > MAX_ENV_CHARS
+          )
+            continue;
           try {
             await put({ kind: "env", name, inject: "always" }, value, by);
             kept.push(name);
@@ -364,7 +445,9 @@ export const credentialsPlugin = definePlugin({
     if (bb.realm !== "thread" || thread === null) return;
     const threadId = thread.id;
     const state = thread.doc(ThreadDoc);
-    const freshMs = Number(bb.env.DOCODE_CREDENTIALS_FRESH_MS ?? DEFAULT_FRESH_MS);
+    const freshMs = Number(
+      bb.env.DOCODE_CREDENTIALS_FRESH_MS ?? DEFAULT_FRESH_MS,
+    );
 
     /** Whose thread this is and where it lives. Neither changes, so they are asked once. */
     let asked: ReturnType<typeof thread.info> | undefined;
@@ -386,7 +469,8 @@ export const credentialsPlugin = definePlugin({
       if (read !== undefined && bb.now() - read.at < freshMs) return read.items;
       const items = (async () => {
         const info = await about();
-        const stores: Scope[] = info.createdBy === null ? ["workspace"] : ["workspace", "personal"];
+        const stores: Scope[] =
+          info.createdBy === null ? ["workspace"] : ["workspace", "personal"];
         const opened: Opened[] = [];
         for (const scope of stores) {
           const kept = await bb.call(credentials.sealed, { scope });
@@ -394,11 +478,17 @@ export const credentialsPlugin = definePlugin({
           const key = await keyFor(kept.salt);
           for (const { nonce, ciphertext, ...item } of kept.items) {
             try {
-              const value = await open(key, { nonce, ciphertext }, boundTo(item));
+              const value = await open(
+                key,
+                { nonce, ciphertext },
+                boundTo(item),
+              );
               opened.push({ scope, item, value });
             } catch {
               // Sealed under another secret, or altered. Its name is all that can be said.
-              bb.log.warn("A stored credential could not be opened", { item: titleOf(item) });
+              bb.log.warn("A stored credential could not be opened", {
+                item: titleOf(item),
+              });
             }
           }
         }
@@ -429,8 +519,11 @@ export const credentialsPlugin = definePlugin({
       // a thread started for itself, or a machine that is theirs. A machine everyone shares
       // has their teammates' threads on it too, and is given the server's items only. The
       // thread acts as its creator, who alone writes in it.
-      const theirsAlone = owner.startsWith("thread:") || owner === `user:${info.createdBy}`;
-      const all = (await load()).filter((one) => one.scope === "workspace" || theirsAlone);
+      const theirsAlone =
+        owner.startsWith("thread:") || owner === `user:${info.createdBy}`;
+      const all = (await load()).filter(
+        (one) => one.scope === "workspace" || theirsAlone,
+      );
       if (all.length === 0) return { given: [], unanswered: [] };
       const { answers } = await state.get();
       const given = new Map<string, Opened>();
@@ -478,18 +571,35 @@ export const credentialsPlugin = definePlugin({
           return;
         }
         // An item stored since the question was put is added to it: there is only ever one.
-        doc.request = { id: open?.id ?? newId, machine, items, createdAt: open?.createdAt ?? now };
+        doc.request = {
+          id: open?.id ?? newId,
+          machine,
+          items,
+          createdAt: open?.createdAt ?? now,
+        };
       });
     };
 
     /** Write down what was given, when it differs from what was last given to that machine. */
-    const record = async (machine: { id: string; name: string }, given: Given) => {
+    const record = async (
+      machine: { id: string; name: string },
+      given: Given,
+    ) => {
       const env = Object.keys(given.env).sort();
       const files = given.files.map((file) => file.path).sort();
       const now = [...env, "", ...files].join("\n");
       const before = (await state.get()).used?.[machine.id];
-      if (before === now || (before === undefined && env.length + files.length === 0)) return;
-      await bb.call(credentials.used, { threadId, machine: machine.name, env, files });
+      if (
+        before === now ||
+        (before === undefined && env.length + files.length === 0)
+      )
+        return;
+      await bb.call(credentials.used, {
+        threadId,
+        machine: machine.name,
+        env,
+        files,
+      });
       await state.update((doc) => {
         doc.used = { ...(doc.used ?? {}), [machine.id]: now };
       });
@@ -501,14 +611,22 @@ export const credentialsPlugin = definePlugin({
       const { given, unanswered } = await applicable(machine);
       // A call that is not the agent's own tool is not held up: it runs without, and the
       // question is in front of the owner for the next one.
-      if (unanswered.length > 0 && (await someoneToAsk())) await ask(machine.name, unanswered);
+      if (unanswered.length > 0 && (await someoneToAsk()))
+        await ask(machine.name, unanswered);
       const out: Given = { env: {}, files: [] };
       for (const { item, value } of given) {
         if (item.kind === "env") out.env[item.name!] = value;
-        else out.files.push({ path: item.path!, content: value, mode: item.mode ?? DEFAULT_MODE });
+        else
+          out.files.push({
+            path: item.path!,
+            content: value,
+            mode: item.mode ?? DEFAULT_MODE,
+          });
       }
       await record(machine, out).catch((error: unknown) =>
-        bb.log.warn("A use of stored credentials could not be recorded", { error }),
+        bb.log.warn("A use of stored credentials could not be recorded", {
+          error,
+        }),
       );
       // What other plugins hold for this thread (a person's sign-in to a service). Each says
       // for itself where it goes; what was stored under the same name stands in its place.
@@ -517,9 +635,14 @@ export const credentialsPlugin = definePlugin({
           const more = await source.give(machine);
           out.env = { ...more.env, ...out.env };
           const placed = new Set(out.files.map((file) => file.path));
-          out.files.push(...more.files.filter((file) => !placed.has(file.path)));
+          out.files.push(
+            ...more.files.filter((file) => !placed.has(file.path)),
+          );
         } catch (error) {
-          bb.log.warn("A plugin's credentials could not be read", { source: source.id, error });
+          bb.log.warn("A plugin's credentials could not be read", {
+            source: source.id,
+            error,
+          });
         }
       }
       return out;
@@ -536,7 +659,9 @@ export const credentialsPlugin = definePlugin({
 
     /** Everything that is masked: used or not, allowed or not, a value is not to be read. */
     type Masks = { mask: Masker; audit: (text: string) => string };
-    let masking: { of: Promise<Opened[]>; more: string; masks: Promise<Masks> } | undefined;
+    let masking:
+      | { of: Promise<Opened[]>; more: string; masks: Promise<Masks> }
+      | undefined;
     const masksNow = async (): Promise<Masks> => {
       const of = load();
       const extra = await sourced();
@@ -566,7 +691,10 @@ export const credentialsPlugin = definePlugin({
       const { request } = await state.get();
       if (request === null) return [];
       const names = request.items.map((item) => item.name);
-      const data: CredentialsRequestData = { machine: request.machine, items: request.items };
+      const data: CredentialsRequestData = {
+        machine: request.machine,
+        items: request.items,
+      };
       return [
         {
           id: request.id,
@@ -576,8 +704,15 @@ export const credentialsPlugin = definePlugin({
           detail: `${names.join(", ")}: ${names.length === 1 ? "it is" : "they are"} stored to be asked about first. What is allowed is given to this thread's commands on a machine that started empty, and its value is masked where it is printed. Only the thread's owner can answer.`,
           data,
           actions: [
-            { id: "all", label: names.length === 1 ? "Use it" : "Use all", tone: "primary" },
-            { id: "none", label: names.length === 1 ? "Don't use it" : "Use none" },
+            {
+              id: "all",
+              label: names.length === 1 ? "Use it" : "Use all",
+              tone: "primary",
+            },
+            {
+              id: "none",
+              label: names.length === 1 ? "Don't use it" : "Use none",
+            },
           ],
           answer: credentials.answer.name,
           createdAt: request.createdAt,
@@ -590,57 +725,76 @@ export const credentialsPlugin = definePlugin({
       watch: async (listener) => (await state.watch?.(listener)) ?? (() => {}),
     });
 
-    bb.implement(credentials.answer, async ({ requestId, action, allow }, { caller }) => {
-      if (caller.door === "agent" || caller.user === null) {
-        deny("Only a person can say which credentials are used.");
-      }
-      // Whoever else may write in the thread, the credentials are not theirs to hand out.
-      if (caller.user !== (await about()).createdBy) {
-        deny("Only the thread's owner decides which stored credentials are used in it.");
-      }
-      if (action === undefined && allow === undefined) {
-        fail("invalid", "Say which to use: all, none, or the ids of the ones to allow.");
-      }
-      const outcome = await state.update((doc) => {
-        const request = doc.request;
-        if (request === null || request.id !== requestId) {
-          return (doc.closed ?? []).includes(requestId) ? "closed" : "missing";
+    bb.implement(
+      credentials.answer,
+      async ({ requestId, action, allow }, { caller }) => {
+        if (caller.door === "agent" || caller.user === null) {
+          deny("Only a person can say which credentials are used.");
         }
-        const wanted = allow ?? [];
-        if (
-          action === undefined &&
-          wanted.some((id) => !request.items.some((item) => item.id === id))
-        ) {
-          return "unknown";
+        // Whoever else may write in the thread, the credentials are not theirs to hand out.
+        if (caller.user !== (await about()).createdBy) {
+          deny(
+            "Only the thread's owner decides which stored credentials are used in it.",
+          );
         }
-        const allowed: string[] = [];
-        const declined: string[] = [];
-        for (const item of request.items) {
-          const yes = action === "all" || (action === undefined && wanted.includes(item.id));
-          doc.answers[keyOf(item.scope, item.id)] = yes ? "allow" : "decline";
-          (yes ? allowed : declined).push(item.name);
+        if (action === undefined && allow === undefined) {
+          fail(
+            "invalid",
+            "Say which to use: all, none, or the ids of the ones to allow.",
+          );
         }
-        doc.request = null;
-        doc.closed = [...(doc.closed ?? []), requestId].slice(-MAX_CLOSED);
-        return { allowed, declined };
-      });
-      if (outcome === "closed") fail("conflict", "That request is no longer open.");
-      if (outcome === "missing") fail("not_found", "There is no such request in this thread.");
-      if (outcome === "unknown") fail("invalid", "One of those items was not asked about.");
-      const { allowed, declined } = outcome as { allowed: string[]; declined: string[] };
-      const who = (await bb.person(caller.user!))?.name ?? "The thread's owner";
-      const data: Answered = { by: who, allowed, declined };
-      await thread.report({
-        kind: ANSWERED,
-        data,
-        note:
-          allowed.length > 0
-            ? `${who} allowed these stored credentials in this thread: ${allowed.join(", ")}.${declined.length > 0 ? ` Not allowed: ${declined.join(", ")}.` : ""} What was allowed is there for commands on a machine that started empty from now on. Run again what was held up.`
-            : `${who} chose not to use ${declined.join(", ")} in this thread. Do not ask for ${declined.length === 1 ? "it" : "them"}: run again what was held up, which goes ahead without, or say what cannot be done without ${declined.length === 1 ? "it" : "them"}.`,
-        key: requestId,
-      });
-      return { ok: true as const };
-    });
+        const outcome = await state.update((doc) => {
+          const request = doc.request;
+          if (request === null || request.id !== requestId) {
+            return (doc.closed ?? []).includes(requestId)
+              ? "closed"
+              : "missing";
+          }
+          const wanted = allow ?? [];
+          if (
+            action === undefined &&
+            wanted.some((id) => !request.items.some((item) => item.id === id))
+          ) {
+            return "unknown";
+          }
+          const allowed: string[] = [];
+          const declined: string[] = [];
+          for (const item of request.items) {
+            const yes =
+              action === "all" ||
+              (action === undefined && wanted.includes(item.id));
+            doc.answers[keyOf(item.scope, item.id)] = yes ? "allow" : "decline";
+            (yes ? allowed : declined).push(item.name);
+          }
+          doc.request = null;
+          doc.closed = [...(doc.closed ?? []), requestId].slice(-MAX_CLOSED);
+          return { allowed, declined };
+        });
+        if (outcome === "closed")
+          fail("conflict", "That request is no longer open.");
+        if (outcome === "missing")
+          fail("not_found", "There is no such request in this thread.");
+        if (outcome === "unknown")
+          fail("invalid", "One of those items was not asked about.");
+        const { allowed, declined } = outcome as {
+          allowed: string[];
+          declined: string[];
+        };
+        const who =
+          (await bb.person(caller.user!))?.name ?? "The thread's owner";
+        const data: Answered = { by: who, allowed, declined };
+        await thread.report({
+          kind: ANSWERED,
+          data,
+          note:
+            allowed.length > 0
+              ? `${who} allowed these stored credentials in this thread: ${allowed.join(", ")}.${declined.length > 0 ? ` Not allowed: ${declined.join(", ")}.` : ""} What was allowed is there for commands on a machine that started empty from now on. Run again what was held up.`
+              : `${who} chose not to use ${declined.join(", ")} in this thread. Do not ask for ${declined.length === 1 ? "it" : "them"}: run again what was held up, which goes ahead without, or say what cannot be done without ${declined.length === 1 ? "it" : "them"}.`,
+          key: requestId,
+        });
+        return { ok: true as const };
+      },
+    );
 
     // A question nobody answered is taken back when the thread's work is stopped: the next
     // command on a sandbox puts it again.
@@ -649,10 +803,14 @@ export const credentialsPlugin = definePlugin({
       await state
         .update((doc) => {
           if (doc.request === null) return;
-          doc.closed = [...(doc.closed ?? []), doc.request.id].slice(-MAX_CLOSED);
+          doc.closed = [...(doc.closed ?? []), doc.request.id].slice(
+            -MAX_CLOSED,
+          );
           doc.request = null;
         })
-        .catch((error: unknown) => bb.log.warn("A request could not be withdrawn", { error }));
+        .catch((error: unknown) =>
+          bb.log.warn("A request could not be withdrawn", { error }),
+        );
       return result;
     });
 
@@ -674,7 +832,8 @@ export const credentialsPlugin = definePlugin({
            */
           async beforeTool(call, _api, context) {
             const args = (call.arguments ?? {}) as Record<string, unknown>;
-            const named = typeof args.machine === "string" && args.machine.trim() !== "";
+            const named =
+              typeof args.machine === "string" && args.machine.trim() !== "";
             if (!named && !MACHINE_TOOLS.has(call.name)) return undefined;
             const all = await load();
             if (!all.some((one) => one.item.inject === "ask")) return undefined;
@@ -682,7 +841,8 @@ export const credentialsPlugin = definePlugin({
             if (
               all.every(
                 (one) =>
-                  one.item.inject !== "ask" || answers[keyOf(one.scope, one.item.id)] !== undefined,
+                  one.item.inject !== "ask" ||
+                  answers[keyOf(one.scope, one.item.id)] !== undefined,
               ) ||
               !(await someoneToAsk())
             ) {
@@ -731,7 +891,8 @@ export const credentialsPlugin = definePlugin({
           for (const { scope, item } of all) {
             const answer = answers[keyOf(scope, item.id)];
             if (item.inject === "ask" && answer === "decline") continue;
-            if (item.inject === "ask" && answer === undefined) asking.push(titleOf(item));
+            if (item.inject === "ask" && answer === undefined)
+              asking.push(titleOf(item));
             else (item.kind === "env" ? there : files).push(titleOf(item));
           }
           const unique = (names: string[]) => [...new Set(names)].join(", ");

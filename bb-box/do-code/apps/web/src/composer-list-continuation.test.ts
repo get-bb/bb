@@ -6,7 +6,10 @@ import {
   nextOrderedMarkerText,
 } from "./composer-list-continuation";
 
-function applyEdit(value: string, edit: { start: number; end: number; replacement: string }) {
+function applyEdit(
+  value: string,
+  edit: { start: number; end: number; replacement: string },
+) {
   return value.slice(0, edit.start) + edit.replacement + value.slice(edit.end);
 }
 
@@ -19,32 +22,44 @@ describe("composer list continuation", () => {
   });
 
   it("increments multi-digit and paren markers", () => {
-    expect(applyEdit("12. foo", listContinuationForEnter("12. foo", 7)!)).toBe("12. foo\n13. ");
-    expect(applyEdit("3) foo", listContinuationForEnter("3) foo", 6)!)).toBe("3) foo\n4) ");
+    expect(applyEdit("12. foo", listContinuationForEnter("12. foo", 7)!)).toBe(
+      "12. foo\n13. ",
+    );
+    expect(applyEdit("3) foo", listContinuationForEnter("3) foo", 6)!)).toBe(
+      "3) foo\n4) ",
+    );
   });
 
   it("continues bullets and keeps indentation", () => {
-    expect(applyEdit("- foo", listContinuationForEnter("- foo", 5)!)).toBe("- foo\n- ");
-    expect(applyEdit("  * foo", listContinuationForEnter("  * foo", 7)!)).toBe("  * foo\n  * ");
+    expect(applyEdit("- foo", listContinuationForEnter("- foo", 5)!)).toBe(
+      "- foo\n- ",
+    );
+    expect(applyEdit("  * foo", listContinuationForEnter("  * foo", 7)!)).toBe(
+      "  * foo\n  * ",
+    );
   });
 
   it("continues tasks unchecked", () => {
-    expect(applyEdit("- [x] done", listContinuationForEnter("- [x] done", 10)!)).toBe(
-      "- [x] done\n- [ ] ",
-    );
+    expect(
+      applyEdit("- [x] done", listContinuationForEnter("- [x] done", 10)!),
+    ).toBe("- [x] done\n- [ ] ");
   });
 
   it("splits mid-line items", () => {
-    expect(applyEdit("1. foobar", listContinuationForEnter("1. foobar", 5)!)).toBe(
-      "1. fo\n2. obar",
-    );
+    expect(
+      applyEdit("1. foobar", listContinuationForEnter("1. foobar", 5)!),
+    ).toBe("1. fo\n2. obar");
   });
 
   it("exits the list on an empty item", () => {
-    expect(applyEdit("1. foo\n2. ", listContinuationForEnter("1. foo\n2. ", 10)!)).toBe("1. foo\n");
+    expect(
+      applyEdit("1. foo\n2. ", listContinuationForEnter("1. foo\n2. ", 10)!),
+    ).toBe("1. foo\n");
     expect(applyEdit("- ", listContinuationForEnter("- ", 2)!)).toBe("");
     expect(applyEdit("1)\t", listContinuationForEnter("1)\t", 3)!)).toBe("");
-    expect(applyEdit("- [ ] ", listContinuationForEnter("- [ ] ", 6)!)).toBe("");
+    expect(applyEdit("- [ ] ", listContinuationForEnter("- [ ] ", 6)!)).toBe(
+      "",
+    );
   });
 
   it("keeps a marker typed without a trailing space", () => {
@@ -74,7 +89,9 @@ describe("composer list continuation", () => {
   });
 
   it("indents list items on Tab", () => {
-    expect(applyEdit("- foo", listIndentForTab("- foo", 2, 2)!)).toBe("  - foo");
+    expect(applyEdit("- foo", listIndentForTab("- foo", 2, 2)!)).toBe(
+      "  - foo",
+    );
     expect(listIndentForTab("plain", 2, 2)).toBeNull();
     expect(listIndentForTab("- foo", 1, 3)).toBeNull();
   });
@@ -97,7 +114,9 @@ describe("composer list renumbering", () => {
   it("renumbers following items with their padding and leaves the caret after the inserted marker", () => {
     const value = "1. @README.md go\n2. two\n03. three\n10. four";
     const edit = listContinuationForEnter(value, value.indexOf("go"))!;
-    expect(applyEdit(value, edit)).toBe("1. @README.md \n2. go\n3. two\n04. three\n5. four");
+    expect(applyEdit(value, edit)).toBe(
+      "1. @README.md \n2. go\n3. two\n04. three\n5. four",
+    );
     expect(edit.cursorAfter).toBe("1. @README.md \n2. ".length);
   });
 
@@ -117,12 +136,16 @@ describe("composer list renumbering", () => {
   ])("stops renumbering at %s", (_label, boundary) => {
     const value = `1. a\n2. b\n${boundary}\n3. untouched`;
     const edit = listContinuationForEnter(value, value.indexOf("\n"))!;
-    expect(applyEdit(value, edit)).toBe(`1. a\n2. \n3. b\n${boundary}\n3. untouched`);
+    expect(applyEdit(value, edit)).toBe(
+      `1. a\n2. \n3. b\n${boundary}\n3. untouched`,
+    );
   });
 
   it("preserves multiline chip contents while renumbering surrounding items", () => {
     const value = '1. a\n2. @"file\n2. name" \n3. b';
     const edit = listContinuationForEnter(value, value.indexOf("\n"))!;
-    expect(applyEdit(value, edit)).toBe('1. a\n2. \n3. @"file\n2. name" \n4. b');
+    expect(applyEdit(value, edit)).toBe(
+      '1. a\n2. \n3. @"file\n2. name" \n4. b',
+    );
   });
 });

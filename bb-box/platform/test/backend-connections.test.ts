@@ -6,7 +6,14 @@
  * meanwhile, answered after 300 ms, must be answered by the backend.
  */
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { appsDir, cleanUp, fixture, raw, type Running, withTwo } from "./platform.ts";
+import {
+  appsDir,
+  cleanUp,
+  fixture,
+  raw,
+  type Running,
+  withTwo,
+} from "./platform.ts";
 
 let platform: Running;
 let path: (route: string) => string;
@@ -28,10 +35,23 @@ test.each([
   "the %s route's request is not sent on a connection the backend closes after answering",
   async (_kind, pathOf, headersOf) => {
     for (let i = 0; i < 3; i++) {
-      const first = await raw(platform.port, "GET", pathOf()("/close-later"), headersOf());
+      const first = await raw(
+        platform.port,
+        "GET",
+        pathOf()("/close-later"),
+        headersOf(),
+      );
       expect(first.status).toBe(200);
-      const second = await raw(platform.port, "GET", pathOf()("/slow"), headersOf());
-      expect({ status: second.status, body: second.body }, `round ${i}`).toEqual({
+      const second = await raw(
+        platform.port,
+        "GET",
+        pathOf()("/slow"),
+        headersOf(),
+      );
+      expect(
+        { status: second.status, body: second.body },
+        `round ${i}`,
+      ).toEqual({
         status: 200,
         body: { path: "/slow" },
       });

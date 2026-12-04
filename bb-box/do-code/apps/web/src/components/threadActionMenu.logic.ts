@@ -44,7 +44,13 @@ export function buildDraftActionMenuItems(options: {
       disabled: !options.hasBranch,
       children: [
         ...(options.hasBranch
-          ? [{ id: "copy-branch" as const, label: "Branch", icon: "git-branch" }]
+          ? [
+              {
+                id: "copy-branch" as const,
+                label: "Branch",
+                icon: "git-branch",
+              },
+            ]
           : []),
       ],
     },
@@ -75,7 +81,9 @@ export interface ThreadActionMenuState {
 }
 
 /** do-code: the operation each action of a thread's menu calls; the rest call none. */
-export const THREAD_ACTION_OPERATION: Partial<Record<ThreadActionMenuId, string>> = {
+export const THREAD_ACTION_OPERATION: Partial<
+  Record<ThreadActionMenuId, string>
+> = {
   pin: "threads.pin",
   unpin: "threads.pin",
   settle: "threads.settle",
@@ -107,16 +115,23 @@ export function withoutUnserved<Id extends string>(
       separator ||= item.separatorBefore === true;
       continue;
     }
-    const before = (item.separatorBefore === true || separator) && kept.length > 0;
+    const before =
+      (item.separatorBefore === true || separator) && kept.length > 0;
     separator = false;
     const { separatorBefore: _, ...rest } = item;
-    kept.push(before ? { ...rest, separatorBefore: true } : (rest as ContextMenuItem<Id>));
+    kept.push(
+      before
+        ? { ...rest, separatorBefore: true }
+        : (rest as ContextMenuItem<Id>),
+    );
   }
   return kept;
 }
 
 /** Local navigation, read markers, and copying remain available to read-only clients. */
-export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
+export function threadActionRequiresOperate(
+  action: ThreadActionMenuId,
+): boolean {
   return ![
     "new-thread-on-branch",
     "project-settings",
@@ -145,7 +160,11 @@ export function buildThreadActionMenuItems(
       ? { id: "unpin" as const, label: "Unpin thread", icon: "pin-off" }
       : { id: "pin" as const, label: "Pin thread", icon: "pin" },
     state.isSettled
-      ? { id: "unsettle" as const, label: "Un-settle thread", icon: "circle-check" }
+      ? {
+          id: "unsettle" as const,
+          label: "Un-settle thread",
+          icon: "circle-check",
+        }
       : { id: "settle" as const, label: "Settle thread", icon: "circle-check" },
     state.isSnoozed
       ? { id: "unsnooze" as const, label: "Wake thread", icon: "clock" }
@@ -159,10 +178,19 @@ export function buildThreadActionMenuItems(
               id: `snooze:${preset.id}` as const,
               label: `${preset.label} (${preset.whenLabel})`,
             })),
-            { id: "snooze:custom" as const, label: "Custom…", separatorBefore: true },
+            {
+              id: "snooze:custom" as const,
+              label: "Custom…",
+              separatorBefore: true,
+            },
           ],
         },
-    { id: "rename", label: "Rename thread", icon: "pencil", separatorBefore: true },
+    {
+      id: "rename",
+      label: "Rename thread",
+      icon: "pencil",
+      separatorBefore: true,
+    },
     {
       id: "regenerate-title" as const,
       label: state.isRegeneratingTitle ? "Regenerating…" : "Regenerate title",
@@ -194,7 +222,13 @@ export function buildThreadActionMenuItems(
       separatorBefore: true,
       children: [
         ...(state.branch
-          ? [{ id: "copy-branch" as const, label: "Branch", icon: "git-branch" }]
+          ? [
+              {
+                id: "copy-branch" as const,
+                label: "Branch",
+                icon: "git-branch",
+              },
+            ]
           : []),
         { id: "copy-thread-id", label: "Thread ID", icon: "hash" },
       ],
@@ -228,7 +262,12 @@ export function buildThreadActionMenuItems(
               ...item,
               disabled: true,
               ...(item.children
-                ? { children: item.children.map((child) => ({ ...child, disabled: true })) }
+                ? {
+                    children: item.children.map((child) => ({
+                      ...child,
+                      disabled: true,
+                    })),
+                  }
                 : {}),
             }
           : item,

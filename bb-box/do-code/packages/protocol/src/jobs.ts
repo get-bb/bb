@@ -3,7 +3,13 @@
  * and `failed` with another; `timed_out` was stopped at its time limit; `stopped` was stopped by
  * the agent or a person; `lost` went with its machine, which stopped or restarted under it.
  */
-export type JobStatus = "running" | "done" | "failed" | "stopped" | "timed_out" | "lost";
+export type JobStatus =
+  | "running"
+  | "done"
+  | "failed"
+  | "stopped"
+  | "timed_out"
+  | "lost";
 
 /** A background command, as the app lists it. */
 export type JobSummary = {

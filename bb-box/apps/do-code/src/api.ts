@@ -204,7 +204,8 @@ export const allOperations = (): ReadonlyMap<string, Op> => {
     pages,
     uploads,
   ];
-  for (const plugin of builtinPlugins) contracts.push(...(plugin.contracts ?? []));
+  for (const plugin of builtinPlugins)
+    contracts.push(...(plugin.contracts ?? []));
   const ops = new Map<string, Op>();
   for (const contract of contracts) {
     for (const member of Object.values(contract)) {
@@ -224,7 +225,8 @@ export const servedOperations = (): Op[] => {
   const named = new Set<string>();
   return SERVED.map((name) => {
     const op = all.get(name);
-    if (op === undefined || op.internal) throw new Error(`${name} is not an operation to serve.`);
+    if (op === undefined || op.internal)
+      throw new Error(`${name} is not an operation to serve.`);
     const catalogName = catalogOperationName(name);
     if (named.has(catalogName))
       throw new Error(`Two operations are ${catalogName} in the catalog.`);

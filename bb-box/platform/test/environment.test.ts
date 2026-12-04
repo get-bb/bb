@@ -4,7 +4,13 @@ import { chmodSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { backendEnvironment, envProblem } from "../src/environment.ts";
-import { appsDir, cleanUp, fixture, type Running, startPlatform } from "./platform.ts";
+import {
+  appsDir,
+  cleanUp,
+  fixture,
+  type Running,
+  startPlatform,
+} from "./platform.ts";
 
 let platform: Running;
 let seen: {
@@ -30,7 +36,12 @@ beforeAll(async () => {
     },
   });
   await platform.waitFor(/\[environ\] ready on/);
-  seen = JSON.parse(readFileSync(join(platform.dataDir, "apps", "environ", "seen.json"), "utf8"));
+  seen = JSON.parse(
+    readFileSync(
+      join(platform.dataDir, "apps", "environ", "seen.json"),
+      "utf8",
+    ),
+  );
 });
 afterAll(cleanUp);
 
@@ -82,9 +93,9 @@ test("a backend has a secret of its app's own, kept apart from its data, which n
   expect(statSync(file).mode & 0o777).toBe(0o600);
   const key = Buffer.from(readFileSync(file, "utf8"), "base64url");
   const of = (app: string) =>
-    Buffer.from(hkdfSync("sha256", key, Buffer.alloc(0), `bb-box app secret\0${app}`, 32)).toString(
-      "base64url",
-    );
+    Buffer.from(
+      hkdfSync("sha256", key, Buffer.alloc(0), `bb-box app secret\0${app}`, 32),
+    ).toString("base64url");
   expect(seen.secret).toBe(of("environ"));
   expect(seen.secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
   expect(seen.secret).not.toBe(of("other"));
@@ -95,7 +106,9 @@ test("a backend has a secret of its app's own, kept apart from its data, which n
   const { readdirSync } = await import("node:fs");
   for (const name of readdirSync(appFolder)) {
     if (name === "seen.json") continue;
-    expect(readFileSync(join(appFolder, name), "utf8")).not.toContain(seen.secret);
+    expect(readFileSync(join(appFolder, name), "utf8")).not.toContain(
+      seen.secret,
+    );
   }
   // The same after the platform starts again, on a block held for the rest of the test: the next
   // start comes back on its port, which no other test's platform takes meanwhile. (A start that
@@ -133,7 +146,9 @@ test("a backend has a secret of its app's own, kept apart from its data, which n
     () => "started",
     (error: Error) => error.message,
   );
-  expect(refused).toContain(`${file} is malformed: it is not a key of 32 bytes in base64url.`);
+  expect(refused).toContain(
+    `${file} is malformed: it is not a key of 32 bytes in base64url.`,
+  );
 });
 
 test("an app's own variables are BB_<APP>_..., never the platform's BB_BOX_...", () => {
@@ -143,24 +158,45 @@ test("an app's own variables are BB_<APP>_..., never the platform's BB_BOX_...",
     BB_BOX_DATA: "/data",
     BB_APP_TOKEN: "outer",
   };
-  expect(backendEnvironment(source, "do-code", [], {})).toMatchObject({ BB_DO_CODE_MODEL: "m" });
-  expect(backendEnvironment(source, "do-code", [], {})["BB_DO_CODEX"]).toBeUndefined();
-  expect(backendEnvironment(source, "box", [], {})["BB_BOX_DATA"]).toBeUndefined();
+  expect(backendEnvironment(source, "do-code", [], {})).toMatchObject({
+    BB_DO_CODE_MODEL: "m",
+  });
+  expect(
+    backendEnvironment(source, "do-code", [], {})["BB_DO_CODEX"],
+  ).toBeUndefined();
+  expect(
+    backendEnvironment(source, "box", [], {})["BB_BOX_DATA"],
+  ).toBeUndefined();
   // What the platform sets wins over anything of the same name.
-  expect(backendEnvironment(source, "app", [], { BB_APP_TOKEN: "own" })["BB_APP_TOKEN"]).toBe(
-    "own",
-  );
+  expect(
+    backendEnvironment(source, "app", [], { BB_APP_TOKEN: "own" })[
+      "BB_APP_TOKEN"
+    ],
+  ).toBe("own");
 });
 
 test("the platform's own variables are never given, however a manifest names them", () => {
-  for (const env of [["BB_BOX_DATA"], ["BB_B*"], ["BB_*"], ["B*"], ["BB_BOX_*"]]) {
+  for (const env of [
+    ["BB_BOX_DATA"],
+    ["BB_B*"],
+    ["BB_*"],
+    ["B*"],
+    ["BB_BOX_*"],
+  ]) {
     expect(envProblem(env), env[0]).toBe(
       `"backend.env" names ${env[0]}, which could take the platform's own BB_BOX_... variables.`,
     );
   }
-  expect(envProblem(["BB_BE*", "DOCODE_*", "BB_OTHER_SETTING"])).toBeUndefined();
+  expect(
+    envProblem(["BB_BE*", "DOCODE_*", "BB_OTHER_SETTING"]),
+  ).toBeUndefined();
   // And were one named anyway, it is not given.
-  const env = backendEnvironment({ BB_BOX_DATA: "/data", BB_BE: "x" }, "x", ["BB_B*"], {});
+  const env = backendEnvironment(
+    { BB_BOX_DATA: "/data", BB_BE: "x" },
+    "x",
+    ["BB_B*"],
+    {},
+  );
   expect(env["BB_BOX_DATA"]).toBeUndefined();
   expect(env["BB_BE"]).toBe("x");
 });
@@ -174,8 +210,8 @@ test("one app's own variables are never another installed app's", () => {
   };
   const installed = ["notes", "notes-ui", "do", "do-code"];
   const given = (id: string) =>
-    Object.keys(backendEnvironment(source, id, [], {}, installed)).filter((name) =>
-      name.startsWith("BB_"),
+    Object.keys(backendEnvironment(source, id, [], {}, installed)).filter(
+      (name) => name.startsWith("BB_"),
     );
   expect(given("notes")).toEqual(["BB_NOTES_IDLE_MS"]);
   expect(given("notes-ui")).toEqual(["BB_NOTES_UI_THEME"]);

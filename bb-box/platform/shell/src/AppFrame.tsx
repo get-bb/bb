@@ -11,10 +11,22 @@
  */
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { allowAttribute, frameSandbox } from "../../src/frame.ts";
 import { isPlainPath } from "../../src/plain.ts";
-import { api, CallFailed, type AppInfo, type FrameToken, type Me } from "./api.ts";
+import {
+  api,
+  CallFailed,
+  type AppInfo,
+  type FrameToken,
+  type Me,
+} from "./api.ts";
 
 /** The wait before asking again for a token the platform could not give: 1 s, doubling to 30 s. */
 const retryMs = (attempt: number) => Math.min(1000 * 2 ** attempt, 30_000);
@@ -36,12 +48,21 @@ interface FirstToken {
  * the address loads again as it is. A bare `?` or `#` is kept.
  */
 export const appAddress = (text: unknown) => {
-  if (typeof text !== "string" || !text.startsWith("/") || text.startsWith("//")) return undefined;
-  if (text.length > 2048 || [...text].some((c) => c === "\\" || c.charCodeAt(0) < 0x20)) {
+  if (
+    typeof text !== "string" ||
+    !text.startsWith("/") ||
+    text.startsWith("//")
+  )
+    return undefined;
+  if (
+    text.length > 2048 ||
+    [...text].some((c) => c === "\\" || c.charCodeAt(0) < 0x20)
+  ) {
     return undefined;
   }
   const url = new URL(text, "http://app");
-  if (url.origin !== "http://app" || !isPlainPath(`/a/app${url.pathname}`)) return undefined;
+  if (url.origin !== "http://app" || !isPlainPath(`/a/app${url.pathname}`))
+    return undefined;
   return url.href.slice(url.origin.length);
 };
 
@@ -156,7 +177,8 @@ export function AppFrame({
         signedOut.current();
         return "signed-out" as const;
       }
-      if (failure instanceof CallFailed && failure.status < 500) return "refused" as const;
+      if (failure instanceof CallFailed && failure.status < 500)
+        return "refused" as const;
       return "unavailable" as const;
     }
   }, [app.id, tellSignedOut]);
@@ -170,7 +192,8 @@ export function AppFrame({
     async (wanted: () => boolean, onWait?: () => void) => {
       for (let attempt = 0; ; attempt++) {
         const issued = await token();
-        if (!wanted() || issued === "signed-out" || issued === "refused") return undefined;
+        if (!wanted() || issued === "signed-out" || issued === "refused")
+          return undefined;
         if (issued !== "unavailable") return { issued, attempts: attempt + 1 };
         onWait?.();
         await new Promise((resolve) => setTimeout(resolve, retryMs(attempt)));
@@ -194,10 +217,17 @@ export function AppFrame({
     first.current = { build: n, token: asked.then((result) => result?.issued) };
     void asked.then((result) => {
       if (wanted) setWaiting(false);
-      if (wanted && result !== undefined && result.attempts > 1 && port.current === undefined) {
+      if (
+        wanted &&
+        result !== undefined &&
+        result.attempts > 1 &&
+        port.current === undefined
+      ) {
         retired.current = frame.current;
         loads.current = 0;
-        setBuild((current) => (current.n === n ? { n: n + 1, path: current.path } : current));
+        setBuild((current) =>
+          current.n === n ? { n: n + 1, path: current.path } : current,
+        );
       }
     });
     return () => {
@@ -218,7 +248,8 @@ export function AppFrame({
     const onPortMessage = async (event: MessageEvent) => {
       const message = event.data;
       const to = event.target as MessagePort;
-      if (typeof message !== "object" || message === null || message.bb !== 1) return;
+      if (typeof message !== "object" || message === null || message.bb !== 1)
+        return;
       if (message.type === "signed-out-seen") {
         seen.current?.();
       } else if (message.type === "token") {
@@ -229,13 +260,24 @@ export function AppFrame({
         to.postMessage(
           typeof issued === "string"
             ? { bb: 1, type: "token-unavailable" }
-            : { bb: 1, type: "token", token: issued.token, expiresAt: issued.expiresAt },
+            : {
+                bb: 1,
+                type: "token",
+                token: issued.token,
+                expiresAt: issued.expiresAt,
+              },
         );
-      } else if (message.type === "navigate" && appAddress(message.path) !== undefined) {
+      } else if (
+        message.type === "navigate" &&
+        appAddress(message.path) !== undefined
+      ) {
         const address = appAddress(message.path)!;
         lastPath.current = address;
         onNavigate(`/a/${app.id}${address}`, message.replace === true);
-      } else if (message.type === "title" && typeof message.title === "string") {
+      } else if (
+        message.type === "title" &&
+        typeof message.title === "string"
+      ) {
         document.title = message.title;
       } else if (message.type === "open") {
         // Another app (or this one) at its own address, in the shell's history as a click on the
@@ -243,11 +285,22 @@ export function AppFrame({
         const address = appAddress(message.path);
         const refusal =
           typeof message.app !== "string" || address === undefined
-            ? { name: "InvalidInput", message: "That is not an app and an address in it." }
+            ? {
+                name: "InvalidInput",
+                message: "That is not an app and an address in it.",
+              }
             : open.current(message.app, address)
               ? undefined
-              : { name: "NotFound", message: `There is no app called ${message.app} here.` };
-        to.postMessage({ bb: 1, type: "open", ask: message.ask, ...(refusal && { refusal }) });
+              : {
+                  name: "NotFound",
+                  message: `There is no app called ${message.app} here.`,
+                };
+        to.postMessage({
+          bb: 1,
+          type: "open",
+          ask: message.ask,
+          ...(refusal && { refusal }),
+        });
       }
     };
 
@@ -256,7 +309,8 @@ export function AppFrame({
       if (current === null || current === retired.current) return;
       if (event.source !== current.contentWindow) return;
       const message = event.data;
-      if (typeof message !== "object" || message === null || message.bb !== 1) return;
+      if (typeof message !== "object" || message === null || message.bb !== 1)
+        return;
       if (message.type !== "ready") return;
       const given = event.ports[0];
       if (port.current !== undefined || given === undefined) return rebuild();
@@ -266,10 +320,14 @@ export function AppFrame({
       // an earlier build) a new one; either way asked again while the platform cannot give one.
       // Only while this port and this frame element are still the frame's.
       const wanted = () => port.current === given && frame.current === current;
-      const early = first.current?.build === build.n ? first.current.token : undefined;
+      const early =
+        first.current?.build === build.n ? first.current.token : undefined;
       let issued = early === undefined ? undefined : await early;
       if (!wanted() || (early !== undefined && issued === undefined)) return;
-      if (issued === undefined || issued.expiresAt - Date.now() / 1000 <= freshSeconds) {
+      if (
+        issued === undefined ||
+        issued.expiresAt - Date.now() / 1000 <= freshSeconds
+      ) {
         issued = (await tokenWhile(wanted))?.issued;
       }
       if (issued === undefined || !wanted()) return;

@@ -48,7 +48,9 @@ describe("rightPanelStore", () => {
     expect(
       useClosedViewStore
         .getState()
-        .entries.map((entry) => (entry.kind === "panel-tab" ? entry.surface.id : null)),
+        .entries.map((entry) =>
+          entry.kind === "panel-tab" ? entry.surface.id : null,
+        ),
     ).toEqual(["pull-requests", "diff"]);
   });
 
@@ -83,23 +85,37 @@ describe("rightPanelStore", () => {
     store.closeSurface(refA, "file:src/app.ts");
     store.close(refA);
     expect(useClosedViewStore.getState().entries).toMatchObject([
-      { kind: "panel-tab", threadRef: refA, surface: { id: "file:src/app.ts" } },
+      {
+        kind: "panel-tab",
+        threadRef: refA,
+        surface: { id: "file:src/app.ts" },
+      },
     ]);
     store.toggleVisibility(refA);
     store.toggle(refA, "diff");
     store.openTerminal(refA, "term-1");
     store.closeSurface(refA, "terminal:term-1");
     expect(useClosedViewStore.getState().entries).toMatchObject([
-      { kind: "panel-tab", threadRef: refA, surface: { id: "file:src/app.ts" } },
+      {
+        kind: "panel-tab",
+        threadRef: refA,
+        surface: { id: "file:src/app.ts" },
+      },
     ]);
     expect(useClosedViewStore.getState().entries).toHaveLength(1);
   });
 
   const completedDiff = { kind: "diff", turnId: RunId.make("turn-1") } as const;
-  const linkedPullRequest = { id: "pull-requests", kind: "pull-requests" } as const;
+  const linkedPullRequest = {
+    id: "pull-requests",
+    kind: "pull-requests",
+  } as const;
 
   it.each([
-    { order: "diff-first", surface: { id: "pull-requests", kind: "pull-requests" } as const },
+    {
+      order: "diff-first",
+      surface: { id: "pull-requests", kind: "pull-requests" } as const,
+    },
     {
       order: "pull-request-first",
       surface: { id: "pull-requests", kind: "pull-requests" } as const,
@@ -110,20 +126,32 @@ describe("rightPanelStore", () => {
       const store = useRightPanelStore.getState();
       store.openFile(refA, "src/app.ts");
       const revision = store.getUserActionRevision(refA);
-      const requests = order === "diff-first" ? [completedDiff, surface] : [surface, completedDiff];
-      for (const surface of requests) store.openProactive(refA, surface, revision);
+      const requests =
+        order === "diff-first"
+          ? [completedDiff, surface]
+          : [surface, completedDiff];
+      for (const surface of requests)
+        store.openProactive(refA, surface, revision);
 
       expect(
-        selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA),
+        selectActiveRightPanelSurface(
+          useRightPanelStore.getState().byThreadKey,
+          refA,
+        ),
       ).toEqual(surface);
 
       store.open(refA, "diff");
-      expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("diff");
+      expect(
+        selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+      ).toBe("diff");
     },
   );
 
   it.each([
-    { choice: "file", choose: () => useRightPanelStore.getState().openFile(refA, "src/app.ts") },
+    {
+      choice: "file",
+      choose: () => useRightPanelStore.getState().openFile(refA, "src/app.ts"),
+    },
     {
       choice: "pull request",
       choose: () => useRightPanelStore.getState().open(refA, "pull-requests"),
@@ -137,8 +165,14 @@ describe("rightPanelStore", () => {
       choose: () => useRightPanelStore.getState().activateSurface(refA, "diff"),
     },
     { choice: "hide", choose: () => useRightPanelStore.getState().close(refA) },
-    { choice: "toggle", choose: () => useRightPanelStore.getState().toggle(refA, "diff") },
-    { choice: "close all", choose: () => useRightPanelStore.getState().closeAllSurfaces(refA) },
+    {
+      choice: "toggle",
+      choose: () => useRightPanelStore.getState().toggle(refA, "diff"),
+    },
+    {
+      choice: "close all",
+      choose: () => useRightPanelStore.getState().closeAllSurfaces(refA),
+    },
     {
       choice: "terminal close",
       choose: () => {
@@ -147,27 +181,37 @@ describe("rightPanelStore", () => {
         store.closeTerminal(refA, "terminal:term-1", "term-1");
       },
     },
-  ])("keeps a later $choice choice when automatic requests arrive", ({ choose }) => {
-    const store = useRightPanelStore.getState();
-    store.open(refA, "diff");
-    const revision = store.getUserActionRevision(refA);
-    choose();
-    const chosen = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+  ])(
+    "keeps a later $choice choice when automatic requests arrive",
+    ({ choose }) => {
+      const store = useRightPanelStore.getState();
+      store.open(refA, "diff");
+      const revision = store.getUserActionRevision(refA);
+      choose();
+      const chosen = selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      );
 
-    expect(store.openProactive(refA, completedDiff, revision)).toBe(false);
-    expect(
-      store.openProactive(refA, { id: "pull-requests", kind: "pull-requests" }, revision),
-    ).toBe(false);
-    const { isOpen, activeSurfaceId, surfaces } = selectThreadRightPanelState(
-      useRightPanelStore.getState().byThreadKey,
-      refA,
-    );
-    expect({ isOpen, activeSurfaceId, surfaces }).toEqual({
-      isOpen: chosen.isOpen,
-      activeSurfaceId: chosen.activeSurfaceId,
-      surfaces: chosen.surfaces,
-    });
-  });
+      expect(store.openProactive(refA, completedDiff, revision)).toBe(false);
+      expect(
+        store.openProactive(
+          refA,
+          { id: "pull-requests", kind: "pull-requests" },
+          revision,
+        ),
+      ).toBe(false);
+      const { isOpen, activeSurfaceId, surfaces } = selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      );
+      expect({ isOpen, activeSurfaceId, surfaces }).toEqual({
+        isOpen: chosen.isOpen,
+        activeSurfaceId: chosen.activeSurfaceId,
+        surfaces: chosen.surfaces,
+      });
+    },
+  );
 
   it.each([
     {
@@ -184,17 +228,32 @@ describe("rightPanelStore", () => {
       const store = useRightPanelStore.getState();
       store.openProactive(refA, surface, store.getUserActionRevision(refA));
       choose();
-      const chosen = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
-
-      // Re-entry captures a fresh revision; the existing tab must still preserve the choice.
-      expect(store.openProactive(refA, surface, store.getUserActionRevision(refA))).toBe(false);
-      expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual(
-        chosen,
+      const chosen = selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
       );
 
+      // Re-entry captures a fresh revision; the existing tab must still preserve the choice.
+      expect(
+        store.openProactive(refA, surface, store.getUserActionRevision(refA)),
+      ).toBe(false);
+      expect(
+        selectThreadRightPanelState(
+          useRightPanelStore.getState().byThreadKey,
+          refA,
+        ),
+      ).toEqual(chosen);
+
       store.close(refA);
-      expect(store.openProactive(refA, surface, store.getUserActionRevision(refA))).toBe(false);
-      expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+      expect(
+        store.openProactive(refA, surface, store.getUserActionRevision(refA)),
+      ).toBe(false);
+      expect(
+        selectThreadRightPanelState(
+          useRightPanelStore.getState().byThreadKey,
+          refA,
+        ),
+      ).toEqual({
         ...chosen,
         isOpen: false,
       });
@@ -206,7 +265,9 @@ describe("rightPanelStore", () => {
     store.openProactive(refA, completedDiff, store.getUserActionRevision(refA));
     const firstTurnRevision = store.getUserActionRevision(refA);
     store.openFile(refA, "src/app.ts");
-    expect(store.openProactive(refA, completedDiff, firstTurnRevision)).toBe(false);
+    expect(store.openProactive(refA, completedDiff, firstTurnRevision)).toBe(
+      false,
+    );
 
     const nextTurnRevision = store.getUserActionRevision(refA);
     expect(
@@ -216,7 +277,9 @@ describe("rightPanelStore", () => {
         nextTurnRevision,
       ),
     ).toBe(true);
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("diff");
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBe("diff");
   });
 
   it("does not retry declined diff offers after manual choices or PR priority clear", async () => {
@@ -225,31 +288,64 @@ describe("rightPanelStore", () => {
     store.openFile(refA, "src/app.ts");
     expect(store.openProactive(refA, completedDiff, revision)).toBe(false);
     await reloadRightPanelStore();
-    expect(store.openProactive(refA, completedDiff, store.getUserActionRevision(refA))).toBe(false);
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("file");
+    expect(
+      store.openProactive(
+        refA,
+        completedDiff,
+        store.getUserActionRevision(refA),
+      ),
+    ).toBe(false);
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBe("file");
 
     store.closeAllSurfaces(refA);
-    expect(store.openProactive(refA, completedDiff, store.getUserActionRevision(refA))).toBe(false);
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBeNull();
+    expect(
+      store.openProactive(
+        refA,
+        completedDiff,
+        store.getUserActionRevision(refA),
+      ),
+    ).toBe(false);
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBeNull();
 
     const nextTurn = { ...completedDiff, turnId: RunId.make("turn-2") };
     store.open(refA, "pull-requests");
-    expect(store.openProactive(refA, nextTurn, store.getUserActionRevision(refA))).toBe(false);
-    expect(selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)).toEqual(
-      linkedPullRequest,
-    );
     expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces,
+      store.openProactive(refA, nextTurn, store.getUserActionRevision(refA)),
+    ).toBe(false);
+    expect(
+      selectActiveRightPanelSurface(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual(linkedPullRequest);
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ).surfaces,
     ).toEqual([linkedPullRequest]);
     await reloadRightPanelStore();
-    expect(store.openProactive(refA, nextTurn, store.getUserActionRevision(refA))).toBe(false);
-    expect(selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)).toEqual(
-      linkedPullRequest,
-    );
+    expect(
+      store.openProactive(refA, nextTurn, store.getUserActionRevision(refA)),
+    ).toBe(false);
+    expect(
+      selectActiveRightPanelSurface(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual(linkedPullRequest);
     store.closeSurface(refA, linkedPullRequest.id);
     await reloadRightPanelStore();
-    expect(store.openProactive(refA, nextTurn, store.getUserActionRevision(refA))).toBe(false);
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBeNull();
+    expect(
+      store.openProactive(refA, nextTurn, store.getUserActionRevision(refA)),
+    ).toBe(false);
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBeNull();
 
     expect(
       store.openProactive(
@@ -258,7 +354,9 @@ describe("rightPanelStore", () => {
         store.getUserActionRevision(refA),
       ),
     ).toBe(true);
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("diff");
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBe("diff");
   });
 
   it("does not treat resource reconciliation as a manual choice", () => {
@@ -268,7 +366,9 @@ describe("rightPanelStore", () => {
     store.reconcileFileSurfaces(refA, false);
 
     expect(store.openProactive(refA, completedDiff, revision)).toBe(true);
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("diff");
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBe("diff");
   });
 
   it("keeps a maximized panel per thread without counting it as a manual choice", () => {
@@ -282,7 +382,9 @@ describe("rightPanelStore", () => {
 
     const { byThreadKey } = useRightPanelStore.getState();
     expect(selectThreadRightPanelState(byThreadKey, refA).maximized).toBe(true);
-    expect(selectThreadRightPanelState(byThreadKey, refB).maximized).toBeUndefined();
+    expect(
+      selectThreadRightPanelState(byThreadKey, refB).maximized,
+    ).toBeUndefined();
     expect(store.getUserActionRevision(refA)).toBe(revision);
   });
 
@@ -297,7 +399,9 @@ describe("rightPanelStore", () => {
         },
       },
     });
-    expect(selectThreadRightPanelState(migrated.byThreadKey, refA).maximized).toBe(true);
+    expect(
+      selectThreadRightPanelState(migrated.byThreadKey, refA).maximized,
+    ).toBe(true);
   });
 
   it("drops the legacy singleton terminal surface during migration", () => {
@@ -332,7 +436,9 @@ describe("rightPanelStore", () => {
           "env-1:thread-A": {
             isOpen: true,
             activeSurfaceId: "terminal:term-1",
-            surfaces: [{ id: "terminal:term-1", kind: "terminal", resourceId: "term-1" }],
+            surfaces: [
+              { id: "terminal:term-1", kind: "terminal", resourceId: "term-1" },
+            ],
           },
         },
       }),
@@ -363,7 +469,13 @@ describe("rightPanelStore", () => {
           "env-1:thread-A": {
             isOpen: true,
             activeSurfaceId: "file:src/index.ts",
-            surfaces: [{ id: "file:src/index.ts", kind: "file", relativePath: "src/index.ts" }],
+            surfaces: [
+              {
+                id: "file:src/index.ts",
+                kind: "file",
+                relativePath: "src/index.ts",
+              },
+            ],
           },
         },
       }),
@@ -524,12 +636,20 @@ describe("rightPanelStore", () => {
   it("tracks inline and popover visibility independently", () => {
     const store = useRightPanelStore.getState();
 
-    expect(selectThreadPanelOpen(store.threadPanelVisibilityByThreadKey, refA, "inline")).toBe(
-      true,
-    );
-    expect(selectThreadPanelOpen(store.threadPanelVisibilityByThreadKey, refA, "popover")).toBe(
-      false,
-    );
+    expect(
+      selectThreadPanelOpen(
+        store.threadPanelVisibilityByThreadKey,
+        refA,
+        "inline",
+      ),
+    ).toBe(true);
+    expect(
+      selectThreadPanelOpen(
+        store.threadPanelVisibilityByThreadKey,
+        refA,
+        "popover",
+      ),
+    ).toBe(false);
 
     store.setThreadPanelOpen(refA, "inline", false);
     store.toggleThreadPanel(refA, "popover");
@@ -577,16 +697,25 @@ describe("rightPanelStore", () => {
 
   it("open sets the active panel for a thread", () => {
     useRightPanelStore.getState().open(refA, "files");
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("files");
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refB)).toBeNull();
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBe("files");
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refB),
+    ).toBeNull();
   });
 
   it("opening a different kind keeps both surfaces and activates the new one", () => {
     useRightPanelStore.getState().open(refA, "pull-requests");
     useRightPanelStore.getState().open(refA, "files");
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("files");
     expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces,
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBe("files");
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ).surfaces,
     ).toHaveLength(2);
   });
 
@@ -595,7 +724,12 @@ describe("rightPanelStore", () => {
     useRightPanelStore.getState().open(refA, "pull-requests");
     useRightPanelStore.getState().open(refA, "diff");
 
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       isOpen: true,
       activeSurfaceId: "diff",
       surfaces: [
@@ -608,7 +742,12 @@ describe("rightPanelStore", () => {
   it("keeps files as a singleton surface", () => {
     useRightPanelStore.getState().open(refA, "files");
     useRightPanelStore.getState().open(refA, "files");
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       isOpen: true,
       activeSurfaceId: "files",
       surfaces: [{ id: "files", kind: "files" }],
@@ -620,23 +759,38 @@ describe("rightPanelStore", () => {
     store.openFile(refA, "README.md");
     store.openFile(refA, ".");
     store.openFile(refA, ".");
-    const state = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    const state = selectThreadRightPanelState(
+      useRightPanelStore.getState().byThreadKey,
+      refA,
+    );
     expect(state.activeSurfaceId).toBe("files");
-    expect(state.surfaces.map((surface) => surface.id)).toEqual(["file:README.md", "files"]);
+    expect(state.surfaces.map((surface) => surface.id)).toEqual([
+      "file:README.md",
+      "files",
+    ]);
     store.closeSurface(refA, "files");
     expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).activeSurfaceId,
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ).activeSurfaceId,
     ).toBe("file:README.md");
     store.openFile(refA, ".");
     expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).activeSurfaceId,
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ).activeSurfaceId,
     ).toBe("files");
   });
 
   it("walks a folder browser up and back down in one tab", () => {
     const store = useRightPanelStore.getState();
     const state = () =>
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      );
     store.openFile(refA, "README.md");
     store.openFile(refA, "apps/web/src");
 
@@ -653,7 +807,10 @@ describe("rightPanelStore", () => {
 
     // The workspace root is the files explorer, still holding the way back down.
     store.navigateFolder(refA, "file:apps", "", "apps/web/src");
-    expect(state().surfaces.map((surface) => surface.id)).toEqual(["file:README.md", "files"]);
+    expect(state().surfaces.map((surface) => surface.id)).toEqual([
+      "file:README.md",
+      "files",
+    ]);
     expect(state().surfaces[1]).toEqual({
       id: "files",
       kind: "files",
@@ -678,17 +835,29 @@ describe("rightPanelStore", () => {
     store.openFile(refA, "apps/web/src", 12);
 
     store.navigateFolder(refA, "file:apps/web/src", "apps", "apps/web/src");
-    const state = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    const state = selectThreadRightPanelState(
+      useRightPanelStore.getState().byThreadKey,
+      refA,
+    );
     expect(state.activeSurfaceId).toBe("file:apps");
     expect(state.surfaces).toEqual([
-      { id: "file:apps", kind: "file", relativePath: "apps", revealLine: null, revealRequestId: 1 },
+      {
+        id: "file:apps",
+        kind: "file",
+        relativePath: "apps",
+        revealLine: null,
+        revealRequestId: 1,
+      },
     ]);
   });
 
   it("keeps a file's tab when walking up from it, and comes back to it", () => {
     const store = useRightPanelStore.getState();
     const state = () =>
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      );
     store.openFile(refA, "src/app.ts", 40);
 
     store.navigateFolder(refA, "file:src/app.ts", "src", "src/app.ts", true);
@@ -721,11 +890,17 @@ describe("rightPanelStore", () => {
   it("ignores navigation from a tab that was closed", () => {
     const store = useRightPanelStore.getState();
     store.openFile(refA, "apps");
-    const before = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
-    store.navigateFolder(refA, "file:gone", "", "gone");
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toBe(
-      before,
+    const before = selectThreadRightPanelState(
+      useRightPanelStore.getState().byThreadKey,
+      refA,
     );
+    store.navigateFolder(refA, "file:gone", "", "gone");
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toBe(before);
   });
 
   it("replaces the standalone explorer with peer file surfaces", () => {
@@ -734,7 +909,12 @@ describe("rightPanelStore", () => {
     useRightPanelStore.getState().openFile(refA, "src/index.ts");
     useRightPanelStore.getState().openFile(refA, "README.md");
 
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       isOpen: true,
       activeSurfaceId: "file:README.md",
       surfaces: [
@@ -765,7 +945,10 @@ describe("rightPanelStore", () => {
     useRightPanelStore.getState().openFile(refA, secondPath);
 
     expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces,
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ).surfaces,
     ).toMatchObject([
       { id: `file:${firstPath}`, relativePath: firstPath },
       { id: `file:${secondPath}`, relativePath: secondPath },
@@ -782,8 +965,13 @@ describe("rightPanelStore", () => {
     useRightPanelStore.getState().openFile(refA, treePath);
 
     expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces,
-    ).toMatchObject([{ id: `file:${treePath}`, relativePath: treePath, revealRequestId: 2 }]);
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ).surfaces,
+    ).toMatchObject([
+      { id: `file:${treePath}`, relativePath: treePath, revealRequestId: 2 },
+    ]);
   });
 
   it("opens an attachment as a file surface without the standalone explorer", () => {
@@ -797,7 +985,12 @@ describe("rightPanelStore", () => {
     useRightPanelStore.getState().open(refA, "files");
     useRightPanelStore.getState().openAttachment(refA, attachment);
 
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       isOpen: true,
       activeSurfaceId: "attachment:thread-A-attachment-pdf",
       surfaces: [
@@ -824,7 +1017,10 @@ describe("rightPanelStore", () => {
       htmlRender: true,
     });
     const state = () =>
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      );
     // A tab that waits to be chosen: the panel stays shut, and the tab is the one to show.
     useRightPanelStore
       .getState()
@@ -864,9 +1060,10 @@ describe("rightPanelStore", () => {
     });
 
     expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces.map(
-        (surface) => surface.id,
-      ),
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ).surfaces.map((surface) => surface.id),
     ).toEqual(["file:attachment:shared-id", "attachment:shared-id"]);
   });
 
@@ -874,7 +1071,12 @@ describe("rightPanelStore", () => {
     useRightPanelStore.getState().openFile(refA, "src/index.ts", 42);
     useRightPanelStore.getState().openFile(refA, "src/index.ts", 87);
 
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       isOpen: true,
       activeSurfaceId: "file:src/index.ts",
       surfaces: [
@@ -890,7 +1092,12 @@ describe("rightPanelStore", () => {
 
     useRightPanelStore.getState().openFile(refA, "src/index.ts");
 
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       isOpen: true,
       activeSurfaceId: "file:src/index.ts",
       surfaces: [
@@ -912,7 +1119,12 @@ describe("rightPanelStore", () => {
 
     useRightPanelStore.getState().reconcileFileSurfaces(refA, false);
 
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       isOpen: true,
       activeSurfaceId: "pull-requests",
       surfaces: [{ id: "pull-requests", kind: "pull-requests" }],
@@ -920,7 +1132,12 @@ describe("rightPanelStore", () => {
 
     useRightPanelStore.getState().openFile(refB, "conductor.json");
     useRightPanelStore.getState().reconcileFileSurfaces(refB, false);
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refB)).toEqual({
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refB,
+      ),
+    ).toEqual({
       isOpen: false,
       activeSurfaceId: null,
       surfaces: [],
@@ -940,7 +1157,12 @@ describe("rightPanelStore", () => {
 
     useRightPanelStore.getState().reconcileFileSurfaces(refA, false);
 
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       isOpen: true,
       activeSurfaceId: "attachment:thread-A-attachment-pdf",
       surfaces: [
@@ -959,11 +1181,21 @@ describe("rightPanelStore", () => {
   it("close hides the panel without clearing its selected surface", () => {
     useRightPanelStore.getState().open(refA, "pull-requests");
     useRightPanelStore.getState().close(refA);
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBeNull();
     expect(
-      selectSelectedRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA),
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBeNull();
+    expect(
+      selectSelectedRightPanelSurface(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
     ).toEqual({ id: "pull-requests", kind: "pull-requests" });
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       isOpen: false,
       activeSurfaceId: "pull-requests",
       surfaces: [{ id: "pull-requests", kind: "pull-requests" }],
@@ -972,7 +1204,12 @@ describe("rightPanelStore", () => {
 
   it("toggles empty panel visibility without creating a surface", () => {
     useRightPanelStore.getState().toggleVisibility(refA);
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       isOpen: true,
       activeSurfaceId: null,
       surfaces: [],
@@ -984,10 +1221,19 @@ describe("rightPanelStore", () => {
 
   it("toggle hides the panel without discarding the active surface", () => {
     useRightPanelStore.getState().toggle(refA, "diff");
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("diff");
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBe("diff");
     useRightPanelStore.getState().toggle(refA, "diff");
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBeNull();
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBeNull();
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       isOpen: false,
       activeSurfaceId: "diff",
       surfaces: [{ id: "diff", kind: "diff" }],
@@ -997,15 +1243,17 @@ describe("rightPanelStore", () => {
   it("toggle to a different kind switches active", () => {
     useRightPanelStore.getState().toggle(refA, "files");
     useRightPanelStore.getState().toggle(refA, "pull-requests");
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe(
-      "pull-requests",
-    );
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBe("pull-requests");
   });
 
   it("removeThread clears persisted state", () => {
     useRightPanelStore.getState().open(refA, "pull-requests");
     useRightPanelStore.getState().removeThread(refA);
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBeNull();
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBeNull();
   });
 
   it("close on never-opened thread is a no-op", () => {
@@ -1017,7 +1265,10 @@ describe("rightPanelStore", () => {
     useRightPanelStore.getState().openTerminal(refA, "term-1");
     useRightPanelStore.getState().openTerminal(refA, "term-2");
 
-    const state = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    const state = selectThreadRightPanelState(
+      useRightPanelStore.getState().byThreadKey,
+      refA,
+    );
     expect(state.surfaces).toEqual([
       {
         id: "terminal:term-1",
@@ -1039,9 +1290,16 @@ describe("rightPanelStore", () => {
 
   it("tracks split panes and the active pane within a terminal surface", () => {
     useRightPanelStore.getState().openTerminal(refA, "term-1");
-    useRightPanelStore.getState().splitTerminal(refA, "terminal:term-1", "term-2");
+    useRightPanelStore
+      .getState()
+      .splitTerminal(refA, "terminal:term-1", "term-2");
 
-    expect(selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectActiveRightPanelSurface(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       id: "terminal:term-1",
       kind: "terminal",
       resourceId: "term-1",
@@ -1049,9 +1307,18 @@ describe("rightPanelStore", () => {
       activeTerminalId: "term-2",
     });
 
-    useRightPanelStore.getState().activateTerminal(refA, "terminal:term-1", "term-1");
-    useRightPanelStore.getState().closeTerminal(refA, "terminal:term-1", "term-1");
-    expect(selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    useRightPanelStore
+      .getState()
+      .activateTerminal(refA, "terminal:term-1", "term-1");
+    useRightPanelStore
+      .getState()
+      .closeTerminal(refA, "terminal:term-1", "term-1");
+    expect(
+      selectActiveRightPanelSurface(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       id: "terminal:term-1",
       kind: "terminal",
       resourceId: "term-1",
@@ -1062,9 +1329,16 @@ describe("rightPanelStore", () => {
 
   it("tracks vertical layout for a terminal surface", () => {
     useRightPanelStore.getState().openTerminal(refA, "term-1");
-    useRightPanelStore.getState().splitTerminal(refA, "terminal:term-1", "term-2", "vertical");
+    useRightPanelStore
+      .getState()
+      .splitTerminal(refA, "terminal:term-1", "term-2", "vertical");
 
-    expect(selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectActiveRightPanelSurface(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       id: "terminal:term-1",
       kind: "terminal",
       resourceId: "term-1",
@@ -1076,9 +1350,16 @@ describe("rightPanelStore", () => {
 
   it("closing the final terminal pane removes its surface and closes the panel", () => {
     useRightPanelStore.getState().openTerminal(refA, "term-1");
-    useRightPanelStore.getState().closeTerminal(refA, "terminal:term-1", "term-1");
+    useRightPanelStore
+      .getState()
+      .closeTerminal(refA, "terminal:term-1", "term-1");
 
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       isOpen: false,
       activeSurfaceId: null,
       surfaces: [],
@@ -1090,16 +1371,24 @@ describe("rightPanelStore", () => {
     useRightPanelStore.getState().openTerminal(refA, "term-1");
     useRightPanelStore.getState().closeSurface(refA, "terminal:term-1");
 
-    expect(selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)?.id).toBe(
-      "diff",
-    );
+    expect(
+      selectActiveRightPanelSurface(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      )?.id,
+    ).toBe("diff");
   });
 
   it("closing the final surface closes the panel", () => {
     useRightPanelStore.getState().openTerminal(refA, "term-1");
     useRightPanelStore.getState().closeSurface(refA, "terminal:term-1");
 
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       isOpen: false,
       activeSurfaceId: null,
       surfaces: [],
@@ -1113,7 +1402,12 @@ describe("rightPanelStore", () => {
 
     useRightPanelStore.getState().closeOtherSurfaces(refA, "file:src/index.ts");
 
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       isOpen: true,
       activeSurfaceId: "file:src/index.ts",
       surfaces: [
@@ -1135,7 +1429,12 @@ describe("rightPanelStore", () => {
 
     useRightPanelStore.getState().closeSurfacesToRight(refA, "diff");
 
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       isOpen: true,
       activeSurfaceId: "diff",
       surfaces: [{ id: "diff", kind: "diff" }],
@@ -1148,7 +1447,12 @@ describe("rightPanelStore", () => {
 
     useRightPanelStore.getState().closeAllSurfaces(refA);
 
-    expect(selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA)).toEqual({
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual({
       isOpen: false,
       activeSurfaceId: null,
       surfaces: [],
@@ -1162,9 +1466,10 @@ describe("rightPanelStore", () => {
     store.open(refA, "diff");
     const revision = store.getUserActionRevision(refA);
     const surfaceIds = () =>
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces.map(
-        (surface) => surface.id,
-      );
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ).surfaces.map((surface) => surface.id);
 
     store.moveSurface(refA, "file:a.ts", 0);
     expect(surfaceIds()).toEqual(["file:a.ts", "terminal:term-1", "diff"]);
@@ -1179,59 +1484,125 @@ describe("rightPanelStore", () => {
 
   it("offers each completed diff once across dismissal, panel changes, and reload", async () => {
     const store = useRightPanelStore.getState();
-    expect(store.openProactive(refA, completedDiff, store.getUserActionRevision(refA))).toBe(true);
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("diff");
+    expect(
+      store.openProactive(
+        refA,
+        completedDiff,
+        store.getUserActionRevision(refA),
+      ),
+    ).toBe(true);
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBe("diff");
 
     store.close(refA);
     await reloadRightPanelStore();
-    expect(store.openProactive(refA, completedDiff, store.getUserActionRevision(refA))).toBe(false);
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBeNull();
+    expect(
+      store.openProactive(
+        refA,
+        completedDiff,
+        store.getUserActionRevision(refA),
+      ),
+    ).toBe(false);
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBeNull();
 
     store.open(refA, "files");
     store.openFile(refA, "src/app.ts");
     await reloadRightPanelStore();
-    expect(store.openProactive(refA, completedDiff, store.getUserActionRevision(refA))).toBe(false);
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("file");
+    expect(
+      store.openProactive(
+        refA,
+        completedDiff,
+        store.getUserActionRevision(refA),
+      ),
+    ).toBe(false);
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBe("file");
 
     store.closeAllSurfaces(refA);
     await reloadRightPanelStore();
-    expect(store.openProactive(refA, completedDiff, store.getUserActionRevision(refA))).toBe(false);
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBeNull();
+    expect(
+      store.openProactive(
+        refA,
+        completedDiff,
+        store.getUserActionRevision(refA),
+      ),
+    ).toBe(false);
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBeNull();
 
-    expect(store.openProactive(refB, completedDiff, store.getUserActionRevision(refB))).toBe(true);
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refB)).toBe("diff");
+    expect(
+      store.openProactive(
+        refB,
+        completedDiff,
+        store.getUserActionRevision(refB),
+      ),
+    ).toBe(true);
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refB),
+    ).toBe("diff");
 
     const nextTurn = { ...completedDiff, turnId: RunId.make("turn-2") };
-    expect(store.openProactive(refA, nextTurn, store.getUserActionRevision(refA))).toBe(true);
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("diff");
+    expect(
+      store.openProactive(refA, nextTurn, store.getUserActionRevision(refA)),
+    ).toBe(true);
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBe("diff");
 
-    const completedWhileOpen = { ...completedDiff, turnId: RunId.make("turn-3") };
+    const completedWhileOpen = {
+      ...completedDiff,
+      turnId: RunId.make("turn-3"),
+    };
     const existingDiff = selectActiveRightPanelSurface(
       useRightPanelStore.getState().byThreadKey,
       refA,
     );
-    expect(store.openProactive(refA, completedWhileOpen, store.getUserActionRevision(refA))).toBe(
-      false,
-    );
-    expect(selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)).toEqual(
-      existingDiff,
-    );
+    expect(
+      store.openProactive(
+        refA,
+        completedWhileOpen,
+        store.getUserActionRevision(refA),
+      ),
+    ).toBe(false);
+    expect(
+      selectActiveRightPanelSurface(
+        useRightPanelStore.getState().byThreadKey,
+        refA,
+      ),
+    ).toEqual(existingDiff);
     store.closeSurface(refA, "diff");
     await reloadRightPanelStore();
-    expect(store.openProactive(refA, completedWhileOpen, store.getUserActionRevision(refA))).toBe(
-      false,
-    );
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBeNull();
+    expect(
+      store.openProactive(
+        refA,
+        completedWhileOpen,
+        store.getUserActionRevision(refA),
+      ),
+    ).toBe(false);
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBeNull();
 
     // A later storage migration must preserve the dismissal, just like an ordinary reload.
     const { storage, name, version } = useRightPanelStore.persist.getOptions();
     const persisted = await storage!.getItem(name!);
     await storage!.setItem(name!, { ...persisted!, version: version! - 1 });
     await reloadRightPanelStore();
-    expect(store.openProactive(refA, completedWhileOpen, store.getUserActionRevision(refA))).toBe(
-      false,
-    );
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBeNull();
+    expect(
+      store.openProactive(
+        refA,
+        completedWhileOpen,
+        store.getUserActionRevision(refA),
+      ),
+    ).toBe(false);
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBeNull();
 
     expect(
       store.openProactive(
@@ -1240,9 +1611,13 @@ describe("rightPanelStore", () => {
         store.getUserActionRevision(refA),
       ),
     ).toBe(true);
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("diff");
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBe("diff");
     store.closeSurface(refA, "diff");
     store.open(refA, "diff");
-    expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("diff");
+    expect(
+      selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA),
+    ).toBe("diff");
   });
 });

@@ -1,4 +1,10 @@
-import { definePlugin, doc, fail, type ServerApi, threadHost } from "@do-code/plugin";
+import {
+  definePlugin,
+  doc,
+  fail,
+  type ServerApi,
+  threadHost,
+} from "@do-code/plugin";
 import { defineTool, section, Type } from "@do-code/plugin/agent";
 import type { ThreadPanel } from "@do-code/protocol";
 import {
@@ -15,15 +21,26 @@ import {
   type VisualSummary,
   visuals,
 } from "./contract.ts";
-import { PAGE_STYLE, PAGE_STYLE_SECTION, PANEL_GUIDE, VISUAL_GUIDE } from "./guide.ts";
+import {
+  PAGE_STYLE,
+  PAGE_STYLE_SECTION,
+  PANEL_GUIDE,
+  VISUAL_GUIDE,
+} from "./guide.ts";
 
 /** The thread's visuals without their pages, in the order they were drawn. */
-const VisualsDoc = doc<{ items: VisualSummary[] }>("pages.visuals", () => ({ items: [] }));
+const VisualsDoc = doc<{ items: VisualSummary[] }>("pages.visuals", () => ({
+  items: [],
+}));
 /** The thread's panels without their pages, in the order they were opened. */
-const PanelsDoc = doc<{ panels: ThreadPanel[] }>("pages.panels", () => ({ panels: [] }));
+const PanelsDoc = doc<{ panels: ThreadPanel[] }>("pages.panels", () => ({
+  panels: [],
+}));
 /** One page. Each is a document of its own, so a list never carries half a megabyte. */
-const visualDoc = (id: string) => doc<{ html: string }>(`pages.visual.${id}`, () => ({ html: "" }));
-const panelDoc = (id: string) => doc<{ html: string }>(`pages.panel.${id}`, () => ({ html: "" }));
+const visualDoc = (id: string) =>
+  doc<{ html: string }>(`pages.visual.${id}`, () => ({ html: "" }));
+const panelDoc = (id: string) =>
+  doc<{ html: string }>(`pages.panel.${id}`, () => ({ html: "" }));
 
 const VISUAL_ID = /^vis_[a-z0-9]{12}$/;
 const PANEL = new RegExp(PANEL_ID);
@@ -37,10 +54,14 @@ function visualId(): string {
 
 const bytesOf = (text: string) => new TextEncoder().encode(text).length;
 const kb = (bytes: number) => `${Math.round(bytes / 1024)} KB`;
-const titled = (title: string) => title.replace(/\s+/g, " ").trim().slice(0, MAX_PAGE_TITLE);
+const titled = (title: string) =>
+  title.replace(/\s+/g, " ").trim().slice(0, MAX_PAGE_TITLE);
 
 /** Why a page cannot be kept, in words for the model, or null for one that can. */
-export function pageProblem(html: string, what: "visual" | "panel"): string | null {
+export function pageProblem(
+  html: string,
+  what: "visual" | "panel",
+): string | null {
   if (html.trim() === "") return `A ${what} needs a page: \`html\` was empty.`;
   const bytes = bytesOf(html);
   if (bytes > MAX_PAGE_BYTES) {
@@ -59,7 +80,8 @@ export const pagesPlugin = definePlugin({
   manifest: {
     id: "pages",
     name: "Pages",
-    description: "Pages the agent writes: a visual in the timeline, a panel beside the thread.",
+    description:
+      "Pages the agent writes: a visual in the timeline, a panel beside the thread.",
     core: true,
   },
   contracts: [visuals, panels],
@@ -75,13 +97,16 @@ export const pagesPlugin = definePlugin({
       watch: async (listener) => (await pinned.watch?.(listener)) ?? (() => {}),
     });
 
-    bb.implement(visuals.list, async () => ({ visuals: [...(await drawn.get()).items] }));
+    bb.implement(visuals.list, async () => ({
+      visuals: [...(await drawn.get()).items],
+    }));
 
     bb.implement(visuals.get, async ({ id }) => {
       const visual = VISUAL_ID.test(id)
         ? (await drawn.get()).items.find((item) => item.id === id)
         : undefined;
-      if (visual === undefined) return fail("not_found", "There is no such page in this thread");
+      if (visual === undefined)
+        return fail("not_found", "There is no such page in this thread");
       const { html } = await thread.doc(visualDoc(id)).get();
       return {
         id,
@@ -92,10 +117,14 @@ export const pagesPlugin = definePlugin({
       };
     });
 
-    bb.implement(panels.list, async () => ({ panels: [...(await pinned.get()).panels] }));
+    bb.implement(panels.list, async () => ({
+      panels: [...(await pinned.get()).panels],
+    }));
 
     bb.implement(panels.page, async ({ panelId }) => {
-      const panel = (await pinned.get()).panels.find((one) => one.id === panelId);
+      const panel = (await pinned.get()).panels.find(
+        (one) => one.id === panelId,
+      );
       if (panel === undefined)
         return fail("not_found", "There is no such panel beside this thread");
       const { html } = await thread.doc(panelDoc(panelId)).get();
@@ -125,17 +154,21 @@ export const pagesPlugin = definePlugin({
     };
 
     bb.implement(panels.close, async ({ panelId }) => {
-      if (!(await close(panelId))) fail("not_found", "There is no such panel beside this thread");
+      if (!(await close(panelId)))
+        fail("not_found", "There is no such panel beside this thread");
       return { ok: true as const };
     });
 
-    const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] });
+    const text = (value: string) => ({
+      output: [{ type: "text" as const, text: value }],
+    });
     const refuse = (value: string) => ({ ...text(value), isError: true });
 
     bb.agent.extend({
       sections: [
         section("pages", async () => {
-          const open = (await pinned.get().catch(() => ({ panels: [] }))).panels;
+          const open = (await pinned.get().catch(() => ({ panels: [] })))
+            .panels;
           return [
             "When a chart, a table of figures, a diagram, a timeline or a mock-up would say more than prose, draw it with the `visual` tool: you write a small HTML page and the people in the thread see it in the conversation itself, where you called it. Use it for answers that have a shape, and not for a few sentences or a short list. They see the page as part of your answer, so do not announce it or restate what is in it.",
             "For something worth keeping in view while the work goes on (a checklist, a table that fills in, the state of a long job), pin a page beside the thread with the `panel` tool and update it as things change. Everyone in the thread sees the same panels, and a person can close one or keep it for themselves.",
@@ -146,7 +179,9 @@ export const pagesPlugin = definePlugin({
         }),
         // Said once for both kinds of page, and only once one of them has been loaded.
         section(PAGE_STYLE_SECTION, ({ agent }) =>
-          agent.tools.some((tool) => tool.name === "visual" || tool.name === "panel")
+          agent.tools.some(
+            (tool) => tool.name === "visual" || tool.name === "panel",
+          )
             ? PAGE_STYLE
             : undefined,
         ),
@@ -173,11 +208,16 @@ export const pagesPlugin = definePlugin({
             if (title === "") return refuse("A visual needs a title.");
             const problem = pageProblem(args.html, "visual");
             if (problem !== null) return refuse(problem);
-            const asked = Number.isFinite(args.height) ? args.height! : VISUAL_DEFAULT_HEIGHT;
+            const asked = Number.isFinite(args.height)
+              ? args.height!
+              : VISUAL_DEFAULT_HEIGHT;
             const visual: VisualSummary = {
               id: visualId(),
               title,
-              height: Math.min(VISUAL_MAX_HEIGHT, Math.max(VISUAL_MIN_HEIGHT, Math.round(asked))),
+              height: Math.min(
+                VISUAL_MAX_HEIGHT,
+                Math.max(VISUAL_MIN_HEIGHT, Math.round(asked)),
+              ),
               bytes: bytesOf(args.html),
               createdAt: bb.now(),
             };
@@ -186,7 +226,8 @@ export const pagesPlugin = definePlugin({
               page.html = args.html;
             });
             const kept = await drawn.update((state) => {
-              if (state.items.some((item) => item.id === visual.id)) return true;
+              if (state.items.some((item) => item.id === visual.id))
+                return true;
               if (state.items.length >= MAX_VISUALS) return false;
               state.items.push(visual);
               return true;
@@ -203,7 +244,13 @@ export const pagesPlugin = definePlugin({
               ...text(
                 "Shown to the people in this thread, in the conversation where you called this. Do not describe the page; reply with only what it does not already say.",
               ),
-              details: { visual: { id: visual.id, title: visual.title, height: visual.height } },
+              details: {
+                visual: {
+                  id: visual.id,
+                  title: visual.title,
+                  height: visual.height,
+                },
+              },
             };
           },
         }),
@@ -223,11 +270,15 @@ export const pagesPlugin = definePlugin({
                 "Your name for the panel, which you update and close it by: lower-case letters, digits and hyphens, such as “release-checklist”.",
             }),
             title: Type.Optional(
-              Type.String({ description: "For open, and to rename on update: the tab's name." }),
+              Type.String({
+                description:
+                  "For open, and to rename on update: the tab's name.",
+              }),
             ),
             html: Type.Optional(
               Type.String({
-                description: "For open, and to redraw on update: the complete HTML document.",
+                description:
+                  "For open, and to redraw on update: the complete HTML document.",
               }),
             ),
           }),
@@ -243,23 +294,40 @@ export const pagesPlugin = definePlugin({
                 ? text(`Closed the panel "${args.id}".`)
                 : refuse(`There is no panel "${args.id}" beside this thread.`);
             }
-            const title = args.title === undefined ? undefined : titled(args.title);
+            const title =
+              args.title === undefined ? undefined : titled(args.title);
             if (title === "") return refuse("A panel's title cannot be empty.");
             if (args.html !== undefined) {
               const problem = pageProblem(args.html, "panel");
               if (problem !== null) return refuse(problem);
             }
-            const existing = (await pinned.get()).panels.find((panel) => panel.id === args.id);
+            const existing = (await pinned.get()).panels.find(
+              (panel) => panel.id === args.id,
+            );
             if (args.action === "update" && existing === undefined) {
-              return refuse(`There is no panel "${args.id}" beside this thread. Open it first.`);
+              return refuse(
+                `There is no panel "${args.id}" beside this thread. Open it first.`,
+              );
             }
-            if (existing === undefined && (title === undefined || args.html === undefined)) {
-              return refuse("Opening a panel needs a title and a page: give `title` and `html`.");
+            if (
+              existing === undefined &&
+              (title === undefined || args.html === undefined)
+            ) {
+              return refuse(
+                "Opening a panel needs a title and a page: give `title` and `html`.",
+              );
             }
-            if (existing !== undefined && title === undefined && args.html === undefined) {
+            if (
+              existing !== undefined &&
+              title === undefined &&
+              args.html === undefined
+            ) {
               return refuse("Nothing to change: give `html`, `title` or both.");
             }
-            if (existing === undefined && (await pinned.get()).panels.length >= MAX_PANELS) {
+            if (
+              existing === undefined &&
+              (await pinned.get()).panels.length >= MAX_PANELS
+            ) {
               return refuse(full);
             }
             // The page before the list: whoever hears that the list changed finds the new page.

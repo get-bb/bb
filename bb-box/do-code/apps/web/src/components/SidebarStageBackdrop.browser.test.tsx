@@ -15,18 +15,19 @@ it.each(["nightly", "dev"] as const)(
       </>,
     );
     const [first, second] = screen.container.querySelectorAll("svg");
-    const ids = (svg: Element | undefined) => [...svg!.querySelectorAll("[id]")].map((el) => el.id);
+    const ids = (svg: Element | undefined) =>
+      [...svg!.querySelectorAll("[id]")].map((el) => el.id);
 
     expect(ids(first).length).toBeGreaterThan(0);
     for (const id of ids(first)) {
       expect(document.querySelectorAll(`#${CSS.escape(id)}`)).toHaveLength(1);
     }
     expect(ids(second).filter((id) => ids(first).includes(id))).toEqual([]);
-    for (const reference of second!.querySelectorAll("[fill^='url(#'], [filter^='url(#']")) {
-      const target = (reference.getAttribute("fill") ?? reference.getAttribute("filter"))!.slice(
-        5,
-        -1,
-      );
+    for (const reference of second!.querySelectorAll(
+      "[fill^='url(#'], [filter^='url(#']",
+    )) {
+      const target = (reference.getAttribute("fill") ??
+        reference.getAttribute("filter"))!.slice(5, -1);
       expect(second!.querySelector(`#${CSS.escape(target)}`)).not.toBeNull();
     }
   },

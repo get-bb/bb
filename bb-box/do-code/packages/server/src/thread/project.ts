@@ -21,7 +21,12 @@ import type {
   Usage,
   UserMessage,
 } from "@earendil-works/pi-ai";
-import type { EntryRecord, InboxState, LiveState, UsageState } from "@earendil-works/pi-durable";
+import type {
+  EntryRecord,
+  InboxState,
+  LiveState,
+  UsageState,
+} from "@earendil-works/pi-durable";
 import { type Sender, senderOf, threadSenderOf } from "../caller.ts";
 import { CUT_OFF_TEXT } from "./limits.ts";
 
@@ -51,12 +56,17 @@ export type MessageEntryData = {
 /** What a message's entry says of it, read leniently: it is stored JSON. */
 export function messageEntryData(data: unknown): Partial<MessageEntryData> {
   if (typeof data !== "object" || data === null) return {};
-  const { clientId, intent, sentAt, queuedAt } = data as Record<string, unknown>;
+  const { clientId, intent, sentAt, queuedAt } = data as Record<
+    string,
+    unknown
+  >;
   const where = whereHintOf((data as Record<string, unknown>).where);
   const files = messageFilesOf((data as Record<string, unknown>).files);
   return {
     ...(typeof clientId === "string" ? { clientId } : {}),
-    ...(intent === "start" || intent === "steer" || intent === "queued" ? { intent } : {}),
+    ...(intent === "start" || intent === "steer" || intent === "queued"
+      ? { intent }
+      : {}),
     ...(typeof sentAt === "number" ? { sentAt } : {}),
     ...(typeof queuedAt === "number" ? { queuedAt } : {}),
     ...(where === undefined ? {} : { where }),
@@ -83,7 +93,8 @@ export type StopEntryData = {
  * progress: shown as a reply that failed, in words that say what to do. Nothing the model reads.
  */
 export const STALL_ENTRY = "docode.stalled";
-export const STALLED_TEXT = "This run stopped making progress. Send a message to continue.";
+export const STALLED_TEXT =
+  "This run stopped making progress. Send a message to continue.";
 
 export type StallEntryData = {
   /** When the run was ended. */
@@ -109,10 +120,14 @@ const ABORTED_CODE = "aborted";
 
 /** Whether a tool result's entry says the call was stopped, and not that it failed by itself. */
 function wasAborted(entry: EntryRecord): boolean {
-  const diagnostics = (entry.data as { diagnostics?: unknown } | null | undefined)?.diagnostics;
+  const diagnostics = (
+    entry.data as { diagnostics?: unknown } | null | undefined
+  )?.diagnostics;
   return (
     Array.isArray(diagnostics) &&
-    diagnostics.some((one) => (one as { code?: unknown } | null)?.code === ABORTED_CODE)
+    diagnostics.some(
+      (one) => (one as { code?: unknown } | null)?.code === ABORTED_CODE,
+    )
   );
 }
 
@@ -121,11 +136,16 @@ function wasAborted(entry: EntryRecord): boolean {
  * refused (approvals, a switched-off tool), one of no tool there is, and one whose
  * arguments do not fit.
  */
-const NOT_RUN_CODES = new Set(["blocked", "tool_unavailable", "invalid_arguments"]);
+const NOT_RUN_CODES = new Set([
+  "blocked",
+  "tool_unavailable",
+  "invalid_arguments",
+]);
 
 /** Whether a call did nothing: pi-durable never ran it, or its tool says so (`notRun`). */
 function didNotRun(data: unknown, details: unknown): boolean {
-  const diagnostics = (data as { diagnostics?: unknown } | null | undefined)?.diagnostics;
+  const diagnostics = (data as { diagnostics?: unknown } | null | undefined)
+    ?.diagnostics;
   return (
     (details as { notRun?: unknown } | null | undefined)?.notRun === true ||
     (Array.isArray(diagnostics) &&
@@ -139,7 +159,8 @@ function didNotRun(data: unknown, details: unknown): boolean {
  * Whether a message begins a run, as `threadFacts` counts runs: one that was sent, and did not
  * steer a run already going. A plugin's row does not: it can be written in the middle of a run.
  */
-const beginsRun = (message: ChatMessage) => message.role === "user" && message.intent !== "steer";
+const beginsRun = (message: ChatMessage) =>
+  message.role === "user" && message.intent !== "steer";
 
 /**
  * Mark a run that was stopped: its latest reply. A reply that had already failed keeps its error.
@@ -153,7 +174,9 @@ function markStopped(
   /** The message at an index, to be changed: a copy put in its place where it must not be. */
   own: (index: number) => ChatMessage = (index) => messages[index]!,
 ): void {
-  if (!messages.slice(stop.from).some((message) => message.role === "assistant")) {
+  if (
+    !messages.slice(stop.from).some((message) => message.role === "assistant")
+  ) {
     messages.splice(Math.min(stop.to, messages.length), 0, {
       id: `${stop.id}:stopped`,
       role: "assistant",
@@ -171,7 +194,9 @@ function markStopped(
     message.status = "aborted";
     message.endedAt = Math.max(
       stop.at,
-      ...message.parts.map((part) => (part.type === "tool" ? (part.endedAt ?? 0) : 0)),
+      ...message.parts.map((part) =>
+        part.type === "tool" ? (part.endedAt ?? 0) : 0,
+      ),
     );
     return;
   }
@@ -201,11 +226,15 @@ export type RowRenderer = (
 function metaOf(content: UserContent): string | undefined {
   if (typeof content === "string") return undefined;
   const last = content.at(-1);
-  return last?.type === "text" && last.text.startsWith("<meta ") ? last.text : undefined;
+  return last?.type === "text" && last.text.startsWith("<meta ")
+    ? last.text
+    : undefined;
 }
 
 /** The blocks of a message that someone wrote: all of them but the server's note. */
-function written<Block extends TextContent | ImageContent>(content: readonly Block[]): Block[] {
+function written<Block extends TextContent | ImageContent>(
+  content: readonly Block[],
+): Block[] {
   const last = content.at(-1);
   return last?.type === "text" && last.text.startsWith("<meta ")
     ? (content.slice(0, -1) as Block[])
@@ -232,8 +261,11 @@ function isNudge(content: UserContent): boolean {
   return metaOf(content)?.startsWith('<meta kind="report">') === true;
 }
 
-function contentParts(content: UserContent | (TextContent | ImageContent)[]): MessagePart[] {
-  if (typeof content === "string") return content === "" ? [] : [{ type: "text", text: content }];
+function contentParts(
+  content: UserContent | (TextContent | ImageContent)[],
+): MessagePart[] {
+  if (typeof content === "string")
+    return content === "" ? [] : [{ type: "text", text: content }];
   return written(content).flatMap((block): MessagePart[] => {
     if (block.type === "image")
       return [{ type: "image", mimeType: block.mimeType, data: block.data }];
@@ -241,7 +273,9 @@ function contentParts(content: UserContent | (TextContent | ImageContent)[]): Me
   });
 }
 
-export function contentText(content: UserContent | (TextContent | ImageContent)[]): string {
+export function contentText(
+  content: UserContent | (TextContent | ImageContent)[],
+): string {
   if (typeof content === "string") return content;
   return written(content)
     .filter((block): block is TextContent => block.type === "text")
@@ -256,9 +290,13 @@ export function contentText(content: UserContent | (TextContent | ImageContent)[
 export const PROGRESS_TOOL = "progress";
 
 /** What a call to the progress tool says. Empty while its words are still on their way. */
-function progressText(block: { name: string; arguments?: unknown }): string | undefined {
+function progressText(block: {
+  name: string;
+  arguments?: unknown;
+}): string | undefined {
   if (block.name !== PROGRESS_TOOL) return undefined;
-  const message = (block.arguments as { message?: unknown } | undefined)?.message;
+  const message = (block.arguments as { message?: unknown } | undefined)
+    ?.message;
   return typeof message === "string" ? message : "";
 }
 
@@ -308,7 +346,11 @@ function assistantParts(message: AssistantMessage): MessagePart[] {
   return parts;
 }
 
-function assistantMessage(id: string, message: AssistantMessage, live: boolean): ChatMessage {
+function assistantMessage(
+  id: string,
+  message: AssistantMessage,
+  live: boolean,
+): ChatMessage {
   const result: ChatMessage = {
     id,
     role: "assistant",
@@ -327,7 +369,11 @@ function assistantMessage(id: string, message: AssistantMessage, live: boolean):
   if (!live && message.durationMs !== undefined) {
     result.endedAt = message.timestamp + Math.round(message.durationMs);
   }
-  if (!live && message.stopReason === "error" && message.errorMessage !== undefined) {
+  if (
+    !live &&
+    message.stopReason === "error" &&
+    message.errorMessage !== undefined
+  ) {
     result.error = message.errorMessage;
     result.errorClass = errorClassOf(message.errorMessage);
   }
@@ -370,14 +416,18 @@ function contextTokens(entries: readonly EntryRecord[]): number | undefined {
   return undefined;
 }
 
-function entryMessage(entry: EntryRecord, rows: RowRenderer | undefined): ChatMessage | undefined {
+function entryMessage(
+  entry: EntryRecord,
+  rows: RowRenderer | undefined,
+): ChatMessage | undefined {
   const id = String(entry.id);
   const first = entry.model?.[0];
   switch (entry.kind) {
     case "pi.user":
     case MESSAGE_ENTRY: {
       if (first?.role !== "user") return undefined;
-      const sent = entry.kind === MESSAGE_ENTRY ? messageEntryData(entry.data) : {};
+      const sent =
+        entry.kind === MESSAGE_ENTRY ? messageEntryData(entry.data) : {};
       const parts = contentParts(first.content);
       // A note to the model alone, such as being set going again, is not something anyone said.
       if (parts.length === 0) return undefined;
@@ -402,7 +452,9 @@ function entryMessage(entry: EntryRecord, rows: RowRenderer | undefined): ChatMe
       if (first?.role !== "assistant") return undefined;
       const message = assistantMessage(id, first, false);
       // An attempt that was cut off before it produced anything has nothing to show.
-      return message.parts.length === 0 && message.status !== "error" ? undefined : message;
+      return message.parts.length === 0 && message.status !== "error"
+        ? undefined
+        : message;
     }
     case STALL_ENTRY: {
       const data = entry.data as Partial<StallEntryData> | null | undefined;
@@ -499,11 +551,14 @@ function dropMessage(fold: Fold, id: string): void {
   const index = fold.messages.findIndex((message) => message.id === id);
   if (index < 0) return;
   const [message] = fold.messages.splice(index, 1);
-  for (const part of message!.parts) if (part.type === "tool") fold.tools.delete(part.toolCallId);
+  for (const part of message!.parts)
+    if (part.type === "tool") fold.tools.delete(part.toolCallId);
   if (fold.runFrom > index) fold.runFrom--;
   if (fold.stop !== undefined) {
-    if (fold.stop.from > index) fold.stop = { ...fold.stop, from: fold.stop.from - 1 };
-    if (fold.stop.to > index) fold.stop = { ...fold.stop, to: fold.stop.to - 1 };
+    if (fold.stop.from > index)
+      fold.stop = { ...fold.stop, from: fold.stop.from - 1 };
+    if (fold.stop.to > index)
+      fold.stop = { ...fold.stop, to: fold.stop.to - 1 };
   }
 }
 
@@ -557,20 +612,27 @@ function foldEntries(
     tools.set(part.toolCallId, copy);
     if (index >= 0) {
       const message = ownMessage(index);
-      message.parts = message.parts.map((other) => (other === part ? copy : other));
+      message.parts = message.parts.map((other) =>
+        other === part ? copy : other,
+      );
     }
     return copy;
   };
   for (const entry of entries) {
     fold.lastEntryId = String(entry.id);
     const said = entry.model?.[0];
-    if ((entry.kind === "pi.user" || entry.kind === MESSAGE_ENTRY) && said?.role === "user") {
+    if (
+      (entry.kind === "pi.user" || entry.kind === MESSAGE_ENTRY) &&
+      said?.role === "user"
+    ) {
       // A message someone sent begins a run itself, so the reply after it is not a wake.
-      fold.woken = isNudge(said.content) && contentParts(said.content).length === 0;
+      fold.woken =
+        isNudge(said.content) && contentParts(said.content).length === 0;
     }
     if (entry.kind === "pi.tool-result") {
       const result = entry.model?.[0] as ToolResultMessage | undefined;
-      const called = result === undefined ? undefined : tools.get(result.toolCallId);
+      const called =
+        result === undefined ? undefined : tools.get(result.toolCallId);
       if (result === undefined || called === undefined) continue;
       const part = ownPart(called);
       part.status = result.isError ? "error" : "done";
@@ -592,7 +654,12 @@ function foldEntries(
     if (entry.kind === STOP_ENTRY) {
       const at = (entry.data as Partial<StopEntryData> | null | undefined)?.at;
       if (typeof at === "number") {
-        fold.stop = { id: String(entry.id), at, from: fold.runFrom, to: messages.length };
+        fold.stop = {
+          id: String(entry.id),
+          at,
+          from: fold.runFrom,
+          to: messages.length,
+        };
       }
       continue;
     }
@@ -611,7 +678,8 @@ function foldEntries(
       fold.runFrom = messages.length;
       fold.cut = undefined;
     }
-    if (cutByClose(entry, fold)) fold.cut = { task: entry.byTaskId!, id: message.id };
+    if (cutByClose(entry, fold))
+      fold.cut = { task: entry.byTaskId!, id: message.id };
     if (fold.woken && message.role === "assistant") {
       message.wake = true;
       fold.woken = false;
@@ -632,7 +700,10 @@ function foldEntries(
 }
 
 /** Transcript entries, oldest first, as messages, with each tool call joined to its result. */
-function projectEntries(entries: readonly EntryRecord[], rows: RowRenderer | undefined) {
+function projectEntries(
+  entries: readonly EntryRecord[],
+  rows: RowRenderer | undefined,
+) {
   const fold = newFold();
   foldEntries(fold, entries, rows, null);
   // Nothing after them had a time either.
@@ -645,7 +716,10 @@ function projectEntries(entries: readonly EntryRecord[], rows: RowRenderer | und
  * Entries from a chat's past, oldest first, as messages. Nothing in the past is still running, so
  * a tool call with no result was interrupted.
  */
-export function projectPast(entries: readonly EntryRecord[], rows?: RowRenderer): ChatMessage[] {
+export function projectPast(
+  entries: readonly EntryRecord[],
+  rows?: RowRenderer,
+): ChatMessage[] {
   const { messages, tools, stop } = projectEntries(entries, rows);
   if (stop !== undefined) markStopped(messages, stop);
   for (const part of tools.values()) {
@@ -659,13 +733,19 @@ export function projectPast(entries: readonly EntryRecord[], rows?: RowRenderer)
 /** The words of an entry that a person wrote or read, for searching. Undefined for the rest. */
 export function entryText(
   entry: EntryRecord,
-): { role: "user" | "assistant"; text: string; at: number | undefined } | undefined {
+):
+  | { role: "user" | "assistant"; text: string; at: number | undefined }
+  | undefined {
   const first = entry.model?.[0];
   switch (entry.kind) {
     case "pi.user":
     case MESSAGE_ENTRY:
       return first?.role === "user"
-        ? { role: "user", text: contentText(first.content), at: first.timestamp }
+        ? {
+            role: "user",
+            text: contentText(first.content),
+            at: first.timestamp,
+          }
         : undefined;
     case "pi.assistant": {
       if (first?.role !== "assistant") return undefined;
@@ -702,11 +782,16 @@ export type ChatView = {
  * as `Conversation.context()` gives them. Without a marker, every entry. The window has to
  * begin at or before where the newest marker starts.
  */
-export function activeEntries(window: readonly EntryRecord[]): readonly EntryRecord[] {
+export function activeEntries(
+  window: readonly EntryRecord[],
+): readonly EntryRecord[] {
   const head = window.findLast((entry) => entry.head !== undefined);
   if (head === undefined) return window;
   const from = head.head!;
-  return [head, ...window.filter((entry) => entry.head === undefined && entry.id >= from)];
+  return [
+    head,
+    ...window.filter((entry) => entry.head === undefined && entry.id >= from),
+  ];
 }
 
 /**
@@ -750,7 +835,9 @@ export function chatProjector(
     | undefined;
   return (view, started) => {
     if (last?.window !== view.entries) {
-      const appended = last?.open ? appendedTo(last.window, view.entries, last.from) : undefined;
+      const appended = last?.open
+        ? appendedTo(last.window, view.entries, last.from)
+        : undefined;
       if (last !== undefined && appended !== undefined) {
         // The same transcript with more at its end, as after every message, call and result:
         // only the new entries are read, and a message they do not change stays the object it
@@ -762,7 +849,10 @@ export function chatProjector(
         for (const waiting of before.projected.untimed) waiting.createdAt = 0;
         last = {
           window: view.entries,
-          entries: before.from === undefined ? view.entries : before.entries.concat(appended),
+          entries:
+            before.from === undefined
+              ? view.entries
+              : before.entries.concat(appended),
           projected: before.projected,
           from: before.from,
           open,
@@ -774,10 +864,20 @@ export function chatProjector(
         const open = fold.untimed.length === 0;
         for (const waiting of fold.untimed) waiting.createdAt = 0;
         const head = entries[0]?.head;
-        last = { window: view.entries, entries, projected: fold, from: head ?? undefined, open };
+        last = {
+          window: view.entries,
+          entries,
+          projected: fold,
+          from: head ?? undefined,
+          open,
+        };
       }
     }
-    return finishChat({ entries: last.entries, docs: view.docs }, last.projected, started);
+    return finishChat(
+      { entries: last.entries, docs: view.docs },
+      last.projected,
+      started,
+    );
   };
 }
 
@@ -796,7 +896,9 @@ function appendedTo(
   }
   const appended = window.slice(earlier.length);
   if (appended.some((entry) => entry.head !== undefined)) return undefined;
-  return from === undefined ? appended : appended.filter((entry) => entry.id >= from);
+  return from === undefined
+    ? appended
+    : appended.filter((entry) => entry.id >= from);
 }
 
 type Projected = ReturnType<typeof projectEntries>;
@@ -824,7 +926,9 @@ function finishChat(
   // latest reply. Those messages are copied first, with their calls.
   for (let index = 0; index < messages.length; index++) {
     const message = messages[index]!;
-    const pending = message.parts.some((part) => part.type === "tool" && part.status === "pending");
+    const pending = message.parts.some(
+      (part) => part.type === "tool" && part.status === "pending",
+    );
     if (!pending && !(stopping && index >= stop!.from)) continue;
     const parts = message.parts.map((part) => {
       if (part.type !== "tool") return part;
@@ -835,7 +939,8 @@ function finishChat(
     messages[index] = { ...message, parts };
   }
   const register = (message: ChatMessage) => {
-    for (const part of message.parts) if (part.type === "tool") tools.set(part.toolCallId, part);
+    for (const part of message.parts)
+      if (part.type === "tool") tools.set(part.toolCallId, part);
   };
   // While it is being stopped the run is still going, and is shown as it is: the call that is
   // running and the reply being written are only ended, and marked, once it has come to rest.
@@ -844,7 +949,11 @@ function finishChat(
   const partial = live?.generation?.message;
   // The generation a close cut is answering again: what it writes now takes the cut reply's place.
   const cut = projected.cut;
-  if (partial !== undefined && cut !== undefined && live?.run?.taskId === cut.task) {
+  if (
+    partial !== undefined &&
+    cut !== undefined &&
+    live?.run?.taskId === cut.task
+  ) {
     const index = messages.findIndex((message) => message.id === cut.id);
     if (index >= 0) {
       for (const part of messages[index]!.parts)
@@ -853,7 +962,11 @@ function finishChat(
     }
   }
   if (partial !== undefined) {
-    const message = assistantMessage(`live:${lastEntryId}`, partial as AssistantMessage, true);
+    const message = assistantMessage(
+      `live:${lastEntryId}`,
+      partial as AssistantMessage,
+      true,
+    );
     if (message.parts.length > 0) {
       // The reply to a nudge, still being written: a wake from its first word on.
       if (woken) message.wake = true;
@@ -879,7 +992,12 @@ function finishChat(
   }
   // A call with neither a result nor a slot was interrupted, once nothing is generating it anymore.
   for (const [callId, part] of tools) {
-    if (part.status === "pending" && !running.has(callId) && partial === undefined && !busy) {
+    if (
+      part.status === "pending" &&
+      !running.has(callId) &&
+      partial === undefined &&
+      !busy
+    ) {
       part.status = "error";
       part.output ??= "Interrupted before it finished.";
     }
@@ -891,7 +1009,10 @@ function finishChat(
     const content = item.content as UserContent;
     // A note to the model alone, such as a plugin's nudge, is not a message that waits.
     if (contentParts(content).length === 0) continue;
-    const sent = item.entry?.kind === MESSAGE_ENTRY ? messageEntryData(item.entry.data) : {};
+    const sent =
+      item.entry?.kind === MESSAGE_ENTRY
+        ? messageEntryData(item.entry.data)
+        : {};
     const author = contentAuthor(content);
     queued.push({
       // The id its sender gave it, which is also what its message will carry.
@@ -906,8 +1027,10 @@ function finishChat(
   }
 
   const usage: ChatUsage = { inputTokens: 0, outputTokens: 0, cost: 0 };
-  for (const entry of Object.values(usageDoc?.models ?? {})) addUsage(usage, entry as Usage);
-  for (const entry of Object.values(usageDoc?.tools ?? {})) addUsage(usage, entry as Usage);
+  for (const entry of Object.values(usageDoc?.models ?? {}))
+    addUsage(usage, entry as Usage);
+  for (const entry of Object.values(usageDoc?.tools ?? {}))
+    addUsage(usage, entry as Usage);
   const held = contextTokens(view.entries);
   if (held !== undefined) usage.contextTokens = held;
 

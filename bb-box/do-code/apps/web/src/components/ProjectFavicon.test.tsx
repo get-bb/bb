@@ -11,6 +11,9 @@ describe("ProjectFavicon", () => {
       className: "size-4",
     }) as ReactElement<{ text: string; className?: string }>;
 
-    expect(element.props).toEqual({ text: projectMonogram("No project"), className: "size-4" });
+    expect(element.props).toEqual({
+      text: projectMonogram("No project"),
+      className: "size-4",
+    });
   });
 });

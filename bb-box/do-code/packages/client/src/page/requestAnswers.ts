@@ -18,7 +18,11 @@ import {
 import type { ThreadState } from "@do-code/protocol";
 import { CallError } from "./calls.ts";
 
-export type AnswerInput = { threadId: string; requestId: string; answer: RequestAnswer };
+export type AnswerInput = {
+  threadId: string;
+  requestId: string;
+  answer: RequestAnswer;
+};
 
 /** A secret's answer refused, in the words its card says (never a typed value). */
 export class SecretAnswerRefusal extends Error {
@@ -56,7 +60,9 @@ export type RequestAnswersDeps = {
   note(
     threadId: string,
     requestId: string,
-    response: { decision?: Decision; answers?: Record<string, unknown> } | undefined,
+    response:
+      | { decision?: Decision; answers?: Record<string, unknown> }
+      | undefined,
   ): void;
   /** Read the thread's row again. */
   refresh(threadId: string): Promise<unknown>;
@@ -75,8 +81,10 @@ export function createRequestAnswers(deps: RequestAnswersDeps): RequestAnswers {
       if ("refuse" in plan) throw new Error(plan.refuse);
       // Sent even as the page goes, so an answer given at the last moment is not lost.
       await deps.call(plan, { keepalive: true });
-      if ("decision" in answer) deps.note(threadId, requestId, { decision: answer.decision });
-      if ("answers" in answer) deps.note(threadId, requestId, { answers: { ...answer.answers } });
+      if ("decision" in answer)
+        deps.note(threadId, requestId, { decision: answer.decision });
+      if ("answers" in answer)
+        deps.note(threadId, requestId, { answers: { ...answer.answers } });
       await deps.refresh(threadId);
     },
     async answerSecret(input) {
@@ -89,7 +97,8 @@ export function createRequestAnswers(deps: RequestAnswersDeps): RequestAnswers {
         const planned = planSecretAnswer(input, state.requests, (id) =>
           deps.wasAnswered(threadId, id),
         );
-        if ("refuse" in planned) throw new SecretAnswerRefusal(SECRET_REFUSALS[planned.refuse]);
+        if ("refuse" in planned)
+          throw new SecretAnswerRefusal(SECRET_REFUSALS[planned.refuse]);
         plan = planned;
       } catch (error) {
         throw error instanceof SecretAnswerRefusal
@@ -113,9 +122,14 @@ export function createRequestAnswers(deps: RequestAnswersDeps): RequestAnswers {
 
 /** A refusal as the card can say it: one of its reasons, or the backend's own sentence. */
 function refusalOf(error: unknown, call: AnswerCall): SecretAnswerRefusal {
-  if (!(error instanceof CallError)) return new SecretAnswerRefusal(SECRET_REFUSALS.store_failed);
-  if (error.status === 404) return new SecretAnswerRefusal(SECRET_REFUSALS.not_found);
-  if (error.status === 409) return new SecretAnswerRefusal(SECRET_REFUSALS.already_answered);
+  if (!(error instanceof CallError))
+    return new SecretAnswerRefusal(SECRET_REFUSALS.store_failed);
+  if (error.status === 404)
+    return new SecretAnswerRefusal(SECRET_REFUSALS.not_found);
+  if (error.status === 409)
+    return new SecretAnswerRefusal(SECRET_REFUSALS.already_answered);
   // The backend's refusals name a field or a file and never a value; one that did would not be said.
-  return new SecretAnswerRefusal(safeSentence(error.message, call) ?? SECRET_REFUSALS.store_failed);
+  return new SecretAnswerRefusal(
+    safeSentence(error.message, call) ?? SECRET_REFUSALS.store_failed,
+  );
 }

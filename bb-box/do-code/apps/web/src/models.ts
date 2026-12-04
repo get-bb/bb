@@ -37,7 +37,12 @@ export function modelOf(
   catalog: ModelCatalog | null | undefined,
   id: string | null | undefined,
 ): ModelOption | undefined {
-  if (catalog === null || catalog === undefined || id === null || id === undefined)
+  if (
+    catalog === null ||
+    catalog === undefined ||
+    id === null ||
+    id === undefined
+  )
     return undefined;
   return catalog.models.find((model) => model.id === id);
 }
@@ -77,7 +82,8 @@ export function thinkingOf(
   const levels = thinkingLevelsOf(catalog, model);
   if (levels.length === 0) return undefined;
   const wanted = stated?.trim();
-  if (wanted && levels.includes(wanted as ThinkingLevel)) return wanted as ThinkingLevel;
+  if (wanted && levels.includes(wanted as ThinkingLevel))
+    return wanted as ThinkingLevel;
   return defaultThinkingOf(catalog, model);
 }
 
@@ -89,7 +95,9 @@ export function thinkingOf(
 const offers = (catalog: ModelCatalog, wanted: string): boolean => {
   const trimmed = wanted.trim();
   return catalog.models.some(
-    (model) => model.id === trimmed || model.name.toLowerCase() === trimmed.toLowerCase(),
+    (model) =>
+      model.id === trimmed ||
+      model.name.toLowerCase() === trimmed.toLowerCase(),
   );
 };
 
@@ -102,10 +110,16 @@ export function resolveModel(
   if (trimmed) {
     const found =
       models.find((model) => model.id === trimmed) ??
-      models.find((model) => model.name.toLowerCase() === trimmed.toLowerCase());
+      models.find(
+        (model) => model.name.toLowerCase() === trimmed.toLowerCase(),
+      );
     if (found !== undefined) return found.id;
   }
-  return models.find((model) => model.id === catalog?.defaultModel)?.id ?? models[0]?.id ?? null;
+  return (
+    models.find((model) => model.id === catalog?.defaultModel)?.id ??
+    models[0]?.id ??
+    null
+  );
 }
 
 /**
@@ -118,18 +132,27 @@ export function choiceOf(
   stated: string | null | undefined,
 ): ModelChoice {
   const thinking =
-    stated === undefined || stated === null ? undefined : thinkingOf(catalog, model, stated);
+    stated === undefined || stated === null
+      ? undefined
+      : thinkingOf(catalog, model, stated);
   return thinking === undefined ? { model } : { model, thinking };
 }
 
 /** A stored or typed thinking level, if it is one. */
 export function thinkingLevelOf(value: unknown): ThinkingLevel | undefined {
-  return typeof value === "string" && isThinkingLevel(value) ? value : undefined;
+  return typeof value === "string" && isThinkingLevel(value)
+    ? value
+    : undefined;
 }
 
 /** Two choices say the same model and thinking. */
-export function sameChoice(a: ModelChoice | null | undefined, b: ModelChoice | null | undefined) {
-  return (a?.model ?? null) === (b?.model ?? null) && a?.thinking === b?.thinking;
+export function sameChoice(
+  a: ModelChoice | null | undefined,
+  b: ModelChoice | null | undefined,
+) {
+  return (
+    (a?.model ?? null) === (b?.model ?? null) && a?.thinking === b?.thinking
+  );
 }
 
 /** The composer's model: what it shows and what a message is sent with. */
@@ -157,7 +180,8 @@ export function composerModelOf(input: {
   readonly project: ModelChoice | null | undefined;
 }): ComposerModel {
   const { catalog } = input;
-  const wanted = input.draft?.model ?? input.thread?.model ?? input.project?.model ?? null;
+  const wanted =
+    input.draft?.model ?? input.thread?.model ?? input.project?.model ?? null;
   // A thread keeps its own model though this person is not offered it (it runs on another
   // member's own sign-in, or is no longer offered at all): what they send goes to it, and the
   // backend says why it cannot run, rather than the thread being moved to another model for
@@ -170,8 +194,13 @@ export function composerModelOf(input: {
     !offers(catalog, input.thread.model)
       ? input.thread.model
       : null;
-  const model = kept ?? (catalog === null ? null : resolveModel(catalog, wanted)) ?? wanted ?? "";
-  const stated = input.draft?.thinking ?? input.thread?.thinking ?? input.project?.thinking;
+  const model =
+    kept ??
+    (catalog === null ? null : resolveModel(catalog, wanted)) ??
+    wanted ??
+    "";
+  const stated =
+    input.draft?.thinking ?? input.thread?.thinking ?? input.project?.thinking;
   return {
     model,
     stated,
@@ -196,14 +225,20 @@ export function promptLinkModelOf(
   catalog: ModelCatalog | null,
   request: { readonly provider: string; readonly model: string | null },
 ): { readonly model: ModelChoice; readonly exact: boolean } | null {
-  if (request.provider !== PROMPT_LINK_PROVIDER || catalog === null) return null;
+  if (request.provider !== PROMPT_LINK_PROVIDER || catalog === null)
+    return null;
   const models = catalog.models;
   const trimmed = request.model?.trim();
   const requested = trimmed
     ? (models.find((model) => model.id === trimmed) ??
-      models.find((model) => model.name.toLowerCase() === trimmed.toLowerCase()))
+      models.find(
+        (model) => model.name.toLowerCase() === trimmed.toLowerCase(),
+      ))
     : undefined;
   const model = resolveModel(catalog, requested?.id ?? null);
   if (model === null) return null;
-  return { model: { model }, exact: request.model === null || requested !== undefined };
+  return {
+    model: { model },
+    exact: request.model === null || requested !== undefined,
+  };
 }

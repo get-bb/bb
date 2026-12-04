@@ -1,6 +1,13 @@
-import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
+import {
+  NodeViewContent,
+  NodeViewWrapper,
+  type NodeViewProps,
+} from "@tiptap/react";
 
-import { languageOfInfoString, withInfoStringLanguage } from "~/composer-code-languages";
+import {
+  languageOfInfoString,
+  withInfoStringLanguage,
+} from "~/composer-code-languages";
 
 import { useRenderedAppearance } from "../../hooks/useTheme";
 import { MarkdownCodeBlockFrame } from "../ChatMarkdown";
@@ -13,7 +20,8 @@ export function ComposerCodeBlockNodeView({
   updateAttributes,
 }: NodeViewProps) {
   const resolvedTheme = useRenderedAppearance();
-  const info = typeof node.attrs.language === "string" ? node.attrs.language : "";
+  const info =
+    typeof node.attrs.language === "string" ? node.attrs.language : "";
   const language = languageOfInfoString(info);
 
   const changeLanguage = (next: string) => {

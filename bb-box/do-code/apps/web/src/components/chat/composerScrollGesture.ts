@@ -29,7 +29,9 @@ export function createComposerScrollGestureState(): ComposerScrollGestureState {
   };
 }
 
-export function resetComposerScrollGesture(state: ComposerScrollGestureState): void {
+export function resetComposerScrollGesture(
+  state: ComposerScrollGestureState,
+): void {
   state.accumulatedDeltaPx = 0;
   state.collapseSuppressed = false;
   state.lastEventAt = Number.NEGATIVE_INFINITY;

@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 const SOUND_SECONDS = 0.6;
 
@@ -54,7 +61,9 @@ describe("playNotificationSound", () => {
 
     // All four are waiting on the first decode when the sound becomes playable.
     await Promise.all(
-      Array.from({ length: 4 }, () => playNotificationSound("completion", () => true)),
+      Array.from({ length: 4 }, () =>
+        playNotificationSound("completion", () => true),
+      ),
     );
 
     expect(audio.started).toBe(1);

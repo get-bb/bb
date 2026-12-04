@@ -21,7 +21,13 @@ import {
   useTheme,
 } from "@bb-box/app-kit/react";
 import { Page, Refusal, Sheet, UiProvider } from "@bb-box/ui";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { createRoot } from "react-dom/client";
 import type { HelloApi } from "./api.ts";
 
@@ -29,10 +35,13 @@ const bb = await connect();
 const hello = bb.api<HelloApi>("app.bb.hello");
 
 const explain = (failure: unknown) =>
-  failure instanceof BbError ? `${failure.name}: ${failure.message}` : String(failure);
+  failure instanceof BbError
+    ? `${failure.name}: ${failure.message}`
+    : String(failure);
 
 /** The backend cannot answer yet (it is starting): the first page is read again. */
-const forNow = (failure: Error | undefined) => failure instanceof BbError && failure.status >= 500;
+const forNow = (failure: Error | undefined) =>
+  failure instanceof BbError && failure.status >= 500;
 
 /** The page an address shows: its path, without its query and fragment; `/` if it is no page. */
 const route = (address: string) => {
@@ -47,7 +56,10 @@ bb.onState((state) => console.log(`hello: connection ${state}`));
 function Hello() {
   const session = useSession();
   const [path, setPath] = useState(() => route(session.path));
-  useEffect(() => session.onNavigate((address) => setPath(route(address))), [session]);
+  useEffect(
+    () => session.onNavigate((address) => setPath(route(address))),
+    [session],
+  );
   const go = (to: string) => {
     session.navigate(to);
     setPath(to);
@@ -113,14 +125,24 @@ const useShown = (path: string, title: string, ready: boolean) => {
 };
 
 /** The greeting, read afresh (up to ten times, a second apart) while Hello's backend starts. */
-function FirstRead({ path, nav }: { readonly path: string; readonly nav: ReactNode }) {
+function FirstRead({
+  path,
+  nav,
+}: {
+  readonly path: string;
+  readonly nav: ReactNode;
+}) {
   const [attempt, setAttempt] = useState(1);
   return (
     <Greeting
       key={attempt}
       path={path}
       nav={nav}
-      onNotYet={attempt < 10 ? () => setTimeout(() => setAttempt((n) => n + 1), 1000) : undefined}
+      onNotYet={
+        attempt < 10
+          ? () => setTimeout(() => setAttempt((n) => n + 1), 1000)
+          : undefined
+      }
     />
   );
 }
@@ -151,7 +173,10 @@ function Greeting({
   useEffect(() => {
     if (notYet) onNotYet?.();
   }, [notYet, onNotYet]);
-  const ready = greeting.data !== undefined && me.data !== undefined && count.data !== undefined;
+  const ready =
+    greeting.data !== undefined &&
+    me.data !== undefined &&
+    count.data !== undefined;
   useShown(path, "Hello", ready);
 
   const greet = async (event: FormEvent) => {
@@ -164,10 +189,20 @@ function Greeting({
     }
   };
   const addOne = () =>
-    void hello.call("increment", {}).catch((failure) => setRefusal(explain(failure)));
+    void hello
+      .call("increment", {})
+      .catch((failure) => setRefusal(explain(failure)));
 
   return (
-    <Page title={ready ? <span id="greeting">{changed ?? greeting.data.greeting}</span> : "Hello"}>
+    <Page
+      title={
+        ready ? (
+          <span id="greeting">{changed ?? greeting.data.greeting}</span>
+        ) : (
+          "Hello"
+        )
+      }
+    >
       {nav}
       {ready && (
         <>
@@ -192,7 +227,9 @@ function Greeting({
           </div>
         </>
       )}
-      <Refusal>{refusal || (failure !== undefined && !notYet ? explain(failure) : "")}</Refusal>
+      <Refusal>
+        {refusal || (failure !== undefined && !notYet ? explain(failure) : "")}
+      </Refusal>
     </Page>
   );
 }
@@ -211,9 +248,14 @@ function Live({ nav }: { readonly nav: ReactNode }) {
     const stop = new AbortController();
     void (async () => {
       try {
-        const response = await bb.raw().fetch("/echo/ticks", { signal: stop.signal });
-        if (!response.ok) throw new Error(`The ticks answered ${response.status}.`);
-        const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+        const response = await bb
+          .raw()
+          .fetch("/echo/ticks", { signal: stop.signal });
+        if (!response.ok)
+          throw new Error(`The ticks answered ${response.status}.`);
+        const reader = response
+          .body!.pipeThrough(new TextDecoderStream())
+          .getReader();
         let buffered = "";
         for (;;) {
           const { done, value } = await reader.read();
@@ -222,7 +264,8 @@ function Live({ nav }: { readonly nav: ReactNode }) {
           const frames = buffered.split("\n\n");
           buffered = frames.pop()!;
           const last = frames.at(-1);
-          if (last !== undefined) setTicks(JSON.parse(last.slice("data: ".length)).tick);
+          if (last !== undefined)
+            setTicks(JSON.parse(last.slice("data: ".length)).tick);
         }
       } catch (failure) {
         if (!stop.signal.aborted) setRefusal(explain(failure));

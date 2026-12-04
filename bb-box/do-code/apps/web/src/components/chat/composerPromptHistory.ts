@@ -5,11 +5,14 @@ import {
 } from "@do-code/shared/composerContextReferences";
 
 const CLAUDE_ULTRATHINK_PREFIX = "Ultrathink:\n";
-const REVIEW_COMMENT_BLOCK_PATTERN = /<review_comment\b[^>]*>[\s\S]*?<\/review_comment>/g;
+const REVIEW_COMMENT_BLOCK_PATTERN =
+  /<review_comment\b[^>]*>[\s\S]*?<\/review_comment>/g;
 const TRAILING_LEGACY_CONTEXT =
   /\n*<(terminal_context|element_context|preview_annotation)>\n([\s\S]*?)\n<\/\1>\s*$/;
 
-export type ComposerPromptHistoryMessage = Parameters<typeof resolveUserMessagePresentation>[0] & {
+export type ComposerPromptHistoryMessage = Parameters<
+  typeof resolveUserMessagePresentation
+>[0] & {
   readonly id: string;
 };
 
@@ -39,7 +42,9 @@ export interface ComposerPromptHistoryStep {
 
 function stripTrailingReviewComments(prompt: string): string {
   let cut = prompt.length;
-  for (const match of [...prompt.matchAll(REVIEW_COMMENT_BLOCK_PATTERN)].toReversed()) {
+  for (const match of [
+    ...prompt.matchAll(REVIEW_COMMENT_BLOCK_PATTERN),
+  ].toReversed()) {
     const blockEnd = match.index + match[0].length;
     if (prompt.slice(blockEnd, cut).trim().length > 0) break;
     cut = match.index;
@@ -56,13 +61,18 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function stripInlineTerminalLabels(prompt: string, headers: ReadonlyArray<string>): string {
+function stripInlineTerminalLabels(
+  prompt: string,
+  headers: ReadonlyArray<string>,
+): string {
   let result = prompt;
   for (const header of headers) {
     const match = /^(.+?) lines? (\d+(?:-\d+)?)$/.exec(header);
     if (!match) continue;
     const label = `@${match[1]!.trim().toLowerCase().replace(/\s+/g, "-")}:${match[2]}`;
-    const labelPattern = new RegExp(`(?<![\\w@.-])${escapeRegExp(label)}(?![\\d-])`);
+    const labelPattern = new RegExp(
+      `(?<![\\w@.-])${escapeRegExp(label)}(?![\\d-])`,
+    );
     const index = result.search(labelPattern);
     if (index < 0) continue;
     let end = index + label.length;
@@ -94,17 +104,23 @@ export function recallableComposerPrompt(messageText: string): string {
         !/^(?:Id|Page|Comment|Targets): /m.test(legacy[2]!)
       )
         break;
-      const headers = Array.from(legacy[2]!.matchAll(/^- (.+):$/gm), (match) => match[1]!);
+      const headers = Array.from(
+        legacy[2]!.matchAll(/^- (.+):$/gm),
+        (match) => match[1]!,
+      );
       if (legacy[1] !== "preview_annotation" && headers.length === 0) break;
       prompt = prompt.slice(0, legacy.index).trimEnd();
-      if (legacy[1] === "terminal_context") prompt = stripInlineTerminalLabels(prompt, headers);
+      if (legacy[1] === "terminal_context")
+        prompt = stripInlineTerminalLabels(prompt, headers);
       continue;
     }
     break;
   }
 
   // Recall is text-only: never create dangling chips without their backing records.
-  for (const reference of collectComposerContextReferences(prompt).toReversed()) {
+  for (const reference of collectComposerContextReferences(
+    prompt,
+  ).toReversed()) {
     let { start, end } = reference;
     if (prompt[end] === " ") end += 1;
     else if (prompt[start - 1] === " ") start -= 1;
@@ -144,17 +160,26 @@ export function stepComposerPromptHistory(input: {
 }): ComposerPromptHistoryStep | null {
   const { entries, position, currentPrompt } = input;
   const activeIndex =
-    position && position.recalled === currentPrompt ? findActive(entries, position) : -1;
+    position && position.recalled === currentPrompt
+      ? findActive(entries, position)
+      : -1;
 
   if (input.direction === "backward") {
     if (activeIndex < 0 && currentPrompt.length > 0) return null;
-    const entry = entries[activeIndex < 0 ? entries.length - 1 : activeIndex - 1];
+    const entry =
+      entries[activeIndex < 0 ? entries.length - 1 : activeIndex - 1];
     if (!entry) return null;
-    return { position: { entryId: entry.id, recalled: entry.prompt }, prompt: entry.prompt };
+    return {
+      position: { entryId: entry.id, recalled: entry.prompt },
+      prompt: entry.prompt,
+    };
   }
 
   if (activeIndex < 0) return null;
   const entry = entries[activeIndex + 1];
   if (!entry) return { position: null, prompt: "" };
-  return { position: { entryId: entry.id, recalled: entry.prompt }, prompt: entry.prompt };
+  return {
+    position: { entryId: entry.id, recalled: entry.prompt },
+    prompt: entry.prompt,
+  };
 }

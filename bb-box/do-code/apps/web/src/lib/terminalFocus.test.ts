@@ -73,7 +73,9 @@ describe("isTerminalFocused", () => {
     sidebarButton.dataset.terminalOwner = "right-panel";
 
     globalThis.HTMLElement = MockHTMLElement as unknown as typeof HTMLElement;
-    globalThis.document = { activeElement: sidebarButton } as unknown as Document;
+    globalThis.document = {
+      activeElement: sidebarButton,
+    } as unknown as Document;
 
     expect(getTerminalFocusOwner()).toBe("right-panel");
     expect(isTerminalFocused()).toBe(true);

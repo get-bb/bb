@@ -52,7 +52,12 @@ beforeEach(async () => {
 });
 
 const keeper = (who: string, op: string, input: unknown) =>
-  frameCall(platform.url, tokens[who], `/api/w/${ws}/test.bb.keeper/${op}`, input);
+  frameCall(
+    platform.url,
+    tokens[who],
+    `/api/w/${ws}/test.bb.keeper/${op}`,
+    input,
+  );
 const events = async (who: string): Promise<Events> => {
   const opened = await openEvents(platform.port, ws, tokens[who]);
   if (!isOpen(opened)) throw new Error(JSON.stringify(opened));
@@ -71,7 +76,10 @@ const unsubscribe = (who: string, live: Events, topic: string) =>
   });
 const said = (live: Events, topic: string) =>
   live.messages
-    .filter((m) => m["topic"] === `test.bb.keeper/${topic}` && m["event"] !== undefined)
+    .filter(
+      (m) =>
+        m["topic"] === `test.bb.keeper/${topic}` && m["event"] !== undefined,
+    )
     .map((m) => m["event"]["text"]);
 /** How many times the keeper has been asked about this member's key. */
 const askedCount = (member: string, key: string) =>
@@ -83,7 +91,13 @@ const askedCount = (member: string, key: string) =>
  * Subscribes to a key of `secret` while the keeper holds its answers, and waits until it has
  * been asked: from then on the platform is waiting on it, until `release`.
  */
-const heldAsk = async (who: string, live: Events, member: string, key: string, from?: string) => {
+const heldAsk = async (
+  who: string,
+  live: Events,
+  member: string,
+  key: string,
+  from?: string,
+) => {
   const before = askedCount(member, key);
   const answer = subscribe(who, live, `secret/${key}`, from);
   await waitUntil(() => askedCount(member, key) > before, 60_000);
@@ -113,9 +127,12 @@ test("own: a member may subscribe only with their own member id as the key", asy
   expect(refused.status).toBe(403);
   expect(refused.body.error.name).toBe("Forbidden");
   // Not even from a position of it: nothing is replayed to someone refused.
-  const { position } = (await keeper("bea", "say", { topic: "mine", key: beaId, text: "b1" })).body;
+  const { position } = (
+    await keeper("bea", "say", { topic: "mine", key: beaId, text: "b1" })
+  ).body;
   await keeper("bea", "say", { topic: "mine", key: beaId, text: "b2" });
-  const before = (await subscribe("ada", live, `mine/${beaId}`, position)).status;
+  const before = (await subscribe("ada", live, `mine/${beaId}`, position))
+    .status;
   expect(before).toBe(403);
   await keeper("ada", "say", { topic: "mine", key: adaId, text: "a1" });
   await live.waitFor(() => said(live, `mine/${adaId}`).includes("a1"));
@@ -135,10 +152,15 @@ test("ask: the backend says who may, before anything is subscribed or replayed",
   const refused = await subscribe("bea", beaLive, "secret/th_1");
   expect(refused.status).toBe(403);
   expect(refused.body.error.message).toBe("You may not follow this.");
-  expect((await subscribe("bea", beaLive, "secret/th_1", first.body.position)).status).toBe(403);
+  expect(
+    (await subscribe("bea", beaLive, "secret/th_1", first.body.position))
+      .status,
+  ).toBe(403);
   // Ada, from the same position on another connection, gets the replay.
   const again = await events("ada");
-  expect((await subscribe("ada", again, "secret/th_1", first.body.position)).status).toBe(200);
+  expect(
+    (await subscribe("ada", again, "secret/th_1", first.body.position)).status,
+  ).toBe(200);
   await again.waitFor(() => said(again, "secret/th_1").length === 2);
   await (await marker("bea", beaLive)).caughtUp();
   expect(said(beaLive, "secret/th_1")).toEqual([]);
@@ -159,7 +181,11 @@ test("ending: the backend ends one member's subscription at once, as that subscr
   expect((await subscribe("bea", beaLive, `mine/${beaId}`)).status).toBe(200);
   // Bea's access is taken away: her subscription ends before the answer, and what is published
   // after it reaches only Ada.
-  const ended = await keeper("ada", "allow", { member: beaId, key: "th_2", allowed: false });
+  const ended = await keeper("ada", "allow", {
+    member: beaId,
+    key: "th_2",
+    allowed: false,
+  });
   expect(ended.body).toEqual({ ended: 1 });
   await beaLive.waitFor((m) => m.some((x) => x["type"] === "ended"));
   expect(beaLive.messages.find((x) => x["type"] === "ended")).toEqual({
@@ -170,13 +196,17 @@ test("ending: the backend ends one member's subscription at once, as that subscr
   await keeper("ada", "say", { topic: "secret", key: "th_2", text: "after" });
   await keeper("bea", "say", { topic: "mine", key: beaId, text: "still mine" });
   await adaLive.waitFor(() => said(adaLive, "secret/th_2").includes("after"));
-  await beaLive.waitFor(() => said(beaLive, `mine/${beaId}`).includes("still mine"));
+  await beaLive.waitFor(() =>
+    said(beaLive, `mine/${beaId}`).includes("still mine"),
+  );
   expect(said(beaLive, "secret/th_2")).toEqual([]);
   // Not signed out: her connection and her other subscription carry on.
   expect(beaLive.ended()).toBe(false);
   expect((await subscribe("bea", beaLive, "secret/th_2")).status).toBe(403);
   // Without `member`, everyone's ends.
-  expect((await keeper("ada", "end", { topic: "secret", key: "th_2" })).body).toEqual({
+  expect(
+    (await keeper("ada", "end", { topic: "secret", key: "th_2" })).body,
+  ).toEqual({
     ended: 1,
   });
   await adaLive.waitFor((m) => m.some((x) => x["type"] === "ended"));
@@ -191,7 +221,13 @@ test("an end while the backend is being asked wins over its yes", async () => {
   const quiet = await marker("bea", live);
   const { answer: asking } = await heldAsk("bea", live, beaId, "th_3");
   expect(
-    (await keeper("ada", "end", { topic: "secret", key: "th_3", member: beaId })).body,
+    (
+      await keeper("ada", "end", {
+        topic: "secret",
+        key: "th_3",
+        member: beaId,
+      })
+    ).body,
   ).toEqual({ ended: 0 });
   await keeper("ada", "release", {});
   const answer = await asking;
@@ -218,7 +254,9 @@ test("a yes that comes after the sign-in ended subscribes nobody: expired, or en
     await keeper("ada", "say", { topic: "secret", key, text: "before" });
     const live = await events("second");
     const quiet = await marker("second", live);
-    const position = (await subscribe("ada", await events("ada"), `secret/${key}`)).body.position;
+    const position = (
+      await subscribe("ada", await events("ada"), `secret/${key}`)
+    ).body.position;
     await keeper("ada", "behave", { fail: false, hold: true });
     const { answer: asking } = await heldAsk(
       "second",
@@ -227,7 +265,9 @@ test("a yes that comes after the sign-in ended subscribes nobody: expired, or en
       key,
       position.replace(/:\d+$/, ":0"),
     );
-    const db = new DatabaseSync(join(platform.dataDir, "platform.sqlite"), { timeout: 5000 });
+    const db = new DatabaseSync(join(platform.dataDir, "platform.sqlite"), {
+      timeout: 5000,
+    });
     db.prepare(end).run(new Date(Date.now() - 1000).toISOString(), sessionId);
     db.close();
     await keeper("ada", "release", {});
@@ -249,7 +289,9 @@ test("a subscribe waiting on the backend holds its place, and an unsubscribe mea
   // As many as a connection may hold, all still being asked about.
   const asking = (
     await Promise.all(
-      Array.from({ length: maxSubscriptions }, (_, i) => heldAsk("ada", live, adaId, `many_${i}`)),
+      Array.from({ length: maxSubscriptions }, (_, i) =>
+        heldAsk("ada", live, adaId, `many_${i}`),
+      ),
     )
   ).map(({ answer }) => answer);
   const one = await subscribe("ada", live, "open/k");
@@ -257,7 +299,8 @@ test("a subscribe waiting on the backend holds its place, and an unsubscribe mea
   expect(one.body.error.name).toBe("TooManySubscriptions");
   // Every one is refused (the backend allows none of them), and gives its place back.
   await keeper("ada", "release", {});
-  for (const answer of await Promise.all(asking)) expect(answer.status).toBe(403);
+  for (const answer of await Promise.all(asking))
+    expect(answer.status).toBe(403);
   expect((await subscribe("ada", live, "open/k")).status).toBe(200);
   // Taken back while being asked: refused, and nothing arrives.
   const quiet = await marker("ada", live);
@@ -331,7 +374,11 @@ test("a backend that fails or does not answer in time refuses for now, not for g
 });
 
 test("ending subscriptions takes the backend's own token, on the loopback address, for its own topics", async () => {
-  const revoke = (token: string | undefined, body: unknown, headers: Record<string, string> = {}) =>
+  const revoke = (
+    token: string | undefined,
+    body: unknown,
+    headers: Record<string, string> = {},
+  ) =>
     raw(
       platform.port,
       "POST",
@@ -348,8 +395,13 @@ test("ending subscriptions takes the backend's own token, on the loopback addres
   expect((await revoke("nonsense", body)).status).toBe(401);
   // The real token is only in the backend (app-kit took it out of its environment): the check
   // of the address comes first, so a request from elsewhere is refused whatever it carries.
-  expect((await revoke("nonsense", body, { host: `localhost:${platform.port}` })).status).toBe(403);
-  expect((await revoke("nonsense", body, { "x-forwarded-for": "10.0.0.1" })).status).toBe(403);
+  expect(
+    (await revoke("nonsense", body, { host: `localhost:${platform.port}` }))
+      .status,
+  ).toBe(403);
+  expect(
+    (await revoke("nonsense", body, { "x-forwarded-for": "10.0.0.1" })).status,
+  ).toBe(403);
 });
 
 test("a catalog's keys are any, own or ask, and only on a keyed topic", async () => {
@@ -362,7 +414,12 @@ test("a catalog's keys are any, own or ask, and only on a keyed topic", async ()
     mkdirSync(join(dir, "x"), { recursive: true });
     writeFileSync(
       join(dir, "x", "app.json"),
-      JSON.stringify({ id: "x", name: "X", backend: { start: "true" }, api: "api.json" }),
+      JSON.stringify({
+        id: "x",
+        name: "X",
+        backend: { start: "true" },
+        api: "api.json",
+      }),
     );
     writeFileSync(
       join(dir, "x", "api.json"),
@@ -374,7 +431,13 @@ test("a catalog's keys are any, own or ask, and only on a keyed topic", async ()
             visibility: "public",
             permission: "read",
             event: {
-              oneOf: [{ type: "object", properties: { type: { const: "a" } }, required: ["type"] }],
+              oneOf: [
+                {
+                  type: "object",
+                  properties: { type: { const: "a" } },
+                  required: ["type"],
+                },
+              ],
             },
             ...topic,
           },

@@ -6,7 +6,10 @@ export function getRestingComposerImagePreviewCounts(imageCount: number): {
   visibleCount: number;
   overflowCount: number;
 } {
-  const visibleCount = Math.min(imageCount, RESTING_COMPOSER_IMAGE_THUMBNAIL_LIMIT);
+  const visibleCount = Math.min(
+    imageCount,
+    RESTING_COMPOSER_IMAGE_THUMBNAIL_LIMIT,
+  );
   return {
     visibleCount,
     overflowCount: Math.max(0, imageCount - visibleCount),
@@ -65,7 +68,9 @@ export function resolveComposerTimelineInset(input: {
 }): number {
   // Expanded notices temporarily cover the timeline. Remove their growth before
   // rounding so fractional measurements reserve exactly the collapsed height.
-  const overlayHeight = Math.ceil(input.overlayHeight - (input.expandedNoticesHeight ?? 0));
+  const overlayHeight = Math.ceil(
+    input.overlayHeight - (input.expandedNoticesHeight ?? 0),
+  );
   return input.isResting
     ? Math.max(
         input.currentInset,
@@ -89,7 +94,10 @@ export function shouldAnimateComposerRestingTransition(input: {
   stateChanged: boolean;
   hasInterruptedAnimation: boolean;
 }): boolean {
-  return input.hasCompletedInitialLayout && (input.stateChanged || input.hasInterruptedAnimation);
+  return (
+    input.hasCompletedInitialLayout &&
+    (input.stateChanged || input.hasInterruptedAnimation)
+  );
 }
 
 export function shouldUseCompactComposerPrimaryActions(
@@ -99,7 +107,9 @@ export function shouldUseCompactComposerPrimaryActions(
   if (!options?.hasWideActions) {
     return false;
   }
-  return width !== null && width < COMPOSER_FOOTER_WIDE_ACTIONS_COMPACT_BREAKPOINT_PX;
+  return (
+    width !== null && width < COMPOSER_FOOTER_WIDE_ACTIONS_COMPACT_BREAKPOINT_PX
+  );
 }
 
 export interface RestingComposerControlsMeasurement {
@@ -153,7 +163,11 @@ const RESTING_CONTROLS_SLACK_PX = 1;
 export function resolveRestingComposerControlsLayout(
   input: RestingComposerControlsMeasurement & {
     hostWidth: number;
-    previous?: { hiddenCount: number; iconOnlyCount?: number; visible: boolean };
+    previous?: {
+      hiddenCount: number;
+      iconOnlyCount?: number;
+      visible: boolean;
+    };
   },
 ): { hiddenCount: number; iconOnlyCount?: number; visible: boolean } {
   const { blockWidths, hostWidth, previous } = input;
@@ -164,7 +178,10 @@ export function resolveRestingComposerControlsLayout(
       : Math.min(previous.iconOnlyCount ?? 0, iconSteps)
     : 0;
   let step = 0;
-  const widthAtStep = (candidate: number, fixedWidth = input.naturalFixedWidth) =>
+  const widthAtStep = (
+    candidate: number,
+    fixedWidth = input.naturalFixedWidth,
+  ) =>
     restingComposerControlsWidth(
       input,
       Math.max(0, candidate - iconSteps),
@@ -176,7 +193,8 @@ export function resolveRestingComposerControlsLayout(
   // immediate so a threshold cannot clip or flip React between layouts.
   while (
     step < iconSteps + blockWidths.length &&
-    widthAtStep(step) > hostWidth - (step < previousStep ? RESTING_CONTROLS_SLACK_PX : 0)
+    widthAtStep(step) >
+      hostWidth - (step < previousStep ? RESTING_CONTROLS_SLACK_PX : 0)
   ) {
     step += 1;
   }
@@ -187,7 +205,11 @@ export function resolveRestingComposerControlsLayout(
     previous && !previous.visible
       ? minimumWidth <= hostWidth - RESTING_CONTROLS_SLACK_PX
       : minimumWidth <= hostWidth;
-  return { hiddenCount, ...(input.iconOnlyBlockWidths ? { iconOnlyCount } : {}), visible };
+  return {
+    hiddenCount,
+    ...(input.iconOnlyBlockWidths ? { iconOnlyCount } : {}),
+    visible,
+  };
 }
 
 export function resolveScrollToEndClearance(input: {
@@ -200,7 +222,10 @@ export function resolveScrollToEndClearance(input: {
   let top = contentTop;
   for (const attachment of input.attachments) {
     contentTop = Math.min(contentTop, attachment.top);
-    if (attachment.left < input.button.right && attachment.right > input.button.left) {
+    if (
+      attachment.left < input.button.right &&
+      attachment.right > input.button.left
+    ) {
       top = Math.min(top, attachment.top);
     }
   }

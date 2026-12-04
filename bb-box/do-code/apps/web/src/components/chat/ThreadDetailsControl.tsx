@@ -41,7 +41,8 @@ export function ThreadDetailsControl({
         multiline && "h-auto min-h-8 py-0.75 disabled:opacity-100 sm:h-auto",
         tone === "muted" && "text-muted-foreground hover:text-foreground",
         tone === "primary" && "text-primary hover:text-primary",
-        tone === "destructive" && "text-destructive-foreground hover:text-destructive-foreground",
+        tone === "destructive" &&
+          "text-destructive-foreground hover:text-destructive-foreground",
         className,
       )}
     />

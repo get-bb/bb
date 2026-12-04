@@ -1,4 +1,8 @@
-import type { CodeViewDiffItem, FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
+import type {
+  CodeViewDiffItem,
+  FileDiffMetadata,
+  SelectedLineRange,
+} from "@pierre/diffs";
 import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
 import { StrictMode, type ComponentProps } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -8,7 +12,10 @@ import { act, render } from "../../../test/render";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { buildFileDiffIdentityKey } from "~/lib/diffRendering";
 
-type ViewerProps = Omit<ComponentProps<typeof StyledDiffCodeView<unknown>>, "options"> & {
+type ViewerProps = Omit<
+  ComponentProps<typeof StyledDiffCodeView<unknown>>,
+  "options"
+> & {
   options: {
     enableLineSelection: boolean;
     enableGutterUtility: boolean;
@@ -27,7 +34,10 @@ vi.mock("./StyledDiffCodeView", () => ({
       .map((item) => (
         <section key={item.id}>
           <button
-            disabled={!props.options?.enableLineSelection || !props.options?.enableGutterUtility}
+            disabled={
+              !props.options?.enableLineSelection ||
+              !props.options?.enableGutterUtility
+            }
             onClick={() => {
               props.onSelectedLinesChange?.({ id: item.id, range });
               props.options?.onGutterUtilityClick?.(range, { item });
@@ -114,16 +124,20 @@ function editor() {
 
 function typeComment(text: string) {
   return act(() => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
-      editor(),
-      text,
-    );
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )!.set!.call(editor(), text);
     editor().dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
 
 function setup(): Disposable {
-  const reset = () => useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
+  const reset = () =>
+    useComposerDraftStore.setState(
+      useComposerDraftStore.getInitialState(),
+      true,
+    );
   reset();
   container = document.createElement("div");
   return { [Symbol.dispose]: reset };
@@ -138,7 +152,9 @@ describe("diff comment drafts", () => {
         scenario === "removed file"
           ? file("a.ts")
           : file("shared.ts", 1, "rename-changed", "old.ts");
-      await using screen = await render(view([original, file("b.ts")]), { container });
+      await using screen = await render(view([original, file("b.ts")]), {
+        container,
+      });
       await click(`Comment on ${original.filePath}`);
       await typeComment("Discard this draft");
       const pending =
@@ -159,7 +175,10 @@ describe("diff comment drafts", () => {
       await typeComment("  Review b.ts  ");
       await click("Comment");
 
-      expect(useComposerDraftStore.getState().getComposerDraft(target)?.reviewComments).toEqual([
+      expect(
+        useComposerDraftStore.getState().getComposerDraft(target)
+          ?.reviewComments,
+      ).toEqual([
         expect.objectContaining({
           filePath: "b.ts",
           text: "Review b.ts",
@@ -186,7 +205,12 @@ describe("diff comment drafts", () => {
 
     await screen.rerender(
       view([], "loading", [
-        { ...refreshed.fileDiff, type: "rename-changed", hunks: [], cacheKey: "shared:pending" },
+        {
+          ...refreshed.fileDiff,
+          type: "rename-changed",
+          hunks: [],
+          cacheKey: "shared:pending",
+        },
       ]),
     );
     expect(container.querySelector("textarea")).toBeNull();
@@ -194,7 +218,9 @@ describe("diff comment drafts", () => {
     expect(editor().value).toBe("Keep this draft");
     expect(container.querySelector("mark")?.textContent).toBe("Line 1");
     await click("Comment");
-    expect(useComposerDraftStore.getState().getComposerDraft(target)?.reviewComments).toEqual([
+    expect(
+      useComposerDraftStore.getState().getComposerDraft(target)?.reviewComments,
+    ).toEqual([
       expect.objectContaining({
         filePath: "shared.ts",
         text: "Keep this draft",

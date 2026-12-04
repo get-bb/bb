@@ -1,4 +1,9 @@
-import { type KeptPlace, NOTES_LIMIT, type Place, PLACES_SHOWN } from "./contract.ts";
+import {
+  type KeptPlace,
+  NOTES_LIMIT,
+  type Place,
+  PLACES_SHOWN,
+} from "./contract.ts";
 
 export type MemoryView = { notes: string; places: readonly KeptPlace[] };
 export type Scope = "person" | "workspace";
@@ -48,7 +53,9 @@ export function placeLine(place: Place, scope?: Scope): string {
       ? place.machine === undefined
         ? []
         : [`on ${place.machine}`]
-      : [`${place.path}${place.machine === undefined ? "" : ` on ${place.machine}`}`];
+      : [
+          `${place.path}${place.machine === undefined ? "" : ` on ${place.machine}`}`,
+        ];
   const parts = [
     ...where,
     ...(place.clone === undefined ? [] : [`clone from ${place.clone}`]),
@@ -71,7 +78,8 @@ export function byRecency(places: readonly ScopedPlace[]): ScopedPlace[] {
   return places
     .map((entry, index) => ({ entry, index }))
     .sort((a, b) => {
-      const at = (b.entry.place.touchedAt ?? 0) - (a.entry.place.touchedAt ?? 0);
+      const at =
+        (b.entry.place.touchedAt ?? 0) - (a.entry.place.touchedAt ?? 0);
       return at !== 0 ? at : b.index - a.index;
     })
     .map(({ entry }) => entry);
@@ -88,7 +96,10 @@ export function shownPlaces(
 ): { shown: ScopedPlace[]; hidden: number } {
   if (places.length <= limit) return { shown: [...places], hidden: 0 };
   const recent = new Set(byRecency(places).slice(0, limit));
-  return { shown: places.filter((entry) => recent.has(entry)), hidden: places.length - limit };
+  return {
+    shown: places.filter((entry) => recent.has(entry)),
+    hidden: places.length - limit,
+  };
 }
 
 /** What a search looks in: where a place is and what it is called and said to be. */
@@ -112,13 +123,19 @@ export const searchWords = (query: string): string[] => [
  * The places with any of the words in their name, machine, path, clone address or notes: those
  * with the most of them first, and the newest first among those with as many.
  */
-export function searchPlaces(places: readonly ScopedPlace[], query: string): ScopedPlace[] {
+export function searchPlaces(
+  places: readonly ScopedPlace[],
+  query: string,
+): ScopedPlace[] {
   const words = searchWords(query);
   if (words.length === 0) return [];
   return byRecency(places)
     .map((entry) => {
       const text = searched(entry.place);
-      return { entry, found: words.filter((word) => text.includes(word)).length };
+      return {
+        entry,
+        found: words.filter((word) => text.includes(word)).length,
+      };
     })
     .filter(({ found }) => found > 0)
     .sort((a, b) => b.found - a.found)
@@ -131,7 +148,9 @@ const NONE = `Places you know: none yet. Ask where the work lives, and remember 
 function placesBlock(places: readonly ScopedPlace[]): string {
   if (places.length === 0) return NONE;
   const { shown, hidden } = shownPlaces(places);
-  const lines = shown.map(({ place, scope }) => placeLine(place, scope)).join("\n");
+  const lines = shown
+    .map(({ place, scope }) => placeLine(place, scope))
+    .join("\n");
   if (hidden === 0) return `Places you know:\n${lines}`;
   return `Places you know (the ${shown.length} saved or used most lately; ${hidden} older ${hidden === 1 ? "one is" : "ones are"} not shown: find them with the \`places\` tool's "search" action, or "list" for all):\n${lines}`;
 }
@@ -154,7 +173,8 @@ export function memoryText(input: MemoryTextInput): string {
     PLACES,
   ];
   blocks.push(notes("The workspace's notes", input.workspace));
-  if (person !== null) blocks.push(notes("Notes of the person who started this thread", person));
+  if (person !== null)
+    blocks.push(notes("Notes of the person who started this thread", person));
   // Where a place is kept is only worth saying when there are two memories to keep it in.
   blocks.push(
     placesBlock([

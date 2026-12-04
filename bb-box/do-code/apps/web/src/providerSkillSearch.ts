@@ -1,16 +1,23 @@
 import { formatProviderSkillDisplayName } from "@do-code/shared/inlineSkills";
 import type { ServerProviderSkill } from "@do-code/shared/types";
-import { dedupeProviderSkillsByName, isProviderSkillUserInvocable } from "~/model/providerSkills";
+import {
+  dedupeProviderSkillsByName,
+  isProviderSkillUserInvocable,
+} from "~/model/providerSkills";
 import {
   insertRankedSearchResult,
   normalizeSearchQuery,
   scoreQueryMatch,
 } from "@do-code/shared/searchRanking";
 
-export function scoreProviderSkill(skill: ServerProviderSkill, query: string): number | null {
+export function scoreProviderSkill(
+  skill: ServerProviderSkill,
+  query: string,
+): number | null {
   const normalizedName = skill.name.toLowerCase();
   const normalizedLabel = formatProviderSkillDisplayName(skill).toLowerCase();
-  const normalizedShortDescription = skill.shortDescription?.toLowerCase() ?? "";
+  const normalizedShortDescription =
+    skill.shortDescription?.toLowerCase() ?? "";
   const normalizedDescription = skill.description?.toLowerCase() ?? "";
   const normalizedScope = skill.scope?.toLowerCase() ?? "";
 
@@ -71,8 +78,12 @@ export function searchProviderSkills(
   query: string,
   limit = Number.POSITIVE_INFINITY,
 ): ServerProviderSkill[] {
-  const enabledSkills = dedupeProviderSkillsByName(skills.filter(isProviderSkillUserInvocable));
-  const normalizedQuery = normalizeSearchQuery(query, { trimLeadingPattern: /^\p{Sc}+/u });
+  const enabledSkills = dedupeProviderSkillsByName(
+    skills.filter(isProviderSkillUserInvocable),
+  );
+  const normalizedQuery = normalizeSearchQuery(query, {
+    trimLeadingPattern: /^\p{Sc}+/u,
+  });
 
   if (!normalizedQuery) {
     return enabledSkills;

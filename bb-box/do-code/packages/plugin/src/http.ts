@@ -44,9 +44,12 @@ export function errorResponse(error: unknown): Response {
     return Response.json(body, { status: STATUS[error.code] });
   }
   const message = error instanceof Error ? error.message : String(error);
-  return Response.json({ error: message, code: "internal_error" } satisfies ErrorBody, {
-    status: 500,
-  });
+  return Response.json(
+    { error: message, code: "internal_error" } satisfies ErrorBody,
+    {
+      status: 500,
+    },
+  );
 }
 
 /** The failure an HTTP answer stands for, for a caller that reached an operation over HTTP. */
@@ -57,10 +60,17 @@ export async function errorFromResponse(response: Response): Promise<OpError> {
   } catch {
     // Not JSON: the status is all there is.
   }
-  const byStatus = Object.entries(STATUS).find(([, status]) => status === response.status);
-  const byCode = Object.entries(HTTP_CODE).find(([, code]) => code === body.code);
-  const known = (Object.keys(STATUS) as OpErrorCode[]).find((code) => code === body.code);
-  const code = known ?? (byCode?.[0] as OpErrorCode | undefined) ?? byStatus?.[0];
+  const byStatus = Object.entries(STATUS).find(
+    ([, status]) => status === response.status,
+  );
+  const byCode = Object.entries(HTTP_CODE).find(
+    ([, code]) => code === body.code,
+  );
+  const known = (Object.keys(STATUS) as OpErrorCode[]).find(
+    (code) => code === body.code,
+  );
+  const code =
+    known ?? (byCode?.[0] as OpErrorCode | undefined) ?? byStatus?.[0];
   return new OpError(
     (code as OpErrorCode | undefined) ?? "unavailable",
     body.error ?? `The request failed with status ${response.status}`,
@@ -102,9 +112,13 @@ export function createDoorTable(ops: readonly Op[]): {
   return {
     match(method, pathname) {
       if (!pathname.startsWith(`${API_PREFIX}/`)) return null;
-      const given = pathname.slice(API_PREFIX.length).split("/").filter(Boolean);
+      const given = pathname
+        .slice(API_PREFIX.length)
+        .split("/")
+        .filter(Boolean);
       for (const route of routes) {
-        if (route.method !== method || route.segments.length !== given.length) continue;
+        if (route.method !== method || route.segments.length !== given.length)
+          continue;
         const params: Record<string, string> = {};
         const fits = route.segments.every((segment, index) => {
           const value = given[index]!;

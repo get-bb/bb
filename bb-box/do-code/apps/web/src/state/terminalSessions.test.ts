@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import { ThreadId } from "@do-code/shared/types";
 
-import { selectRunningSubprocessTerminalIds, type TerminalSummary } from "./terminal";
+import {
+  selectRunningSubprocessTerminalIds,
+  type TerminalSummary,
+} from "./terminal";
 
 import { selectKnownTerminalSessions } from "./terminalSessions";
 
@@ -38,15 +41,17 @@ describe("selectKnownTerminalSessions", () => {
     ];
     const all = selectKnownTerminalSessions(metadata, null);
     const selected = selectKnownTerminalSessions(metadata, threadB);
-    expect(all.map((session) => `${session.target.threadId}/${session.target.terminalId}`)).toEqual(
-      [
-        "thread-b/terminal-1",
-        "thread-a/terminal-1",
-        "thread-a/terminal-01",
-        "thread-b/terminal-2",
-        "thread-a/terminal-10",
-      ],
-    );
+    expect(
+      all.map(
+        (session) => `${session.target.threadId}/${session.target.terminalId}`,
+      ),
+    ).toEqual([
+      "thread-b/terminal-1",
+      "thread-a/terminal-1",
+      "thread-a/terminal-01",
+      "thread-b/terminal-2",
+      "thread-a/terminal-10",
+    ]);
     expect(selected.map((session) => session.target.terminalId)).toEqual([
       "terminal-1",
       "terminal-2",
@@ -107,15 +112,22 @@ describe("selectKnownTerminalSessions", () => {
 
     const renamed = [first, exited, { ...other, label: "Renamed" }];
     expect(selectKnownTerminalSessions(renamed, threadA)).toBe(afterA);
-    expect(selectKnownTerminalSessions(renamed, threadB)[0]?.state.summary?.label).toBe("Renamed");
+    expect(
+      selectKnownTerminalSessions(renamed, threadB)[0]?.state.summary?.label,
+    ).toBe("Renamed");
     expect(selectKnownTerminalSessions([other], threadA)).toEqual([]);
     expect(selectKnownTerminalSessions([other], threadB)).toBe(beforeB);
   });
 
   it("does not materialize unrelated raw thread identifiers", () => {
-    const metadata = [summary(" untrimmed-thread ", "terminal-1"), summary(threadA, "terminal-2")];
+    const metadata = [
+      summary(" untrimmed-thread ", "terminal-1"),
+      summary(threadA, "terminal-2"),
+    ];
     expect(
-      selectKnownTerminalSessions(metadata, threadA).map((session) => session.target.threadId),
+      selectKnownTerminalSessions(metadata, threadA).map(
+        (session) => session.target.threadId,
+      ),
     ).toEqual([threadA]);
   });
 
@@ -126,14 +138,19 @@ describe("selectKnownTerminalSessions", () => {
     let reads = 0;
     const metadata = new Proxy(source, {
       get(target, property, receiver) {
-        if (typeof property === "string" && /^(0|[1-9]\d*)$/.test(property)) reads += 1;
+        if (typeof property === "string" && /^(0|[1-9]\d*)$/.test(property))
+          reads += 1;
         return Reflect.get(target, property, receiver);
       },
     });
     for (const item of source) {
-      expect(selectKnownTerminalSessions(metadata, ThreadId.make(item.threadId))).toHaveLength(1);
+      expect(
+        selectKnownTerminalSessions(metadata, ThreadId.make(item.threadId)),
+      ).toHaveLength(1);
     }
-    expect(selectKnownTerminalSessions(metadata, null)).toHaveLength(source.length);
+    expect(selectKnownTerminalSessions(metadata, null)).toHaveLength(
+      source.length,
+    );
     expect(reads).toBe(source.length);
   });
 });

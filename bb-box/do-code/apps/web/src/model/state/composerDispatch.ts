@@ -11,7 +11,8 @@ export function resolveComposerDispatchMode(input: {
   if (!input.running) return "auto";
   if (input.canSteer === false) return "queue";
   const defaultAction = input.activeTurnDefault ?? "steer";
-  if (input.alternateModifier) return defaultAction === "queue" ? "steer" : "queue";
+  if (input.alternateModifier)
+    return defaultAction === "queue" ? "steer" : "queue";
   return defaultAction;
 }
 

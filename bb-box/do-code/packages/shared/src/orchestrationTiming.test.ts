@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { formatDuration, deriveSubagentElapsedMs } from "./orchestrationTiming.ts";
+import {
+  formatDuration,
+  deriveSubagentElapsedMs,
+} from "./orchestrationTiming.ts";
 
 describe("formatDuration", () => {
   it.each([
@@ -28,9 +31,12 @@ describe("formatDuration", () => {
     expect(formatDuration(durationMs)).toBe(expected);
   });
 
-  it.each([-1, NaN, Infinity, -Infinity])("handles invalid durations: %s", (durationMs) => {
-    expect(formatDuration(durationMs)).toBe("0ms");
-  });
+  it.each([-1, NaN, Infinity, -Infinity])(
+    "handles invalid durations: %s",
+    (durationMs) => {
+      expect(formatDuration(durationMs)).toBe("0ms");
+    },
+  );
 });
 
 describe("deriveSubagentElapsedMs", () => {
@@ -40,16 +46,26 @@ describe("deriveSubagentElapsedMs", () => {
   it.each(["idle", "completed", "failed", "cancelled", "interrupted"] as const)(
     "does not count the age of %s work with unknown completion timing",
     (status) => {
-      expect(deriveSubagentElapsedMs({ status, startedAt, completedAt: null }, now)).toBeNull();
-      expect(deriveSubagentElapsedMs({ status, startedAt, completedAt }, now)).toBe(10_000);
+      expect(
+        deriveSubagentElapsedMs({ status, startedAt, completedAt: null }, now),
+      ).toBeNull();
+      expect(
+        deriveSubagentElapsedMs({ status, startedAt, completedAt }, now),
+      ).toBe(10_000);
     },
   );
   it("counts a resumed activation despite a stale previous completion timestamp", () => {
-    expect(deriveSubagentElapsedMs({ status: "running", startedAt, completedAt }, now)).toBe(
-      3_600_000,
-    );
     expect(
-      deriveSubagentElapsedMs({ status: "running", startedAt: null, completedAt: null }, now),
+      deriveSubagentElapsedMs(
+        { status: "running", startedAt, completedAt },
+        now,
+      ),
+    ).toBe(3_600_000);
+    expect(
+      deriveSubagentElapsedMs(
+        { status: "running", startedAt: null, completedAt: null },
+        now,
+      ),
     ).toBeNull();
   });
 });

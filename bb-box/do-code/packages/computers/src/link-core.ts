@@ -37,10 +37,23 @@ export class RemoteError extends Error {
   }
 }
 
-export type RemoteExecResult = { stdout: string; stderr: string; exitCode: number };
+export type RemoteExecResult = {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+};
 
 type Waiter = {
-  kind: "exec" | "read" | "image" | "write" | "fs" | "job" | "term" | "http" | "ws";
+  kind:
+    | "exec"
+    | "read"
+    | "image"
+    | "write"
+    | "fs"
+    | "job"
+    | "term"
+    | "http"
+    | "ws";
   resolve(value: unknown): void;
   reject(error: RemoteError): void;
   timer: ReturnType<typeof setTimeout>;
@@ -151,7 +164,10 @@ export class LinkCore {
     }
   >();
   /** WebSockets through the tunnel that are open: where each one's messages go. */
-  readonly #sockets = new Map<string, ReadableStreamDefaultController<TunnelSocketEvent>>();
+  readonly #sockets = new Map<
+    string,
+    ReadableStreamDefaultController<TunnelSocketEvent>
+  >();
   readonly #send: (frame: string) => boolean;
   readonly #execGraceMs: number;
   readonly #fileOpTimeoutMs: number;
@@ -227,7 +243,8 @@ export class LinkCore {
   /** Fail a wait at `at` (no later than its hard end, for a job) unless it is answered first. */
   #failAt(waiter: Waiter, at: number, error: () => RemoteError): void {
     clearTimeout(waiter.timer);
-    const until = waiter.job === undefined ? at : Math.min(at, waiter.job.hardUntil);
+    const until =
+      waiter.job === undefined ? at : Math.min(at, waiter.job.hardUntil);
     waiter.timer = setTimeout(
       () => {
         this.#drop(waiter);
@@ -266,7 +283,11 @@ export class LinkCore {
         this.#failAt(
           waiter,
           Date.now() + this.#reconnectMs,
-          () => new RemoteError("disconnected", disconnectedMessage(this.#reconnectMs)),
+          () =>
+            new RemoteError(
+              "disconnected",
+              disconnectedMessage(this.#reconnectMs),
+            ),
         );
       }
     }
@@ -288,9 +309,17 @@ export class LinkCore {
     }
   }
 
-  #reask(waiter: Waiter, job: JobAsk, generation: number, send: (frame: string) => boolean): void {
+  #reask(
+    waiter: Waiter,
+    job: JobAsk,
+    generation: number,
+    send: (frame: string) => boolean,
+  ): void {
     const id = this.#nextId();
-    const waitMs = Math.max(0, Math.min(job.waitUntil - Date.now(), MAX_EXEC_TIMEOUT_MS));
+    const waitMs = Math.max(
+      0,
+      Math.min(job.waitUntil - Date.now(), MAX_EXEC_TIMEOUT_MS),
+    );
     const { request } = job;
     // Never start a command again: a start is asked again as a look at the job it started.
     const again: Omit<JobFrame, "t" | "id"> =
@@ -300,7 +329,9 @@ export class LinkCore {
             scope: request.scope,
             ...(request.job === undefined ? {} : { job: request.job }),
             from: 0,
-            ...(request.removeUnder === undefined ? {} : { removeUnder: request.removeUnder }),
+            ...(request.removeUnder === undefined
+              ? {}
+              : { removeUnder: request.removeUnder }),
             waitMs,
           }
         : request.op === "follow"
@@ -322,7 +353,11 @@ export class LinkCore {
       this.#failAt(
         waiter,
         Date.now() + this.#reconnectMs,
-        () => new RemoteError("disconnected", disconnectedMessage(this.#reconnectMs)),
+        () =>
+          new RemoteError(
+            "disconnected",
+            disconnectedMessage(this.#reconnectMs),
+          ),
       );
       return;
     }
@@ -367,7 +402,10 @@ export class LinkCore {
       requestId?: string;
     },
   ): Promise<RemoteExecResult> {
-    const timeoutMs = Math.min(options?.timeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS, MAX_EXEC_TIMEOUT_MS);
+    const timeoutMs = Math.min(
+      options?.timeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS,
+      MAX_EXEC_TIMEOUT_MS,
+    );
     const id = options?.requestId ?? this.#nextId();
     const cancelledUntil = this.#cancelled.get(id);
     if (cancelledUntil !== undefined) {
@@ -392,12 +430,17 @@ export class LinkCore {
     if (!this.#send(frame)) {
       this.#settle(id);
       waited.catch(() => {});
-      return Promise.reject(new RemoteError("offline", "The computer is offline."));
+      return Promise.reject(
+        new RemoteError("offline", "The computer is offline."),
+      );
     }
     return waited;
   }
 
-  async readFile(path: string, maxBytes: number = REMOTE_FILE_CAP): Promise<Uint8Array> {
+  async readFile(
+    path: string,
+    maxBytes: number = REMOTE_FILE_CAP,
+  ): Promise<Uint8Array> {
     const id = this.#nextId();
     const waited = this.#wait<Uint8Array>(
       id,
@@ -433,7 +476,13 @@ export class LinkCore {
     // whole beside its bytes.
     const count = Math.max(1, Math.ceil(bytes.length / FILE_CHUNK_BYTES));
     const frame = (index: number): string => {
-      if (index === 0) return JSON.stringify({ t: "write_begin", id, path, size: bytes.length });
+      if (index === 0)
+        return JSON.stringify({
+          t: "write_begin",
+          id,
+          path,
+          size: bytes.length,
+        });
       if (index === count + 1) return JSON.stringify({ t: "write_end", id });
       const seq = index - 1;
       const data = bytesToBase64(
@@ -452,7 +501,9 @@ export class LinkCore {
   }
 
   /** A file-system operation the daemon carries out without a shell. */
-  async fs(request: Omit<FsFrame, "t" | "id">): Promise<FsResultFrame["value"]> {
+  async fs(
+    request: Omit<FsFrame, "t" | "id">,
+  ): Promise<FsResultFrame["value"]> {
     const id = this.#nextId();
     const waited = this.#wait<FsResultFrame["value"]>(
       id,
@@ -472,7 +523,9 @@ export class LinkCore {
    * A picture read for a model, made smaller on the machine; null where the daemon says to read
    * it as it is. Only a daemon that said `images` in its hello understands this.
    */
-  async image(request: Omit<ImageFrame, "t" | "id">): Promise<ImageResultFrame["value"]> {
+  async image(
+    request: Omit<ImageFrame, "t" | "id">,
+  ): Promise<ImageResultFrame["value"]> {
     const id = this.#nextId();
     const waited = this.#wait<ImageResultFrame["value"]>(
       id,
@@ -494,7 +547,10 @@ export class LinkCore {
    */
   async job(request: Omit<JobFrame, "t" | "id">): Promise<unknown> {
     const id = this.#nextId();
-    const waitMs = Math.min(Math.max(0, request.waitMs ?? 0), MAX_EXEC_TIMEOUT_MS);
+    const waitMs = Math.min(
+      Math.max(0, request.waitMs ?? 0),
+      MAX_EXEC_TIMEOUT_MS,
+    );
     const now = Date.now();
     const waited = this.#wait<unknown>(
       id,
@@ -519,7 +575,10 @@ export class LinkCore {
   /** Something to do with a terminal. A read waits as long as it was told to, and a little more. */
   async term(request: Omit<TermFrame, "t" | "id">): Promise<unknown> {
     const id = this.#nextId();
-    const waitMs = Math.min(Math.max(0, request.waitMs ?? 0), MAX_TERMINAL_WAIT_MS);
+    const waitMs = Math.min(
+      Math.max(0, request.waitMs ?? 0),
+      MAX_TERMINAL_WAIT_MS,
+    );
     const waited = this.#wait<unknown>(
       id,
       "term",
@@ -557,10 +616,19 @@ export class LinkCore {
       waited.catch(() => {});
       return new RemoteError("offline", "The computer is offline.");
     };
-    const headers = request.headers.filter(([name]) => !HOP_BY_HOP_HEADERS.has(name.toLowerCase()));
+    const headers = request.headers.filter(
+      ([name]) => !HOP_BY_HOP_HEADERS.has(name.toLowerCase()),
+    );
     const body = request.body ?? null;
-    const head = { t: "http", id, port: request.port, method: request.method, path: request.path };
-    if (!this.#send(JSON.stringify({ ...head, headers, body: body !== null }))) throw offline();
+    const head = {
+      t: "http",
+      id,
+      port: request.port,
+      method: request.method,
+      path: request.path,
+    };
+    if (!this.#send(JSON.stringify({ ...head, headers, body: body !== null })))
+      throw offline();
     if (body !== null) {
       // Sent as it is read, so a large upload is never held whole.
       void (async () => {
@@ -574,10 +642,17 @@ export class LinkCore {
             if (total > TUNNEL_BODY_CAP) throw new Error("too large");
             for (let at = 0; at < value.length; at += 256 * 1024) {
               const data = bytesToBase64(value.subarray(at, at + 256 * 1024));
-              if (!this.#send(JSON.stringify({ t: "http_body", id, data, last: false }))) return;
+              if (
+                !this.#send(
+                  JSON.stringify({ t: "http_body", id, data, last: false }),
+                )
+              )
+                return;
             }
           }
-          this.#send(JSON.stringify({ t: "http_body", id, data: "", last: true }));
+          this.#send(
+            JSON.stringify({ t: "http_body", id, data: "", last: true }),
+          );
         } catch {
           this.#send(JSON.stringify({ t: "http_cancel", id }));
           this.#settle(id)?.reject(
@@ -606,7 +681,9 @@ export class LinkCore {
       TUNNEL_HEAD_TIMEOUT_MS,
       `Port ${request.port} did not answer in time.`,
     );
-    const headers = request.headers.filter(([name]) => !HOP_BY_HOP_HEADERS.has(name.toLowerCase()));
+    const headers = request.headers.filter(
+      ([name]) => !HOP_BY_HOP_HEADERS.has(name.toLowerCase()),
+    );
     if (!this.#send(JSON.stringify({ t: "ws", id, ...request, headers }))) {
       this.#settle(id);
       waited.catch(() => {});
@@ -650,7 +727,9 @@ export class LinkCore {
 
     if (frame.t === "err") {
       this.#endBody(frame.id, new RemoteError(frame.code, frame.message));
-      this.#settle(frame.id)?.reject(new RemoteError(frame.code, frame.message));
+      this.#settle(frame.id)?.reject(
+        new RemoteError(frame.code, frame.message),
+      );
       return;
     }
     if (frame.t === "term_result") {
@@ -666,7 +745,8 @@ export class LinkCore {
         this.#send(JSON.stringify({ t: "ws_close", id, code, reason }));
       };
       // Opened for somebody who stopped waiting: closed again.
-      if (waiter?.kind !== "ws") return void this.#send(JSON.stringify({ t: "ws_close", id }));
+      if (waiter?.kind !== "ws")
+        return void this.#send(JSON.stringify({ t: "ws_close", id }));
       const events = new ReadableStream<TunnelSocketEvent>({
         start: (controller) => void this.#sockets.set(id, controller),
         cancel: () => hangUp(1001, "Nobody is listening"),
@@ -694,7 +774,9 @@ export class LinkCore {
     }
     if (frame.t === "ws_data") {
       try {
-        this.#sockets.get(frame.id)?.enqueue({ data: frame.data, binary: frame.binary });
+        this.#sockets
+          .get(frame.id)
+          ?.enqueue({ data: frame.data, binary: frame.binary });
       } catch {
         // Nobody is reading any more.
       }
@@ -712,7 +794,10 @@ export class LinkCore {
         start: (controller) => {
           const timer = setTimeout(() => {
             this.#send(JSON.stringify({ t: "http_cancel", id }));
-            this.#endBody(id, new RemoteError("timeout", "The answer took too long."));
+            this.#endBody(
+              id,
+              new RemoteError("timeout", "The answer took too long."),
+            );
           }, TUNNEL_TIMEOUT_MS);
           this.#bodies.set(id, { controller, timer });
         },
@@ -736,7 +821,11 @@ export class LinkCore {
     if (frame.t === "exec_result") {
       const waiter = this.#settle(frame.id);
       if (waiter?.kind === "exec") {
-        waiter.resolve({ stdout: frame.stdout, stderr: frame.stderr, exitCode: frame.exitCode });
+        waiter.resolve({
+          stdout: frame.stdout,
+          stderr: frame.stderr,
+          exitCode: frame.exitCode,
+        });
       }
       return;
     }
@@ -754,7 +843,10 @@ export class LinkCore {
         // What else it sends of this read is not waited for, and is dropped as it arrives.
         this.#settle(frame.id);
         waiter.reject(
-          new RemoteError("too_large", "The file is larger than may be read from the computer."),
+          new RemoteError(
+            "too_large",
+            "The file is larger than may be read from the computer.",
+          ),
         );
         return;
       }
@@ -766,7 +858,9 @@ export class LinkCore {
       for (let seq = 0; seq < count; seq++) {
         const chunk = waiter.chunks.get(seq);
         if (chunk === undefined) {
-          waiter.reject(new RemoteError("io", "The file transfer arrived incomplete."));
+          waiter.reject(
+            new RemoteError("io", "The file transfer arrived incomplete."),
+          );
           return;
         }
         bytes.set(chunk, offset);

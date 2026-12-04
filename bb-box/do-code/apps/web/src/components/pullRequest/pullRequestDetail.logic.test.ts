@@ -1,7 +1,10 @@
 import { serializeLegacyContextMessage } from "@do-code/shared/composerContextLegacySend";
 import { describe, expect, it } from "vite-plus/test";
 import { formatInlineContextReference } from "~/lib/composerContextReferences";
-import { buildMessageContext, reviewCommentContextReference } from "~/lib/composerContextRecords";
+import {
+  buildMessageContext,
+  reviewCommentContextReference,
+} from "~/lib/composerContextRecords";
 
 import { buildPullRequestReferenceContext } from "./pullRequestDetail.logic";
 
@@ -16,27 +19,34 @@ describe("asking about a change rather than working on it", () => {
     isDraft: false,
   };
 
-  it.each(["", "Please consider "])("keeps the words sent with a PR reference %j", (prose) => {
-    const comment = buildPullRequestReferenceContext(base);
-    const draftText = prose + formatInlineContextReference(reviewCommentContextReference(comment));
-    const context = buildMessageContext({
-      terminalContexts: [],
-      reviewComments: [comment],
-    });
-    expect(context?.records[0]).toMatchObject({ pullRequest: base });
-    const legacyText = serializeLegacyContextMessage({
-      text: draftText,
-      records: context!.records,
-    });
-    expect(legacyText).toContain(base.url);
-    expect(legacyText).toContain(prose);
-    expect(legacyText).not.toContain("do-code-context://");
-  });
+  it.each(["", "Please consider "])(
+    "keeps the words sent with a PR reference %j",
+    (prose) => {
+      const comment = buildPullRequestReferenceContext(base);
+      const draftText =
+        prose +
+        formatInlineContextReference(reviewCommentContextReference(comment));
+      const context = buildMessageContext({
+        terminalContexts: [],
+        reviewComments: [comment],
+      });
+      expect(context?.records[0]).toMatchObject({ pullRequest: base });
+      const legacyText = serializeLegacyContextMessage({
+        text: draftText,
+        records: context!.records,
+      });
+      expect(legacyText).toContain(base.url);
+      expect(legacyText).toContain(prose);
+      expect(legacyText).not.toContain("do-code-context://");
+    },
+  );
 
   it("builds a neutral composer reference without prescribing an action", () => {
     const context = buildPullRequestReferenceContext(base);
 
-    expect(context.pullRequest).toEqual(expect.objectContaining({ number: 42, state: "open" }));
+    expect(context.pullRequest).toEqual(
+      expect.objectContaining({ number: 42, state: "open" }),
+    );
     expect(context.text).toContain("https://github.com/acme/widgets/pull/42");
     expect(context.text).not.toContain("Do not change any code");
     expect(context.text).not.toContain("Walk through this pull request");

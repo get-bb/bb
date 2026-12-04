@@ -2,7 +2,10 @@
 // gateway, in what order, with what the page holds of the thread.
 import type { ThreadSummary } from "@do-code/protocol";
 import { describe, expect, it } from "vitest";
-import { createThreadCommands, type ThreadCommandsDeps } from "../../src/page/threadCommands.ts";
+import {
+  createThreadCommands,
+  type ThreadCommandsDeps,
+} from "../../src/page/threadCommands.ts";
 import { summaryOf } from "./harness.ts";
 
 const T = "thr_1";
@@ -10,11 +13,17 @@ const image = { mimeType: "image/png", data: "iVBORw0KGgo=" };
 
 /** The page as the commands see it, with what each part was asked. */
 const page = (
-  rows: ThreadSummary[] = [summaryOf({ id: T, model: "echo/echo-1", thinking: "low" })],
+  rows: ThreadSummary[] = [
+    summaryOf({ id: T, model: "echo/echo-1", thinking: "low" }),
+  ],
 ) => {
   const held = new Map(rows.map((row) => [row.id, row]));
   const said: string[] = [];
-  const calls: { op: string; input: Record<string, unknown>; keepalive: boolean }[] = [];
+  const calls: {
+    op: string;
+    input: Record<string, unknown>;
+    keepalive: boolean;
+  }[] = [];
   let gate: Promise<void> = Promise.resolve();
   const deps: ThreadCommandsDeps = {
     ready: () => gate,
@@ -26,7 +35,8 @@ const page = (
       held.set(summary.id, summary);
     },
     refresh: async (threadId) => void said.push(`refresh ${threadId}`),
-    launching: (threadId, messageId) => void said.push(`launching ${threadId} ${messageId}`),
+    launching: (threadId, messageId) =>
+      void said.push(`launching ${threadId} ${messageId}`),
     attached: async (attachments) => {
       said.push(`attached ${attachments.length}`);
       return { images: [image], sent: async () => void said.push("sent") };
@@ -41,7 +51,10 @@ const page = (
       calls.push({ ...call, keepalive: options?.keepalive === true });
       said.push(call.op);
       if (call.op === "threads.create")
-        held.set(String(call.input.id), summaryOf({ id: String(call.input.id) }));
+        held.set(
+          String(call.input.id),
+          summaryOf({ id: String(call.input.id) }),
+        );
       return { ok: true };
     },
   };
@@ -64,19 +77,31 @@ const message = {
 describe("a message", () => {
   it("for the thread's own model is one send, kept alive, and then the row is read again", async () => {
     const { commands, said, calls } = page();
-    await commands.send({ ...message, model: { model: "echo/echo-1", thinking: "low" } });
+    await commands.send({
+      ...message,
+      model: { model: "echo/echo-1", thinking: "low" },
+    });
     expect(said).toEqual(["threads.send", `refresh ${T}`]);
     expect(calls[0]).toMatchObject({
       op: "threads.send",
       keepalive: true,
-      input: { threadId: T, text: "hello", messageId: "msg_1", delivery: "auto" },
+      input: {
+        threadId: T,
+        text: "hello",
+        messageId: "msg_1",
+        delivery: "auto",
+      },
     });
     expect(calls[0]!.input.requestId).toEqual(expect.any(String));
   });
 
   it("for another model configures the thread first", async () => {
     const { commands, said } = page();
-    await commands.send({ ...message, delivery: "steer", model: { model: "acme/thinker" } });
+    await commands.send({
+      ...message,
+      delivery: "steer",
+      model: { model: "acme/thinker" },
+    });
     expect(said).toEqual(["threads.configure", "threads.send", `refresh ${T}`]);
   });
 
@@ -85,10 +110,21 @@ describe("a message", () => {
     await commands.send({
       ...message,
       attachments: [
-        { type: "image", id: "upl_1", name: "a.png", mimeType: "image/png", sizeBytes: 9 },
+        {
+          type: "image",
+          id: "upl_1",
+          name: "a.png",
+          mimeType: "image/png",
+          sizeBytes: 9,
+        },
       ],
     });
-    expect(said).toEqual(["attached 1", "threads.send", "sent", `refresh ${T}`]);
+    expect(said).toEqual([
+      "attached 1",
+      "threads.send",
+      "sent",
+      `refresh ${T}`,
+    ]);
     expect(calls[0]!.input.images).toEqual([image]);
   });
 
@@ -104,13 +140,20 @@ describe("a message", () => {
     const { commands, calls, hold } = page();
     let open = () => {};
     hold(new Promise<void>((resolve) => (open = resolve)));
-    const sending = commands.send({ ...message, model: { model: "acme/thinker" } });
+    const sending = commands.send({
+      ...message,
+      model: { model: "acme/thinker" },
+    });
     commands.flush();
     expect(calls).toEqual([
       {
         op: "threads.send",
         keepalive: true,
-        input: expect.objectContaining({ threadId: T, text: "hello", messageId: "msg_1" }),
+        input: expect.objectContaining({
+          threadId: T,
+          text: "hello",
+          messageId: "msg_1",
+        }),
       },
     ]);
     const flushed = calls[0]!.input.requestId;
@@ -133,7 +176,13 @@ describe("a message", () => {
     void commands.send({
       ...message,
       attachments: [
-        { type: "image", id: "upl_1", name: "a.png", mimeType: "image/png", sizeBytes: 9 },
+        {
+          type: "image",
+          id: "upl_1",
+          name: "a.png",
+          mimeType: "image/png",
+          sizeBytes: 9,
+        },
       ],
     });
     commands.flush();
@@ -193,8 +242,8 @@ describe("the thread's queue", () => {
       "threads.queueResume",
     ]);
     expect(said.filter((one) => one.startsWith("refresh"))).toHaveLength(5);
-    await expect(commands.queueEdit({ threadId: T, queuedId: "q", text: "" })).rejects.toThrow(
-      "A queued message needs some text.",
-    );
+    await expect(
+      commands.queueEdit({ threadId: T, queuedId: "q", text: "" }),
+    ).rejects.toThrow("A queued message needs some text.");
   });
 });

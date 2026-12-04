@@ -11,7 +11,10 @@ const KILLED_EXIT_CODE = 137;
 const KILL_AFTER_SECONDS = 5;
 
 export function execDeadline(timeoutMs: number | undefined): number {
-  return Math.max(1, Math.min(timeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS, MAX_EXEC_TIMEOUT_MS));
+  return Math.max(
+    1,
+    Math.min(timeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS, MAX_EXEC_TIMEOUT_MS),
+  );
 }
 
 /**
@@ -37,11 +40,16 @@ export function boundedShell(command: string, timeoutMs: number): string {
 }
 
 /** Whether an exit code means the deadline stopped the command, given how long it ran. */
-export function hitDeadline(exitCode: number, elapsedMs: number, timeoutMs: number): boolean {
+export function hitDeadline(
+  exitCode: number,
+  elapsedMs: number,
+  timeoutMs: number,
+): boolean {
   // 137 is also what a command killed for any other reason reports, so it only counts once the
   // deadline has passed.
   return (
-    exitCode === TIMEOUT_EXIT_CODE || (exitCode === KILLED_EXIT_CODE && elapsedMs >= timeoutMs)
+    exitCode === TIMEOUT_EXIT_CODE ||
+    (exitCode === KILLED_EXIT_CODE && elapsedMs >= timeoutMs)
   );
 }
 
@@ -72,7 +80,11 @@ if [ ! -w "$d" ]; then echo 'Permission denied' >&2; exit 1; fi`;
   } catch {
     // The machine cannot be asked; report what the provider said.
   }
-  return new SandboxError("unknown", cause instanceof Error ? cause.message : String(cause), path);
+  return new SandboxError(
+    "unknown",
+    cause instanceof Error ? cause.message : String(cause),
+    path,
+  );
 }
 
 /** Whole-file transfer that reports failures as `SandboxError`s, for use with `shellFs`. */
@@ -139,7 +151,10 @@ export function remoteMachine<M>(options: RemoteMachineOptions<M>) {
       let current = attached;
       if (current === undefined) {
         current = attach();
-      } else if (now() - usedAt > options.staleAfterMs && !(await alive(await current))) {
+      } else if (
+        now() - usedAt > options.staleAfterMs &&
+        !(await alive(await current))
+      ) {
         // Someone else may have attached while this was checking.
         current = attached === current ? attach() : (attached ?? attach());
       }
@@ -148,7 +163,8 @@ export function remoteMachine<M>(options: RemoteMachineOptions<M>) {
       try {
         return await operation(machine);
       } catch (error) {
-        if (error instanceof SandboxError || (await alive(machine))) throw error;
+        if (error instanceof SandboxError || (await alive(machine)))
+          throw error;
         const next = attached === current ? attach() : (attached ?? attach());
         const result = await operation(await next);
         usedAt = now();

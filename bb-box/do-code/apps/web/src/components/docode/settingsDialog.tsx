@@ -54,14 +54,22 @@ export function TaskDialog({
       footer={
         footer === undefined ? undefined : (
           <LayoutFooter hasDivider={false}>
-            <div className="flex flex-wrap items-center justify-end gap-2">{footer}</div>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {footer}
+            </div>
           </LayoutFooter>
         )
       }
     />
   );
   return (
-    <Dialog isOpen={open} onOpenChange={onOpenChange} width={width} purpose={purpose} {...rest}>
+    <Dialog
+      isOpen={open}
+      onOpenChange={onOpenChange}
+      width={width}
+      purpose={purpose}
+      {...rest}
+    >
       {onSubmit === undefined ? (
         layout
       ) : (

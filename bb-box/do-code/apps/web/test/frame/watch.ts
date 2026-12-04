@@ -4,7 +4,12 @@
 import type { BrowserContext, Frame, Page, Request } from "playwright-core";
 
 /** A request a page made: its whole address, what it is for, and the document it came from. */
-export type Asked = { url: string; type: string; frame: string; method: string };
+export type Asked = {
+  url: string;
+  type: string;
+  frame: string;
+  method: string;
+};
 
 /**
  * The requests to another host than the platform's that the app's frame may make, each by name
@@ -19,7 +24,8 @@ export const ALLOWED_ELSEWHERE: ReadonlyArray<{
     // until an app can declare what its frame may load.
     name: "pictures, video and link icons in a message, from wherever its writer says",
     allows: (asked) =>
-      isAppFrame(asked.frame) && (asked.type === "image" || asked.type === "media"),
+      isAppFrame(asked.frame) &&
+      (asked.type === "image" || asked.type === "media"),
   },
 ];
 
@@ -60,7 +66,8 @@ export function watchRequests(page: Page) {
       frame: frameOf(request),
       method: request.method(),
     });
-    if (new URL(request.url()).pathname.endsWith("/events")) streams.add(request);
+    if (new URL(request.url()).pathname.endsWith("/events"))
+      streams.add(request);
     else open.add(request);
     last = Date.now();
   });
@@ -93,7 +100,8 @@ export function watchRequests(page: Page) {
     async quiet(timeoutMs = 60_000, settleMs = 1_000) {
       const until = Date.now() + timeoutMs;
       while (open.size > 0 || Date.now() - last < settleMs) {
-        if (Date.now() > until) throw new Error(`Still on their way: ${onTheirWay()}`);
+        if (Date.now() > until)
+          throw new Error(`Still on their way: ${onTheirWay()}`);
         await page.waitForTimeout(200);
       }
     },
@@ -113,8 +121,10 @@ export function watchRequests(page: Page) {
     paths: () => asked.map((one) => new URL(one.url).pathname),
     /** How many posts went to a path that begins so (a preflight is not one). */
     posts: (prefix: string) =>
-      asked.filter((one) => one.method === "POST" && new URL(one.url).pathname.startsWith(prefix))
-        .length,
+      asked.filter(
+        (one) =>
+          one.method === "POST" && new URL(one.url).pathname.startsWith(prefix),
+      ).length,
   };
 }
 
@@ -148,17 +158,26 @@ export async function watchStorage(context: BrowserContext) {
   );
   await context.addInitScript(() => {
     const tell = (kind: string, what: string) =>
-      (globalThis as { __doCodeStorage?: (kind: string, what: string) => void }).__doCodeStorage?.(
-        kind,
-        what,
-      );
+      (
+        globalThis as { __doCodeStorage?: (kind: string, what: string) => void }
+      ).__doCodeStorage?.(kind, what);
     tell("documents", "");
-    for (const name of ["localStorage", "sessionStorage", "indexedDB"] as const) {
+    for (const name of [
+      "localStorage",
+      "sessionStorage",
+      "indexedDB",
+    ] as const) {
       // Where the browser defines it: the window itself, or one of its prototypes.
       let owner: object | null = globalThis;
-      while (owner !== null && Object.getOwnPropertyDescriptor(owner, name) === undefined)
+      while (
+        owner !== null &&
+        Object.getOwnPropertyDescriptor(owner, name) === undefined
+      )
         owner = Object.getPrototypeOf(owner) as object | null;
-      const described = owner === null ? undefined : Object.getOwnPropertyDescriptor(owner, name);
+      const described =
+        owner === null
+          ? undefined
+          : Object.getOwnPropertyDescriptor(owner, name);
       if (described?.get === undefined) {
         tell("unwatched", name);
         continue;

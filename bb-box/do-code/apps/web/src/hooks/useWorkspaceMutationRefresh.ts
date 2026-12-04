@@ -24,7 +24,13 @@ export function useWorkspaceMutationRefresh(input: {
   readonly refresh: () => void;
   readonly resourceKey: string;
 }): void {
-  const { enabled = true, loadingAfresh = false, mutationId, refresh, resourceKey } = input;
+  const {
+    enabled = true,
+    loadingAfresh = false,
+    mutationId,
+    refresh,
+    resourceKey,
+  } = input;
   const handledTokenRef = useRef<string | null>(null);
   const seenResourceKeyRef = useRef<string | null>(null); // do-code
 

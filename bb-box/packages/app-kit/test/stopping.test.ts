@@ -26,12 +26,27 @@ vi.hoisted(() => {
 const api = defineApi({
   name: "test.bb.stopping",
   permissions: { use: { title: "Use", grantedTo: "member", apps: true } },
-  operations: { ping: query({ permission: "use", input: s.object({}), output: s.object({}) }) },
-  topics: { ticks: topic({ permission: "use", keyed: false, events: { tick: s.object({}) } }) },
+  operations: {
+    ping: query({
+      permission: "use",
+      input: s.object({}),
+      output: s.object({}),
+    }),
+  },
+  topics: {
+    ticks: topic({
+      permission: "use",
+      keyed: false,
+      events: { tick: s.object({}) },
+    }),
+  },
 });
 
 /** What the platform answers next: its status and its error. */
-let answer = { status: 503, error: { name: "Unavailable", message: "", from: "platform" } };
+let answer = {
+  status: 503,
+  error: { name: "Unavailable", message: "", from: "platform" },
+};
 const platform = createServer((request, response) => {
   request.resume();
   request.on("end", () => {
@@ -41,8 +56,11 @@ const platform = createServer((request, response) => {
 });
 
 beforeAll(async () => {
-  await new Promise<void>((resolve) => platform.listen(0, "127.0.0.1", resolve));
-  process.env["BB_PLATFORM_URL"] = `http://127.0.0.1:${(platform.address() as AddressInfo).port}`;
+  await new Promise<void>((resolve) =>
+    platform.listen(0, "127.0.0.1", resolve),
+  );
+  process.env["BB_PLATFORM_URL"] =
+    `http://127.0.0.1:${(platform.address() as AddressInfo).port}`;
   process.env["BB_WORKSPACE"] = "wsp_test";
 });
 afterAll(async () => {
@@ -60,7 +78,11 @@ const asks = {
 test("each ask of a stopping platform rejects with PlatformStopping", async () => {
   answer = {
     status: 503,
-    error: { name: "Unavailable", message: "The platform is stopping.", from: "platform" },
+    error: {
+      name: "Unavailable",
+      message: "The platform is stopping.",
+      from: "platform",
+    },
   };
   for (const [name, ask] of Object.entries(asks)) {
     const error = await ask().then(
@@ -69,16 +91,31 @@ test("each ask of a stopping platform rejects with PlatformStopping", async () =
     );
     expect(error, name).toBeInstanceOf(PlatformStopping);
     expect(error, name).toBeInstanceOf(BbError);
-    expect(error, name).toMatchObject({ name: "Unavailable", status: 503, from: "platform" });
-    expect((error as Error).message, name).toContain("The platform is stopping.");
+    expect(error, name).toMatchObject({
+      name: "Unavailable",
+      status: 503,
+      from: "platform",
+    });
+    expect((error as Error).message, name).toContain(
+      "The platform is stopping.",
+    );
   }
 });
 
 test("any other refusal is not PlatformStopping", async () => {
   for (const other of [
-    { status: 502, error: { name: "BackendUnavailable", message: "No.", from: "platform" } },
-    { status: 503, error: { name: "Unavailable", message: "No.", from: "app" } },
-    { status: 500, error: { name: "Failed", message: "No.", from: "platform" } },
+    {
+      status: 502,
+      error: { name: "BackendUnavailable", message: "No.", from: "platform" },
+    },
+    {
+      status: 503,
+      error: { name: "Unavailable", message: "No.", from: "app" },
+    },
+    {
+      status: 500,
+      error: { name: "Failed", message: "No.", from: "platform" },
+    },
   ]) {
     answer = other;
     for (const [name, ask] of Object.entries(asks)) {
@@ -87,7 +124,9 @@ test("any other refusal is not PlatformStopping", async () => {
         (error: unknown) => error,
       );
       expect(error, `${name} ${other.status}`).toBeInstanceOf(Error);
-      expect(error, `${name} ${other.status}`).not.toBeInstanceOf(PlatformStopping);
+      expect(error, `${name} ${other.status}`).not.toBeInstanceOf(
+        PlatformStopping,
+      );
     }
   }
 });

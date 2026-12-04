@@ -1,5 +1,12 @@
 import { EnvironmentId } from "@do-code/shared/types";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { fileContextReference } from "./composerContextRecords";
@@ -30,7 +37,8 @@ vi.mock("../toasts", () => ({ toastManager: { add: mocks.toast } }));
 vi.mock("~/model/state/atomCommand", () => ({
   executeAtomQuery: mocks.executeAtomQuery,
   runAtomCommand: mocks.runAtomCommand,
-  squashAtomCommandFailure: (result: { readonly error: unknown }) => result.error,
+  squashAtomCommandFailure: (result: { readonly error: unknown }) =>
+    result.error,
 }));
 
 vi.mock("../rpc/atomRegistry", async () => {
@@ -47,7 +55,10 @@ vi.mock("../state/connection", () => ({
 vi.mock("../state/pages", () => ({
   pageLink: mocks.createAssetUrl,
   isPageMissing: (error: unknown) =>
-    typeof error === "object" && error !== null && "_tag" in error && error._tag === "PageMissing",
+    typeof error === "object" &&
+    error !== null &&
+    "_tag" in error &&
+    error._tag === "PageMissing",
 }));
 
 // The page's uploads, said to `runAtomCommand` as the commands they were, so each test reads
@@ -55,15 +66,24 @@ vi.mock("../state/pages", () => ({
 vi.mock("../state/uploads", () => ({
   placeUpload: (upload: unknown) =>
     mocks
-      .runAtomCommand({}, mocks.createUploadUrl, upload, { reportFailure: false })
+      .runAtomCommand({}, mocks.createUploadUrl, upload, {
+        reportFailure: false,
+      })
       .then(
         (result: {
           readonly _tag: string;
           readonly error?: unknown;
-          readonly value: { readonly attachmentId: string; readonly relativeUrl: string };
+          readonly value: {
+            readonly attachmentId: string;
+            readonly relativeUrl: string;
+          };
         }) => {
           if (result._tag !== "Success") throw result.error;
-          return { id: result.value.attachmentId, url: result.value.relativeUrl, expiresAt: 1 };
+          return {
+            id: result.value.attachmentId,
+            url: result.value.relativeUrl,
+            expiresAt: 1,
+          };
         },
       ),
   deleteUpload: (attachmentId: string) => {
@@ -164,7 +184,9 @@ class TestXmlHttpRequest {
 const firstEnvironment = EnvironmentId.make("environment-1");
 
 function makeImage(id: string): ComposerImageAttachment {
-  const file = new File([new Uint8Array([1, 2, 3])], `${id}.png`, { type: "image/png" });
+  const file = new File([new Uint8Array([1, 2, 3])], `${id}.png`, {
+    type: "image/png",
+  });
   return {
     type: "image",
     id,
@@ -193,7 +215,9 @@ function makeFile(id: string): ComposerFileAttachment {
 const connectionStates = Atom.make({ phase: "connected" });
 
 function setConnected(_environmentId: EnvironmentId, connected: boolean) {
-  appAtomRegistry.set(connectionStates, { phase: connected ? "connected" : "backoff" });
+  appAtomRegistry.set(connectionStates, {
+    phase: connected ? "connected" : "backoff",
+  });
 }
 
 describe("attachmentUploadQueue", () => {
@@ -207,9 +231,15 @@ describe("attachmentUploadQueue", () => {
     mocks.runAtomCommand.mockReset();
     mocks.readEnvironmentScope.mockReset().mockReturnValue(true);
     mocks.readPreparedConnection.mockReset();
-    mocks.readPreparedConnection.mockReturnValue({ httpBaseUrl: "https://environment.test/" });
+    mocks.readPreparedConnection.mockReturnValue({
+      httpBaseUrl: "https://environment.test/",
+    });
     mocks.runAtomCommand.mockImplementation(
-      async (_registry: unknown, command: unknown, target: { readonly name?: string }) => {
+      async (
+        _registry: unknown,
+        command: unknown,
+        target: { readonly name?: string },
+      ) => {
         if (command === mocks.createUploadUrl) {
           const attachmentId = `pending-${TEST_SERVER_ID}-${target.name}`;
           return {
@@ -228,7 +258,9 @@ describe("attachmentUploadQueue", () => {
   });
 
   afterEach(() => {
-    for (const imageId of Object.keys(useAttachmentUploadStore.getState().uploadsByImageId)) {
+    for (const imageId of Object.keys(
+      useAttachmentUploadStore.getState().uploadsByImageId,
+    )) {
       releaseAttachmentUpload(imageId);
     }
     vi.unstubAllGlobals();
@@ -326,7 +358,9 @@ describe("attachmentUploadQueue", () => {
   });
 
   it("does not mint queued uploads after access is revoked", async () => {
-    const images = Array.from({ length: 4 }, (_, index) => makeImage(`queued-${index}`));
+    const images = Array.from({ length: 4 }, (_, index) =>
+      makeImage(`queued-${index}`),
+    );
     for (const image of images) {
       startAttachmentUpload({ image });
     }
@@ -366,7 +400,10 @@ describe("attachmentUploadQueue", () => {
       "https://environment.test/api/attachments/upload/pending-primary-image-1.png",
     );
     request.progress(1, 3);
-    expect(readAttachmentUpload(image.id)).toMatchObject({ status: "uploading", progress: 1 / 3 });
+    expect(readAttachmentUpload(image.id)).toMatchObject({
+      status: "uploading",
+      progress: 1 / 3,
+    });
 
     const settled = awaitAttachmentUploads([image.id]);
     request.complete();
@@ -484,7 +521,9 @@ describe("attachmentUploadQueue", () => {
       TestXmlHttpRequest.requests[0]!.complete();
       await settled;
 
-      expect(useComposerDraftStore.getState().getComposerDraft(draftId)?.files).toMatchObject([
+      expect(
+        useComposerDraftStore.getState().getComposerDraft(draftId)?.files,
+      ).toMatchObject([
         {
           id: file.id,
           uploadedAttachmentId: "pending-primary-background.pdf",
@@ -506,7 +545,9 @@ describe("attachmentUploadQueue", () => {
       let settled = awaitAttachmentUploads([file.id]);
       TestXmlHttpRequest.requests[0]!.complete(500);
       await settled;
-      expect(store.getComposerDraft(draftId)?.files[0]?.uploadedAttachmentId).toBeUndefined();
+      expect(
+        store.getComposerDraft(draftId)?.files[0]?.uploadedAttachmentId,
+      ).toBeUndefined();
       retryAttachmentUpload({ image: file, draftTarget: draftId });
       await tick();
       settled = awaitAttachmentUploads([file.id]);
@@ -560,14 +601,19 @@ describe("attachmentUploadQueue", () => {
       });
       await awaitAttachmentUploads([file.id]);
 
-      const marker = useComposerDraftStore.getState().getComposerDraft(draftId)?.files[0];
+      const marker = useComposerDraftStore.getState().getComposerDraft(draftId)
+        ?.files[0];
       expect(readAttachmentUpload(file.id)).toBeUndefined();
       expect(marker?.uploadedAttachmentId).toBeUndefined();
       expect(marker && composerFileNeedsReattach(marker)).toBe(true);
 
-      const replacementBytes = new File([new Uint8Array([1, 2, 3])], file.name, {
-        type: file.mimeType,
-      });
+      const replacementBytes = new File(
+        [new Uint8Array([1, 2, 3])],
+        file.name,
+        {
+          type: file.mimeType,
+        },
+      );
       const replacement: ComposerFileAttachment = {
         type: "file",
         id: "expired-repicked",
@@ -577,9 +623,9 @@ describe("attachmentUploadQueue", () => {
         file: replacementBytes,
       };
       useComposerDraftStore.getState().addFiles(draftId, [replacement]);
-      expect(useComposerDraftStore.getState().getComposerDraft(draftId)?.files).toMatchObject([
-        { id: replacement.id, file: replacementBytes },
-      ]);
+      expect(
+        useComposerDraftStore.getState().getComposerDraft(draftId)?.files,
+      ).toMatchObject([{ id: replacement.id, file: replacementBytes }]);
 
       startAttachmentUpload({
         image: replacement,
@@ -590,7 +636,9 @@ describe("attachmentUploadQueue", () => {
       TestXmlHttpRequest.requests[0]!.complete();
       await settled;
 
-      expect(useComposerDraftStore.getState().getComposerDraft(draftId)?.files).toMatchObject([
+      expect(
+        useComposerDraftStore.getState().getComposerDraft(draftId)?.files,
+      ).toMatchObject([
         {
           id: replacement.id,
           uploadedAttachmentId: "pending-primary-expired.pdf",
@@ -616,7 +664,11 @@ describe("attachmentUploadQueue", () => {
     });
 
     startAttachmentUpload({ image: file });
-    for (let hop = 0; hop < 20 && TestXmlHttpRequest.requests.length === 0; hop += 1) {
+    for (
+      let hop = 0;
+      hop < 20 && TestXmlHttpRequest.requests.length === 0;
+      hop += 1
+    ) {
       await tick();
     }
 
@@ -679,9 +731,12 @@ describe("attachmentUploadQueue", () => {
       await awaitAttachmentUploads([file.id]);
       expect(readAttachmentUpload(file.id)).toMatchObject({
         status: "failed",
-        reason: "Uploaded file could not be verified. Retry when the server reconnects.",
+        reason:
+          "Uploaded file could not be verified. Retry when the server reconnects.",
       });
-      expect(useComposerDraftStore.getState().getComposerDraft(draftId)?.files).toMatchObject([
+      expect(
+        useComposerDraftStore.getState().getComposerDraft(draftId)?.files,
+      ).toMatchObject([
         {
           uploadedAttachmentId: "pending-flaky-pdf",
         },
@@ -697,7 +752,9 @@ describe("attachmentUploadQueue", () => {
         status: "ready",
         attachmentId: "pending-flaky-pdf",
       });
-      expect(useComposerDraftStore.getState().getComposerDraft(draftId)?.files).toMatchObject([
+      expect(
+        useComposerDraftStore.getState().getComposerDraft(draftId)?.files,
+      ).toMatchObject([
         {
           uploadedAttachmentId: "pending-flaky-pdf",
         },
@@ -735,8 +792,8 @@ describe("attachmentUploadQueue", () => {
     const persistedRemoveCalls = mocks.runAtomCommand.mock.calls.filter(
       ([, command, target]) =>
         command === mocks.removeUpload &&
-        (target as { readonly input: { readonly attachmentId: string } }).input.attachmentId ===
-          "pending-moving-pdf",
+        (target as { readonly input: { readonly attachmentId: string } }).input
+          .attachmentId === "pending-moving-pdf",
     );
     expect(persistedRemoveCalls).toEqual([]);
   });
@@ -871,13 +928,15 @@ describe("attachmentUploadQueue", () => {
     const deleted = new Promise<void>((resolve) => {
       resolveDelete = resolve;
     });
-    mocks.runAtomCommand.mockImplementation((_registry: unknown, command: unknown) => {
-      if (command === mocks.createUploadUrl) {
-        return pendingMint;
-      }
-      resolveDelete();
-      return Promise.resolve({ _tag: "Success", value: undefined });
-    });
+    mocks.runAtomCommand.mockImplementation(
+      (_registry: unknown, command: unknown) => {
+        if (command === mocks.createUploadUrl) {
+          return pendingMint;
+        }
+        resolveDelete();
+        return Promise.resolve({ _tag: "Success", value: undefined });
+      },
+    );
 
     startAttachmentUpload({ image });
     releaseAttachmentUpload(image.id);
@@ -905,9 +964,15 @@ describe("attachmentUploadQueue", () => {
     const file = makeFile("big");
     startAttachmentUpload({ image: file });
     await awaitAttachmentUploads([file.id]);
-    expect(readAttachmentUpload(file.id)).toMatchObject({ status: "failed", reason: words });
+    expect(readAttachmentUpload(file.id)).toMatchObject({
+      status: "failed",
+      reason: words,
+    });
     expect(mocks.toast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Could not attach big.pdf", description: words }),
+      expect.objectContaining({
+        title: "Could not attach big.pdf",
+        description: words,
+      }),
     );
     expect(TestXmlHttpRequest.requests).toEqual([]);
   });
@@ -923,7 +988,10 @@ describe("attachmentUploadQueue", () => {
     await tick();
     expect(TestXmlHttpRequest.requests).toHaveLength(2);
     const first = TestXmlHttpRequest.requests[0]!;
-    first.complete(429, "You are sending 4 files already. Send this one once one of them is done.");
+    first.complete(
+      429,
+      "You are sending 4 files already. Send this one once one of them is done.",
+    );
     await tick();
     expect(readAttachmentUpload(held.id)?.status).not.toBe("failed");
     expect(mocks.toast).not.toHaveBeenCalled();
@@ -969,16 +1037,16 @@ describe("attachmentUploadQueue", () => {
       startAttachmentUpload({ image: refused, draftTarget: draftId });
       await awaitAttachmentUploads([refused.id]);
       // Still shown, with why.
-      expect(store.getComposerDraft(draftId)?.files.map((file) => file.id)).toEqual([
-        refused.id,
-        other.id,
-      ]);
+      expect(
+        store.getComposerDraft(draftId)?.files.map((file) => file.id),
+      ).toEqual([refused.id, other.id]);
       const kept = Object.values(
-        partializeComposerDraftStoreState(useComposerDraftStore.getState()).draftsByThreadKey,
+        partializeComposerDraftStoreState(useComposerDraftStore.getState())
+          .draftsByThreadKey,
       );
-      expect(kept.flatMap((draft) => (draft.files ?? []).map((file) => file.id))).toEqual([
-        other.id,
-      ]);
+      expect(
+        kept.flatMap((draft) => (draft.files ?? []).map((file) => file.id)),
+      ).toEqual([other.id]);
       // Tried again and taken: kept like any other.
       retryAttachmentUpload({ image: refused, draftTarget: draftId });
       await tick();
@@ -987,7 +1055,8 @@ describe("attachmentUploadQueue", () => {
       await settled;
       expect(
         Object.values(
-          partializeComposerDraftStoreState(useComposerDraftStore.getState()).draftsByThreadKey,
+          partializeComposerDraftStoreState(useComposerDraftStore.getState())
+            .draftsByThreadKey,
         ).flatMap((draft) => (draft.files ?? []).map((file) => file.id)),
       ).toEqual([refused.id, other.id]);
       expect(kept.map((draft) => draft.prompt)).toEqual([
@@ -1008,9 +1077,15 @@ describe("attachmentUploadQueue", () => {
     const settled = awaitAttachmentUploads([file.id]);
     TestXmlHttpRequest.requests[0]!.complete(409, words);
     await settled;
-    expect(readAttachmentUpload(file.id)).toMatchObject({ status: "failed", reason: words });
+    expect(readAttachmentUpload(file.id)).toMatchObject({
+      status: "failed",
+      reason: words,
+    });
     expect(mocks.toast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Could not attach too-many.pdf", description: words }),
+      expect.objectContaining({
+        title: "Could not attach too-many.pdf",
+        description: words,
+      }),
     );
   });
 });

@@ -10,7 +10,9 @@ import {
 describe("the server's one workspace", () => {
   it("is known once the thread list has arrived, and keeps its identity", () => {
     const knownAtom = Atom.make(false);
-    const projects = createEnvironmentProjectAtoms({ threadsKnownAtom: knownAtom });
+    const projects = createEnvironmentProjectAtoms({
+      threadsKnownAtom: knownAtom,
+    });
     const registry = AtomRegistry.make();
     try {
       expect(registry.get(projects.projectAtom)).toBeNull();

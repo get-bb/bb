@@ -85,14 +85,24 @@ export type TestDeployment = NodeDeployment & {
    * of the routes that are not operations (`Deployment.serve`), as a member, and answer as HTTP.
    * For tests written against the old gateway: what runs is the adapter's call.
    */
-  request(userId: string | null, method: string, path: string, body?: unknown): Promise<Response>;
+  request(
+    userId: string | null,
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<Response>;
   /**
    * The same for a request as it came (a test's own HTTP server passes them on): its member is
    * named in `x-test-user`, as the platform would vouch for them.
    */
   handle(request: Request): Promise<Response>;
   /** The same, reading the JSON it answers, failing on an error status. */
-  api<T>(userId: string, method: string, path: string, body?: unknown): Promise<T>;
+  api<T>(
+    userId: string,
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<T>;
   /**
    * Follow a thread as a page does on bb box until `done` says so: subscribe to its `thread`
    * topic, read `threads.state`, apply the events after the position it was read at, and read it
@@ -133,7 +143,9 @@ const open = new Set<{ close(): Promise<void> }>();
  * and the daemons of its sandboxes would otherwise outlive the run.
  */
 export async function closeTestDeployments(): Promise<void> {
-  await Promise.all([...open].map((deployment) => deployment.close().catch(() => undefined)));
+  await Promise.all(
+    [...open].map((deployment) => deployment.close().catch(() => undefined)),
+  );
 }
 
 // Under vitest that happens by itself when a test file ends, after the file's own hooks.
@@ -167,10 +179,16 @@ function topics() {
   const members = new Map<string, Published<MemberEvent>[]>();
   const waiting = new Set<() => void>();
   let count = 0;
-  const add = <E>(lists: Map<string, Published<E>[]>, key: string, event: E): string => {
+  const add = <E>(
+    lists: Map<string, Published<E>[]>,
+    key: string,
+    event: E,
+  ): string => {
     const text = JSON.stringify(event);
     if (new TextEncoder().encode(text).length > 64 * 1024) {
-      throw new Error(`An event of ${text.length} characters is over the platform's 64 KB.`);
+      throw new Error(
+        `An event of ${text.length} characters is over the platform's 64 KB.`,
+      );
     }
     const position = `p${++count}`;
     let list = lists.get(key);
@@ -183,19 +201,28 @@ function topics() {
   const live: Live = {
     thread: async (threadId, item) => {
       const fault = faults.thread?.(threadId, item);
-      if (fault === "fail") throw new Error("The platform did not take it (a test said so).");
+      if (fault === "fail")
+        throw new Error("The platform did not take it (a test said so).");
       if (typeof fault === "object" && "hold" in fault) await fault.hold;
       add(threads, threadId, item);
-      if (fault === "late") throw new Error("The platform's answer was late (a test said so).");
-      if (typeof fault === "object" && "answerAfter" in fault) await fault.answerAfter;
+      if (fault === "late")
+        throw new Error("The platform's answer was late (a test said so).");
+      if (typeof fault === "object" && "answerAfter" in fault)
+        await fault.answerAfter;
     },
     member: async (userId, event) => void add(members, userId, event),
     revoke: async (threadId, userId, message) => {
       if (faults.revoke?.(threadId, userId) === true) {
-        throw new Error("The platform did not take the revoke (a test said so).");
+        throw new Error(
+          "The platform did not take the revoke (a test said so).",
+        );
       }
       for (const one of subscriptions) {
-        if (one.threadId !== threadId || (userId !== null && one.userId !== userId)) continue;
+        if (
+          one.threadId !== threadId ||
+          (userId !== null && one.userId !== userId)
+        )
+          continue;
         one.ended = { name: "Forbidden", message };
         // Nothing published after this reaches it.
         one.until = threads.get(threadId)?.length ?? 0;
@@ -248,7 +275,8 @@ export async function createTestDeployment(
     faults?: TopicFaults;
   } = {},
 ): Promise<TestDeployment> {
-  const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "docode-test-"));
+  const dataDir =
+    options.dataDir ?? mkdtempSync(join(tmpdir(), "docode-test-"));
   const people = new Map<string, Member>();
   const published = topics();
   Object.assign(published.faults, options.faults);
@@ -269,22 +297,32 @@ export async function createTestDeployment(
       ...options.env,
     },
     plugins: options.plugins ?? [],
-    ...(options.threadHost === undefined ? {} : { threadHost: options.threadHost }),
+    ...(options.threadHost === undefined
+      ? {}
+      : { threadHost: options.threadHost }),
     onReport: (error) => console.error("[test deployment]", error),
   });
-  const evicting = options.evictBetweenCalls ?? process.env.DOCODE_TEST_EVICT === "1";
+  const evicting =
+    options.evictBetweenCalls ?? process.env.DOCODE_TEST_EVICT === "1";
   const memberOf = (userId: string): Member => {
     const member = people.get(userId);
-    if (member === undefined) throw new OpError("forbidden", `${userId} is not a member`);
+    if (member === undefined)
+      throw new OpError("forbidden", `${userId} is not a member`);
     return member;
   };
   let doors: ReturnType<typeof createDoorTable> | undefined;
-  const op: TestDeployment["op"] = async <T>(userId: string, name: string, input: object = {}) => {
+  const op: TestDeployment["op"] = async <T>(
+    userId: string,
+    name: string,
+    input: object = {},
+  ) => {
     if (evicting) await deployment.evict();
     // As it went over the wire, both ways.
     const given = JSON.parse(JSON.stringify(input)) as unknown;
     const answer = await deployment.call(memberOf(userId), name, given);
-    return (answer === undefined ? undefined : JSON.parse(JSON.stringify(answer))) as T;
+    return (
+      answer === undefined ? undefined : JSON.parse(JSON.stringify(answer))
+    ) as T;
   };
   const handle: TestDeployment["handle"] = async (asked) => {
     try {
@@ -293,21 +331,27 @@ export async function createTestDeployment(
       const member = userId === null ? null : (people.get(userId) ?? null);
       const routed = await deployment.serve(asked, member);
       if (routed !== undefined) return routed;
-      if (member === null) return Response.json({ error: "Sign in first" }, { status: 401 });
+      if (member === null)
+        return Response.json({ error: "Sign in first" }, { status: 401 });
       const url = new URL(asked.url);
       const ops = await deployment.operations();
       if (url.pathname.startsWith(OPS_PREFIX) && asked.method === "POST") {
         const name = decodeURIComponent(url.pathname.slice(OPS_PREFIX.length));
         const op = ops.get(name);
-        if (op === undefined) return Response.json({ error: "No such operation" }, { status: 404 });
+        if (op === undefined)
+          return Response.json({ error: "No such operation" }, { status: 404 });
         const input = await doorInput(op, asked, {});
         return doorResponse(op, await deployment.call(member, name, input));
       }
       doors ??= createDoorTable([...ops.values()]);
       const match = doors.match(asked.method, url.pathname);
-      if (match === null) return Response.json({ error: "Not found" }, { status: 404 });
+      if (match === null)
+        return Response.json({ error: "Not found" }, { status: 404 });
       const input = await doorInput(match.op, asked, match.params);
-      return doorResponse(match.op, await deployment.call(member, match.op.name, input));
+      return doorResponse(
+        match.op,
+        await deployment.call(member, match.op.name, input),
+      );
     } catch (error) {
       return errorResponse(error);
     }
@@ -342,7 +386,10 @@ export async function createTestDeployment(
     faults: published.faults,
     async subscribe(userId, threadId) {
       const member = people.get(userId);
-      if (member === undefined || !(await deployment.mayRead(member, threadId))) {
+      if (
+        member === undefined ||
+        !(await deployment.mayRead(member, threadId))
+      ) {
         return {
           status: 403,
           events: () => [],
@@ -362,7 +409,8 @@ export async function createTestDeployment(
       return {
         status: 200,
         items,
-        events: () => items().map(({ at: _at, ...event }) => event as ThreadTopicEvent),
+        events: () =>
+          items().map(({ at: _at, ...event }) => event as ThreadTopicEvent),
         ended: () => held.ended,
         stop: () => void published.subscriptions.delete(held),
       };
@@ -372,7 +420,10 @@ export async function createTestDeployment(
       // The platform ends everything the member had open, then the backend hears of it.
       for (const held of published.subscriptions) {
         if (held.userId !== userId) continue;
-        held.ended = { name: "Forbidden", message: "You are no longer a member here." };
+        held.ended = {
+          name: "Forbidden",
+          message: "You are no longer a member here.",
+        };
         held.until = published.thread(held.threadId).length;
         published.subscriptions.delete(held);
       }
@@ -386,7 +437,10 @@ export async function createTestDeployment(
         name,
         email: `${id}@example.com`,
         // As the platform had them, unless it says otherwise.
-        role: role ?? people.get(id)?.role ?? (people.size === 0 ? "owner" : "member"),
+        role:
+          role ??
+          people.get(id)?.role ??
+          (people.size === 0 ? "owner" : "member"),
       };
       people.set(id, member);
       // The platform's member list has them from now on, whether or not they have called.
@@ -396,7 +450,9 @@ export async function createTestDeployment(
     async api<T>(userId: string, method: string, path: string, body?: unknown) {
       const response = await request(userId, method, path, body);
       if (!response.ok) {
-        throw new Error(`${method} ${path} answered ${response.status}: ${await response.text()}`);
+        throw new Error(
+          `${method} ${path} answered ${response.status}: ${await response.text()}`,
+        );
       }
       return (response.status === 204 ? null : await response.json()) as T;
     },
@@ -405,17 +461,24 @@ export async function createTestDeployment(
         throw new Error(`${userId} may not follow ${threadId}`);
       }
       const from = published.thread(threadId).length;
-      const { at, ...first } = await op<ThreadStateAt>(userId, "threads.state", { threadId });
+      const { at, ...first } = await op<ThreadStateAt>(
+        userId,
+        "threads.state",
+        { threadId },
+      );
       if (at === null) throw new Error("The thread was read with no mark.");
       return {
         states: () => {
           let state: ThreadState = first;
           let held: ThreadMark = at;
           const all = [state];
-          for (const { event: item } of published.thread(threadId).slice(from)) {
+          for (const { event: item } of published
+            .thread(threadId)
+            .slice(from)) {
             const place = placeThreadItem(held, item);
             if (place === "skip") continue;
-            if (place === "reread") throw new Error("The page was told to read again.");
+            if (place === "reread")
+              throw new Error("The page was told to read again.");
             state = reduceThread(state, item as ThreadEvent) ?? state;
             held = item.at;
             all.push(state);
@@ -434,7 +497,11 @@ export async function createTestDeployment(
       let state: ThreadState | undefined;
       let held: ThreadMark | undefined;
       const read = async () => {
-        const { at, ...rest } = await op<ThreadStateAt>(userId, "threads.state", { threadId });
+        const { at, ...rest } = await op<ThreadStateAt>(
+          userId,
+          "threads.state",
+          { threadId },
+        );
         if (at === null) throw new Error("The thread was read with no mark.");
         state = rest;
         held = at;
@@ -468,7 +535,9 @@ export async function createTestDeployment(
                 messages: state.messages.map((message) => [
                   message.role,
                   message.parts.map((part) =>
-                    part.type === "text" ? `text:${part.text.slice(0, 40)}` : part.type,
+                    part.type === "text"
+                      ? `text:${part.text.slice(0, 40)}`
+                      : part.type,
                   ),
                 ]),
               },

@@ -2,13 +2,19 @@ import { definePlugin, type ServerApi } from "@do-code/plugin";
 import { defineTool, GenerationTask, hook, Type } from "@do-code/plugin/agent";
 import type { ThreadState, ThreadSummary } from "@do-code/protocol";
 import type { ActorHost } from "@do-code/runtime";
-import { createTestDeployment, type TestDeployment } from "@do-code/server/testing";
+import {
+  createTestDeployment,
+  type TestDeployment,
+} from "@do-code/server/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { builtinPlugins } from "../index.ts";
 import { standInComputerPlugin } from "./stand-in-computer.ts";
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-async function until(what: () => boolean | Promise<boolean>, ms = 10_000): Promise<void> {
+async function until(
+  what: () => boolean | Promise<boolean>,
+  ms = 10_000,
+): Promise<void> {
   const end = Date.now() + ms;
   while (!(await what())) {
     if (Date.now() > end) throw new Error("Waited too long");
@@ -101,7 +107,11 @@ async function deployment(): Promise<TestDeployment> {
 
 const state = (threadId: string) =>
   bb!.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${threadId}/state`);
-const send = (threadId: string, text: string, more: Record<string, unknown> = {}) =>
+const send = (
+  threadId: string,
+  text: string,
+  more: Record<string, unknown> = {},
+) =>
   bb!.api("sawyer", "POST", `/api/v1/threads/${threadId}/messages`, {
     text,
     requestId: crypto.randomUUID(),
@@ -112,7 +122,9 @@ const start = (text: string) =>
 
 /** Move the thread's clock on, waking the thread every twenty seconds of it as its alarm does. */
 async function pass(threadId: string, ms: number): Promise<void> {
-  const threads = bb!.platform.threads as unknown as { wake(name: string): Promise<void> };
+  const threads = bb!.platform.threads as unknown as {
+    wake(name: string): Promise<void>;
+  };
   await threads.wake(threadId);
   for (let gone = 0; gone < ms; gone += 20_000) {
     clock.offset += 20_000;
@@ -128,7 +140,9 @@ describe("a thread that is looked at on every wake-up for a run that stopped mak
     await pass(thread.id, 10 * 60_000);
     const found = await state(thread.id);
     expect(found.busy).toBe(true);
-    expect(JSON.stringify(found.messages.at(-1)?.parts)).toContain('"status":"running"');
+    expect(JSON.stringify(found.messages.at(-1)?.parts)).toContain(
+      '"status":"running"',
+    );
     expect(JSON.stringify(found.messages)).not.toContain(STALLED);
     // Not replaced either: the call was made once.
     expect(held.holding).toBe(1);
@@ -167,7 +181,9 @@ describe("a thread that is looked at on every wake-up for a run that stopped mak
     });
     const found = await state(thread.id);
     expect(found.messages.at(-1)?.status).toBe("done");
-    expect(JSON.stringify(found.messages.at(-1)?.parts)).toContain("hello there");
+    expect(JSON.stringify(found.messages.at(-1)?.parts)).toContain(
+      "hello there",
+    );
     expect(stalledLines()).toEqual([]);
   }, 60_000);
 
@@ -175,7 +191,10 @@ describe("a thread that is looked at on every wake-up for a run that stopped mak
     await deployment();
     const thread = await start("/tool hang {}");
     await until(() => held.holding === 1);
-    await send(thread.id, "after that", { delivery: "queue", messageId: "q-1" });
+    await send(thread.id, "after that", {
+      delivery: "queue",
+      messageId: "q-1",
+    });
     await pass(thread.id, 10 * 60_000);
     const found = await state(thread.id);
     expect(found.busy).toBe(true);
@@ -213,7 +232,9 @@ describe("a thread that is looked at on every wake-up for a run that stopped mak
     expect(stalledLines()[0]).toContain("hang:");
     await pass(thread.id, 60_000);
     expect(stalledLines()).toHaveLength(1);
-    expect(JSON.stringify((await state(thread.id)).messages)).not.toContain(STALLED);
+    expect(JSON.stringify((await state(thread.id)).messages)).not.toContain(
+      STALLED,
+    );
     // A whole time after that with nothing running still: ended, and the thread says so.
     await pass(thread.id, 60_000);
     expect(stalledLines()).toHaveLength(2);
@@ -232,11 +253,13 @@ describe("a thread that is looked at on every wake-up for a run that stopped mak
     await until(async () => {
       const found = await state(thread.id);
       const last = found.messages.at(-1);
-      return !found.busy && last?.role === "assistant" && last.status === "done";
+      return (
+        !found.busy && last?.role === "assistant" && last.status === "done"
+      );
     });
-    expect(JSON.stringify((await state(thread.id)).messages.at(-1)?.parts)).toContain(
-      "hello again",
-    );
+    expect(
+      JSON.stringify((await state(thread.id)).messages.at(-1)?.parts),
+    ).toContain("hello again");
     // And it is not ended a second time.
     await pass(thread.id, 5 * 60_000);
     expect(stalledLines()).toHaveLength(2);

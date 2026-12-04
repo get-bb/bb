@@ -3,14 +3,27 @@
  * long as asked, counting how many are held at once (`wait`), publishes on `jobs/<key>` (`poke`) and on `news` (`say`), and ends
  * itself (`exit`), so the platform starts it again.
  */
-import { type AppCaller, BbError, type Caller, call, publish, serve } from "@bb-box/app-kit";
+import {
+  type AppCaller,
+  BbError,
+  type Caller,
+  call,
+  publish,
+  serve,
+} from "@bb-box/app-kit";
 import { clientApi } from "../client/api.ts";
 import { servantApi } from "./api.ts";
 
 const seen = (caller: Caller | AppCaller) =>
   caller.id === undefined
     ? { app: caller.app, via: caller.via }
-    : { id: caller.id, name: caller.name, role: caller.role, app: caller.app, via: caller.via };
+    : {
+        id: caller.id,
+        name: caller.name,
+        role: caller.role,
+        app: caller.app,
+        via: caller.via,
+      };
 let pokes = 0;
 let says = 0;
 /** Calls to `wait` held now, and the most held at once. */
@@ -32,7 +45,10 @@ serve(
       }
     },
     poke: async ({ key }) => ({
-      position: await publish(servantApi, "jobs", key, { type: "poked", n: ++pokes }),
+      position: await publish(servantApi, "jobs", key, {
+        type: "poked",
+        n: ++pokes,
+      }),
     }),
     say: async () => {
       await publish(servantApi, "news", undefined, { type: "said", n: ++says });
@@ -42,7 +58,10 @@ serve(
       try {
         return await call(clientApi, "bounce", { depth: depth + 1 });
       } catch (error) {
-        return { depth, ended: error instanceof BbError ? error.name : String(error) };
+        return {
+          depth,
+          ended: error instanceof BbError ? error.name : String(error),
+        };
       }
     },
     exit: () => {
@@ -56,7 +75,8 @@ serve(
   {
     maySubscribe: {
       // Only the app the key names, as itself: as Machines answers for its `jobs`.
-      jobs: (key, caller) => caller.id === undefined && key.startsWith(`${caller.app}.`),
+      jobs: (key, caller) =>
+        caller.id === undefined && key.startsWith(`${caller.app}.`),
     },
   },
 );

@@ -166,15 +166,19 @@ export const rules = {
     ((machine.traits.provision === "api" && machine.traits.state === "blank") ||
       machine.owner === "workspace"),
   /** Has somebody's things on it, so it is used only when it is named. */
-  neverByDefault: (machine: Ruled): boolean => machine.traits.state === "lived-in",
+  neverByDefault: (machine: Ruled): boolean =>
+    machine.traits.state === "lived-in",
   /** Whether a thread may still use it is asked at every use, and not every few seconds. */
-  checkedEveryUse: (machine: Ruled): boolean => machine.traits.state === "lived-in",
+  checkedEveryUse: (machine: Ruled): boolean =>
+    machine.traits.state === "lived-in",
   /** Stopped when its thread lets go of it, and deleted with its thread. */
   endsWithThread: (machine: Ruled, threadId: string): boolean =>
-    machine.traits.lifecycle === "managed" && machine.owner === `thread:${threadId}`,
+    machine.traits.lifecycle === "managed" &&
+    machine.owner === `thread:${threadId}`,
   /** Has a person who decides who else uses it: sharing and requests are about these. */
   hasAPersonToAsk: (machine: Ruled): boolean =>
-    machine.traits.provision === "enrolled" && machine.owner.startsWith("user:"),
+    machine.traits.provision === "enrolled" &&
+    machine.owner.startsWith("user:"),
   /** How the agent is told to work there. */
   advice: (traits: ConnectorTraits): string =>
     traits.state === "blank"

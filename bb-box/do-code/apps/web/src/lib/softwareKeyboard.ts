@@ -4,7 +4,9 @@ type VirtualKeyboard = EventTarget & {
 };
 
 type KeyboardWindow = Pick<Window, "innerHeight" | "visualViewport"> & {
-  readonly navigator: Navigator & { readonly virtualKeyboard?: VirtualKeyboard };
+  readonly navigator: Navigator & {
+    readonly virtualKeyboard?: VirtualKeyboard;
+  };
 };
 
 const KEYBOARD_THRESHOLD = 150;
@@ -17,7 +19,10 @@ function viewportSnapshot(viewport: VisualViewport) {
   };
 }
 
-export function createSoftwareKeyboardStore(win: KeyboardWindow | undefined, isDesktop: boolean) {
+export function createSoftwareKeyboardStore(
+  win: KeyboardWindow | undefined,
+  isDesktop: boolean,
+) {
   const listeners = new Set<() => void>();
   let viewportOpen = false;
   const viewport = isDesktop ? undefined : win?.visualViewport;
@@ -27,7 +32,10 @@ export function createSoftwareKeyboardStore(win: KeyboardWindow | undefined, isD
   const getSnapshot = () => {
     // Chromium can expose the API while withholding geometry outside overlay mode.
     // Keep the browser's automatic viewport resizing instead of enabling overlays.
-    if (keyboard && (keyboard.overlaysContent || keyboard.boundingRect.height > 0)) {
+    if (
+      keyboard &&
+      (keyboard.overlaysContent || keyboard.boundingRect.height > 0)
+    ) {
       return keyboard.boundingRect.height > 0;
     }
     return viewportOpen;
@@ -64,7 +72,9 @@ export function createSoftwareKeyboardStore(win: KeyboardWindow | undefined, isD
       if (viewport) {
         previous = viewportSnapshot(viewport);
         // A composer can mount after the keyboard has already opened.
-        viewportOpen = win.innerHeight - previous.height * previous.scale > KEYBOARD_THRESHOLD;
+        viewportOpen =
+          win.innerHeight - previous.height * previous.scale >
+          KEYBOARD_THRESHOLD;
         viewport.addEventListener("resize", onViewportResize);
       }
       keyboard?.addEventListener("geometrychange", notify);

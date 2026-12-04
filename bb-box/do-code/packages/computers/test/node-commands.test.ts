@@ -14,11 +14,20 @@ const open = (shell?: string) => {
   });
   return { home, io, jobs: io.jobs!("agent") };
 };
-const exec = (io: ReturnType<typeof open>["io"], command: string, cwd?: string) =>
-  io.exec(command, { timeoutMs: 10_000, env: {}, ...(cwd === undefined ? {} : { cwd }) });
+const exec = (
+  io: ReturnType<typeof open>["io"],
+  command: string,
+  cwd?: string,
+) =>
+  io.exec(command, {
+    timeoutMs: 10_000,
+    env: {},
+    ...(cwd === undefined ? {} : { cwd }),
+  });
 
 /** A command that kills every process whose arguments hold its own text, then says it lived. */
-const selfKill = () => `pkill -f "docode-self-kill-${crypto.randomUUID()}"; echo "survived $?"`;
+const selfKill = () =>
+  `pkill -f "docode-self-kill-${crypto.randomUUID()}"; echo "survived $?"`;
 
 describe("a command the daemon runs", () => {
   it("is not in its shell's arguments, so `pkill -f` in it does not kill that shell", async () => {
@@ -88,10 +97,16 @@ describe("a job the daemon runs", () => {
     for (let round = 0; round < 10; round++) {
       const id = `stopped-${round}`;
       expect(
-        await jobs.start({ id, command: "echo up; sleep 60", lifeMs: 60_000 }, { waitMs: 0 }),
+        await jobs.start(
+          { id, command: "echo up; sleep 60", lifeMs: 60_000 },
+          { waitMs: 0 },
+        ),
       ).toMatchObject({ state: "running" });
       await jobs.stop(id);
-      expect((await jobs.check([id]))[id]).toMatchObject({ state: "exited", exitCode: 143 });
+      expect((await jobs.check([id]))[id]).toMatchObject({
+        state: "exited",
+        exitCode: 143,
+      });
       await jobs.remove([id]);
     }
   });

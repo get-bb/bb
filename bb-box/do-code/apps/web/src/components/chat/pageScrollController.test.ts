@@ -102,13 +102,19 @@ describe("page scroll helpers", () => {
   });
 
   test("leaves page keys to IME composition", () => {
-    expect(getTimelinePageScrollKey(composerPageScrollEvent({ isComposing: true }))).toBeNull();
-    expect(getTimelinePageScrollKey(composerPageScrollEvent({ keyCode: 229 }))).toBeNull();
+    expect(
+      getTimelinePageScrollKey(composerPageScrollEvent({ isComposing: true })),
+    ).toBeNull();
+    expect(
+      getTimelinePageScrollKey(composerPageScrollEvent({ keyCode: 229 })),
+    ).toBeNull();
   });
 
   test("leaves page keys to an overflowing composer until it reaches the boundary", () => {
     expect(
-      getTimelinePageScrollKey(composerPageScrollEvent({ scrollHeight: 600, scrollTop: 0 })),
+      getTimelinePageScrollKey(
+        composerPageScrollEvent({ scrollHeight: 600, scrollTop: 0 }),
+      ),
     ).toBeNull();
     expect(
       getTimelinePageScrollKey(
@@ -132,7 +138,9 @@ describe("page scroll helpers", () => {
       ),
     ).toBe("PageUp");
     expect(
-      getTimelinePageScrollKey(composerPageScrollEvent({ scrollHeight: 600, scrollTop: 400 })),
+      getTimelinePageScrollKey(
+        composerPageScrollEvent({ scrollHeight: 600, scrollTop: 400 }),
+      ),
     ).toBe("PageDown");
   });
 
@@ -148,13 +156,17 @@ describe("page scroll helpers", () => {
       ),
     ).toBe("PageUp");
     expect(
-      getTimelinePageScrollKey(composerPageScrollEvent({ scrollHeight: 600, scrollTop: 399.5 })),
+      getTimelinePageScrollKey(
+        composerPageScrollEvent({ scrollHeight: 600, scrollTop: 399.5 }),
+      ),
     ).toBe("PageDown");
   });
 
   test("ramps multiplier over time and caps at the max velocity", () => {
     expect(getPageScrollMultiplier(0)).toBe(1);
-    expect(getPageScrollMultiplier(PAGE_SCROLL_ACCELERATION_MS / 2)).toBeCloseTo(1.5);
+    expect(
+      getPageScrollMultiplier(PAGE_SCROLL_ACCELERATION_MS / 2),
+    ).toBeCloseTo(1.5);
     expect(getPageScrollMultiplier(PAGE_SCROLL_ACCELERATION_MS * 5)).toBe(
       PAGE_SCROLL_MAX_MULTIPLIER,
     );
@@ -230,8 +242,12 @@ describe("createPageScrollController", () => {
 
         if (!reducedMotion) {
           clock.advanceBy(16);
-          expect(container.scrollTop).toBeGreaterThan(Math.min(start, destination));
-          expect(container.scrollTop).toBeLessThan(Math.max(start, destination));
+          expect(container.scrollTop).toBeGreaterThan(
+            Math.min(start, destination),
+          );
+          expect(container.scrollTop).toBeLessThan(
+            Math.max(start, destination),
+          );
           clock.advanceBy(PAGE_SCROLL_ANIMATION_MS);
         }
         expect(container.scrollTop).toBeCloseTo(destination, 5);

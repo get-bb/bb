@@ -4,8 +4,14 @@
 import { cpSync, existsSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const built = fileURLToPath(new URL("../../../do-code/apps/web/dist", import.meta.url));
+const built = fileURLToPath(
+  new URL("../../../do-code/apps/web/dist", import.meta.url),
+);
 const served = fileURLToPath(new URL("../dist", import.meta.url));
-if (!existsSync(`${built}/index.html`)) throw new Error(`Build the web app first: ${built}`);
+if (!existsSync(`${built}/index.html`))
+  throw new Error(`Build the web app first: ${built}`);
 rmSync(served, { recursive: true, force: true });
-cpSync(built, served, { recursive: true, filter: (path) => !path.endsWith(".map") });
+cpSync(built, served, {
+  recursive: true,
+  filter: (path) => !path.endsWith(".map"),
+});

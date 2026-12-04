@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { GHOSTTY_CELL_WIDE, type GhosttyCell, type GhosttySnapshot } from "./core";
+import {
+  GHOSTTY_CELL_WIDE,
+  type GhosttyCell,
+  type GhosttySnapshot,
+} from "./core";
 import {
   ghosttyTextRunEnd,
   measureGhosttyCell,
@@ -24,14 +28,18 @@ const cell = (text: string, wide = 0): GhosttyCell => ({
 
 describe("terminalGridSize", () => {
   it("matches the mobile renderer's cell-and-padding sizing model", () => {
-    expect(terminalGridSize(808, 408, { width: 10, height: 20, baseline: 15 }, 4)).toEqual({
+    expect(
+      terminalGridSize(808, 408, { width: 10, height: 20, baseline: 15 }, 4),
+    ).toEqual({
       cols: 80,
       rows: 20,
     });
   });
 
   it("never sends an invalid zero-sized terminal to libghostty", () => {
-    expect(terminalGridSize(0, 0, { width: 10, height: 20, baseline: 15 }, 4)).toEqual({
+    expect(
+      terminalGridSize(0, 0, { width: 10, height: 20, baseline: 15 }, 4),
+    ).toEqual({
       cols: 1,
       rows: 1,
     });
@@ -42,8 +50,16 @@ describe("measureGhosttyCell", () => {
   it("uses descender-aware metrics and the mobile terminal line-height", () => {
     const measureText = (text: string) =>
       text === "M"
-        ? { width: 7.2, actualBoundingBoxAscent: 9, actualBoundingBoxDescent: 0 }
-        : { width: 14.4, actualBoundingBoxAscent: 9, actualBoundingBoxDescent: 3 };
+        ? {
+            width: 7.2,
+            actualBoundingBoxAscent: 9,
+            actualBoundingBoxDescent: 0,
+          }
+        : {
+            width: 14.4,
+            actualBoundingBoxAscent: 9,
+            actualBoundingBoxDescent: 3,
+          };
     const context = {
       font: "",
       measureText,
@@ -228,7 +244,9 @@ describe("renderGhosttySnapshot", () => {
       cursorBlinking: false,
       cursorStyle: 1,
       dirtyRows: new Set([0]),
-      rowData: [{ cells, text: "abx", isWrapContinuation: false, wrapsToNext: false }],
+      rowData: [
+        { cells, text: "abx", isWrapContinuation: false, wrapsToNext: false },
+      ],
     };
 
     renderGhosttySnapshot({
@@ -306,7 +324,12 @@ describe("renderGhosttySnapshot", () => {
       canvas: { width: 200, height: 80 },
       beginPath: () => {},
       clip: () => {},
-      fillRect: (_left: number, top: number, _width: number, height: number) => {
+      fillRect: (
+        _left: number,
+        top: number,
+        _width: number,
+        height: number,
+      ) => {
         if (height === 16) clearedRows.push(top);
       },
       fillText: () => {},

@@ -31,14 +31,20 @@ const reaching =
       return await fetcher(url, init);
     } catch (error) {
       // An address the server will not call is the user's to fix; say which rule it broke.
-      if (error instanceof BlockedAddressError) throw new SkillError(error.message);
+      if (error instanceof BlockedAddressError)
+        throw new SkillError(error.message);
       throw new SkillError(`Could not reach ${new URL(url).host}.`);
     }
   };
 
 /** A response's body, read no further than `limit`: its declared length is only a claim. */
-async function limited(response: Response, url: string, limit: number): Promise<Uint8Array> {
-  const tooLarge = () => new SkillError(`${url} is too large to be a skill file.`);
+async function limited(
+  response: Response,
+  url: string,
+  limit: number,
+): Promise<Uint8Array> {
+  const tooLarge = () =>
+    new SkillError(`${url} is too large to be a skill file.`);
   if (declaredTooLarge(response.headers, limit)) {
     await response.body?.cancel().catch(() => {});
     throw tooLarge();
@@ -50,7 +56,8 @@ async function limited(response: Response, url: string, limit: number): Promise<
 
 async function text(fetcher: Fetch, url: string): Promise<string> {
   const response = await fetcher(url, { headers: { "user-agent": "do-code" } });
-  if (!response.ok) throw new SkillError(`Could not fetch ${url} (HTTP ${response.status}).`);
+  if (!response.ok)
+    throw new SkillError(`Could not fetch ${url} (HTTP ${response.status}).`);
   return new TextDecoder().decode(await limited(response, url, TEXT_LIMIT));
 }
 
@@ -68,7 +75,9 @@ function parseGithub(
   url: URL,
 ): { owner: string; repo: string; ref?: string; path: string } | undefined {
   if (url.hostname !== "github.com") return undefined;
-  const [owner, repo, kind, ref, ...rest] = url.pathname.split("/").filter(Boolean);
+  const [owner, repo, kind, ref, ...rest] = url.pathname
+    .split("/")
+    .filter(Boolean);
   if (!owner || !repo) return undefined;
   const name = repo.replace(/\.git$/, "");
   if (kind === undefined) return { owner, repo: name, path: "" };
@@ -76,7 +85,9 @@ function parseGithub(
   let path = rest.join("/");
   // A link to the SKILL.md itself means its directory.
   if (kind === "blob")
-    path = path.endsWith(SKILL_FILE) ? path.slice(0, -SKILL_FILE.length).replace(/\/$/, "") : path;
+    path = path.endsWith(SKILL_FILE)
+      ? path.slice(0, -SKILL_FILE.length).replace(/\/$/, "")
+      : path;
   return { owner, repo: name, ref, path };
 }
 
@@ -90,10 +101,15 @@ async function fetchGithub(
     const query = target.ref ? `?ref=${encodeURIComponent(target.ref)}` : "";
     const api = `https://api.github.com/repos/${target.owner}/${target.repo}/contents/${path}${query}`;
     const response = await fetcher(api, {
-      headers: { accept: "application/vnd.github+json", "user-agent": "do-code" },
+      headers: {
+        accept: "application/vnd.github+json",
+        "user-agent": "do-code",
+      },
     });
     if (response.status === 403 || response.status === 429) {
-      throw new SkillError("GitHub is rate-limiting requests from this server. Try again later.");
+      throw new SkillError(
+        "GitHub is rate-limiting requests from this server. Try again later.",
+      );
     }
     if (!response.ok)
       throw new SkillError(
@@ -107,7 +123,9 @@ async function fetchGithub(
     const skillPath = root === "" ? SKILL_FILE : `${root}/${SKILL_FILE}`;
     if (
       path === root &&
-      !entries.some((entry) => entry.type === "file" && entry.path === skillPath)
+      !entries.some(
+        (entry) => entry.type === "file" && entry.path === skillPath,
+      )
     ) {
       throw new SkillError(
         `No ${SKILL_FILE} was found there. Link to the directory that contains it.`,
@@ -126,7 +144,8 @@ async function fetchGithub(
           `That directory has more than ${MAX_SKILL_FILES} files; it is not one skill.`,
         );
       }
-      const relative = root === "" ? entry.path : entry.path.slice(root.length + 1);
+      const relative =
+        root === "" ? entry.path : entry.path.slice(root.length + 1);
       files[relative] = await text(fetcher, entry.download_url);
     }
   };
@@ -139,7 +158,10 @@ async function fetchGithub(
  * Fetch a skill the user pointed at: a GitHub repository or directory (every file in it), or a
  * direct link to a `SKILL.md` (that one file). Only https is followed.
  */
-export async function fetchSkill(rawUrl: string, fetcher: Fetch = fetch): Promise<FetchedSkill> {
+export async function fetchSkill(
+  rawUrl: string,
+  fetcher: Fetch = fetch,
+): Promise<FetchedSkill> {
   let url: URL;
   try {
     url = new URL(rawUrl.trim());
@@ -157,6 +179,7 @@ export async function fetchSkill(rawUrl: string, fetcher: Fetch = fetch): Promis
       `That URL is not a ${SKILL_FILE}: it has no frontmatter with a description.`,
     );
   }
-  const fallback = url.pathname.split("/").filter(Boolean).at(-2) ?? url.hostname;
+  const fallback =
+    url.pathname.split("/").filter(Boolean).at(-2) ?? url.hostname;
   return { name: nameFor(skillMd, fallback), files: { [SKILL_FILE]: skillMd } };
 }

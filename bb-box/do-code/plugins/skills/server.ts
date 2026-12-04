@@ -9,7 +9,10 @@ import {
   timeline,
 } from "@do-code/plugin";
 import { defineTool, section, Type } from "@do-code/plugin/agent";
-import type { PendingRequest, SkillSource as StoredSkillSource } from "@do-code/protocol";
+import type {
+  PendingRequest,
+  SkillSource as StoredSkillSource,
+} from "@do-code/protocol";
 import { type Fetch, guardedFetch } from "@do-code/runtime";
 import { machines } from "../machines/contract.ts";
 import { bundledSkills } from "./bundled-skills.ts";
@@ -87,14 +90,19 @@ const SkillsDoc = doc<SkillsState>("skills.list", () => ({
 type Asked = SkillRequestData & { createdAt: number };
 
 /** What a thread has asked the owner for and not been answered. */
-const AskedDoc = doc<{ requests: Record<string, Asked>; closed: string[] }>("skills.asked", () => ({
-  requests: {},
-  closed: [],
-}));
+const AskedDoc = doc<{ requests: Record<string, Asked>; closed: string[] }>(
+  "skills.asked",
+  () => ({
+    requests: {},
+    closed: [],
+  }),
+);
 
 /** The files of one such skill, as they were when it was asked for: what the owner approves. */
 const askedFilesDoc = (id: string) =>
-  doc<{ files: Record<string, string> }>(`skills.asked.${id}`, () => ({ files: {} }));
+  doc<{ files: Record<string, string> }>(`skills.asked.${id}`, () => ({
+    files: {},
+  }));
 
 /** What the row of an answered request is drawn from. */
 type Answered = { by: string; what: string; approved: boolean };
@@ -102,7 +110,9 @@ const ANSWERED = "skills.answered";
 
 /** One skill's files, keyed by skill name. Kept apart from the index so the index stays small. */
 const filesDoc = (name: string) =>
-  doc<{ files: Record<string, string> }>(`skills.skill.${name}`, () => ({ files: {} }));
+  doc<{ files: Record<string, string> }>(`skills.skill.${name}`, () => ({
+    files: {},
+  }));
 
 function summarize(name: string, entry: SkillEntry): SkillSummary {
   return {
@@ -116,9 +126,11 @@ function summarize(name: string, entry: SkillEntry): SkillSummary {
   };
 }
 
-const byName = (a: { name: string }, b: { name: string }) => (a.name < b.name ? -1 : 1);
+const byName = (a: { name: string }, b: { name: string }) =>
+  a.name < b.name ? -1 : 1;
 const bytes = (text: string) => new TextEncoder().encode(text).length;
-const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const reason = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
 /** A path as one word of a shell command. */
 const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 
@@ -140,7 +152,10 @@ const INTRO = `You have skills: saved instructions for particular kinds of task.
  * same skills always give the same text, so the prompt's cache holds while nothing changes.
  * `known` is false when the workspace's skills could not be read.
  */
-export function skillsText(offered: readonly SkillSummary[], known = true): string {
+export function skillsText(
+  offered: readonly SkillSummary[],
+  known = true,
+): string {
   const lines: string[] = [];
   let used = 0;
   let omitted = 0;
@@ -154,7 +169,8 @@ export function skillsText(offered: readonly SkillSummary[], known = true): stri
       used += line.length;
     }
   }
-  if (omitted > 0) lines.push(`(${omitted} more; list them with the skill tool.)`);
+  if (omitted > 0)
+    lines.push(`(${omitted} more; list them with the skill tool.)`);
   const none = known ? "(No skills yet.)" : "(Skills could not be read.)";
   return `${INTRO}\n\n${lines.length === 0 ? none : lines.join("\n")}`;
 }
@@ -187,8 +203,14 @@ export const skillsPlugin = definePlugin({
       render(data) {
         const { by, what, approved } = data as Answered;
         return approved
-          ? { title: `${by} made it the workspace's: ${what}`, status: "done" as const }
-          : { title: `${by} kept it out of the workspace: ${what}`, status: "error" as const };
+          ? {
+              title: `${by} made it the workspace's: ${what}`,
+              status: "done" as const,
+            }
+          : {
+              title: `${by} kept it out of the workspace: ${what}`,
+              status: "error" as const,
+            };
       },
     });
 
@@ -196,7 +218,9 @@ export const skillsPlugin = definePlugin({
     if (bb.realm === "store" && store !== null) {
       const index = store.doc(SkillsDoc);
       const changed = () =>
-        bb.emit(skills.changed, { scope: store.person === null ? "workspace" : "person" });
+        bb.emit(skills.changed, {
+          scope: store.person === null ? "workspace" : "person",
+        });
 
       /** What plugins ship, by name. The first source to ship a name has it. */
       const shipped = (): Map<string, ShippedSkill> => {
@@ -228,7 +252,10 @@ export const skillsPlugin = definePlugin({
         return found;
       };
 
-      const shippedSummary = (skill: ShippedSkill, state: SkillsState): SkillSummary => ({
+      const shippedSummary = (
+        skill: ShippedSkill,
+        state: SkillsState,
+      ): SkillSummary => ({
         name: skill.name,
         description: skill.description,
         source: "bundled",
@@ -236,12 +263,20 @@ export const skillsPlugin = definePlugin({
         enabled: !state.disabledBundled.includes(skill.name),
         updatedAt: 0,
         files: Object.keys(skill.contents).sort(),
-        ...(skill.needsRealPrograms === true ? { needsRealPrograms: true } : {}),
+        ...(skill.needsRealPrograms === true
+          ? { needsRealPrograms: true }
+          : {}),
       });
 
       /** A shipped skill this store still has as it was shipped. */
-      const shippedHere = (name: string, state: SkillsState): ShippedSkill | undefined => {
-        if (own(state.skills, name) !== undefined || state.removedBundled.includes(name)) {
+      const shippedHere = (
+        name: string,
+        state: SkillsState,
+      ): ShippedSkill | undefined => {
+        if (
+          own(state.skills, name) !== undefined ||
+          state.removedBundled.includes(name)
+        ) {
           return undefined;
         }
         return shipped().get(name);
@@ -249,9 +284,12 @@ export const skillsPlugin = definePlugin({
 
       const list = async (): Promise<SkillSummary[]> => {
         const state = await index.get();
-        const all = Object.entries(state.skills).map(([name, entry]) => summarize(name, entry));
+        const all = Object.entries(state.skills).map(([name, entry]) =>
+          summarize(name, entry),
+        );
         for (const skill of shipped().values()) {
-          if (shippedHere(skill.name, state) !== undefined) all.push(shippedSummary(skill, state));
+          if (shippedHere(skill.name, state) !== undefined)
+            all.push(shippedSummary(skill, state));
         }
         return all.sort(byName);
       };
@@ -264,8 +302,12 @@ export const skillsPlugin = definePlugin({
           return { ...summarize(name, entry), contents: { ...files } };
         }
         const skill = shippedHere(name, state);
-        if (skill === undefined) return fail("not_found", `There is no skill "${name}".`);
-        return { ...shippedSummary(skill, state), contents: { ...skill.contents } };
+        if (skill === undefined)
+          return fail("not_found", `There is no skill "${name}".`);
+        return {
+          ...shippedSummary(skill, state),
+          contents: { ...skill.contents },
+        };
       };
 
       /** Create or replace a skill from a complete set of files. */
@@ -277,7 +319,10 @@ export const skillsPlugin = definePlugin({
         create = false,
       ): Promise<SkillSummary> => {
         const description = validateSkill(name, files);
-        const total = Object.values(files).reduce((sum, content) => sum + bytes(content), 0);
+        const total = Object.values(files).reduce(
+          (sum, content) => sum + bytes(content),
+          0,
+        );
         if (total > MAX_SKILL_TOTAL_BYTES) {
           throw new SkillError(
             `The skill's files are ${total} bytes together; the limit is ${MAX_SKILL_TOTAL_BYTES}.`,
@@ -285,23 +330,33 @@ export const skillsPlugin = definePlugin({
         }
         const before = await index.get();
         const was = shippedHere(name, before);
-        const exists = own(before.skills, name) !== undefined || was !== undefined;
-        if (exists && create) return fail("conflict", `A skill named "${name}" already exists.`);
+        const exists =
+          own(before.skills, name) !== undefined || was !== undefined;
+        if (exists && create)
+          return fail("conflict", `A skill named "${name}" already exists.`);
         const full = `There are already ${MAX_SKILLS} skills. Remove one first.`;
-        if (!exists && Object.keys(before.skills).length >= MAX_SKILLS) throw new SkillError(full);
+        if (!exists && Object.keys(before.skills).length >= MAX_SKILLS)
+          throw new SkillError(full);
         // The files first: an index entry always has its files, whatever happens in between.
-        await store.doc(filesDoc(name)).update((state) => void (state.files = { ...files }));
+        await store
+          .doc(filesDoc(name))
+          .update((state) => void (state.files = { ...files }));
         const now = bb.now();
         const saved = await index.update((state) => {
           const existing = own(state.skills, name);
-          if (existing === undefined && Object.keys(state.skills).length >= MAX_SKILLS) {
+          if (
+            existing === undefined &&
+            Object.keys(state.skills).length >= MAX_SKILLS
+          ) {
             return undefined;
           }
-          const previous = existing?.source ?? (was === undefined ? undefined : "bundled");
+          const previous =
+            existing?.source ?? (was === undefined ? undefined : "bundled");
           const entry: SkillEntry = {
             description,
             // Editing a bundled or installed skill makes it this store's own.
-            source: previous === undefined || previous === source ? source : "agent",
+            source:
+              previous === undefined || previous === source ? source : "agent",
             origin: existing?.origin ?? origin,
             enabled: existing?.enabled ?? !state.disabledBundled.includes(name),
             createdAt: existing?.createdAt ?? now,
@@ -325,10 +380,14 @@ export const skillsPlugin = definePlugin({
       const notTheAgent = (caller: { door: string; role: string }) => {
         if (store.person !== null) return;
         if (caller.door === "agent") {
-          deny("The agent does not change everyone's skills by itself. The owner has to answer.");
+          deny(
+            "The agent does not change everyone's skills by itself. The owner has to answer.",
+          );
         }
         if (caller.role === "member") {
-          deny("Only the owner changes everyone's skills. Your own skills are yours to change.");
+          deny(
+            "Only the owner changes everyone's skills. Your own skills are yours to change.",
+          );
         }
       };
 
@@ -337,7 +396,8 @@ export const skillsPlugin = definePlugin({
         try {
           return await run();
         } catch (error) {
-          if (error instanceof SkillError) return fail("invalid", error.message);
+          if (error instanceof SkillError)
+            return fail("invalid", error.message);
           throw error;
         }
       };
@@ -353,7 +413,9 @@ export const skillsPlugin = definePlugin({
         notTheAgent(caller);
         return told(async () => {
           const guarded = guardedFetch(network, false);
-          const fetched = await fetchSkill(url, (address, init) => guarded(address, init));
+          const fetched = await fetchSkill(url, (address, init) =>
+            guarded(address, init),
+          );
           validateSkillName(fetched.name);
           return save(fetched.name, fetched.files, "installed", url.trim());
         });
@@ -367,12 +429,16 @@ export const skillsPlugin = definePlugin({
             entry.enabled = enabled;
             return summarize(name, entry);
           }
-          if (ships === undefined || state.removedBundled.includes(name)) return undefined;
-          state.disabledBundled = state.disabledBundled.filter((one) => one !== name);
+          if (ships === undefined || state.removedBundled.includes(name))
+            return undefined;
+          state.disabledBundled = state.disabledBundled.filter(
+            (one) => one !== name,
+          );
           if (!enabled) state.disabledBundled.push(name);
           return shippedSummary(ships, state);
         });
-        if (set === undefined) return fail("not_found", `There is no skill "${name}".`);
+        if (set === undefined)
+          return fail("not_found", `There is no skill "${name}".`);
         changed();
         return set;
       });
@@ -389,9 +455,12 @@ export const skillsPlugin = definePlugin({
           state.removedBundled.push(name);
           return "shipped" as const;
         });
-        if (removed === undefined) return fail("not_found", `There is no skill "${name}".`);
+        if (removed === undefined)
+          return fail("not_found", `There is no skill "${name}".`);
         if (removed === "written") {
-          await store.doc(filesDoc(name)).update((state) => void (state.files = {}));
+          await store
+            .doc(filesDoc(name))
+            .update((state) => void (state.files = {}));
         }
         changed();
         return { ok: true as const };
@@ -420,7 +489,10 @@ export const skillsPlugin = definePlugin({
      * The stored skills a thread is offered: the ones kept for its owner, and everyone's.
      * Where both have a name it is the owner's that is meant.
      */
-    const stored = async (): Promise<{ mine: SkillSummary[]; shared: SkillSummary[] }> => {
+    const stored = async (): Promise<{
+      mine: SkillSummary[];
+      shared: SkillSummary[];
+    }> => {
       const person = await starter();
       const [shared, kept] = await Promise.all([
         bb.call(skills.list, {}),
@@ -428,19 +500,27 @@ export const skillsPlugin = definePlugin({
       ]);
       // Every store is shipped the same skills: only what was written or installed for the
       // person is theirs to bring along.
-      const mine = (kept?.skills ?? []).filter((skill) => skill.source !== "bundled");
+      const mine = (kept?.skills ?? []).filter(
+        (skill) => skill.source !== "bundled",
+      );
       const names = new Set(mine.map((skill) => skill.name));
-      return { mine, shared: shared.skills.filter((skill) => !names.has(skill.name)) };
+      return {
+        mine,
+        shared: shared.skills.filter((skill) => !names.has(skill.name)),
+      };
     };
 
     /** One stored skill by name: the owner's own where they have one, or everyone's. */
-    const get = async (name: string): Promise<{ skill: SkillDetail; mine: boolean }> => {
+    const get = async (
+      name: string,
+    ): Promise<{ skill: SkillDetail; mine: boolean }> => {
       if ((await starter()) !== null) {
         try {
           const skill = await bb.call(skills.get, { scope: "person", name });
           if (skill.source !== "bundled") return { skill, mine: true };
         } catch (error) {
-          if (!(error instanceof OpError) || error.code !== "not_found") throw error;
+          if (!(error instanceof OpError) || error.code !== "not_found")
+            throw error;
         }
       }
       return { skill: await bb.call(skills.get, { name }), mine: false };
@@ -466,7 +546,9 @@ export const skillsPlugin = definePlugin({
     };
 
     /** Where a change goes: where `keep` says, or, for everyone, to the owner. */
-    const place = async (scope: SkillScope | undefined): Promise<{ scope: "person" } | "ask"> => {
+    const place = async (
+      scope: SkillScope | undefined,
+    ): Promise<{ scope: "person" } | "ask"> => {
       if (scope !== "workspace") return keep();
       if ((await thread.info()).parentId !== null) {
         throw new SkillError(
@@ -493,7 +575,8 @@ export const skillsPlugin = definePlugin({
     // is only a saving, so it is fine that it is lost when the thread is unloaded.
     let read: { at: number; skills: SkillSummary[] } | undefined;
     const forPrompt = async (): Promise<SkillSummary[] | undefined> => {
-      if (read !== undefined && bb.now() - read.at < FRESH_MS) return read.skills;
+      if (read !== undefined && bb.now() - read.at < FRESH_MS)
+        return read.skills;
       try {
         const { mine, shared } = await stored();
         read = { at: bb.now(), skills: [...mine, ...shared] };
@@ -535,19 +618,31 @@ export const skillsPlugin = definePlugin({
       ].join("\n");
       const listed: SkillSummary[] = [];
       try {
-        const ran = await bb.call(machines.exec, { threadId, command, cwd, timeoutMs: 10_000 });
+        const ran = await bb.call(machines.exec, {
+          threadId,
+          command,
+          cwd,
+          timeoutMs: 10_000,
+        });
         const seen = new Set<string>();
-        for (const chunk of ran.exitCode === 0 ? ran.output.split("\n@@skill ").slice(1) : []) {
+        for (const chunk of ran.exitCode === 0
+          ? ran.output.split("\n@@skill ").slice(1)
+          : []) {
           const end = chunk.indexOf("\n");
           const file = (end === -1 ? chunk : chunk.slice(0, end)).trim();
           const directory = file.slice(0, -`/${SKILL_FILE}`.length);
           // Where loaded skills are copied to on this machine is not a repository's folder.
-          if (home !== null && directory.startsWith(`${home}/.agents/skills/`)) continue;
-          const front = parseFrontmatter(end === -1 ? "" : chunk.slice(end + 1));
+          if (home !== null && directory.startsWith(`${home}/.agents/skills/`))
+            continue;
+          const front = parseFrontmatter(
+            end === -1 ? "" : chunk.slice(end + 1),
+          );
           const name = front.name ?? directory.split("/").at(-1) ?? "";
           const description = front.description?.trim() ?? "";
-          if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(name) || description === "") continue;
-          if (seen.has(name) || listed.length >= MAX_REPOSITORY_SKILLS) continue;
+          if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(name) || description === "")
+            continue;
+          if (seen.has(name) || listed.length >= MAX_REPOSITORY_SKILLS)
+            continue;
           seen.add(name);
           listed.push({
             name,
@@ -562,7 +657,10 @@ export const skillsPlugin = definePlugin({
         }
       } catch (error) {
         // A machine that is away or cannot run this has no skills to offer; the prompt goes on.
-        bb.log.warn("A directory's skills could not be listed", { cwd, reason: reason(error) });
+        bb.log.warn("A directory's skills could not be listed", {
+          cwd,
+          reason: reason(error),
+        });
       }
       listed.sort(byName);
       // Only the directories a thread worked in lately are kept.
@@ -575,9 +673,13 @@ export const skillsPlugin = definePlugin({
      * Copy a skill's files to where the agent is working, so scripts it refers to can be run:
      * into its own folder on the machine. Does nothing where there is none.
      */
-    const materialize = async (skill: SkillDetail, where: Where): Promise<string | undefined> => {
+    const materialize = async (
+      skill: SkillDetail,
+      where: Where,
+    ): Promise<string | undefined> => {
       const { machine, home } = where;
-      if (machine === null || home === null || machine.readOnly) return undefined;
+      if (machine === null || home === null || machine.readOnly)
+        return undefined;
       const directory = `${home}/.agents/skills/${skill.name}`;
       try {
         const folders = new Set(
@@ -592,7 +694,11 @@ export const skillsPlugin = definePlugin({
         });
         if (made.exitCode !== 0) return undefined;
         for (const [path, text] of Object.entries(skill.contents)) {
-          await bb.call(machines.writeFile, { threadId, path: `${directory}/${path}`, text });
+          await bb.call(machines.writeFile, {
+            threadId,
+            path: `${directory}/${path}`,
+            text,
+          });
         }
         return directory;
       } catch {
@@ -610,8 +716,15 @@ export const skillsPlugin = definePlugin({
     const viewRepository = async (skill: SkillSummary, path: string) => {
       validateSkillPath(path);
       const directory = skill.directory!;
-      const { text } = await bb.call(machines.readFile, { threadId, path: `${directory}/${path}` });
-      if (text === null) return reply(`"${skill.name}" has no file ${path} in ${directory}.`, true);
+      const { text } = await bb.call(machines.readFile, {
+        threadId,
+        path: `${directory}/${path}`,
+      });
+      if (text === null)
+        return reply(
+          `"${skill.name}" has no file ${path} in ${directory}.`,
+          true,
+        );
       const others = await bb
         .call(machines.exec, {
           threadId,
@@ -629,7 +742,9 @@ export const skillsPlugin = definePlugin({
         )
         .catch(() => []);
       const notes = [
-        others.length > 0 ? `Other files in this skill: ${others.join(", ")}.` : "",
+        others.length > 0
+          ? `Other files in this skill: ${others.join(", ")}.`
+          : "",
         `This skill is part of the repository: its folder is ${directory} on the machine you are working on.`,
       ].filter(Boolean);
       return reply(`${text}\n\n[${notes.join(" ")}]`);
@@ -641,14 +756,21 @@ export const skillsPlugin = definePlugin({
      */
     const propose = async (
       wanted:
-        | { action: "save"; skill: string; files: Readonly<Record<string, string>> }
+        | {
+            action: "save";
+            skill: string;
+            files: Readonly<Record<string, string>>;
+          }
         | { action: "install"; url: string },
     ) => {
       let data: SkillRequestData;
       if (wanted.action === "save") {
         const { skill, files } = wanted;
         const description = validateSkill(skill, files);
-        const total = Object.values(files).reduce((sum, content) => sum + bytes(content), 0);
+        const total = Object.values(files).reduce(
+          (sum, content) => sum + bytes(content),
+          0,
+        );
         if (total > MAX_SKILL_TOTAL_BYTES) {
           throw new SkillError(
             `The skill's files are ${total} bytes together; the limit is ${MAX_SKILL_TOTAL_BYTES}.`,
@@ -681,16 +803,21 @@ export const skillsPlugin = definePlugin({
       await thread
         .doc(askedFilesDoc(newId))
         .update(
-          (state) => void (state.files = wanted.action === "save" ? { ...wanted.files } : {}),
+          (state) =>
+            void (state.files =
+              wanted.action === "save" ? { ...wanted.files } : {}),
         );
       const replaced = await asked.update((state) => {
         const same = Object.entries(state.requests)
           .filter(
             ([, one]) =>
-              one.action === data.action && one.skill === data.skill && one.url === data.url,
+              one.action === data.action &&
+              one.skill === data.skill &&
+              one.url === data.url,
           )
           .map(([id]) => id);
-        if (Object.keys(state.requests).length - same.length >= MAX_OPEN) return undefined;
+        if (Object.keys(state.requests).length - same.length >= MAX_OPEN)
+          return undefined;
         // Asked again, it is another request: what the owner is reading is not changed under them.
         for (const id of same) delete state.requests[id];
         state.closed = [...(state.closed ?? []), ...same].slice(-MAX_CLOSED);
@@ -698,7 +825,9 @@ export const skillsPlugin = definePlugin({
         return same;
       });
       for (const id of replaced ?? [newId]) {
-        await thread.doc(askedFilesDoc(id)).update((state) => void (state.files = {}));
+        await thread
+          .doc(askedFilesDoc(id))
+          .update((state) => void (state.files = {}));
       }
       if (replaced === undefined) {
         return reply(
@@ -708,13 +837,17 @@ export const skillsPlugin = definePlugin({
       }
       return reply(
         `Asked. The owner has to answer before ${
-          data.action === "install" ? "it is installed for" : `"${data.skill}" is a skill of`
+          data.action === "install"
+            ? "it is installed for"
+            : `"${data.skill}" is a skill of`
         } the workspace, and nothing is changed until one does. Say in a sentence what you asked, and carry on with what does not depend on it: the answer will reach you as a message. Do not ask again.`,
       );
     };
 
     const subject = (request: SkillRequestData) =>
-      request.action === "install" ? `the skill at ${request.url}` : `"${request.skill}"`;
+      request.action === "install"
+        ? `the skill at ${request.url}`
+        : `"${request.skill}"`;
 
     const pending = async (): Promise<PendingRequest[]> =>
       Object.entries((await asked.get()).requests)
@@ -761,7 +894,10 @@ export const skillsPlugin = definePlugin({
         deny("Only a person can answer this. The owner has to answer.");
       }
       if (action === "approve" && caller.role !== "owner") {
-        throw new OpError("forbidden", "Only the owner can make a skill everyone's.");
+        throw new OpError(
+          "forbidden",
+          "Only the owner can make a skill everyone's.",
+        );
       }
       const open = await asked.get();
       const request = own(open.requests, requestId);
@@ -778,7 +914,10 @@ export const skillsPlugin = definePlugin({
           what = `"${(await bb.call(skills.install, { url: request.url ?? "" })).name}"`;
         } else {
           const { files } = await kept.get();
-          await bb.call(skills.save, { name: request.skill, files: { ...files } });
+          await bb.call(skills.save, {
+            name: request.skill,
+            files: { ...files },
+          });
         }
         stale();
       }
@@ -806,13 +945,17 @@ export const skillsPlugin = definePlugin({
       sections: [
         section("skills", async () => {
           const where = await current();
-          const [stored, carried] = await Promise.all([forPrompt(), repository(where)]);
+          const [stored, carried] = await Promise.all([
+            forPrompt(),
+            repository(where),
+          ]);
           // A repository's skill is the one meant where both have the name: it is nearer the work.
           const names = new Set(carried.map((skill) => skill.name));
           const offered = [
             ...carried,
             ...(stored ?? []).filter(
-              (skill) => skill.enabled && !names.has(skill.name) && usable(skill, where),
+              (skill) =>
+                skill.enabled && !names.has(skill.name) && usable(skill, where),
             ),
           ].sort(byName);
           return skillsText(offered, stored !== undefined);
@@ -837,14 +980,20 @@ export const skillsPlugin = definePlugin({
               Type.Literal("install"),
             ]),
             name: Type.Optional(
-              Type.String({ description: "Skill name: lowercase letters, digits, hyphens" }),
+              Type.String({
+                description: "Skill name: lowercase letters, digits, hyphens",
+              }),
             ),
             description: Type.Optional(
-              Type.String({ description: "When to use the skill, in one or two sentences" }),
+              Type.String({
+                description: "When to use the skill, in one or two sentences",
+              }),
             ),
             content: Type.Optional(Type.String()),
             path: Type.Optional(
-              Type.String({ description: `A file inside the skill. Default ${SKILL_FILE}` }),
+              Type.String({
+                description: `A file inside the skill. Default ${SKILL_FILE}`,
+              }),
             ),
             old_text: Type.Optional(Type.String()),
             new_text: Type.Optional(Type.String()),
@@ -857,7 +1006,9 @@ export const skillsPlugin = definePlugin({
             ),
           }),
           execute: async (args) => {
-            const need = <K extends keyof typeof args>(key: K): NonNullable<(typeof args)[K]> => {
+            const need = <K extends keyof typeof args>(
+              key: K,
+            ): NonNullable<(typeof args)[K]> => {
               const value = args[key];
               if (value === undefined || value === "") {
                 throw new SkillError(`"${args.action}" needs ${String(key)}.`);
@@ -885,7 +1036,10 @@ export const skillsPlugin = definePlugin({
                             : "";
                   return reply(
                     all
-                      .map((skill) => `${skill.name}${note(skill)}: ${skill.description}`)
+                      .map(
+                        (skill) =>
+                          `${skill.name}${note(skill)}: ${skill.description}`,
+                      )
                       .join("\n"),
                   );
                 }
@@ -893,11 +1047,17 @@ export const skillsPlugin = definePlugin({
                   const name = need("name");
                   const path = args.path ?? SKILL_FILE;
                   const where = await current();
-                  const carried = (await repository(where)).find((one) => one.name === name);
-                  if (carried !== undefined) return await viewRepository(carried, path);
+                  const carried = (await repository(where)).find(
+                    (one) => one.name === name,
+                  );
+                  if (carried !== undefined)
+                    return await viewRepository(carried, path);
                   const { skill } = await get(name);
                   if (!skill.enabled) {
-                    return reply(`The skill "${name}" is switched off in this workspace.`, true);
+                    return reply(
+                      `The skill "${name}" is switched off in this workspace.`,
+                      true,
+                    );
                   }
                   if (!usable(skill, where)) {
                     return reply(
@@ -915,19 +1075,29 @@ export const skillsPlugin = definePlugin({
                   const directory = await materialize(skill, where);
                   const others = skill.files.filter((file) => file !== path);
                   const notes = [
-                    others.length > 0 ? `Other files in this skill: ${others.join(", ")}.` : "",
+                    others.length > 0
+                      ? `Other files in this skill: ${others.join(", ")}.`
+                      : "",
                     directory !== undefined && skill.files.length > 1
                       ? `Its files are in ${directory} on the machine you are working on.`
                       : "",
                   ].filter(Boolean);
-                  return reply(notes.length > 0 ? `${content}\n\n[${notes.join(" ")}]` : content);
+                  return reply(
+                    notes.length > 0
+                      ? `${content}\n\n[${notes.join(" ")}]`
+                      : content,
+                  );
                 }
                 case "create": {
                   const name = need("name");
                   validateSkillName(name);
                   const body = parseFrontmatter(need("content")).body;
                   const files = {
-                    [SKILL_FILE]: renderSkill(name, need("description").trim(), body),
+                    [SKILL_FILE]: renderSkill(
+                      name,
+                      need("description").trim(),
+                      body,
+                    ),
                   };
                   const to = await place(args.scope);
                   if (to === "ask") {
@@ -938,16 +1108,29 @@ export const skillsPlugin = definePlugin({
                         true,
                       );
                     }
-                    return await propose({ action: "save", skill: name, files });
+                    return await propose({
+                      action: "save",
+                      skill: name,
+                      files,
+                    });
                   }
                   try {
-                    const saved = await bb.call(skills.save, { ...to, name, files, create: true });
+                    const saved = await bb.call(skills.save, {
+                      ...to,
+                      name,
+                      files,
+                      create: true,
+                    });
                     stale();
                     return reply(
                       `Saved skill "${saved.name}". It is kept for the person whose thread this is; scope "workspace" asks the owner to make it everyone's.`,
                     );
                   } catch (error) {
-                    if (!(error instanceof OpError) || error.code !== "conflict") throw error;
+                    if (
+                      !(error instanceof OpError) ||
+                      error.code !== "conflict"
+                    )
+                      throw error;
                     return reply(
                       `A skill named "${name}" already exists. Use write_file or patch to change it.`,
                       true,
@@ -967,7 +1150,10 @@ export const skillsPlugin = definePlugin({
                         true,
                       );
                     if (own(files, path) === undefined)
-                      return reply(`"${skill.name}" has no file ${path}.`, true);
+                      return reply(
+                        `"${skill.name}" has no file ${path}.`,
+                        true,
+                      );
                     delete files[path];
                   } else if (args.action === "write_file") {
                     const content = need("content");
@@ -976,7 +1162,10 @@ export const skillsPlugin = definePlugin({
                   } else {
                     const now = own(files, path);
                     if (now === undefined)
-                      return reply(`"${skill.name}" has no file ${path}.`, true);
+                      return reply(
+                        `"${skill.name}" has no file ${path}.`,
+                        true,
+                      );
                     const oldText = need("old_text");
                     const count = now.split(oldText).length - 1;
                     if (count !== 1) {
@@ -987,13 +1176,24 @@ export const skillsPlugin = definePlugin({
                         true,
                       );
                     }
-                    files[path] = now.replace(oldText, () => args.new_text ?? "");
+                    files[path] = now.replace(
+                      oldText,
+                      () => args.new_text ?? "",
+                    );
                   }
                   const to = await place(args.scope);
                   if (to === "ask") {
-                    return await propose({ action: "save", skill: skill.name, files });
+                    return await propose({
+                      action: "save",
+                      skill: skill.name,
+                      files,
+                    });
                   }
-                  const saved = await bb.call(skills.save, { ...to, name: skill.name, files });
+                  const saved = await bb.call(skills.save, {
+                    ...to,
+                    name: skill.name,
+                    files,
+                  });
                   stale();
                   return reply(
                     mine
@@ -1018,18 +1218,31 @@ export const skillsPlugin = definePlugin({
                 case "install": {
                   const url = need("url");
                   const to = await place(args.scope);
-                  if (to === "ask") return await propose({ action: "install", url: url.trim() });
-                  const installed = await bb.call(skills.install, { ...to, url });
+                  if (to === "ask")
+                    return await propose({
+                      action: "install",
+                      url: url.trim(),
+                    });
+                  const installed = await bb.call(skills.install, {
+                    ...to,
+                    url,
+                  });
                   stale();
-                  return reply(`Installed skill "${installed.name}": ${installed.description}`);
+                  return reply(
+                    `Installed skill "${installed.name}": ${installed.description}`,
+                  );
                 }
               }
             } catch (error) {
               // What the workspace refused, and why, is the agent's to read and act on.
               if (error instanceof SkillError || error instanceof OpError) {
                 const carried =
-                  error instanceof OpError && error.code === "not_found" && args.name !== undefined
-                    ? (await repository(await current())).find((one) => one.name === args.name)
+                  error instanceof OpError &&
+                  error.code === "not_found" &&
+                  args.name !== undefined
+                    ? (await repository(await current())).find(
+                        (one) => one.name === args.name,
+                      )
                     : undefined;
                 return reply(
                   carried === undefined

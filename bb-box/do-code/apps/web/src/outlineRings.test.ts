@@ -11,14 +11,17 @@ import { describe, expect, it } from "vite-plus/test";
 
 const SRC = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
 const NO_OUTLINE = /(?<![\w:-])outline-(none|hidden)(?![\w-])/u;
-const A_WIDTH = /[\w\]-]:outline(-\d+|-\[[^\]]+\]|-\(length:[^)]+\))?(?![\w-])/u;
+const A_WIDTH =
+  /[\w\]-]:outline(-\d+|-\[[^\]]+\]|-\(length:[^)]+\))?(?![\w-])/u;
 const A_STYLE = /outline-(solid|dashed|dotted|double)(?![\w-])/u;
 
 function sourceFiles(dir: string): string[] {
   return NodeFS.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = NodePath.join(dir, entry.name);
     if (entry.isDirectory()) return sourceFiles(path);
-    return /\.tsx?$/u.test(entry.name) && !/\.test\.tsx?$/u.test(entry.name) ? [path] : [];
+    return /\.tsx?$/u.test(entry.name) && !/\.test\.tsx?$/u.test(entry.name)
+      ? [path]
+      : [];
   });
 }
 

@@ -29,7 +29,11 @@ import {
 
 // do-code: "notRun", a call that did nothing (`ToolPart.notRun`): refused, no computer, no such
 // tool. It is said so ("Did not run git"), is not a failure, and is not counted as run.
-export type WorkLogToolLifecycleStatus = RuntimeItemStatus | "stopped" | "idle" | "notRun";
+export type WorkLogToolLifecycleStatus =
+  | RuntimeItemStatus
+  | "stopped"
+  | "idle"
+  | "notRun";
 
 type CompactionLabelItem = Pick<
   Extract<OrchestrationV2TurnItem, { type: "compaction" }>,
@@ -46,7 +50,10 @@ export function contextCompactionTokenCounts(
   ) {
     return null;
   }
-  return { before: formatTokens(item.beforeTokenCount), after: formatTokens(item.afterTokenCount) };
+  return {
+    before: formatTokens(item.beforeTokenCount),
+    after: formatTokens(item.afterTokenCount),
+  };
 }
 
 export function contextCompactionLabel(item: CompactionLabelItem): string {
@@ -105,7 +112,10 @@ export function normalizeCompactToolLabel(value: string): string {
 }
 
 function workEntryToolName(
-  entry: Pick<WorkLogPresentationEntry, "label" | "toolTitle" | "toolData" | "structuredPayload">,
+  entry: Pick<
+    WorkLogPresentationEntry,
+    "label" | "toolTitle" | "toolData" | "structuredPayload"
+  >,
 ): string | undefined {
   const item = entry.structuredPayload;
   if (item?.type === "dynamic_tool" && item.toolName) return item.toolName;
@@ -114,7 +124,9 @@ function workEntryToolName(
     return `${data.server}.${data.tool}`;
   }
   if (typeof data?.toolName === "string") return data.toolName;
-  return resolveKnownToolDefinition(entry.toolTitle) ? entry.toolTitle : entry.label;
+  return resolveKnownToolDefinition(entry.toolTitle)
+    ? entry.toolTitle
+    : entry.label;
 }
 
 function workEntryToolOutput(
@@ -154,7 +166,10 @@ function knownToolPresentationOf(
   };
 }
 
-export function liveActivityToolStatus(status: string | undefined, presentTense: boolean) {
+export function liveActivityToolStatus(
+  status: string | undefined,
+  presentTense: boolean,
+) {
   if (
     status === "failed" ||
     status === "declined" ||
@@ -171,7 +186,11 @@ export function liveActivityToolStatus(status: string | undefined, presentTense:
 export function resolveWorkEntryToolPresentation(
   entry: Pick<
     WorkLogPresentationEntry,
-    "label" | "toolTitle" | "toolData" | "toolLifecycleStatus" | "structuredPayload"
+    | "label"
+    | "toolTitle"
+    | "toolData"
+    | "toolLifecycleStatus"
+    | "structuredPayload"
   >,
   fallbackStatus?: "inProgress" | "completed",
 ) {
@@ -179,7 +198,9 @@ export function resolveWorkEntryToolPresentation(
   const status = entry.toolLifecycleStatus ?? fallbackStatus;
   return knownToolPresentationOf(
     definition,
-    definition && knownToolResultIndicatesFailure(workEntryToolOutput(entry)) ? "failed" : status,
+    definition && knownToolResultIndicatesFailure(workEntryToolOutput(entry))
+      ? "failed"
+      : status,
   );
 }
 
@@ -190,10 +211,18 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 function workLogEntryIsToolLike(entry: WorkLogPresentationEntry): boolean {
-  if (entry.tone === "tool" || entry.tone === "thinking" || entry.tone === "error") return true;
-  if (entry.command !== undefined && entry.command.trim().length > 0) return true;
+  if (
+    entry.tone === "tool" ||
+    entry.tone === "thinking" ||
+    entry.tone === "error"
+  )
+    return true;
+  if (entry.command !== undefined && entry.command.trim().length > 0)
+    return true;
   if (entry.requestKind !== undefined) return true;
-  return entry.itemType !== undefined && isToolLifecycleItemType(entry.itemType);
+  return (
+    entry.itemType !== undefined && isToolLifecycleItemType(entry.itemType)
+  );
 }
 
 function workEntryIndicatesToolFailureFromOutput(
@@ -212,7 +241,8 @@ function workEntryIndicatesToolFailureFromOutput(
   // Reasoning detail is the model's own prose (often tens of KB), not tool
   // output: scanning it is slow on long threads and misreads phrases like
   // "that exit code 2 is expected" as a failed tool.
-  if (!workLogEntryIsToolLike(entry) || entry.itemType === "reasoning") return false;
+  if (!workLogEntryIsToolLike(entry) || entry.itemType === "reasoning")
+    return false;
   if (
     resolveKnownToolDefinition(workEntryToolName(entry)) &&
     knownToolResultIndicatesFailure(workEntryToolOutput(entry))
@@ -221,10 +251,16 @@ function workEntryIndicatesToolFailureFromOutput(
   }
   const item = entry.structuredPayload;
   if (item?.type === "command_execution") {
-    if (item.outputIndicatesFailure || (item.exitCode !== undefined && item.exitCode !== 0)) {
+    if (
+      item.outputIndicatesFailure ||
+      (item.exitCode !== undefined && item.exitCode !== 0)
+    ) {
       return true;
     }
-    if (item.output && toolOutputIndicatesFailure(item.output.slice(0, 32_768))) {
+    if (
+      item.output &&
+      toolOutputIndicatesFailure(item.output.slice(0, 32_768))
+    ) {
       return true;
     }
   }
@@ -234,26 +270,40 @@ function workEntryIndicatesToolFailureFromOutput(
   return output.length > 0 && toolOutputIndicatesFailure(output);
 }
 
-export function workEntryIndicatesToolFailure(entry: WorkLogPresentationEntry): boolean {
+export function workEntryIndicatesToolFailure(
+  entry: WorkLogPresentationEntry,
+): boolean {
   return workEntryIndicatesToolFailureFromOutput(entry, true);
 }
 
-export function workEntryDisplayIndicatesToolFailure(entry: WorkLogPresentationEntry): boolean {
+export function workEntryDisplayIndicatesToolFailure(
+  entry: WorkLogPresentationEntry,
+): boolean {
   return workEntryIndicatesToolFailureFromOutput(entry, false);
 }
 
-function workLogEntryIsLocalCodeSearch(entry: WorkLogPresentationEntry): boolean {
+function workLogEntryIsLocalCodeSearch(
+  entry: WorkLogPresentationEntry,
+): boolean {
   return (
     entry.itemType === "file_search" ||
     (entry.itemType === "web_search" &&
-      /\bgrep\b/i.test(normalizeCompactToolLabel(entry.toolTitle ?? entry.label)))
+      /\bgrep\b/i.test(
+        normalizeCompactToolLabel(entry.toolTitle ?? entry.label),
+      ))
   );
 }
 
-export function toolGroupAction(entry: WorkLogPresentationEntry): ToolGroupAction {
+export function toolGroupAction(
+  entry: WorkLogPresentationEntry,
+): ToolGroupAction {
   if (entry.itemType === "thread_created") return "thread-create";
-  if (entry.requestKind === "file-read" || entry.viewedImagePath !== undefined) return "read";
-  if (entry.itemType === "approval_request" || entry.itemType === "user_input_request") {
+  if (entry.requestKind === "file-read" || entry.viewedImagePath !== undefined)
+    return "read";
+  if (
+    entry.itemType === "approval_request" ||
+    entry.itemType === "user_input_request"
+  ) {
     return workLogEntryIsToolLike(entry) ? "other" : "update";
   }
   const data = asRecord(entry.toolData) ?? {};
@@ -279,12 +329,18 @@ export function toolGroupAction(entry: WorkLogPresentationEntry): ToolGroupActio
     },
   });
   if (classified === "read") return "read";
-  if (classified === "file_change" || entry.itemType === "file_change") return "edit";
-  if (classified === "command" || entry.itemType === "command_execution" || entry.command) {
+  if (classified === "file_change" || entry.itemType === "file_change")
+    return "edit";
+  if (
+    classified === "command" ||
+    entry.itemType === "command_execution" ||
+    entry.command
+  ) {
     return "command";
   }
   if (classified === "search") {
-    return entry.itemType === "web_search" && !workLogEntryIsLocalCodeSearch(entry)
+    return entry.itemType === "web_search" &&
+      !workLogEntryIsLocalCodeSearch(entry)
       ? "search"
       : "code-search";
   }
@@ -294,7 +350,9 @@ export function toolGroupAction(entry: WorkLogPresentationEntry): ToolGroupActio
   return workLogEntryIsToolLike(entry) ? "other" : "update";
 }
 
-export function workEntryViewedImagePath(entry: WorkLogPresentationEntry): string | null {
+export function workEntryViewedImagePath(
+  entry: WorkLogPresentationEntry,
+): string | null {
   const viewedImagePath = entry.viewedImagePath?.trim();
   if (
     viewedImagePath !== undefined &&
@@ -325,7 +383,10 @@ export function resolveViewedImageAsset(
     readonly workspaceRoot?: string | null | undefined;
   },
 ): ViewedImageAsset | null {
-  const imageSource = classifyMarkdownImageSource(source, input.workspaceRoot ?? ".");
+  const imageSource = classifyMarkdownImageSource(
+    source,
+    input.workspaceRoot ?? ".",
+  );
   if (imageSource._tag !== "WorkspaceFile") return null;
   const resolvedFilePath =
     input.workspaceRoot == null && imageSource.path.startsWith("./")
@@ -338,13 +399,17 @@ export function resolveViewedImageAsset(
     resolvedFilePath,
   });
   if (media === null || media.access !== "environment") return null;
-  return { resource: media.resource, alt: media.name, srcFragment: media.srcFragment };
+  return {
+    resource: media.resource,
+    alt: media.name,
+    srcFragment: media.srcFragment,
+  };
 }
 
 /** do-code: the commands of a group that ran; one that did nothing is not counted. */
-export function commandsThatRan<T extends Pick<WorkLogPresentationEntry, "toolLifecycleStatus">>(
-  entries: ReadonlyArray<T>,
-): ReadonlyArray<T> {
+export function commandsThatRan<
+  T extends Pick<WorkLogPresentationEntry, "toolLifecycleStatus">,
+>(entries: ReadonlyArray<T>): ReadonlyArray<T> {
   return entries.filter((entry) => entry.toolLifecycleStatus !== "notRun");
 }
 
@@ -395,7 +460,9 @@ function toolGroupActionLabel(action: ToolGroupAction, count: number): string {
   }
 }
 
-function knownToolSummaryCall(entry: WorkLogPresentationEntry): KnownToolSummaryCall {
+function knownToolSummaryCall(
+  entry: WorkLogPresentationEntry,
+): KnownToolSummaryCall {
   const item = entry.structuredPayload;
   const data =
     entry.toolData !== null && typeof entry.toolData === "object"
@@ -418,7 +485,9 @@ function knownToolSummaryCall(entry: WorkLogPresentationEntry): KnownToolSummary
   };
 }
 
-function summaryActionPriority(action: ToolGroupAction | KnownToolSummaryAction): number {
+function summaryActionPriority(
+  action: ToolGroupAction | KnownToolSummaryAction,
+): number {
   switch (action) {
     case "command":
     case "edit":
@@ -432,14 +501,17 @@ function summaryActionPriority(action: ToolGroupAction | KnownToolSummaryAction)
   }
 }
 
-export function summarizeToolGroup(entries: ReadonlyArray<WorkLogPresentationEntry>): {
+export function summarizeToolGroup(
+  entries: ReadonlyArray<WorkLogPresentationEntry>,
+): {
   summary: string;
   hasFailure: boolean;
 } {
   const toolEntries = entries.filter((entry) => entry.itemType !== "reasoning");
   if (entries.length > 0 && toolEntries.length === 0) {
     return {
-      summary: entries.length === 1 ? "Thought" : `Thought (×${entries.length})`,
+      summary:
+        entries.length === 1 ? "Thought" : `Thought (×${entries.length})`,
       hasFailure: false,
     };
   }
@@ -454,7 +526,9 @@ export function summarizeToolGroup(entries: ReadonlyArray<WorkLogPresentationEnt
   >();
   const sources = new Map<string, ToolActivitySource>();
   for (const entry of entries) {
-    const knownAction = resolveKnownToolDefinition(workEntryToolName(entry))?.summaryAction ?? null;
+    const knownAction =
+      resolveKnownToolDefinition(workEntryToolName(entry))?.summaryAction ??
+      null;
     if (entry.toolSource && knownAction === null) {
       sources.set(entry.toolSource.key, entry.toolSource);
       continue;
@@ -470,7 +544,10 @@ export function summarizeToolGroup(entries: ReadonlyArray<WorkLogPresentationEnt
     count: group.entries.length,
     priority: summaryActionPriority(action),
     ...(group.knownAction
-      ? summarizeKnownToolCalls(group.knownAction, group.entries.map(knownToolSummaryCall))
+      ? summarizeKnownToolCalls(
+          group.knownAction,
+          group.entries.map(knownToolSummaryCall),
+        )
       : {
           label:
             group.action === "command"
@@ -479,7 +556,9 @@ export function summarizeToolGroup(entries: ReadonlyArray<WorkLogPresentationEnt
                   group.action,
                   toolGroupActionCount(group.action, group.entries),
                 ),
-          failedCount: group.entries.filter(workEntryDisplayIndicatesToolFailure).length,
+          failedCount: group.entries.filter(
+            workEntryDisplayIndicatesToolFailure,
+          ).length,
         }),
   }));
   const selected = [...summaries]
@@ -496,7 +575,9 @@ export function summarizeToolGroup(entries: ReadonlyArray<WorkLogPresentationEnt
         : sourceNames.length === 2
           ? sourceNames.join(" and ")
           : `${sourceNames.slice(0, -1).join(", ")}, and ${sourceNames.at(-1)}`;
-    const allIntegrations = sourceValues.every((source) => source.kind === "integration");
+    const allIntegrations = sourceValues.every(
+      (source) => source.kind === "integration",
+    );
     labels.unshift(
       `Used ${formattedNames}${allIntegrations ? ` ${sourceNames.length === 1 ? "integration" : "integrations"}` : ""}`,
     );
@@ -507,9 +588,13 @@ export function summarizeToolGroup(entries: ReadonlyArray<WorkLogPresentationEnt
       resolveKnownToolDefinition(workEntryToolName(entry)) === null,
   ).length;
   const remainingCount =
-    entries.length - sourcedCount - selected.reduce((count, group) => count + group.count, 0);
+    entries.length -
+    sourcedCount -
+    selected.reduce((count, group) => count + group.count, 0);
   if (remainingCount > 0) {
-    labels.push(`Performed ${remainingCount} other ${remainingCount === 1 ? "action" : "actions"}`);
+    labels.push(
+      `Performed ${remainingCount} other ${remainingCount === 1 ? "action" : "actions"}`,
+    );
   }
   const sentenceLabels = labels.map((label, index) =>
     index === 0 ? label : label.charAt(0).toLowerCase() + label.slice(1),
@@ -518,7 +603,10 @@ export function summarizeToolGroup(entries: ReadonlyArray<WorkLogPresentationEnt
     sentenceLabels.length < 3
       ? sentenceLabels.join(" and ")
       : `${sentenceLabels.slice(0, -1).join(", ")}, and ${sentenceLabels.at(-1)}`;
-  return { summary, hasFailure: summaries.some((group) => group.failedCount > 0) };
+  return {
+    summary,
+    hasFailure: summaries.some((group) => group.failedCount > 0),
+  };
 }
 
 export function toolGroupSummaryKind(
@@ -540,11 +628,15 @@ export function toolGroupSummaryKind(
       return "other";
     }),
   );
-  return fallbackKinds.size === 1 ? fallbackKinds.values().next().value! : "mixed";
+  return fallbackKinds.size === 1
+    ? fallbackKinds.values().next().value!
+    : "mixed";
 }
 
 export function liveThoughtLine(markdown: string): string {
-  const heading = /^\s*\*\*([^*\r\n]+)\*\*[ \t]*\r?(?:\n|$)/.exec(markdown)?.[1];
+  const heading = /^\s*\*\*([^*\r\n]+)\*\*[ \t]*\r?(?:\n|$)/.exec(
+    markdown,
+  )?.[1];
   const text = (heading ?? markdown)
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/^[ \t]*(?:#{1,6}|[-*+]|\d+\.)[ \t]+/gm, "")

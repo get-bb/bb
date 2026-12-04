@@ -26,7 +26,9 @@ describe("getThreadErrorBannerMessage", () => {
   });
 
   it("keeps the diagnostics when the nested message is blank", () => {
-    const error = JSON.stringify({ error: { message: " \n\t ", code: "unsupported_model" } });
+    const error = JSON.stringify({
+      error: { message: " \n\t ", code: "unsupported_model" },
+    });
 
     expect(getThreadErrorBannerMessage(error)).toBe(error);
   });
@@ -34,7 +36,9 @@ describe("getThreadErrorBannerMessage", () => {
   it("does not recursively unwrap the selected message", () => {
     const message = JSON.stringify({ error: { message: "Inner message" } });
 
-    expect(getThreadErrorBannerMessage(JSON.stringify({ error: { message } }))).toBe(message);
+    expect(
+      getThreadErrorBannerMessage(JSON.stringify({ error: { message } })),
+    ).toBe(message);
   });
 });
 
@@ -53,8 +57,12 @@ describe("ThreadErrorBanner", () => {
   });
 
   it("reappears for different diagnostics with the same headline on the same thread", () => {
-    const firstError = JSON.stringify({ error: { message: "Turn failed", code: "first" } });
-    const secondError = JSON.stringify({ error: { message: "Turn failed", code: "second" } });
+    const firstError = JSON.stringify({
+      error: { message: "Turn failed", code: "first" },
+    });
+    const secondError = JSON.stringify({
+      error: { message: "Turn failed", code: "second" },
+    });
     const dismissedKey = getThreadErrorBannerKey("env:thread-b", firstError);
     dismissThreadErrorBannerForSession(dismissedKey);
     const newErrorKey = getThreadErrorBannerKey("env:thread-b", secondError);
@@ -71,8 +79,13 @@ describe("ThreadErrorBanner", () => {
   });
 
   it("scopes dismissals to the thread that dismissed them", () => {
-    dismissThreadErrorBannerForSession(getThreadErrorBannerKey("env:thread-c", "Aborted"));
-    const otherThreadKey = getThreadErrorBannerKey("env:other-thread", "Aborted");
+    dismissThreadErrorBannerForSession(
+      getThreadErrorBannerKey("env:thread-c", "Aborted"),
+    );
+    const otherThreadKey = getThreadErrorBannerKey(
+      "env:other-thread",
+      "Aborted",
+    );
 
     expect(isThreadErrorBannerDismissedForSession(otherThreadKey)).toBe(false);
     expect(
@@ -88,7 +101,9 @@ describe("ThreadErrorBanner", () => {
     const bannerKey = getThreadErrorBannerKey("env:thread-d", "Aborted");
     dismissThreadErrorBannerForSession(bannerKey);
 
-    expect(shouldShowThreadErrorBanner("env:thread-d", null, false)).toBe(false);
+    expect(shouldShowThreadErrorBanner("env:thread-d", null, false)).toBe(
+      false,
+    );
     expect(isThreadErrorBannerDismissedForSession(bannerKey)).toBe(true);
     expect(
       shouldShowThreadErrorBanner(
@@ -100,6 +115,8 @@ describe("ThreadErrorBanner", () => {
   });
 
   it("never shows a null error", () => {
-    expect(shouldShowThreadErrorBanner("env:thread-e", null, false)).toBe(false);
+    expect(shouldShowThreadErrorBanner("env:thread-e", null, false)).toBe(
+      false,
+    );
   });
 });

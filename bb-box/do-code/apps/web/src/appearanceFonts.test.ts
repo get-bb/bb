@@ -66,14 +66,20 @@ describe("appearanceFontStack", () => {
   });
 
   it("falls back to the default stack when unset", () => {
-    expect(appearanceFontStack("", DEFAULT_SANS_FONT_STACK)).toBe(DEFAULT_SANS_FONT_STACK);
+    expect(appearanceFontStack("", DEFAULT_SANS_FONT_STACK)).toBe(
+      DEFAULT_SANS_FONT_STACK,
+    );
   });
 });
 
 describe("resolveTerminalFontPreference", () => {
   it("inherits the code font in simple mode", () => {
     expect(
-      resolveTerminalFontPreference({ advanced: false, code: "Fira Code", terminal: "" }),
+      resolveTerminalFontPreference({
+        advanced: false,
+        code: "Fira Code",
+        terminal: "",
+      }),
     ).toBe("Fira Code");
     expect(
       resolveTerminalFontPreference({
@@ -85,9 +91,13 @@ describe("resolveTerminalFontPreference", () => {
   });
 
   it("keeps code and terminal fonts independent in advanced mode", () => {
-    expect(resolveTerminalFontPreference({ advanced: true, code: "Fira Code", terminal: "" })).toBe(
-      "",
-    );
+    expect(
+      resolveTerminalFontPreference({
+        advanced: true,
+        code: "Fira Code",
+        terminal: "",
+      }),
+    ).toBe("");
     expect(
       resolveTerminalFontPreference({
         advanced: true,
@@ -100,11 +110,23 @@ describe("resolveTerminalFontPreference", () => {
 
 describe("resolveTerminalFontSizePreference", () => {
   it("inherits the code font size in simple mode", () => {
-    expect(resolveTerminalFontSizePreference({ advanced: false, code: 15, terminal: 12 })).toBe(15);
+    expect(
+      resolveTerminalFontSizePreference({
+        advanced: false,
+        code: 15,
+        terminal: 12,
+      }),
+    ).toBe(15);
   });
 
   it("keeps code and terminal font sizes independent in advanced mode", () => {
-    expect(resolveTerminalFontSizePreference({ advanced: true, code: 15, terminal: 12 })).toBe(12);
+    expect(
+      resolveTerminalFontSizePreference({
+        advanced: true,
+        code: 15,
+        terminal: 12,
+      }),
+    ).toBe(12);
   });
 });
 

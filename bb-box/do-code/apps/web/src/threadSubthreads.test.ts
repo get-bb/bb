@@ -1,8 +1,15 @@
 // do-code: the sub-threads a thread started, read from its own state (threadSubthreads.ts). Each
 // case's snapshot is what Do Code's projection said of its sub-agents (`projectThread`'s
 // `subagents`, field for field), taken while that was still made; it was deleted with step 2.3.
-import { createIdAliases, threadRunsOfAliases } from "@do-code/client/page/aliases";
-import type { ChatMessage, PendingRequest, ThreadState } from "@do-code/protocol";
+import {
+  createIdAliases,
+  threadRunsOfAliases,
+} from "@do-code/client/page/aliases";
+import type {
+  ChatMessage,
+  PendingRequest,
+  ThreadState,
+} from "@do-code/protocol";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -34,7 +41,11 @@ const call = (
   endedAt: at(s + 1),
   ...(details === undefined ? {} : { details: details as never }),
 });
-const reply = (id: string, s: number, parts: ChatMessage["parts"]): ChatMessage => ({
+const reply = (
+  id: string,
+  s: number,
+  parts: ChatMessage["parts"],
+): ChatMessage => ({
   id,
   role: "assistant",
   parts: [...parts, { type: "text", text: "ok" }],
@@ -97,7 +108,8 @@ function both(state: ThreadState) {
   return { subthreads: subthreadsOf("thr_1", state, runs) };
 }
 
-const iso = (value: DateTime.Utc | null) => (value === null ? null : DateTime.formatIso(value));
+const iso = (value: DateTime.Utc | null) =>
+  value === null ? null : DateTime.formatIso(value);
 const fields = (one: {
   id: string;
   threadId: string;
@@ -148,7 +160,14 @@ const CASES: Record<string, ThreadState> = {
     reply("a1", 2, [start("c1", "thr_a", 2)]),
     reported("thr_a", 9),
     user("u2", 20),
-    reply("a2", 21, [call("c3", { action: "message", id: "thr_a", text: "more" }, undefined, 21)]),
+    reply("a2", 21, [
+      call(
+        "c3",
+        { action: "message", id: "thr_a", text: "more" },
+        undefined,
+        21,
+      ),
+    ]),
   ]),
   "one waiting on a person": stateOf(
     [user("u1", 1), reply("a1", 2, [start("c1", "thr_a", 2)])],
@@ -165,7 +184,15 @@ const CASES: Record<string, ThreadState> = {
   ),
   "a start that was refused": stateOf([
     user("u1", 1),
-    reply("a1", 2, [call("c1", { action: "start", title: "x", task: "y" }, undefined, 2, "error")]),
+    reply("a1", 2, [
+      call(
+        "c1",
+        { action: "start", title: "x", task: "y" },
+        undefined,
+        2,
+        "error",
+      ),
+    ]),
   ]),
   "one named only by its output": stateOf([
     user("u1", 1),
@@ -192,7 +219,10 @@ describe("the sub-threads a thread started", () => {
     const { subthreads } = both(state);
     const runs = threadRunsOfAliases(state, summary, createIdAliases());
     expect(subthreadsOf("thr_1", state, runs, subthreads)).toBe(subthreads);
-    const more = stateOf([...state.messages, reported("thr_b", 30, "reported", "Now done")]);
+    const more = stateOf([
+      ...state.messages,
+      reported("thr_b", 30, "reported", "Now done"),
+    ]);
     const next = subthreadsOf(
       "thr_1",
       more,

@@ -15,7 +15,9 @@ export default defineConfig({
     root: import.meta.dirname,
     include: [
       "inbox.test.ts",
-      ...(engines.length === 1 && engines[0] === "chromium" && process.env.BB_BOX_EXTENDED !== "1"
+      ...(engines.length === 1 &&
+      engines[0] === "chromium" &&
+      process.env.BB_BOX_EXTENDED !== "1"
         ? ["blocking-*.test.ts"]
         : engines.map((engine) => `join-${engine}.test.ts`)),
     ],

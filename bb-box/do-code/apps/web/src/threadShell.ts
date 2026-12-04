@@ -4,10 +4,18 @@
 // the page's rows".
 import { requestKindOf } from "@do-code/client/requests";
 import { runIdOf } from "@do-code/client/runs";
-import { placeKey, type ThreadFacts, type ThreadSummary } from "@do-code/protocol";
+import {
+  placeKey,
+  type ThreadFacts,
+  type ThreadSummary,
+} from "@do-code/protocol";
 import type { EnvironmentThreadShell } from "~/model/state/shell";
 import { formatSubagentDisplayTitle } from "~/model/state/subagentDisplay";
-import type { OrchestrationV2ProviderFailureClass, RunId, ThreadId } from "@do-code/shared/types";
+import type {
+  OrchestrationV2ProviderFailureClass,
+  RunId,
+  ThreadId,
+} from "@do-code/shared/types";
 
 import { thinkingLevelOf, type ModelChoice } from "./models";
 
@@ -55,8 +63,10 @@ export function placeFieldsOf(
  */
 export function viewerFieldsOf(summary: ThreadSummary) {
   const viewer = summary.viewer;
-  const kept = viewer !== undefined && (viewer.role !== null || viewer.inboxAt !== null);
-  const settledAt = summary.settledAt ?? (kept ? viewer.settledAt : null) ?? null;
+  const kept =
+    viewer !== undefined && (viewer.role !== null || viewer.inboxAt !== null);
+  const settledAt =
+    summary.settledAt ?? (kept ? viewer.settledAt : null) ?? null;
   const settled = settledAt !== null;
   const unsettledAt = viewer?.unsettledAt ?? null;
   return {
@@ -81,8 +91,12 @@ export function viewerFieldsOf(summary: ThreadSummary) {
 }
 
 /** Facts for a summary that has none yet, from the one word of status it does have. */
-function factsFromStatus(summary: ThreadSummary, firstMessageId?: string): ThreadFacts {
-  const ran = summary.status !== "idle" || summary.updatedAt > summary.createdAt;
+function factsFromStatus(
+  summary: ThreadSummary,
+  firstMessageId?: string,
+): ThreadFacts {
+  const ran =
+    summary.status !== "idle" || summary.updatedAt > summary.createdAt;
   const status =
     summary.status === "working" || summary.status === "waiting"
       ? "running"
@@ -101,13 +115,18 @@ function factsFromStatus(summary: ThreadSummary, firstMessageId?: string): Threa
       : null,
     pending:
       summary.status === "waiting"
-        ? { id: `${summary.id}:pending`, kind: "other", createdAt: summary.updatedAt }
+        ? {
+            id: `${summary.id}:pending`,
+            kind: "other",
+            createdAt: summary.updatedAt,
+          }
         : null,
     lastUserMessageAt: ran ? summary.updatedAt : null,
     latestMessage: null,
     queued: 0,
     queueHeld: false,
-    lastError: summary.status === "error" ? { message: "The run failed." } : null,
+    lastError:
+      summary.status === "error" ? { message: "The run failed." } : null,
     pullRequests: [],
   };
 }
@@ -120,7 +139,9 @@ const ERROR_CLASSES = new Set([
   "validation_error",
 ]);
 /** A class the app has a name for, else `unknown`. */
-const errorClassOf = (value: string | undefined): OrchestrationV2ProviderFailureClass =>
+const errorClassOf = (
+  value: string | undefined,
+): OrchestrationV2ProviderFailureClass =>
   (value !== undefined && ERROR_CLASSES.has(value)
     ? value
     : "unknown") as OrchestrationV2ProviderFailureClass;
@@ -147,12 +168,16 @@ export function threadShellOf(
   ) as RunId | null;
   const running = run?.status === "running";
   const failed = run?.status === "failed";
-  const pendingKind = facts.pending === null ? null : pendingKindOf(facts.pending.kind);
+  const pendingKind =
+    facts.pending === null ? null : pendingKindOf(facts.pending.kind);
   const items = (facts.latestMessage === null ? 0 : 1) + (run === null ? 0 : 1);
   const parentId = summary.parentId as ThreadId | null;
   return {
     id: summary.id as ThreadId,
-    title: parentId === null ? summary.title : formatSubagentDisplayTitle(summary.title),
+    title:
+      parentId === null
+        ? summary.title
+        : formatSubagentDisplayTitle(summary.title),
     model: rowModelOf(summary.model, summary.thinking),
     ...placeFieldsOf(summary.id, summary.facts?.workplace),
     pullRequests: summary.facts?.pullRequests ?? [],
@@ -180,9 +205,15 @@ export function threadShellOf(
         : {
             status: run.status,
             activeRunId: running ? runId : null,
-            activityStartedAt: running ? iso(run.startedAt ?? run.requestedAt) : null,
-            lastError: failed ? (facts.lastError?.message ?? "The run failed.") : null,
-            lastErrorClass: failed ? errorClassOf(facts.lastError?.class) : null,
+            activityStartedAt: running
+              ? iso(run.startedAt ?? run.requestedAt)
+              : null,
+            lastError: failed
+              ? (facts.lastError?.message ?? "The run failed.")
+              : null,
+            lastErrorClass: failed
+              ? errorClassOf(facts.lastError?.class)
+              : null,
             usageLimitResetAt: null,
             updatedAt: iso(summary.updatedAt),
           },
@@ -227,7 +258,11 @@ export function draftThreadShellOf(input: {
     worktreePath: input.worktreePath,
     doCodeRepository: null,
     pullRequests: [],
-    lineage: { rootThreadId: input.id, parentThreadId: null, relationshipToParent: null },
+    lineage: {
+      rootThreadId: input.id,
+      parentThreadId: null,
+      relationshipToParent: null,
+    },
     latestRun: null,
     runtime: null,
     latestUserMessageAt: null,

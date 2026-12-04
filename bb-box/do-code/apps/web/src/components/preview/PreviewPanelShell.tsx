@@ -51,7 +51,13 @@ function ResizablePreviewPanelShell(props: PreviewPanelShellProps) {
     widthStorageKey: props.widthStorageKey,
     defaultWidth: props.defaultWidth,
   });
-  return <PreviewPanelShellFrame {...props} inlineSize={inlineSize} hostRef={hostRef} />;
+  return (
+    <PreviewPanelShellFrame
+      {...props}
+      inlineSize={inlineSize}
+      hostRef={hostRef}
+    />
+  );
 }
 
 function PreviewPanelShellFrame(
@@ -88,7 +94,8 @@ function PreviewPanelShellFrame(
       suppressed:
         collapsible &&
         layoutTransition.open === open &&
-        (layoutTransition.width !== width || layoutTransition.maximized !== maximized),
+        (layoutTransition.width !== width ||
+          layoutTransition.maximized !== maximized),
     });
   }
   const suppressWidthTransition = layoutTransition.suppressed;
@@ -109,12 +116,18 @@ function PreviewPanelShellFrame(
     const host = hostRef.current;
     if (!host || !collapsible) return;
     return () => {
-      if (!host.contains(host.ownerDocument.activeElement) && !returnedFocus.current) return;
+      if (
+        !host.contains(host.ownerDocument.activeElement) &&
+        !returnedFocus.current
+      )
+        return;
       // The toggle moves when the shell unmounts, after an animation or immediately.
       // Restore focus at its committed location if removal cleared focus to body.
       queueMicrotask(() => {
         if (host.ownerDocument.activeElement === host.ownerDocument.body) {
-          host.ownerDocument.querySelector<HTMLButtonElement>("[data-right-panel-toggle]")?.focus();
+          host.ownerDocument
+            .querySelector<HTMLButtonElement>("[data-right-panel-toggle]")
+            ?.focus();
         }
       });
     };
@@ -130,7 +143,8 @@ function PreviewPanelShellFrame(
         "[data-right-panel-toggle]",
       );
       toggle?.focus();
-      returnedFocus.current = toggle !== null && host.ownerDocument.activeElement === toggle;
+      returnedFocus.current =
+        toggle !== null && host.ownerDocument.activeElement === toggle;
     }
     host.toggleAttribute("inert", collapsed);
   }, [collapsible, open, hostRef]);
@@ -167,8 +181,12 @@ function PreviewPanelShellFrame(
       data-preview-panel-mode={props.mode}
       data-preview-panel-maximized={maximized ? "true" : "false"}
     >
-      {isInline && !maximized ? <RightPanelResizeHandle handlers={handlers} /> : null}
-      <div className={cn("h-full min-h-0 w-full", collapsible && "overflow-clip")}>
+      {isInline && !maximized ? (
+        <RightPanelResizeHandle handlers={handlers} />
+      ) : null}
+      <div
+        className={cn("h-full min-h-0 w-full", collapsible && "overflow-clip")}
+      >
         <div
           className="flex h-full min-h-0 min-w-0 flex-col"
           style={

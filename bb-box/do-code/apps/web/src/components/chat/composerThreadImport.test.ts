@@ -22,14 +22,17 @@ describe("importComposerThreadAttachment", () => {
     const targetKey = DraftId.make("thread-import-synchronous-admission");
     const store = useComposerDraftStore.getState();
     const pendingImports = new Map<string, number>();
-    const files = Array.from({ length: PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1 }, (_, index) => ({
-      type: "file" as const,
-      id: `existing-${index}`,
-      name: `existing-${index}.txt`,
-      mimeType: "text/plain",
-      sizeBytes: 1,
-      file: new File(["x"], `existing-${index}.txt`, { type: "text/plain" }),
-    }));
+    const files = Array.from(
+      { length: PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1 },
+      (_, index) => ({
+        type: "file" as const,
+        id: `existing-${index}`,
+        name: `existing-${index}.txt`,
+        mimeType: "text/plain",
+        sizeBytes: 1,
+        file: new File(["x"], `existing-${index}.txt`, { type: "text/plain" }),
+      }),
+    );
     store.addFiles(targetKey, files);
     const load = vi.fn(async () => new File(["transcript"], "thread.jsonl"));
     const onLimitReached = vi.fn();
@@ -60,7 +63,9 @@ describe("importComposerThreadAttachment", () => {
 
     expect(load).toHaveBeenCalledTimes(1);
     expect(onLimitReached).toHaveBeenCalledTimes(1);
-    expect(store.getComposerDraft(targetKey)?.files.at(-1)?.name).toBe("thread.jsonl");
+    expect(store.getComposerDraft(targetKey)?.files.at(-1)?.name).toBe(
+      "thread.jsonl",
+    );
     expect(pendingImports.size).toBe(0);
     store.clearComposerContent(targetKey);
   });
@@ -74,11 +79,14 @@ describe("importComposerThreadAttachment", () => {
         { length: PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1 },
         (_, index) => `existing-${index}`,
       );
-      const countReservedAttachments = () => attached.length + (pendingImports.get(targetKey) ?? 0);
+      const countReservedAttachments = () =>
+        attached.length + (pendingImports.get(targetKey) ?? 0);
       const attach = async (file: File) => {
         if (
-          remainingComposerAttachmentSlots(attached.length, pendingImports.get(targetKey) ?? 0) ===
-          0
+          remainingComposerAttachmentSlots(
+            attached.length,
+            pendingImports.get(targetKey) ?? 0,
+          ) === 0
         ) {
           return false;
         }
@@ -98,7 +106,9 @@ describe("importComposerThreadAttachment", () => {
         },
       });
 
-      expect(await attach(new File(["unrelated"], `unrelated.${kind}`))).toBe(false);
+      expect(await attach(new File(["unrelated"], `unrelated.${kind}`))).toBe(
+        false,
+      );
       transcript.resolve(new File(["transcript"], "thread.txt"));
       await importing;
 
@@ -118,7 +128,9 @@ describe("importComposerThreadAttachment", () => {
       targetKey: "draft",
       pendingImports,
       countReservedAttachments: () =>
-        PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1 + (pendingImports.get("draft") ?? 0),
+        PROVIDER_SEND_TURN_MAX_ATTACHMENTS -
+        1 +
+        (pendingImports.get("draft") ?? 0),
       load,
       isActive: () => true,
       attach,
@@ -142,9 +154,13 @@ describe("importComposerThreadAttachment", () => {
     const second = deferredFile();
     const attached: string[] = [];
     const countReservedAttachments = () =>
-      PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 2 + attached.length + (pendingImports.get("draft") ?? 0);
+      PROVIDER_SEND_TURN_MAX_ATTACHMENTS -
+      2 +
+      attached.length +
+      (pendingImports.get("draft") ?? 0);
     const attach = async (file: File) => {
-      if (countReservedAttachments() >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS) return false;
+      if (countReservedAttachments() >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS)
+        return false;
       attached.push(file.name);
       return true;
     };
@@ -158,8 +174,14 @@ describe("importComposerThreadAttachment", () => {
         throw new Error("Both slots should be available");
       },
     };
-    const firstImport = importComposerThreadAttachment({ ...input, load: () => first.promise });
-    const secondImport = importComposerThreadAttachment({ ...input, load: () => second.promise });
+    const firstImport = importComposerThreadAttachment({
+      ...input,
+      load: () => first.promise,
+    });
+    const secondImport = importComposerThreadAttachment({
+      ...input,
+      load: () => second.promise,
+    });
     first.resolve(new File(["first"], "first-thread.txt"));
     await firstImport;
     expect(await attach(new File(["unrelated"], "unrelated.txt"))).toBe(false);
@@ -181,7 +203,9 @@ describe("importComposerThreadAttachment", () => {
         targetKey: "original-draft",
         pendingImports,
         countReservedAttachments: () =>
-          PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1 + (pendingImports.get("original-draft") ?? 0),
+          PROVIDER_SEND_TURN_MAX_ATTACHMENTS -
+          1 +
+          (pendingImports.get("original-draft") ?? 0),
         load: () => transcript.promise,
         isActive: () => activeTargetKey === "original-draft",
         attach,

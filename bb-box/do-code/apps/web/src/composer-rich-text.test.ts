@@ -54,7 +54,9 @@ describe("composer rich text markdown", () => {
       { text: repeated.slice(2), marks: [] },
     ]);
     const alternate = "__".repeat(5_000);
-    expect(parseInlineMarkdown("**~~" + alternate + "text" + alternate + "~~**")).toEqual([
+    expect(
+      parseInlineMarkdown("**~~" + alternate + "text" + alternate + "~~**"),
+    ).toEqual([
       { text: alternate + "text" + alternate, marks: ["bold", "strike"] },
     ]);
   });

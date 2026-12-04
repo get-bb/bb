@@ -2,7 +2,10 @@ import type { ScopedThreadRef } from "@do-code/shared/types";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 
-import { EMPTY_ENVIRONMENT_THREAD_STATE, type EnvironmentThreadState } from "./threadState.ts";
+import {
+  EMPTY_ENVIRONMENT_THREAD_STATE,
+  type EnvironmentThreadState,
+} from "./threadState.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
 
 export function createEnvironmentThreadDetailAtoms<E>(
@@ -17,7 +20,10 @@ export function createEnvironmentThreadDetailAtoms<E>(
         AsyncResult.value(get(threadStateAtom(ref.threadId))),
         () => EMPTY_ENVIRONMENT_THREAD_STATE,
       ),
-    ).pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-thread-state-value:${key}`));
+    ).pipe(
+      Atom.setIdleTTL(0),
+      Atom.withLabel(`environment-thread-state-value:${key}`),
+    );
   });
 
   const statusAtomFamily = Atom.family((key: string) =>

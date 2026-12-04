@@ -2,7 +2,8 @@ import { audit, type AuditRecord } from "@do-code/plugin";
 import type { RealmHost } from "./realm.ts";
 
 /** What a line keeps in place of what could not be masked. */
-export const WITHHELD = "[not kept: the stored values in it could not be masked]";
+export const WITHHELD =
+  "[not kept: the stored values in it could not be masked]";
 
 /**
  * A line of the audit log as it may be kept: with the values of stored credentials replaced by

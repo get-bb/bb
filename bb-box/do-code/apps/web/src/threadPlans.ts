@@ -9,7 +9,10 @@ import type { RunId } from "@do-code/shared/types";
 import type { ActivePlanState } from "./session-logic";
 
 /** What a run is named by: the thread's own time, and the ids its messages are known by. */
-type Chat = { readonly createdAt: number; readonly idOf?: (messageId: string) => string };
+type Chat = {
+  readonly createdAt: number;
+  readonly idOf?: (messageId: string) => string;
+};
 
 type Placed = {
   readonly plan: Plan;
@@ -26,11 +29,14 @@ function placedPlans(state: ThreadState, chat: Chat): Placed[] {
   const plans = state.plans ?? [];
   if (plans.length === 0) return [];
   const { runs, runOf, times } = runsOf(state, chat);
-  const ordinals = new Map(runs.map((run, index) => [run.id, index + 1] as const));
+  const ordinals = new Map(
+    runs.map((run, index) => [run.id, index + 1] as const),
+  );
   const byCall = new Map<string, { runId: RunId | null; time: number }>();
   state.messages.forEach((message, index) => {
     const at = times[index]!;
-    const end = message.status === "streaming" ? undefined : (message.endedAt ?? at);
+    const end =
+      message.status === "streaming" ? undefined : (message.endedAt ?? at);
     for (const part of message.parts) {
       if (part.type !== "tool" || part.name !== "todo") continue;
       byCall.set(part.toolCallId, {
@@ -64,10 +70,16 @@ export function activePlanOf(
   const chosen =
     todos.findLast((one) => one.runId === latestRunId) ??
     todos.reduce<Placed | null>(
-      (latest, one) => (latest === null || one.ordinal >= latest.ordinal ? one : latest),
+      (latest, one) =>
+        latest === null || one.ordinal >= latest.ordinal ? one : latest,
       null,
     );
-  if (chosen === null || chosen.plan.kind !== "todo" || chosen.plan.steps.length === 0) return null;
+  if (
+    chosen === null ||
+    chosen.plan.kind !== "todo" ||
+    chosen.plan.steps.length === 0
+  )
+    return null;
   return {
     createdAt: new Date(chosen.time).toISOString(),
     runId: chosen.runId,
@@ -85,7 +97,10 @@ export function composerTasksPlanOf(
   activeRunId: RunId | null,
   activeRunSettled: boolean,
 ): ActivePlanState | null {
-  return plan !== null && activeRunId !== null && !activeRunSettled && plan.runId === activeRunId
+  return plan !== null &&
+    activeRunId !== null &&
+    !activeRunSettled &&
+    plan.runId === activeRunId
     ? plan
     : null;
 }

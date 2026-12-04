@@ -61,11 +61,15 @@ const RETRY_MAX_MS = 15_000;
 /** The models and the person's defaults, as `models.list` and `users.current` answer them. */
 export function catalogOf(
   listed: { models?: readonly ModelOption[]; default?: string } | undefined,
-  me: { defaults?: { model?: string | null; thinking?: string | null } } | undefined,
+  me:
+    | { defaults?: { model?: string | null; thinking?: string | null } }
+    | undefined,
 ): ModelCatalog {
   const models = listed?.models ?? [];
   const mine = me?.defaults;
-  const chosen = models.some((model) => model.id === mine?.model) ? mine?.model : undefined;
+  const chosen = models.some((model) => model.id === mine?.model)
+    ? mine?.model
+    : undefined;
   const thinking = mine?.thinking;
   return {
     models,
@@ -86,8 +90,11 @@ export function resolveAppSettings(
 ): AppSettings {
   const settings = { ...DEFAULT_APP_SETTINGS, ...saved };
   const fallback: ModelChoice | null =
-    catalog === null || catalog.defaultModel === "" ? null : { model: catalog.defaultModel };
-  if (!("newThreadModel" in saved)) return { ...settings, newThreadModel: fallback };
+    catalog === null || catalog.defaultModel === ""
+      ? null
+      : { model: catalog.defaultModel };
+  if (!("newThreadModel" in saved))
+    return { ...settings, newThreadModel: fallback };
   const chosen = settings.newThreadModel;
   if (
     chosen !== null &&
@@ -122,7 +129,8 @@ export function createAppSettings(options: AppSettingsOptions) {
   const keep = () => {
     if (catalog !== null) options.storage?.write({ saved, catalog });
   };
-  const withPending = (): Partial<AppSettings> => Object.assign({}, saved, ...pending);
+  const withPending = (): Partial<AppSettings> =>
+    Object.assign({}, saved, ...pending);
 
   const read = async (): Promise<void> => {
     const [listed, me, mine] = await Promise.all([
@@ -132,7 +140,9 @@ export function createAppSettings(options: AppSettingsOptions) {
     ]);
     if (closed) return;
     catalog = catalogOf(listed as never, me as never);
-    saved = readAppSettings((mine as { settings?: unknown } | undefined)?.settings);
+    saved = readAppSettings(
+      (mine as { settings?: unknown } | undefined)?.settings,
+    );
     status = "live";
     retryMs = RETRY_MIN_MS;
     keep();
@@ -159,7 +169,11 @@ export function createAppSettings(options: AppSettingsOptions) {
 
   return {
     state(): AppSettingsState {
-      current ??= { settings: resolveAppSettings(withPending(), catalog), catalog, status };
+      current ??= {
+        settings: resolveAppSettings(withPending(), catalog),
+        catalog,
+        status,
+      };
       return current;
     },
 
@@ -186,7 +200,9 @@ export function createAppSettings(options: AppSettingsOptions) {
         // was never chosen is not known yet: it is left unsaved.
         const { newThreadModel, ...rest } = resolveAppSettings(next, catalog);
         const whole: Partial<AppSettings> =
-          catalog === null && !("newThreadModel" in next) ? rest : { ...rest, newThreadModel };
+          catalog === null && !("newThreadModel" in next)
+            ? rest
+            : { ...rest, newThreadModel };
         try {
           await options.call("users.saveAppSettings", { settings: whole });
           saved = whole;

@@ -33,7 +33,9 @@ interface SkillSummary {
   readonly files: ReadonlyArray<string>;
 }
 
-type SkillDetail = SkillSummary & { readonly contents: Readonly<Record<string, string>> };
+type SkillDetail = SkillSummary & {
+  readonly contents: Readonly<Record<string, string>>;
+};
 
 const SOURCE_LABEL: Record<SkillSummary["source"], string> = {
   bundled: "Comes with Do Code",
@@ -55,7 +57,10 @@ function SkillDialog({
   readonly onClose: () => void;
 }) {
   const detail = useApiQuery(`skill:${scope}:${name}`, (signal) =>
-    api.get<SkillDetail>(`/skills/${encodeURIComponent(name)}`, { query: whose(scope), signal }),
+    api.get<SkillDetail>(`/skills/${encodeURIComponent(name)}`, {
+      query: whose(scope),
+      signal,
+    }),
   );
   // SKILL.md first: it is the skill; the rest are what it refers to.
   const files = Object.entries(detail.data?.contents ?? {}).sort(([a], [b]) =>
@@ -68,9 +73,14 @@ function SkillDialog({
       width={672}
       purpose="info"
       title={name}
-      subtitle={detail.data?.description ?? "The text the agent loads when a task calls for it."}
+      subtitle={
+        detail.data?.description ??
+        "The text the agent loads when a task calls for it."
+      }
     >
-      {detail.error ? <SettingsError>{detail.error.message}</SettingsError> : null}
+      {detail.error ? (
+        <SettingsError>{detail.error.message}</SettingsError>
+      ) : null}
       {detail.loading && detail.data === undefined ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Spinner size="sm" /> Loading
@@ -99,7 +109,10 @@ export function PluginsSkills({
   readonly scope: Whose;
 }) {
   const skills = useApiQuery(`skills:${scope}`, (signal) =>
-    api.get<{ skills: SkillSummary[] }>("/skills", { query: whose(scope), signal }),
+    api.get<{ skills: SkillSummary[] }>("/skills", {
+      query: whose(scope),
+      signal,
+    }),
   );
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
@@ -117,10 +130,15 @@ export function PluginsSkills({
 
   const setEnabled = (skill: SkillSummary, enabled: boolean) => {
     setError(null);
-    api.put(`/skills/${encodeURIComponent(skill.name)}/enabled`, { ...whose(scope), enabled }).then(
-      () => skills.reload(),
-      (cause: unknown) => setError(errorMessage(cause)),
-    );
+    api
+      .put(`/skills/${encodeURIComponent(skill.name)}/enabled`, {
+        ...whose(scope),
+        enabled,
+      })
+      .then(
+        () => skills.reload(),
+        (cause: unknown) => setError(errorMessage(cause)),
+      );
   };
 
   return (
@@ -191,7 +209,11 @@ export function PluginsSkills({
         </SettingsList>
       )}
       {viewing === null ? null : (
-        <SkillDialog scope={scope} name={viewing} onClose={() => setViewing(null)} />
+        <SkillDialog
+          scope={scope}
+          name={viewing}
+          onClose={() => setViewing(null)}
+        />
       )}
       <ConfirmDialog
         open={removing !== null}

@@ -3,7 +3,10 @@ import type { ServerApi } from "./server-api.ts";
 
 /** The app database as a trusted plugin sees it: people and directories. */
 export interface TrustedDatabase {
-  run(sql: string, ...params: (null | number | string | Uint8Array)[]): Promise<void>;
+  run(
+    sql: string,
+    ...params: (null | number | string | Uint8Array)[]
+  ): Promise<void>;
   get<T extends object>(
     sql: string,
     ...params: (null | number | string | Uint8Array)[]
@@ -26,12 +29,22 @@ export interface TrustedActor {
   readonly sql: import("@earendil-works/pi-durable/storage/sqlite").SqliteDatabase;
   /** The actor's own files, by key. Absent where the place was given none. */
   readonly blobs?: {
-    put(key: string, data: Uint8Array, metadata?: { contentType?: string }): Promise<void>;
-    list(prefix: string): Promise<{ key: string; size: number; contentType?: string }[]>;
-    get(
+    put(
       key: string,
-    ): Promise<
-      { key: string; size: number; contentType?: string; bytes(): Promise<Uint8Array> } | undefined
+      data: Uint8Array,
+      metadata?: { contentType?: string },
+    ): Promise<void>;
+    list(
+      prefix: string,
+    ): Promise<{ key: string; size: number; contentType?: string }[]>;
+    get(key: string): Promise<
+      | {
+          key: string;
+          size: number;
+          contentType?: string;
+          bytes(): Promise<Uint8Array>;
+        }
+      | undefined
     >;
   };
 }

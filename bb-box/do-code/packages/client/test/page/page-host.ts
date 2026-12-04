@@ -36,7 +36,11 @@ export function pageHost() {
         case "threads.get":
           return summary;
         case "threads.state":
-          return { ...emptyState(), messages: [said], at: { generation: "g1", seq: 1 } };
+          return {
+            ...emptyState(),
+            messages: [said],
+            at: { generation: "g1", seq: 1 },
+          };
         default:
           return {};
       }
@@ -61,7 +65,8 @@ export function pageHost() {
     sent,
     /** Calls of `op` sent so far. */
     sentOf: (op: string) => sent.filter((call) => call.op === op),
-    topic: (topic: "member" | "thread", key = THREAD) => topics.get(`${topic}:${key}`),
+    topic: (topic: "member" | "thread", key = THREAD) =>
+      topics.get(`${topic}:${key}`),
     away: (now: boolean) => void (away = now),
     /** The platform's word on the backend (app-kit's `onBackend`): it stopped, or runs again. */
     backend: (state: "running" | "stopped") => {

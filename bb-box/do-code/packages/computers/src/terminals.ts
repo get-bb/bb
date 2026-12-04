@@ -13,7 +13,9 @@ export interface Pty {
   /** End it, and everything it started. */
   kill(): void;
   onData(listener: (bytes: Uint8Array) => void): void;
-  onExit(listener: (exit: { code: number | null; signal: string | null }) => void): void;
+  onExit(
+    listener: (exit: { code: number | null; signal: string | null }) => void,
+  ): void;
 }
 
 export type PtyOptions = {
@@ -62,8 +64,15 @@ export type TerminalBookOptions = {
   readonly keepEndedMs?: number;
 };
 
-const clamp = (value: number | undefined, low: number, high: number, otherwise: number) =>
-  Number.isFinite(value) ? Math.min(high, Math.max(low, Math.floor(value!))) : otherwise;
+const clamp = (
+  value: number | undefined,
+  low: number,
+  high: number,
+  otherwise: number,
+) =>
+  Number.isFinite(value)
+    ? Math.min(high, Math.max(low, Math.floor(value!)))
+    : otherwise;
 
 /**
  * The terminals a daemon keeps, by scope and name. Each keeps the last of what it printed, so
@@ -87,14 +96,16 @@ export class TerminalBook {
 
   #get(scope: string, id: string): Terminal {
     const terminal = this.#terminals.get(this.#key(scope, id));
-    if (terminal === undefined) throw new TerminalError("not_found", `No such terminal: ${id}`);
+    if (terminal === undefined)
+      throw new TerminalError("not_found", `No such terminal: ${id}`);
     return terminal;
   }
 
   #forgetEnded(): void {
     const cutoff = this.#now() - (this.#options.keepEndedMs ?? 600_000);
     for (const [key, terminal] of this.#terminals) {
-      if (terminal.endedAt !== null && terminal.endedAt < cutoff) this.#terminals.delete(key);
+      if (terminal.endedAt !== null && terminal.endedAt < cutoff)
+        this.#terminals.delete(key);
     }
   }
 
@@ -102,9 +113,16 @@ export class TerminalBook {
     this.#forgetEnded();
     const existing = this.#terminals.get(this.#key(scope, id));
     // Opening one that is open is attaching to it.
-    if (existing !== undefined && existing.info.exit === null) return { ...existing.info };
-    if (this.list(scope).filter((one) => one.exit === null).length >= MAX_TERMINALS) {
-      throw new TerminalError("invalid", `${MAX_TERMINALS} terminals are open here already.`);
+    if (existing !== undefined && existing.info.exit === null)
+      return { ...existing.info };
+    if (
+      this.list(scope).filter((one) => one.exit === null).length >=
+      MAX_TERMINALS
+    ) {
+      throw new TerminalError(
+        "invalid",
+        `${MAX_TERMINALS} terminals are open here already.`,
+      );
     }
     const cols = clamp(options.cols, 2, 1000, 80);
     const rows = clamp(options.rows, 2, 1000, 24);
@@ -158,7 +176,8 @@ export class TerminalBook {
 
   write(scope: string, id: string, bytes: Uint8Array): void {
     const terminal = this.#get(scope, id);
-    if (terminal.info.exit !== null) throw new TerminalError("invalid", "The terminal has ended.");
+    if (terminal.info.exit !== null)
+      throw new TerminalError("invalid", "The terminal has ended.");
     terminal.pty.write(bytes);
   }
 
@@ -166,7 +185,8 @@ export class TerminalBook {
     const terminal = this.#get(scope, id);
     terminal.info.cols = clamp(cols, 2, 1000, terminal.info.cols);
     terminal.info.rows = clamp(rows, 2, 1000, terminal.info.rows);
-    if (terminal.info.exit === null) terminal.pty.resize(terminal.info.cols, terminal.info.rows);
+    if (terminal.info.exit === null)
+      terminal.pty.resize(terminal.info.cols, terminal.info.rows);
     return { ...terminal.info };
   }
 
@@ -192,7 +212,11 @@ export class TerminalBook {
     const terminal = this.#get(scope, id);
     const from = Math.max(0, Math.floor(options.from ?? 0));
     const waitMs = clamp(options.waitMs, 0, MAX_TERMINAL_WAIT_MS, 0);
-    if (from >= terminal.info.next && terminal.info.exit === null && waitMs > 0) {
+    if (
+      from >= terminal.info.next &&
+      terminal.info.exit === null &&
+      waitMs > 0
+    ) {
       await new Promise<void>((resolve) => {
         const done = () => {
           clearTimeout(timer);
@@ -204,7 +228,12 @@ export class TerminalBook {
       });
     }
     const offset = Math.min(Math.max(from, terminal.start), terminal.info.next);
-    const most = clamp(options.maxBytes, 1, TERMINAL_READ_BYTES, TERMINAL_READ_BYTES);
+    const most = clamp(
+      options.maxBytes,
+      1,
+      TERMINAL_READ_BYTES,
+      TERMINAL_READ_BYTES,
+    );
     const bytes = new Uint8Array(Math.min(most, terminal.info.next - offset));
     let at = terminal.start;
     let filled = 0;

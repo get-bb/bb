@@ -2,7 +2,11 @@
 // case's snapshot is what the composer read from Do Code's projection (`projectThread`'s runtime
 // requests and their turn items, as its client joined them), taken while that was still made; it
 // was deleted with step 2.3.
-import type { ChatMessage, PendingRequest, ThreadState } from "@do-code/protocol";
+import type {
+  ChatMessage,
+  PendingRequest,
+  ThreadState,
+} from "@do-code/protocol";
 import { describe, expect, it } from "vite-plus/test";
 
 import { NO_PENDING_REQUESTS, pendingRequestsOf } from "./threadRequests";
@@ -39,7 +43,11 @@ const stateOf = (requests: PendingRequest[], busy = false) =>
     panels: [],
   }) as unknown as ThreadState;
 
-const request = (id: string, s: number, fields: Partial<PendingRequest>): PendingRequest => ({
+const request = (
+  id: string,
+  s: number,
+  fields: Partial<PendingRequest>,
+): PendingRequest => ({
   id,
   plugin: "approvals",
   kind: "approval",
@@ -62,8 +70,15 @@ const CASES: Record<string, PendingRequest[]> = {
     }),
   ],
   "a file change and a read": [
-    request("r1", 2.5, { data: { subjects: ["tool:files"] }, actions: approve }),
-    request("r2", 2.6, { data: { name: "read" }, actions: approve, detail: "  " }),
+    request("r1", 2.5, {
+      data: { subjects: ["tool:files"] },
+      actions: approve,
+    }),
+    request("r2", 2.6, {
+      data: { name: "read" },
+      actions: approve,
+      detail: "  ",
+    }),
   ],
   "a plugin's permission, its only no a 'Not now'": [
     request("r1", 2.5, {
@@ -76,7 +91,9 @@ const CASES: Record<string, PendingRequest[]> = {
       ],
     }),
   ],
-  "a request with no actions and a blank title": [request("r1", 2.5, { title: " " })],
+  "a request with no actions and a blank title": [
+    request("r1", 2.5, { title: " " }),
+  ],
   "a question with choices and a skip": [
     request("q1", 2.5, {
       plugin: "ask",
@@ -139,7 +156,11 @@ const CASES: Record<string, PendingRequest[]> = {
     request("r1", 2.6, { actions: approve }),
   ],
   "a sub-thread's requests": [
-    request("r1", 2.5, { actions: approve, threadId: "thr_child", from: "Researcher" }),
+    request("r1", 2.5, {
+      actions: approve,
+      threadId: "thr_child",
+      from: "Researcher",
+    }),
     request("q1", 2.6, {
       plugin: "ask",
       kind: "question",
@@ -169,19 +190,29 @@ describe("pendingRequestsOf", () => {
 
   it("gives back the same lists for the same requests, and shared empties", () => {
     const state = stateOf(CASES["a command to approve"]!);
-    expect(pendingRequestsOf(state)).toBe(pendingRequestsOf({ requests: state.requests }));
+    expect(pendingRequestsOf(state)).toBe(
+      pendingRequestsOf({ requests: state.requests }),
+    );
     expect(pendingRequestsOf(stateOf([]))).toBe(NO_PENDING_REQUESTS);
     const secretOnly = pendingRequestsOf(
-      stateOf(CASES["a request for secrets, which its card answers"]!.slice(0, 1)),
+      stateOf(
+        CASES["a request for secrets, which its card answers"]!.slice(0, 1),
+      ),
     );
     expect(secretOnly).toBe(NO_PENDING_REQUESTS);
-    const questions = pendingRequestsOf(stateOf(CASES["a question with no choices"]!));
+    const questions = pendingRequestsOf(
+      stateOf(CASES["a question with no choices"]!),
+    );
     expect(questions.approvals).toBe(NO_PENDING_REQUESTS.approvals);
   });
 
   it("says whose a sub-thread's request is", () => {
-    const { approvals, userInputs } = pendingRequestsOf(stateOf(CASES["a sub-thread's requests"]!));
-    expect(approvals[0]?.detail).toBe('Request r1\n\nAsked by the sub-agent "Researcher".');
+    const { approvals, userInputs } = pendingRequestsOf(
+      stateOf(CASES["a sub-thread's requests"]!),
+    );
+    expect(approvals[0]?.detail).toBe(
+      'Request r1\n\nAsked by the sub-agent "Researcher".',
+    );
     expect(userInputs[0]?.questions[0]?.question).toBe(
       'Go on?\n\nIt is late\n\nAsked by the sub-agent "thr_child".',
     );

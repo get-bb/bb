@@ -39,7 +39,9 @@ const send = (threadId: string, text: string) =>
   });
 const texts = (state: ThreadState | undefined) =>
   (state?.messages ?? []).map((message) =>
-    message.parts.map((part) => (part.type === "text" ? part.text : "")).join(""),
+    message.parts
+      .map((part) => (part.type === "text" ? part.text : ""))
+      .join(""),
   );
 const read = async (threadId: string) =>
   bb!.api<ThreadStateAt>("sawyer", "GET", `/api/v1/threads/${threadId}/state`);
@@ -55,11 +57,20 @@ async function resting(
 ): Promise<string> {
   bb = await createTestDeployment({ env });
   await bb.person("sawyer");
-  const thread = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-    text,
-    ...body,
-  });
-  await bb.follow("sawyer", thread.id, (state) => !state.busy && state.messages.length >= 2);
+  const thread = await bb.api<ThreadSummary>(
+    "sawyer",
+    "POST",
+    "/api/v1/threads",
+    {
+      text,
+      ...body,
+    },
+  );
+  await bb.follow(
+    "sawyer",
+    thread.id,
+    (state) => !state.busy && state.messages.length >= 2,
+  );
   return thread.id;
 }
 
@@ -86,9 +97,9 @@ describe("a thread's topic", () => {
       expect.arrayContaining(["message", "busy"]),
     );
     for (const { event } of heard) {
-      expect(new TextEncoder().encode(JSON.stringify(event)).length).toBeLessThanOrEqual(
-        MAX_EVENT_BYTES,
-      );
+      expect(
+        new TextEncoder().encode(JSON.stringify(event)).length,
+      ).toBeLessThanOrEqual(MAX_EVENT_BYTES);
     }
   });
 
@@ -100,14 +111,21 @@ describe("a thread's topic", () => {
     const state = await bb!.follow(
       "sawyer",
       threadId,
-      (now) => !now.busy && texts(now).filter((text) => text.includes("after")).length === 2,
+      (now) =>
+        !now.busy &&
+        texts(now).filter((text) => text.includes("after")).length === 2,
     );
     expect(state.messages).toHaveLength(4);
     // Nothing is said on what the new actor never held: it begins by saying to read again, as a
     // new generation, whose first item is 1.
     const first = bb!.published(threadId)[before]!.event;
-    expect(first).toEqual({ at: { generation: first.at.generation, seq: 1 }, type: "reread" });
-    expect(first.at.generation).not.toBe(bb!.published(threadId)[before - 1]!.event.at.generation);
+    expect(first).toEqual({
+      at: { generation: first.at.generation, seq: 1 },
+      type: "reread",
+    });
+    expect(first.at.generation).not.toBe(
+      bb!.published(threadId)[before - 1]!.event.at.generation,
+    );
   });
 
   /**
@@ -144,7 +162,9 @@ describe("a thread's topic", () => {
           }
           if (state !== undefined && done(state)) return state;
           if (Date.now() > deadline)
-            throw new Error(`Not there: ${JSON.stringify(state)?.slice(0, 800)}`);
+            throw new Error(
+              `Not there: ${JSON.stringify(state)?.slice(0, 800)}`,
+            );
           await new Promise((resolve) => setTimeout(resolve, 20));
         }
       },
@@ -160,8 +180,14 @@ describe("a thread's topic", () => {
   it("shows an item the platform took but answered late for once, to a page that read after", async () => {
     // A reply written slowly enough to come in many pieces: a partial reply is written once a
     // second, so one of a few seconds has several, and a delta between them.
-    const threadId = await resting("hi", {}, { DOCODE_ECHO_TOKENS_PER_SECOND: "20" });
-    const reply = "Every word of it comes back, a piece at a time. ".repeat(8).trim();
+    const threadId = await resting(
+      "hi",
+      {},
+      { DOCODE_ECHO_TOKENS_PER_SECOND: "20" },
+    );
+    const reply = "Every word of it comes back, a piece at a time. "
+      .repeat(8)
+      .trim();
     const viewer = page(threadId);
     let release!: () => void;
     const held = new Promise((resolve) => (release = () => resolve(undefined)));
@@ -195,7 +221,8 @@ describe("a thread's topic", () => {
     // Every state the page showed on the way holds a beginning of the reply, never a part twice.
     for (const state of viewer.shown) {
       const text = texts(state).at(-1)!;
-      if (state.messages.length === 4) expect(final.startsWith(text)).toBe(true);
+      if (state.messages.length === 4)
+        expect(final.startsWith(text)).toBe(true);
     }
   }, 40_000);
 
@@ -206,11 +233,15 @@ describe("a thread's topic", () => {
     let failingUntil = 0;
     bb!.faults.thread = (_id, item) => {
       // From the end of the reply on, the platform is away for a moment.
-      if (item.type === "busy" && item.busy === false) failingUntil = Date.now() + 150;
+      if (item.type === "busy" && item.busy === false)
+        failingUntil = Date.now() + 150;
       return Date.now() < failingUntil ? "fail" : undefined;
     };
     await send(threadId, "again");
-    const end = await viewer.until((state) => answered(state) && state.messages.length === 4, 5000);
+    const end = await viewer.until(
+      (state) => answered(state) && state.messages.length === 4,
+      5000,
+    );
     expect(texts(end).at(-1)).toContain("again");
   });
 
@@ -232,7 +263,9 @@ describe("a thread's topic", () => {
     };
     const big = `${"x".repeat(MAX_EVENT_BYTES)}\n/reply ok`;
     await send(threadId, big);
-    const end = await viewer.until((state) => answered(state) && state.messages.length === 4);
+    const end = await viewer.until(
+      (state) => answered(state) && state.messages.length === 4,
+    );
     expect(texts(end)[2]).toBe(big);
     expect(texts(end)[3]).toBe("ok");
   });
@@ -258,7 +291,11 @@ describe("a thread's topic", () => {
     // A run begins while the first item is on its way.
     await send(threadId, `go\n/reply done`);
     release();
-    await bb!.follow(U, threadId, (state) => answered(state) && state.messages.length === 4);
+    await bb!.follow(
+      U,
+      threadId,
+      (state) => answered(state) && state.messages.length === 4,
+    );
     const said = bb!
       .published(threadId)
       .slice(before)
@@ -271,7 +308,9 @@ describe("a thread's topic", () => {
     const mallory = await bb!.person("mallory");
     expect(await bb!.mayRead(mallory, threadId)).toBe(false);
     expect(await bb!.mayRead(bb!.member("sawyer")!, threadId)).toBe(true);
-    expect(await bb!.mayRead(bb!.member("sawyer")!, "no-such-thread")).toBe(false);
+    expect(await bb!.mayRead(bb!.member("sawyer")!, "no-such-thread")).toBe(
+      false,
+    );
   });
 });
 
@@ -290,9 +329,19 @@ describe("a thread's publisher", () => {
   };
   const message = (text: string) => ({
     type: "message" as const,
-    message: { id: "m1", role: "assistant", status: "streaming", parts: [{ type: "text", text }] },
+    message: {
+      id: "m1",
+      role: "assistant",
+      status: "streaming",
+      parts: [{ type: "text", text }],
+    },
   });
-  const delta = (text: string): ThreadEvent => ({ type: "delta", messageId: "m1", index: 0, text });
+  const delta = (text: string): ThreadEvent => ({
+    type: "delta",
+    messageId: "m1",
+    index: 0,
+    text,
+  });
   const textOf = (state: ThreadState | undefined) =>
     (state?.messages[0]?.parts[0] as { text?: string } | undefined)?.text;
 
@@ -325,11 +374,14 @@ describe("a thread's publisher", () => {
     const answers: ((ok: boolean) => void)[] = [];
     let answer: "now" | "held" | "fail" = "now";
     const publish = (item: ThreadTopicItem) => {
-      if (answer === "fail") return Promise.reject(new Error("The platform is away."));
+      if (answer === "fail")
+        return Promise.reject(new Error("The platform is away."));
       items.push(item);
       if (answer === "now") return Promise.resolve();
       return new Promise<void>((resolve, reject) =>
-        answers.push((ok) => (ok ? resolve() : reject(new Error("The answer was late.")))),
+        answers.push((ok) =>
+          ok ? resolve() : reject(new Error("The answer was late.")),
+        ),
       );
     };
     return {
@@ -350,11 +402,19 @@ describe("a thread's publisher", () => {
     await publisher.emit({ type: "snapshot", state: snapshot });
     await settle();
     const generation = publisher.generation;
-    expect(topic.items).toEqual([{ at: { generation, seq: 1 }, type: "reread" }]);
-    expect(await publisher.state()).toEqual({ state: snapshot, at: { generation, seq: 1 } });
+    expect(topic.items).toEqual([
+      { at: { generation, seq: 1 }, type: "reread" },
+    ]);
+    expect(await publisher.state()).toEqual({
+      state: snapshot,
+      at: { generation, seq: 1 },
+    });
     await publisher.emit({ type: "busy", busy: true });
     await settle();
-    expect(await publisher.state()).toMatchObject({ state: { busy: true }, at: { seq: 2 } });
+    expect(await publisher.state()).toMatchObject({
+      state: { busy: true },
+      at: { seq: 2 },
+    });
     const big = {
       id: "m9",
       role: "user",
@@ -362,8 +422,14 @@ describe("a thread's publisher", () => {
     };
     await publisher.emit({ type: "message", message: big as never });
     await settle();
-    expect(topic.items.at(-1)).toEqual({ at: { generation, seq: 3 }, type: "reread" });
-    expect(await publisher.state()).toMatchObject({ state: { messages: [big] }, at: { seq: 3 } });
+    expect(topic.items.at(-1)).toEqual({
+      at: { generation, seq: 3 },
+      type: "reread",
+    });
+    expect(await publisher.state()).toMatchObject({
+      state: { messages: [big] },
+      at: { seq: 3 },
+    });
   });
 
   it("is read as of every item numbered, so a page skips an item whose answer was late", async () => {
@@ -386,7 +452,10 @@ describe("a thread's publisher", () => {
     expect(textOf(page.state)).toBe("Hello");
     // A page that had it before the failure says reread after it: it reads, and has it once too.
     const before = new Page(publisher);
-    before.state = reduceThread(reduceThread(snapshot, message("He") as never), delta("llo"));
+    before.state = reduceThread(
+      reduceThread(snapshot, message("He") as never),
+      delta("llo"),
+    );
     before.held = topic.items.find((item) => item.type === "delta")!.at;
     for (const item of topic.items) await before.hear(item);
     expect(textOf(before.state)).toBe("Hello");
@@ -395,7 +464,9 @@ describe("a thread's publisher", () => {
   it("tries the reread again on its own when the last item did not go", async () => {
     const topic = platform();
     const reports: unknown[] = [];
-    const publisher = new ThreadPublisher(topic.publish, (error) => reports.push(error));
+    const publisher = new ThreadPublisher(topic.publish, (error) =>
+      reports.push(error),
+    );
     await publisher.emit({ type: "snapshot", state: snapshot });
     await settle();
     const page = new Page(publisher);
@@ -406,9 +477,12 @@ describe("a thread's publisher", () => {
     // Nothing else happens in the thread; the platform comes back.
     topic.set("now");
     // The status went nowhere (2); the reread after it (3) goes once the platform takes it.
-    await vi.waitFor(() => expect(topic.items.at(-1)).toMatchObject({ at: { seq: 3 } }), {
-      timeout: 3000,
-    });
+    await vi.waitFor(
+      () => expect(topic.items.at(-1)).toMatchObject({ at: { seq: 3 } }),
+      {
+        timeout: 3000,
+      },
+    );
     expect(topic.items.at(-1)!.type).toBe("reread");
     for (const item of topic.items) await page.hear(item);
     expect(page.state?.status).toBe("working");
@@ -482,7 +556,8 @@ describe("a thread's publisher", () => {
     const before = topic.items.length;
     let release!: () => void;
     hold = new Promise((resolve) => (release = resolve));
-    for (const piece of ["The ", "plan ", "is ", "held"]) await publisher.emit(delta(piece));
+    for (const piece of ["The ", "plan ", "is ", "held"])
+      await publisher.emit(delta(piece));
     await settle();
     expect(topic.items.length).toBe(before);
     hold = undefined;
@@ -504,7 +579,10 @@ describe("a thread's publisher", () => {
 });
 
 describe("the page's rule", () => {
-  const at = (seq: number, generation = "g"): ThreadMark => ({ generation, seq });
+  const at = (seq: number, generation = "g"): ThreadMark => ({
+    generation,
+    seq,
+  });
   const item = (seq: number, type = "busy", generation = "g") =>
     ({ at: at(seq, generation), type, busy: true }) as ThreadTopicItem;
   it("skips what it has, applies the next, and reads again on a gap, a reread or a new generation", () => {
@@ -523,7 +601,11 @@ describe("a plugin's work that runs somewhere else", () => {
     manifest: { id: "far", name: "far", core: true },
     server(api: ServerApi) {
       if (api.realm !== "thread") return;
-      api.wake({ tick: () => {}, working: () => far.working, next: () => far.next });
+      api.wake({
+        tick: () => {},
+        working: () => far.working,
+        next: () => far.next,
+      });
     },
   });
   const alarms: (number | null)[] = [];
@@ -541,11 +623,21 @@ describe("a plugin's work that runs somewhere else", () => {
       }),
     });
     await bb.person("sawyer");
-    const made = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", { text: "hi" });
-    await bb.follow("sawyer", made.id, (state) => !state.busy && state.messages.length >= 2);
+    const made = await bb.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      { text: "hi" },
+    );
+    await bb.follow(
+      "sawyer",
+      made.id,
+      (state) => !state.busy && state.messages.length >= 2,
+    );
     return made.id;
   }
-  const look = (threadId: string) => bb!.api("sawyer", "GET", `/api/v1/threads/${threadId}/state`);
+  const look = (threadId: string) =>
+    bb!.api("sawyer", "GET", `/api/v1/threads/${threadId}/state`);
 
   it("wakes the thread when the plugin next wants to look, and not every few seconds", async () => {
     far.working = false;

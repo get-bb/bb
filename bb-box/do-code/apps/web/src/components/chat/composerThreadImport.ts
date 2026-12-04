@@ -4,7 +4,10 @@ export function remainingComposerAttachmentSlots(
   attachmentCount: number,
   pendingThreadImports: number,
 ) {
-  return Math.max(0, PROVIDER_SEND_TURN_MAX_ATTACHMENTS - attachmentCount - pendingThreadImports);
+  return Math.max(
+    0,
+    PROVIDER_SEND_TURN_MAX_ATTACHMENTS - attachmentCount - pendingThreadImports,
+  );
 }
 
 export async function importComposerThreadAttachment(input: {
@@ -20,7 +23,10 @@ export async function importComposerThreadAttachment(input: {
     input.onLimitReached();
     return;
   }
-  input.pendingImports.set(input.targetKey, (input.pendingImports.get(input.targetKey) ?? 0) + 1);
+  input.pendingImports.set(
+    input.targetKey,
+    (input.pendingImports.get(input.targetKey) ?? 0) + 1,
+  );
   let reserved = true;
   const release = () => {
     if (!reserved) return;

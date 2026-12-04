@@ -12,7 +12,13 @@ import {
   type WorktreeReport,
   type WorktreeRules,
 } from "./contract.ts";
-import { parseRemoval, parseSurvey, removeScript, type Survey, surveyScript } from "./shell.ts";
+import {
+  parseRemoval,
+  parseSurvey,
+  removeScript,
+  type Survey,
+  surveyScript,
+} from "./shell.ts";
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
@@ -27,7 +33,9 @@ type KeptOutcome = WorktreeOutcome & { createdBy: string | null };
 type IndexState = {
   worktrees: IndexedWorktree[];
   rules: WorktreeRules;
-  lastRun: (Omit<WorktreeReport, "results"> & { results: KeptOutcome[] }) | null;
+  lastRun:
+    | (Omit<WorktreeReport, "results"> & { results: KeptOutcome[] })
+    | null;
   /** When the rules were last applied. */
   sweptAt: number;
   /**
@@ -61,7 +69,9 @@ const anyRule = (rules: WorktreeRules) =>
 type ThreadLook = ThreadSummary | "gone" | null;
 
 const atWork = (look: ThreadLook) =>
-  look !== null && look !== "gone" && (look.status === "working" || look.status === "waiting");
+  look !== null &&
+  look !== "gone" &&
+  (look.status === "working" || look.status === "waiting");
 
 /**
  * The server's index of the worktrees threads made, which outlives the threads, and what is
@@ -79,7 +89,9 @@ export function implementWorktreeIndex(bb: ServerApi): void {
 
   /** As the plugin itself: a thread's state is the same whoever opened the page. */
   const asPlugin = <T>(work: () => Promise<T>): Promise<T> =>
-    new Promise<T>((resolve, reject) => bb.background(() => work().then(resolve, reject)));
+    new Promise<T>((resolve, reject) =>
+      bb.background(() => work().then(resolve, reject)),
+    );
 
   /**
    * The name thread `via` knows a computer by now, found by its id, which a rename leaves alone;
@@ -87,57 +99,93 @@ export function implementWorktreeIndex(bb: ServerApi): void {
    */
   const reachOn = async (via: string, machineId: string, known: string) => {
     const machine = await asPlugin(() =>
-      bb.call(machines.find, { threadId: via, computer: { id: machineId, name: known } }),
+      bb.call(machines.find, {
+        threadId: via,
+        computer: { id: machineId, name: known },
+      }),
     ).catch((error: unknown) => {
-      if (!(error instanceof OpError) || error.code !== "unavailable") throw error;
+      if (!(error instanceof OpError) || error.code !== "unavailable")
+        throw error;
       throw new Error(
         `whoever made it can no longer use "${known}": it was removed, or is no longer shared with them`,
       );
     });
     if (machine.readOnly) {
-      throw new Error(`"${machine.name}" is read-only, so nothing on it is looked at or removed`);
+      throw new Error(
+        `"${machine.name}" is read-only, so nothing on it is looked at or removed`,
+      );
     }
     return machine.name;
   };
   /** A command on a computer, by its name now, run by thread `via` as whoever made it. */
-  const run = (via: string, machine: string, command: string, timeoutMs: number) =>
+  const run = (
+    via: string,
+    machine: string,
+    command: string,
+    timeoutMs: number,
+  ) =>
     asPlugin(() =>
-      bb.call(machines.exec, { threadId: via, machine, command, cwd: "/", timeoutMs }),
+      bb.call(machines.exec, {
+        threadId: via,
+        machine,
+        command,
+        cwd: "/",
+        timeoutMs,
+      }),
     );
 
   const lookAt = async (threadId: string): Promise<ThreadLook> => {
     try {
       return await asPlugin(() => bb.call(threads.get, { threadId }));
     } catch (error) {
-      return error instanceof OpError && error.code === "not_found" ? "gone" : null;
+      return error instanceof OpError && error.code === "not_found"
+        ? "gone"
+        : null;
     }
   };
   const lookAtAll = async (entries: readonly IndexedWorktree[]) => {
-    const ids = new Set(entries.flatMap((one) => (one.threadId === null ? [] : [one.threadId])));
+    const ids = new Set(
+      entries.flatMap((one) => (one.threadId === null ? [] : [one.threadId])),
+    );
     const looks = new Map<string, ThreadLook>();
-    await Promise.all([...ids].map(async (id) => looks.set(id, await lookAt(id))));
+    await Promise.all(
+      [...ids].map(async (id) => looks.set(id, await lookAt(id))),
+    );
     return looks;
   };
 
   /** Who made a worktree: as the index says, else as its thread does. */
-  const creatorOf = (entry: IndexedWorktree, looks: Map<string, ThreadLook>) => {
+  const creatorOf = (
+    entry: IndexedWorktree,
+    looks: Map<string, ThreadLook>,
+  ) => {
     if (entry.createdBy != null) return entry.createdBy;
-    const look = entry.threadId === null ? null : (looks.get(entry.threadId) ?? null);
+    const look =
+      entry.threadId === null ? null : (looks.get(entry.threadId) ?? null);
     return look === null || look === "gone" ? null : look.createdBy;
   };
   /**
    * The worktrees the caller made, what their threads are now, and any thread of theirs to reach
    * one through whose own thread is gone. Asked as the caller.
    */
-  const madeBy = async (user: string | null, worktrees: readonly IndexedWorktree[]) => {
+  const madeBy = async (
+    user: string | null,
+    worktrees: readonly IndexedWorktree[],
+  ) => {
     const spares = new Map<string, string>();
-    if (user === null) return { mine: [], looks: new Map<string, ThreadLook>(), spares };
+    if (user === null)
+      return { mine: [], looks: new Map<string, ThreadLook>(), spares };
     // Only theirs, and those the index does not know the maker of yet, have threads to look at.
-    const maybe = worktrees.filter((one) => one.createdBy == null || one.createdBy === user);
+    const maybe = worktrees.filter(
+      (one) => one.createdBy == null || one.createdBy === user,
+    );
     const looks = await lookAtAll(maybe);
     const spare = await bb
       .call(threads.list, {})
-      .then(({ threads: listed }) => listed.find((one) => one.createdBy === user)?.id)
+      .then(
+        ({ threads: listed }) =>
+          listed.find((one) => one.createdBy === user)?.id,
+      )
       .catch(() => undefined);
     if (spare !== undefined) {
       spares.set(user, spare);
@@ -145,7 +193,11 @@ export function implementWorktreeIndex(bb: ServerApi): void {
         state.reach = { ...state.reach, [user]: spare };
       });
     }
-    return { mine: maybe.filter((one) => creatorOf(one, looks) === user), looks, spares };
+    return {
+      mine: maybe.filter((one) => creatorOf(one, looks) === user),
+      looks,
+      spares,
+    };
   };
 
   /**
@@ -157,19 +209,26 @@ export function implementWorktreeIndex(bb: ServerApi): void {
     looks: Map<string, ThreadLook>,
     spares: Map<string, string>,
   ): string | null => {
-    const own = entry.threadId === null ? null : (looks.get(entry.threadId) ?? null);
+    const own =
+      entry.threadId === null ? null : (looks.get(entry.threadId) ?? null);
     if (own !== null && own !== "gone") return entry.threadId;
     const creator = creatorOf(entry, looks);
     if (creator === null) return null;
     for (const [id, look] of looks) {
-      if (look !== null && look !== "gone" && look.createdBy === creator) return id;
+      if (look !== null && look !== "gone" && look.createdBy === creator)
+        return id;
     }
     return spares.get(creator) ?? null;
   };
   const NO_WAY = "no thread of whoever made it is left to reach it through";
 
   /** Worktrees by the thread to reach them through and the machine they are on. */
-  type Group = { via: string; machineId: string; machine: string; given: IndexedWorktree[] };
+  type Group = {
+    via: string;
+    machineId: string;
+    machine: string;
+    given: IndexedWorktree[];
+  };
   const groupsOf = (
     entries: readonly IndexedWorktree[],
     looks: Map<string, ThreadLook>,
@@ -203,14 +262,27 @@ export function implementWorktreeIndex(bb: ServerApi): void {
       .catch(() => []);
 
   /** The pull request of a worktree's branch, as its thread last saw it. */
-  const pullRequestOf = (listed: Resource[], branch: string | null): IndexedWorktree["pr"] => {
+  const pullRequestOf = (
+    listed: Resource[],
+    branch: string | null,
+  ): IndexedWorktree["pr"] => {
     if (branch === null) return undefined;
     for (const resource of listed) {
       if (resource.kind !== "pull-request") continue;
       const state = resource.state as { head?: string; state?: string } | null;
       const data = resource.data as { url?: string; number?: number } | null;
-      if (state?.head !== branch || data?.url === undefined || data.number === undefined) continue;
-      if (state.state !== "open" && state.state !== "closed" && state.state !== "merged") continue;
+      if (
+        state?.head !== branch ||
+        data?.url === undefined ||
+        data.number === undefined
+      )
+        continue;
+      if (
+        state.state !== "open" &&
+        state.state !== "closed" &&
+        state.state !== "merged"
+      )
+        continue;
       return { url: data.url, number: data.number, state: state.state };
     }
     return undefined;
@@ -236,9 +308,15 @@ export function implementWorktreeIndex(bb: ServerApi): void {
             sizes ? SIZES_MS : SURVEY_MS,
           );
           if (outcome.timedOut) throw new Error("it took too long");
-          found.set(machineId, [...(found.get(machineId) ?? []), ...parseSurvey(outcome.output)]);
+          found.set(machineId, [
+            ...(found.get(machineId) ?? []),
+            ...parseSurvey(outcome.output),
+          ]);
         } catch (error) {
-          unreachable.set(machineId, error instanceof Error ? error.message : String(error));
+          unreachable.set(
+            machineId,
+            error instanceof Error ? error.message : String(error),
+          );
         }
       }),
     );
@@ -251,17 +329,31 @@ export function implementWorktreeIndex(bb: ServerApi): void {
     const threadId = entry.threadId;
     try {
       for (const resource of await listOf(threadId)) {
-        const data = resource.data as { machine?: string; path?: string } | null;
+        const data = resource.data as {
+          machine?: string;
+          path?: string;
+        } | null;
         if (resource.kind !== "worktree" || data?.path !== entry.path) continue;
-        await asPlugin(() => bb.call(resources.untrack, { threadId, resourceId: resource.id }));
+        await asPlugin(() =>
+          bb.call(resources.untrack, { threadId, resourceId: resource.id }),
+        );
       }
-      const current = await asPlugin(() => bb.call(machines.current, { threadId }));
-      if (current.machine?.id === entry.machineId && current.cwd?.startsWith(entry.path)) {
+      const current = await asPlugin(() =>
+        bb.call(machines.current, { threadId }),
+      );
+      if (
+        current.machine?.id === entry.machineId &&
+        current.cwd?.startsWith(entry.path)
+      ) {
         const machine = current.machine.name;
-        await asPlugin(() => bb.call(machines.setCurrent, { threadId, machine }));
+        await asPlugin(() =>
+          bb.call(machines.setCurrent, { threadId, machine }),
+        );
       }
     } catch (error) {
-      bb.log.warn("git: a removed worktree stayed on its thread's list", { reason: String(error) });
+      bb.log.warn("git: a removed worktree stayed on its thread's list", {
+        reason: String(error),
+      });
     }
   };
 
@@ -310,15 +402,27 @@ export function implementWorktreeIndex(bb: ServerApi): void {
           return;
         }
         for (const entry of given) {
-          const look = entry.threadId === null ? null : (looks.get(entry.threadId) ?? null);
+          const look =
+            entry.threadId === null
+              ? null
+              : (looks.get(entry.threadId) ?? null);
           if (atWork(look)) {
             told(entry, "kept", "its thread is at work", undefined, name);
             continue;
           }
           try {
-            const outcome = await run(via, name, removeScript(entry, true), REMOVE_MS);
+            const outcome = await run(
+              via,
+              name,
+              removeScript(entry, true),
+              REMOVE_MS,
+            );
             const removal = outcome.timedOut
-              ? { outcome: "failed" as const, reason: "it took too long", branchKept: true }
+              ? {
+                  outcome: "failed" as const,
+                  reason: "it took too long",
+                  branchKept: true,
+                }
               : parseRemoval(outcome.output);
             const removed = removal.outcome === "removed";
             told(
@@ -339,7 +443,9 @@ export function implementWorktreeIndex(bb: ServerApi): void {
     const gone = results.filter((one) => one.outcome === "removed");
     if (gone.length > 0) {
       await index.update((state) => {
-        state.worktrees = state.worktrees.filter((one) => !gone.some((it) => same(it, one)));
+        state.worktrees = state.worktrees.filter(
+          (one) => !gone.some((it) => same(it, one)),
+        );
       });
     }
     return results;
@@ -351,7 +457,10 @@ export function implementWorktreeIndex(bb: ServerApi): void {
     return outcome;
   };
   /** A report as `user` is told it: their own worktrees' outcomes alone. */
-  const toldTo = (report: IndexState["lastRun"], user: string | null): WorktreeReport | null =>
+  const toldTo = (
+    report: IndexState["lastRun"],
+    user: string | null,
+  ): WorktreeReport | null =>
     report === null
       ? null
       : {
@@ -431,7 +540,8 @@ export function implementWorktreeIndex(bb: ServerApi): void {
     const prs = new Map<string, Resource[]>();
     await Promise.all(
       [...looks].map(async ([threadId, look]) => {
-        if (look !== null && look !== "gone") prs.set(threadId, await listOf(threadId));
+        if (look !== null && look !== "gone")
+          prs.set(threadId, await listOf(threadId));
       }),
     );
     const now = bb.now();
@@ -460,58 +570,64 @@ export function implementWorktreeIndex(bb: ServerApi): void {
       }
     });
     const after = await index.get();
-    const worktrees: ListedWorktree[] = mine.flatMap((entry): ListedWorktree[] => {
-      const seen = seenOf(entry);
-      if (seen?.missing === true) return [];
-      const kept = after.worktrees.find((one) => same(one, entry)) ?? entry;
-      const look = kept.threadId === null ? null : (looks.get(kept.threadId) ?? null);
-      const thread =
-        look === null || look === "gone"
-          ? null
-          : {
-              id: look.id,
-              title: look.title,
-              status: look.status,
-              archivedAt: look.archivedAt,
-              settledAt: look.settledAt,
-              updatedAt: look.updatedAt,
-            };
-      // What could not be looked at now is still shown, as the index last knew it.
-      if (seen === undefined) {
+    const worktrees: ListedWorktree[] = mine.flatMap(
+      (entry): ListedWorktree[] => {
+        const seen = seenOf(entry);
+        if (seen?.missing === true) return [];
+        const kept = after.worktrees.find((one) => same(one, entry)) ?? entry;
+        const look =
+          kept.threadId === null ? null : (looks.get(kept.threadId) ?? null);
+        const thread =
+          look === null || look === "gone"
+            ? null
+            : {
+                id: look.id,
+                title: look.title,
+                status: look.status,
+                archivedAt: look.archivedAt,
+                settledAt: look.settledAt,
+                updatedAt: look.updatedAt,
+              };
+        // What could not be looked at now is still shown, as the index last knew it.
+        if (seen === undefined) {
+          return [
+            {
+              ...kept,
+              thread,
+              missing: false,
+              dirty: 0,
+              ahead: null,
+              size: null,
+              lastActivity: null,
+              inUse: false,
+            },
+          ];
+        }
+        const times = [
+          seen.lastActivity === null ? null : seen.lastActivity * 1000,
+          thread?.updatedAt ?? null,
+        ].filter((one): one is number => one !== null);
         return [
           {
             ...kept,
             thread,
             missing: false,
-            dirty: 0,
-            ahead: null,
-            size: null,
-            lastActivity: null,
-            inUse: false,
+            dirty: seen.dirty,
+            ahead: seen.ahead,
+            size: seen.size,
+            lastActivity: times.length === 0 ? null : Math.max(...times),
+            inUse: seen.inUse,
           },
         ];
-      }
-      const times = [
-        seen.lastActivity === null ? null : seen.lastActivity * 1000,
-        thread?.updatedAt ?? null,
-      ].filter((one): one is number => one !== null);
-      return [
-        {
-          ...kept,
-          thread,
-          missing: false,
-          dirty: seen.dirty,
-          ahead: seen.ahead,
-          size: seen.size,
-          lastActivity: times.length === 0 ? null : Math.max(...times),
-          inUse: seen.inUse,
-        },
-      ];
-    });
-    const shown = new Map(after.worktrees.map((one) => [one.machineId, one.machine]));
+      },
+    );
+    const shown = new Map(
+      after.worktrees.map((one) => [one.machineId, one.machine]),
+    );
     // Each computer once: why it could not be asked, or else that nothing is left to ask it by.
     const why = new Map(unreachable);
-    for (const { machineId } of stranded) if (!why.has(machineId)) why.set(machineId, NO_WAY);
+    for (const { machineId } of stranded)
+      if (!why.has(machineId)) why.set(machineId, NO_WAY);
     return {
       worktrees,
       unreachable: [...why].map(([machineId, reason]) => ({
@@ -551,12 +667,16 @@ export function implementWorktreeIndex(bb: ServerApi): void {
   });
 
   /** Apply the rules: what is due goes, where nothing would be lost. */
-  const sweep = async (by: WorktreeReport["by"]): Promise<IndexState["lastRun"]> => {
+  const sweep = async (
+    by: WorktreeReport["by"],
+  ): Promise<IndexState["lastRun"]> => {
     const state = await index.get();
     const { rules } = state;
     const now = bb.now();
     // Only what a thread made and nobody chose to keep.
-    const candidates = state.worktrees.filter((one) => one.threadId !== null && one.kept !== true);
+    const candidates = state.worktrees.filter(
+      (one) => one.threadId !== null && one.kept !== true,
+    );
     const looks = await lookAtAll(candidates);
     const spares = new Map<string, string>();
     await Promise.all(
@@ -576,7 +696,11 @@ export function implementWorktreeIndex(bb: ServerApi): void {
         continue;
       }
       const put = look.archivedAt ?? look.settledAt;
-      if (rules.archivedDays !== null && put !== null && now - put >= rules.archivedDays * DAY) {
+      if (
+        rules.archivedDays !== null &&
+        put !== null &&
+        now - put >= rules.archivedDays * DAY
+      ) {
         due.set(entry, look.archivedAt !== null ? "archived" : "settled");
         continue;
       }
@@ -594,36 +718,53 @@ export function implementWorktreeIndex(bb: ServerApi): void {
     }
     if (rules.idleDays !== null || rules.keepAtMost !== null) {
       const left = rest.filter((entry) => !due.has(entry));
-      const { found } = await survey(groupsOf(left, looks, spares).groups, false);
+      const { found } = await survey(
+        groupsOf(left, looks, spares).groups,
+        false,
+      );
       const active = new Map<IndexedWorktree, number>();
       for (const entry of left) {
-        const seen = found.get(entry.machineId)?.find((one) => one.path === entry.path);
+        const seen = found
+          .get(entry.machineId)
+          ?.find((one) => one.path === entry.path);
         if (seen === undefined || seen.missing) continue;
         const look = looks.get(entry.threadId!);
         const times = [
           seen.lastActivity === null ? 0 : seen.lastActivity * 1000,
-          look !== null && look !== "gone" && look !== undefined ? look.updatedAt : 0,
+          look !== null && look !== "gone" && look !== undefined
+            ? look.updatedAt
+            : 0,
           entry.createdAt,
         ];
         active.set(entry, Math.max(...times));
       }
       if (rules.idleDays !== null) {
         for (const [entry, at] of active) {
-          if (now - at >= rules.idleDays * DAY) due.set(entry, `idle ${rules.idleDays} days`);
+          if (now - at >= rules.idleDays * DAY)
+            due.set(entry, `idle ${rules.idleDays} days`);
         }
       }
       if (rules.keepAtMost !== null) {
         const perMachine = new Map<string, IndexedWorktree[]>();
         for (const entry of active.keys()) {
           if (due.has(entry)) continue;
-          perMachine.set(entry.machineId, [...(perMachine.get(entry.machineId) ?? []), entry]);
+          perMachine.set(entry.machineId, [
+            ...(perMachine.get(entry.machineId) ?? []),
+            entry,
+          ]);
         }
         for (const [machineId, list] of perMachine) {
           // Every worktree on the machine counts towards the cap; the least used go first.
-          const total = state.worktrees.filter((one) => one.machineId === machineId).length;
-          const going = [...due.keys()].filter((one) => one.machineId === machineId).length;
+          const total = state.worktrees.filter(
+            (one) => one.machineId === machineId,
+          ).length;
+          const going = [...due.keys()].filter(
+            (one) => one.machineId === machineId,
+          ).length;
           let over = total - going - rules.keepAtMost;
-          for (const entry of list.sort((a, b) => active.get(a)! - active.get(b)!)) {
+          for (const entry of list.sort(
+            (a, b) => active.get(a)! - active.get(b)!,
+          )) {
             if (over <= 0) break;
             due.set(entry, "over the cap");
             over--;
@@ -680,12 +821,16 @@ export function implementWorktreeIndex(bb: ServerApi): void {
       const state = await index.get();
       if (!anyRule(state.rules) || bb.now() < state.sweptAt + HOUR) return;
       await (asked ?? sweeping ?? start("sweep")).catch((error) =>
-        bb.log.warn("git: the worktree sweep failed", { reason: String(error) }),
+        bb.log.warn("git: the worktree sweep failed", {
+          reason: String(error),
+        }),
       );
     },
     next: async () => {
       const state = await index.get();
-      return anyRule(state.rules) ? Math.max(state.sweptAt + HOUR, bb.now()) : null;
+      return anyRule(state.rules)
+        ? Math.max(state.sweptAt + HOUR, bb.now())
+        : null;
     },
   });
 }

@@ -29,7 +29,11 @@ export type ThreadQueue = {
   readonly heard: ReadonlySet<string>;
 };
 
-export const NO_QUEUE: ThreadQueue = { activeRunId: null, queued: [], heard: new Set() };
+export const NO_QUEUE: ThreadQueue = {
+  activeRunId: null,
+  queued: [],
+  heard: new Set(),
+};
 
 const made = new WeakMap<ThreadRuns, ThreadQueue>();
 
@@ -46,7 +50,9 @@ export function threadQueueOf(
   if (state === undefined || runs === undefined) return NO_QUEUE;
   const known = made.get(runs);
   if (known !== undefined) return known;
-  const ordinal = new Map(runs.runs.map((run, index) => [run, index + 1] as const));
+  const ordinal = new Map(
+    runs.runs.map((run, index) => [run, index + 1] as const),
+  );
   // A queued message the chat already holds (a steer the run took in) reads as it is there.
   const said = new Map<string, ChatMessage>();
   for (const message of state.messages) {
@@ -69,12 +75,14 @@ export function threadQueueOf(
     .filter((run) => run.status === "queued")
     .toSorted(
       (left, right) =>
-        (left.position ?? ordinal.get(left)!) - (right.position ?? ordinal.get(right)!) ||
+        (left.position ?? ordinal.get(left)!) -
+          (right.position ?? ordinal.get(right)!) ||
         ordinal.get(left)! - ordinal.get(right)!,
     )
     .map(queuedRun);
   const heard = new Set(runs.said);
-  for (const run of runs.runs) if (run.queued !== undefined) heard.add(run.queued.id);
+  for (const run of runs.runs)
+    if (run.queued !== undefined) heard.add(run.queued.id);
   const queue: ThreadQueue = {
     activeRunId: (runs.runs.findLast((run) => run.status === "running")?.id ??
       null) as RunId | null,

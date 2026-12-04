@@ -14,7 +14,10 @@ const ICON_EXTENSION_BY_MIME_TYPE: Readonly<Record<string, string>> = {
   "text/x-shellscript": "sh",
 };
 
-export function fileIconPathForMimeType(path: string, mimeType?: string): string {
+export function fileIconPathForMimeType(
+  path: string,
+  mimeType?: string,
+): string {
   const extension = ICON_EXTENSION_BY_MIME_TYPE[mimeType ?? ""];
   return extension ? `file.${extension}` : path;
 }
@@ -36,7 +39,8 @@ export function filePreviewKind(file: {
   const mime = file.mimeType?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
   const name = file.name.toLowerCase();
   const extension = name.slice(name.lastIndexOf("."));
-  const generic = !mime || mime === "application/octet-stream" || mime === "text/plain";
+  const generic =
+    !mime || mime === "application/octet-stream" || mime === "text/plain";
   if (mime === "application/pdf") return "pdf";
   if (mime === "text/html") return "html";
   if (mime === "text/markdown" || mime === "text/x-markdown") return "markdown";
@@ -76,15 +80,21 @@ export const FILE_TEXT_PREVIEW_MAX_BYTES = 1024 * 1024;
 export function decodeFilePreviewText(bytes: Uint8Array, truncated = false) {
   const bounded = bytes.subarray(0, FILE_TEXT_PREVIEW_MAX_BYTES);
   if (bounded.some((byte) => byte === 0))
-    throw new Error("This file contains binary data and cannot be shown as text.");
+    throw new Error(
+      "This file contains binary data and cannot be shown as text.",
+    );
   const decoder = new TextDecoder("utf-8", { fatal: true });
   try {
     return {
-      text: decoder.decode(bounded, { stream: truncated || bytes.length > bounded.length }),
+      text: decoder.decode(bounded, {
+        stream: truncated || bytes.length > bounded.length,
+      }),
       truncated: truncated || bytes.length > bounded.length,
     };
   } catch {
-    throw new Error("This file is not UTF-8 text. Open it in another app to view its contents.");
+    throw new Error(
+      "This file is not UTF-8 text. Open it in another app to view its contents.",
+    );
   }
 }
 
@@ -139,8 +149,13 @@ export function mediaMimeTypeFromExtension(extension: string): string | null {
 /** Classifies an authored media path or URL. Filesystem validation uses the literal extension. */
 export function mediaMimeType(path: string): string | null {
   const trimmed = path.trim();
-  const source = trimmed.startsWith("<") && trimmed.endsWith(">") ? trimmed.slice(1, -1) : trimmed;
-  const dataMimeType = /^data:((?:image|video)\/[\w.+-]+)[;,]/i.exec(source)?.[1];
+  const source =
+    trimmed.startsWith("<") && trimmed.endsWith(">")
+      ? trimmed.slice(1, -1)
+      : trimmed;
+  const dataMimeType = /^data:((?:image|video)\/[\w.+-]+)[;,]/i.exec(
+    source,
+  )?.[1];
   if (dataMimeType) return dataMimeType.toLowerCase();
 
   let sourcePath = source.split(/[?#]/, 1)[0] ?? "";
@@ -156,7 +171,9 @@ export function mediaMimeType(path: string): string | null {
   } catch {}
   const basename = sourcePath.split(/[\\/]/).at(-1) ?? "";
   const extensionIndex = basename.lastIndexOf(".");
-  return extensionIndex < 0 ? null : mediaMimeTypeFromExtension(basename.slice(extensionIndex));
+  return extensionIndex < 0
+    ? null
+    : mediaMimeTypeFromExtension(basename.slice(extensionIndex));
 }
 
 export function mediaKindFromPath(path: string): "image" | "video" | null {
@@ -165,7 +182,10 @@ export function mediaKindFromPath(path: string): "image" | "video" | null {
   return mimeType.startsWith("video/") ? "video" : "image";
 }
 
-function hasPreviewExtension(path: string, extensions: ReadonlyArray<string>): boolean {
+function hasPreviewExtension(
+  path: string,
+  extensions: ReadonlyArray<string>,
+): boolean {
   const literalPath = path.toLowerCase();
   return extensions.some((extension) => literalPath.endsWith(extension));
 }
@@ -181,5 +201,8 @@ export function isWorkspaceVideoPreviewPath(path: string): boolean {
 
 export function isWorkspaceAudioPreviewPath(path: string): boolean {
   const extensionIndex = path.lastIndexOf(".");
-  return extensionIndex >= 0 && audioMimeTypeFromExtension(path.slice(extensionIndex)) !== null;
+  return (
+    extensionIndex >= 0 &&
+    audioMimeTypeFromExtension(path.slice(extensionIndex)) !== null
+  );
 }

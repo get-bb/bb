@@ -3,7 +3,12 @@
 // visits, a thread read before it is opened, and Stop.
 import type { ChatMessage, ThreadEvent, ThreadState } from "@do-code/protocol";
 import { describe, expect, it } from "vitest";
-import { createThreads, hasPast, type ThreadStorage, type ThreadView } from "../src/thread.ts";
+import {
+  createThreads,
+  hasPast,
+  type ThreadStorage,
+  type ThreadView,
+} from "../src/thread.ts";
 
 const T0 = 1_700_000_000_000;
 
@@ -23,7 +28,13 @@ const message = (
 const compaction = (id: string): ChatMessage => ({
   id,
   role: "notice",
-  parts: [{ type: "notice", kind: "compaction", text: "Earlier messages were summarized." }],
+  parts: [
+    {
+      type: "notice",
+      kind: "compaction",
+      text: "Earlier messages were summarized.",
+    },
+  ],
   status: "done",
   createdAt: T0,
 });
@@ -45,10 +56,17 @@ function stateOf(patch: Partial<ThreadState> = {}): ThreadState {
 
 /** A socket the test speaks on, opened as often as the store opens it. */
 function gateway(
-  options: { refuse?: number; history?: { messages: ChatMessage[]; before: string | null }[] } = {},
+  options: {
+    refuse?: number;
+    history?: { messages: ChatMessage[]; before: string | null }[];
+  } = {},
 ) {
   const calls: { op: string; input: Record<string, unknown> }[] = [];
-  const sockets: { say(event: ThreadEvent): void; end(): void; signal: AbortSignal }[] = [];
+  const sockets: {
+    say(event: ThreadEvent): void;
+    end(): void;
+    signal: AbortSignal;
+  }[] = [];
   const history = [...(options.history ?? [])];
   const threads = (storage?: ThreadStorage) =>
     createThreads({
@@ -56,7 +74,8 @@ function gateway(
         calls.push({ op, input });
         if (op === "threads.state")
           return stateOf({ messages: [message("m1", "user", "read before")] });
-        if (op === "threads.history") return history.shift() ?? { messages: [], before: null };
+        if (op === "threads.history")
+          return history.shift() ?? { messages: [], before: null };
         return { ok: true };
       },
       statusOf: () => undefined,
@@ -96,7 +115,11 @@ function gateway(
 
 const views = () => {
   const seen: ThreadView[] = [];
-  return { seen, listener: (view: ThreadView) => void seen.push(view), last: () => seen.at(-1)! };
+  return {
+    seen,
+    listener: (view: ThreadView) => void seen.push(view),
+    last: () => seen.at(-1)!,
+  };
 };
 
 describe("a thread the page follows", () => {
@@ -117,7 +140,9 @@ describe("a thread the page follows", () => {
       type: "message",
       message: message("a1", "assistant", "hi", { status: "streaming" }),
     });
-    await expect.poll(() => seen.last().state?.messages.map((one) => one.id)).toEqual(["m1", "a1"]);
+    await expect
+      .poll(() => seen.last().state?.messages.map((one) => one.id))
+      .toEqual(["m1", "a1"]);
     expect(seen.last().state?.busy).toBe(true);
     stop();
     // Let go of: its socket is closed.
@@ -151,7 +176,10 @@ describe("a thread the page follows", () => {
     sockets[1]!.say({
       type: "snapshot",
       state: stateOf({
-        messages: [message("m1", "user", "hello"), message("a1", "assistant", "back")],
+        messages: [
+          message("m1", "user", "hello"),
+          message("a1", "assistant", "back"),
+        ],
       }),
     });
     await expect.poll(() => seen.last().state?.messages.length).toBe(2);
@@ -169,7 +197,10 @@ describe("a thread the page follows", () => {
       retryMinMs: 10,
       events: async (_threadId, signal) => {
         const events: ThreadEvent[] = [
-          { type: "snapshot", state: stateOf({ messages: [message("m1", "user", "secret")] }) },
+          {
+            type: "snapshot",
+            state: stateOf({ messages: [message("m1", "user", "secret")] }),
+          },
           { type: "closed", reason: "access" },
         ];
         sockets.push({ say() {}, end() {}, signal });
@@ -222,13 +253,22 @@ describe("a thread's past", () => {
     const { calls, sockets, threads } = gateway({
       history: [
         // The newest page holds what the state holds too: read on.
-        { messages: [compaction("n1"), message("m5", "user", "kept")], before: "c1" },
         {
-          messages: [message("m3", "user", "third"), message("m4", "assistant", "fourth")],
+          messages: [compaction("n1"), message("m5", "user", "kept")],
+          before: "c1",
+        },
+        {
+          messages: [
+            message("m3", "user", "third"),
+            message("m4", "assistant", "fourth"),
+          ],
           before: "c2",
         },
         {
-          messages: [message("m1", "user", "first"), message("m2", "assistant", "second")],
+          messages: [
+            message("m1", "user", "first"),
+            message("m2", "assistant", "second"),
+          ],
           before: null,
         },
       ],
@@ -239,17 +279,25 @@ describe("a thread's past", () => {
     await expect.poll(() => sockets.length).toBe(1);
     sockets[0]!.say({
       type: "snapshot",
-      state: stateOf({ messages: [compaction("n1"), message("m5", "user", "kept")] }),
+      state: stateOf({
+        messages: [compaction("n1"), message("m5", "user", "kept")],
+      }),
     });
     await expect.poll(() => seen.last().past.more).toBe(true);
     expect(hasPast(seen.last().state!)).toBe(true);
     expect(await store.loadPast("thr_1")).toBe("loaded");
-    expect(seen.last().past.pages.map((page) => page.map((one) => one.id))).toEqual([["m3", "m4"]]);
     expect(
-      calls.filter((call) => call.op === "threads.history").map((call) => call.input.before),
+      seen.last().past.pages.map((page) => page.map((one) => one.id)),
+    ).toEqual([["m3", "m4"]]);
+    expect(
+      calls
+        .filter((call) => call.op === "threads.history")
+        .map((call) => call.input.before),
     ).toEqual([undefined, "c1"]);
     expect(await store.loadPast("thr_1")).toBe("loaded");
-    expect(seen.last().past.pages.map((page) => page.map((one) => one.id))).toEqual([
+    expect(
+      seen.last().past.pages.map((page) => page.map((one) => one.id)),
+    ).toEqual([
       ["m1", "m2"],
       ["m3", "m4"],
     ]);
@@ -264,10 +312,19 @@ describe("a thread's past", () => {
     const seen = views();
     store.follow("thr_1", seen.listener);
     await expect.poll(() => sockets.length).toBe(1);
-    const asked = { id: "r1", plugin: "ask", kind: "question", title: "Which?", createdAt: T0 };
+    const asked = {
+      id: "r1",
+      plugin: "ask",
+      kind: "question",
+      title: "Which?",
+      createdAt: T0,
+    };
     sockets[0]!.say({
       type: "snapshot",
-      state: stateOf({ messages: [message("m1", "user", "hello")], requests: [asked] }),
+      state: stateOf({
+        messages: [message("m1", "user", "hello")],
+        requests: [asked],
+      }),
     });
     await expect.poll(() => seen.last().status).toBe("live");
     sockets[0]!.say({
@@ -295,17 +352,26 @@ describe("a thread's past", () => {
     await expect.poll(() => sockets.length).toBe(1);
     sockets[0]!.say({
       type: "snapshot",
-      state: stateOf({ messages: [compaction("n1"), message("m5", "user", "kept")] }),
+      state: stateOf({
+        messages: [compaction("n1"), message("m5", "user", "kept")],
+      }),
     });
     await expect.poll(() => seen.last().status).toBe("live");
     await store.loadPast("thr_1");
     expect(seen.last().past.pages).toHaveLength(1);
     sockets[0]!.say({
       type: "snapshot",
-      state: stateOf({ messages: [compaction("n2"), message("m9", "user", "later")] }),
+      state: stateOf({
+        messages: [compaction("n2"), message("m9", "user", "later")],
+      }),
     });
     await expect.poll(() => seen.last().state?.messages[0]?.id).toBe("n2");
-    expect(seen.last().past).toEqual({ pages: [], more: true, loading: false, error: null });
+    expect(seen.last().past).toEqual({
+      pages: [],
+      more: true,
+      loading: false,
+      error: null,
+    });
     store.close();
   });
 
@@ -370,7 +436,10 @@ describe("what is kept of a thread", () => {
     await expect.poll(() => sockets.length).toBe(1);
     sockets[0]!.say({
       type: "snapshot",
-      state: stateOf({ busy: true, messages: [message("m1", "user", "hello")] }),
+      state: stateOf({
+        busy: true,
+        messages: [message("m1", "user", "hello")],
+      }),
     });
     await expect.poll(() => store.view("thr_1")?.status).toBe("live");
     stop();
@@ -434,7 +503,10 @@ describe("Stop", () => {
     const store = threads();
     store.follow("thr_1", () => {});
     await expect.poll(() => sockets.length).toBe(1);
-    sockets[0]!.say({ type: "snapshot", state: stateOf({ resources: [running("j1")] }) });
+    sockets[0]!.say({
+      type: "snapshot",
+      state: stateOf({ resources: [running("j1")] }),
+    });
     await expect.poll(() => store.view("thr_1")?.status).toBe("live");
     await store.stop("thr_1");
     expect(calls).toEqual([

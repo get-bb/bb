@@ -23,7 +23,10 @@ import {
 } from "~/lib/icons";
 import { memo, useLayoutEffect, useRef } from "react";
 
-import { type ComposerSlashCommand, type ComposerTriggerKind } from "../../composer-logic";
+import {
+  type ComposerSlashCommand,
+  type ComposerTriggerKind,
+} from "../../composer-logic";
 import { cn } from "~/lib/utils";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Item } from "@astryxdesign/core/Item";
@@ -110,7 +113,11 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
         <div
           id={props.listId}
           role="listbox"
-          aria-label={props.triggerKind ? LISTBOX_LABEL_BY_TRIGGER[props.triggerKind] : undefined}
+          aria-label={
+            props.triggerKind
+              ? LISTBOX_LABEL_BY_TRIGGER[props.triggerKind]
+              : undefined
+          }
           className="flex max-h-72 min-h-0 scroll-pb-6 flex-col gap-px overflow-y-auto overscroll-contain p-1.5"
         >
           {props.items.map((item) => (
@@ -158,11 +165,17 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
   onSelect: (item: ComposerCommandItem) => void;
 }) {
   const skillSourceKind =
-    props.item.type === "skill" ? resolveProviderSkillSourceKind(props.item.skill) : null;
+    props.item.type === "skill"
+      ? resolveProviderSkillSourceKind(props.item.skill)
+      : null;
   const isSlashSkill =
-    props.triggerKind === "slash-command" && props.item.type === "skill" ? props.item.skill : null;
+    props.triggerKind === "slash-command" && props.item.type === "skill"
+      ? props.item.skill
+      : null;
   const pullRequestPresentation =
-    props.item.type === "pull-request" ? resolvePullRequestState(props.item.pullRequest) : null;
+    props.item.type === "pull-request"
+      ? resolvePullRequestState(props.item.pullRequest)
+      : null;
 
   const startContent =
     props.item.type === "path" ? (
@@ -172,7 +185,10 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
         theme={props.resolvedTheme}
       />
     ) : props.item.type === "thread" ? (
-      <MessagesSquareIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <MessagesSquareIcon
+        aria-hidden="true"
+        className="size-4 shrink-0 text-muted-foreground"
+      />
     ) : pullRequestPresentation ? (
       <pullRequestPresentation.Icon
         role="img"
@@ -227,7 +243,10 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
   );
 });
 
-export function composerSuggestionOptionId(listId: string, itemId: string): string {
+export function composerSuggestionOptionId(
+  listId: string,
+  itemId: string,
+): string {
   // JSON escapes lone UTF-16 surrogates before URI encoding without losing identity.
   return `${listId}-${encodeURIComponent(JSON.stringify(itemId))}`;
 }
@@ -257,7 +276,10 @@ const SKILL_SOURCE_LABEL_BY_KIND: Record<ProviderSkillSourceKind, string> = {
   other: "Provider",
 };
 
-function SkillSourceBadge(props: { kind: ProviderSkillSourceKind; showSkillSuffix: boolean }) {
+function SkillSourceBadge(props: {
+  kind: ProviderSkillSourceKind;
+  showSkillSuffix: boolean;
+}) {
   const Icon = SKILL_SOURCE_ICON_BY_KIND[props.kind];
   return (
     <Badge

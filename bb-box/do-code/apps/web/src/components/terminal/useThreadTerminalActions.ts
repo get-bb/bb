@@ -4,12 +4,18 @@ import {
   type ScopedThreadRef,
 } from "@do-code/shared/types";
 import { isAtomCommandInterrupted } from "~/model/state/atomCommand";
-import { projectScriptCwd, projectScriptRuntimeEnv } from "@do-code/shared/projectScripts";
+import {
+  projectScriptCwd,
+  projectScriptRuntimeEnv,
+} from "@do-code/shared/projectScripts";
 import { nextTerminalId } from "@do-code/shared/terminalLabels";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { randomUUID } from "~/lib/utils";
-import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
+import {
+  selectThreadRightPanelState,
+  useRightPanelStore,
+} from "../../rightPanelStore";
 import { useProject, useQuietThreadShell } from "../../state/entities";
 import { readEnvironmentScope } from "../../state/session";
 import {
@@ -19,7 +25,10 @@ import {
 } from "../../state/terminal";
 import { useKnownTerminalSessions } from "../../state/terminalSessions";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../../terminalUiStateStore";
+import {
+  selectThreadTerminalUiState,
+  useTerminalUiStateStore,
+} from "../../terminalUiStateStore";
 
 /** Where a new terminal starts. Omitted fields fall back to the thread's project and worktree. */
 export interface TerminalLaunchLocation {
@@ -44,18 +53,23 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
   const projectValue = useProject();
   // The one workspace, for a thread or draft that is open here.
   const project = serverThread || draftThread ? projectValue : null;
-  const threadWorktreePath = serverThread?.worktreePath ?? draftThread?.worktreePath ?? null;
+  const threadWorktreePath =
+    serverThread?.worktreePath ?? draftThread?.worktreePath ?? null;
   const knownSessions = useKnownTerminalSessions({
     threadId: threadRef?.threadId ?? null,
   });
   const drawerTerminalIds = useTerminalUiStateStore(
-    (state) => selectThreadTerminalUiState(state.terminalUiStateByThreadKey, threadRef).terminalIds,
+    (state) =>
+      selectThreadTerminalUiState(state.terminalUiStateByThreadKey, threadRef)
+        .terminalIds,
   );
   const panelSurfaces = useRightPanelStore(
-    (state) => selectThreadRightPanelState(state.byThreadKey, threadRef).surfaces,
+    (state) =>
+      selectThreadRightPanelState(state.byThreadKey, threadRef).surfaces,
   );
 
-  const canWrite = () => threadRef !== null && readEnvironmentScope(AuthTerminalOperateScope);
+  const canWrite = () =>
+    threadRef !== null && readEnvironmentScope(AuthTerminalOperateScope);
 
   // Every client-side id source participates: the server list lags fresh opens,
   // and an id collision attaches two viewports to one PTY session. Without a
@@ -70,7 +84,9 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
       ),
     ]);
     const canReuse =
-      knownSessions !== null && threadRef !== null && readEnvironmentScope(AuthTerminalReadScope);
+      knownSessions !== null &&
+      threadRef !== null &&
+      readEnvironmentScope(AuthTerminalReadScope);
     return nextTerminalId([...ids], canReuse ? undefined : randomUUID());
   };
 
@@ -106,7 +122,9 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
       threadId: threadRef.threadId,
       terminalId,
       cwd: location.cwd,
-      ...(location.worktreePath !== null ? { worktreePath: location.worktreePath } : {}),
+      ...(location.worktreePath !== null
+        ? { worktreePath: location.worktreePath }
+        : {}),
       env: projectScriptRuntimeEnv({
         project: { cwd: project.workspaceRoot },
         worktreePath: location.worktreePath,

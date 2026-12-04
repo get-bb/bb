@@ -21,10 +21,13 @@ export function buildBaseRefChoices(
   const unusedRemoteRefs = new Set(remoteRefs);
   const pairedChoices = localRefs.map((local) => {
     const matches = remoteRefs.filter(
-      (remote) => unusedRemoteRefs.has(remote) && remoteBranchName(remote) === local.name,
+      (remote) =>
+        unusedRemoteRefs.has(remote) && remoteBranchName(remote) === local.name,
     );
     const remote =
-      matches.find((candidate) => candidate.remoteName === "origin") ?? matches[0] ?? null;
+      matches.find((candidate) => candidate.remoteName === "origin") ??
+      matches[0] ??
+      null;
     if (remote) unusedRemoteRefs.delete(remote);
     return {
       id: `local:${local.name}`,
@@ -55,7 +58,9 @@ export function filterBaseRefChoices(
   return choices.filter(
     (choice) =>
       choice.label.toLocaleLowerCase().includes(normalizedQuery) ||
-      choice.local?.name.toLocaleLowerCase().includes(normalizedQuery) === true ||
-      choice.remote?.name.toLocaleLowerCase().includes(normalizedQuery) === true,
+      choice.local?.name.toLocaleLowerCase().includes(normalizedQuery) ===
+        true ||
+      choice.remote?.name.toLocaleLowerCase().includes(normalizedQuery) ===
+        true,
   );
 }

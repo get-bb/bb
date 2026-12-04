@@ -7,7 +7,9 @@ import { DOORS } from "./doors.generated";
 import { NOT_AVAILABLE_YET, NotServed } from "@do-code/client/page";
 import { thisPage } from "../page";
 
-export type DoorQuery = Readonly<Record<string, string | number | boolean | null | undefined>>;
+export type DoorQuery = Readonly<
+  Record<string, string | number | boolean | null | undefined>
+>;
 
 type Door = { method: string; parts: ReadonlyArray<string>; op: string };
 const doors: ReadonlyArray<Door> = DOORS.map(([method, path, op]) => ({
@@ -35,10 +37,15 @@ export function operationOf(
   path: string,
   options: { readonly query?: DoorQuery; readonly body?: unknown } = {},
 ): { op: string; input: Record<string, unknown> } | undefined {
-  const url = new URL(path.replace(/^\/api\/v1(?=\/)/, ""), "http://do-code.invalid");
+  const url = new URL(
+    path.replace(/^\/api\/v1(?=\/)/, ""),
+    "http://do-code.invalid",
+  );
   const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   // A literal segment beats a parameter where two doors could take the same path.
-  let found: { op: string; params: Record<string, string>; score: number } | undefined;
+  let found:
+    | { op: string; params: Record<string, string>; score: number }
+    | undefined;
   for (const door of doors) {
     if (door.method !== method || door.parts.length !== parts.length) continue;
     const params: Record<string, string> = {};
@@ -60,7 +67,8 @@ export function operationOf(
   for (const [key, value] of Object.entries(options.query ?? {})) {
     if (value !== undefined && value !== null) input[key] = value;
   }
-  if (typeof options.body === "object" && options.body !== null) Object.assign(input, options.body);
+  if (typeof options.body === "object" && options.body !== null)
+    Object.assign(input, options.body);
   Object.assign(input, found.params);
   return { op: found.op, input };
 }
@@ -77,8 +85,10 @@ export async function callDoor<T>(
   options: { readonly query?: DoorQuery; readonly body?: unknown } = {},
 ): Promise<T> {
   const named = operationOf(method, path, options);
-  if (named === undefined) throw new Error(`Do Code has no operation for ${method} ${path}.`);
+  if (named === undefined)
+    throw new Error(`Do Code has no operation for ${method} ${path}.`);
   const page = thisPage();
-  if (page.installed && !page.serves(named.op)) throw new NotServed(named.op, NOT_AVAILABLE_YET);
+  if (page.installed && !page.serves(named.op))
+    throw new NotServed(named.op, NOT_AVAILABLE_YET);
   return (await page.call(named.op, named.input)) as T;
 }

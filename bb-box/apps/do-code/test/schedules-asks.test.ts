@@ -15,7 +15,14 @@ import {
   withTwo,
 } from "../../../platform/test/platform.ts";
 import { serversComputer, withComputer } from "./computer.ts";
-import { backendPid, Client, echoEnv, requestId, settled, toolsOf } from "./helpers.ts";
+import {
+  backendPid,
+  Client,
+  echoEnv,
+  requestId,
+  settled,
+  toolsOf,
+} from "./helpers.ts";
 
 let platform: Running;
 let ws: string;
@@ -25,7 +32,11 @@ let bea: Client;
 
 beforeAll(async () => {
   // Ada's command runs on the server's computer.
-  ({ platform, workspace: ws, ...people } = await withTwo(withComputer(echoEnv)));
+  ({
+    platform,
+    workspace: ws,
+    ...people
+  } = await withTwo(withComputer(echoEnv)));
   await platform.waitFor(/\[do-code\] ready/, 120_000);
   await serversComputer(platform, people.ada, ws);
   ada = new Client(platform, people.ada, ws);
@@ -45,7 +56,12 @@ type Schedule = {
   enabled: boolean;
   running: boolean;
   runCount: number;
-  lastRun: { outcome: string; threadId: string | null; text?: string; reason?: string } | null;
+  lastRun: {
+    outcome: string;
+    threadId: string | null;
+    text?: string;
+    reason?: string;
+  } | null;
 };
 
 /** A thread of a person's, answered: shared, or private. */
@@ -60,7 +76,12 @@ async function thread(client: Client, options: { private?: boolean } = {}) {
 }
 
 /** Have `client` ask the agent to call a tool in `threadId`; the thread's state after. */
-async function tool(client: Client, threadId: string, name: string, args: unknown) {
+async function tool(
+  client: Client,
+  threadId: string,
+  name: string,
+  args: unknown,
+) {
   const view = await client.follow(threadId);
   const before = toolsOf(view.state!).length;
   await client.ok("threads.send", {
@@ -68,21 +89,35 @@ async function tool(client: Client, threadId: string, name: string, args: unknow
     text: `/tool ${name} ${JSON.stringify(args)}`,
     requestId: requestId(),
   });
-  return view.until((state) => toolsOf(state).length > before && state.status !== "working");
+  return view.until(
+    (state) => toolsOf(state).length > before && state.status !== "working",
+  );
 }
 
 const listOf = async (client: Client) =>
-  ((await client.ok("schedules.list", {})) as { schedules: Schedule[] }).schedules;
+  ((await client.ok("schedules.list", {})) as { schedules: Schedule[] })
+    .schedules;
 
 /** A schedule the agent made in `threadId` for `client`, by its prompt. */
-async function schedule(client: Client, threadId: string, args: Record<string, unknown>) {
-  const state = await tool(client, threadId, "schedule", { action: "create", ...args });
+async function schedule(
+  client: Client,
+  threadId: string,
+  args: Record<string, unknown>,
+) {
+  const state = await tool(client, threadId, "schedule", {
+    action: "create",
+    ...args,
+  });
   expect(toolsOf(state).at(-1)!.status).toBe("done");
   return (await listOf(client)).find((one) => one.prompt === args.prompt)!;
 }
 
 /** Wait, as long as it takes, until Ada sees a schedule as `done` says. */
-async function until(id: string, done: (one: Schedule) => boolean, timeoutMs = 60_000) {
+async function until(
+  id: string,
+  done: (one: Schedule) => boolean,
+  timeoutMs = 60_000,
+) {
   let seen: Schedule | undefined;
   await waitUntil(async () => {
     // While the backend is started again, a read is refused: asked again.
@@ -109,7 +144,11 @@ describe("schedules", () => {
       schedule: "every 1d",
       prompt: "Count the open issues",
     });
-    expect(made).toMatchObject({ threadId: shared, enabled: true, runCount: 0 });
+    expect(made).toMatchObject({
+      threadId: shared,
+      enabled: true,
+      runCount: 0,
+    });
     expect((await listOf(bea)).map((one) => one.id)).toContain(made.id);
 
     // Bea reads it, and is refused every change, in words.
@@ -137,18 +176,30 @@ describe("schedules", () => {
       422,
       "Only Ada, who created this thread, can write in it.",
     ]);
-    expect((await listOf(ada)).find((one) => one.id === made.id)).toMatchObject({
-      prompt: "Count the open issues",
-      enabled: true,
-    });
+    expect((await listOf(ada)).find((one) => one.id === made.id)).toMatchObject(
+      {
+        prompt: "Count the open issues",
+        enabled: true,
+      },
+    );
 
     // Ada changes it and runs it now: a run in a thread of its own, reported into hers.
-    await ada.ok("schedules.update", { id: made.id, prompt: "Count the open bugs" });
-    expect(await ada.ok("schedules.run", { id: made.id })).toMatchObject({ running: true });
-    const ran = await until(made.id, (one) => !one.running && one.runCount === 1);
+    await ada.ok("schedules.update", {
+      id: made.id,
+      prompt: "Count the open bugs",
+    });
+    expect(await ada.ok("schedules.run", { id: made.id })).toMatchObject({
+      running: true,
+    });
+    const ran = await until(
+      made.id,
+      (one) => !one.running && one.runCount === 1,
+    );
     expect(ran.lastRun).toMatchObject({ outcome: "delivered" });
     expect(ran.lastRun!.text).toContain("Count the open bugs");
-    const run = (await ada.ok("threads.state", { threadId: ran.lastRun!.threadId })) as {
+    const run = (await ada.ok("threads.state", {
+      threadId: ran.lastRun!.threadId,
+    })) as {
       info: { kind?: string; parentId?: string | null };
     };
     expect(JSON.stringify(run)).toContain("Count the open bugs");
@@ -159,7 +210,10 @@ describe("schedules", () => {
 
   test("one in a private thread is seen only by those who may read it", async () => {
     const mine = await thread(bea, { private: true });
-    const made = await schedule(bea, mine, { schedule: "every 1d", prompt: "Bea's own task" });
+    const made = await schedule(bea, mine, {
+      schedule: "every 1d",
+      prompt: "Bea's own task",
+    });
     expect((await listOf(ada)).map((one) => one.id)).not.toContain(made.id);
     for (const [op, input] of [
       ["schedules.update", { id: made.id, enabled: false }],
@@ -187,21 +241,33 @@ describe("what the agent asks", () => {
       requestId: request.id,
       action: "0",
     });
-    expect(tried.message).toBe("Only Ada, who created this thread, can write in it.");
-    await ada.ok("ask.answer", { threadId: shared, requestId: request.id, action: "1" });
+    expect(tried.message).toBe(
+      "Only Ada, who created this thread, can write in it.",
+    );
+    await ada.ok("ask.answer", {
+      threadId: shared,
+      requestId: request.id,
+      action: "1",
+    });
     const view = await ada.follow(shared);
-    const answered = await view.until((state) => state.requests.length === 0 && settled(state));
+    const answered = await view.until(
+      (state) => state.requests.length === 0 && settled(state),
+    );
     expect(JSON.stringify(answered.messages)).toContain("Blue");
   });
 
   test("a secret asked for is written to the thread's machine, and only a person gives it", async () => {
     const shared = await thread(ada);
     const asked = await tool(ada, shared, "request_secret", {
-      secrets: [{ name: "SERVICE_KEY", description: "From the service's settings" }],
+      secrets: [
+        { name: "SERVICE_KEY", description: "From the service's settings" },
+      ],
       purpose: "To call the service.",
       path: "~/service.env",
     });
-    const request = asked.requests.find((one) => one.answer === "secrets.answer")!;
+    const request = asked.requests.find(
+      (one) => one.answer === "secrets.answer",
+    )!;
     expect(request.title).toBe("The agent asks for SERVICE_KEY");
     // Given by the thread's creator: only she reaches its computer (single player).
     await ada.ok("secrets.answer", {
@@ -219,12 +285,17 @@ describe("what the agent asks", () => {
     const row = after.messages
       .flatMap((message) => message.parts)
       .find((part) => part.type === "row" && part.kind === "secrets.answered");
-    expect(row).toMatchObject({ title: "Ada gave: SERVICE_KEY", data: { by: "Ada", saved: true } });
+    expect(row).toMatchObject({
+      title: "Ada gave: SERVICE_KEY",
+      data: { by: "Ada", saved: true },
+    });
   });
 
   test("a thread's keep-going spending and the month's budget left are read by members", async () => {
     const shared = await thread(ada);
-    expect(await bea.ok("keepGoing.spent", { threadId: shared })).toEqual({ judged: {} });
+    expect(await bea.ok("keepGoing.spent", { threadId: shared })).toEqual({
+      judged: {},
+    });
     expect(await bea.ok("usage.left", {})).toMatchObject({
       month: new Date().toISOString().slice(0, 7),
       budget: expect.anything(),
@@ -235,18 +306,30 @@ describe("what the agent asks", () => {
 
 // Absolute one-shots use the same durable alarm, without a real minute on every commit.
 const soon = () =>
-  process.env.BB_BOX_EXTENDED === "1" ? "1m" : new Date(Date.now() + 15_000).toISOString();
+  process.env.BB_BOX_EXTENDED === "1"
+    ? "1m"
+    : new Date(Date.now() + 15_000).toISOString();
 
 describe("a member removed", () => {
   test("nothing runs as them after: a schedule in a thread of theirs is paused when it comes due, and says why", async () => {
     // Bea's own shared thread, which Ada reads, and a task in it due in a minute.
     const hers = await thread(bea);
-    const made = await schedule(bea, hers, { schedule: soon(), prompt: "Bea's task" });
+    const made = await schedule(bea, hers, {
+      schedule: soon(),
+      prompt: "Bea's task",
+    });
     expect(made.createdBy).not.toBeNull();
-    const member = (await people.bea.call("GET", "/shell/me")).body.me.id as string;
-    expect((await people.ada.call("DELETE", `/shell/members/${member}`)).status).toBe(200);
+    const member = (await people.bea.call("GET", "/shell/me")).body.me
+      .id as string;
+    expect(
+      (await people.ada.call("DELETE", `/shell/members/${member}`)).status,
+    ).toBe(200);
     // When it comes due it does not run as her: it is paused, with why.
-    const paused = await until(made.id, (one) => one.lastRun !== null && !one.running, 150_000);
+    const paused = await until(
+      made.id,
+      (one) => one.lastRun !== null && !one.running,
+      150_000,
+    );
     expect(paused.enabled).toBe(false);
     expect(paused.lastRun).toMatchObject({
       outcome: "failed",
@@ -259,7 +342,10 @@ describe("a member removed", () => {
 describe("after a restart", () => {
   test("a schedule that came due while the backend was down runs when it is back", async () => {
     const shared = await thread(ada);
-    const made = await schedule(ada, shared, { schedule: soon(), prompt: "Say the time" });
+    const made = await schedule(ada, shared, {
+      schedule: soon(),
+      prompt: "Say the time",
+    });
     expect(made.runCount).toBe(0);
     // Killed at once, it is down when the minute is up, or comes back before it is: either way
     // the run is the new backend's to start.
@@ -272,7 +358,11 @@ describe("after a restart", () => {
         return false;
       }
     }, 60_000);
-    const ran = await until(made.id, (one) => one.runCount === 1 && !one.running, 180_000);
+    const ran = await until(
+      made.id,
+      (one) => one.runCount === 1 && !one.running,
+      180_000,
+    );
     expect(ran.lastRun).toMatchObject({ outcome: "delivered" });
     expect(ran.lastRun!.text).toContain("Say the time");
   }, 240_000);

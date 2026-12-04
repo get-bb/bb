@@ -66,7 +66,10 @@ export const visuals = contract("visuals", {
     scope: "thread",
     thread: "read",
     audit: false,
-    input: Type.Object({ threadId: Type.String(), id: Type.String({ maxLength: 64 }) }),
+    input: Type.Object({
+      threadId: Type.String(),
+      id: Type.String({ maxLength: 64 }),
+    }),
     output: Type.Object({
       id: Type.String(),
       title: Type.String(),
@@ -74,7 +77,8 @@ export const visuals = contract("visuals", {
       html: Type.String(),
       contentSecurityPolicy: Type.String(),
     }),
-    description: "A page a thread's agent drew, to show in a frame that can reach nothing",
+    description:
+      "A page a thread's agent drew, to show in a frame that can reach nothing",
     doors: { http: { method: "GET", path: "/visuals/:threadId/:id" } },
   }),
 });

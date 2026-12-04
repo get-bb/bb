@@ -5,21 +5,29 @@ export interface CodexFileCitationLink {
   readonly lineRangeStart?: number;
 }
 
-export type CodexFileCitationAttributes = Readonly<Record<string, string | null | undefined>>;
+export type CodexFileCitationAttributes = Readonly<
+  Record<string, string | null | undefined>
+>;
 
 function positiveInteger(value: string | null | undefined): number | undefined {
-  if (value === null || value === undefined || value.trim().length === 0) return undefined;
+  if (value === null || value === undefined || value.trim().length === 0)
+    return undefined;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 function citationLabel(path: string): string {
   const normalized = path.replaceAll("\\", "/").replace(/\/+$/, "");
-  return normalized.slice(normalized.lastIndexOf("/") + 1) || normalized || "File";
+  return (
+    normalized.slice(normalized.lastIndexOf("/") + 1) || normalized || "File"
+  );
 }
 
 function markdownDestinationPath(path: string): string {
-  return path.replaceAll("%", "%25").replaceAll("#", "%23").replaceAll("?", "%3F");
+  return path
+    .replaceAll("%", "%25")
+    .replaceAll("#", "%23")
+    .replaceAll("?", "%3F");
 }
 
 export function resolveCodexFileCitationLink(
@@ -32,7 +40,10 @@ export function resolveCodexFileCitationLink(
   const destinationPath = markdownDestinationPath(path);
   return {
     path,
-    href: lineRangeStart === undefined ? destinationPath : `${destinationPath}#L${lineRangeStart}`,
+    href:
+      lineRangeStart === undefined
+        ? destinationPath
+        : `${destinationPath}#L${lineRangeStart}`,
     label: citationLabel(path),
     ...(lineRangeStart === undefined ? {} : { lineRangeStart }),
   };
@@ -51,6 +62,8 @@ function markdownDestination(value: string): string {
     .replaceAll("\n", "%0A");
 }
 
-export function codexFileCitationMarkdown(citation: CodexFileCitationLink): string {
+export function codexFileCitationMarkdown(
+  citation: CodexFileCitationLink,
+): string {
   return `[${markdownLabel(citation.label)}](<${markdownDestination(citation.href)}>)`;
 }

@@ -57,12 +57,17 @@ describe("the frame's first place", () => {
     "%s is a page that is not here, at the address as typed",
     async (path) => {
       const shell = shellAt(path);
-      const router = createRouter({ routeTree, history: frameHistory(shell.session) });
+      const router = createRouter({
+        routeTree,
+        history: frameHistory(shell.session),
+      });
 
       expect(await loadedSoon(router)).toBe("loaded");
       expect(router.state.location.pathname).toBe(path);
       // The router draws the not-found page where a match is marked so.
-      expect(router.state.matches.some((match) => match._notFound === true)).toBe(true);
+      expect(
+        router.state.matches.some((match) => match._notFound === true),
+      ).toBe(true);
       expect(shell.told).toEqual([]);
     },
   );

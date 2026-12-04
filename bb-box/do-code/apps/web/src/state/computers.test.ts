@@ -57,7 +57,13 @@ describe("the person's computers, as Machines tells of them", () => {
       later.shift()!();
     }
     await settle();
-    expect(waits).toEqual([FIRST_RETRY_MS, 1_000, 2_000, LAST_RETRY_MS, LAST_RETRY_MS]);
+    expect(waits).toEqual([
+      FIRST_RETRY_MS,
+      1_000,
+      2_000,
+      LAST_RETRY_MS,
+      LAST_RETRY_MS,
+    ]);
     expect([tries, seen.now()]).toEqual([6, 1]);
 
     const none = computersSeen(async () => undefined);

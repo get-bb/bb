@@ -58,7 +58,10 @@ export async function withTimeout<T>(
     ms === undefined
       ? undefined
       : setTimeout(
-          () => stop.abort(new DOMException("The operation timed out", "TimeoutError")),
+          () =>
+            stop.abort(
+              new DOMException("The operation timed out", "TimeoutError"),
+            ),
           ms,
         );
   try {

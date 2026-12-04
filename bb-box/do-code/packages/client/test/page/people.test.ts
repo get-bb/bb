@@ -16,10 +16,15 @@ const person = () => {
     user: { id: "user_1" },
     call: async (path: string, init?: RequestInit) => {
       const op = decodeURIComponent(path.split("/").at(-1)!);
-      const input = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      const input = JSON.parse(String(init?.body ?? "{}")) as Record<
+        string,
+        unknown
+      >;
       const id = String(input.threadId ?? input.id ?? "");
       if (op === "threads.list")
-        return Response.json({ threads: input.archived === true ? [] : [...threads.values()] });
+        return Response.json({
+          threads: input.archived === true ? [] : [...threads.values()],
+        });
       if (op === "threads.create") {
         created.push(input);
         threads.set(id, summaryOf({ id }));
@@ -34,10 +39,20 @@ const person = () => {
     },
   };
   const { viewer, threadEvents } = fromGateway(gateway);
-  const commands = createPersonHubs({ pollMs: 60_000, lingerMs: 0, threadEvents }).commands(viewer);
+  const commands = createPersonHubs({
+    pollMs: 60_000,
+    lingerMs: 0,
+    threadEvents,
+  }).commands(viewer);
   const base = { model: { model: "anthropic/claude" } };
   const launch = (threadId = DRAFT, messageId = "msg_1") =>
-    commands.launch({ ...base, threadId, messageId, text: "hi", attachments: [] });
+    commands.launch({
+      ...base,
+      threadId,
+      messageId,
+      text: "hi",
+      attachments: [],
+    });
   /** What the backend was told of the newest thread's privacy (absent: the person's default). */
   const landed = () => (created.at(-1) as { private?: boolean }).private;
   return { commands, base, launch, landed, created };

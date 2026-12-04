@@ -16,7 +16,13 @@ export function DiffFilePathCopyButton({ filePath }: { filePath: string }) {
       size="sm"
       // Shown while the pointer is over its file (index.css): at rest it crowded the name.
       data-diff-copy-path=""
-      icon={isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+      icon={
+        isCopied ? (
+          <CheckIcon className="size-3.5" />
+        ) : (
+          <CopyIcon className="size-3.5" />
+        )
+      }
       onClick={(event) => {
         event.stopPropagation();
         copyToClipboard(filePath, undefined);

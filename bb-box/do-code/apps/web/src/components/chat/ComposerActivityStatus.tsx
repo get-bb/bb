@@ -3,7 +3,11 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { threadSyncLabel, type ThreadSyncPhase } from "../../threadSync";
 import { ComposerBanner } from "./ComposerBanner";
 
-export function ComposerActivityRow({ phase }: { readonly phase: ThreadSyncPhase }) {
+export function ComposerActivityRow({
+  phase,
+}: {
+  readonly phase: ThreadSyncPhase;
+}) {
   return (
     <ComposerBanner.Row>
       <ComposerBanner.Icon>

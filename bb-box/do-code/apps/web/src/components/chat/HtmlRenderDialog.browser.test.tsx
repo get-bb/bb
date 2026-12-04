@@ -1,6 +1,9 @@
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-import { htmlRenderTheme, HTML_RENDER_DEFAULT_FONTS } from "@do-code/shared/htmlRender";
+import {
+  htmlRenderTheme,
+  HTML_RENDER_DEFAULT_FONTS,
+} from "@do-code/shared/htmlRender";
 import { DEFAULT_DARK_THEME_COLORS } from "@do-code/shared/themePalettes";
 import { ThreadId } from "@do-code/shared/types";
 
@@ -31,12 +34,19 @@ vi.mock(import("~/assets/assetUrls"), async (original) => ({
 }));
 vi.mock(import("~/toasts"), async (original) => {
   const actual = await original();
-  return { ...actual, toastManager: { ...actual.toastManager, add: showError } };
+  return {
+    ...actual,
+    toastManager: { ...actual.toastManager, add: showError },
+  };
 });
 vi.mock(import("~/hooks/useHtmlRenderTheme"), async (original) => ({
   ...(await original()),
   useHtmlRenderTheme: () =>
-    htmlRenderTheme(DEFAULT_DARK_THEME_COLORS, "dark", HTML_RENDER_DEFAULT_FONTS),
+    htmlRenderTheme(
+      DEFAULT_DARK_THEME_COLORS,
+      "dark",
+      HTML_RENDER_DEFAULT_FONTS,
+    ),
 }));
 
 const onClose = vi.fn();
@@ -51,7 +61,11 @@ function setup() {
 
 function renderDialog() {
   return renderUi(
-    <HtmlRenderDialog src="https://environment.test/page.html" title="Diagram" onClose={onClose} />,
+    <HtmlRenderDialog
+      src="https://environment.test/page.html"
+      title="Diagram"
+      onClose={onClose}
+    />,
   );
 }
 
@@ -88,7 +102,9 @@ it("zooms the loaded page within bounds and resets without reloading it", async 
   await expect.element(button("Zoom out")).toBeDisabled();
   expect(frame.parentElement!.style.getPropertyValue("zoom")).toBe("0.5");
   await click("Reset zoom");
-  await expect.poll(() => frame.parentElement!.style.getPropertyValue("zoom")).toBe("1");
+  await expect
+    .poll(() => frame.parentElement!.style.getPropertyValue("zoom"))
+    .toBe("1");
   expect(document.querySelector("iframe")).toBe(frame);
   expect(frame.src).toBe(src);
   expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
@@ -127,9 +143,9 @@ it("offers only full screen and opens with the inline URL while keeping the inli
   expandButton.focus();
   await click("Open full screen");
   expect(refresh).not.toHaveBeenCalled();
-  expect(document.querySelector("dialog[open] iframe")?.getAttribute("src")).toContain(
-    "https://environment.test/original.html#",
-  );
+  expect(
+    document.querySelector("dialog[open] iframe")?.getAttribute("src"),
+  ).toContain("https://environment.test/original.html#");
   expect(inlineFrame.src).toBe(originalSrc);
   await click("Close");
   expect(document.querySelector("dialog[open]")).toBeNull();
@@ -152,23 +168,30 @@ it("opens full screen with a fresh URL when the inline one is near expiry", asyn
   refresh.mockResolvedValue("https://environment.test/renewed.html");
   await click("Open full screen");
   expect(refresh).toHaveBeenCalledTimes(2);
-  expect(document.querySelector("dialog[open] iframe")?.getAttribute("src")).toContain(
-    "https://environment.test/renewed.html#",
-  );
+  expect(
+    document.querySelector("dialog[open] iframe")?.getAttribute("src"),
+  ).toContain("https://environment.test/renewed.html#");
 });
 
 it("opens links from the expanded page", async () => {
   setup();
   await using _screen = await renderInline();
   await click("Open full screen");
-  const frame = document.querySelector<HTMLIFrameElement>("dialog[open] iframe")!;
+  const frame = document.querySelector<HTMLIFrameElement>(
+    "dialog[open] iframe",
+  )!;
   frame.focus();
   const url = "https://github.com/acme/widgets/pull/17561";
   await act(() => {
     window.dispatchEvent(
       new MessageEvent("message", {
         source: frame.contentWindow,
-        data: { jsonrpc: "2.0", id: "link", method: "ui/open-link", params: { url } },
+        data: {
+          jsonrpc: "2.0",
+          id: "link",
+          method: "ui/open-link",
+          params: { url },
+        },
       }),
     );
   });

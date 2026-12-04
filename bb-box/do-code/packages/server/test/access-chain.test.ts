@@ -18,11 +18,22 @@ import {
 // the one-query versions must decide everything as these do. A row left over from when people
 // were invited (a "collaborator") makes nobody more than a reader.
 
-async function legacy_roleOf(db: AppDatabase, userId: string): Promise<Role | undefined> {
-  if (await db.get("SELECT 1 AS removed FROM docode_removed_people WHERE id = ?", userId)) {
+async function legacy_roleOf(
+  db: AppDatabase,
+  userId: string,
+): Promise<Role | undefined> {
+  if (
+    await db.get(
+      "SELECT 1 AS removed FROM docode_removed_people WHERE id = ?",
+      userId,
+    )
+  ) {
     return undefined;
   }
-  const row = await db.get<{ role: Role }>("SELECT role FROM docode_people WHERE id = ?", userId);
+  const row = await db.get<{ role: Role }>(
+    "SELECT role FROM docode_people WHERE id = ?",
+    userId,
+  );
   return row?.role;
 }
 
@@ -90,7 +101,10 @@ async function legacy_readersOfThread(
     parent_id: string | null;
   };
   const read = (id: string) =>
-    db.get<Row>("SELECT owner_id, private, parent_id FROM docode_threads WHERE id = ?", id);
+    db.get<Row>(
+      "SELECT owner_id, private, parent_id FROM docode_threads WHERE id = ?",
+      id,
+    );
   const row = await read(threadId);
   if (row === undefined) return undefined;
   let hidden = row.private === 1;
@@ -119,20 +133,28 @@ function random(seed: number) {
 }
 
 async function database(): Promise<AppDatabase> {
-  const { app } = openNodeAppDatabase(join(mkdtempSync(join(tmpdir(), "dc-chain-")), "app.sqlite"));
+  const { app } = openNodeAppDatabase(
+    join(mkdtempSync(join(tmpdir(), "dc-chain-")), "app.sqlite"),
+  );
   await migrateAppDatabase(app);
   return app;
 }
 
 const PEOPLE = ["sawyer", "maya", "jon", "priya"];
 // "collaborator" is no part any more: a row left over from when people were invited.
-const PARTS: (ThreadPart | "collaborator" | null)[] = [null, "owner", "collaborator", "watcher"];
+const PARTS: (ThreadPart | "collaborator" | null)[] = [
+  null,
+  "owner",
+  "collaborator",
+  "watcher",
+];
 
 describe("the chain of a thread, in one query", () => {
   it("decides access and readers as reading it a thread at a time did", async () => {
     const db = await database();
     const next = random(42);
-    const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)]!;
+    const pick = <T>(list: readonly T[]): T =>
+      list[Math.floor(next() * list.length)]!;
     let compared = 0;
     for (let world = 0; world < 40; world++) {
       await db.run("DELETE FROM docode_threads");
@@ -152,7 +174,10 @@ describe("the chain of a thread, in one query", () => {
           );
         }
         if (roll > 0.55 && roll < 0.8) {
-          await db.run("INSERT INTO docode_removed_people (id, removed_at) VALUES (?, 0)", userId);
+          await db.run(
+            "INSERT INTO docode_removed_people (id, removed_at) VALUES (?, 0)",
+            userId,
+          );
         }
       }
       const count = 3 + Math.floor(next() * 14);
@@ -160,7 +185,14 @@ describe("the chain of a thread, in one query", () => {
       for (const id of ids) {
         // Parents may be missing, deep, or make a loop.
         const roll = next();
-        const parent = roll < 0.25 ? null : roll < 0.3 ? "missing" : roll < 0.35 ? id : pick(ids);
+        const parent =
+          roll < 0.25
+            ? null
+            : roll < 0.3
+              ? "missing"
+              : roll < 0.35
+                ? id
+                : pick(ids);
         await db.run(
           `INSERT INTO docode_threads (id, kind, title, status, private, created_by, parent_id,
              model, thinking, created_at, updated_at, owner_id)
@@ -206,7 +238,11 @@ describe("the chain of a thread, in one query", () => {
           await legacy_readersOfThread(db, id),
         );
         for (const userId of PEOPLE) {
-          const access: ThreadAccess | undefined = await threadAccess(db, userId, id);
+          const access: ThreadAccess | undefined = await threadAccess(
+            db,
+            userId,
+            id,
+          );
           expect(access, `${userId} on ${id} in world ${world}`).toEqual(
             await legacy_threadAccess(db, userId, id),
           );

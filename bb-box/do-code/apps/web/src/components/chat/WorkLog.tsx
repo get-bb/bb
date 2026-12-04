@@ -64,7 +64,13 @@ type RowContent = {
   wrapLabel?: boolean;
 };
 
-function WorkLogLine({ icon: givenIcon, keepIcon, label, trailing, wrapLabel }: RowContent) {
+function WorkLogLine({
+  icon: givenIcon,
+  keepIcon,
+  label,
+  trailing,
+  wrapLabel,
+}: RowContent) {
   const nested = use(WorkLogNestedCtx);
   const icon = nested && !keepIcon ? null : givenIcon;
   return (
@@ -162,7 +168,8 @@ export function WorkLogDetails({
       ref={scrollerRef}
       onScroll={(event) => {
         const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-        atLiveEdgeRef.current = scrollHeight - scrollTop - clientHeight <= LIVE_EDGE_PX;
+        atLiveEdgeRef.current =
+          scrollHeight - scrollTop - clientHeight <= LIVE_EDGE_PX;
       }}
       className={cn(
         "cursor-auto",

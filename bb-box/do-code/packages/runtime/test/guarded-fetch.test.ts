@@ -1,7 +1,11 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BlockedAddressError, guardedFetch, type ResolvedAddress } from "../src/guarded-fetch.ts";
+import {
+  BlockedAddressError,
+  guardedFetch,
+  type ResolvedAddress,
+} from "../src/guarded-fetch.ts";
 
 // A server on this machine's loopback, standing in for every backend the platform keeps there.
 let server: Server;
@@ -35,12 +39,15 @@ describe("guardedFetch: where it connects", () => {
   it("refuses a public name that resolves to this machine or a private network, with the runtime's own fetch", async () => {
     const guarded = guardedFetch(fetch, false, { allowHttp: true, lookup });
     // Reachable as such: the server is there.
-    expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toBe("inside");
+    expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toBe(
+      "inside",
+    );
     const before = reached;
     for (const name of Object.keys(names)) {
-      await expect(guarded(`http://${name}:${port}/bb/health`), name).rejects.toThrow(
-        BlockedAddressError,
-      );
+      await expect(
+        guarded(`http://${name}:${port}/bb/health`),
+        name,
+      ).rejects.toThrow(BlockedAddressError);
     }
     expect(reached).toBe(before);
   });
@@ -61,8 +68,13 @@ describe("guardedFetch: where it connects", () => {
     };
     const before = reached;
     const guarded = guardedFetch(inner, false, { allowHttp: true, lookup });
-    await expect(guarded("https://public.example.com/go")).rejects.toThrow(BlockedAddressError);
-    expect(seen).toEqual(["https://public.example.com/go", `http://loopback.example.com:${port}/`]);
+    await expect(guarded("https://public.example.com/go")).rejects.toThrow(
+      BlockedAddressError,
+    );
+    expect(seen).toEqual([
+      "https://public.example.com/go",
+      `http://loopback.example.com:${port}/`,
+    ]);
     expect(reached).toBe(before);
   });
 
@@ -76,7 +88,11 @@ describe("guardedFetch: where it connects", () => {
       false,
       { allowHttp: true, lookup },
     );
-    for (const address of [`http://127.0.0.1:${port}/`, "http://[::1]/", "http://10.0.0.4/"]) {
+    for (const address of [
+      `http://127.0.0.1:${port}/`,
+      "http://[::1]/",
+      "http://10.0.0.4/",
+    ]) {
       await expect(guarded(address)).rejects.toThrow(BlockedAddressError);
     }
     expect(seen).toEqual([]);

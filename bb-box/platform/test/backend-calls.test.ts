@@ -50,11 +50,17 @@ const client = async (op: string, input: unknown, who: Person = ada) => {
     `/api/w/${ws}/test.bb.client/${op}`,
     input,
   );
-  if (answer.status !== 200) throw new Error(`${op}: ${JSON.stringify(answer.body)}`);
+  if (answer.status !== 200)
+    throw new Error(`${op}: ${JSON.stringify(answer.body)}`);
   return answer.body;
 };
 /** What the servant answered the client's call, or the error the client got. */
-const relay = async (op: string, as: string, member?: string, input: object = {}) => {
+const relay = async (
+  op: string,
+  as: string,
+  member?: string,
+  input: object = {},
+) => {
   const { output, error } = await client("relay", {
     op,
     input,
@@ -67,52 +73,86 @@ const relay = async (op: string, as: string, member?: string, input: object = {}
 test("a backend calls another for a member: the callee sees the member, via app, and the app;", async () => {
   // For a member it names, and for the caller it serves (Bea calls the client, it calls on).
   expect(await relay("whoami", "member", beaId)).toEqual({
-    output: { id: beaId, name: "Bea", role: "member", app: "client", via: "app" },
+    output: {
+      id: beaId,
+      name: "Bea",
+      role: "member",
+      app: "client",
+      via: "app",
+    },
   });
   const { output } = await relay("whoami", "caller", undefined);
-  expect(output).toEqual({ id: adaId, name: "Ada", role: "owner", app: "client", via: "app" });
+  expect(output).toEqual({
+    id: adaId,
+    name: "Ada",
+    role: "owner",
+    app: "client",
+    via: "app",
+  });
   // The owner's permission is the named member's: Ada has it, Bea has not.
-  expect((await relay("admin", "member", adaId)).output).toMatchObject({ id: adaId });
+  expect((await relay("admin", "member", adaId)).output).toMatchObject({
+    id: adaId,
+  });
   expect(await relay("admin", "member", beaId)).toEqual({
-    error: { name: "Forbidden", message: 'Bea does not have "Run the servant".', status: 403 },
+    error: {
+      name: "Forbidden",
+      message: 'Bea does not have "Run the servant".',
+      status: 403,
+    },
   });
 });
 
-test.runIf(process.env.BB_BOX_EXTENDED === "1")("what one call costs", async () => {
-  // What one call costs: a backend's, against a page's call of the same operation.
-  const backend = await client("cost", { n: 300 });
-  const token = await ada.frameToken("client");
-  const times: number[] = [];
-  for (let i = 0; i < 300; i++) {
-    const started = performance.now();
-    await frameCall(platform.url, token, `/api/w/${ws}/test.bb.servant/whoami`, {});
-    times.push(performance.now() - started);
-  }
-  times.sort((a, b) => a - b);
-  const page = { median: times[150]!, p95: times[285]! };
-  const ms = (n: number) => `${n.toFixed(2)} ms`;
-  console.log(
-    `One backend-to-backend call (client to servant, through the platform, 300 in a row): ` +
-      `median ${ms(backend.median)}, p95 ${ms(backend.p95)}. A page's call of the same, from ` +
-      `the test: median ${ms(page.median)}, p95 ${ms(page.p95)}.`,
-  );
-  expect(backend.median).toBeGreaterThan(0);
-});
+test.runIf(process.env.BB_BOX_EXTENDED === "1")(
+  "what one call costs",
+  async () => {
+    // What one call costs: a backend's, against a page's call of the same operation.
+    const backend = await client("cost", { n: 300 });
+    const token = await ada.frameToken("client");
+    const times: number[] = [];
+    for (let i = 0; i < 300; i++) {
+      const started = performance.now();
+      await frameCall(
+        platform.url,
+        token,
+        `/api/w/${ws}/test.bb.servant/whoami`,
+        {},
+      );
+      times.push(performance.now() - started);
+    }
+    times.sort((a, b) => a - b);
+    const page = { median: times[150]!, p95: times[285]! };
+    const ms = (n: number) => `${n.toFixed(2)} ms`;
+    console.log(
+      `One backend-to-backend call (client to servant, through the platform, 300 in a row): ` +
+        `median ${ms(backend.median)}, p95 ${ms(backend.p95)}. A page's call of the same, from ` +
+        `the test: median ${ms(page.median)}, p95 ${ms(page.p95)}.`,
+    );
+    expect(backend.median).toBeGreaterThan(0);
+  },
+);
 
 test("a backend calls with no member: no sub, and only what is granted to apps", async () => {
-  expect(await relay("whoami", "none")).toEqual({ output: { app: "client", via: "app" } });
+  expect(await relay("whoami", "none")).toEqual({
+    output: { app: "client", via: "app" },
+  });
   // `people` is granted to members only: a call with no member does not hold it.
   expect(await relay("people", "none")).toEqual({
     error: {
       name: "Forbidden",
-      message: 'Client calls with no member, and "Talk to the servant" is not granted to apps.',
+      message:
+        'Client calls with no member, and "Talk to the servant" is not granted to apps.',
       status: 403,
     },
   });
-  expect((await relay("people", "member", beaId)).output).toMatchObject({ id: beaId });
+  expect((await relay("people", "member", beaId)).output).toMatchObject({
+    id: beaId,
+  });
   // Private is private, whoever the call is for.
   for (const as of ["none", "caller"]) {
-    expect((await relay("secret", as)).error).toMatchObject({ name: "Forbidden", status: 403 });
+    expect((await relay("secret", as)).error).toMatchObject({
+      name: "Forbidden",
+      status: 403,
+    });
   }
   // A member who is not here.
   expect(await relay("whoami", "member", "mem_nobody")).toEqual({
@@ -142,13 +182,22 @@ test("the callee tells a page's call from a backend's", async () => {
 });
 
 test("a backend's token is taken only on the loopback address, and follows topics as itself", async () => {
-  expect(await client("probe", { what: "host" })).toEqual({ status: 403, name: "Forbidden" });
-  expect(await client("probe", { what: "forwarded" })).toEqual({ status: 403, name: "Forbidden" });
+  expect(await client("probe", { what: "host" })).toEqual({
+    status: 403,
+    name: "Forbidden",
+  });
+  expect(await client("probe", { what: "forwarded" })).toEqual({
+    status: 403,
+    name: "Forbidden",
+  });
   // BB-Member on the event connection or a subscription is refused by its presence, whoever it
   // names, a member who is not here included.
   for (const what of ["events-member", "subscribe-member"]) {
     for (const member of [adaId, "mem_nobody", "not a member id", ""]) {
-      expect(await client("probe", { what, member }), `${what} ${member}`).toEqual({
+      expect(
+        await client("probe", { what, member }),
+        `${what} ${member}`,
+      ).toEqual({
         status: 400,
         name: "InvalidInput",
       });
@@ -177,9 +226,15 @@ test("no small cap on calls between backends: 200 held at once answer together",
 
 test("a backend follows another's topic as itself, as the callee says, and hears when it started again", async () => {
   // The servant says yes only to keys of the app asking.
-  expect(await client("follow", { topic: "jobs", key: "client.s1" })).toEqual({});
+  expect(await client("follow", { topic: "jobs", key: "client.s1" })).toEqual(
+    {},
+  );
   expect(await client("follow", { topic: "jobs", key: "other.s1" })).toEqual({
-    error: { name: "Forbidden", message: "You may not follow this.", status: 403 },
+    error: {
+      name: "Forbidden",
+      message: "You may not follow this.",
+      status: 403,
+    },
   });
   // A topic whose permission apps do not hold.
   expect((await client("follow", { topic: "news" })).error).toMatchObject({
@@ -199,10 +254,15 @@ test("a backend follows another's topic as itself, as the callee says, and hears
   expect(after.gone).toBe(1);
   // And it goes on hearing what the new start publishes.
   await waitUntil(
-    async () => (await relay("poke", "none", undefined, { key: "client.s1" })).output !== undefined,
+    async () =>
+      (await relay("poke", "none", undefined, { key: "client.s1" })).output !==
+      undefined,
   );
   await waitUntil(async () => (await client("heard", {})).events.length === 2);
-  expect((await client("heard", {})).events[1]).toEqual({ type: "poked", n: 1 });
+  expect((await client("heard", {})).events[1]).toEqual({
+    type: "poked",
+    n: 1,
+  });
 });
 
 test("a position from before the callee started again is still good: what was missed is replayed, once", async () => {
@@ -220,7 +280,9 @@ test("a position from before the callee started again is still good: what was mi
       ...(from === undefined ? {} : { from }),
     });
   expect((await subscribe(first.connection)).status).toBe(200);
-  await waitUntil(async () => (await relay("say", "none")).output !== undefined);
+  await waitUntil(
+    async () => (await relay("say", "none")).output !== undefined,
+  );
   await first.waitFor(() => news(first).length === 1);
   const before = news(first)[0]!["position"] as string;
   first.close();
@@ -228,15 +290,22 @@ test("a position from before the callee started again is still good: what was mi
   // The servant starts again, and says something while nobody follows.
   const starts = platform.output().split("[servant] ready on").length;
   await relay("exit", "none");
-  await waitUntil(() => platform.output().split("[servant] ready on").length > starts, 30_000);
-  await waitUntil(async () => (await relay("say", "none")).output !== undefined);
+  await waitUntil(
+    () => platform.output().split("[servant] ready on").length > starts,
+    30_000,
+  );
+  await waitUntil(
+    async () => (await relay("say", "none")).output !== undefined,
+  );
 
   const second = await openEvents(platform.port, ws, token);
   if (!("connection" in second)) throw new Error(JSON.stringify(second));
   expect((await subscribe(second.connection, before)).status).toBe(200);
   await second.waitFor(() => news(second).length === 1);
   await new Promise((resolve) => setTimeout(resolve, 300));
-  expect(news(second).map((message) => message["event"])).toEqual([{ type: "said", n: 1 }]);
+  expect(news(second).map((message) => message["event"])).toEqual([
+    { type: "said", n: 1 },
+  ]);
   expect(news(second)[0]!["position"]).not.toBe(before);
   second.close();
 });
@@ -249,7 +318,11 @@ test("a backend is refused a member's own key, and a replay of a topic it may no
       "POST",
       `/api/w/${ws}/subscribe`,
       { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      JSON.stringify({ connection, topic, ...(from === undefined ? {} : { from }) }),
+      JSON.stringify({
+        connection,
+        topic,
+        ...(from === undefined ? {} : { from }),
+      }),
     );
   const events = await openEvents(platform.port, ws, token);
   if (!("connection" in events)) throw new Error(JSON.stringify(events));
@@ -265,10 +338,15 @@ test("a backend is refused a member's own key, and a replay of a topic it may no
   const frameToken = await ada.frameToken("client");
   const adaEvents = await openEvents(platform.port, ws, frameToken);
   if (!("connection" in adaEvents)) throw new Error(JSON.stringify(adaEvents));
-  const adaOwn = await frameCall(platform.url, frameToken, `/api/w/${ws}/subscribe`, {
-    connection: adaEvents.connection,
-    topic: ownKey,
-  });
+  const adaOwn = await frameCall(
+    platform.url,
+    frameToken,
+    `/api/w/${ws}/subscribe`,
+    {
+      connection: adaEvents.connection,
+      topic: ownKey,
+    },
+  );
   expect(adaOwn.status).toBe(200);
   adaEvents.close();
 
@@ -308,7 +386,8 @@ test("a backend's refusals speak of a backend: a token not given, and one start'
     body: {
       error: {
         name: "TooManyConnections",
-        message: "This start of the backend already holds as many event connections as it may.",
+        message:
+          "This start of the backend already holds as many event connections as it may.",
         from: "platform",
       },
     },
@@ -331,11 +410,14 @@ test("a backend's refusals speak of a backend: a token not given, and one start'
 test("a call for a named member removed while its body was still arriving is refused, and later ones", async () => {
   const { body: invitation } = await ada.call("POST", "/shell/invitations");
   const cy = new Person(platform.url);
-  expect((await cy.signUp("Cy", "cy@example.com", { invitation: invitation.token })).status).toBe(
-    200,
-  );
+  expect(
+    (await cy.signUp("Cy", "cy@example.com", { invitation: invitation.token }))
+      .status,
+  ).toBe(200);
   const cyId = (await cy.call("GET", "/shell/me")).body.me.id as string;
-  expect((await relay("whoami", "member", cyId)).output).toMatchObject({ id: cyId });
+  expect((await relay("whoami", "member", cyId)).output).toMatchObject({
+    id: cyId,
+  });
   // The platform has the call's head, and so knows Cy, before Cy is removed.
   await client("slowStart", { member: cyId });
   expect((await ada.call("DELETE", `/shell/members/${cyId}`)).status).toBe(200);
@@ -358,7 +440,10 @@ test("a loop of calls between two backends stops at a start's ceiling of calls i
   expect(depth).toBeGreaterThanOrEqual(2 * maxCallsInFlight - 1);
   expect(depth).toBeLessThanOrEqual(2 * maxCallsInFlight + 1);
   // Every call of the loop has been answered: both answer other calls, as before.
-  expect((await relay("whoami", "none")).output).toMatchObject({ app: "client", via: "app" });
+  expect((await relay("whoami", "none")).output).toMatchObject({
+    app: "client",
+    via: "app",
+  });
   const servant = await frameCall(
     platform.url,
     await ada.frameToken("client"),
@@ -369,7 +454,9 @@ test("a loop of calls between two backends stops at a start's ceiling of calls i
 }, 120_000);
 
 test("a call for a member who was removed is refused", async () => {
-  expect((await ada.call("DELETE", `/shell/members/${beaId}`)).status).toBe(200);
+  expect((await ada.call("DELETE", `/shell/members/${beaId}`)).status).toBe(
+    200,
+  );
   expect(await relay("whoami", "member", beaId)).toEqual({
     error: {
       name: "UnknownMember",
@@ -381,15 +468,20 @@ test("a call for a member who was removed is refused", async () => {
 
 test("the platform stops at once with a backend's follow open and a backend's call held", async () => {
   // The client follows the servant's topic as itself, and holds a call the servant keeps 30 s.
-  expect(await client("follow", { topic: "jobs", key: "client.stop" })).toEqual({});
-  const held = client("relay", { op: "wait", input: { ms: 30_000 }, as: "none" }).catch(
-    () => "cut",
+  expect(await client("follow", { topic: "jobs", key: "client.stop" })).toEqual(
+    {},
   );
+  const held = client("relay", {
+    op: "wait",
+    input: { ms: 30_000 },
+    as: "none",
+  }).catch(() => "cut");
   await platform.waitFor(/servant: long call is held/);
   const started = Date.now();
   await platform.stop();
   // Preserve the precise two-second performance contract after merge. Under desktop
   // contention the correctness contract is that the in-flight call is cut, never served.
-  if (process.env.BB_BOX_EXTENDED === "1") expect(Date.now() - started).toBeLessThan(2000);
+  if (process.env.BB_BOX_EXTENDED === "1")
+    expect(Date.now() - started).toBeLessThan(2000);
   expect(await held).toBe("cut");
 });

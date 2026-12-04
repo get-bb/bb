@@ -37,7 +37,10 @@ export interface MembersShape {
   readonly byId: (id: string) => Member | undefined;
   readonly list: () => ReadonlyArray<Member>;
   /** A new single-use invitation link, as a path on the platform's address. */
-  readonly invite: (by: Member) => { readonly token: string; readonly path: string };
+  readonly invite: (by: Member) => {
+    readonly token: string;
+    readonly path: string;
+  };
   /** Ends everything the member has open and deletes their account, all or nothing. */
   readonly remove: (memberId: string) => Effect.Effect<void, Refused>;
   /**
@@ -54,7 +57,10 @@ export interface MembersShape {
    */
   readonly removedSince: (after: string) =>
     | {
-        readonly removed: ReadonlyArray<{ readonly id: string; readonly at: number }>;
+        readonly removed: ReadonlyArray<{
+          readonly id: string;
+          readonly at: number;
+        }>;
         readonly cursor: string;
       }
     | undefined;
@@ -63,7 +69,10 @@ export interface MembersShape {
   /** The members who joined after `after`, read as `removedSince` reads removals. */
   readonly joinedSince: (after: string) =>
     | {
-        readonly joined: ReadonlyArray<{ readonly id: string; readonly at: number }>;
+        readonly joined: ReadonlyArray<{
+          readonly id: string;
+          readonly at: number;
+        }>;
         readonly cursor: string;
       }
     | undefined;
@@ -86,7 +95,8 @@ const removedKeptMs = 30 * 24 * 60 * 60 * 1000;
 const sessionToken = (cookie: string | undefined) => {
   for (const part of (cookie ?? "").split(";")) {
     const [name, ...value] = part.trim().split("=");
-    if (name === undefined || !/^(__Secure-)?bb-box\.session_token$/.test(name)) continue;
+    if (name === undefined || !/^(__Secure-)?bb-box\.session_token$/.test(name))
+      continue;
     try {
       return decodeURIComponent(value.join("=")).split(".")[0] || undefined;
     } catch {
@@ -98,7 +108,9 @@ const sessionToken = (cookie: string | undefined) => {
 
 const selectMember = `select id, name, email, role from "user" where role in ('owner', 'member')`;
 
-export class Members extends Context.Service<Members, MembersShape>()("bb-box/Members") {
+export class Members extends Context.Service<Members, MembersShape>()(
+  "bb-box/Members",
+) {
   static readonly layer = Layer.effect(
     Members,
     Effect.gen(function* () {
@@ -111,10 +123,16 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-box/Me
       const workspace = (): Workspace => {
         const { id } = db.get<{ id: string }>("select id from workspace")!;
         const name = owner()?.name;
-        return { id, name: name === undefined ? "A new workspace" : `${name}'s workspace` };
+        return {
+          id,
+          name: name === undefined ? "A new workspace" : `${name}'s workspace`,
+        };
       };
 
-      const signUp = (tokens: { setup?: string; invitation?: string }): SignUp => {
+      const signUp = (tokens: {
+        setup?: string;
+        invitation?: string;
+      }): SignUp => {
         if (owner() === undefined) {
           return isSetupToken(settings.dataDir, tokens.setup)
             ? { signUp: "setup" }
@@ -131,8 +149,10 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-box/Me
           : { signUp: "closed" };
       };
 
-      const byId = (id: string) => db.get<Member>(`${selectMember} and id = ?`, id);
-      const list = () => db.all<Member>(`${selectMember} order by createdAt, id`);
+      const byId = (id: string) =>
+        db.get<Member>(`${selectMember} and id = ?`, id);
+      const list = () =>
+        db.all<Member>(`${selectMember} order by createdAt, id`);
 
       const invite = (by: Member) => {
         const token = randomBytes(24).toString("base64url");
@@ -149,13 +169,17 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-box/Me
       const remove = (memberId: string) =>
         Effect.suspend(() => {
           const member = byId(memberId);
-          if (member === undefined) return Effect.fail(notFound("There is no such member."));
+          if (member === undefined)
+            return Effect.fail(notFound("There is no such member."));
           if (member.role === "owner")
             return Effect.fail(invalidInput("The owner cannot be removed."));
           // Their sessions are remembered first, so that each can be told why it ended.
           const now = Date.now();
           const from = workspace().name;
-          db.run("delete from removed_session where removed_at < ?", now - removedKeptMs);
+          db.run(
+            "delete from removed_session where removed_at < ?",
+            now - removedKeptMs,
+          );
           for (const { token } of db.all<{ token: string }>(
             "select token from session where userId = ?",
             member.id,
@@ -172,7 +196,11 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-box/Me
           // is written by the deletion itself (db.ts), and they are woken once it is done.
           return Effect.uninterruptible(
             access.endEverything(member.id, auth.deleteUser(member.id)),
-          ).pipe(Effect.ensuring(Effect.sync(() => listeners.forEach((listener) => listener()))));
+          ).pipe(
+            Effect.ensuring(
+              Effect.sync(() => listeners.forEach((listener) => listener())),
+            ),
+          );
         });
 
       const removedFrom = (cookie: string | undefined) => {
@@ -183,7 +211,10 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-box/Me
           hash(token),
         );
         if (row !== undefined)
-          db.run("delete from removed_session where token_hash = ?", hash(token));
+          db.run(
+            "delete from removed_session where token_hash = ?",
+            hash(token),
+          );
         return row?.workspace;
       };
 
@@ -198,16 +229,25 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-box/Me
       // Sequence numbers are SQLite's 64-bit integers, read as text and compared as BigInt:
       // past 2^53 a double would round them.
       /** The records of one table (`member_removed`, `member_joined`) after a cursor. */
-      const since = (table: string, at: string, tag: "" | "j", after: string) => {
-        const cursor = /^(?:(\d{1,19})|([0-9a-f]{16})\.(j?)(\d{1,19}))$/.exec(after);
+      const since = (
+        table: string,
+        at: string,
+        tag: "" | "j",
+        after: string,
+      ) => {
+        const cursor = /^(?:(\d{1,19})|([0-9a-f]{16})\.(j?)(\d{1,19}))$/.exec(
+          after,
+        );
         if (cursor === null) return undefined;
         const last = BigInt(
-          db.get<{ seq: string | null }>(`select cast(max(seq) as text) as seq from ${table}`)
-            ?.seq ?? "0",
+          db.get<{ seq: string | null }>(
+            `select cast(max(seq) as text) as seq from ${table}`,
+          )?.seq ?? "0",
         );
         // Only a cursor this database gave, for this record, goes on from where it was; the
         // other record's is a cursor from elsewhere.
-        const given = cursor[2] === database && cursor[3] === tag ? BigInt(cursor[4]!) : 0n;
+        const given =
+          cursor[2] === database && cursor[3] === tag ? BigInt(cursor[4]!) : 0n;
         const from = given > last ? 0n : given;
         const rows = db.all<{ number: string; member_id: string; at: number }>(
           `select cast(seq as text) as number, member_id, ${at} as at from ${table} where seq > ? order by seq limit ?`,
@@ -229,8 +269,9 @@ export class Members extends Context.Service<Members, MembersShape>()("bb-box/Me
       };
       const version = () => {
         const last = (table: string) =>
-          db.get<{ seq: string | null }>(`select cast(max(seq) as text) as seq from ${table}`)
-            ?.seq ?? "0";
+          db.get<{ seq: string | null }>(
+            `select cast(max(seq) as text) as seq from ${table}`,
+          )?.seq ?? "0";
         return `${database}.${last("member_joined")}.${last("member_removed")}`;
       };
       const joinedListeners = new Set<() => void>();

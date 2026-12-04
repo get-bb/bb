@@ -89,14 +89,20 @@ const nameOf = (id: string): string => NAMES[id] ?? titled(id);
  * The vendor of a model slug of Do Code's form, or null for a slug without a provider segment
  * (another driver's model, say).
  */
-export function modelVendor(slug: string | null | undefined): ModelVendor | null {
+export function modelVendor(
+  slug: string | null | undefined,
+): ModelVendor | null {
   if (typeof slug !== "string") return null;
   const parts = slug.split("/").filter((part) => part.length > 0);
   if (parts.length < 2) return null;
   const id = parts[0]!.toLowerCase();
   if (GATEWAYS.has(id) && parts.length >= 3) {
     const maker = parts[1]!.toLowerCase();
-    return { id, label: `${nameOf(maker)} via ${nameOf(id)}`, maker: MAKERS[maker] ?? null };
+    return {
+      id,
+      label: `${nameOf(maker)} via ${nameOf(id)}`,
+      maker: MAKERS[maker] ?? null,
+    };
   }
   return { id, label: nameOf(id), maker: MAKERS[id] ?? null };
 }

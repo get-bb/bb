@@ -18,7 +18,12 @@ describe("buildTurnDiffTree", () => {
   it("builds nested directory nodes with aggregated stats", () => {
     const tree = buildTurnDiffTree([
       { path: "src/index.ts", kind: "modified", additions: 2, deletions: 1 },
-      { path: "src/components/Button.tsx", kind: "modified", additions: 4, deletions: 2 },
+      {
+        path: "src/components/Button.tsx",
+        kind: "modified",
+        additions: 4,
+        deletions: 2,
+      },
       { path: "README.md", kind: "modified", additions: 1, deletions: 0 },
     ]);
 
@@ -92,7 +97,12 @@ describe("buildTurnDiffTree", () => {
 
   it("normalizes file paths with windows separators", () => {
     const tree = buildTurnDiffTree([
-      { path: "apps\\web\\src\\index.ts", kind: "modified", additions: 2, deletions: 1 },
+      {
+        path: "apps\\web\\src\\index.ts",
+        kind: "modified",
+        additions: 2,
+        deletions: 1,
+      },
     ]);
 
     expect(tree).toEqual([
@@ -115,8 +125,18 @@ describe("buildTurnDiffTree", () => {
 
   it("compacts only single-directory chains and stops at branch points", () => {
     const tree = buildTurnDiffTree([
-      { path: "apps/server/src/index.ts", kind: "modified", additions: 2, deletions: 1 },
-      { path: "apps/server/main.ts", kind: "modified", additions: 4, deletions: 0 },
+      {
+        path: "apps/server/src/index.ts",
+        kind: "modified",
+        additions: 2,
+        deletions: 1,
+      },
+      {
+        path: "apps/server/main.ts",
+        kind: "modified",
+        additions: 4,
+        deletions: 0,
+      },
     ]);
 
     expect(tree).toEqual([
@@ -162,7 +182,13 @@ describe("buildTurnDiffTree", () => {
       (node): node is Extract<(typeof tree)[number], { kind: "directory" }> =>
         node.kind === "directory",
     );
-    expect(directoryNodes.map((node) => node.name).toSorted()).toEqual([" a", "a"]);
-    expect(directoryNodes.map((node) => node.path).toSorted()).toEqual([" a", "a"]);
+    expect(directoryNodes.map((node) => node.name).toSorted()).toEqual([
+      " a",
+      "a",
+    ]);
+    expect(directoryNodes.map((node) => node.path).toSorted()).toEqual([
+      " a",
+      "a",
+    ]);
   });
 });

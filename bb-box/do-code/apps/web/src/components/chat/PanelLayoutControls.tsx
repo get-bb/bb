@@ -48,13 +48,19 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   onToggleRightPanel,
 }: PanelLayoutControlsProps) {
   return (
-    <div className="flex h-full shrink-0 items-center gap-1" data-panel-layout-controls>
+    <div
+      className="flex h-full shrink-0 items-center gap-1"
+      data-panel-layout-controls
+    >
       {showThreadPanelControl ? (
         <ToggleButton
           isIconOnly
           // do-code: each control has a glyph of its own; three panel outlines read alike.
           label="Toggle thread details panel"
-          tooltip={withShortcut("Toggle thread details", threadPanelShortcutLabel)}
+          tooltip={withShortcut(
+            "Toggle thread details",
+            threadPanelShortcutLabel,
+          )}
           icon={<InfoIcon className="size-4" />}
           size="sm"
           isPressed={threadPanelOpen}
@@ -70,7 +76,10 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
         <ToggleButton
           isIconOnly
           label="Toggle terminal drawer"
-          tooltip={withShortcut("Toggle terminal drawer", terminalShortcutLabel)}
+          tooltip={withShortcut(
+            "Toggle terminal drawer",
+            terminalShortcutLabel,
+          )}
           icon={<TerminalIcon className="size-4" />}
           size="sm"
           isPressed={terminalOpen}
@@ -101,24 +110,31 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
   );
 });
 
-export const RightPanelMaximizeControl = memo(function RightPanelMaximizeControl({
-  maximized,
-  onToggle,
-}: {
-  maximized: boolean;
-  onToggle: () => void;
-}) {
-  const label = maximized ? "Restore panel size" : "Maximize panel";
-  return (
-    <ToggleButton
-      isIconOnly
-      label={label}
-      tooltip={label}
-      icon={<MorphIcon className="size-4" icon={maximized ? Minimize2 : Maximize2} />}
-      size="sm"
-      isPressed={maximized}
-      onPressedChange={onToggle}
-      className="shrink-0"
-    />
-  );
-});
+export const RightPanelMaximizeControl = memo(
+  function RightPanelMaximizeControl({
+    maximized,
+    onToggle,
+  }: {
+    maximized: boolean;
+    onToggle: () => void;
+  }) {
+    const label = maximized ? "Restore panel size" : "Maximize panel";
+    return (
+      <ToggleButton
+        isIconOnly
+        label={label}
+        tooltip={label}
+        icon={
+          <MorphIcon
+            className="size-4"
+            icon={maximized ? Minimize2 : Maximize2}
+          />
+        }
+        size="sm"
+        isPressed={maximized}
+        onPressedChange={onToggle}
+        className="shrink-0"
+      />
+    );
+  },
+);

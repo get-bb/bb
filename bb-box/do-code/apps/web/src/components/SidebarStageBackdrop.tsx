@@ -36,16 +36,33 @@ export function useEnvironmentStageLabel(): string {
   });
 }
 
-export function useSidebarStageBackdropVariant(enabled = true): SidebarStageBackdropVariant | null {
-  return resolveSidebarStageBackdropVariant(useEnvironmentStageLabel(), enabled);
+export function useSidebarStageBackdropVariant(
+  enabled = true,
+): SidebarStageBackdropVariant | null {
+  return resolveSidebarStageBackdropVariant(
+    useEnvironmentStageLabel(),
+    enabled,
+  );
 }
 
-export function StageBackdropArt({ variant }: { variant: SidebarStageBackdropVariant }) {
+export function StageBackdropArt({
+  variant,
+}: {
+  variant: SidebarStageBackdropVariant;
+}) {
   return variant === "nightly" ? <NightlySkyArt /> : <DevBlueprintArt />;
 }
 
-export function StageBackdropButtonArt({ variant }: { variant: SidebarStageBackdropVariant }) {
-  return variant === "nightly" ? <NightlySkyArt compact /> : <DevBlueprintArt compact />;
+export function StageBackdropButtonArt({
+  variant,
+}: {
+  variant: SidebarStageBackdropVariant;
+}) {
+  return variant === "nightly" ? (
+    <NightlySkyArt compact />
+  ) : (
+    <DevBlueprintArt compact />
+  );
 }
 
 const NIGHTLY_STARS: ReadonlyArray<{
@@ -119,27 +136,60 @@ function NightlySkyArt({ compact = false }: { compact?: boolean }) {
           gradientTransform="translate(216 18) rotate(137) scale(120 84)"
           gradientUnits="userSpaceOnUse"
         >
-          <stop style={{ stopColor: "var(--stage-night-glow-highlight)" }} stopOpacity="0.4" />
+          <stop
+            style={{ stopColor: "var(--stage-night-glow-highlight)" }}
+            stopOpacity="0.4"
+          />
           <stop
             offset="0.5"
             style={{ stopColor: "var(--stage-night-glow-secondary)" }}
             stopOpacity="0.16"
           />
-          <stop offset="1" style={{ stopColor: "var(--stage-night-bottom)" }} stopOpacity="0" />
+          <stop
+            offset="1"
+            style={{ stopColor: "var(--stage-night-bottom)" }}
+            stopOpacity="0"
+          />
         </radialGradient>
-        <linearGradient id={cloudId} x1="0" y1="60" x2="288" y2="96" gradientUnits="userSpaceOnUse">
-          <stop style={{ stopColor: "var(--stage-night-highlight)" }} stopOpacity="0.5" />
+        <linearGradient
+          id={cloudId}
+          x1="0"
+          y1="60"
+          x2="288"
+          y2="96"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop
+            style={{ stopColor: "var(--stage-night-highlight)" }}
+            stopOpacity="0.5"
+          />
           <stop
             offset="0.52"
             style={{ stopColor: "var(--stage-night-secondary)" }}
             stopOpacity="0.62"
           />
-          <stop offset="1" style={{ stopColor: "var(--stage-night-tertiary)" }} stopOpacity="0.5" />
+          <stop
+            offset="1"
+            style={{ stopColor: "var(--stage-night-tertiary)" }}
+            stopOpacity="0.5"
+          />
         </linearGradient>
-        <filter id={softId} x="-24" y="-24" width="336" height="144" filterUnits="userSpaceOnUse">
+        <filter
+          id={softId}
+          x="-24"
+          y="-24"
+          width="336"
+          height="144"
+          filterUnits="userSpaceOnUse"
+        >
           <feGaussianBlur stdDeviation="4" />
         </filter>
-        <pattern id={starsId} width="288" height="96" patternUnits="userSpaceOnUse">
+        <pattern
+          id={starsId}
+          width="288"
+          height="96"
+          patternUnits="userSpaceOnUse"
+        >
           <g style={{ fill: "var(--stage-night-line)" }}>
             {NIGHTLY_STARS.map((star) => (
               <circle
@@ -159,13 +209,22 @@ function NightlySkyArt({ compact = false }: { compact?: boolean }) {
           >
             {NIGHTLY_SPARKLES.map((sparkle) => (
               <g key={`${sparkle.x}-${sparkle.y}`}>
-                <path d={`M${sparkle.x - 1.5} ${sparkle.y}H${sparkle.x + 1.5}`} />
-                <path d={`M${sparkle.x} ${sparkle.y - 1.5}V${sparkle.y + 1.5}`} />
+                <path
+                  d={`M${sparkle.x - 1.5} ${sparkle.y}H${sparkle.x + 1.5}`}
+                />
+                <path
+                  d={`M${sparkle.x} ${sparkle.y - 1.5}V${sparkle.y + 1.5}`}
+                />
               </g>
             ))}
           </g>
         </pattern>
-        <pattern id={glowsId} width="640" height="96" patternUnits="userSpaceOnUse">
+        <pattern
+          id={glowsId}
+          width="640"
+          height="96"
+          patternUnits="userSpaceOnUse"
+        >
           <rect width="640" height="96" fill={`url(#${glowId})`} />
         </pattern>
       </defs>
@@ -234,13 +293,20 @@ function DevBlueprintArt({ compact = false }: { compact?: boolean }) {
           gradientTransform="translate(216 14) rotate(137) scale(120 84)"
           gradientUnits="userSpaceOnUse"
         >
-          <stop style={{ stopColor: "var(--stage-art-highlight)" }} stopOpacity="0.4" />
+          <stop
+            style={{ stopColor: "var(--stage-art-highlight)" }}
+            stopOpacity="0.4"
+          />
           <stop
             offset="0.52"
             style={{ stopColor: "var(--stage-art-secondary)" }}
             stopOpacity="0.16"
           />
-          <stop offset="1" style={{ stopColor: "var(--stage-art-bottom)" }} stopOpacity="0" />
+          <stop
+            offset="1"
+            style={{ stopColor: "var(--stage-art-bottom)" }}
+            stopOpacity="0"
+          />
         </radialGradient>
         <radialGradient
           id={celesteGlowId}
@@ -250,13 +316,20 @@ function DevBlueprintArt({ compact = false }: { compact?: boolean }) {
           gradientTransform="translate(474 44) rotate(166) scale(156 92)"
           gradientUnits="userSpaceOnUse"
         >
-          <stop style={{ stopColor: "var(--stage-art-celeste-highlight)" }} stopOpacity="0.34" />
+          <stop
+            style={{ stopColor: "var(--stage-art-celeste-highlight)" }}
+            stopOpacity="0.34"
+          />
           <stop
             offset="0.5"
             style={{ stopColor: "var(--stage-art-celeste-secondary)" }}
             stopOpacity="0.18"
           />
-          <stop offset="1" style={{ stopColor: "var(--stage-art-bottom)" }} stopOpacity="0" />
+          <stop
+            offset="1"
+            style={{ stopColor: "var(--stage-art-bottom)" }}
+            stopOpacity="0"
+          />
         </radialGradient>
         <radialGradient
           id={violetGlowId}
@@ -266,15 +339,27 @@ function DevBlueprintArt({ compact = false }: { compact?: boolean }) {
           gradientTransform="translate(704 18) rotate(145) scale(132 88)"
           gradientUnits="userSpaceOnUse"
         >
-          <stop style={{ stopColor: "var(--stage-art-violet-highlight)" }} stopOpacity="0.3" />
+          <stop
+            style={{ stopColor: "var(--stage-art-violet-highlight)" }}
+            stopOpacity="0.3"
+          />
           <stop
             offset="0.52"
             style={{ stopColor: "var(--stage-art-tertiary)" }}
             stopOpacity="0.14"
           />
-          <stop offset="1" style={{ stopColor: "var(--stage-art-bottom)" }} stopOpacity="0" />
+          <stop
+            offset="1"
+            style={{ stopColor: "var(--stage-art-bottom)" }}
+            stopOpacity="0"
+          />
         </radialGradient>
-        <pattern id={minorGridId} width="8" height="8" patternUnits="userSpaceOnUse">
+        <pattern
+          id={minorGridId}
+          width="8"
+          height="8"
+          patternUnits="userSpaceOnUse"
+        >
           <path
             d="M8 0H0V8"
             style={{ stroke: "var(--stage-art-grid-line)" }}
@@ -282,7 +367,12 @@ function DevBlueprintArt({ compact = false }: { compact?: boolean }) {
             strokeWidth="0.5"
           />
         </pattern>
-        <pattern id={majorGridId} width="32" height="32" patternUnits="userSpaceOnUse">
+        <pattern
+          id={majorGridId}
+          width="32"
+          height="32"
+          patternUnits="userSpaceOnUse"
+        >
           <path
             d="M32 0H0V32"
             style={{ stroke: "var(--stage-art-grid-line)" }}
@@ -290,7 +380,12 @@ function DevBlueprintArt({ compact = false }: { compact?: boolean }) {
             strokeWidth="0.6"
           />
         </pattern>
-        <pattern id={rulerId} width="32" height="6" patternUnits="userSpaceOnUse">
+        <pattern
+          id={rulerId}
+          width="32"
+          height="6"
+          patternUnits="userSpaceOnUse"
+        >
           <path
             d="M4 0V2.5M12 0V2.5M20 0V4M28 0V2.5"
             style={{ stroke: "var(--stage-art-line)" }}
@@ -298,12 +393,22 @@ function DevBlueprintArt({ compact = false }: { compact?: boolean }) {
             strokeWidth="0.5"
           />
         </pattern>
-        <pattern id={glowsId} width="768" height="96" patternUnits="userSpaceOnUse">
+        <pattern
+          id={glowsId}
+          width="768"
+          height="96"
+          patternUnits="userSpaceOnUse"
+        >
           <rect width="768" height="96" fill={`url(#${glowId})`} />
           <rect width="768" height="96" fill={`url(#${celesteGlowId})`} />
           <rect width="768" height="96" fill={`url(#${violetGlowId})`} />
         </pattern>
-        <pattern id={annotationsId} width="768" height="96" patternUnits="userSpaceOnUse">
+        <pattern
+          id={annotationsId}
+          width="768"
+          height="96"
+          patternUnits="userSpaceOnUse"
+        >
           <g
             style={{ stroke: "var(--stage-art-line)" }}
             strokeLinecap="round"
@@ -351,13 +456,29 @@ function DevBlueprintArt({ compact = false }: { compact?: boolean }) {
             </g>
           </g>
 
-          <g style={{ stroke: "var(--stage-art-line)" }} strokeOpacity="0.35" strokeWidth="0.6">
+          <g
+            style={{ stroke: "var(--stage-art-line)" }}
+            strokeOpacity="0.35"
+            strokeWidth="0.6"
+          >
             <circle cx="196" cy="38" r="13" strokeDasharray="3.5 4" />
-            <path d="M196 33V43M191 38H201" strokeOpacity="0.6" strokeWidth="0.4" />
+            <path
+              d="M196 33V43M191 38H201"
+              strokeOpacity="0.6"
+              strokeWidth="0.4"
+            />
             <circle cx="414" cy="64" r="10" strokeDasharray="2.5 3.5" />
-            <path d="M414 60V68M410 64H418" strokeOpacity="0.6" strokeWidth="0.4" />
+            <path
+              d="M414 60V68M410 64H418"
+              strokeOpacity="0.6"
+              strokeWidth="0.4"
+            />
             <circle cx="648" cy="32" r="15" strokeDasharray="4 5" />
-            <path d="M648 26V38M642 32H654" strokeOpacity="0.6" strokeWidth="0.4" />
+            <path
+              d="M648 26V38M642 32H654"
+              strokeOpacity="0.6"
+              strokeWidth="0.4"
+            />
           </g>
         </pattern>
       </defs>

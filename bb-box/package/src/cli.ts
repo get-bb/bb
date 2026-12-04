@@ -65,9 +65,11 @@ const settings = (() => {
 
 // One platform per data folder, claimed before anything in it is opened (the platform claims it
 // again, as the same process).
-const holder = await claimDataDir(settings.dataDir, settings.host, settings.port).catch(
-  (error: Error) => refuse(error.message),
-);
+const holder = await claimDataDir(
+  settings.dataDir,
+  settings.host,
+  settings.port,
+).catch((error: Error) => refuse(error.message));
 if (holder !== undefined) refuse(inUse(settings.dataDir, holder));
 
 // A variable, so that the build leaves the platform as a file of its own.

@@ -9,7 +9,9 @@ import {
 
 describe("contextPresentationRegistry", () => {
   it("defines presentation capabilities for every known context kind", () => {
-    expect([...CONTEXT_PRESENTATION_DEFINITIONS.keys()]).toEqual(COMPOSER_CONTEXT_KINDS);
+    expect([...CONTEXT_PRESENTATION_DEFINITIONS.keys()]).toEqual(
+      COMPOSER_CONTEXT_KINDS,
+    );
     expect(contextPresentationDefinition("terminal").capabilities).toEqual({
       details: "popover",
       expanded: "none",
@@ -40,7 +42,11 @@ describe("contextPresentationRegistry", () => {
   });
 
   it("uses the explicit fallback for unknown, missing, and mismatched records", () => {
-    const registry = createContextPresentationRegistry<string, undefined, string>({
+    const registry = createContextPresentationRegistry<
+      string,
+      undefined,
+      string
+    >({
       handlers: [
         {
           kind: "terminal",
@@ -52,8 +58,14 @@ describe("contextPresentationRegistry", () => {
     });
 
     expect(registry.render("terminal", "terminal", undefined)).toBe("rendered");
-    expect(registry.render("terminal", "file", undefined)).toBe("fallback:terminal");
-    expect(registry.render("terminal", undefined, undefined)).toBe("fallback:terminal");
-    expect(registry.render("future-kind", "payload", undefined)).toBe("fallback:future-kind");
+    expect(registry.render("terminal", "file", undefined)).toBe(
+      "fallback:terminal",
+    );
+    expect(registry.render("terminal", undefined, undefined)).toBe(
+      "fallback:terminal",
+    );
+    expect(registry.render("future-kind", "payload", undefined)).toBe(
+      "fallback:future-kind",
+    );
   });
 });

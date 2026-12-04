@@ -16,7 +16,9 @@ describe("composerSuggestionOptionId", () => {
       "docs/\\ud800.md",
       "docs/\ud83d\ude80.md",
     ];
-    const ids = paths.map((path) => composerSuggestionOptionId("suggestions", `path:file:${path}`));
+    const ids = paths.map((path) =>
+      composerSuggestionOptionId("suggestions", `path:file:${path}`),
+    );
 
     expect(new Set(ids).size).toBe(paths.length);
     for (const id of ids) expect(id).not.toMatch(/\s|[\ud800-\udfff]/u);

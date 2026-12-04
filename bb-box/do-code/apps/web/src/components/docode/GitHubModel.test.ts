@@ -23,7 +23,10 @@ const CODE: GitHubDeviceCode = {
 };
 
 /** A wait with a clock that moves only when the wait sleeps, and answers given in order. */
-function harness(answers: ReadonlyArray<GitHubDevicePoll | Error>, code = CODE) {
+function harness(
+  answers: ReadonlyArray<GitHubDevicePoll | Error>,
+  code = CODE,
+) {
   const controller = new AbortController();
   const slept: number[] = [];
   let clock = 0;
@@ -38,7 +41,8 @@ function harness(answers: ReadonlyArray<GitHubDevicePoll | Error>, code = CODE) 
     },
     poll: async () => {
       const answer = answers[asked++];
-      if (answer === undefined) throw new Error("asked more often than the test expected");
+      if (answer === undefined)
+        throw new Error("asked more often than the test expected");
       if (answer instanceof Error) throw answer;
       return answer;
     },
@@ -49,7 +53,10 @@ function harness(answers: ReadonlyArray<GitHubDevicePoll | Error>, code = CODE) 
 describe("waiting on a code typed in at GitHub", () => {
   it("waits one interval before the first question and stops when the account is connected", async () => {
     const connection = { connected: true, login: "ada-dev" };
-    const run = harness([{ status: "pending" }, { status: "done", connection }]);
+    const run = harness([
+      { status: "pending" },
+      { status: "done", connection },
+    ]);
     expect(await run.outcome).toEqual({ kind: "done", connection });
     expect(run.slept).toEqual([5000, 5000]);
     expect(run.asked()).toBe(2);
@@ -66,21 +73,33 @@ describe("waiting on a code typed in at GitHub", () => {
   });
 
   it("ends when the code ran out or was refused at GitHub", async () => {
-    expect(await harness([{ status: "expired" }]).outcome).toEqual({ kind: "expired" });
-    expect(await harness([{ status: "pending" }, { status: "denied" }]).outcome).toEqual({
+    expect(await harness([{ status: "expired" }]).outcome).toEqual({
+      kind: "expired",
+    });
+    expect(
+      await harness([{ status: "pending" }, { status: "denied" }]).outcome,
+    ).toEqual({
       kind: "denied",
     });
   });
 
   it("stops by its own clock once the code is well past its end, without asking again", async () => {
-    const run = harness([{ status: "pending" }], { ...CODE, expiresAt: 6000, interval: 20 });
+    const run = harness([{ status: "pending" }], {
+      ...CODE,
+      expiresAt: 6000,
+      interval: 20,
+    });
     // 20 s: before the grace runs out. 40 s: past 6 s + 30 s.
     expect(await run.outcome).toEqual({ kind: "expired" });
     expect(run.asked()).toBe(1);
   });
 
   it("asks again after a failed question, and gives up after three in a row", async () => {
-    const recovered = harness([new Error("offline"), new Error("offline"), { status: "done" }]);
+    const recovered = harness([
+      new Error("offline"),
+      new Error("offline"),
+      { status: "done" },
+    ]);
     expect(await recovered.outcome).toEqual({ kind: "done", connection: null });
 
     const failures = Array.from(
@@ -88,7 +107,10 @@ describe("waiting on a code typed in at GitHub", () => {
       () => new Error("The server is restarting."),
     );
     const lost = harness([{ status: "pending" }, ...failures]);
-    expect(await lost.outcome).toEqual({ kind: "failed", message: "The server is restarting." });
+    expect(await lost.outcome).toEqual({
+      kind: "failed",
+      message: "The server is restarting.",
+    });
     expect(lost.asked()).toBe(1 + DEVICE_POLL_FAILURES);
   });
 
@@ -154,10 +176,15 @@ describe("waiting on a code typed in at GitHub", () => {
     expect(deviceOutcomeMessage({ kind: "expired" })).toBe(
       "The code ran out before it was used. Get a new code to try again.",
     );
-    expect(deviceOutcomeMessage({ kind: "denied" })).toContain("told not to connect");
-    expect(deviceOutcomeMessage({ kind: "failed", message: "Could not reach the server. " })).toBe(
-      "Could not reach the server. Get a new code to try again.",
+    expect(deviceOutcomeMessage({ kind: "denied" })).toContain(
+      "told not to connect",
     );
+    expect(
+      deviceOutcomeMessage({
+        kind: "failed",
+        message: "Could not reach the server. ",
+      }),
+    ).toBe("Could not reach the server. Get a new code to try again.");
     expect(deviceOutcomeMessage({ kind: "cancelled" })).toBeNull();
     expect(deviceOutcomeMessage({ kind: "done", connection: null })).toBeNull();
   });
@@ -165,10 +192,16 @@ describe("waiting on a code typed in at GitHub", () => {
 
 describe("a connected GitHub account", () => {
   it("is called by its name, else its login", () => {
-    expect(connectionTitle({ connected: true, login: "ada-dev", name: "Ada Lovelace" })).toBe(
-      "Ada Lovelace",
-    );
-    expect(connectionTitle({ connected: true, login: "ada-dev", name: " " })).toBe("ada-dev");
+    expect(
+      connectionTitle({
+        connected: true,
+        login: "ada-dev",
+        name: "Ada Lovelace",
+      }),
+    ).toBe("Ada Lovelace");
+    expect(
+      connectionTitle({ connected: true, login: "ada-dev", name: " " }),
+    ).toBe("ada-dev");
     expect(connectionTitle({ connected: true })).toBe("GitHub account");
     expect(avatarLetter({ connected: true, login: "ada-dev" })).toBe("A");
     expect(avatarLetter({ connected: true })).toBe("?");

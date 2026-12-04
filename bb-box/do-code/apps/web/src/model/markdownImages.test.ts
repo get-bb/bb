@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { classifyMarkdownImageSource, markdownImageSourceFragment } from "./markdownImages.js";
+import {
+  classifyMarkdownImageSource,
+  markdownImageSourceFragment,
+} from "./markdownImages.js";
 
 describe("classifyMarkdownImageSource", () => {
   it.each([
@@ -17,8 +20,16 @@ describe("classifyMarkdownImageSource", () => {
   });
 
   it.each([
-    ["images/result.png", "/workspace/project", "/workspace/project/images/result.png"],
-    ["./images/result.png", "/workspace/project", "/workspace/project/./images/result.png"],
+    [
+      "images/result.png",
+      "/workspace/project",
+      "/workspace/project/images/result.png",
+    ],
+    [
+      "./images/result.png",
+      "/workspace/project",
+      "/workspace/project/./images/result.png",
+    ],
     [
       "images/result.png",
       "C:\\Users\\dara\\project",
@@ -30,12 +41,32 @@ describe("classifyMarkdownImageSource", () => {
       "C:\\Users\\dara\\project\\images\\result.png",
     ],
     ["/workspace/project/image.png", null, "/workspace/project/image.png"],
-    ["/C:/Users/dara/project/image.png", null, "C:/Users/dara/project/image.png"],
-    ["C:/Users/dara/project/image.png", null, "C:/Users/dara/project/image.png"],
+    [
+      "/C:/Users/dara/project/image.png",
+      null,
+      "C:/Users/dara/project/image.png",
+    ],
+    [
+      "C:/Users/dara/project/image.png",
+      null,
+      "C:/Users/dara/project/image.png",
+    ],
     ["\\\\server\\share\\image.png", null, "\\\\server\\share\\image.png"],
-    ["file:///workspace/project/image%20one.png", null, "/workspace/project/image one.png"],
-    ["file:///C:/Users/dara/project/image.png", null, "C:/Users/dara/project/image.png"],
-    ["file://localhost/C:/Users/dara/project/image.png", null, "C:/Users/dara/project/image.png"],
+    [
+      "file:///workspace/project/image%20one.png",
+      null,
+      "/workspace/project/image one.png",
+    ],
+    [
+      "file:///C:/Users/dara/project/image.png",
+      null,
+      "C:/Users/dara/project/image.png",
+    ],
+    [
+      "file://localhost/C:/Users/dara/project/image.png",
+      null,
+      "C:/Users/dara/project/image.png",
+    ],
     ["file://server/share/image.png", null, "\\\\server\\share\\image.png"],
   ])("maps %s to a workspace file", (source, workspaceRoot, path) => {
     expect(classifyMarkdownImageSource(source, workspaceRoot)).toEqual({

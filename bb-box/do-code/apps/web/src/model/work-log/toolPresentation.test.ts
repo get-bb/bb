@@ -11,18 +11,31 @@ describe("extractToolActivityPresentation", () => {
     };
     expect(extractToolActivityPresentation(item)).toEqual({
       toolSurface: "computer",
-      toolSource: { key: "computer-use", name: "Computer Use", kind: "computer" },
+      toolSource: {
+        key: "computer-use",
+        name: "Computer Use",
+        kind: "computer",
+      },
     });
-    expect(extractToolActivityPresentation({ ...item, toolSurface: "browser" })).toEqual({
+    expect(
+      extractToolActivityPresentation({ ...item, toolSurface: "browser" }),
+    ).toEqual({
       toolSurface: "browser",
     });
     expect(
-      extractToolActivityPresentation({ ...item, input: { code: "await fs.readFile(path);" } }),
+      extractToolActivityPresentation({
+        ...item,
+        input: { code: "await fs.readFile(path);" },
+      }),
     ).toEqual({});
   });
 
   it("replaces a failed Sky call's generic node REPL source", () => {
-    const source = { key: "mcp:node_repl", name: "node repl", kind: "integration" };
+    const source = {
+      key: "mcp:node_repl",
+      name: "node repl",
+      kind: "integration",
+    };
     const item = {
       type: "dynamic_tool",
       toolName: "node_repl.js",
@@ -36,7 +49,11 @@ describe("extractToolActivityPresentation", () => {
     };
     expect(extractToolActivityPresentation(item)).toEqual({
       toolSurface: "computer",
-      toolSource: { key: "computer-use", name: "Computer Use", kind: "computer" },
+      toolSource: {
+        key: "computer-use",
+        name: "Computer Use",
+        kind: "computer",
+      },
     });
     expect(
       extractToolActivityPresentation({
@@ -48,7 +65,9 @@ describe("extractToolActivityPresentation", () => {
 
   it("retains valid image paths independently of redacted output", () => {
     expect(
-      extractToolActivityPresentation({ viewedImagePath: " /workspace/reference.webp " }),
+      extractToolActivityPresentation({
+        viewedImagePath: " /workspace/reference.webp ",
+      }),
     ).toEqual({ viewedImagePath: "/workspace/reference.webp" });
     for (const viewedImagePath of [
       "/workspace/README.md",

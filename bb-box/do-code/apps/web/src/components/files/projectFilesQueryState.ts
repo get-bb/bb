@@ -1,5 +1,9 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import { FileReadError, type PlaceEntry, type PlaceFile } from "@do-code/client/panels";
+import {
+  FileReadError,
+  type PlaceEntry,
+  type PlaceFile,
+} from "@do-code/client/panels";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -9,10 +13,12 @@ import { projectEnvironment } from "~/state/projects";
 import { useProjectPathSearch } from "~/state/queries";
 
 const EMPTY_PROJECT_FILE_PATH = "";
-const EMPTY_PROJECT_ENTRIES_QUERY_ATOM = Atom.make(AsyncResult.initial<PlaceEntries, never>(false));
-const EMPTY_PROJECT_FILE_QUERY_ATOM = Atom.make(AsyncResult.initial<PlaceFile, never>(false)).pipe(
-  Atom.withLabel("project-file-query:empty"),
+const EMPTY_PROJECT_ENTRIES_QUERY_ATOM = Atom.make(
+  AsyncResult.initial<PlaceEntries, never>(false),
 );
+const EMPTY_PROJECT_FILE_QUERY_ATOM = Atom.make(
+  AsyncResult.initial<PlaceFile, never>(false),
+).pipe(Atom.withLabel("project-file-query:empty"));
 
 interface PlaceEntries {
   readonly entries: ReadonlyArray<PlaceEntry>;
@@ -39,7 +45,10 @@ function getProjectEntriesQueryAtom(cwd: string, directoryPath?: string) {
   });
 }
 
-export function getProjectFileQueryAtom(cwd: string, relativePath: string | null) {
+export function getProjectFileQueryAtom(
+  cwd: string,
+  relativePath: string | null,
+) {
   return projectEnvironment.readFile({
     cwd,
     relativePath: relativePath ?? EMPTY_PROJECT_FILE_PATH,

@@ -24,7 +24,11 @@ vi.mock(import("~/assets/assetUrls"), async (original) => ({
 vi.mock(import("~/hooks/useHtmlRenderTheme"), async (original) => ({
   ...(await original()),
   useHtmlRenderTheme: () =>
-    htmlRenderTheme(DEFAULT_DARK_THEME_COLORS, "dark", HTML_RENDER_DEFAULT_FONTS),
+    htmlRenderTheme(
+      DEFAULT_DARK_THEME_COLORS,
+      "dark",
+      HTML_RENDER_DEFAULT_FONTS,
+    ),
 }));
 
 function setup() {

@@ -20,7 +20,10 @@ import {
 } from "@do-code/shared/keybindings";
 import { projectScriptIdFromCommand } from "./projectScripts";
 
-export type { ShortcutEventLike, ShortcutModifierStateLike } from "@do-code/shared/keybindings";
+export type {
+  ShortcutEventLike,
+  ShortcutModifierStateLike,
+} from "@do-code/shared/keybindings";
 export { shortcutKeyFromEvent } from "@do-code/shared/keybindings";
 
 export interface ShortcutMatchContext {
@@ -52,7 +55,9 @@ function resolvePlatform(options: ShortcutMatchOptions | undefined): string {
   return options?.platform ?? navigator.platform;
 }
 
-function resolveContext(options: ShortcutMatchOptions | undefined): ShortcutMatchContext {
+function resolveContext(
+  options: ShortcutMatchOptions | undefined,
+): ShortcutMatchContext {
   return {
     terminalFocus: false,
     terminalOpen: false,
@@ -65,7 +70,10 @@ function resolveContext(options: ShortcutMatchOptions | undefined): ShortcutMatc
   };
 }
 
-function evaluateWhenNode(node: KeybindingWhenNode, context: ShortcutMatchContext): boolean {
+function evaluateWhenNode(
+  node: KeybindingWhenNode,
+  context: ShortcutMatchContext,
+): boolean {
   switch (node.type) {
     case "identifier":
       if (node.name === "true") return true;
@@ -74,9 +82,15 @@ function evaluateWhenNode(node: KeybindingWhenNode, context: ShortcutMatchContex
     case "not":
       return !evaluateWhenNode(node.node, context);
     case "and":
-      return evaluateWhenNode(node.left, context) && evaluateWhenNode(node.right, context);
+      return (
+        evaluateWhenNode(node.left, context) &&
+        evaluateWhenNode(node.right, context)
+      );
     case "or":
-      return evaluateWhenNode(node.left, context) || evaluateWhenNode(node.right, context);
+      return (
+        evaluateWhenNode(node.left, context) ||
+        evaluateWhenNode(node.right, context)
+      );
   }
 }
 
@@ -104,7 +118,10 @@ export function shortcutConflictKey(
   ].join("|");
 }
 
-function shortcutForContext(binding: ResolvedKeybindingRule, context: ShortcutMatchContext) {
+function shortcutForContext(
+  binding: ResolvedKeybindingRule,
+  context: ShortcutMatchContext,
+) {
   const shortcut = binding.shortcut;
   // Existing installs persist Mod+Enter. Resolve its alternate chord against
   // the send preference without rewriting saved or remapped shortcuts.
@@ -182,7 +199,14 @@ export function resolveShortcutCommand(
     const binding = keybindings[index];
     if (!binding) continue;
     if (!matchesWhenClause(binding.whenAst, context)) continue;
-    if (!matchesKeybindingShortcut(event, shortcutForContext(binding, context), platform)) continue;
+    if (
+      !matchesKeybindingShortcut(
+        event,
+        shortcutForContext(binding, context),
+        platform,
+      )
+    )
+      continue;
     return binding.command;
   }
   return null;
@@ -194,13 +218,25 @@ export function resolveChatShortcutCommand(
   activeKeybindings: ResolvedKeybindingsConfig,
   options?: ShortcutMatchOptions,
 ): KeybindingCommand | null {
-  const primaryCommand = resolveShortcutCommand(event, primaryKeybindings, options);
-  if (primaryCommand !== null && projectScriptIdFromCommand(primaryCommand) === null) {
+  const primaryCommand = resolveShortcutCommand(
+    event,
+    primaryKeybindings,
+    options,
+  );
+  if (
+    primaryCommand !== null &&
+    projectScriptIdFromCommand(primaryCommand) === null
+  ) {
     return primaryCommand;
   }
 
-  const activeCommand = resolveShortcutCommand(event, activeKeybindings, options);
-  return activeCommand !== null && projectScriptIdFromCommand(activeCommand) !== null
+  const activeCommand = resolveShortcutCommand(
+    event,
+    activeKeybindings,
+    options,
+  );
+  return activeCommand !== null &&
+    projectScriptIdFromCommand(activeCommand) !== null
     ? activeCommand
     : null;
 }
@@ -251,16 +287,24 @@ export function shortcutLabelForCommand(
       ? ({ platform: options } satisfies ResolvedShortcutLabelOptions)
       : options;
   const platform = resolvePlatform(resolvedOptions);
-  const shortcut = findEffectiveShortcutForCommand(keybindings, command, resolvedOptions);
+  const shortcut = findEffectiveShortcutForCommand(
+    keybindings,
+    command,
+    resolvedOptions,
+  );
   return shortcut ? formatShortcutLabel(shortcut, platform) : null;
 }
 
-export function threadJumpCommandForIndex(index: number): ThreadJumpKeybindingCommand | null {
+export function threadJumpCommandForIndex(
+  index: number,
+): ThreadJumpKeybindingCommand | null {
   return THREAD_JUMP_KEYBINDING_COMMANDS[index] ?? null;
 }
 
 export function threadJumpIndexFromCommand(command: string): number | null {
-  const index = THREAD_JUMP_KEYBINDING_COMMANDS.indexOf(command as ThreadJumpKeybindingCommand);
+  const index = THREAD_JUMP_KEYBINDING_COMMANDS.indexOf(
+    command as ThreadJumpKeybindingCommand,
+  );
   return index === -1 ? null : index;
 }
 
@@ -287,7 +331,11 @@ export function shouldShowThreadJumpHintsForModifiers(
   const platform = resolvePlatform(options);
 
   for (const command of THREAD_JUMP_KEYBINDING_COMMANDS) {
-    const shortcut = findEffectiveShortcutForCommand(keybindings, command, options);
+    const shortcut = findEffectiveShortcutForCommand(
+      keybindings,
+      command,
+      options,
+    );
     if (!shortcut) continue;
     if (matchesKeybindingShortcutModifiers(modifiers, shortcut, platform)) {
       return true;
@@ -303,7 +351,9 @@ export function modelPickerJumpCommandForIndex(
   return MODEL_PICKER_JUMP_KEYBINDING_COMMANDS[index] ?? null;
 }
 
-export function modelPickerJumpIndexFromCommand(command: string): number | null {
+export function modelPickerJumpIndexFromCommand(
+  command: string,
+): number | null {
   const index = MODEL_PICKER_JUMP_KEYBINDING_COMMANDS.indexOf(
     command as ModelPickerJumpKeybindingCommand,
   );
@@ -331,7 +381,12 @@ export function isTerminalSplitVerticalShortcut(
   keybindings: ResolvedKeybindingsConfig,
   options?: ShortcutMatchOptions,
 ): boolean {
-  return matchesCommandShortcut(event, keybindings, "terminal.splitVertical", options);
+  return matchesCommandShortcut(
+    event,
+    keybindings,
+    "terminal.splitVertical",
+    options,
+  );
 }
 
 export function isTerminalNewShortcut(
@@ -396,7 +451,13 @@ export function isTerminalClearShortcut(
 
   const key = event.key.toLowerCase();
 
-  if (key === "l" && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+  if (
+    key === "l" &&
+    event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    !event.shiftKey
+  ) {
     return true;
   }
 
@@ -447,8 +508,10 @@ export function terminalNavigationShortcutData(
     return null;
   }
 
-  const moveWord = key === "arrowleft" ? TERMINAL_WORD_BACKWARD : TERMINAL_WORD_FORWARD;
-  const moveLine = key === "arrowleft" ? TERMINAL_LINE_START : TERMINAL_LINE_END;
+  const moveWord =
+    key === "arrowleft" ? TERMINAL_WORD_BACKWARD : TERMINAL_WORD_FORWARD;
+  const moveLine =
+    key === "arrowleft" ? TERMINAL_LINE_START : TERMINAL_LINE_END;
 
   if (isMacPlatform(platform)) {
     if (event.altKey && !event.metaKey && !event.ctrlKey) {

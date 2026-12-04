@@ -26,14 +26,20 @@ export const SWIPE_AXIS_RATIO = 1.5;
  * vertical scroll that drifts sideways later is never taken for a swipe.
  * `null` while the finger has not moved far enough to tell.
  */
-export function resolveSwipeAxis(start: SwipePoint, current: SwipePoint): boolean | null {
+export function resolveSwipeAxis(
+  start: SwipePoint,
+  current: SwipePoint,
+): boolean | null {
   const dx = Math.abs(current.x - start.x);
   const dy = Math.abs(current.y - start.y);
   if (Math.max(dx, dy) < SWIPE_LOCK_DISTANCE_PX) return null;
   return dx > dy * SWIPE_AXIS_RATIO;
 }
 
-export function resolveSwipe(start: SwipePoint, end: SwipePoint): SwipeDirection | null {
+export function resolveSwipe(
+  start: SwipePoint,
+  end: SwipePoint,
+): SwipeDirection | null {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
   if (end.time - start.time > SWIPE_MAX_DURATION_MS) return null;
@@ -48,7 +54,11 @@ export interface SwipeSidebars {
   rightOpen: boolean | null;
 }
 
-export type SwipeAction = "open-left" | "close-left" | "open-right" | "close-right";
+export type SwipeAction =
+  | "open-left"
+  | "close-left"
+  | "open-right"
+  | "close-right";
 
 /** An open sidebar is closed by swiping it back the way it came; otherwise the swipe opens. */
 export function resolveSwipeAction(
@@ -93,11 +103,19 @@ function scrollsSideways(element: Element): boolean {
  * start on that sheet or beside it; with none open, in the app itself, so that a dialog,
  * menu or toast over the page keeps its touches. Anything that scrolls sideways keeps them too.
  */
-export function canSwipeFrom(target: EventTarget | null, sidebarOpen: boolean): boolean {
+export function canSwipeFrom(
+  target: EventTarget | null,
+  sidebarOpen: boolean,
+): boolean {
   if (!(target instanceof Element)) return false;
   if (target.closest(SWIPE_IGNORED_SELECTOR)) return false;
-  if (!target.closest(sidebarOpen ? SWIPE_SHEET_SELECTOR : SWIPE_APP_SELECTOR)) return false;
-  for (let element: Element | null = target; element; element = element.parentElement) {
+  if (!target.closest(sidebarOpen ? SWIPE_SHEET_SELECTOR : SWIPE_APP_SELECTOR))
+    return false;
+  for (
+    let element: Element | null = target;
+    element;
+    element = element.parentElement
+  ) {
     if (scrollsSideways(element)) return false;
   }
   return true;

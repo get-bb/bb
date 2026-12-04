@@ -190,7 +190,9 @@ export function ghosttyKeyForCode(code: string): number {
   return codeToGhosttyKey.get(code) ?? 0;
 }
 
-export function ghosttyKeyForEvent(event: Pick<KeyboardEvent, "code" | "key">): number {
+export function ghosttyKeyForEvent(
+  event: Pick<KeyboardEvent, "code" | "key">,
+): number {
   // Android browsers can omit the physical code for keys such as Backspace.
   return ghosttyKeyForCode(event.code) || ghosttyKeyForCode(event.key);
 }
@@ -199,9 +201,13 @@ export interface GhosttyKeyboardLayoutMap {
   get(code: string): string | undefined;
 }
 
-let keyboardLayoutMapPromise: Promise<GhosttyKeyboardLayoutMap | undefined> | undefined;
+let keyboardLayoutMapPromise:
+  | Promise<GhosttyKeyboardLayoutMap | undefined>
+  | undefined;
 
-export function loadGhosttyKeyboardLayoutMap(): Promise<GhosttyKeyboardLayoutMap | undefined> {
+export function loadGhosttyKeyboardLayoutMap(): Promise<
+  GhosttyKeyboardLayoutMap | undefined
+> {
   if (keyboardLayoutMapPromise) return keyboardLayoutMapPromise;
   const browserNavigator = globalThis.navigator as
     | (Navigator & {
@@ -211,7 +217,9 @@ export function loadGhosttyKeyboardLayoutMap(): Promise<GhosttyKeyboardLayoutMap
       })
     | undefined;
   const keyboard = browserNavigator?.keyboard;
-  const promise = keyboard?.getLayoutMap().catch(() => undefined) ?? Promise.resolve(undefined);
+  const promise =
+    keyboard?.getLayoutMap().catch(() => undefined) ??
+    Promise.resolve(undefined);
   keyboardLayoutMapPromise = promise;
   return promise;
 }
@@ -219,9 +227,13 @@ export function loadGhosttyKeyboardLayoutMap(): Promise<GhosttyKeyboardLayoutMap
 // Browsers do not expose consumed modifiers; treat Shift as consumed for
 // unchorded character input.
 export function ghosttyConsumedMods(
-  event: Pick<KeyboardEvent, "altKey" | "ctrlKey" | "key" | "metaKey" | "shiftKey">,
+  event: Pick<
+    KeyboardEvent,
+    "altKey" | "ctrlKey" | "key" | "metaKey" | "shiftKey"
+  >,
 ): number {
-  if (!event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return 0;
+  if (!event.shiftKey || event.ctrlKey || event.altKey || event.metaKey)
+    return 0;
   return [...event.key].length === 1 ? 1 : 0;
 }
 

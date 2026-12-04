@@ -56,7 +56,9 @@ describe("getRenderablePatch", () => {
       "-const value = 1;",
       "+const value = 2;",
     ].join("\n");
-    const shown = getRenderablePatch(patch, "pr", { compactPartialHunkOffsets: true });
+    const shown = getRenderablePatch(patch, "pr", {
+      compactPartialHunkOffsets: true,
+    });
     const hidden = getRenderablePatch(patch, "pr", {
       compactPartialHunkOffsets: true,
       ignoreWhitespace: true,
@@ -64,17 +66,27 @@ describe("getRenderablePatch", () => {
     expect(shown?.kind).toBe("files");
     expect(hidden?.kind).toBe("files");
     if (shown?.kind !== "files" || hidden?.kind !== "files") return;
-    expect(getDiffLineStat(shown.files)).toEqual({ additions: 6, deletions: 4 });
-    expect(getDiffLineStat(hidden.files)).toEqual({ additions: 3, deletions: 1 });
+    expect(getDiffLineStat(shown.files)).toEqual({
+      additions: 6,
+      deletions: 4,
+    });
+    expect(getDiffLineStat(hidden.files)).toEqual({
+      additions: 3,
+      deletions: 1,
+    });
     const file = hidden.files[0]!;
     expect(file.additionLines).toEqual(shown.files[0]!.additionLines);
     expect(file.deletionLines).toEqual(shown.files[0]!.deletionLines);
     expect(file.cacheKey).not.toBe(shown.files[0]!.cacheKey);
-    expect(resolveDiffReviewPosition(hidden.sourceFiles[0]!, 43, "additions")).toEqual({
+    expect(
+      resolveDiffReviewPosition(hidden.sourceFiles[0]!, 43, "additions"),
+    ).toEqual({
       kind: "added",
       newLine: 43,
     });
-    expect(resolveDiffReviewPosition(hidden.sourceFiles[0]!, 42, "deletions")).toEqual({
+    expect(
+      resolveDiffReviewPosition(hidden.sourceFiles[0]!, 42, "deletions"),
+    ).toEqual({
       kind: "deleted",
       oldLine: 42,
     });
@@ -111,11 +123,19 @@ describe("getRenderablePatch", () => {
     const hydrated = hydratePartialDiff("clone", file, {
       oldFile: {
         name: file.name,
-        contents: prefix + file.deletionLines.slice(0, 5).join("") + gap + "const value = 1;\n",
+        contents:
+          prefix +
+          file.deletionLines.slice(0, 5).join("") +
+          gap +
+          "const value = 1;\n",
       },
       newFile: {
         name: file.name,
-        contents: prefix + file.additionLines.slice(0, 7).join("") + gap + "const value = 2;\n",
+        contents:
+          prefix +
+          file.additionLines.slice(0, 7).join("") +
+          gap +
+          "const value = 2;\n",
       },
     });
     expect(getDiffLineStat([hydrated])).toEqual({ additions: 3, deletions: 1 });
@@ -128,42 +148,50 @@ describe("getRenderablePatch", () => {
     ["  const x = 1;\t", "\tconst x=1;", 0, 0],
     ["const x = 1;", "const x = 2;", 1, 1],
     ["const x = 1;", "const x = 1;\n", 1, 0],
-  ])("filters whitespace in %j to %j", (before, after, additions, deletions) => {
-    const patch = [
-      "diff --git a/example.ts b/example.ts",
-      "--- a/example.ts",
-      "+++ b/example.ts",
-      `@@ -1 +1,${after.split("\n").length} @@`,
-      `-${before}`,
-      ...after.split("\n").map((line) => `+${line}`),
-      "",
-    ].join("\n");
-    const filtered = getRenderablePatch(patch, "pr", { ignoreWhitespace: true });
-    expect(filtered?.kind).toBe("files");
-    if (filtered?.kind !== "files") return;
-    expect(getDiffLineStat(filtered.files)).toEqual({ additions, deletions });
-  });
+  ])(
+    "filters whitespace in %j to %j",
+    (before, after, additions, deletions) => {
+      const patch = [
+        "diff --git a/example.ts b/example.ts",
+        "--- a/example.ts",
+        "+++ b/example.ts",
+        `@@ -1 +1,${after.split("\n").length} @@`,
+        `-${before}`,
+        ...after.split("\n").map((line) => `+${line}`),
+        "",
+      ].join("\n");
+      const filtered = getRenderablePatch(patch, "pr", {
+        ignoreWhitespace: true,
+      });
+      expect(filtered?.kind).toBe("files");
+      if (filtered?.kind !== "files") return;
+      expect(getDiffLineStat(filtered.files)).toEqual({ additions, deletions });
+    },
+  );
 
-  it.each(["+", "-"])("keeps %s blank lines without a final newline", (sign) => {
-    const parsed = getRenderablePatch(
-      [
-        "diff --git a/blank.txt b/blank.txt",
-        "--- a/blank.txt",
-        "+++ b/blank.txt",
-        sign === "+" ? "@@ -0,0 +1 @@" : "@@ -1 +0,0 @@",
-        `${sign}  `,
-        "\\ No newline at end of file",
-      ].join("\n"),
-      "pr",
-      { ignoreWhitespace: true },
-    );
-    expect(parsed?.kind).toBe("files");
-    if (parsed?.kind !== "files") return;
-    expect(getDiffLineStat(parsed.files)).toEqual({
-      additions: sign === "+" ? 1 : 0,
-      deletions: sign === "-" ? 1 : 0,
-    });
-  });
+  it.each(["+", "-"])(
+    "keeps %s blank lines without a final newline",
+    (sign) => {
+      const parsed = getRenderablePatch(
+        [
+          "diff --git a/blank.txt b/blank.txt",
+          "--- a/blank.txt",
+          "+++ b/blank.txt",
+          sign === "+" ? "@@ -0,0 +1 @@" : "@@ -1 +0,0 @@",
+          `${sign}  `,
+          "\\ No newline at end of file",
+        ].join("\n"),
+        "pr",
+        { ignoreWhitespace: true },
+      );
+      expect(parsed?.kind).toBe("files");
+      if (parsed?.kind !== "files") return;
+      expect(getDiffLineStat(parsed.files)).toEqual({
+        additions: sign === "+" ? 1 : 0,
+        deletions: sign === "-" ? 1 : 0,
+      });
+    },
+  );
 
   it.each([
     ["a/example.ts", "a/example.ts", "change"],
@@ -175,7 +203,11 @@ describe("getRenderablePatch", () => {
         `diff --git a/${previousPath} b/${path}`,
         ...(previousPath === path
           ? []
-          : ["similarity index 50%", `rename from ${previousPath}`, `rename to ${path}`]),
+          : [
+              "similarity index 50%",
+              `rename from ${previousPath}`,
+              `rename to ${path}`,
+            ]),
         `--- a/${previousPath}`,
         `+++ b/${path}`,
         "@@ -1 +1 @@",
@@ -190,7 +222,9 @@ describe("getRenderablePatch", () => {
     if (!file) return;
     expect(resolveFileDiffPath(file)).toBe(path);
     expect(resolveFileDiffPreviousPath(file)).toBe(previousPath);
-    expect(buildFileDiffIdentityKey(file)).toBe(`${previousPath}\0${path}\0${type}`);
+    expect(buildFileDiffIdentityKey(file)).toBe(
+      `${previousPath}\0${path}\0${type}`,
+    );
   });
 
   it("compacts partial hunk render offsets for virtualized review diffs", () => {
@@ -222,7 +256,9 @@ describe("getRenderablePatch", () => {
     expect(file?.hunks[0]?.collapsedBefore).toBe(47);
     expect(file?.hunks[0]?.unifiedLineStart).toBe(0);
     expect(file?.hunks[1]?.collapsedBefore).toBeGreaterThan(0);
-    expect(file?.hunks[1]?.unifiedLineStart).toBe(file?.hunks[0]?.unifiedLineCount);
+    expect(file?.hunks[1]?.unifiedLineStart).toBe(
+      file?.hunks[0]?.unifiedLineCount,
+    );
     expect(file?.unifiedLineCount).toBe(
       file?.hunks.reduce((total, hunk) => total + hunk.unifiedLineCount, 0),
     );
@@ -291,8 +327,12 @@ describe("diff file reconciliation", () => {
     expect(added?.type).toBe("new");
     if (!deleted || !added) return;
 
-    expect(buildFileDiffIdentityKey(deleted)).not.toBe(buildFileDiffIdentityKey(added));
-    expect(new Set(parsed.files.map(buildFileDiffIdentityKey)).size).toBe(parsed.files.length);
+    expect(buildFileDiffIdentityKey(deleted)).not.toBe(
+      buildFileDiffIdentityKey(added),
+    );
+    expect(new Set(parsed.files.map(buildFileDiffIdentityKey)).size).toBe(
+      parsed.files.length,
+    );
   });
 
   it("keeps identities stable and versions local to the changed file", () => {
@@ -323,12 +363,15 @@ describe("diff file reconciliation", () => {
     expect(beforeChanged).toBeDefined();
     expect(afterUnchanged).toBeDefined();
     expect(afterChanged).toBeDefined();
-    if (!beforeUnchanged || !beforeChanged || !afterUnchanged || !afterChanged) return;
+    if (!beforeUnchanged || !beforeChanged || !afterUnchanged || !afterChanged)
+      return;
 
     expect(buildFileDiffIdentityKey(afterUnchanged)).toBe(
       buildFileDiffIdentityKey(beforeUnchanged),
     );
-    expect(buildFileDiffIdentityKey(afterChanged)).toBe(buildFileDiffIdentityKey(beforeChanged));
+    expect(buildFileDiffIdentityKey(afterChanged)).toBe(
+      buildFileDiffIdentityKey(beforeChanged),
+    );
     expect(buildFileDiffContentVersion(afterUnchanged)).toBe(
       buildFileDiffContentVersion(beforeUnchanged),
     );
@@ -364,7 +407,10 @@ describe("getDiffLineStat", () => {
     expect(parsed?.kind).toBe("files");
     if (parsed?.kind !== "files") return;
 
-    expect(getDiffLineStat(parsed.files)).toEqual({ additions: 3, deletions: 2 });
+    expect(getDiffLineStat(parsed.files)).toEqual({
+      additions: 3,
+      deletions: 2,
+    });
   });
 });
 
@@ -384,7 +430,8 @@ describe("a file whose name a patch header cannot carry plainly", () => {
   const pathOf = (patch: string) => {
     const parsed = getRenderablePatch(patch, "review");
     expect(parsed?.kind).toBe("files");
-    if (parsed?.kind !== "files") throw new Error("patch did not parse as files");
+    if (parsed?.kind !== "files")
+      throw new Error("patch did not parse as files");
     const file = parsed.files[0];
     expect(file).toBeDefined();
     if (!file) throw new Error("patch carried no file");
@@ -404,7 +451,9 @@ describe("a file whose name a patch header cannot carry plainly", () => {
   });
 
   it("reads the octal a host with core.quotePath on writes for a name outside ASCII", () => {
-    expect(pathOf(quotedPatch("caf\\303\\251/r\\303\\251sum\\303\\251.ts"))).toBe("café/résumé.ts");
+    expect(
+      pathOf(quotedPatch("caf\\303\\251/r\\303\\251sum\\303\\251.ts")),
+    ).toBe("café/résumé.ts");
   });
 
   it("reads both sides of a rename under the names they really have", () => {

@@ -13,7 +13,12 @@ import {
 } from "../src/thread/limits.ts";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
-const limits: ImageLimits = { highBytes: 100, lowBytes: 40, highCount: 6, lowCount: 3 };
+const limits: ImageLimits = {
+  highBytes: 100,
+  lowBytes: 40,
+  highCount: 6,
+  lowCount: 3,
+};
 
 describe("which pictures a request leaves out", () => {
   it("leaves none out under the high mark", () => {
@@ -60,7 +65,9 @@ const image = (size: number, mimeType = "image/png") => ({
 const read = (id: string, size: number): SentMessage[] => [
   {
     role: "assistant",
-    content: [{ type: "toolCall", id, name: "read", arguments: { path: `/${id}.png` } }],
+    content: [
+      { type: "toolCall", id, name: "read", arguments: { path: `/${id}.png` } },
+    ],
     api: "anthropic-messages",
     provider: "anthropic",
     model: "m",
@@ -111,7 +118,9 @@ describe("a request's messages with pictures left out", () => {
     expect(first.content[1]?.text).toContain("left out");
     // 60+30+30 = 120: the first two go, the newest stays.
     const blocks = kept.flatMap((message) =>
-      Array.isArray(message.content) ? (message.content as { type: string }[]) : [],
+      Array.isArray(message.content)
+        ? (message.content as { type: string }[])
+        : [],
     );
     expect(blocks.filter((block) => block.type === "image")).toHaveLength(1);
     // The calls and the words of each result are untouched.
@@ -122,7 +131,9 @@ describe("a request's messages with pictures left out", () => {
     });
     expect(kept.at(-1)).toBe(messages.at(-1));
     // What came in is not changed.
-    expect((messages[0] as { content: { type: string }[] }).content[1]?.type).toBe("image");
+    expect(
+      (messages[0] as { content: { type: string }[] }).content[1]?.type,
+    ).toBe("image");
   });
 
   it("start the same from one request to the next until the mark is crossed again", () => {
@@ -167,19 +178,35 @@ describe("a run whose request keeps being cut off", () => {
       env: { DOCODE_REQUEST_TRIES: "0" },
     });
     await bb.person("sawyer");
-    const thread = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-      text: "hello",
-    });
-    const state = () => bb!.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${thread.id}/state`);
+    const thread = await bb.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "hello",
+      },
+    );
+    const state = () =>
+      bb!.api<ThreadState>(
+        "sawyer",
+        "GET",
+        `/api/v1/threads/${thread.id}/state`,
+      );
     const end = Date.now() + 15_000;
     let found = await state();
-    while (found.busy || !found.messages.some((message) => message.error === CUT_OFF_TEXT)) {
-      if (Date.now() > end) throw new Error(`Waited too long: ${JSON.stringify(found.messages)}`);
+    while (
+      found.busy ||
+      !found.messages.some((message) => message.error === CUT_OFF_TEXT)
+    ) {
+      if (Date.now() > end)
+        throw new Error(`Waited too long: ${JSON.stringify(found.messages)}`);
       await new Promise((done) => setTimeout(done, 20));
       found = await state();
     }
     expect(found.status).not.toBe("working");
-    const reply = found.messages.findLast((message) => message.role === "assistant");
+    const reply = found.messages.findLast(
+      (message) => message.role === "assistant",
+    );
     expect(reply).toMatchObject({ status: "error", error: CUT_OFF_TEXT });
     // Nothing of the model's was asked for: the echo model would have said "You said".
     expect(JSON.stringify(found.messages)).not.toContain("You said");
@@ -192,9 +219,14 @@ describe("a run whose request keeps being cut off", () => {
       env: { DOCODE_REQUEST_TRIES: "1" },
     });
     await bb.person("sawyer");
-    const thread = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-      text: "/tool quick-missing {}",
-    });
+    const thread = await bb.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "/tool quick-missing {}",
+      },
+    );
     const done = await bb.follow(
       "sawyer",
       thread.id,
@@ -210,7 +242,9 @@ describe("a run whose request keeps being cut off", () => {
       const after = await bb.follow(
         "sawyer",
         thread.id,
-        (state) => !state.busy && JSON.stringify(state.messages.at(-1)?.parts ?? []).includes(text),
+        (state) =>
+          !state.busy &&
+          JSON.stringify(state.messages.at(-1)?.parts ?? []).includes(text),
       );
       expect(JSON.stringify(after.messages)).not.toContain(CUT_OFF_TEXT);
     }

@@ -1,11 +1,19 @@
 import { useEffect } from "react";
 import { render } from "../../test/render";
-import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@do-code/shared/types";
+import type {
+  EnvironmentId,
+  ScopedThreadRef,
+  ThreadId,
+} from "@do-code/shared/types";
 import { describe, expect, it } from "vite-plus/test";
 
 import { useActiveThreadRef } from "./useActiveThreadRef";
 
-type ThreadLike = { environmentId: EnvironmentId; id: ThreadId; status: string } | null;
+type ThreadLike = {
+  environmentId: EnvironmentId;
+  id: ThreadId;
+  status: string;
+} | null;
 
 async function renderThread(value: ThreadLike) {
   let observed: ScopedThreadRef | null = null;

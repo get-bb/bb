@@ -39,12 +39,18 @@ export async function callActor(
 }
 
 /** Answer a call that arrived from the gateway or another actor, for the actor it reached. */
-export async function serveOp(realm: RealmHost, request: Request, name: string): Promise<Response> {
+export async function serveOp(
+  realm: RealmHost,
+  request: Request,
+  name: string,
+): Promise<Response> {
   try {
     const caller = readCaller(request);
-    if (caller === undefined) throw new OpError("forbidden", "The call names no caller");
+    if (caller === undefined)
+      throw new OpError("forbidden", "The call names no caller");
     const op = realm.kernel.op(name);
-    if (op === null) throw new OpError("unimplemented", `There is no operation ${name} here`);
+    if (op === null)
+      throw new OpError("unimplemented", `There is no operation ${name} here`);
     const { input } = (await request.json()) as { input?: unknown };
     const result = await realm.call(caller, op, input as never, request.signal);
     return Response.json({ result: result ?? null });
@@ -72,7 +78,8 @@ export function tell(
       async (response) => {
         // Drain the body, which a runtime may otherwise hold open.
         await response.arrayBuffer().catch(() => undefined);
-        if (!response.ok) onError?.(new Error(`${path} answered ${response.status}`));
+        if (!response.ok)
+          onError?.(new Error(`${path} answered ${response.status}`));
       },
       (error: unknown) => onError?.(error),
     );
@@ -104,10 +111,14 @@ export async function tellJobsEnded(
   const response = await threads.get(threadId).fetch(
     new Request(`http://actor/ops/${encodeURIComponent(JOBS_ENDED_OP)}`, {
       method: "POST",
-      headers: { ...JSON_HEADERS, [CALLER_HEADER]: encodeCaller(pluginCaller(threadId)) },
+      headers: {
+        ...JSON_HEADERS,
+        [CALLER_HEADER]: encodeCaller(pluginCaller(threadId)),
+      },
       body: JSON.stringify({ input: { threadId, jobs } }),
     }),
   );
   await response.arrayBuffer().catch(() => undefined);
-  if (!response.ok) throw new Error(`${JOBS_ENDED_OP} answered ${response.status}`);
+  if (!response.ok)
+    throw new Error(`${JOBS_ENDED_OP} answered ${response.status}`);
 }

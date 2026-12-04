@@ -2,13 +2,22 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { definePlugin, type ServerApi } from "@do-code/plugin";
-import { defineTool, GenerationTask, hook, section, Type } from "@do-code/plugin/agent";
+import {
+  defineTool,
+  GenerationTask,
+  hook,
+  section,
+  Type,
+} from "@do-code/plugin/agent";
 import type { ThreadState, ThreadSummary } from "@do-code/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-async function until(what: () => boolean | Promise<boolean>, ms = 10_000): Promise<void> {
+async function until(
+  what: () => boolean | Promise<boolean>,
+  ms = 10_000,
+): Promise<void> {
   const end = Date.now() + ms;
   while (!(await what())) {
     if (Date.now() > end) throw new Error("Waited too long");
@@ -17,7 +26,12 @@ async function until(what: () => boolean | Promise<boolean>, ms = 10_000): Promi
 }
 
 /** What the plugin below holds the run up with, let go of when a test is over. */
-const held = { gate: Promise.withResolvers<void>(), sections: 0, hooks: 0, on: false };
+const held = {
+  gate: Promise.withResolvers<void>(),
+  sections: 0,
+  hooks: 0,
+  on: false,
+};
 
 /**
  * A plugin whose part in a run never ends, while `held.on` says so: its prompt section and its
@@ -50,7 +64,9 @@ const stuck = definePlugin({
           name: "quick",
           description: "Answers at once",
           parameters: Type.Object({}),
-          execute: async () => ({ output: [{ type: "text" as const, text: "quick answer" }] }),
+          execute: async () => ({
+            output: [{ type: "text" as const, text: "quick answer" }],
+          }),
         }),
       ],
     });
@@ -68,7 +84,9 @@ afterEach(async () => {
   held.on = false;
 });
 
-async function deployment(env: Record<string, string>): Promise<TestDeployment> {
+async function deployment(
+  env: Record<string, string>,
+): Promise<TestDeployment> {
   bb = await createTestDeployment({
     plugins: [stuck],
     dataDir: mkdtempSync(join(tmpdir(), "docode-hung-")),
@@ -86,7 +104,9 @@ const settled = async (threadId: string, ms: number) => {
   await until(async () => {
     const found = await state(threadId);
     const last = found.messages.at(-1);
-    return !found.busy && last?.role === "assistant" && last.status !== "streaming";
+    return (
+      !found.busy && last?.role === "assistant" && last.status !== "streaming"
+    );
   }, ms);
   return state(threadId);
 };
@@ -96,7 +116,9 @@ describe("a request to the model that nothing ever comes of", () => {
     await deployment({ DOCODE_MODEL_IDLE_MS: "300" });
     const thread = await start("/hang 1");
     const after = await settled(thread.id, 15_000);
-    const replies = after.messages.filter((message) => message.role === "assistant");
+    const replies = after.messages.filter(
+      (message) => message.role === "assistant",
+    );
     // The try that was given up on is kept as a failed reply, and the next one answered.
     expect(replies.map((reply) => reply.status)).toEqual(["error", "done"]);
     expect(replies[0]!.error).toBe(
@@ -115,7 +137,9 @@ describe("a request to the model that nothing ever comes of", () => {
       ms?: number,
       ...args: unknown[]
     ) => {
-      const alarm = /packages[\\/]runtime[\\/]src[\\/]node[\\/]/.test(new Error().stack ?? "");
+      const alarm = /packages[\\/]runtime[\\/]src[\\/]node[\\/]/.test(
+        new Error().stack ?? "",
+      );
       return real(() => fn(...args), alarm ? (ms ?? 0) + 500 : ms);
     }) as typeof setTimeout;
     try {
@@ -123,7 +147,9 @@ describe("a request to the model that nothing ever comes of", () => {
       const thread = await start("/hang 1");
       // Looked at every 20 ms throughout, as the thread's page does.
       const after = await settled(thread.id, 10_000);
-      const replies = after.messages.filter((message) => message.role === "assistant");
+      const replies = after.messages.filter(
+        (message) => message.role === "assistant",
+      );
       expect(replies.map((reply) => reply.status)).toEqual(["error", "done"]);
     } finally {
       globalThis.setTimeout = real;
@@ -135,7 +161,9 @@ describe("a request to the model that nothing ever comes of", () => {
     const thread = await start("/hang");
     // Four tries, two, four and eight seconds apart.
     const after = await settled(thread.id, 30_000);
-    const replies = after.messages.filter((message) => message.role === "assistant");
+    const replies = after.messages.filter(
+      (message) => message.role === "assistant",
+    );
     expect(replies).toHaveLength(4);
     expect(replies.every((reply) => reply.status === "error")).toBe(true);
     expect(replies.at(-1)!.error).toMatch(/timed out/);
@@ -145,7 +173,9 @@ describe("a request to the model that nothing ever comes of", () => {
       requestId: crypto.randomUUID(),
     });
     const again = await settled(thread.id, 10_000);
-    expect(JSON.stringify(again.messages.at(-1)?.parts)).toContain("hello again");
+    expect(JSON.stringify(again.messages.at(-1)?.parts)).toContain(
+      "hello again",
+    );
   }, 60_000);
 });
 

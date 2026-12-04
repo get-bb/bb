@@ -40,7 +40,10 @@ const NodeServer = Layer.unwrap(
       () => {
         // Node's request timeout counts to the end of the body, which an ndjson publish may
         // never reach; the front door sets the same 30 seconds on every other request.
-        const server = createServer({ requestTimeout: 0, headersTimeout: 10_000 });
+        const server = createServer({
+          requestTimeout: 0,
+          headersTimeout: 10_000,
+        });
         front.install(server);
         return server;
       },
@@ -49,7 +52,14 @@ const NodeServer = Layer.unwrap(
   }),
 );
 
-const Routes = Layer.mergeAll(AuthRoutes, ShellRoutes, ApiRoutes, AppFiles, ShellPage, Guard);
+const Routes = Layer.mergeAll(
+  AuthRoutes,
+  ShellRoutes,
+  ApiRoutes,
+  AppFiles,
+  ShellPage,
+  Guard,
+);
 
 /** Needs `Settings`. */
 export const Platform = HttpRouter.serve(Routes, {

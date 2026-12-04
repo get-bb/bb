@@ -1,5 +1,17 @@
-import { useEffect, useRef, useState, type ComponentType, type KeyboardEvent } from "react";
-import { ArchiveIcon, KeyboardIcon, PaletteIcon, SearchIcon, Settings2Icon } from "~/lib/icons";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type KeyboardEvent,
+} from "react";
+import {
+  ArchiveIcon,
+  KeyboardIcon,
+  PaletteIcon,
+  SearchIcon,
+  Settings2Icon,
+} from "~/lib/icons";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 
 import { SideNavItem } from "@astryxdesign/core/SideNav";
@@ -161,7 +173,9 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
     }
     if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActiveResultIndex((activeResultIndex - 1 + results.length) % results.length);
+      setActiveResultIndex(
+        (activeResultIndex - 1 + results.length) % results.length,
+      );
       return;
     }
     if (event.key === "Enter") {
@@ -198,7 +212,9 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={isSearching && hasResults}
-          aria-controls={isSearching && hasResults ? "settings-search-results" : undefined}
+          aria-controls={
+            isSearching && hasResults ? "settings-search-results" : undefined
+          }
           aria-activedescendant={
             isSearching && results[activeResultIndex]
               ? `settings-search-result-${results[activeResultIndex].id}`
@@ -249,9 +265,12 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
           <ul data-slot="sidebar-menu" className="flex flex-col gap-0.5">
             {navItems.map((item) => {
               const isGeneralDetailPage =
-                item.to === "/settings/general" && pathname === "/settings/open-source-licenses";
+                item.to === "/settings/general" &&
+                pathname === "/settings/open-source-licenses";
               const isActive =
-                isGeneralDetailPage || pathname === item.to || pathname.startsWith(`${item.to}/`);
+                isGeneralDetailPage ||
+                pathname === item.to ||
+                pathname.startsWith(`${item.to}/`);
               return (
                 <li key={item.to}>
                   <SideNavItem
@@ -271,13 +290,21 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
             pathname={pathname}
             onNavigate={(to) => {
               if (isMobile) setOpenMobile(false);
-              void navigate({ to, hash: "", replace: true, hashScrollIntoView: false });
+              void navigate({
+                to,
+                hash: "",
+                replace: true,
+                hashScrollIntoView: false,
+              });
             }}
           />
         )}
       </div>
       {/* do-code: the way back to the threads. */}
-      <div data-slot="sidebar-footer" className="mx-2 flex shrink-0 flex-col gap-2 pt-1 pb-2">
+      <div
+        data-slot="sidebar-footer"
+        className="mx-2 flex shrink-0 flex-col gap-2 pt-1 pb-2"
+      >
         <SidebarUtilityMenu />
       </div>
     </>

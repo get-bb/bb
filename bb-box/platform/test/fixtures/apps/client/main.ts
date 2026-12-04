@@ -17,17 +17,31 @@ import { clientApi } from "./api.ts";
 
 const failed = (error: unknown) =>
   error instanceof BbError
-    ? { error: { name: error.name, message: error.message, status: error.status } }
+    ? {
+        error: {
+          name: error.name,
+          message: error.message,
+          status: error.status,
+        },
+      }
     : { error: { name: "Thrown", message: String(error), status: 0 } };
 
-const heard = { events: [] as Array<{ type: string; n: number }>, gone: 0, states: [] as string[] };
+const heard = {
+  events: [] as Array<{ type: string; n: number }>,
+  gone: 0,
+  states: [] as string[],
+};
 let watching = false;
 
 /** The call `slowStart` began: the rest of its body, and its answer. */
 let slow:
   | {
       readonly end: () => void;
-      readonly answer: Promise<{ status: number; name: string; message: string }>;
+      readonly answer: Promise<{
+        status: number;
+        name: string;
+        message: string;
+      }>;
     }
   | undefined;
 
@@ -71,16 +85,25 @@ serve(clientApi, {
     try {
       return await call(servantApi, "bounce", { depth: depth + 1 });
     } catch (error) {
-      return { depth, ended: error instanceof BbError ? error.name : String(error) };
+      return {
+        depth,
+        ended: error instanceof BbError ? error.name : String(error),
+      };
     }
   },
   slowStart: async ({ member }) => {
     const url = new URL(process.env["BB_PLATFORM_URL"]!);
     const ws = process.env["BB_WORKSPACE"]!;
-    let answer!: (value: { status: number; name: string; message: string }) => void;
-    const answered = new Promise<{ status: number; name: string; message: string }>(
-      (resolve) => (answer = resolve),
-    );
+    let answer!: (value: {
+      status: number;
+      name: string;
+      message: string;
+    }) => void;
+    const answered = new Promise<{
+      status: number;
+      name: string;
+      message: string;
+    }>((resolve) => (answer = resolve));
     const sent = request(
       {
         host: "127.0.0.1",
@@ -107,7 +130,9 @@ serve(clientApi, {
         });
       },
     );
-    sent.on("error", (error) => answer({ status: 0, name: "Thrown", message: String(error) }));
+    sent.on("error", (error) =>
+      answer({ status: 0, name: "Thrown", message: String(error) }),
+    );
     // The head and the first byte are written, and the platform has them, before this answers.
     await new Promise<void>((resolve) => sent.write("{", () => resolve()));
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -124,7 +149,11 @@ serve(clientApi, {
         servantApi,
         op as never,
         input as never,
-        as === "caller" ? { member: caller.id } : as === "member" ? { member: member! } : {},
+        as === "caller"
+          ? { member: caller.id }
+          : as === "member"
+            ? { member: member! }
+            : {},
       );
       return { output: JSON.stringify(output) };
     } catch (error) {
@@ -139,7 +168,10 @@ serve(clientApi, {
       times.push(performance.now() - started);
     }
     times.sort((a, b) => a - b);
-    return { median: times[Math.floor(n / 2)]!, p95: times[Math.floor(n * 0.95)]! };
+    return {
+      median: times[Math.floor(n / 2)]!,
+      p95: times[Math.floor(n * 0.95)]!,
+    };
   },
   together: async ({ n, ms }) => {
     const results = await Promise.allSettled(
@@ -148,7 +180,9 @@ serve(clientApi, {
     return {
       peak: Math.max(
         0,
-        ...results.map((result) => (result.status === "fulfilled" ? result.value.peak : 0)),
+        ...results.map((result) =>
+          result.status === "fulfilled" ? result.value.peak : 0,
+        ),
       ),
       failed: results.filter((result) => result.status === "rejected").length,
     };
@@ -157,7 +191,9 @@ serve(clientApi, {
     try {
       if (!watching) {
         watching = true;
-        onBackend(servantApi.name, (state: BackendState) => heard.states.push(state));
+        onBackend(servantApi.name, (state: BackendState) =>
+          heard.states.push(state),
+        );
       }
       await follow(
         servantApi,
@@ -176,9 +212,12 @@ serve(clientApi, {
     const ws = process.env["BB_WORKSPACE"]!;
     const port = new URL(process.env["BB_PLATFORM_URL"]!).port;
     const whoami = `/api/w/${ws}/test.bb.servant/whoami`;
-    if (what === "host") return raw(whoami, { host: `localhost:${port}` }, "{}");
-    if (what === "forwarded") return raw(whoami, { "x-forwarded-for": "198.51.100.1" }, "{}");
-    if (what === "call-member") return raw(whoami, { "bb-member": member ?? "" }, "{}");
+    if (what === "host")
+      return raw(whoami, { host: `localhost:${port}` }, "{}");
+    if (what === "forwarded")
+      return raw(whoami, { "x-forwarded-for": "198.51.100.1" }, "{}");
+    if (what === "call-member")
+      return raw(whoami, { "bb-member": member ?? "" }, "{}");
     if (what === "events-member")
       return raw(`/api/w/${ws}/events`, { "bb-member": member ?? "" }, "");
     if (what === "subscribe-member") {

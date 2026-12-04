@@ -20,13 +20,19 @@ export const rosterApi = defineApi({
     /** Starts following removals from a cursor ("0", or one it saved), or stops. */
     follow: mutation({
       permission: "read",
-      input: s.object({ after: s.optional(s.string()), stop: s.optional(s.boolean()) }),
+      input: s.object({
+        after: s.optional(s.string()),
+        stop: s.optional(s.boolean()),
+      }),
       output: s.object({}),
     }),
     /** Starts following who joined from a cursor ("0", or one it saved), or stops. */
     joins: mutation({
       permission: "read",
-      input: s.object({ after: s.optional(s.string()), stop: s.optional(s.boolean()) }),
+      input: s.object({
+        after: s.optional(s.string()),
+        stop: s.optional(s.boolean()),
+      }),
       output: s.object({}),
     }),
     seen: query({

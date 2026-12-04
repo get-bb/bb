@@ -57,7 +57,10 @@ export interface SandboxFs {
   /** Create or replace a file. The parent directory must exist. */
   writeFile(path: string, data: Uint8Array): Promise<void>;
   mkdir(path: string, options: { recursive: boolean }): Promise<void>;
-  remove(path: string, options: { recursive: boolean; force: boolean }): Promise<void>;
+  remove(
+    path: string,
+    options: { recursive: boolean; force: boolean },
+  ): Promise<void>;
   rename(from: string, to: string): Promise<void>;
   /** The path with every symlink resolved. */
   realpath(path: string): Promise<string>;
@@ -66,7 +69,10 @@ export interface SandboxFs {
    * itself: scaled to `limits` and re-encoded. Undefined where it is not a picture the machine
    * can prepare, and absent where the machine prepares none: it is then read as it is.
    */
-  readImage?(path: string, limits: ImageLimits): Promise<PreparedImage | undefined>;
+  readImage?(
+    path: string,
+    limits: ImageLimits,
+  ): Promise<PreparedImage | undefined>;
 }
 
 export type ExecOptions = {
@@ -97,7 +103,10 @@ export type SandboxTerminal = {
   readonly cwd: string | null;
   /** Bytes printed since it opened: where the next output starts. */
   readonly next: number;
-  readonly exit: { readonly code: number | null; readonly signal: string | null } | null;
+  readonly exit: {
+    readonly code: number | null;
+    readonly signal: string | null;
+  } | null;
   readonly startedAt: number;
 };
 
@@ -141,7 +150,10 @@ export interface Sandbox {
   /** The durable workspace directory, and the default working directory. */
   readonly home: string;
   /** What this sandbox can do, so the agent is not told about tools that cannot work. */
-  readonly capabilities: { readonly realBinaries: boolean; readonly network: boolean };
+  readonly capabilities: {
+    readonly realBinaries: boolean;
+    readonly network: boolean;
+  };
   readonly fs: SandboxFs;
   exec(command: string, options?: ExecOptions): Promise<ExecOutcome>;
   /**

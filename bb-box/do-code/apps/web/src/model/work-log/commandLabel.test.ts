@@ -18,10 +18,16 @@ describe("commandProgramName", () => {
     ["sh -ec 'node scripts/check.js'", "node"],
     ["fish --command 'rg --files'", "rg"],
     ["zsh -lc 'CI=1 env -u DEBUG sudo -u root vp test run'", "vp"],
-    ["env CI=1 /bin/zsh -lc '\"/Applications/My Tools/bin/check\" --verbose'", "check"],
+    [
+      "env CI=1 /bin/zsh -lc '\"/Applications/My Tools/bin/check\" --verbose'",
+      "check",
+    ],
     ["bash -lc \"zsh -c 'git status'\"", "git"],
     ['"C:\\Program Files\\Git\\bin\\bash.exe" -lc "git status"', "git"],
-    ["/bin/zsh -lc 'git status\nsed -n '\"'1,20p' apps/web/src/components/DiffPanel.tsx\"", "git"],
+    [
+      "/bin/zsh -lc 'git status\nsed -n '\"'1,20p' apps/web/src/components/DiffPanel.tsx\"",
+      "git",
+    ],
   ])("unwraps shell scripts without executing them: %s", (command, program) => {
     expect(commandProgramName(command)).toBe(program);
   });
@@ -40,9 +46,12 @@ describe("commandProgramName", () => {
     ["$HOME/.bun/bin/bun test", "bun"],
     ['"$ANDROID_HOME/emulator/emulator" -list-avds', "emulator"],
     ["${ROOT}/bin/tool --version", "tool"],
-  ])("preserves ordinary programs and actual shell launches: %s", (command, program) => {
-    expect(commandProgramName(command)).toBe(program);
-  });
+  ])(
+    "preserves ordinary programs and actual shell launches: %s",
+    (command, program) => {
+      expect(commandProgramName(command)).toBe(program);
+    },
+  );
 
   it.each([
     "",
@@ -88,9 +97,12 @@ describe("commandProgramName", () => {
     "continue",
     "true",
     "false",
-  ])("falls back for shell syntax and internal control commands: %s", (command) => {
-    expect(commandProgramName(command)).toBeNull();
-  });
+  ])(
+    "falls back for shell syntax and internal control commands: %s",
+    (command) => {
+      expect(commandProgramName(command)).toBeNull();
+    },
+  );
 
   it.each([
     ['rg -n "if|for|while" src', "rg"],
@@ -134,9 +146,12 @@ describe("commandProgramName", () => {
     ["cd @(first|second) && npm test", "npm"],
     ["cd /tmp \\\n&& npm test", "npm"],
     ["/bin/zsh -lc 'cd apps/web && vp test run'", "vp"],
-  ])("skips leading cd commands and uses the next useful program: %s", (command, program) => {
-    expect(commandProgramName(command)).toBe(program);
-  });
+  ])(
+    "skips leading cd commands and uses the next useful program: %s",
+    (command, program) => {
+      expect(commandProgramName(command)).toBe(program);
+    },
+  );
 
   it.each([
     ["source ~/.nvm/nvm.sh && nvm use", "nvm"],
@@ -145,9 +160,12 @@ describe("commandProgramName", () => {
     ["unset DEBUG; node app.js", "node"],
     ["export CI=1 && cd apps/web && pnpm test", "pnpm"],
     ["/bin/zsh -lc 'source ~/.nvm/nvm.sh && nvm use'", "nvm"],
-  ])("skips shell setup commands and uses the next useful program: %s", (command, program) => {
-    expect(commandProgramName(command)).toBe(program);
-  });
+  ])(
+    "skips shell setup commands and uses the next useful program: %s",
+    (command, program) => {
+      expect(commandProgramName(command)).toBe(program);
+    },
+  );
 
   it.each([
     ["set -eu; npm test", "npm"],
@@ -159,9 +177,12 @@ describe("commandProgramName", () => {
     ["sudo -n true; echo checked", "echo"],
     ["test -d node_modules || vp i", "vp"],
     ["[ -d node_modules ] || vp i", "vp"],
-  ])("skips non-descriptive shell commands before a useful program: %s", (command, program) => {
-    expect(commandProgramName(command)).toBe(program);
-  });
+  ])(
+    "skips non-descriptive shell commands before a useful program: %s",
+    (command, program) => {
+      expect(commandProgramName(command)).toBe(program);
+    },
+  );
 
   it.each([
     ...["&&", " || ", ";", "\n", "|", " |& ", " & "].map(
@@ -170,9 +191,12 @@ describe("commandProgramName", () => {
     ...["export CI=1", "unset DEBUG", "source env.sh", ". env.sh"].map(
       (setup) => [`${setup}&&npm test`, "npm"] as const,
     ),
-  ])("handles shell setup followed by every command separator: %s", (command, program) => {
-    expect(commandProgramName(command)).toBe(program);
-  });
+  ])(
+    "handles shell setup followed by every command separator: %s",
+    (command, program) => {
+      expect(commandProgramName(command)).toBe(program);
+    },
+  );
 
   it.each([
     ["command git status", "git"],
@@ -210,7 +234,10 @@ describe("commandProgramName", () => {
 
   it.each([
     ["& 'C:\\Program Files\\nodejs\\node.exe' script.js", "node.exe"],
-    ['& "$env:WINDIR\\Microsoft.NET\\Framework64\\v4\\csc.exe" file.cs', "csc.exe"],
+    [
+      '& "$env:WINDIR\\Microsoft.NET\\Framework64\\v4\\csc.exe" file.cs',
+      "csc.exe",
+    ],
   ])("resolves literal PowerShell call operators: %s", (command, program) => {
     expect(commandProgramName(command)).toBe(program);
   });
@@ -220,11 +247,20 @@ describe("commandProgramName", () => {
     ["$value = 'configured'; node app.js", "node"],
     ["$process = Get-Process node; $process.Id", "Get-Process"],
     ["$tmp = Join-Path $env:TEMP repo; git clone example", "Join-Path"],
-    ["$html = (Invoke-WebRequest https://example.com).Content", "Invoke-WebRequest"],
-    ["$process = Start-Process -FilePath .\\app.exe -PassThru; $process.Id", "app.exe"],
-  ])("labels commands inside simple PowerShell assignments: %s", (command, program) => {
-    expect(commandProgramName(command)).toBe(program);
-  });
+    [
+      "$html = (Invoke-WebRequest https://example.com).Content",
+      "Invoke-WebRequest",
+    ],
+    [
+      "$process = Start-Process -FilePath .\\app.exe -PassThru; $process.Id",
+      "app.exe",
+    ],
+  ])(
+    "labels commands inside simple PowerShell assignments: %s",
+    (command, program) => {
+      expect(commandProgramName(command)).toBe(program);
+    },
+  );
 
   it.each([
     ["cmd /c bcdedit /enum", "bcdedit"],
@@ -248,15 +284,21 @@ describe("commandProgramName", () => {
     ["Start-Process -ErrorAction Stop -FilePath node", "node"],
     ["Start-Process -NoNewWindow -WorkingDirectory C:\\work node", "node"],
     ['Start-Process "C:\\Program Files\\Example\\app.exe"', "app.exe"],
-    ['Start-Process -FilePath ".\\dist\\Example App.exe" -PassThru', "Example App.exe"],
+    [
+      'Start-Process -FilePath ".\\dist\\Example App.exe" -PassThru',
+      "Example App.exe",
+    ],
     [".\\.venv\\Scripts\\python.exe script.py", "python.exe"],
     ["$env:LOCALAPPDATA\\Programs\\tool.exe --version", "tool.exe"],
     ['"=== CHECK FILE ==="; Get-Content file.txt', "Get-Content"],
     ["$x = @'\ndata'; Get-Fake\n'@\nGet-Process", "Get-Process"],
     ["@'\nprint('ok; still data')\n'@ | python -", "python"],
-  ])("handles common PowerShell setup and launch commands: %s", (command, program) => {
-    expect(commandProgramName(command)).toBe(program);
-  });
+  ])(
+    "handles common PowerShell setup and launch commands: %s",
+    (command, program) => {
+      expect(commandProgramName(command)).toBe(program);
+    },
+  );
 
   it.each([
     ["timeout --help", "timeout"],
@@ -265,9 +307,12 @@ describe("commandProgramName", () => {
     ["bundle install", "bundle"],
     ["script output.log", "script"],
     ["/usr/bin/timeout 10 node app.js", "timeout"],
-  ])("keeps process-launch wrappers when no safe payload is present: %s", (command, program) => {
-    expect(commandProgramName(command)).toBe(program);
-  });
+  ])(
+    "keeps process-launch wrappers when no safe payload is present: %s",
+    (command, program) => {
+      expect(commandProgramName(command)).toBe(program);
+    },
+  );
 
   it.each([
     "command -v git",
@@ -312,9 +357,12 @@ describe("commandProgramName", () => {
     "try { Invoke-WebRequest https://example.com } catch { Write-Error $_ }",
     "for($i=0; $i -lt 2; $i++){ Start-Sleep 1 }",
     "# comment only",
-  ])("does not treat shell lookup and commandless wrapper forms as executions: %s", (command) => {
-    expect(commandProgramName(command)).toBeNull();
-  });
+  ])(
+    "does not treat shell lookup and commandless wrapper forms as executions: %s",
+    (command) => {
+      expect(commandProgramName(command)).toBeNull();
+    },
+  );
 
   it.each([
     ["parallel -j4", "parallel"],
@@ -323,16 +371,22 @@ describe("commandProgramName", () => {
     ["rem comment", "rem"],
     ["Exec node app.js", "Exec"],
     ["CD /tmp && npm test", "CD"],
-  ])("does not hide legitimate or case-distinct program names: %s", (command, program) => {
-    expect(commandProgramName(command)).toBe(program);
-  });
+  ])(
+    "does not hide legitimate or case-distinct program names: %s",
+    (command, program) => {
+      expect(commandProgramName(command)).toBe(program);
+    },
+  );
 
   it.each([
     ["env sh -c 'cd /tmp && npm test'", "npm"],
     ["sudo zsh -lc 'export CI=1 && pnpm test'", "pnpm"],
-  ])("parses shell setup inside an explicitly launched shell: %s", (command, program) => {
-    expect(commandProgramName(command)).toBe(program);
-  });
+  ])(
+    "parses shell setup inside an explicitly launched shell: %s",
+    (command, program) => {
+      expect(commandProgramName(command)).toBe(program);
+    },
+  );
 
   it.each([
     ["nocorrect pnpm test", "pnpm"],
@@ -345,7 +399,9 @@ describe("commandProgramName", () => {
   });
 
   it("uses the command after leading shell comments", () => {
-    expect(commandProgramName("# first comment\n  # second comment\ngit status")).toBe("git");
+    expect(
+      commandProgramName("# first comment\n  # second comment\ngit status"),
+    ).toBe("git");
   });
 
   it.each([
@@ -363,9 +419,12 @@ describe("commandProgramName", () => {
     ["/opt/exec node app.js", "exec"],
     ["/usr/bin/time npm test", "time"],
     ["/usr/bin/test -f package.json", "test"],
-  ])("does not treat qualified paths as shell syntax: %s", (command, program) => {
-    expect(commandProgramName(command)).toBe(program);
-  });
+  ])(
+    "does not treat qualified paths as shell syntax: %s",
+    (command, program) => {
+      expect(commandProgramName(command)).toBe(program);
+    },
+  );
 
   it("skips a shell array assignment before the command", () => {
     expect(commandProgramName("items=(one two); npm test")).toBe("npm");
@@ -378,11 +437,17 @@ describe("commandProgramName", () => {
       'SSH=(ssh -i /tmp/key -o IdentitiesOnly=yes); HOST=user@example; "${SSH[@]}" "$HOST" uptime',
       "ssh",
     ],
-    ["SCP=(/usr/bin/scp -i /tmp/key); if true; then ${SCP[@]} file user@example:/tmp; fi", "scp"],
+    [
+      "SCP=(/usr/bin/scp -i /tmp/key); if true; then ${SCP[@]} file user@example:/tmp; fi",
+      "scp",
+    ],
     ['TOOL="/Applications/My Tool/bin/check"; "$TOOL" --verbose', "check"],
-  ])("resolves literal command aliases from earlier shell segments: %s", (command, program) => {
-    expect(commandProgramName(command)).toBe(program);
-  });
+  ])(
+    "resolves literal command aliases from earlier shell segments: %s",
+    (command, program) => {
+      expect(commandProgramName(command)).toBe(program);
+    },
+  );
 
   it.each([
     'TOOL=$(pick-command); "$TOOL" --version',
@@ -391,14 +456,19 @@ describe("commandProgramName", () => {
     'TOOL=git true; "$TOOL" status',
     'TOOL=git; TOOL=$(pick-command); "$TOOL" status',
     'TOOL=git; unset TOOL; "$TOOL" status',
-  ])("does not evaluate dynamic or non-persistent command aliases: %s", (command) => {
-    expect(commandProgramName(command)).toBeNull();
-  });
+  ])(
+    "does not evaluate dynamic or non-persistent command aliases: %s",
+    (command) => {
+      expect(commandProgramName(command)).toBeNull();
+    },
+  );
 
   it("does not retain aliases assigned inside control flow", () => {
-    expect(commandProgramName('TOOL=git; if false; then\nTOOL=npm\nfi\n"$TOOL" status')).toBe(
-      "git",
-    );
+    expect(
+      commandProgramName(
+        'TOOL=git; if false; then\nTOOL=npm\nfi\n"$TOOL" status',
+      ),
+    ).toBe("git");
   });
 
   it.each([
@@ -431,16 +501,20 @@ describe("commandProgramName", () => {
     ["cd /tmp <<A <<B\none\nA\ntwo\nB\ngit status", "git"],
     ["cd /tmp <<EOF; # setup\nnot-a-command\nEOF\nnpm test", "npm"],
     ["cd /tmp <<EOF && pnpm test\nnot-a-command\nEOF\nbun test", "pnpm"],
-  ])("skips heredoc bodies before finding the next command: %s", (command, program) => {
-    expect(commandProgramName(command)).toBe(program);
-  });
-
-  it.each(["cd apps/web && [ -f package.json ]", "cd apps/web || exit 1", "cd one && cd two"])(
-    "falls back when no useful program follows cd: %s",
-    (command) => {
-      expect(commandProgramName(command)).toBeNull();
+  ])(
+    "skips heredoc bodies before finding the next command: %s",
+    (command, program) => {
+      expect(commandProgramName(command)).toBe(program);
     },
   );
+
+  it.each([
+    "cd apps/web && [ -f package.json ]",
+    "cd apps/web || exit 1",
+    "cd one && cd two",
+  ])("falls back when no useful program follows cd: %s", (command) => {
+    expect(commandProgramName(command)).toBeNull();
+  });
 
   it.each([
     "if test -f package.json\nthen\n  npm test\nfi",
@@ -448,9 +522,12 @@ describe("commandProgramName", () => {
     'for file in *\ndo\n  echo "$file"\ndone',
     "while true\ndo\n  sleep 1\ndone",
     "cd /tmp; build () { npm test; }",
-  ])("does not label commands inside multiline shell control flow: %s", (command) => {
-    expect(commandProgramName(command)).toBeNull();
-  });
+  ])(
+    "does not label commands inside multiline shell control flow: %s",
+    (command) => {
+      expect(commandProgramName(command)).toBeNull();
+    },
+  );
 
   it("bounds nested shell unwrapping", () => {
     let command = "git status";
@@ -462,7 +539,10 @@ describe("commandProgramName", () => {
 
   it("does not spend the shell nesting budget on setup commands", () => {
     const command = [
-      ...Array.from({ length: 10 }, (_, index) => `export VALUE_${index}=configured`),
+      ...Array.from(
+        { length: 10 },
+        (_, index) => `export VALUE_${index}=configured`,
+      ),
       "npm test",
     ].join("\n");
 
@@ -471,7 +551,10 @@ describe("commandProgramName", () => {
 
   it("bounds the number of top-level setup segments", () => {
     const command = [
-      ...Array.from({ length: 2_000 }, (_, index) => `export VALUE_${index}=configured`),
+      ...Array.from(
+        { length: 2_000 },
+        (_, index) => `export VALUE_${index}=configured`,
+      ),
       "npm test",
     ].join(";");
 
@@ -486,17 +569,26 @@ describe("commandProgramName", () => {
 describe("commandDisplayText", () => {
   it.each([
     ["/bin/zsh -lc 'git diff --stat'", "git diff --stat"],
-    ['bash -c "printf \\"%s\\" hello; git status"', 'printf "%s" hello; git status'],
-    ["/usr/bin/fish --command 'rg TODO src | head -20'", "rg TODO src | head -20"],
+    [
+      'bash -c "printf \\"%s\\" hello; git status"',
+      'printf "%s" hello; git status',
+    ],
+    [
+      "/usr/bin/fish --command 'rg TODO src | head -20'",
+      "rg TODO src | head -20",
+    ],
     ["zsh -lc 'pwd\nls'", "pwd\nls"],
     ["git status", "git status"],
     ["zsh script.sh", "zsh script.sh"],
     ["zsh -lc 'echo $1' name value", "zsh -lc 'echo $1' name value"],
     ["zsh -lc 'pwd'; git status", "zsh -lc 'pwd'; git status"],
     ["zsh -lc 'unterminated", "zsh -lc 'unterminated"],
-  ])("shows the script without hiding meaningful outer commands: %s", (input, expected) => {
-    expect(commandDisplayText(input)).toBe(expected);
-  });
+  ])(
+    "shows the script without hiding meaningful outer commands: %s",
+    (input, expected) => {
+      expect(commandDisplayText(input)).toBe(expected);
+    },
+  );
 });
 
 describe("commands recorded from each provider", () => {
@@ -527,7 +619,9 @@ describe("commands recorded from each provider", () => {
     ],
   ])("%s shows the script it ran: %s", (_provider, input, script) => {
     expect(commandDisplayText(input)).toBe(script);
-    expect(commandHighlightLanguage(commandDisplayText(input))).toBe("shellscript");
+    expect(commandHighlightLanguage(commandDisplayText(input))).toBe(
+      "shellscript",
+    );
   });
 });
 
@@ -539,7 +633,9 @@ describe("commandDisplayText with redacted Codex commands", () => {
       commandDisplayText(
         `/bin/zsh -lc 'curl -H "Authorization: Bearer [REDACTED_SECRET]" https://example.com'`,
       ),
-    ).toBe('curl -H "Authorization: Bearer [REDACTED_SECRET]" https://example.com');
+    ).toBe(
+      'curl -H "Authorization: Bearer [REDACTED_SECRET]" https://example.com',
+    );
   });
 
   // Its secret-assignment pattern can also swallow the backslash of an escaped

@@ -1,4 +1,11 @@
-import { type Audience, definePlugin, deny, doc, threads, timeline } from "@do-code/plugin";
+import {
+  type Audience,
+  definePlugin,
+  deny,
+  doc,
+  threads,
+  timeline,
+} from "@do-code/plugin";
 import { GenerationTask, hook } from "@do-code/plugin/agent";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -53,7 +60,11 @@ export type Book = {
   months: Record<string, Month>;
   seen: string[];
 };
-const BookDoc = doc<Book>("usage.book", () => ({ budget: null, months: {}, seen: [] }));
+const BookDoc = doc<Book>("usage.book", () => ({
+  budget: null,
+  months: {},
+  seen: [],
+}));
 
 type Report = { id: string; userId: string | null; models: ModelDelta[] };
 /**
@@ -93,9 +104,16 @@ const slotOf = (map: Record<string, Tally>, key: string): Tally => {
 
 /** Sums of many small fractions of a dollar: said to a millionth, not to sixteen digits. */
 const dollars = (value: number) => Math.round(value * 1e6) / 1e6;
-const shown = (tally: Tally): Tally => ({ ...tally, cost: dollars(tally.cost) });
+const shown = (tally: Tally): Tally => ({
+  ...tally,
+  cost: dollars(tally.cost),
+});
 const money = (value: number) =>
-  Number.isInteger(value) ? String(value) : value >= 0.01 ? value.toFixed(2) : String(value);
+  Number.isInteger(value)
+    ? String(value)
+    : value >= 0.01
+      ? value.toFixed(2)
+      : String(value);
 
 export const monthOf = (now: number) => new Date(now).toISOString().slice(0, 7);
 
@@ -133,17 +151,25 @@ export function count(
 ) {
   if (book.seen.includes(report.reportId)) return;
   book.seen.push(report.reportId);
-  if (book.seen.length > SEEN_KEPT) book.seen.splice(0, book.seen.length - SEEN_KEPT);
+  if (book.seen.length > SEEN_KEPT)
+    book.seen.splice(0, book.seen.length - SEEN_KEPT);
 
   if (!Object.hasOwn(book.months, month)) {
-    book.months[month] = { total: zero(), members: {}, models: {}, threads: {}, other: zero() };
+    book.months[month] = {
+      total: zero(),
+      members: {},
+      models: {},
+      threads: {},
+      other: zero(),
+    };
   }
   const into = book.months[month]!;
   for (const { model, input, output, cost, paidBy } of report.models) {
     const spent = { input, output, cost };
     if (paidBy === "personal" || paidBy === "workspace") {
       // Not the deployment's money: kept apart, and in no total a limit is held against.
-      if (into.own === undefined) into.own = { personal: zero(), workspace: zero() };
+      if (into.own === undefined)
+        into.own = { personal: zero(), workspace: zero() };
       add(into.own[paidBy], spent);
       continue;
     }
@@ -151,7 +177,8 @@ export function count(
     add(slotOf(into.members, report.userId ?? NOBODY), spent);
     add(slotOf(into.models, model), spent);
     // Spent in no thread: in the totals, and by no thread.
-    if (report.threadId !== null) add(slotOf(into.threads, report.threadId), spent);
+    if (report.threadId !== null)
+      add(slotOf(into.threads, report.threadId), spent);
   }
   fold(into.threads, THREADS_KEPT, into.other);
   if (Object.keys(into.models).length > MODELS_KEPT) {
@@ -163,7 +190,8 @@ export function count(
   // Threads are kept by name for the current month only, and months not for ever.
   const months = Object.keys(book.months).sort();
   for (const key of months) {
-    if (key !== month) fold(book.months[key]!.threads, 0, book.months[key]!.other);
+    if (key !== month)
+      fold(book.months[key]!.threads, 0, book.months[key]!.other);
   }
   for (const key of months.slice(0, Math.max(0, months.length - MONTHS_KEPT))) {
     if (key !== month) delete book.months[key];
@@ -186,7 +214,11 @@ type Round = {
    */
   owes: (Stopped & { n: number }) | null;
 };
-const RoundDoc = doc<Round>("usage.round", () => ({ n: 0, base: null, owes: null }));
+const RoundDoc = doc<Round>("usage.round", () => ({
+  n: 0,
+  base: null,
+  owes: null,
+}));
 /** How long a run that is being stopped is held where it is, for the stop to reach it. */
 const STOP_WAIT_MS = 10_000;
 
@@ -230,7 +262,10 @@ export const usagePlugin = definePlugin({
       render(data) {
         const stopped = data as Stopped;
         return {
-          title: stopped.limit === "round" ? "Round limit reached" : "Thread limit reached",
+          title:
+            stopped.limit === "round"
+              ? "Round limit reached"
+              : "Thread limit reached",
           detail: stoppedSentence(stopped),
           status: "error" as const,
         };
@@ -249,9 +284,17 @@ export const usagePlugin = definePlugin({
         const spentUsd = dollars(own(state.months, month)?.total.cost ?? 0);
         return {
           monthlyUsd,
-          source: state.budget !== null ? "workspace" : fallback !== null ? "default" : "none",
+          source:
+            state.budget !== null
+              ? "workspace"
+              : fallback !== null
+                ? "default"
+                : "none",
           spentUsd,
-          remainingUsd: monthlyUsd === null ? null : dollars(Math.max(0, monthlyUsd - spentUsd)),
+          remainingUsd:
+            monthlyUsd === null
+              ? null
+              : dollars(Math.max(0, monthlyUsd - spentUsd)),
           reached: monthlyUsd !== null && spentUsd >= monthlyUsd,
         };
       };
@@ -259,7 +302,11 @@ export const usagePlugin = definePlugin({
       const roundFallback = amount(bb.env?.DOCODE_DEFAULT_ROUND_USD);
       const threadFallback = amount(bb.env?.DOCODE_DEFAULT_THREAD_USD);
       const from = (set: number | null, otherwise: number | null) =>
-        set !== null ? ("workspace" as const) : otherwise !== null ? ("default" as const) : "none";
+        set !== null
+          ? ("workspace" as const)
+          : otherwise !== null
+            ? ("default" as const)
+            : "none";
       const limitsOf = (state: Readonly<Book>): Limits => {
         const round = state.round ?? null;
         const thread = state.thread ?? null;
@@ -290,21 +337,31 @@ export const usagePlugin = definePlugin({
 
       bb.implement(usage.left, async () => left(await book.get()));
 
-      bb.implement(usage.record, async ({ threadId, userId, reportId, models }) => {
-        const month = monthOf(bb.now());
-        await book.update((state) => count(state, month, { threadId, userId, reportId, models }));
-        // Use that is nobody's (no thread, or one nobody created) is told of to those who may
-        // read its thread, or to everyone.
-        tell({
-          ...(userId !== null ? { userId } : threadId !== null ? { threadId } : {}),
-          owners: true,
-        });
-        return left(await book.get());
-      });
+      bb.implement(
+        usage.record,
+        async ({ threadId, userId, reportId, models }) => {
+          const month = monthOf(bb.now());
+          await book.update((state) =>
+            count(state, month, { threadId, userId, reportId, models }),
+          );
+          // Use that is nobody's (no thread, or one nobody created) is told of to those who may
+          // read its thread, or to everyone.
+          tell({
+            ...(userId !== null
+              ? { userId }
+              : threadId !== null
+                ? { threadId }
+                : {}),
+            owners: true,
+          });
+          return left(await book.get());
+        },
+      );
 
       bb.implement(usage.setBudget, async ({ monthlyUsd }, { caller }) => {
         // The operation asks for the owner already. This says why to a member who gets here.
-        if (caller.role === "member") deny("Only the owner can set the spend limit.");
+        if (caller.role === "member")
+          deny("Only the owner can set the spend limit.");
         await book.update((state) => {
           state.budget = monthlyUsd;
         });
@@ -312,83 +369,101 @@ export const usagePlugin = definePlugin({
         return left(await book.get());
       });
 
-      bb.implement(usage.setLimits, async ({ perRoundUsd, perThreadUsd }, { caller }) => {
-        if (caller.role === "member") deny("Only the owner can set the spend limits.");
-        await book.update((state) => {
-          if (perRoundUsd !== undefined) state.round = perRoundUsd;
-          if (perThreadUsd !== undefined) state.thread = perThreadUsd;
-        });
-        tell();
-        return left(await book.get());
-      });
+      bb.implement(
+        usage.setLimits,
+        async ({ perRoundUsd, perThreadUsd }, { caller }) => {
+          if (caller.role === "member")
+            deny("Only the owner can set the spend limits.");
+          await book.update((state) => {
+            if (perRoundUsd !== undefined) state.round = perRoundUsd;
+            if (perThreadUsd !== undefined) state.thread = perThreadUsd;
+          });
+          tell();
+          return left(await book.get());
+        },
+      );
 
       /**
        * What was spent in a month. The owner sees all of it. A member sees what their own
        * threads spent, with the budget and the limits: not another member's, nor by model or by
        * sign-in, which are counted for the server as a whole.
        */
-      bb.implement(usage.summary, async ({ month: asked }, { caller }): Promise<Summary> => {
-        const state = await book.get();
-        const month = asked ?? monthOf(bb.now());
-        const kept = own(state.months, month);
-        const everything = caller.role !== "member";
-        const me = caller.user;
-        const rows = (map: Record<string, Tally> | undefined) =>
-          Object.entries(map ?? {})
-            .sort(([a, x], [b, y]) => mostFirst(x, y) || a.localeCompare(b))
-            .map(([key, tally]) => ({ key, ...shown(tally) }));
-        const members = await Promise.all(
-          rows(kept?.members)
-            .filter(({ key }) => everything || key === me)
-            .map(async ({ key, ...tally }) => {
-              const userId = key === NOBODY ? null : key;
-              // A name is for showing: a person who cannot be looked up is still counted.
-              const person = userId === null ? null : await bb.person(userId).catch(() => null);
-              return { userId, name: person?.name ?? null, ...tally };
-            }),
-        );
-        // A thread is named, by its id and its title, only where the caller may read it; to a
-        // member, only their own. One the owner may not read, or one that is gone, is still
-        // counted for them: with the rest, together.
-        const titles = new Map<string, string>();
-        if (Object.keys(kept?.threads ?? {}).length > 0) {
-          for (const archived of [false, true]) {
-            const listed = await bb
-              .call(threads.list, { scope: "all", archived })
-              .catch(() => ({ threads: [] }));
-            for (const thread of listed.threads) {
-              if (everything || thread.ownerId === me) titles.set(thread.id, thread.title);
+      bb.implement(
+        usage.summary,
+        async ({ month: asked }, { caller }): Promise<Summary> => {
+          const state = await book.get();
+          const month = asked ?? monthOf(bb.now());
+          const kept = own(state.months, month);
+          const everything = caller.role !== "member";
+          const me = caller.user;
+          const rows = (map: Record<string, Tally> | undefined) =>
+            Object.entries(map ?? {})
+              .sort(([a, x], [b, y]) => mostFirst(x, y) || a.localeCompare(b))
+              .map(([key, tally]) => ({ key, ...shown(tally) }));
+          const members = await Promise.all(
+            rows(kept?.members)
+              .filter(({ key }) => everything || key === me)
+              .map(async ({ key, ...tally }) => {
+                const userId = key === NOBODY ? null : key;
+                // A name is for showing: a person who cannot be looked up is still counted.
+                const person =
+                  userId === null
+                    ? null
+                    : await bb.person(userId).catch(() => null);
+                return { userId, name: person?.name ?? null, ...tally };
+              }),
+          );
+          // A thread is named, by its id and its title, only where the caller may read it; to a
+          // member, only their own. One the owner may not read, or one that is gone, is still
+          // counted for them: with the rest, together.
+          const titles = new Map<string, string>();
+          if (Object.keys(kept?.threads ?? {}).length > 0) {
+            for (const archived of [false, true]) {
+              const listed = await bb
+                .call(threads.list, { scope: "all", archived })
+                .catch(() => ({ threads: [] }));
+              for (const thread of listed.threads) {
+                if (everything || thread.ownerId === me)
+                  titles.set(thread.id, thread.title);
+              }
             }
           }
-        }
-        const others = { ...(kept?.other ?? zero()) };
-        for (const [threadId, tally] of Object.entries(kept?.threads ?? {})) {
-          if (!titles.has(threadId)) add(others, tally);
-        }
-        const mine = me === null ? undefined : own(kept?.members ?? {}, me);
-        return {
-          month,
-          total: shown((everything ? kept?.total : mine) ?? zero()),
-          members,
-          models: everything
-            ? rows(kept?.models).map(({ key, ...tally }) => ({ model: key, ...tally }))
-            : [],
-          threads: rows(kept?.threads)
-            .filter(({ key }) => titles.has(key))
-            .map(({ key, ...tally }) => ({
-              threadId: key,
-              title: titles.get(key) ?? null,
-              ...tally,
-            })),
-          otherThreads: everything ? shown(others) : shown(zero()),
-          signIns: {
-            personal: shown(everything ? (kept?.own?.personal ?? zero()) : zero()),
-            workspace: shown(everything ? (kept?.own?.workspace ?? zero()) : zero()),
-          },
-          budget: budgetOf(state, month),
-          limits: limitsOf(state),
-        };
-      });
+          const others = { ...(kept?.other ?? zero()) };
+          for (const [threadId, tally] of Object.entries(kept?.threads ?? {})) {
+            if (!titles.has(threadId)) add(others, tally);
+          }
+          const mine = me === null ? undefined : own(kept?.members ?? {}, me);
+          return {
+            month,
+            total: shown((everything ? kept?.total : mine) ?? zero()),
+            members,
+            models: everything
+              ? rows(kept?.models).map(({ key, ...tally }) => ({
+                  model: key,
+                  ...tally,
+                }))
+              : [],
+            threads: rows(kept?.threads)
+              .filter(({ key }) => titles.has(key))
+              .map(({ key, ...tally }) => ({
+                threadId: key,
+                title: titles.get(key) ?? null,
+                ...tally,
+              })),
+            otherThreads: everything ? shown(others) : shown(zero()),
+            signIns: {
+              personal: shown(
+                everything ? (kept?.own?.personal ?? zero()) : zero(),
+              ),
+              workspace: shown(
+                everything ? (kept?.own?.workspace ?? zero()) : zero(),
+              ),
+            },
+            budget: budgetOf(state, month),
+            limits: limitsOf(state),
+          };
+        },
+      );
       return;
     }
 
@@ -407,7 +482,11 @@ export const usagePlugin = definePlugin({
       return left;
     };
     const ask = async (): Promise<Left> => {
-      if (known !== undefined && !known.left.budget.reached && bb.now() - known.at < FRESH_MS) {
+      if (
+        known !== undefined &&
+        !known.left.budget.reached &&
+        bb.now() - known.at < FRESH_MS
+      ) {
         return known.left;
       }
       return keep(await bb.call(usage.left, {}));
@@ -432,19 +511,26 @@ export const usagePlugin = definePlugin({
             : await payer(key);
         paidBy.set(key, by.paidBy);
         // Cached tokens are tokens in: they are paid for, at their own price.
-        const input = used.input + (used.cacheRead ?? 0) + (used.cacheWrite ?? 0);
+        const input =
+          used.input + (used.cacheRead ?? 0) + (used.cacheWrite ?? 0);
         const output = used.output;
         const cost = used.cost?.total ?? 0;
         add(slotOf(totals, key), {
           input,
           output,
           // A subscription has no price by the token: its tokens are counted, at no cost.
-          cost: by.subscription ? 0 : cost > 0 ? cost : ((input + output) * price) / 1_000_000,
+          cost: by.subscription
+            ? 0
+            : cost > 0
+              ? cost
+              : ((input + output) * price) / 1_000_000,
         });
       };
-      for (const [model, used] of Object.entries(state.models)) await take(model, used);
+      for (const [model, used] of Object.entries(state.models))
+        await take(model, used);
       // What a tool spent has no model named: it is still money.
-      for (const [tool, used] of Object.entries(state.tools)) await take(`tool/${tool}`, used);
+      for (const [tool, used] of Object.entries(state.tools))
+        await take(`tool/${tool}`, used);
       return totals;
     };
 
@@ -453,7 +539,9 @@ export const usagePlugin = definePlugin({
       Object.entries(totals ?? {}).reduce(
         // The limits are on the deployment's key: what a sign-in paid for is not held to them.
         (sum, [model, tally]) =>
-          (paidBy.get(model) ?? "deployment") === "deployment" ? sum + tally.cost : sum,
+          (paidBy.get(model) ?? "deployment") === "deployment"
+            ? sum + tally.cost
+            : sum,
         0,
       );
 
@@ -525,7 +613,11 @@ export const usagePlugin = definePlugin({
       const { owes } = await round.get();
       if (owes === null) return;
       const { n, ...stopped } = owes;
-      await thread.report({ kind: "usage.stopped", data: stopped, key: `usage.stopped.${n}` });
+      await thread.report({
+        kind: "usage.stopped",
+        data: stopped,
+        key: `usage.stopped.${n}`,
+      });
       await round.update((state) => {
         if (state.owes?.n === n) state.owes = null;
       });
@@ -549,7 +641,8 @@ export const usagePlugin = definePlugin({
     const report = async () => {
       // A report that was written down and not crossed out: it may or may not have arrived.
       const waiting = (await ledger.get()).pending;
-      if (waiting !== null) await deliver({ ...waiting, models: [...waiting.models] });
+      if (waiting !== null)
+        await deliver({ ...waiting, models: [...waiting.models] });
 
       const harness = await bb.harness();
       if (harness === null) return;
@@ -575,7 +668,8 @@ export const usagePlugin = definePlugin({
               ? {}
               : { paidBy: by.get(model) }),
           };
-          if (delta.input === 0 && delta.output === 0 && delta.cost === 0) continue;
+          if (delta.input === 0 && delta.output === 0 && delta.cost === 0)
+            continue;
           models.push(delta);
           state.reported[model] = { ...total };
         }
@@ -610,7 +704,9 @@ export const usagePlugin = definePlugin({
           state.owed = true;
         })
         .catch((error: unknown) => {
-          bb.log.warn("Usage could not be marked as owed", { reason: String(error) });
+          bb.log.warn("Usage could not be marked as owed", {
+            reason: String(error),
+          });
         }),
     );
     bb.on(threads.idle, () => reportSoon());
@@ -625,7 +721,9 @@ export const usagePlugin = definePlugin({
           state.base = total;
         });
       } catch (error) {
-        bb.log.warn("The end of a round could not be written down", { reason: String(error) });
+        bb.log.warn("The end of a round could not be written down", {
+          reason: String(error),
+        });
       }
     });
     // A thread that was unloaded between coming to rest and reporting finds that it owes a
@@ -639,8 +737,12 @@ export const usagePlugin = definePlugin({
         if (!(await ledger.get()).owed) return null;
         const harness = await bb.harness();
         const work = await harness?.inspect(BACKGROUND_CONTEXT);
-        const going = work !== undefined && work.tasks.length + work.submissions.length > 0;
-        return Math.max(bb.now(), reportedAt + (going ? REPORT_EVERY_MS : RETRY_MS));
+        const going =
+          work !== undefined && work.tasks.length + work.submissions.length > 0;
+        return Math.max(
+          bb.now(),
+          reportedAt + (going ? REPORT_EVERY_MS : RETRY_MS),
+        );
       },
     });
 
@@ -652,7 +754,9 @@ export const usagePlugin = definePlugin({
             if (bb.now() - reportedAt >= REPORT_EVERY_MS) await reportSoon();
             // A limit that cannot be looked at stops nothing: the run is not lost to that.
             await hold(context.abortSignal).catch((error: unknown) =>
-              bb.log.warn("The spend limits could not be checked", { reason: String(error) }),
+              bb.log.warn("The spend limits could not be checked", {
+                reason: String(error),
+              }),
             );
           },
         }),
@@ -666,7 +770,9 @@ export const usagePlugin = definePlugin({
       // the message that follows it.
       if ((await round.get()).owes !== null) {
         await say().catch((error: unknown) =>
-          bb.log.warn("A stopped round could not be said", { reason: String(error) }),
+          bb.log.warn("A stopped round could not be said", {
+            reason: String(error),
+          }),
         );
       }
       // A thread that has run since the store was last told has spent since: its own run,
@@ -695,7 +801,9 @@ export const usagePlugin = definePlugin({
               key: `usage.limit.${month}`,
             })
             .catch((error: unknown) =>
-              bb.log.warn("The spend limit could not be said", { reason: String(error) }),
+              bb.log.warn("The spend limit could not be said", {
+                reason: String(error),
+              }),
             );
         }
         deny(sentence(budget.monthlyUsd));
@@ -713,7 +821,9 @@ export const usagePlugin = definePlugin({
                 key: `usage.stopped.thread.${limits.perThreadUsd}`,
               })
               .catch((error: unknown) =>
-                bb.log.warn("The thread's limit could not be said", { reason: String(error) }),
+                bb.log.warn("The thread's limit could not be said", {
+                  reason: String(error),
+                }),
               );
           }
           deny(threadSentence(limits.perThreadUsd));
@@ -721,7 +831,10 @@ export const usagePlugin = definePlugin({
         // A message to a thread at rest begins a round, counted from what was spent until now.
         // One that arrives while a round is going joins it, or a round that sends itself
         // messages (a command's report, a sub-thread's) would never reach its limit.
-        if (work === undefined || work.tasks.length + work.submissions.length === 0) {
+        if (
+          work === undefined ||
+          work.tasks.length + work.submissions.length === 0
+        ) {
           await round.update((state) => {
             state.n += 1;
             state.base = total;

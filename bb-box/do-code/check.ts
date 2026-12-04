@@ -40,7 +40,12 @@ const said = (what: string, status: number | null, started: number) =>
     `[check:do-code] ${what}: ${status === 0 ? "passed" : "FAILED"} in ${((Date.now() - started) / 1000).toFixed(1)} s`,
   );
 
-type Step = { what: string; dir: string; script: string; env?: NodeJS.ProcessEnv };
+type Step = {
+  what: string;
+  dir: string;
+  script: string;
+  env?: NodeJS.ProcessEnv;
+};
 
 /** One step, its output held until it ends. Resolves to its exit code. */
 const runStep = (step: Step): Promise<number> =>
@@ -49,7 +54,10 @@ const runStep = (step: Step): Promise<number> =>
     const out: Buffer[] = [];
     const child = spawn("pnpm", ["run", step.script], {
       cwd: join(here, step.dir),
-      env: { ...(step.env ?? process.env), ...(process.stdout.isTTY ? { FORCE_COLOR: "1" } : {}) },
+      env: {
+        ...(step.env ?? process.env),
+        ...(process.stdout.isTTY ? { FORCE_COLOR: "1" } : {}),
+      },
       stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
@@ -76,7 +84,9 @@ async function runSteps(steps: Step[], atOnce: number): Promise<number> {
       if (status !== 0 && failed === 0) failed = status;
     }
   };
-  await Promise.all(Array.from({ length: Math.min(atOnce, steps.length) }, worker));
+  await Promise.all(
+    Array.from({ length: Math.min(atOnce, steps.length) }, worker),
+  );
   return failed;
 }
 
@@ -93,7 +103,11 @@ const ownHome = () => {
 
 let status = 0;
 try {
-  const types = packages.map((dir) => ({ what: `${dir} types`, dir, script: "typecheck" }));
+  const types = packages.map((dir) => ({
+    what: `${dir} types`,
+    dir,
+    script: "typecheck",
+  }));
   status = await runSteps(types, types.length);
   if (status === 0) {
     const tests = packages.map((dir) => ({

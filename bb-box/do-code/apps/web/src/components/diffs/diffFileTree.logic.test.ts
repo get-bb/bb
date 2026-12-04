@@ -10,7 +10,11 @@ import {
   diffFileTreeEntries,
 } from "./diffFileTree.logic";
 
-function file(type: FileDiffMetadata["type"], name: string, prevName = name): FileDiffMetadata {
+function file(
+  type: FileDiffMetadata["type"],
+  name: string,
+  prevName = name,
+): FileDiffMetadata {
   return { type, name, prevName } as FileDiffMetadata;
 }
 
@@ -53,11 +57,13 @@ describe("diffFileTreeEntries", () => {
 
 describe("collectDirectoryPaths", () => {
   it("lists every ancestor once, parents first, with Pierre's trailing slash", () => {
-    expect(collectDirectoryPaths(["apps/web/src/a.ts", "apps/web/b.ts", "README.md"])).toEqual([
-      "apps/",
-      "apps/web/",
-      "apps/web/src/",
-    ]);
+    expect(
+      collectDirectoryPaths([
+        "apps/web/src/a.ts",
+        "apps/web/b.ts",
+        "README.md",
+      ]),
+    ).toEqual(["apps/", "apps/web/", "apps/web/src/"]);
   });
 });
 
@@ -91,7 +97,9 @@ describe("diff tree reading order", () => {
 
 describe("buildDiffFileTreeUpdates", () => {
   it("adds a new file's directories before the file", () => {
-    expect(buildDiffFileTreeUpdates(["README.md"], ["README.md", "src/lib/a.ts"])).toEqual([
+    expect(
+      buildDiffFileTreeUpdates(["README.md"], ["README.md", "src/lib/a.ts"]),
+    ).toEqual([
       { type: "add", path: "src/" },
       { type: "add", path: "src/lib/" },
       { type: "add", path: "src/lib/a.ts" },
@@ -99,16 +107,18 @@ describe("buildDiffFileTreeUpdates", () => {
   });
 
   it("removes files before their now-empty directories, deepest first", () => {
-    expect(buildDiffFileTreeUpdates(["src/lib/a.ts", "src/b.ts"], ["src/b.ts"])).toEqual([
+    expect(
+      buildDiffFileTreeUpdates(["src/lib/a.ts", "src/b.ts"], ["src/b.ts"]),
+    ).toEqual([
       { type: "remove", path: "src/lib/a.ts" },
       { type: "remove", path: "src/lib/", recursive: true },
     ]);
   });
 
   it("keeps a directory that still holds a file", () => {
-    expect(buildDiffFileTreeUpdates(["src/a.ts", "src/b.ts"], ["src/b.ts"])).toEqual([
-      { type: "remove", path: "src/a.ts" },
-    ]);
+    expect(
+      buildDiffFileTreeUpdates(["src/a.ts", "src/b.ts"], ["src/b.ts"]),
+    ).toEqual([{ type: "remove", path: "src/a.ts" }]);
   });
 
   it("produces nothing when the paths are unchanged", () => {

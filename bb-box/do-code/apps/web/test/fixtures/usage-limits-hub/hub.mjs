@@ -18,7 +18,8 @@ const usage = (account, n0) => {
   if (account.provider === "codex") {
     const window = ([used, minutes], seconds) => ({
       used_percent: used,
-      reset_at: at(n0, minutes) === null ? null : Math.floor(at(n0, minutes) / 1000),
+      reset_at:
+        at(n0, minutes) === null ? null : Math.floor(at(n0, minutes) / 1000),
       limit_window_seconds: seconds,
     });
     return {
@@ -31,7 +32,8 @@ const usage = (account, n0) => {
   }
   const window = ([used, minutes]) => ({
     utilization: used,
-    resets_at: at(n0, minutes) === null ? null : new Date(at(n0, minutes)).toISOString(),
+    resets_at:
+      at(n0, minutes) === null ? null : new Date(at(n0, minutes)).toISOString(),
   });
   return {
     five_hour: window(session),
@@ -76,16 +78,27 @@ NodeHttp.createServer((request, response) => {
       const account = accounts[call.auth_index];
       if (!account) return json(response, { status_code: 404, body: "{}" });
       if (call.url.endsWith("/rate-limit-reset-credits")) {
-        const credits = Array.from({ length: account.credits ?? 0 }, (_, index) => ({
-          id: `${call.auth_index}-credit-${index}`,
-          status: "available",
-          reset_type: "codex_rate_limits",
-          expires_at: new Date(n0 + 3 * 24 * 60 * MINUTE).toISOString(),
-        }));
-        return json(response, { status_code: 200, body: JSON.stringify({ credits }) });
+        const credits = Array.from(
+          { length: account.credits ?? 0 },
+          (_, index) => ({
+            id: `${call.auth_index}-credit-${index}`,
+            status: "available",
+            reset_type: "codex_rate_limits",
+            expires_at: new Date(n0 + 3 * 24 * 60 * MINUTE).toISOString(),
+          }),
+        );
+        return json(response, {
+          status_code: 200,
+          body: JSON.stringify({ credits }),
+        });
       }
-      return json(response, { status_code: 200, body: JSON.stringify(usage(account, n0)) });
+      return json(response, {
+        status_code: 200,
+        body: JSON.stringify(usage(account, n0)),
+      });
     }
     response.writeHead(404).end();
   });
-}).listen(Number(port), "127.0.0.1", () => console.log(`usage limits hub on ${port}`));
+}).listen(Number(port), "127.0.0.1", () =>
+  console.log(`usage limits hub on ${port}`),
+);

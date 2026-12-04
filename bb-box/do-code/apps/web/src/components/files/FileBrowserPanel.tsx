@@ -4,7 +4,12 @@ import type {
   ContextMenuOpenContext as TreeContextMenuOpenContext,
 } from "@pierre/trees";
 import type { PlaceEntry } from "@do-code/client/panels";
-import { FileTree, useFileTree, useFileTreeSearch, useFileTreeSelector } from "@pierre/trees/react";
+import {
+  FileTree,
+  useFileTree,
+  useFileTreeSearch,
+  useFileTreeSelector,
+} from "@pierre/trees/react";
 import { settlePromise } from "~/model/state/atomCommand";
 import { serializeComposerFileLink } from "@do-code/shared/composerTrigger";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -30,7 +35,10 @@ import { PIERRE_TREE_UNSAFE_CSS, pierreTreeStyle } from "~/pierre-tree-theme";
 
 import { joinHostPath } from "./filePath";
 import { createFileTreeDragMentionController } from "./fileTreeDragMention";
-import { areAllDirectoriesExpanded, setAllDirectoriesExpanded } from "./fileTreeExpansion";
+import {
+  areAllDirectoriesExpanded,
+  setAllDirectoriesExpanded,
+} from "./fileTreeExpansion";
 import { buildFileTreePathUpdates } from "./fileTreePathReconciliation";
 import { loadFileAncestors } from "./loadFileAncestors";
 import { useDirectoryEntries } from "./useDirectoryEntries";
@@ -57,7 +65,10 @@ function treePath(entry: PlaceEntry): string {
   return entry.kind === "directory" ? `${entry.path}/` : entry.path;
 }
 
-function RefreshFilesButton(props: { isPending: boolean; onRefresh: () => void }) {
+function RefreshFilesButton(props: {
+  isPending: boolean;
+  onRefresh: () => void;
+}) {
   return (
     <IconButton
       label="Refresh workspace files"
@@ -127,7 +138,13 @@ function buildTreeEntries(
   // Expanding a folder lists it, and an ignored one such as `node_modules` can hold tens of
   // thousands, so expand all skips ignored folders. They still open by hand.
   const expandableDirectoryPaths = directories.map(treePath);
-  return { entries, entryKinds, treePaths, directoryPaths, expandableDirectoryPaths };
+  return {
+    entries,
+    entryKinds,
+    treePaths,
+    directoryPaths,
+    expandableDirectoryPaths,
+  };
 }
 
 export default function FileBrowserPanel({
@@ -159,24 +176,45 @@ export default function FileBrowserPanel({
     { cwd: hostFolder ? null : cwd, query: query.slice(0, 256) },
     200,
   );
-  const { entries, entryKinds, treePaths, directoryPaths, expandableDirectoryPaths } =
-    buildTreeEntries(directoryEntries, pathSearch.entries, pathSearch.isPending, query);
+  const {
+    entries,
+    entryKinds,
+    treePaths,
+    directoryPaths,
+    expandableDirectoryPaths,
+  } = buildTreeEntries(
+    directoryEntries,
+    pathSearch.entries,
+    pathSearch.isPending,
+    query,
+  );
   const entryKindsRef = useRef(entryKinds);
   const previousTreePathsRef = useRef<readonly string[] | null>(null);
   const syncingSelectionRef = useRef(false);
   const treeSelectionPathRef = useRef<string | null>(null);
-  const handledRevealRef = useRef<{ path: string; revealId: number } | null>(null);
+  const handledRevealRef = useRef<{ path: string; revealId: number } | null>(
+    null,
+  );
 
   // The tree renders rows in shadow DOM and its anchor rect is unreliable, so
   // capture the right-click position ourselves; contextmenu is a composed
   // event, so a capture-phase listener sees it with viewport coordinates.
-  const contextMenuPointerRef = useRef<{ x: number; y: number; at: number } | null>(null);
+  const contextMenuPointerRef = useRef<{
+    x: number;
+    y: number;
+    at: number;
+  } | null>(null);
   useEffect(() => {
     const capturePointer = (event: MouseEvent) => {
-      contextMenuPointerRef.current = { x: event.clientX, y: event.clientY, at: event.timeStamp };
+      contextMenuPointerRef.current = {
+        x: event.clientX,
+        y: event.clientY,
+        at: event.timeStamp,
+      };
     };
     document.addEventListener("contextmenu", capturePointer, true);
-    return () => document.removeEventListener("contextmenu", capturePointer, true);
+    return () =>
+      document.removeEventListener("contextmenu", capturePointer, true);
   }, []);
 
   const showEntryContextMenu = useStableCallback(
@@ -189,7 +227,8 @@ export default function FileBrowserPanel({
       const relativePath = item.path.replace(/\/$/, "");
       const mention = serializeComposerFileLink(panelPath(relativePath));
       const pointer = contextMenuPointerRef.current;
-      const pointerIsFresh = pointer !== null && performance.now() - pointer.at < 1000;
+      const pointerIsFresh =
+        pointer !== null && performance.now() - pointer.at < 1000;
       const anchorRect = context.anchorElement.getBoundingClientRect();
       const position = pointerIsFresh
         ? { x: pointer.x, y: pointer.y }
@@ -215,7 +254,8 @@ export default function FileBrowserPanel({
             toastManager.add({
               type: "error",
               title: "Failed to copy mention",
-              description: error instanceof Error ? error.message : "An error occurred.",
+              description:
+                error instanceof Error ? error.message : "An error occurred.",
             });
           }
           return;
@@ -230,7 +270,9 @@ export default function FileBrowserPanel({
             });
             return;
           }
-          const inserted = composer.insertTextAtEnd(`${mention} `, { ensureLeadingBoundary: true });
+          const inserted = composer.insertTextAtEnd(`${mention} `, {
+            ensureLeadingBoundary: true,
+          });
           if (!inserted) {
             toastManager.add({
               type: "error",
@@ -249,7 +291,9 @@ export default function FileBrowserPanel({
 
   const loadingDirectoriesRef = useRef(loadingDirectories);
   const dragMention = createFileTreeDragMentionController(
-    hostFolder ? { mentionPath: (path: string) => joinHostPath(cwd, path) } : {},
+    hostFolder
+      ? { mentionPath: (path: string) => joinHostPath(cwd, path) }
+      : {},
   );
   const { model } = useFileTree({
     composition: {
@@ -298,7 +342,8 @@ export default function FileBrowserPanel({
   }, [loadingDirectories, model]);
   const search = useFileTreeSearch(model);
   // Pierre restores the unfiltered tree when a search has no matches.
-  const hasNoSearchMatches = search.value.trim().length > 0 && search.matchingPaths.length === 0;
+  const hasNoSearchMatches =
+    search.value.trim().length > 0 && search.matchingPaths.length === 0;
   const allDirectoriesExpanded = useFileTreeSelector(model, (currentModel) =>
     areAllDirectoriesExpanded(currentModel, expandableDirectoryPaths),
   );
@@ -331,7 +376,8 @@ export default function FileBrowserPanel({
             void load(path.replace(/\/$/, ""));
           }
         } else {
-          if (item?.isDirectory() && expandedPathsRef.current.has(path)) setExpandAll(false);
+          if (item?.isDirectory() && expandedPathsRef.current.has(path))
+            setExpandAll(false);
           expandedPathsRef.current.delete(path);
         }
       }
@@ -400,7 +446,10 @@ export default function FileBrowserPanel({
       handledRevealRef.current = null;
       return;
     }
-    const revealRequest = { path: selectedPath, revealId: selectedPathRevealId };
+    const revealRequest = {
+      path: selectedPath,
+      revealId: selectedPathRevealId,
+    };
     const handledReveal = handledRevealRef.current;
     // Entry refreshes rebuild treePaths while the same preview stays open.
     // Replaying a handled reveal would close an active tree search and steal focus.
@@ -410,7 +459,8 @@ export default function FileBrowserPanel({
     ) {
       return;
     }
-    const selectedTreePath = selectedKind === "directory" ? `${selectedPath}/` : selectedPath;
+    const selectedTreePath =
+      selectedKind === "directory" ? `${selectedPath}/` : selectedPath;
     const selectedItem = model.getItem(selectedTreePath);
     if (!selectedItem) return;
 
@@ -442,7 +492,8 @@ export default function FileBrowserPanel({
     let ancestorPath = "";
     for (const segment of segments.slice(0, -1)) {
       ancestorPath = ancestorPath ? `${ancestorPath}/${segment}` : segment;
-      const item = model.getItem(`${ancestorPath}/`) ?? model.getItem(ancestorPath);
+      const item =
+        model.getItem(`${ancestorPath}/`) ?? model.getItem(ancestorPath);
       if (item && "expand" in item) item.expand();
     }
 
@@ -465,7 +516,8 @@ export default function FileBrowserPanel({
     if (panel === null) {
       return;
     }
-    const handleDragStart = (event: DragEvent) => dragMention.handleDragStart(event);
+    const handleDragStart = (event: DragEvent) =>
+      dragMention.handleDragStart(event);
     const handleDragEnd = () =>
       dragMention.handleDragEnd((path) => model.getItem(path)?.deselect());
     panel.addEventListener("dragstart", handleDragStart, true);
@@ -499,10 +551,14 @@ export default function FileBrowserPanel({
         {directoryPaths.length > 0 && !hostFolder ? (
           <IconButton
             label={
-              expandAll || allDirectoriesExpanded ? "Collapse all folders" : "Expand all folders"
+              expandAll || allDirectoriesExpanded
+                ? "Collapse all folders"
+                : "Expand all folders"
             }
             tooltip={
-              expandAll || allDirectoriesExpanded ? "Collapse all folders" : "Expand all folders"
+              expandAll || allDirectoriesExpanded
+                ? "Collapse all folders"
+                : "Expand all folders"
             }
             size="sm"
             variant="ghost"
@@ -522,7 +578,12 @@ export default function FileBrowserPanel({
           status="error"
           title={error ?? pathSearch.error}
           endContent={
-            <Button label="Retry" size="sm" variant="secondary" onClick={handleRefresh} />
+            <Button
+              label="Retry"
+              size="sm"
+              variant="secondary"
+              onClick={handleRefresh}
+            />
           }
         />
       ) : null}
@@ -544,7 +605,11 @@ export default function FileBrowserPanel({
         </div>
       )}
       {hasNoSearchMatches ? (
-        ready && !isPending && !pathSearch.isPending && !error && !pathSearch.error ? (
+        ready &&
+        !isPending &&
+        !pathSearch.isPending &&
+        !error &&
+        !pathSearch.error ? (
           <div role="status" className="px-3 py-4">
             <EmptyState isCompact title="No matching files." />
           </div>

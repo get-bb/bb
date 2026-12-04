@@ -1,5 +1,8 @@
 import type { AssetResource, ThreadId } from "@do-code/shared/types";
-import { mediaMimeType, mediaMimeTypeFromExtension } from "@do-code/shared/filePreview";
+import {
+  mediaMimeType,
+  mediaMimeTypeFromExtension,
+} from "@do-code/shared/filePreview";
 
 import {
   classifyMarkdownImageSource,
@@ -16,7 +19,10 @@ import {
   type MediaReference,
 } from "./mediaReference.ts";
 
-export type MediaSourceResource = Extract<AssetResource, { readonly _tag: "media-file" }>;
+export type MediaSourceResource = Extract<
+  AssetResource,
+  { readonly _tag: "media-file" }
+>;
 
 export type ResolvedMediaSource = {
   readonly kind: "image" | "video";
@@ -46,7 +52,10 @@ export interface ResolveMediaSourceInput {
   readonly imageEmbed?: boolean | undefined;
 }
 
-function classify(source: string, input: ResolveMediaSourceInput): MarkdownImageSource {
+function classify(
+  source: string,
+  input: ResolveMediaSourceInput,
+): MarkdownImageSource {
   return input.resolvedFilePath === undefined
     ? classifyMarkdownImageSource(source, input.workspaceRoot)
     : { _tag: "WorkspaceFile", path: input.resolvedFilePath };
@@ -80,7 +89,8 @@ export function resolveMediaSource(
     classified._tag === "Direct"
       ? mediaUrlReference(classified.uri)
       : mediaFileReference(path, input.workspaceRoot);
-  const name = (reference && mediaReferenceFileName(reference)) || basename || kind;
+  const name =
+    (reference && mediaReferenceFileName(reference)) || basename || kind;
   const common = {
     kind,
     mimeType,

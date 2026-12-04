@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import { MessageId } from "@do-code/shared/types";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
-import { deriveTimelineMinimapItems, resolveTimelineMinimapPreview } from "./timelineMinimapItems";
+import {
+  deriveTimelineMinimapItems,
+  resolveTimelineMinimapPreview,
+} from "./timelineMinimapItems";
 import type { ChatMessage } from "../../types";
 
 function rows(
@@ -45,7 +48,9 @@ describe("timeline minimap previews", () => {
       assistantText: "Done now",
     });
     expect(source[items[0]!.rowIndex]!.id).toBe(items[0]!.id);
-    expect(resolveTimelineMinimapPreview(items[1]!)?.assistantText).toBe("Second answer");
+    expect(resolveTimelineMinimapPreview(items[1]!)?.assistantText).toBe(
+      "Second answer",
+    );
     expect(items[0]?.assistantText).toBe(" Done\t now ");
   });
 
@@ -57,15 +62,15 @@ describe("timeline minimap previews", () => {
         ["user", "Next"],
       ]),
     );
-    expect(items.map((item) => resolveTimelineMinimapPreview(item)?.assistantText)).toEqual([
-      null,
-      null,
-    ]);
+    expect(
+      items.map((item) => resolveTimelineMinimapPreview(item)?.assistantText),
+    ).toEqual([null, null]);
     expect(resolveTimelineMinimapPreview(null)).toBeNull();
   });
 
   it("renders assistant markdown only when resolving a preview and keeps user text literal", () => {
-    const userText = "Explain **operators** and [x] in [the docs](https://example.com/docs)";
+    const userText =
+      "Explain **operators** and [x] in [the docs](https://example.com/docs)";
     const assistantText = [
       "## Operators",
       "Use **either** option from [the docs](https://example.com/docs).",

@@ -1,6 +1,9 @@
 import { Selector } from "@astryxdesign/core/Selector";
 import { useEffect, useSyncExternalStore } from "react";
-import { isMonospaceFamily, queryInstalledFontFamilies } from "../../appearanceFonts";
+import {
+  isMonospaceFamily,
+  queryInstalledFontFamilies,
+} from "../../appearanceFonts";
 import { stackedThreadToast, toastManager } from "~/toasts";
 
 const DEFAULT_FONT_VALUE = "__default__";
@@ -8,7 +11,8 @@ const DEFAULT_FONT_VALUE = "__default__";
 function supportsFontEnumeration(): boolean {
   return (
     typeof window !== "undefined" &&
-    typeof (window as { queryLocalFonts?: unknown }).queryLocalFonts === "function"
+    typeof (window as { queryLocalFonts?: unknown }).queryLocalFonts ===
+      "function"
   );
 }
 
@@ -55,7 +59,8 @@ let grantedProbeStarted = false;
 function probeAlreadyGrantedPermission(): void {
   if (grantedProbeStarted || enumerationState.status !== "unknown") return;
   grantedProbeStarted = true;
-  const permissions = typeof navigator !== "undefined" ? navigator.permissions : undefined;
+  const permissions =
+    typeof navigator !== "undefined" ? navigator.permissions : undefined;
   if (typeof permissions?.query !== "function") return;
   permissions.query({ name: "local-fonts" as PermissionName }).then(
     (status) => {
@@ -86,7 +91,8 @@ export function FontFamilyPicker({
 }) {
   const enumeration = useFontEnumeration();
   const families = enumeration.status === "granted" ? enumeration.families : [];
-  const selectedValue = selectedFamily.length === 0 ? DEFAULT_FONT_VALUE : selectedFamily;
+  const selectedValue =
+    selectedFamily.length === 0 ? DEFAULT_FONT_VALUE : selectedFamily;
   const options = [
     { value: DEFAULT_FONT_VALUE, label: defaultFamily },
     ...families
@@ -95,12 +101,17 @@ export function FontFamilyPicker({
   ];
 
   const handlePick = (value: string) => {
-    if (value !== DEFAULT_FONT_VALUE && requireMonospace && !isMonospaceFamily(value)) {
+    if (
+      value !== DEFAULT_FONT_VALUE &&
+      requireMonospace &&
+      !isMonospaceFamily(value)
+    ) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
           title: `"${value}" isn't monospace`,
-          description: "Code and terminal need a fixed-width font, so the current font was kept.",
+          description:
+            "Code and terminal need a fixed-width font, so the current font was kept.",
         }),
       );
       return;
@@ -125,13 +136,18 @@ export function FontFamilyPicker({
           <span
             className="min-w-0 truncate"
             style={{
-              fontFamily: option.value === DEFAULT_FONT_VALUE ? defaultFamily : option.value,
+              fontFamily:
+                option.value === DEFAULT_FONT_VALUE
+                  ? defaultFamily
+                  : option.value,
             }}
           >
             {option.label}
           </span>
           {option.value === DEFAULT_FONT_VALUE ? (
-            <span className="shrink-0 text-xs text-muted-foreground">default</span>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              default
+            </span>
           ) : null}
         </span>
       )}

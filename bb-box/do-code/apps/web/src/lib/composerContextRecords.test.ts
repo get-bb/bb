@@ -34,7 +34,9 @@ import {
   uploadedAttachmentContextRecord,
 } from "./composerContextRecords";
 
-const decodeMessageContext = Schema.decodeUnknownSync(OrchestrationMessageContext);
+const decodeMessageContext = Schema.decodeUnknownSync(
+  OrchestrationMessageContext,
+);
 
 describe("composerContextRecords", () => {
   it("copies only ready or persisted server-side attachment IDs", () => {
@@ -49,7 +51,10 @@ describe("composerContextRecords", () => {
     };
     expect(uploadedAttachmentContextRecord(image, undefined)).toBeNull();
     expect(
-      uploadedAttachmentContextRecord(image, { status: "uploading", progress: 0.5 }),
+      uploadedAttachmentContextRecord(image, {
+        status: "uploading",
+        progress: 0.5,
+      }),
     ).toBeNull();
     expect(
       uploadedAttachmentContextRecord(image, {
@@ -63,7 +68,10 @@ describe("composerContextRecords", () => {
         status: "ready",
         attachmentId: "uploaded-image",
       }),
-    ).toMatchObject({ attachmentId: "uploaded-image", contextId: "image_local-image" });
+    ).toMatchObject({
+      attachmentId: "uploaded-image",
+      contextId: "image_local-image",
+    });
     const file = {
       type: "file" as const,
       id: "local-file",
@@ -78,7 +86,10 @@ describe("composerContextRecords", () => {
         { ...file, uploadedAttachmentId: "persisted-file" },
         undefined,
       ),
-    ).toMatchObject({ attachmentId: "persisted-file", contextId: "file_local-file" });
+    ).toMatchObject({
+      attachmentId: "persisted-file",
+      contextId: "file_local-file",
+    });
   });
   it.each(["x", "terminal_x"])(
     "preserves canonical terminal IDs across repeated imports: %s",
@@ -94,28 +105,37 @@ describe("composerContextRecords", () => {
         text: "output",
         createdAt: "2026-01-01T00:00:00.000Z",
       });
-      const restored = terminalContextRecord(terminalContextDraftFromRecord(record, threadId));
-      expect(restored).toEqual(record);
-      expect(terminalContextRecord(terminalContextDraftFromRecord(restored, threadId))).toEqual(
-        record,
+      const restored = terminalContextRecord(
+        terminalContextDraftFromRecord(record, threadId),
       );
+      expect(restored).toEqual(record);
+      expect(
+        terminalContextRecord(
+          terminalContextDraftFromRecord(restored, threadId),
+        ),
+      ).toEqual(record);
     },
   );
 
-  it.each(["x", "review-comment_x"])("preserves canonical review IDs across imports: %s", (id) => {
-    const record = reviewCommentContextRecord({
-      id,
-      sectionId: "s",
-      sectionTitle: "Review",
-      filePath: "a.ts",
-      startIndex: 0,
-      endIndex: 0,
-      rangeLabel: "L1",
-      text: "Review",
-      diff: "",
-    });
-    expect(reviewCommentContextRecord(reviewCommentFromRecord(record))).toEqual(record);
-  });
+  it.each(["x", "review-comment_x"])(
+    "preserves canonical review IDs across imports: %s",
+    (id) => {
+      const record = reviewCommentContextRecord({
+        id,
+        sectionId: "s",
+        sectionTitle: "Review",
+        filePath: "a.ts",
+        startIndex: 0,
+        endIndex: 0,
+        rangeLabel: "L1",
+        text: "Review",
+        diff: "",
+      });
+      expect(
+        reviewCommentContextRecord(reviewCommentFromRecord(record)),
+      ).toEqual(record);
+    },
+  );
 
   it("builds distinct records for producer IDs that differ by a kind prefix", () => {
     const context = buildMessageContext({
@@ -134,10 +154,9 @@ describe("composerContextRecords", () => {
         attachmentId: `uploaded-${id}`,
       })),
     })!;
-    expect(decodeMessageContext(context).records.map((record) => record.contextId)).toEqual([
-      "image_x",
-      "image_image_x",
-    ]);
+    expect(
+      decodeMessageContext(context).records.map((record) => record.contextId),
+    ).toEqual(["image_x", "image_image_x"]);
   });
   it("scopes colliding producer ids by kind", () => {
     const id = "same.id:1";
@@ -193,7 +212,9 @@ describe("composerContextRecords", () => {
         },
       ],
     })!;
-    expect(decodeMessageContext(context).records.map((record) => record.contextId)).toEqual([
+    expect(
+      decodeMessageContext(context).records.map((record) => record.contextId),
+    ).toEqual([
       "terminal_same-id-1-26cc77aeb7cc74b9",
       "review-comment_same-id-1-735e96ee37e5e6d9",
       "image_same-id-1-58ec9dcda1a615b6",
@@ -282,8 +303,12 @@ describe("composerContextRecords", () => {
     expect(reference.contextId).toBe("terminal_term-1");
 
     const prompt = `prose ${formatInlineContextReference(reference)} tail`;
-    expect(removeInlineContextReference(prompt, context.id).prompt).toBe(prompt);
-    expect(removeInlineContextReference(prompt, reference.contextId).prompt).toBe("prose tail");
+    expect(removeInlineContextReference(prompt, context.id).prompt).toBe(
+      prompt,
+    );
+    expect(
+      removeInlineContextReference(prompt, reference.contextId).prompt,
+    ).toBe("prose tail");
   });
 
   it("clamps an oversized review selection so the record still encodes", () => {
@@ -305,8 +330,12 @@ describe("composerContextRecords", () => {
     const overLimit = build(32_001);
     expect(overLimit.diff.length).toBeLessThanOrEqual(32_000);
     expect(overLimit.diff.endsWith("… truncated …")).toBe(true);
-    expect(() => decodeMessageContext({ version: 1, records: [atLimit] })).not.toThrow();
-    expect(() => decodeMessageContext({ version: 1, records: [overLimit] })).not.toThrow();
+    expect(() =>
+      decodeMessageContext({ version: 1, records: [atLimit] }),
+    ).not.toThrow();
+    expect(() =>
+      decodeMessageContext({ version: 1, records: [overLimit] }),
+    ).not.toThrow();
   });
 
   it("treats colliding ids with different payloads as distinct records", () => {
@@ -321,8 +350,12 @@ describe("composerContextRecords", () => {
       text: "A",
     });
     expect(isSameComposerContextPayload(base, { ...base })).toBe(true);
-    expect(isSameComposerContextPayload(base, { ...base, label: "different" })).toBe(true);
-    expect(isSameComposerContextPayload(base, { ...base, text: "B" })).toBe(false);
+    expect(
+      isSameComposerContextPayload(base, { ...base, label: "different" }),
+    ).toBe(true);
+    expect(isSameComposerContextPayload(base, { ...base, text: "B" })).toBe(
+      false,
+    );
   });
 
   it("finds the destination collision for different legacy terminal messages", () => {
@@ -358,10 +391,15 @@ describe("composerContextRecords", () => {
       text: "A",
     };
     const canonical = terminalContextRecord(draft);
-    const imported = { ...canonical, contextId: "legacy_terminal_1" as ComposerContextId };
+    const imported = {
+      ...canonical,
+      contextId: "legacy_terminal_1" as ComposerContextId,
+    };
 
     expect(isSameComposerContextPayload(canonical, imported)).toBe(true);
-    expect(isSameComposerContextPayload(canonical, { ...canonical, text: "B" })).toBe(false);
+    expect(
+      isSameComposerContextPayload(canonical, { ...canonical, text: "B" }),
+    ).toBe(false);
   });
 
   it("builds terminal and review records and a message context in draft order", () => {
@@ -392,7 +430,11 @@ describe("composerContextRecords", () => {
       diff: "const x = 1;",
       fenceLanguage: "ts",
     });
-    expect(review).toMatchObject({ kind: "review-comment", label: "b.ts L4", fenceLanguage: "ts" });
+    expect(review).toMatchObject({
+      kind: "review-comment",
+      label: "b.ts L4",
+      fenceLanguage: "ts",
+    });
     const context = buildMessageContext({
       terminalContexts: [],
       reviewComments: [
@@ -409,8 +451,12 @@ describe("composerContextRecords", () => {
         },
       ],
     });
-    expect(context?.records.map((record) => record.contextId)).toEqual(["review-comment_rc-1"]);
-    expect(buildMessageContext({ terminalContexts: [], reviewComments: [] })).toBeUndefined();
+    expect(context?.records.map((record) => record.contextId)).toEqual([
+      "review-comment_rc-1",
+    ]);
+    expect(
+      buildMessageContext({ terminalContexts: [], reviewComments: [] }),
+    ).toBeUndefined();
   });
 
   it("resolves structured context directly and upgrades legacy text otherwise", () => {
@@ -433,11 +479,15 @@ describe("composerContextRecords", () => {
         ],
       },
     });
-    expect(structured.recordsById.get("review-comment_rc-1")?.kind).toBe("review-comment");
+    expect(structured.recordsById.get("review-comment_rc-1")?.kind).toBe(
+      "review-comment",
+    );
     const legacy = resolveUserMessageContext({
       text: "hi\n\n<terminal_context>\n- T line 1:\n  1 | x\n</terminal_context>",
     });
-    expect(legacy.text).toBe("hi\n\n[T line 1](do-code-context://v1/terminal/legacy_terminal_1)");
+    expect(legacy.text).toBe(
+      "hi\n\n[T line 1](do-code-context://v1/terminal/legacy_terminal_1)",
+    );
     expect(legacy.recordsById.get("legacy_terminal_1")?.kind).toBe("terminal");
   });
 });
@@ -517,7 +567,9 @@ describe("producer ids that do not fit the grammar", () => {
       text: "",
       diff: "",
     });
-    expect(record.contextId).toMatch(/^review-comment_pull-request-finding-42-[0-9a-f]{16}$/);
+    expect(record.contextId).toMatch(
+      /^review-comment_pull-request-finding-42-[0-9a-f]{16}$/,
+    );
     expect(
       resolveUserMessageContext({
         text: `[b.ts L1](do-code-context://v1/review-comment/${record.contextId})`,
@@ -567,7 +619,9 @@ describe("selectedMessageContextFragment", () => {
   });
 
   it("returns null when no selected chip has backing records", () => {
-    expect(selectedMessageContextFragment({ ...input, markdown: "just prose" })).toBeNull();
+    expect(
+      selectedMessageContextFragment({ ...input, markdown: "just prose" }),
+    ).toBeNull();
     expect(
       selectedMessageContextFragment({
         ...input,

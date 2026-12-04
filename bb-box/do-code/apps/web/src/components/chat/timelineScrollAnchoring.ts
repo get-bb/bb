@@ -37,7 +37,10 @@ import type { RunAttemptId } from "@do-code/shared/types";
 // Match the titlebar fade inset so draft promotion preserves the first row's position.
 export const CHAT_TIMELINE_ANCHOR_OFFSET = 24;
 
-export type TimelineScrollMode = "following-end" | "anchoring-new-turn" | "free-scrolling";
+export type TimelineScrollMode =
+  | "following-end"
+  | "anchoring-new-turn"
+  | "free-scrolling";
 
 export interface TimelineListMeasurementState {
   readonly data: readonly unknown[];
@@ -58,7 +61,10 @@ export interface AnchoredTurnMetrics {
   readonly scrollDeltaToRevealEnd: number;
 }
 
-export function getRowBottom(state: TimelineListMeasurementState, index: number): number | null {
+export function getRowBottom(
+  state: TimelineListMeasurementState,
+  index: number,
+): number | null {
   const top = state.positionAtIndex(index);
   const height = state.sizeAtIndex(index);
   if (
@@ -86,7 +92,11 @@ export function timelineContentOverflowsViewport(
     return false;
   }
   const scrollLength = state.scrollLength;
-  if (typeof scrollLength !== "number" || !Number.isFinite(scrollLength) || scrollLength <= 0) {
+  if (
+    typeof scrollLength !== "number" ||
+    !Number.isFinite(scrollLength) ||
+    scrollLength <= 0
+  ) {
     return false;
   }
   const lastIndex = state.data.length - 1;
@@ -94,11 +104,16 @@ export function timelineContentOverflowsViewport(
   const lastTop = state.positionAtIndex(lastIndex);
   const lastBottom =
     getRowBottom(state, lastIndex) ??
-    (typeof lastTop === "number" && Number.isFinite(lastTop) ? lastTop + 1 : null);
+    (typeof lastTop === "number" && Number.isFinite(lastTop)
+      ? lastTop + 1
+      : null);
   if (lastBottom === null) {
     return false;
   }
-  const visibleScrollLength = Math.max(0, scrollLength - input.composerInset - input.anchorOffset);
+  const visibleScrollLength = Math.max(
+    0,
+    scrollLength - input.composerInset - input.anchorOffset,
+  );
   return lastBottom > visibleScrollLength;
 }
 
@@ -117,10 +132,17 @@ export function getAnchoredTurnMetrics({
     return null;
   }
 
-  const boundedAnchorIndex = Math.max(0, Math.min(anchorIndex, state.data.length - 1));
+  const boundedAnchorIndex = Math.max(
+    0,
+    Math.min(anchorIndex, state.data.length - 1),
+  );
   const anchorTop = state.positionAtIndex(boundedAnchorIndex);
   const lastBottom = getRowBottom(state, state.data.length - 1);
-  if (typeof anchorTop !== "number" || !Number.isFinite(anchorTop) || lastBottom === null) {
+  if (
+    typeof anchorTop !== "number" ||
+    !Number.isFinite(anchorTop) ||
+    lastBottom === null
+  ) {
     return null;
   }
 
@@ -130,8 +152,14 @@ export function getAnchoredTurnMetrics({
   );
   const turnHeight = Math.max(0, lastBottom - anchorTop);
   const visibleUsableBottom = state.scroll + usableViewportHeight;
-  const targetScrollToRevealEnd = Math.max(0, lastBottom - usableViewportHeight);
-  const scrollDeltaToRevealEnd = Math.max(0, targetScrollToRevealEnd - state.scroll);
+  const targetScrollToRevealEnd = Math.max(
+    0,
+    lastBottom - usableViewportHeight,
+  );
+  const scrollDeltaToRevealEnd = Math.max(
+    0,
+    targetScrollToRevealEnd - state.scroll,
+  );
 
   return {
     anchorTop,
@@ -155,13 +183,19 @@ export interface RememberedTimelinePosition {
     readonly workGroups: ReadonlySet<string>;
     readonly attempts: ReadonlySet<RunAttemptId>;
     readonly workGroupState: {
-      scrollPositions: Map<string, { readonly entryId: string; readonly offset: number }>;
+      scrollPositions: Map<
+        string,
+        { readonly entryId: string; readonly offset: number }
+      >;
       expandedEntries: Set<string>;
     };
   };
 }
 
-const rememberedTimelinePositions = new Map<string, RememberedTimelinePosition>();
+const rememberedTimelinePositions = new Map<
+  string,
+  RememberedTimelinePosition
+>();
 
 export function readTimelinePosition(threadKey: string) {
   return rememberedTimelinePositions.get(threadKey);

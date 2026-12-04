@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ApprovalRequestId, type UserInputAttachmentAnswerPayload } from "@do-code/shared/types";
+import {
+  ApprovalRequestId,
+  type UserInputAttachmentAnswerPayload,
+} from "@do-code/shared/types";
 import { getQuestionTextPreview } from "./userInput.ts";
 
 function answer(
@@ -18,7 +21,9 @@ describe("getQuestionTextPreview", () => {
   it("joins the question texts", () => {
     expect(
       getQuestionTextPreview(
-        answer({ questionTextById: { scope: "Which repository?", name: "What name?" } }),
+        answer({
+          questionTextById: { scope: "Which repository?", name: "What name?" },
+        }),
       ),
     ).toBe("Which repository? What name?");
   });
@@ -32,6 +37,8 @@ describe("getQuestionTextPreview", () => {
   });
 
   it("returns an empty string without question texts", () => {
-    expect(getQuestionTextPreview(answer({ questionTextById: undefined }))).toBe("");
+    expect(
+      getQuestionTextPreview(answer({ questionTextById: undefined })),
+    ).toBe("");
   });
 });

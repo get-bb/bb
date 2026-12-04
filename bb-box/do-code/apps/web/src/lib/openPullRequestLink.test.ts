@@ -60,7 +60,11 @@ describe("gitHubPullRequestBrowserUrl", () => {
       remoteUrl: "git://github.acme.test/team/default.git",
     },
   ])("uses the normalized host for a $name remote", ({ remoteUrl }) => {
-    const identity = repositoryIdentity("github", "github.acme.test/team/default", remoteUrl);
+    const identity = repositoryIdentity(
+      "github",
+      "github.acme.test/team/default",
+      remoteUrl,
+    );
 
     expect(gitHubPullRequestBrowserUrl(identity, "platform/api", 9)).toBe(
       "https://github.acme.test/platform/api/pull/9",
@@ -71,28 +75,44 @@ describe("gitHubPullRequestBrowserUrl", () => {
     expect(gitHubPullRequestBrowserUrl(null, "acme/repository", 1)).toBeNull();
     expect(
       gitHubPullRequestBrowserUrl(
-        repositoryIdentity("github", "github.com/acme/repository", "https://github.com/a/b"),
+        repositoryIdentity(
+          "github",
+          "github.com/acme/repository",
+          "https://github.com/a/b",
+        ),
         "acme",
         1,
       ),
     ).toBeNull();
     expect(
       gitHubPullRequestBrowserUrl(
-        repositoryIdentity("github", "github.com/acme/repository", "https://github.com/a/b"),
+        repositoryIdentity(
+          "github",
+          "github.com/acme/repository",
+          "https://github.com/a/b",
+        ),
         "../repository",
         1,
       ),
     ).toBeNull();
     expect(
       gitHubPullRequestBrowserUrl(
-        repositoryIdentity("github", "github.com/acme/repository", "https://github.com/a/b"),
+        repositoryIdentity(
+          "github",
+          "github.com/acme/repository",
+          "https://github.com/a/b",
+        ),
         "acme/repository",
         0,
       ),
     ).toBeNull();
     expect(
       gitHubPullRequestBrowserUrl(
-        repositoryIdentity("github", "bad host/acme/repository", "not a remote"),
+        repositoryIdentity(
+          "github",
+          "bad host/acme/repository",
+          "not a remote",
+        ),
         "acme/repository",
         1,
       ),
@@ -104,7 +124,11 @@ describe("gitHubPullRequestBrowserUrl", () => {
     (provider) => {
       expect(
         gitHubPullRequestBrowserUrl(
-          repositoryIdentity(provider, "github.com/acme/repository", "https://github.com/a/b"),
+          repositoryIdentity(
+            provider,
+            "github.com/acme/repository",
+            "https://github.com/a/b",
+          ),
           "acme/repository",
           1,
         ),
@@ -142,7 +166,9 @@ describe("pullRequestCandidateUrlFromReferenceAutolink", () => {
 
   it("does not reinterpret other issue hosts or malformed references", () => {
     expect(
-      pullRequestCandidateUrlFromReferenceAutolink("https://gitlab.com/acme/widgets/-/issues/8600"),
+      pullRequestCandidateUrlFromReferenceAutolink(
+        "https://gitlab.com/acme/widgets/-/issues/8600",
+      ),
     ).toBeNull();
     expect(
       pullRequestCandidateUrlFromReferenceAutolink(
@@ -176,7 +202,10 @@ describe("matchesLinkedPullRequestUrl", () => {
   ])("matches Forgejo links by web authority: %s", (url, expected) => {
     expect(
       matchesLinkedPullRequestUrl(
-        { ...linkedPullRequest, url: "http://forge.example:3000/git/team/repo/pulls/42" },
+        {
+          ...linkedPullRequest,
+          url: "http://forge.example:3000/git/team/repo/pulls/42",
+        },
         url,
       ),
     ).toBe(expected);
@@ -194,7 +223,10 @@ describe("matchesLinkedPullRequestUrl", () => {
   it("keeps Forgejo and GitHub path shapes distinct on a GitHub-named host", () => {
     expect(
       matchesLinkedPullRequestUrl(
-        { ...linkedPullRequest, url: "https://github.internal/team/repo/pulls/42" },
+        {
+          ...linkedPullRequest,
+          url: "https://github.internal/team/repo/pulls/42",
+        },
         "https://github.internal/team/repo/pull/42",
       ),
     ).toBe(false);
@@ -202,7 +234,10 @@ describe("matchesLinkedPullRequestUrl", () => {
 
   it("rejects a different pull request or host", () => {
     expect(
-      matchesLinkedPullRequestUrl(linkedPullRequest, "https://github.com/acme/widgets/pull/43"),
+      matchesLinkedPullRequestUrl(
+        linkedPullRequest,
+        "https://github.com/acme/widgets/pull/43",
+      ),
     ).toBe(false);
     expect(
       matchesLinkedPullRequestUrl(
@@ -215,18 +250,28 @@ describe("matchesLinkedPullRequestUrl", () => {
 
 describe("shouldOpenPullRequestExternally", () => {
   it("uses the browser for command-click and control-click", () => {
-    expect(shouldOpenPullRequestExternally({ metaKey: true, ctrlKey: false })).toBe(true);
-    expect(shouldOpenPullRequestExternally({ metaKey: false, ctrlKey: true })).toBe(true);
+    expect(
+      shouldOpenPullRequestExternally({ metaKey: true, ctrlKey: false }),
+    ).toBe(true);
+    expect(
+      shouldOpenPullRequestExternally({ metaKey: false, ctrlKey: true }),
+    ).toBe(true);
   });
 
   it("uses the browser for middle-click", () => {
-    expect(shouldOpenPullRequestExternally({ metaKey: false, ctrlKey: false, button: 1 })).toBe(
-      true,
-    );
+    expect(
+      shouldOpenPullRequestExternally({
+        metaKey: false,
+        ctrlKey: false,
+        button: 1,
+      }),
+    ).toBe(true);
   });
 
   it("keeps an unmodified click in the pull request view", () => {
-    expect(shouldOpenPullRequestExternally({ metaKey: false, ctrlKey: false })).toBe(false);
+    expect(
+      shouldOpenPullRequestExternally({ metaKey: false, ctrlKey: false }),
+    ).toBe(false);
   });
 });
 
@@ -247,7 +292,10 @@ describe("findProjectOnChangeRequestHost", () => {
   });
 
   it.each([
-    ["ssh.dev.azure.com/v3/org-a/project/web", "git@ssh.dev.azure.com:v3/org-a/project/web"],
+    [
+      "ssh.dev.azure.com/v3/org-a/project/web",
+      "git@ssh.dev.azure.com:v3/org-a/project/web",
+    ],
     [
       "vs-ssh.visualstudio.com/v3/org-a/project/web",
       "git@vs-ssh.visualstudio.com:v3/org-a/project/web",
@@ -256,30 +304,38 @@ describe("findProjectOnChangeRequestHost", () => {
       "org-a.visualstudio.com/defaultcollection/project/_git/web",
       "https://org-a.visualstudio.com/DefaultCollection/Project/_git/Web",
     ],
-    ["dev.azure.com/org-a/project/_git/web", "https://org-a@dev.azure.com/org-a/Project/_git/Web"],
-  ])("matches Azure browser references against %s", (canonicalKey, remoteUrl) => {
-    const checkout = project("azure", {
-      ...repositoryIdentity("azure-devops", canonicalKey, remoteUrl),
-      displayName: canonicalKey.split("/").slice(1).join("/"),
-    });
-    const reference = parseChangeRequestUrl(
-      "https://dev.azure.com/org-a/project/_git/web/pullrequest/42",
-    )!;
-    expect(findProjectForChangeRequest([checkout], reference)).toBe(checkout);
-    expect(findProjectOnChangeRequestHost([checkout], reference)).toBe(checkout);
-    expect(
-      findProjectOnChangeRequestHost([checkout], {
-        ...reference,
-        repository: "org-b/project/_git/web",
-      }),
-    ).toBeUndefined();
-    expect(
-      findProjectOnChangeRequestHost([checkout], {
-        ...reference,
-        repository: "org-a/other-project/_git/web",
-      }),
-    ).toBeUndefined();
-  });
+    [
+      "dev.azure.com/org-a/project/_git/web",
+      "https://org-a@dev.azure.com/org-a/Project/_git/Web",
+    ],
+  ])(
+    "matches Azure browser references against %s",
+    (canonicalKey, remoteUrl) => {
+      const checkout = project("azure", {
+        ...repositoryIdentity("azure-devops", canonicalKey, remoteUrl),
+        displayName: canonicalKey.split("/").slice(1).join("/"),
+      });
+      const reference = parseChangeRequestUrl(
+        "https://dev.azure.com/org-a/project/_git/web/pullrequest/42",
+      )!;
+      expect(findProjectForChangeRequest([checkout], reference)).toBe(checkout);
+      expect(findProjectOnChangeRequestHost([checkout], reference)).toBe(
+        checkout,
+      );
+      expect(
+        findProjectOnChangeRequestHost([checkout], {
+          ...reference,
+          repository: "org-b/project/_git/web",
+        }),
+      ).toBeUndefined();
+      expect(
+        findProjectOnChangeRequestHost([checkout], {
+          ...reference,
+          repository: "org-a/other-project/_git/web",
+        }),
+      ).toBeUndefined();
+    },
+  );
 
   it("prefers the project checked out from the link's own repository", () => {
     expect(
@@ -297,17 +353,30 @@ describe("findProjectOnChangeRequestHost", () => {
         canonicalKey: "forge.example/git/team/repo",
         provider: "forgejo",
         displayName: "git/team/repo",
-        locator: { remoteUrl: `http://forge.example:${port}/git/team/repo.git` },
+        locator: {
+          remoteUrl: `http://forge.example:${port}/git/team/repo.git`,
+        },
       }),
     );
-    const reference = parseChangeRequestUrl("http://forge.example:4000/git/team/repo/pulls/42")!;
+    const reference = parseChangeRequestUrl(
+      "http://forge.example:4000/git/team/repo/pulls/42",
+    )!;
     expect(findProjectForChangeRequest(projects, reference)).toBe(projects[1]);
-    expect(findProjectOnChangeRequestHost(projects, reference)).toBe(projects[1]);
+    expect(findProjectOnChangeRequestHost(projects, reference)).toBe(
+      projects[1],
+    );
     expect(
-      findProjectOnChangeRequestHost(projects, { ...reference, repository: "git/team/other" }),
+      findProjectOnChangeRequestHost(projects, {
+        ...reference,
+        repository: "git/team/other",
+      }),
     ).toBe(projects[1]);
-    expect(findProjectForChangeRequest([projects[0]!], reference)).toBeUndefined();
-    expect(findProjectOnChangeRequestHost([projects[0]!], reference)).toBeUndefined();
+    expect(
+      findProjectForChangeRequest([projects[0]!], reference),
+    ).toBeUndefined();
+    expect(
+      findProjectOnChangeRequestHost([projects[0]!], reference),
+    ).toBeUndefined();
   });
 
   it("lets tea resolve the web port for Forgejo SSH remotes", () => {
@@ -317,7 +386,9 @@ describe("findProjectOnChangeRequestHost", () => {
       displayName: "git/team/repo",
       locator: { remoteUrl: "git@forge.example:git/team/repo.git" },
     });
-    const reference = parseChangeRequestUrl("http://forge.example:4000/git/team/repo/pulls/42")!;
+    const reference = parseChangeRequestUrl(
+      "http://forge.example:4000/git/team/repo/pulls/42",
+    )!;
     expect(findProjectForChangeRequest([checkout], reference)).toBe(checkout);
     const aliased = project("forgejo-alias", {
       canonicalKey: "ssh.forge.example/team/repo",
@@ -329,7 +400,10 @@ describe("findProjectOnChangeRequestHost", () => {
     expect(findProjectForChangeRequest([aliased], reference)).toBe(aliased);
     expect(findProjectOnChangeRequestHost([aliased], reference)).toBe(aliased);
     expect(
-      findProjectOnChangeRequestHost([aliased], { ...reference, repository: "git/team/other" }),
+      findProjectOnChangeRequestHost([aliased], {
+        ...reference,
+        repository: "git/team/other",
+      }),
     ).toBe(aliased);
     for (const url of [
       "http://other.example:4000/git/team/repo/pulls/42",
@@ -339,9 +413,13 @@ describe("findProjectOnChangeRequestHost", () => {
       expect(findProjectForChangeRequest([aliased], other)).toBeUndefined();
       expect(findProjectOnChangeRequestHost([aliased], other)).toBeUndefined();
     }
-    const otherMount = parseChangeRequestUrl("http://forge.example:4000/other/team/repo/pulls/42")!;
+    const otherMount = parseChangeRequestUrl(
+      "http://forge.example:4000/other/team/repo/pulls/42",
+    )!;
     expect(findProjectForChangeRequest([aliased], otherMount)).toBeUndefined();
-    expect(findProjectOnChangeRequestHost([aliased], otherMount)).toBeUndefined();
+    expect(
+      findProjectOnChangeRequestHost([aliased], otherMount),
+    ).toBeUndefined();
   });
 
   it("lends any project on the host to a repository nobody has checked out", () => {

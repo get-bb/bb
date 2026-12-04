@@ -31,15 +31,15 @@ Content-Type: application/json
 The **frame token** is a JWT the shell asks the platform for and hands to the frame (page 4). It
 lives five minutes.
 
-| Claim | Value |
-|---|---|
-| `iss` | The platform's address |
-| `aud` | `bb-platform` |
-| `sub` | The member's id |
+| Claim | Value                                            |
+| ----- | ------------------------------------------------ |
+| `iss` | The platform's address                           |
+| `aud` | `bb-platform`                                    |
+| `sub` | The member's id                                  |
 | `app` | The id of the app whose frontend holds the token |
-| `ws` | The workspace the token was made in |
-| `sid` | The sign-in session it came from |
-| `exp` | Five minutes from issue |
+| `ws`  | The workspace the token was made in              |
+| `sid` | The sign-in session it came from                 |
+| `exp` | Five minutes from issue                          |
 
 The platform does these checks in order and stops at the first that fails:
 
@@ -75,21 +75,27 @@ A query or mutation that succeeds answers `200` with the output as the JSON body
 Anything else answers with a status and this body:
 
 ```json
-{ "error": { "name": "Forbidden", "message": "You need \"Change the greeting\" for this.", "from": "platform" } }
+{
+  "error": {
+    "name": "Forbidden",
+    "message": "You need \"Change the greeting\" for this.",
+    "from": "platform"
+  }
+}
 ```
 
-| Name | Status | From |
-|---|---|---|
-| `Unauthenticated` | 401 | platform |
-| `Forbidden` | 403 | platform |
-| `UnknownWorkspace`, `UnknownOperation` | 404 | platform |
-| `UnknownMember` (a backend's call for a member who is not here) | 404 | platform |
-| `InvalidInput` | 400 | platform |
-| `TooManyCalls` (a backend's start with 2,000 calls in flight) | 429 | platform |
-| `BackendUnavailable` | 502 | platform |
-| `Unavailable` ("The platform is stopping.", from the start of its stop until its backends have ended) | 503 | platform |
-| An error the operation declares | 422 | app |
-| Anything else a backend answers | 502, as `BackendFailed` | platform |
+| Name                                                                                                  | Status                  | From     |
+| ----------------------------------------------------------------------------------------------------- | ----------------------- | -------- |
+| `Unauthenticated`                                                                                     | 401                     | platform |
+| `Forbidden`                                                                                           | 403                     | platform |
+| `UnknownWorkspace`, `UnknownOperation`                                                                | 404                     | platform |
+| `UnknownMember` (a backend's call for a member who is not here)                                       | 404                     | platform |
+| `InvalidInput`                                                                                        | 400                     | platform |
+| `TooManyCalls` (a backend's start with 2,000 calls in flight)                                         | 429                     | platform |
+| `BackendUnavailable`                                                                                  | 502                     | platform |
+| `Unavailable` ("The platform is stopping.", from the start of its stop until its backends have ended) | 503                     | platform |
+| An error the operation declares                                                                       | 422                     | app      |
+| Anything else a backend answers                                                                       | 502, as `BackendFailed` | platform |
 
 `message` is a sentence a person can be shown.
 
@@ -97,18 +103,18 @@ Anything else answers with a status and this body:
 
 The platform starts each backend with this environment, and nothing else:
 
-| Variable | Value |
-|---|---|
-| `PORT` | The port to listen on, on `127.0.0.1` |
-| `BB_APP` | The app's id |
-| `BB_WORKSPACE` | The workspace's id |
-| `BB_PLATFORM_URL` | The platform's address, as the backend should reach it |
-| `BB_PUBLIC_URL` | The platform's address as people and other machines reach it (`BB_BOX_URL`), for links the backend hands out. Only the backend's open routes (page 3) are reached there without a member. |
-| `BB_OPEN_URL` | Where the backend's open routes are: `<BB_PUBLIC_URL>/open/<app-id>` |
-| `BB_JWKS_URL` | Where the platform's public keys are |
-| `BB_DATA_DIR` | A directory of the app's own that survives restarts |
-| `BB_APP_TOKEN` | A secret for this start of this backend. It proves which app is calling when the backend calls the platform (below, "A backend calling the platform"). |
-| `BB_APP_SECRET` | The app's own secret, the same on every start (below, "An app's secret"). |
+| Variable          | Value                                                                                                                                                                                     |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`            | The port to listen on, on `127.0.0.1`                                                                                                                                                     |
+| `BB_APP`          | The app's id                                                                                                                                                                              |
+| `BB_WORKSPACE`    | The workspace's id                                                                                                                                                                        |
+| `BB_PLATFORM_URL` | The platform's address, as the backend should reach it                                                                                                                                    |
+| `BB_PUBLIC_URL`   | The platform's address as people and other machines reach it (`BB_BOX_URL`), for links the backend hands out. Only the backend's open routes (page 3) are reached there without a member. |
+| `BB_OPEN_URL`     | Where the backend's open routes are: `<BB_PUBLIC_URL>/open/<app-id>`                                                                                                                      |
+| `BB_JWKS_URL`     | Where the platform's public keys are                                                                                                                                                      |
+| `BB_DATA_DIR`     | A directory of the app's own that survives restarts                                                                                                                                       |
+| `BB_APP_TOKEN`    | A secret for this start of this backend. It proves which app is calling when the backend calls the platform (below, "A backend calling the platform").                                    |
+| `BB_APP_SECRET`   | The app's own secret, the same on every start (below, "An app's secret").                                                                                                                 |
 
 and, from the platform's own environment, only these, when they are set:
 
@@ -163,7 +169,7 @@ read the backend's starting environment (`/proc/<pid>/environ` on Linux), as it 
 other file the platform's user can (below).
 
 The backend is ready when `GET /bb/health` answers `200`: from then on the platform routes calls
-to it (it is *routed*). What it publishes before then is held until it is (page 3). The
+to it (it is _routed_). What it publishes before then is held until it is (page 3). The
 platform restarts a backend that exits, waiting longer after each quick failure, and tells the
 frames that use it (page 3, "A backend's state").
 
@@ -179,19 +185,19 @@ Content-Type: application/json
 
 The **caller token** is a JWT that lives 60 seconds and is made for this one call.
 
-| Claim | Value |
-|---|---|
-| `iss` | The platform's address |
-| `aud` | The id of the app being called |
-| `sub` | The member's id; absent when a backend calls with no member |
-| `name`, `email` | The member's, for display; absent with no member |
-| `role` | `owner` or `member`; absent with no member |
-| `ws` | The workspace's id |
-| `app` | The id of the app that made the call: the frame's app, or the calling backend's |
-| `via` | `browser` for a frame's call; `app` for a backend's. Later `agent`, `cli`. |
-| `op` | `<api-name>/<operation>` |
-| `jti` | Unique per call |
-| `exp` | 60 seconds from issue |
+| Claim           | Value                                                                           |
+| --------------- | ------------------------------------------------------------------------------- |
+| `iss`           | The platform's address                                                          |
+| `aud`           | The id of the app being called                                                  |
+| `sub`           | The member's id; absent when a backend calls with no member                     |
+| `name`, `email` | The member's, for display; absent with no member                                |
+| `role`          | `owner` or `member`; absent with no member                                      |
+| `ws`            | The workspace's id                                                              |
+| `app`           | The id of the app that made the call: the frame's app, or the calling backend's |
+| `via`           | `browser` for a frame's call; `app` for a backend's. Later `agent`, `cli`.      |
+| `op`            | `<api-name>/<operation>`                                                        |
+| `jti`           | Unique per call                                                                 |
+| `exp`           | 60 seconds from issue                                                           |
 
 **A backend must refuse a call (`401`) unless** the token verifies against the platform's keys,
 is not expired, has `aud` equal to its own `BB_APP`, and has `op` equal to the operation it was
@@ -221,13 +227,13 @@ A backend calls the platform at `BB_PLATFORM_URL` with `Authorization: Bearer <B
 These calls are answered only on that loopback address (`Host` exactly `127.0.0.1:<port>`, no
 `X-Forwarded-For` or `Forwarded`: `403` otherwise), and a missing or unknown token is `401`.
 
-| Call | What |
-|---|---|
-| `POST /bb/publish` | Publish an event (page 3) |
-| `POST /bb/revoke` | End members' subscriptions to a key (page 3) |
-| `GET /bb/members` | The workspace's members now |
-| `GET /bb/members/removed?after=<cursor>&wait=<seconds>` | The members removed since a cursor |
-| `GET /bb/members/joined?after=<cursor>&wait=<seconds>` | The members who joined since a cursor |
+| Call                                                    | What                                         |
+| ------------------------------------------------------- | -------------------------------------------- |
+| `POST /bb/publish`                                      | Publish an event (page 3)                    |
+| `POST /bb/revoke`                                       | End members' subscriptions to a key (page 3) |
+| `GET /bb/members`                                       | The workspace's members now                  |
+| `GET /bb/members/removed?after=<cursor>&wait=<seconds>` | The members removed since a cursor           |
+| `GET /bb/members/joined?after=<cursor>&wait=<seconds>`  | The members who joined since a cursor        |
 
 `GET /bb/members` answers
 `{ "members": [{ "id": "mem_...", "name": "Ada", "email": "ada@example.com", "role": "owner" }] }`,

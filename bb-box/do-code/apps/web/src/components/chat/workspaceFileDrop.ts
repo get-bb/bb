@@ -27,7 +27,10 @@ function isFileDrag(event: WorkspaceFileDragEvent): boolean {
 }
 
 function movedWithinDropTarget(event: WorkspaceFileDragEvent): boolean {
-  return event.relatedTarget !== null && event.currentTarget.contains(event.relatedTarget as Node);
+  return (
+    event.relatedTarget !== null &&
+    event.currentTarget.contains(event.relatedTarget as Node)
+  );
 }
 
 export function splitTransferredFiles(

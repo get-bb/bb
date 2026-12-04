@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { getTerminalLabel, nextTerminalId, resolveTerminalSessionLabel } from "./terminalLabels.ts";
+import {
+  getTerminalLabel,
+  nextTerminalId,
+  resolveTerminalSessionLabel,
+} from "./terminalLabels.ts";
 
 const DEFAULT_TERMINAL_ID = "term-1";
 
@@ -17,7 +21,9 @@ describe("getTerminalLabel", () => {
   });
 
   it("keeps a numbered label for terminals allocated without host metadata", () => {
-    expect(getTerminalLabel("term-2-783c91cc-a413-47c7-8312-c2a5a1f05e40")).toBe("Terminal 2");
+    expect(
+      getTerminalLabel("term-2-783c91cc-a413-47c7-8312-c2a5a1f05e40"),
+    ).toBe("Terminal 2");
   });
 });
 
@@ -28,8 +34,12 @@ describe("resolveTerminalSessionLabel", () => {
   });
 
   it("falls back to getTerminalLabel when summary is missing or blank", () => {
-    expect(resolveTerminalSessionLabel(DEFAULT_TERMINAL_ID, { label: "   " })).toBe("Terminal 1");
-    expect(resolveTerminalSessionLabel(DEFAULT_TERMINAL_ID, null)).toBe("Terminal 1");
+    expect(
+      resolveTerminalSessionLabel(DEFAULT_TERMINAL_ID, { label: "   " }),
+    ).toBe("Terminal 1");
+    expect(resolveTerminalSessionLabel(DEFAULT_TERMINAL_ID, null)).toBe(
+      "Terminal 1",
+    );
     expect(resolveTerminalSessionLabel("term-2", undefined)).toBe("Terminal 2");
   });
 });
@@ -40,7 +50,9 @@ describe("nextTerminalId", () => {
   });
 
   it("skips over taken term-N slots", () => {
-    expect(nextTerminalId([DEFAULT_TERMINAL_ID, "term-2", "term-3"])).toBe("term-4");
+    expect(nextTerminalId([DEFAULT_TERMINAL_ID, "term-2", "term-3"])).toBe(
+      "term-4",
+    );
     expect(nextTerminalId([DEFAULT_TERMINAL_ID, "term-3"])).toBe("term-2");
     expect(nextTerminalId(["term-2", "term-3"])).toBe("term-1");
   });
@@ -52,7 +64,10 @@ describe("nextTerminalId", () => {
 
   it("avoids unseen sessions when metadata is unavailable and resumes normal numbering", () => {
     const first = nextTerminalId([], "783c91cc-a413-47c7-8312-c2a5a1f05e40");
-    const second = nextTerminalId([first], "102315fc-ceef-45c4-b978-c4d4947d3c26");
+    const second = nextTerminalId(
+      [first],
+      "102315fc-ceef-45c4-b978-c4d4947d3c26",
+    );
     expect(first).not.toBe(DEFAULT_TERMINAL_ID);
     expect(second).not.toBe(first);
     expect(getTerminalLabel(second)).toBe("Terminal 2");

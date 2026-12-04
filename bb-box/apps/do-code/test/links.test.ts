@@ -6,7 +6,11 @@
  * workspace, the same link is refused; so is one past its time, and one changed to name anything
  * else.
  */
-import { fileAttachmentId, imageAttachmentId, type ThreadState } from "@do-code/protocol";
+import {
+  fileAttachmentId,
+  imageAttachmentId,
+  type ThreadState,
+} from "@do-code/protocol";
 import { signPageLink } from "@do-code/server";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
@@ -16,7 +20,14 @@ import {
   waitUntil,
   withTwo,
 } from "../../../platform/test/platform.ts";
-import { Client, doCodeApps, doCodeSecret, echoEnv, requestId, settled } from "./helpers.ts";
+import {
+  Client,
+  doCodeApps,
+  doCodeSecret,
+  echoEnv,
+  requestId,
+  settled,
+} from "./helpers.ts";
 
 let platform: Running;
 let ws: string;
@@ -26,7 +37,11 @@ let bea: Client;
 let beaId: string;
 
 beforeAll(async () => {
-  ({ platform, workspace: ws, ...people } = await withTwo({ apps: doCodeApps(), env: echoEnv }));
+  ({
+    platform,
+    workspace: ws,
+    ...people
+  } = await withTwo({ apps: doCodeApps(), env: echoEnv }));
   await platform.waitFor(/\[do-code\] ready/);
   ada = new Client(platform, people.ada, ws);
   bea = new Client(platform, people.bea, ws);
@@ -45,7 +60,8 @@ const PIXEL = Buffer.from(
 const PAGES = "/open/do-code/pages/";
 
 /** What a link answers, asked with no session: only the link itself is sent. */
-const read = (url: string) => fetch(new URL(url, platform.url), { redirect: "manual" });
+const read = (url: string) =>
+  fetch(new URL(url, platform.url), { redirect: "manual" });
 /** A link's status and words, for a refusal. */
 const answer = async (url: string) => {
   const response = await read(url);
@@ -54,15 +70,29 @@ const answer = async (url: string) => {
 const NOTHING = "404 There is nothing here.";
 
 type Link = { url: string; expiresAt: number };
-const link = async (client: Client, input: { kind: string; threadId?: string; id: string }) =>
-  (await client.ok("pages.link", input)) as Link;
+const link = async (
+  client: Client,
+  input: { kind: string; threadId?: string; id: string },
+) => (await client.ok("pages.link", input)) as Link;
 
 /** Something said to a thread, once the agent has answered it. */
-async function said(threadId: string, text: string, more: Record<string, unknown> = {}) {
+async function said(
+  threadId: string,
+  text: string,
+  more: Record<string, unknown> = {},
+) {
   const view = await ada.follow(threadId);
   const before = view.state?.messages.length ?? 0;
-  await ada.ok("threads.send", { threadId, text, requestId: requestId(), ...more });
-  return view.until((state: ThreadState) => settled(state) && state.messages.length > before + 1);
+  await ada.ok("threads.send", {
+    threadId,
+    text,
+    requestId: requestId(),
+    ...more,
+  });
+  return view.until(
+    (state: ThreadState) =>
+      settled(state) && state.messages.length > before + 1,
+  );
 }
 
 /** A thread of Ada's, shared, with a first reply. */
@@ -88,8 +118,14 @@ describe("links and pages", () => {
       visuals: { id: string; title: string }[];
     };
     expect(visuals.map((one) => one.title)).toEqual(["Signups by week"]);
-    const visual = await link(bea, { kind: "visual", threadId, id: visuals[0]!.id });
-    expect(new URL(visual.url).pathname.startsWith(`${PAGES}visual/`)).toBe(true);
+    const visual = await link(bea, {
+      kind: "visual",
+      threadId,
+      id: visuals[0]!.id,
+    });
+    expect(new URL(visual.url).pathname.startsWith(`${PAGES}visual/`)).toBe(
+      true,
+    );
     const page = await read(visual.url);
     expect(page.status).toBe(200);
     expect(await page.text()).toContain("hello visual");
@@ -98,7 +134,11 @@ describe("links and pages", () => {
     expect(policies).toContain("default-src 'none'");
     expect(policies).toContain("sandbox allow-scripts allow-forms");
     expect(
-      ((await bea.ok("visuals.get", { threadId, id: visuals[0]!.id })) as { html: string }).html,
+      (
+        (await bea.ok("visuals.get", { threadId, id: visuals[0]!.id })) as {
+          html: string;
+        }
+      ).html,
     ).toContain("hello visual");
 
     // A panel pinned beside the thread, the same for everyone in it.
@@ -125,9 +165,13 @@ describe("links and pages", () => {
         }
       ).html,
     ).toContain("pinned");
-    expect(await bea.ok("panels.list", { threadId })).toMatchObject({ panels: [{ id: "notes" }] });
+    expect(await bea.ok("panels.list", { threadId })).toMatchObject({
+      panels: [{ id: "notes" }],
+    });
     // Closed by its creator, for everyone; a reader cannot.
-    expect((await bea.call("panels.close", { threadId, panelId: "notes" })).status).toBe(422);
+    expect(
+      (await bea.call("panels.close", { threadId, panelId: "notes" })).status,
+    ).toBe(422);
     await ada.ok("panels.close", { threadId, panelId: "notes" });
     expect(await ada.ok("pages.panels", { threadId })).toEqual({ panels: [] });
 
@@ -137,12 +181,21 @@ describe("links and pages", () => {
       size: bytes.length,
       contentType: "text/plain",
     })) as { id: string; url: string };
-    expect((await fetch(place.url, { method: "POST", body: bytes })).status).toBe(204);
+    expect(
+      (await fetch(place.url, { method: "POST", body: bytes })).status,
+    ).toBe(204);
     const messageId = `m-${requestId()}`;
     await said(threadId, "look at these", {
       messageId,
       images: [{ mimeType: "image/png", data: PIXEL.toString("base64") }],
-      files: [{ id: place.id, name: "todo.txt", mimeType: "text/plain", size: bytes.length }],
+      files: [
+        {
+          id: place.id,
+          name: "todo.txt",
+          mimeType: "text/plain",
+          size: bytes.length,
+        },
+      ],
     });
     for (const reader of [ada, bea]) {
       const picture = await read(
@@ -160,8 +213,12 @@ describe("links and pages", () => {
 
       // A thread's file is linked by its upload's id (`fileOfAttachmentId` reads it from the
       // attachment's).
-      expect(fileAttachmentId(threadId, place.id)).toBe(`${place.id}-${threadId}`);
-      const file = await read((await link(reader, { kind: "file", threadId, id: place.id })).url);
+      expect(fileAttachmentId(threadId, place.id)).toBe(
+        `${place.id}-${threadId}`,
+      );
+      const file = await read(
+        (await link(reader, { kind: "file", threadId, id: place.id })).url,
+      );
       expect(file.status).toBe(200);
       // Not shown in a page: a download.
       expect(file.headers.get("content-disposition")).toMatch(/^attachment/);
@@ -185,14 +242,20 @@ describe("links and pages", () => {
     const secret = doCodeSecret(platform.dataDir);
     const base = new URL(PAGES, platform.url).href;
     const signed = (expiresAt: number) =>
-      signPageLink(secret.trim(), { kind: "image", threadId, id, userId: beaId, expiresAt }, base);
+      signPageLink(
+        secret.trim(),
+        { kind: "image", threadId, id, userId: beaId, expiresAt },
+        base,
+      );
     expect(await answer(await signed(Date.now() - 1000))).toBe(NOTHING);
     expect((await read(await signed(Date.now() + 60_000))).status).toBe(200);
 
     // The same signature over another thing: another picture, another kind, another thread,
     // another person.
     const url = new URL(good.url);
-    const changed = (change: (path: string[], query: URLSearchParams) => void) => {
+    const changed = (
+      change: (path: string[], query: URLSearchParams) => void,
+    ) => {
       const next = new URL(url);
       const path = next.pathname.split("/");
       change(path, next.searchParams);
@@ -201,11 +264,16 @@ describe("links and pages", () => {
     };
     const other = await sharedThread();
     for (const forged of [
-      changed((path) => (path[path.length - 1] = imageAttachmentId(threadId, messageId, 1)!)),
+      changed(
+        (path) =>
+          (path[path.length - 1] = imageAttachmentId(threadId, messageId, 1)!),
+      ),
       changed((path) => (path[path.length - 3] = "file")),
       changed((path) => (path[path.length - 2] = other)),
       changed((_path, query) => query.set("u", "someone-else")),
-      changed((_path, query) => query.set("e", String(Number(query.get("e")) + 1))),
+      changed((_path, query) =>
+        query.set("e", String(Number(query.get("e")) + 1)),
+      ),
     ]) {
       expect(await answer(forged)).toBe(NOTHING);
     }
@@ -215,15 +283,25 @@ describe("links and pages", () => {
     // A shared thread made private.
     const thread = await sharedThread();
     await said(thread, visualTool("Plan", "for now everyone's"));
-    const { visuals } = (await bea.ok("visuals.list", { threadId: thread })) as {
+    const { visuals } = (await bea.ok("visuals.list", {
+      threadId: thread,
+    })) as {
       visuals: { id: string }[];
     };
-    const inPrivate = await link(bea, { kind: "visual", threadId: thread, id: visuals[0]!.id });
+    const inPrivate = await link(bea, {
+      kind: "visual",
+      threadId: thread,
+      id: visuals[0]!.id,
+    });
     expect((await read(inPrivate.url)).status).toBe(200);
     await ada.ok("threads.update", { threadId: thread, private: true });
     expect(await answer(inPrivate.url)).toBe(NOTHING);
     // Ada's own link to it still opens.
-    const hers = await link(ada, { kind: "visual", threadId: thread, id: visuals[0]!.id });
+    const hers = await link(ada, {
+      kind: "visual",
+      threadId: thread,
+      id: visuals[0]!.id,
+    });
     expect((await read(hers.url)).status).toBe(200);
 
     // Out of the workspace: a shared thread's visual and an upload of her own.
@@ -242,18 +320,30 @@ describe("links and pages", () => {
       id: string;
       url: string;
     };
-    expect((await fetch(place.url, { method: "POST", body: bytes })).status).toBe(204);
+    expect(
+      (await fetch(place.url, { method: "POST", body: bytes })).status,
+    ).toBe(204);
     const upload = await link(bea, { kind: "upload", id: place.id });
     expect((await read(inShared.url)).status).toBe(200);
     expect((await read(upload.url)).status).toBe(200);
 
-    const member = (await people.bea.call("GET", "/shell/me")).body.me.id as string;
-    expect((await people.ada.call("DELETE", `/shell/members/${member}`)).status).toBe(200);
+    const member = (await people.bea.call("GET", "/shell/me")).body.me
+      .id as string;
+    expect(
+      (await people.ada.call("DELETE", `/shell/members/${member}`)).status,
+    ).toBe(200);
     // Do Code is told of the removal by the platform: in a moment, every link of hers is refused.
-    await waitUntil(async () => (await answer(inShared.url)) === NOTHING, 30_000);
+    await waitUntil(
+      async () => (await answer(inShared.url)) === NOTHING,
+      30_000,
+    );
     expect(await answer(upload.url)).toBe(NOTHING);
     // The thread is still there for those who are members.
-    const again = await link(ada, { kind: "visual", threadId: shared, id: listed.visuals[0]!.id });
+    const again = await link(ada, {
+      kind: "visual",
+      threadId: shared,
+      id: listed.visuals[0]!.id,
+    });
     expect((await read(again.url)).status).toBe(200);
   });
 });

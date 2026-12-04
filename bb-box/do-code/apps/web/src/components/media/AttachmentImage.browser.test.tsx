@@ -14,7 +14,8 @@ const jpeg = new File(["jpeg"], "photo.jpg", { type: "image/jpeg" });
 // A source the browser can show, so the only decode error is the one the test dispatches. (An
 // address it cannot load fails by itself, sometimes before the test has looked: under load the
 // fetch was already made when "not fetched yet" was asserted.)
-const shown = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+const shown =
+  "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 
 function setup() {
   fetchImage.mockReset().mockResolvedValue(new Response(new Blob(["heic"])));
@@ -39,8 +40,13 @@ async function failDecode(screen: Screen) {
   return img;
 }
 
-function expectDecodeErrorFor(onError: ReturnType<typeof vi.fn>, img: HTMLImageElement) {
-  expect(onError).toHaveBeenCalledWith(expect.objectContaining({ type: "error", target: img }));
+function expectDecodeErrorFor(
+  onError: ReturnType<typeof vi.fn>,
+  img: HTMLImageElement,
+) {
+  expect(onError).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "error", target: img }),
+  );
 }
 
 it.each([
@@ -51,14 +57,20 @@ it.each([
   async ({ name, mimeType }) => {
     setup();
     using _fetch = stubGlobal("fetch", fetchImage);
-    using _createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:jpeg");
-    using _revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(revokeUrl);
+    using _createUrl = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:jpeg");
+    using _revokeUrl = vi
+      .spyOn(URL, "revokeObjectURL")
+      .mockImplementation(revokeUrl);
     await using screen = await render(
       <AttachmentImage src={shown} name={name} mimeType={mimeType} />,
     );
     expect(fetchImage).not.toHaveBeenCalled();
     await failDecode(screen);
-    await vi.waitFor(() => expect(image(screen).getAttribute("src")).toBe("blob:jpeg"));
+    await vi.waitFor(() =>
+      expect(image(screen).getAttribute("src")).toBe("blob:jpeg"),
+    );
     expect(prepareImageForAttachment).toHaveBeenCalledWith(
       expect.objectContaining({ name, type: "image/heic" }),
       50 * 1024 * 1024,
@@ -71,8 +83,12 @@ it.each([
 it("leaves PNG errors to the caller without fetching or converting", async () => {
   setup();
   using _fetch = stubGlobal("fetch", fetchImage);
-  using _createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:jpeg");
-  using _revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(revokeUrl);
+  using _createUrl = vi
+    .spyOn(URL, "createObjectURL")
+    .mockReturnValue("blob:jpeg");
+  using _revokeUrl = vi
+    .spyOn(URL, "revokeObjectURL")
+    .mockImplementation(revokeUrl);
   const onError = vi.fn();
   await using screen = await render(
     <AttachmentImage src="blob:png" name="photo.png" onError={onError} />,
@@ -84,10 +100,17 @@ it("leaves PNG errors to the caller without fetching or converting", async () =>
 it("reports failed HEIC conversion through the existing error handler", async () => {
   setup();
   using _fetch = stubGlobal("fetch", fetchImage);
-  using _createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:jpeg");
-  using _revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(revokeUrl);
+  using _createUrl = vi
+    .spyOn(URL, "createObjectURL")
+    .mockReturnValue("blob:jpeg");
+  using _revokeUrl = vi
+    .spyOn(URL, "revokeObjectURL")
+    .mockImplementation(revokeUrl);
   const onError = vi.fn();
-  vi.mocked(prepareImageForAttachment).mockResolvedValue({ ok: false, reason: "unreadable" });
+  vi.mocked(prepareImageForAttachment).mockResolvedValue({
+    ok: false,
+    reason: "unreadable",
+  });
   await using screen = await render(
     <AttachmentImage src="blob:heic" name="photo.heif" onError={onError} />,
   );
@@ -98,17 +121,27 @@ it("reports failed HEIC conversion through the existing error handler", async ()
 it("discards an old decode when navigating to a different source", async () => {
   setup();
   using _fetch = stubGlobal("fetch", fetchImage);
-  using _createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:jpeg");
-  using _revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(revokeUrl);
-  let finishDecode!: (result: Awaited<ReturnType<typeof prepareImageForAttachment>>) => void;
+  using _createUrl = vi
+    .spyOn(URL, "createObjectURL")
+    .mockReturnValue("blob:jpeg");
+  using _revokeUrl = vi
+    .spyOn(URL, "revokeObjectURL")
+    .mockImplementation(revokeUrl);
+  let finishDecode!: (
+    result: Awaited<ReturnType<typeof prepareImageForAttachment>>,
+  ) => void;
   vi.mocked(prepareImageForAttachment).mockReturnValue(
     new Promise((resolve) => {
       finishDecode = resolve;
     }),
   );
-  await using screen = await render(<AttachmentImage src="blob:first" name="photo.heic" />);
+  await using screen = await render(
+    <AttachmentImage src="blob:first" name="photo.heic" />,
+  );
   await failDecode(screen);
-  await screen.rerender(<AttachmentImage src="blob:second" name="photo.heic" />);
+  await screen.rerender(
+    <AttachmentImage src="blob:second" name="photo.heic" />,
+  );
   await act(() => finishDecode({ ok: true, file: jpeg, recompressed: true }));
   expect(image(screen).getAttribute("src")).toBe("blob:second");
   expect(URL.createObjectURL).not.toHaveBeenCalled();

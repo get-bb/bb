@@ -25,7 +25,9 @@ describe("async attachment references", () => {
     const promptRef = { current: "Draft A original" };
     const editor = { text: promptRef.current, caret: 4 };
     const insertReferences = vi.fn(() => {
-      const next = ensureInlineContextReferences(promptRef.current, [imageContextReference(image)]);
+      const next = ensureInlineContextReferences(promptRef.current, [
+        imageContextReference(image),
+      ]);
       store.setPrompt(targetA, next);
       promptRef.current = next;
       editor.text = next;
@@ -65,7 +67,9 @@ describe("async attachment references", () => {
     expect(await pending).toBe(true);
 
     expect(store.getComposerDraft(targetA)?.prompt).toBe(
-      ensureInlineContextReferences("Draft A original updated", [imageContextReference(image)]),
+      ensureInlineContextReferences("Draft A original updated", [
+        imageContextReference(image),
+      ]),
     );
     expect(store.getComposerDraft(targetA)?.images).toEqual([image]);
     expect(store.getComposerDraft(targetB)?.prompt).toBe("Draft B original");

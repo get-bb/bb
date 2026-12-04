@@ -8,7 +8,9 @@ import {
 import { act, fakeTimers, render, stubGlobal } from "../../test/render";
 import { RightPanelTabs } from "./RightPanelTabs";
 
-vi.mock("~/hooks/useTheme", () => ({ useTheme: () => ({ resolvedTheme: "light" }) }));
+vi.mock("~/hooks/useTheme", () => ({
+  useTheme: () => ({ resolvedTheme: "light" }),
+}));
 
 const noop = () => undefined;
 // An Astryx menu is drawn in a popover layer, which stays in the page while closed.
@@ -91,8 +93,15 @@ async function renderPanel(
 }
 
 async function press(key: string, options: KeyboardEventInit = {}) {
-  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options });
-  await act(() => (document.activeElement ?? document.body).dispatchEvent(event));
+  const event = new KeyboardEvent("keydown", {
+    key,
+    bubbles: true,
+    cancelable: true,
+    ...options,
+  });
+  await act(() =>
+    (document.activeElement ?? document.body).dispatchEvent(event),
+  );
   await settle();
   return event;
 }
@@ -109,7 +118,9 @@ describe("right panel new-tab shortcut", () => {
       expect(event.defaultPrevented).toBe(true);
       // do-code: the menu lists the surfaces available for the thread and no others.
       expect(document.querySelector(OPEN_MENU)?.textContent).toContain("Files");
-      expect(document.querySelector(OPEN_MENU)?.textContent).not.toContain("Linked pull requests");
+      expect(document.querySelector(OPEN_MENU)?.textContent).not.toContain(
+        "Linked pull requests",
+      );
       expect(document.activeElement?.closest('[role="menu"]')).not.toBeNull();
       expect(
         (
@@ -185,7 +196,9 @@ describe("right panel new-tab shortcut", () => {
   it("uses a custom binding from a text field and closes on Escape", async () => {
     const input = document.createElement("input");
     await using screen = await renderPanel({
-      keybindings: compileResolvedKeybindingsConfig([{ key: "mod+y", command: "rightPanel.new" }]),
+      keybindings: compileResolvedKeybindingsConfig([
+        { key: "mod+y", command: "rightPanel.new" },
+      ]),
     });
     document.body.append(input);
     using _input = { [Symbol.dispose]: () => input.remove() };
@@ -197,8 +210,14 @@ describe("right panel new-tab shortcut", () => {
     expect(document.querySelector(OPEN_MENU)).toBeNull();
     // The menu hands focus back to its trigger once its close finishes, a few frames later.
     // Timers are fake here, so advance them instead of polling in real time.
-    const trigger = screen.container.querySelector('[aria-label="Add panel surface"]');
-    for (let frame = 0; frame < 10 && document.activeElement !== trigger; frame++) {
+    const trigger = screen.container.querySelector(
+      '[aria-label="Add panel surface"]',
+    );
+    for (
+      let frame = 0;
+      frame < 10 && document.activeElement !== trigger;
+      frame++
+    ) {
       await act(() => vi.advanceTimersToNextFrame());
     }
     expect(document.activeElement).toBe(trigger);
@@ -206,7 +225,9 @@ describe("right panel new-tab shortcut", () => {
 
   it("does not open over a modal dialog or during text composition", async () => {
     await using screen = await renderPanel();
-    expect((await press("t", { metaKey: true, isComposing: true })).defaultPrevented).toBe(false);
+    expect(
+      (await press("t", { metaKey: true, isComposing: true })).defaultPrevented,
+    ).toBe(false);
     const dialog = document.createElement("dialog");
     dialog.setAttribute("aria-modal", "true");
     screen.container.append(dialog);
@@ -272,9 +293,15 @@ describe("right panel tab middle click", () => {
       onActivate,
       onCloseSurface,
     });
-    const tabLabel = screen.container.querySelector("[data-active-tab] span.truncate")!;
+    const tabLabel = screen.container.querySelector(
+      "[data-active-tab] span.truncate",
+    )!;
     const mouse = async (type: string, button: number) => {
-      const event = new MouseEvent(type, { button, bubbles: true, cancelable: true });
+      const event = new MouseEvent(type, {
+        button,
+        bubbles: true,
+        cancelable: true,
+      });
       await act(() => tabLabel.dispatchEvent(event));
       return event;
     };
@@ -301,11 +328,18 @@ describe("right panel tab middle click", () => {
     const reopen = vi.fn();
     await using screen = await renderPanel({
       extraSurfaceActions: [
-        { id: "notes", label: "Field notes", icon: () => null, onClick: reopen },
+        {
+          id: "notes",
+          label: "Field notes",
+          icon: () => null,
+          onClick: reopen,
+        },
       ],
     });
     // The launcher's letters are the surfaces' alone: "f" is Files, not the entry that begins so.
-    const launcher = screen.container.querySelector('[aria-label="Open in this panel"]');
+    const launcher = screen.container.querySelector(
+      '[aria-label="Open in this panel"]',
+    );
     expect(launcher?.getAttribute("data-surface-launcher-keys")).toBe("F");
     expect(launcher?.textContent).toMatch(/Files.*Field notes/);
     await press("f");
@@ -320,7 +354,9 @@ describe("right panel tab middle click", () => {
 
     // The menu lists it under the surfaces, and its own arrow keys reach it.
     await press("t", { metaKey: true });
-    expect(document.querySelector(OPEN_MENU)?.textContent).toMatch(/Files.*Field notes/);
+    expect(document.querySelector(OPEN_MENU)?.textContent).toMatch(
+      /Files.*Field notes/,
+    );
     for (let presses = 0; presses < 3; presses += 1) {
       if (document.activeElement?.textContent === "Field notes") break;
       await press("ArrowDown");

@@ -28,7 +28,9 @@ export function flag(initial = false): Flag {
       for (const resolve of cleared) resolve();
     },
     cleared: () =>
-      current ? new Promise<void>((resolve) => void waiting.push(resolve)) : Promise.resolve(),
+      current
+        ? new Promise<void>((resolve) => void waiting.push(resolve))
+        : Promise.resolve(),
   };
 }
 
@@ -109,7 +111,13 @@ export function sendLine<Message>(): SendLine<Message> {
   return {
     mustWait: (holds) => line.length > 0 || holds.some((hold) => hold.current),
     hold({ id, message, holds, send, giveBack }) {
-      const one: Held<Message> = { id, message, cancelled: false, taken: false, handed: false };
+      const one: Held<Message> = {
+        id,
+        message,
+        cancelled: false,
+        taken: false,
+        handed: false,
+      };
       line = [...line, one];
       changed();
       const done = tail.then(() => run(one, holds, send, giveBack));
@@ -140,6 +148,9 @@ export function sendLine<Message>(): SendLine<Message> {
  * The composer's words once messages that waited are given back: theirs first, in the order
  * pressed, then whatever was written since, a blank line between each.
  */
-export function wordsGivenBack(given: ReadonlyArray<string>, now: string): string {
+export function wordsGivenBack(
+  given: ReadonlyArray<string>,
+  now: string,
+): string {
   return [...given, now].filter((words) => words.trim() !== "").join("\n\n");
 }

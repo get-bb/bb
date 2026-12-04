@@ -1,6 +1,10 @@
 import { Schema } from "effect";
 
-import { EnvironmentId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  EnvironmentId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import {
   PREVIEW_VIEWPORT_MAX_AREA,
   PreviewRenderedViewportSize,
@@ -22,8 +26,14 @@ const PROFILE_GUIDANCE =
 const OptionalTimeoutMs = Schema.optional(
   Schema.Int.check(Schema.isGreaterThan(0))
     .check(Schema.isLessThanOrEqualTo(60_000))
-    .annotate({ description: "Maximum wait in milliseconds. Defaults to 15000; maximum 60000." }),
-).annotate({ description: "Maximum wait in milliseconds. Defaults to 15000; maximum 60000." });
+    .annotate({
+      description:
+        "Maximum wait in milliseconds. Defaults to 15000; maximum 60000.",
+    }),
+).annotate({
+  description:
+    "Maximum wait in milliseconds. Defaults to 15000; maximum 60000.",
+});
 
 const PREVIEW_AUTOMATION_V1_OPERATIONS = [
   "status",
@@ -55,7 +65,9 @@ const PREVIEW_AUTOMATION_SERVER_OPERATIONS = [
   "select",
   "drag",
 ] as const;
-const PreviewAutomationOperation = Schema.Literals(PREVIEW_AUTOMATION_SERVER_OPERATIONS);
+const PreviewAutomationOperation = Schema.Literals(
+  PREVIEW_AUTOMATION_SERVER_OPERATIONS,
+);
 type PreviewAutomationOperation = typeof PreviewAutomationOperation.Type;
 
 const PreviewAutomationTabTargetFields = {
@@ -70,7 +82,11 @@ const PreviewAutomationTabTargetFields = {
   }),
 };
 
-const PreviewAutomationTabOwner = Schema.Literals(["agent", "human", "unclaimed"]);
+const PreviewAutomationTabOwner = Schema.Literals([
+  "agent",
+  "human",
+  "unclaimed",
+]);
 
 const PreviewAutomationProfile = Schema.Struct({
   id: BrowserProfileId,
@@ -105,7 +121,9 @@ export const PreviewAutomationStatus = Schema.Struct({
   viewportSetting: Schema.optional(PreviewViewportSetting),
   viewport: Schema.optional(PreviewRenderedViewportSize),
   fileChooser: Schema.optional(
-    Schema.NullOr(Schema.Struct({ multiple: Schema.Boolean, accept: Schema.String })),
+    Schema.NullOr(
+      Schema.Struct({ multiple: Schema.Boolean, accept: Schema.String }),
+    ),
   ),
   downloads: Schema.optional(
     Schema.Array(
@@ -191,24 +209,29 @@ export const PreviewAutomationResizeInput = Schema.Struct({
   }),
   preset: Schema.optional(
     PreviewViewportPresetId.annotate({
-      description: "Named viewport from Chrome DevTools' standard device catalog.",
+      description:
+        "Named viewport from Chrome DevTools' standard device catalog.",
     }),
   ).annotate({
     description: "Named device size. Required only when mode is preset.",
   }),
   width: Schema.optional(
     PreviewViewportSize.fields.width.annotate({
-      description: "Freeform viewport width in CSS pixels. Required only in freeform mode.",
+      description:
+        "Freeform viewport width in CSS pixels. Required only in freeform mode.",
     }),
   ).annotate({
-    description: "Freeform viewport width in CSS pixels. Required only in freeform mode.",
+    description:
+      "Freeform viewport width in CSS pixels. Required only in freeform mode.",
   }),
   height: Schema.optional(
     PreviewViewportSize.fields.height.annotate({
-      description: "Freeform viewport height in CSS pixels. Required only in freeform mode.",
+      description:
+        "Freeform viewport height in CSS pixels. Required only in freeform mode.",
     }),
   ).annotate({
-    description: "Freeform viewport height in CSS pixels. Required only in freeform mode.",
+    description:
+      "Freeform viewport height in CSS pixels. Required only in freeform mode.",
   }),
   orientation: Schema.optional(
     Schema.Literals(["portrait", "landscape"]).annotate({
@@ -226,20 +249,30 @@ export const PreviewAutomationResizeInput = Schema.Struct({
       const hasPreset = input.preset !== undefined;
       const hasWidth = input.width !== undefined;
       const hasHeight = input.height !== undefined;
-      if (hasWidth !== hasHeight) return "Custom dimensions require both width and height.";
+      if (hasWidth !== hasHeight)
+        return "Custom dimensions require both width and height.";
       if (input.mode === "fill") {
         return !hasPreset && !hasWidth && input.orientation === undefined
           ? true
           : "Fill mode does not accept a preset, dimensions, or orientation.";
       }
       if (input.mode === "freeform") {
-        if (!hasWidth || !hasHeight || hasPreset || input.orientation !== undefined) {
+        if (
+          !hasWidth ||
+          !hasHeight ||
+          hasPreset ||
+          input.orientation !== undefined
+        ) {
           return "Freeform mode requires width and height and does not accept a preset or orientation.";
         }
       } else if (!hasPreset || hasWidth || hasHeight) {
         return "Preset mode requires a preset and does not accept custom dimensions.";
       }
-      if (hasWidth && hasHeight && input.width! * input.height! > PREVIEW_VIEWPORT_MAX_AREA) {
+      if (
+        hasWidth &&
+        hasHeight &&
+        input.width! * input.height! > PREVIEW_VIEWPORT_MAX_AREA
+      ) {
         return `Custom viewport area must not exceed ${PREVIEW_VIEWPORT_MAX_AREA} pixels.`;
       }
       return true;
@@ -249,18 +282,24 @@ export const PreviewAutomationResizeInput = Schema.Struct({
     description:
       "Sets the active browser tab to fill-panel, independently resizable freeform, or named device-preset sizing.",
   });
-export type PreviewAutomationResizeInput = typeof PreviewAutomationResizeInput.Type;
+export type PreviewAutomationResizeInput =
+  typeof PreviewAutomationResizeInput.Type;
 
 export const PreviewAutomationResizeResult = Schema.Struct({
   tabId: PreviewTabId,
   setting: PreviewViewportSetting,
   viewport: PreviewRenderedViewportSize,
 });
-export type PreviewAutomationResizeResult = typeof PreviewAutomationResizeResult.Type;
+export type PreviewAutomationResizeResult =
+  typeof PreviewAutomationResizeResult.Type;
 
-const PreviewAutomationClientId = TrimmedNonEmptyString.check(Schema.isMaxLength(128));
+const PreviewAutomationClientId = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(128),
+);
 type PreviewAutomationClientId = typeof PreviewAutomationClientId.Type;
-const PreviewAutomationConnectionId = TrimmedNonEmptyString.check(Schema.isMaxLength(64));
+const PreviewAutomationConnectionId = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(64),
+);
 type PreviewAutomationConnectionId = typeof PreviewAutomationConnectionId.Type;
 
 const PreviewAutomationHostIdentity = Schema.Struct({
@@ -274,7 +313,9 @@ export const PreviewAutomationHost = Schema.Struct({
   /**
    * Missing means the pre-capability-negotiation V1 operation set.
    */
-  supportedOperations: Schema.optional(Schema.Array(PreviewAutomationOperation)),
+  supportedOperations: Schema.optional(
+    Schema.Array(PreviewAutomationOperation),
+  ),
 });
 export type PreviewAutomationHost = typeof PreviewAutomationHost.Type;
 
@@ -325,7 +366,9 @@ const PreviewAutomationRemoteDiagnosticFields = {
 
 const PreviewAutomationOptionalRemoteDiagnosticFields = {
   remoteTag: Schema.optional(TrimmedNonEmptyString),
-  remoteMessageLength: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  remoteMessageLength: Schema.optional(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  ),
   remoteDetailKind: Schema.optional(
     Schema.Literals(["null", "array", "object", "string", "number", "boolean"]),
   ),
@@ -397,7 +440,8 @@ const PreviewAutomationControlReason = Schema.Literals([
   "dialogPending",
   "tabLimit",
 ]);
-type PreviewAutomationControlReason = typeof PreviewAutomationControlReason.Type;
+type PreviewAutomationControlReason =
+  typeof PreviewAutomationControlReason.Type;
 
 class PreviewAutomationControlInterruptedError extends Schema.TaggedError<PreviewAutomationControlInterruptedError>()(
   "PreviewAutomationControlInterruptedError",
@@ -418,7 +462,8 @@ class PreviewAutomationControlInterruptedError extends Schema.TaggedError<Previe
       return "A browser dialog is pending. Read preview_status and resolve it with preview_dialog.";
     if (this.reason === "tabLimit")
       return "Too many server browser tabs are open. Close one with preview_close, or reuse a tabId from preview_status tabs.";
-    if (this.reason === "closed") return "This browser tab is closed. Call preview_open.";
+    if (this.reason === "closed")
+      return "This browser tab is closed. Call preview_open.";
     if (this.reason === "interrupted")
       return "Browser control changed. Take a fresh snapshot before trying again.";
     return `Preview automation ${this.operation} was interrupted on client ${this.clientId}.`;
@@ -446,7 +491,9 @@ class PreviewAutomationInvalidSelectorError extends Schema.TaggedError<PreviewAu
     ...PreviewAutomationRequestErrorFields,
     ...PreviewAutomationRemoteDiagnosticFields,
     selectorKind: Schema.optional(Schema.Literals(["locator", "selector"])),
-    selectorLength: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+    selectorLength: Schema.optional(
+      Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    ),
     staleRef: Schema.optional(Schema.Boolean),
   },
 ) {
@@ -465,8 +512,12 @@ export class PreviewAutomationTargetNotEditableError extends Schema.TaggedError<
   {
     ...PreviewAutomationRequestErrorFields,
     ...PreviewAutomationRemoteDiagnosticFields,
-    selectorKind: Schema.optional(Schema.Literals(["focused-element", "locator", "selector"])),
-    selectorLength: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+    selectorKind: Schema.optional(
+      Schema.Literals(["focused-element", "locator", "selector"]),
+    ),
+    selectorLength: Schema.optional(
+      Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    ),
   },
 ) {
   override get message(): string {

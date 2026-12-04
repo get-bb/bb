@@ -82,7 +82,10 @@ describe("the page's connection", () => {
     expect(page.held).toEqual([]);
     page.connection.setDesired(true);
     await page.answer("in");
-    expect(page.connection.state()).toMatchObject({ phase: "connected", generation: 2 });
+    expect(page.connection.state()).toMatchObject({
+      phase: "connected",
+      generation: 2,
+    });
     expect(page.held).toEqual(["lease 2"]);
   });
 
@@ -105,8 +108,13 @@ describe("the page's connection", () => {
     await vi.advanceTimersByTimeAsync(999);
     expect(page.tries).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
-    expect(page.connection.state()).toMatchObject({ phase: "connecting", attempt: 2 });
-    expect(presentConnection(page.connection.state()).phase).toBe("reconnecting");
+    expect(page.connection.state()).toMatchObject({
+      phase: "connecting",
+      attempt: 2,
+    });
+    expect(presentConnection(page.connection.state()).phase).toBe(
+      "reconnecting",
+    );
     await page.answer("refused");
     expect(page.connection.state()).toMatchObject({
       phase: "backoff",
@@ -141,7 +149,10 @@ describe("the page's connection", () => {
     expect(connectionHeadline(page.connection.state(), "Do Code")).toBeNull();
     await vi.advanceTimersByTimeAsync(1_000);
     await page.answer("in");
-    expect(page.connection.state()).toMatchObject({ phase: "connected", generation: 2 });
+    expect(page.connection.state()).toMatchObject({
+      phase: "connected",
+      generation: 2,
+    });
     // A connection that lasted starts the next failures' waits from the first.
     await vi.advanceTimersByTimeAsync(30_000);
     page.connection.lost();
@@ -163,14 +174,22 @@ describe("the page's connection", () => {
       network: "offline",
       attempt: 2,
     });
-    expect(presentConnection(page.connection.state())).toEqual({ phase: "offline", error: null });
-    expect(connectionHeadline(page.connection.state(), "Do Code")).toBe("This device is offline");
+    expect(presentConnection(page.connection.state())).toEqual({
+      phase: "offline",
+      error: null,
+    });
+    expect(connectionHeadline(page.connection.state(), "Do Code")).toBe(
+      "This device is offline",
+    );
     await vi.advanceTimersByTimeAsync(60_000);
     expect(page.tries).toHaveLength(1);
     page.setNetwork("online");
     await page.settle();
     expect(page.tries).toHaveLength(2);
-    expect(page.connection.state()).toMatchObject({ phase: "connecting", attempt: 2 });
+    expect(page.connection.state()).toMatchObject({
+      phase: "connecting",
+      attempt: 2,
+    });
   });
 
   it("a connection the browser's going offline dropped waits once, then waits for the network", async () => {
@@ -197,7 +216,10 @@ describe("the page's connection", () => {
     });
     const away = gateway({ desired: false });
     await away.settle();
-    expect(away.connection.state()).toMatchObject({ phase: "available", desired: false });
+    expect(away.connection.state()).toMatchObject({
+      phase: "available",
+      desired: false,
+    });
     expect(away.tries).toHaveLength(0);
   });
 
@@ -219,8 +241,13 @@ describe("the page's connection", () => {
     expect(page.connection.state()).toMatchObject({ attempt: 2 });
     page.connection.wakeup();
     await page.settle();
-    expect(page.connection.state()).toMatchObject({ phase: "connecting", attempt: 1 });
-    expect(page.connection.state().lastFailure?.message).toBe("Do Code did not answer.");
+    expect(page.connection.state()).toMatchObject({
+      phase: "connecting",
+      attempt: 1,
+    });
+    expect(page.connection.state().lastFailure?.message).toBe(
+      "Do Code did not answer.",
+    );
   });
 
   it("gives up on a try that does not answer, and lets go of what it brings later", async () => {
@@ -236,7 +263,9 @@ describe("the page's connection", () => {
     page.tries[0]!("in");
     await page.settle();
     expect(page.held).toEqual([]);
-    expect(connectionHeadline(page.connection.state(), "Do Code")).toBe("Do Code did not answer");
+    expect(connectionHeadline(page.connection.state(), "Do Code")).toBe(
+      "Do Code did not answer",
+    );
   });
 
   it("lets go during a try when the browser goes offline, and a try lost on the way failed", async () => {
@@ -270,9 +299,9 @@ describe("the page's connection", () => {
 
 describe("the wait before the next try", () => {
   it("is in the upper half of a ceiling that doubles from two seconds to fifteen", () => {
-    expect([0, 1, 2, 3, 4, 5].map((failures) => retryDelayMs(failures, 0))).toEqual([
-      1_000, 2_000, 4_000, 7_500, 7_500, 7_500,
-    ]);
+    expect(
+      [0, 1, 2, 3, 4, 5].map((failures) => retryDelayMs(failures, 0)),
+    ).toEqual([1_000, 2_000, 4_000, 7_500, 7_500, 7_500]);
     expect(retryDelayMs(0, 0.999_999)).toBe(2_000);
     expect(retryDelayMs(9, 0.5)).toBe(11_250);
   });

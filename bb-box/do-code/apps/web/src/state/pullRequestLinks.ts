@@ -3,7 +3,10 @@
 // plugin's `github.track`, `resources.untrack`), made by the page for the person signed in.
 // AtomCommands, as the thread commands they were. See docs/backend-for-front.md, "Pull requests and
 // source control".
-import type { PullRequestKey, PullRequestLinks } from "@do-code/client/pullRequestLinks";
+import type {
+  PullRequestKey,
+  PullRequestLinks,
+} from "@do-code/client/pullRequestLinks";
 import type { AtomCommand, AtomCommandResult } from "~/model/state/atomCommand";
 import type { ThreadId } from "@do-code/shared/types";
 import * as Cause from "effect/Cause";
@@ -29,7 +32,9 @@ function pullRequestLinks(): Promise<PullRequestLinks | undefined> {
 }
 
 const failed = (error: unknown): AtomCommandResult<void, Error> =>
-  AsyncResult.failure(Cause.fail(error instanceof Error ? error : new Error(String(error))));
+  AsyncResult.failure(
+    Cause.fail(error instanceof Error ? error : new Error(String(error))),
+  );
 
 function linksCommand<Input extends { readonly threadId: ThreadId }>(
   label: string,
@@ -39,7 +44,8 @@ function linksCommand<Input extends { readonly threadId: ThreadId }>(
     label,
     run: async (_registry, input) => {
       const links = await pullRequestLinks();
-      if (links === undefined) return failed(new Error("You are signed out. Sign in again."));
+      if (links === undefined)
+        return failed(new Error("You are signed out. Sign in again."));
       try {
         await run(links, input);
         return AsyncResult.success(undefined);
@@ -51,13 +57,16 @@ function linksCommand<Input extends { readonly threadId: ThreadId }>(
 }
 
 /** Track the pull request at `url` on the thread. */
-export const linkPullRequest = linksCommand<{ readonly threadId: ThreadId; readonly url: string }>(
-  "do-code:pull-requests:link",
-  (links, input) => links.link(input.threadId, input.url),
+export const linkPullRequest = linksCommand<{
+  readonly threadId: ThreadId;
+  readonly url: string;
+}>("do-code:pull-requests:link", (links, input) =>
+  links.link(input.threadId, input.url),
 );
 
 /** Take a pull request off the thread. */
-export const unlinkPullRequest = linksCommand<{ readonly threadId: ThreadId } & PullRequestKey>(
-  "do-code:pull-requests:unlink",
-  (links, input) => links.unlink(input.threadId, input),
+export const unlinkPullRequest = linksCommand<
+  { readonly threadId: ThreadId } & PullRequestKey
+>("do-code:pull-requests:unlink", (links, input) =>
+  links.unlink(input.threadId, input),
 );

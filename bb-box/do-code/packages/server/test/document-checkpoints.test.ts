@@ -2,7 +2,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { doc } from "@do-code/plugin";
-import type { SqliteDatabase, SqliteExecutor, SqliteValue } from "@do-code/runtime";
+import type {
+  SqliteDatabase,
+  SqliteExecutor,
+  SqliteValue,
+} from "@do-code/runtime";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import {
@@ -29,13 +33,17 @@ async function observedDatabase(path: string) {
     run: db.run.bind(db),
     runCounted: db.runCounted.bind(db),
     get: db.get.bind(db),
-    all: async <T extends object>(query: string, ...params: SqliteValue[]): Promise<T[]> => {
+    all: async <T extends object>(
+      query: string,
+      ...params: SqliteValue[]
+    ): Promise<T[]> => {
       const rows = await db.all<T>(query, ...params);
       if (query.includes("SELECT seq, kind, version, content"))
         pages.push({
           rows: rows.length,
           chars: rows.reduce(
-            (sum, row) => sum + String((row as { content: string }).content).length,
+            (sum, row) =>
+              sum + String((row as { content: string }).content).length,
             0,
           ),
         });
@@ -73,7 +81,11 @@ it("recovers a large old outbox without losing pending deliveries", async () => 
         {
           type: "document.change",
           id,
-          content: { kind: "delta", version: 3, ops: [["r", { items: [{ n, payload }] }]] },
+          content: {
+            kind: "delta",
+            version: 3,
+            ops: [["r", { items: [{ n, payload }] }]],
+          },
         },
       ]);
     batches.push([
@@ -87,7 +99,9 @@ it("recovers a large old outbox without losing pending deliveries", async () => 
         },
       },
     ]);
-    expect((await storage.commit(batches, () => {}, context)).stored).toBe(batches.length);
+    expect((await storage.commit(batches, () => {}, context)).stored).toBe(
+      batches.length,
+    );
     await checkpointStoredDocuments(sql, storage);
     expect(pages.length).toBeGreaterThan(0);
     expect(await storage.document(id, "current", context)).toMatchObject({
@@ -114,7 +128,11 @@ it("keeps future plugin and revision-tracker replay bounded across repeated upda
   const storage = await SqliteStorage.open(sql);
   const harness = await Harness.open(
     storage,
-    { models: createModels(), registry: createRegistry(), settings: { documentRetentionMs: 0 } },
+    {
+      models: createModels(),
+      registry: createRegistry(),
+      settings: { documentRetentionMs: 0 },
+    },
     context,
   );
   try {
@@ -212,7 +230,11 @@ async function replaySize(sql: SqliteDatabase, id: DocumentId) {
     "SELECT COUNT(*) AS n FROM document_revisions WHERE document_id = ?",
     id,
   );
-  return { deltas: tail?.deltas ?? 0, chars: tail?.chars ?? 0, rows: rows?.n ?? 0 };
+  return {
+    deltas: tail?.deltas ?? 0,
+    chars: tail?.chars ?? 0,
+    rows: rows?.n ?? 0,
+  };
 }
 
 it("checkpoints a document with a few large old deltas, by their size and not their count", async () => {
@@ -237,17 +259,27 @@ it("checkpoints a document with a few large old deltas, by their size and not th
         {
           type: "document.change",
           id,
-          content: { kind: "delta", version: 1, ops: [["r", { items: [{ n, big }] }]] },
+          content: {
+            kind: "delta",
+            version: 1,
+            ops: [["r", { items: [{ n, big }] }]],
+          },
         },
       ]);
     batches.push([
       {
         type: "document.change",
         id,
-        content: { kind: "delta", version: 1, ops: [["r", { items: [{ n: 6, big: "kept" }] }]] },
+        content: {
+          kind: "delta",
+          version: 1,
+          ops: [["r", { items: [{ n: 6, big: "kept" }] }]],
+        },
       },
     ]);
-    expect((await storage.commit(batches, () => {}, context)).stored).toBe(batches.length);
+    expect((await storage.commit(batches, () => {}, context)).stored).toBe(
+      batches.length,
+    );
     await checkpointStoredDocuments(sql, storage);
     expect(await storage.document(id, "current", context)).toMatchObject({
       version: 1,
@@ -266,7 +298,11 @@ it("checkpoints a document whose changes rewrite most of it, by size and not onl
   const storage = await SqliteStorage.open(sql);
   const harness = await Harness.open(
     storage,
-    { models: createModels(), registry: createRegistry(), settings: { documentRetentionMs: 0 } },
+    {
+      models: createModels(),
+      registry: createRegistry(),
+      settings: { documentRetentionMs: 0 },
+    },
     context,
   );
   try {
@@ -274,7 +310,9 @@ it("checkpoints a document whose changes rewrite most of it, by size and not onl
     type Item = { n: number; payload: string };
     // As an outbox does once full: push one, then keep the newest 100 by
     // assigning a new list, so that each change stores the whole list again.
-    const outbox = docs.handle(doc<{ items: Item[] }>("outbox", () => ({ items: [] })));
+    const outbox = docs.handle(
+      doc<{ items: Item[] }>("outbox", () => ({ items: [] })),
+    );
     const payload = "z".repeat(2048);
     for (let n = 0; n < 300; n++)
       await outbox.update((state) => {
@@ -300,7 +338,9 @@ it("checkpoints a document whose changes rewrite most of it, by size and not onl
     expect(replay.rows).toBeLessThan(64);
 
     // Small changes to a large document stay deltas until the interval.
-    const big = docs.handle(doc<{ items: Item[]; n: number }>("big", () => ({ items: [], n: 0 })));
+    const big = docs.handle(
+      doc<{ items: Item[]; n: number }>("big", () => ({ items: [], n: 0 })),
+    );
     await big.update((state) => {
       for (let n = 0; n < 100; n++) state.items.push({ n, payload });
     });
@@ -336,7 +376,11 @@ it("recovers task and latest conversation documents, preserving their values", a
       [
         {
           type: "document.create",
-          record: { id: task, kind: "journal-like", scope: { kind: "task", taskId } },
+          record: {
+            id: task,
+            kind: "journal-like",
+            scope: { kind: "task", taskId },
+          },
           content: { kind: "base", version: 1, value: { entries: [] } },
         },
       ],
@@ -359,26 +403,44 @@ it("recovers task and latest conversation documents, preserving their values", a
         {
           type: "document.change",
           id: latest,
-          content: { kind: "delta", version: 1, ops: [["r", { items: [{ n }] }]] },
+          content: {
+            kind: "delta",
+            version: 1,
+            ops: [["r", { items: [{ n }] }]],
+          },
         },
         {
           type: "document.change",
           id: task,
-          content: { kind: "delta", version: 1, ops: [["p", ["entries"], n, 0, [n]]] },
+          content: {
+            kind: "delta",
+            version: 1,
+            ops: [["p", ["entries"], n, 0, [n]]],
+          },
         },
       ]);
-    expect((await storage.commit(batches, () => {}, context)).stored).toBe(batches.length);
+    expect((await storage.commit(batches, () => {}, context)).stored).toBe(
+      batches.length,
+    );
     await checkpointStoredDocuments(sql, storage);
     expect(await storage.document(task, "current", context)).toMatchObject({
       value: { entries: Array.from({ length: 300 }, (_, n) => n) },
       deltasSinceBase: 0,
     });
-    expect(await replaySize(sql, task)).toEqual({ deltas: 0, chars: 0, rows: 1 });
+    expect(await replaySize(sql, task)).toEqual({
+      deltas: 0,
+      chars: 0,
+      rows: 1,
+    });
     expect(await storage.document(latest, "current", context)).toMatchObject({
       value: { items: [{ n: 299 }] },
       deltasSinceBase: 0,
     });
-    expect(await replaySize(sql, latest)).toEqual({ deltas: 0, chars: 0, rows: 1 });
+    expect(await replaySize(sql, latest)).toEqual({
+      deltas: 0,
+      chars: 0,
+      rows: 1,
+    });
   } finally {
     await storage.close(context);
   }

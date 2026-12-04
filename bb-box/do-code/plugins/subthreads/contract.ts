@@ -4,7 +4,12 @@ import { contract, event, op, Type } from "@do-code/plugin";
  * How a sub-thread is getting on, as the thread that started it knows it. `working` and
  * `waiting` (on a person, for an approval) are live; the rest are how it came to rest.
  */
-export type SubThreadStatus = "working" | "waiting" | "done" | "failed" | "stopped";
+export type SubThreadStatus =
+  | "working"
+  | "waiting"
+  | "done"
+  | "failed"
+  | "stopped";
 
 /** How a sub-thread's word reached its parent. */
 export type SubThreadOutcome = "reported" | "failed" | "stopped";
@@ -49,7 +54,8 @@ export const subthreads = contract("subthreads", {
     thread: "read",
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Object({ subthreads: Type.Array(SubThreadShape) }),
-    description: "The sub-threads a thread has started, oldest first, and how each is getting on",
+    description:
+      "The sub-threads a thread has started, oldest first, and how each is getting on",
     doors: { http: { method: "GET", path: "/subthreads/:threadId" } },
   }),
   stop: op({
@@ -58,8 +64,11 @@ export const subthreads = contract("subthreads", {
     thread: "write",
     input: Type.Object({ threadId: Type.String(), childId: Type.String() }),
     output: SubThreadShape,
-    description: "Stop a sub-thread's work. The thread itself is kept, with what it did.",
-    doors: { http: { method: "POST", path: "/subthreads/:threadId/:childId/stop" } },
+    description:
+      "Stop a sub-thread's work. The thread itself is kept, with what it did.",
+    doors: {
+      http: { method: "POST", path: "/subthreads/:threadId/:childId/stop" },
+    },
   }),
   /**
    * Told to the parent when a sub-thread of its began a run or came to rest. The parent looks at
@@ -81,7 +90,11 @@ export const subthreads = contract("subthreads", {
    * text with `take`. The event names the message only: events reach every open tab.
    */
   outbound: event(
-    Type.Object({ threadId: Type.String(), childId: Type.String(), messageId: Type.String() }),
+    Type.Object({
+      threadId: Type.String(),
+      childId: Type.String(),
+      messageId: Type.String(),
+    }),
   ),
   /** Take a message that is waiting to be carried to a sub-thread. It is given out once. */
   take: op({

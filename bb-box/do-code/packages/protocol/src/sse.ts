@@ -20,7 +20,11 @@ const EVENT_END = /\r?\n\r?\n/;
 /** The last `count` characters of `pieces` joined, without joining them. */
 function tail(pieces: readonly string[], count: number): string {
   let text = "";
-  for (let index = pieces.length - 1; index >= 0 && text.length < count; index--) {
+  for (
+    let index = pieces.length - 1;
+    index >= 0 && text.length < count;
+    index--
+  ) {
     text = pieces[index]!.slice(-(count - text.length)) + text;
   }
   return text;
@@ -30,7 +34,9 @@ function tail(pieces: readonly string[], count: number): string {
  * Decode a `text/event-stream` body into the JSON values of its `data` events. Reads with a plain
  * stream reader, so it works with `fetch` in browsers and Node alike.
  */
-export async function* readSse<T>(body: ReadableStream<Uint8Array>): AsyncGenerator<T> {
+export async function* readSse<T>(
+  body: ReadableStream<Uint8Array>,
+): AsyncGenerator<T> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   // What has come of the event being read, in the pieces it came in. A large event (a snapshot

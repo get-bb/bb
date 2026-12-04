@@ -11,7 +11,9 @@ const SOURCE = {
   cacheKey: "comparison-1",
 };
 
-function fileDiff(type: FileDiffMetadata["type"] = "rename-changed"): FileDiffMetadata {
+function fileDiff(
+  type: FileDiffMetadata["type"] = "rename-changed",
+): FileDiffMetadata {
   return {
     type,
     prevName: "src/old-name.ts",
@@ -62,7 +64,9 @@ describe("createGitDiffFileContentsLoader", () => {
   it("passes command failures through to Pierre's expansion handling", async () => {
     const failure = new Error("revision is not available locally");
     const getDiffFileContents = vi.fn(async () =>
-      AsyncResult.failure<{ before: string; after: string }, Error>(Cause.fail(failure)),
+      AsyncResult.failure<{ before: string; after: string }, Error>(
+        Cause.fail(failure),
+      ),
     );
     const load = createGitDiffFileContentsLoader(getDiffFileContents, SOURCE);
 

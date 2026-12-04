@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { act, render, stubGlobal } from "../../../test/render";
-import { collectThreadFindRanges, useThreadFindHighlights } from "./threadFindHighlights";
+import {
+  collectThreadFindRanges,
+  useThreadFindHighlights,
+} from "./threadFindHighlights";
 
 function Probe(props: Parameters<typeof useThreadFindHighlights>[0]) {
   useThreadFindHighlights(props);
@@ -9,10 +12,13 @@ function Probe(props: Parameters<typeof useThreadFindHighlights>[0]) {
 }
 
 const activeRanges = () => [
-  ...(CSS.highlights.get("do-code-thread-find-active") as unknown as Set<Range>),
+  ...(CSS.highlights.get(
+    "do-code-thread-find-active",
+  ) as unknown as Set<Range>),
 ];
 
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+const nextFrame = () =>
+  new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 function setup() {
   using stack = new DisposableStack();
@@ -34,7 +40,11 @@ function setup() {
   document.body.append(container);
   stack.defer(() => container.remove());
   const environment = stack.move();
-  return { container, onActiveRange: vi.fn(), [Symbol.dispose]: () => environment.dispose() };
+  return {
+    container,
+    onActiveRange: vi.fn(),
+    [Symbol.dispose]: () => environment.dispose(),
+  };
 }
 
 describe("find highlight caching", () => {
@@ -51,10 +61,12 @@ describe("find highlight caching", () => {
       value: bounds,
     });
     using _bounds = {
-      [Symbol.dispose]: () => Reflect.deleteProperty(Range.prototype, "getBoundingClientRect"),
+      [Symbol.dispose]: () =>
+        Reflect.deleteProperty(Range.prototype, "getBoundingClientRect"),
     };
-    container.querySelector<HTMLElement>("[data-thread-find-fold]")!.getBoundingClientRect = () =>
-      new DOMRect(0, 0, 800, 100);
+    container.querySelector<HTMLElement>(
+      "[data-thread-find-fold]",
+    )!.getBoundingClientRect = () => new DOMRect(0, 0, 800, 100);
     const props = {
       container,
       query: "COD4",
@@ -110,7 +122,9 @@ describe("find highlight caching", () => {
       '<div data-timeline-row-id="second"><div hidden><p data-thread-find-text>COD4</p></div></div>';
     const folds = [...container.querySelectorAll<HTMLElement>("[hidden]")];
     for (const fold of folds)
-      fold.addEventListener("beforematch", () => fold.removeAttribute("hidden"));
+      fold.addEventListener("beforematch", () =>
+        fold.removeAttribute("hidden"),
+      );
     using createRange = vi.spyOn(document, "createRange");
     await using screen = await render(
       <Probe
@@ -173,7 +187,9 @@ describe("find highlight caching", () => {
     };
     await using screen = await render(<Probe {...props} />);
     const initial = activeRanges()[0];
-    const row = container.querySelector<HTMLElement>('[data-timeline-row-id="first"]')!;
+    const row = container.querySelector<HTMLElement>(
+      '[data-timeline-row-id="first"]',
+    )!;
     await act(async () => {
       row.remove();
       container.append(row);
@@ -210,13 +226,16 @@ describe("find highlight caching", () => {
     await screen.rerender(<Probe {...props} />);
     expect(activeRanges()[0]).toBe(initial);
     await act(async () => {
-      container.querySelector('[data-timeline-row-id="second"] p')!.firstChild!.nodeValue =
-        "COD4 COD4";
+      container.querySelector(
+        '[data-timeline-row-id="second"] p',
+      )!.firstChild!.nodeValue = "COD4 COD4";
       await nextFrame();
     });
     expect(createRange).toHaveBeenCalledTimes(5);
     expect(activeRanges()[0]).toBe(initial);
-    await screen.rerender(<Probe {...props} activeRowId="second" activeOccurrence={1} />);
+    await screen.rerender(
+      <Probe {...props} activeRowId="second" activeOccurrence={1} />,
+    );
     expect(createRange).toHaveBeenCalledTimes(5);
     expect(activeRanges()[0]?.toString()).toBe("COD4");
     expect(activeRanges()[0]?.startOffset).toBe(5);
@@ -245,7 +264,9 @@ describe("collectThreadFindRanges", () => {
       "<pre><code><span>con</span><span>st</span> a = <span>c</span>onst; const</code></pre>",
     );
     const ranges = collectThreadFindRanges(container, "const");
-    expect(ranges.map((match) => [match.occurrence, match.range.toString()])).toEqual([
+    expect(
+      ranges.map((match) => [match.occurrence, match.range.toString()]),
+    ).toEqual([
       [0, "const"],
       [1, "const"],
       [2, "const"],
@@ -253,7 +274,10 @@ describe("collectThreadFindRanges", () => {
   });
 
   it("finds every match across thousands of token nodes", () => {
-    const tokens = Array.from({ length: 4000 }, (_, i) => `<span>id</span><span>${i} </span>`);
+    const tokens = Array.from(
+      { length: 4000 },
+      (_, i) => `<span>id</span><span>${i} </span>`,
+    );
     const container = row(`<pre><code>${tokens.join("")}</code></pre>`);
     const ranges = collectThreadFindRanges(container, "id");
     expect(ranges).toHaveLength(4000);

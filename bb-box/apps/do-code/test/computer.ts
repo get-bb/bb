@@ -3,8 +3,18 @@
  * server's own computer, whose home is a temporary folder (Machines starts its daemon with the
  * platform's `HOME`). The prober fixture (apps/machines/test) stands in for Computers settings.
  */
-import { appsDir, type Person, type Running, tempDir } from "../../../platform/test/platform.ts";
-import { machinesApp, online, proberApp, Via } from "../../machines/test/helpers.ts";
+import {
+  appsDir,
+  type Person,
+  type Running,
+  tempDir,
+} from "../../../platform/test/platform.ts";
+import {
+  machinesApp,
+  online,
+  proberApp,
+  Via,
+} from "../../machines/test/helpers.ts";
 import { doCodeApp } from "./backend.ts";
 
 /** The apps, and `env` with a temporary home for the server's computer. */

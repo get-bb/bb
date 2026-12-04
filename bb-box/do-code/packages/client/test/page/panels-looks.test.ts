@@ -53,9 +53,18 @@ function world() {
   /** What the panels asked. */
   const asked = { resources: 0, current: 0, gitStatus: 0 };
   const woken = new Map<string, number>();
-  const files = [{ path: "a.txt", status: "modified" as const, letter: "M", added: 1, removed: 0 }];
+  const files = [
+    {
+      path: "a.txt",
+      status: "modified" as const,
+      letter: "M",
+      added: 1,
+      removed: 0,
+    },
+  ];
   let events!: ReadableStreamDefaultController<Uint8Array>;
-  const frame = (event: object) => new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`);
+  const frame = (event: object) =>
+    new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`);
   const gateway = {
     user: { id: "u1" },
     call: async (path: string, init?: RequestInit) => {
@@ -67,23 +76,36 @@ function world() {
             start(controller) {
               events = controller;
               controller.enqueue(
-                frame({ type: "snapshot", state: { ...emptyState(), resources: resourcesOf() } }),
+                frame({
+                  type: "snapshot",
+                  state: { ...emptyState(), resources: resourcesOf() },
+                }),
               );
             },
           }),
           { headers: { "content-type": "text/event-stream" } },
         );
       }
-      const input = JSON.parse(String(init?.body ?? "{}")) as { archived?: boolean };
+      const input = JSON.parse(String(init?.body ?? "{}")) as {
+        archived?: boolean;
+      };
       if (op === "threads.list")
-        return Response.json({ threads: input.archived === true ? [] : [summary] });
+        return Response.json({
+          threads: input.archived === true ? [] : [summary],
+        });
       if (op === "threads.get") return Response.json(summary);
       return Response.json({ ok: true });
     },
   };
   const { viewer, threadEvents } = fromGateway(gateway);
-  const call = async (op: string, input: Record<string, unknown>): Promise<unknown> => {
-    woken.set(String(input.threadId), (woken.get(String(input.threadId)) ?? 0) + 1);
+  const call = async (
+    op: string,
+    input: Record<string, unknown>,
+  ): Promise<unknown> => {
+    woken.set(
+      String(input.threadId),
+      (woken.get(String(input.threadId)) ?? 0) + 1,
+    );
     if (op === "threads.state") {
       asked.resources++;
       return { resources: resourcesOf() };
@@ -94,7 +116,10 @@ function world() {
     }
     if (op === "git.status") {
       asked.gitStatus++;
-      return { state: { missing: false, branch: "main", base: "main" }, files: [...files] };
+      return {
+        state: { missing: false, branch: "main", base: "main" },
+        files: [...files],
+      };
     }
     throw new Error(`not asked for: ${op}`);
   };
@@ -102,7 +127,8 @@ function world() {
   const send = (event: object) => events.enqueue(frame(event));
   return { viewer, threadEvents, ops, asked, woken, files, panels, send };
 }
-const counts = (seen: RepositoryStatus[]) => seen.map((status) => status.files.length);
+const counts = (seen: RepositoryStatus[]) =>
+  seen.map((status) => status.files.length);
 
 describe("the open thread's repository, heard by the front", () => {
   it("is looked at when a tool call ends on the thread's own stream: nothing else asks the thread what it works on", async () => {
@@ -116,12 +142,25 @@ describe("the open thread's repository, heard by the front", () => {
     const said: unknown[] = [];
     const reading = threads
       .views(viewer)
-      .follow("t1", (thread) => thread.state !== undefined && void said.push(thread));
+      .follow(
+        "t1",
+        (thread) => thread.state !== undefined && void said.push(thread),
+      );
     await vi.waitFor(() => expect(said.length).toBeGreaterThan(0));
     const open: RepositoryStatus[] = [];
-    const stop = panels.repository.follow(REPOSITORY, "thread", (status) => void open.push(status));
+    const stop = panels.repository.follow(
+      REPOSITORY,
+      "thread",
+      (status) => void open.push(status),
+    );
     await vi.waitFor(() => expect(counts(open)).toEqual([1]));
-    files.push({ path: "b.txt", status: "modified", letter: "M", added: 2, removed: 0 });
+    files.push({
+      path: "b.txt",
+      status: "modified",
+      letter: "M",
+      added: 2,
+      removed: 0,
+    });
     send({ type: "tool", toolCallId: "call_1", status: "done" });
     await vi.waitFor(() => expect(counts(open)).toEqual([1, 2]));
     // Two looks, and the place was read from what the page's own stream holds.
@@ -150,7 +189,9 @@ describe("an open thread's page, left open", () => {
     /** What the thread last said is beside it, as its page reads it. */
     const beside = () =>
       said
-        .flatMap((one): Beside[] => (one.state === undefined ? [] : [besideOf(one.state)]))
+        .flatMap((one): Beside[] =>
+          one.state === undefined ? [] : [besideOf(one.state)],
+        )
         .at(-1);
 
     // The page opens: the thread's stream, and the state of its repository as the header follows it.
@@ -158,18 +199,28 @@ describe("an open thread's page, left open", () => {
       .views(viewer)
       .follow(
         "t1",
-        (thread) => thread.state !== undefined && void said.push({ state: thread.state }),
+        (thread) =>
+          thread.state !== undefined && void said.push({ state: thread.state }),
       );
     await vi.waitFor(() => expect(said.length).toBeGreaterThan(0));
     const open: RepositoryStatus[] = [];
-    const stop = panels.repository.follow(REPOSITORY, "thread", (status) => void open.push(status));
+    const stop = panels.repository.follow(
+      REPOSITORY,
+      "thread",
+      (status) => void open.push(status),
+    );
     await vi.waitFor(() => expect(counts(open)).toEqual([1]));
     // The snapshot says there is no panel, so the page asks for none.
     const first = beside()!;
     expect(first).toEqual({ panels: "" });
 
     // Five minutes with nothing happening: the thread is asked nothing, by anybody.
-    const began = { ops: [...ops], asked: { ...asked }, woken: woken.get("t1"), said: said.length };
+    const began = {
+      ops: [...ops],
+      asked: { ...asked },
+      woken: woken.get("t1"),
+      said: said.length,
+    };
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(ops).toEqual(began.ops);
     expect(asked).toEqual(began.asked);

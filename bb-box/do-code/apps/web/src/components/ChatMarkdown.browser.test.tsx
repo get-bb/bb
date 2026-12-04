@@ -7,7 +7,10 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { act, render, stubGlobal } from "../../test/render";
 import "../index.css";
 import { useTheme } from "../hooks/useTheme";
-import { applyThemeColorPreview, getStandardThemeColors } from "../themePalette";
+import {
+  applyThemeColorPreview,
+  getStandardThemeColors,
+} from "../themePalette";
 
 import { readLocalApi } from "../localApi";
 import { toastManager } from "~/toasts";
@@ -56,7 +59,9 @@ const settingsOverrides = vi.hoisted(() => ({ mathRenderingEnabled: false }));
 vi.mock(import("../hooks/useSettings"), async (original) => {
   const actual = await original();
   type Settings = ReturnType<typeof actual.getClientSettings>;
-  function useClientSettings<T = Settings>(select?: (settings: Settings) => T): T {
+  function useClientSettings<T = Settings>(
+    select?: (settings: Settings) => T,
+  ): T {
     const settings = { ...actual.getClientSettings(), ...settingsOverrides };
     return select ? select(settings) : (settings as T);
   }
@@ -69,17 +74,27 @@ import { loadRawHtmlSupport } from "../lib/rawHtmlMarkdown";
 // Raw HTML renders once its parser has loaded (ChatMarkdown.rawHtml.browser.test.tsx); these
 // tests read the result right after rendering.
 beforeAll(() => loadRawHtmlSupport());
-import { serializeTableElementToCsv, chatMarkdownClipboardPayload } from "../markdown-clipboard";
+import {
+  serializeTableElementToCsv,
+  chatMarkdownClipboardPayload,
+} from "../markdown-clipboard";
 import { captureAssistantTextSelection } from "../lib/assistantTextSelection";
 
 function setup() {
   settingsOverrides.mathRenderingEnabled = false;
   renderDiagram.mockReset();
-  workspaceSearch.mockReset().mockResolvedValue(AsyncResult.success({ entries: [] }));
-  filesystemMetadata.mockReset().mockResolvedValue(AsyncResult.success({ entries: [null] }));
+  workspaceSearch
+    .mockReset()
+    .mockResolvedValue(AsyncResult.success({ entries: [] }));
+  filesystemMetadata
+    .mockReset()
+    .mockResolvedValue(AsyncResult.success({ entries: [null] }));
 }
 
-function renderText(text: string, props: Partial<Parameters<typeof ChatMarkdown>[0]> = {}) {
+function renderText(
+  text: string,
+  props: Partial<Parameters<typeof ChatMarkdown>[0]> = {},
+) {
   return render(<ChatMarkdown cwd="/tmp/project" text={text} {...props} />);
 }
 
@@ -110,7 +125,12 @@ describe("ChatMarkdown theme drafts", () => {
         useEffect(() => {
           selection = theme;
         }, [theme]);
-        return <ChatMarkdown cwd={undefined} text={"```typescript\nconst answer = 42;\n```"} />;
+        return (
+          <ChatMarkdown
+            cwd={undefined}
+            text={"```typescript\nconst answer = 42;\n```"}
+          />
+        );
       }
       await getSyntaxHighlighterPromise("typescript");
       await using screen = await render(<Preview />);
@@ -127,31 +147,43 @@ describe("ChatMarkdown theme drafts", () => {
         selection.setAppearanceMode(savedAppearance);
       });
       const keywordColor = () =>
-        container.querySelector<HTMLElement>(".chat-markdown-shiki .line span")?.style.color;
+        container.querySelector<HTMLElement>(".chat-markdown-shiki .line span")
+          ?.style.color;
       await vi.waitFor(() => expect(keywordColor()).toBeTruthy());
       const savedColor = keywordColor();
       const savedStorage = Object.fromEntries(Object.entries(localStorage));
       const draftAppearance = savedAppearance === "dark" ? "light" : "dark";
 
       await act(async () =>
-        applyThemeColorPreview(getStandardThemeColors(draftAppearance), draftAppearance),
+        applyThemeColorPreview(
+          getStandardThemeColors(draftAppearance),
+          draftAppearance,
+        ),
       );
       await vi.waitFor(() => {
         expect(keywordColor()).toBeTruthy();
         expect(keywordColor()).not.toBe(savedColor);
       });
-      expect(document.documentElement.classList.contains("dark")).toBe(draftAppearance === "dark");
+      expect(document.documentElement.classList.contains("dark")).toBe(
+        draftAppearance === "dark",
+      );
       expect(selection!).toMatchObject({
         theme: savedAppearance,
         resolvedTheme: savedAppearance,
         appearanceMode: savedAppearance,
       });
-      expect(Object.fromEntries(Object.entries(localStorage))).toEqual(savedStorage);
+      expect(Object.fromEntries(Object.entries(localStorage))).toEqual(
+        savedStorage,
+      );
 
       await act(async () => selection.refreshTheme());
       await vi.waitFor(() => expect(keywordColor()).toBe(savedColor));
-      expect(document.documentElement.classList.contains("dark")).toBe(savedAppearance === "dark");
-      expect(Object.fromEntries(Object.entries(localStorage))).toEqual(savedStorage);
+      expect(document.documentElement.classList.contains("dark")).toBe(
+        savedAppearance === "dark",
+      );
+      expect(Object.fromEntries(Object.entries(localStorage))).toEqual(
+        savedStorage,
+      );
     },
   );
 });
@@ -168,7 +200,13 @@ describe("ChatMarkdown table layout", () => {
       setup();
       await using screen = await render(
         <div style={{ width: `${width}rem` }}>
-          <div className={timeline ? "@container/chat-lane chat-content-lane overflow-x-clip" : ""}>
+          <div
+            className={
+              timeline
+                ? "@container/chat-lane chat-content-lane overflow-x-clip"
+                : ""
+            }
+          >
             <ChatMarkdown
               cwd={undefined}
               text={[
@@ -182,9 +220,12 @@ describe("ChatMarkdown table layout", () => {
       );
       const { container } = screen;
       const table = container.querySelector("table")!;
-      const viewport = table.closest<HTMLElement>(".chat-markdown-table-scroll")!;
+      const viewport = table.closest<HTMLElement>(
+        ".chat-markdown-table-scroll",
+      )!;
       const cell = table.tBodies[0]!.rows[0]!.cells[0]!;
-      const collapse = () => buttonsLabelled(container, "Collapse table cells")[0];
+      const collapse = () =>
+        buttonsLabelled(container, "Collapse table cells")[0];
       if (collapse()) await act(async () => collapse()!.click());
 
       const collapsedWidth = table.getBoundingClientRect().width;
@@ -193,11 +234,15 @@ describe("ChatMarkdown table layout", () => {
       expect(viewport.scrollWidth).toBeGreaterThan(viewport.clientWidth);
       expect(cell.scrollWidth).toBeGreaterThan(cell.clientWidth);
 
-      await act(async () => buttonsLabelled(container, "Expand table cells")[0]!.click());
+      await act(async () =>
+        buttonsLabelled(container, "Expand table cells")[0]!.click(),
+      );
       const expandedWidth = table.getBoundingClientRect().width;
       const expandedHeight = cell.getBoundingClientRect().height;
       if (fits) {
-        expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.clientWidth + 1);
+        expect(viewport.scrollWidth).toBeLessThanOrEqual(
+          viewport.clientWidth + 1,
+        );
         expect(expandedWidth).toBeLessThanOrEqual(viewport.clientWidth + 1);
       } else {
         expect(viewport.scrollWidth).toBeGreaterThan(viewport.clientWidth);
@@ -207,11 +252,22 @@ describe("ChatMarkdown table layout", () => {
       expect(expandedHeight).toBeGreaterThan(collapsedHeight);
 
       await act(async () => collapse()!.click());
-      expect(table.getBoundingClientRect().width).toBeCloseTo(collapsedWidth, 0);
-      expect(cell.getBoundingClientRect().height).toBeCloseTo(collapsedHeight, 0);
-      await act(async () => buttonsLabelled(container, "Expand table cells")[0]!.click());
+      expect(table.getBoundingClientRect().width).toBeCloseTo(
+        collapsedWidth,
+        0,
+      );
+      expect(cell.getBoundingClientRect().height).toBeCloseTo(
+        collapsedHeight,
+        0,
+      );
+      await act(async () =>
+        buttonsLabelled(container, "Expand table cells")[0]!.click(),
+      );
       expect(table.getBoundingClientRect().width).toBeCloseTo(expandedWidth, 0);
-      expect(cell.getBoundingClientRect().height).toBeCloseTo(expandedHeight, 0);
+      expect(cell.getBoundingClientRect().height).toBeCloseTo(
+        expandedHeight,
+        0,
+      );
     },
   );
 });
@@ -231,7 +287,9 @@ describe("ChatMarkdown table measuring", () => {
     const toggle = () =>
       buttonsLabelled(container, "Expand table cells")[0] ??
       buttonsLabelled(container, "Collapse table cells")[0];
-    await vi.waitFor(() => expect(container.querySelector("table")).toBeTruthy());
+    await vi.waitFor(() =>
+      expect(container.querySelector("table")).toBeTruthy(),
+    );
     expect(toggle()).toBeUndefined();
 
     const long = "words that keep going ".repeat(12);
@@ -251,12 +309,18 @@ describe("ChatMarkdown table measuring", () => {
       ).toBeTruthy(),
     );
     // The table's resize observer reports its first size a frame or two after it mounts.
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    );
     const read = vi.spyOn(Element.prototype, "scrollWidth", "get");
     try {
       await rerender(message(`${text}\n\nA paragraph after it.`, false));
-      await vi.waitFor(() => expect(container.textContent).toContain("A paragraph after it."));
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await vi.waitFor(() =>
+        expect(container.textContent).toContain("A paragraph after it."),
+      );
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
       expect(read).not.toHaveBeenCalled();
     } finally {
       read.mockRestore();
@@ -273,12 +337,14 @@ describe("ChatMarkdown bare anchor placeholders", () => {
         `- **"From ${token}"** appears in the header.\n\n- **Tests:** cover inheritance.\n\nThe deferred move continues on B.\n\nSee <a href="https://example.com">the link</a>.`,
       );
       const { container } = screen;
-      expect(container.querySelector("strong")?.textContent).toBe(`"From ${token}"`);
+      expect(container.querySelector("strong")?.textContent).toBe(
+        `"From ${token}"`,
+      );
       expect(linkTexts(container)).toEqual(["the link"]);
       expect(container.querySelectorAll("li")).toHaveLength(2);
-      expect([...container.querySelectorAll("p")].map((p) => p.textContent)).toContain(
-        "The deferred move continues on B.",
-      );
+      expect(
+        [...container.querySelectorAll("p")].map((p) => p.textContent),
+      ).toContain("The deferred move continues on B.");
     },
   );
 
@@ -286,7 +352,9 @@ describe("ChatMarkdown bare anchor placeholders", () => {
     "preserves a paired anchor closing in the raw block %s",
     async (closing) => {
       setup();
-      await using screen = await renderText(`See <a>label\n\n${closing}\n\nfinish`);
+      await using screen = await renderText(
+        `See <a>label\n\n${closing}\n\nfinish`,
+      );
       const { container } = screen;
       expect(container.querySelector("p")?.textContent).toBe("See label");
     },
@@ -294,21 +362,24 @@ describe("ChatMarkdown bare anchor placeholders", () => {
 
   it("preserves a paired anchor after comment-looking raw text", async () => {
     setup();
-    await using screen = await renderText("See <a>label<script><!-- </script> --></a>");
+    await using screen = await renderText(
+      "See <a>label<script><!-- </script> --></a>",
+    );
     const { container } = screen;
     expect(container.querySelector("p")?.textContent).toBe("See label -->");
   });
 
-  it.each(["<!-- </a> -->", '<div title="</a>">more</div>', '<script>"</a>"</script>'])(
-    "ignores apparent closing anchors inside %s",
-    async (html) => {
-      setup();
-      await using screen = await renderText(`Before <A>.\n\n${html}\n\nAfter.`);
-      const { container } = screen;
-      expect(container.querySelector("p")?.textContent).toBe("Before <A>.");
-      expect(container.querySelectorAll("a")).toHaveLength(0);
-    },
-  );
+  it.each([
+    "<!-- </a> -->",
+    '<div title="</a>">more</div>',
+    '<script>"</a>"</script>',
+  ])("ignores apparent closing anchors inside %s", async (html) => {
+    setup();
+    await using screen = await renderText(`Before <A>.\n\n${html}\n\nAfter.`);
+    const { container } = screen;
+    expect(container.querySelector("p")?.textContent).toBe("Before <A>.");
+    expect(container.querySelectorAll("a")).toHaveLength(0);
+  });
 
   it("preserves paired HTML anchors, details, markdown links, and inline code", async () => {
     setup();
@@ -318,7 +389,9 @@ describe("ChatMarkdown bare anchor placeholders", () => {
     const { container } = screen;
     expect(linkTexts(container)).toEqual(["label", "", "docs"]);
     expect(container.querySelector("code")?.textContent).toBe("<A>");
-    expect(container.querySelector("[data-markdown-details]")?.textContent).toContain("More");
+    expect(
+      container.querySelector("[data-markdown-details]")?.textContent,
+    ).toContain("More");
   });
 });
 
@@ -362,10 +435,12 @@ describe("ChatMarkdown Mermaid streaming", () => {
     await act(async () => buttonsLabelled(container, "Show code")[0]!.click());
     expect(container.querySelector('svg[role="img"]')).toBeNull();
     expect(container.querySelector("pre")?.textContent).toContain(source);
-    await act(async () => buttonsLabelled(container, "Show diagram")[0]!.click());
-    expect(container.querySelector('svg[role="img"]')?.getAttribute("aria-label")).toBe(
-      "Completed diagram",
+    await act(async () =>
+      buttonsLabelled(container, "Show diagram")[0]!.click(),
     );
+    expect(
+      container.querySelector('svg[role="img"]')?.getAttribute("aria-label"),
+    ).toBe("Completed diagram");
   });
 
   it.each([
@@ -380,22 +455,31 @@ describe("ChatMarkdown Mermaid streaming", () => {
       "- Diagram\n\n  ```mermaid\n  flowchart LR\n  A --> B\n      ```",
       "\n  ```",
     ],
-  ])("keeps a %s in source until a real closer arrives", async (_, open, closing) => {
-    setup();
-    const message = (text: string) => <ChatMarkdown cwd={undefined} text={text} isStreaming />;
-    await using screen = await render(message(open));
-    const { container, rerender } = screen;
-    expect(renderDiagram).not.toHaveBeenCalled();
-    expect(container.querySelector("pre")?.textContent).toContain("A --> B");
+  ])(
+    "keeps a %s in source until a real closer arrives",
+    async (_, open, closing) => {
+      setup();
+      const message = (text: string) => (
+        <ChatMarkdown cwd={undefined} text={text} isStreaming />
+      );
+      await using screen = await render(message(open));
+      const { container, rerender } = screen;
+      expect(renderDiagram).not.toHaveBeenCalled();
+      expect(container.querySelector("pre")?.textContent).toContain("A --> B");
 
-    await rerender(message(`${open}${closing}`));
-    expect(container.querySelector('svg[role="img"]')?.getAttribute("aria-label")).toBe("Diagram");
-  });
+      await rerender(message(`${open}${closing}`));
+      expect(
+        container.querySelector('svg[role="img"]')?.getAttribute("aria-label"),
+      ).toBe("Diagram");
+    },
+  );
 
   it("does not mistake a CRLF stream cut after CR for a closed fence", async () => {
     setup();
     const open = "```mermaid\r\nflowchart LR\r\nA --> B\r\n\t```";
-    const message = (text: string) => <ChatMarkdown cwd={undefined} text={text} isStreaming />;
+    const message = (text: string) => (
+      <ChatMarkdown cwd={undefined} text={text} isStreaming />
+    );
     await using screen = await render(message(open));
     const { container, rerender } = screen;
     expect(renderDiagram).not.toHaveBeenCalled();
@@ -404,7 +488,9 @@ describe("ChatMarkdown Mermaid streaming", () => {
     expect(container.querySelector("pre")?.textContent).toContain("A --> B");
 
     await rerender(message(`${open}\r\n\`\`\``));
-    expect(container.querySelector('svg[role="img"]')?.getAttribute("aria-label")).toBe("Diagram");
+    expect(
+      container.querySelector('svg[role="img"]')?.getAttribute("aria-label"),
+    ).toBe("Diagram");
   });
 
   it("falls back to source when a completed diagram fails during streaming", async () => {
@@ -413,15 +499,23 @@ describe("ChatMarkdown Mermaid streaming", () => {
     renderDiagram.mockImplementation(() => {
       throw new Error("Invalid Mermaid diagram");
     });
-    using _consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    using _consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
     await using screen = await renderText("```mermaid\ninvalid diagram\n```", {
       isStreaming: true,
     });
     const { container } = screen;
-    expect(renderDiagram).toHaveBeenCalledWith(expect.stringContaining("invalid diagram"));
+    expect(renderDiagram).toHaveBeenCalledWith(
+      expect.stringContaining("invalid diagram"),
+    );
     expect(container.querySelector('svg[role="img"]')).toBeNull();
-    expect(container.querySelector("pre")?.textContent).toContain("invalid diagram");
-    expect(container.querySelector("pre")?.getAttribute("aria-hidden")).not.toBe("true");
+    expect(container.querySelector("pre")?.textContent).toContain(
+      "invalid diagram",
+    );
+    expect(
+      container.querySelector("pre")?.getAttribute("aria-hidden"),
+    ).not.toBe("true");
   });
 });
 
@@ -442,10 +536,11 @@ describe("ChatMarkdown context references", () => {
       />,
     );
     const { container, rerender } = screen;
-    expect([...container.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
-      "terminal: Terminal output",
-      "image: Error image",
-    ]);
+    expect(
+      [...container.querySelectorAll("button")].map(
+        (button) => button.textContent,
+      ),
+    ).toEqual(["terminal: Terminal output", "image: Error image"]);
     expect(container.querySelectorAll("img, a")).toHaveLength(0);
     await rerender(<ChatMarkdown cwd={undefined} text={text} />);
     expect(container.textContent).toBe("See Terminal output and Error image.");
@@ -472,13 +567,19 @@ describe("ChatMarkdown context references", () => {
 describe("ChatMarkdown favicon privacy", () => {
   it("suppresses private link images while preserving public links across updates", async () => {
     setup();
-    const markdown = (url: string) => <ChatMarkdown cwd="/tmp/project" text={`[Link](${url})`} />;
+    const markdown = (url: string) => (
+      <ChatMarkdown cwd="/tmp/project" text={`[Link](${url})`} />
+    );
     await using screen = await render(markdown("https://example.com"));
     const { container, rerender } = screen;
-    expect([...container.querySelectorAll("img")].map((image) => image.src)).toEqual([
-      "https://www.google.com/s2/favicons?domain=example.com&sz=32",
-    ]);
-    for (const url of ["http://192.168.1.10:8080", "http://localhost:3000", "http://home.arpa"]) {
+    expect(
+      [...container.querySelectorAll("img")].map((image) => image.src),
+    ).toEqual(["https://www.google.com/s2/favicons?domain=example.com&sz=32"]);
+    for (const url of [
+      "http://192.168.1.10:8080",
+      "http://localhost:3000",
+      "http://home.arpa",
+    ]) {
       await rerender(markdown(url));
       expect(container.querySelectorAll("img")).toHaveLength(0);
     }
@@ -493,22 +594,30 @@ describe("ChatMarkdown favicon privacy", () => {
 // do-code: no blue in bb box. A link in a message is the text's own ink, underlined, in light and
 // dark, and so is the globe beside it.
 describe("ChatMarkdown links", () => {
-  it.each(["light", "dark"])("are ink and underlined, globe too, in %s", async (mode) => {
-    setup();
-    document.documentElement.classList.toggle("dark", mode === "dark");
-    try {
-      await using screen = await renderText("See [the docs](http://localhost:3000/docs) here.");
-      const paragraph = screen.container.querySelector("p")!;
-      const link = screen.container.querySelector("a")!;
-      const globe = link.querySelector("svg")!;
-      expect(globe).not.toBeNull();
-      const ink = getComputedStyle(paragraph).color;
-      expect([getComputedStyle(link).color, getComputedStyle(globe).color]).toEqual([ink, ink]);
-      expect(getComputedStyle(link).textDecorationLine).toBe("underline");
-    } finally {
-      document.documentElement.classList.remove("dark");
-    }
-  });
+  it.each(["light", "dark"])(
+    "are ink and underlined, globe too, in %s",
+    async (mode) => {
+      setup();
+      document.documentElement.classList.toggle("dark", mode === "dark");
+      try {
+        await using screen = await renderText(
+          "See [the docs](http://localhost:3000/docs) here.",
+        );
+        const paragraph = screen.container.querySelector("p")!;
+        const link = screen.container.querySelector("a")!;
+        const globe = link.querySelector("svg")!;
+        expect(globe).not.toBeNull();
+        const ink = getComputedStyle(paragraph).color;
+        expect([
+          getComputedStyle(link).color,
+          getComputedStyle(globe).color,
+        ]).toEqual([ink, ink]);
+        expect(getComputedStyle(link).textDecorationLine).toBe("underline");
+      } finally {
+        document.documentElement.classList.remove("dark");
+      }
+    },
+  );
 });
 
 // do-code: a block fenced with no language is "text" to the highlighter; its header says
@@ -516,10 +625,14 @@ describe("ChatMarkdown links", () => {
 describe("ChatMarkdown code block labels", () => {
   it("names a block's language, and says nothing for one with none", async () => {
     setup();
-    await using screen = await renderText("```\nplain output\n```\n\n```ts\nconst a = 1;\n```");
+    await using screen = await renderText(
+      "```\nplain output\n```\n\n```ts\nconst a = 1;\n```",
+    );
     const header = (language: string) =>
       screen.container
-        .querySelector(`[data-language="${language}"] .chat-markdown-codeblock-header`)
+        .querySelector(
+          `[data-language="${language}"] .chat-markdown-codeblock-header`,
+        )
         ?.textContent?.trim();
     await expect.poll(() => header("ts")).toBe("ts");
     expect(header("text")).toBe("");
@@ -538,7 +651,9 @@ describe("ChatMarkdown streaming", () => {
         onRunShellCommand={onRunShellCommand}
       />
     );
-    await using screen = await render(message("```bash\necho hello\n```", true));
+    await using screen = await render(
+      message("```bash\necho hello\n```", true),
+    );
     const { container, rerender } = screen;
     const runButtons = () => buttonsLabelled(container, "Run in terminal");
     expect(runButtons()).toHaveLength(0);
@@ -580,12 +695,16 @@ describe("ChatMarkdown streaming", () => {
     const highlighter = await getSyntaxHighlighterPromise("typescript");
     using highlight = vi.spyOn(highlighter, "codeToHast");
     const text = "```typescript\nconst completed = 1;\nconst current = 2;";
-    await using screen = await render(<ChatMarkdown cwd="/tmp/project" text={text} isStreaming />);
+    await using screen = await render(
+      <ChatMarkdown cwd="/tmp/project" text={text} isStreaming />,
+    );
     const { rerender } = screen;
     await vi.waitFor(() => expect(highlight).toHaveBeenCalled());
     highlight.mockClear();
     await rerender(<ChatMarkdown cwd="/tmp/project" text={text + "\n```"} />);
-    expect(highlight.mock.calls.every(([code]) => !code.includes("const completed"))).toBe(true);
+    expect(
+      highlight.mock.calls.every(([code]) => !code.includes("const completed")),
+    ).toBe(true);
   });
 
   it("recovers highlighting after a failed fence changes without resetting its controls", async () => {
@@ -593,30 +712,49 @@ describe("ChatMarkdown streaming", () => {
     const highlighter = await getSyntaxHighlighterPromise("text");
     const codeToHast = highlighter.codeToHast.bind(highlighter);
     let fail = true;
-    using _codeToHast = vi.spyOn(highlighter, "codeToHast").mockImplementation((...args) => {
-      if (fail) throw new Error("Temporary highlighter failure");
-      return codeToHast(...args);
-    });
-    using _consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    using _codeToHast = vi
+      .spyOn(highlighter, "codeToHast")
+      .mockImplementation((...args) => {
+        if (fail) throw new Error("Temporary highlighter failure");
+        return codeToHast(...args);
+      });
+    using _consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
     using _consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     await using screen = await render(
-      <ChatMarkdown cwd="/tmp/project" text={"```text\ninitial\n```"} isStreaming />,
+      <ChatMarkdown
+        cwd="/tmp/project"
+        text={"```text\ninitial\n```"}
+        isStreaming
+      />,
     );
     const { container, rerender } = screen;
-    const codeBlock = container.querySelector<HTMLElement>('[data-language="text"]')!;
+    const codeBlock = container.querySelector<HTMLElement>(
+      '[data-language="text"]',
+    )!;
     const initialWrap = codeBlock.dataset.wrap === "true";
     await act(async () =>
-      buttonsLabelled(container, initialWrap ? "Disable line wrap" : "Wrap lines")[0]!.click(),
+      buttonsLabelled(
+        container,
+        initialWrap ? "Disable line wrap" : "Wrap lines",
+      )[0]!.click(),
     );
     expect(container.querySelectorAll(".chat-markdown-shiki")).toHaveLength(0);
 
     fail = false;
     await rerender(
-      <ChatMarkdown cwd="/tmp/project" text={"```text\nrecovered\n```"} isStreaming />,
+      <ChatMarkdown
+        cwd="/tmp/project"
+        text={"```text\nrecovered\n```"}
+        isStreaming
+      />,
     );
     await vi.waitFor(() =>
-      expect(container.querySelectorAll(".chat-markdown-shiki")).toHaveLength(1),
+      expect(container.querySelectorAll(".chat-markdown-shiki")).toHaveLength(
+        1,
+      ),
     );
     expect(container.querySelector('[data-language="text"]')).toBe(codeBlock);
     expect(codeBlock.dataset.wrap).toBe(String(!initialWrap));
@@ -643,25 +781,42 @@ describe("ChatMarkdown streaming", () => {
       "Streaming reply",
     ].join("\n");
 
-    await using screen = await render(<ChatMarkdown cwd="/tmp/project" text={text} isStreaming />);
+    await using screen = await render(
+      <ChatMarkdown cwd="/tmp/project" text={text} isStreaming />,
+    );
     const { container, rerender } = screen;
-    const codeBlock = container.querySelector<HTMLElement>('[data-language="text"]')!;
+    const codeBlock = container.querySelector<HTMLElement>(
+      '[data-language="text"]',
+    )!;
     const initialWrap = codeBlock.dataset.wrap === "true";
     await act(async () => {
-      buttonsLabelled(container, initialWrap ? "Disable line wrap" : "Wrap lines")[0]!.click();
+      buttonsLabelled(
+        container,
+        initialWrap ? "Disable line wrap" : "Wrap lines",
+      )[0]!.click();
       buttonsLabelled(container, "Copy code")[0]!.click();
     });
     await act(async () =>
-      container.querySelector<HTMLButtonElement>("[data-markdown-details-summary]")!.click(),
+      container
+        .querySelector<HTMLButtonElement>("[data-markdown-details-summary]")!
+        .click(),
     );
-    const details = container.querySelector<HTMLElement>("[data-markdown-details]")!;
+    const details = container.querySelector<HTMLElement>(
+      "[data-markdown-details]",
+    )!;
     expect(details.dataset.markdownDetailsOpen).toBe("true");
     expect(container.textContent).toContain("Details content");
     expect(writeText).toHaveBeenCalledWith("First code block\n");
     expect(highlight).toHaveBeenCalledTimes(1);
 
     for (let index = 0; index < 10; index += 1) {
-      await rerender(<ChatMarkdown cwd="/tmp/project" text={`${text} ${index}`} isStreaming />);
+      await rerender(
+        <ChatMarkdown
+          cwd="/tmp/project"
+          text={`${text} ${index}`}
+          isStreaming
+        />,
+      );
     }
 
     expect(highlight).toHaveBeenCalledTimes(1);
@@ -702,7 +857,8 @@ describe("ChatMarkdown streaming", () => {
     await using rendered = await render(message("- [ ] First\n- [ ] Second"));
     rerender = rendered.rerender;
     const { container } = rendered;
-    const checkboxes = () => container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    const checkboxes = () =>
+      container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
     const original = checkboxes()[1]!;
     await rerender(message("- [ ] A longer first task\n- [ ] Second"));
     expect(checkboxes()[1]).toBe(original);
@@ -717,7 +873,9 @@ describe("ChatMarkdown skill chips", () => {
   it("updates digit-leading skill labels when discovered skills change", async () => {
     setup();
     const text = "Use $2spec with a $20k budget.";
-    await using screen = await render(<ChatMarkdown cwd="/tmp/project" text={text} />);
+    await using screen = await render(
+      <ChatMarkdown cwd="/tmp/project" text={text} />,
+    );
     const { container, rerender } = screen;
     expect(container.textContent).not.toContain("2Spec");
 
@@ -770,7 +928,11 @@ describe("ChatMarkdown workspace file opens", () => {
 
     await act(async () => container.querySelector("a")!.click());
 
-    expect(openFile).toHaveBeenCalledExactlyOnceWith(threadRef, "physics/notes/a.md", undefined);
+    expect(openFile).toHaveBeenCalledExactlyOnceWith(
+      threadRef,
+      "physics/notes/a.md",
+      undefined,
+    );
   });
 
   it.each([
@@ -779,7 +941,11 @@ describe("ChatMarkdown workspace file opens", () => {
       href: "/school/physics/physics/notes/a.md:7",
       imageBaseDir: undefined,
     },
-    { kind: "nested preview", href: "notes/a.md:7", imageBaseDir: "/school/physics/physics" },
+    {
+      kind: "nested preview",
+      href: "notes/a.md:7",
+      imageBaseDir: "/school/physics/physics",
+    },
   ])(
     "keeps the literal target for a $kind when only its stripped twin exists",
     async ({ href, imageBaseDir }) => {
@@ -802,7 +968,11 @@ describe("ChatMarkdown workspace file opens", () => {
 
       await act(async () => container.querySelector("a")!.click());
 
-      expect(openFile).toHaveBeenCalledExactlyOnceWith(threadRef, "physics/notes/a.md", 7);
+      expect(openFile).toHaveBeenCalledExactlyOnceWith(
+        threadRef,
+        "physics/notes/a.md",
+        7,
+      );
       expect(workspaceSearch).not.toHaveBeenCalled();
       expect(filesystemMetadata).not.toHaveBeenCalled();
     },
@@ -838,7 +1008,11 @@ describe("ChatMarkdown workspace file opens", () => {
     await act(async () => other!.click());
     await act(async () => resolvePending(result));
 
-    expect(openFile).toHaveBeenCalledExactlyOnceWith(threadRef, "/elsewhere/b.md", 9);
+    expect(openFile).toHaveBeenCalledExactlyOnceWith(
+      threadRef,
+      "/elsewhere/b.md",
+      9,
+    );
     expect(workspaceSearch).toHaveBeenCalledOnce();
   });
 });
@@ -883,19 +1057,25 @@ describe("ChatMarkdown file citations", () => {
 
   it("preserves Codex file citation examples inside code", async () => {
     setup();
-    const directive = ':codex-file-citation{path="/tmp/project/outputs/report.xlsx"}';
+    const directive =
+      ':codex-file-citation{path="/tmp/project/outputs/report.xlsx"}';
     await using screen = await renderText(
       `Example: \`${directive}\`\n\n\`\`\`text\n${directive}\n\`\`\``,
     );
     const { container } = screen;
-    expect(container.textContent?.match(/:codex-file-citation/g)).toHaveLength(2);
+    expect(container.textContent?.match(/:codex-file-citation/g)).toHaveLength(
+      2,
+    );
     expect(fileOptions(container)).toEqual([]);
   });
 
   it("does not create a nested link for citations inside link text", async () => {
     setup();
-    const directive = ':codex-file-citation{path="/tmp/project/outputs/report.xlsx"}';
-    await using screen = await renderText(`[See ${directive}](https://example.com)`);
+    const directive =
+      ':codex-file-citation{path="/tmp/project/outputs/report.xlsx"}';
+    await using screen = await renderText(
+      `[See ${directive}](https://example.com)`,
+    );
     const { container } = screen;
     expect(container.textContent).toContain("codex-file-citation");
     expect(fileOptions(container)).toEqual([]);
@@ -940,21 +1120,28 @@ describe("ChatMarkdown file citations", () => {
 });
 
 describe("ChatMarkdown Codex follow-up suggestions", () => {
-  it.each([true, false])("renders the label with parseRawHtml=%s", async (parseRawHtml) => {
-    setup();
-    await using screen = await renderText(
-      'Done.\n\n- :codex-followup[Prepare print version]{prompt="Prepare the document for printing."}',
-      { lineBreaks: !parseRawHtml, parseRawHtml },
-    );
-    const { container } = screen;
-    expect(container.textContent).toContain("Prepare print version");
-    expect(container.textContent).not.toContain("codex-followup");
-    expect(container.textContent).not.toContain("Prepare the document for printing.");
-  });
+  it.each([true, false])(
+    "renders the label with parseRawHtml=%s",
+    async (parseRawHtml) => {
+      setup();
+      await using screen = await renderText(
+        'Done.\n\n- :codex-followup[Prepare print version]{prompt="Prepare the document for printing."}',
+        { lineBreaks: !parseRawHtml, parseRawHtml },
+      );
+      const { container } = screen;
+      expect(container.textContent).toContain("Prepare print version");
+      expect(container.textContent).not.toContain("codex-followup");
+      expect(container.textContent).not.toContain(
+        "Prepare the document for printing.",
+      );
+    },
+  );
 
   it("keeps the label of a malformed follow-up created by over-indented list recovery", async () => {
     setup();
-    await using screen = await renderText("-       Next :codex-followup[Prepare print version]");
+    await using screen = await renderText(
+      "-       Next :codex-followup[Prepare print version]",
+    );
     const { container } = screen;
     expect(container.querySelector("li")?.textContent).toBe(
       "Next :codex-followup[Prepare print version]",
@@ -1005,7 +1192,10 @@ describe("ChatMarkdown artifact-template cards", () => {
     '::artifact-template{skill_name="artifact-template-hello-world" display_name="Hello World" artifact_kind="document"}',
     ARTIFACT_TEMPLATE_DIRECTIVE.slice(0, -1),
     `\\${ARTIFACT_TEMPLATE_DIRECTIVE}`,
-    ARTIFACT_TEMPLATE_DIRECTIVE.replace("::artifact-template", "::artifact-template-extra"),
+    ARTIFACT_TEMPLATE_DIRECTIVE.replace(
+      "::artifact-template",
+      "::artifact-template-extra",
+    ),
   ])("leaves %s literal", async (text) => {
     setup();
     await using screen = await renderText(text);
@@ -1020,7 +1210,9 @@ describe("ChatMarkdown artifact-template cards", () => {
       `\`${ARTIFACT_TEMPLATE_DIRECTIVE}\`\n\n\`\`\`text\n${ARTIFACT_TEMPLATE_DIRECTIVE}\n\`\`\``,
     );
     const { container } = screen;
-    expect(container.textContent?.match(/::artifact-template/g)).toHaveLength(2);
+    expect(container.textContent?.match(/::artifact-template/g)).toHaveLength(
+      2,
+    );
     expect(container.textContent).not.toContain("Document template");
   });
 });
@@ -1028,9 +1220,12 @@ describe("ChatMarkdown artifact-template cards", () => {
 describe("ChatMarkdown headings", () => {
   it("exposes headings below the host heading without changing their tags", async () => {
     setup();
-    await using screen = await renderText("# Top\n\n## Section\n\n###### Fine print", {
-      headingLevelOffset: 3,
-    });
+    await using screen = await renderText(
+      "# Top\n\n## Section\n\n###### Fine print",
+      {
+        headingLevelOffset: 3,
+      },
+    );
     const { container } = screen;
     expect(
       [...container.querySelectorAll("h1, h2, h6")].map((heading) => [
@@ -1043,7 +1238,9 @@ describe("ChatMarkdown headings", () => {
       ["H6", "6"],
     ]);
     await using flat = await renderText("# Top");
-    expect(flat.container.querySelector("h1")?.hasAttribute("aria-level")).toBe(false);
+    expect(flat.container.querySelector("h1")?.hasAttribute("aria-level")).toBe(
+      false,
+    );
   });
 
   it("never gives two headings the same id, even when a suffix matches another heading", async () => {
@@ -1053,7 +1250,9 @@ describe("ChatMarkdown headings", () => {
       { parseRawHtml: true },
     );
     const { container } = screen;
-    expect([...container.querySelectorAll("h2")].map((heading) => heading.id)).toEqual([
+    expect(
+      [...container.querySelectorAll("h2")].map((heading) => heading.id),
+    ).toEqual([
       "user-content-setup",
       "user-content-setup-1",
       "user-content-setup-1-1",
@@ -1084,10 +1283,17 @@ describe("ChatMarkdown Windows file links", () => {
         String.raw`[Source](C:\Users\shawn\project\src\index.ts) and [Test](C:\Users\shawn\project\test\index.ts)`,
         parseRawHtml,
       );
-      expect(distinct.container.textContent).toContain("index.ts in project/src");
-      expect(distinct.container.textContent).toContain("index.ts in project/test");
+      expect(distinct.container.textContent).toContain(
+        "index.ts in project/src",
+      );
+      expect(distinct.container.textContent).toContain(
+        "index.ts in project/test",
+      );
       const path = String.raw`C:\Users\shawn\project\src\main.ts`;
-      await using same = await renderWindows(`[Source](${path}) and \`${path}\``, parseRawHtml);
+      await using same = await renderWindows(
+        `[Source](${path}) and \`${path}\``,
+        parseRawHtml,
+      );
       expect(fileHrefs(same.container)).toHaveLength(2);
       expect(same.container.textContent).not.toContain("main.ts in");
     }
@@ -1154,15 +1360,22 @@ describe("ChatMarkdown thread find", () => {
     return (
       <div data-timeline-row-id="row">
         <div data-thread-find-text>
-          <MarkdownFindContext value={props.query !== ""}>{props.children}</MarkdownFindContext>
+          <MarkdownFindContext value={props.query !== ""}>
+            {props.children}
+          </MarkdownFindContext>
         </div>
       </div>
     );
   }
   const frame = () =>
-    act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    act(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    );
   // Highlights live in a document-wide registry the rendered tree does not own.
-  const clearHighlights = () => ({ [Symbol.dispose]: () => CSS.highlights.clear() });
+  const clearHighlights = () => ({
+    [Symbol.dispose]: () => CSS.highlights.clear(),
+  });
   const activeHighlights = () =>
     [...(CSS.highlights.get("do-code-thread-find-active") ?? [])].map((range) =>
       (range as Range).toString(),
@@ -1183,7 +1396,11 @@ describe("ChatMarkdown thread find", () => {
       />
     );
     const probe = (query: string, activeOccurrence: number) => (
-      <FindProbe container={container} query={query} activeOccurrence={activeOccurrence}>
+      <FindProbe
+        container={container}
+        query={query}
+        activeOccurrence={activeOccurrence}
+      >
         {markdown}
       </FindProbe>
     );
@@ -1191,9 +1408,11 @@ describe("ChatMarkdown thread find", () => {
     const show = (query: string, activeOccurrence: number) =>
       screen.rerender(probe(query, activeOccurrence));
     const openStates = () =>
-      [...container.querySelectorAll<HTMLElement>("[data-markdown-details-open]")].map(
-        (node) => node.dataset.markdownDetailsOpen,
-      );
+      [
+        ...container.querySelectorAll<HTMLElement>(
+          "[data-markdown-details-open]",
+        ),
+      ].map((node) => node.dataset.markdownDetailsOpen);
 
     expect(container.textContent).not.toContain("nothing here");
     await show("needle", 0);
@@ -1217,10 +1436,14 @@ describe("ChatMarkdown thread find", () => {
     const diagram = "```mermaid\ngraph TD; Alpha-->Beta\n```";
     const probe = (query: string) => (
       <FindProbe container={container} query={query}>
-        <ChatMarkdown cwd={undefined} text={`Needle first.\n\n${diagram}\n\n${diagram}`} />
+        <ChatMarkdown
+          cwd={undefined}
+          text={`Needle first.\n\n${diagram}\n\n${diagram}`}
+        />
       </FindProbe>
     );
-    const diagrams = () => container.querySelectorAll('svg[aria-label="Diagram"]').length;
+    const diagrams = () =>
+      container.querySelectorAll('svg[aria-label="Diagram"]').length;
 
     await using screen = await render(probe("Needle"), { container });
     await frame();
@@ -1244,25 +1467,54 @@ describe("ChatMarkdown thread find", () => {
       count: 0,
       lineBreaks: true,
     },
-    { text: '```ts title="src/needle.ts"\nconst a = 1;\n```', query: "needle", count: 0 },
+    {
+      text: '```ts title="src/needle.ts"\nconst a = 1;\n```',
+      query: "needle",
+      count: 0,
+    },
     { text: "```weirdlang\nconst a = 1;\n```", query: "weirdlang", count: 0 },
     { text: "Use $test-web-app now", query: "Web App Testing", count: 1 },
-    { text: "`/tmp/file.ts:42`", query: "file.ts, L42", count: 1, user: true, lineBreaks: true },
-    { text: "> [!NOTE]\n> Searchable alert", query: "Searchable alert", count: 1 },
+    {
+      text: "`/tmp/file.ts:42`",
+      query: "file.ts, L42",
+      count: 1,
+      user: true,
+      lineBreaks: true,
+    },
+    {
+      text: "> [!NOTE]\n> Searchable alert",
+      query: "Searchable alert",
+      count: 1,
+    },
     {
       text: "<details><summary>Folded</summary><p>Hidden needle</p></details>",
       query: "Hidden needle",
       count: 1,
     },
-    { text: ARTIFACT_TEMPLATE_DIRECTIVE, query: "Hello World", count: 1, withTemplate: true },
+    {
+      text: ARTIFACT_TEMPLATE_DIRECTIVE,
+      query: "Hello World",
+      count: 1,
+      withTemplate: true,
+    },
     {
       text: ARTIFACT_TEMPLATE_DIRECTIVE,
       query: "Document template",
       count: 1,
       withTemplate: true,
     },
-    { text: ARTIFACT_TEMPLATE_DIRECTIVE, query: "World Document", count: 0, withTemplate: true },
-    { text: ARTIFACT_TEMPLATE_DIRECTIVE, query: "Use template", count: 0, withTemplate: true },
+    {
+      text: ARTIFACT_TEMPLATE_DIRECTIVE,
+      query: "World Document",
+      count: 0,
+      withTemplate: true,
+    },
+    {
+      text: ARTIFACT_TEMPLATE_DIRECTIVE,
+      query: "Use template",
+      count: 0,
+      withTemplate: true,
+    },
   ])(
     "highlights the indexed occurrences of $query in $text",
     async ({ text, query, count, lineBreaks, user, withTemplate }) => {
@@ -1287,7 +1539,9 @@ describe("ChatMarkdown thread find", () => {
       // Lazy blocks such as Mermaid can swap their source text after the first frame,
       // emptying a range for a moment, so wait for the highlights to settle.
       await vi.waitFor(() => {
-        const ranges = [...CSS.highlights.values()].flatMap((value) => [...value]);
+        const ranges = [...CSS.highlights.values()].flatMap((value) => [
+          ...value,
+        ]);
         expect(ranges.map((range) => (range as Range).toString())).toEqual(
           Array.from({ length: count }, () => query),
         );
@@ -1321,33 +1575,43 @@ it.each([
     full: "/home/repo/reports/report.csv",
     relative: "reports/report.csv",
   },
-])("copies $name and shows the copied text", async ({ platform, cwd, href, full, relative }) => {
-  setup();
-  using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
-  using _clipboardItem = stubGlobal("ClipboardItem", undefined);
-  using writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
-  using toast = vi.spyOn(toastManager, "add");
-  const api = readLocalApi();
-  if (!api) throw new Error("Local API unavailable");
-  using choose = vi.spyOn(api.contextMenu, "show");
-  await using screen = await renderText(`[File](<${href}>)`, { cwd, serverContext: true });
-  const { container } = screen;
-  const link = container.querySelector(".chat-markdown-file-link");
-  if (!link) throw new Error("File link unavailable");
-  for (const [action, expected] of [
-    ["copy-full", full],
-    ["copy-relative", relative],
-  ] as const) {
-    choose.mockResolvedValue(action);
-    await act(async () => {
-      link.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+])(
+  "copies $name and shows the copied text",
+  async ({ platform, cwd, href, full, relative }) => {
+    setup();
+    using _platform = vi
+      .spyOn(navigator, "platform", "get")
+      .mockReturnValue(platform);
+    using _clipboardItem = stubGlobal("ClipboardItem", undefined);
+    using writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue(undefined);
+    using toast = vi.spyOn(toastManager, "add");
+    const api = readLocalApi();
+    if (!api) throw new Error("Local API unavailable");
+    using choose = vi.spyOn(api.contextMenu, "show");
+    await using screen = await renderText(`[File](<${href}>)`, {
+      cwd,
+      serverContext: true,
     });
-    expect(writeText).toHaveBeenLastCalledWith(expected);
-    expect(toast).toHaveBeenLastCalledWith(
-      expect.objectContaining({ type: "success", description: expected }),
-    );
-  }
-});
+    const { container } = screen;
+    const link = container.querySelector(".chat-markdown-file-link");
+    if (!link) throw new Error("File link unavailable");
+    for (const [action, expected] of [
+      ["copy-full", full],
+      ["copy-relative", relative],
+    ] as const) {
+      choose.mockResolvedValue(action);
+      await act(async () => {
+        link.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+      });
+      expect(writeText).toHaveBeenLastCalledWith(expected);
+      expect(toast).toHaveBeenLastCalledWith(
+        expect.objectContaining({ type: "success", description: expected }),
+      );
+    }
+  },
+);
 
 describe("ChatMarkdown math", () => {
   const renderMath = async (
@@ -1357,9 +1621,14 @@ describe("ChatMarkdown math", () => {
     settingsOverrides.mathRenderingEnabled = true;
     await using stack = new AsyncDisposableStack();
     const screen = stack.use(
-      await render(<ChatMarkdown cwd="/tmp/project" text={text} {...options} />),
+      await render(
+        <ChatMarkdown cwd="/tmp/project" text={text} {...options} />,
+      ),
     );
-    screen.container.setAttribute("data-assistant-citation-source", "assistant");
+    screen.container.setAttribute(
+      "data-assistant-citation-source",
+      "assistant",
+    );
     await act(async () => {
       await import("./chat/MathTypeset");
     });
@@ -1389,7 +1658,9 @@ describe("ChatMarkdown math", () => {
       await userEvent.tab();
       expect(document.activeElement).toBe(after);
       if (formula.includes("notACommand")) {
-        expect(page.getByRole("button", { name: /notACommand/ }).element()).toBe(preview);
+        expect(
+          page.getByRole("button", { name: /notACommand/ }).element(),
+        ).toBe(preview);
       }
     },
   );
@@ -1421,11 +1692,11 @@ describe("ChatMarkdown math", () => {
     expect([...table.rows].map((row) => row.cells.length)).toEqual([2, 2, 2]);
     expect(table.querySelectorAll(".katex")).toHaveLength(2);
     const norm = table.querySelectorAll(".katex")[1]!;
-    expect([...norm.querySelectorAll(".katex-mathml mi")].map((node) => node.textContent)).toEqual([
-      "∥",
-      "y",
-      "∥",
-    ]);
+    expect(
+      [...norm.querySelectorAll(".katex-mathml mi")].map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(["∥", "y", "∥"]);
     expect(serializeTableElementToCsv(table)).toBe(
       "Name,Formula\nNorm,\\(|x|\\) and \\(\\|y\\|\\)\nPrice,$5 and $10",
     );
@@ -1440,20 +1711,25 @@ describe("ChatMarkdown math", () => {
     expect(payload.text).toBe("\\(|x|\\)");
     expect(payload.html).toContain("\\(|x|\\)");
     expect(payload.html).not.toContain("katex");
-    expect(captureAssistantTextSelection(rendered.container, selection)?.selector.text).toBe(
-      "\\(|x|\\)",
-    );
+    expect(
+      captureAssistantTextSelection(rendered.container, selection)?.selector
+        .text,
+    ).toBe("\\(|x|\\)");
   });
 
   it("renders explicit math fences and keeps unfinished streamed fences readable", async () => {
     setup();
-    await using rendered = await renderMath("```math\nx_i^2\n```\n\n`$literal$`\n\n$unfinished");
+    await using rendered = await renderMath(
+      "```math\nx_i^2\n```\n\n`$literal$`\n\n$unfinished",
+    );
 
     expect(rendered.container.querySelectorAll(".katex")).toHaveLength(1);
     expect(rendered.container.textContent).toContain("$literal$");
     expect(rendered.container.textContent).toContain("$unfinished");
 
-    await using streamed = await renderMath("```math\nx_i^2", { isStreaming: true });
+    await using streamed = await renderMath("```math\nx_i^2", {
+      isStreaming: true,
+    });
 
     expect(streamed.container.querySelector(".katex")).toBeNull();
     expect(streamed.container.textContent).toContain("x_i^2");
@@ -1480,7 +1756,9 @@ describe("ChatMarkdown math", () => {
       setup();
       await using math = await renderMath(source, { isStreaming: true });
       expect(math.container.querySelectorAll(".katex")).toHaveLength(1);
-      expect(math.container.querySelector('[data-markdown-math="display"]')).not.toBeNull();
+      expect(
+        math.container.querySelector('[data-markdown-math="display"]'),
+      ).not.toBeNull();
     },
   );
 
@@ -1491,15 +1769,20 @@ describe("ChatMarkdown math", () => {
     );
 
     expect(rendered.container.textContent).toContain("\\(\\notACommand{x}\\)");
-    expect(rendered.container.querySelector('a[href="https://example.com"]')).toBeNull();
+    expect(
+      rendered.container.querySelector('a[href="https://example.com"]'),
+    ).toBeNull();
   });
 
   it("typesets only when enabled, keeping prices and task offsets intact", async () => {
     setup();
-    const text = "Area $\\pi r^2$ costs $5 and $10.\n\n\\[\nE = mc^2\n\\]\n\n- [ ] check \\(x\\)";
+    const text =
+      "Area $\\pi r^2$ costs $5 and $10.\n\n\\[\nE = mc^2\n\\]\n\n- [ ] check \\(x\\)";
     await using off = await renderText(text);
     expect(off.container.querySelector("[data-markdown-math]")).toBeNull();
-    await using html = await renderText('<code class="language-math math-inline">x</code>');
+    await using html = await renderText(
+      '<code class="language-math math-inline">x</code>',
+    );
     expect(html.container.querySelector("[data-markdown-math]")).toBeNull();
     for (const parseRawHtml of [true, false]) {
       let editedText = text;
@@ -1510,16 +1793,20 @@ describe("ChatMarkdown math", () => {
         },
       });
       expect(
-        [...math.container.querySelectorAll("[data-markdown-math]")].map((node) =>
-          node.getAttribute("data-markdown-copy"),
+        [...math.container.querySelectorAll("[data-markdown-math]")].map(
+          (node) => node.getAttribute("data-markdown-copy"),
         ),
       ).toEqual(["\\(\\pi r^2\\)", "\\[\nE = mc^2\n\\]\n\n", "\\(x\\)"]);
       await act(() =>
-        math.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(),
+        math.container
+          .querySelector<HTMLInputElement>('input[type="checkbox"]')!
+          .click(),
       );
       expect(editedText).toBe(text.replace("- [ ]", "- [x]"));
     }
-    await using math = await renderMath("-       intro\n\n        $$\n        x^2\n        $$");
+    await using math = await renderMath(
+      "-       intro\n\n        $$\n        x^2\n        $$",
+    );
     expect(
       [...math.container.querySelectorAll("[data-markdown-math]")].map((node) =>
         node.getAttribute("data-markdown-copy"),

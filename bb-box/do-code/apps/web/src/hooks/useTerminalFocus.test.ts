@@ -16,12 +16,18 @@ describe("subscribeToTerminalFocusChanges", () => {
   it("notifies on focus transitions until unsubscribed", () => {
     const listeners = new Map<string, Set<() => void>>();
     globalThis.window = {
-      addEventListener: (type: string, listener: EventListenerOrEventListenerObject) => {
+      addEventListener: (
+        type: string,
+        listener: EventListenerOrEventListenerObject,
+      ) => {
         const callbacks = listeners.get(type) ?? new Set<() => void>();
         callbacks.add(listener as () => void);
         listeners.set(type, callbacks);
       },
-      removeEventListener: (type: string, listener: EventListenerOrEventListenerObject) => {
+      removeEventListener: (
+        type: string,
+        listener: EventListenerOrEventListenerObject,
+      ) => {
         listeners.get(type)?.delete(listener as () => void);
       },
     } as unknown as Window & typeof globalThis;

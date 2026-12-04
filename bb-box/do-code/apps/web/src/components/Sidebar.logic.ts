@@ -1,13 +1,22 @@
 import { resolveThreadWorkingStartedAt } from "~/model/state/models";
 import { pullRequestSearchTerms } from "../pullRequests";
 import * as React from "react";
-import { isAtomCommandInterrupted, type AtomCommandResult } from "~/model/state/atomCommand";
-import { defaultAnimateLayoutChanges, type AnimateLayoutChanges } from "@dnd-kit/sortable";
+import {
+  isAtomCommandInterrupted,
+  type AtomCommandResult,
+} from "~/model/state/atomCommand";
+import {
+  defaultAnimateLayoutChanges,
+  type AnimateLayoutChanges,
+} from "@dnd-kit/sortable";
 import type { ContextMenuItem, ThreadId } from "@do-code/shared/types";
 import type { SidebarThreadSortOrder } from "@do-code/shared/types/settings";
 import type { AsyncResult } from "effect/reactivity";
 import { planPinnedReorder } from "~/model/state/threadSort";
-import { effectiveSnoozed, type ThreadSnoozeShell } from "~/model/state/threadSettled";
+import {
+  effectiveSnoozed,
+  type ThreadSnoozeShell,
+} from "~/model/state/threadSettled";
 import { sortThreads, type ThreadSortInput } from "../lib/threadSort";
 import type { SidebarThreadSummary, Thread } from "../types";
 import { normalizeSearchText } from "../lib/utils";
@@ -18,7 +27,9 @@ export function shouldNavigateAfterThreadPark(input: {
   readonly currentThreadKey: string | null;
   readonly action: "settle" | "snooze";
   readonly now: string;
-  readonly thread: (ThreadSnoozeShell & Pick<SidebarThreadSummary, "settledOverride">) | null;
+  readonly thread:
+    | (ThreadSnoozeShell & Pick<SidebarThreadSummary, "settledOverride">)
+    | null;
 }): boolean {
   return (
     input.threadKey === input.currentThreadKey &&
@@ -29,7 +40,8 @@ export function shouldNavigateAfterThreadPark(input: {
   );
 }
 
-const THREAD_SELECTION_SAFE_SELECTOR = "[data-thread-item], [data-thread-selection-safe]";
+const THREAD_SELECTION_SAFE_SELECTOR =
+  "[data-thread-item], [data-thread-selection-safe]";
 export const THREAD_JUMP_HINT_SHOW_DELAY_MS = 200;
 
 export function resolveSidebarRowAccessibility(input: {
@@ -39,7 +51,9 @@ export function resolveSidebarRowAccessibility(input: {
   readonly isActive: boolean;
 }): { readonly label: string; readonly current: "page" | undefined } {
   return {
-    label: [input.title, input.statusLabel, input.projectDisplayName].filter(Boolean).join(", "),
+    label: [input.title, input.statusLabel, input.projectDisplayName]
+      .filter(Boolean)
+      .join(", "),
     current: input.isActive ? "page" : undefined,
   };
 }
@@ -54,7 +68,12 @@ export const animateSidebarLayoutChanges: AnimateLayoutChanges = (args) =>
 // status, so its rows only drag out as chat context, never between sidebar
 // sections.
 
-export type SidebarSection = "pinned" | "active" | "working" | "snoozed" | "settled";
+export type SidebarSection =
+  | "pinned"
+  | "active"
+  | "working"
+  | "snoozed"
+  | "settled";
 
 export function resolveSidebarThreadSection(input: {
   readonly snoozed: boolean;
@@ -87,14 +106,21 @@ export function sidebarMarkerId(marker: SidebarListMarker): string {
 }
 
 export type SidebarListItem =
-  | { readonly kind: "thread"; readonly key: string; readonly section: SidebarSection }
+  | {
+      readonly kind: "thread";
+      readonly key: string;
+      readonly section: SidebarSection;
+    }
   | { readonly kind: "marker"; readonly marker: SidebarListMarker };
 
 export function sidebarListItemId(item: SidebarListItem): string {
   return item.kind === "thread" ? item.key : sidebarMarkerId(item.marker);
 }
 
-function sectionAtSidebarSlot(items: readonly SidebarListItem[], index: number): SidebarSection {
+function sectionAtSidebarSlot(
+  items: readonly SidebarListItem[],
+  index: number,
+): SidebarSection {
   let section: SidebarSection = "pinned";
   for (let i = 0; i < index && i < items.length; i += 1) {
     const item = items[i]!;
@@ -118,9 +144,18 @@ export function resolveSidebarDropTarget(
   activeKey: string,
   overId: string,
 ): SidebarDropTarget | null {
-  const activeIndex = items.findIndex((item) => sidebarListItemId(item) === activeKey);
-  const overIndex = items.findIndex((item) => sidebarListItemId(item) === overId);
-  if (activeIndex === -1 || overIndex === -1 || items[activeIndex]?.kind !== "thread") return null;
+  const activeIndex = items.findIndex(
+    (item) => sidebarListItemId(item) === activeKey,
+  );
+  const overIndex = items.findIndex(
+    (item) => sidebarListItemId(item) === overId,
+  );
+  if (
+    activeIndex === -1 ||
+    overIndex === -1 ||
+    items[activeIndex]?.kind !== "thread"
+  )
+    return null;
   const moved = items.filter((_, index) => index !== activeIndex);
   moved.splice(overIndex, 0, items[activeIndex]!);
   const section = sectionAtSidebarSlot(moved, overIndex);
@@ -148,18 +183,27 @@ export type SidebarThreadDropPlan =
   | {
       readonly kind: "reorder-pinned";
       readonly order: readonly string[];
-      readonly assignments: ReadonlyArray<{ readonly id: string; readonly orderKey: string }>;
+      readonly assignments: ReadonlyArray<{
+        readonly id: string;
+        readonly orderKey: string;
+      }>;
     }
   | {
       readonly kind: "pin";
       readonly order: readonly string[];
       readonly orderKey: string | undefined;
-      readonly extraAssignments: ReadonlyArray<{ readonly id: string; readonly orderKey: string }>;
+      readonly extraAssignments: ReadonlyArray<{
+        readonly id: string;
+        readonly orderKey: string;
+      }>;
     }
   | {
       readonly kind: "move-active";
       readonly order: readonly string[] | null;
-      readonly assignments: ReadonlyArray<{ readonly id: string; readonly orderKey: string }>;
+      readonly assignments: ReadonlyArray<{
+        readonly id: string;
+        readonly orderKey: string;
+      }>;
       readonly unpin: boolean;
       readonly unsettle: boolean;
       readonly unsnooze: boolean;
@@ -172,7 +216,8 @@ export function resolveSidebarDropVerb(
   from: SidebarSection,
   to: SidebarSection | null,
 ): SidebarDropVerb | null {
-  if (to === null || to === from || to === "working" || to === "snoozed") return null;
+  if (to === null || to === from || to === "working" || to === "snoozed")
+    return null;
   if (to === "pinned") return "pin";
   if (to === "settled") return "settle";
   if (from === "pinned") return "unpin";
@@ -189,14 +234,25 @@ export function resolveSidebarSweepKeys(
   const origin = orderedKeys.indexOf(originKey);
   const target = orderedKeys.indexOf(targetKey);
   if (origin === -1 || target === -1) return [];
-  return orderedKeys.slice(Math.min(origin, target), Math.max(origin, target) + 1).filter(canApply);
+  return orderedKeys
+    .slice(Math.min(origin, target), Math.max(origin, target) + 1)
+    .filter(canApply);
 }
 
-export function sidebarThreadKeyAtY(list: HTMLElement, y: number): string | null {
-  const viewport = list.closest("[data-sidebar-scroll]")?.getBoundingClientRect();
-  const visibleY = viewport ? Math.min(Math.max(y, viewport.top), viewport.bottom - 1) : y;
+export function sidebarThreadKeyAtY(
+  list: HTMLElement,
+  y: number,
+): string | null {
+  const viewport = list
+    .closest("[data-sidebar-scroll]")
+    ?.getBoundingClientRect();
+  const visibleY = viewport
+    ? Math.min(Math.max(y, viewport.top), viewport.bottom - 1)
+    : y;
   let key: string | null = null;
-  for (const row of list.querySelectorAll<HTMLElement>("li[data-thread-item]")) {
+  for (const row of list.querySelectorAll<HTMLElement>(
+    "li[data-thread-item]",
+  )) {
     if (key !== null && row.getBoundingClientRect().top > visibleY) break;
     key = row.dataset.threadItem ?? null;
   }
@@ -236,10 +292,17 @@ export function planSidebarThreadDrop(input: {
     keysById: ReadonlyMap<string, string | null | undefined>,
     writable: ReadonlySet<string> | undefined,
   ) => {
-    if (!writable) return planPinnedReorder({ orderedIds: order, keysById, movedId: activeKey });
+    if (!writable)
+      return planPinnedReorder({
+        orderedIds: order,
+        keysById,
+        movedId: activeKey,
+      });
     if (!writable.has(activeKey)) return null;
     const assignments = planPinnedReorder({
-      orderedIds: order.filter((key) => writable.has(key) || keysById.get(key) != null),
+      orderedIds: order.filter(
+        (key) => writable.has(key) || keysById.get(key) != null,
+      ),
       keysById,
       movedId: activeKey,
     });
@@ -279,7 +342,9 @@ export function planSidebarThreadDrop(input: {
       };
     }
     case "settled":
-      return activeSection === "settled" ? { kind: "none" } : { kind: "settle" };
+      return activeSection === "settled"
+        ? { kind: "none" }
+        : { kind: "settle" };
     case "pinned": {
       const order = target.pinnedOrder;
       if (
@@ -299,7 +364,8 @@ export function planSidebarThreadDrop(input: {
       return {
         kind: "pin",
         order,
-        orderKey: assignments.find((assignment) => assignment.id === activeKey)?.orderKey,
+        orderKey: assignments.find((assignment) => assignment.id === activeKey)
+          ?.orderKey,
         extraAssignments: activePinned
           ? assignments
           : assignments.filter((assignment) => assignment.id !== activeKey),
@@ -320,7 +386,12 @@ export function applySidebarThreadDrop<
     | "settledOverride"
     | "unsettledAt"
   >,
->(thread: T, section: "pinned" | "active" | "settled", now: string, orderKey?: string): T {
+>(
+  thread: T,
+  section: "pinned" | "active" | "settled",
+  now: string,
+  orderKey?: string,
+): T {
   const wasSettled = thread.settledOverride === "settled";
   const awake = { ...thread, snoozedAt: null, snoozedUntil: null };
   if (section === "settled") {
@@ -335,13 +406,20 @@ export function applySidebarThreadDrop<
     };
   }
   const resumed = wasSettled
-    ? { ...awake, settledOverride: "active" as const, settledAt: null, unsettledAt: now }
+    ? {
+        ...awake,
+        settledOverride: "active" as const,
+        settledAt: null,
+        unsettledAt: now,
+      }
     : awake;
   return {
     ...resumed,
     pinnedAt: section === "pinned" ? (thread.pinnedAt ?? now) : null,
     pinOrderKey: section === "pinned" ? (orderKey ?? thread.pinOrderKey) : null,
-    ...(section === "active" && orderKey !== undefined ? { activeOrderKey: orderKey } : {}),
+    ...(section === "active" && orderKey !== undefined
+      ? { activeOrderKey: orderKey }
+      : {}),
   };
 }
 
@@ -396,7 +474,8 @@ export async function archiveSelectedThreadEntries<
     const result = await input.archive(entry, () => {
       didArchive = true;
     });
-    if (didArchive || result._tag === "Success") archivedThreadKeys.push(entry.threadKey);
+    if (didArchive || result._tag === "Success")
+      archivedThreadKeys.push(entry.threadKey);
     if (result._tag === "Success") continue;
     const failure = result as Extract<TResult, { readonly _tag: "Failure" }>;
     if (didArchive) {
@@ -424,7 +503,9 @@ export function buildMultiSelectThreadContextMenuItems(input: {
   ];
 }
 
-export function isSidebarSubagentThread(thread: Pick<SidebarThreadSummary, "lineage">): boolean {
+export function isSidebarSubagentThread(
+  thread: Pick<SidebarThreadSummary, "lineage">,
+): boolean {
   return thread.lineage.relationshipToParent === "subagent";
 }
 
@@ -435,11 +516,13 @@ export function resolveSidebarRowThreadId(
   threadId: ThreadId,
   threads: readonly Pick<SidebarThreadSummary, "id" | "lineage">[],
 ): ThreadId {
-  const findThread = (id: ThreadId) => threads.find((thread) => thread.id === id);
+  const findThread = (id: ThreadId) =>
+    threads.find((thread) => thread.id === id);
   const visited = new Set<ThreadId>();
   let thread = findThread(threadId);
   while (thread !== undefined && isSidebarSubagentThread(thread)) {
-    if (thread.lineage.parentThreadId === null || visited.has(thread.id)) return threadId;
+    if (thread.lineage.parentThreadId === null || visited.has(thread.id))
+      return threadId;
     visited.add(thread.id);
     thread = findThread(thread.lineage.parentThreadId);
   }
@@ -449,7 +532,9 @@ export function resolveSidebarRowThreadId(
 export function filterSidebarV2VisibleThreads<
   T extends Pick<SidebarThreadSummary, "archivedAt" | "lineage">,
 >(threads: readonly T[]): T[] {
-  return threads.filter((thread) => thread.archivedAt === null && !isSidebarSubagentThread(thread));
+  return threads.filter(
+    (thread) => thread.archivedAt === null && !isSidebarSubagentThread(thread),
+  );
 }
 
 export function buildBulkTitleRegenerationContextMenuItem(input: {
@@ -571,7 +656,9 @@ export function useThreadJumpHintVisibility(): {
   updateThreadJumpHintsVisibility: (shouldShow: boolean) => void;
 } {
   const [showThreadJumpHints, setShowThreadJumpHints] = React.useState(false);
-  const controllerRef = React.useRef<ThreadJumpHintVisibilityController | null>(null);
+  const controllerRef = React.useRef<ThreadJumpHintVisibilityController | null>(
+    null,
+  );
 
   React.useEffect(() => {
     const controller = createThreadJumpHintVisibilityController({
@@ -636,7 +723,9 @@ function hasUnseenFailure(thread: ThreadStatusInput): boolean {
   return completedAt > lastVisitedAt;
 }
 
-export function shouldClearThreadSelectionOnMouseDown(target: HTMLElement | null): boolean {
+export function shouldClearThreadSelectionOnMouseDown(
+  target: HTMLElement | null,
+): boolean {
   if (target === null) return true;
   return !target.closest(THREAD_SELECTION_SAFE_SELECTOR);
 }
@@ -651,7 +740,12 @@ export function isTrailingDoubleClick(detail: number): boolean {
 }
 
 function nodeClosest(node: object | null, selector: string): unknown {
-  if (node === null || !("closest" in node) || typeof node.closest !== "function") return null;
+  if (
+    node === null ||
+    !("closest" in node) ||
+    typeof node.closest !== "function"
+  )
+    return null;
   return node.closest(selector);
 }
 
@@ -718,7 +812,9 @@ export function resolveAdjacentThreadId<T>(input: {
   }
 
   if (currentThreadId === null) {
-    return direction === "previous" ? (threadIds.at(-1) ?? null) : (threadIds[0] ?? null);
+    return direction === "previous"
+      ? (threadIds.at(-1) ?? null)
+      : (threadIds[0] ?? null);
   }
 
   const currentIndex = threadIds.indexOf(currentThreadId);
@@ -730,7 +826,9 @@ export function resolveAdjacentThreadId<T>(input: {
     return currentIndex > 0 ? (threadIds[currentIndex - 1] ?? null) : null;
   }
 
-  return currentIndex < threadIds.length - 1 ? (threadIds[currentIndex + 1] ?? null) : null;
+  return currentIndex < threadIds.length - 1
+    ? (threadIds[currentIndex + 1] ?? null)
+    : null;
 }
 
 export function isContextMenuPointerDown(input: {
@@ -758,7 +856,8 @@ export function shouldRecedeSidebarThread(input: {
   isActive: boolean;
   isSelected: boolean;
 }): boolean {
-  if (input.isActive || input.isSelected || input.status === "input") return false;
+  if (input.isActive || input.isSelected || input.status === "input")
+    return false;
   if (input.status === "working" || input.status === "waiting") return true;
   if (input.status === "ready" || input.status === "approval") {
     return !input.isUnread && !input.isWoke;
@@ -771,7 +870,9 @@ type SidebarThreadStatusInput = Pick<
   "hasPendingApprovals" | "hasPendingUserInput" | "runtime"
 >;
 
-export function resolveSidebarThreadStatus(thread: SidebarThreadStatusInput): SidebarThreadStatus {
+export function resolveSidebarThreadStatus(
+  thread: SidebarThreadStatusInput,
+): SidebarThreadStatus {
   if (thread.hasPendingApprovals) {
     return "approval";
   }
@@ -780,7 +881,9 @@ export function resolveSidebarThreadStatus(thread: SidebarThreadStatusInput): Si
   }
   if (
     thread.runtime !== null &&
-    ["preparing", "queued", "starting", "running", "waiting"].includes(thread.runtime.status)
+    ["preparing", "queued", "starting", "running", "waiting"].includes(
+      thread.runtime.status,
+    )
   ) {
     return "working";
   }
@@ -788,7 +891,9 @@ export function resolveSidebarThreadStatus(thread: SidebarThreadStatusInput): Si
     return "waiting";
   }
   if (thread.runtime?.status === "failed") {
-    return thread.runtime.lastErrorClass === "usage_limit" ? "limited" : "failed";
+    return thread.runtime.lastErrorClass === "usage_limit"
+      ? "limited"
+      : "failed";
   }
   return "ready";
 }
@@ -829,7 +934,9 @@ export function resolveSidebarV2TopStatus(input: {
   return input.isUnread ? "done" : null;
 }
 
-export function shouldShowSidebarV2Duration(status: SidebarThreadStatus): boolean {
+export function shouldShowSidebarV2Duration(
+  status: SidebarThreadStatus,
+): boolean {
   return status === "working";
 }
 
@@ -864,8 +971,8 @@ export function searchSidebarThreads<
   const titleMatches: T[] = [];
   const contentMatches: T[] = [];
   for (const thread of threads) {
-    const matchesTitle = [thread.title, ...pullRequestSearchTerms(thread)].some((term) =>
-      term.toLowerCase().includes(normalizedQuery),
+    const matchesTitle = [thread.title, ...pullRequestSearchTerms(thread)].some(
+      (term) => term.toLowerCase().includes(normalizedQuery),
     );
     if (matchesTitle) {
       titleMatches.push(thread);
@@ -882,18 +989,24 @@ export function pullRequestMatchesSearchQuery(
 ): boolean {
   const normalizedQuery = normalizeSearchText(query);
   if (normalizedQuery.length === 0) return false;
-  const haystack = normalizeSearchText(pullRequestSearchTerms(pullRequest).join(" "));
+  const haystack = normalizeSearchText(
+    pullRequestSearchTerms(pullRequest).join(" "),
+  );
   return normalizedQuery.split(" ").every((token) => haystack.includes(token));
 }
 
-export function filterSidebarProjectScopeItems<TItem extends { readonly value: string }>(input: {
+export function filterSidebarProjectScopeItems<
+  TItem extends { readonly value: string },
+>(input: {
   items: readonly TItem[];
   query: string;
   matches: (item: TItem, query: string) => boolean;
 }): readonly TItem[] {
   const query = input.query.trim();
   if (query.length === 0) return input.items;
-  return input.items.filter((item) => item.value !== "all" && input.matches(item, query));
+  return input.items.filter(
+    (item) => item.value !== "all" && input.matches(item, query),
+  );
 }
 
 export interface SidebarProjectScopeMenuState {
@@ -927,7 +1040,9 @@ export function resolveWorkingStartedAt(
 }
 
 export function formatWorkingDurationLabel(elapsedMs: number): string {
-  const seconds = Number.isFinite(elapsedMs) ? Math.max(0, Math.floor(elapsedMs / 1000)) : 0;
+  const seconds = Number.isFinite(elapsedMs)
+    ? Math.max(0, Math.floor(elapsedMs / 1000))
+    : 0;
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m`;
@@ -957,7 +1072,10 @@ export function resolveThreadStatusPill(input: {
     };
   }
 
-  if (thread.runtime?.status === "running" || thread.runtime?.status === "waiting") {
+  if (
+    thread.runtime?.status === "running" ||
+    thread.runtime?.status === "waiting"
+  ) {
     return {
       label: "Working",
       colorClass: "text-sky-600 dark:text-sky-300/80",
@@ -1009,7 +1127,8 @@ export function resolveProjectStatusIndicator(
     if (status === null) continue;
     if (
       highestPriorityStatus === null ||
-      THREAD_STATUS_PRIORITY[status.label] > THREAD_STATUS_PRIORITY[highestPriorityStatus.label]
+      THREAD_STATUS_PRIORITY[status.label] >
+        THREAD_STATUS_PRIORITY[highestPriorityStatus.label]
     ) {
       highestPriorityStatus = status;
     }
@@ -1032,7 +1151,8 @@ export function getFallbackThreadIdAfterDelete<
    */
   isOwn?: (threadId: T["id"]) => boolean;
 }): T["id"] | null {
-  const { deletedThreadId, deletedThreadIds, isOwn, sortOrder, threads } = input;
+  const { deletedThreadId, deletedThreadIds, isOwn, sortOrder, threads } =
+    input;
   const deletedThread = threads.find((thread) => thread.id === deletedThreadId);
   if (!deletedThread) {
     return null;

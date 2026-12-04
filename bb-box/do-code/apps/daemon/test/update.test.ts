@@ -23,32 +23,50 @@ function server(bundle: string, offered: Record<string, unknown>) {
   const serve = (async (input: string | URL | Request) => {
     const url = String(input);
     asked.push(new URL(url).pathname);
-    return url.endsWith("/api/daemon-version") ? Response.json(offered) : new Response(bundle);
+    return url.endsWith("/api/daemon-version")
+      ? Response.json(offered)
+      : new Response(bundle);
   }) as typeof fetch;
   return { asked, fetch: serve };
 }
 
 function installed(version: string) {
-  const script = join(mkdtempSync(join(tmpdir(), "docode-daemon-update-")), "daemon.cjs");
+  const script = join(
+    mkdtempSync(join(tmpdir(), "docode-daemon-update-")),
+    "daemon.cjs",
+  );
   writeFileSync(script, daemon(version));
   return {
     script,
-    options: { server: "https://app.example", current: version, script, node: process.execPath },
+    options: {
+      server: "https://app.example",
+      current: version,
+      script,
+      node: process.execPath,
+    },
   };
 }
 
 describe("updating the daemon", () => {
   it("leaves a daemon that is the one the server serves alone", async () => {
     const { script, options } = installed("one");
-    const at = server(daemon("one"), { version: "one", sha256: sum(daemon("one")) });
-    expect(await update({ ...options, fetch: at.fetch })).toEqual({ outcome: "current" });
+    const at = server(daemon("one"), {
+      version: "one",
+      sha256: sum(daemon("one")),
+    });
+    expect(await update({ ...options, fetch: at.fetch })).toEqual({
+      outcome: "current",
+    });
     expect(at.asked).toEqual(["/api/daemon-version"]);
     expect(readFileSync(script, "utf8")).toBe(daemon("one"));
   });
 
   it("puts a newer daemon in its place, and keeps the one it replaced", async () => {
     const { script, options } = installed("one");
-    const at = server(daemon("two"), { version: "two", sha256: sum(daemon("two")) });
+    const at = server(daemon("two"), {
+      version: "two",
+      sha256: sum(daemon("two")),
+    });
     expect(await update({ ...options, fetch: at.fetch })).toEqual({
       outcome: "installed",
       from: "one",
@@ -65,7 +83,10 @@ describe("updating the daemon", () => {
 
   it("does not install a download that is not what the server said it would send", async () => {
     const { script, options } = installed("one");
-    const at = server(daemon("two").slice(0, 20), { version: "two", sha256: sum(daemon("two")) });
+    const at = server(daemon("two").slice(0, 20), {
+      version: "two",
+      sha256: sum(daemon("two")),
+    });
     await expect(update({ ...options, fetch: at.fetch })).rejects.toThrow(
       /not what the server said/,
     );
@@ -77,11 +98,17 @@ describe("updating the daemon", () => {
     const { script, options } = installed("one");
     const broken = "this is not JavaScript (";
     await expect(
-      update({ ...options, fetch: server(broken, { version: "two", sha256: sum(broken) }).fetch }),
+      update({
+        ...options,
+        fetch: server(broken, { version: "two", sha256: sum(broken) }).fetch,
+      }),
     ).rejects.toThrow();
     const other = daemon("three");
     await expect(
-      update({ ...options, fetch: server(other, { version: "two", sha256: sum(other) }).fetch }),
+      update({
+        ...options,
+        fetch: server(other, { version: "two", sha256: sum(other) }).fetch,
+      }),
     ).rejects.toThrow(/says it is "three", not two/);
     expect(readFileSync(script, "utf8")).toBe(daemon("one"));
     expect(existsSync(incomingPath(script))).toBe(false);
@@ -90,7 +117,10 @@ describe("updating the daemon", () => {
 
   it("does not fetch again a version that would not start", async () => {
     const { script, options } = installed("one");
-    const at = server(daemon("two"), { version: "two", sha256: sum(daemon("two")) });
+    const at = server(daemon("two"), {
+      version: "two",
+      sha256: sum(daemon("two")),
+    });
     expect(await update({ ...options, bad: "two", fetch: at.fetch })).toEqual({
       outcome: "skipped",
       version: "two",
@@ -102,7 +132,9 @@ describe("updating the daemon", () => {
   it("says so when the server is from before daemons updated themselves", async () => {
     const { options } = installed("one");
     const at = server(daemon("two"), { version: "two" });
-    await expect(update({ ...options, fetch: at.fetch })).rejects.toThrow(/add up to/);
+    await expect(update({ ...options, fetch: at.fetch })).rejects.toThrow(
+      /add up to/,
+    );
   });
 });
 
@@ -154,11 +186,17 @@ describe("keeping the daemon running across updates", () => {
       code: 1,
       events: ["start", "start"],
     });
-    expect(await run([RESTART_EXIT_CODE, 0])).toEqual({ code: 0, events: ["start", "start"] });
+    expect(await run([RESTART_EXIT_CODE, 0])).toEqual({
+      code: 0,
+      events: ["start", "start"],
+    });
   });
 
   it("does not take being stopped for the new daemon failing", async () => {
-    expect(await run([130], { stopping: true })).toEqual({ code: 130, events: ["start"] });
+    expect(await run([130], { stopping: true })).toEqual({
+      code: 130,
+      events: ["start"],
+    });
   });
 
   it("gives up where there is no old daemon to put back", async () => {

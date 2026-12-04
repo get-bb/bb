@@ -2,8 +2,14 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import { createSoftwareKeyboardStore } from "./softwareKeyboard";
 
-function fixture(options: { native?: boolean; overlay?: boolean; desktop?: boolean } = {}) {
-  const viewport = Object.assign(new EventTarget(), { width: 390, height: 844, scale: 1 });
+function fixture(
+  options: { native?: boolean; overlay?: boolean; desktop?: boolean } = {},
+) {
+  const viewport = Object.assign(new EventTarget(), {
+    width: 390,
+    height: 844,
+    scale: 1,
+  });
   const keyboard = Object.assign(new EventTarget(), {
     boundingRect: { height: 0 },
     overlaysContent: options.overlay ?? false,
@@ -13,8 +19,15 @@ function fixture(options: { native?: boolean; overlay?: boolean; desktop?: boole
     visualViewport: viewport,
     navigator: options.native ? { virtualKeyboard: keyboard } : {},
   };
-  const store = createSoftwareKeyboardStore(win as unknown as Window, options.desktop ?? false);
-  const resize = (height: number, width = viewport.width, scale = viewport.scale) => {
+  const store = createSoftwareKeyboardStore(
+    win as unknown as Window,
+    options.desktop ?? false,
+  );
+  const resize = (
+    height: number,
+    width = viewport.width,
+    scale = viewport.scale,
+  ) => {
     Object.assign(viewport, { height, width, scale });
     viewport.dispatchEvent(new Event("resize"));
   };
@@ -29,7 +42,9 @@ describe("software keyboard detection", () => {
   it("follows native keyboard geometry even when the viewport does not resize", () => {
     const { store, geometry } = fixture({ native: true, overlay: true });
     const observed: boolean[] = [];
-    const unsubscribe = store.subscribe(() => observed.push(store.getSnapshot()));
+    const unsubscribe = store.subscribe(() =>
+      observed.push(store.getSnapshot()),
+    );
     expect(store.getSnapshot()).toBe(false);
 
     geometry(300);
@@ -50,7 +65,10 @@ describe("software keyboard detection", () => {
   });
 
   it("prefers overlay geometry over a misleading viewport height", () => {
-    const { store, resize, geometry } = fixture({ native: true, overlay: true });
+    const { store, resize, geometry } = fixture({
+      native: true,
+      overlay: true,
+    });
     const unsubscribe = store.subscribe(() => {});
     resize(500);
     expect(store.getSnapshot()).toBe(false);
@@ -61,19 +79,22 @@ describe("software keyboard detection", () => {
     unsubscribe();
   });
 
-  it.each([false, true])("falls back to viewport changes with native API present: %s", (native) => {
-    const { store, resize, keyboard } = fixture({ native });
-    const unsubscribe = store.subscribe(() => {});
+  it.each([false, true])(
+    "falls back to viewport changes with native API present: %s",
+    (native) => {
+      const { store, resize, keyboard } = fixture({ native });
+      const unsubscribe = store.subscribe(() => {});
 
-    resize(500);
-    expect(store.getSnapshot()).toBe(true);
-    resize(550);
-    expect(store.getSnapshot()).toBe(true);
-    resize(844);
-    expect(store.getSnapshot()).toBe(false);
-    expect(keyboard.overlaysContent).toBe(false);
-    unsubscribe();
-  });
+      resize(500);
+      expect(store.getSnapshot()).toBe(true);
+      resize(550);
+      expect(store.getSnapshot()).toBe(true);
+      resize(844);
+      expect(store.getSnapshot()).toBe(false);
+      expect(keyboard.overlaysContent).toBe(false);
+      unsubscribe();
+    },
+  );
 
   it("detects a docked keyboard when subscribing after it has opened", () => {
     const { store, resize } = fixture();
@@ -168,7 +189,11 @@ describe("software keyboard detection", () => {
   });
 
   it("bypasses both native geometry and viewport detection on desktop", () => {
-    const { store, geometry, resize } = fixture({ native: true, overlay: true, desktop: true });
+    const { store, geometry, resize } = fixture({
+      native: true,
+      overlay: true,
+      desktop: true,
+    });
     const listener = vi.fn();
     const unsubscribe = store.subscribe(listener);
     geometry(300);

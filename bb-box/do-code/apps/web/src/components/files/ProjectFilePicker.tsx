@@ -2,7 +2,10 @@ import { CommandPaletteEmpty } from "@astryxdesign/core/CommandPalette";
 import { useAtomValue } from "@effect/atom-react";
 import { useState, type ReactNode } from "react";
 
-import { useActiveProjectTarget, type ActiveProjectTarget } from "~/hooks/useActiveProjectTarget";
+import {
+  useActiveProjectTarget,
+  type ActiveProjectTarget,
+} from "~/hooks/useActiveProjectTarget";
 import { useTheme } from "~/hooks/useTheme";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { keybindingsAtom } from "~/state/server";
@@ -44,10 +47,17 @@ function HighlightedFuzzyText(props: {
   return <span className="text-muted-foreground">{parts}</span>;
 }
 
-function getEmptyStateMessage(query: string, error: string | null, isPending: boolean): string {
+function getEmptyStateMessage(
+  query: string,
+  error: string | null,
+  isPending: boolean,
+): string {
   if (error) return error;
   const isSearching = query.trim().length > 0;
-  if (isPending) return isSearching ? "Searching workspace files…" : "Indexing workspace files…";
+  if (isPending)
+    return isSearching
+      ? "Searching workspace files…"
+      : "Indexing workspace files…";
   return isSearching ? "No matching files." : "No files found.";
 }
 
@@ -67,19 +77,32 @@ function EmptyProjectFilePicker() {
       onExecute={() => {}}
       testId="project-file-picker"
     >
-      <CommandPaletteEmpty>Open a project to search its files.</CommandPaletteEmpty>
+      <CommandPaletteEmpty>
+        Open a project to search its files.
+      </CommandPaletteEmpty>
     </CommandPaletteContent>
   );
 }
 
-function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveProjectTarget }) {
+function OpenProjectFilePicker(
+  props: ProjectFilePickerProps & { target: ActiveProjectTarget },
+) {
   const { target } = props;
   const [query, setQuery] = useState("");
-  const [highlightedItemValue, setHighlightedItemValue] = useState<string | null>(null);
-  const result = useProjectFilePickerQuery(target.cwd, query, PROJECT_FILE_PICKER_RESULT_LIMIT);
+  const [highlightedItemValue, setHighlightedItemValue] = useState<
+    string | null
+  >(null);
+  const result = useProjectFilePickerQuery(
+    target.cwd,
+    query,
+    PROJECT_FILE_PICKER_RESULT_LIMIT,
+  );
   const { resolvedTheme } = useTheme();
   const keybindings = useAtomValue(keybindingsAtom);
-  const matches = getProjectFilePickerMatches(result.entries, result.matchedQuery);
+  const matches = getProjectFilePickerMatches(
+    result.entries,
+    result.matchedQuery,
+  );
   const hasMatchedQuery = /\S/.test(result.matchedQuery);
   const items: CommandPaletteActionItem[] = matches.map((match) => ({
     kind: "action",
@@ -99,13 +122,23 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
         indices={match.pathMatchIndices}
       />
     ),
-    icon: <PierreEntryIcon pathValue={match.path} kind="file" theme={resolvedTheme} />,
+    icon: (
+      <PierreEntryIcon
+        pathValue={match.path}
+        kind="file"
+        theme={resolvedTheme}
+      />
+    ),
     run: async () => {
       useRightPanelStore.getState().openFile(target.threadRef, match.path);
     },
   }));
 
-  const emptyStateMessage = getEmptyStateMessage(query, result.error, result.isPending);
+  const emptyStateMessage = getEmptyStateMessage(
+    query,
+    result.error,
+    result.isPending,
+  );
 
   return (
     <CommandPaletteContent
@@ -131,7 +164,9 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
     >
       <CommandPaletteResults
         groups={
-          items.length > 0 ? [{ value: "project-files", label: target.projectName, items }] : []
+          items.length > 0
+            ? [{ value: "project-files", label: target.projectName, items }]
+            : []
         }
         isActionsOnly={false}
         keybindings={keybindings}

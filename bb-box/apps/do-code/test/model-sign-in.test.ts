@@ -26,7 +26,14 @@ import {
   waitUntil,
   withTwo,
 } from "../../../platform/test/platform.ts";
-import { Client, doCodeApps, doCodeSecret, echoEnv, requestId, settled } from "./helpers.ts";
+import {
+  Client,
+  doCodeApps,
+  doCodeSecret,
+  echoEnv,
+  requestId,
+  settled,
+} from "./helpers.ts";
 
 const secret = (what: string) => `${what}-${randomBytes(16).toString("hex")}`;
 /** The code the stand-in "shows" once the person signs in, and what it issues for it. */
@@ -39,7 +46,15 @@ const LEAKED = secret("leaked");
 /** Keys typed in: Ada's own, and the server's. */
 const OWN_KEY = secret("sk-own");
 const TEAM_KEY = secret("sk-team");
-const SECRETS = { CODE, ACCESS, REFRESH, LEAKY_CODE, LEAKED, OWN_KEY, TEAM_KEY };
+const SECRETS = {
+  CODE,
+  ACCESS,
+  REFRESH,
+  LEAKY_CODE,
+  LEAKED,
+  OWN_KEY,
+  TEAM_KEY,
+};
 const ANSWER = "The stand-in answers.";
 const MODEL = "standin/big-1";
 
@@ -62,19 +77,36 @@ beforeAll(async () => {
       };
       if (request.url === "/token") {
         const asked = JSON.parse(body) as Record<string, string>;
-        if (asked["grant_type"] === "authorization_code" && asked["code"] === CODE) {
-          return json({ access_token: ACCESS, refresh_token: REFRESH, expires_in: 3600 });
+        if (
+          asked["grant_type"] === "authorization_code" &&
+          asked["code"] === CODE
+        ) {
+          return json({
+            access_token: ACCESS,
+            refresh_token: REFRESH,
+            expires_in: 3600,
+          });
         }
-        if (asked["grant_type"] === "authorization_code" && asked["code"] === LEAKY_CODE) {
+        if (
+          asked["grant_type"] === "authorization_code" &&
+          asked["code"] === LEAKY_CODE
+        ) {
           return json({ access_token: LEAKED, expires_in: 3600 });
         }
         // As a provider answers a code it did not issue: the code, said back.
-        return json({ error: "invalid_grant", code: asked["code"] ?? null }, 400);
+        return json(
+          { error: "invalid_grant", code: asked["code"] ?? null },
+          400,
+        );
       }
       if (request.url === "/complete") {
-        const bearer = (request.headers.authorization ?? "").replace(/^Bearer /, "");
+        const bearer = (request.headers.authorization ?? "").replace(
+          /^Bearer /,
+          "",
+        );
         completions.push(bearer);
-        if (![ACCESS, OWN_KEY, TEAM_KEY].includes(bearer)) return json({ error: "no" }, 401);
+        if (![ACCESS, OWN_KEY, TEAM_KEY].includes(bearer))
+          return json({ error: "no" }, 401);
         response.writeHead(200, { "content-type": "text/plain" });
         return response.end(ANSWER);
       }
@@ -117,13 +149,22 @@ afterAll(async () => {
 
 /** What the composer offers: for a new thread (as the page asks), or in a thread. */
 const offered = async (client: Client, input: object = {}) =>
-  ((await client.ok("models.list", input)).models as { id: string; source?: string }[]).map(
-    (option) => option.id,
-  );
+  (
+    (await client.ok("models.list", input)).models as {
+      id: string;
+      source?: string;
+    }[]
+  ).map((option) => option.id);
 
 /** Send in a thread, and the thread once it has answered (or failed to). */
-const say = async (client: Client, threadId: string, text: string): Promise<ThreadState> => {
-  const before = ((await client.ok("threads.state", { threadId })) as ThreadState).messages.length;
+const say = async (
+  client: Client,
+  threadId: string,
+  text: string,
+): Promise<ThreadState> => {
+  const before = (
+    (await client.ok("threads.state", { threadId })) as ThreadState
+  ).messages.length;
   await client.ok("threads.send", { threadId, text, requestId: requestId() });
   let state: ThreadState | undefined;
   await waitUntil(async () => {
@@ -162,7 +203,12 @@ test("Ada signs in to her own account by pasting the code the provider showed", 
   });
   // Bea has no sign-in of her own under way, and cannot reach Ada's: "personal" is the caller's.
   expect(
-    (await bea.ok("modelAccess.signIn", { scope: "personal", provider: "standin" })).step,
+    (
+      await bea.ok("modelAccess.signIn", {
+        scope: "personal",
+        provider: "standin",
+      })
+    ).step,
   ).toBe(null);
 
   // A code the provider did not issue: the sign-in fails, in words without the code.
@@ -176,16 +222,24 @@ test("Ada signs in to her own account by pasting the code the provider showed", 
   expect(wrong.step.error).not.toContain(CODE);
 
   // An answer that has the access token and lacks the rest: failed, without the token.
-  await ada.ok("modelAccess.startSignIn", { scope: "personal", provider: "standin" });
+  await ada.ok("modelAccess.startSignIn", {
+    scope: "personal",
+    provider: "standin",
+  });
   const leaky = await ada.ok("modelAccess.completeSignIn", {
     scope: "personal",
     provider: "standin",
     code: LEAKY_CODE,
   });
   expect(leaky.step.status).toBe("failed");
-  expect(leaky.step.error).toBe("Stand-in token exchange response missing fields: [not shown]");
+  expect(leaky.step.error).toBe(
+    "Stand-in token exchange response missing fields: [not shown]",
+  );
 
-  await ada.ok("modelAccess.startSignIn", { scope: "personal", provider: "standin" });
+  await ada.ok("modelAccess.startSignIn", {
+    scope: "personal",
+    provider: "standin",
+  });
   const done = await ada.ok("modelAccess.completeSignIn", {
     scope: "personal",
     provider: "standin",
@@ -196,13 +250,17 @@ test("Ada signs in to her own account by pasting the code the provider showed", 
     signIn: { provider: "standin", kind: "subscription", scope: "personal" },
   });
   const { signIns } = await ada.ok("modelAccess.list", { scope: "personal" });
-  expect(signIns.map((one: { provider: string }) => one.provider)).toEqual(["standin"]);
+  expect(signIns.map((one: { provider: string }) => one.provider)).toEqual([
+    "standin",
+  ]);
   expect(JSON.stringify(signIns)).not.toContain(ACCESS);
 
   // Its model is offered to her, and not to Bea; the model granted by email to nobody.
   expect(await offered(ada)).toEqual([MODEL]);
   expect(await offered(bea)).toEqual(["echo/echo-1"]);
-  expect((await bea.ok("modelAccess.list", { scope: "personal" })).signIns).toEqual([]);
+  expect(
+    (await bea.ok("modelAccess.list", { scope: "personal" })).signIns,
+  ).toEqual([]);
 });
 
 test("a thread of Ada's answers with it", async () => {
@@ -218,8 +276,15 @@ test("a thread of Ada's answers with it", async () => {
 test("Bea, who reads Ada's shared thread, can neither write in it nor use, read or sign out Ada's account", async () => {
   // What Ada's thread may run on is not hers to see. (That she may not ask it, choose it, or
   // say anything in the thread is asked of every operation in single-player.test.ts.)
-  const accounts = await bea.ok("modelAccess.accounts", { provider: "standin", threadId });
-  expect(accounts).toMatchObject({ accounts: [], inUse: null, canChoose: false });
+  const accounts = await bea.ok("modelAccess.accounts", {
+    provider: "standin",
+    threadId,
+  });
+  expect(accounts).toMatchObject({
+    accounts: [],
+    inUse: null,
+    canChoose: false,
+  });
   // A thread of her own cannot be started on it.
   const started = await bea.call("threads.create", {
     model: MODEL,
@@ -228,8 +293,13 @@ test("Bea, who reads Ada's shared thread, can neither write in it nor use, read 
   expect([started.status, started.body.error?.name]).toEqual([422, "Invalid"]);
 
   // Signing out "her own" signs out nothing of Ada's.
-  await bea.ok("modelAccess.signOut", { scope: "personal", provider: "standin" });
-  expect((await ada.ok("modelAccess.list", { scope: "personal" })).signIns).toHaveLength(1);
+  await bea.ok("modelAccess.signOut", {
+    scope: "personal",
+    provider: "standin",
+  });
+  expect(
+    (await ada.ok("modelAccess.list", { scope: "personal" })).signIns,
+  ).toHaveLength(1);
   // Nor may she sign the server in or out: that is its owner's.
   const keyed = await bea.call("modelAccess.setKey", {
     scope: "workspace",
@@ -240,9 +310,16 @@ test("Bea, who reads Ada's shared thread, can neither write in it nor use, read 
 });
 
 test("in Bea's own thread her own key is used, then the server's once Ada signs it in, and never Ada's", async () => {
-  await bea.ok("modelAccess.setKey", { scope: "personal", provider: "standin", key: OWN_KEY });
+  await bea.ok("modelAccess.setKey", {
+    scope: "personal",
+    provider: "standin",
+    key: OWN_KEY,
+  });
   expect(await offered(bea)).toContain(MODEL);
-  const hers = (await bea.ok("threads.create", { model: MODEL, requestId: requestId() })) as {
+  const hers = (await bea.ok("threads.create", {
+    model: MODEL,
+    requestId: requestId(),
+  })) as {
     id: string;
   };
   completions.length = 0;
@@ -261,7 +338,10 @@ test("in Bea's own thread her own key is used, then the server's once Ada signs 
   ]);
 
   // Signed out of her own, with the server signed in: the server's, and still never Ada's.
-  await bea.ok("modelAccess.signOut", { scope: "personal", provider: "standin" });
+  await bea.ok("modelAccess.signOut", {
+    scope: "personal",
+    provider: "standin",
+  });
   await ada.ok("modelAccess.setKey", {
     scope: "workspace",
     provider: "standin",
@@ -271,7 +351,9 @@ test("in Bea's own thread her own key is used, then the server's once Ada signs 
   expect(textOf(await say(bea, hers.id, "and now?"))).toBe(ANSWER);
   expect(textOf(await say(ada, threadId, "and mine?"))).toBe(ANSWER);
   expect(completions).toEqual([TEAM_KEY, ACCESS]);
-  expect((await ada.ok("modelAccess.list", { scope: "personal" })).signIns).toHaveLength(1);
+  expect(
+    (await ada.ok("modelAccess.list", { scope: "personal" })).signIns,
+  ).toHaveLength(1);
   await ada.ok("modelAccess.signOut", {
     scope: "workspace",
     provider: "standin",
@@ -279,10 +361,17 @@ test("in Bea's own thread her own key is used, then the server's once Ada signs 
 });
 
 test("Ada signs out, and her thread says it is not signed in", async () => {
-  expect((await ada.ok("modelAccess.signOut", { scope: "personal", provider: "standin" })).ok).toBe(
-    true,
-  );
-  expect((await ada.ok("modelAccess.list", { scope: "personal" })).signIns).toEqual([]);
+  expect(
+    (
+      await ada.ok("modelAccess.signOut", {
+        scope: "personal",
+        provider: "standin",
+      })
+    ).ok,
+  ).toBe(true);
+  expect(
+    (await ada.ok("modelAccess.list", { scope: "personal" })).signIns,
+  ).toEqual([]);
   expect(await offered(ada)).toEqual(["echo/echo-1"]);
   completions.length = 0;
   const state = await say(ada, threadId, "still there?");
@@ -304,11 +393,18 @@ test("no token, code or key is in what was printed, nor in plain in the data fol
   };
   walk(platform.dataDir);
   // What sign-ins are sealed with is not in the data folder: it comes from the app's secret.
-  expect(files.some((file) => file.endsWith(join("do-code", "auth-secret")))).toBe(false);
-  for (const [name, value] of Object.entries({ ...SECRETS, key: doCodeSecret(platform.dataDir) })) {
+  expect(
+    files.some((file) => file.endsWith(join("do-code", "auth-secret"))),
+  ).toBe(false);
+  for (const [name, value] of Object.entries({
+    ...SECRETS,
+    key: doCodeSecret(platform.dataDir),
+  })) {
     expect(output.includes(value), `${name} in the output`).toBe(false);
     for (const file of files) {
-      expect(readFileSync(file).includes(value), `${name} in ${file}`).toBe(false);
+      expect(readFileSync(file).includes(value), `${name} in ${file}`).toBe(
+        false,
+      );
     }
   }
 });

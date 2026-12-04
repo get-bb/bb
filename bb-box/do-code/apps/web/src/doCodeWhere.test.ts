@@ -32,7 +32,12 @@ const threads = [
     "12:00",
     "acme/storefront-web",
   ),
-  thread("studio", "/home/u/worktrees/storefront-web/fix", "storefront-web", "09:00"),
+  thread(
+    "studio",
+    "/home/u/worktrees/storefront-web/fix",
+    "storefront-web",
+    "09:00",
+  ),
   thread(
     "sandbox-7f3a",
     "/home/user/repos/payments-api",
@@ -42,7 +47,11 @@ const threads = [
   ),
   thread("work-laptop", "/Users/u/src/infra", "infra", "08:00"),
   thread("work-laptop", "/~", null, "13:00"),
-  { worktreePath: null, doCodeRepository: null, updatedAt: "2026-10-14T14:00:00.000Z" },
+  {
+    worktreePath: null,
+    doCodeRepository: null,
+    updatedAt: "2026-10-14T14:00:00.000Z",
+  },
 ];
 
 // The person's computers, as machines.list lists them: `server` none of her threads used.
@@ -55,7 +64,13 @@ describe("whereRecents", () => {
   const recents = whereRecents(threads, computers);
 
   it("lists each project on each of the person's computers once, the one used last first", () => {
-    expect(recents.pairs.map((pair) => [pair.repository, pair.computer.id, pair.path])).toEqual([
+    expect(
+      recents.pairs.map((pair) => [
+        pair.repository,
+        pair.computer.id,
+        pair.path,
+      ]),
+    ).toEqual([
       ["storefront-web", "m_studio", "/home/u/repos/storefront-web"],
       ["infra", "m_laptop", "/Users/u/src/infra"],
     ]);
@@ -88,7 +103,11 @@ describe("whereRecents", () => {
       projects: [],
       computers,
     });
-    expect(whereRecents(threads, [])).toEqual({ pairs: [], projects: [], computers: [] });
+    expect(whereRecents(threads, [])).toEqual({
+      pairs: [],
+      projects: [],
+      computers: [],
+    });
   });
 });
 
@@ -130,17 +149,20 @@ describe("a choice", () => {
   });
 
   it("is said in a few words", () => {
-    expect(whereLabel({ repository: "infra", machineId: "m", machine: "studio" })).toBe(
-      "infra on studio",
-    );
+    expect(
+      whereLabel({ repository: "infra", machineId: "m", machine: "studio" }),
+    ).toBe("infra on studio");
     expect(whereLabel({ machine: "studio" })).toBe("studio");
     expect(whereLabel({ repository: "infra" })).toBe("infra");
   });
 
   it("is the same computer by its id, whatever it is called", () => {
-    expect(sameWhere({ machineId: "m", machine: "old" }, { machineId: "m", machine: "new" })).toBe(
-      true,
-    );
+    expect(
+      sameWhere(
+        { machineId: "m", machine: "old" },
+        { machineId: "m", machine: "new" },
+      ),
+    ).toBe(true);
     expect(sameWhere({ machineId: "m" }, { machineId: "n" })).toBe(false);
   });
 });
@@ -163,7 +185,9 @@ describe("a kept choice, against the computers the person may use now", () => {
 
   it("drops a computer no longer listed, and its folder: the agent decides", () => {
     expect(whereAmong(kept, [server])).toEqual({ repository: "infra" });
-    expect(whereAmong({ machineId: "m_gone", machine: "gone" }, [server])).toBeNull();
+    expect(
+      whereAmong({ machineId: "m_gone", machine: "gone" }, [server]),
+    ).toBeNull();
   });
 
   it("takes one kept by name alone by its name, and is unchanged while the list is not known", () => {
@@ -189,9 +213,11 @@ describe("a stored choice", () => {
   });
 
   it("of a sandbox, kept by an older build, is no computer: the agent decides", () => {
-    expect(whereFromStored('{"repository":"infra","newSandbox":true}')).toEqual({
-      repository: "infra",
-    });
+    expect(whereFromStored('{"repository":"infra","newSandbox":true}')).toEqual(
+      {
+        repository: "infra",
+      },
+    );
     expect(whereFromStored('{"newSandbox":true}')).toBeNull();
   });
 

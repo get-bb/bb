@@ -37,7 +37,8 @@ export function ThreadNotificationCoordinator() {
 
   useEffect(() => {
     const clear = () => {
-      for (const { notification } of pending.current.values()) notification.close();
+      for (const { notification } of pending.current.values())
+        notification.close();
       pending.current.clear();
     };
     clear();
@@ -100,9 +101,13 @@ function ThreadNotifications({
         continue;
       }
       let status = resolveSidebarThreadStatus(thread);
-      if (status === "ready" && thread.latestRun?.status === "failed") status = "failed";
+      if (status === "ready" && thread.latestRun?.status === "failed")
+        status = "failed";
       const attention =
-        status === "input" || status === "approval" || status === "failed" || status === "limited"
+        status === "input" ||
+        status === "approval" ||
+        status === "failed" ||
+        status === "limited"
           ? `${thread.latestRun?.runId ?? ""}:${status}`
           : null;
       const completedAt = Date.parse(thread.latestRun?.completedAt ?? "");
@@ -117,14 +122,18 @@ function ThreadNotifications({
       const kind =
         attention && attention !== prior.attention
           ? "input"
-          : completion !== null && (prior.completion === null || completion > prior.completion)
+          : completion !== null &&
+              (prior.completion === null || completion > prior.completion)
             ? "completion"
             : null;
       if (!kind) continue;
       // do-code: a watcher hears only that a run is done (what a thread waits for is its
       // writers' to give), and a teammate's thread merely open for reading says nothing.
       const doCodeHears = notifiesOf(peopleState(), thread.id);
-      if (doCodeHears === "none" || (doCodeHears === "completion" && kind !== "completion"))
+      if (
+        doCodeHears === "none" ||
+        (doCodeHears === "completion" && kind !== "completion")
+      )
         continue;
       const title =
         kind === "completion"
@@ -148,20 +157,37 @@ function ThreadNotifications({
         activeThreadId !== thread.id
       ) {
         const toastId = toastManager.add({
-          type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
+          type:
+            kind === "completion"
+              ? "success"
+              : status === "failed"
+                ? "error"
+                : "warning",
           title,
           description: thread.title,
           data: {
             hideCopyButton: true,
             leadingIcon:
               kind === "completion" ? (
-                <CircleCheckIcon aria-hidden className="size-4 text-success-foreground" />
+                <CircleCheckIcon
+                  aria-hidden
+                  className="size-4 text-success-foreground"
+                />
               ) : status === "approval" ? (
-                <ShieldQuestionIcon aria-hidden className="size-4 text-warning-foreground" />
+                <ShieldQuestionIcon
+                  aria-hidden
+                  className="size-4 text-warning-foreground"
+                />
               ) : status === "failed" ? (
-                <CircleAlertIcon aria-hidden className="size-4 text-destructive-foreground" />
+                <CircleAlertIcon
+                  aria-hidden
+                  className="size-4 text-destructive-foreground"
+                />
               ) : (
-                <MessageCircleQuestionIcon aria-hidden className="size-4 text-info-foreground" />
+                <MessageCircleQuestionIcon
+                  aria-hidden
+                  className="size-4 text-info-foreground"
+                />
               ),
           },
           actionProps: {
@@ -204,7 +230,14 @@ function ThreadNotifications({
       }
     }
     previous.current = next;
-  }, [activeThreadId, inAppNotificationsEnabled, mode, navigate, onNotification, threads]);
+  }, [
+    activeThreadId,
+    inAppNotificationsEnabled,
+    mode,
+    navigate,
+    onNotification,
+    threads,
+  ]);
 
   return null;
 }

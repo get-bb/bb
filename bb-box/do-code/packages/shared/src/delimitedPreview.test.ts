@@ -1,14 +1,24 @@
 import { describe, expect, it } from "vite-plus/test";
-import { filePreviewDelimiter, parseDelimitedPreview } from "./delimitedPreview.ts";
+import {
+  filePreviewDelimiter,
+  parseDelimitedPreview,
+} from "./delimitedPreview.ts";
 
 describe("delimited file previews", () => {
   it("respects a specific MIME type before the extension", () => {
-    expect(filePreviewDelimiter({ name: "data.CSV", mimeType: "text/plain" })).toBe(",");
-    expect(filePreviewDelimiter({ name: "data.csv", mimeType: "application/pdf" })).toBeNull();
+    expect(
+      filePreviewDelimiter({ name: "data.CSV", mimeType: "text/plain" }),
+    ).toBe(",");
+    expect(
+      filePreviewDelimiter({ name: "data.csv", mimeType: "application/pdf" }),
+    ).toBeNull();
   });
   it("preserves quoted separators, escaped quotes, blank cells and line breaks", () => {
     expect(
-      parseDelimitedPreview('\ufeffname,notes,empty\r\n"A, B","say ""hi""\nagain",\r\n', ","),
+      parseDelimitedPreview(
+        '\ufeffname,notes,empty\r\n"A, B","say ""hi""\nagain",\r\n',
+        ",",
+      ),
     ).toEqual({
       rows: [
         ["name", "notes", "empty"],
@@ -24,7 +34,9 @@ describe("delimited file previews", () => {
   describe.each([",", "\t"] as const)("with delimiter %j", (delimiter) => {
     it("preserves a final quoted empty record without requiring a line ending", () => {
       for (const ending of ["", "\n", "\r\n"]) {
-        expect(parseDelimitedPreview(`name\r\nAlice\r\n""${ending}`, delimiter)).toEqual({
+        expect(
+          parseDelimitedPreview(`name\r\nAlice\r\n""${ending}`, delimiter),
+        ).toEqual({
           rows: [["name"], ["Alice"], [""]],
           truncated: false,
         });
@@ -37,8 +49,12 @@ describe("delimited file previews", () => {
     it("does not invent records for empty input or a trailing line ending", () => {
       for (const prefix of ["", "\ufeff"]) {
         expect(parseDelimitedPreview(prefix, delimiter).rows).toEqual([]);
-        expect(parseDelimitedPreview(`${prefix}name\r\n`, delimiter).rows).toEqual([["name"]]);
-        expect(parseDelimitedPreview(`${prefix}""`, delimiter).rows).toEqual([[""]]);
+        expect(
+          parseDelimitedPreview(`${prefix}name\r\n`, delimiter).rows,
+        ).toEqual([["name"]]);
+        expect(parseDelimitedPreview(`${prefix}""`, delimiter).rows).toEqual([
+          [""],
+        ]);
       }
     });
     it("keeps a quoted empty record at the row limit", () => {
@@ -47,7 +63,9 @@ describe("delimited file previews", () => {
       expect(preview.rows).toHaveLength(100);
       expect(preview.rows.at(-1)).toEqual([""]);
       expect(preview.truncated).toBe(false);
-      expect(parseDelimitedPreview(`${text}\nextra`, delimiter).truncated).toBe(true);
+      expect(parseDelimitedPreview(`${text}\nextra`, delimiter).truncated).toBe(
+        true,
+      );
     });
   });
   it("bounds rows, columns and cell length and reports partial content", () => {

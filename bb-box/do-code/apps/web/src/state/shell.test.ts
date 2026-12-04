@@ -10,7 +10,9 @@ import {
 function serverState(present: boolean): PageServerState {
   return {
     isReady: true,
-    server: present ? { label: "Do Code", httpBaseUrl: "https://do-code.example.test" } : null,
+    server: present
+      ? { label: "Do Code", httpBaseUrl: "https://do-code.example.test" }
+      : null,
   };
 }
 

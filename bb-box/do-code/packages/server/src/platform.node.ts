@@ -2,7 +2,11 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { PluginDefinition } from "@do-code/plugin";
 import { PING_FRAME, PONG_FRAME } from "@do-code/protocol";
-import { fileBlobs, NodeActorNamespace, openNodeAppDatabase } from "@do-code/runtime/node";
+import {
+  fileBlobs,
+  NodeActorNamespace,
+  openNodeAppDatabase,
+} from "@do-code/runtime/node";
 import { migrateAppDatabase } from "./app/schema.ts";
 import { readConfig } from "./config.ts";
 import { createDeployment, type Deployment } from "./deployment.ts";
@@ -75,13 +79,19 @@ export type NodeDeployment = Deployment & {
  * Where an actor's files are kept: one folder a name, encoded as `FileBlobStore` encodes a key's
  * segment, so that no name (`.`, `..`, one with a slash) is a folder above or beside its own.
  */
-export function blobFolder(directory: string, kind: string, name?: string): string {
+export function blobFolder(
+  directory: string,
+  kind: string,
+  name?: string,
+): string {
   if (name === undefined) return join(directory, "blobs", kind);
   const encoded = encodeURIComponent(name).replaceAll(".", "%2E");
   return join(directory, "blobs", kind, encoded === "" ? "%00" : encoded);
 }
 
-export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeployment {
+export function createNodeDeployment(
+  options: NodeDeploymentOptions,
+): NodeDeployment {
   const directory = resolve(options.dataDir);
   mkdirSync(directory, { recursive: true });
   const config = readConfig(options.env);
@@ -94,19 +104,23 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
   }
   const report = options.onReport ?? ((error: unknown) => console.error(error));
   // Files (uploads, attachments) are kept under the data directory.
-  const blobsOf = (kind: string, name?: string) => fileBlobs(blobFolder(directory, kind, name));
+  const blobsOf = (kind: string, name?: string) =>
+    fileBlobs(blobFolder(directory, kind, name));
   const { database, app } = openNodeAppDatabase(join(directory, "app.sqlite"));
   const fromEnv_ = Number(options.env.DOCODE_IDLE_MS);
   const idleMs =
-    options.idleMs ?? (Number.isFinite(fromEnv_) && fromEnv_ > 0 ? fromEnv_ : DEFAULT_IDLE_MS);
+    options.idleMs ??
+    (Number.isFinite(fromEnv_) && fromEnv_ > 0 ? fromEnv_ : DEFAULT_IDLE_MS);
   // The actors' factories need the deployment, which needs their namespaces: it is set below.
   let deployment: Deployment | undefined;
   const threads = new NodeActorNamespace({
     directory: join(directory, "threads"),
     blobs: (name) => blobsOf("threads", name),
-    factory: (host) => deployment!.threadActor(options.threadHost?.(host) ?? host),
+    factory: (host) =>
+      deployment!.threadActor(options.threadHost?.(host) ?? host),
     idleMs,
-    onError: (error, name) => report(new Error(`[thread ${name}] alarm failed`, { cause: error })),
+    onError: (error, name) =>
+      report(new Error(`[thread ${name}] alarm failed`, { cause: error })),
   });
   const stores = new NodeActorNamespace({
     directory: join(directory, "stores"),
@@ -114,7 +128,8 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
     factory: (host) => deployment!.storeActor(host),
     idleMs,
     socketAutoResponse: { request: PING_FRAME, response: PONG_FRAME },
-    onError: (error, name) => report(new Error(`[store ${name}] alarm failed`, { cause: error })),
+    onError: (error, name) =>
+      report(new Error(`[store ${name}] alarm failed`, { cause: error })),
   });
   const models = options.models ?? createDeploymentModels(config);
   const drain = new Drain();
@@ -130,7 +145,9 @@ export function createNodeDeployment(options: NodeDeploymentOptions): NodeDeploy
     plugins: options.plugins,
     drain,
     ...(options.live === undefined ? {} : { live: options.live }),
-    ...(options.decoratePage === undefined ? {} : { decoratePage: options.decoratePage }),
+    ...(options.decoratePage === undefined
+      ? {}
+      : { decoratePage: options.decoratePage }),
     onReport: report,
   };
   deployment = createDeployment(platform);

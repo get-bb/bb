@@ -66,7 +66,8 @@ export function sentenceOf(status: number, said: string | undefined): string {
   if (status === 401) return "You are signed out. Sign in again.";
   if (status === 403) return "You may not do that in this thread.";
   if (status === 404) return "That thread is no longer there.";
-  if (status === 409) return "That was already done, or something else changed first.";
+  if (status === 409)
+    return "That was already done, or something else changed first.";
   return `Do Code could not do that (status ${status}).`;
 }
 
@@ -80,7 +81,8 @@ const LANDS_ONCE = new Set(["threads.create", "threads.send"]);
 const RESEND_AFTER_MS = [500, 1_500, 4_000, 10_000];
 
 const landsOnce = (call: DoCodeCall) =>
-  LANDS_ONCE.has(call.op) && typeof (call.input as { requestId?: unknown }).requestId === "string";
+  LANDS_ONCE.has(call.op) &&
+  typeof (call.input as { requestId?: unknown }).requestId === "string";
 
 /**
  * Make a call on Do Code's backend as the person, with its `signal` and `keepalive` (host.ts).

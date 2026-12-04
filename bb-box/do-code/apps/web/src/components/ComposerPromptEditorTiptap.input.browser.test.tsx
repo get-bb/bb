@@ -67,12 +67,19 @@ function composer(
   onChange?: ComposerPromptEditorProps["onChange"],
 ) {
   return (
-    <Composer value={value} richTextEnabled={richTextEnabled} skills={skills} onChange={onChange} />
+    <Composer
+      value={value}
+      richTextEnabled={richTextEnabled}
+      skills={skills}
+      onChange={onChange}
+    />
   );
 }
 
 function editorIn(container: HTMLElement) {
-  const element = container.querySelector<HTMLElement & { editor: Editor }>(".tiptap");
+  const element = container.querySelector<HTMLElement & { editor: Editor }>(
+    ".tiptap",
+  );
   if (!element) throw new Error("Composer did not mount");
   return element.editor;
 }
@@ -93,14 +100,20 @@ async function mountEditor(...props: Parameters<typeof composer>) {
   });
 }
 
-async function replaceDomText(editor: Editor, text: string, isComposing = false) {
+async function replaceDomText(
+  editor: Editor,
+  text: string,
+  isComposing = false,
+) {
   await act(async () => {
     const node = editor.view.dom.querySelector("p")?.firstChild;
     if (!(node instanceof Text)) throw new Error("Composition text is missing");
     node.data = text;
     window.getSelection()?.collapse(node, text.length);
     if (isComposing) {
-      editor.view.dom.dispatchEvent(new CompositionEvent("compositionupdate", { data: text }));
+      editor.view.dom.dispatchEvent(
+        new CompositionEvent("compositionupdate", { data: text }),
+      );
     }
     editor.view.dom.dispatchEvent(
       new InputEvent("input", {
@@ -175,7 +188,9 @@ it.each([false, true])(
     expect(serializeEditorDoc(editor.state.doc).value).toBe('"');
     await replaceDomText(editor, "ö", true);
     await act(async () => {
-      editor.view.dom.dispatchEvent(new CompositionEvent("compositionend", { data: "ö" }));
+      editor.view.dom.dispatchEvent(
+        new CompositionEvent("compositionend", { data: "ö" }),
+      );
     });
     expect(serializeEditorDoc(editor.state.doc).value).toBe("ö");
   },
@@ -187,7 +202,9 @@ it("commits a composed quote without surrounding the preedit text", async () => 
   await act(async () => {
     editor.view.focus();
     editor.view.dom.dispatchEvent(new CompositionEvent("compositionstart"));
-    editor.view.dom.dispatchEvent(new CompositionEvent("compositionend", { data: '"' }));
+    editor.view.dom.dispatchEvent(
+      new CompositionEvent("compositionend", { data: '"' }),
+    );
   });
   await replaceDomText(editor, '"');
   expect(serializeEditorDoc(editor.state.doc).value).toBe('"');
@@ -238,12 +255,16 @@ it("keeps unknown dollar names editable when restoring and pasting a draft", asy
     editor.commands.setTextSelection("echo $HO".length + 1);
     editor.commands.insertContent("X");
   });
-  expect(serializeEditorDoc(editor.state.doc).value).toBe(value.replace("$HOME", "$HOXME"));
+  expect(serializeEditorDoc(editor.state.doc).value).toBe(
+    value.replace("$HOME", "$HOXME"),
+  );
   await act(async () => {
     editor.commands.selectAll();
     const clipboardData = new DataTransfer();
     clipboardData.setData("text/plain", value);
-    editor.view.dom.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
+    editor.view.dom.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData, cancelable: true }),
+    );
   });
   expect(editor.state.doc.textContent).toBe(value.replace("$babysit", ""));
   expect(serializeEditorDoc(editor.state.doc).value).toBe(value);
@@ -260,16 +281,30 @@ it("keeps skill queries active before whitespace and line breaks, suppressing on
   const { editor } = screen;
   const trigger = () => {
     const [value, , expandedCursor, suppressTrigger] = onChange.mock.lastCall!;
-    return suppressTrigger ? null : detectComposerTrigger(value, expandedCursor);
+    return suppressTrigger
+      ? null
+      : detectComposerTrigger(value, expandedCursor);
   };
   await act(async () => {
     editor.commands.setTextSelection("use ".length + 1);
-    typeText(editor, editor.state.selection.from, editor.state.selection.to, "$bab");
+    typeText(
+      editor,
+      editor.state.selection.from,
+      editor.state.selection.to,
+      "$bab",
+    );
   });
   expect.soft(trigger()).toMatchObject({ kind: "skill", query: "bab" });
   await act(async () => {
-    editor.commands.setTextSelection(editor.state.doc.child(0).nodeSize + 1 + "first ".length);
-    typeText(editor, editor.state.selection.from, editor.state.selection.to, "$bab");
+    editor.commands.setTextSelection(
+      editor.state.doc.child(0).nodeSize + 1 + "first ".length,
+    );
+    typeText(
+      editor,
+      editor.state.selection.from,
+      editor.state.selection.to,
+      "$bab",
+    );
   });
   expect.soft(trigger()).toMatchObject({ kind: "skill", query: "bab" });
   await act(async () => {
@@ -281,7 +316,9 @@ it("keeps skill queries active before whitespace and line breaks, suppressing on
   expect(editor.state.selection.$from.nodeAfter?.type.name).toBe("hardBreak");
   expect.soft(trigger()).toMatchObject({ kind: "skill", query: "bab" });
 
-  const chip = serializeEditorDoc(editor.state.doc).runs.find((run) => run.kind === "token")!;
+  const chip = serializeEditorDoc(editor.state.doc).runs.find(
+    (run) => run.kind === "token",
+  )!;
   await act(async () => {
     editor.commands.setTextSelection(chip.pmPos);
   });
@@ -318,23 +355,33 @@ it("reconciles provider skills and metadata without losing formatting, caret, or
   const agentOnly = { ...babysit, userInvocable: false };
   await using screen = await mountEditor(value, true, [disabled]);
   const { editor } = screen;
-  expect.soft(editor.state.doc.textContent).toBe("run use $babysit now then $HOME");
+  expect
+    .soft(editor.state.doc.textContent)
+    .toBe("run use $babysit now then $HOME");
   await screen.update(value, true, [agentOnly]);
-  expect.soft(editor.state.doc.textContent).toBe("run use $babysit now then $HOME");
+  expect
+    .soft(editor.state.doc.textContent)
+    .toBe("run use $babysit now then $HOME");
   await act(async () => {
     editor.commands.setTextSelection("run use $baby".length + 1);
   });
   await screen.update(value, true, [disabled, babysit]);
   expect(editor.state.doc.textContent).toBe("run use  now then $HOME");
-  const chip = serializeEditorDoc(editor.state.doc).runs.find((run) => run.kind === "token")!;
+  const chip = serializeEditorDoc(editor.state.doc).runs.find(
+    (run) => run.kind === "token",
+  )!;
   expect(editor.state.selection.from).toBe(chip.pmPos + 1);
   await screen.update(value, true, [disabled]);
-  expect.soft(editor.state.doc.textContent).toBe("run use $babysit now then $HOME");
+  expect
+    .soft(editor.state.doc.textContent)
+    .toBe("run use $babysit now then $HOME");
   expect(serializeEditorDoc(editor.state.doc).value).toBe(value);
   await act(async () => {
     editor.commands.insertContent("X");
   });
-  expect(serializeEditorDoc(editor.state.doc).value).toBe(value.replace("$babysit", "$babysitX"));
+  expect(serializeEditorDoc(editor.state.doc).value).toBe(
+    value.replace("$babysit", "$babysitX"),
+  );
   await act(async () => {
     editor.commands.undo();
   });
@@ -352,10 +399,14 @@ it("reconciles provider skills and metadata without losing formatting, caret, or
   expect(editor.state.doc.textContent).toBe("run use $babysit now then $HOME");
   expect(serializeEditorDoc(editor.state.doc).value).toBe(value);
 
-  await screen.update(value, true, [{ ...babysit, description: "Previous provider description" }]);
+  await screen.update(value, true, [
+    { ...babysit, description: "Previous provider description" },
+  ]);
   await act(async () => {
     screen.container
-      .querySelector<HTMLButtonElement>('[aria-label="Skill Babysit. Show details"]')!
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Skill Babysit. Show details"]',
+      )!
       .click();
   });
   expect(document.body.textContent).toContain("Previous provider description");
@@ -369,12 +420,20 @@ it("reconciles provider skills and metadata without losing formatting, caret, or
   ]);
   expect(screen.container.textContent).toContain("Current Babysit");
   expect(document.body.textContent).toContain("Current short description");
-  expect(document.body.textContent).not.toContain("Previous provider description");
-  await screen.update(value, true, [{ ...babysit, displayName: "Current Babysit" }]);
+  expect(document.body.textContent).not.toContain(
+    "Previous provider description",
+  );
+  await screen.update(value, true, [
+    { ...babysit, displayName: "Current Babysit" },
+  ]);
   expect(screen.container.textContent).toContain("Current Babysit");
   expect(document.body.textContent).not.toContain("Current short description");
-  expect(document.body.textContent).toContain("No description is available for this skill.");
-  expect(document.body.textContent).not.toContain("Previous provider description");
+  expect(document.body.textContent).toContain(
+    "No description is available for this skill.",
+  );
+  expect(document.body.textContent).not.toContain(
+    "Previous provider description",
+  );
 });
 
 const file = {
@@ -390,12 +449,19 @@ describe("composer context undo lifetime", () => {
   async function mountComposer(destinationValue = "") {
     const initialValue = `Draft A ${formatInlineContextReference(fileContextReference(file))}`;
     const editorRef = createRef<ComposerPromptEditorHandle>();
-    let current: { value: string; files: ComposerFileAttachment[]; cursor?: number };
+    let current: {
+      value: string;
+      files: ComposerFileAttachment[];
+      cursor?: number;
+    };
     let retained: RetainedContextPayloads;
 
     function Composer({ targetKey }: { targetKey: string }) {
       const [drafts, setDrafts] = useState<
-        Record<string, { value: string; files: ComposerFileAttachment[]; cursor?: number }>
+        Record<
+          string,
+          { value: string; files: ComposerFileAttachment[]; cursor?: number }
+        >
       >({
         a: { value: initialValue, files: [file] },
         b: { value: destinationValue, files: [] },
@@ -432,7 +498,9 @@ describe("composer context undo lifetime", () => {
               value,
               cursor,
               files: [
-                ...draft.files.filter((entry) => !changes.filesToRemove.includes(entry.id)),
+                ...draft.files.filter(
+                  (entry) => !changes.filesToRemove.includes(entry.id),
+                ),
                 ...changes.filesToRestore,
               ],
             },
@@ -444,13 +512,16 @@ describe("composer context undo lifetime", () => {
     }
 
     await using stack = new AsyncDisposableStack();
-    const screen = stack.use(await render(createElement(Composer, { targetKey: "a" })));
+    const screen = stack.use(
+      await render(createElement(Composer, { targetKey: "a" })),
+    );
     const editor = () => editorIn(screen.container);
     const environment = stack.move();
     return Object.assign(screen, {
       [Symbol.asyncDispose]: () => environment.disposeAsync(),
       initialValue,
-      show: (targetKey: string) => screen.rerender(createElement(Composer, { targetKey })),
+      show: (targetKey: string) =>
+        screen.rerender(createElement(Composer, { targetKey })),
       editor,
       draft: () => ({ value: current.value, files: current.files }),
       retained: () => retained,
@@ -458,7 +529,10 @@ describe("composer context undo lifetime", () => {
         await act(async () => {
           const currentEditor = editor();
           currentEditor.view.dispatch(
-            currentEditor.state.tr.delete(1, currentEditor.state.doc.content.size - 1),
+            currentEditor.state.tr.delete(
+              1,
+              currentEditor.state.doc.content.size - 1,
+            ),
           );
         });
       },
@@ -474,7 +548,9 @@ describe("composer context undo lifetime", () => {
     await using composer = await mountComposer("Draft B");
     const previousEditor = composer.editor();
     await act(async () => {
-      previousEditor.commands.setTextSelection(previousEditor.state.doc.content.size - 1);
+      previousEditor.commands.setTextSelection(
+        previousEditor.state.doc.content.size - 1,
+      );
       previousEditor.view.focus();
     });
     expect(document.activeElement).toBe(previousEditor.view.dom);
@@ -506,15 +582,21 @@ describe("composer context undo lifetime", () => {
     expect(composer.draft().value).toBe("Drxaft B");
 
     await composer.show("a");
-    expect(serializeEditorDoc(composer.editor().state.doc).value).toBe(composer.initialValue);
+    expect(serializeEditorDoc(composer.editor().state.doc).value).toBe(
+      composer.initialValue,
+    );
     await composer.undo();
-    expect(serializeEditorDoc(composer.editor().state.doc).value).toBe(composer.initialValue);
+    expect(serializeEditorDoc(composer.editor().state.doc).value).toBe(
+      composer.initialValue,
+    );
 
     const button = document.createElement("button");
     composer.container.append(button);
     button.focus();
     await composer.show("b");
-    expect(serializeEditorDoc(composer.editor().state.doc).value).toBe("Drxaft B");
+    expect(serializeEditorDoc(composer.editor().state.doc).value).toBe(
+      "Drxaft B",
+    );
     expect(composer.editor().state.selection.from).toBe(4);
     await act(async () => composer.editor().view.focus());
     await userEvent.keyboard("y");
@@ -526,12 +608,19 @@ describe("composer context undo lifetime", () => {
     await composer.deleteDraft();
     expect(composer.draft()).toEqual({ value: "", files: [] });
     const retained = composer.retained();
-    expect(retained.files.get(fileContextReference(file).contextId)?.file).toBe(file.file);
+    expect(retained.files.get(fileContextReference(file).contextId)?.file).toBe(
+      file.file,
+    );
 
     await composer.show("a");
     await composer.undo();
-    expect(serializeEditorDoc(composer.editor().state.doc).value).toBe(composer.initialValue);
-    expect(composer.draft()).toEqual({ value: composer.initialValue, files: [file] });
+    expect(serializeEditorDoc(composer.editor().state.doc).value).toBe(
+      composer.initialValue,
+    );
+    expect(composer.draft()).toEqual({
+      value: composer.initialValue,
+      files: [file],
+    });
     expect(composer.draft().files[0]?.file).toBe(file.file);
 
     await composer.deleteDraft();
@@ -546,12 +635,16 @@ describe("composer context undo lifetime", () => {
       await composer.deleteDraft();
       expect(composer.draft()).toEqual({ value: "", files: [] });
       const retained = composer.retained();
-      expect(retained.files.get(fileContextReference(file).contextId)?.file).toBe(file.file);
+      expect(
+        retained.files.get(fileContextReference(file).contextId)?.file,
+      ).toBe(file.file);
 
       await composer.show("b");
       expect(retained.files.size).toBe(0);
       await composer.undo();
-      expect(serializeEditorDoc(composer.editor().state.doc).value).toBe(destinationValue);
+      expect(serializeEditorDoc(composer.editor().state.doc).value).toBe(
+        destinationValue,
+      );
       expect(composer.draft()).toEqual({ value: destinationValue, files: [] });
 
       await composer.show("a");

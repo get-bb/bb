@@ -1,10 +1,20 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import {
   createComposerScrollGestureState,
   recordComposerScrollGestureEvent,
 } from "./composerScrollGesture";
-import { createUpwardScrollDetector, isTimelineScrollTarget } from "./timelineScrollTarget";
+import {
+  createUpwardScrollDetector,
+  isTimelineScrollTarget,
+} from "./timelineScrollTarget";
 
 class ScrollElement extends EventTarget {
   scrollTop = 0;
@@ -19,13 +29,22 @@ class ScrollElement extends EventTarget {
 
   contains(target: ScrollElement): boolean {
     return (
-      target === this || (target.parentElement !== null && this.contains(target.parentElement))
+      target === this ||
+      (target.parentElement !== null && this.contains(target.parentElement))
     );
   }
 }
 
-function targetsTimeline(target: EventTarget | null, timeline: ScrollElement, deltaY: number) {
-  return isTimelineScrollTarget(target, timeline as unknown as HTMLElement, deltaY);
+function targetsTimeline(
+  target: EventTarget | null,
+  timeline: ScrollElement,
+  deltaY: number,
+) {
+  return isTimelineScrollTarget(
+    target,
+    timeline as unknown as HTMLElement,
+    deltaY,
+  );
 }
 
 function setup() {
@@ -50,33 +69,42 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("timeline scroll targets", () => {
-  it.each([-30, 30])("keeps a nested tool group's scroll out of the timeline: %i", (deltaY) => {
-    const { timeline, group, content } = setup();
-    expect(targetsTimeline(content, timeline, deltaY)).toBe(false);
-    expect(targetsTimeline(group, timeline, deltaY)).toBe(false);
-  });
+  it.each([-30, 30])(
+    "keeps a nested tool group's scroll out of the timeline: %i",
+    (deltaY) => {
+      const { timeline, group, content } = setup();
+      expect(targetsTimeline(content, timeline, deltaY)).toBe(false);
+      expect(targetsTimeline(group, timeline, deltaY)).toBe(false);
+    },
+  );
 
   it.each([
     { scrollTop: 0, deltaY: -30 },
     { scrollTop: 200, deltaY: 30 },
-  ])("allows chaining only past the matching edge: %j", ({ scrollTop, deltaY }) => {
-    const { timeline, group, content } = setup();
-    group.scrollTop = scrollTop;
-    expect(targetsTimeline(content, timeline, deltaY)).toBe(true);
-    expect(targetsTimeline(content, timeline, -deltaY)).toBe(false);
-  });
+  ])(
+    "allows chaining only past the matching edge: %j",
+    ({ scrollTop, deltaY }) => {
+      const { timeline, group, content } = setup();
+      group.scrollTop = scrollTop;
+      expect(targetsTimeline(content, timeline, deltaY)).toBe(true);
+      expect(targetsTimeline(content, timeline, -deltaY)).toBe(false);
+    },
+  );
 
-  it.each(["contain", "none"])("respects overscroll-y %s at either edge", (overscrollBehaviorY) => {
-    const { timeline, group, content } = setup();
-    group.overscrollBehaviorY = overscrollBehaviorY;
-    group.scrollTop = 0;
-    expect(targetsTimeline(content, timeline, -30)).toBe(false);
-    group.scrollTop = 200;
-    expect(targetsTimeline(content, timeline, 30)).toBe(false);
-    group.scrollTop = 0;
-    group.scrollHeight = group.clientHeight;
-    expect(targetsTimeline(content, timeline, 30)).toBe(false);
-  });
+  it.each(["contain", "none"])(
+    "respects overscroll-y %s at either edge",
+    (overscrollBehaviorY) => {
+      const { timeline, group, content } = setup();
+      group.overscrollBehaviorY = overscrollBehaviorY;
+      group.scrollTop = 0;
+      expect(targetsTimeline(content, timeline, -30)).toBe(false);
+      group.scrollTop = 200;
+      expect(targetsTimeline(content, timeline, 30)).toBe(false);
+      group.scrollTop = 0;
+      group.scrollHeight = group.clientHeight;
+      expect(targetsTimeline(content, timeline, 30)).toBe(false);
+    },
+  );
 
   it("checks nested results even when the tool group cannot scroll", () => {
     const { timeline, group } = setup();
@@ -87,28 +115,37 @@ describe("timeline scroll targets", () => {
       scrollHeight: 300,
       scrollTop: 0.25,
     });
-    expect(targetsTimeline(new ScrollElement(result), timeline, -30)).toBe(false);
+    expect(targetsTimeline(new ScrollElement(result), timeline, -30)).toBe(
+      false,
+    );
     result.scrollTop = 0;
     expect(targetsTimeline(result, timeline, -30)).toBe(true);
   });
 
   it("checks an outer group when an inner result reaches its edge", () => {
     const { timeline, group } = setup();
-    const result = Object.assign(new ScrollElement(group), { overflowY: "auto" });
+    const result = Object.assign(new ScrollElement(group), {
+      overflowY: "auto",
+    });
     expect(targetsTimeline(result, timeline, -30)).toBe(false);
     group.scrollTop = 0;
     expect(targetsTimeline(result, timeline, -30)).toBe(true);
   });
 
-  it.each(["visible", "hidden", "clip"])("ignores overflow-y %s", (overflowY) => {
-    const { timeline, group, content } = setup();
-    group.overflowY = overflowY;
-    expect(targetsTimeline(content, timeline, -30)).toBe(true);
-  });
+  it.each(["visible", "hidden", "clip"])(
+    "ignores overflow-y %s",
+    (overflowY) => {
+      const { timeline, group, content } = setup();
+      group.overflowY = overflowY;
+      expect(targetsTimeline(content, timeline, -30)).toBe(true);
+    },
+  );
 
   it("allows ordinary message content and the outer viewport", () => {
     const { timeline } = setup();
-    expect(targetsTimeline(new ScrollElement(timeline), timeline, -30)).toBe(true);
+    expect(targetsTimeline(new ScrollElement(timeline), timeline, -30)).toBe(
+      true,
+    );
     expect(targetsTimeline(timeline, timeline, 30)).toBe(true);
   });
 

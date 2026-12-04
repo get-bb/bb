@@ -11,7 +11,12 @@ export type ScheduleCheck = {
   wake: "output" | "change";
 };
 
-export type ScheduleOutcome = "delivered" | "silent" | "failed" | "skipped" | "check-failed";
+export type ScheduleOutcome =
+  | "delivered"
+  | "silent"
+  | "failed"
+  | "skipped"
+  | "check-failed";
 
 export type ScheduleSummary = {
   id: string;
@@ -43,7 +48,9 @@ export type ScheduleSummary = {
   skipCount: number;
 };
 
-const Summary = Type.Unsafe<ScheduleSummary>(Type.Object({}, { additionalProperties: true }));
+const Summary = Type.Unsafe<ScheduleSummary>(
+  Type.Object({}, { additionalProperties: true }),
+);
 const Id = Type.Object({ id: Type.String() });
 const WakeOn = Type.Union([Type.Literal("output"), Type.Literal("change")]);
 
@@ -110,7 +117,8 @@ export const schedules = contract("schedules", {
     kind: "write",
     input: Id,
     output: Summary,
-    description: "Run a schedule now, without changing when it next runs on its own",
+    description:
+      "Run a schedule now, without changing when it next runs on its own",
     doors: { http: { method: "POST", path: "/schedules/:id/run" } },
   }),
   tryCheck: op({
@@ -118,7 +126,8 @@ export const schedules = contract("schedules", {
     kind: "write",
     input: Id,
     output: Type.Object({ text: Type.String() }),
-    description: "Run a schedule's check now and say what a run would have done with it",
+    description:
+      "Run a schedule's check now and say what a run would have done with it",
     doors: { http: { method: "POST", path: "/schedules/:id/check" } },
   }),
   /** A run's answer, written into the thread that asked. Made by the scheduler only. */

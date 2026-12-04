@@ -4,7 +4,10 @@
 import { FolderGit2Icon } from "~/lib/icons";
 import { cn } from "~/lib/utils";
 
-export function RepositoryTile(props: { name: string; className?: string | undefined }) {
+export function RepositoryTile(props: {
+  name: string;
+  className?: string | undefined;
+}) {
   return (
     <FolderGit2Icon
       aria-hidden="true"

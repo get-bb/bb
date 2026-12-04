@@ -12,7 +12,9 @@ describe("providerInstanceInitials", () => {
   });
 
   it("ignores words past the first two", () => {
-    expect(providerInstanceInitials("Codex Personal Backup Account")).toBe("CP");
+    expect(providerInstanceInitials("Codex Personal Backup Account")).toBe(
+      "CP",
+    );
   });
 
   it("skips a separator of punctuation alone", () => {

@@ -19,7 +19,11 @@ import type {
 
 export type ToolContext = {
   /** Call one of the deployment's operations as the signed-in agent. */
-  call(name: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>;
+  call(
+    name: string,
+    input: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<unknown>;
   /** What the person let the agent do: `read-only`, or the most permissive mode it may use. */
   access: string;
   /** The deployment's operations, by name: those a tool is built from. */
@@ -51,7 +55,10 @@ export type McpTool = {
   writes: boolean;
   /** The operations it calls, all of which a deployment must have for it to be offered. */
   needs: readonly string[];
-  run(args: Record<string, unknown>, context: ToolContext): Promise<ToolResult | string>;
+  run(
+    args: Record<string, unknown>,
+    context: ToolContext,
+  ): Promise<ToolResult | string>;
 };
 
 /** The longest an answer is. An agent asks for less, or for the next page, past this. */
@@ -65,7 +72,11 @@ const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh"] as const;
 
 const text = (value: string): ToolResult => ({
   content: [
-    { type: "text", text: value.length > MAX_TEXT ? `${value.slice(0, MAX_TEXT)}\n…(cut)` : value },
+    {
+      type: "text",
+      text:
+        value.length > MAX_TEXT ? `${value.slice(0, MAX_TEXT)}\n…(cut)` : value,
+    },
   ],
 });
 export const toolError = (value: string): ToolResult => ({
@@ -78,13 +89,19 @@ const str = (description: string, extra: JsonSchema = {}): JsonSchema => ({
   description,
   ...extra,
 });
-const bool = (description: string): JsonSchema => ({ type: "boolean", description });
+const bool = (description: string): JsonSchema => ({
+  type: "boolean",
+  description,
+});
 const num = (description: string, extra: JsonSchema = {}): JsonSchema => ({
   type: "number",
   description,
   ...extra,
 });
-const object = (properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema => ({
+const object = (
+  properties: Record<string, JsonSchema>,
+  required: string[] = [],
+): JsonSchema => ({
   type: "object",
   properties,
   ...(required.length === 0 ? {} : { required }),
@@ -97,8 +114,13 @@ const stringArg = (args: Record<string, unknown>, name: string): string => {
     throw new ArgumentError(`${name} is required`);
   return value;
 };
-const optionalString = (args: Record<string, unknown>, name: string): string | undefined =>
-  typeof args[name] === "string" && args[name] !== "" ? (args[name] as string) : undefined;
+const optionalString = (
+  args: Record<string, unknown>,
+  name: string,
+): string | undefined =>
+  typeof args[name] === "string" && args[name] !== ""
+    ? (args[name] as string)
+    : undefined;
 
 export class ArgumentError extends Error {}
 
@@ -108,7 +130,9 @@ const randomId = (prefix: string) => {
 };
 
 const when = (ms: number | null | undefined) =>
-  ms === null || ms === undefined ? "" : new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
+  ms === null || ms === undefined
+    ? ""
+    : new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
 
 /** One line about a thread, for a list. */
 function threadLine(thread: ThreadSummary): string {
@@ -116,7 +140,9 @@ function threadLine(thread: ThreadSummary): string {
     `${thread.id}`,
     `"${thread.title || "(untitled)"}"`,
     thread.status,
-    ...(thread.facts?.pending ? [`waiting on a ${thread.facts.pending.kind}`] : []),
+    ...(thread.facts?.pending
+      ? [`waiting on a ${thread.facts.pending.kind}`]
+      : []),
     ...(thread.place ? [`place ${thread.place}`] : []),
     ...(thread.kind !== "chat" ? [thread.kind] : []),
     ...(thread.archivedAt !== null ? ["archived"] : []),
@@ -137,7 +163,10 @@ function threadHead(thread: ThreadSummary): string {
   if (facts?.lastError) lines.push(`Last error: ${facts.lastError.message}`);
   for (const pr of facts?.pullRequests ?? []) {
     const fact = pr as { url?: string; state?: string; title?: string };
-    if (fact.url) lines.push(`Pull request: ${fact.url}${fact.state ? ` (${fact.state})` : ""}`);
+    if (fact.url)
+      lines.push(
+        `Pull request: ${fact.url}${fact.state ? ` (${fact.state})` : ""}`,
+      );
   }
   return lines.join("\n");
 }
@@ -149,7 +178,8 @@ function requestLines(requests: readonly PendingRequest[]): string {
     lines.push(
       `- request ${request.id}${request.threadId ? ` in thread ${request.threadId}` : ""}: [${request.kind}] ${request.title}`,
     );
-    if (request.detail) lines.push(`  ${request.detail.replace(/\n/g, "\n  ")}`);
+    if (request.detail)
+      lines.push(`  ${request.detail.replace(/\n/g, "\n  ")}`);
     if (request.actions?.length) {
       lines.push(
         `  actions: ${request.actions.map((action) => `${action.id} (${action.label})`).join(", ")}`,
@@ -170,25 +200,35 @@ function messageText(message: ChatMessage, withTools: boolean): string {
       const output = part.output === undefined ? "" : part.output.trim();
       out.push(
         `[tool ${part.name} ${args.length > 300 ? `${args.slice(0, 300)}…` : args} → ${part.status}]${
-          output === "" ? "" : `\n${output.length > 800 ? `${output.slice(0, 800)}…` : output}`
+          output === ""
+            ? ""
+            : `\n${output.length > 800 ? `${output.slice(0, 800)}…` : output}`
         }`,
       );
     } else if (part.type === "row") {
       const row = part as { title?: string; text?: string };
-      if (row.title || row.text) out.push(`[${row.title ?? ""}${row.text ? `: ${row.text}` : ""}]`);
+      if (row.title || row.text)
+        out.push(`[${row.title ?? ""}${row.text ? `: ${row.text}` : ""}]`);
     }
   }
   if (message.error) out.push(`[error] ${message.error}`);
   return out.join("\n\n").trim();
 }
 
-function transcript(messages: readonly ChatMessage[], withTools: boolean): string {
+function transcript(
+  messages: readonly ChatMessage[],
+  withTools: boolean,
+): string {
   return messages
     .map((message) => {
       const body = messageText(message, withTools);
       if (body === "" && message.role === "assistant") return null;
       const who =
-        message.role === "user" ? "User" : message.role === "assistant" ? "Agent" : "Notice";
+        message.role === "user"
+          ? "User"
+          : message.role === "assistant"
+            ? "Agent"
+            : "Notice";
       const status = message.status === "done" ? "" : ` (${message.status})`;
       return `### ${who}${status} · ${when(message.createdAt)} · ${message.id}\n${body}`;
     })
@@ -209,10 +249,17 @@ function lastReply(messages: readonly ChatMessage[]): string | null {
 }
 
 const getThread = (context: ToolContext, threadId: string) =>
-  context.call("threads.get", { threadId }, context.signal) as Promise<ThreadSummary>;
+  context.call(
+    "threads.get",
+    { threadId },
+    context.signal,
+  ) as Promise<ThreadSummary>;
 
 /** The thread's pending requests, read from its state only when it says it has one. */
-async function requestsOf(context: ToolContext, thread: ThreadSummary): Promise<PendingRequest[]> {
+async function requestsOf(
+  context: ToolContext,
+  thread: ThreadSummary,
+): Promise<PendingRequest[]> {
   if (thread.facts?.pending === null && thread.status !== "waiting") return [];
   const state = (await context.call(
     "threads.state",
@@ -232,14 +279,16 @@ async function waitFor(
   seconds: number,
 ): Promise<{ thread: ThreadSummary; timedOut: boolean }> {
   const sleep =
-    context.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
+    context.sleep ??
+    ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
   const end = Date.now() + Math.min(Math.max(seconds, 0), MAX_WAIT_S) * 1000;
   // A message just sent may not have begun its run yet: a look or two before it has is not an end.
   let thread = await getThread(context, threadId);
   for (;;) {
     if (thread.status !== "working" && !(thread.facts?.queued ?? 0))
       return { thread, timedOut: false };
-    if (Date.now() >= end || context.signal?.aborted) return { thread, timedOut: true };
+    if (Date.now() >= end || context.signal?.aborted)
+      return { thread, timedOut: true };
     await sleep(Math.min(POLL_MS, Math.max(0, end - Date.now())));
     thread = await getThread(context, threadId);
   }
@@ -266,13 +315,17 @@ async function report(
     context.signal,
   )) as ChatHistoryPage;
   const reply = lastReply(page.messages);
-  lines.push(reply === null ? "It has not answered." : `Its answer:\n\n${reply}`);
+  lines.push(
+    reply === null ? "It has not answered." : `Its answer:\n\n${reply}`,
+  );
   const requests = requestLines(await requestsOf(context, thread));
   if (requests !== "") lines.push(requests);
   return text(lines.join("\n\n"));
 }
 
-const THREAD_ID = str("The thread's id, as list_threads or start_thread gave it.");
+const THREAD_ID = str(
+  "The thread's id, as list_threads or start_thread gave it.",
+);
 const WAIT = num(
   `Seconds to wait for the thread to finish before answering (0 to not wait; at most ${MAX_WAIT_S}). It answers as soon as the thread stops working.`,
   { minimum: 0, maximum: MAX_WAIT_S },
@@ -295,7 +348,10 @@ const threadTools: McpTool[] = [
       status: str("Only threads with this status.", {
         enum: ["idle", "working", "waiting", "error"],
       }),
-      limit: num("How many at most (default 30).", { minimum: 1, maximum: 200 }),
+      limit: num("How many at most (default 30).", {
+        minimum: 1,
+        maximum: 200,
+      }),
     }),
     annotations: { readOnlyHint: true },
     writes: false,
@@ -311,7 +367,10 @@ const threadTools: McpTool[] = [
       )) as { threads: ThreadSummary[] };
       const limit = typeof args.limit === "number" ? args.limit : 30;
       const shown = threads
-        .filter((thread) => args.status === undefined || thread.status === args.status)
+        .filter(
+          (thread) =>
+            args.status === undefined || thread.status === args.status,
+        )
         .slice(0, limit);
       if (shown.length === 0) return "No threads.";
       return `${shown.map(threadLine).join("\n")}${threads.length > shown.length ? `\n(${threads.length - shown.length} more)` : ""}`;
@@ -325,14 +384,20 @@ const threadTools: McpTool[] = [
     inputSchema: object(
       {
         message: str("What the thread should do, written to stand on its own."),
-        model: str("`provider/model` to run on (see list_models). Default: the workspace's."),
+        model: str(
+          "`provider/model` to run on (see list_models). Default: the workspace's.",
+        ),
         thinking: str("How much it reasons.", { enum: [...THINKING] }),
         private: bool("Only you can see it."),
         wait: WAIT,
       },
       ["message"],
     ),
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: true,
+    },
     writes: true,
     needs: ["threads.create", "threads.get", "threads.history"],
     async run(args, context) {
@@ -343,12 +408,15 @@ const threadTools: McpTool[] = [
           text: message,
           requestId: randomId("mcp"),
           ...(optionalString(args, "model") ? { model: args.model } : {}),
-          ...(optionalString(args, "thinking") ? { thinking: args.thinking } : {}),
+          ...(optionalString(args, "thinking")
+            ? { thinking: args.thinking }
+            : {}),
           ...(args.private === true ? { private: true } : {}),
         },
         context.signal,
       )) as ThreadSummary;
-      const seconds = typeof args.wait === "number" ? args.wait : DEFAULT_WAIT_S;
+      const seconds =
+        typeof args.wait === "number" ? args.wait : DEFAULT_WAIT_S;
       const lead = `Started thread ${created.id}.`;
       if (seconds <= 0) return `${lead}\n\n${threadHead(created)}`;
       return report(context, created.id, seconds, lead);
@@ -373,7 +441,11 @@ const threadTools: McpTool[] = [
       },
       ["threadId", "message"],
     ),
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: true,
+    },
     writes: true,
     needs: ["threads.send", "threads.get", "threads.history"],
     async run(args, context) {
@@ -384,11 +456,14 @@ const threadTools: McpTool[] = [
           threadId,
           text: stringArg(args, "message"),
           requestId: randomId("mcp"),
-          ...(optionalString(args, "delivery") ? { delivery: args.delivery } : {}),
+          ...(optionalString(args, "delivery")
+            ? { delivery: args.delivery }
+            : {}),
         },
         context.signal,
       );
-      const seconds = typeof args.wait === "number" ? args.wait : DEFAULT_WAIT_S;
+      const seconds =
+        typeof args.wait === "number" ? args.wait : DEFAULT_WAIT_S;
       const lead = `Sent to thread ${threadId}.`;
       if (seconds <= 0) return lead;
       return report(context, threadId, seconds, lead);
@@ -404,7 +479,8 @@ const threadTools: McpTool[] = [
     writes: false,
     needs: ["threads.get", "threads.history"],
     async run(args, context) {
-      const seconds = typeof args.seconds === "number" ? args.seconds : DEFAULT_WAIT_S;
+      const seconds =
+        typeof args.seconds === "number" ? args.seconds : DEFAULT_WAIT_S;
       return report(context, stringArg(args, "threadId"), seconds, "");
     },
   },
@@ -416,7 +492,10 @@ const threadTools: McpTool[] = [
     inputSchema: object(
       {
         threadId: THREAD_ID,
-        limit: num("How many messages (default 10).", { minimum: 1, maximum: 100 }),
+        limit: num("How many messages (default 10).", {
+          minimum: 1,
+          maximum: 100,
+        }),
         before: str("The `before` this tool gave, for the page before."),
         tools: bool("Show the agent's tool calls and their output too."),
       },
@@ -440,9 +519,13 @@ const threadTools: McpTool[] = [
       const parts = [threadHead(thread)];
       const requests = requestLines(await requestsOf(context, thread));
       if (requests !== "") parts.push(requests);
-      parts.push(transcript(page.messages, args.tools === true) || "No messages.");
+      parts.push(
+        transcript(page.messages, args.tools === true) || "No messages.",
+      );
       if (page.before !== null)
-        parts.push(`Earlier messages: read_thread with before "${page.before}".`);
+        parts.push(
+          `Earlier messages: read_thread with before "${page.before}".`,
+        );
       return parts.join("\n\n");
     },
   },
@@ -473,18 +556,27 @@ const threadTools: McpTool[] = [
       )) as ThreadState;
       const request = state.requests.find((one) => one.id === requestId);
       if (request === undefined)
-        return toolError(`Thread ${threadId} waits on no request ${requestId}.`);
+        return toolError(
+          `Thread ${threadId} waits on no request ${requestId}.`,
+        );
       if (request.answer === undefined) {
-        return toolError("That request cannot be answered from here. Open the thread in Do Code.");
+        return toolError(
+          "That request cannot be answered from here. Open the thread in Do Code.",
+        );
       }
       const op = context.ops.get(request.answer);
       if (op === undefined || op.internal) {
-        return toolError("That request cannot be answered from here. Open the thread in Do Code.");
+        return toolError(
+          "That request cannot be answered from here. Open the thread in Do Code.",
+        );
       }
       const action = optionalString(args, "action");
       const answer = optionalString(args, "text");
       const takes = (field: string) =>
-        Object.hasOwn((op.input as { properties?: object }).properties ?? {}, field);
+        Object.hasOwn(
+          (op.input as { properties?: object }).properties ?? {},
+          field,
+        );
       await context.call(
         request.answer,
         {
@@ -504,10 +596,17 @@ const threadTools: McpTool[] = [
     description:
       "Stop the run a Do Code thread is working on. The next queued message then starts, unless holdQueue.",
     inputSchema: object(
-      { threadId: THREAD_ID, holdQueue: bool("Hold the queue, so nothing in it starts.") },
+      {
+        threadId: THREAD_ID,
+        holdQueue: bool("Hold the queue, so nothing in it starts."),
+      },
       ["threadId"],
     ),
-    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+    },
     writes: true,
     needs: ["threads.stop"],
     async run(args, context) {
@@ -523,7 +622,8 @@ const threadTools: McpTool[] = [
   {
     name: "configure_thread",
     title: "Configure a thread",
-    description: "Change a Do Code thread's model or reasoning level, from its next request.",
+    description:
+      "Change a Do Code thread's model or reasoning level, from its next request.",
     inputSchema: object(
       {
         threadId: THREAD_ID,
@@ -532,7 +632,11 @@ const threadTools: McpTool[] = [
       },
       ["threadId"],
     ),
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
     writes: true,
     needs: ["threads.configure"],
     async run(args, context) {
@@ -542,7 +646,9 @@ const threadTools: McpTool[] = [
         {
           threadId,
           ...(optionalString(args, "model") ? { model: args.model } : {}),
-          ...(optionalString(args, "thinking") ? { thinking: args.thinking } : {}),
+          ...(optionalString(args, "thinking")
+            ? { thinking: args.thinking }
+            : {}),
         },
         context.signal,
       );
@@ -562,7 +668,11 @@ const threadTools: McpTool[] = [
       },
       ["threadId"],
     ),
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
     writes: true,
     needs: ["threads.update", "threads.archive", "threads.unarchive"],
     async run(args, context) {
@@ -570,7 +680,11 @@ const threadTools: McpTool[] = [
       const done: string[] = [];
       const title = optionalString(args, "title");
       if (title !== undefined) {
-        await context.call("threads.update", { threadId, title }, context.signal);
+        await context.call(
+          "threads.update",
+          { threadId, title },
+          context.signal,
+        );
         done.push(`renamed it "${title}"`);
       }
       if (typeof args.archived === "boolean") {
@@ -581,20 +695,28 @@ const threadTools: McpTool[] = [
         );
         done.push(args.archived ? "archived it" : "brought it back");
       }
-      return done.length === 0 ? "Nothing to change." : `Thread ${threadId}: ${done.join(", ")}.`;
+      return done.length === 0
+        ? "Nothing to change."
+        : `Thread ${threadId}: ${done.join(", ")}.`;
     },
   },
   {
     name: "list_models",
     title: "List models",
-    description: "The models Do Code threads can run on, as `provider/model`, and the default.",
+    description:
+      "The models Do Code threads can run on, as `provider/model`, and the default.",
     inputSchema: object({}),
     annotations: { readOnlyHint: true },
     writes: false,
     needs: ["models.list"],
     async run(_args, context) {
       const found = (await context.call("models.list", {}, context.signal)) as {
-        models: { id?: string; value?: string; name?: string; label?: string }[];
+        models: {
+          id?: string;
+          value?: string;
+          name?: string;
+          label?: string;
+        }[];
         default: string;
       };
       const lines = found.models.map((model) => {
@@ -645,8 +767,16 @@ const OPERATION_TOOLS: readonly {
   { name: "view_skill", op: "skills.get", title: "View a skill" },
   { name: "save_skill", op: "skills.save", title: "Save a skill" },
   { name: "list_schedules", op: "schedules.list", title: "List schedules" },
-  { name: "update_schedule", op: "schedules.update", title: "Change a schedule" },
-  { name: "remove_schedule", op: "schedules.remove", title: "Remove a schedule" },
+  {
+    name: "update_schedule",
+    op: "schedules.update",
+    title: "Change a schedule",
+  },
+  {
+    name: "remove_schedule",
+    op: "schedules.remove",
+    title: "Remove a schedule",
+  },
   { name: "run_schedule", op: "schedules.run", title: "Run a schedule now" },
   { name: "list_machines", op: "machines.list", title: "List machines" },
 ];
@@ -657,14 +787,19 @@ function inputOf(op: Op): JsonSchema {
   return { ...schema, type: "object" };
 }
 
-function operationTool(entry: (typeof OPERATION_TOOLS)[number], op: Op): McpTool {
+function operationTool(
+  entry: (typeof OPERATION_TOOLS)[number],
+  op: Op,
+): McpTool {
   const writes = op.kind === "write";
   return {
     name: entry.name,
     title: entry.title,
     description: entry.description ?? op.description ?? entry.title,
     inputSchema: inputOf(op),
-    annotations: writes ? { readOnlyHint: false, destructiveHint: false } : { readOnlyHint: true },
+    annotations: writes
+      ? { readOnlyHint: false, destructiveHint: false }
+      : { readOnlyHint: true },
     writes,
     needs: [op.name],
     async run(args, context) {
@@ -675,7 +810,10 @@ function operationTool(entry: (typeof OPERATION_TOOLS)[number], op: Op): McpTool
 }
 
 /** The tools a sign-in is offered: those the deployment can serve and the access allows. */
-export function toolsFor(ops: ReadonlyMap<string, Op>, access: string): McpTool[] {
+export function toolsFor(
+  ops: ReadonlyMap<string, Op>,
+  access: string,
+): McpTool[] {
   const usable = (op: Op | undefined): op is Op =>
     op !== undefined && !op.internal && op.allow !== "owner";
   const tools = [
@@ -687,7 +825,8 @@ export function toolsFor(ops: ReadonlyMap<string, Op>, access: string): McpTool[
   ];
   return tools.filter(
     (tool) =>
-      tool.needs.every((name) => usable(ops.get(name))) && (access !== "read-only" || !tool.writes),
+      tool.needs.every((name) => usable(ops.get(name))) &&
+      (access !== "read-only" || !tool.writes),
   );
 }
 

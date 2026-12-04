@@ -1,7 +1,13 @@
-import type { ComposerThreadDraftState, DraftThreadEnvMode } from "../composerDraftStore";
+import type {
+  ComposerThreadDraftState,
+  DraftThreadEnvMode,
+} from "../composerDraftStore";
 import type { ModelChoice } from "../models";
 
-type ComposerModelState = Pick<ComposerThreadDraftState, "model" | "modelExplicit">;
+type ComposerModelState = Pick<
+  ComposerThreadDraftState,
+  "model" | "modelExplicit"
+>;
 
 interface NewThreadHandler {
   (options?: {
@@ -33,11 +39,15 @@ export function resolveNewThreadModelOverride(input: {
 }): ModelChoice | null {
   return (
     input.projectDefaultSelection ??
-    (input.carrySourceDraftId === input.destinationDraftId ? null : input.carrySelection)
+    (input.carrySourceDraftId === input.destinationDraftId
+      ? null
+      : input.carrySelection)
   );
 }
 
-export function hasExplicitComposerModel(draft: ComposerModelState | null | undefined): boolean {
+export function hasExplicitComposerModel(
+  draft: ComposerModelState | null | undefined,
+): boolean {
   return draft?.modelExplicit === true && draft.model !== null;
 }
 

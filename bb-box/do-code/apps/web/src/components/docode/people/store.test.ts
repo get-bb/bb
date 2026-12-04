@@ -41,12 +41,20 @@ const people = (): PeopleState => ({
   threads: new Map(
     [
       thread("mine", { ownerId: "ben", viewer: viewer("owner", 1) }),
-      thread("mine-child", { ownerId: "ben", parentId: "mine", viewer: viewer("owner", 1) }),
+      thread("mine-child", {
+        ownerId: "ben",
+        parentId: "mine",
+        viewer: viewer("owner", 1),
+      }),
       thread("watched-shared", { viewer: viewer("watcher", 1) }),
       thread("left", { ownerId: "cy", viewer: viewer(null, null) }),
       thread("watched", { private: true, viewer: viewer("watcher", 1) }),
       thread("open", { private: true, viewer: viewer(null, null) }),
-      thread("open-child", { private: true, parentId: "open", viewer: viewer(null, null) }),
+      thread("open-child", {
+        private: true,
+        parentId: "open",
+        viewer: viewer(null, null),
+      }),
       thread("teammates", { viewer: viewer(null, null) }),
     ].map((item) => [item.id, item]),
   ),
@@ -70,7 +78,13 @@ describe("who writes in a thread", () => {
   it("is its creator alone: a teammate's thread, shared or private, is read", () => {
     const state = people();
     expect(accessOf(state, "mine")).toBe("write");
-    for (const id of ["teammates", "watched-shared", "watched", "open", "open-child"])
+    for (const id of [
+      "teammates",
+      "watched-shared",
+      "watched",
+      "open",
+      "open-child",
+    ])
       expect(accessOf(state, id)).toBe("read");
   });
 
@@ -92,7 +106,9 @@ describe("who writes in a thread", () => {
     // console), so it is not asked while whose the thread is is not known.
     expect(asksAsCreator(accessOf(state, "teammates"))).toBe(false);
     expect(asksAsCreator(accessOf(state, "made-elsewhere"))).toBe(false);
-    expect(asksAsCreator(accessOf({ ...state, ready: false }, "mine"))).toBe(false);
+    expect(asksAsCreator(accessOf({ ...state, ready: false }, "mine"))).toBe(
+      false,
+    );
   });
 
   it("is told what only a creator is for a thread listed as theirs, never one not listed", () => {
@@ -100,7 +116,13 @@ describe("who writes in a thread", () => {
     expect(knownCreator(state, "mine")).toBe(true);
     // Not listed: one just made, or one made private as she looks at it, whoever made it.
     expect(knownCreator(state, "personal-thread")).toBe(false);
-    for (const id of ["teammates", "watched-shared", "watched", "open", "open-child"])
+    for (const id of [
+      "teammates",
+      "watched-shared",
+      "watched",
+      "open",
+      "open-child",
+    ])
       expect(knownCreator(state, id)).toBe(false);
     expect(knownCreator({ ...state, ready: false }, "mine")).toBe(false);
   });
@@ -110,24 +132,25 @@ describe("who writes in a thread", () => {
     expect(creatorGone(state, state.threads.get("left"))).toBe(true);
     expect(creatorGone(state, state.threads.get("teammates"))).toBe(false);
     // Nobody read yet: not said to be gone.
-    expect(creatorGone({ ...state, members: [] }, state.threads.get("left"))).toBe(false);
+    expect(
+      creatorGone({ ...state, members: [] }, state.threads.get("left")),
+    ).toBe(false);
   });
 
   it("chooses shared or private only on a thread of their own at the top of its tree", () => {
     const state = people();
-    const chooses = (id: string) => choosesAudience(state, state.threads.get(id)!);
-    expect(["mine", "mine-child", "teammates", "open-child"].map(chooses)).toEqual([
-      true,
-      false,
-      false,
-      false,
-    ]);
+    const chooses = (id: string) =>
+      choosesAudience(state, state.threads.get(id)!);
+    expect(
+      ["mine", "mine-child", "teammates", "open-child"].map(chooses),
+    ).toEqual([true, false, false, false]);
   });
 });
 
 describe("who sees a new thread", () => {
   it("is everyone unless its own draft says private: the next thread starts shared", async () => {
-    const { peopleState, privateOfDraft, setDraftPrivate } = await import("./store");
+    const { peopleState, privateOfDraft, setDraftPrivate } =
+      await import("./store");
     setDraftPrivate("draft-1", true);
     expect(privateOfDraft(peopleState(), "draft-1")).toBe(true);
     expect(privateOfDraft(peopleState(), "draft-2")).toBe(false);

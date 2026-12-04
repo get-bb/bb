@@ -54,8 +54,11 @@ export const defaultOpenPerAddress = 50;
 /** Open routes' limit across every address: no one address may be given more. */
 export const maxOpenTotal = 256;
 
-export class Settings extends Context.Service<Settings, SettingsShape>()("bb-box/Settings") {
-  static readonly layer = (settings: SettingsShape) => Layer.succeed(Settings)(settings);
+export class Settings extends Context.Service<Settings, SettingsShape>()(
+  "bb-box/Settings",
+) {
+  static readonly layer = (settings: SettingsShape) =>
+    Layer.succeed(Settings)(settings);
 }
 
 export const readSettings = (
@@ -67,23 +70,37 @@ export const readSettings = (
   for (let i = 0; i < argv.length; i++) {
     const given = argv[i]!;
     if (given !== "--port" && !given.startsWith("--port=")) continue;
-    const value = given === "--port" ? argv[++i] : given.slice("--port=".length);
+    const value =
+      given === "--port" ? argv[++i] : given.slice("--port=".length);
     if (value === undefined || value === "") {
       throw new Error("--port needs a number, as in --port 4500.");
     }
     portText = value;
   }
-  const port = portText === undefined || portText === "" ? 4500 : Number(portText);
+  const port =
+    portText === undefined || portText === "" ? 4500 : Number(portText);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error(`The port must be a number from 1 to 65535, not "${portText}".`);
+    throw new Error(
+      `The port must be a number from 1 to 65535, not "${portText}".`,
+    );
   }
   const tokenText = env["BB_BOX_FRAME_TOKEN_SECONDS"];
-  if (tokenText && !(Number.isInteger(Number(tokenText)) && Number(tokenText) > 0)) {
-    throw new Error(`BB_BOX_FRAME_TOKEN_SECONDS must be a whole number of seconds.`);
+  if (
+    tokenText &&
+    !(Number.isInteger(Number(tokenText)) && Number(tokenText) > 0)
+  ) {
+    throw new Error(
+      `BB_BOX_FRAME_TOKEN_SECONDS must be a whole number of seconds.`,
+    );
   }
   const largeText = env["BB_BOX_LARGE_BODY_SECONDS"];
-  if (largeText && !(Number.isInteger(Number(largeText)) && Number(largeText) > 0)) {
-    throw new Error(`BB_BOX_LARGE_BODY_SECONDS must be a whole number of seconds.`);
+  if (
+    largeText &&
+    !(Number.isInteger(Number(largeText)) && Number(largeText) > 0)
+  ) {
+    throw new Error(
+      `BB_BOX_LARGE_BODY_SECONDS must be a whole number of seconds.`,
+    );
   }
   const trust = env["BB_BOX_TRUST_PROXY"] ?? "";
   if (!["", "0", "1"].includes(trust)) {
@@ -91,9 +108,14 @@ export const readSettings = (
       `BB_BOX_TRUST_PROXY must be 1 (a proxy on this machine is in front, and puts the caller's address last in X-Forwarded-For) or 0, not "${trust}".`,
     );
   }
-  const perAddressText = env["BB_BOX_OPEN_PER_ADDRESS"] || String(defaultOpenPerAddress);
+  const perAddressText =
+    env["BB_BOX_OPEN_PER_ADDRESS"] || String(defaultOpenPerAddress);
   const openPerAddress = Number(perAddressText);
-  if (!Number.isInteger(openPerAddress) || openPerAddress < 1 || openPerAddress > maxOpenTotal) {
+  if (
+    !Number.isInteger(openPerAddress) ||
+    openPerAddress < 1 ||
+    openPerAddress > maxOpenTotal
+  ) {
     throw new Error(
       `BB_BOX_OPEN_PER_ADDRESS must be a whole number from 1 to ${maxOpenTotal}, not "${perAddressText}".`,
     );
@@ -110,7 +132,9 @@ export const readSettings = (
       .split(",")
       .map((name) => name.trim().toLowerCase())
       .filter((name) => name !== ""),
-    appsDir: env["BB_BOX_APPS"] || fileURLToPath(new URL("../../apps", import.meta.url)),
+    appsDir:
+      env["BB_BOX_APPS"] ||
+      fileURLToPath(new URL("../../apps", import.meta.url)),
     trustProxy: trust === "1",
     shellDir: fileURLToPath(new URL("../shell/dist", import.meta.url)),
     frameTokenSeconds: Number(env["BB_BOX_FRAME_TOKEN_SECONDS"] || 300),
@@ -127,10 +151,17 @@ const parseUrl = (text: string) => {
   try {
     url = new URL(text);
   } catch {
-    throw new Error(`BB_BOX_URL must be an address like https://bb.example.com, not "${text}".`);
+    throw new Error(
+      `BB_BOX_URL must be an address like https://bb.example.com, not "${text}".`,
+    );
   }
-  if ((url.protocol !== "http:" && url.protocol !== "https:") || url.pathname !== "/") {
-    throw new Error(`BB_BOX_URL must be an http or https address with no path, not "${text}".`);
+  if (
+    (url.protocol !== "http:" && url.protocol !== "https:") ||
+    url.pathname !== "/"
+  ) {
+    throw new Error(
+      `BB_BOX_URL must be an http or https address with no path, not "${text}".`,
+    );
   }
   return url.origin;
 };
@@ -140,7 +171,10 @@ const parseUrl = (text: string) => {
  * platform does not answer to that host at all. Loopback names are plain http on the platform's
  * port; the public host and the extra names take the public address's scheme.
  */
-export const originFor = (settings: SettingsShape, host: string | undefined) => {
+export const originFor = (
+  settings: SettingsShape,
+  host: string | undefined,
+) => {
   if (host === undefined) return undefined;
   const name = host.toLowerCase();
   const loopback = [
@@ -153,7 +187,8 @@ export const originFor = (settings: SettingsShape, host: string | undefined) => 
   const scheme = pub.protocol;
   if (name === pub.host) return `${scheme}//${name}`;
   for (const extra of settings.extraHosts) {
-    if (name === extra || name === `${extra}:${settings.port}`) return `${scheme}//${name}`;
+    if (name === extra || name === `${extra}:${settings.port}`)
+      return `${scheme}//${name}`;
   }
   return undefined;
 };

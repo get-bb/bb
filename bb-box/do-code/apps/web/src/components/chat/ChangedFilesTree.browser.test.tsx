@@ -80,7 +80,10 @@ describe("ChangedFilesCard", () => {
     expect(text(container)).not.toContain("git.ts");
 
     await act(async () => buttonWithText(container, "App.test.tsx").click());
-    expect(onOpenTurnDiff).toHaveBeenCalledWith(RunId.make("run-1"), "apps/web/src/App.test.tsx");
+    expect(onOpenTurnDiff).toHaveBeenCalledWith(
+      RunId.make("run-1"),
+      "apps/web/src/App.test.tsx",
+    );
   });
 });
 
@@ -180,7 +183,9 @@ describe("ChangedFilesTree", () => {
     await scrollTo(viewport, 420);
     const collapsedHeight = viewport.scrollHeight;
     await act(async () =>
-      container.querySelector<HTMLButtonElement>('[aria-label="Expand all folders"]')!.click(),
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Expand all folders"]')!
+        .click(),
     );
 
     expect(container.querySelectorAll("button").length).toBeLessThan(60);
@@ -196,16 +201,26 @@ describe("ChangedFilesTree", () => {
     await scrollTo(viewport, viewport.scrollHeight);
     expect(text(container)).toContain("file-16184.ts");
     await act(async () => buttonWithText(container, "file-16184.ts").click());
-    expect(onOpenTurnDiff).toHaveBeenCalledWith(RunId.make("run-1"), "src/file-16184.ts");
+    expect(onOpenTurnDiff).toHaveBeenCalledWith(
+      RunId.make("run-1"),
+      "src/file-16184.ts",
+    );
     await act(async () =>
       buttonWithText(container, "file-16184.ts").dispatchEvent(
         new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
       ),
     );
-    expect(onFileContextMenu).toHaveBeenCalledWith("src/file-16184.ts", expect.anything());
+    expect(onFileContextMenu).toHaveBeenCalledWith(
+      "src/file-16184.ts",
+      expect.anything(),
+    );
 
     await act(async () =>
-      container.querySelector<HTMLButtonElement>('[aria-label="Collapse all folders"]')!.click(),
+      container
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="Collapse all folders"]',
+        )!
+        .click(),
     );
     expect(viewport.scrollHeight).toBe(collapsedHeight);
     expect(text(container)).not.toContain("file-16184.ts");
@@ -359,13 +374,13 @@ describe("ChangedFilesTree", () => {
       );
       await using screen = await render(tree(false));
       const { container } = screen;
-      const visibleWhenCollapsed = [...container.querySelectorAll("button")].map((button) =>
-        button.textContent?.trim(),
-      );
+      const visibleWhenCollapsed = [
+        ...container.querySelectorAll("button"),
+      ].map((button) => button.textContent?.trim());
       for (const label of expanded) {
-        expect(visibleWhenCollapsed.some((value) => value?.startsWith(label))).toBe(
-          collapsed.includes(label),
-        );
+        expect(
+          visibleWhenCollapsed.some((value) => value?.startsWith(label)),
+        ).toBe(collapsed.includes(label));
       }
 
       await screen.rerender(tree(true));

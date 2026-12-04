@@ -20,8 +20,12 @@ function hashOf(key: string): string {
     h1 = Math.imul(h1 ^ code, 2654435761);
     h2 = Math.imul(h2 ^ code, 1597334677);
   }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  h1 =
+    Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^
+    Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 =
+    Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^
+    Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36);
 }
 
@@ -40,7 +44,9 @@ function load(): Map<string, ImageSize> {
   if (sizes) return sizes;
   sizes = new Map();
   try {
-    const stored: unknown = JSON.parse(frameStorage.getItem(STORAGE_KEY) ?? "[]");
+    const stored: unknown = JSON.parse(
+      frameStorage.getItem(STORAGE_KEY) ?? "[]",
+    );
     if (Array.isArray(stored)) {
       for (const entry of stored) {
         if (!Array.isArray(entry)) continue;
@@ -67,7 +73,8 @@ export function rememberImageSize(key: string, size: ImageSize): void {
   const all = load();
   const hash = hashOf(key);
   const known = all.get(hash);
-  if (known && known.width === size.width && known.height === size.height) return;
+  if (known && known.width === size.width && known.height === size.height)
+    return;
   all.delete(hash);
   all.set(hash, { width: size.width, height: size.height });
   while (all.size > MAX_ENTRIES) {
@@ -78,7 +85,9 @@ export function rememberImageSize(key: string, size: ImageSize): void {
   try {
     frameStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify(Array.from(all, ([entry, { width, height }]) => [entry, width, height])),
+      JSON.stringify(
+        Array.from(all, ([entry, { width, height }]) => [entry, width, height]),
+      ),
     );
   } catch {
     // Kept for this page only.

@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import { observeVisibleAnimation } from "./visibleAnimation";
 
@@ -27,7 +34,9 @@ class TestIntersectionObserver {
 function animationElement() {
   const properties = new Map<string, string>();
   const element = {
-    style: { setProperty: (name: string, value: string) => properties.set(name, value) },
+    style: {
+      setProperty: (name: string, value: string) => properties.set(name, value),
+    },
   } as unknown as HTMLElement;
   return {
     element,
@@ -95,19 +104,22 @@ describe("observeVisibleAnimation", () => {
     expect(second.state()).toBe("running");
   });
 
-  it.each(["hidden", "reduced motion"])("starts paused with %s already active", (condition) => {
-    page.visibilityState = condition === "hidden" ? "hidden" : "visible";
-    motion.matches = condition === "reduced motion";
-    const animation = animationElement();
-    attach(animation.element);
-    observers[0]!.report(animation.element, true);
-    expect(animation.state()).toBe("paused");
+  it.each(["hidden", "reduced motion"])(
+    "starts paused with %s already active",
+    (condition) => {
+      page.visibilityState = condition === "hidden" ? "hidden" : "visible";
+      motion.matches = condition === "reduced motion";
+      const animation = animationElement();
+      attach(animation.element);
+      observers[0]!.report(animation.element, true);
+      expect(animation.state()).toBe("paused");
 
-    page.visibilityState = "visible";
-    motion.matches = false;
-    page.dispatchEvent(new Event("visibilitychange"));
-    expect(animation.state()).toBe("running");
-  });
+      page.visibilityState = "visible";
+      motion.matches = false;
+      page.dispatchEvent(new Event("visibilitychange"));
+      expect(animation.state()).toBe("running");
+    },
+  );
 
   it("shares observers, releases the final ref, and ignores late callbacks after remount", () => {
     const addVisibility = vi.spyOn(page, "addEventListener");

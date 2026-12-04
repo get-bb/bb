@@ -33,7 +33,10 @@ const renderComposer = () =>
 describe("composer suggestion dismissal", () => {
   it("closes suggestions and rejects keyboard selection before the next render", async () => {
     await using _screen = await renderComposer();
-    const candidate = detectComposerTrigger(initialPrompt, initialPrompt.length);
+    const candidate = detectComposerTrigger(
+      initialPrompt,
+      initialPrompt.length,
+    );
     expect(composer.trigger).toEqual(candidate);
 
     await act(() => {
@@ -47,11 +50,17 @@ describe("composer suggestion dismissal", () => {
     await using _screen = await renderComposer();
     await act(() => composer.dismissTrigger(composer.trigger));
 
-    for (let cursor = initialPrompt.length; cursor <= command.length; cursor += 1) {
+    for (
+      let cursor = initialPrompt.length;
+      cursor <= command.length;
+      cursor += 1
+    ) {
       const text = command.slice(0, cursor);
       await updatePrompt(text);
       expect(composer.trigger).toBeNull();
-      expect(composer.resolveTrigger(detectComposerTrigger(text, cursor))).toBeNull();
+      expect(
+        composer.resolveTrigger(detectComposerTrigger(text, cursor)),
+      ).toBeNull();
     }
   });
 
@@ -59,7 +68,11 @@ describe("composer suggestion dismissal", () => {
     await using _screen = await renderComposer();
     await act(() => composer.dismissTrigger(composer.trigger));
 
-    for (let cursor = initialPrompt.length - 1; cursor > initialPrompt.indexOf("@"); cursor -= 1) {
+    for (
+      let cursor = initialPrompt.length - 1;
+      cursor > initialPrompt.indexOf("@");
+      cursor -= 1
+    ) {
       await updatePrompt(initialPrompt, cursor);
       expect(composer.trigger).toBeNull();
       await updatePrompt(initialPrompt.slice(0, cursor));
@@ -107,21 +120,27 @@ describe("composer suggestion dismissal", () => {
   it("clears dismissal when switching drafts or pending questions", async () => {
     await using _screen = await renderComposer();
     await act(() => composer.dismissTrigger(composer.trigger));
-    const candidate = detectComposerTrigger(initialPrompt, initialPrompt.length);
+    const candidate = detectComposerTrigger(
+      initialPrompt,
+      initialPrompt.length,
+    );
     await act(() => composer.resetTrigger(candidate));
 
     expect(composer.trigger).toEqual(candidate);
     expect(composer.resolveTrigger(candidate)).toEqual(candidate);
   });
 
-  it.each(["/model", "$skill", "#123"])("also dismisses %s suggestions", async (text) => {
-    await using _screen = await renderComposer();
-    await updatePrompt(text);
-    await act(() => composer.dismissTrigger(composer.trigger));
-    await updatePrompt(`${text}x`);
+  it.each(["/model", "$skill", "#123"])(
+    "also dismisses %s suggestions",
+    async (text) => {
+      await using _screen = await renderComposer();
+      await updatePrompt(text);
+      await act(() => composer.dismissTrigger(composer.trigger));
+      await updatePrompt(`${text}x`);
 
-    expect(composer.trigger).toBeNull();
-    await updatePrompt("@src");
-    expect(composer.trigger?.kind).toBe("path");
-  });
+      expect(composer.trigger).toBeNull();
+      await updatePrompt("@src");
+      expect(composer.trigger?.kind).toBe("path");
+    },
+  );
 });

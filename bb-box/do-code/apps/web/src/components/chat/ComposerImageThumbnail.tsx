@@ -14,7 +14,10 @@ export const ComposerImageThumbnail = memo(function ComposerImageThumbnail({
   className: string;
   fallback: ReactNode;
 }) {
-  const [preview, setPreview] = useState<{ file: File; src: string | null } | null>(null);
+  const [preview, setPreview] = useState<{
+    file: File;
+    src: string | null;
+  } | null>(null);
   useEffect(() => {
     let active = true;
     void createComposerImageThumbnail(file).then((src) => {

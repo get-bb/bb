@@ -55,7 +55,9 @@ function BreadcrumbLabel(props: {
       <span
         className={cn(
           "block max-w-40 truncate rounded-sm px-0.5",
-          props.current ? "font-medium text-foreground" : "text-muted-foreground",
+          props.current
+            ? "font-medium text-foreground"
+            : "text-muted-foreground",
         )}
       >
         {props.label}
@@ -100,7 +102,8 @@ function BreadcrumbMenuContent(props: {
       role="none"
       className="contents"
       onKeyDown={(event) => {
-        if (event.key !== "ArrowLeft" || !canGoBack || parentPath === null) return;
+        if (event.key !== "ArrowLeft" || !canGoBack || parentPath === null)
+          return;
         event.preventDefault();
         event.stopPropagation();
         props.onDirectoryChange(parentPath);
@@ -134,13 +137,18 @@ function BreadcrumbMenuContent(props: {
             label={
               <span className="flex min-w-0 items-center gap-2">
                 <RefreshIcon refreshing={entriesQuery.isPending} />
-                <span className="min-w-0 flex-1 truncate">Retry loading folder</span>
+                <span className="min-w-0 flex-1 truncate">
+                  Retry loading folder
+                </span>
               </span>
             }
             onClick={entriesQuery.refresh}
           />
         ) : !directoryAvailable && !entriesTruncated ? (
-          <DropdownMenuItem isDisabled label="This folder is no longer available." />
+          <DropdownMenuItem
+            isDisabled
+            label="This folder is no longer available."
+          />
         ) : children.length === 0 ? (
           <DropdownMenuItem
             isDisabled
@@ -162,7 +170,11 @@ function BreadcrumbMenuContent(props: {
             {children.map((entry) => {
               const row = (
                 <span className="flex min-w-0 items-center gap-2">
-                  <PierreEntryIcon pathValue={entry.path} kind={entry.kind} theme={resolvedTheme} />
+                  <PierreEntryIcon
+                    pathValue={entry.path}
+                    kind={entry.kind}
+                    theme={resolvedTheme}
+                  />
                   <span className="min-w-0 flex-1 truncate" title={entry.path}>
                     {entry.label}
                   </span>
@@ -173,11 +185,17 @@ function BreadcrumbMenuContent(props: {
                   key={entry.path}
                   hasCloseOnSelect={false}
                   label={row}
-                  endContent={<ChevronRightIcon className="size-4 text-muted-foreground" />}
+                  endContent={
+                    <ChevronRightIcon className="size-4 text-muted-foreground" />
+                  }
                   onClick={() => props.onDirectoryChange(entry.path)}
                 />
               ) : (
-                <DropdownMenuRadioItem key={entry.path} value={entry.path} label={row} />
+                <DropdownMenuRadioItem
+                  key={entry.path}
+                  value={entry.path}
+                  label={row}
+                />
               );
             })}
           </DropdownMenuRadioGroup>
@@ -201,7 +219,10 @@ function BreadcrumbMenuContent(props: {
       {entriesTruncated ? (
         <>
           <DropdownMenuDivider />
-          <DropdownMenuItem isDisabled label="Some workspace entries are not shown." />
+          <DropdownMenuItem
+            isDisabled
+            label="Some workspace entries are not shown."
+          />
         </>
       ) : null}
     </div>
@@ -209,7 +230,9 @@ function BreadcrumbMenuContent(props: {
 }
 
 /** The chevron after a folder crumb lists that folder's entries. */
-function FolderContentsMenu(props: FileBreadcrumbsProps & { readonly crumb: FileBreadcrumb }) {
+function FolderContentsMenu(
+  props: FileBreadcrumbsProps & { readonly crumb: FileBreadcrumb },
+) {
   const [open, setOpen] = useState(false);
   const [directoryPath, setDirectoryPath] = useState(props.crumb.path);
   // Opening another file or moving the crumb closes the menu and returns it to the crumb's folder.
@@ -217,8 +240,14 @@ function FolderContentsMenu(props: FileBreadcrumbsProps & { readonly crumb: File
     crumbPath: props.crumb.path,
     relativePath: props.relativePath,
   });
-  if (shownFor.crumbPath !== props.crumb.path || shownFor.relativePath !== props.relativePath) {
-    setShownFor({ crumbPath: props.crumb.path, relativePath: props.relativePath });
+  if (
+    shownFor.crumbPath !== props.crumb.path ||
+    shownFor.relativePath !== props.relativePath
+  ) {
+    setShownFor({
+      crumbPath: props.crumb.path,
+      relativePath: props.relativePath,
+    });
     setOpen(false);
     setDirectoryPath(props.crumb.path);
   }
@@ -293,7 +322,9 @@ export function FileBreadcrumbs(props: FileBreadcrumbsProps) {
   const hostPath = isHostPath(props.relativePath);
   const breadcrumbs = fileBreadcrumbs(props.projectName, props.trail);
   const currentPath = breadcrumbPathOf(props.relativePath);
-  const currentIndex = breadcrumbs.findIndex((crumb) => crumb.path === currentPath);
+  const currentIndex = breadcrumbs.findIndex(
+    (crumb) => crumb.path === currentPath,
+  );
 
   return (
     <nav aria-label="File path" className="flex h-full">

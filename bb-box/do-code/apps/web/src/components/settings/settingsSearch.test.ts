@@ -41,9 +41,14 @@ const ITEMS: ReadonlyArray<SettingsSearchItem> = [
 ];
 
 describe("searchSettings", () => {
-  it.each(["send shortcut", "multiline", "new line"])("finds Send shortcut for %s", (query) => {
-    expect(searchSettings(query).map((item) => item.id)).toContain("send-shortcut");
-  });
+  it.each(["send shortcut", "multiline", "new line"])(
+    "finds Send shortcut for %s",
+    (query) => {
+      expect(searchSettings(query).map((item) => item.id)).toContain(
+        "send-shortcut",
+      );
+    },
+  );
 
   it("keeps catalog order for multiple title matches", () => {
     expect(searchSettings("update", ITEMS).map((item) => item.id)).toEqual([
@@ -74,12 +79,18 @@ describe("searchSettings", () => {
   });
 
   it("leaves automatic settlement settings out: no environment settles threads", () => {
-    expect(searchSettings("auto-settle", filterAvailableSettingsSearchItems())).toEqual([]);
+    expect(
+      searchSettings("auto-settle", filterAvailableSettingsSearchItems()),
+    ).toEqual([]);
   });
 
   it("finds keybinding commands by label, command id, and default key", () => {
-    expect(searchSettings("toggle sidebar")[0]?.id).toBe("keybinding-sidebar.toggle");
-    expect(searchSettings("sidebar.toggle")[0]?.id).toBe("keybinding-sidebar.toggle");
+    expect(searchSettings("toggle sidebar")[0]?.id).toBe(
+      "keybinding-sidebar.toggle",
+    );
+    expect(searchSettings("sidebar.toggle")[0]?.id).toBe(
+      "keybinding-sidebar.toggle",
+    );
     expect(searchSettings("mod+b")[0]?.id).toBe("keybinding-sidebar.toggle");
     expect(searchSettings("copy link")[0]).toMatchObject({
       id: "keybinding-thread.copyReference",
@@ -109,8 +120,14 @@ describe("searchSettings", () => {
   });
 
   it("serves anchor props to panels from the catalog", () => {
-    expect(searchableSetting("word-wrap")).toEqual({ id: "word-wrap", title: "Word wrap" });
-    expect(searchableSetting("archive")).toEqual({ id: "archive", title: "Archived threads" });
+    expect(searchableSetting("word-wrap")).toEqual({
+      id: "word-wrap",
+      title: "Word wrap",
+    });
+    expect(searchableSetting("archive")).toEqual({
+      id: "archive",
+      title: "Archived threads",
+    });
   });
 });
 
@@ -125,7 +142,9 @@ describe("settings search targets", () => {
   );
 
   it("finds device-local rows without a capability requirement", () => {
-    expect(getSettingsSearchTargetScope("time-format")).toEqual({ title: "Time format" });
+    expect(getSettingsSearchTargetScope("time-format")).toEqual({
+      title: "Time format",
+    });
     expect(getSettingsSearchTargetScope("missing-setting")).toBeNull();
   });
 });

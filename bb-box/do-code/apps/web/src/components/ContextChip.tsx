@@ -45,12 +45,18 @@ const CHIP_NEUTRAL = "border-border bg-muted text-foreground";
 const CHIP_ACCENTED =
   "[--context-chip-border:color-mix(in_oklab,var(--context-chip-accent)_34%,var(--color-border))] [--context-chip-border-hover:color-mix(in_oklab,var(--context-chip-accent)_48%,var(--color-border))] [--context-chip-foreground:color-mix(in_oklab,var(--context-chip-accent)_22%,var(--color-text-primary))] border-(--context-chip-border) bg-(--context-chip-accent)/11 text-(--context-chip-foreground) [button:enabled&,a&]:hover:border-(--context-chip-border-hover) [button:enabled&,a&]:hover:bg-(--context-chip-accent)/17";
 
-function contextChipClassName(kind: ContextChipKind, state: "unresolved" | "invalid" | undefined) {
+function contextChipClassName(
+  kind: ContextChipKind,
+  state: "unresolved" | "invalid" | undefined,
+) {
   return cn(
     CHIP_BASE,
-    kind === "neutral" || DRAWN_NEUTRAL.has(kind) ? CHIP_NEUTRAL : CHIP_ACCENTED,
+    kind === "neutral" || DRAWN_NEUTRAL.has(kind)
+      ? CHIP_NEUTRAL
+      : CHIP_ACCENTED,
     state === "unresolved" && "border-dashed text-foreground",
-    state === "invalid" && "border-destructive/35 bg-destructive/8 text-destructive",
+    state === "invalid" &&
+      "border-destructive/35 bg-destructive/8 text-destructive",
   );
 }
 
@@ -96,16 +102,25 @@ function ContextChip({
     style:
       kind === "neutral" || DRAWN_NEUTRAL.has(kind)
         ? style
-        : ({ "--context-chip-accent": CHIP_ACCENTS[kind], ...style } as React.CSSProperties),
+        : ({
+            "--context-chip-accent": CHIP_ACCENTS[kind],
+            ...style,
+          } as React.CSSProperties),
     "data-slot": "context-chip",
     "data-state": state,
   });
 }
 
-function ContextChipLabel({ className, ...props }: React.ComponentProps<"span">) {
+function ContextChipLabel({
+  className,
+  ...props
+}: React.ComponentProps<"span">) {
   return (
     <span
-      className={cn("block min-w-0 self-center truncate leading-tight", className)}
+      className={cn(
+        "block min-w-0 self-center truncate leading-tight",
+        className,
+      )}
       data-slot="context-chip-label"
       {...props}
     />
@@ -128,4 +143,9 @@ function ContextChipAction({
   });
 }
 
-export { ContextChip, ContextChipAction, ContextChipLabel, type ContextChipKind };
+export {
+  ContextChip,
+  ContextChipAction,
+  ContextChipLabel,
+  type ContextChipKind,
+};

@@ -46,7 +46,9 @@ export const frameStorage: Storage = {
     return backing().length;
   },
   clear: () => {
-    const keys = Array.from({ length: backing().length }, (_, index) => backing().key(index));
+    const keys = Array.from({ length: backing().length }, (_, index) =>
+      backing().key(index),
+    );
     for (const key of keys) if (key !== null) frameStorage.removeItem(key);
   },
   getItem: (key) => backing().getItem(key),
@@ -80,7 +82,11 @@ export type Keeper = {
    * Keep a value (`null`: forget it); resolves with the write's number. `keepalive`: the page
    * is going, and the write must still leave (`flushFrameStorage`).
    */
-  keep(key: string, value: string | null, options?: { keepalive?: boolean }): Promise<number>;
+  keep(
+    key: string,
+    value: string | null,
+    options?: { keepalive?: boolean },
+  ): Promise<number>;
   /**
    * Hear each key another page of the person's (or this one) kept, by its write's number, and
    * when hearing ends. Resolves with what stops it, or undefined where it could not be heard.
@@ -97,7 +103,11 @@ export type KeepOptions = {
   /** A write the backend refused (too large): its words, once until one of the key's is kept. */
   refused?: (key: string, error: unknown) => void;
   /** Another page's value came in for `key` (`null`: it was forgotten). */
-  changed?: (key: string, oldValue: string | null, newValue: string | null) => void;
+  changed?: (
+    key: string,
+    oldValue: string | null,
+    newValue: string | null,
+  ) => void;
   /** Whether a failure is the backend not being reached (tried again later), not a refusal. */
   unreached?: (error: unknown) => boolean;
 };
@@ -115,7 +125,8 @@ export const LOCAL_ONLY: readonly string[] = [
   // A draft's pictures: the page's until the message is sent (composerDraftKeeping.ts).
   "do-code:composer-draft-pictures:",
 ];
-const keptByBackend = (key: string) => !LOCAL_ONLY.some((prefix) => key.startsWith(prefix));
+const keptByBackend = (key: string) =>
+  !LOCAL_ONLY.some((prefix) => key.startsWith(prefix));
 
 type KeyState = {
   /** The number of the write the item here stands at. */
@@ -164,7 +175,8 @@ export async function keepFrameStorage(
     return state;
   };
   /** A change of this page's is on its way: what is read meanwhile is not taken for it. */
-  const busy = (state: KeyState) => state.pending || state.sending || state.timer !== undefined;
+  const busy = (state: KeyState) =>
+    state.pending || state.sending || state.timer !== undefined;
   let filled = false;
   let stopped = false;
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -247,7 +259,10 @@ export async function keepFrameStorage(
     const asked = named ?? [
       ...new Set([
         ...found.keys(),
-        ...Array.from({ length: backing().length }, (_, index) => backing().key(index) ?? ""),
+        ...Array.from(
+          { length: backing().length },
+          (_, index) => backing().key(index) ?? "",
+        ),
       ]),
     ];
     for (const key of asked) {
@@ -281,7 +296,8 @@ export async function keepFrameStorage(
         if (!keptByBackend(key)) return;
         const state = stateOf(key);
         state.heard = Math.max(state.heard, revision);
-        if (filled && !busy(state) && revision > state.held) void readAgain([key]);
+        if (filled && !busy(state) && revision > state.held)
+          void readAgain([key]);
       },
       closed() {
         stopFollowing = undefined;
@@ -318,7 +334,10 @@ export async function keepFrameStorage(
         return;
       }
       // Refused: the page keeps its items for its own life only, as before there was a keeper.
-      console.error("[frameStorage] what is kept could not be read; nothing is kept", error);
+      console.error(
+        "[frameStorage] what is kept could not be read; nothing is kept",
+        error,
+      );
       stop();
       return;
     }

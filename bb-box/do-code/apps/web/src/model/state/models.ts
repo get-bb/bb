@@ -37,11 +37,19 @@ export interface ThreadRuntimeSummary {
   readonly updatedAt: string;
 }
 
-export function threadRuntimeIsActive(runtime: ThreadRuntimeSummary | null | undefined): boolean {
-  return runtime !== null && runtime !== undefined && threadRunStatusIsActive(runtime.status);
+export function threadRuntimeIsActive(
+  runtime: ThreadRuntimeSummary | null | undefined,
+): boolean {
+  return (
+    runtime !== null &&
+    runtime !== undefined &&
+    threadRunStatusIsActive(runtime.status)
+  );
 }
 
-export function threadRuntimeCanArchive(runtime: ThreadRuntimeSummary | null | undefined): boolean {
+export function threadRuntimeCanArchive(
+  runtime: ThreadRuntimeSummary | null | undefined,
+): boolean {
   if (runtime?.status === "queued") return runtime.activeRunId === null;
   return (
     runtime?.status !== "preparing" &&
@@ -50,7 +58,9 @@ export function threadRuntimeCanArchive(runtime: ThreadRuntimeSummary | null | u
   );
 }
 
-function threadRunStatusIsActive(status: ThreadRuntimeSummary["status"]): boolean {
+function threadRunStatusIsActive(
+  status: ThreadRuntimeSummary["status"],
+): boolean {
   return (
     status === "preparing" ||
     status === "queued" ||
@@ -93,14 +103,19 @@ export interface EnvironmentThreadShell {
   readonly pinOrderKey: string | null;
   readonly activeOrderKey: string | null;
   /** do-code: the pull requests the thread tracks, as its facts say them (the last few). */
-  readonly pullRequests: ReadonlyArray<import("@do-code/protocol").PullRequestFact>;
+  readonly pullRequests: ReadonlyArray<
+    import("@do-code/protocol").PullRequestFact
+  >;
   /**
    * Server-tracked visited watermark. `undefined` means the environment's
    * server predates visited tracking and clients should fall back to any
    * local visited state they keep.
    */
   readonly lastVisitedAt?: string | null;
-  readonly titleRegeneration?: { readonly requestId: string; readonly startedAt: string } | null;
+  readonly titleRegeneration?: {
+    readonly requestId: string;
+    readonly startedAt: string;
+  } | null;
 }
 
 /**
@@ -112,11 +127,15 @@ export function resolveThreadWorkingStartedAt(input: {
     ThreadRunSummary,
     "runId" | "startedAt" | "requestedAt" | "completedAt"
   > | null;
-  readonly runtime: Pick<ThreadRuntimeSummary, "activeRunId" | "activityStartedAt"> | null;
+  readonly runtime: Pick<
+    ThreadRuntimeSummary,
+    "activeRunId" | "activityStartedAt"
+  > | null;
 }): string | null {
   const valid = (value: string | null | undefined) =>
     value != null && Number.isFinite(Date.parse(value)) ? value : null;
-  if (input.runtime?.activityStartedAt !== undefined) return valid(input.runtime.activityStartedAt);
+  if (input.runtime?.activityStartedAt !== undefined)
+    return valid(input.runtime.activityStartedAt);
   const run = input.latestRun;
   if (run?.completedAt === null && run.runId === input.runtime?.activeRunId) {
     return valid(run.startedAt) ?? valid(run.requestedAt);

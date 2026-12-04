@@ -26,7 +26,10 @@ export function AssistantSelectionToolbar({
 }: {
   viewport: HTMLElement | null;
   threadRef: ScopedThreadRef;
-  onCite: (citation: AssistantCitation, sourceAnchor: AssistantCitationSourceAnchor) => boolean;
+  onCite: (
+    citation: AssistantCitation,
+    sourceAnchor: AssistantCitationSourceAnchor,
+  ) => boolean;
 }) {
   const [selection, setSelection] = useState<{
     citation: AssistantCitation;
@@ -34,7 +37,9 @@ export function AssistantSelectionToolbar({
     sourceAnchor: AssistantCitationSourceAnchor;
   } | null>(null);
   const toolbarRef = useRef<HTMLButtonElement>(null);
-  const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
+  const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(
+    null,
+  );
 
   useLayoutEffect(() => {
     const toolbar = toolbarRef.current;
@@ -64,11 +69,15 @@ export function AssistantSelectionToolbar({
       // A selection can cross blocks with different clipping ancestors.
       const common = captured.range.commonAncestorContainer;
       const walker = document.createTreeWalker(common, NodeFilter.SHOW_TEXT);
-      let node = common.nodeType === Node.TEXT_NODE ? common : walker.nextNode();
+      let node =
+        common.nodeType === Node.TEXT_NODE ? common : walker.nextNode();
       let visible = false;
       for (; node && !visible; node = walker.nextNode()) {
         if (!captured.range.intersectsNode(node)) continue;
-        if (node.parentElement && getComputedStyle(node.parentElement).userSelect === "none")
+        if (
+          node.parentElement &&
+          getComputedStyle(node.parentElement).userSelect === "none"
+        )
           continue;
         const fragment = document.createRange();
         fragment.selectNodeContents(node);
@@ -80,8 +89,11 @@ export function AssistantSelectionToolbar({
         }
         if (!fragment.toString().trim()) continue;
         const lines = Array.from(fragment.getClientRects());
-        if (!lines.some((line) => isSelectionRectVisible(line, [viewportRect]))) continue;
-        const clips: Pick<DOMRect, "left" | "right" | "top" | "bottom">[] = [viewportRect];
+        if (!lines.some((line) => isSelectionRectVisible(line, [viewportRect])))
+          continue;
+        const clips: Pick<DOMRect, "left" | "right" | "top" | "bottom">[] = [
+          viewportRect,
+        ];
         for (
           let element = node.parentElement;
           element && element !== viewport;
@@ -118,7 +130,11 @@ export function AssistantSelectionToolbar({
             pointer.y <= line.bottom + 8,
         );
       setSelection({
-        sourceAnchor: { source: captured.source, range: captured.range, viewport },
+        sourceAnchor: {
+          source: captured.source,
+          range: captured.range,
+          viewport,
+        },
         citation: {
           version: 1,
           ...threadRef,
@@ -172,13 +188,15 @@ export function AssistantSelectionToolbar({
   }, [threadRef, viewport]);
 
   if (!selection) return null;
-  const tooLong = selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH;
+  const tooLong =
+    selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH;
   const dismiss = () => {
     actionsRef.current?.cancel();
     setSelection(null);
   };
   const cite = () => {
-    if (tooLong || !onCite(selection.citation, selection.sourceAnchor)) return false;
+    if (tooLong || !onCite(selection.citation, selection.sourceAnchor))
+      return false;
     window.getSelection()?.removeAllRanges();
     dismiss();
     return true;
@@ -186,7 +204,9 @@ export function AssistantSelectionToolbar({
   return createPortal(
     <Button
       ref={toolbarRef}
-      label={tooLong ? "Selection is too long to cite" : "Cite selection in composer"}
+      label={
+        tooLong ? "Selection is too long to cite" : "Cite selection in composer"
+      }
       size="sm"
       variant="secondary"
       elevation="med"

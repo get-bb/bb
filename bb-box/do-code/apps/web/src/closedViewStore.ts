@@ -39,7 +39,8 @@ const isAttachment = Schema.is(ChatFileAttachment);
 
 const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
   const view = entry as ClosedViewEntry | null;
-  if (!view || typeof view.id !== "string" || !isThreadRef(view.threadRef)) return false;
+  if (!view || typeof view.id !== "string" || !isThreadRef(view.threadRef))
+    return false;
   if (view.kind !== "panel-tab") return false;
   const surface = view.surface;
   if (!surface || typeof surface.id !== "string") return false;
@@ -51,7 +52,8 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
     case "file":
       return (
         typeof surface.relativePath === "string" &&
-        (surface.revealLine === null || Number.isSafeInteger(surface.revealLine)) &&
+        (surface.revealLine === null ||
+          Number.isSafeInteger(surface.revealLine)) &&
         Number.isSafeInteger(surface.revealRequestId) &&
         (surface.attachment === undefined || isAttachment(surface.attachment))
       );
@@ -78,21 +80,31 @@ export const useClosedViewStore = create<ClosedViewStoreState>()(
         set((state) => {
           const entry = state.entries.find((entry) => entry.id === id);
           return entry
-            ? { entries: [...state.entries.filter((entry) => entry.id !== id), entry] }
+            ? {
+                entries: [
+                  ...state.entries.filter((entry) => entry.id !== id),
+                  entry,
+                ],
+              }
             : state;
         }),
       remove: (id) =>
-        set((state) => ({ entries: state.entries.filter((entry) => entry.id !== id) })),
+        set((state) => ({
+          entries: state.entries.filter((entry) => entry.id !== id),
+        })),
     }),
     {
       name: "do-code:closed-views:v2",
       storage: createJSONStorage(() => resolveStorage(frameStorage)),
       version: 2,
       migrate: (persisted) => {
-        const entries = (persisted as Partial<Pick<ClosedViewStoreState, "entries">> | null)
-          ?.entries;
+        const entries = (
+          persisted as Partial<Pick<ClosedViewStoreState, "entries">> | null
+        )?.entries;
         return {
-          entries: Array.isArray(entries) ? entries.filter(isClosedViewEntry) : [],
+          entries: Array.isArray(entries)
+            ? entries.filter(isClosedViewEntry)
+            : [],
         };
       },
       partialize: ({ entries }) => ({ entries }),

@@ -6,14 +6,23 @@ import { sequenceClock, type Viewer } from "../../src/page/viewer.ts";
 import { createThreadRows } from "@do-code/client/threadRows";
 import { createPersonHubs, type ThreadEvents } from "../../src/page/hub.ts";
 import type { ThreadEvent, ThreadSummary } from "@do-code/protocol";
-import { emptyState, summaryOf, T0, text, THREAD, userMessage } from "./harness.ts";
+import {
+  emptyState,
+  summaryOf,
+  T0,
+  text,
+  THREAD,
+  userMessage,
+} from "./harness.ts";
 
 describe("sequences", () => {
   it("rise strictly, also within one millisecond, and follow the clock", () => {
     const next = sequenceClock();
     const before = Date.now() * 1000;
     const taken = Array.from({ length: 2000 }, next);
-    expect(taken.every((value, index) => index === 0 || value > taken[index - 1]!)).toBe(true);
+    expect(
+      taken.every((value, index) => index === 0 || value > taken[index - 1]!),
+    ).toBe(true);
     expect(taken[0]).toBeGreaterThanOrEqual(before);
     expect(Number.isSafeInteger(taken.at(-1))).toBe(true);
   });
@@ -74,7 +83,10 @@ describe("making a planned call", () => {
       }),
     ).toEqual({ ok: true });
     expect(made).toEqual([
-      { op: "threads.queueEdit", input: { threadId: "t", queuedId: "q", text: "x" } },
+      {
+        op: "threads.queueEdit",
+        input: { threadId: "t", queuedId: "q", text: "x" },
+      },
     ]);
   });
 
@@ -89,14 +101,17 @@ describe("making a planned call", () => {
         throw new CallError(op, 404, "No such thread", "NotFound");
       },
     } as unknown as Viewer;
-    const error = await runCall(viewer, { op: "threads.stop", input: {} }).catch(
-      (caught: unknown) => caught,
-    );
+    const error = await runCall(viewer, {
+      op: "threads.stop",
+      input: {},
+    }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(CallError);
     expect((error as CallError).message).toBe("No such thread");
     expect((error as CallError).status).toBe(404);
     const ok = { call: async () => ({ ok: true }) } as unknown as Viewer;
-    expect(await runCall(ok, { op: "threads.stop", input: {} })).toEqual({ ok: true });
+    expect(await runCall(ok, { op: "threads.stop", input: {} })).toEqual({
+      ok: true,
+    });
   });
 });
 
@@ -108,15 +123,23 @@ describe("a thread's model", () => {
     const answer = (op: string, input: Record<string, unknown>): unknown => {
       const id = String(input.threadId ?? input.id ?? "");
       if (op === "threads.list")
-        return { threads: input.archived === true ? [] : [...threads.values()] };
+        return {
+          threads: input.archived === true ? [] : [...threads.values()],
+        };
       if (op === "threads.create") {
         const { id: _id, requestId: _requestId, ...settings } = input;
-        threads.set(id, summaryOf({ id, ...(settings as Partial<ThreadSummary>) }));
+        threads.set(
+          id,
+          summaryOf({ id, ...(settings as Partial<ThreadSummary>) }),
+        );
         return threads.get(id);
       }
       if (op === "threads.configure") {
         const { threadId: _threadId, ...settings } = input;
-        threads.set(id, { ...threads.get(id)!, ...(settings as Partial<ThreadSummary>) });
+        threads.set(id, {
+          ...threads.get(id)!,
+          ...(settings as Partial<ThreadSummary>),
+        });
         return { ok: true };
       }
       if (op === "threads.get") return threads.get(id);
@@ -128,7 +151,8 @@ describe("a thread's model", () => {
       call: async (op: string, input: Record<string, unknown>) => {
         calls.push({ op, input });
         const body = answer(op, input);
-        if (body === undefined) throw new CallError(op, 404, "No such thread", "NotFound");
+        if (body === undefined)
+          throw new CallError(op, 404, "No such thread", "NotFound");
         return body;
       },
     } as unknown as Viewer;
@@ -136,17 +160,25 @@ describe("a thread's model", () => {
     const rows = createThreadRows({
       me: "user_1",
       call: (op, input) => runCall(viewer, { op, input }),
-      statusOf: (error) => (error instanceof CallError ? error.status : undefined),
+      statusOf: (error) =>
+        error instanceof CallError ? error.status : undefined,
       pollMs: 60_000,
     });
-    const backend = createPersonHubs({ pollMs: 60_000, lingerMs: 0, rows: () => rows });
+    const backend = createPersonHubs({
+      pollMs: 60_000,
+      lingerMs: 0,
+      rows: () => rows,
+    });
     /** The rows the page keeps. */
     const shell = async () => {
       await rows.listed();
       return [...rows.state().rows.values()];
     };
     const written = () =>
-      calls.filter((made) => made.op === "threads.create" || made.op === "threads.configure");
+      calls.filter(
+        (made) =>
+          made.op === "threads.create" || made.op === "threads.configure",
+      );
     return { written, shell, calls, commands: backend.commands(viewer) };
   };
   const launch = {
@@ -187,9 +219,14 @@ describe("a thread's model", () => {
       model: { model: "acme/thinker" },
     });
     expect(written().slice(1)).toEqual([
-      { op: "threads.configure", input: { threadId: "thr_new", model: "acme/thinker" } },
+      {
+        op: "threads.configure",
+        input: { threadId: "thr_new", model: "acme/thinker" },
+      },
     ]);
-    expect(await shell()).toMatchObject([{ id: "thr_new", model: "acme/thinker" }]);
+    expect(await shell()).toMatchObject([
+      { id: "thr_new", model: "acme/thinker" },
+    ]);
   });
 });
 
@@ -217,20 +254,33 @@ describe("answering a request", () => {
       user: { id: "user_1" },
       call: async (op: string, input: Record<string, unknown>) => {
         calls.push({ op, input });
-        if (op === "threads.list") return { threads: input.archived === true ? [] : [summaryOf()] };
+        if (op === "threads.list")
+          return { threads: input.archived === true ? [] : [summaryOf()] };
         if (op === "threads.get") return summaryOf();
-        if (op === "threads.state") return { ...emptyState(), requests: [question] };
+        if (op === "threads.state")
+          return { ...emptyState(), requests: [question] };
         return { ok: true };
       },
     } as unknown as Viewer;
-    const backend = createPersonHubs({ pollMs: 60_000, lingerMs: 0, threadEvents: events });
-    return { commands: backend.commands(viewer), calls, views: backend.views(viewer) };
+    const backend = createPersonHubs({
+      pollMs: 60_000,
+      lingerMs: 0,
+      threadEvents: events,
+    });
+    return {
+      commands: backend.commands(viewer),
+      calls,
+      views: backend.views(viewer),
+    };
   };
 
   it("asks the thread itself before refusing one that its subscription has not heard of", async () => {
     const { commands, calls, views } = gateway();
     let status = "";
-    const stop = views.follow(THREAD, (thread) => void (status = thread.status));
+    const stop = views.follow(
+      THREAD,
+      (thread) => void (status = thread.status),
+    );
     try {
       // The page has the thread's snapshot: what it holds of the thread has no request.
       await expect.poll(() => status).toBe("live");
@@ -240,7 +290,10 @@ describe("answering a request", () => {
         answer: { answers: { answer: "1" } },
       });
       expect(calls.filter((made) => made.op === "ask.answer")).toEqual([
-        { op: "ask.answer", input: { threadId: THREAD, requestId: "q1", action: "1" } },
+        {
+          op: "ask.answer",
+          input: { threadId: THREAD, requestId: "q1", action: "1" },
+        },
       ]);
     } finally {
       stop();
@@ -273,7 +326,8 @@ describe("a thread nobody follows any more", () => {
     const viewer = {
       user: { id: "user_1" },
       call: async (op: string, input: Record<string, unknown>) => {
-        if (op === "threads.list") return { threads: input.archived === true ? [] : [thread] };
+        if (op === "threads.list")
+          return { threads: input.archived === true ? [] : [thread] };
         if (op === "threads.get") return thread;
         return { ok: true };
       },
@@ -323,7 +377,8 @@ describe("a message that begins a run", () => {
     const viewer = {
       user: { id: "user_1" },
       call: async (op: string, input: Record<string, unknown>) => {
-        if (op === "threads.list") return { threads: input.archived === true ? [] : [thread] };
+        if (op === "threads.list")
+          return { threads: input.archived === true ? [] : [thread] };
         if (op === "threads.get") return thread;
         return { ok: true };
       },
@@ -347,7 +402,9 @@ describe("a message that begins a run", () => {
       drawn = thread.state;
       const projection: Shown = {
         runs: thread.runs?.runs ?? [],
-        messages: thread.state.messages.map((message) => ({ id: message.clientId ?? message.id })),
+        messages: thread.state.messages.map((message) => ({
+          id: message.clientId ?? message.id,
+        })),
       };
       sent.push({ at: performance.now(), projection });
     });
@@ -383,17 +440,23 @@ describe("a message that begins a run", () => {
       const out: { at: number; status: string }[] = [];
       let last: string | undefined;
       for (const { at, projection } of sent) {
-        const run = projection.runs.find((one) => one.id === `run:${messageId}`);
-        if (run !== undefined && run.status !== last) out.push({ at, status: run.status });
+        const run = projection.runs.find(
+          (one) => one.id === `run:${messageId}`,
+        );
+        if (run !== undefined && run.status !== last)
+          out.push({ at, status: run.status });
         last = run?.status;
       }
       return out;
     };
     const messageAt = (messageId: string) =>
-      sent.find(({ projection }) => projection.messages.some((one) => one.id === messageId))?.at;
+      sent.find(({ projection }) =>
+        projection.messages.some((one) => one.id === messageId),
+      )?.at;
     return { say, sent, runOf, messageAt, end };
   };
-  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const pause = (ms: number) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
 
   it("is said together with its run, however long after the message the thread says it is at work", async () => {
     const thread = await told();
@@ -407,7 +470,9 @@ describe("a message that begins a run", () => {
     // The run was never said as anything but at work, and the message went with it.
     expect(thread.runOf("m2").map((run) => run.status)).toEqual(["running"]);
     expect(thread.messageAt("m2")).toBeDefined();
-    expect(Math.abs(thread.messageAt("m2")! - thread.runOf("m2")[0]!.at)).toBeLessThan(50);
+    expect(
+      Math.abs(thread.messageAt("m2")! - thread.runOf("m2")[0]!.at),
+    ).toBeLessThan(50);
     thread.end();
   });
 
@@ -441,7 +506,9 @@ describe("a message that begins a run", () => {
         endedAt: T0 + 12,
       },
     });
-    await expect.poll(() => thread.runOf("m2").map((run) => run.status)).toEqual(["completed"]);
+    await expect
+      .poll(() => thread.runOf("m2").map((run) => run.status))
+      .toEqual(["completed"]);
     thread.end();
   });
 
@@ -449,7 +516,9 @@ describe("a message that begins a run", () => {
     const thread = await told(150);
     const began = performance.now();
     thread.say(userMessage("m2", "second", T0 + 10, { intent: "start" }));
-    await expect.poll(() => thread.runOf("m2").map((run) => run.status)).toEqual(["completed"]);
+    await expect
+      .poll(() => thread.runOf("m2").map((run) => run.status))
+      .toEqual(["completed"]);
     expect(thread.runOf("m2")[0]!.at - began).toBeGreaterThanOrEqual(140);
     thread.end();
   });
@@ -458,7 +527,9 @@ describe("a message that begins a run", () => {
     const thread = await told();
     thread.say(userMessage("m2", "second", T0 + 10, { intent: "start" }));
     thread.say({ type: "busy", busy: true });
-    await expect.poll(() => thread.runOf("m2").map((run) => run.status)).toEqual(["running"]);
+    await expect
+      .poll(() => thread.runOf("m2").map((run) => run.status))
+      .toEqual(["running"]);
     const began = performance.now();
     thread.say(userMessage("m3", "and this", T0 + 20, { intent: "steer" }));
     await expect.poll(() => thread.messageAt("m3")).toBeDefined();
@@ -486,7 +557,8 @@ describe("a thread the person may not read", () => {
           await followAnswered;
           return { threads: [] };
         }
-        if (op === "threads.get") throw new CallError("Not found", 404, "NotFound");
+        if (op === "threads.get")
+          throw new CallError("Not found", 404, "NotFound");
         return { ok: true };
       },
     } as unknown as Viewer;
@@ -512,7 +584,8 @@ describe("a thread the person may not read", () => {
   };
   /** Every turn the page could still take to ask, taken. */
   const settled = async () => {
-    for (let turns = 0; turns < 5; turns++) await new Promise((done) => setTimeout(done, 0));
+    for (let turns = 0; turns < 5; turns++)
+      await new Promise((done) => setTimeout(done, 0));
   };
 
   it("is asked for once, though nothing had refused it yet", async () => {

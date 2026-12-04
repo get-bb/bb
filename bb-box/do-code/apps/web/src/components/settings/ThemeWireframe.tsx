@@ -23,15 +23,24 @@ function ThemeWireframePane({
             }
       }
     >
-      <span className="absolute inset-0" style={{ backgroundColor: colors.canvas }} />
+      <span
+        className="absolute inset-0"
+        style={{ backgroundColor: colors.canvas }}
+      />
       <span
         className="absolute inset-y-0 left-0 w-[22%]"
-        style={{ backgroundColor: colors.sidebar, boxShadow: `inset -1px 0 0 ${line}` }}
+        style={{
+          backgroundColor: colors.sidebar,
+          boxShadow: `inset -1px 0 0 ${line}`,
+        }}
       />
 
       <span
         className="absolute left-[3%] top-[8%] h-[8%] w-[16%] rounded-md"
-        style={{ backgroundColor: colors.surface, boxShadow: `inset 0 0 0 1px ${line}` }}
+        style={{
+          backgroundColor: colors.surface,
+          boxShadow: `inset 0 0 0 1px ${line}`,
+        }}
       />
       <span
         className="absolute left-[3%] top-[22%] h-[7%] w-[16%] rounded-md"
@@ -93,11 +102,18 @@ function ThemeWireframePane({
               className="block aspect-square h-[26%] rounded-full"
               style={{
                 backgroundColor:
-                  row === 0 ? "#34d399" : row === 1 ? colors.messageAction : "#fbbf24",
+                  row === 0
+                    ? "#34d399"
+                    : row === 1
+                      ? colors.messageAction
+                      : "#fbbf24",
                 opacity: 0.55,
               }}
             />
-            <span className="block h-[30%] w-[52%] rounded-sm" style={{ backgroundColor: line }} />
+            <span
+              className="block h-[30%] w-[52%] rounded-sm"
+              style={{ backgroundColor: line }}
+            />
           </span>
         ))}
       </span>
@@ -110,7 +126,10 @@ export function ThemeWireframe({
   panes,
 }: {
   className?: string;
-  panes: ReadonlyArray<{ colors: ThemeCardPreviewColors; clip?: "left" | "right" }>;
+  panes: ReadonlyArray<{
+    colors: ThemeCardPreviewColors;
+    clip?: "left" | "right";
+  }>;
 }) {
   return (
     <span
@@ -121,7 +140,11 @@ export function ThemeWireframe({
       )}
     >
       {panes.map((pane) => (
-        <ThemeWireframePane clip={pane.clip} colors={pane.colors} key={pane.clip ?? "pane"} />
+        <ThemeWireframePane
+          clip={pane.clip}
+          colors={pane.colors}
+          key={pane.clip ?? "pane"}
+        />
       ))}
     </span>
   );

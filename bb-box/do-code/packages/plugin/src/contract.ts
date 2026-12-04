@@ -74,7 +74,10 @@ export interface Doors<Input = unknown, Output = unknown> {
   http?: HttpDoor;
 }
 
-export interface Op<Input extends TSchema = TSchema, Output extends TSchema = TSchema> {
+export interface Op<
+  Input extends TSchema = TSchema,
+  Output extends TSchema = TSchema,
+> {
   readonly type: "op";
   readonly name: string;
   readonly input: Input;
@@ -115,7 +118,10 @@ export interface EventDef<Payload extends TSchema = TSchema> {
 
 export type EventPayload<Event extends EventDef> = Static<Event["payload"]>;
 
-export type SlotCheck<Item> = (item: Item, mine: readonly Item[]) => string | null;
+export type SlotCheck<Item> = (
+  item: Item,
+  mine: readonly Item[],
+) => string | null;
 
 export interface Slot<Item = unknown> {
   readonly type: "slot";
@@ -175,8 +181,18 @@ export function op<Input extends TSchema, Output extends TSchema>(
   options: OpOptions<Input, Output>,
 ): Op<Input, Output> {
   const { input, output } = options;
-  const { kind = "read", scope = "store", hooks = "rewrite", allow = "member" } = options;
-  const { person = false, secret = [], internal = false, audit = true } = options;
+  const {
+    kind = "read",
+    scope = "store",
+    hooks = "rewrite",
+    allow = "member",
+  } = options;
+  const {
+    person = false,
+    secret = [],
+    internal = false,
+    audit = true,
+  } = options;
   const doors = (options.doors ?? {}) as Doors;
   return {
     type: "op",
@@ -221,11 +237,21 @@ export function slot<Item>(
 
 /** A pick-one slot that holds an object: the one thing that provides an interface. */
 export function service<Interface>(about: Described = {}): Slot<Interface> {
-  return { type: "slot", name: "", key: null, pick: "one", check: null, ...told(about) };
+  return {
+    type: "slot",
+    name: "",
+    key: null,
+    pick: "one",
+    check: null,
+    ...told(about),
+  };
 }
 
 /** A value the server holds and pushes to the apps that show it. */
-export function live<Value extends TSchema>(value: Value, about: Described = {}): Live<Value> {
+export function live<Value extends TSchema>(
+  value: Value,
+  about: Described = {},
+): Live<Value> {
   return { type: "live", name: "", value, ...told(about) };
 }
 

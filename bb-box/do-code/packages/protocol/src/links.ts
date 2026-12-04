@@ -40,7 +40,10 @@ export function imageOfAttachmentId(
  * page asks for a link to an attachment by its id and nothing else, so the id says
  * which thread's file it is. Undefined when the two cannot be an attachment's id together.
  */
-export function fileAttachmentId(threadId: string, uploadId: string): string | undefined {
+export function fileAttachmentId(
+  threadId: string,
+  uploadId: string,
+): string | undefined {
   const id = `${uploadId}-${threadId}`;
   return fileOfAttachmentId(id)?.threadId === threadId ? id : undefined;
 }
@@ -67,7 +70,8 @@ const VISUAL_ATTACHMENT_ID = /^(vis_[a-z0-9]{10,})-([A-Za-z0-9_-]+)$/;
 export function visualOfAttachmentId(
   attachmentId: string,
 ): { threadId: string; id: string } | undefined {
-  const match = attachmentId.length > 128 ? null : VISUAL_ATTACHMENT_ID.exec(attachmentId);
+  const match =
+    attachmentId.length > 128 ? null : VISUAL_ATTACHMENT_ID.exec(attachmentId);
   return match === null ? undefined : { threadId: match[2]!, id: match[1]! };
 }
 
@@ -77,11 +81,16 @@ export function visualOfAttachmentId(
  * id is not a visual's, the thread's id has a character an attachment id may not, or the two
  * are too long together.
  */
-export function visualAttachmentId(threadId: string, visualId: string): string | undefined {
+export function visualAttachmentId(
+  threadId: string,
+  visualId: string,
+): string | undefined {
   if (!VISUAL_ID.test(visualId)) return undefined;
   const attachmentId = `${visualId}-${threadId}`;
   const named = visualOfAttachmentId(attachmentId);
-  return named?.threadId === threadId && named.id === visualId ? attachmentId : undefined;
+  return named?.threadId === threadId && named.id === visualId
+    ? attachmentId
+    : undefined;
 }
 
 /** An upload's id: what the front mints for a place to post to, and nothing a client chose. */
@@ -103,7 +112,8 @@ export function mediaPlaceOf(
 ): { machine?: string; path: string } | undefined {
   if (!asked.startsWith("dc://")) return { path: asked };
   const place = parsePlace(asked);
-  if (place === undefined || place.threadId !== threadId || place.path === null) return undefined;
+  if (place === undefined || place.threadId !== threadId || place.path === null)
+    return undefined;
   // A place that is a machine's home is written `/~`, and what is under it `/~/…`.
   const path = place.path.startsWith("/~/") ? place.path.slice(1) : place.path;
   return { machine: place.machine, path };

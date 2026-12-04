@@ -7,7 +7,11 @@ import { describe, expect, it, vi } from "vitest";
 import { type ThreadEvent, type ThreadState } from "@do-code/protocol";
 import { CallError, Unreached } from "../../src/page/calls.ts";
 import type { PageHost, TopicHandlers } from "../../src/page/host.ts";
-import { followMemberByTopic, threadEventsByTopic, WAITING_MAX } from "../../src/page/topics.ts";
+import {
+  followMemberByTopic,
+  threadEventsByTopic,
+  WAITING_MAX,
+} from "../../src/page/topics.ts";
 import type { Viewer } from "../../src/page/viewer.ts";
 import { createThreadRows } from "../../src/threadRows.ts";
 import { emptyState, THREAD } from "./harness.ts";
@@ -181,7 +185,10 @@ describe("a thread followed on its topic", () => {
     // Published while the read is on its way, after the state it answers with.
     const late = thread.happen({ type: "status", status: "idle" });
     open();
-    expect(kinds(await drain(events, 2))).toEqual(["snapshot busy=true", "status idle"]);
+    expect(kinds(await drain(events, 2))).toEqual([
+      "snapshot busy=true",
+      "status idle",
+    ]);
     expect(thread.reads.at(-1)).toBe(late - 1);
     // A reread the state read already holds asks for nothing.
     const reads = thread.reads.length;
@@ -222,7 +229,10 @@ describe("a thread followed on its topic", () => {
       if ("status" in followed) throw new Error("refused");
       const events = followed[Symbol.asyncIterator]();
       thread.happen({ type: "busy", busy: true });
-      expect(kinds(await drain(events, 2))).toEqual(["snapshot busy=false", "busy true"]);
+      expect(kinds(await drain(events, 2))).toEqual([
+        "snapshot busy=false",
+        "busy true",
+      ]);
       const reads = thread.reads.length;
       await vi.advanceTimersByTimeAsync(60_000);
       expect(unreached).toBe(0);
@@ -270,7 +280,14 @@ describe("a thread the person may no longer read", () => {
     thread.say("reread", thread.happen({ type: "busy", busy: true }, false));
     thread.happen({ type: "status", status: "working" });
     // Ada takes Bea out of her private thread: the platform ends Bea's subscription.
-    thread.refuse(new CallError("thread", 403, "Your access to this has ended.", "Forbidden"));
+    thread.refuse(
+      new CallError(
+        "thread",
+        403,
+        "Your access to this has ended.",
+        "Forbidden",
+      ),
+    );
     open();
     await turn();
     expect(kinds(await drain(events, 5))).toEqual(["closed"]);
@@ -283,12 +300,22 @@ describe("a thread the person may no longer read", () => {
     const host = {
       ...thread.host,
       call: async (op: string, input: unknown) => {
-        if (gone) throw new CallError(op, 404, "That thread is no longer there.", "NotFound");
+        if (gone)
+          throw new CallError(
+            op,
+            404,
+            "That thread is no longer there.",
+            "NotFound",
+          );
         return thread.viewer.call(op, input);
       },
     } as PageHost;
     const viewer = { ...thread.viewer, call: host.call };
-    const followed = await threadEventsByTopic(host)(viewer, THREAD, new AbortController().signal);
+    const followed = await threadEventsByTopic(host)(
+      viewer,
+      THREAD,
+      new AbortController().signal,
+    );
     if ("status" in followed) throw new Error("refused");
     const events = followed[Symbol.asyncIterator]();
     expect(kinds(await drain(events, 1))).toEqual(["snapshot busy=false"]);
@@ -307,7 +334,9 @@ describe("a thread the person may no longer read", () => {
     if ("status" in followed) throw new Error("refused");
     const events = followed[Symbol.asyncIterator]();
     expect(kinds(await drain(events, 1))).toEqual(["snapshot busy=false"]);
-    thread.refuse(new Unreached("thread", "Do Code's server cannot be reached."));
+    thread.refuse(
+      new Unreached("thread", "Do Code's server cannot be reached."),
+    );
     expect(kinds(await drain(events, 5))).toEqual([]);
   });
 
@@ -334,7 +363,11 @@ describe("a thread's follow, let go of or flooded", () => {
     const thread = backend();
     const opened = thread.holdSubscribe();
     const abort = new AbortController();
-    const opening = threadEventsByTopic(thread.host)(thread.viewer, THREAD, abort.signal);
+    const opening = threadEventsByTopic(thread.host)(
+      thread.viewer,
+      THREAD,
+      abort.signal,
+    );
     await turn();
     abort.abort();
     opened();
@@ -348,7 +381,11 @@ describe("a thread's follow, let go of or flooded", () => {
     const thread = backend();
     const open = thread.hold();
     const abort = new AbortController();
-    const opening = threadEventsByTopic(thread.host)(thread.viewer, THREAD, abort.signal);
+    const opening = threadEventsByTopic(thread.host)(
+      thread.viewer,
+      THREAD,
+      abort.signal,
+    );
     await turn();
     abort.abort();
     open();
@@ -374,10 +411,16 @@ describe("a thread's follow, let go of or flooded", () => {
     thread.say("reread", thread.happen({ type: "busy", busy: true }, false));
     const reads = thread.reads.length;
     for (let index = 0; index <= WAITING_MAX; index++)
-      thread.happen({ type: "status", status: index % 2 === 0 ? "idle" : "working" });
+      thread.happen({
+        type: "status",
+        status: index % 2 === 0 ? "idle" : "working",
+      });
     open();
     // The read on its way, then one more, which holds all that was let go: nothing placed.
-    expect(kinds(await drain(events, 2))).toEqual(["snapshot busy=true", "snapshot busy=true"]);
+    expect(kinds(await drain(events, 2))).toEqual([
+      "snapshot busy=true",
+      "snapshot busy=true",
+    ]);
     expect(thread.reads).toHaveLength(reads + 1);
     await events.return?.();
   });

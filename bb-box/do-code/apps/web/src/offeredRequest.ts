@@ -15,5 +15,8 @@ export function offeredRequest(request: PendingRequest): PendingRequest {
     isServerOwner()
   )
     return request;
-  return { ...request, actions: request.actions.filter((action) => action.id !== "approve") };
+  return {
+    ...request,
+    actions: request.actions.filter((action) => action.id !== "approve"),
+  };
 }

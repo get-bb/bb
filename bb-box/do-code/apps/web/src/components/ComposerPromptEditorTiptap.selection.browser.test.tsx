@@ -6,7 +6,10 @@ import { expect, it } from "vite-plus/test";
 import { act, render } from "../../test/render";
 
 import { serializeEditorDoc } from "~/composer-rich-text-doc";
-import { ComposerPromptEditor, type ComposerPromptEditorHandle } from "./ComposerPromptEditor";
+import {
+  ComposerPromptEditor,
+  type ComposerPromptEditorHandle,
+} from "./ComposerPromptEditor";
 
 let showPlaceholder: (placeholder: string) => void = () => {};
 
@@ -31,7 +34,9 @@ function Composer({ value }: { value: string }) {
 }
 
 function editorIn(container: HTMLElement) {
-  const element = container.querySelector<HTMLElement & { editor: Editor }>(".tiptap");
+  const element = container.querySelector<HTMLElement & { editor: Editor }>(
+    ".tiptap",
+  );
   if (!element) throw new Error("Composer did not mount");
   return element.editor;
 }
@@ -42,7 +47,9 @@ function editorIn(container: HTMLElement) {
 // ProseMirror write its own selection back into the page: the one the browser just made, by a
 // drag, a double-click, or a select-all, was lost, and a Delete then took out nothing (K25 c).
 it("keeps a selection the browser just made when the composer is drawn again before reading it", async () => {
-  await using screen = await render(<Composer value="Typed just before a reload" />);
+  await using screen = await render(
+    <Composer value="Typed just before a reload" />,
+  );
   const editor = editorIn(screen.container);
   expect(editor.state.selection.from).toBe(editor.state.doc.content.size - 1);
 
@@ -56,7 +63,9 @@ it("keeps a selection the browser just made when the composer is drawn again bef
     selection.addRange(range);
     showPlaceholder("Ask for a follow-up");
   });
-  expect(editor.view.dom.getAttribute("aria-placeholder")).toBe("Ask for a follow-up");
+  expect(editor.view.dom.getAttribute("aria-placeholder")).toBe(
+    "Ask for a follow-up",
+  );
   expect(window.getSelection()!.toString()).toBe("Typed just before a reload");
 
   await userEvent.keyboard("{Delete}");

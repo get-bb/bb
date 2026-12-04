@@ -4,7 +4,10 @@ import * as Result from "effect/Result";
 
 export function deriveLocalBranchNameFromRemoteRef(branchName: string): string {
   const firstSeparatorIndex = branchName.indexOf("/");
-  if (firstSeparatorIndex <= 0 || firstSeparatorIndex === branchName.length - 1) {
+  if (
+    firstSeparatorIndex <= 0 ||
+    firstSeparatorIndex === branchName.length - 1
+  ) {
     return branchName;
   }
   return branchName.slice(firstSeparatorIndex + 1);
@@ -16,8 +19,12 @@ export function deriveLocalBranchNameFromRemoteRef(branchName: string): string {
  * everywhere a person sees it. A project cloned over SSH would otherwise be a different repository
  * to every comparison made against a pull request URL, which arrives in the web spelling.
  */
-function azureDevOpsRepositoryKey(host: string, segments: ReadonlyArray<string>): string | null {
-  if (host !== "ssh.dev.azure.com" && host !== "vs-ssh.visualstudio.com") return null;
+function azureDevOpsRepositoryKey(
+  host: string,
+  segments: ReadonlyArray<string>,
+): string | null {
+  if (host !== "ssh.dev.azure.com" && host !== "vs-ssh.visualstudio.com")
+    return null;
   const [marker, organization, project, repository] = segments;
   if (segments.length !== 4 || marker !== "v3") return null;
   if (!organization || !project || !repository) return null;
@@ -36,7 +43,9 @@ export function normalizeGitRemoteUrl(value: string): string {
   if (/^(?:ssh|https?|git):\/\//i.test(normalized)) {
     try {
       const url = new URL(normalized);
-      const repositorySegments = url.pathname.split("/").filter((segment) => segment.length > 0);
+      const repositorySegments = url.pathname
+        .split("/")
+        .filter((segment) => segment.length > 0);
       if (url.hostname && repositorySegments.length > 1) {
         return (
           azureDevOpsRepositoryKey(url.hostname, repositorySegments) ??
@@ -51,11 +60,16 @@ export function normalizeGitRemoteUrl(value: string): string {
   // A userless one-letter prefix is a Windows drive, not an SCP host.
   const scpStyleHostAndPath = /^[a-z]:/i.test(normalized)
     ? null
-    : /^(?:[a-zA-Z0-9._-]+@)?([^@:/\\\s]+):\/?([^/\s]+(?:\/[^/\s]+)+)$/i.exec(normalized);
+    : /^(?:[a-zA-Z0-9._-]+@)?([^@:/\\\s]+):\/?([^/\s]+(?:\/[^/\s]+)+)$/i.exec(
+        normalized,
+      );
   const scpHost = scpStyleHostAndPath?.[1];
   const scpPath = scpStyleHostAndPath?.[2];
   if (scpHost && scpPath) {
-    return azureDevOpsRepositoryKey(scpHost, scpPath.split("/")) ?? `${scpHost}/${scpPath}`;
+    return (
+      azureDevOpsRepositoryKey(scpHost, scpPath.split("/")) ??
+      `${scpHost}/${scpPath}`
+    );
   }
 
   return normalized;
@@ -73,7 +87,10 @@ function deriveLocalBranchNameCandidatesFromRemoteRef(
 
   if (remoteName) {
     const remotePrefix = `${remoteName}/`;
-    if (branchName.startsWith(remotePrefix) && branchName.length > remotePrefix.length) {
+    if (
+      branchName.startsWith(remotePrefix) &&
+      branchName.length > remotePrefix.length
+    ) {
       candidates.add(branchName.slice(remotePrefix.length));
     }
   }
@@ -110,6 +127,8 @@ export function dedupeRemoteBranchesWithLocalMatches(
       refName.name,
       refName.remoteName,
     );
-    return !localBranchCandidates.some((candidate) => localBranchNames.has(candidate));
+    return !localBranchCandidates.some((candidate) =>
+      localBranchNames.has(candidate),
+    );
   });
 }

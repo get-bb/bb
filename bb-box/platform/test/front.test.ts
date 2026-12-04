@@ -129,8 +129,12 @@ test("an open route's limit is said exactly", () => {
 
 describe("nothing a request holds stops the platform", () => {
   test("a handler that throws, now or later, ends its own request with a 500", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const server: Server = createServer((_, response) => response.end("passed on"));
+    const quiet = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const server: Server = createServer((_, response) =>
+      response.end("passed on"),
+    );
     // Node emits upgrade only to a server that listens for it, as Effect's does.
     server.on("upgrade", (_, socket) => socket.destroy());
     takeEvents(server, {
@@ -149,7 +153,9 @@ describe("nothing a request holds stops the platform", () => {
         throw new Error("thrown from an upgrade");
       },
     });
-    await new Promise<void>((resolve) => server.listen(portBase + 54, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) =>
+      server.listen(portBase + 54, "127.0.0.1", resolve),
+    );
     try {
       const port = portBase + 54;
       const now = await raw(port, "GET", "/now");
@@ -163,10 +169,14 @@ describe("nothing a request holds stops the platform", () => {
         socket.on("data", (chunk) => (text += chunk));
         socket.on("close", () => resolve(text));
         socket.on("error", () => undefined);
-        socket.write("GET /x HTTP/1.1\r\nHost: a\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n");
+        socket.write(
+          "GET /x HTTP/1.1\r\nHost: a\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n",
+        );
       });
       expect(upgrade).toBe("");
-      expect((await raw(port, "GET", "/other")).body).toEqual({ text: "passed on" });
+      expect((await raw(port, "GET", "/other")).body).toEqual({
+        text: "passed on",
+      });
       expect(quiet).toHaveBeenCalledTimes(3);
     } finally {
       quiet.mockRestore();
@@ -175,15 +185,21 @@ describe("nothing a request holds stops the platform", () => {
   });
 
   test("a request to an open route that fails inside the platform gets an open route's 500", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const server: Server = createServer((_, response) => response.end("passed on"));
+    const quiet = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const server: Server = createServer((_, response) =>
+      response.end("passed on"),
+    );
     takeEvents(server, {
       request: () => {
         throw new Error("thrown at once");
       },
       upgrade: () => undefined,
     });
-    await new Promise<void>((resolve) => server.listen(portBase + 54, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) =>
+      server.listen(portBase + 54, "127.0.0.1", resolve),
+    );
     try {
       const at = `http://127.0.0.1:${portBase + 54}`;
       const failed = await fetch(`${at}/open/door/pictures/x`);
@@ -210,7 +226,9 @@ describe("nothing a request holds stops the platform", () => {
         { authorization: `Bearer ${helloAppToken}`, "content-type": type },
         body,
       );
-    const hostile = await publish('{"topic":{"toString":1},"event":{"type":"x"}}');
+    const hostile = await publish(
+      '{"topic":{"toString":1},"event":{"type":"x"}}',
+    );
     expect(hostile.status).toBe(400);
     expect(hostile.body.error).toMatchObject({
       name: "InvalidInput",
@@ -228,7 +246,10 @@ describe("nothing a request holds stops the platform", () => {
     ]) {
       expect((await publish(body)).status, body).toBeGreaterThanOrEqual(400);
     }
-    expect((await publish('{"topic":{"toString":1}}\n', "application/x-ndjson")).status).toBe(400);
+    expect(
+      (await publish('{"topic":{"toString":1}}\n', "application/x-ndjson"))
+        .status,
+    ).toBe(400);
     await stillUp();
   });
 
@@ -245,9 +266,15 @@ describe("nothing a request holds stops the platform", () => {
           `Authorization: Bearer ${tokens["ada:echo"]}\r\nConnection: close, host, authorization, constructor\r\n\r\n`,
       ),
       exchange(
-        upgradeText(rawPath("echo", "/echo"), { "sec-websocket-protocol": "bb.v1, bb.token." }),
+        upgradeText(rawPath("echo", "/echo"), {
+          "sec-websocket-protocol": "bb.v1, bb.token.",
+        }),
       ),
-      exchange(upgradeText(rawPath("echo", "/echo"), { "sec-websocket-key": "=".repeat(24) })),
+      exchange(
+        upgradeText(rawPath("echo", "/echo"), {
+          "sec-websocket-key": "=".repeat(24),
+        }),
+      ),
       exchange(upgradeText(`/api/w/${ws}/events`)),
       exchange(upgradeText("/shell/me")),
     ]);
@@ -263,40 +290,53 @@ describe("nothing a request holds stops the platform", () => {
 
 describe("every event that carries a request goes through the front door", () => {
   /** A request with `Expect: 100-continue` whose body is sent only once `100` has come. */
-  const expecting = (path: string, headers: Record<string, string>, body: string) =>
-    new Promise<{ status: number; body: any; continued: boolean }>((resolve, reject) => {
-      let continued = false;
-      const request = httpRequest({
-        host: "127.0.0.1",
-        port: platform.port,
-        method: "POST",
-        path,
-        headers: {
-          host: `127.0.0.1:${platform.port}`,
-          expect: "100-continue",
-          "content-length": String(Buffer.byteLength(body)),
-          ...headers,
-        },
-      });
-      request.on("continue", () => {
-        continued = true;
-        request.end(body);
-      });
-      request.on("response", (response) => {
-        let text = "";
-        response.on("data", (chunk) => (text += chunk));
-        response.on("end", () =>
-          resolve({ status: response.statusCode!, body: JSON.parse(text || "{}"), continued }),
-        );
-      });
-      request.on("error", reject);
-      request.flushHeaders();
-    });
+  const expecting = (
+    path: string,
+    headers: Record<string, string>,
+    body: string,
+  ) =>
+    new Promise<{ status: number; body: any; continued: boolean }>(
+      (resolve, reject) => {
+        let continued = false;
+        const request = httpRequest({
+          host: "127.0.0.1",
+          port: platform.port,
+          method: "POST",
+          path,
+          headers: {
+            host: `127.0.0.1:${platform.port}`,
+            expect: "100-continue",
+            "content-length": String(Buffer.byteLength(body)),
+            ...headers,
+          },
+        });
+        request.on("continue", () => {
+          continued = true;
+          request.end(body);
+        });
+        request.on("response", (response) => {
+          let text = "";
+          response.on("data", (chunk) => (text += chunk));
+          response.on("end", () =>
+            resolve({
+              status: response.statusCode!,
+              body: JSON.parse(text || "{}"),
+              continued,
+            }),
+          );
+        });
+        request.on("error", reject);
+        request.flushHeaders();
+      },
+    );
 
   test("Expect: 100-continue on a raw route, a publish and an ordinary call", async () => {
     const rawPost = await expecting(
       rawPath("echo", "/echo/request"),
-      { authorization: `Bearer ${tokens["ada:echo"]}`, "content-type": "text/plain" },
+      {
+        authorization: `Bearer ${tokens["ada:echo"]}`,
+        "content-type": "text/plain",
+      },
       "four",
     );
     expect(rawPost).toMatchObject({ status: 200, continued: true });
@@ -312,14 +352,20 @@ describe("every event that carries a request goes through the front door", () =>
 
     const published = await expecting(
       "/bb/publish",
-      { authorization: `Bearer ${helloAppToken}`, "content-type": "application/json" },
+      {
+        authorization: `Bearer ${helloAppToken}`,
+        "content-type": "application/json",
+      },
       JSON.stringify({ topic: "counter", event: { type: "count", value: -1 } }),
     );
     expect(published).toMatchObject({ status: 200, continued: true });
 
     const call = await expecting(
       `/api/w/${ws}/app.bb.hello/whoami`,
-      { authorization: `Bearer ${tokens["ada:hello"]}`, "content-type": "application/json" },
+      {
+        authorization: `Bearer ${tokens["ada:hello"]}`,
+        "content-type": "application/json",
+      },
       "{}",
     );
     expect(call).toMatchObject({ status: 200, body: { name: "Ada" } });
@@ -327,11 +373,19 @@ describe("every event that carries a request goes through the front door", () =>
 
   test("CONNECT is closed unanswered, a malformed request is 400, an upgrade elsewhere 404", async () => {
     expect(
-      await exchange(`CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n`, 1000),
+      await exchange(
+        `CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n`,
+        1000,
+      ),
     ).toBe("");
-    expect(statusOf(await exchange("NOT HTTP AT ALL\r\n\r\n"))).toMatch(/^HTTP\/1\.1 400/);
+    expect(statusOf(await exchange("NOT HTTP AT ALL\r\n\r\n"))).toMatch(
+      /^HTTP\/1\.1 400/,
+    );
     const elsewhere = await exchange(
-      upgradeText("/shell/me", { cookie: ada.cookieHeader(), origin: platform.url }),
+      upgradeText("/shell/me", {
+        cookie: ada.cookieHeader(),
+        origin: platform.url,
+      }),
     );
     expect(statusOf(elsewhere)).toBe("HTTP/1.1 404 UnknownOperation");
   });
@@ -346,7 +400,10 @@ describe("what one sign-in may hold open", () => {
       held.push(opened);
     }
     const refused = await openEvents(platform.port, ws, tokens["ada:echo"]);
-    expect(refused).toMatchObject({ status: 429, body: { error: { name: "TooManyConnections" } } });
+    expect(refused).toMatchObject({
+      status: 429,
+      body: { error: { name: "TooManyConnections" } },
+    });
     const other = await openEvents(platform.port, ws, tokens["bea:hello"]);
     expect(isOpen(other)).toBe(true);
     if (isOpen(other)) other.close();
@@ -361,23 +418,31 @@ describe("what one sign-in may hold open", () => {
     const sockets: WebSocket[] = [];
     const open = () =>
       new Promise<WebSocket | number>((resolve) => {
-        const socket = new WebSocket(`ws://127.0.0.1:${platform.port}${rawPath("echo", "/echo")}`, [
-          "bb.v1",
-          `bb.token.${tokens["bea:echo"]}`,
-        ]);
+        const socket = new WebSocket(
+          `ws://127.0.0.1:${platform.port}${rawPath("echo", "/echo")}`,
+          ["bb.v1", `bb.token.${tokens["bea:echo"]}`],
+        );
         socket.on("open", () => resolve(socket));
-        socket.on("unexpected-response", (_, response) => resolve(response.statusCode!));
+        socket.on("unexpected-response", (_, response) =>
+          resolve(response.statusCode!),
+        );
         socket.on("error", () => undefined);
       });
     for (let i = 0; i < 100; i++) {
       const socket = await open();
-      if (typeof socket === "number") throw new Error(`refused at ${i}: ${socket}`);
+      if (typeof socket === "number")
+        throw new Error(`refused at ${i}: ${socket}`);
       sockets.push(socket);
     }
     expect(await open()).toBe(429);
-    const ticks = await raw(platform.port, "GET", rawPath("echo", "/echo/request"), {
-      authorization: `Bearer ${tokens["bea:echo"]}`,
-    });
+    const ticks = await raw(
+      platform.port,
+      "GET",
+      rawPath("echo", "/echo/request"),
+      {
+        authorization: `Bearer ${tokens["bea:echo"]}`,
+      },
+    );
     expect(ticks.status).toBe(429);
     sockets.pop()!.close();
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -422,7 +487,12 @@ describe("raw routes at the edges", () => {
     expect(seen.headers["bb-remote-address"]).toBeUndefined();
     expect(seen.headers["host"]).not.toContain(String(platform.port));
     // What app-kit verified, with op raw:/echo, from the platform's token and not the forged one.
-    expect(seen.caller).toMatchObject({ name: "Ada", role: "owner", app: "echo", via: "browser" });
+    expect(seen.caller).toMatchObject({
+      name: "Ada",
+      role: "owner",
+      app: "echo",
+      via: "browser",
+    });
     expect(JSON.stringify(answer)).not.toMatch(/eyJ[\w-]+\.[\w-]+\.[\w-]+/);
   });
 
@@ -438,12 +508,17 @@ describe("raw routes at the edges", () => {
   });
 
   test("headers a Connection header names are hop-by-hop, both ways", async () => {
-    const there = await raw(platform.port, "GET", rawPath("echo", "/echo/request"), {
-      authorization: `Bearer ${tokens["ada:echo"]}`,
-      connection: "keep-alive, x-secret",
-      "x-secret": "not for the backend",
-      "x-plain": "for the backend",
-    });
+    const there = await raw(
+      platform.port,
+      "GET",
+      rawPath("echo", "/echo/request"),
+      {
+        authorization: `Bearer ${tokens["ada:echo"]}`,
+        connection: "keep-alive, x-secret",
+        "x-secret": "not for the backend",
+        "x-plain": "for the backend",
+      },
+    );
     expect(there.body.headers["x-plain"]).toBe("for the backend");
     expect(there.body.headers["x-secret"]).toBeUndefined();
     const back = await raw(platform.port, "GET", rawPath("echo", "/echo/hop"), {
@@ -495,51 +570,80 @@ describe("raw routes at the edges", () => {
     keep.on("close", () => (keepClosed = true));
     keep.on("error", () => undefined);
     keep.write(upgradeText(rawPath("echo", "/odd/keep")));
-    await vi.waitFor(() => expect(kept).toContain("\r\n\r\n"), { timeout: 3000 });
+    await vi.waitFor(() => expect(kept).toContain("\r\n\r\n"), {
+      timeout: 3000,
+    });
     expect(statusOf(kept)).toBe("HTTP/1.1 502 BackendFailed");
     if (!keep.destroyed)
-      keep.write("POST /bb/op/whatever HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n");
+      keep.write(
+        "POST /bb/op/whatever HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n",
+      );
     await vi.waitFor(() => expect(keepClosed).toBe(true), { timeout: 3000 });
-    const after = await raw(platform.port, "GET", rawPath("echo", "/echo/after-refusal"), {
-      authorization: `Bearer ${tokens["ada:echo"]}`,
-    });
+    const after = await raw(
+      platform.port,
+      "GET",
+      rawPath("echo", "/echo/after-refusal"),
+      {
+        authorization: `Bearer ${tokens["ada:echo"]}`,
+      },
+    );
     expect(after.body).toEqual({ bytes: 0 });
     // A backend that accepts, with a cookie: the 101 goes on without it, and bytes pass.
     const socket = connect(platform.port, "127.0.0.1");
     let received = "";
     socket.on("data", (chunk) => (received += chunk.toString("latin1")));
     socket.write(upgradeText(rawPath("echo", "/odd/cookie")));
-    await vi.waitFor(() => expect(received).toContain("\r\n\r\n"), { timeout: 3000 });
+    await vi.waitFor(() => expect(received).toContain("\r\n\r\n"), {
+      timeout: 3000,
+    });
     expect(statusOf(received)).toBe("HTTP/1.1 101 Switching Protocols");
     const headers = headersOf(received);
     expect(headers).toContain("sec-websocket-protocol: bb.v1");
     // Upgrade, Connection and Sec-WebSocket-* only.
     expect(
-      headers.filter((line) => !/^(upgrade|connection|sec-websocket-[a-z-]+):/.test(line)),
+      headers.filter(
+        (line) => !/^(upgrade|connection|sec-websocket-[a-z-]+):/.test(line),
+      ),
     ).toEqual([]);
     socket.write("ping bytes");
-    await vi.waitFor(() => expect(received).toContain("ping bytes"), { timeout: 3000 });
+    await vi.waitFor(() => expect(received).toContain("ping bytes"), {
+      timeout: 3000,
+    });
     socket.destroy();
   });
 
   test("a preflight for a raw route allows the method asked for", async () => {
-    const preflight = await raw(platform.port, "OPTIONS", rawPath("echo", "/echo/request"), {
-      origin: "null",
-      "access-control-request-method": "PROPFIND",
-      "access-control-request-headers": "authorization",
-    });
+    const preflight = await raw(
+      platform.port,
+      "OPTIONS",
+      rawPath("echo", "/echo/request"),
+      {
+        origin: "null",
+        "access-control-request-method": "PROPFIND",
+        "access-control-request-headers": "authorization",
+      },
+    );
     expect(preflight.status).toBe(204);
-    expect(String(preflight.headers["access-control-allow-methods"])).toContain("PROPFIND");
+    expect(String(preflight.headers["access-control-allow-methods"])).toContain(
+      "PROPFIND",
+    );
   });
 
   test("the event connection takes no body", async () => {
-    const answer = await frameCall(platform.url, tokens["ada:hello"], `/api/w/${ws}/events`, "x");
+    const answer = await frameCall(
+      platform.url,
+      tokens["ada:hello"],
+      `/api/w/${ws}/events`,
+      "x",
+    );
     expect(answer.status).toBe(400);
     expect(answer.body.error.name).toBe("InvalidInput");
   });
 
   test("the echo fixture's catalog is its api.ts", () => {
-    const written = JSON.parse(readFileSync(fixture("apps", "echo", "api.json"), "utf8"));
+    const written = JSON.parse(
+      readFileSync(fixture("apps", "echo", "api.json"), "utf8"),
+    );
     expect(written).toEqual(JSON.parse(JSON.stringify(catalogOf(echoApi))));
   });
 });
@@ -561,7 +665,9 @@ describe("publishing, in bytes", () => {
       event: { type: "count", text: "é".repeat(40_000) },
     });
     expect((await publish(item)).status).toBe(400);
-    expect((await publish(`${item}\n`, "application/x-ndjson")).status).toBe(400);
+    expect((await publish(`${item}\n`, "application/x-ndjson")).status).toBe(
+      400,
+    );
     const small = JSON.stringify({
       topic: "counter",
       event: { type: "count", text: "é".repeat(30_000) },
@@ -576,42 +682,44 @@ describe("publishing, in bytes", () => {
   });
 
   test("a line refused while the body is still coming: the refusal arrives whole", async () => {
-    const result = await new Promise<{ status: number; text: string; error?: string }>(
-      (resolve) => {
-        const request = httpRequest({
-          host: "127.0.0.1",
-          port: platform.port,
-          method: "POST",
-          path: "/bb/publish",
-          headers: {
-            host: `127.0.0.1:${platform.port}`,
-            authorization: `Bearer ${helloAppToken}`,
-            "content-type": "application/x-ndjson",
-          },
-        });
-        const good = `${JSON.stringify({ topic: "counter", event: { type: "count", value: 1 } })}\n`;
-        request.write("not json\n");
-        // The backend goes on writing for a while, as a busy one would.
-        const timer = setInterval(() => request.write(good.repeat(200)), 5);
-        request.on("response", (response) => {
-          let text = "";
-          response.on("data", (chunk) => (text += chunk));
-          response.on("end", () => {
-            clearInterval(timer);
-            request.destroy();
-            resolve({ status: response.statusCode!, text });
-          });
-          response.on("error", (error) => {
-            clearInterval(timer);
-            resolve({ status: response.statusCode!, text, error: error.message });
-          });
-        });
-        request.on("error", (error) => {
+    const result = await new Promise<{
+      status: number;
+      text: string;
+      error?: string;
+    }>((resolve) => {
+      const request = httpRequest({
+        host: "127.0.0.1",
+        port: platform.port,
+        method: "POST",
+        path: "/bb/publish",
+        headers: {
+          host: `127.0.0.1:${platform.port}`,
+          authorization: `Bearer ${helloAppToken}`,
+          "content-type": "application/x-ndjson",
+        },
+      });
+      const good = `${JSON.stringify({ topic: "counter", event: { type: "count", value: 1 } })}\n`;
+      request.write("not json\n");
+      // The backend goes on writing for a while, as a busy one would.
+      const timer = setInterval(() => request.write(good.repeat(200)), 5);
+      request.on("response", (response) => {
+        let text = "";
+        response.on("data", (chunk) => (text += chunk));
+        response.on("end", () => {
           clearInterval(timer);
-          resolve({ status: 0, text: "", error: error.message });
+          request.destroy();
+          resolve({ status: response.statusCode!, text });
         });
-      },
-    );
+        response.on("error", (error) => {
+          clearInterval(timer);
+          resolve({ status: response.statusCode!, text, error: error.message });
+        });
+      });
+      request.on("error", (error) => {
+        clearInterval(timer);
+        resolve({ status: 0, text: "", error: error.message });
+      });
+    });
     expect(result.error).toBeUndefined();
     expect(result.status).toBe(400);
     expect(JSON.parse(result.text).error.name).toBe("InvalidInput");

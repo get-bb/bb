@@ -28,7 +28,13 @@ describe("the computer a thread's card names", async () => {
 
   it("names its creator's computer, whose it is and what the thread can do there, where nothing was tracked", () => {
     expect(
-      threadComputerOf({ reads: false, tracked: null, current: server, me: "ada", members }),
+      threadComputerOf({
+        reads: false,
+        tracked: null,
+        current: server,
+        me: "ada",
+        members,
+      }),
     ).toEqual({
       name: "server",
       detail: "Your computer. Runs commands and changes files.",
@@ -58,7 +64,8 @@ describe("the computer a thread's card names", async () => {
       }),
     ).toEqual({
       name: "server",
-      detail: "Your computer. Offline: nothing runs there until its program is running.",
+      detail:
+        "Your computer. Offline: nothing runs there until its program is running.",
     });
     expect(
       threadComputerOf({
@@ -68,11 +75,17 @@ describe("the computer a thread's card names", async () => {
         me: "ada",
         members,
       }),
-    ).toEqual({ name: "server", detail: "Your computer. Runs commands and changes files." });
+    ).toEqual({
+      name: "server",
+      detail: "Your computer. Runs commands and changes files.",
+    });
   });
 
   it("names a computer the thread can no longer use, says why, and that it does not move", () => {
-    const lost = (reason: "removed" | "unshared", name: string | null = "lab2") =>
+    const lost = (
+      reason: "removed" | "unshared",
+      name: string | null = "lab2",
+    ) =>
       threadComputerOf({
         reads: false,
         tracked: null,
@@ -101,20 +114,44 @@ describe("the computer a thread's card names", async () => {
 
   it("says there is none only where the backend says so", () => {
     expect(
-      threadComputerOf({ reads: false, tracked: null, current: null, me: "ada", members }),
+      threadComputerOf({
+        reads: false,
+        tracked: null,
+        current: null,
+        me: "ada",
+        members,
+      }),
     ).toBe("none");
     // Not answered yet, or refused: nothing is said rather than something false.
     expect(
-      threadComputerOf({ reads: false, tracked: null, current: undefined, me: "ada", members }),
+      threadComputerOf({
+        reads: false,
+        tracked: null,
+        current: undefined,
+        me: "ada",
+        members,
+      }),
     ).toBeNull();
   });
 
   it("gives a reader the name alone where the thread tracked it, and nothing otherwise", () => {
     expect(
-      threadComputerOf({ reads: true, tracked: "server", current: undefined, me: "bea", members }),
+      threadComputerOf({
+        reads: true,
+        tracked: "server",
+        current: undefined,
+        me: "bea",
+        members,
+      }),
     ).toEqual({ name: "server", detail: null });
     expect(
-      threadComputerOf({ reads: true, tracked: null, current: undefined, me: "bea", members }),
+      threadComputerOf({
+        reads: true,
+        tracked: null,
+        current: undefined,
+        me: "bea",
+        members,
+      }),
     ).toBeNull();
   });
 });
@@ -123,9 +160,13 @@ describe("a thread's card, for whoever reads it", () => {
   it("is not drawn for a reader of a thread with no worktree: there is nothing she may know", async () => {
     const { threadCardIsEmpty } = await import("./MachinesModel");
     expect(threadCardIsEmpty({ reads: true, worktreePath: null })).toBe(true);
-    expect(threadCardIsEmpty({ reads: true, worktreePath: undefined })).toBe(true);
+    expect(threadCardIsEmpty({ reads: true, worktreePath: undefined })).toBe(
+      true,
+    );
     // Her card on a worktree thread names its computer, repository and folder.
-    expect(threadCardIsEmpty({ reads: true, worktreePath: "/w/server/repo" })).toBe(false);
+    expect(
+      threadCardIsEmpty({ reads: true, worktreePath: "/w/server/repo" }),
+    ).toBe(false);
     // Its creator's card says where it works, or that it has no machine yet.
     expect(threadCardIsEmpty({ reads: false, worktreePath: null })).toBe(false);
   });
@@ -144,9 +185,13 @@ describe("what the new thread's picker says under a computer", async () => {
   });
 
   it("whose a shared computer is", () => {
-    expect(computerNote({ ...own, owner: "user:bea", ownerId: "bea" }, "ada", members)).toBe(
-      "Bea's computer",
-    );
+    expect(
+      computerNote(
+        { ...own, owner: "user:bea", ownerId: "bea" },
+        "ada",
+        members,
+      ),
+    ).toBe("Bea's computer");
   });
 
   it("that an offline computer is offline, and nothing runs there until it is back", () => {
@@ -154,8 +199,12 @@ describe("what the new thread's picker says under a computer", async () => {
     expect(computerNote({ ...own, online: false }, "ada", members)).toBe(
       "Offline: nothing runs until it is back",
     );
-    expect(computerNote({ owner: "user:bea", ownerId: "bea", online: false }, "ada", members)).toBe(
-      "Bea's, offline: nothing runs until it is back",
-    );
+    expect(
+      computerNote(
+        { owner: "user:bea", ownerId: "bea", online: false },
+        "ada",
+        members,
+      ),
+    ).toBe("Bea's, offline: nothing runs until it is back");
   });
 });

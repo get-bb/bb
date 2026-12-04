@@ -6,7 +6,9 @@ import { DraftId } from "../composerDraftStore";
 
 // The theme's extra font sizes (index.css). Unregistered, tailwind-merge reads
 // text-2xs as a colour and drops it next to text-muted-foreground.
-const twMerge = extendTailwindMerge({ extend: { theme: { text: ["2xs", "3xs", "4xs", "5xs"] } } });
+const twMerge = extendTailwindMerge({
+  extend: { theme: { text: ["2xs", "3xs", "4xs", "5xs"] } },
+});
 
 export type ClassValue =
   | string
@@ -22,7 +24,8 @@ export type ClassValue =
 function joinClassNames(value: ClassValue): string {
   if (!value) return "";
   if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "bigint") return String(value);
+  if (typeof value === "number" || typeof value === "bigint")
+    return String(value);
   if (typeof value === "boolean") return "";
   if (Array.isArray(value)) {
     let out = "";
@@ -50,7 +53,12 @@ export function isWindowsPlatform(platform: string): boolean {
 }
 
 export function normalizeSearchText(value: string): string {
-  return value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+  return value
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export function getLocalFileManagerName(platform: string): string {

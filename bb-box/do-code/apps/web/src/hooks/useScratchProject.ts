@@ -11,7 +11,8 @@ function reportScratchFailure(title: string, error: unknown) {
     stackedThreadToast({
       type: "error",
       title,
-      description: error instanceof Error ? error.message : "An error occurred.",
+      description:
+        error instanceof Error ? error.message : "An error occurred.",
     }),
   );
 }
@@ -48,5 +49,10 @@ export function useScratchProject() {
     }
   };
 
-  return { scratchWorkspaceRootFor, canStartScratch, openScratchProject, startScratchThread };
+  return {
+    scratchWorkspaceRootFor,
+    canStartScratch,
+    openScratchProject,
+    startScratchThread,
+  };
 }

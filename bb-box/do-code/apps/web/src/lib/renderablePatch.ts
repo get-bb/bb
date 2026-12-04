@@ -22,11 +22,17 @@ function hideWhitespaceChanges(file: FileDiffMetadata): FileDiffMetadata {
   let unifiedDelta = 0;
   const hunks = file.hunks.map((hunk) => {
     const oldContents = file.deletionLines
-      .slice(hunk.deletionLineIndex, hunk.deletionLineIndex + hunk.deletionCount)
+      .slice(
+        hunk.deletionLineIndex,
+        hunk.deletionLineIndex + hunk.deletionCount,
+      )
       .map((line) => `${line.replace(/\s/g, "")}\n`)
       .join("");
     const newContents = file.additionLines
-      .slice(hunk.additionLineIndex, hunk.additionLineIndex + hunk.additionCount)
+      .slice(
+        hunk.additionLineIndex,
+        hunk.additionLineIndex + hunk.additionCount,
+      )
       .map((line) => `${line.replace(/\s/g, "")}\n`)
       .join("");
     const filtered = parseDiffFromFile(
@@ -41,8 +47,10 @@ function hideWhitespaceChanges(file: FileDiffMetadata): FileDiffMetadata {
       hunkContent: filtered
         ? filtered.hunkContent.map((content) => ({
             ...content,
-            additionLineIndex: content.additionLineIndex + hunk.additionLineIndex,
-            deletionLineIndex: content.deletionLineIndex + hunk.deletionLineIndex,
+            additionLineIndex:
+              content.additionLineIndex + hunk.additionLineIndex,
+            deletionLineIndex:
+              content.deletionLineIndex + hunk.deletionLineIndex,
           }))
         : [
             {
@@ -66,7 +74,9 @@ function hideWhitespaceChanges(file: FileDiffMetadata): FileDiffMetadata {
     hunks,
     splitLineCount: file.splitLineCount + splitDelta,
     unifiedLineCount: file.unifiedLineCount + unifiedDelta,
-    ...(file.cacheKey ? { cacheKey: `${file.cacheKey}:ignore-whitespace` } : {}),
+    ...(file.cacheKey
+      ? { cacheKey: `${file.cacheKey}:ignore-whitespace` }
+      : {}),
   };
 }
 
@@ -109,10 +119,16 @@ export function getRenderablePatch(
       normalizedPatch,
       buildPatchCacheKey(normalizedPatch, cacheScope),
     );
-    const sourceFiles = parsedPatches.flatMap((parsedPatch) => parsedPatch.files);
+    const sourceFiles = parsedPatches.flatMap(
+      (parsedPatch) => parsedPatch.files,
+    );
     const files = sourceFiles.map((file) => {
-      const filtered = options.ignoreWhitespace ? hideWhitespaceChanges(file) : file;
-      return options.compactPartialHunkOffsets ? compactPartialHunkOffsets(filtered) : filtered;
+      const filtered = options.ignoreWhitespace
+        ? hideWhitespaceChanges(file)
+        : file;
+      return options.compactPartialHunkOffsets
+        ? compactPartialHunkOffsets(filtered)
+        : filtered;
     });
     if (files.length > 0) {
       return { kind: "files", files, sourceFiles };

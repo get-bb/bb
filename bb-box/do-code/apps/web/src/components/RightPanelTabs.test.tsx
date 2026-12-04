@@ -36,8 +36,12 @@ describe("surface shortcuts", () => {
   ] as const;
 
   it("matches available surface shortcuts case-insensitively", () => {
-    expect(surfaceShortcutActionForKey(actions, shortcutEvent("b"))).toBe(actions[0]);
-    expect(surfaceShortcutActionForKey(actions, shortcutEvent("B"))).toBe(actions[0]);
+    expect(surfaceShortcutActionForKey(actions, shortcutEvent("b"))).toBe(
+      actions[0],
+    );
+    expect(surfaceShortcutActionForKey(actions, shortcutEvent("B"))).toBe(
+      actions[0],
+    );
   });
 
   it("does not activate unavailable surfaces", () => {
@@ -45,12 +49,23 @@ describe("surface shortcuts", () => {
   });
 
   it("leaves modified, composing, and already-handled key events alone", () => {
-    expect(surfaceShortcutActionForKey(actions, shortcutEvent("b", { metaKey: true }))).toBeNull();
     expect(
-      surfaceShortcutActionForKey(actions, shortcutEvent("b", { isComposing: true })),
+      surfaceShortcutActionForKey(
+        actions,
+        shortcutEvent("b", { metaKey: true }),
+      ),
     ).toBeNull();
     expect(
-      surfaceShortcutActionForKey(actions, shortcutEvent("b", { defaultPrevented: true })),
+      surfaceShortcutActionForKey(
+        actions,
+        shortcutEvent("b", { isComposing: true }),
+      ),
+    ).toBeNull();
+    expect(
+      surfaceShortcutActionForKey(
+        actions,
+        shortcutEvent("b", { defaultPrevented: true }),
+      ),
     ).toBeNull();
   });
 });
@@ -65,9 +80,15 @@ describe("surface shortcut typing contexts", () => {
 
   it("treats form fields and every editable region as typing contexts", () => {
     expect(surfaceShortcutTargetsTypingContext(makeTarget("input"))).toBe(true);
-    expect(surfaceShortcutTargetsTypingContext(makeTarget("textarea"))).toBe(true);
-    expect(surfaceShortcutTargetsTypingContext(makeTarget("select"))).toBe(true);
-    expect(surfaceShortcutTargetsTypingContext(makeTarget("[contenteditable]"))).toBe(true);
+    expect(surfaceShortcutTargetsTypingContext(makeTarget("textarea"))).toBe(
+      true,
+    );
+    expect(surfaceShortcutTargetsTypingContext(makeTarget("select"))).toBe(
+      true,
+    );
+    expect(
+      surfaceShortcutTargetsTypingContext(makeTarget("[contenteditable]")),
+    ).toBe(true);
   });
 
   it("claims letters when focus sits outside any editable region", () => {

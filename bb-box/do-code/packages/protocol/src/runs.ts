@@ -36,11 +36,11 @@ const clip = (text: string, limit: number) => {
 /** What a finished call to the log tool wrote, or undefined if it wrote nothing usable. */
 function entryOf(part: ToolPart): RunSummary | undefined {
   if (part.status !== "done") return undefined;
-  const args = (typeof part.args === "object" && part.args !== null ? part.args : {}) as Record<
-    string,
-    unknown
-  >;
-  if (typeof args.title !== "string" || typeof args.outcome !== "string") return undefined;
+  const args = (
+    typeof part.args === "object" && part.args !== null ? part.args : {}
+  ) as Record<string, unknown>;
+  if (typeof args.title !== "string" || typeof args.outcome !== "string")
+    return undefined;
   const title = clip(args.title.replace(/[."\s]+$/, ""), 80);
   const outcome = clip(args.outcome, 240);
   return title === "" || outcome === "" ? undefined : { title, outcome };
@@ -56,7 +56,9 @@ export function chatRuns(state: ChatState): ChatRun[] {
   for (const message of state.messages) {
     // A plugin's report gives the agent a turn, as a message from a person would: word from a
     // sub-thread, the end of a command it left running.
-    const starts = message.role === "user" || message.parts.some((part) => part.type === "row");
+    const starts =
+      message.role === "user" ||
+      message.parts.some((part) => part.type === "row");
     if (starts) {
       current = { id: message.id, steps: [], status: "done" };
       if (message.createdAt !== undefined) current.at = message.createdAt;

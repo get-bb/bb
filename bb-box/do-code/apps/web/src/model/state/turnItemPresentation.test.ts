@@ -43,26 +43,44 @@ function preparationFailure(
     output: _output,
     exitCode: _exitCode,
     ...base
-  } = command("") as Extract<OrchestrationV2TurnItem, { type: "command_execution" }>;
+  } = command("") as Extract<
+    OrchestrationV2TurnItem,
+    { type: "command_execution" }
+  >;
   return {
     ...base,
     id: TurnItemId.make("item-error"),
     status,
     title: "Workspace preparation failed",
     type: "error",
-    failure: { class: "validation_error", message: "fetch failed", code, retryable: false },
+    failure: {
+      class: "validation_error",
+      message: "fetch failed",
+      code,
+      retryable: false,
+    },
   };
 }
 
 describe("turnItemIsWorkspacePreparation", () => {
   it("identifies the synthetic workspace preparation command", () => {
-    expect(turnItemIsWorkspacePreparation(command("Preparing workspace"))).toBe(true);
-    expect(turnItemIsWorkspacePreparation(command("prepare workspace"))).toBe(false);
+    expect(turnItemIsWorkspacePreparation(command("Preparing workspace"))).toBe(
+      true,
+    );
+    expect(turnItemIsWorkspacePreparation(command("prepare workspace"))).toBe(
+      false,
+    );
   });
 
   it("hides a preparation failure only once a retry cancelled it", () => {
-    expect(turnItemIsWorkspacePreparation(preparationFailure("failed"))).toBe(false);
-    expect(turnItemIsWorkspacePreparation(preparationFailure("cancelled"))).toBe(true);
-    expect(turnItemIsWorkspacePreparation(preparationFailure("cancelled", null))).toBe(false);
+    expect(turnItemIsWorkspacePreparation(preparationFailure("failed"))).toBe(
+      false,
+    );
+    expect(
+      turnItemIsWorkspacePreparation(preparationFailure("cancelled")),
+    ).toBe(true);
+    expect(
+      turnItemIsWorkspacePreparation(preparationFailure("cancelled", null)),
+    ).toBe(false);
   });
 });

@@ -1,7 +1,13 @@
 import { useEffect, useRef } from "react";
 import { DiffFileHeaderSkeleton } from "../DiffPanelShell";
 
-export function DiffFileLoadingBoundary({ load, count }: { load: () => void; count: number }) {
+export function DiffFileLoadingBoundary({
+  load,
+  count,
+}: {
+  load: () => void;
+  count: number;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ref.current) return;

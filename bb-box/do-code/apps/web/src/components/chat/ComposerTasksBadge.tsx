@@ -1,4 +1,9 @@
-import { CheckIcon, CircleDotIcon, CircleIcon, ListTodoIcon } from "~/lib/icons";
+import {
+  CheckIcon,
+  CircleDotIcon,
+  CircleIcon,
+  ListTodoIcon,
+} from "~/lib/icons";
 import { memo, type ComponentProps } from "react";
 
 import { formatDuration } from "../../session-logic";
@@ -45,7 +50,10 @@ function TaskSegments({
   if (steps.length <= 1 || steps.length > MAX_TASK_SEGMENTS) return null;
 
   return (
-    <span aria-hidden className={cn("flex w-10 shrink-0 items-center gap-0.5", className)}>
+    <span
+      aria-hidden
+      className={cn("flex w-10 shrink-0 items-center gap-0.5", className)}
+    >
       {keyedTaskSteps(steps).map(({ key, step }) => (
         <span
           key={key}
@@ -88,7 +96,11 @@ function TaskSummary({
       </ComposerBanner.Content>
       <ComposerBanner.Actions>
         <ComposerBanner.Count
-          className={progress.completedSteps >= progress.totalSteps ? "text-success" : undefined}
+          className={
+            progress.completedSteps >= progress.totalSteps
+              ? "text-success"
+              : undefined
+          }
           data-composer-task-progress="true"
         >
           {progress.completedSteps}/{progress.totalSteps}
@@ -167,7 +179,11 @@ export const ComposerTasksContent = memo(function ComposerTasksContent({
             data-composer-tasks-list="true"
           >
             {keyedTaskSteps(steps).map(({ key, step }) => (
-              <ComposerBanner.Row key={key} render={<li />} className="items-start py-1 pe-2">
+              <ComposerBanner.Row
+                key={key}
+                render={<li />}
+                className="items-start py-1 pe-2"
+              >
                 <ComposerBanner.Icon
                   className={cn(
                     "h-4",
@@ -196,7 +212,9 @@ export const ComposerTasksContent = memo(function ComposerTasksContent({
                         : "text-muted-foreground",
                   )}
                 >
-                  <span className="sr-only">{taskStatusLabels[step.status]}: </span>
+                  <span className="sr-only">
+                    {taskStatusLabels[step.status]}:{" "}
+                  </span>
                   {step.step}
                 </ComposerBanner.Content>
                 <ComposerBanner.Actions>
@@ -223,7 +241,10 @@ export const ComposerTasksContent = memo(function ComposerTasksContent({
 export const ComposerTasksDrawer = memo(function ComposerTasksDrawer({
   onCollapse,
   ...props
-}: Omit<ComponentProps<typeof ComposerTasksContent>, "expanded" | "onToggle"> & {
+}: Omit<
+  ComponentProps<typeof ComposerTasksContent>,
+  "expanded" | "onToggle"
+> & {
   readonly onCollapse: () => void;
 }) {
   return (

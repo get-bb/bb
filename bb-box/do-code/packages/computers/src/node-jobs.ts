@@ -4,7 +4,11 @@ import { constants } from "node:os";
 import * as path from "node:path";
 import { EXEC_STDIO_CAP, JOB_LOG_CAP_BYTES } from "@do-code/protocol";
 import type { JobFollowed, JobState, SandboxJobs } from "@do-code/sandbox";
-import { RUN_FROM_FD3, startFailure, workingDirectoryProblem } from "@do-code/sandbox/node-shell";
+import {
+  RUN_FROM_FD3,
+  startFailure,
+  workingDirectoryProblem,
+} from "@do-code/sandbox/node-shell";
 
 export type NodeJobsOptions = {
   /** Where a job runs when it is not told where. */
@@ -122,7 +126,9 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
   const starting = new Map<string, Promise<unknown>>();
 
   const readExit = async (dir: string): Promise<JobState | undefined> => {
-    const text = await fs.readFile(path.join(dir, "exit"), "utf8").catch(() => undefined);
+    const text = await fs
+      .readFile(path.join(dir, "exit"), "utf8")
+      .catch(() => undefined);
     if (text === undefined) return undefined;
     const [code, late, ran] = text.trim().split(" ");
     const exitCode = Number(code);
@@ -131,10 +137,17 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
       state: "exited",
       exitCode: Number.isInteger(exitCode) ? exitCode : 1,
       timedOut: late === "1",
-      ...(ran !== undefined && Number.isFinite(ranMs) && ranMs >= 0 ? { ranMs } : {}),
+      ...(ran !== undefined && Number.isFinite(ranMs) && ranMs >= 0
+        ? { ranMs }
+        : {}),
     };
   };
-  const writeExit = async (dir: string, exitCode: number, late: boolean, ranMs?: number) => {
+  const writeExit = async (
+    dir: string,
+    exitCode: number,
+    late: boolean,
+    ranMs?: number,
+  ) => {
     if ((await readExit(dir)) !== undefined) return;
     await fs.writeFile(
       path.join(dir, "exit.tmp"),
@@ -176,7 +189,9 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
       )
     ).filter((one) => one !== undefined);
   const keepOnRecord = (dirs: readonly string[]) =>
-    fs.writeFile(options.record, dirs.map((dir) => `${dir}\n`).join(""), { mode: 0o600 });
+    fs.writeFile(options.record, dirs.map((dir) => `${dir}\n`).join(""), {
+      mode: 0o600,
+    });
   let startedSinceCompact = 0;
   const noteStarted = (dir: string) =>
     onRecord(async () => {
@@ -187,7 +202,9 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
       const dirs = await recorded();
       const still = new Set((await runningOf(dirs)).map(({ dir: one }) => one));
       // One being started now has no process id yet: it stays.
-      await keepOnRecord(dirs.filter((one) => still.has(one) || starting.has(one)));
+      await keepOnRecord(
+        dirs.filter((one) => still.has(one) || starting.has(one)),
+      );
     });
 
   const state = async (dir: string): Promise<JobState> => {
@@ -211,7 +228,12 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
 
   const start = async (
     dir: string,
-    job: { command: string; cwd?: string; env?: Readonly<Record<string, string>>; lifeMs: number },
+    job: {
+      command: string;
+      cwd?: string;
+      env?: Readonly<Record<string, string>>;
+      lifeMs: number;
+    },
   ) => {
     await fs.mkdir(dir, { recursive: true });
     await noteStarted(dir);
@@ -283,13 +305,18 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
     child.on("exit", (code, signal) => {
       // A shell that never started is answered for by its error.
       if (child.pid === undefined) return;
-      void over(code ?? 128 + (signal === null ? 0 : (constants.signals[signal] ?? 0)));
+      void over(
+        code ?? 128 + (signal === null ? 0 : (constants.signals[signal] ?? 0)),
+      );
     });
     // The daemon does not wait for it to end before it can exit itself.
     child.unref();
     if (child.pid !== undefined) {
       await fs.writeFile(path.join(dir, "pid"), String(child.pid));
-      await fs.writeFile(path.join(dir, "deadline"), String(Date.now() + job.lifeMs));
+      await fs.writeFile(
+        path.join(dir, "deadline"),
+        String(Date.now() + job.lifeMs),
+      );
     }
   };
 
@@ -310,7 +337,8 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
       stands = await state(dir);
     }
     const size = await sizeOf(dir);
-    if (size === undefined) return { state: "lost", output: "", next: from, kept: true };
+    if (size === undefined)
+      return { state: "lost", output: "", next: from, kept: true };
     // What is sent has to fit in one frame, so past that only the end of it is.
     let begin = Math.min(from, size);
     let note = "";
@@ -328,8 +356,13 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
       }
     }
     let kept = true;
-    if (stands.state === "exited" && removeUnder !== undefined && size <= removeUnder.bytes) {
-      const whole = begin === 0 ? bytes : await fs.readFile(path.join(dir, "output.log"));
+    if (
+      stands.state === "exited" &&
+      removeUnder !== undefined &&
+      size <= removeUnder.bytes
+    ) {
+      const whole =
+        begin === 0 ? bytes : await fs.readFile(path.join(dir, "output.log"));
       let lines = 0;
       for (const byte of whole) if (byte === 10) lines++;
       if (lines <= removeUnder.lines) {
@@ -338,7 +371,12 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
         kept = false;
       }
     }
-    return { ...stands, output: note + bytes.toString("utf8"), next: size, kept };
+    return {
+      ...stands,
+      output: note + bytes.toString("utf8"),
+      next: size,
+      kept,
+    };
   };
 
   const root = options.root;
@@ -351,21 +389,29 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
       const running = await runningOf(await recorded());
       await Promise.all(
         running.map(async ({ dir, pid }) => {
-          await fs.appendFile(path.join(dir, "output.log"), `\n[${why}]\n`).catch(() => {});
+          await fs
+            .appendFile(path.join(dir, "output.log"), `\n[${why}]\n`)
+            .catch(() => {});
           stopGroup(pid, STOP_ALL_KILL_AFTER_MS);
         }),
       );
       const until = Date.now() + STOP_ALL_KILL_AFTER_MS + 1_000;
-      while (running.some(({ pid }) => alive(pid)) && Date.now() < until) await sleep(50);
-      await Promise.all(running.map(({ dir }) => writeExit(dir, 143, false).catch(() => {})));
-      await keepOnRecord(running.filter(({ pid }) => alive(pid)).map(({ dir }) => dir));
+      while (running.some(({ pid }) => alive(pid)) && Date.now() < until)
+        await sleep(50);
+      await Promise.all(
+        running.map(({ dir }) => writeExit(dir, 143, false).catch(() => {})),
+      );
+      await keepOnRecord(
+        running.filter(({ pid }) => alive(pid)).map(({ dir }) => dir),
+      );
     });
   };
 
   const forScope = (scope: string): SandboxJobs => {
     const base = path.join(root, scope.replace(/[^A-Za-z0-9_-]/g, "_"));
     const dirOf = (id: string) => {
-      if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error(`"${id}" cannot name a job`);
+      if (!/^[A-Za-z0-9_-]+$/.test(id))
+        throw new Error(`"${id}" cannot name a job`);
       return path.join(base, id);
     };
     // Every look at a scope's jobs sweeps it, and a busy scope keeps hundreds of folders: they
@@ -383,7 +429,9 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
       }
     };
     const sweep = async () => {
-      const dirs = (await fs.readdir(base).catch(() => [])).map((name) => path.join(base, name));
+      const dirs = (await fs.readdir(base).catch(() => [])).map((name) =>
+        path.join(base, name),
+      );
       for (let at = 0; at < dirs.length; at += SWEEP_AT_ONCE) {
         await Promise.all(dirs.slice(at, at + SWEEP_AT_ONCE).map(sweepOne));
       }
@@ -427,13 +475,19 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
           let late: ReturnType<typeof setTimeout> | undefined;
           await Promise.race([
             entry.over,
-            new Promise((resolve) => (late = setTimeout(resolve, KILL_AFTER_MS + 1_000))),
+            new Promise(
+              (resolve) => (late = setTimeout(resolve, KILL_AFTER_MS + 1_000)),
+            ),
           ]);
           clearTimeout(late);
           return;
         }
         // A job from before the daemon restarted: nobody is listening for its end.
-        for (let waited = 0; alive(pid) && waited < KILL_AFTER_MS + 1_000; waited += 100) {
+        for (
+          let waited = 0;
+          alive(pid) && waited < KILL_AFTER_MS + 1_000;
+          waited += 100
+        ) {
           await sleep(100);
         }
         await writeExit(dir, 143, false);
@@ -458,12 +512,16 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
           const dir = dirOf(id);
           await starting.get(dir);
           if ((await state(dir)).state === "running") {
-            throw Object.assign(new Error(`The job ${id} is still running: stop it first.`), {
-              code: "EBUSY",
-            });
+            throw Object.assign(
+              new Error(`The job ${id} is still running: stop it first.`),
+              {
+                code: "EBUSY",
+              },
+            );
           }
         }
-        for (const id of ids) await fs.rm(dirOf(id), { recursive: true, force: true });
+        for (const id of ids)
+          await fs.rm(dirOf(id), { recursive: true, force: true });
       },
       log: (id) => path.join(dirOf(id), "output.log"),
     };

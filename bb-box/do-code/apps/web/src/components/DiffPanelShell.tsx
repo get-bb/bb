@@ -32,7 +32,10 @@ export function DiffPanelShell(props: {
       )}
     >
       {
-        <div className={getDiffPanelHeaderRowClassName(props.mode)} data-surface-subheader>
+        <div
+          className={getDiffPanelHeaderRowClassName(props.mode)}
+          data-surface-subheader
+        >
           {props.header}
         </div>
       }
@@ -55,9 +58,19 @@ export function DiffFileHeaderSkeleton({
       <Skeleton
         height={12}
         radius="rounded"
-        width={titleWidth === "short" ? "40%" : titleWidth === "medium" ? "50%" : "60%"}
+        width={
+          titleWidth === "short"
+            ? "40%"
+            : titleWidth === "medium"
+              ? "50%"
+              : "60%"
+        }
         className={
-          titleWidth === "short" ? "max-w-52" : titleWidth === "medium" ? "max-w-64" : "max-w-72"
+          titleWidth === "short"
+            ? "max-w-52"
+            : titleWidth === "medium"
+              ? "max-w-64"
+              : "max-w-72"
         }
       />
       <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -68,7 +81,11 @@ export function DiffFileHeaderSkeleton({
   );
 }
 
-function DiffCodeLineSkeleton({ width }: { width: "short" | "medium" | "long" }) {
+function DiffCodeLineSkeleton({
+  width,
+}: {
+  width: "short" | "medium" | "long";
+}) {
   return (
     <div className="flex items-center gap-3">
       <Skeleton height={10} width={20} radius="rounded" className="shrink-0" />

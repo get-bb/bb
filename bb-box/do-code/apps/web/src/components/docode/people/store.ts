@@ -42,7 +42,11 @@ export type PeopleThread = {
     pullRequests?: { number: number; url?: string; state?: string }[];
   } | null;
 };
-export type PeoplePresence = { userId: string; threadId: string | null; typing: boolean };
+export type PeoplePresence = {
+  userId: string;
+  threadId: string | null;
+  typing: boolean;
+};
 
 export type PeopleState = {
   /** The first read is done. */
@@ -89,14 +93,20 @@ export function usePeople(): PeopleState {
 export type PeopleRoster = Pick<PeopleState, "ready" | "me" | "threads">;
 
 /** An operation of the backend by its old door (lib/doCodeCalls.ts), as the person. */
-async function api<T>(path: string, init?: { method?: string; body?: string }): Promise<T> {
+async function api<T>(
+  path: string,
+  init?: { method?: string; body?: string },
+): Promise<T> {
   return callDoor<T>(init?.method ?? "GET", path, {
-    ...(init?.body === undefined ? {} : { body: JSON.parse(init.body) as unknown }),
+    ...(init?.body === undefined
+      ? {}
+      : { body: JSON.parse(init.body) as unknown }),
   });
 }
 const post = <T>(path: string, body: unknown, method = "POST") =>
   api<T>(path, { method, body: JSON.stringify(body) });
-const threadPath = (threadId: string) => `/api/v1/threads/${encodeURIComponent(threadId)}`;
+const threadPath = (threadId: string) =>
+  `/api/v1/threads/${encodeURIComponent(threadId)}`;
 
 const putThread = (thread: PeopleThread, keepViewer = false) => {
   const known = state.threads.get(thread.id);
@@ -117,14 +127,19 @@ const dropThread = (threadId: string) => {
 };
 
 /** Read one thread again: after an event about one this tab has not heard of, or a change. */
-export async function readThread(threadId: string): Promise<PeopleThread | undefined> {
+export async function readThread(
+  threadId: string,
+): Promise<PeopleThread | undefined> {
   try {
     const thread = await api<PeopleThread>(threadPath(threadId));
     putThread(thread);
     return thread;
   } catch (error) {
     // Gone, or no longer theirs: not a backend that was not reached, which keeps what it had.
-    if (error instanceof CallError && (error.status === 404 || error.status === 403)) {
+    if (
+      error instanceof CallError &&
+      (error.status === 404 || error.status === 403)
+    ) {
       dropThread(threadId);
     }
     return undefined;
@@ -143,12 +158,18 @@ type MemberEvent =
 const listThreads = async () => {
   const lists = await Promise.all(
     ["", "&archived=true"].map((archived) =>
-      api<{ threads: PeopleThread[] }>(`/api/v1/threads?scope=all${archived}`).catch(() => ({
+      api<{ threads: PeopleThread[] }>(
+        `/api/v1/threads?scope=all${archived}`,
+      ).catch(() => ({
         threads: [],
       })),
     ),
   );
-  set({ threads: new Map(lists.flatMap((list) => list.threads).map((one) => [one.id, one])) });
+  set({
+    threads: new Map(
+      lists.flatMap((list) => list.threads).map((one) => [one.id, one]),
+    ),
+  });
 };
 
 /**
@@ -174,7 +195,12 @@ function follow() {
     } else if (event.type === "thread.viewer") {
       const known = state.threads.get(event.threadId);
       // Lost here, and told they have no part in it now (they were taken out): not asked for.
-      if (known === undefined && isLostThread(event.threadId) && event.viewer.role === null) return;
+      if (
+        known === undefined &&
+        isLostThread(event.threadId) &&
+        event.viewer.role === null
+      )
+        return;
       if (known === undefined) void readThread(event.threadId);
       else putThread({ ...known, viewer: event.viewer });
     } else if (event.type === "thread.deleted") dropThread(event.threadId);
@@ -210,7 +236,11 @@ function follow() {
  */
 async function readMembers(): Promise<PeopleMember[]> {
   if (!inFrame()) return [];
-  return (await frame().members()).map(({ id, name, email }) => ({ id, name, email }));
+  return (await frame().members()).map(({ id, name, email }) => ({
+    id,
+    name,
+    email,
+  }));
 }
 
 /** Read who is in the workspace again: as a thread someone else created is opened. */
@@ -230,7 +260,10 @@ export function startPeople(): Promise<void> {
   return (started ??= (async () => {
     try {
       // Who this is, the platform said as it opened the frame.
-      const [me, members] = await Promise.all([thisPage().signedIn(), readMembers()]);
+      const [me, members] = await Promise.all([
+        thisPage().signedIn(),
+        readMembers(),
+      ]);
       const user = me === undefined ? null : { id: me.id, name: me.name };
       const owner = inFrame() && frame().me.role === "owner";
       await follow();
@@ -243,8 +276,10 @@ export function startPeople(): Promise<void> {
 }
 
 /** Whether a draft's thread will be private: its own choice, else shared. */
-export const privateOfDraft = (people: PeopleState, draftThreadId: string): boolean =>
-  people.draftPrivate.get(draftThreadId) ?? false;
+export const privateOfDraft = (
+  people: PeopleState,
+  draftThreadId: string,
+): boolean => people.draftPrivate.get(draftThreadId) ?? false;
 /** The person chose in a draft: that draft's own, and nothing else's. */
 export function setDraftPrivate(draftThreadId: string, hidden: boolean) {
   set({ draftPrivate: new Map(state.draftPrivate).set(draftThreadId, hidden) });
@@ -255,10 +290,17 @@ export function setDraftPrivate(draftThreadId: string, hidden: boolean) {
  * that launch. Kept by the page (`ThreadCommands.sayPlace`), so it cannot be lost or late.
  * Returns whether it was said (always, once the page can make commands).
  */
-export async function sayDraftPlace(draftThreadId: string, messageId: string): Promise<boolean> {
+export async function sayDraftPlace(
+  draftThreadId: string,
+  messageId: string,
+): Promise<boolean> {
   const commands = await thisPage().threadCommands();
   if (commands === undefined) return false;
-  commands.sayPlace(draftThreadId, { messageId }, privateOfDraft(state, draftThreadId));
+  commands.sayPlace(
+    draftThreadId,
+    { messageId },
+    privateOfDraft(state, draftThreadId),
+  );
   return true;
 }
 
@@ -267,16 +309,27 @@ export async function sayDraftPlace(draftThreadId: string, messageId: string): P
  * that a run is done, since nothing it waits for is theirs to give; of a teammate's thread that
  * is merely open for reading, nothing.
  */
-export function notifiesOf(people: PeopleState, threadId: string): "all" | "completion" | "none" {
+export function notifiesOf(
+  people: PeopleState,
+  threadId: string,
+): "all" | "completion" | "none" {
   if (accessOf(people, threadId) !== "read") return "all";
   return isWatching(people.threads.get(threadId)) ? "completion" : "none";
 }
 
 export async function watchThread(threadId: string, watching: boolean) {
-  putThread(await post<PeopleThread>(`${threadPath(threadId)}/watch`, { watching }));
+  putThread(
+    await post<PeopleThread>(`${threadPath(threadId)}/watch`, { watching }),
+  );
 }
 export async function setThreadPrivate(threadId: string, hidden: boolean) {
-  putThread(await post<PeopleThread>(threadPath(threadId), { private: hidden }, "PATCH"));
+  putThread(
+    await post<PeopleThread>(
+      threadPath(threadId),
+      { private: hidden },
+      "PATCH",
+    ),
+  );
 }
 /** What the signed-in person may do in a thread, as far as this tab knows. */
 export type ThreadAccess = "unknown" | "write" | "read";
@@ -294,7 +347,8 @@ export function accessOf(people: PeopleRoster, threadId: string): ThreadAccess {
  * files, its terminal): once the thread is known to be theirs. Asked while whose it is is not
  * known yet, a reader's page is refused (422 in the console), as a reader's page is.
  */
-export const asksAsCreator = (access: ThreadAccess): boolean => access === "write";
+export const asksAsCreator = (access: ThreadAccess): boolean =>
+  access === "write";
 
 const madeHere = new Set<string>();
 /** A thread this tab makes: its creator is the person here, before any list says so. */
@@ -322,7 +376,10 @@ export function owns(people: PeopleRoster, thread: PeopleThread): boolean {
  * no other thread started. A sub-thread has the audience of the thread at the top of its tree
  * (the backend refuses to change it there, 409).
  */
-export function choosesAudience(people: PeopleRoster, thread: PeopleThread): boolean {
+export function choosesAudience(
+  people: PeopleRoster,
+  thread: PeopleThread,
+): boolean {
   return owns(people, thread) && thread.parentId === null;
 }
 
@@ -330,8 +387,16 @@ export function choosesAudience(people: PeopleRoster, thread: PeopleThread): boo
  * Whether the thread's creator is no longer a member here: it does not run, and nobody can
  * write in it. Known from who is here (`members()`), as read last.
  */
-export function creatorGone(people: PeopleState, thread: PeopleThread | undefined): boolean {
-  if (thread === undefined || thread.ownerId === null || people.members.length === 0) return false;
+export function creatorGone(
+  people: PeopleState,
+  thread: PeopleThread | undefined,
+): boolean {
+  if (
+    thread === undefined ||
+    thread.ownerId === null ||
+    people.members.length === 0
+  )
+    return false;
   return !people.members.some((member) => member.id === thread.ownerId);
 }
 export const isWatching = (thread: PeopleThread | undefined) =>
@@ -339,15 +404,24 @@ export const isWatching = (thread: PeopleThread | undefined) =>
   (thread?.viewer?.role == null && (thread?.viewer?.inboxAt ?? null) !== null);
 
 /** Who has a thread open now, the signed-in person left out. */
-export function hereIn(people: PeopleState, thread: PeopleThread | undefined): PeopleMember[] {
+export function hereIn(
+  people: PeopleState,
+  thread: PeopleThread | undefined,
+): PeopleMember[] {
   if (thread === undefined) return [];
   const seen = new Set<string>();
   const here: PeopleMember[] = [];
   for (const entry of people.presence) {
-    if (entry.threadId !== thread.id || entry.userId === people.me?.id || seen.has(entry.userId))
+    if (
+      entry.threadId !== thread.id ||
+      entry.userId === people.me?.id ||
+      seen.has(entry.userId)
+    )
       continue;
     seen.add(entry.userId);
-    const member = people.members.find((candidate) => candidate.id === entry.userId);
+    const member = people.members.find(
+      (candidate) => candidate.id === entry.userId,
+    );
     if (member !== undefined) here.push(member);
   }
   return here;

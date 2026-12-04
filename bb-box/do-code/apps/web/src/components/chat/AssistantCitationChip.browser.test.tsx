@@ -44,11 +44,18 @@ function setup() {
   document.body.append(source);
   const range = document.createRange();
   range.selectNodeContents(source);
-  const sourceAnchor = { source, range, viewport: document.body } as AssistantCitationSourceAnchor;
+  const sourceAnchor = {
+    source,
+    range,
+    viewport: document.body,
+  } as AssistantCitationSourceAnchor;
   return { sourceAnchor, [Symbol.dispose]: () => source.remove() };
 }
 
-function mount(sourceAnchor: AssistantCitationSourceAnchor, onSave: () => boolean) {
+function mount(
+  sourceAnchor: AssistantCitationSourceAnchor,
+  onSave: () => boolean,
+) {
   function Composer() {
     const [open, setOpen] = useState(true);
     return (
@@ -63,15 +70,17 @@ function mount(sourceAnchor: AssistantCitationSourceAnchor, onSave: () => boolea
 }
 
 const textarea = () =>
-  document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Comment on selected text"]');
+  document.querySelector<HTMLTextAreaElement>(
+    'textarea[aria-label="Comment on selected text"]',
+  );
 
 async function typeComment(value: string) {
   const input = textarea()!;
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
-      input,
-      value,
-    );
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )!.set!.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }

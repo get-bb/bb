@@ -4,7 +4,9 @@ import { parseDoCodePlace } from "./doCodePlace";
 
 describe("parseDoCodePlace", () => {
   it("reads the machine's name and the folder from a place on a machine", () => {
-    expect(parseDoCodePlace("dc://t_1/sandbox-7f3a/home/user/do-computer")).toEqual({
+    expect(
+      parseDoCodePlace("dc://t_1/sandbox-7f3a/home/user/do-computer"),
+    ).toEqual({
       machine: "sandbox-7f3a",
       path: "/home/user/do-computer",
       folder: "do-computer",
@@ -20,7 +22,9 @@ describe("parseDoCodePlace", () => {
   });
 
   it("has nothing to say about another server's worktree path", () => {
-    expect(parseDoCodePlace("/Users/sawyer/.do-code/worktrees/repo/feature")).toBeNull();
+    expect(
+      parseDoCodePlace("/Users/sawyer/.do-code/worktrees/repo/feature"),
+    ).toBeNull();
     expect(parseDoCodePlace("dc://t_1")).toBeNull();
     expect(parseDoCodePlace(null)).toBeNull();
     expect(parseDoCodePlace(undefined)).toBeNull();

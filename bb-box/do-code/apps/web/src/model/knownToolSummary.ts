@@ -43,12 +43,16 @@ function readResult(value: unknown, depth = 0): ToolResult {
   const failed =
     record.isError === true ||
     record.is_error === true ||
-    (typeof record._tag === "string" && /(?:Error|Failure)$/.test(record._tag)) ||
+    (typeof record._tag === "string" &&
+      /(?:Error|Failure)$/.test(record._tag)) ||
     record.error != null;
   const content = record.structuredContent ?? record.content;
   if (content !== undefined) {
     const result = readResult(content, depth + 1);
-    return { ...(result.data ? { data: result.data } : {}), failed: failed || result.failed };
+    return {
+      ...(result.data ? { data: result.data } : {}),
+      failed: failed || result.failed,
+    };
   }
   return { data: record, failed };
 }
@@ -56,7 +60,9 @@ function readResult(value: unknown, depth = 0): ToolResult {
 function readInput(value: unknown): Record<string, unknown> | undefined {
   const input = readResult(value).data;
   // Historical Cursor items retain the MCP args envelope.
-  return input && typeof input.toolName === "string" ? asRecord(input.args) : input;
+  return input && typeof input.toolName === "string"
+    ? asRecord(input.args)
+    : input;
 }
 
 /** MCP errors can be returned as data even when the provider completed the tool call. */
@@ -81,17 +87,27 @@ export function summarizeKnownToolCalls(
     };
   });
   const completed = results.filter((call) => call.outcome === "completed");
-  const failedCount = results.filter((call) => call.outcome === "failed").length;
+  const failedCount = results.filter(
+    (call) => call.outcome === "failed",
+  ).length;
   const selected = completed.length > 0 ? completed : results;
   const phrase = (past: string, infinitive: string, object: string) =>
     `${completed.length > 0 ? past : `Tried to ${infinitive}`} ${object}`;
   let label: string;
   switch (action) {
     case "secret-request":
-      label = phrase("Asked for", "ask for", quantity(selected.length, "secret"));
+      label = phrase(
+        "Asked for",
+        "ask for",
+        quantity(selected.length, "secret"),
+      );
       break;
     case "html-render":
-      label = phrase("Rendered", "render", quantity(selected.length, "HTML page"));
+      label = phrase(
+        "Rendered",
+        "render",
+        quantity(selected.length, "HTML page"),
+      );
       break;
   }
   return { label, failedCount };

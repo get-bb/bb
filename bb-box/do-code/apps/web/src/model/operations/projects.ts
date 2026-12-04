@@ -13,7 +13,9 @@ export function canCreateProjectInEnvironment(
 export function availableScratchWorkspaceRoot(
   connectionPhase: ConnectionPresentation["phase"] | null | undefined,
 ): string | null {
-  return canCreateProjectInEnvironment(connectionPhase) ? SCRATCH_WORKSPACE_ROOT : null;
+  return canCreateProjectInEnvironment(connectionPhase)
+    ? SCRATCH_WORKSPACE_ROOT
+    : null;
 }
 
 export interface AddProjectRemoteSourceReadinessEntry {

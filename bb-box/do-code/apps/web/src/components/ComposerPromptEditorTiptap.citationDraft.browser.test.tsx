@@ -10,7 +10,10 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { findAssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { act, render } from "../../test/render";
-import { ComposerPromptEditor, type ComposerPromptEditorHandle } from "./ComposerPromptEditor";
+import {
+  ComposerPromptEditor,
+  type ComposerPromptEditorHandle,
+} from "./ComposerPromptEditor";
 
 const citation = {
   version: 1 as const,
@@ -64,7 +67,9 @@ function Composer({
 
 it("keeps an unsaved citation comment when a question takes the composer", async () => {
   const editorRef = createRef<ComposerPromptEditorHandle>();
-  await using screen = await render(<Composer question={false} editorRef={editorRef} />);
+  await using screen = await render(
+    <Composer question={false} editorRef={editorRef} />,
+  );
   const drafts = () => screen.container.querySelector("output")?.dataset;
 
   const sourceAnchor = findAssistantCitationSourceAnchor(document, citation);
@@ -90,5 +95,7 @@ it("keeps an unsaved citation comment when a question takes the composer", async
   expect(drafts()?.prompt).toBe(
     `See ${serializeAssistantCitation(withAssistantCitationComment(citation, "check this"))} `,
   );
-  await expect.element(page.getByLabelText("Edit citation comment")).toBeInTheDocument();
+  await expect
+    .element(page.getByLabelText("Edit citation comment"))
+    .toBeInTheDocument();
 });

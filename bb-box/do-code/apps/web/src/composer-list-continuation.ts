@@ -9,11 +9,19 @@ export interface ComposerListEdit {
 }
 
 type ListMarker =
-  | { kind: "ordered"; indent: string; numberText: string; delimiter: "." | ")"; space: string }
+  | {
+      kind: "ordered";
+      indent: string;
+      numberText: string;
+      delimiter: "." | ")";
+      space: string;
+    }
   | { kind: "task"; indent: string; space: string }
   | { kind: "bullet"; indent: string; bullet: string; space: string };
 
-function parseListMarker(line: string): { marker: ListMarker; markerEnd: number } | null {
+function parseListMarker(
+  line: string,
+): { marker: ListMarker; markerEnd: number } | null {
   const indent = line.match(/^[ \t]*/)?.[0] ?? "";
   const rest = line.slice(indent.length);
   const ordered = rest.match(/^(\d+)([.)])((?:[ \t]+)|\s*$)/);
@@ -39,7 +47,12 @@ function parseListMarker(line: string): { marker: ListMarker; markerEnd: number 
   const bullet = rest.match(/^([-*+])((?:[ \t]+)|\s*$)/);
   if (bullet && bullet[1] !== undefined) {
     return {
-      marker: { kind: "bullet", indent, bullet: bullet[1], space: bullet[2] ?? "" },
+      marker: {
+        kind: "bullet",
+        indent,
+        bullet: bullet[1],
+        space: bullet[2] ?? "",
+      },
       markerEnd: indent.length + bullet[0].length,
     };
   }
@@ -107,7 +120,11 @@ function renumberFollowingItems(
     if (line.trim() === "" || width < baseWidth) break;
     if (width > baseWidth) continue;
     const parsed = parseListMarker(line);
-    if (parsed?.marker.kind !== "ordered" || parsed.marker.delimiter !== marker.delimiter) break;
+    if (
+      parsed?.marker.kind !== "ordered" ||
+      parsed.marker.delimiter !== marker.delimiter
+    )
+      break;
 
     const current = parsed.marker;
     const numberStart = lineStart + current.indent.length;
@@ -124,11 +141,14 @@ function renumberFollowingItems(
   return parts.length === 0 ? null : { end: copiedUntil, text: parts.join("") };
 }
 
-function inlineTokenRanges(value: string): Array<{ start: number; end: number }> {
+function inlineTokenRanges(
+  value: string,
+): Array<{ start: number; end: number }> {
   const ranges: Array<{ start: number; end: number }> = [];
   let offset = 0;
   for (const segment of splitPromptIntoComposerSegments(value)) {
-    const end = offset + (segment.type === "text" ? segment.text : segment.source).length;
+    const end =
+      offset + (segment.type === "text" ? segment.text : segment.source).length;
     if (segment.type !== "text") ranges.push({ start: offset, end });
     offset = end;
   }
@@ -142,15 +162,22 @@ function isInsideInlineToken(
   return tokens.some((range) => cursor > range.start && cursor < range.end);
 }
 
-function currentLine(value: string, cursor: number): { start: number; end: number; text: string } {
+function currentLine(
+  value: string,
+  cursor: number,
+): { start: number; end: number; text: string } {
   const start = value.lastIndexOf("\n", cursor - 1) + 1;
   const endIndex = value.indexOf("\n", cursor);
   const end = endIndex === -1 ? value.length : endIndex;
   return { start, end, text: value.slice(start, end) };
 }
 
-export function listContinuationForEnter(value: string, cursor: number): ComposerListEdit | null {
-  if (!Number.isInteger(cursor) || cursor < 0 || cursor > value.length) return null;
+export function listContinuationForEnter(
+  value: string,
+  cursor: number,
+): ComposerListEdit | null {
+  if (!Number.isInteger(cursor) || cursor < 0 || cursor > value.length)
+    return null;
   const line = currentLine(value, cursor);
   const parsed = parseListMarker(line.text);
   if (!parsed || parsed.marker.space === "") return null;
@@ -175,7 +202,8 @@ export function listContinuationForEnter(value: string, cursor: number): Compose
       return {
         start: cursor,
         end: renumbered.end,
-        replacement: insertion + value.slice(cursor, line.end) + renumbered.text,
+        replacement:
+          insertion + value.slice(cursor, line.end) + renumbered.text,
         cursorAfter,
       };
     }
@@ -188,9 +216,20 @@ export function listIndentForTab(
   start: number,
   end: number,
 ): ComposerListEdit | null {
-  if (!Number.isInteger(start) || start !== end || start < 0 || start > value.length) return null;
+  if (
+    !Number.isInteger(start) ||
+    start !== end ||
+    start < 0 ||
+    start > value.length
+  )
+    return null;
   const line = currentLine(value, start);
   if (!parseListMarker(line.text)) return null;
   if (isInsideInlineToken(inlineTokenRanges(value), start)) return null;
-  return { start: line.start, end: line.start, replacement: "  ", cursorAfter: start + 2 };
+  return {
+    start: line.start,
+    end: line.start,
+    replacement: "  ",
+    cursorAfter: start + 2,
+  };
 }

@@ -51,7 +51,11 @@ export function resolveBrowserProfiles(
   for (const profile of userProfiles) {
     if (seen.has(profile.id)) continue;
     seen.add(profile.id);
-    resolved.push(profile.kind === "persistent" ? profile : { ...profile, kind: "persistent" });
+    resolved.push(
+      profile.kind === "persistent"
+        ? profile
+        : { ...profile, kind: "persistent" },
+    );
   }
   return resolved;
 }

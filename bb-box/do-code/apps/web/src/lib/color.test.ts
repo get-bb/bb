@@ -3,7 +3,15 @@ import { describe, expect, it } from "vite-plus/test";
 import { hexToHsv, hsvToHex } from "./color";
 
 describe("picker color conversion", () => {
-  it.each(["#000000", "#ffffff", "#808080", "#ff0000", "#00ff00", "#0000ff", "#2563eb"])(
+  it.each([
+    "#000000",
+    "#ffffff",
+    "#808080",
+    "#ff0000",
+    "#00ff00",
+    "#0000ff",
+    "#2563eb",
+  ])(
     "round trips %s through HSV without changing the persisted color",
     (hex) => {
       const { h, s, v } = hexToHsv(hex);

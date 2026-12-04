@@ -28,10 +28,29 @@
  * The shell says whether it draws itself light or dark: `onTheme`, which @bb-box/ui's provider
  * follows (app-kit/react's `useTheme`).
  */
-import type { Api, EventOf, InputOf, OperationName, OutputOf, TopicName } from "./api.ts";
-import { type BackendState, BbError, type ConnectionState, events, failure, run } from "./live.ts";
+import type {
+  Api,
+  EventOf,
+  InputOf,
+  OperationName,
+  OutputOf,
+  TopicName,
+} from "./api.ts";
+import {
+  type BackendState,
+  BbError,
+  type ConnectionState,
+  events,
+  failure,
+  run,
+} from "./live.ts";
 
-export { type BackendState, BbError, type ConnectionState, retryMs } from "./live.ts";
+export {
+  type BackendState,
+  BbError,
+  type ConnectionState,
+  retryMs,
+} from "./live.ts";
 
 export interface Me {
   readonly id: string;
@@ -43,7 +62,10 @@ export interface Me {
 export interface Workspace {
   readonly id: string;
   readonly name: string;
-  readonly apis: Record<string, { readonly operations: string[]; readonly topics: string[] }>;
+  readonly apis: Record<
+    string,
+    { readonly operations: string[]; readonly topics: string[] }
+  >;
 }
 
 /** How long a call may wait for its answer, unless the call says otherwise. */
@@ -132,7 +154,10 @@ export interface Session {
   /** Where the app should start, from the shell's address: path, query and fragment. */
   readonly path: string;
   /** A client for one API, in the home workspace unless another is named. */
-  api<A extends Api>(name: A["name"], options?: { workspace?: string }): Client<A>;
+  api<A extends Api>(
+    name: A["name"],
+    options?: { workspace?: string },
+  ): Client<A>;
   /** Raw routes of an app (this one unless another is named), in the home workspace. */
   raw(appId?: string): Raw;
   /**
@@ -178,7 +203,12 @@ const tokenAskMs = 5000;
 const tokenAsks = 3;
 
 const unavailable = () =>
-  new BbError("Unavailable", "The platform cannot be reached right now.", 503, "platform");
+  new BbError(
+    "Unavailable",
+    "The platform cannot be reached right now.",
+    503,
+    "platform",
+  );
 
 /**
  * The element a frame is in, `window.frameElement`, is null in an app's frame, whose origin is
@@ -189,7 +219,10 @@ const unavailable = () =>
 const quietFrameElement = () => {
   if (typeof window === "undefined") return;
   try {
-    Object.defineProperty(window, "frameElement", { configurable: true, get: () => null });
+    Object.defineProperty(window, "frameElement", {
+      configurable: true,
+      get: () => null,
+    });
   } catch {
     // Kept as the browser has it.
   }
@@ -202,12 +235,16 @@ export const connect = (): Promise<Session> =>
     // this document holds (docs/protocol/4-frames.md).
     const channel = new MessageChannel();
     const shell = channel.port1;
-    const post = (message: Record<string, unknown>) => shell.postMessage({ bb: 1, ...message });
+    const post = (message: Record<string, unknown>) =>
+      shell.postMessage({ bb: 1, ...message });
     const navigateListeners = new Set<(path: string) => void>();
     let theme: Theme = "light";
     const themeListeners = new Set<(theme: Theme) => void>();
     /** The `open`s the shell has not answered yet, by the number each was asked with. */
-    const opening = new Map<number, { resolve: () => void; reject: (error: BbError) => void }>();
+    const opening = new Map<
+      number,
+      { resolve: () => void; reject: (error: BbError) => void }
+    >();
     let opens = 0;
     /** Who waits for a token from the shell; every answer settles all of them. */
     let tokenWaiters: Array<{
@@ -231,7 +268,8 @@ export const connect = (): Promise<Session> =>
 
     shell.onmessage = (event) => {
       const message = event.data as Message;
-      if (typeof message !== "object" || message === null || message.bb !== 1) return;
+      if (typeof message !== "object" || message === null || message.bb !== 1)
+        return;
       if (message.type === "init") {
         token = String(message["token"]);
         expiresAt = Number(message["expiresAt"]);
@@ -261,7 +299,8 @@ export const connect = (): Promise<Session> =>
           post({ type: "signed-out-seen" });
         }
       } else if (message.type === "navigate") {
-        for (const listener of navigateListeners) listener(String(message["path"]));
+        for (const listener of navigateListeners)
+          listener(String(message["path"]));
       } else if (message.type === "theme") {
         const next: Theme = message["theme"] === "dark" ? "dark" : "light";
         if (next === theme) return;
@@ -271,12 +310,19 @@ export const connect = (): Promise<Session> =>
         const asked = opening.get(Number(message["ask"]));
         if (asked === undefined) return;
         opening.delete(Number(message["ask"]));
-        const refusal = message["refusal"] as { name?: unknown; message?: unknown } | undefined;
+        const refusal = message["refusal"] as
+          | { name?: unknown; message?: unknown }
+          | undefined;
         if (refusal === undefined) asked.resolve();
         else {
           const name = String(refusal.name);
           asked.reject(
-            new BbError(name, String(refusal.message), name === "NotFound" ? 404 : 400, "platform"),
+            new BbError(
+              name,
+              String(refusal.message),
+              name === "NotFound" ? 404 : 400,
+              "platform",
+            ),
           );
         }
       }
@@ -342,7 +388,12 @@ export const connect = (): Promise<Session> =>
       };
       const send = async (bearer: string | undefined) => {
         if (bearer === undefined) {
-          throw new BbError("Unauthenticated", "You are signed out.", 401, "platform");
+          throw new BbError(
+            "Unauthenticated",
+            "You are signed out.",
+            401,
+            "platform",
+          );
         }
         const headers = new Headers(init.headers);
         headers.set("authorization", `Bearer ${bearer}`);
@@ -370,7 +421,10 @@ export const connect = (): Promise<Session> =>
         home,
         workspaces: init["workspaces"] as Workspace[],
         path: String(init["path"] ?? "/"),
-        api: <A extends Api>(name: string, options: { workspace?: string } = {}): Client<A> => ({
+        api: <A extends Api>(
+          name: string,
+          options: { workspace?: string } = {},
+        ): Client<A> => ({
           call: async (operation, input, callOptions = {}) => {
             const workspace = options.workspace ?? home;
             const limit = callOptions.timeoutMs ?? callTimeoutMs;
@@ -458,7 +512,10 @@ export const connect = (): Promise<Session> =>
           return {
             // A redirect is handed back, not followed: it would carry the token with it.
             fetch: async (path, request = {}) =>
-              authorized(address(path).href, { ...request, redirect: "manual" }),
+              authorized(address(path).href, {
+                ...request,
+                redirect: "manual",
+              }),
             socket: async (path) => {
               const url = address(path);
               const bearer = await currentToken();
@@ -494,9 +551,12 @@ export const connect = (): Promise<Session> =>
           return () => stateListeners.delete(listener);
         },
         members: async () => {
-          const response = await authorized(`/api/w/${encodeURIComponent(home)}/members`, {
-            signal: AbortSignal.timeout(callTimeoutMs),
-          }).catch((error: unknown) => {
+          const response = await authorized(
+            `/api/w/${encodeURIComponent(home)}/members`,
+            {
+              signal: AbortSignal.timeout(callTimeoutMs),
+            },
+          ).catch((error: unknown) => {
             throw error instanceof BbError ? error : unavailable();
           });
           if (!response.ok) throw await failure(response);

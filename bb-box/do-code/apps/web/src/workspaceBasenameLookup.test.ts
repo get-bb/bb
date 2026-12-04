@@ -13,7 +13,9 @@ describe("needsWorkspaceBasenameLookup", () => {
   });
 
   it("leaves anything with a directory alone", () => {
-    expect(needsWorkspaceBasenameLookup("apps/web/src/components/ChatView.tsx")).toBe(false);
+    expect(
+      needsWorkspaceBasenameLookup("apps/web/src/components/ChatView.tsx"),
+    ).toBe(false);
     expect(needsWorkspaceBasenameLookup("apps\\web\\ChatView.tsx")).toBe(false);
     expect(needsWorkspaceBasenameLookup(".")).toBe(false);
     expect(needsWorkspaceBasenameLookup("..")).toBe(false);
@@ -23,7 +25,10 @@ describe("needsWorkspaceBasenameLookup", () => {
 
 describe("pickWorkspaceBasenameMatch", () => {
   const entries = [
-    { path: "apps/web/src/components/ChatView.test.tsx", kind: "file" as const },
+    {
+      path: "apps/web/src/components/ChatView.test.tsx",
+      kind: "file" as const,
+    },
     { path: "apps/web/src/components/ChatView.tsx", kind: "file" as const },
   ];
 

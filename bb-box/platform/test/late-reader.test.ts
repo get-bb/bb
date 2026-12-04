@@ -8,7 +8,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, expect, test } from "vitest";
 import { engines, launch } from "./browsers.ts";
-import { appsDir, cleanUp, frameCall, helloApp, Person, startPlatform } from "./platform.ts";
+import {
+  appsDir,
+  cleanUp,
+  frameCall,
+  helloApp,
+  Person,
+  startPlatform,
+} from "./platform.ts";
 
 afterAll(cleanUp);
 
@@ -25,11 +32,15 @@ const ours = (prefix: string) => {
       continue;
     }
     const name = stat.slice(stat.indexOf("(") + 1, stat.lastIndexOf(")"));
-    parent.set(Number(entry), Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]));
+    parent.set(
+      Number(entry),
+      Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]),
+    );
     if (name.startsWith(prefix)) named.push(Number(entry));
   }
   return named.filter((pid) => {
-    for (let at = pid; at > 1; at = parent.get(at) ?? 0) if (at === process.pid) return true;
+    for (let at = pid; at > 1; at = parent.get(at) ?? 0)
+      if (at === process.pid) return true;
     return false;
   });
 };
@@ -79,7 +90,10 @@ test.runIf(engines.includes("webkit"))(
         try {
           const answer = await fetch(`${platform.url}/bb/publish`, {
             method: "POST",
-            headers: { authorization: `Bearer ${appToken}`, "content-type": "application/json" },
+            headers: {
+              authorization: `Bearer ${appToken}`,
+              "content-type": "application/json",
+            },
             body: JSON.stringify({
               topic: "counter",
               event: { type: "count", value, padding: "x".repeat(2000) },
@@ -87,7 +101,9 @@ test.runIf(engines.includes("webkit"))(
           });
           expect(answer.status).toBe(200);
           // Long enough for the event and the line 10 ms after it to wait for WebKit together.
-          await new Promise((resolve) => setTimeout(resolve, published + 60 - Date.now()));
+          await new Promise((resolve) =>
+            setTimeout(resolve, published + 60 - Date.now()),
+          );
         } finally {
           for (const pid of network) process.kill(pid, "SIGCONT");
         }

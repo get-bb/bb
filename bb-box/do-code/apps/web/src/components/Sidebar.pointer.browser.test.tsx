@@ -20,7 +20,9 @@ function pointer(type: string, values: PointerEventInit = {}) {
 }
 
 function gesture(
-  extraOptions: Partial<ConstructorParameters<typeof SidebarPointerSensor>[0]["options"]> = {},
+  extraOptions: Partial<
+    ConstructorParameters<typeof SidebarPointerSensor>[0]["options"]
+  > = {},
 ) {
   const callbacks = {
     onStart: vi.fn(),
@@ -36,7 +38,9 @@ function gesture(
     event: pointer("pointerdown"),
     options: { distance: 6, onAttach: vi.fn(), onFinish, ...extraOptions },
     ...callbacks,
-  } as unknown as SensorProps<ConstructorParameters<typeof SidebarPointerSensor>[0]["options"]>;
+  } as unknown as SensorProps<
+    ConstructorParameters<typeof SidebarPointerSensor>[0]["options"]
+  >;
   const sensor = new SidebarPointerSensor(props);
   sensors.push(sensor);
   return { sensor, onFinish, ...callbacks };
@@ -46,7 +50,9 @@ function setup() {
   const stack = new DisposableStack();
   stack.use(fakeTimers());
   hidden = false;
-  stack.use(vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden));
+  stack.use(
+    vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden),
+  );
   stack.defer(() => {
     for (const sensor of sensors.splice(0)) sensor.cancel();
     // Cancelled sensors keep suppressing clicks on the shared document until the next press.
@@ -91,33 +97,40 @@ describe("sidebar pointer lifecycle", () => {
     },
     pagehide: () => window.dispatchEvent(new Event("pagehide")),
     resize: () => window.dispatchEvent(new Event("resize")),
-    escape: () => document.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape" })),
+    escape: () =>
+      document.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape" })),
     pointercancel: () => document.dispatchEvent(pointer("pointercancel")),
     "missed release": () =>
-      document.dispatchEvent(pointer("pointermove", { buttons: 0, clientY: 100 })),
+      document.dispatchEvent(
+        pointer("pointermove", { buttons: 0, clientY: 100 }),
+      ),
   };
   for (const [name, interrupt] of Object.entries(interruptions)) {
-    it.each([false, true])(`cancels on ${name}, started=%s, and ignores late events`, (started) => {
-      using _environment = setup();
-      const drag = gesture();
-      if (started) document.dispatchEvent(pointer("pointermove", { clientY: 20 }));
-      interrupt();
-      document.dispatchEvent(pointer("pointermove", { clientY: 100 }));
-      document.dispatchEvent(pointer("pointerup", { buttons: 0 }));
-      drag.sensor.cancel();
-      expect(drag.onCancel).toHaveBeenCalledOnce();
-      expect(drag.onEnd).not.toHaveBeenCalled();
-      expect(drag.onFinish).toHaveBeenCalledOnce();
-      expect(drag.onStart).toHaveBeenCalledTimes(started ? 1 : 0);
-      expect(drag.onAbort).toHaveBeenCalledTimes(started ? 0 : 1);
+    it.each([false, true])(
+      `cancels on ${name}, started=%s, and ignores late events`,
+      (started) => {
+        using _environment = setup();
+        const drag = gesture();
+        if (started)
+          document.dispatchEvent(pointer("pointermove", { clientY: 20 }));
+        interrupt();
+        document.dispatchEvent(pointer("pointermove", { clientY: 100 }));
+        document.dispatchEvent(pointer("pointerup", { buttons: 0 }));
+        drag.sensor.cancel();
+        expect(drag.onCancel).toHaveBeenCalledOnce();
+        expect(drag.onEnd).not.toHaveBeenCalled();
+        expect(drag.onFinish).toHaveBeenCalledOnce();
+        expect(drag.onStart).toHaveBeenCalledTimes(started ? 1 : 0);
+        expect(drag.onAbort).toHaveBeenCalledTimes(started ? 0 : 1);
 
-      hidden = false;
-      const next = gesture();
-      document.dispatchEvent(pointer("pointermove", { clientY: 20 }));
-      document.dispatchEvent(pointer("pointerup", { buttons: 0 }));
-      expect(next.onStart).toHaveBeenCalledOnce();
-      expect(next.onEnd).toHaveBeenCalledOnce();
-    });
+        hidden = false;
+        const next = gesture();
+        document.dispatchEvent(pointer("pointermove", { clientY: 20 }));
+        document.dispatchEvent(pointer("pointerup", { buttons: 0 }));
+        expect(next.onStart).toHaveBeenCalledOnce();
+        expect(next.onEnd).toHaveBeenCalledOnce();
+      },
+    );
   }
 
   it("hands claimed moves and drops to the context handlers and cancels the sort", () => {
@@ -126,12 +139,18 @@ describe("sidebar pointer lifecycle", () => {
     const onDrop = vi.fn((point: { x: number; y: number }) => point.x > 50);
     const drag = gesture({ onMove, onDrop });
     document.dispatchEvent(pointer("pointermove", { clientY: 20 }));
-    document.dispatchEvent(pointer("pointermove", { clientX: 30, clientY: 30 }));
+    document.dispatchEvent(
+      pointer("pointermove", { clientX: 30, clientY: 30 }),
+    );
     expect(drag.onMove).toHaveBeenNthCalledWith(1, { x: 10, y: 20 });
     expect(drag.onMove).toHaveBeenNthCalledWith(2, { x: 30, y: 30 });
-    document.dispatchEvent(pointer("pointermove", { clientX: 90, clientY: 30 }));
+    document.dispatchEvent(
+      pointer("pointermove", { clientX: 90, clientY: 30 }),
+    );
     expect(drag.onMove).toHaveBeenCalledTimes(2);
-    document.dispatchEvent(pointer("pointerup", { buttons: 0, clientX: 90, clientY: 30 }));
+    document.dispatchEvent(
+      pointer("pointerup", { buttons: 0, clientX: 90, clientY: 30 }),
+    );
     expect(onDrop).toHaveBeenCalledExactlyOnceWith({ x: 90, y: 30 });
     expect(drag.onCancel).toHaveBeenCalledOnce();
     expect(drag.onEnd).not.toHaveBeenCalled();
@@ -139,7 +158,9 @@ describe("sidebar pointer lifecycle", () => {
 
     const inside = gesture({ onMove, onDrop });
     document.dispatchEvent(pointer("pointermove", { clientY: 20 }));
-    document.dispatchEvent(pointer("pointerup", { buttons: 0, clientX: 10, clientY: 20 }));
+    document.dispatchEvent(
+      pointer("pointerup", { buttons: 0, clientX: 10, clientY: 20 }),
+    );
     expect(inside.onEnd).toHaveBeenCalledOnce();
     expect(inside.onCancel).not.toHaveBeenCalled();
   });
@@ -149,12 +170,20 @@ describe("sidebar pointer lifecycle", () => {
     const onDrop = vi.fn((point: { x: number; y: number }) => point.x > 50);
     const drag = gesture({ onMove: (point) => point.x > 50, onDrop });
     document.dispatchEvent(pointer("pointermove", { clientY: 20 }));
-    document.dispatchEvent(pointer("pointermove", { clientX: 90, clientY: 30 }));
+    document.dispatchEvent(
+      pointer("pointermove", { clientX: 90, clientY: 30 }),
+    );
 
     // Native desktop releases can report the released button on the final move.
-    document.dispatchEvent(pointer("pointermove", { buttons: 0, clientX: 94, clientY: 32 }));
-    document.dispatchEvent(pointer("pointerup", { buttons: 0, clientX: 94, clientY: 32 }));
-    document.dispatchEvent(pointer("pointermove", { buttons: 0, clientX: 100, clientY: 40 }));
+    document.dispatchEvent(
+      pointer("pointermove", { buttons: 0, clientX: 94, clientY: 32 }),
+    );
+    document.dispatchEvent(
+      pointer("pointerup", { buttons: 0, clientX: 94, clientY: 32 }),
+    );
+    document.dispatchEvent(
+      pointer("pointermove", { buttons: 0, clientX: 100, clientY: 40 }),
+    );
 
     expect(onDrop).toHaveBeenCalledExactlyOnceWith({ x: 94, y: 32 });
     expect(drag.onCancel).toHaveBeenCalledOnce();
@@ -166,9 +195,15 @@ describe("sidebar pointer lifecycle", () => {
     using _environment = setup();
     const onDrop = vi.fn((point: { x: number; y: number }) => point.x > 50);
     const drag = gesture({ onMove: (point) => point.x > 50, onDrop });
-    document.dispatchEvent(pointer("pointermove", { clientX: 90, clientY: 30 }));
-    document.dispatchEvent(pointer("pointermove", { buttons: 0, clientX: 30, clientY: 40 }));
-    document.dispatchEvent(pointer("pointerup", { buttons: 0, clientX: 30, clientY: 40 }));
+    document.dispatchEvent(
+      pointer("pointermove", { clientX: 90, clientY: 30 }),
+    );
+    document.dispatchEvent(
+      pointer("pointermove", { buttons: 0, clientX: 30, clientY: 40 }),
+    );
+    document.dispatchEvent(
+      pointer("pointerup", { buttons: 0, clientX: 30, clientY: 40 }),
+    );
 
     expect(onDrop).toHaveBeenCalledExactlyOnceWith({ x: 30, y: 40 });
     expect(drag.onCancel).toHaveBeenCalledOnce();
@@ -180,8 +215,12 @@ describe("sidebar pointer lifecycle", () => {
     using _environment = setup();
     const onDrop = vi.fn(() => true);
     const drag = gesture({ onDrop });
-    document.dispatchEvent(pointer("pointermove", { buttons: 0, clientX: 90, clientY: 30 }));
-    document.dispatchEvent(pointer("pointerup", { buttons: 0, clientX: 90, clientY: 30 }));
+    document.dispatchEvent(
+      pointer("pointermove", { buttons: 0, clientX: 90, clientY: 30 }),
+    );
+    document.dispatchEvent(
+      pointer("pointerup", { buttons: 0, clientX: 90, clientY: 30 }),
+    );
 
     expect(onDrop).not.toHaveBeenCalled();
     expect(drag.onStart).not.toHaveBeenCalled();
@@ -196,47 +235,65 @@ describe("sidebar pointer lifecycle", () => {
       onDrop: (point) => point.x > 50,
     });
     document.dispatchEvent(pointer("pointermove", { clientY: 20 }));
-    document.dispatchEvent(pointer("pointermove", { clientX: 30, clientY: 30 }));
-    document.dispatchEvent(pointer("pointermove", { clientX: 90, clientY: 100 }));
-    document.dispatchEvent(pointer("pointermove", { clientX: 90, clientY: 200 }));
+    document.dispatchEvent(
+      pointer("pointermove", { clientX: 30, clientY: 30 }),
+    );
+    document.dispatchEvent(
+      pointer("pointermove", { clientX: 90, clientY: 100 }),
+    );
+    document.dispatchEvent(
+      pointer("pointermove", { clientX: 90, clientY: 200 }),
+    );
     expect(drag.onMove).toHaveBeenCalledTimes(2);
     expect(drag.onMove).toHaveBeenLastCalledWith({ x: 30, y: 30 });
 
-    document.dispatchEvent(pointer("pointermove", { clientX: 30, clientY: 60 }));
+    document.dispatchEvent(
+      pointer("pointermove", { clientX: 30, clientY: 60 }),
+    );
     expect(drag.onMove).toHaveBeenLastCalledWith({ x: 30, y: 60 });
-    document.dispatchEvent(pointer("pointerup", { buttons: 0, clientX: 30, clientY: 60 }));
+    document.dispatchEvent(
+      pointer("pointerup", { buttons: 0, clientX: 30, clientY: 60 }),
+    );
     expect(drag.onEnd).toHaveBeenCalledOnce();
     expect(drag.onCancel).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])("suppresses a cancelled release click, started=%s", (started) => {
-    using _environment = setup();
-    const drag = gesture();
-    if (started) document.dispatchEvent(pointer("pointermove", { clientY: 20 }));
-    drag.sensor.cancel();
-    vi.advanceTimersByTime(1000);
-    const releaseClick = new Event("click");
-    const releasePropagation = vi.spyOn(releaseClick, "stopPropagation");
-    document.dispatchEvent(releaseClick);
-    expect(releasePropagation).toHaveBeenCalledOnce();
-    document.dispatchEvent(pointer("pointerdown"));
-    const nextClick = new Event("click");
-    const nextPropagation = vi.spyOn(nextClick, "stopPropagation");
-    document.dispatchEvent(nextClick);
-    expect(nextPropagation).not.toHaveBeenCalled();
-  });
+  it.each([false, true])(
+    "suppresses a cancelled release click, started=%s",
+    (started) => {
+      using _environment = setup();
+      const drag = gesture();
+      if (started)
+        document.dispatchEvent(pointer("pointermove", { clientY: 20 }));
+      drag.sensor.cancel();
+      vi.advanceTimersByTime(1000);
+      const releaseClick = new Event("click");
+      const releasePropagation = vi.spyOn(releaseClick, "stopPropagation");
+      document.dispatchEvent(releaseClick);
+      expect(releasePropagation).toHaveBeenCalledOnce();
+      document.dispatchEvent(pointer("pointerdown"));
+      const nextClick = new Event("click");
+      const nextPropagation = vi.spyOn(nextClick, "stopPropagation");
+      document.dispatchEvent(nextClick);
+      expect(nextPropagation).not.toHaveBeenCalled();
+    },
+  );
 
-  it.each([false, true])("allows a fresh click after an outside release, started=%s", (started) => {
-    using _environment = setup();
-    const drag = gesture();
-    if (started) document.dispatchEvent(pointer("pointermove", { clientY: 20 }));
-    drag.sensor.cancel();
-    document.dispatchEvent(pointer("pointerdown"));
-    const click = new Event("click");
-    const propagation = vi.spyOn(click, "stopPropagation");
-    document.dispatchEvent(click);
-    expect(propagation).not.toHaveBeenCalled();
-  });
+  it.each([false, true])(
+    "allows a fresh click after an outside release, started=%s",
+    (started) => {
+      using _environment = setup();
+      const drag = gesture();
+      if (started)
+        document.dispatchEvent(pointer("pointermove", { clientY: 20 }));
+      drag.sensor.cancel();
+      document.dispatchEvent(pointer("pointerdown"));
+      const click = new Event("click");
+      const propagation = vi.spyOn(click, "stopPropagation");
+      document.dispatchEvent(click);
+      expect(propagation).not.toHaveBeenCalled();
+    },
+  );
 
   it("does not move after cancellation during activation", () => {
     using _environment = setup();
@@ -251,7 +308,9 @@ describe("sidebar pointer lifecycle", () => {
   it("ignores events from other pointers", () => {
     using _environment = setup();
     const drag = gesture();
-    document.dispatchEvent(pointer("pointermove", { pointerId: 2, buttons: 0, clientY: 100 }));
+    document.dispatchEvent(
+      pointer("pointermove", { pointerId: 2, buttons: 0, clientY: 100 }),
+    );
     document.dispatchEvent(pointer("pointercancel", { pointerId: 2 }));
     document.dispatchEvent(pointer("pointerup", { pointerId: 2 }));
     expect(drag.onStart).not.toHaveBeenCalled();
@@ -260,24 +319,28 @@ describe("sidebar pointer lifecycle", () => {
     expect(drag.onStart).toHaveBeenCalledOnce();
   });
 
-  it.each([false, true])("cancels when search unmounts the list, started=%s", async (started) => {
-    using _environment = setup();
-    let drag: ReturnType<typeof gesture> | undefined;
-    await using screen = await render(
-      <StrictMode>
-        <SidebarDragLifecycle onUnmount={() => drag?.sensor.cancel()} />
-      </StrictMode>,
-    );
-    drag = gesture();
-    if (started) document.dispatchEvent(pointer("pointermove", { clientY: 20 }));
-    await screen.unmount();
-    document.dispatchEvent(pointer("pointermove", { clientY: 100 }));
-    document.dispatchEvent(pointer("pointerup", { buttons: 0 }));
-    expect(drag.onStart).toHaveBeenCalledTimes(started ? 1 : 0);
-    expect(drag.onCancel).toHaveBeenCalledOnce();
-    expect(drag.onEnd).not.toHaveBeenCalled();
-    expect(drag.onFinish).toHaveBeenCalledOnce();
-  });
+  it.each([false, true])(
+    "cancels when search unmounts the list, started=%s",
+    async (started) => {
+      using _environment = setup();
+      let drag: ReturnType<typeof gesture> | undefined;
+      await using screen = await render(
+        <StrictMode>
+          <SidebarDragLifecycle onUnmount={() => drag?.sensor.cancel()} />
+        </StrictMode>,
+      );
+      drag = gesture();
+      if (started)
+        document.dispatchEvent(pointer("pointermove", { clientY: 20 }));
+      await screen.unmount();
+      document.dispatchEvent(pointer("pointermove", { clientY: 100 }));
+      document.dispatchEvent(pointer("pointerup", { buttons: 0 }));
+      expect(drag.onStart).toHaveBeenCalledTimes(started ? 1 : 0);
+      expect(drag.onCancel).toHaveBeenCalledOnce();
+      expect(drag.onEnd).not.toHaveBeenCalled();
+      expect(drag.onFinish).toHaveBeenCalledOnce();
+    },
+  );
 
   it("detaches a cancelled sensor before a replacement gesture starts", () => {
     using _environment = setup();

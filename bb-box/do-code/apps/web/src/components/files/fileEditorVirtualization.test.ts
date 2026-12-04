@@ -5,13 +5,23 @@ import {
   type FileContents,
 } from "@pierre/diffs";
 import { Editor, TextDocument } from "@pierre/diffs/edit";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 const renderingManagerUrl = new URL(
   "./managers/UniversalRenderingManager.js",
   import.meta.resolve("@pierre/diffs"),
 );
-const { clearRenderQueue } = (await import(/* @vite-ignore */ renderingManagerUrl.href)) as {
+const { clearRenderQueue } = (await import(
+  /* @vite-ignore */ renderingManagerUrl.href
+)) as {
   clearRenderQueue(): void;
 };
 
@@ -94,7 +104,8 @@ function drainRenderFrames() {
   const errors = vi.spyOn(console, "error");
   try {
     for (let frame = 0; animationFrames.size > 0; frame += 1) {
-      if (frame === 10) throw new Error("The production render queue did not settle");
+      if (frame === 10)
+        throw new Error("The production render queue did not settle");
       const callbacks = [...animationFrames.values()];
       animationFrames.clear();
       for (const callback of callbacks) callback(frame);
@@ -119,7 +130,9 @@ class MeasuredFile extends VirtualizedFile {
   override top = 0;
   override onRender = () => false;
 
-  override __attachEditor(editor: Parameters<VirtualizedFile["__attachEditor"]>[0]) {
+  override __attachEditor(
+    editor: Parameters<VirtualizedFile["__attachEditor"]>[0],
+  ) {
     this.editor = editor;
     return () => {
       this.editor = undefined;
@@ -129,7 +142,9 @@ class MeasuredFile extends VirtualizedFile {
   async initialize(file: FileContents) {
     this.updateCodeViewLayout(file, 0);
     // Document changes require the session an attached editor installs.
-    (this as unknown as { installEditSession(file: FileContents): void }).installEditSession(file);
+    (
+      this as unknown as { installEditSession(file: FileContents): void }
+    ).installEditSession(file);
     await this.fileRenderer.initializeHighlighter();
     expect(
       this.fileRenderer.renderFile(file, {
@@ -163,7 +178,10 @@ class MeasuredFile extends VirtualizedFile {
   resizeContent(contentWidth: number, codeWidth = contentWidth + 56.75) {
     const code = this.code;
     const content = code?.children[1];
-    if (!(code instanceof MeasuredElement) || !(content instanceof MeasuredElement)) {
+    if (
+      !(code instanceof MeasuredElement) ||
+      !(content instanceof MeasuredElement)
+    ) {
       throw new Error("Expected measured code and content");
     }
     code.width = codeWidth;
@@ -172,7 +190,8 @@ class MeasuredFile extends VirtualizedFile {
 
   observeLayout() {
     const pre = new MeasuredElement();
-    if (!(this.code instanceof MeasuredElement)) throw new Error("Expected measured code");
+    if (!(this.code instanceof MeasuredElement))
+      throw new Error("Expected measured code");
     pre.children = [this.code];
     this.resizeManager.setup(measuredElement(pre) as HTMLPreElement, {
       disableAnnotations: true,
@@ -180,7 +199,8 @@ class MeasuredFile extends VirtualizedFile {
     });
     const code = this.code;
     const observer = observers.find((candidate) => candidate.targets.has(code));
-    if (observer === undefined) throw new Error("The real resize manager did not observe code");
+    if (observer === undefined)
+      throw new Error("The real resize manager did not observe code");
     return () => observer.deliver(code);
   }
 
@@ -214,7 +234,9 @@ beforeEach(() => {
     animationFrames.set(id, callback);
     return id;
   });
-  vi.stubGlobal("cancelAnimationFrame", (id: number) => animationFrames.delete(id));
+  vi.stubGlobal("cancelAnimationFrame", (id: number) =>
+    animationFrames.delete(id),
+  );
 });
 
 afterEach(() => {
@@ -230,14 +252,21 @@ async function makeFixture(
   lineCount = 6001,
   contentWidth = 226.25,
 ) {
-  const contents = Array.from({ length: lineCount }, (_, index) => `line ${index}`).join("\n");
+  const contents = Array.from(
+    { length: lineCount },
+    (_, index) => `line ${index}`,
+  ).join("\n");
   const file: FileContents = {
     name: "wrapped.txt",
     contents,
     cacheKey: `wrapped:${overflow}`,
     lang: "text",
   };
-  const document = new TextDocument<"file", undefined>(file.name, contents, "text");
+  const document = new TextDocument<"file", undefined>(
+    file.name,
+    contents,
+    "text",
+  );
   const instance = new MeasuredFile(
     {
       overflow,
@@ -262,7 +291,10 @@ async function makeFixture(
     ],
     contentWidth,
   );
-  const apply = (change: { startLine: number } | undefined, passStartLine = true) => {
+  const apply = (
+    change: { startLine: number } | undefined,
+    passStartLine = true,
+  ) => {
     if (change === undefined) throw new Error("Expected a document change");
     file.contents = document.getText();
     instance.applyDocumentChange(
@@ -274,7 +306,11 @@ async function makeFixture(
   };
   const append = () => {
     const position = document.positionAt(document.getText().length);
-    apply(document.applyEdits([{ range: { start: position, end: position }, newText: "\n" }]));
+    apply(
+      document.applyEdits([
+        { range: { start: position, end: position }, newText: "\n" },
+      ]),
+    );
   };
   return { instance, document, file, apply, append };
 }
@@ -286,28 +322,50 @@ describe("wrapped editor document changes", () => {
     const before = instance.getLinePosition(previousLastLine);
     expect(before).toEqual({ top: 120328, height: 60 });
     const viewport = { top: before!.top - 100, bottom: before!.top + 80 };
-    expect(instance.getAdvancedStickySpecs(viewport)).toEqual({ topOffset: 118240, height: 2096 });
+    expect(instance.getAdvancedStickySpecs(viewport)).toEqual({
+      topOffset: 118240,
+      height: 2096,
+    });
 
     append();
 
     expect(document.lineCount).toBe(previousLastLine + 1);
-    expect(instance.getLinePosition(previousLastLine)).toEqual({ top: before!.top, height: 20 });
-    expect(instance.getLinePosition(document.lineCount)).toEqual({ top: 120348, height: 20 });
+    expect(instance.getLinePosition(previousLastLine)).toEqual({
+      top: before!.top,
+      height: 20,
+    });
+    expect(instance.getLinePosition(document.lineCount)).toEqual({
+      top: 120348,
+      height: 20,
+    });
     expect(instance.getVirtualizedHeight()).toBe(120376);
-    expect(instance.getAdvancedStickySpecs(viewport)).toEqual({ topOffset: 118240, height: 2096 });
+    expect(instance.getAdvancedStickySpecs(viewport)).toEqual({
+      topOffset: 118240,
+      height: 2096,
+    });
   });
 
   it("invalidates changed and shifted rows after an insertion in the middle", async () => {
     const { instance, document, apply } = await makeFixture();
     const before = instance.getLinePosition(5001);
     const position = { line: 5000, character: 2 };
-    apply(document.applyEdits([{ range: { start: position, end: position }, newText: "\n" }]));
+    apply(
+      document.applyEdits([
+        { range: { start: position, end: position }, newText: "\n" },
+      ]),
+    );
 
-    expect(instance.getLinePosition(5001)).toEqual({ top: before!.top, height: 20 });
+    expect(instance.getLinePosition(5001)).toEqual({
+      top: before!.top,
+      height: 20,
+    });
     expect(instance.getLineHeight(4999)).toBe(100);
     expect(instance.getLineHeight(5000)).toBe(20);
     expect(instance.getLineHeight(5999)).toBe(20);
-    expect(instance.getLinePosition(document.lineCount)).toEqual({ top: 120208, height: 20 });
+    expect(instance.getLinePosition(document.lineCount)).toEqual({
+      top: 120208,
+      height: 20,
+    });
   });
 
   it("keeps preceding measurements when a deletion crosses a checkpoint", async () => {
@@ -316,18 +374,27 @@ describe("wrapped editor document changes", () => {
     apply(
       document.applyEdits([
         {
-          range: { start: { line: 4999, character: 2 }, end: { line: 5001, character: 2 } },
+          range: {
+            start: { line: 4999, character: 2 },
+            end: { line: 5001, character: 2 },
+          },
           newText: "",
         },
       ]),
     );
 
     expect(document.lineCount).toBe(5999);
-    expect(instance.getLinePosition(5000)).toEqual({ top: before!.top, height: 20 });
+    expect(instance.getLinePosition(5000)).toEqual({
+      top: before!.top,
+      height: 20,
+    });
     expect(instance.getLineHeight(120)).toBe(60);
     expect(instance.getLineHeight(4999)).toBe(20);
     expect(instance.getLineHeight(6000)).toBe(20);
-    expect(instance.getLinePosition(document.lineCount)).toEqual({ top: 120068, height: 20 });
+    expect(instance.getLinePosition(document.lineCount)).toEqual({
+      top: 120068,
+      height: 20,
+    });
   });
 
   it("uses the earliest changed line for edits at multiple selections", async () => {
@@ -343,7 +410,10 @@ describe("wrapped editor document changes", () => {
     );
 
     expect(document.lineCount).toBe(6003);
-    expect(instance.getLinePosition(121)).toEqual({ top: before!.top, height: 20 });
+    expect(instance.getLinePosition(121)).toEqual({
+      top: before!.top,
+      height: 20,
+    });
     expect(instance.getLineHeight(0)).toBe(80);
     expect(instance.getLineHeight(120)).toBe(20);
     expect(instance.getLineHeight(4999)).toBe(20);
@@ -374,7 +444,9 @@ describe("wrapped editor document changes", () => {
     const { instance, document, apply } = await makeFixture();
     const position = document.positionAt(document.getText().length);
     apply(
-      document.applyEdits([{ range: { start: position, end: position }, newText: "\n" }]),
+      document.applyEdits([
+        { range: { start: position, end: position }, newText: "\n" },
+      ]),
       false,
     );
     expect(instance.getLinePosition(6001)).toEqual({ top: 120008, height: 20 });
@@ -384,7 +456,12 @@ describe("wrapped editor document changes", () => {
   it("still discards all measured rows after a metric change", async () => {
     const { instance, file, append } = await makeFixture();
     append();
-    instance.setMetrics({ hunkLineCount: 50, lineHeight: 24, diffHeaderHeight: 44, spacing: 8 });
+    instance.setMetrics({
+      hunkLineCount: 50,
+      lineHeight: 24,
+      diffHeaderHeight: 44,
+      spacing: 8,
+    });
     instance.updateCodeViewLayout(file, 0);
     expect(instance.getLinePosition(6001)).toEqual({ top: 144008, height: 24 });
   });
@@ -425,7 +502,10 @@ describe("wrapped measurement widths", () => {
       append();
       expect(instance.getLineHeight(0)).toBe(20);
       expect(instance.getLineHeight(120)).toBe(20);
-      expect(instance.getLinePosition(6001)).toEqual({ top: 120008, height: 20 });
+      expect(instance.getLinePosition(6001)).toEqual({
+        top: 120008,
+        height: 20,
+      });
     },
   );
 
@@ -467,16 +547,19 @@ describe("wrapped measurement widths", () => {
   it.each([
     [226.25, 482.25],
     [482.25, 226.25],
-  ])("handles a %spx to %spx resize before first observer delivery", async (before, after) => {
-    const { instance } = await makeFixture("wrap", 6001, before);
-    instance.measure([[6000, 20]], before);
-    const deliverResize = instance.observeLayout();
-    instance.resizeContent(after);
-    deliverResize();
-    drainRenderFrames();
-    expect(instance.getLineHeight(0)).toBe(20);
-    expect(instance.getVirtualizedHeight()).toBe(120036);
-  });
+  ])(
+    "handles a %spx to %spx resize before first observer delivery",
+    async (before, after) => {
+      const { instance } = await makeFixture("wrap", 6001, before);
+      instance.measure([[6000, 20]], before);
+      const deliverResize = instance.observeLayout();
+      instance.resizeContent(after);
+      deliverResize();
+      drainRenderFrames();
+      expect(instance.getLineHeight(0)).toBe(20);
+      expect(instance.getVirtualizedHeight()).toBe(120036);
+    },
+  );
 
   it("keeps width validity when a new editor attaches to the same file", async () => {
     const { instance } = await makeFixture();
@@ -485,7 +568,9 @@ describe("wrapped measurement widths", () => {
     vi.stubGlobal("SVGSVGElement", EditorElement);
     vi.stubGlobal(
       "document",
-      Object.assign(new EditorElement(), { createElement: () => new EditorElement() }),
+      Object.assign(new EditorElement(), {
+        createElement: () => new EditorElement(),
+      }),
     );
     const first = new Editor("file");
     editors.push(first);
@@ -557,7 +642,8 @@ class EditorElement extends MeasuredElement {
 
   replaceChildren(...children: (EditorElement | string)[]) {
     this.children = [];
-    for (const child of children) if (typeof child !== "string") this.appendChild(child);
+    for (const child of children)
+      if (typeof child !== "string") this.appendChild(child);
   }
 
   setAttribute() {}
@@ -568,7 +654,9 @@ class EditorElement extends MeasuredElement {
 
   remove() {
     if (this.parentElement) {
-      this.parentElement.children = this.parentElement.children.filter((child) => child !== this);
+      this.parentElement.children = this.parentElement.children.filter(
+        (child) => child !== this,
+      );
     }
   }
 
@@ -602,7 +690,9 @@ async function makeEditorFixture(lineCount: number) {
   vi.stubGlobal("Document", EditorElement);
   vi.stubGlobal(
     "document",
-    Object.assign(new EditorElement(), { createElement: () => new EditorElement() }),
+    Object.assign(new EditorElement(), {
+      createElement: () => new EditorElement(),
+    }),
   );
   vi.stubGlobal("window", { matchMedia: () => ({ matches: true }) });
   vi.stubGlobal("requestAnimationFrame", () => 1);
@@ -651,12 +741,19 @@ async function makeEditorFixture(lineCount: number) {
     fileContainer: measuredElement(host),
     file,
     lineAnnotations: undefined,
-    renderRange: { startingLine: 0, totalLines: 1, bufferBefore: 0, bufferAfter: 0 },
+    renderRange: {
+      startingLine: 0,
+      totalLines: 1,
+      bufferBefore: 0,
+      bufferAfter: 0,
+    },
   });
   const append = (count: number) => {
     const lines = editor.getText().split("\n");
     const end = { line: lines.length - 1, character: lines.at(-1)!.length };
-    editor.applyEdits([{ range: { start: end, end }, newText: "\n".repeat(count) }]);
+    editor.applyEdits([
+      { range: { start: end, end }, newText: "\n".repeat(count) },
+    ]);
   };
   const remove = (count: number) => {
     const lines = editor.getText().split("\n");

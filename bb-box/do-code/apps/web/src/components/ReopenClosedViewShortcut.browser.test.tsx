@@ -1,5 +1,8 @@
 import { markCommandPaletteOpen } from "../commandPaletteBus";
-import type { ResolvedKeybindingsConfig, ScopedThreadRef } from "@do-code/shared/types";
+import type {
+  ResolvedKeybindingsConfig,
+  ScopedThreadRef,
+} from "@do-code/shared/types";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@do-code/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -45,17 +48,28 @@ vi.mock(import("../state/shell"), async (original) => {
 });
 vi.mock(import("../state/entities"), async (original) => ({
   ...(await original()),
-  readThreadShell: (() => ({ projectId: "project-1", worktreePath: null })) as never,
+  readThreadShell: (() => ({
+    projectId: "project-1",
+    worktreePath: null,
+  })) as never,
   readProject: (() =>
-    state.workspaceAvailable ? { workspaceRoot: "/work/project" } : null) as never,
+    state.workspaceAvailable
+      ? { workspaceRoot: "/work/project" }
+      : null) as never,
 }));
 vi.mock(import("~/toasts"), async (original) => {
   const actual = await original();
-  return { ...actual, toastManager: { ...actual.toastManager, add: state.toast } };
+  return {
+    ...actual,
+    toastManager: { ...actual.toastManager, add: state.toast },
+  };
 });
 
 import { useClosedViewStore } from "../closedViewStore";
-import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
+import {
+  selectThreadRightPanelState,
+  useRightPanelStore,
+} from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { ReopenClosedViewShortcut } from "./ReopenClosedViewShortcut";
 
@@ -70,7 +84,10 @@ function setup() {
   });
   state.navigate.mockResolvedValue(undefined);
   useClosedViewStore.setState({ entries: [] });
-  useRightPanelStore.setState({ byThreadKey: {}, userActionRevisionByThreadKey: {} });
+  useRightPanelStore.setState({
+    byThreadKey: {},
+    userActionRevisionByThreadKey: {},
+  });
   useTerminalUiStateStore.setState({
     terminalUiStateByThreadKey: {},
     suppressedTerminalIdsByThreadKey: {},
@@ -79,7 +96,9 @@ function setup() {
 
 async function renderShortcut() {
   await using stack = new AsyncDisposableStack();
-  stack.use(vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64"));
+  stack.use(
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64"),
+  );
   stack.use(await render(<ReopenClosedViewShortcut />));
   const environment = stack.move();
   return {
@@ -111,9 +130,11 @@ describe("root reopen shortcut", () => {
     await using _view = await renderShortcut();
     expect(press().defaultPrevented).toBe(false);
     await act(() => {
-      useClosedViewStore
-        .getState()
-        .remember({ kind: "panel-tab", threadRef: ref, surface: { kind: "diff", id: "diff" } });
+      useClosedViewStore.getState().remember({
+        kind: "panel-tab",
+        threadRef: ref,
+        surface: { kind: "diff", id: "diff" },
+      });
     });
     const closePalette = markCommandPaletteOpen();
     try {
@@ -127,9 +148,11 @@ describe("root reopen shortcut", () => {
 
   it("lets the keybinding recorder capture the chord", async () => {
     setup();
-    useClosedViewStore
-      .getState()
-      .remember({ kind: "panel-tab", threadRef: ref, surface: { kind: "diff", id: "diff" } });
+    useClosedViewStore.getState().remember({
+      kind: "panel-tab",
+      threadRef: ref,
+      surface: { kind: "diff", id: "diff" },
+    });
     await using view = await renderShortcut();
     const recorder = document.createElement("input");
     recorder.dataset.keybindingCapture = "";
@@ -167,24 +190,31 @@ describe("root reopen shortcut", () => {
       await act(() => {
         press();
       });
-      expect(useClosedViewStore.getState().entries.map((entry) => entry.id)).toEqual([
-        older,
-        failed,
-      ]);
+      expect(
+        useClosedViewStore.getState().entries.map((entry) => entry.id),
+      ).toEqual([older, failed]);
       expect(state.navigate).not.toHaveBeenCalled();
       await act(() => {
         press();
       });
       expect(
-        selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref).activeSurfaceId,
+        selectThreadRightPanelState(
+          useRightPanelStore.getState().byThreadKey,
+          ref,
+        ).activeSurfaceId,
       ).toBe("diff");
-      expect(useClosedViewStore.getState().entries.map((entry) => entry.id)).toEqual([failed]);
+      expect(
+        useClosedViewStore.getState().entries.map((entry) => entry.id),
+      ).toEqual([failed]);
       state.workspaceAvailable = true;
       await act(() => {
         press();
       });
       expect(
-        selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref).activeSurfaceId,
+        selectThreadRightPanelState(
+          useRightPanelStore.getState().byThreadKey,
+          ref,
+        ).activeSurfaceId,
       ).toBe(kind === "file" ? "file:src/app.ts" : "files");
       expect(useClosedViewStore.getState().entries).toEqual([]);
     },

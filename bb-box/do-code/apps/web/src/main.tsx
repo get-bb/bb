@@ -14,7 +14,10 @@ import { keepWhatThePageKeeps } from "./kept";
 // the app is loaded only after that.
 const session = await connectFrame();
 await keepWhatThePageKeeps();
-const [{ getRouter }, { AppRoot }] = await Promise.all([import("./router"), import("./AppRoot")]);
+const [{ getRouter }, { AppRoot }] = await Promise.all([
+  import("./router"),
+  import("./AppRoot"),
+]);
 const router = getRouter(frameHistory(session));
 
 // do-code: a split chunk that fails to load (the hashed assets went stale under a new build) is

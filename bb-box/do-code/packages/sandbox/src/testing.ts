@@ -39,7 +39,8 @@ export function registerSandboxConformance(
 ): void {
   const context = BACKGROUND_CONTEXT;
   // Typed as the interface the agent's tools are written against.
-  const environment = (sandbox: Sandbox): ExecutionEnv => new SandboxEnv(sandbox);
+  const environment = (sandbox: Sandbox): ExecutionEnv =>
+    new SandboxEnv(sandbox);
 
   describe(`${label}: sandbox`, () => {
     it("runs commands in the workspace and reports output and exit codes", async () => {
@@ -51,7 +52,10 @@ export function registerSandboxConformance(
         { onOutput: (chunk) => (streamed += chunk) },
         context,
       );
-      expect(result).toEqual({ ok: true, value: { exitCode: 3, spillPath: undefined } });
+      expect(result).toEqual({
+        ok: true,
+        value: { exitCode: 3, spillPath: undefined },
+      });
       expect(streamed).toContain("out\n");
       expect(streamed).toContain("err\n");
       expect(streamed).toContain(sandbox.home);
@@ -64,7 +68,11 @@ export function registerSandboxConformance(
       let output = "";
       await env.exec(
         'echo "$GREETING from $(basename "$PWD")"',
-        { env: { GREETING: "hello" }, cwd: "sub dir", onOutput: (chunk) => (output += chunk) },
+        {
+          env: { GREETING: "hello" },
+          cwd: "sub dir",
+          onOutput: (chunk) => (output += chunk),
+        },
         context,
       );
       expect(output).toBe("hello from sub dir\n");
@@ -74,7 +82,10 @@ export function registerSandboxConformance(
       const sandbox = await open();
       const env = environment(sandbox);
       await env.exec("printf 'from shell' > a.txt", undefined, context);
-      expect(await env.readTextFile("a.txt", context)).toEqual({ ok: true, value: "from shell" });
+      expect(await env.readTextFile("a.txt", context)).toEqual({
+        ok: true,
+        value: "from shell",
+      });
       // Writing creates the directories on the way, as the write tool promises.
       await env.writeFile("made/on/the/way/b.txt", "from tool\n", context);
       let output = "";
@@ -94,7 +105,9 @@ export function registerSandboxConformance(
       const read = await env.readBinaryFile(name, context);
       expect(read.ok && [...read.value]).toEqual([...bytes]);
       const listed = await env.listDir(".", context);
-      expect(listed.ok && listed.value.map((entry) => entry.name)).toContain(name);
+      expect(listed.ok && listed.value.map((entry) => entry.name)).toContain(
+        name,
+      );
     });
 
     it("describes files, directories and symlinks, hidden ones included", async () => {
@@ -119,15 +132,20 @@ export function registerSandboxConformance(
         ["nested", "directory", 0],
       ]);
       const info = await env.fileInfo("dir/file.txt", context);
-      expect(info.ok && [info.value.kind, info.value.size, info.value.path]).toEqual([
-        "file",
-        5,
-        `${sandbox.home}/dir/file.txt`,
-      ]);
-      expect(info.ok && Math.abs(info.value.mtimeMs - Date.now()) < 120_000).toBe(true);
-      expect(await env.exists("dir/missing", context)).toEqual({ ok: true, value: false });
+      expect(
+        info.ok && [info.value.kind, info.value.size, info.value.path],
+      ).toEqual(["file", 5, `${sandbox.home}/dir/file.txt`]);
+      expect(
+        info.ok && Math.abs(info.value.mtimeMs - Date.now()) < 120_000,
+      ).toBe(true);
+      expect(await env.exists("dir/missing", context)).toEqual({
+        ok: true,
+        value: false,
+      });
       const canonical = await env.canonicalPath("dir/link", context);
-      expect(canonical.ok && canonical.value.endsWith("/dir/file.txt")).toBe(true);
+      expect(canonical.ok && canonical.value.endsWith("/dir/file.txt")).toBe(
+        true,
+      );
     });
 
     it("returns typed failures instead of throwing", async () => {
@@ -147,13 +165,19 @@ export function registerSandboxConformance(
 
     it("writes a file whose directories are not there yet, and appends to one", async () => {
       const env = environment(await open());
-      expect((await env.writeFile("new/deep/file.txt", "one\n", context)).ok).toBe(true);
+      expect(
+        (await env.writeFile("new/deep/file.txt", "one\n", context)).ok,
+      ).toBe(true);
       expect(await env.readTextFile("new/deep/file.txt", context)).toEqual({
         ok: true,
         value: "one\n",
       });
-      expect((await env.appendFile("other/log.txt", "a\n", context)).ok).toBe(true);
-      expect((await env.appendFile("other/log.txt", "b\n", context)).ok).toBe(true);
+      expect((await env.appendFile("other/log.txt", "a\n", context)).ok).toBe(
+        true,
+      );
+      expect((await env.appendFile("other/log.txt", "b\n", context)).ok).toBe(
+        true,
+      );
       expect(await env.readTextFile("other/log.txt", context)).toEqual({
         ok: true,
         value: "a\nb\n",
@@ -165,23 +189,41 @@ export function registerSandboxConformance(
       await env.writeFile("a.txt", "one", context);
       await env.appendFile("a.txt", " two", context);
       await env.renameFile("a.txt", "b.txt", context);
-      expect(await env.exists("a.txt", context)).toEqual({ ok: true, value: false });
-      expect(await env.readTextFile("b.txt", context)).toEqual({ ok: true, value: "one two" });
+      expect(await env.exists("a.txt", context)).toEqual({
+        ok: true,
+        value: false,
+      });
+      expect(await env.readTextFile("b.txt", context)).toEqual({
+        ok: true,
+        value: "one two",
+      });
       await env.truncateFile("b.txt", 3, context);
-      expect(await env.readTextFile("b.txt", context)).toEqual({ ok: true, value: "one" });
+      expect(await env.readTextFile("b.txt", context)).toEqual({
+        ok: true,
+        value: "one",
+      });
       await env.createDir("tree/deep", { recursive: true }, context);
       await env.writeFile("tree/deep/x", "x", context);
       const refused = await env.remove("tree", undefined, context);
       expect(refused.ok).toBe(false);
-      expect((await env.remove("tree", { recursive: true }, context)).ok).toBe(true);
-      expect(await env.exists("tree", context)).toEqual({ ok: true, value: false });
-      expect((await env.remove("gone", { force: true }, context)).ok).toBe(true);
+      expect((await env.remove("tree", { recursive: true }, context)).ok).toBe(
+        true,
+      );
+      expect(await env.exists("tree", context)).toEqual({
+        ok: true,
+        value: false,
+      });
+      expect((await env.remove("gone", { force: true }, context)).ok).toBe(
+        true,
+      );
     });
 
     it("reads text line by line", async () => {
       const env = environment(await open());
       await env.writeFile("lines.txt", "a\nb\nc", context);
-      expect(await env.readTextLines("lines.txt", { maxLines: 2 }, context)).toEqual({
+      expect(
+        await env.readTextLines("lines.txt", { maxLines: 2 }, context),
+      ).toEqual({
         ok: true,
         value: ["a", "b"],
       });
@@ -203,7 +245,9 @@ export function registerSandboxConformance(
     it("creates temporary files and spills long output to one", async () => {
       const env = environment(await open());
       const directory = await env.createTempDir("job-", context);
-      expect(directory.ok && directory.value.startsWith("/tmp/job-")).toBe(true);
+      expect(directory.ok && directory.value.startsWith("/tmp/job-")).toBe(
+        true,
+      );
       const result = await env.exec(
         "i=0; while [ $i -lt 40 ]; do echo line $i; i=$((i+1)); done",
         { spill: { afterBytes: 100_000, afterLines: 10 } },

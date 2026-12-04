@@ -20,7 +20,11 @@ export type ServerUnreachedState =
   /** No connection is being made: a page that has only just loaded, or one left with none. */
   | { readonly kind: "idle" }
   /** `trying`: the page is still trying by itself. `why`: what the last try failed with. */
-  | { readonly kind: "unreached"; readonly trying: boolean; readonly why: string | null };
+  | {
+      readonly kind: "unreached";
+      readonly trying: boolean;
+      readonly why: string | null;
+    };
 
 /**
  * What to say of the server from how the page's connection to it stands. `null` is a page
@@ -39,7 +43,11 @@ export function serverUnreachedState(
     case "reconnecting":
       return { kind: "unreached", trying: true, why: connection.error };
     case "offline":
-      return { kind: "unreached", trying: false, why: "This device is offline." };
+      return {
+        kind: "unreached",
+        trying: false,
+        why: "This device is offline.",
+      };
   }
 }
 
@@ -59,17 +67,31 @@ function useServerUnreached() {
  * a list the server has sent: one the page kept from an earlier visit may be short of threads
  * started since, and one that never came says nothing of what there is.
  */
-export function SidebarNoThreads({ whenArrived = "No threads yet" }: { whenArrived?: ReactNode }) {
+export function SidebarNoThreads({
+  whenArrived = "No threads yet",
+}: {
+  whenArrived?: ReactNode;
+}) {
   const { state, tryAgain } = useServerUnreached();
   const arrived = useAllEnvironmentProjectSnapshotsReady();
   if (state.kind !== "unreached") return arrived ? <>{whenArrived}</> : null;
   return (
-    <div data-server-unreached="sidebar" className="flex flex-col items-center gap-2">
+    <div
+      data-server-unreached="sidebar"
+      className="flex flex-col items-center gap-2"
+    >
       <span>Can’t reach the server</span>
       {state.why === null ? null : (
-        <span className="max-w-full break-words text-xs text-muted-foreground">{state.why}</span>
+        <span className="max-w-full break-words text-xs text-muted-foreground">
+          {state.why}
+        </span>
       )}
-      <Button label="Try again" size="sm" variant="secondary" onClick={tryAgain} />
+      <Button
+        label="Try again"
+        size="sm"
+        variant="secondary"
+        onClick={tryAgain}
+      />
     </div>
   );
 }
@@ -106,7 +128,9 @@ export function ServerUnreachedPage() {
             headingLevel={1}
             title="Can’t reach the server"
             description={`Your threads are where you left them: this page could not connect to load them.${state.kind === "unreached" && state.trying ? " It keeps trying." : ""}${why === null ? "" : ` ${why}`}`}
-            actions={<Button label="Try again" variant="primary" onClick={tryAgain} />}
+            actions={
+              <Button label="Try again" variant="primary" onClick={tryAgain} />
+            }
           />
         </div>
       )}

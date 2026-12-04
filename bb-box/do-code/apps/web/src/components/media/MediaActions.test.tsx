@@ -18,7 +18,10 @@ function deferred<T>() {
 }
 
 const state = vi.hoisted(() => ({
-  sessions: new Map<string, Pick<AuthSessionState, "authenticated" | "scopes">>(),
+  sessions: new Map<
+    string,
+    Pick<AuthSessionState, "authenticated" | "scopes">
+  >(),
   mint: vi.fn(),
   download: vi.fn(),
   png: vi.fn(),
@@ -38,12 +41,16 @@ vi.mock("react", async (importOriginal) => ({
   useRef: <A,>(current: A) => ({ current }),
   useState: <A,>(initial: A) => [initial, () => {}],
 }));
-vi.mock("../../hooks/useCopyToClipboard", () => ({ writeTextToClipboard: state.copyText }));
+vi.mock("../../hooks/useCopyToClipboard", () => ({
+  writeTextToClipboard: state.copyText,
+}));
 vi.mock("../../localApi", () => ({
   readLocalApi: () => ({ contextMenu: { show: state.showMenu } }),
 }));
 vi.mock("../../state/pages", () => ({ pageLink: {} }));
-vi.mock("../../state/use-atom-query-runner", () => ({ useAtomQueryRunner: () => state.mint }));
+vi.mock("../../state/use-atom-query-runner", () => ({
+  useAtomQueryRunner: () => state.mint,
+}));
 vi.mock("../../state/session", () => ({
   environmentSession: { sessionStateAtom: "media-environment" },
   readPreparedConnection: () => ({ httpBaseUrl: "https://host.test" }),
@@ -58,13 +65,21 @@ vi.mock("../../rpc/atomRegistry", () => ({
   appAtomRegistry: {
     get: (environmentId: string) => {
       const session = state.sessions.get(environmentId);
-      return session === undefined ? AsyncResult.initial() : AsyncResult.success(session);
+      return session === undefined
+        ? AsyncResult.initial()
+        : AsyncResult.success(session);
     },
   },
 }));
-vi.mock("./mediaContent", () => ({ downloadMedia: state.download, readMediaPng: state.png }));
+vi.mock("./mediaContent", () => ({
+  downloadMedia: state.download,
+  readMediaPng: state.png,
+}));
 vi.mock("@astryxdesign/core/Tooltip", () => ({ Tooltip: "Tooltip" }));
-vi.mock("~/frame", () => ({ inFrame: () => state.inFrame, saveByLink: state.saveByLink }));
+vi.mock("~/frame", () => ({
+  inFrame: () => state.inFrame,
+  saveByLink: state.saveByLink,
+}));
 vi.mock("~/toasts", () => ({
   stackedThreadToast: <A,>(toast: A) => toast,
   toastManager: {
@@ -76,7 +91,11 @@ vi.mock("~/toasts", () => ({
   },
 }));
 
-import { MediaActions, useMediaActions, type MediaActionSource } from "./MediaActions";
+import {
+  MediaActions,
+  useMediaActions,
+  type MediaActionSource,
+} from "./MediaActions";
 
 const environmentId = EnvironmentId.make("media-environment");
 const threadId = ThreadId.make("media-thread");
@@ -89,25 +108,39 @@ const denied: Pick<AuthSessionState, "authenticated" | "scopes"> = {
   scopes: [],
 };
 
-function hostSource(_tag: "workspace-file" | "media-file" = "media-file"): MediaActionSource {
+function hostSource(
+  _tag: "workspace-file" | "media-file" = "media-file",
+): MediaActionSource {
   return {
     kind: "image",
     name: "image.png",
     src: null,
     asset: { resource: { _tag, threadId, path: "/repo/image.png" } },
-    reference: { kind: "file", path: "/repo/image.png", relativePath: "image.png" },
+    reference: {
+      kind: "file",
+      path: "/repo/image.png",
+      relativePath: "image.png",
+    },
     onOpenFile: state.openFile,
   };
 }
 
 function openMenu(source: MediaActionSource) {
   const find = (node: ReactNode): ((event: unknown) => void) | undefined => {
-    if (Array.isArray(node)) return node.map(find).find((handler) => handler !== undefined);
-    if (!isValidElement<{ children?: ReactNode; onContextMenu?: (event: unknown) => void }>(node))
+    if (Array.isArray(node))
+      return node.map(find).find((handler) => handler !== undefined);
+    if (
+      !isValidElement<{
+        children?: ReactNode;
+        onContextMenu?: (event: unknown) => void;
+      }>(node)
+    )
       return undefined;
     return node.props.onContextMenu ?? find(node.props.children);
   };
-  const handler = find(MediaActions({ source, children: createElement("img") }));
+  const handler = find(
+    MediaActions({ source, children: createElement("img") }),
+  );
   if (!handler) throw new Error("Media menu handler missing");
   handler({
     defaultPrevented: false,
@@ -124,9 +157,13 @@ beforeEach(() => {
   state.sessions.set(environmentId, denied);
   state.mint
     .mockReset()
-    .mockResolvedValue(AsyncResult.success({ url: "/api/assets/image.png", expiresAt: 1 }));
+    .mockResolvedValue(
+      AsyncResult.success({ url: "/api/assets/image.png", expiresAt: 1 }),
+    );
   state.download.mockReset().mockResolvedValue(undefined);
-  state.png.mockReset().mockResolvedValue(new Blob(["png"], { type: "image/png" }));
+  state.png
+    .mockReset()
+    .mockResolvedValue(new Blob(["png"], { type: "image/png" }));
   state.showMenu.mockReset().mockResolvedValue(null);
   state.openFile.mockReset();
   state.copyText.mockReset().mockResolvedValue(true);
@@ -136,9 +173,11 @@ beforeEach(() => {
   class TestClipboardItem {
     constructor(readonly items: Record<string, Promise<Blob>>) {}
   }
-  state.clipboard.mockReset().mockImplementation(async (items: TestClipboardItem[]) => {
-    await Promise.all(items.flatMap((item) => Object.values(item.items)));
-  });
+  state.clipboard
+    .mockReset()
+    .mockImplementation(async (items: TestClipboardItem[]) => {
+      await Promise.all(items.flatMap((item) => Object.values(item.items)));
+    });
   vi.stubGlobal("ClipboardItem", TestClipboardItem);
   vi.stubGlobal("navigator", { clipboard: { write: state.clipboard } });
 });
@@ -189,7 +228,12 @@ it("preserves media URLs when copying", async () => {
   const completed = deferred<void>();
   state.menuFinished = () => completed.resolve();
   state.showMenu.mockResolvedValue("copy-url");
-  openMenu({ ...hostSource(), kind: "video", src: url, reference: { kind: "url", url } });
+  openMenu({
+    ...hostSource(),
+    kind: "video",
+    src: url,
+    reference: { kind: "url", url },
+  });
   await completed.promise;
   expect(state.copyText).toHaveBeenCalledWith(url, "URL");
   expect(state.mint).not.toHaveBeenCalled();
@@ -215,7 +259,10 @@ it.each(["workspace-file", "media-file"] as const)(
           expect.objectContaining({ id: "open-file", disabled }),
         ]),
       );
-      expect(items).toContainEqual({ id: "copy-full-path", label: "Copy full path" });
+      expect(items).toContainEqual({
+        id: "copy-full-path",
+        label: "Copy full path",
+      });
     }
     expect(state.mint).not.toHaveBeenCalled();
     expect(state.download).not.toHaveBeenCalled();
@@ -261,8 +308,12 @@ it.each(["workspace-file", "media-file"] as const)(
       ]),
       { x: 1, y: 1 },
     );
-    await expect(useMediaActions(source).save()).rejects.toThrow("cannot read host files");
-    await expect(useMediaActions(source).copyImage()).rejects.toThrow("cannot read host files");
+    await expect(useMediaActions(source).save()).rejects.toThrow(
+      "cannot read host files",
+    );
+    await expect(useMediaActions(source).copyImage()).rejects.toThrow(
+      "cannot read host files",
+    );
     expect(state.mint).not.toHaveBeenCalled();
     expect(state.download).not.toHaveBeenCalled();
     expect(state.clipboard).not.toHaveBeenCalled();
@@ -300,7 +351,9 @@ it("reenables the menu and a retained action when file access is gained", async 
 
   expect(state.download).toHaveBeenCalledOnce();
   expect(state.showMenu).toHaveBeenCalledWith(
-    expect.arrayContaining([expect.objectContaining({ id: "save", disabled: false })]),
+    expect.arrayContaining([
+      expect.objectContaining({ id: "save", disabled: false }),
+    ]),
     expect.anything(),
   );
 });
@@ -312,7 +365,9 @@ it("stops before downloading if access is revoked while minting the URL", async 
     return AsyncResult.success({ url: "/api/assets/image.png", expiresAt: 1 });
   });
 
-  await expect(useMediaActions(hostSource()).save()).rejects.toThrow("cannot read host files");
+  await expect(useMediaActions(hostSource()).save()).rejects.toThrow(
+    "cannot read host files",
+  );
 
   expect(state.download).not.toHaveBeenCalled();
 });
@@ -365,7 +420,11 @@ it("in the frame, saves a message's picture and an upload by their links to save
     }).save();
   }
   expect(state.mint.mock.calls.map(([{ resource }]) => resource)).toEqual([
-    { _tag: "attachment", attachmentId: messagePicture, disposition: "attachment" },
+    {
+      _tag: "attachment",
+      attachmentId: messagePicture,
+      disposition: "attachment",
+    },
     { _tag: "attachment", attachmentId: UPLOAD, disposition: "attachment" },
   ]);
   expect(state.saveByLink.mock.calls).toEqual([
@@ -387,7 +446,9 @@ it("in the frame, offers no Save for what has no link to save: a machine's pictu
     await vi.waitFor(() => expect(state.showMenu).toHaveBeenCalled());
     state.menuFinished = null;
     void finished;
-    return (state.showMenu.mock.calls[0]![0] as { id: string }[]).map((item) => item.id);
+    return (state.showMenu.mock.calls[0]![0] as { id: string }[]).map(
+      (item) => item.id,
+    );
   };
   const file = `u${"cd".repeat(16)}-media-thread`;
   for (const source of [

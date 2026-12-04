@@ -11,8 +11,15 @@ import { modelCatalogAtom } from "../../state/appSettings";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { ThinkingPicker } from "../chat/ThinkingPicker";
 import { useSettingsScope } from "./SettingsScopeContext";
-import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
-import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import {
+  SettingResetButton,
+  SettingsRow,
+  SettingsSection,
+} from "./settingsLayout";
+import {
+  useScopedSettings,
+  useUpdateScopedSettings,
+} from "./useScopedSettings";
 
 /** The composer's pickers, sized to sit in a settings row. */
 // The row's pickers in the shell of its selects (Astryx's small Selector): the same height,
@@ -31,7 +38,9 @@ export function ProjectDefaultsSettings() {
   // The stored model as the catalog offers it: a model it no longer has, or none stored, gives way
   // to the default model. With no models offered, the stored one is shown as it is.
   const model =
-    catalog === null ? null : (resolveModel(catalog, stored?.model) ?? stored?.model ?? null);
+    catalog === null
+      ? null
+      : (resolveModel(catalog, stored?.model) ?? stored?.model ?? null);
   const unavailable = environment === null;
 
   const setModel = (value: ModelChoice | null) => {
@@ -45,10 +54,19 @@ export function ProjectDefaultsSettings() {
       id="default-model"
       title="Model"
       description={"Default model for new threads."}
-      status={unavailable ? undefined : settings.newThreadModel === null ? "Automatic" : undefined}
+      status={
+        unavailable
+          ? undefined
+          : settings.newThreadModel === null
+            ? "Automatic"
+            : undefined
+      }
       resetAction={
         settings.newThreadModel !== null ? (
-          <SettingResetButton label="default model" onClick={() => setModel(null)} />
+          <SettingResetButton
+            label="default model"
+            onClick={() => setModel(null)}
+          />
         ) : null
       }
       control={
@@ -69,7 +87,9 @@ export function ProjectDefaultsSettings() {
             />
           </div>
         ) : (
-          <span className="text-sm text-muted-foreground">No providers available</span>
+          <span className="text-sm text-muted-foreground">
+            No providers available
+          </span>
         )
       }
     />

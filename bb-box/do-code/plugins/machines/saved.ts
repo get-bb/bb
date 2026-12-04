@@ -24,8 +24,10 @@ export function savedIn<T extends { id: string; name: string }>(
 }
 
 /** Whether a saved computer is to be saved again: it had no id, or its name changed. */
-export const savedAgain = (saved: SavedComputer, now: { id: string; name: string }) =>
-  saved.id !== now.id || saved.name !== now.name;
+export const savedAgain = (
+  saved: SavedComputer,
+  now: { id: string; name: string },
+) => saved.id !== now.id || saved.name !== now.name;
 
 /** What is said of a saved computer the person it is for can no longer use. */
 export const noLonger = (name: string) =>

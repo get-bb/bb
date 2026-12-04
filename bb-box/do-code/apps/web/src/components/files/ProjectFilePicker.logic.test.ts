@@ -2,8 +2,14 @@ import { assert, describe, it } from "vite-plus/test";
 
 import { getProjectFilePickerMatches } from "./ProjectFilePicker.logic";
 
-function pathsForQuery(entries: Parameters<typeof getProjectFilePickerMatches>[0], query: string) {
-  return getProjectFilePickerMatches(entries, query).map(({ name, path }) => ({ name, path }));
+function pathsForQuery(
+  entries: Parameters<typeof getProjectFilePickerMatches>[0],
+  query: string,
+) {
+  return getProjectFilePickerMatches(entries, query).map(({ name, path }) => ({
+    name,
+    path,
+  }));
 }
 
 const entries = [
@@ -35,10 +41,12 @@ describe("getProjectFilePickerMatches", () => {
 
   it("supports space-separated path tokens and a result limit", () => {
     assert.deepEqual(
-      getProjectFilePickerMatches(entries, "src index", 1).map(({ name, path }) => ({
-        name,
-        path,
-      })),
+      getProjectFilePickerMatches(entries, "src index", 1).map(
+        ({ name, path }) => ({
+          name,
+          path,
+        }),
+      ),
       [{ name: "index.ts", path: "apps/web/src/index.ts" }],
     );
   });
@@ -56,7 +64,12 @@ describe("getProjectFilePickerMatches", () => {
 
     assert.deepEqual(
       pathsForQuery(fuzzyEntries, "testf").map(({ name }) => name),
-      ["TestFlags.tsx", "SubtestFlow.tsx", "useSubtestFlags.ts", "useTabActivity.ts"],
+      [
+        "TestFlags.tsx",
+        "SubtestFlow.tsx",
+        "useSubtestFlags.ts",
+        "useTabActivity.ts",
+      ],
     );
     assert.deepEqual(getProjectFilePickerMatches(fuzzyEntries, "tsfl")[0], {
       name: "TestFlags.tsx",
@@ -68,15 +81,18 @@ describe("getProjectFilePickerMatches", () => {
 
   it("uses the first ordered subsequence for highlighting", () => {
     assert.deepEqual(
-      getProjectFilePickerMatches([{ kind: "file", path: "aabba" }], "aba")[0]?.nameMatchIndices,
+      getProjectFilePickerMatches([{ kind: "file", path: "aabba" }], "aba")[0]
+        ?.nameMatchIndices,
       [0, 2, 4],
     );
   });
 
   it("normalizes path prefixes consistently with server search", () => {
     assert.deepEqual(
-      getProjectFilePickerMatches([{ kind: "file", path: "src/index.ts" }], "@/src")[0]
-        ?.pathMatchIndices,
+      getProjectFilePickerMatches(
+        [{ kind: "file", path: "src/index.ts" }],
+        "@/src",
+      )[0]?.pathMatchIndices,
       [0, 1, 2],
     );
   });

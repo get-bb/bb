@@ -1,6 +1,9 @@
 import type { ResolvedKeybindingsConfig } from "@do-code/shared/types";
 
-import { isTerminalCloseShortcut, type ShortcutEventLike } from "../keybindings";
+import {
+  isTerminalCloseShortcut,
+  type ShortcutEventLike,
+} from "../keybindings";
 
 export interface TerminalCloseShortcutEvent extends ShortcutEventLike {
   readonly repeat?: boolean;
@@ -19,7 +22,13 @@ export function preventTerminalCloseShortcut(
   keybindings: ResolvedKeybindingsConfig,
   platform?: string,
 ): boolean {
-  if (!isTerminalCloseShortcut(event, keybindings, terminalCloseShortcutOptions(platform))) {
+  if (
+    !isTerminalCloseShortcut(
+      event,
+      keybindings,
+      terminalCloseShortcutOptions(platform),
+    )
+  ) {
     return false;
   }
   event.preventDefault();

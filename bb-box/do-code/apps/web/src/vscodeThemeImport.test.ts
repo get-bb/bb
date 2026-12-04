@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { getThemeColorsForMode, themeColorToHex, THEME_FILE_VERSION } from "./themePalette";
+import {
+  getThemeColorsForMode,
+  themeColorToHex,
+  THEME_FILE_VERSION,
+} from "./themePalette";
 import {
   isVsCodeThemeFile,
   pairVsCodeThemes,
@@ -18,13 +22,22 @@ function contrastRatio(first: string, second: string): number {
   const toChannels = (value: string) => {
     const hex = asHex(value).slice(1);
     return [0, 1, 2].map(
-      (channel) => Number.parseInt(hex.slice(channel * 2, channel * 2 + 2), 16) / 255,
+      (channel) =>
+        Number.parseInt(hex.slice(channel * 2, channel * 2 + 2), 16) / 255,
     );
   };
   const luminance = (value: string) =>
     toChannels(value)
-      .map((channel) => (channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4))
-      .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index]!, 0);
+      .map((channel) =>
+        channel <= 0.03928
+          ? channel / 12.92
+          : ((channel + 0.055) / 1.055) ** 2.4,
+      )
+      .reduce(
+        (sum, channel, index) =>
+          sum + channel * [0.2126, 0.7152, 0.0722][index]!,
+        0,
+      );
   const lighter = Math.max(luminance(first), luminance(second));
   const darker = Math.min(luminance(first), luminance(second));
   return (lighter + 0.05) / (darker + 0.05);
@@ -100,12 +113,12 @@ describe("VS Code theme import", () => {
     expect(
       contrastRatio(theme.colors.placeholder, theme.colors.surfaceRaised),
     ).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(theme.colors.placeholder, theme.colors.canvas)).toBeGreaterThanOrEqual(
-      4.5,
-    );
-    expect(contrastRatio(theme.colors.placeholder, theme.colors.canvas)).toBeLessThan(
-      contrastRatio(theme.colors.text, theme.colors.canvas),
-    );
+    expect(
+      contrastRatio(theme.colors.placeholder, theme.colors.canvas),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(theme.colors.placeholder, theme.colors.canvas),
+    ).toBeLessThan(contrastRatio(theme.colors.text, theme.colors.canvas));
   });
 
   it("moves reserved VS Code names to a non-reserved id", () => {
@@ -180,10 +193,12 @@ describe("VS Code theme import", () => {
 
     expect(asHex(theme.colors.messageAction)).toBe("#525661");
     expect(asHex(theme.colors.input)).not.toBe("#525661");
-    expect(contrastRatio(theme.colors.input, theme.colors.canvas)).toBeGreaterThanOrEqual(1.1);
-    expect(contrastRatio(theme.colors.input, theme.colors.messageAction)).toBeGreaterThanOrEqual(
-      1.1,
-    );
+    expect(
+      contrastRatio(theme.colors.input, theme.colors.canvas),
+    ).toBeGreaterThanOrEqual(1.1);
+    expect(
+      contrastRatio(theme.colors.input, theme.colors.messageAction),
+    ).toBeGreaterThanOrEqual(1.1);
   });
 
   it("skips a transparent focus border for a visible accent key", () => {
@@ -198,7 +213,9 @@ describe("VS Code theme import", () => {
     });
     expect(asHex(vitesse.colors.accent)).toBe("#4d9375");
     expect(asHex(vitesse.colors.focus)).toBe("#4d9375");
-    expect(contrastRatio(vitesse.colors.focus, vitesse.colors.canvas)).toBeGreaterThanOrEqual(1.1);
+    expect(
+      contrastRatio(vitesse.colors.focus, vitesse.colors.canvas),
+    ).toBeGreaterThanOrEqual(1.1);
   });
 
   it("keeps focus visible against an explicit raised surface", () => {
@@ -212,9 +229,9 @@ describe("VS Code theme import", () => {
         "button.background": "#4d9375",
       },
     });
-    expect(contrastRatio(theme.colors.focus, theme.colors.surfaceRaised)).toBeGreaterThanOrEqual(
-      1.1,
-    );
+    expect(
+      contrastRatio(theme.colors.focus, theme.colors.surfaceRaised),
+    ).toBeGreaterThanOrEqual(1.1);
     expect(asHex(theme.colors.focus)).toBe("#4d9375");
   });
 
@@ -229,10 +246,12 @@ describe("VS Code theme import", () => {
     });
     // do-code: the default focus is ink, which already clears both surfaces.
     expect(asHex(theme.colors.focus)).toBe("#f5f5f5");
-    expect(contrastRatio(theme.colors.focus, theme.colors.canvas)).toBeGreaterThanOrEqual(1.1);
-    expect(contrastRatio(theme.colors.focus, theme.colors.surfaceRaised)).toBeGreaterThanOrEqual(
-      1.1,
-    );
+    expect(
+      contrastRatio(theme.colors.focus, theme.colors.canvas),
+    ).toBeGreaterThanOrEqual(1.1);
+    expect(
+      contrastRatio(theme.colors.focus, theme.colors.surfaceRaised),
+    ).toBeGreaterThanOrEqual(1.1);
   });
 
   it("skips a transparent button background for the action color", () => {
@@ -268,7 +287,9 @@ describe("VS Code theme import", () => {
       type: "dark",
       colors: { "editor.background": "#121212", focusBorder: "#121212" },
     });
-    expect(contrastRatio(theme.colors.focus, theme.colors.canvas)).toBeGreaterThanOrEqual(1.1);
+    expect(
+      contrastRatio(theme.colors.focus, theme.colors.canvas),
+    ).toBeGreaterThanOrEqual(1.1);
   });
 
   it("validates placeholders against the resolved raised surface", () => {
@@ -283,11 +304,19 @@ describe("VS Code theme import", () => {
       },
     });
     expect(
-      contrastRatio(lightPlus.colors.placeholder, lightPlus.colors.surfaceRaised),
+      contrastRatio(
+        lightPlus.colors.placeholder,
+        lightPlus.colors.surfaceRaised,
+      ),
     ).toBeGreaterThanOrEqual(4.5);
     expect(
-      contrastRatio(lightPlus.colors.placeholder, lightPlus.colors.surfaceRaised),
-    ).toBeLessThan(contrastRatio(lightPlus.colors.text, lightPlus.colors.surfaceRaised));
+      contrastRatio(
+        lightPlus.colors.placeholder,
+        lightPlus.colors.surfaceRaised,
+      ),
+    ).toBeLessThan(
+      contrastRatio(lightPlus.colors.text, lightPlus.colors.surfaceRaised),
+    );
   });
   it("imports current and other find matches as independent background/text pairs", () => {
     const { colors } = parseVsCodeThemeFile({
@@ -370,15 +399,25 @@ describe("VS Code theme import", () => {
 
       for (const colors of [missing, invalid, unreadable]) {
         expect(
-          contrastRatio(colors.searchMatchForeground, colors.searchMatchBackground),
+          contrastRatio(
+            colors.searchMatchForeground,
+            colors.searchMatchBackground,
+          ),
         ).toBeGreaterThanOrEqual(4.5);
         expect(
-          contrastRatio(colors.searchMatchActiveForeground, colors.searchMatchActiveBackground),
+          contrastRatio(
+            colors.searchMatchActiveForeground,
+            colors.searchMatchActiveBackground,
+          ),
         ).toBeGreaterThanOrEqual(4.5);
       }
       expect(invalid.searchMatchBackground).toBe(missing.searchMatchBackground);
-      expect(invalid.searchMatchActiveBackground).toBe(missing.searchMatchActiveBackground);
-      expect(missing.searchMatchBackground).not.toBe(missing.searchMatchActiveBackground);
+      expect(invalid.searchMatchActiveBackground).toBe(
+        missing.searchMatchActiveBackground,
+      );
+      expect(missing.searchMatchBackground).not.toBe(
+        missing.searchMatchActiveBackground,
+      );
       expect(missing.searchMatchBackground).not.toBe(missing.canvas);
       expect(missing.searchMatchActiveBackground).not.toBe(missing.canvas);
     },
@@ -390,8 +429,12 @@ describe("VS Code theme import", () => {
     for (const value of Object.values(colors)) {
       expect(value).toMatch(/^oklch\(/);
     }
-    expect(contrastRatio(colors.text, colors.canvas)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(colors.sidebarForeground, colors.sidebar)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(colors.text, colors.canvas)).toBeGreaterThanOrEqual(
+      4.5,
+    );
+    expect(
+      contrastRatio(colors.sidebarForeground, colors.sidebar),
+    ).toBeGreaterThanOrEqual(4.5);
     expect(
       contrastRatio(colors.messageActionForeground, colors.messageAction),
     ).toBeGreaterThanOrEqual(4.5);
@@ -400,7 +443,10 @@ describe("VS Code theme import", () => {
   it("falls back to the editor background when the type is missing or odd", () => {
     const untyped = parseVsCodeThemeFile({
       name: "Untyped",
-      colors: { "editor.background": "#fdfdfd", "editor.foreground": "#202020" },
+      colors: {
+        "editor.background": "#fdfdfd",
+        "editor.foreground": "#202020",
+      },
     });
     expect(untyped.appearance).toBe("light");
     const hc = parseVsCodeThemeFile({
@@ -415,10 +461,15 @@ describe("VS Code theme import", () => {
     const theme = parseVsCodeThemeFile({
       name: "Unreadable",
       type: "dark",
-      colors: { "editor.background": "#101010", "editor.foreground": "#111111" },
+      colors: {
+        "editor.background": "#101010",
+        "editor.foreground": "#111111",
+      },
     });
     expect(asHex(theme.colors.text)).not.toBe("#111111");
-    expect(contrastRatio(theme.colors.text, theme.colors.canvas)).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrastRatio(theme.colors.text, theme.colors.canvas),
+    ).toBeGreaterThanOrEqual(4.5);
   });
 
   it("stays readable when the file replaces a surface but not its foreground", () => {
@@ -437,7 +488,10 @@ describe("VS Code theme import", () => {
       contrastRatio(theme.colors.sidebarForeground, theme.colors.sidebar),
     ).toBeGreaterThanOrEqual(4.5);
     expect(
-      contrastRatio(theme.colors.terminalForeground, theme.colors.terminalBackground),
+      contrastRatio(
+        theme.colors.terminalForeground,
+        theme.colors.terminalBackground,
+      ),
     ).toBeGreaterThanOrEqual(4.5);
   });
 
@@ -449,7 +503,8 @@ describe("VS Code theme import", () => {
         "editor.background": "color(display-p3 0.039216 0.039216 0.039216)",
         "editor.foreground": "color(display-p3 0.980392 0.980392 0.980392)",
         focusBorder: "color(display-p3 0.308664 0.645271 1.000000)",
-        "editor.selectionBackground": "color(display-p3 0.308664 0.645271 1.000000 / 0.300000)",
+        "editor.selectionBackground":
+          "color(display-p3 0.308664 0.645271 1.000000 / 0.300000)",
       },
     });
     expect(asHex(theme.colors.canvas)).toMatch(/^#0[89ab]/);
@@ -483,11 +538,17 @@ describe("VS Code theme import", () => {
     ]);
 
     const labels = themes.map((theme) => theme.label);
-    expect(labels).toEqual(["Github", "Github Colorblind", "Github Dark Dimmed"]);
+    expect(labels).toEqual([
+      "Github",
+      "Github Colorblind",
+      "Github Dark Dimmed",
+    ]);
     const github = themes[0]!;
     expect(github.appearance).toBe("light");
     expect(getThemeColorsForMode(github, "dark")).not.toBeNull();
-    expect(asHex(getThemeColorsForMode(github, "dark")!.canvas)).toBe("#101014");
+    expect(asHex(getThemeColorsForMode(github, "dark")!.canvas)).toBe(
+      "#101014",
+    );
     expect(asHex(github.colors.canvas)).toBe("#fdfdfd");
     expect(getThemeColorsForMode(themes[2]!, "light")).toBeNull();
   });
@@ -497,21 +558,28 @@ describe("VS Code theme import", () => {
       parseVsCodeThemeFile({
         name,
         type,
-        colors: { "editor.background": type === "dark" ? "#101014" : "#fdfdfd" },
+        colors: {
+          "editor.background": type === "dark" ? "#101014" : "#fdfdfd",
+        },
       });
     const themes = pairVsCodeThemes([
       make("solar-dark", "dark"),
       make("solar-dark-soft", "dark"),
       make("solar-light", "light"),
     ]);
-    expect(themes.map((theme) => theme.label).sort()).toEqual(["Solar", "Solar Dark Soft"]);
+    expect(themes.map((theme) => theme.label).sort()).toEqual([
+      "Solar",
+      "Solar Dark Soft",
+    ]);
   });
 
   it("keeps derived surfaces neutral instead of washing them with the accent", () => {
     const theme = parseVsCodeThemeFile(VSCODE_DARK);
     const spread = (value: string) => {
       const hex = asHex(value);
-      const channels = [1, 3, 5].map((index) => Number.parseInt(hex.slice(index, index + 2), 16));
+      const channels = [1, 3, 5].map((index) =>
+        Number.parseInt(hex.slice(index, index + 2), 16),
+      );
       return Math.max(...channels) - Math.min(...channels);
     };
     expect(spread(theme.colors.codeBackground)).toBeLessThanOrEqual(8);
@@ -533,13 +601,22 @@ describe("VS Code theme import", () => {
       { theme: dracula("#282a36"), sourceName: "dracula.json" },
       { theme: dracula("#22232e"), sourceName: "dracula-soft.json" },
     ]);
-    expect(themes.map((theme) => theme.label)).toEqual(["Dracula", "Dracula Soft"]);
-    expect(themes.map((theme) => theme.id)).toEqual(["dracula", "dracula-soft"]);
+    expect(themes.map((theme) => theme.label)).toEqual([
+      "Dracula",
+      "Dracula Soft",
+    ]);
+    expect(themes.map((theme) => theme.id)).toEqual([
+      "dracula",
+      "dracula-soft",
+    ]);
     const numbered = resolveThemeLabelCollisions([
       { theme: dracula("#282a36") },
       { theme: dracula("#22232e") },
     ]);
-    expect(numbered.map((theme) => theme.label)).toEqual(["Dracula", "Dracula 2"]);
+    expect(numbered.map((theme) => theme.label)).toEqual([
+      "Dracula",
+      "Dracula 2",
+    ]);
   });
 
   it("falls back to the name when the displayName humanizes to nothing", () => {
@@ -557,15 +634,23 @@ describe("VS Code theme import", () => {
       parseVsCodeThemeFile({
         name,
         type,
-        colors: { "editor.background": type === "dark" ? "#101014" : "#fdfdfd" },
+        colors: {
+          "editor.background": type === "dark" ? "#101014" : "#fdfdfd",
+        },
       });
-    const themes = pairVsCodeThemes([make("grove-light", "light"), make("grove-dark", "dark")]);
-    expect(themes.map((theme) => theme.label).sort()).toEqual(["Grove Dark", "Grove Light"]);
+    const themes = pairVsCodeThemes([
+      make("grove-light", "light"),
+      make("grove-dark", "dark"),
+    ]);
+    expect(themes.map((theme) => theme.label).sort()).toEqual([
+      "Grove Dark",
+      "Grove Light",
+    ]);
   });
 
   it("explains a file with no editor background", () => {
-    expect(() => parseVsCodeThemeFile({ name: "Empty", type: "dark", colors: {} })).toThrow(
-      /editor\.background/,
-    );
+    expect(() =>
+      parseVsCodeThemeFile({ name: "Empty", type: "dark", colors: {} }),
+    ).toThrow(/editor\.background/);
   });
 });

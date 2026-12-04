@@ -12,8 +12,14 @@ import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 
 describe("synchronizeTerminalPulse", () => {
   it("pins only the status pulse to the document clock", () => {
-    const pulse = { animationName: "status-pulse", startTime: 975 } as CSSAnimation;
-    const otherCss = { animationName: "other-animation", startTime: 125 } as CSSAnimation;
+    const pulse = {
+      animationName: "status-pulse",
+      startTime: 975,
+    } as CSSAnimation;
+    const otherCss = {
+      animationName: "other-animation",
+      startTime: 125,
+    } as CSSAnimation;
     const otherAnimation = { startTime: 250 } as Animation;
 
     synchronizeTerminalPulse({
@@ -21,7 +27,11 @@ describe("synchronizeTerminalPulse", () => {
       currentTarget: { getAnimations: () => [pulse, otherCss, otherAnimation] },
     } as AnimationEvent<SVGSVGElement>);
 
-    expect([pulse.startTime, otherCss.startTime, otherAnimation.startTime]).toEqual([0, 125, 250]);
+    expect([
+      pulse.startTime,
+      otherCss.startTime,
+      otherAnimation.startTime,
+    ]).toEqual([0, 125, 250]);
   });
 });
 
@@ -31,9 +41,14 @@ describe("ChangeRequestStatusIcon", () => {
     ["draft", "open", true, PullRequestGlyph.draft],
     ["closed", "closed", false, PullRequestGlyph.closed],
     ["merged", "merged", false, PullRequestGlyph.merged],
-  ] as const)("uses the %s pull request glyph", (_label, state, isDraft, expectedIcon) => {
-    expect(ChangeRequestStatusIcon({ state, isDraft }).type).toBe(expectedIcon);
-  });
+  ] as const)(
+    "uses the %s pull request glyph",
+    (_label, state, isDraft, expectedIcon) => {
+      expect(ChangeRequestStatusIcon({ state, isDraft }).type).toBe(
+        expectedIcon,
+      );
+    },
+  );
 });
 
 function status(): { readonly pr: ShownPullRequest } {
@@ -61,16 +76,19 @@ describe("prStatusIndicator", () => {
     const closedPr = status().pr;
     if (!closedPr) throw new Error("Expected pull request fixture");
 
-    expect(prStatusIndicator({ ...closedPr, state: "closed" }, undefined)?.colorClass).toContain(
-      "text-red-600",
-    );
+    expect(
+      prStatusIndicator({ ...closedPr, state: "closed" }, undefined)
+        ?.colorClass,
+    ).toContain("text-red-600");
   });
 
   it("uses gray and draft wording for draft pull requests", () => {
     const draftPr = status().pr;
     if (!draftPr) throw new Error("Expected pull request fixture");
 
-    expect(prStatusIndicator({ ...draftPr, isDraft: true }, undefined)).toMatchObject({
+    expect(
+      prStatusIndicator({ ...draftPr, isDraft: true }, undefined),
+    ).toMatchObject({
       label: "PR draft",
       colorClass: "text-zinc-500 dark:text-zinc-400/80",
       tooltipLead: "PR #42 - Draft",
@@ -128,10 +146,19 @@ describe("resolveThreadPullRequestBadgePresentation", () => {
     ],
   ] as const)(
     "keeps the %s state for one linked pull request",
-    (_state, prOverrides, expectedIcon, expectedToneClassName, expectedLabel) => {
+    (
+      _state,
+      prOverrides,
+      expectedIcon,
+      expectedToneClassName,
+      expectedLabel,
+    ) => {
       const fixture = status().pr;
       if (!fixture) throw new Error("Expected pull request fixture");
-      const prStatus = prStatusIndicator({ ...fixture, ...prOverrides }, undefined);
+      const prStatus = prStatusIndicator(
+        { ...fixture, ...prOverrides },
+        undefined,
+      );
       if (!prStatus) throw new Error("Expected pull request status");
 
       expect(
@@ -172,9 +199,17 @@ describe("resolveThreadPullRequestBadgePresentation", () => {
   );
 
   it.each([
-    ["open", PullRequestGlyph.pullRequest, "text-emerald-600 dark:text-emerald-300/90"],
+    [
+      "open",
+      PullRequestGlyph.pullRequest,
+      "text-emerald-600 dark:text-emerald-300/90",
+    ],
     ["draft", PullRequestGlyph.draft, "text-zinc-500 dark:text-zinc-400/80"],
-    ["merged", PullRequestGlyph.merged, "text-violet-600 dark:text-violet-300/90"],
+    [
+      "merged",
+      PullRequestGlyph.merged,
+      "text-violet-600 dark:text-violet-300/90",
+    ],
   ] as const)(
     "draws the count of unrelated linked pull requests with their %s aggregate state",
     (state, expectedIcon, expectedToneClassName) => {
@@ -203,6 +238,8 @@ describe("resolveThreadPullRequestBadgePresentation", () => {
   );
 
   it("omits the control when neither a stack nor a linked identity can be shown", () => {
-    expect(resolveThreadPullRequestBadgePresentation({ badge: null, status: null })).toBeNull();
+    expect(
+      resolveThreadPullRequestBadgePresentation({ badge: null, status: null }),
+    ).toBeNull();
   });
 });

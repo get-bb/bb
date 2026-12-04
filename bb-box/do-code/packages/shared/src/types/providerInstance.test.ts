@@ -13,12 +13,17 @@ describe("provider slug validation (shared by driver + instance ids)", () => {
   ] as const;
 
   describe.each(cases)("$schemaName", ({ decode }) => {
-    it.each(["codex", "codex_personal", "codex-work", "claudeAgent", "x", "abc123", "ollama"])(
-      "accepts %s",
-      (id) => {
-        expect(decode(id)).toBe(id);
-      },
-    );
+    it.each([
+      "codex",
+      "codex_personal",
+      "codex-work",
+      "claudeAgent",
+      "x",
+      "abc123",
+      "ollama",
+    ])("accepts %s", (id) => {
+      expect(decode(id)).toBe(id);
+    });
 
     it.each([
       ["empty string", ""],

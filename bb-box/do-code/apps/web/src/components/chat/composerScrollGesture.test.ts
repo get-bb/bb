@@ -23,16 +23,25 @@ describe("composer keyboard scroll collapse", () => {
     expect(shouldCollapseComposerForScrollKey({ ...middle, key })).toBe(true);
   });
 
-  it.each(["PageDown", "End"])("never collapses on %s, toward the end", (key) => {
-    expect(shouldCollapseComposerForScrollKey({ ...middle, key })).toBe(false);
-  });
+  it.each(["PageDown", "End"])(
+    "never collapses on %s, toward the end",
+    (key) => {
+      expect(shouldCollapseComposerForScrollKey({ ...middle, key })).toBe(
+        false,
+      );
+    },
+  );
 
   it.each(["PageUp", "Home"])("does not collapse on %s at the top", (key) => {
-    expect(shouldCollapseComposerForScrollKey({ ...middle, key, scrollTop: 0 })).toBe(false);
+    expect(
+      shouldCollapseComposerForScrollKey({ ...middle, key, scrollTop: 0 }),
+    ).toBe(false);
   });
 
   it("ignores unrelated keys", () => {
-    expect(shouldCollapseComposerForScrollKey({ ...middle, key: "Enter" })).toBe(false);
+    expect(
+      shouldCollapseComposerForScrollKey({ ...middle, key: "Enter" }),
+    ).toBe(false);
   });
 });
 
@@ -84,7 +93,9 @@ describe("composer scroll gesture", () => {
     record(state, 0);
     suppressActiveComposerScrollGesture(state, 20, RESET_MS);
 
-    expect(record(state, 80, { canScrollInGestureDirection: false })).toBe(false);
+    expect(record(state, 80, { canScrollInGestureDirection: false })).toBe(
+      false,
+    );
     expect(state.lastEventAt).toBe(80);
     expect(record(state, 160)).toBe(false);
   });
@@ -106,7 +117,9 @@ describe("composer scroll gesture", () => {
     expect(record(state, 0, { deltaPx: 10 })).toBe(false);
     expect(record(state, 20, { deltaPx: 10 })).toBe(false);
     expect(record(state, 40, { deltaPx: 4 })).toBe(true);
-    expect(record(state, 60, { deltaPx: 10, collapseEligible: false })).toBe(false);
+    expect(record(state, 60, { deltaPx: 10, collapseEligible: false })).toBe(
+      false,
+    );
     expect(record(state, 80, { deltaPx: 14 })).toBe(false);
   });
 

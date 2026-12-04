@@ -15,7 +15,9 @@ import { setFrameForTests } from "../src/frame";
 import { DOORS } from "../src/lib/doors.generated";
 
 const away = () =>
-  Promise.reject(new BbError("Unavailable", "No platform in a test.", 503, "platform"));
+  Promise.reject(
+    new BbError("Unavailable", "No platform in a test.", 503, "platform"),
+  );
 setFrameForTests({
   me: { id: "user_1", name: "Ada", email: "ada@example.com", role: "owner" },
   app: { id: "do-code", name: "Do Code" },
@@ -27,7 +29,9 @@ setFrameForTests({
       apis: {
         // By their names in the catalog, as the platform says them.
         "app.bb.docode": {
-          operations: [...new Set(DOORS.map(([, , op]) => catalogOperationName(op)))],
+          operations: [
+            ...new Set(DOORS.map(([, , op]) => catalogOperationName(op))),
+          ],
           topics: [],
         },
       },
@@ -67,6 +71,9 @@ const fallback: Storage = {
 
 // A test whose stand-in throws (storage refused) sees the refusal, as the code it drives would.
 keepFrameStorageInForTests(() => {
-  const scope = globalThis as { window?: { localStorage?: Storage }; localStorage?: Storage };
+  const scope = globalThis as {
+    window?: { localStorage?: Storage };
+    localStorage?: Storage;
+  };
   return scope.window?.localStorage ?? scope.localStorage ?? fallback;
 });

@@ -7,13 +7,24 @@
 // its message takes it or for a week, and one made only to be saved by its link for an hour: the
 // server's store lets go of what is older every hour (`sweepUploads`).
 import { fail, OpError, uploads as uploadOps } from "@do-code/plugin";
-import { BodyTooLarge, MAX_MESSAGE_FILE_BYTES, MAX_MESSAGE_IMAGE_CHARS } from "@do-code/protocol";
+import {
+  BodyTooLarge,
+  MAX_MESSAGE_FILE_BYTES,
+  MAX_MESSAGE_IMAGE_CHARS,
+} from "@do-code/protocol";
 import type { BlobObject, BlobStore } from "@do-code/runtime";
 import { wasRemoved } from "./app/access.ts";
 import type { Platform } from "./platform.ts";
 import { cleanFileName } from "./file-names.ts";
 import type { RealmHost } from "./realm.ts";
-import { hmacKey, isUploadId, linkSecret, nothingHere, toBase64Url, uploadKey } from "./pages.ts";
+import {
+  hmacKey,
+  isUploadId,
+  linkSecret,
+  nothingHere,
+  toBase64Url,
+  uploadKey,
+} from "./pages.ts";
 
 export const UPLOADS_PREFIX = "/api/v1/uploads/";
 
@@ -28,15 +39,20 @@ export const MAX_UNSENT_BYTES = 1024 * 1024 * 1024;
  * own time (`expiresAt`, `UPLOAD_BRIEF_MS` after it came), any other `UPLOAD_KEPT_MS` after it
  * came. Until then each counts towards its person's limits.
  */
-export async function sweepUploads(store: BlobStore, prefix: string, now: number): Promise<number> {
+export async function sweepUploads(
+  store: BlobStore,
+  prefix: string,
+  now: number,
+): Promise<number> {
   const due = (await store.list(prefix)).filter((one) => now >= uploadDue(one));
   await Promise.all(due.map((one) => store.delete(one.key)));
   return due.length;
 }
 
 /** When an upload's time is up (`sweepUploads`). */
-export const uploadDue = (one: Pick<BlobObject, "expiresAt" | "uploadedAt">): number =>
-  one.expiresAt ?? one.uploadedAt + UPLOAD_KEPT_MS;
+export const uploadDue = (
+  one: Pick<BlobObject, "expiresAt" | "uploadedAt">,
+): number => one.expiresAt ?? one.uploadedAt + UPLOAD_KEPT_MS;
 
 /**
  * An upload as whoever reads it finds it: none once its time is up, though the sweep may not
@@ -45,7 +61,8 @@ export const uploadDue = (one: Pick<BlobObject, "expiresAt" | "uploadedAt">): nu
 export const uploadHere = <T extends BlobObject>(
   found: T | undefined,
   now: number,
-): T | undefined => (found !== undefined && now < uploadDue(found) ? found : undefined);
+): T | undefined =>
+  found !== undefined && now < uploadDue(found) ? found : undefined;
 
 /** What a person has waiting for a message, as a refusal in words where one more is too many. */
 async function unsentRefusal(
@@ -81,7 +98,11 @@ const sendingOf = (store: BlobStore) => {
   return known;
 };
 /** One person's claims, one at a time. */
-function oneAtATime<T>(store: BlobStore, userId: string, work: () => Promise<T>): Promise<T> {
+function oneAtATime<T>(
+  store: BlobStore,
+  userId: string,
+  work: () => Promise<T>,
+): Promise<T> {
   const { claims } = sendingOf(store);
   const done = (claims.get(userId) ?? Promise.resolve()).then(work, work);
   const settled = done.then(
@@ -126,14 +147,17 @@ const statement = (place: SignedPlace) =>
 
 /** A media type as a place keeps it: `type/subtype`, lower case, nothing after it. */
 const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/;
-const mediaTypeOf = (value: string): string => value.split(";")[0]!.trim().toLowerCase();
+const mediaTypeOf = (value: string): string =>
+  value.split(";")[0]!.trim().toLowerCase();
 
 /**
  * Where places to upload to are: on the app's own origin (`UPLOADS_PREFIX`), or under the address
  * the deployment names (`linksUrl`, its open routes on bb box).
  */
 export const uploadsBase = (platform: Pick<Platform, "config">): string =>
-  platform.config.linksUrl === undefined ? UPLOADS_PREFIX : `${platform.config.linksUrl}/uploads/`;
+  platform.config.linksUrl === undefined
+    ? UPLOADS_PREFIX
+    : `${platform.config.linksUrl}/uploads/`;
 
 /**
  * A place for this person to post one upload of at most `size` bytes to, until `expiresAt`. Its
@@ -143,7 +167,10 @@ export const uploadsBase = (platform: Pick<Platform, "config">): string =>
  */
 export async function signUploadPlace(
   secret: string,
-  place: Omit<SignedPlace, "name" | "brief"> & { name?: string; brief?: boolean },
+  place: Omit<SignedPlace, "name" | "brief"> & {
+    name?: string;
+    brief?: boolean;
+  },
   base: string = UPLOADS_PREFIX,
 ): Promise<string> {
   const { userId, id, size, contentType, expiresAt } = place;
@@ -169,11 +196,16 @@ export async function signUploadPlace(
 const text = (status: number, message: string) =>
   new Response(message, {
     status,
-    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+    headers: {
+      "content-type": "text/plain; charset=utf-8",
+      "cache-control": "no-store",
+    },
   });
 
 const idOf = (pathname: string): string | undefined =>
-  pathname.startsWith(UPLOADS_PREFIX) ? pathname.slice(UPLOADS_PREFIX.length) : undefined;
+  pathname.startsWith(UPLOADS_PREFIX)
+    ? pathname.slice(UPLOADS_PREFIX.length)
+    : undefined;
 
 /**
  * Take the bytes posted to a signed place. The signature is the whole permission: no cookie is
@@ -196,7 +228,9 @@ export async function receiveUpload(
   const name = url.searchParams.get("f") ?? "";
   const brief = url.searchParams.get("b") === "1";
   const expiresAt = Number(url.searchParams.get("e") ?? "");
-  const signature = (url.searchParams.get("s") ?? "").replaceAll("-", "+").replaceAll("_", "/");
+  const signature = (url.searchParams.get("s") ?? "")
+    .replaceAll("-", "+")
+    .replaceAll("_", "/");
   let signed: Uint8Array<ArrayBuffer>;
   try {
     const raw = atob(signature);
@@ -216,14 +250,23 @@ export async function receiveUpload(
       "HMAC",
       await hmacKey(secret, "verify"),
       signed,
-      statement({ userId, id, size, contentType: placeType, name, brief, expiresAt }),
+      statement({
+        userId,
+        id,
+        size,
+        contentType: placeType,
+        name,
+        brief,
+        expiresAt,
+      }),
     ));
   if (!ours || now() >= expiresAt || (await wasRemoved(platform.db, userId))) {
     return nothingHere();
   }
   // Said before the bytes are read, where the browser says how many are coming.
   const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > size) return text(413, "That is more than was said would be uploaded.");
+  if (declared > size)
+    return text(413, "That is more than was said would be uploaded.");
   const store = platform.uploads;
   const { now: under } = sendingOf(store);
   const already = under.get(userId) ?? 0;
@@ -306,7 +349,10 @@ async function receive(
     // are here: a place whose time ran out, or whose member was removed, while they came keeps
     // nothing.
     const at = now();
-    await platform.db.run("DELETE FROM docode_used_uploads WHERE expires_at <= ?", at);
+    await platform.db.run(
+      "DELETE FROM docode_used_uploads WHERE expires_at <= ?",
+      at,
+    );
     const taken = await platform.db.get<{ id: string }>(
       `INSERT INTO docode_used_uploads (id, expires_at)
          SELECT ?, ? WHERE ? > ?
@@ -319,7 +365,8 @@ async function receive(
       userId,
     );
     if (taken === undefined) {
-      if (at >= expiresAt || (await wasRemoved(platform.db, userId))) return nothingHere();
+      if (at >= expiresAt || (await wasRemoved(platform.db, userId)))
+        return nothingHere();
       return text(409, "Something was uploaded to this place already.");
     }
     // The type and the name are the ones signed into the place, never what the post says.
@@ -334,7 +381,10 @@ async function receive(
     await received.drop();
     return refused;
   }
-  return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+  return new Response(null, {
+    status: 204,
+    headers: { "cache-control": "no-store" },
+  });
 }
 
 /** How long a place to post an upload to lasts. */
@@ -379,41 +429,52 @@ export function implementUploads(
     name: found.name ?? null,
     uploadedAt: found.uploadedAt,
   });
-  host.core.implement(uploadOps.place, async ({ size, contentType, name, brief }, { caller }) => {
-    const userId = person(caller);
-    const secret = linkSecret(platform);
-    if (secret === "") fail("invalid", "This server has no secret to sign an upload's place with.");
-    if (size > MAX_MESSAGE_FILE_BYTES) {
-      fail(
-        "invalid",
-        `That file is larger than ${MAX_MESSAGE_FILE_BYTES / (1024 * 1024)} MB, the most a message's file may be.`,
+  host.core.implement(
+    uploadOps.place,
+    async ({ size, contentType, name, brief }, { caller }) => {
+      const userId = person(caller);
+      const secret = linkSecret(platform);
+      if (secret === "")
+        fail(
+          "invalid",
+          "This server has no secret to sign an upload's place with.",
+        );
+      if (size > MAX_MESSAGE_FILE_BYTES) {
+        fail(
+          "invalid",
+          `That file is larger than ${MAX_MESSAGE_FILE_BYTES / (1024 * 1024)} MB, the most a message's file may be.`,
+        );
+      }
+      // What they left behind is let go of before it is counted, whenever the hourly sweep was.
+      await sweepUploads(store, uploadKey(userId, ""), now()).catch(() => {});
+      const tooMany = await unsentRefusal(store, userId, size);
+      if (tooMany !== null) fail("conflict", tooMany);
+      const id = `u${crypto.randomUUID().replaceAll("-", "")}`;
+      const expiresAt = now() + UPLOAD_URL_TTL_MS;
+      // Always signed: a place asked for with no type keeps what is posted as plain bytes.
+      const type =
+        contentType === undefined
+          ? "application/octet-stream"
+          : mediaTypeOf(contentType);
+      if (!MEDIA_TYPE.test(type))
+        fail("invalid", "That is not a file's type, such as image/png.");
+      const saved = name === undefined ? undefined : cleanFileName(name);
+      const url = await signUploadPlace(
+        secret,
+        {
+          userId,
+          id,
+          size,
+          contentType: type,
+          ...(saved === undefined ? {} : { name: saved }),
+          ...(brief === true ? { brief } : {}),
+          expiresAt,
+        },
+        uploadsBase(platform),
       );
-    }
-    // What they left behind is let go of before it is counted, whenever the hourly sweep was.
-    await sweepUploads(store, uploadKey(userId, ""), now()).catch(() => {});
-    const tooMany = await unsentRefusal(store, userId, size);
-    if (tooMany !== null) fail("conflict", tooMany);
-    const id = `u${crypto.randomUUID().replaceAll("-", "")}`;
-    const expiresAt = now() + UPLOAD_URL_TTL_MS;
-    // Always signed: a place asked for with no type keeps what is posted as plain bytes.
-    const type = contentType === undefined ? "application/octet-stream" : mediaTypeOf(contentType);
-    if (!MEDIA_TYPE.test(type)) fail("invalid", "That is not a file's type, such as image/png.");
-    const saved = name === undefined ? undefined : cleanFileName(name);
-    const url = await signUploadPlace(
-      secret,
-      {
-        userId,
-        id,
-        size,
-        contentType: type,
-        ...(saved === undefined ? {} : { name: saved }),
-        ...(brief === true ? { brief } : {}),
-        expiresAt,
-      },
-      uploadsBase(platform),
-    );
-    return { id, url, expiresAt };
-  });
+      return { id, url, expiresAt };
+    },
+  );
   host.core.implement(uploadOps.about, async ({ id }, { caller }) => {
     const userId = person(caller);
     if (!isUploadId(id)) return { upload: null };

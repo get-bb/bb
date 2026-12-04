@@ -2,7 +2,10 @@
 // (`users.kept`, `users.keep`), so that a draft, the General and Appearance settings and the
 // layout outlive a reload and reach the person's other tabs. main.tsx waits for the first read
 // before anything of the app is made, so that every store reads what was kept.
-import { flushFrameStorage, keepFrameStorage } from "@do-code/client/frameStorage";
+import {
+  flushFrameStorage,
+  keepFrameStorage,
+} from "@do-code/client/frameStorage";
 import { GivenUp, Unreached } from "@do-code/client/page";
 
 import { COMPOSER_DRAFT_KEY_PREFIX } from "./composerDraftKeeping";
@@ -17,7 +20,9 @@ type KeptLive = { key: string; revision: number };
 
 /** How long a change of `key` waits for the next before it is written. */
 export const keptWriteDelay = (key: string) =>
-  key.startsWith(COMPOSER_DRAFT_KEY_PREFIX) ? DRAFT_WRITE_DELAY_MS : WRITE_DELAY_MS;
+  key.startsWith(COMPOSER_DRAFT_KEY_PREFIX)
+    ? DRAFT_WRITE_DELAY_MS
+    : WRITE_DELAY_MS;
 
 /** Keep what the page keeps with the backend, where it serves it. */
 export async function keepWhatThePageKeeps(): Promise<void> {
@@ -27,12 +32,19 @@ export async function keepWhatThePageKeeps(): Promise<void> {
     {
       kept: async (keys) =>
         (
-          (await page.call("users.kept", keys === undefined ? {} : { keys: [...keys] })) as {
+          (await page.call(
+            "users.kept",
+            keys === undefined ? {} : { keys: [...keys] },
+          )) as {
             items: { key: string; value: string; revision: number }[];
           }
         ).items,
       keep: async (key, value, options) =>
-        ((await page.call("users.keep", { key, value }, options)) as { revision: number }).revision,
+        (
+          (await page.call("users.keep", { key, value }, options)) as {
+            revision: number;
+          }
+        ).revision,
       follow: (handlers) =>
         page.followMember({
           event(event) {
@@ -45,22 +57,30 @@ export async function keepWhatThePageKeeps(): Promise<void> {
     },
     {
       delayOf: keptWriteDelay,
-      unreached: (error) => error instanceof Unreached || error instanceof GivenUp,
+      unreached: (error) =>
+        error instanceof Unreached || error instanceof GivenUp,
       // The backend's own words (a value too large, too many kept), once for the key.
       refused: (_key, error) =>
         void import("./toasts").then(({ toastManager }) =>
           toastManager.add({
             type: "error",
-            title: error instanceof Error ? error.message : "This could not be kept.",
+            title:
+              error instanceof Error
+                ? error.message
+                : "This could not be kept.",
           }),
         ),
       // What another tab of the person's kept reaches this one as the browser's own `storage`
       // event would have, which the stores and hooks that keep things already listen for.
       changed: (key, oldValue, newValue) =>
-        window.dispatchEvent(new StorageEvent("storage", { key, oldValue, newValue })),
+        window.dispatchEvent(
+          new StorageEvent("storage", { key, oldValue, newValue }),
+        ),
     },
   );
   // The page going: what waits is written now, and still leaves after it has gone (a reload
   // keeps the words typed in its last half second).
-  window.addEventListener("pagehide", () => flushFrameStorage({ keepalive: true }));
+  window.addEventListener("pagehide", () =>
+    flushFrameStorage({ keepalive: true }),
+  );
 }

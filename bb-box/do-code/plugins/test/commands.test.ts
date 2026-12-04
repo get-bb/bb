@@ -1,4 +1,10 @@
-import type { JobSummary, Resource, RowPart, ThreadState, ThreadSummary } from "@do-code/protocol";
+import type {
+  JobSummary,
+  Resource,
+  RowPart,
+  ThreadState,
+  ThreadSummary,
+} from "@do-code/protocol";
 import { testSleeper } from "../../../tools/test-sleeper.ts";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,7 +12,14 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { CommandEnded } from "../commands/contract.ts";
 import { commandsPlugin } from "../commands/server.ts";
-import { type Bb, callTool, deployment, newThread, settled, toolsOf } from "./helpers.ts";
+import {
+  type Bb,
+  callTool,
+  deployment,
+  newThread,
+  settled,
+  toolsOf,
+} from "./helpers.ts";
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -26,7 +39,12 @@ const answeredAfterRow = (state: ThreadState): boolean => {
   const row = state.messages.findLastIndex((message) =>
     message.parts.some((part) => part.type === "row"),
   );
-  return row >= 0 && state.messages.slice(row + 1).some((message) => message.role === "assistant");
+  return (
+    row >= 0 &&
+    state.messages
+      .slice(row + 1)
+      .some((message) => message.role === "assistant")
+  );
 };
 
 let said = 0;
@@ -48,17 +66,28 @@ async function say(bb: Bb, threadId: string, text: string): Promise<void> {
       settled(state) &&
       state.messages
         .findLast((message) => message.role === "user")
-        ?.parts.some((part) => part.type === "text" && part.text === text) === true,
+        ?.parts.some((part) => part.type === "text" && part.text === text) ===
+        true,
   );
 }
 
 const commandsOf = async (bb: Bb, threadId: string): Promise<Resource[]> =>
   (
-    await bb.api<{ resources: Resource[] }>("sawyer", "GET", `/api/v1/resources/${threadId}`)
+    await bb.api<{ resources: Resource[] }>(
+      "sawyer",
+      "GET",
+      `/api/v1/resources/${threadId}`,
+    )
   ).resources.filter((resource) => resource.kind === "command");
 
 const jobsOf = async (bb: Bb, threadId: string): Promise<JobSummary[]> =>
-  (await bb.api<{ jobs: JobSummary[] }>("sawyer", "GET", `/api/v1/commands/${threadId}`)).jobs;
+  (
+    await bb.api<{ jobs: JobSummary[] }>(
+      "sawyer",
+      "GET",
+      `/api/v1/commands/${threadId}`,
+    )
+  ).jobs;
 
 /**
  * Run commands with `bash`, one that succeeds and one that does not, and resolve with what the
@@ -69,10 +98,14 @@ async function structuredOutputReports(bb: Bb): Promise<string[]> {
   const reported = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
     const thread = await newThread(bb);
-    const fine = await callTool(bb, thread.id, "bash", { command: "echo fine" });
+    const fine = await callTool(bb, thread.id, "bash", {
+      command: "echo fine",
+    });
     expect(fine.call.status).toBe("done");
     expect(fine.call.output).toContain("fine");
-    const not = await callTool(bb, thread.id, "bash", { command: "echo not-fine; exit 3" });
+    const not = await callTool(bb, thread.id, "bash", {
+      command: "echo not-fine; exit 3",
+    });
     expect(not.call.status).toBe("error");
     expect(not.call.output).toContain("not-fine");
     return reported.mock.calls
@@ -88,7 +121,11 @@ describe("background commands on a machine with real programs", () => {
   beforeAll(async () => {
     bb = await deployment(
       // A command is waited for this long, and running ones are looked at this often.
-      { DOCODE_SANDBOX: "stand-in", DOCODE_FOREGROUND_MS: "1500", DOCODE_COMMANDS_LOOK_MS: "250" },
+      {
+        DOCODE_SANDBOX: "stand-in",
+        DOCODE_FOREGROUND_MS: "1500",
+        DOCODE_COMMANDS_LOOK_MS: "250",
+      },
       [commandsPlugin],
     );
   });
@@ -96,7 +133,9 @@ describe("background commands on a machine with real programs", () => {
 
   it("answers for a quick command as it always did, and stops one at its timeout", async () => {
     const thread = await newThread(bb);
-    const quick = await callTool(bb, thread.id, "bash", { command: "echo quick-$((40 + 2))" });
+    const quick = await callTool(bb, thread.id, "bash", {
+      command: "echo quick-$((40 + 2))",
+    });
     expect(quick.call.status).toBe("done");
     expect(quick.call.output).toContain("quick-42");
     const named = await callTool(bb, thread.id, "bash", {
@@ -105,12 +144,17 @@ describe("background commands on a machine with real programs", () => {
     });
     expect(named.call.status).toBe("done");
     expect(named.call.output).toContain("on-the-named-one");
-    const failing = await callTool(bb, thread.id, "bash", { command: "echo oops; exit 3" });
+    const failing = await callTool(bb, thread.id, "bash", {
+      command: "echo oops; exit 3",
+    });
     expect(failing.call.status).toBe("error");
     expect(failing.call.output).toContain("oops");
     expect(failing.call.output).toContain("exited with code 3");
     // A command the agent waits for with a timeout is stopped at the end of it, not kept.
-    const slow = await callTool(bb, thread.id, "bash", { command: "sleep 20", timeout: 1 });
+    const slow = await callTool(bb, thread.id, "bash", {
+      command: "sleep 20",
+      timeout: 1,
+    });
     expect(slow.call.status).toBe("error");
     expect(slow.call.output).toContain("timed out after 1 seconds");
     expect(await jobsOf(bb, thread.id)).toEqual([]);
@@ -127,7 +171,9 @@ describe("background commands on a machine with real programs", () => {
     });
     // It returned while the command was still running.
     expect(started.call.status).toBe("done");
-    expect(started.call.output).toContain('Started in the background as b1 on "machine"');
+    expect(started.call.output).toContain(
+      'Started in the background as b1 on "machine"',
+    );
     expect(started.call.output).toContain("first");
     expect(started.call.output).not.toContain("finished");
 
@@ -137,7 +183,11 @@ describe("background commands on a machine with real programs", () => {
       ownership: "owned",
       title: "echo first; sleep 6; echo finished",
       detail: "machine",
-      data: { jobId: "b1", machine: "machine", description: "Say first, then finished" },
+      data: {
+        jobId: "b1",
+        machine: "machine",
+        description: "Say first, then finished",
+      },
       state: { status: "running" },
     });
     expect(await jobsOf(bb, thread.id)).toMatchObject([
@@ -149,7 +199,8 @@ describe("background commands on a machine with real programs", () => {
     const after = await bb.follow(
       "sawyer",
       thread.id,
-      (state) => rowsOf(state).length > 0 && settled(state) && answeredAfterRow(state),
+      (state) =>
+        rowsOf(state).length > 0 && settled(state) && answeredAfterRow(state),
     );
     expect(toolsOf(after)).toHaveLength(1);
     const [row] = rowsOf(after);
@@ -157,16 +208,27 @@ describe("background commands on a machine with real programs", () => {
     // The reply to it is a turn nobody sent a message for, and says so: a client begins a run
     // there, so the answer to "carry on" stays the last word of its own run.
     const at = after.messages.findIndex((message) =>
-      message.parts.some((part) => part.type === "row" && part.kind === "commands.ended"),
+      message.parts.some(
+        (part) => part.type === "row" && part.kind === "commands.ended",
+      ),
     );
-    const replies = after.messages.filter((message) => message.role === "assistant");
-    const woken = after.messages.slice(at).find((message) => message.role === "assistant");
+    const replies = after.messages.filter(
+      (message) => message.role === "assistant",
+    );
+    const woken = after.messages
+      .slice(at)
+      .find((message) => message.role === "assistant");
     expect(woken).toMatchObject({ wake: true });
     expect(replies.filter((message) => message.wake === true)).toEqual([woken]);
     expect(row!.title).toBe("echo first; sleep 6; echo finished");
     expect(row!.detail).toMatch(/^Finished in \d+s on machine$/);
     const data = row!.data as CommandEnded;
-    expect(data).toMatchObject({ id: "b1", machine: "machine", status: "done", exitCode: 0 });
+    expect(data).toMatchObject({
+      id: "b1",
+      machine: "machine",
+      status: "done",
+      exitCode: 0,
+    });
     expect(data.output).toContain("finished");
     // Once only, however often it is looked at again.
     await pause(700);
@@ -175,7 +237,9 @@ describe("background commands on a machine with real programs", () => {
       status: "done",
       exitCode: 0,
     });
-    expect(await jobsOf(bb, thread.id)).toMatchObject([{ id: "b1", status: "done", exitCode: 0 }]);
+    expect(await jobsOf(bb, thread.id)).toMatchObject([
+      { id: "b1", status: "done", exitCode: 0 },
+    ]);
   }, 40_000);
 
   it("stops what a thread left running when its creator is removed", async () => {
@@ -196,7 +260,9 @@ describe("background commands on a machine with real programs", () => {
       await bb.remove("ann");
       for (let tries = 0; alive() && tries < 200; tries++) await pause(50);
       expect(alive()).toBe(false);
-      expect(await jobsOf(bb, thread.id)).toMatchObject([{ id: "b1", status: "stopped" }]);
+      expect(await jobsOf(bb, thread.id)).toMatchObject([
+        { id: "b1", status: "stopped" },
+      ]);
     } finally {
       stopOwn();
     }
@@ -216,44 +282,74 @@ describe("background commands on a machine with real programs", () => {
     const after = await bb.follow(
       "sawyer",
       thread.id,
-      (state) => rowsOf(state).length > 0 && settled(state) && answeredAfterRow(state),
+      (state) =>
+        rowsOf(state).length > 0 && settled(state) && answeredAfterRow(state),
     );
     const [row] = rowsOf(after);
     expect(row).toMatchObject({ status: "error" });
-    expect(row!.data).toMatchObject({ id: "b1", status: "failed", exitCode: 7 });
+    expect(row!.data).toMatchObject({
+      id: "b1",
+      status: "failed",
+      exitCode: 7,
+    });
     expect((row!.data as CommandEnded).output).toMatch(/^late$/m);
   }, 40_000);
 
   it("lists background commands for the agent, shows what one printed, and stops it", async () => {
     const thread = await newThread(bb);
-    const none = await callTool(bb, thread.id, "background", { action: "list" });
-    expect(none.call.output).toContain("No commands are running in the background");
+    const none = await callTool(bb, thread.id, "background", {
+      action: "list",
+    });
+    expect(none.call.output).toContain(
+      "No commands are running in the background",
+    );
     await callTool(bb, thread.id, "bash", {
       command: "sleep 2; echo later; sleep 30",
       run_in_background: true,
     });
-    const listed = await callTool(bb, thread.id, "background", { action: "list" });
+    const listed = await callTool(bb, thread.id, "background", {
+      action: "list",
+    });
     expect(listed.call.output).toContain('b1 on "machine": is still running');
     expect(listed.call.output).toContain("sleep 2; echo later; sleep 30");
     await pause(2_000);
-    const shown = await callTool(bb, thread.id, "background", { action: "output", id: "b1" });
+    const shown = await callTool(bb, thread.id, "background", {
+      action: "output",
+      id: "b1",
+    });
     expect(shown.call.output).toContain("later");
     expect(shown.call.output).toContain("b1 is still running");
     // What it has been shown once it is not shown again.
-    const again = await callTool(bb, thread.id, "background", { action: "output", id: "b1" });
+    const again = await callTool(bb, thread.id, "background", {
+      action: "output",
+      id: "b1",
+    });
     expect(again.call.output).toContain("Nothing new was printed");
-    const stopped = await callTool(bb, thread.id, "background", { action: "stop", id: "b1" });
+    const stopped = await callTool(bb, thread.id, "background", {
+      action: "stop",
+      id: "b1",
+    });
     expect(stopped.call.status).toBe("done");
     expect(stopped.call.output).toContain("Stopped b1");
-    const after = await callTool(bb, thread.id, "background", { action: "list" });
+    const after = await callTool(bb, thread.id, "background", {
+      action: "list",
+    });
     expect(after.call.output).toContain('b1 on "machine": was stopped');
     // The agent stopped it and so knows: nothing is said in the thread.
     expect(rowsOf(after.state)).toEqual([]);
-    expect((await commandsOf(bb, thread.id))[0]!.state).toMatchObject({ status: "stopped" });
-    const twice = await callTool(bb, thread.id, "background", { action: "stop", id: "b1" });
+    expect((await commandsOf(bb, thread.id))[0]!.state).toMatchObject({
+      status: "stopped",
+    });
+    const twice = await callTool(bb, thread.id, "background", {
+      action: "stop",
+      id: "b1",
+    });
     expect(twice.call.status).toBe("error");
     expect(twice.call.output).toContain("b1 is not running");
-    const missing = await callTool(bb, thread.id, "background", { action: "output", id: "b9" });
+    const missing = await callTool(bb, thread.id, "background", {
+      action: "output",
+      id: "b9",
+    });
     expect(missing.call.status).toBe("error");
     expect(missing.call.output).toContain('no background command "b9"');
   }, 60_000);
@@ -264,7 +360,10 @@ describe("background commands on a machine with real programs", () => {
       command: "echo for-a-person; sleep 30",
       run_in_background: true,
     });
-    await callTool(bb, thread.id, "bash", { command: "sleep 31", run_in_background: true });
+    await callTool(bb, thread.id, "bash", {
+      command: "sleep 31",
+      run_in_background: true,
+    });
     const jobs = await jobsOf(bb, thread.id);
     expect(jobs).toMatchObject([
       { id: "b1", command: "echo for-a-person; sleep 30", status: "running" },
@@ -275,28 +374,43 @@ describe("background commands on a machine with real programs", () => {
     const end = await bb.api<Read>("sawyer", "GET", `${path}/b1/output`);
     expect(end).toMatchObject({ output: "for-a-person\n", status: "running" });
     expect(end.next).toBe("for-a-person\n".length);
-    const rest = await bb.api<Read>("sawyer", "GET", `${path}/b1/output?from=4`);
+    const rest = await bb.api<Read>(
+      "sawyer",
+      "GET",
+      `${path}/b1/output?from=4`,
+    );
     expect(rest.output).toBe("a-person\n");
-    expect((await bb.request("sawyer", "GET", `${path}/b9/output`)).status).toBe(404);
+    expect(
+      (await bb.request("sawyer", "GET", `${path}/b9/output`)).status,
+    ).toBe(404);
 
-    const stopped = await bb.api<JobSummary>("sawyer", "POST", `${path}/b1/stop`);
+    const stopped = await bb.api<JobSummary>(
+      "sawyer",
+      "POST",
+      `${path}/b1/stop`,
+    );
     expect(stopped).toMatchObject({ id: "b1", status: "stopped" });
-    expect((await bb.request("sawyer", "POST", `${path}/b1/stop`)).ok).toBe(false);
+    expect((await bb.request("sawyer", "POST", `${path}/b1/stop`)).ok).toBe(
+      false,
+    );
     // The other is stopped from the list of resources.
     const second = (await commandsOf(bb, thread.id)).find(
       (resource) => (resource.data as { jobId: string }).jobId === "b2",
     )!;
-    await bb.api("sawyer", "POST", `/api/v1/resources/${thread.id}/${second.id}/actions/stop`);
+    await bb.api(
+      "sawyer",
+      "POST",
+      `/api/v1/resources/${thread.id}/${second.id}/actions/stop`,
+    );
     expect(await jobsOf(bb, thread.id)).toMatchObject([
       { id: "b1", status: "stopped" },
       { id: "b2", status: "stopped" },
     ]);
     // The thread is sent word of each, and the agent is not given a turn for it.
     const state = await stateOf(bb, thread.id);
-    expect(rowsOf(state).map((row) => (row.data as CommandEnded).status)).toEqual([
-      "stopped",
-      "stopped",
-    ]);
+    expect(
+      rowsOf(state).map((row) => (row.data as CommandEnded).status),
+    ).toEqual(["stopped", "stopped"]);
     expect(answeredAfterRow(state)).toBe(false);
     for (const resource of await commandsOf(bb, thread.id)) {
       expect(resource.state).toMatchObject({ status: "stopped" });
@@ -312,7 +426,10 @@ describe("background commands on a machine with real programs", () => {
     // One left running in the background ends while the next is waited for: word of it is a
     // row written in the middle of that run, which is still the run that is stopped. It ends
     // once the next has begun, and not after a while: on a busy machine the next took longer.
-    const begun = join(mkdtempSync(join(tmpdir(), "docode-commands-")), "begun");
+    const begun = join(
+      mkdtempSync(join(tmpdir(), "docode-commands-")),
+      "begun",
+    );
     await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/messages`, {
       text: `/tool bash ${JSON.stringify({
         command: `until [ -e ${begun} ]; do sleep 0.1; done`,
@@ -339,7 +456,8 @@ describe("background commands on a machine with real programs", () => {
       (state) =>
         rowsOf(state).length === 1 &&
         toolsOf(state).some(
-          (call) => call.status === "running" && call.output?.includes("started"),
+          (call) =>
+            call.status === "running" && call.output?.includes("started"),
         ),
     );
     const before = Date.now();
@@ -347,29 +465,45 @@ describe("background commands on a machine with real programs", () => {
     const after = Date.now();
     const check = (state: ThreadState) => {
       expect(state.busy).toBe(false);
-      const began = state.messages.findIndex((message) => message.clientId === "stopped-command");
-      const earlier = state.messages.slice(0, began).filter((one) => one.role === "assistant");
-      const replies = state.messages.slice(began).filter((one) => one.role === "assistant");
+      const began = state.messages.findIndex(
+        (message) => message.clientId === "stopped-command",
+      );
+      const earlier = state.messages
+        .slice(0, began)
+        .filter((one) => one.role === "assistant");
+      const replies = state.messages
+        .slice(began)
+        .filter((one) => one.role === "assistant");
       // What was said before that run is as it was.
       expect(earlier.length).toBeGreaterThan(0);
       expect(earlier.every((reply) => reply.status === "done")).toBe(true);
       // The row came after the reply, in the run that was stopped.
       expect(
-        state.messages.findLastIndex((one) => one.parts.some((part) => part.type === "row")),
+        state.messages.findLastIndex((one) =>
+          one.parts.some((part) => part.type === "row"),
+        ),
       ).toBeGreaterThan(state.messages.indexOf(replies[0]!));
       expect(replies).toHaveLength(1);
       expect(replies[0]!.status).toBe("aborted");
       expect(replies[0]!.endedAt).toBeGreaterThanOrEqual(before);
       expect(replies[0]!.endedAt).toBeLessThanOrEqual(after);
       const call = toolsOf(state).at(-1);
-      expect(call).toMatchObject({ name: "bash", status: "error", aborted: true });
+      expect(call).toMatchObject({
+        name: "bash",
+        status: "error",
+        aborted: true,
+      });
       // What it had printed is kept.
       expect(call!.output).toContain("started");
       expect(call!.endedAt).toBeGreaterThanOrEqual(before);
       expect(call!.endedAt).toBeLessThanOrEqual(replies[0]!.endedAt!);
     };
     check(await stateOf(bb, thread.id));
-    const summary = await bb.api<ThreadSummary>("sawyer", "GET", `/api/v1/threads/${thread.id}`);
+    const summary = await bb.api<ThreadSummary>(
+      "sawyer",
+      "GET",
+      `/api/v1/threads/${thread.id}`,
+    );
     expect(summary.facts!.latestRun).toMatchObject({
       id: "stopped-command",
       status: "interrupted",
@@ -379,6 +513,8 @@ describe("background commands on a machine with real programs", () => {
     await bb.evict();
     check(await stateOf(bb, thread.id));
     // The command went with the call: nothing is left running.
-    expect((await jobsOf(bb, thread.id)).map((job) => job.status)).not.toContain("running");
+    expect(
+      (await jobsOf(bb, thread.id)).map((job) => job.status),
+    ).not.toContain("running");
   }, 30_000);
 });

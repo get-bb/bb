@@ -42,10 +42,10 @@ type StoredRequest = {
   createdAt: number;
 };
 
-const RequestsDoc = doc<{ requests: Record<string, StoredRequest>; closed: string[] }>(
-  "secrets.requests",
-  () => ({ requests: {}, closed: [] }),
-);
+const RequestsDoc = doc<{
+  requests: Record<string, StoredRequest>;
+  closed: string[];
+}>("secrets.requests", () => ({ requests: {}, closed: [] }));
 
 /** What the row of an answered request is drawn from. Names only. */
 type Answered = {
@@ -60,13 +60,20 @@ type Answered = {
   requestId: string;
 };
 
-const own = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined =>
-  Object.hasOwn(record, key) ? record[key] : undefined;
+const own = <T>(
+  record: Readonly<Record<string, T>>,
+  key: string,
+): T | undefined => (Object.hasOwn(record, key) ? record[key] : undefined);
 
 /** One line of at most `max` characters, or null when there is nothing to say. */
 const line = (value: unknown, max: number): string | null => {
-  const text = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
-  return text === "" ? null : text.length > max ? `${text.slice(0, max - 1)}…` : text;
+  const text =
+    typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+  return text === ""
+    ? null
+    : text.length > max
+      ? `${text.slice(0, max - 1)}…`
+      : text;
 };
 
 /** A path as one word of a shell command. */
@@ -80,7 +87,11 @@ const refuse = (text: string) => ({ ...reply(text), isError: true });
  * machine's home. Null when it is not a path to a file inside that home: what a person types
  * into a form is only ever written under the folder the machine gives its work.
  */
-export function resolveInHome(path: string, cwd: string, home: string): string | null {
+export function resolveInHome(
+  path: string,
+  cwd: string,
+  home: string,
+): string | null {
   if (path.includes("\0") || !home.startsWith("/")) return null;
   const from =
     path === "~" || path.startsWith("~/")
@@ -96,7 +107,9 @@ export function resolveInHome(path: string, cwd: string, home: string): string |
   }
   const absolute = `/${parts.join("/")}`;
   const root = home.replace(/\/+$/, "");
-  return absolute.startsWith(`${root}/`) && !path.endsWith("/") ? absolute : null;
+  return absolute.startsWith(`${root}/`) && !path.endsWith("/")
+    ? absolute
+    : null;
 }
 
 /**
@@ -127,7 +140,10 @@ export const secretsPlugin = definePlugin({
               detail: `Saved to ${file} on ${machine}${(kept ?? []).length > 0 ? ", and kept in their stored credentials" : ""}`,
               status: "done" as const,
             }
-          : { title: `${by} did not give: ${names.join(", ")}`, status: "error" as const };
+          : {
+              title: `${by} did not give: ${names.join(", ")}`,
+              status: "error" as const,
+            };
       },
     });
 
@@ -140,7 +156,10 @@ export const secretsPlugin = definePlugin({
       Object.entries((await requests.get()).requests)
         .map(([id, request]): PendingRequest => {
           const data: SecretRequestData = {
-            fields: request.fields.map(({ name, description }) => ({ name, description })),
+            fields: request.fields.map(({ name, description }) => ({
+              name,
+              description,
+            })),
             file: request.file,
             machine: request.machine,
             purpose: request.purpose,
@@ -163,7 +182,8 @@ export const secretsPlugin = definePlugin({
     bb.add(threadHost.requests, {
       id: "secrets",
       list: pending,
-      watch: async (listener) => (await requests.watch?.(listener)) ?? (() => {}),
+      watch: async (listener) =>
+        (await requests.watch?.(listener)) ?? (() => {}),
     });
 
     /** Mark a request answered. False when someone else already had. */
@@ -182,141 +202,188 @@ export const secretsPlugin = definePlugin({
      * (two tabs, say) one wins whole. Every refusal here names a field or a file and never
      * repeats a value.
      */
-    bb.implement(secrets.answer, async ({ requestId, action, values, keep }, { caller }) => {
-      // The agent does not answer what it asked, least of all this.
-      if (caller.door === "agent" || caller.user === null) {
-        deny("Only a person can give a secret.");
-      }
-      const by = caller.user;
-      const state = await requests.get();
-      const request = own(state.requests, requestId);
-      if (request === undefined) {
-        if ((state.closed ?? []).includes(requestId)) {
-          fail("conflict", "That request is no longer open.");
+    bb.implement(
+      secrets.answer,
+      async ({ requestId, action, values, keep }, { caller }) => {
+        // The agent does not answer what it asked, least of all this.
+        if (caller.door === "agent" || caller.user === null) {
+          deny("Only a person can give a secret.");
         }
-        fail("not_found", "There is no such request in this thread.");
-        throw new Error("unreachable");
-      }
-      const names = request.fields.map((field) => field.name);
-      // The name of whoever answered, which is what the others and the agent are told.
-      const name = by === null ? null : ((await bb.person(by))?.name ?? null);
-      const who = name ?? "A person in this workspace";
-      const { file } = request;
-      let machine = request.machine;
+        const by = caller.user;
+        const state = await requests.get();
+        const request = own(state.requests, requestId);
+        if (request === undefined) {
+          if ((state.closed ?? []).includes(requestId)) {
+            fail("conflict", "That request is no longer open.");
+          }
+          fail("not_found", "There is no such request in this thread.");
+          throw new Error("unreachable");
+        }
+        const names = request.fields.map((field) => field.name);
+        // The name of whoever answered, which is what the others and the agent are told.
+        const name = by === null ? null : ((await bb.person(by))?.name ?? null);
+        const who = name ?? "A person in this workspace";
+        const { file } = request;
+        let machine = request.machine;
 
-      if (action === DECLINE) {
-        if (!(await settle(requestId))) fail("conflict", "That request is no longer open.");
-        const data: Answered = { names, file, machine, saved: false, by: who, requestId };
+        if (action === DECLINE) {
+          if (!(await settle(requestId)))
+            fail("conflict", "That request is no longer open.");
+          const data: Answered = {
+            names,
+            file,
+            machine,
+            saved: false,
+            by: who,
+            requestId,
+          };
+          await thread.report({
+            kind: "secrets.answered",
+            data,
+            note: `${who} chose not to give ${names.join(", ")}. Nothing was saved. Do not ask again: carry on without ${names.length === 1 ? "it" : "them"}, or say what cannot be done without ${names.length === 1 ? "it" : "them"}.`,
+            key: requestId,
+          });
+          return { ok: true as const };
+        }
+
+        if (values === undefined)
+          fail("invalid", "Give a value for each secret, or decline.");
+        const given: Record<string, string> = {};
+        for (const key of Object.keys(values ?? {})) {
+          // Checked before it is said back: a key is typed by whoever calls, and may be anything.
+          if (!SECRET_NAME.test(key))
+            fail("invalid", "One of the names given cannot be a secret's.");
+          if (!names.includes(key))
+            fail("invalid", `${key} was not asked for.`);
+        }
+        for (const field of names) {
+          const value = own(values ?? {}, field);
+          if (typeof value !== "string" || value === "")
+            fail("invalid", `Give a value for ${field}.`);
+          if (value!.length > MAX_SECRET_CHARS || /[\r\n\0]/.test(value!)) {
+            fail(
+              "invalid",
+              `${field} must be one line of at most ${MAX_SECRET_CHARS / 1024} KiB.`,
+            );
+          }
+          given[field] = value!;
+        }
+
+        // Taken first: an answer that comes second finds it closed, and writes nothing.
+        if (!(await settle(requestId)))
+          fail("conflict", "That request is no longer open.");
+        /** Taken and not saved: the agent hears so, as it would of a decline, and may ask again. */
+        const unsaved = async (said: string): Promise<never> => {
+          const data: Answered = {
+            names,
+            file,
+            machine,
+            saved: false,
+            by: who,
+            requestId,
+          };
+          await thread.report({
+            kind: "secrets.answered",
+            data,
+            note: `${who} gave ${names.join(", ")}, but ${said} Nothing was saved. Ask again if ${names.length === 1 ? "it is" : "they are"} still needed.`,
+            key: requestId,
+          });
+          return fail("unavailable", said);
+        };
+        // The machine is found by its id, as everything saved about a computer is.
+        machine = await bb
+          .call(machines.find, {
+            threadId,
+            computer: { id: request.machineId, name: request.machine },
+          })
+          .then(
+            (found) => found.name,
+            (error: unknown) =>
+              unsaved(
+                `${file} on "${request.machine}" could not be reached. ${error instanceof Error ? error.message : String(error)}`,
+              ),
+          );
+        // An error from the machine is not passed on: only what this plugin wrote itself is said.
+        const read = await bb
+          .call(machines.readFile, { threadId, machine, path: file })
+          .catch(() => unsaved(`${file} on ${machine} could not be read.`));
+        let change: ReturnType<typeof reconcileDotenv>;
+        try {
+          change = reconcileDotenv(read.text ?? "", given);
+        } catch (error) {
+          // Its messages name a variable or the file's shape, never a value.
+          return unsaved(
+            error instanceof DotenvError
+              ? error.message
+              : `${file} could not be changed.`,
+          );
+        }
+        await bb
+          .call(machines.writeFile, {
+            threadId,
+            machine,
+            path: file,
+            text: change.content,
+          })
+          .catch(() => unsaved(`${file} on ${machine} could not be written.`));
+        // Only its owner should read it. A shell without chmod has no other users to keep out.
+        if (request.chmod) {
+          await bb
+            .call(machines.exec, {
+              threadId,
+              machine,
+              command: `chmod 600 ${quote(file)}`,
+            })
+            .catch(() => undefined);
+        }
+
+        // Kept for next time as well, unless they said not to: so that the next sandbox has it
+        // without being asked. The file above is written either way.
+        const keeper =
+          keep === false || by === null ? null : bb.pick(secrets.keeper);
+        const kept =
+          keeper === null
+            ? []
+            : await keeper({ by: by!, values: given }).catch(
+                (error: unknown) => {
+                  bb.log.warn(
+                    "Secrets could not be kept in the credential store",
+                    {
+                      reason:
+                        error instanceof Error ? error.message : String(error),
+                    },
+                  );
+                  return [] as string[];
+                },
+              );
+
+        const counts = [
+          change.added.length > 0 ? `added ${change.added.join(", ")}` : "",
+          change.updated.length > 0
+            ? `updated ${change.updated.join(", ")}`
+            : "",
+          change.unchanged.length > 0
+            ? `left ${change.unchanged.join(", ")} as it was`
+            : "",
+        ].filter(Boolean);
+        const data: Answered = {
+          names,
+          file,
+          machine,
+          saved: true,
+          by: who,
+          requestId,
+          ...(kept.length > 0 ? { kept } : {}),
+        };
         await thread.report({
           kind: "secrets.answered",
           data,
-          note: `${who} chose not to give ${names.join(", ")}. Nothing was saved. Do not ask again: carry on without ${names.length === 1 ? "it" : "them"}, or say what cannot be done without ${names.length === 1 ? "it" : "them"}.`,
+          note: `${who} gave the secrets you asked for, and they were saved to ${file} on "${machine}": ${counts.join("; ")}.${kept.length > 0 ? ` ${kept.join(", ")} ${kept.length === 1 ? "was" : "were"} also kept in their stored credentials, and so ${kept.length === 1 ? "is" : "are"} in the environment of commands on a machine that started empty from now on.` : ""} The values were not shown to you. Do not read, print or copy that file: load it where it is needed, for example \`set -a; . ${quote(file)}; set +a\` before a command.`,
           key: requestId,
         });
         return { ok: true as const };
-      }
-
-      if (values === undefined) fail("invalid", "Give a value for each secret, or decline.");
-      const given: Record<string, string> = {};
-      for (const key of Object.keys(values ?? {})) {
-        // Checked before it is said back: a key is typed by whoever calls, and may be anything.
-        if (!SECRET_NAME.test(key)) fail("invalid", "One of the names given cannot be a secret's.");
-        if (!names.includes(key)) fail("invalid", `${key} was not asked for.`);
-      }
-      for (const field of names) {
-        const value = own(values ?? {}, field);
-        if (typeof value !== "string" || value === "")
-          fail("invalid", `Give a value for ${field}.`);
-        if (value!.length > MAX_SECRET_CHARS || /[\r\n\0]/.test(value!)) {
-          fail("invalid", `${field} must be one line of at most ${MAX_SECRET_CHARS / 1024} KiB.`);
-        }
-        given[field] = value!;
-      }
-
-      // Taken first: an answer that comes second finds it closed, and writes nothing.
-      if (!(await settle(requestId))) fail("conflict", "That request is no longer open.");
-      /** Taken and not saved: the agent hears so, as it would of a decline, and may ask again. */
-      const unsaved = async (said: string): Promise<never> => {
-        const data: Answered = { names, file, machine, saved: false, by: who, requestId };
-        await thread.report({
-          kind: "secrets.answered",
-          data,
-          note: `${who} gave ${names.join(", ")}, but ${said} Nothing was saved. Ask again if ${names.length === 1 ? "it is" : "they are"} still needed.`,
-          key: requestId,
-        });
-        return fail("unavailable", said);
-      };
-      // The machine is found by its id, as everything saved about a computer is.
-      machine = await bb
-        .call(machines.find, {
-          threadId,
-          computer: { id: request.machineId, name: request.machine },
-        })
-        .then(
-          (found) => found.name,
-          (error: unknown) =>
-            unsaved(
-              `${file} on "${request.machine}" could not be reached. ${error instanceof Error ? error.message : String(error)}`,
-            ),
-        );
-      // An error from the machine is not passed on: only what this plugin wrote itself is said.
-      const read = await bb
-        .call(machines.readFile, { threadId, machine, path: file })
-        .catch(() => unsaved(`${file} on ${machine} could not be read.`));
-      let change: ReturnType<typeof reconcileDotenv>;
-      try {
-        change = reconcileDotenv(read.text ?? "", given);
-      } catch (error) {
-        // Its messages name a variable or the file's shape, never a value.
-        return unsaved(
-          error instanceof DotenvError ? error.message : `${file} could not be changed.`,
-        );
-      }
-      await bb
-        .call(machines.writeFile, { threadId, machine, path: file, text: change.content })
-        .catch(() => unsaved(`${file} on ${machine} could not be written.`));
-      // Only its owner should read it. A shell without chmod has no other users to keep out.
-      if (request.chmod) {
-        await bb
-          .call(machines.exec, { threadId, machine, command: `chmod 600 ${quote(file)}` })
-          .catch(() => undefined);
-      }
-
-      // Kept for next time as well, unless they said not to: so that the next sandbox has it
-      // without being asked. The file above is written either way.
-      const keeper = keep === false || by === null ? null : bb.pick(secrets.keeper);
-      const kept =
-        keeper === null
-          ? []
-          : await keeper({ by: by!, values: given }).catch((error: unknown) => {
-              bb.log.warn("Secrets could not be kept in the credential store", {
-                reason: error instanceof Error ? error.message : String(error),
-              });
-              return [] as string[];
-            });
-
-      const counts = [
-        change.added.length > 0 ? `added ${change.added.join(", ")}` : "",
-        change.updated.length > 0 ? `updated ${change.updated.join(", ")}` : "",
-        change.unchanged.length > 0 ? `left ${change.unchanged.join(", ")} as it was` : "",
-      ].filter(Boolean);
-      const data: Answered = {
-        names,
-        file,
-        machine,
-        saved: true,
-        by: who,
-        requestId,
-        ...(kept.length > 0 ? { kept } : {}),
-      };
-      await thread.report({
-        kind: "secrets.answered",
-        data,
-        note: `${who} gave the secrets you asked for, and they were saved to ${file} on "${machine}": ${counts.join("; ")}.${kept.length > 0 ? ` ${kept.join(", ")} ${kept.length === 1 ? "was" : "were"} also kept in their stored credentials, and so ${kept.length === 1 ? "is" : "are"} in the environment of commands on a machine that started empty from now on.` : ""} The values were not shown to you. Do not read, print or copy that file: load it where it is needed, for example \`set -a; . ${quote(file)}; set +a\` before a command.`,
-        key: requestId,
-      });
-      return { ok: true as const };
-    });
+      },
+    );
 
     // Take back what the thread asked for and was not given, when its work has been stopped.
     bb.on(threads.stop, async (input, next) => {
@@ -327,7 +394,9 @@ export const secretsPlugin = definePlugin({
           for (const id of open) delete state.requests[id];
           state.closed = [...(state.closed ?? []), ...open].slice(-MAX_CLOSED);
         })
-        .catch((error: unknown) => bb.log.warn("Requests could not be withdrawn", { error }));
+        .catch((error: unknown) =>
+          bb.log.warn("Requests could not be withdrawn", { error }),
+        );
       return result;
     });
 
@@ -345,10 +414,13 @@ export const secretsPlugin = definePlugin({
             secrets: Type.Array(
               Type.Object({
                 name: Type.String({
-                  description: "The variable to save it as, such as OPENAI_API_KEY",
+                  description:
+                    "The variable to save it as, such as OPENAI_API_KEY",
                 }),
                 description: Type.Optional(
-                  Type.String({ description: "What it is and where the person finds it" }),
+                  Type.String({
+                    description: "What it is and where the person finds it",
+                  }),
                 ),
               }),
               { minItems: 1, maxItems: MAX_FIELDS },
@@ -385,12 +457,15 @@ export const secretsPlugin = definePlugin({
               }
               fields.push({ name, description: line(entry.description, 240) });
             }
-            if (fields.length === 0) return refuse("Say which secrets you need, in `secrets`.");
+            if (fields.length === 0)
+              return refuse("Say which secrets you need, in `secrets`.");
             if (fields.length > MAX_FIELDS) {
               return refuse(`Ask for at most ${MAX_FIELDS} secrets at a time.`);
             }
 
-            let current: Awaited<ReturnType<typeof bb.call<typeof machines.current>>>;
+            let current: Awaited<
+              ReturnType<typeof bb.call<typeof machines.current>>
+            >;
             try {
               current = await bb.call(machines.current, { threadId });
             } catch (error) {
@@ -405,7 +480,9 @@ export const secretsPlugin = definePlugin({
               );
             }
             if (machine.readOnly) {
-              return refuse(`"${machine.name}" is read-only, so nothing can be saved there.`);
+              return refuse(
+                `"${machine.name}" is read-only, so nothing can be saved there.`,
+              );
             }
             const wanted = (args.path ?? "").trim() || DEFAULT_PATH;
             const file = resolveInHome(wanted, current.cwd ?? home, home);
@@ -432,7 +509,8 @@ export const secretsPlugin = definePlugin({
             };
             const outcome = await requests.update((state) => {
               const open = Object.values(state.requests);
-              if (open.some((request) => key(request) === key(stored))) return "asked";
+              if (open.some((request) => key(request) === key(stored)))
+                return "asked";
               if (open.length >= MAX_PENDING) return "full";
               state.requests[newId] = stored;
               return "fresh";

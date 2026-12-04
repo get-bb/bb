@@ -6,7 +6,9 @@ export const MAX_CHECK_OUTPUT_CHARS = 8_000;
 const MAX_SEEN_CHARS = 4_000;
 
 /** What running a check came to: what it printed, or why it could not be run. */
-export type CheckResult = { ok: true; output: string } | { ok: false; error: string };
+export type CheckResult =
+  | { ok: true; output: string }
+  | { ok: false; error: string };
 
 /** What a check printed the last time it was looked at, for one that wakes on a change. */
 export type Seen = { hash: string; output: string };
@@ -21,8 +23,13 @@ export const placeOf = (check: ScheduleCheck) =>
   check.computer ?? "the computer of the thread that asked";
 
 export async function digest(text: string): Promise<string> {
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  const bytes = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(text),
+  );
+  return [...new Uint8Array(bytes)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 /** The lines that went and the lines that came. */
@@ -30,8 +37,12 @@ export function changes(before: string, after: string): string {
   const was = new Set(before.split("\n"));
   const is = new Set(after.split("\n"));
   return [
-    ...before.split("\n").flatMap((line) => (is.has(line) ? [] : [`- ${line}`])),
-    ...after.split("\n").flatMap((line) => (was.has(line) ? [] : [`+ ${line}`])),
+    ...before
+      .split("\n")
+      .flatMap((line) => (is.has(line) ? [] : [`- ${line}`])),
+    ...after
+      .split("\n")
+      .flatMap((line) => (was.has(line) ? [] : [`+ ${line}`])),
   ].join("\n");
 }
 
@@ -73,7 +84,10 @@ export async function weigh(
           : `[This task's check, \`${check.command}\` on ${placeOf(check)}, was run first and printed what follows. It is why you were started.]\n\n${fenced(clip(output, MAX_CHECK_OUTPUT_CHARS))}`,
     };
   }
-  const seen = { hash: await digest(output), output: clip(output, MAX_SEEN_CHARS) };
+  const seen = {
+    hash: await digest(output),
+    output: clip(output, MAX_SEEN_CHARS),
+  };
   // The first look is what later ones are held against, and is not a change itself.
   if (record.seen === undefined || record.seen.hash === seen.hash) {
     return { failed: false, context: null, seen };

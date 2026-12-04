@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
 import { act, render as renderUi } from "../../../test/render";
-import { ExpandedImageDialogHost, openExpandedImagePreview } from "./ExpandedImageDialog";
+import {
+  ExpandedImageDialogHost,
+  openExpandedImagePreview,
+} from "./ExpandedImageDialog";
 
 const preview = {
   images: [
@@ -32,12 +35,16 @@ describe("ExpandedImageDialogHost", () => {
     expect(dialog()?.textContent).toContain("one.png (1/2)");
 
     await act(() => {
-      dialog()?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      dialog()?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+      );
     });
     expect(dialog()?.textContent).toContain("two.png (2/2)");
 
     await act(() => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
     });
     await vi.waitFor(() => expect(dialog()).toBeNull());
     expect(document.activeElement).toBe(opener);

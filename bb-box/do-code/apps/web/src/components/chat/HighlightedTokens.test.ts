@@ -14,27 +14,43 @@ function tokensOf(...contents: string[]) {
 
 function shape(parts: ReturnType<typeof wordsOf>) {
   return parts.map((part) =>
-    typeof part === "string" ? part : part.pieces.map((piece) => piece.text).join(""),
+    typeof part === "string"
+      ? part
+      : part.pieces.map((piece) => piece.text).join(""),
   );
 }
 
 describe("wordsOf", () => {
   it.each([
-    [["echo", " ", '"', "$HOME", "/${", "PATH", "%%:*", '}"'], 'echo "$HOME/${PATH%%:*}"'],
-    [["rsync", " ", "-a", " ", "--exclude", " ", "build"], "rsync -a --exclude build"],
-    [["git", " && ", "echo", " ", '"two  words"', "; "], 'git && echo "two  words"; '],
+    [
+      ["echo", " ", '"', "$HOME", "/${", "PATH", "%%:*", '}"'],
+      'echo "$HOME/${PATH%%:*}"',
+    ],
+    [
+      ["rsync", " ", "-a", " ", "--exclude", " ", "build"],
+      "rsync -a --exclude build",
+    ],
+    [
+      ["git", " && ", "echo", " ", '"two  words"', "; "],
+      'git && echo "two  words"; ',
+    ],
     [["  ", "indented"], "  indented"],
     [[], ""],
-  ])("wraps the same words as the plain-text fallback: %j", (contents, line) => {
-    expect(shape(wordsOf(tokensOf(...contents)))).toEqual(
-      line.split(/(\s+)/u).filter((part) => part !== ""),
-    );
-  });
+  ])(
+    "wraps the same words as the plain-text fallback: %j",
+    (contents, line) => {
+      expect(shape(wordsOf(tokensOf(...contents)))).toEqual(
+        line.split(/(\s+)/u).filter((part) => part !== ""),
+      );
+    },
+  );
 
   it("keeps each piece's own token so colors survive regrouping", () => {
     const [word] = wordsOf(tokensOf('"', "$HOME", '"'));
     expect(
-      typeof word === "string" ? null : word?.pieces.map((piece) => piece.token.content),
+      typeof word === "string"
+        ? null
+        : word?.pieces.map((piece) => piece.token.content),
     ).toEqual(['"', "$HOME", '"']);
   });
 });
@@ -48,7 +64,10 @@ describe("keyedLines", () => {
     // Shiki splits lines on \r?\n and drops the ending from the tokens.
     const lines = code.split(/\r?\n/u).map((line) => tokensOf(line));
     const rendered = keyedLines(code, lines)
-      .map(({ tokens, ending }) => tokens.map((token) => token.content).join("") + ending)
+      .map(
+        ({ tokens, ending }) =>
+          tokens.map((token) => token.content).join("") + ending,
+      )
       .join("");
     expect(rendered).toBe(code);
   });
@@ -74,16 +93,24 @@ describe("withEmbeddedScripts", () => {
         color: language,
       }));
       lineStart +=
-        line.length + (text.slice(lineStart + line.length).match(/^\r?\n/u)?.[0].length ?? 0);
+        line.length +
+        (text.slice(lineStart + line.length).match(/^\r?\n/u)?.[0].length ?? 0);
       return tokens;
     });
   }
 
   function colorsOf(code: string, scripts = embeddedScripts(code)) {
-    const lines = withEmbeddedScripts(code, tokenize(code, "shellscript"), scripts, tokenize);
-    expect(lines.map((line) => line.map((token) => token.content).join("")).join("\n")).toBe(
-      code.replaceAll("\r\n", "\n"),
+    const lines = withEmbeddedScripts(
+      code,
+      tokenize(code, "shellscript"),
+      scripts,
+      tokenize,
     );
+    expect(
+      lines
+        .map((line) => line.map((token) => token.content).join(""))
+        .join("\n"),
+    ).toBe(code.replaceAll("\r\n", "\n"));
     return lines.flat().map((token) => [token.content, token.color]);
   }
 
@@ -106,7 +133,11 @@ describe("withEmbeddedScripts", () => {
     const code = "cat > x.ts <<'EOF'\r\nbody\r\nEOF";
     const [script] = embeddedScripts(code);
     const characterColors = (scripts: ReturnType<typeof embeddedScripts>) =>
-      colorsOf(code, scripts).flatMap(([content, color]) => [...content!].map(() => color));
-    expect(characterColors([{ ...script!, language: "unknown" }])).toEqual(characterColors([]));
+      colorsOf(code, scripts).flatMap(([content, color]) =>
+        [...content!].map(() => color),
+      );
+    expect(characterColors([{ ...script!, language: "unknown" }])).toEqual(
+      characterColors([]),
+    );
   });
 });

@@ -27,7 +27,13 @@ const answer = (n: number): ChatMessage => ({
 const notice = (id: string, kind: "compaction" | "reset"): ChatMessage => ({
   id,
   role: "notice",
-  parts: [{ type: "notice", kind, text: "Earlier messages were summarized." } as MessagePart],
+  parts: [
+    {
+      type: "notice",
+      kind,
+      text: "Earlier messages were summarized.",
+    } as MessagePart,
+  ],
   status: "done",
   createdAt: T0 + 6_800,
 });
@@ -41,7 +47,13 @@ const LOG = [1, 2, 3, 4, 5, 6]
   .concat([notice("c1", "compaction"), user(7), answer(7)]);
 const STATE: ThreadState = {
   ...emptyState(),
-  messages: [notice("c1", "compaction"), user(6), answer(6), user(7), answer(7)],
+  messages: [
+    notice("c1", "compaction"),
+    user(6),
+    answer(6),
+    user(7),
+    answer(7),
+  ],
 };
 const PAGE = 4;
 
@@ -68,7 +80,9 @@ describe("a thread with a past", () => {
   it("is one whose context begins with the notice of a compaction or a reset", () => {
     expect(hasPast(STATE)).toBe(true);
     expect(hasPast({ messages: [notice("r1", "reset")] })).toBe(true);
-    expect(hasPast({ messages: [user(1), notice("c1", "compaction")] })).toBe(false);
+    expect(hasPast({ messages: [user(1), notice("c1", "compaction")] })).toBe(
+      false,
+    );
     expect(hasPast({ messages: [] })).toBe(false);
   });
 
@@ -91,7 +105,9 @@ describe("a thread with a past", () => {
     await expect.poll(() => thread.last().status).toBe("live");
     expect(thread.last().past.more).toBe(false);
     expect(await thread.views.loadPast(THREAD_ID)).toEqual({ _tag: "noop" });
-    expect(thread.asked.some((made) => made.op === "threads.history")).toBe(false);
+    expect(thread.asked.some((made) => made.op === "threads.history")).toBe(
+      false,
+    );
     thread.stop();
   });
 
@@ -100,7 +116,9 @@ describe("a thread with a past", () => {
     await expect.poll(() => thread.last().status).toBe("live");
     let pages = 0;
     while (thread.last().past.more && pages < 10) {
-      expect(await thread.views.loadPast(THREAD_ID)).toEqual({ _tag: "loaded" });
+      expect(await thread.views.loadPast(THREAD_ID)).toEqual({
+        _tag: "loaded",
+      });
       pages += 1;
     }
     expect(pages).toBe(3);
@@ -112,7 +130,9 @@ describe("a thread with a past", () => {
     ).toEqual(["u1", "a1", "u2", "a2", "u3", "a3", "u4", "a4", "u5", "a5"]);
     // The backend's newest page was all kept messages and the notice: read on to one that was not.
     expect(
-      thread.asked.filter((made) => made.op === "threads.history").map((made) => made.input.before),
+      thread.asked
+        .filter((made) => made.op === "threads.history")
+        .map((made) => made.input.before),
     ).toEqual([
       undefined,
       JSON.stringify({ at: 11 }),
@@ -127,10 +147,16 @@ describe("a thread with a past", () => {
     await expect.poll(() => thread.last().status).toBe("live");
     await thread.views.loadPast(THREAD_ID);
     const before = thread.last().past.pages;
-    expect(before.flat().map((message) => message.id)).toEqual(["a4", "u5", "a5"]);
+    expect(before.flat().map((message) => message.id)).toEqual([
+      "a4",
+      "u5",
+      "a5",
+    ]);
     thread.say({ type: "message", message: user(8) });
     thread.say({ type: "busy", busy: true });
-    await expect.poll(() => thread.last().state!.messages.length).toBe(STATE.messages.length + 1);
+    await expect
+      .poll(() => thread.last().state!.messages.length)
+      .toBe(STATE.messages.length + 1);
     expect(thread.last().past.pages).toBe(before);
     thread.stop();
   });

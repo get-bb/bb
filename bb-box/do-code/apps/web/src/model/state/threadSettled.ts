@@ -79,7 +79,9 @@ export interface ThreadSnoozeShell extends QueuedThreadShell {
  * a snoozed long-running thread keeps waking itself for background work and stays hidden
  * until its timer.
  */
-export function threadRaisedHandWhileSnoozed(shell: ThreadSnoozeShell): boolean {
+export function threadRaisedHandWhileSnoozed(
+  shell: ThreadSnoozeShell,
+): boolean {
   if (shell.hasPendingApprovals || shell.hasPendingUserInput) return true;
   const failedAt = failureEdgeAt(shell);
   return (
@@ -93,7 +95,8 @@ export function threadRaisedHandWhileSnoozed(shell: ThreadSnoozeShell): boolean 
 // Legacy sessions only expose the runtime timestamp.
 function failureEdgeAt(shell: ThreadSnoozeShell): string | null | undefined {
   const runtime = shell.runtime ?? shell.session ?? null;
-  if (runtime?.status !== "error" && runtime?.status !== "failed") return undefined;
+  if (runtime?.status !== "error" && runtime?.status !== "failed")
+    return undefined;
   const latestRun = shell.latestRun ?? shell.latestTurn ?? null;
   if (latestRun?.status === "failed" && latestRun.completedAt != null) {
     return latestRun.completedAt;
@@ -146,7 +149,8 @@ export function threadWokeAt(
     const failedAt = failureEdgeAt(shell);
     if (
       failedAt != null &&
-      (shell.snoozedAt == null || Date.parse(failedAt) > Date.parse(shell.snoozedAt))
+      (shell.snoozedAt == null ||
+        Date.parse(failedAt) > Date.parse(shell.snoozedAt))
     ) {
       return failedAt;
     }
@@ -160,7 +164,12 @@ const HOUR_MS = 60 * 60 * 1_000;
 const EVENING_HOUR = 18;
 const MORNING_HOUR = 9;
 
-export type SnoozePresetId = "hour" | "three-hours" | "evening" | "tomorrow" | "next-week";
+export type SnoozePresetId =
+  | "hour"
+  | "three-hours"
+  | "evening"
+  | "tomorrow"
+  | "next-week";
 
 export interface SnoozePreset {
   readonly id: SnoozePresetId;
@@ -170,7 +179,10 @@ export interface SnoozePreset {
 }
 
 function snoozeTimeOfDayLabel(date: Date): string {
-  return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return date.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 function snoozeAtHour(base: Date, hour: number): Date {
@@ -189,8 +201,12 @@ function addSnoozeDays(base: Date, days: number): Date {
 }
 
 export function resolveSnoozePresets(now: Date): ReadonlyArray<SnoozePreset> {
-  const inAnHour = DateTime.toDate(DateTime.makeUnsafe(now.getTime() + HOUR_MS));
-  const inThreeHours = DateTime.toDate(DateTime.makeUnsafe(now.getTime() + 3 * HOUR_MS));
+  const inAnHour = DateTime.toDate(
+    DateTime.makeUnsafe(now.getTime() + HOUR_MS),
+  );
+  const inThreeHours = DateTime.toDate(
+    DateTime.makeUnsafe(now.getTime() + 3 * HOUR_MS),
+  );
   const presets: SnoozePreset[] = [
     {
       id: "hour",
@@ -225,7 +241,10 @@ export function resolveSnoozePresets(now: Date): ReadonlyArray<SnoozePreset> {
   });
 
   const daysUntilMonday = (1 - now.getDay() + 7) % 7 || 7;
-  const nextWeek = snoozeAtHour(addSnoozeDays(now, daysUntilMonday), MORNING_HOUR);
+  const nextWeek = snoozeAtHour(
+    addSnoozeDays(now, daysUntilMonday),
+    MORNING_HOUR,
+  );
   if (nextWeek.getTime() !== tomorrow.getTime()) {
     presets.push({
       id: "next-week",
@@ -238,13 +257,17 @@ export function resolveSnoozePresets(now: Date): ReadonlyArray<SnoozePreset> {
   return presets;
 }
 
-export function snoozeWakeLabel(snoozedUntil: string, options: { readonly now: string }): string {
+export function snoozeWakeLabel(
+  snoozedUntil: string,
+  options: { readonly now: string },
+): string {
   const wakeMs = Date.parse(snoozedUntil);
   const nowMs = Date.parse(options.now);
   if (Number.isNaN(wakeMs) || Number.isNaN(nowMs)) return "now";
   const remainingMs = wakeMs - nowMs;
   if (remainingMs <= 0) return "now";
-  if (remainingMs < HOUR_MS) return `${Math.max(1, Math.ceil(remainingMs / 60_000))}m`;
+  if (remainingMs < HOUR_MS)
+    return `${Math.max(1, Math.ceil(remainingMs / 60_000))}m`;
   if (remainingMs < DAY_MS) return `${Math.ceil(remainingMs / HOUR_MS)}h`;
   return `${Math.ceil(remainingMs / DAY_MS)}d`;
 }
@@ -257,18 +280,31 @@ export type CustomSnoozeInput =
       readonly unit: "minutes" | "hours" | "days";
     };
 
-export function resolveCustomSnooze(input: CustomSnoozeInput, now: Date): string | null {
+export function resolveCustomSnooze(
+  input: CustomSnoozeInput,
+  now: Date,
+): string | null {
   let wake: Date;
   if (input.mode === "duration") {
     const amount = Number(input.amount);
     if (!Number.isFinite(amount) || amount <= 0) return null;
-    const unitMs = { minutes: 60_000, hours: HOUR_MS, days: 24 * HOUR_MS }[input.unit];
+    const unitMs = { minutes: 60_000, hours: HOUR_MS, days: 24 * HOUR_MS }[
+      input.unit
+    ];
     wake = new Date(now.getTime() + amount * unitMs);
   } else {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || !/^\d{2}:\d{2}$/.test(input.time)) return null;
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(input.date) ||
+      !/^\d{2}:\d{2}$/.test(input.time)
+    )
+      return null;
     wake = new Date(`${input.date}T${input.time}:00`);
     // Reject rolled-over dates and nonexistent local times during DST changes.
-    if (localSnoozeDate(wake) !== input.date || localSnoozeTime(wake) !== input.time) return null;
+    if (
+      localSnoozeDate(wake) !== input.date ||
+      localSnoozeTime(wake) !== input.time
+    )
+      return null;
   }
   return Number.isFinite(wake.getTime()) && wake.getTime() > now.getTime()
     ? wake.toISOString()

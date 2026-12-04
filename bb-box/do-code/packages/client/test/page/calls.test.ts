@@ -55,24 +55,42 @@ describe("a call whose answer never came", () => {
   it("is not sent again where it may have been done, nor once the tries are spent", async () => {
     const once = gateway(1);
     await expect(
-      settle(runCall(once.viewer, { op: "threads.delete", input: { threadId: "t" } })),
+      settle(
+        runCall(once.viewer, {
+          op: "threads.delete",
+          input: { threadId: "t" },
+        }),
+      ),
     ).rejects.toThrow("Failed to fetch");
     expect(once.asked).toHaveLength(1);
     const noId = gateway(1);
     await expect(
-      settle(runCall(noId.viewer, { op: "threads.send", input: { threadId: "t", text: "hi" } })),
+      settle(
+        runCall(noId.viewer, {
+          op: "threads.send",
+          input: { threadId: "t", text: "hi" },
+        }),
+      ),
     ).rejects.toThrow();
     expect(noId.asked).toHaveLength(1);
     const down = gateway(10);
     await expect(
-      settle(runCall(down.viewer, { op: "threads.create", input: { requestId: "cmd_2" } })),
+      settle(
+        runCall(down.viewer, {
+          op: "threads.create",
+          input: { requestId: "cmd_2" },
+        }),
+      ),
     ).rejects.toThrow();
     expect(down.asked).toHaveLength(5);
   });
 
   it("is sent with its keepalive and signal, each time, and not again once called off", async () => {
     const { viewer, asked, options } = gateway(1);
-    const message = { op: "threads.send", input: { threadId: "t", requestId: "cmd_3" } };
+    const message = {
+      op: "threads.send",
+      input: { threadId: "t", requestId: "cmd_3" },
+    };
     await settle(runCall(viewer, message, { keepalive: true }));
     expect(options).toEqual([{ keepalive: true }, { keepalive: true }]);
     const callOff = new AbortController();

@@ -103,7 +103,8 @@ function connect(server: PageServer) {
 
 /** Look for the server, once, the first time anything asks how the connection stands. */
 function start() {
-  if (started || typeof window === "undefined" || window.location === undefined) return;
+  if (started || typeof window === "undefined" || window.location === undefined)
+    return;
   started = true;
   setServer({ isReady: true, server: null });
   // The platform's own address: links the backend gives are on it (the frame's own origin is
@@ -124,27 +125,32 @@ export const pageServerAtom = Atom.make((get): PageServerState => {
 
 /** How the page's connection stands. */
 export const connectionStateAtom = Atom.make((get): ConnectionState => {
-  const update = () => get.setSelf(connection?.state() ?? AVAILABLE_CONNECTION_STATE);
+  const update = () =>
+    get.setSelf(connection?.state() ?? AVAILABLE_CONNECTION_STATE);
   stateListeners.add(update);
   get.addFinalizer(() => stateListeners.delete(update));
   start();
   return connection?.state() ?? AVAILABLE_CONNECTION_STATE;
 }).pipe(Atom.keepAlive, Atom.withLabel("do-code-connection-state"));
 
-const samePresentation = (left: ConnectionPresentation, right: ConnectionPresentation) =>
-  left.phase === right.phase && left.error === right.error;
+const samePresentation = (
+  left: ConnectionPresentation,
+  right: ConnectionPresentation,
+) => left.phase === right.phase && left.error === right.error;
 
 /** What the page says of its connection: null while it knows no server. */
-export const connectionPresentationAtom = Atom.make((get): ConnectionPresentation | null => {
-  if (get(pageServerAtom).server === null) return null;
-  const next = presentConnection(get(connectionStateAtom));
-  const previous = get.self<ConnectionPresentation | null>();
-  return previous._tag === "Some" &&
-    previous.value !== null &&
-    samePresentation(previous.value, next)
-    ? previous.value
-    : next;
-}).pipe(Atom.withLabel("do-code-connection-presentation"));
+export const connectionPresentationAtom = Atom.make(
+  (get): ConnectionPresentation | null => {
+    if (get(pageServerAtom).server === null) return null;
+    const next = presentConnection(get(connectionStateAtom));
+    const previous = get.self<ConnectionPresentation | null>();
+    return previous._tag === "Some" &&
+      previous.value !== null &&
+      samePresentation(previous.value, next)
+      ? previous.value
+      : next;
+  },
+).pipe(Atom.withLabel("do-code-connection-presentation"));
 
 /** Try again now, from the first wait. */
 export function retryConnectionNow(): void {

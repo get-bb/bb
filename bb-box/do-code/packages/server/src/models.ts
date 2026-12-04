@@ -103,7 +103,8 @@ export type ModelsConfig = {
 /** `provider/modelId` to a pi-durable model reference. The provider is the first path segment. */
 export function parseModel(model: string): ModelRef {
   const slash = model.indexOf("/");
-  if (slash === -1) throw new Error(`Model "${model}" is not of the form provider/model`);
+  if (slash === -1)
+    throw new Error(`Model "${model}" is not of the form provider/model`);
   return { provider: model.slice(0, slash), modelId: model.slice(slash + 1) };
 }
 
@@ -118,7 +119,10 @@ export function formatModel(ref: ModelRef): string {
 export type EchoReply =
   | string
   | {
-      readonly tools?: readonly { readonly name: string; readonly args: Record<string, unknown> }[];
+      readonly tools?: readonly {
+        readonly name: string;
+        readonly args: Record<string, unknown>;
+      }[];
       readonly thinking?: string;
       readonly text: string;
     }
@@ -129,12 +133,20 @@ export type EchoReply =
 function scripted(reply: EchoReply, done: number) {
   if (typeof reply === "string") return fauxAssistantMessage(reply);
   if ("fail" in reply) {
-    return fauxAssistantMessage([], { stopReason: "error", errorMessage: reply.fail });
+    return fauxAssistantMessage([], {
+      stopReason: "error",
+      errorMessage: reply.fail,
+    });
   }
   const next = reply.tools?.[done];
   if (next !== undefined) {
     return fauxAssistantMessage(
-      [fauxToolCall(next.name, next.args as Parameters<typeof fauxToolCall>[1])],
+      [
+        fauxToolCall(
+          next.name,
+          next.args as Parameters<typeof fauxToolCall>[1],
+        ),
+      ],
       { stopReason: "toolUse" },
     );
   }
@@ -161,7 +173,9 @@ const blockText = (content: unknown): string => {
   if (!Array.isArray(content)) return "";
   return content
     .map((block: { type: string; text?: string }) =>
-      block.type === "text" && !block.text?.startsWith("<meta ") ? (block.text ?? "") : "",
+      block.type === "text" && !block.text?.startsWith("<meta ")
+        ? (block.text ?? "")
+        : "",
     )
     .join("");
 };
@@ -211,15 +225,23 @@ function offeredTools(context: EchoContext): Set<string> {
   return names;
 }
 
-function echoAnswer(context: EchoContext, replies?: Readonly<Record<string, EchoReply>>) {
+function echoAnswer(
+  context: EchoContext,
+  replies?: Readonly<Record<string, EchoReply>>,
+) {
   // Prompt changes are recorded as system entries, which can follow a tool result.
-  const last = context.messages.findLast((message) => message.role !== "system");
+  const last = context.messages.findLast(
+    (message) => message.role !== "system",
+  );
   // A written-out reply to the last thing a person said, where one is configured: its next step.
   const said = context.messages.findLastIndex(
     (message) => message.role === "user" && blockText(message.content) !== "",
   );
   const reply = replies?.[blockText(context.messages[said]?.content).trim()];
-  if (reply !== undefined && (last?.role === "toolResult" || last === context.messages[said])) {
+  if (
+    reply !== undefined &&
+    (last?.role === "toolResult" || last === context.messages[said])
+  ) {
     const done = context.messages
       .slice(said)
       .filter((message) => message.role === "toolResult").length;
@@ -230,16 +252,20 @@ function echoAnswer(context: EchoContext, replies?: Readonly<Record<string, Echo
     const asked = TOOL_COMMAND.exec(
       blockText(
         context.messages.findLast(
-          (message) => message.role === "user" && blockText(message.content) !== "",
+          (message) =>
+            message.role === "user" && blockText(message.content) !== "",
         )?.content,
       )
         .replace(THEN_FAIL, "")
         .replace(TIMES, ""),
     );
     if (asked && asked[1] !== LOAD_TOOLS) {
-      return fauxAssistantMessage([fauxToolCall(asked[1]!, JSON.parse(asked[2]!))], {
-        stopReason: "toolUse",
-      });
+      return fauxAssistantMessage(
+        [fauxToolCall(asked[1]!, JSON.parse(asked[2]!))],
+        {
+          stopReason: "toolUse",
+        },
+      );
     }
   }
   if (last?.role === "toolResult") {
@@ -248,7 +274,8 @@ function echoAnswer(context: EchoContext, replies?: Readonly<Record<string, Echo
     // when its stream breaks off mid-answer.
     const asked = blockText(
       context.messages.findLast(
-        (message) => message.role === "user" && blockText(message.content) !== "",
+        (message) =>
+          message.role === "user" && blockText(message.content) !== "",
       )?.content,
     );
     // `/times <n>`: called again until it has been called n times since the message.
@@ -257,16 +284,21 @@ function echoAnswer(context: EchoContext, replies?: Readonly<Record<string, Echo
     if (times && command) {
       const since = context.messages.slice(
         context.messages.findLastIndex(
-          (message) => message.role === "user" && blockText(message.content) !== "",
+          (message) =>
+            message.role === "user" && blockText(message.content) !== "",
         ),
       );
       const calls = since.filter(
-        (message) => message.role === "toolResult" && message.toolName === command[1],
+        (message) =>
+          message.role === "toolResult" && message.toolName === command[1],
       ).length;
       if (calls < Number(times[1])) {
-        return fauxAssistantMessage([fauxToolCall(command[1]!, JSON.parse(command[2]!))], {
-          stopReason: "toolUse",
-        });
+        return fauxAssistantMessage(
+          [fauxToolCall(command[1]!, JSON.parse(command[2]!))],
+          {
+            stopReason: "toolUse",
+          },
+        );
       }
     }
     const broken = THEN_FAIL.exec(asked);
@@ -276,17 +308,24 @@ function echoAnswer(context: EchoContext, replies?: Readonly<Record<string, Echo
         errorMessage: broken[1]!.trim(),
       });
     }
-    return fauxAssistantMessage(`The tool returned:\n\n${blockText(last.content)}`);
+    return fauxAssistantMessage(
+      `The tool returned:\n\n${blockText(last.content)}`,
+    );
   }
   // Asked for silence: the turns it has had since are the notes that followed the message, and
   // it says nothing until it has had as many as were asked for.
   const real = context.messages.findLastIndex(
     (message) => message.role === "user" && blockText(message.content) !== "",
   );
-  const empty = /^\/empty(?:\s+(\d+))?\s*$/.exec(blockText(context.messages[real]?.content));
+  const empty = /^\/empty(?:\s+(\d+))?\s*$/.exec(
+    blockText(context.messages[real]?.content),
+  );
   if (empty) {
-    const notes = context.messages.slice(real + 1).filter((message) => message.role === "user");
-    if (notes.length < Math.max(1, Number(empty[1] ?? 1))) return fauxAssistantMessage([]);
+    const notes = context.messages
+      .slice(real + 1)
+      .filter((message) => message.role === "user");
+    if (notes.length < Math.max(1, Number(empty[1] ?? 1)))
+      return fauxAssistantMessage([]);
   }
   // A note for the model alone, such as word that a command it left running has ended, gives
   // it a turn with nothing a person said. It says so and stops: answering the last thing a
@@ -301,13 +340,18 @@ function echoAnswer(context: EchoContext, replies?: Readonly<Record<string, Echo
   const text = blockText(user?.content);
   const failure = /^\/fail\s+([\s\S]+)$/.exec(text);
   if (failure) {
-    return fauxAssistantMessage([], { stopReason: "error", errorMessage: failure[1]!.trim() });
+    return fauxAssistantMessage([], {
+      stopReason: "error",
+      errorMessage: failure[1]!.trim(),
+    });
   }
   // What it is offered, by name: the way to see that a tool is kept from the model.
   if (/^\/tools\s*$/.test(text)) {
     // Like the prompt, they are kept as what each system entry added and took away.
     const names = offeredTools(context);
-    return fauxAssistantMessage(`The tools offered: ${[...names].sort().join(", ")}`);
+    return fauxAssistantMessage(
+      `The tools offered: ${[...names].sort().join(", ")}`,
+    );
   }
   const prompt = /^\/prompt(?:\s+(\S+))?\s*$/.exec(text);
   if (prompt) {
@@ -322,11 +366,14 @@ function echoAnswer(context: EchoContext, replies?: Readonly<Record<string, Echo
     // The whole prompt is long, so it is asked for a section at a time.
     const wanted = prompt[1];
     if (wanted === undefined) {
-      return fauxAssistantMessage(`The prompt's sections: ${[...sections.keys()].join(", ")}`);
+      return fauxAssistantMessage(
+        `The prompt's sections: ${[...sections.keys()].join(", ")}`,
+      );
     }
     const found = [...sections].filter(([key]) => key.includes(wanted));
     return fauxAssistantMessage(
-      found.map(([, value]) => value).join("\n\n") || `The prompt has no section "${wanted}".`,
+      found.map(([, value]) => value).join("\n\n") ||
+        `The prompt has no section "${wanted}".`,
     );
   }
   // Whether the server's note on the last message holds some words: for what is put in front
@@ -336,28 +383,39 @@ function echoAnswer(context: EchoContext, replies?: Readonly<Record<string, Echo
     const note = Array.isArray(user?.content)
       ? user.content
           .map((block) =>
-            block.type === "text" && block.text.startsWith("<meta ") ? block.text : "",
+            block.type === "text" && block.text.startsWith("<meta ")
+              ? block.text
+              : "",
           )
           .join("\n")
       : "";
-    return fauxAssistantMessage(note.includes(saw[1]!.trim()) ? "Seen." : "Not seen.");
+    return fauxAssistantMessage(
+      note.includes(saw[1]!.trim()) ? "Seen." : "Not seen.",
+    );
   }
   // A message whose last line is `/reply <words>` is answered with exactly those words, as a
   // model told to say just that would: a scheduled run's `[SILENT]`, after the preamble.
   const exactly = /\n\/reply ([^\n]+)\s*$/.exec(text);
   if (exactly) return fauxAssistantMessage(exactly[1]!.trim());
-  const command = TOOL_COMMAND.exec(text.replace(THEN_FAIL, "").replace(TIMES, ""));
+  const command = TOOL_COMMAND.exec(
+    text.replace(THEN_FAIL, "").replace(TIMES, ""),
+  );
   if (command) {
     try {
       const args = JSON.parse(command[2]!);
       // A tool it is told of only by name is loaded first, as a model would, and called after.
       const offered = offeredTools(context);
       if (!offered.has(command[1]!) && offered.has(LOAD_TOOLS)) {
-        return fauxAssistantMessage([fauxToolCall(LOAD_TOOLS, { names: [command[1]!] })], {
-          stopReason: "toolUse",
-        });
+        return fauxAssistantMessage(
+          [fauxToolCall(LOAD_TOOLS, { names: [command[1]!] })],
+          {
+            stopReason: "toolUse",
+          },
+        );
       }
-      return fauxAssistantMessage([fauxToolCall(command[1]!, args)], { stopReason: "toolUse" });
+      return fauxAssistantMessage([fauxToolCall(command[1]!, args)], {
+        stopReason: "toolUse",
+      });
     } catch {
       return fauxAssistantMessage("Those tool arguments are not valid JSON.");
     }
@@ -367,7 +425,12 @@ function echoAnswer(context: EchoContext, replies?: Readonly<Record<string, Echo
   );
 }
 
-type Counted = { input: number; output: number; cacheRead: number; cacheWrite: number };
+type Counted = {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+};
 
 /**
  * What one request to the echo model is counted as. Its prompt is everything the request
@@ -407,10 +470,16 @@ function hangs(context: EchoContext, counted: Map<string, number>): boolean {
 }
 
 /** A reply that sends nothing until it is let go of, and then ends as a stopped one does. */
-function hanging(model: Model<Api>, signal: AbortSignal | undefined): AssistantMessageEventStream {
+function hanging(
+  model: Model<Api>,
+  signal: AbortSignal | undefined,
+): AssistantMessageEventStream {
   const stream = new AssistantMessageEventStream();
   const stopped = () => {
-    const message = { ...failedMessage(model, ""), stopReason: "aborted" as const };
+    const message = {
+      ...failedMessage(model, ""),
+      stopReason: "aborted" as const,
+    };
     delete message.errorMessage;
     stream.push({ type: "error", reason: "aborted", error: message });
     stream.end(message);
@@ -434,19 +503,27 @@ function stalls(context: EchoContext): boolean {
  */
 function countingOnce(provider: Provider, stallWhile?: string): Provider {
   const once = <M extends { usage?: Counted }>(message: M): M =>
-    message.usage === undefined ? message : { ...message, usage: echoUsage(message.usage) };
+    message.usage === undefined
+      ? message
+      : { ...message, usage: echoUsage(message.usage) };
   const hung = new Map<string, number>();
   const fixed =
     (name: "stream" | "streamSimple") =>
     (...asked: unknown[]): AssistantMessageEventStream => {
       if (hangs(asked[1] as EchoContext, hung)) {
-        return hanging(asked[0] as Model<Api>, (asked[2] as StreamOptions | undefined)?.signal);
+        return hanging(
+          asked[0] as Model<Api>,
+          (asked[2] as StreamOptions | undefined)?.signal,
+        );
       }
       const inner = (
-        provider[name] as unknown as (...asked: unknown[]) => AssistantMessageEventStream
+        provider[name] as unknown as (
+          ...asked: unknown[]
+        ) => AssistantMessageEventStream
       )(...asked);
       const outer = new AssistantMessageEventStream();
-      const stalling = stallWhile !== undefined && stalls(asked[1] as EchoContext);
+      const stalling =
+        stallWhile !== undefined && stalls(asked[1] as EchoContext);
       const signal = (asked[2] as StreamOptions | undefined)?.signal;
       void (async () => {
         let stalled = false;
@@ -490,7 +567,11 @@ function countingOnce(provider: Provider, stallWhile?: string): Provider {
 export function createDeploymentModels(config: ModelsConfig): DeploymentModels {
   if (config.openrouterApiKey === undefined || config.openrouterApiKey === "") {
     // Pictures of the app can name the echo model as a real one (`DOCODE_ECHO_MODEL`).
-    const echo = config.echoModel ?? { provider: "echo", id: "echo-1", name: "Echo" };
+    const echo = config.echoModel ?? {
+      provider: "echo",
+      id: "echo-1",
+      name: "Echo",
+    };
     const faux = fauxProvider({
       provider: echo.provider,
       models: [
@@ -546,11 +627,15 @@ export function createDeploymentModels(config: ModelsConfig): DeploymentModels {
   const provider = openrouterProvider();
   models.setProvider(provider);
 
-  const catalog = new Map(provider.getModels().map((model) => [model.id, model]));
+  const catalog = new Map(
+    provider.getModels().map((model) => [model.id, model]),
+  );
   const preferred = config.defaultModel ?? DEFAULT_OPENROUTER_MODEL;
   // Every model in the catalog can be chosen: it is the set of OpenRouter models that can call
   // tools, which an agent needs. A few are suggested first, and the rest follow by name.
-  const suggested = [...new Set([preferred, ...CURATED])].filter((id) => catalog.has(id));
+  const suggested = [...new Set([preferred, ...CURATED])].filter((id) =>
+    catalog.has(id),
+  );
   const rest = [...catalog.keys()]
     .filter((id) => !suggested.includes(id))
     .sort((a, b) => catalog.get(a)!.name.localeCompare(catalog.get(b)!.name));
@@ -560,7 +645,9 @@ export function createDeploymentModels(config: ModelsConfig): DeploymentModels {
       id: `openrouter/${id}`,
       name: model.name,
       reasoning: model.reasoning,
-      ...(model.reasoning ? { thinking: getSupportedThinkingLevels(model) } : {}),
+      ...(model.reasoning
+        ? { thinking: getSupportedThinkingLevels(model) }
+        : {}),
       inputCost: model.cost.input,
       outputCost: model.cost.output,
       contextWindow: model.contextWindow,
@@ -570,9 +657,13 @@ export function createDeploymentModels(config: ModelsConfig): DeploymentModels {
     };
   });
   if (options.length === 0) {
-    throw new Error(`None of the configured OpenRouter models exist in the model catalog`);
+    throw new Error(
+      `None of the configured OpenRouter models exist in the model catalog`,
+    );
   }
-  const defaultModel = catalog.has(preferred) ? `openrouter/${preferred}` : options[0]!.id;
+  const defaultModel = catalog.has(preferred)
+    ? `openrouter/${preferred}`
+    : options[0]!.id;
   return {
     models,
     defaultModel,
@@ -600,7 +691,10 @@ export type ThreadModelAccess = {
   ): Promise<{ credential?: Credential; missing: string }>;
 };
 
-const NO_ENV: AuthContext = { env: async () => undefined, fileExists: async () => false };
+const NO_ENV: AuthContext = {
+  env: async () => undefined,
+  fileExists: async () => false,
+};
 
 /**
  * How long a request to a model may go with nothing coming of it before it is given up on and
@@ -668,7 +762,13 @@ function failedMessage(
             cacheRead: 0,
             cacheWrite: 0,
             totalTokens: 0,
-            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+            cost: {
+              input: 0,
+              output: 0,
+              cacheRead: 0,
+              cacheWrite: 0,
+              total: 0,
+            },
           },
         }
       : structuredClone(partial)),
@@ -686,7 +786,10 @@ export function silenceGuard(
   model: Model<Api>,
   caller: AbortSignal | undefined,
   idleMs: number,
-  begin: (signal: AbortSignal, heard: () => void) => Promise<AssistantMessageEventStream>,
+  begin: (
+    signal: AbortSignal,
+    heard: () => void,
+  ) => Promise<AssistantMessageEventStream>,
 ): AssistantMessageEventStream {
   const outer = new AssistantMessageEventStream();
   const stop = new AbortController();
@@ -713,7 +816,10 @@ export function silenceGuard(
     if (ended) return;
     // Stopped already: the stop is the reply's end, and the provider is not waited for.
     if (caller?.aborted) {
-      const message = { ...failedMessage(model, "", partial), stopReason: "aborted" as const };
+      const message = {
+        ...failedMessage(model, "", partial),
+        stopReason: "aborted" as const,
+      };
       delete message.errorMessage;
       return end(message, { type: "error", reason: "aborted", error: message });
     }
@@ -783,7 +889,10 @@ export function threadModels(
       throw new Error("A thread cannot sign anyone out of a model provider.");
     },
   };
-  const inner = createModels({ credentials, authContext: deployment.authContext ?? NO_ENV });
+  const inner = createModels({
+    credentials,
+    authContext: deployment.authContext ?? NO_ENV,
+  });
   const own = new Set<string>();
   for (const provider of deployment.models.getProviders()) {
     inner.setProvider(provider);
@@ -792,14 +901,19 @@ export function threadModels(
   const sync = () => {
     for (const provider of access()?.providers() ?? []) {
       // The deployment's own provider stays as it is: it may be the echo model's.
-      if (inner.getProvider(provider.id) === undefined) inner.setProvider(provider);
+      if (inner.getProvider(provider.id) === undefined)
+        inner.setProvider(provider);
     }
   };
   const before = async (model: Model<Api>, signal?: AbortSignal) => {
     sync();
     const found = await access()?.resolve(model.provider, signal);
     resolved.set(model.provider, found?.credential);
-    if (found !== undefined && found.credential === undefined && !own.has(model.provider)) {
+    if (
+      found !== undefined &&
+      found.credential === undefined &&
+      !own.has(model.provider)
+    ) {
       throw new Error(found.missing);
     }
   };
@@ -814,7 +928,8 @@ export function threadModels(
         return await before(model, signal);
       } catch (error) {
         const delay = lookupRetryMs[attempt];
-        if (delay === undefined || signal.aborted || !isTransientError(error)) throw error;
+        if (delay === undefined || signal.aborted || !isTransientError(error))
+          throw error;
         await pause(delay, signal);
       }
     }

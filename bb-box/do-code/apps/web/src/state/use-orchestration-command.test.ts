@@ -1,5 +1,8 @@
 import type { AtomCommand } from "~/model/state/atomCommand";
-import { AuthOrchestrationOperateScope, EnvironmentId } from "@do-code/shared/types";
+import {
+  AuthOrchestrationOperateScope,
+  EnvironmentId,
+} from "@do-code/shared/types";
 import { AsyncResult } from "effect/reactivity";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
@@ -17,8 +20,13 @@ import { useOrchestrationCommand } from "./use-orchestration-command";
 
 const second = EnvironmentId.make("secondary");
 type Target = { threadId: string };
-const command: AtomCommand<Target, string, Error> = { label: "thread mutation", run: state.run };
-const target = (environmentId: EnvironmentId): Target => ({ threadId: "thread-1" });
+const command: AtomCommand<Target, string, Error> = {
+  label: "thread mutation",
+  run: state.run,
+};
+const target = (environmentId: EnvironmentId): Target => ({
+  threadId: "thread-1",
+});
 
 beforeEach(() => {
   state.allowed.clear();
@@ -26,7 +34,9 @@ beforeEach(() => {
   state.readScope
     .mockReset()
     .mockImplementation(
-      (scope) => scope === AuthOrchestrationOperateScope && state.allowed.has("secondary"),
+      (scope) =>
+        scope === AuthOrchestrationOperateScope &&
+        state.allowed.has("secondary"),
     );
 });
 

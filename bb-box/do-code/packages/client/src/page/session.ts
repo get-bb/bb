@@ -5,7 +5,11 @@ import type { PageHost } from "./host.ts";
 import type { PersonHubs, Viewer } from "./viewer.ts";
 import { createLooks, type Looks } from "../panels/index.ts";
 import { followMemberByTopic, threadEventsByTopic } from "./topics.ts";
-import { createPersonHubs, type FollowMember, type ThreadEvents } from "./hub.ts";
+import {
+  createPersonHubs,
+  type FollowMember,
+  type ThreadEvents,
+} from "./hub.ts";
 import type { ThreadViews } from "./threadViews.ts";
 import type { ThreadCommands } from "./threadCommands.ts";
 import type { Threads } from "../thread.ts";
@@ -56,9 +60,15 @@ export type Session = {
  * What the page's connection asks of the backend on each try, to know it answers: the list, as
  * the sidebar reads it. Cheap, and the first thing the page reads anyway.
  */
-const ANSWERS = { op: "threads.list", input: { scope: "all", archived: false } } as const;
+const ANSWERS = {
+  op: "threads.list",
+  input: { scope: "all", archived: false },
+} as const;
 
-export function createSession(host: PageHost, options: SessionOptions = {}): Session {
+export function createSession(
+  host: PageHost,
+  options: SessionOptions = {},
+): Session {
   const looks = createLooks();
   const uploads = createUploads();
   const followMember = options.followMember ?? followMemberByTopic(host);
@@ -71,7 +81,9 @@ export function createSession(host: PageHost, options: SessionOptions = {}): Ses
       followMember,
       threadEvents,
       ...(options.lingerMs === undefined ? {} : { lingerMs: options.lingerMs }),
-      ...(options.unreachable === undefined ? {} : { unreachable: options.unreachable }),
+      ...(options.unreachable === undefined
+        ? {}
+        : { unreachable: options.unreachable }),
       ...(options.rows === undefined ? {} : { rows: options.rows }),
       ...(options.threads === undefined ? {} : { threads: options.threads }),
     });

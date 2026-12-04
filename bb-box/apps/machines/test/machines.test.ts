@@ -7,7 +7,11 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { isOpen, openEvents } from "../../../platform/test/events.ts";
-import { cleanUp, frameCall, waitUntil } from "../../../platform/test/platform.ts";
+import {
+  cleanUp,
+  frameCall,
+  waitUntil,
+} from "../../../platform/test/platform.ts";
 import {
   connectAs,
   fakeComputer,
@@ -39,21 +43,38 @@ const exercise = async (via: Via, machine: Machine) => {
     command: "echo hi from $(pwd)",
     waitMs: 25_000,
   });
-  expect(ran).toMatchObject({ done: true, exitCode: 0, output: `hi from ${home}\n` });
-  await via.ok("files.mkdir", { machine: id, path: `${home}/work`, recursive: true });
+  expect(ran).toMatchObject({
+    done: true,
+    exitCode: 0,
+    output: `hi from ${home}\n`,
+  });
+  await via.ok("files.mkdir", {
+    machine: id,
+    path: `${home}/work`,
+    recursive: true,
+  });
   const data = Buffer.from("hello\n").toString("base64");
-  await via.ok("files.write", { machine: id, path: `${home}/work/a.txt`, data });
-  expect(await via.ok("files.read", { machine: id, path: `${home}/work/a.txt` })).toEqual({
+  await via.ok("files.write", {
+    machine: id,
+    path: `${home}/work/a.txt`,
+    data,
+  });
+  expect(
+    await via.ok("files.read", { machine: id, path: `${home}/work/a.txt` }),
+  ).toEqual({
     data,
     size: 6,
   });
   expect(
-    (await via.ok("files.stat", { machine: id, path: `${home}/work/a.txt` })).stat,
+    (await via.ok("files.stat", { machine: id, path: `${home}/work/a.txt` }))
+      .stat,
   ).toMatchObject({ kind: "file", size: 6 });
-  expect((await via.ok("files.list", { machine: id, path: `${home}/work` })).entries).toMatchObject(
-    [{ name: "a.txt", kind: "file" }],
-  );
-  expect(await via.call("files.read", { machine: id, path: `${home}/nothing` })).toMatchObject({
+  expect(
+    (await via.ok("files.list", { machine: id, path: `${home}/work` })).entries,
+  ).toMatchObject([{ name: "a.txt", kind: "file" }]);
+  expect(
+    await via.call("files.read", { machine: id, path: `${home}/nothing` }),
+  ).toMatchObject({
     error: { name: "NoFile" },
   });
   const job = `j${Date.now()}`;
@@ -93,7 +114,12 @@ describe("Machines", () => {
     const viaAda = new Via(platform, ada, workspace);
     const server = await online(viaAda, (one) => one.server);
     const { me } = (await ada.call("GET", "/shell/me")).body;
-    expect(server).toMatchObject({ owner: me.id, shared: false, readOnly: false, home });
+    expect(server).toMatchObject({
+      owner: me.id,
+      shared: false,
+      readOnly: false,
+      home,
+    });
     await exercise(viaAda, server);
 
     // A page lists computers, and is refused commands, files and jobs: they go through its app.
@@ -105,23 +131,39 @@ describe("Machines", () => {
       command: "id",
       waitMs: 0,
     });
-    expect(refused).toMatchObject({ status: 422, body: { error: { name: "Denied" } } });
+    expect(refused).toMatchObject({
+      status: 422,
+      body: { error: { name: "Denied" } },
+    });
     expect(
-      (await viaAda.page("files.read", { machine: server.id, path: `${home}/x` })).body,
+      (
+        await viaAda.page("files.read", {
+          machine: server.id,
+          path: `${home}/x`,
+        })
+      ).body,
     ).toMatchObject({ error: { name: "Denied" } });
 
     // A member does not see it, and is refused on it, until its owner shares it.
     const viaBea = new Via(platform, bea, workspace);
     expect((await viaBea.ok("list", {})).machines).toEqual([]);
     const stat = { machine: server.id, path: home };
-    expect(await viaBea.call("files.stat", stat)).toMatchObject({ error: { name: "NotFound" } });
-    expect(await viaBea.call("update", { machine: server.id, shared: true })).toMatchObject({
+    expect(await viaBea.call("files.stat", stat)).toMatchObject({
+      error: { name: "NotFound" },
+    });
+    expect(
+      await viaBea.call("update", { machine: server.id, shared: true }),
+    ).toMatchObject({
       error: { name: "NotFound" },
     });
     await viaAda.ok("update", { machine: server.id, shared: true });
-    expect((await viaBea.ok("files.stat", stat)).stat).toMatchObject({ kind: "directory" });
+    expect((await viaBea.ok("files.stat", stat)).stat).toMatchObject({
+      kind: "directory",
+    });
     // She may use it; changing it is still its owner's.
-    expect(await viaBea.call("update", { machine: server.id, readOnly: true })).toMatchObject({
+    expect(
+      await viaBea.call("update", { machine: server.id, readOnly: true }),
+    ).toMatchObject({
       error: { name: "Denied" },
     });
     // Read-only refuses commands and changes, and still reads.
@@ -134,9 +176,17 @@ describe("Machines", () => {
         waitMs: 0,
       }),
     ).toMatchObject({ error: { name: "ReadOnly" } });
-    expect((await viaBea.ok("files.stat", stat)).stat).toMatchObject({ kind: "directory" });
-    await viaAda.ok("update", { machine: server.id, shared: false, readOnly: false });
-    expect(await viaBea.call("files.stat", stat)).toMatchObject({ error: { name: "NotFound" } });
+    expect((await viaBea.ok("files.stat", stat)).stat).toMatchObject({
+      kind: "directory",
+    });
+    await viaAda.ok("update", {
+      machine: server.id,
+      shared: false,
+      readOnly: false,
+    });
+    expect(await viaBea.call("files.stat", stat)).toMatchObject({
+      error: { name: "NotFound" },
+    });
   });
 
   test("a second computer enrolled by token is worked on the same way, and dials back after Machines restarts", async () => {
@@ -144,14 +194,27 @@ describe("Machines", () => {
     const viaBea = new Via(platform, bea, workspace);
     const viaAda = new Via(platform, ada, workspace);
     await ready(viaBea);
-    const enrolled = await viaBea.ok("enroll", { name: "bea-laptop", requestId: "r1" });
+    const enrolled = await viaBea.ok("enroll", {
+      name: "bea-laptop",
+      requestId: "r1",
+    });
     expect(enrolled.server).toBe(`${platform.url}/open/machines`);
     // The same request gives the same machine, with a new token; the first is no longer good.
-    const again = await viaBea.ok("enroll", { name: "bea-laptop", requestId: "r1" });
+    const again = await viaBea.ok("enroll", {
+      name: "bea-laptop",
+      requestId: "r1",
+    });
     expect(again.machine.id).toBe(enrolled.machine.id);
     const daemon = startDaemon(again.server, again.token);
-    const laptop = await online(viaBea, (one) => one.id === enrolled.machine.id);
-    expect(laptop).toMatchObject({ name: "bea-laptop", home: daemon.home, server: false });
+    const laptop = await online(
+      viaBea,
+      (one) => one.id === enrolled.machine.id,
+    );
+    expect(laptop).toMatchObject({
+      name: "bea-laptop",
+      home: daemon.home,
+      server: false,
+    });
     await exercise(viaBea, laptop);
     // Its owner's alone: unseen by the server's owner, until shared.
     expect(await viaAda.call("get", { machine: laptop.id })).toMatchObject({
@@ -192,7 +255,11 @@ describe("Machines", () => {
       from: begun.next,
       waitMs: 15_000,
     });
-    expect(followed).toMatchObject({ state: "exited", exitCode: 0, output: "done\n" });
+    expect(followed).toMatchObject({
+      state: "exited",
+      exitCode: 0,
+      output: "done\n",
+    });
     // And so does the server's own computer.
     await online(viaAda, (one) => one.server, false, 60_000);
 
@@ -207,11 +274,19 @@ describe("Machines", () => {
     const prober = new Via(platform, ada, workspace, "prober");
     const other = new Via(platform, ada, workspace, "other");
     await ready(prober);
-    const enrolled = await prober.ok("enroll", { name: "probe-box", requestId: "p1" }, true);
+    const enrolled = await prober.ok(
+      "enroll",
+      { name: "probe-box", requestId: "p1" },
+      true,
+    );
     expect(enrolled.machine).toMatchObject({ app: "prober" });
     expect(enrolled.machine.owner).toBeUndefined();
     startDaemon(enrolled.server, enrolled.token);
-    const box = await online(prober, (one) => one.id === enrolled.machine.id, true);
+    const box = await online(
+      prober,
+      (one) => one.id === enrolled.machine.id,
+      true,
+    );
     // The prober works on it for a member it names; as itself, it may not run anything.
     await exercise(prober, box);
     expect(
@@ -222,7 +297,9 @@ describe("Machines", () => {
       ),
     ).toMatchObject({ error: { name: "Denied" } });
     // Another app's backend does not see it, for the owner or as itself.
-    expect(await other.call("files.stat", { machine: box.id, path: home })).toMatchObject({
+    expect(
+      await other.call("files.stat", { machine: box.id, path: home }),
+    ).toMatchObject({
       error: { name: "NotFound" },
     });
     expect(await other.call("get", { machine: box.id }, true)).toMatchObject({
@@ -248,16 +325,23 @@ describe("Machines", () => {
     expect(chunks.join("")).toBe("‹TOKEN›\n");
   });
 
-  test.runIf(process.env.BB_BOX_EXTENDED === "1")("what a call costs", async () => {
-    const { platform, ada, workspace, home } = await start();
-    const via = new Via(platform, ada, workspace);
-    const server = await online(via, (one) => one.server);
-    writeFileSync(join(home, "probe.txt"), "x".repeat(1024));
-    const { report } = await via.prober("measure", { machine: server.id, quiet: 6, held: 20 });
-    console.log(
-      `What a call to Machines costs (ms), on this machine now:\n${JSON.stringify(JSON.parse(report), null, 2)}`,
-    );
-  });
+  test.runIf(process.env.BB_BOX_EXTENDED === "1")(
+    "what a call costs",
+    async () => {
+      const { platform, ada, workspace, home } = await start();
+      const via = new Via(platform, ada, workspace);
+      const server = await online(via, (one) => one.server);
+      writeFileSync(join(home, "probe.txt"), "x".repeat(1024));
+      const { report } = await via.prober("measure", {
+        machine: server.id,
+        quiet: 6,
+        held: 20,
+      });
+      console.log(
+        `What a call to Machines costs (ms), on this machine now:\n${JSON.stringify(JSON.parse(report), null, 2)}`,
+      );
+    },
+  );
 
   test("the topic computers tells whoever may see a computer that it changed, and one who no longer may that it is gone", async () => {
     const { platform, ada, bea, workspace } = await start();
@@ -270,14 +354,22 @@ describe("Machines", () => {
       const token = await person.frameToken("prober");
       const live = await openEvents(platform.port, workspace, token);
       if (!isOpen(live)) throw new Error(JSON.stringify(live));
-      const answer = await frameCall(platform.url, token, `/api/w/${workspace}/subscribe`, {
-        connection: live.connection,
-        topic: `app.bb.machines/computers/${key}`,
-      });
+      const answer = await frameCall(
+        platform.url,
+        token,
+        `/api/w/${workspace}/subscribe`,
+        {
+          connection: live.connection,
+          topic: `app.bb.machines/computers/${key}`,
+        },
+      );
       const heard = () =>
         live.messages
           .filter((message) => message["event"] !== undefined)
-          .map((message) => `${message["event"]["type"]} ${message["event"]["machine"]}`);
+          .map(
+            (message) =>
+              `${message["event"]["type"]} ${message["event"]["machine"]}`,
+          );
       return { status: answer.status, heard };
     };
     // Her own key alone.
@@ -291,7 +383,8 @@ describe("Machines", () => {
     await waitUntil(() => adas.heard().includes(`changed ${fake.id}`), 10_000);
     await viaAda.ok("share", { machine: fake.id, member: beaId, shared: true });
     await waitUntil(() => beas.heard().includes(`changed ${fake.id}`), 10_000);
-    const count = (heard: string[]) => heard.filter((one) => one === `changed ${fake.id}`).length;
+    const count = (heard: string[]) =>
+      heard.filter((one) => one === `changed ${fake.id}`).length;
     const [adaBefore, beaBefore] = [count(adas.heard()), count(beas.heard())];
     // Online: both are told.
     const daemon = await connectAs(fake.server, fake.token);
@@ -301,16 +394,26 @@ describe("Machines", () => {
       10_000,
     );
     // Unshared: Bea is told it is gone; Ada that it changed.
-    await viaAda.ok("share", { machine: fake.id, member: beaId, shared: false });
+    await viaAda.ok("share", {
+      machine: fake.id,
+      member: beaId,
+      shared: false,
+    });
     await waitUntil(() => beas.heard().includes(`removed ${fake.id}`), 10_000);
     await viaAda.ok("delete", { machine: fake.id });
     await waitUntil(() => adas.heard().includes(`removed ${fake.id}`), 10_000);
     // An app's own computer is nobody's page's.
-    const own = await viaAda.ok("enroll", { name: "app-box", requestId: "own" }, true);
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    expect([...adas.heard(), ...beas.heard()].some((one) => one.endsWith(own.machine.id))).toBe(
-      false,
+    const own = await viaAda.ok(
+      "enroll",
+      { name: "app-box", requestId: "own" },
+      true,
     );
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(
+      [...adas.heard(), ...beas.heard()].some((one) =>
+        one.endsWith(own.machine.id),
+      ),
+    ).toBe(false);
     daemon.socket.close();
   });
 
@@ -322,14 +425,19 @@ describe("Machines", () => {
     const adaId = (await ada.call("GET", "/shell/me")).body.me.id as string;
     const ok = async (via: Via, op: string, input: unknown) => {
       const answered = await via.page(op, input);
-      expect(answered.status, `${op}: ${JSON.stringify(answered.body)}`).toBe(200);
+      expect(answered.status, `${op}: ${JSON.stringify(answered.body)}`).toBe(
+        200,
+      );
       return answered.body;
     };
-    const made = await ok(viaBea, "enroll", { name: "page-box", requestId: "page" });
+    const made = await ok(viaBea, "enroll", {
+      name: "page-box",
+      requestId: "page",
+    });
     const machine = made.machine.id as string;
-    expect((await ok(viaBea, "list", {})).machines.map((one: Machine) => one.id)).toEqual([
-      machine,
-    ]);
+    expect(
+      (await ok(viaBea, "list", {})).machines.map((one: Machine) => one.id),
+    ).toEqual([machine]);
     await ok(viaBea, "get", { machine });
     await ok(viaBea, "update", { machine, name: "renamed", readOnly: true });
     await ok(viaBea, "update", { machine, readOnly: false, shared: true });
@@ -337,7 +445,9 @@ describe("Machines", () => {
     await ok(viaBea, "share", { machine, member: adaId, shared: false });
     await ok(viaBea, "daemon.update", { machine });
     await ok(viaBea, "install", {});
-    expect((await viaBea.page("pairing.get", { code: "AAAA-AAAA" })).body).toMatchObject({
+    expect(
+      (await viaBea.page("pairing.get", { code: "AAAA-AAAA" })).body,
+    ).toMatchObject({
       error: { name: "NotFound" },
     });
     // The workspace's owner removes it, shared with her, from her page.

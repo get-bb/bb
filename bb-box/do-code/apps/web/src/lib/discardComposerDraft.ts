@@ -35,7 +35,9 @@ export function discardComposerDraft(target: ComposerThreadTarget): void {
       const current = useComposerDraftStore.getState().draftsByThreadKey[key];
       if (current && composerDraftHasUserContent(current)) {
         releaseDraftAttachments([...draft.images, ...draft.files]);
-        return AsyncResult.failure(Cause.fail(new Error("The draft has new content.")));
+        return AsyncResult.failure(
+          Cause.fail(new Error("The draft has new content.")),
+        );
       }
       useComposerDraftStore.setState((state) => {
         return {
@@ -47,7 +49,10 @@ export function discardComposerDraft(target: ComposerThreadTarget): void {
                   ...draft,
                   images: draft.images.map((image) =>
                     image.previewUrl.startsWith("blob:")
-                      ? { ...image, previewUrl: URL.createObjectURL(image.file) }
+                      ? {
+                          ...image,
+                          previewUrl: URL.createObjectURL(image.file),
+                        }
                       : image,
                   ),
                 }

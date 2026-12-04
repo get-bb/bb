@@ -18,14 +18,16 @@ describe("a daemon whose token is refused", () => {
 
   it("believes it once it is all the server has said for long enough", () => {
     let refusals = noRefusals();
-    for (let n = 0; n < REFUSALS_TO_BELIEVE; n++) refusals = afterTry(refusals, true, n * 30_000);
+    for (let n = 0; n < REFUSALS_TO_BELIEVE; n++)
+      refusals = afterTry(refusals, true, n * 30_000);
     expect(believed(refusals, REFUSED_FOR_MS - 1)).toBe(false);
     expect(believed(refusals, REFUSED_FOR_MS)).toBe(true);
   });
 
   it("starts again after anything else: a connection that opened, a server that was down", () => {
     let refusals = noRefusals();
-    for (let n = 0; n < REFUSALS_TO_BELIEVE; n++) refusals = afterTry(refusals, true, n * 30_000);
+    for (let n = 0; n < REFUSALS_TO_BELIEVE; n++)
+      refusals = afterTry(refusals, true, n * 30_000);
     refusals = afterTry(refusals, false, REFUSED_FOR_MS);
     expect(refusals).toEqual(noRefusals());
     refusals = afterTry(refusals, true, REFUSED_FOR_MS + 1);

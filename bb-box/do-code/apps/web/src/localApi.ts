@@ -1,8 +1,18 @@
-import type { ConfirmDialogOptions, ContextMenuItem, LocalApi } from "@do-code/shared/types";
+import type {
+  ConfirmDialogOptions,
+  ContextMenuItem,
+  LocalApi,
+} from "@do-code/shared/types";
 
 import { requestConfirmDialog } from "./confirmDialog";
-import { dismissContextMenu, showContextMenuFallback } from "./contextMenuFallback";
-import { readBrowserClientSettings, writeBrowserClientSettings } from "./clientPersistenceStorage";
+import {
+  dismissContextMenu,
+  showContextMenuFallback,
+} from "./contextMenuFallback";
+import {
+  readBrowserClientSettings,
+  writeBrowserClientSettings,
+} from "./clientPersistenceStorage";
 
 let cachedApi: LocalApi | undefined;
 

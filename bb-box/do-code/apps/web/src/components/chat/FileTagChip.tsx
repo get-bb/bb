@@ -9,7 +9,11 @@ export function FileTagChipContent(props: {
 }) {
   return (
     <>
-      <WorkspaceEntryIcon path={props.path} cwd={props.cwd} theme={props.theme} />
+      <WorkspaceEntryIcon
+        path={props.path}
+        cwd={props.cwd}
+        theme={props.theme}
+      />
       <ContextChipLabel>{props.label}</ContextChipLabel>
     </>
   );

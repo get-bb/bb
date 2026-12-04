@@ -4,10 +4,13 @@ type SettleAndAdvance = (threadRef: ScopedThreadRef) => void;
 
 let registeredSettleAndAdvance: SettleAndAdvance | null = null;
 
-export function registerSettleAndAdvance(handler: SettleAndAdvance): () => void {
+export function registerSettleAndAdvance(
+  handler: SettleAndAdvance,
+): () => void {
   registeredSettleAndAdvance = handler;
   return () => {
-    if (registeredSettleAndAdvance === handler) registeredSettleAndAdvance = null;
+    if (registeredSettleAndAdvance === handler)
+      registeredSettleAndAdvance = null;
   };
 }
 

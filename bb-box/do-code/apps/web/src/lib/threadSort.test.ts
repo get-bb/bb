@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import { ThreadId } from "@do-code/shared/types";
 import type { Thread } from "../types";
-import { makeThreadFixture, type ThreadFixtureOverrides } from "../test-fixtures";
+import {
+  makeThreadFixture,
+  type ThreadFixtureOverrides,
+} from "../test-fixtures";
 import { sortThreads } from "./threadSort";
 
 function makeThread(overrides: ThreadFixtureOverrides = {}): Thread {

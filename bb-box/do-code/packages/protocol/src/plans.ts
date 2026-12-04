@@ -1,5 +1,9 @@
 export type PlanStatus = "active" | "completed" | "superseded";
-export type PlanStep = { id: string; text: string; status: "pending" | "running" | "completed" };
+export type PlanStep = {
+  id: string;
+  text: string;
+  status: "pending" | "running" | "completed";
+};
 
 /** A to-do list a thread's agent keeps: the steps of the work in hand, kept as it goes. */
 export type Plan = {

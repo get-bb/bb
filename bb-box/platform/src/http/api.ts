@@ -10,7 +10,11 @@
  * origin (frames have an opaque one) and is never cached.
  */
 import { Effect } from "effect";
-import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http";
+import {
+  HttpRouter,
+  type HttpServerRequest,
+  HttpServerResponse,
+} from "effect/http";
 import { type App, Apps } from "../apps.ts";
 import { Backends } from "../backends.ts";
 import { bearer, type Caller, callerOf, Callers } from "../callers.ts";
@@ -31,7 +35,14 @@ import { Members } from "../members.ts";
 import { Hub } from "../live/hub.ts";
 import { validate } from "../schema.ts";
 import { Settings } from "../settings.ts";
-import { answer, header, isObject, maxCallBytes, readJson, readJsonBytes } from "./common.ts";
+import {
+  answer,
+  header,
+  isObject,
+  maxCallBytes,
+  readJson,
+  readJsonBytes,
+} from "./common.ts";
 
 /** How many calls one start of a backend may have in flight (docs/protocol/2-calls.md). */
 export const maxCallsInFlight = 2000;
@@ -67,7 +78,8 @@ const readSome = async (response: Response, limit: number) => {
 const cors = {
   "access-control-allow-origin": "*",
   "access-control-allow-headers": "authorization, content-type",
-  "access-control-allow-methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
+  "access-control-allow-methods":
+    "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
   "access-control-max-age": "600",
   "cache-control": "no-store",
 };
@@ -95,7 +107,10 @@ export const ApiRoutes = HttpRouter.use((router) =>
     /** Calls in flight from each start of a backend, by its token. */
     const callsInFlight = new Map<string, number>();
 
-    const callerFor = (request: HttpServerRequest.HttpServerRequest, asItself = false) =>
+    const callerFor = (
+      request: HttpServerRequest.HttpServerRequest,
+      asItself = false,
+    ) =>
       callerOf(callers, backends.appForToken, settings.port, {
         asItself,
         authorization: header(request, "authorization"),
@@ -116,12 +131,21 @@ export const ApiRoutes = HttpRouter.use((router) =>
       caller.via === "browser"
         ? unauthenticated("The sign-in this token came from has ended.")
         : caller.running()
-          ? unknownMember(`${caller.member?.name ?? "The member"} is no longer in this workspace.`)
+          ? unknownMember(
+              `${caller.member?.name ?? "The member"} is no longer in this workspace.`,
+            )
           : unauthenticated("This start of the calling backend has ended.");
 
-    const call = (request: HttpServerRequest.HttpServerRequest, parts: ReadonlyArray<string>) =>
+    const call = (
+      request: HttpServerRequest.HttpServerRequest,
+      parts: ReadonlyArray<string>,
+    ) =>
       Effect.gen(function* () {
-        const [workspace, apiName, operation] = parts as [string, string, string];
+        const [workspace, apiName, operation] = parts as [
+          string,
+          string,
+          string,
+        ];
         const caller = yield* check(callerFor(request));
         yield* check(callers.workspace(workspace));
         // 3: an installed app serves the API, and it has the operation.
@@ -132,10 +156,14 @@ export const ApiRoutes = HttpRouter.use((router) =>
           op === undefined ||
           !Object.hasOwn(server.api.operations, operation)
         ) {
-          return yield* unknownOperation(`No app here serves ${apiName}/${operation}.`);
+          return yield* unknownOperation(
+            `No app here serves ${apiName}/${operation}.`,
+          );
         }
         // 4 and 5: the calling app may use it, and the member has its permission.
-        yield* check(callers.mayUse(caller, server, op, `${apiName}/${operation}`));
+        yield* check(
+          callers.mayUse(caller, server, op, `${apiName}/${operation}`),
+        );
         // 6: the body is JSON, no larger than the operation allows, and fits the input schema.
         const { value: input, bytes } = yield* readJsonBytes(
           request,
@@ -148,7 +176,9 @@ export const ApiRoutes = HttpRouter.use((router) =>
         // 7: the backend is running.
         const port = backends.port(server.id);
         if (port === undefined) {
-          return yield* backendUnavailable(`${server.name} is not running right now.`);
+          return yield* backendUnavailable(
+            `${server.name} is not running right now.`,
+          );
         }
         // The bytes that were checked, as they came: written again, they could be larger.
         const sent = forward(port, server, op.errors, operation, bytes, {
@@ -186,14 +216,24 @@ export const ApiRoutes = HttpRouter.use((router) =>
       Effect.gen(function* () {
         const result = yield* Effect.tryPromise({
           try: async (signal) => {
-            const response = await fetch(`http://127.0.0.1:${port}/bb/op/${operation}`, {
-              method: "POST",
-              headers: { "bb-caller": token, "content-type": "application/json" },
-              body: input,
-              signal: AbortSignal.any([signal, backends.stopping, AbortSignal.timeout(60_000)]),
-              // A redirect is not followed (it would carry BB-Caller elsewhere); it is a failure.
-              redirect: "manual",
-            });
+            const response = await fetch(
+              `http://127.0.0.1:${port}/bb/op/${operation}`,
+              {
+                method: "POST",
+                headers: {
+                  "bb-caller": token,
+                  "content-type": "application/json",
+                },
+                body: input,
+                signal: AbortSignal.any([
+                  signal,
+                  backends.stopping,
+                  AbortSignal.timeout(60_000),
+                ]),
+                // A redirect is not followed (it would carry BB-Caller elsewhere); it is a failure.
+                redirect: "manual",
+              },
+            );
             return { status: response.status, text: await response.text() };
           },
           catch: () =>
@@ -205,17 +245,23 @@ export const ApiRoutes = HttpRouter.use((router) =>
         try {
           body = JSON.parse(result.text);
         } catch {
-          return yield* backendFailed(`${server.name} answered with something that is not JSON.`);
+          return yield* backendFailed(
+            `${server.name} answered with something that is not JSON.`,
+          );
         }
         if (result.status === 200) return HttpServerResponse.jsonUnsafe(body);
-        const error = isObject(body) && isObject(body["error"]) ? body["error"] : undefined;
+        const error =
+          isObject(body) && isObject(body["error"]) ? body["error"] : undefined;
         if (
           result.status === 422 &&
           error !== undefined &&
           typeof error["name"] === "string" &&
           declared.includes(error["name"])
         ) {
-          const message = typeof error["message"] === "string" ? error["message"] : error["name"];
+          const message =
+            typeof error["message"] === "string"
+              ? error["message"]
+              : error["name"];
           return HttpServerResponse.jsonUnsafe(
             { error: { name: error["name"], message, from: "app" } },
             { status: 422 },
@@ -239,45 +285,69 @@ export const ApiRoutes = HttpRouter.use((router) =>
       Effect.gen(function* () {
         const port = backends.port(server.id);
         if (port === undefined) {
-          return yield* backendUnavailable(`${server.name} is not running right now.`);
+          return yield* backendUnavailable(
+            `${server.name} is not running right now.`,
+          );
         }
-        const token = callers.callerToken(server, caller, `subscribe:${apiName}/${topicName}`);
+        const token = callers.callerToken(
+          server,
+          caller,
+          `subscribe:${apiName}/${topicName}`,
+        );
         const result = yield* Effect.tryPromise({
           try: async (signal) => {
-            const response = await fetch(`http://127.0.0.1:${port}/bb/subscribe/${topicName}`, {
-              method: "POST",
-              headers: { "bb-caller": token, "content-type": "application/json" },
-              body: JSON.stringify({ key }),
-              signal: AbortSignal.any([
-                signal,
-                cancelled,
-                backends.stopping,
-                AbortSignal.timeout(askMs),
-              ]),
-              redirect: "manual",
-            });
+            const response = await fetch(
+              `http://127.0.0.1:${port}/bb/subscribe/${topicName}`,
+              {
+                method: "POST",
+                headers: {
+                  "bb-caller": token,
+                  "content-type": "application/json",
+                },
+                body: JSON.stringify({ key }),
+                signal: AbortSignal.any([
+                  signal,
+                  cancelled,
+                  backends.stopping,
+                  AbortSignal.timeout(askMs),
+                ]),
+                redirect: "manual",
+              },
+            );
             // Only a refusal's message is read, and only so much of it; any other body is not.
             if (response.status !== 403) {
               void response.body?.cancel().catch(() => undefined);
               return { status: response.status, text: "" };
             }
-            return { status: response.status, text: await readSome(response, refusalBytes) };
+            return {
+              status: response.status,
+              text: await readSome(response, refusalBytes),
+            };
           },
-          catch: () => backendUnavailable(`${server.name} did not say in time whether you may.`),
+          catch: () =>
+            backendUnavailable(
+              `${server.name} did not say in time whether you may.`,
+            ),
         });
         if (result.status === 200) return;
         if (result.status === 403) {
           let message = "You may not follow this.";
           try {
             const body = JSON.parse(result.text);
-            const said = isObject(body) && isObject(body["error"]) ? body["error"]["message"] : "";
-            if (typeof said === "string" && said !== "") message = said.slice(0, 500);
+            const said =
+              isObject(body) && isObject(body["error"])
+                ? body["error"]["message"]
+                : "";
+            if (typeof said === "string" && said !== "")
+              message = said.slice(0, 500);
           } catch {
             // No message of its own: the platform's.
           }
           return yield* forbidden(message);
         }
-        return yield* backendFailed(`${server.name} could not say whether you may.`);
+        return yield* backendFailed(
+          `${server.name} could not say whether you may.`,
+        );
       });
 
     const catalog = (
@@ -298,12 +368,19 @@ export const ApiRoutes = HttpRouter.use((router) =>
      * The workspace's members, for a frame (docs/protocol/4-frames.md, "The members"): id, name,
      * email and role, in the order they joined. A backend has `GET /bb/members`.
      */
-    const memberList = (request: HttpServerRequest.HttpServerRequest, workspace: string) =>
+    const memberList = (
+      request: HttpServerRequest.HttpServerRequest,
+      workspace: string,
+    ) =>
       Effect.gen(function* () {
-        yield* check(callers.fromToken(bearer(header(request, "authorization"))));
+        yield* check(
+          callers.fromToken(bearer(header(request, "authorization"))),
+        );
         yield* check(callers.workspace(workspace));
         return HttpServerResponse.jsonUnsafe({
-          members: members.list().map(({ id, name, email, role }) => ({ id, name, email, role })),
+          members: members
+            .list()
+            .map(({ id, name, email, role }) => ({ id, name, email, role })),
         });
       });
 
@@ -324,22 +401,28 @@ export const ApiRoutes = HttpRouter.use((router) =>
         const input = isObject(body) ? body : {};
         if (!callers.stillAllowed(caller)) return yield* ended(caller);
         const connection =
-          typeof input["connection"] === "string" ? hub.connection(input["connection"]) : undefined;
+          typeof input["connection"] === "string"
+            ? hub.connection(input["connection"])
+            : undefined;
         if (
           connection === undefined ||
           connection.appId !== caller.appId ||
           (caller.via === "browser"
-            ? connection.memberId !== caller.member.id || connection.sessionId !== caller.sessionId
+            ? connection.memberId !== caller.member.id ||
+              connection.sessionId !== caller.sessionId
             : connection.appToken !== caller.appToken)
         ) {
           return yield* unknownConnection();
         }
         // 3: the topic is declared by the API, with a key if and only if it is keyed.
-        const address = typeof input["topic"] === "string" ? input["topic"] : "";
-        const [apiName = "", topicName = "", key, ...extra] = address.split("/");
+        const address =
+          typeof input["topic"] === "string" ? input["topic"] : "";
+        const [apiName = "", topicName = "", key, ...extra] =
+          address.split("/");
         const server = apps.serving(apiName);
         const topic =
-          server?.api !== undefined && Object.hasOwn(server.api.topics, topicName)
+          server?.api !== undefined &&
+          Object.hasOwn(server.api.topics, topicName)
             ? server.api.topics[topicName]
             : undefined;
         if (
@@ -353,7 +436,9 @@ export const ApiRoutes = HttpRouter.use((router) =>
           return yield* unknownOperation(`No app here publishes ${address}.`);
         }
         // 4 and 5.
-        yield* check(callers.mayUse(caller, server, topic, `${apiName}/${topicName}`));
+        yield* check(
+          callers.mayUse(caller, server, topic, `${apiName}/${topicName}`),
+        );
         if (action === "unsubscribe") {
           hub.unsubscribe(connection, address);
           return HttpServerResponse.jsonUnsafe({});
@@ -371,8 +456,10 @@ export const ApiRoutes = HttpRouter.use((router) =>
         // holds its place on the connection meanwhile. An end the backend sends meanwhile, an
         // unsubscribe, a closed connection and an ended sign-in all count, so the checks and
         // the subscribe are one step, after the answer. So they are for any other topic too.
-        const asking = topic.keys === "ask" ? hub.asking(connection, address) : undefined;
-        const from = typeof input["from"] === "string" ? input["from"] : undefined;
+        const asking =
+          topic.keys === "ask" ? hub.asking(connection, address) : undefined;
+        const from =
+          typeof input["from"] === "string" ? input["from"] : undefined;
         const alive = () => callers.stillAllowed(caller);
         const result =
           asking === "TooMany" || asking === "UnknownConnection"
@@ -381,10 +468,19 @@ export const ApiRoutes = HttpRouter.use((router) =>
                 Effect.gen(function* () {
                   if (asking === undefined) {
                     return yield* Effect.sync(() =>
-                      alive() ? hub.subscribe(connection, address, from) : "Unauthenticated",
+                      alive()
+                        ? hub.subscribe(connection, address, from)
+                        : "Unauthenticated",
                     );
                   }
-                  yield* askBackend(server, caller, apiName, topicName, key!, asking.signal).pipe(
+                  yield* askBackend(
+                    server,
+                    caller,
+                    apiName,
+                    topicName,
+                    key!,
+                    asking.signal,
+                  ).pipe(
                     // Taken back or closed meanwhile: `finish` says which.
                     Effect.catchIf(
                       () => asking.signal.aborted,
@@ -393,22 +489,27 @@ export const ApiRoutes = HttpRouter.use((router) =>
                   );
                   return yield* Effect.sync(() => asking.finish(alive, from));
                 }),
-                Effect.sync(() => (asking === undefined ? undefined : asking.done())),
+                Effect.sync(() =>
+                  asking === undefined ? undefined : asking.done(),
+                ),
               );
-        if (result === "Ended") return yield* forbidden("Your access to this has ended.");
+        if (result === "Ended")
+          return yield* forbidden("Your access to this has ended.");
         if (result === "Unauthenticated") return yield* ended(caller);
         if (result === "Unsubscribed") {
           return yield* new Refused({
             status: 409,
             name: "Unsubscribed",
-            message: "This subscription was taken back before the app said yes.",
+            message:
+              "This subscription was taken back before the app said yes.",
           });
         }
         if (result === "PositionGone") {
           return yield* new Refused({
             status: 410,
             name: "PositionGone",
-            message: "Events after that position are no longer kept. Read the current state again.",
+            message:
+              "Events after that position are no longer kept. Read the current state again.",
           });
         }
         if (result === "UnknownConnection") return yield* unknownConnection();
@@ -432,9 +533,12 @@ export const ApiRoutes = HttpRouter.use((router) =>
             status: 204,
             headers: {
               ...cors,
-              ...(asked === undefined ? {} : { "access-control-allow-headers": asked }),
+              ...(asked === undefined
+                ? {}
+                : { "access-control-allow-headers": asked }),
               // Any method a raw route may take, as asked (an HTTP token, nothing else).
-              ...(method !== undefined && /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(method)
+              ...(method !== undefined &&
+              /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(method)
                 ? {
                     "access-control-allow-methods": `${cors["access-control-allow-methods"]}, ${method}`,
                   }

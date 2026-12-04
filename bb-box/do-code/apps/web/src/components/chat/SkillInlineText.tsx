@@ -1,19 +1,34 @@
 import { formatProviderSkillDisplayName } from "@do-code/shared/inlineSkills";
 import { Children, cloneElement, isValidElement, type ReactNode } from "react";
-import { matchInlineSkills, type InlineSkill } from "@do-code/shared/inlineSkills";
+import {
+  matchInlineSkills,
+  type InlineSkill,
+} from "@do-code/shared/inlineSkills";
 
 import { SKILL_CHIP_ICON_SVG } from "../composerInlineChip";
 import { ContextChip, ContextChipLabel } from "../ContextChip";
 
-function SkillInlineText(props: { text: string; skills: ReadonlyArray<InlineSkill> }) {
+function SkillInlineText(props: {
+  text: string;
+  skills: ReadonlyArray<InlineSkill>;
+}) {
   const nodes: ReactNode[] = [];
   let cursor = 0;
 
-  for (const { start, end, skill, rawText } of matchInlineSkills(props.text, props.skills)) {
+  for (const { start, end, skill, rawText } of matchInlineSkills(
+    props.text,
+    props.skills,
+  )) {
     if (start > cursor) {
       nodes.push(props.text.slice(cursor, start));
     }
-    nodes.push(<SkillChip key={`${start}:${skill.name}`} skill={skill} rawText={rawText} />);
+    nodes.push(
+      <SkillChip
+        key={`${start}:${skill.name}`}
+        skill={skill}
+        rawText={rawText}
+      />,
+    );
     cursor = end;
   }
 
@@ -34,12 +49,17 @@ export function renderSkillInlineMarkdownChildren(
     if (typeof child === "string") {
       return <SkillInlineText text={child} skills={skills} />;
     }
-    if (!isValidElement<{ children?: ReactNode; node?: { tagName?: string } }>(child)) {
+    if (
+      !isValidElement<{ children?: ReactNode; node?: { tagName?: string } }>(
+        child,
+      )
+    ) {
       return child;
     }
     // Custom react-markdown components replace the intrinsic type, so also
     // check the hast node they carry.
-    const markdownTagName = typeof child.type === "string" ? child.type : child.props.node?.tagName;
+    const markdownTagName =
+      typeof child.type === "string" ? child.type : child.props.node?.tagName;
     if (markdownTagName === "code" || markdownTagName === "a") {
       return child;
     }
@@ -58,7 +78,9 @@ function SkillChip(props: { skill: InlineSkill; rawText: string }) {
   return (
     <ContextChip kind="skill" data-markdown-copy={props.rawText}>
       <SkillChipIcon />
-      <ContextChipLabel>{formatProviderSkillDisplayName(props.skill)}</ContextChipLabel>
+      <ContextChipLabel>
+        {formatProviderSkillDisplayName(props.skill)}
+      </ContextChipLabel>
     </ContextChip>
   );
 }

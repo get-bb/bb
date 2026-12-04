@@ -14,7 +14,10 @@ interface ThreadFindRange {
   readonly range: Range;
 }
 
-export function collectThreadFindRanges(container: HTMLElement, query: string): ThreadFindRange[] {
+export function collectThreadFindRanges(
+  container: HTMLElement,
+  query: string,
+): ThreadFindRange[] {
   if (query.length === 0) return [];
 
   const ranges: ThreadFindRange[] = [];
@@ -22,7 +25,9 @@ export function collectThreadFindRanges(container: HTMLElement, query: string): 
 
   for (const scope of container.querySelectorAll(THREAD_FIND_TEXT_SELECTOR)) {
     if (scope.parentElement?.closest(THREAD_FIND_TEXT_SELECTOR)) continue;
-    const rowId = scope.closest("[data-timeline-row-id]")?.getAttribute("data-timeline-row-id");
+    const rowId = scope
+      .closest("[data-timeline-row-id]")
+      ?.getAttribute("data-timeline-row-id");
     if (!rowId) continue;
 
     let text = "";
@@ -31,9 +36,14 @@ export function collectThreadFindRanges(container: HTMLElement, query: string): 
       let startIndex = 0;
       let endIndex = 0;
       for (const offset of findThreadSearchOccurrences(text, query)) {
-        while (startIndex < nodes.length && nodes[startIndex]!.end <= offset) startIndex++;
+        while (startIndex < nodes.length && nodes[startIndex]!.end <= offset)
+          startIndex++;
         if (endIndex < startIndex) endIndex = startIndex;
-        while (endIndex < nodes.length && nodes[endIndex]!.end < offset + query.length) endIndex++;
+        while (
+          endIndex < nodes.length &&
+          nodes[endIndex]!.end < offset + query.length
+        )
+          endIndex++;
         const start = nodes[startIndex];
         const end = nodes[endIndex];
         if (!start || !end) continue;
@@ -105,7 +115,9 @@ function revealFolded(range: Range, container: HTMLElement): boolean {
 function affectsSearchableText(record: MutationRecord): boolean {
   if (record.type === "attributes") return true;
   const target =
-    record.target.nodeType === 1 ? (record.target as Element) : record.target.parentElement;
+    record.target.nodeType === 1
+      ? (record.target as Element)
+      : record.target.parentElement;
   if (target?.closest(THREAD_FIND_TEXT_SELECTOR)) return true;
   const touchesScope = (node: Node) =>
     node.nodeType === 1 &&
@@ -121,17 +133,24 @@ export function useThreadFindHighlights(input: {
   readonly activeOccurrence: number;
   readonly onActiveRange: (range: Range | null) => void;
 }): void {
-  const { container, query, activeRowId, activeOccurrence, onActiveRange } = input;
+  const { container, query, activeRowId, activeOccurrence, onActiveRange } =
+    input;
 
   const rangesRef = useRef<readonly ThreadFindRange[]>([]);
-  const paintRef = useRef<ReturnType<typeof makeThreadFindHighlightPainter> | null>(null);
+  const paintRef = useRef<ReturnType<
+    typeof makeThreadFindHighlightPainter
+  > | null>(null);
   const selectionRef = useRef({ activeRowId, activeOccurrence, onActiveRange });
   useLayoutEffect(() => {
     selectionRef.current = { activeRowId, activeOccurrence, onActiveRange };
   }, [activeRowId, activeOccurrence, onActiveRange]);
 
   useEffect(() => {
-    if (typeof CSS === "undefined" || !CSS.highlights || typeof Highlight === "undefined") {
+    if (
+      typeof CSS === "undefined" ||
+      !CSS.highlights ||
+      typeof Highlight === "undefined"
+    ) {
       selectionRef.current.onActiveRange(null);
       return;
     }
@@ -150,14 +169,18 @@ export function useThreadFindHighlights(input: {
     const paint = makeThreadFindHighlightPainter(container);
     paintRef.current = paint;
     const repaint = () => {
-      const rows = new Set(container.querySelectorAll("[data-timeline-row-id]"));
+      const rows = new Set(
+        container.querySelectorAll("[data-timeline-row-id]"),
+      );
       const ranges: ThreadFindRange[] = [];
       for (const row of rows) {
         let matches = cache.get(row);
         if (
           !matches ||
           matches.some(
-            ({ range }) => !row.contains(range.startContainer) || !row.contains(range.endContainer),
+            ({ range }) =>
+              !row.contains(range.startContainer) ||
+              !row.contains(range.endContainer),
           )
         ) {
           matches = collectThreadFindRanges(row as HTMLElement, query);
@@ -215,7 +238,11 @@ export function useThreadFindHighlights(input: {
   }, [container, query]);
 
   useEffect(() => {
-    paintRef.current?.(rangesRef.current, { activeRowId, activeOccurrence, onActiveRange });
+    paintRef.current?.(rangesRef.current, {
+      activeRowId,
+      activeOccurrence,
+      onActiveRange,
+    });
   }, [activeOccurrence, activeRowId, onActiveRange]);
 }
 
@@ -243,7 +270,8 @@ function makeThreadFindHighlightPainter(container: HTMLElement) {
         const row = rangesByRow.get(match.rowId) ?? [];
         row[match.occurrence] = match.range;
         rangesByRow.set(match.rowId, row);
-        if (foldsHiding(match.range, container).length === 0) inactive.add(match.range);
+        if (foldsHiding(match.range, container).length === 0)
+          inactive.add(match.range);
       }
     }
     if (previousActive && foldsHiding(previousActive, container).length === 0)
@@ -251,7 +279,9 @@ function makeThreadFindHighlightPainter(container: HTMLElement) {
     const selected =
       selection.activeRowId === null
         ? null
-        : (rangesByRow.get(selection.activeRowId)?.[selection.activeOccurrence] ?? null);
+        : (rangesByRow.get(selection.activeRowId)?.[
+            selection.activeOccurrence
+          ] ?? null);
     active.clear();
     if (selected) inactive.delete(selected);
     previousActive = selected;

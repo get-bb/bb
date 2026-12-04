@@ -7,7 +7,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { connect } from "../src/frontend.ts";
 
 const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
 
 /** Each request the frame made: its operation, its token, and whether it was keepalive. */
 let sent: string[];
@@ -27,14 +30,17 @@ let answer: (signal: AbortSignal | undefined) => Response | "never";
 let shell: MessagePort;
 
 const settle = async () => {
-  for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+  for (let i = 0; i < 20; i++)
+    await new Promise((resolve) => setImmediate(resolve));
 };
 const later = async (ms: number) => {
   await vi.advanceTimersByTimeAsync(ms);
   await settle();
 };
 const outcome = (promise: Promise<unknown>) => {
-  const seen: { value?: unknown; error?: unknown; settled: boolean } = { settled: false };
+  const seen: { value?: unknown; error?: unknown; settled: boolean } = {
+    settled: false,
+  };
   promise.then(
     (value) => Object.assign(seen, { settled: true, value }),
     (error) => Object.assign(seen, { settled: true, error }),
@@ -54,7 +60,11 @@ beforeEach(() => {
   vi.stubGlobal("location", { href: "http://frame.test/" });
   vi.stubGlobal("window", {
     parent: {
-      postMessage: (_message: unknown, _origin: string, [port]: MessagePort[]) => {
+      postMessage: (
+        _message: unknown,
+        _origin: string,
+        [port]: MessagePort[],
+      ) => {
         shell = port!;
         port!.onmessage = (event) => {
           if (event.data.type !== "token") return;
@@ -73,7 +83,12 @@ beforeEach(() => {
           token: "t1",
           expiresAt: Math.floor(Date.now() / 1000) + firstTokenSeconds,
           home: "ws",
-          me: { id: "mem_1", name: "Ada", email: "ada@example.com", role: "owner" },
+          me: {
+            id: "mem_1",
+            name: "Ada",
+            email: "ada@example.com",
+            role: "owner",
+          },
           app: { id: "app", name: "App" },
           workspaces: [],
           path: "/",
@@ -83,13 +98,18 @@ beforeEach(() => {
     },
   });
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
-    const operation = new URL(url, "http://frame.test/").pathname.split("/").at(-1);
+    const operation = new URL(url, "http://frame.test/").pathname
+      .split("/")
+      .at(-1);
     if (init.signal?.aborted) throw init.signal.reason;
-    const bearer = new Headers(init.headers).get("authorization")?.slice("Bearer ".length);
+    const bearer = new Headers(init.headers)
+      .get("authorization")
+      ?.slice("Bearer ".length);
     sent.push(`${operation} ${bearer}${init.keepalive ? " keepalive" : ""}`);
     signals.push(init.signal ?? undefined);
     if (down) throw new TypeError("Failed to fetch");
-    if (init.keepalive && refusesKeepalive) throw new TypeError("Failed to fetch");
+    if (init.keepalive && refusesKeepalive)
+      throw new TypeError("Failed to fetch");
     const given = answer(init.signal ?? undefined);
     if (given !== "never") return given;
     return new Promise<Response>((_, reject) =>
@@ -110,7 +130,9 @@ const kit = async () => (await connect()).api<any>("test.bb.kit");
 test("keepalive and the caller's signal reach the request; without them it is as before", async () => {
   const calls = await kit();
   const caller = new AbortController();
-  expect(await calls.call("a", {}, { keepalive: true, signal: caller.signal })).toEqual({
+  expect(
+    await calls.call("a", {}, { keepalive: true, signal: caller.signal }),
+  ).toEqual({
     ok: true,
   });
   expect(await calls.call("b", {})).toEqual({ ok: true });
@@ -167,7 +189,12 @@ test("called off while its token is asked for, it sends nothing when the token c
   caller.abort();
   await settle();
   expect((called.error as DOMException).name).toBe("AbortError");
-  shell.postMessage({ bb: 1, type: "token", token: "t2", expiresAt: Date.now() / 1000 + 3600 });
+  shell.postMessage({
+    bb: 1,
+    type: "token",
+    token: "t2",
+    expiresAt: Date.now() / 1000 + 3600,
+  });
   await settle();
   expect(sent).toEqual([]);
 });
@@ -178,7 +205,9 @@ test("called off as a 401 comes, it does not ask for a new token or send again",
   // The answer has come when the caller calls it off.
   answer = () => {
     caller.abort();
-    return json(401, { error: { name: "Unauthenticated", message: "", from: "platform" } });
+    return json(401, {
+      error: { name: "Unauthenticated", message: "", from: "platform" },
+    });
   };
   const called = outcome(calls.call("a", {}, { signal: caller.signal }));
   await settle();
@@ -199,8 +228,16 @@ test("a keepalive call the browser refuses is sent once more without it, and tha
     status: 503,
   });
   // A call without keepalive is not sent again.
-  await expect(calls.call("c", {})).rejects.toMatchObject({ name: "Unavailable" });
-  expect(sent).toEqual(["a t1 keepalive", "a t1", "b t1 keepalive", "b t1", "c t1"]);
+  await expect(calls.call("c", {})).rejects.toMatchObject({
+    name: "Unavailable",
+  });
+  expect(sent).toEqual([
+    "a t1 keepalive",
+    "a t1",
+    "b t1 keepalive",
+    "b t1",
+    "c t1",
+  ]);
 });
 
 test("a keepalive call takes the token it has until it has expired, not asking the shell", async () => {
@@ -226,9 +263,15 @@ test("a call with a signal that gets no answer is still Unavailable at its limit
   const calls = await kit();
   answer = () => "never";
   const caller = new AbortController();
-  const called = outcome(calls.call("a", {}, { signal: caller.signal, timeoutMs: 5000 }));
+  const called = outcome(
+    calls.call("a", {}, { signal: caller.signal, timeoutMs: 5000 }),
+  );
   await later(5000);
-  expect(called.error).toMatchObject({ name: "Unavailable", status: 503, from: "platform" });
+  expect(called.error).toMatchObject({
+    name: "Unavailable",
+    status: 503,
+    from: "platform",
+  });
   // Calling it off afterwards changes nothing.
   caller.abort();
   await settle();

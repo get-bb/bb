@@ -1,5 +1,12 @@
 import { EnvironmentId, ThreadId } from "@do-code/shared/types";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import { useThreadActions } from "./useThreadActions";
 import * as threadRowCommands from "../state/threadRowCommands";
@@ -20,7 +27,9 @@ const router = vi.hoisted(() => ({
   navigate: vi.fn(async () => {}),
   state: { matches: [{ params: {} as Record<string, string> }] },
 }));
-vi.mock("../state/use-atom-query-runner", () => ({ useAtomQueryRunner: () => vi.fn() }));
+vi.mock("../state/use-atom-query-runner", () => ({
+  useAtomQueryRunner: () => vi.fn(),
+}));
 vi.mock("../state/session", async (original) => ({
   ...(await original<typeof import("../state/session")>()),
   readEnvironmentScope: () => true,
@@ -34,8 +43,12 @@ vi.mock("react", async (original) => ({
 vi.mock("@tanstack/react-router", () => ({ useRouter: () => router }));
 vi.mock("./useSettings", () => ({ useClientSettings: () => false }));
 vi.mock("./useHandleNewThread", () => ({ useNewThreadHandler: () => vi.fn() }));
-vi.mock("../composerDraftStore", () => ({ useComposerDraftStore: () => vi.fn() }));
-vi.mock("../terminalUiStateStore", () => ({ useTerminalUiStateStore: () => vi.fn() }));
+vi.mock("../composerDraftStore", () => ({
+  useComposerDraftStore: () => vi.fn(),
+}));
+vi.mock("../terminalUiStateStore", () => ({
+  useTerminalUiStateStore: () => vi.fn(),
+}));
 vi.mock("../uiStateStore", () => ({ useUiStateStore: () => vi.fn() }));
 const threadShell = vi.hoisted(() => ({
   title: "Thread",
@@ -88,7 +101,9 @@ function currentUndo() {
 beforeEach(() => {
   vi.useFakeTimers();
   for (const command of Object.values(commands)) {
-    command.mockReset().mockResolvedValue({ _tag: "Success", value: undefined });
+    command
+      .mockReset()
+      .mockResolvedValue({ _tag: "Success", value: undefined });
   }
   router.navigate.mockClear();
   router.state.matches[0]!.params = {};
@@ -114,7 +129,10 @@ describe("unpin Undo", () => {
     expect(commands.pin).toHaveBeenCalledTimes(1);
     await latestUndo();
     expect(commands.pin).toHaveBeenCalledTimes(2);
-    expect(commands.pin).toHaveBeenLastCalledWith({ threadId: target.threadId, orderKey: "a0" });
+    expect(commands.pin).toHaveBeenLastCalledWith({
+      threadId: target.threadId,
+      orderKey: "a0",
+    });
     await latestUndo();
     expect(commands.pin).toHaveBeenCalledTimes(2);
   });
@@ -126,10 +144,15 @@ describe("archive Undo", () => {
     router.state.matches[0]!.params = { threadId: target.threadId };
     const actions = useThreadActions();
     await actions.archiveThread(target);
-    expect(useThreadUndoNotice.getState().notice).toMatchObject({ action: "Archived", count: 1 });
+    expect(useThreadUndoNotice.getState().notice).toMatchObject({
+      action: "Archived",
+      count: 1,
+    });
     expect(add).not.toHaveBeenCalled();
     await currentUndo()();
-    expect(commands.unarchive).toHaveBeenCalledExactlyOnceWith({ threadId: target.threadId });
+    expect(commands.unarchive).toHaveBeenCalledExactlyOnceWith({
+      threadId: target.threadId,
+    });
     expect(router.navigate).toHaveBeenCalledWith(
       expect.objectContaining({
         to: "/$threadId",
@@ -147,7 +170,10 @@ describe("archive Undo", () => {
   });
 
   it("shows no Undo when the archive failed", async () => {
-    commands.archive.mockResolvedValue({ _tag: "Failure", cause: new Error("nope") });
+    commands.archive.mockResolvedValue({
+      _tag: "Failure",
+      cause: new Error("nope"),
+    });
     await useThreadActions().archiveThread(target);
     expect(useThreadUndoNotice.getState().notice).toBeNull();
   });
@@ -158,7 +184,10 @@ describe("settle and snooze Undo", () => {
     const add = vi.spyOn(toastManager, "add").mockReturnValue("toast");
     const actions = useThreadActions();
     await actions.settleThread(target);
-    expect(useThreadUndoNotice.getState().notice).toMatchObject({ action: "Settled", count: 1 });
+    expect(useThreadUndoNotice.getState().notice).toMatchObject({
+      action: "Settled",
+      count: 1,
+    });
     expect(add).not.toHaveBeenCalled();
     const undo = currentUndo();
     await actions.unsettleThread(target);
@@ -196,8 +225,14 @@ describe("settle and snooze Undo", () => {
   it("wakes the thread from the snooze notice", async () => {
     const add = vi.spyOn(toastManager, "add").mockReturnValue("toast");
     const actions = useThreadActions();
-    await actions.snoozeThread(target, new Date(Date.now() + 60_000).toISOString());
-    expect(useThreadUndoNotice.getState().notice).toMatchObject({ action: "Snoozed", count: 1 });
+    await actions.snoozeThread(
+      target,
+      new Date(Date.now() + 60_000).toISOString(),
+    );
+    expect(useThreadUndoNotice.getState().notice).toMatchObject({
+      action: "Snoozed",
+      count: 1,
+    });
     expect(add).not.toHaveBeenCalled();
     await currentUndo()();
     expect(commands.unsnooze).toHaveBeenCalledExactlyOnceWith({

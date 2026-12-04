@@ -45,14 +45,18 @@ const OUTCOMES: Readonly<Record<string, string>> = {
 };
 
 const when = (at: number) =>
-  new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  new Date(at).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
 
 /**
  * A schedule that runs once: "30m" (from when it was made) or a timestamp, as against "every 2h"
  * or five cron fields (`parseSchedule` in `plugins/schedules/time.ts`; only ones it read are kept).
  */
 const runsOnce = (schedule: string) =>
-  !/^every\s/i.test(schedule.trim()) && schedule.trim().split(/\s+/).length !== 5;
+  !/^every\s/i.test(schedule.trim()) &&
+  schedule.trim().split(/\s+/).length !== 5;
 
 /** Its time came and nothing was started: its check found nothing, or could not be run. */
 const NOT_RUN = new Set(["skipped", "check-failed"]);
@@ -66,7 +70,8 @@ const NOT_RUN = new Set(["skipped", "check-failed"]);
 // "·" between their parts (no "·" separators in bb box).
 export function scheduleLine(schedule: Schedule): string {
   const once = runsOnce(schedule.schedule);
-  const outcome = (last: { readonly outcome: string }) => OUTCOMES[last.outcome] ?? last.outcome;
+  const outcome = (last: { readonly outcome: string }) =>
+    OUTCOMES[last.outcome] ?? last.outcome;
   if (
     once &&
     !schedule.running &&
@@ -80,9 +85,12 @@ export function scheduleLine(schedule: Schedule): string {
   const parts = [once ? "Runs once" : `Runs ${schedule.schedule}`];
   if (schedule.running) parts.push("Running now");
   else if (!schedule.enabled) parts.push("Paused");
-  else if (schedule.nextRunAt !== null) parts.push(`Next ${when(schedule.nextRunAt)}`);
+  else if (schedule.nextRunAt !== null)
+    parts.push(`Next ${when(schedule.nextRunAt)}`);
   if (schedule.lastRun !== null) {
-    parts.push(`Last run ${when(schedule.lastRun.at)} ${outcome(schedule.lastRun)}`);
+    parts.push(
+      `Last run ${when(schedule.lastRun.at)} ${outcome(schedule.lastRun)}`,
+    );
   } else {
     parts.push("Not run yet");
   }
@@ -128,8 +136,9 @@ function SchedulesPage({ state }: { readonly state: DoCodeMe }) {
   return (
     <>
       <SettingsNote>
-        Tasks the workspace's agents run later or repeatedly. Ask an agent to schedule something and
-        it appears here; each run reports into the thread that asked.
+        Tasks the workspace's agents run later or repeatedly. Ask an agent to
+        schedule something and it appears here; each run reports into the thread
+        that asked.
       </SettingsNote>
       <SettingsSection title="Schedules" hideTitle>
         {schedules === undefined ? (
@@ -156,7 +165,9 @@ function SchedulesPage({ state }: { readonly state: DoCodeMe }) {
                         label={`${schedule.title}: runs on schedule`}
                         isLabelHidden
                         value={schedule.enabled}
-                        isDisabled={busy !== null || reasonFor(schedule) !== null}
+                        isDisabled={
+                          busy !== null || reasonFor(schedule) !== null
+                        }
                         onChange={(checked) =>
                           void act(schedule.id, () =>
                             api.patch(path(schedule.id), { enabled: checked }),
@@ -169,13 +180,17 @@ function SchedulesPage({ state }: { readonly state: DoCodeMe }) {
                         size="sm"
                         label={`More actions for ${schedule.title}`}
                         alignment="end"
-                        isDisabled={busy !== null || reasonFor(schedule) !== null}
+                        isDisabled={
+                          busy !== null || reasonFor(schedule) !== null
+                        }
                         items={[
                           {
                             label: schedule.running ? "Running" : "Run now",
                             isDisabled: schedule.running,
                             onClick: () =>
-                              void act(schedule.id, () => api.post(`${path(schedule.id)}/run`, {})),
+                              void act(schedule.id, () =>
+                                api.post(`${path(schedule.id)}/run`, {}),
+                              ),
                           },
                           { type: "divider" },
                           {

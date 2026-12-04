@@ -1,12 +1,22 @@
 import type { ScopedThreadRef } from "@do-code/shared/types";
 
-import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
+import {
+  selectThreadRightPanelState,
+  useRightPanelStore,
+} from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 
-export function revealThreadTerminal(threadRef: ScopedThreadRef, terminalId: string) {
+export function revealThreadTerminal(
+  threadRef: ScopedThreadRef,
+  terminalId: string,
+) {
   const panels = useRightPanelStore.getState();
-  const surface = selectThreadRightPanelState(panels.byThreadKey, threadRef).surfaces.find(
-    (surface) => surface.kind === "terminal" && surface.terminalIds.includes(terminalId),
+  const surface = selectThreadRightPanelState(
+    panels.byThreadKey,
+    threadRef,
+  ).surfaces.find(
+    (surface) =>
+      surface.kind === "terminal" && surface.terminalIds.includes(terminalId),
   );
   if (surface) {
     panels.activateTerminal(threadRef, surface.id, terminalId);

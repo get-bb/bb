@@ -4,9 +4,17 @@
 // DESIGN.md, "Translating a thread".
 import { besideOf, type Beside } from "@do-code/client/beside";
 import type { HeardMessage } from "@do-code/client/heard";
-import { credentialChoices, isSecretRequest, requestKindOf } from "@do-code/client/requests";
+import {
+  credentialChoices,
+  isSecretRequest,
+  requestKindOf,
+} from "@do-code/client/requests";
 import type { ThreadRuns } from "@do-code/client/runs";
-import { workplaceOf, type ThreadState, type ThreadSummary } from "@do-code/protocol";
+import {
+  workplaceOf,
+  type ThreadState,
+  type ThreadSummary,
+} from "@do-code/protocol";
 import * as DateTime from "effect/DateTime";
 import type {
   EnvironmentThreadShell,
@@ -81,7 +89,8 @@ export function unlistedThreadShellOf(input: {
 }): EnvironmentThreadShell {
   const { state, summary, runs } = input;
   const parentId = summary.parentId as ThreadId | null;
-  const title = summary.title.trim() === "" ? "New thread" : summary.title.trim();
+  const title =
+    summary.title.trim() === "" ? "New thread" : summary.title.trim();
   const pending = pendingKindOf(state);
   return {
     id: summary.id as ThreadId,
@@ -98,7 +107,9 @@ export function unlistedThreadShellOf(input: {
     latestRun: input.latestRun,
     runtime: input.runtime,
     latestUserMessageAt:
-      input.latestUserMessage === null ? null : new Date(input.latestUserMessage.at).toISOString(),
+      input.latestUserMessage === null
+        ? null
+        : new Date(input.latestUserMessage.at).toISOString(),
     hasPendingApprovals: pending === "approval",
     hasPendingUserInput: pending === "user_input",
     itemCount: input.itemCount,
@@ -136,7 +147,8 @@ export function unlistedThreadOf(
   itemCount: number,
 ): EnvironmentThreadShell | null {
   const { state, summary, runs } = chat;
-  if (state === undefined || summary === undefined || runs === undefined) return null;
+  if (state === undefined || summary === undefined || runs === undefined)
+    return null;
   const held = unlistedThreadOfChat.get(chat);
   if (held !== undefined && held.itemCount === itemCount) return held.thread;
   const { latestRun, runtime } = work;
@@ -165,7 +177,9 @@ export function threadAttemptsOf(
   previous: ReadonlyArray<TimelineAttempt> = NO_ATTEMPTS,
 ): ReadonlyArray<TimelineAttempt> {
   if (runs === undefined) return NO_ATTEMPTS;
-  const before = new Map(previous.map((attempt) => [attempt.id, attempt] as const));
+  const before = new Map(
+    previous.map((attempt) => [attempt.id, attempt] as const),
+  );
   const next: TimelineAttempt[] = [];
   for (const run of runs.runs) {
     if (run.queued !== undefined) continue;

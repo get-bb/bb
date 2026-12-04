@@ -5,10 +5,16 @@ import { Agent } from "undici";
 const MAX_REDIRECTS = 5;
 
 /** `fetch`, as far as the guard needs it. */
-export type Fetch = (input: string | URL, init?: RequestInit) => Promise<Response>;
+export type Fetch = (
+  input: string | URL,
+  init?: RequestInit,
+) => Promise<Response>;
 
 /** An address a host name resolves to, as `dns.lookup` gives it. */
-export type ResolvedAddress = { readonly address: string; readonly family: number };
+export type ResolvedAddress = {
+  readonly address: string;
+  readonly family: number;
+};
 
 export type GuardOptions = {
   /** Also allow plain http, to public hosts. For an agent's own requests, not for credentials. */
@@ -25,7 +31,10 @@ export class BlockedAddressError extends Error {}
 
 function privateIpv4(host: string): boolean {
   const parts = host.split(".").map(Number);
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255))
+  if (
+    parts.length !== 4 ||
+    parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)
+  )
     return false;
   const [a, b] = parts as [number, number, number, number];
   return (
@@ -78,10 +87,15 @@ export function checkAddress(
   const url = new URL(String(input));
   if (allowPrivate) {
     if (url.protocol !== "https:" && url.protocol !== "http:")
-      throw new BlockedAddressError(`${url.protocol} addresses are not supported.`);
+      throw new BlockedAddressError(
+        `${url.protocol} addresses are not supported.`,
+      );
     return url;
   }
-  if (url.protocol !== "https:" && !(options.allowHttp === true && url.protocol === "http:")) {
+  if (
+    url.protocol !== "https:" &&
+    !(options.allowHttp === true && url.protocol === "http:")
+  ) {
     throw new BlockedAddressError(
       options.allowHttp === true
         ? `${url.protocol} addresses are not supported.`
@@ -128,12 +142,15 @@ function refusingLookup(
             (entry) =>
               family === undefined ||
               family === 0 ||
-              entry.family === (family === "IPv4" ? 4 : family === "IPv6" ? 6 : family),
+              entry.family ===
+                (family === "IPv4" ? 4 : family === "IPv6" ? 6 : family),
           )
           .map((entry) => ({ address: entry.address, family: entry.family }));
         const first = usable[0];
         if (first === undefined) {
-          const error: NodeJS.ErrnoException = new Error(`${hostname} has no address.`);
+          const error: NodeJS.ErrnoException = new Error(
+            `${hostname} has no address.`,
+          );
           error.code = "ENOTFOUND";
           callback(error, "");
         } else if (options.all === true) {
@@ -167,7 +184,11 @@ function agentFor(options: GuardOptions): Agent {
 
 /** What a refusal at the connection was, rather than the runtime's "fetch failed". */
 function refusalIn(error: unknown): BlockedAddressError | undefined {
-  for (let cause = error, depth = 0; cause instanceof Error && depth < 4; depth++) {
+  for (
+    let cause = error, depth = 0;
+    cause instanceof Error && depth < 4;
+    depth++
+  ) {
     if (cause instanceof BlockedAddressError) return cause;
     cause = cause.cause;
   }
@@ -203,10 +224,12 @@ export function guardedFetch(
     for (let hop = 0; ; hop++) {
       const response = await send(url, request);
       const location = response.headers.get("location");
-      if (response.status < 300 || response.status >= 400 || location === null) return response;
+      if (response.status < 300 || response.status >= 400 || location === null)
+        return response;
       // The caller asked to see redirects for itself; it will come back here for the next hop.
       if (init?.redirect === "manual") return response;
-      if (hop === MAX_REDIRECTS) throw new BlockedAddressError("Too many redirects.");
+      if (hop === MAX_REDIRECTS)
+        throw new BlockedAddressError("Too many redirects.");
       await response.body?.cancel().catch(() => {});
       url = checkAddress(new URL(location, url), false, options);
       // 307 and 308 repeat the request; the others turn into a plain GET, as browsers do.

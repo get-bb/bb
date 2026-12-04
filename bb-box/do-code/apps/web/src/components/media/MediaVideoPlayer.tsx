@@ -51,15 +51,19 @@ export function MediaVideoPlayer({
     src: string;
     revision: string | null;
   } | null>(null);
-  const [playingVideo, setPlayingVideo] = useState<HTMLVideoElement | null>(null);
+  const [playingVideo, setPlayingVideo] = useState<HTMLVideoElement | null>(
+    null,
+  );
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [preloadedSrc, setPreloadedSrc] = useState<string | null>(null);
   const src = playbackSource?.src ?? latestSrc;
-  const sourceRevision = playbackSource === null ? revision : playbackSource.revision;
+  const sourceRevision =
+    playbackSource === null ? revision : playbackSource.revision;
   const failed = src !== null ? failedSrc === src : sourceFailed;
-  const preloaded = preloadedSrc === src || typeof IntersectionObserver === "undefined";
+  const preloaded =
+    preloadedSrc === src || typeof IntersectionObserver === "undefined";
 
   // Re-signing must not reset the playhead. Changed files refresh once playback pauses.
   if (
@@ -94,7 +98,8 @@ export function MediaVideoPlayer({
       // Native fullscreen can hide the inline page while this video is still visible.
       const fullscreen =
         document.fullscreenElement?.contains(video) ||
-        ("webkitDisplayingFullscreen" in video && video.webkitDisplayingFullscreen === true);
+        ("webkitDisplayingFullscreen" in video &&
+          video.webkitDisplayingFullscreen === true);
       if (document.hidden && !fullscreen) video.pause();
     };
     document.addEventListener("visibilitychange", pauseWhenHidden);
@@ -153,7 +158,11 @@ export function MediaVideoPlayer({
                 onClick={() => void retry()}
               />
             ) : null}
-            <OpenMediaLink originalUrl={originalUrl} src={latestSrc ?? src} fileName={label} />
+            <OpenMediaLink
+              originalUrl={originalUrl}
+              src={latestSrc ?? src}
+              fileName={label}
+            />
           </span>
         </span>
       ) : src !== null && !failed ? (
@@ -174,7 +183,9 @@ export function MediaVideoPlayer({
             videoClassName,
           )}
           style={style}
-          onLoadedMetadata={(event) => prepareVideoFirstFrame(event.currentTarget)}
+          onLoadedMetadata={(event) =>
+            prepareVideoFirstFrame(event.currentTarget)
+          }
           onPlay={(event) => {
             setPlayingVideo(event.currentTarget);
             setPlaybackSource({ src, revision: sourceRevision });
@@ -183,7 +194,8 @@ export function MediaVideoPlayer({
           onEnded={() => setPlayingVideo(null)}
           onError={() => {
             setPlayingVideo(null);
-            if (latestSrc !== null && src !== latestSrc) setPlaybackSource(null);
+            if (latestSrc !== null && src !== latestSrc)
+              setPlaybackSource(null);
             else setFailedSrc(src);
           }}
         />
@@ -191,7 +203,10 @@ export function MediaVideoPlayer({
         <span
           role="status"
           aria-label={failed ? "Video preview unavailable" : "Loading video"}
-          className={cn("block aspect-video w-full rounded-lg bg-muted/60", stateClassName)}
+          className={cn(
+            "block aspect-video w-full rounded-lg bg-muted/60",
+            stateClassName,
+          )}
           style={style}
         />
       )}
@@ -209,5 +224,9 @@ export function MediaVideoPlayer({
       ) : null}
     </span>
   );
-  return actionsSource ? <MediaActions source={actionsSource}>{player}</MediaActions> : player;
+  return actionsSource ? (
+    <MediaActions source={actionsSource}>{player}</MediaActions>
+  ) : (
+    player
+  );
 }

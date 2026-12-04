@@ -93,7 +93,9 @@ export function QueuedRunsControl({
   // matter what happened to its run — keying on still-queued runs alone would
   // resurrect a phantom "pending" row after the run is cancelled or started.
   const queuedImageAttachmentResources = queuedImageResources(queue);
-  const queuedImageAttachmentUrls = useAssetUrls(queuedImageAttachmentResources);
+  const queuedImageAttachmentUrls = useAssetUrls(
+    queuedImageAttachmentResources,
+  );
   const queued = queue.queued;
   const activeRunId = queue.activeRunId;
   const queuedImageUrlById = new Map(
@@ -103,7 +105,8 @@ export function QueuedRunsControl({
     }),
   );
   const optimisticQueued = props.optimisticMessages.filter(
-    (message) => message.inputIntent === "queued_turn" && !queue.heard.has(message.id),
+    (message) =>
+      message.inputIntent === "queued_turn" && !queue.heard.has(message.id),
   );
   const items = [
     ...queued.map(({ runId, messageId, text, attachments }, serverIndex) => ({
@@ -164,7 +167,8 @@ export function QueuedRunsControl({
     if (insertIndex === null || busyRunId !== null) return;
     const draggedIndex = queued.findIndex((one) => one.runId === runId);
     if (draggedIndex === -1) return;
-    if (insertIndex === draggedIndex || insertIndex === draggedIndex + 1) return;
+    if (insertIndex === draggedIndex || insertIndex === draggedIndex + 1)
+      return;
     void move(runId, queued[insertIndex]?.runId ?? null);
   };
 
@@ -172,7 +176,10 @@ export function QueuedRunsControl({
     if (activeRunId === null || steerInFlightRef.current) return;
     steerInFlightRef.current = true;
     setBusyRunId(queuedRunId);
-    await promote({ threadId: props.threadId, queuedId: queuedIdOfRun(queuedRunId) });
+    await promote({
+      threadId: props.threadId,
+      queuedId: queuedIdOfRun(queuedRunId),
+    });
     steerInFlightRef.current = false;
     setBusyRunId(null);
   };
@@ -188,7 +195,13 @@ export function QueuedRunsControl({
     // moving the caret inside that draft.
     editLatest(repeat) {
       const latest = queued.at(-1);
-      if (!latest || !can.edit || props.editingRunId !== null || busyRunId !== null) return false;
+      if (
+        !latest ||
+        !can.edit ||
+        props.editingRunId !== null ||
+        busyRunId !== null
+      )
+        return false;
       if (!repeat) {
         setExpanded(true);
         props.onEditQueuedRun({
@@ -221,7 +234,9 @@ export function QueuedRunsControl({
       >
         <ComposerBanner.Row
           render={<button type="button" />}
-          aria-label={expanded ? "Collapse queued messages" : "Expand queued messages"}
+          aria-label={
+            expanded ? "Collapse queued messages" : "Expand queued messages"
+          }
           aria-expanded={expanded}
           aria-controls={queueListId}
           onPointerDown={(event) => event.preventDefault()}
@@ -230,25 +245,35 @@ export function QueuedRunsControl({
           <ComposerBanner.Icon>
             <ListOrderedIcon />
           </ComposerBanner.Icon>
-          <ComposerBanner.Content className="text-muted-foreground">Queued</ComposerBanner.Content>
+          <ComposerBanner.Content className="text-muted-foreground">
+            Queued
+          </ComposerBanner.Content>
           <ComposerBanner.Actions>
             <ComposerBanner.Count>{items.length}</ComposerBanner.Count>
             <ComposerBanner.ToggleIcon expanded={expanded} />
           </ComposerBanner.Actions>
         </ComposerBanner.Row>
-        <ComposerBanner.Scroll className={cn("max-h-32", !expanded && "hidden")}>
+        <ComposerBanner.Scroll
+          className={cn("max-h-32", !expanded && "hidden")}
+        >
           <ComposerBanner.Children render={<ol />} id={queueListId}>
             {items.map((item) => {
               const previewText = assistantCitationsToPlainText(
                 replaceComposerContextReferences(item.text, (reference) =>
-                  reference.kind === "image" && item.thumbnails.length > 0 ? "" : reference.label,
+                  reference.kind === "image" && item.thumbnails.length > 0
+                    ? ""
+                    : reference.label,
                 ),
               ).trim();
               const rowRunId = item.runId;
               const rowServerIndex = item.serverIndex;
-              const isEditing = rowRunId !== null && rowRunId === props.editingRunId;
+              const isEditing =
+                rowRunId !== null && rowRunId === props.editingRunId;
               const rowDraggable =
-                can.reorder && rowRunId !== null && rowServerIndex !== null && busyRunId === null;
+                can.reorder &&
+                rowRunId !== null &&
+                rowServerIndex !== null &&
+                busyRunId === null;
               return (
                 <ComposerBanner.Row
                   render={<li />}
@@ -257,15 +282,23 @@ export function QueuedRunsControl({
                   className={cn(
                     "relative rounded-sm",
                     isEditing && "bg-accent text-accent-foreground",
-                    dragState !== null && dragState.runId === item.runId && "opacity-50",
+                    dragState !== null &&
+                      dragState.runId === item.runId &&
+                      "opacity-50",
                   )}
                   draggable={rowDraggable}
                   onDragStart={(event) => {
-                    if (item.runId === null || dragArmedRunIdRef.current !== item.runId) {
+                    if (
+                      item.runId === null ||
+                      dragArmedRunIdRef.current !== item.runId
+                    ) {
                       event.preventDefault();
                       return;
                     }
-                    event.dataTransfer.setData(QUEUED_RUN_DRAG_TYPE, item.runId);
+                    event.dataTransfer.setData(
+                      QUEUED_RUN_DRAG_TYPE,
+                      item.runId,
+                    );
                     event.dataTransfer.effectAllowed = "move";
                     setDragState({ runId: item.runId, insertIndex: null });
                   }}
@@ -292,7 +325,8 @@ export function QueuedRunsControl({
                     completeDrag(dragState.runId, dragState.insertIndex);
                   }}
                 >
-                  {item.serverIndex !== null && dragState?.insertIndex === item.serverIndex ? (
+                  {item.serverIndex !== null &&
+                  dragState?.insertIndex === item.serverIndex ? (
                     <span
                       aria-hidden
                       className="pointer-events-none absolute inset-x-0 top-0 h-0.5 rounded bg-primary/70"
@@ -306,7 +340,9 @@ export function QueuedRunsControl({
                     />
                   ) : null}
                   <ComposerBanner.Icon aria-hidden={false}>
-                    {can.reorder && rowRunId !== null && rowServerIndex !== null ? (
+                    {can.reorder &&
+                    rowRunId !== null &&
+                    rowServerIndex !== null ? (
                       <IconButton
                         size="sm"
                         variant="ghost"
@@ -321,18 +357,29 @@ export function QueuedRunsControl({
                           if (busyRunId !== null) return;
                           if (event.key === "ArrowUp" && rowServerIndex > 0) {
                             event.preventDefault();
-                            void move(rowRunId, queued[rowServerIndex - 1]?.runId ?? null);
+                            void move(
+                              rowRunId,
+                              queued[rowServerIndex - 1]?.runId ?? null,
+                            );
                           }
-                          if (event.key === "ArrowDown" && rowServerIndex < queued.length - 1) {
+                          if (
+                            event.key === "ArrowDown" &&
+                            rowServerIndex < queued.length - 1
+                          ) {
                             event.preventDefault();
-                            void move(rowRunId, queued[rowServerIndex + 2]?.runId ?? null);
+                            void move(
+                              rowRunId,
+                              queued[rowServerIndex + 2]?.runId ?? null,
+                            );
                           }
                         }}
                       />
                     ) : null}
                   </ComposerBanner.Icon>
                   <ComposerBanner.Content className="text-foreground">
-                    {isEditing ? <span className="sr-only">Editing queued message: </span> : null}
+                    {isEditing ? (
+                      <span className="sr-only">Editing queued message: </span>
+                    ) : null}
                     {item.pending ? (
                       <Clock3Icon
                         aria-label="Saving queued message"
@@ -389,9 +436,14 @@ export function QueuedRunsControl({
                             label="Edit queued message"
                             tooltip={`Edit in the composer${item.serverIndex === queued.length - 1 && props.editShortcutLabel ? ` (${props.editShortcutLabel})` : ""}`}
                             icon={<PencilIcon className="size-3.5" />}
-                            isDisabled={item.runId === null || busyRunId !== null}
+                            isDisabled={
+                              item.runId === null || busyRunId !== null
+                            }
                             onClick={() => {
-                              if (item.runId !== null && item.messageId !== null) {
+                              if (
+                                item.runId !== null &&
+                                item.messageId !== null
+                              ) {
                                 props.onEditQueuedRun({
                                   runId: item.runId,
                                   messageId: item.messageId,
@@ -414,7 +466,9 @@ export function QueuedRunsControl({
                             }
                             icon={<CornerUpRightIcon className="size-3.5" />}
                             isDisabled={
-                              item.runId === null || busyRunId !== null || activeRunId === null
+                              item.runId === null ||
+                              busyRunId !== null ||
+                              activeRunId === null
                             }
                             onClick={() => {
                               if (item.runId !== null) {
@@ -427,9 +481,12 @@ export function QueuedRunsControl({
                           <Tooltip content="Remove from queue">
                             <ComposerBanner.Dismiss
                               aria-label="Remove queued message"
-                              disabled={item.runId === null || busyRunId !== null}
+                              disabled={
+                                item.runId === null || busyRunId !== null
+                              }
                               onClick={() => {
-                                if (item.runId !== null) void remove(item.runId);
+                                if (item.runId !== null)
+                                  void remove(item.runId);
                               }}
                             />
                           </Tooltip>

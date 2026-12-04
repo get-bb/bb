@@ -6,10 +6,14 @@ import { contract, op, type Static, Type } from "@do-code/plugin";
  */
 
 const Ok = Type.Object({ ok: Type.Boolean() });
-const Nullable = <T extends Parameters<typeof Type.Union>[0][number]>(schema: T) =>
-  Type.Union([schema, Type.Null()]);
+const Nullable = <T extends Parameters<typeof Type.Union>[0][number]>(
+  schema: T,
+) => Type.Union([schema, Type.Null()]);
 
-export const TokenScope = Type.Union([Type.Literal("read"), Type.Literal("write")]);
+export const TokenScope = Type.Union([
+  Type.Literal("read"),
+  Type.Literal("write"),
+]);
 export type TokenScope = Static<typeof TokenScope>;
 
 export const ApiToken = Type.Object({
@@ -43,7 +47,11 @@ export const tokens = contract("tokens", {
       "Make an API token. A program sends it as `Authorization: Bearer <secret>` to /api/v1 and acts as you; a `read` token can only call operations that read. The secret is shown once.",
     doors: {
       http: { method: "POST", path: "/tokens", status: 201 },
-      cli: { path: "token create", summary: "Make an API token", positionals: ["name", "scope"] },
+      cli: {
+        path: "token create",
+        summary: "Make an API token",
+        positionals: ["name", "scope"],
+      },
     },
   }),
   list: op({
@@ -83,7 +91,11 @@ export const tokens = contract("tokens", {
 });
 
 /** Every event a webhook can ask for. `*` in a webhook's list means all of them. */
-export const WEBHOOK_EVENTS = ["thread.created", "thread.status", "ping"] as const;
+export const WEBHOOK_EVENTS = [
+  "thread.created",
+  "thread.status",
+  "ping",
+] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 /** How many webhooks there may be. */
 export const MAX_WEBHOOKS = 10;
@@ -107,7 +119,11 @@ export const Delivery = Type.Object({
   event: Type.String(),
   at: Type.Number(),
   /** `pending` is waiting to be sent or sent again; `failed` was given up on. */
-  status: Type.Union([Type.Literal("pending"), Type.Literal("delivered"), Type.Literal("failed")]),
+  status: Type.Union([
+    Type.Literal("pending"),
+    Type.Literal("delivered"),
+    Type.Literal("failed"),
+  ]),
   attempts: Type.Number(),
   error: Type.Optional(Type.String()),
 });
@@ -146,7 +162,8 @@ export const webhooks = contract("webhooks", {
     person: true,
     input: WebhookId,
     output: Ok,
-    description: "Remove a webhook. Nothing more is sent to it, not even what was waiting.",
+    description:
+      "Remove a webhook. Nothing more is sent to it, not even what was waiting.",
     doors: { http: { method: "DELETE", path: "/webhooks/:webhookId" } },
   }),
   deliveries: op({

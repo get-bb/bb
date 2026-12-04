@@ -2,7 +2,9 @@ export function folderDropTarget(input: {
   localEnvironmentDisabled: boolean;
   serverKnown: boolean;
 }): "local" | "remote" {
-  return input.localEnvironmentDisabled || !input.serverKnown ? "remote" : "local";
+  return input.localEnvironmentDisabled || !input.serverKnown
+    ? "remote"
+    : "local";
 }
 
 export function resolveDroppedFolderPath(

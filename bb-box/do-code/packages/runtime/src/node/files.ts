@@ -9,9 +9,12 @@ export const actorFileName = (name: string) =>
 
 /** The actor a file is of, by its name on disk; undefined for a file that is not an actor's. */
 export function actorNameOf(fileName: string): string | undefined {
-  if (!fileName.endsWith(".sqlite") || fileName === INDEX_FILE) return undefined;
+  if (!fileName.endsWith(".sqlite") || fileName === INDEX_FILE)
+    return undefined;
   try {
-    return decodeURIComponent(fileName.slice(0, -".sqlite".length).replaceAll("=", "%"));
+    return decodeURIComponent(
+      fileName.slice(0, -".sqlite".length).replaceAll("=", "%"),
+    );
   } catch {
     return undefined;
   }

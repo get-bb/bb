@@ -22,7 +22,9 @@ type ConfirmationCopy = {
 function resolveConfirmDialogCopy(message: string): ConfirmationCopy {
   const normalizedMessage = message.trim();
   const lines = normalizedMessage.split("\n");
-  const questionLineIndex = lines.findIndex((line) => line.trim().endsWith("?"));
+  const questionLineIndex = lines.findIndex((line) =>
+    line.trim().endsWith("?"),
+  );
 
   if (questionLineIndex >= 0) {
     const title = lines[questionLineIndex]!.trim();
@@ -37,7 +39,8 @@ function resolveConfirmDialogCopy(message: string): ConfirmationCopy {
   if (questionMarkIndex >= 0) {
     return {
       title: normalizedMessage.slice(0, questionMarkIndex + 1).trim(),
-      description: normalizedMessage.slice(questionMarkIndex + 1).trim() || null,
+      description:
+        normalizedMessage.slice(questionMarkIndex + 1).trim() || null,
     };
   }
 
@@ -56,7 +59,9 @@ export function ConfirmDialogHost() {
 
   useEffect(() => registerConfirmDialogHost(), []);
 
-  const copy = resolveConfirmDialogCopy(state.status === "idle" ? "" : state.message);
+  const copy = resolveConfirmDialogCopy(
+    state.status === "idle" ? "" : state.message,
+  );
   const confirmVariant = state.status === "idle" ? "default" : state.variant;
   const option = state.status === "idle" ? undefined : state.option;
   // do-code: the box starts as each question asks, and is read when it is answered.
@@ -74,7 +79,8 @@ export function ConfirmDialogHost() {
     return () => window.clearTimeout(timer);
   }, [state.status]);
   const onCancel = () => respondToConfirmDialog(false);
-  const onConfirm = () => respondToConfirmDialog(true, option !== undefined && checked);
+  const onConfirm = () =>
+    respondToConfirmDialog(true, option !== undefined && checked);
 
   // Astryx's AlertDialog has no room for the option's checkbox, so this is its
   // composition: an alertdialog-role Dialog with the same layout.
@@ -123,7 +129,9 @@ export function ConfirmDialogHost() {
               <Button label="Cancel" variant="secondary" onClick={onCancel} />
               <Button
                 label="Confirm"
-                variant={confirmVariant === "destructive" ? "destructive" : "primary"}
+                variant={
+                  confirmVariant === "destructive" ? "destructive" : "primary"
+                }
                 onClick={onConfirm}
               />
             </div>

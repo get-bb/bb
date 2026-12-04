@@ -1,5 +1,12 @@
 import { ThreadId } from "@do-code/shared/types";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import {
   markThreadUnread,
@@ -27,10 +34,18 @@ describe("uiStateStore pure functions", () => {
   it("stores server timestamps without moving visit state backwards", () => {
     const threadId = ThreadId.make("thread-1");
     const initialState = makeUiState();
-    const visited = markThreadVisited(initialState, threadId, "2026-02-25T12:30:00.700Z");
+    const visited = markThreadVisited(
+      initialState,
+      threadId,
+      "2026-02-25T12:30:00.700Z",
+    );
 
-    expect(visited.threadLastVisitedAtById[threadId]).toBe("2026-02-25T12:30:00.700Z");
-    expect(markThreadVisited(visited, threadId, "2026-02-25T12:30:00.000Z")).toBe(visited);
+    expect(visited.threadLastVisitedAtById[threadId]).toBe(
+      "2026-02-25T12:30:00.700Z",
+    );
+    expect(
+      markThreadVisited(visited, threadId, "2026-02-25T12:30:00.000Z"),
+    ).toBe(visited);
     expect(markThreadVisited(visited, threadId, "not-a-date")).toBe(visited);
   });
 
@@ -42,15 +57,26 @@ describe("uiStateStore pure functions", () => {
       },
     });
 
-    const next = markThreadUnread(initialState, threadId, "2026-02-25T12:30:00.000Z");
+    const next = markThreadUnread(
+      initialState,
+      threadId,
+      "2026-02-25T12:30:00.000Z",
+    );
 
-    expect(next.threadLastVisitedAtById[threadId]).toBe("2026-02-25T12:29:59.999Z");
+    expect(next.threadLastVisitedAtById[threadId]).toBe(
+      "2026-02-25T12:29:59.999Z",
+    );
     expect(markThreadUnread(next, threadId, null)).toBe(next);
   });
 
   it("stores explicit changed-file expansion choices", () => {
     const threadId = ThreadId.make("thread-1");
-    const collapsed = setThreadChangedFilesExpanded(makeUiState(), threadId, "turn-1", false);
+    const collapsed = setThreadChangedFilesExpanded(
+      makeUiState(),
+      threadId,
+      "turn-1",
+      false,
+    );
 
     expect(collapsed.threadChangedFilesExpandedById).toEqual({
       [threadId]: {
@@ -68,10 +94,15 @@ describe("uiStateStore pure functions", () => {
   });
 
   it("stores the endpoint preference by stable key", () => {
-    const next = setDefaultAdvertisedEndpointKey(makeUiState(), "desktop-core:lan:http");
+    const next = setDefaultAdvertisedEndpointKey(
+      makeUiState(),
+      "desktop-core:lan:http",
+    );
 
     expect(next.defaultAdvertisedEndpointKey).toBe("desktop-core:lan:http");
-    expect(setDefaultAdvertisedEndpointKey(next, "desktop-core:lan:http")).toBe(next);
+    expect(setDefaultAdvertisedEndpointKey(next, "desktop-core:lan:http")).toBe(
+      next,
+    );
     expect(setDefaultAdvertisedEndpointKey(next, "")).toMatchObject({
       defaultAdvertisedEndpointKey: null,
     });
@@ -122,18 +153,23 @@ describe("parsePersistedState", () => {
     });
   });
 
-  it.each([undefined, 1])("ignores changed-file expansion version %s", (version) => {
-    const parsed = parsePersistedState({
-      ...(version === undefined ? {} : { threadChangedFilesExpansionVersion: version }),
-      threadChangedFilesExpandedById: {
-        "environment:thread-1": {
-          "turn-1": false,
+  it.each([undefined, 1])(
+    "ignores changed-file expansion version %s",
+    (version) => {
+      const parsed = parsePersistedState({
+        ...(version === undefined
+          ? {}
+          : { threadChangedFilesExpansionVersion: version }),
+        threadChangedFilesExpandedById: {
+          "environment:thread-1": {
+            "turn-1": false,
+          },
         },
-      },
-    });
+      });
 
-    expect(parsed.threadChangedFilesExpandedById).toEqual({});
-  });
+      expect(parsed.threadChangedFilesExpandedById).toEqual({});
+    },
+  );
 });
 
 function createLocalStorageStub(): Storage {

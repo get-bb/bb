@@ -1,6 +1,9 @@
 import type { LinkedPrompt } from "@do-code/shared/promptLinks";
 
-import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraftStore";
+import {
+  type ComposerThreadTarget,
+  useComposerDraftStore,
+} from "~/composerDraftStore";
 
 import { toastManager } from "~/toasts";
 
@@ -28,7 +31,8 @@ export function placeLinkedPrompt(
       description: ["Read it before you send.", ...notes].join(" "),
     });
   };
-  const existing = useComposerDraftStore.getState().getComposerDraft(target)?.prompt ?? "";
+  const existing =
+    useComposerDraftStore.getState().getComposerDraft(target)?.prompt ?? "";
   if (existing.trim().length === 0 || existing === prompt.text) {
     place();
     return;
@@ -36,7 +40,8 @@ export function placeLinkedPrompt(
   const id = toastManager.add({
     type: "info",
     title: "Linked prompt ready",
-    description: "This thread already has a draft. Replace it with the linked prompt?",
+    description:
+      "This thread already has a draft. Replace it with the linked prompt?",
     timeout: 0,
     actionProps: {
       children: "Replace draft",

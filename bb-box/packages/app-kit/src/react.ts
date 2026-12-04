@@ -25,8 +25,22 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import type { Api, EventOf, InputOf, OperationName, OutputOf, TopicName } from "./api.ts";
-import type { BackendState, Client, ConnectionState, Me, Session, Theme } from "./frontend.ts";
+import type {
+  Api,
+  EventOf,
+  InputOf,
+  OperationName,
+  OutputOf,
+  TopicName,
+} from "./api.ts";
+import type {
+  BackendState,
+  Client,
+  ConnectionState,
+  Me,
+  Session,
+  Theme,
+} from "./frontend.ts";
 
 const SessionContext = createContext<Session | undefined>(undefined);
 
@@ -44,7 +58,8 @@ export function SessionProvider({
 /** The session: who is signed in (`me`), the app, the workspace it was opened in, its clients. */
 export const useSession = (): Session => {
   const session = useContext(SessionContext);
-  if (session === undefined) throw new Error("useSession needs a SessionProvider around it.");
+  if (session === undefined)
+    throw new Error("useSession needs a SessionProvider around it.");
   return session;
 };
 
@@ -58,14 +73,18 @@ export const useTheme = (): Theme => {
 };
 
 /** What a `follow` function (called at once, then on each change) says now. */
-const useFollowed = <T>(follow: (listener: (value: T) => void) => () => void, first: T) => {
+const useFollowed = <T>(
+  follow: (listener: (value: T) => void) => () => void,
+  first: T,
+) => {
   const [value, setValue] = useState(first);
   useEffect(() => follow(setValue), [follow]);
   return value;
 };
 
 /** The frame's link to the platform: connecting, live, reconnecting, signed-out. */
-export const useConnection = (): ConnectionState => useFollowed(useSession().onState, "live");
+export const useConnection = (): ConnectionState =>
+  useFollowed(useSession().onState, "live");
 
 /** Whether the backend that serves `client`'s API is running now. */
 export const useBackend = <A extends Api>(client: Client<A>): BackendState =>
@@ -100,7 +119,12 @@ export function useCall<A extends Api, K extends OperationName<A>>(
     client.call(operation, JSON.parse(asked) as InputOf<A, K>).then(
       (data) => current && setRead({ data, error: undefined, loading: false }),
       (failure: unknown) =>
-        current && setRead((before) => ({ ...before, error: asError(failure), loading: false })),
+        current &&
+        setRead((before) => ({
+          ...before,
+          error: asError(failure),
+          loading: false,
+        })),
     );
     return () => {
       current = false;
@@ -141,7 +165,12 @@ export function useMembers(): Read<Me[]> & { readonly reload: () => void } {
     session.members().then(
       (data) => current && setRead({ data, error: undefined, loading: false }),
       (failure: unknown) =>
-        current && setRead((before) => ({ ...before, error: asError(failure), loading: false })),
+        current &&
+        setRead((before) => ({
+          ...before,
+          error: asError(failure),
+          loading: false,
+        })),
     );
     return () => {
       current = false;
@@ -163,7 +192,11 @@ export function useLive<A extends Api, T extends TopicName<A>, S>(
   read: () => Promise<S>,
   apply: (state: S, event: EventOf<A, T>) => S,
 ): Read<S> {
-  const [state, setState] = useState<Read<S>>({ data: undefined, error: undefined, loading: true });
+  const [state, setState] = useState<Read<S>>({
+    data: undefined,
+    error: undefined,
+    loading: true,
+  });
   const reader = useRef(read);
   reader.current = read;
   const applier = useRef(apply);
@@ -182,13 +215,20 @@ export function useLive<A extends Api, T extends TopicName<A>, S>(
           if (!current || mine !== reads) return;
           const queued = meanwhile ?? [];
           meanwhile = undefined;
-          const now = queued.reduce((state, event) => applier.current(state, event), data);
+          const now = queued.reduce(
+            (state, event) => applier.current(state, event),
+            data,
+          );
           setState({ data: now, error: undefined, loading: false });
         },
         (failure: unknown) => {
           if (!current || mine !== reads) return;
           meanwhile = undefined;
-          setState((before) => ({ ...before, error: asError(failure), loading: false }));
+          setState((before) => ({
+            ...before,
+            error: asError(failure),
+            loading: false,
+          }));
         },
       );
     };
@@ -204,7 +244,8 @@ export function useLive<A extends Api, T extends TopicName<A>, S>(
     client
       .subscribe(topic, key, onEvent, {
         onGone: load,
-        onRefused: (error) => current && setState((before) => ({ ...before, error })),
+        onRefused: (error) =>
+          current && setState((before) => ({ ...before, error })),
       })
       .then(
         (unsubscribe) => {
@@ -213,7 +254,12 @@ export function useLive<A extends Api, T extends TopicName<A>, S>(
           load();
         },
         (failure: unknown) =>
-          current && setState({ data: undefined, error: asError(failure), loading: false }),
+          current &&
+          setState({
+            data: undefined,
+            error: asError(failure),
+            loading: false,
+          }),
       );
     return () => {
       current = false;

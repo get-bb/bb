@@ -17,14 +17,19 @@ export const TrimmedString = Schema.String.pipe(
  * value: a plain `isNonEmpty` would accept `" "` there and encode it to `""`, which no longer
  * decodes.
  */
-const isNonBlank = Schema.makeFilter((value: string) => value.trim().length > 0, {
-  expected: "a non-blank string",
-  toJsonSchema: () => [{ minLength: 1 }, true],
-  arbitraryConstraint: { minLength: 1 },
-});
+const isNonBlank = Schema.makeFilter(
+  (value: string) => value.trim().length > 0,
+  {
+    expected: "a non-blank string",
+    toJsonSchema: () => [{ minLength: 1 }, true],
+    arbitraryConstraint: { minLength: 1 },
+  },
+);
 export const TrimmedNonEmptyString = TrimmedString.check(isNonBlank);
 
-export const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+export const NonNegativeInt = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(0),
+);
 export const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 
 export const IsoDateTime = Schema.String;
@@ -34,7 +39,9 @@ export type IsoDateTime = typeof IsoDateTime.Type;
  * For a tagged union, prefer {@link ForwardCompatibleUnion}: it drops only values whose tag this
  * build does not know, so a known member with a broken payload still fails loudly.
  */
-export const ForwardCompatibleArray = <Element extends Schema.Top>(element: Element) =>
+export const ForwardCompatibleArray = <Element extends Schema.Top>(
+  element: Element,
+) =>
   Schema.Array(
     Schema.UndefinedOr(element).pipe(
       Schema.catchDecoding(() => Effect.succeedSome(undefined)),
@@ -105,7 +112,8 @@ export const ForwardCompatibleUnion = <
   const unknownMember = Schema.Struct({
     [tag]: Schema.String.check(
       Schema.makeFilter(
-        (value: string) => !known.has(value) || `A known ${tag} must decode in full.`,
+        (value: string) =>
+          !known.has(value) || `A known ${tag} must decode in full.`,
       ),
     ),
   } as Record<Tag, Schema.String>).pipe(
@@ -113,13 +121,15 @@ export const ForwardCompatibleUnion = <
       decode: SchemaGetter.transform(
         (raw: Record<string, string>) => new UnknownUnionMember(tag, raw[tag]!),
       ),
-      encode: SchemaGetter.forbidden(() => `Unknown ${tag} values are never sent.`),
+      encode: SchemaGetter.forbidden(
+        () => `Unknown ${tag} values are never sent.`,
+      ),
     }),
   );
-  return Schema.Union([...members, unknownMember]) as unknown as ForwardCompatibleUnion<
-    Members,
-    Tag
-  >;
+  return Schema.Union([
+    ...members,
+    unknownMember,
+  ]) as unknown as ForwardCompatibleUnion<Members, Tag>;
 };
 export type ForwardCompatibleUnion<
   Members extends ReadonlyArray<Schema.Top>,
@@ -133,7 +143,8 @@ export type ForwardCompatibleUnion<
 
 export const isUnknownUnionMember = <A>(
   value: A,
-): value is Extract<A, UnknownUnionMember<string>> => value instanceof UnknownUnionMember;
+): value is Extract<A, UnknownUnionMember<string>> =>
+  value instanceof UnknownUnionMember;
 
 export const ForwardCompatibleUnionArray = <
   const Members extends ReadonlyArray<Schema.Top & { readonly fields: object }>,
@@ -150,9 +161,9 @@ export const ForwardCompatibleUnionArray = <
         ReadonlyArray<Members[number]["Type"] | UnknownUnionMember<Tag>>
       >({
         decode: (values) =>
-          values.filter((value) => !isUnknownUnionMember(value)) as ReadonlyArray<
-            Members[number]["Type"]
-          >,
+          values.filter(
+            (value) => !isUnknownUnionMember(value),
+          ) as ReadonlyArray<Members[number]["Type"]>,
         encode: (values) => values,
       }),
     ),
@@ -165,11 +176,16 @@ const knownTags = (
   const tags = new Set<string>();
   for (const member of members) {
     const field = (member.fields as Record<string, unknown>)[tag] as
-      | { readonly literal?: unknown; readonly literals?: ReadonlyArray<unknown> }
+      | {
+          readonly literal?: unknown;
+          readonly literals?: ReadonlyArray<unknown>;
+        }
       | undefined;
     for (const literal of field?.literals ?? [field?.literal]) {
       if (typeof literal !== "string") {
-        throw new Error(`Every ForwardCompatibleUnion member needs a string literal ${tag}.`);
+        throw new Error(
+          `Every ForwardCompatibleUnion member needs a string literal ${tag}.`,
+        );
       }
       tags.add(literal);
     }
@@ -177,7 +193,9 @@ const knownTags = (
   return tags;
 };
 
-const makeEntityId = <Brand extends string>(brand: Parameters<typeof Schema.brand<Brand>>[0]) => {
+const makeEntityId = <Brand extends string>(
+  brand: Parameters<typeof Schema.brand<Brand>>[0],
+) => {
   return TrimmedNonEmptyString.pipe(Schema.brand<Brand>(brand));
 };
 

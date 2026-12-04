@@ -41,12 +41,14 @@ html[data-mobile-composer-route-transition="true"]::view-transition-image-pair(d
 }
 
 html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-mobile-composer) {
-  animation: do-code-mobile-composer-old var(--mobile-composer-transition-duration) linear both;
+  animation: do-code-mobile-composer-old
+    var(--mobile-composer-transition-duration) linear both;
   mix-blend-mode: normal;
 }
 
 html[data-mobile-composer-route-transition="true"]::view-transition-new(do-code-mobile-composer) {
-  animation: do-code-mobile-composer-new var(--mobile-composer-transition-duration) linear both;
+  animation: do-code-mobile-composer-new
+    var(--mobile-composer-transition-duration) linear both;
   mix-blend-mode: normal;
 }
 
@@ -80,8 +82,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-group(do-cod
 }
 
 html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-mobile-draft-headline) {
-  animation: do-code-mobile-draft-headline-exit var(--mobile-composer-transition-duration)
-    cubic-bezier(0.4, 0, 1, 1) both;
+  animation: do-code-mobile-draft-headline-exit
+    var(--mobile-composer-transition-duration) cubic-bezier(0.4, 0, 1, 1) both;
   mix-blend-mode: normal;
 }
 
@@ -128,8 +130,12 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
   /* Horizontal gutter shared by the page header and the chat column, clear of
      the device's safe area. */
   --workspace-gutter: 0.75rem;
-  --workspace-gutter-start: calc(env(safe-area-inset-left) + var(--workspace-gutter));
-  --workspace-gutter-end: calc(env(safe-area-inset-right) + var(--workspace-gutter));
+  --workspace-gutter-start: calc(
+    env(safe-area-inset-left) + var(--workspace-gutter)
+  );
+  --workspace-gutter-end: calc(
+    env(safe-area-inset-right) + var(--workspace-gutter)
+  );
 
   @variant sm {
     --workspace-gutter: 1.25rem;
@@ -147,9 +153,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
    default stacks are mirrored in `appearanceFonts.ts`. */
 @theme {
   --font-sans:
-    "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    system-ui, sans-serif;
   --font-mono:
-    ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+    ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas,
+    "Liberation Mono", monospace;
 }
 
 @theme inline {
@@ -297,17 +305,29 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
 
 /* Paint find results without changing rendered markdown or copied text. */
 ::highlight(do-code-thread-find) {
-  color: var(--app-theme-search-match-foreground, oklch(0.216164 0.028283 77.423));
-  background-color: var(--app-theme-search-match-background, oklch(0.915 0.11 85));
+  color: var(
+    --app-theme-search-match-foreground,
+    oklch(0.216164 0.028283 77.423)
+  );
+  background-color: var(
+    --app-theme-search-match-background,
+    oklch(0.915 0.11 85)
+  );
 
   @variant dark {
     color: var(--app-theme-search-match-foreground, oklch(0.970151 0 0));
-    background-color: var(--app-theme-search-match-background, oklch(0.55 0.1 85));
+    background-color: var(
+      --app-theme-search-match-background,
+      oklch(0.55 0.1 85)
+    );
   }
 }
 
 ::highlight(do-code-thread-find-active) {
-  color: var(--app-theme-search-match-active-foreground, oklch(0.216164 0.028283 77.423));
+  color: var(
+    --app-theme-search-match-active-foreground,
+    oklch(0.216164 0.028283 77.423)
+  );
   background-color: var(
     --app-theme-search-match-active-background,
     oklch(0.774202 0.151946 74.331)
@@ -330,7 +350,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
   --timeline-fade-top: calc(var(--workspace-titlebar-scroll-fade-height) + 1px);
   --timeline-fade-run: var(--timeline-fade-length, 1.5rem);
   --timeline-fade-end: calc(
-    100% - var(--timeline-composer-clearance, 0px) - var(--timeline-fade-lift, -0.75rem)
+    100% - var(--timeline-composer-clearance, 0px) -
+      var(--timeline-fade-lift, -0.75rem)
   );
   /* The top is a real fade, as the foot's is, and nothing shows in its first quarter: the last
      few pixels of a bubble or a code block passing under the title bar are not a block fading
@@ -345,8 +366,10 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
     rgb(0 0 0 / 75%) calc(var(--timeline-fade-top) * 0.88),
     black var(--timeline-fade-top),
     black calc(var(--timeline-fade-end) - var(--timeline-fade-run)),
-    rgb(0 0 0 / 40%) calc(var(--timeline-fade-end) - var(--timeline-fade-run) * 0.5),
-    rgb(0 0 0 / 10%) calc(var(--timeline-fade-end) - var(--timeline-fade-run) * 0.2),
+    rgb(0 0 0 / 40%)
+      calc(var(--timeline-fade-end) - var(--timeline-fade-run) * 0.5),
+    rgb(0 0 0 / 10%)
+      calc(var(--timeline-fade-end) - var(--timeline-fade-run) * 0.2),
     transparent var(--timeline-fade-end)
   );
   -webkit-mask-image: var(--timeline-fade-mask), linear-gradient(black, black);
@@ -367,8 +390,10 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
    viewport fade. Keep the scrollbar lane opaque while sharing the same fade
    contract across those lists. */
 @utility virtualized-scroll-fade {
-  -webkit-mask-image: var(--virtualized-scroll-fade-mask), linear-gradient(black, black);
-  mask-image: var(--virtualized-scroll-fade-mask), linear-gradient(black, black);
+  -webkit-mask-image:
+    var(--virtualized-scroll-fade-mask), linear-gradient(black, black);
+  mask-image:
+    var(--virtualized-scroll-fade-mask), linear-gradient(black, black);
   -webkit-mask-position: left, right;
   mask-position: left, right;
   -webkit-mask-repeat: no-repeat;
@@ -398,8 +423,16 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
   @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
     color: transparent;
     background-image:
-      linear-gradient(to right, transparent, var(--contrast-foreground), transparent),
-      linear-gradient(var(--contrast-secondary-label), var(--contrast-secondary-label));
+      linear-gradient(
+        to right,
+        transparent,
+        var(--contrast-foreground),
+        transparent
+      ),
+      linear-gradient(
+        var(--contrast-secondary-label),
+        var(--contrast-secondary-label)
+      );
     background-size:
       4.5rem 100%,
       100% 100%;
@@ -439,7 +472,9 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
 
   right: auto;
   left: calc(-1 * var(--live-activity-focus-width));
-  width: calc(100% + var(--live-activity-focus-width) + var(--live-activity-focus-width));
+  width: calc(
+    100% + var(--live-activity-focus-width) + var(--live-activity-focus-width)
+  );
   -webkit-mask-image: linear-gradient(
     to right,
     transparent 0,
@@ -488,7 +523,9 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
 }
 
 @utility live-activity-focus-aligned {
-  width: calc(100% - var(--live-activity-focus-width) - var(--live-activity-focus-width));
+  width: calc(
+    100% - var(--live-activity-focus-width) - var(--live-activity-focus-width)
+  );
   margin-left: var(--live-activity-focus-width);
 }
 
@@ -717,9 +754,21 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
     }
   }
 
-  :is(html[data-theme-id="orchid"], html[data-theme-id="ocean"], html[data-theme-id="iris"]) {
-    --stage-night-top: color-mix(in oklch, var(--stage-art-top) 38%, var(--stage-night-base-top));
-    --stage-night-mid: color-mix(in oklch, var(--stage-art-mid) 38%, var(--stage-night-base-mid));
+  :is(
+    html[data-theme-id="orchid"],
+    html[data-theme-id="ocean"],
+    html[data-theme-id="iris"]
+  ) {
+    --stage-night-top: color-mix(
+      in oklch,
+      var(--stage-art-top) 38%,
+      var(--stage-night-base-top)
+    );
+    --stage-night-mid: color-mix(
+      in oklch,
+      var(--stage-art-mid) 38%,
+      var(--stage-night-base-mid)
+    );
     --stage-night-bottom: color-mix(
       in oklch,
       var(--stage-art-bottom) 38%,
@@ -736,7 +785,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
       var(--stage-art-tertiary) 60%,
       var(--stage-night-top)
     );
-    --stage-night-line: color-mix(in oklch, var(--stage-art-line) 82%, oklch(1 0 0));
+    --stage-night-line: color-mix(
+      in oklch,
+      var(--stage-art-line) 82%,
+      oklch(1 0 0)
+    );
   }
 
   :is(
@@ -761,12 +814,15 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
       box-shadow: inset 0 0 0 0 transparent;
     }
     50% {
-      box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--color-primary) 70%, transparent);
+      box-shadow: inset 0 0 0 2px
+        color-mix(in oklab, var(--color-primary) 70%, transparent);
     }
   }
 
   [data-settings-page-scroll] div.settings-search-target-pulse,
-  [data-settings-page-scroll] section.settings-search-target-pulse > div:first-child {
+  [data-settings-page-scroll]
+    section.settings-search-target-pulse
+    > div:first-child {
     animation: settings-search-target-pulse 650ms ease-in-out 2;
     border-radius: 0.75rem;
   }
@@ -781,7 +837,9 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
     @apply flex h-10 min-h-10 shrink-0 items-center border-b border-border/60 bg-background;
   }
 
-  [data-preview-panel-mode="inline"] [data-right-panel-surface-content] [data-surface-subheader] {
+  [data-preview-panel-mode="inline"]
+    [data-right-panel-surface-content]
+    [data-surface-subheader] {
     height: calc(var(--spacing) * 7);
     min-height: calc(var(--spacing) * 7);
     margin-bottom: calc(var(--spacing) * 3);
@@ -867,7 +925,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
   /* The focus ring is neutral, as every action in the app is: ink at a little over half
      strength, which is plain on the page, the chrome and a raised card in both themes without
      being the heaviest line beside the thing it rings. */
-  --focus-outline-color: color-mix(in oklab, var(--color-text-primary) 56%, transparent);
+  --focus-outline-color: color-mix(
+    in oklab,
+    var(--color-text-primary) 56%,
+    transparent
+  );
 }
 
 :root {
@@ -915,7 +977,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
   --message-foreground: var(--foreground);
   --message-action: var(--primary);
   --message-action-foreground: var(--primary-foreground);
-  --message-action-hover: color-mix(in oklch, var(--primary) 86%, var(--canvas));
+  --message-action-hover: color-mix(
+    in oklch,
+    var(--primary) 86%,
+    var(--canvas)
+  );
   --accent: color-mix(in oklch, var(--ink) 6%, var(--canvas));
   --accent-foreground: var(--foreground);
   --error: var(--color-error);
@@ -972,7 +1038,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(do-code-
   --terminal-background: var(--background);
   --terminal-foreground: var(--foreground);
   --terminal-cursor: var(--ink);
-  --terminal-selection-background: color-mix(in oklab, var(--ink) 18%, transparent);
+  --terminal-selection-background: color-mix(
+    in oklab,
+    var(--ink) 18%,
+    transparent
+  );
 
   @variant dark {
     color-scheme: dark;
@@ -1019,7 +1089,11 @@ html[data-theme-id]:not([data-theme-id=""]) {
   --placeholder: var(--app-theme-placeholder);
   --secondary-label: var(--app-theme-secondary-label);
   --icon-muted: var(--app-theme-icon-muted);
-  --faint: color-mix(in oklab, var(--app-theme-muted-foreground) 70%, var(--app-theme-canvas));
+  --faint: color-mix(
+    in oklab,
+    var(--app-theme-muted-foreground) 70%,
+    var(--app-theme-canvas)
+  );
   --accent: var(--app-theme-accent-surface);
   --accent-foreground: var(--app-theme-accent-surface-foreground);
   --message-surface: var(--app-theme-message-surface);
@@ -1055,7 +1129,9 @@ html[data-theme-id]:not([data-theme-id=""]) {
   --terminal-background: var(--app-theme-terminal-background);
   --terminal-foreground: var(--app-theme-terminal-foreground);
   --terminal-cursor: var(--app-theme-terminal-cursor);
-  --terminal-selection-background: var(--app-theme-terminal-selection-background);
+  --terminal-selection-background: var(
+    --app-theme-terminal-selection-background
+  );
 }
 
 /* A custom theme recolours Astryx's components too: its roles set the Astryx tokens, on the
@@ -1149,11 +1225,13 @@ html[data-theme-token-probe] *::after {
   white-space: nowrap;
 }
 
-#theme-inspector-hover[data-placement="above"] [data-theme-inspector-hover-label] {
+#theme-inspector-hover[data-placement="above"]
+  [data-theme-inspector-hover-label] {
   bottom: calc(100% + 0.35rem);
 }
 
-#theme-inspector-hover[data-placement="below"] [data-theme-inspector-hover-label] {
+#theme-inspector-hover[data-placement="below"]
+  [data-theme-inspector-hover-label] {
   top: calc(100% + 0.35rem);
 }
 
@@ -1171,7 +1249,8 @@ html[data-theme-id] [data-chat-header] {
    cover them like the rest of the page. */
 /* data-mobile-sheet is set by SidebarProvider while the sheet is mounted (a `:root:has()` here
    restyled the whole document on every DOM insertion). */
-[data-slot="sidebar-wrapper"][data-mobile-sheet] [data-workspace-titlebar-controls] {
+[data-slot="sidebar-wrapper"][data-mobile-sheet]
+  [data-workspace-titlebar-controls] {
   z-index: calc(var(--z-sheet) - 1);
 }
 
@@ -1190,10 +1269,15 @@ html[data-theme-id]
    at half strength: the accent dimmed is still the heaviest thing beside it (the composer's
    send button with nothing typed, and in dark the brightest thing on the screen). A busy one
    keeps the accent under its spinner. */
-.astryx-button[data-variant="primary"]:is(:disabled, [aria-disabled="true"]):not(
-    [aria-busy="true"]
-  ) {
-  background-color: color-mix(in oklab, var(--color-text-primary) 7%, transparent);
+.astryx-button[data-variant="primary"]:is(
+    :disabled,
+    [aria-disabled="true"]
+  ):not([aria-busy="true"]) {
+  background-color: color-mix(
+    in oklab,
+    var(--color-text-primary) 7%,
+    transparent
+  );
   color: color-mix(in oklab, var(--color-text-primary) 36%, transparent);
   opacity: 1;
 }
@@ -1216,7 +1300,10 @@ svg.lucide * {
    radius less the 8px and the 1px border the button stands in from its edges), and Stop
    beside it shares it. */
 .astryx-button:is([data-composer-send], [data-composer-stop]) {
-  border-radius: max(var(--radius-element), calc(var(--composer-radius, 0.75rem) - 0.5rem - 1px));
+  border-radius: max(
+    var(--radius-element),
+    calc(var(--composer-radius, 0.75rem) - 0.5rem - 1px)
+  );
 }
 
 /* The phone's drawer (Astryx's, from the start edge): the page behind it is dimmed, not
@@ -1324,7 +1411,9 @@ html[data-theme-id]
 /* Chat code blocks join the other code surfaces on the code tokens. The
    default look keeps its secondary/input tints; themed palettes tint those
    surfaces with the accent, which fights syntax highlighting. */
-html[data-theme-id] :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock {
+html[data-theme-id]
+  :is(.chat-markdown, .composer-tiptap)
+  .chat-markdown-codeblock {
   --codeblock-background: var(--code-background);
   background-color: var(--code-background);
   border-color: var(--contrast-border);
@@ -1336,11 +1425,16 @@ html[data-theme-id] .chat-markdown pre {
   color: var(--code-foreground);
 }
 
-html[data-theme-id] :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock pre {
+html[data-theme-id]
+  :is(.chat-markdown, .composer-tiptap)
+  .chat-markdown-codeblock
+  pre {
   background-color: transparent;
 }
 
-html[data-theme-id] :is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock-header {
+html[data-theme-id]
+  :is(.chat-markdown, .composer-tiptap)
+  .chat-markdown-codeblock-header {
   color: color-mix(in srgb, var(--code-foreground) 72%, transparent);
 }
 
@@ -1385,10 +1479,18 @@ html[data-theme-id] [data-app-sidebar] {
   --sidebar-row-active: var(--app-theme-sidebar-row-active);
   --sidebar-row-selected: var(--app-theme-sidebar-row-selected);
   --sidebar-border: var(--app-theme-sidebar-border);
-  border-color: color-mix(in srgb, var(--contrast-sidebar-foreground) 10%, transparent);
+  border-color: color-mix(
+    in srgb,
+    var(--contrast-sidebar-foreground) 10%,
+    transparent
+  );
 
   @variant dark {
-    border-color: color-mix(in srgb, var(--contrast-sidebar-foreground) 8%, transparent);
+    border-color: color-mix(
+      in srgb,
+      var(--contrast-sidebar-foreground) 8%,
+      transparent
+    );
   }
 }
 
@@ -1423,52 +1525,92 @@ html[data-theme-id="orchid"] [data-app-sidebar] {
   );
   --contrast-input: color-mix(
     in srgb,
-    color-mix(in srgb, var(--input) var(--appearance-contrast-base), transparent),
+    color-mix(
+      in srgb,
+      var(--input) var(--appearance-contrast-base),
+      transparent
+    ),
     var(--foreground) var(--appearance-contrast-border-boost)
   );
   --contrast-border: color-mix(
     in srgb,
-    color-mix(in srgb, var(--border) var(--appearance-contrast-base), transparent),
+    color-mix(
+      in srgb,
+      var(--border) var(--appearance-contrast-base),
+      transparent
+    ),
     var(--foreground) var(--appearance-contrast-border-boost)
   );
   --contrast-foreground: color-mix(
     in oklab,
-    color-mix(in oklab, var(--foreground) var(--appearance-contrast-base), var(--background)),
+    color-mix(
+      in oklab,
+      var(--foreground) var(--appearance-contrast-base),
+      var(--background)
+    ),
     var(--appearance-contrast-target) var(--appearance-contrast-boost)
   );
   --contrast-muted-foreground: color-mix(
     in oklab,
-    color-mix(in oklab, var(--muted-foreground) var(--appearance-contrast-base), var(--background)),
+    color-mix(
+      in oklab,
+      var(--muted-foreground) var(--appearance-contrast-base),
+      var(--background)
+    ),
     var(--appearance-contrast-target) var(--appearance-contrast-boost)
   );
   --contrast-placeholder: color-mix(
     in oklab,
-    color-mix(in oklab, var(--placeholder) var(--appearance-contrast-base), var(--background)),
+    color-mix(
+      in oklab,
+      var(--placeholder) var(--appearance-contrast-base),
+      var(--background)
+    ),
     var(--appearance-contrast-target) var(--appearance-contrast-boost)
   );
   --contrast-secondary-label: color-mix(
     in oklab,
-    color-mix(in oklab, var(--secondary-label) var(--appearance-contrast-base), var(--background)),
+    color-mix(
+      in oklab,
+      var(--secondary-label) var(--appearance-contrast-base),
+      var(--background)
+    ),
     var(--appearance-contrast-target) var(--appearance-contrast-boost)
   );
   --contrast-icon-muted: color-mix(
     in oklab,
-    color-mix(in oklab, var(--icon-muted) var(--appearance-contrast-base), var(--background)),
+    color-mix(
+      in oklab,
+      var(--icon-muted) var(--appearance-contrast-base),
+      var(--background)
+    ),
     var(--appearance-contrast-target) var(--appearance-contrast-boost)
   );
   --contrast-card-foreground: color-mix(
     in oklab,
-    color-mix(in oklab, var(--card-foreground) var(--appearance-contrast-base), var(--card)),
+    color-mix(
+      in oklab,
+      var(--card-foreground) var(--appearance-contrast-base),
+      var(--card)
+    ),
     var(--appearance-contrast-target) var(--appearance-contrast-boost)
   );
   --contrast-popover-foreground: color-mix(
     in oklab,
-    color-mix(in oklab, var(--popover-foreground) var(--appearance-contrast-base), var(--popover)),
+    color-mix(
+      in oklab,
+      var(--popover-foreground) var(--appearance-contrast-base),
+      var(--popover)
+    ),
     var(--appearance-contrast-target) var(--appearance-contrast-boost)
   );
   --contrast-accent-foreground: color-mix(
     in oklab,
-    color-mix(in oklab, var(--accent-foreground) var(--appearance-contrast-base), var(--accent)),
+    color-mix(
+      in oklab,
+      var(--accent-foreground) var(--appearance-contrast-base),
+      var(--accent)
+    ),
     var(--appearance-contrast-target) var(--appearance-contrast-boost)
   );
   --contrast-secondary-foreground: color-mix(
@@ -1491,7 +1633,11 @@ html[data-theme-id="orchid"] [data-app-sidebar] {
   );
   --contrast-sidebar-foreground: color-mix(
     in oklab,
-    color-mix(in oklab, var(--sidebar-foreground) var(--appearance-contrast-base), var(--sidebar)),
+    color-mix(
+      in oklab,
+      var(--sidebar-foreground) var(--appearance-contrast-base),
+      var(--sidebar)
+    ),
     var(--appearance-contrast-target) var(--appearance-contrast-boost)
   );
   --contrast-sidebar-muted-foreground: color-mix(
@@ -1505,7 +1651,11 @@ html[data-theme-id="orchid"] [data-app-sidebar] {
   );
   --contrast-sidebar-border: color-mix(
     in srgb,
-    color-mix(in srgb, var(--sidebar-border) var(--appearance-contrast-base), transparent),
+    color-mix(
+      in srgb,
+      var(--sidebar-border) var(--appearance-contrast-base),
+      transparent
+    ),
     var(--sidebar-foreground) var(--appearance-contrast-border-boost)
   );
 }
@@ -1794,8 +1944,10 @@ code {
   text-decoration-color: color-mix(in srgb, currentcolor 45%, transparent);
 }
 
-.chat-markdown a:not(.chat-markdown-file-link, [data-markdown-image-link]):hover,
-.chat-markdown a:not(.chat-markdown-file-link, [data-markdown-image-link]):focus-visible {
+.chat-markdown
+  a:not(.chat-markdown-file-link, [data-markdown-image-link]):hover,
+.chat-markdown
+  a:not(.chat-markdown-file-link, [data-markdown-image-link]):focus-visible {
   text-decoration-color: currentcolor;
 }
 
@@ -1884,7 +2036,8 @@ code {
   background: var(--codeblock-background);
   padding: 0.75rem 0.875rem;
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--contrast-border) 78%, transparent) transparent;
+  scrollbar-color: color-mix(in srgb, var(--contrast-border) 78%, transparent)
+    transparent;
 }
 
 .chat-markdown pre code {
@@ -1916,7 +2069,8 @@ code {
 /* The language label in a block's corner: quiet, in the UI face. The first line of code keeps
    clear of it (a float as wide as the label; wider on touch, where the actions always show),
    so a long first line wraps or drops under the label rather than running behind it. */
-:is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock[data-corner-label] {
+:is(.chat-markdown, .composer-tiptap)
+  .chat-markdown-codeblock[data-corner-label] {
   & > .chat-markdown-codeblock-header > span:first-child {
     color: var(--contrast-muted-foreground);
     font-family: var(--font-sans);
@@ -1936,7 +2090,9 @@ code {
   }
 }
 
-:is(.chat-markdown, .composer-tiptap) .chat-markdown-codeblock[data-wrap="true"] pre {
+:is(.chat-markdown, .composer-tiptap)
+  .chat-markdown-codeblock[data-wrap="true"]
+  pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1946,7 +2102,10 @@ code {
    indentation. Each line is a block that knows its indent (--line-indent, codeLineIndent.ts);
    in a column the newlines between the lines draw nothing. The language label's float would
    narrow that whole column, so the first line keeps clear of the label by its own padding. */
-.chat-markdown .chat-markdown-codeblock[data-wrap="true"] .chat-markdown-shiki pre:has(.line) {
+.chat-markdown
+  .chat-markdown-codeblock[data-wrap="true"]
+  .chat-markdown-shiki
+  pre:has(.line) {
   & code {
     display: flex;
     flex-direction: column;
@@ -2035,7 +2194,8 @@ code {
 }
 
 .chat-markdown thead th {
-  border-bottom: 1px solid color-mix(in srgb, var(--contrast-border) 60%, transparent);
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--contrast-border) 60%, transparent);
   padding-block: 0.5rem;
   /* Column names are labels: a size down and muted, so the figures are what is read. */
   color: var(--contrast-muted-foreground);
@@ -2045,7 +2205,8 @@ code {
 }
 
 .chat-markdown tbody td {
-  border-bottom: 1px solid color-mix(in srgb, var(--contrast-border) 60%, transparent);
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--contrast-border) 60%, transparent);
 }
 
 /* Collapsed (default): single-line cells truncate so arbitrary chat content
@@ -2091,8 +2252,14 @@ code {
   /* A modified file's mark, a selected line's tint and bar: ink, not the diff theme's blue
      (#009fff). Added and removed keep their colours, and syntax its theme's. */
   --diffs-modified-color-override: var(--foreground);
-  --diff-addition-foreground: light-dark(var(--color-emerald-600), var(--color-emerald-400));
-  --diff-deletion-foreground: light-dark(var(--color-red-600), var(--color-red-400));
+  --diff-addition-foreground: light-dark(
+    var(--color-emerald-600),
+    var(--color-emerald-400)
+  );
+  --diff-deletion-foreground: light-dark(
+    var(--color-red-600),
+    var(--color-red-400)
+  );
 }
 
 /* What a changed line is filled with in a diff (diffRendering.ts mixes it into the code
@@ -2100,7 +2267,9 @@ code {
    ones that came out as olive and brown over a dark gray; a clear green and red at the same
    strength read as added and removed, and leave the syntax over them legible. A custom theme
    and the blue-orange scheme keep their own colours. */
-:root:not([data-theme-id]:not([data-theme-id=""])):not([data-diff-color-scheme="blue-orange"]) {
+:root:not([data-theme-id]:not([data-theme-id=""])):not(
+    [data-diff-color-scheme="blue-orange"]
+  ) {
   --diff-addition-fill: light-dark(var(--diff-addition), rgb(46 160 67));
   --diff-deletion-fill: light-dark(var(--diff-deletion), rgb(248 81 73));
 }
@@ -2329,10 +2498,12 @@ code {
   }
   [data-chat-canvas] .messages-timeline-scroll {
     padding-inline-start: calc(
-      0.75rem + var(--chat-lane-inset-start, 0px) - var(--chat-timeline-gutter, 0px)
+      0.75rem + var(--chat-lane-inset-start, 0px) -
+        var(--chat-timeline-gutter, 0px)
     );
     padding-inline-end: calc(
-      0.75rem + var(--chat-lane-inset-end, 0px) - var(--chat-timeline-gutter, 0px)
+      0.75rem + var(--chat-lane-inset-end, 0px) -
+        var(--chat-timeline-gutter, 0px)
     );
   }
   .chat-scroll-to-bottom,
@@ -2345,14 +2516,18 @@ code {
       padding-inline-start: calc(
         env(safe-area-inset-left) + 3rem + var(--chat-lane-inset-start, 0px)
       );
-      padding-inline-end: calc(env(safe-area-inset-right) + 3rem + var(--chat-lane-inset-end, 0px));
+      padding-inline-end: calc(
+        env(safe-area-inset-right) + 3rem + var(--chat-lane-inset-end, 0px)
+      );
     }
     [data-chat-canvas] .messages-timeline-scroll {
       padding-inline-start: calc(
-        3rem + var(--chat-lane-inset-start, 0px) - var(--chat-timeline-gutter, 0px)
+        3rem + var(--chat-lane-inset-start, 0px) -
+          var(--chat-timeline-gutter, 0px)
       );
       padding-inline-end: calc(
-        3rem + var(--chat-lane-inset-end, 0px) - var(--chat-timeline-gutter, 0px)
+        3rem + var(--chat-lane-inset-end, 0px) -
+          var(--chat-timeline-gutter, 0px)
       );
     }
   }
@@ -2399,7 +2574,11 @@ code {
 }
 
 html[data-theme-id] .chat-backdrop {
-  --chat-backdrop-1: color-mix(in oklch, var(--app-theme-canvas), var(--app-theme-accent) 42%);
+  --chat-backdrop-1: color-mix(
+    in oklch,
+    var(--app-theme-canvas),
+    var(--app-theme-accent) 42%
+  );
   --chat-backdrop-2: color-mix(
     in oklch,
     var(--app-theme-canvas),
@@ -2453,7 +2632,9 @@ html[data-theme-id] .chat-backdrop {
   :root {
     --shell-gap: 0.5rem;
     /* What is fixed to the window's top sits on the main view's title bar, inside its 1px edge. */
-    --workspace-controls-top: calc(env(titlebar-area-y, 0px) + var(--shell-gap) + 1px);
+    --workspace-controls-top: calc(
+      env(titlebar-area-y, 0px) + var(--shell-gap) + 1px
+    );
   }
 
   /* The scrollers that run the main view's full height (the timeline, the settings pages) keep
@@ -2482,7 +2663,9 @@ html[data-theme-id] .chat-backdrop {
     margin-left: var(--shell-gap);
   }
   [data-sidebar-state="collapsed"] {
-    --workspace-controls-left: calc(env(safe-area-inset-left) + var(--shell-gap) + 1px + 0.75rem);
+    --workspace-controls-left: calc(
+      env(safe-area-inset-left) + var(--shell-gap) + 1px + 0.75rem
+    );
     --workspace-titlebar-content-left: calc(
       var(--workspace-controls-left) + var(--workspace-titlebar-control-size) +
         var(--workspace-titlebar-control-gap)

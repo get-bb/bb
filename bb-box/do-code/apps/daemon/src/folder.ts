@@ -43,4 +43,5 @@ export function daemonFolder(options: {
 }
 
 /** The same server, written either way: trailing slashes do not count. */
-export const sameServer = (a: string, b: string) => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+export const sameServer = (a: string, b: string) =>
+  a.replace(/\/+$/, "") === b.replace(/\/+$/, "");

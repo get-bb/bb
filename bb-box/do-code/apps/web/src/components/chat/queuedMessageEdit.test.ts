@@ -7,7 +7,10 @@ import {
   type ComposerFileAttachment,
   type ComposerImageAttachment,
 } from "../../composerDraftStore";
-import { prepareQueuedEditAttachments, recoverQueuedMessageEdit } from "./queuedMessageEdit";
+import {
+  prepareQueuedEditAttachments,
+  recoverQueuedMessageEdit,
+} from "./queuedMessageEdit";
 
 const environmentId = EnvironmentId.make("remote-environment");
 const threadTarget = scopeThreadRef(ThreadId.make("thread:edit"));
@@ -39,7 +42,10 @@ const uploadedFile = {
 
 describe("queued message file edits", () => {
   beforeEach(() => {
-    useComposerDraftStore.setState({ draftsByThreadKey: {}, draftThreadsByThreadKey: {} });
+    useComposerDraftStore.setState({
+      draftsByThreadKey: {},
+      draftThreadsByThreadKey: {},
+    });
   });
 
   it.each([
@@ -91,9 +97,15 @@ describe("queued message file edits", () => {
     store.setPrompt(editTarget, "Original message");
     store.addFiles(editTarget, [file]);
     expect(
-      recoverQueuedMessageEdit({ editTarget, threadTarget, originalText: "Original message" }),
+      recoverQueuedMessageEdit({
+        editTarget,
+        threadTarget,
+        originalText: "Original message",
+      }),
     ).toBe("kept");
-    expect(store.getComposerDraft(threadTarget)?.prompt).toBe("Original message");
+    expect(store.getComposerDraft(threadTarget)?.prompt).toBe(
+      "Original message",
+    );
     expect(store.getComposerDraft(threadTarget)?.files).toEqual([file]);
     expect(store.getComposerDraft(editTarget)).toBeNull();
   });
@@ -107,7 +119,9 @@ describe("queued message file edits", () => {
       uploadEnvironmentId: environmentId,
     };
     store.addFiles(editTarget, [uploaded]);
-    expect(recoverQueuedMessageEdit({ editTarget, threadTarget, originalText: "" })).toBe("kept");
+    expect(
+      recoverQueuedMessageEdit({ editTarget, threadTarget, originalText: "" }),
+    ).toBe("kept");
     expect(store.getComposerDraft(threadTarget)?.files).toEqual([uploaded]);
   });
 
@@ -115,9 +129,9 @@ describe("queued message file edits", () => {
     const store = useComposerDraftStore.getState();
     store.setPrompt(threadTarget, "Separate draft");
     store.addFiles(editTarget, [file]);
-    expect(recoverQueuedMessageEdit({ editTarget, threadTarget, originalText: "" })).toBe(
-      "discarded",
-    );
+    expect(
+      recoverQueuedMessageEdit({ editTarget, threadTarget, originalText: "" }),
+    ).toBe("discarded");
     expect(store.getComposerDraft(threadTarget)?.prompt).toBe("Separate draft");
     expect(store.getComposerDraft(editTarget)).toBeNull();
   });

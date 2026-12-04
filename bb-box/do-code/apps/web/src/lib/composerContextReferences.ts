@@ -1,4 +1,7 @@
-import type { ComposerContextId, ComposerContextKind } from "@do-code/shared/types";
+import type {
+  ComposerContextId,
+  ComposerContextKind,
+} from "@do-code/shared/types";
 import {
   collectComposerContextReferences,
   formatComposerContextReference,
@@ -16,10 +19,14 @@ export function producerIdFromComposerContextId(
   contextId: string,
 ): string {
   const prefix = `${kind}_`;
-  return contextId.startsWith(prefix) ? contextId.slice(prefix.length) : contextId;
+  return contextId.startsWith(prefix)
+    ? contextId.slice(prefix.length)
+    : contextId;
 }
 
-export function formatInlineContextReference(reference: ComposerContextReference): string {
+export function formatInlineContextReference(
+  reference: ComposerContextReference,
+): string {
   return formatComposerContextReference({
     kind: reference.kind,
     contextId: reference.contextId as ComposerContextId,
@@ -29,7 +36,11 @@ export function formatInlineContextReference(reference: ComposerContextReference
 
 export function collectInlineContextIds(prompt: string): string[] {
   return Array.from(
-    new Set(collectComposerContextReferences(prompt).map((occurrence) => occurrence.contextId)),
+    new Set(
+      collectComposerContextReferences(prompt).map(
+        (occurrence) => occurrence.contextId,
+      ),
+    ),
   );
 }
 
@@ -38,7 +49,13 @@ export function stripInlineContextReferences(prompt: string): string {
 }
 
 function isBoundaryWhitespace(char: string | undefined): boolean {
-  return char === undefined || char === " " || char === "\n" || char === "\t" || char === "\r";
+  return (
+    char === undefined ||
+    char === " " ||
+    char === "\n" ||
+    char === "\t" ||
+    char === "\r"
+  );
 }
 
 export function inlineContextReferenceReplacement(
@@ -46,8 +63,14 @@ export function inlineContextReferenceReplacement(
   selection: { start: number; end: number },
   references: ReadonlyArray<ComposerContextReference>,
 ): { start: number; end: number; text: string } {
-  const start = Math.max(0, Math.min(prompt.length, Math.floor(selection.start)));
-  const end = Math.max(start, Math.min(prompt.length, Math.floor(selection.end)));
+  const start = Math.max(
+    0,
+    Math.min(prompt.length, Math.floor(selection.start)),
+  );
+  const end = Math.max(
+    start,
+    Math.min(prompt.length, Math.floor(selection.end)),
+  );
   const needsLeadingSpace = !isBoundaryWhitespace(prompt[start - 1]);
   return {
     start,
@@ -61,9 +84,11 @@ export function insertInlineContextReference(
   cursorInput: number,
   reference: ComposerContextReference,
 ): { prompt: string; cursor: number } {
-  const edit = inlineContextReferenceReplacement(prompt, { start: cursorInput, end: cursorInput }, [
-    reference,
-  ]);
+  const edit = inlineContextReferenceReplacement(
+    prompt,
+    { start: cursorInput, end: cursorInput },
+    [reference],
+  );
   return {
     prompt: `${prompt.slice(0, edit.start)}${edit.text}${prompt.slice(edit.end)}`,
     cursor: edit.start + edit.text.length,

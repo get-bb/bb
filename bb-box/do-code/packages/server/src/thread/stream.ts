@@ -8,7 +8,10 @@ const SSE_HEARTBEAT_MS = 15_000;
  * what the client missed into the newest state.
  */
 export function eventStream(
-  setup: (emit: (value: unknown) => Promise<void>, close: () => void) => Promise<() => void>,
+  setup: (
+    emit: (value: unknown) => Promise<void>,
+    close: () => void,
+  ) => Promise<() => void>,
 ): Response {
   let teardown: (() => void) | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;

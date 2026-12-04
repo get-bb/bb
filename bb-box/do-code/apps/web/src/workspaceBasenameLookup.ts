@@ -18,7 +18,10 @@ export interface WorkspaceEntryCandidate {
 }
 
 function basenameOfPath(path: string): string {
-  const separatorIndex = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  const separatorIndex = Math.max(
+    path.lastIndexOf("/"),
+    path.lastIndexOf("\\"),
+  );
   return separatorIndex >= 0 ? path.slice(separatorIndex + 1) : path;
 }
 
@@ -50,16 +53,27 @@ export function pickWorkspaceBasenameMatch(
 }
 
 // Repository-relative paths can repeat the project's suffix in subfolder projects.
-export function stripRepeatedWorkspacePrefix(relativePath: string, cwd: string): string | null {
+export function stripRepeatedWorkspacePrefix(
+  relativePath: string,
+  cwd: string,
+): string | null {
   if (isAbsolutePath(relativePath)) return null;
   const pathSegments = relativePath.split(/[\\/]+/);
   const cwdSegments = cwd.split(/[\\/]+/).filter(Boolean);
   const fold = isWindowsAbsolutePath(cwd)
     ? (segment: string | undefined) => segment?.toLowerCase()
     : (segment: string | undefined) => segment;
-  for (let count = Math.min(cwdSegments.length, pathSegments.length - 1); count > 0; count--) {
+  for (
+    let count = Math.min(cwdSegments.length, pathSegments.length - 1);
+    count > 0;
+    count--
+  ) {
     const prefix = cwdSegments.slice(-count);
-    if (prefix.every((segment, index) => fold(segment) === fold(pathSegments[index]))) {
+    if (
+      prefix.every(
+        (segment, index) => fold(segment) === fold(pathSegments[index]),
+      )
+    ) {
       return pathSegments.slice(count).join("/") || null;
     }
   }

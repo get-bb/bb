@@ -5,7 +5,9 @@ import { signInAnswer } from "./ModelSignInsModel";
 describe("the answer to a sign-in's prompt", () => {
   it("is what was typed, without the space around it", () => {
     expect(signInAnswer({}, "  abc#state \n")).toBe("abc#state");
-    expect(signInAnswer({ allowEmpty: true }, " ghe.example.com ")).toBe("ghe.example.com");
+    expect(signInAnswer({ allowEmpty: true }, " ghe.example.com ")).toBe(
+      "ghe.example.com",
+    );
   });
 
   it("is not there yet while the field is empty", () => {

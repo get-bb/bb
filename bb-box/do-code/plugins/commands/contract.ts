@@ -49,8 +49,11 @@ export const commands = contract("commands", {
       next: Type.Number(),
       status: Type.Unsafe<JobStatus>(Type.String()),
     }),
-    description: "What a background command has printed, from an offset or the end of it",
-    doors: { http: { method: "GET", path: "/commands/:threadId/:jobId/output" } },
+    description:
+      "What a background command has printed, from an offset or the end of it",
+    doors: {
+      http: { method: "GET", path: "/commands/:threadId/:jobId/output" },
+    },
   }),
   /**
    * Start a command in the background for another plugin, as `bash` does with
@@ -112,6 +115,8 @@ export const commands = contract("commands", {
     input: Type.Object({ threadId: Type.String(), jobId: Type.String() }),
     output: JobShape,
     description: "Stop a background command and everything it started",
-    doors: { http: { method: "POST", path: "/commands/:threadId/:jobId/stop" } },
+    doors: {
+      http: { method: "POST", path: "/commands/:threadId/:jobId/stop" },
+    },
   }),
 });

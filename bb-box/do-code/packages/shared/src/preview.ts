@@ -2,7 +2,10 @@ import * as Schema from "effect/Schema";
 
 import { isLocalLoopbackHost } from "./hostClassification.ts";
 
-export function previewPdfAssetUrl(rawUrl: string, httpBaseUrl: string | null): string | null {
+export function previewPdfAssetUrl(
+  rawUrl: string,
+  httpBaseUrl: string | null,
+): string | null {
   if (httpBaseUrl === null) return null;
   try {
     const url = new URL(rawUrl);

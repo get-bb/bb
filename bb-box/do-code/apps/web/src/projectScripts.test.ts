@@ -73,13 +73,25 @@ describe("projectScripts helpers", () => {
       runOnSettle: false,
     } as const;
     expect(
-      buildProjectScript("setup", { ...input, runOnWorktreeCreate: true, waitForSetup: true }),
+      buildProjectScript("setup", {
+        ...input,
+        runOnWorktreeCreate: true,
+        waitForSetup: true,
+      }),
     ).toMatchObject({ runOnWorktreeCreate: true, async: false });
     expect(
-      buildProjectScript("setup", { ...input, runOnWorktreeCreate: true, waitForSetup: false }),
+      buildProjectScript("setup", {
+        ...input,
+        runOnWorktreeCreate: true,
+        waitForSetup: false,
+      }),
     ).not.toHaveProperty("async");
     expect(
-      buildProjectScript("setup", { ...input, runOnWorktreeCreate: false, waitForSetup: true }),
+      buildProjectScript("setup", {
+        ...input,
+        runOnWorktreeCreate: false,
+        waitForSetup: true,
+      }),
     ).not.toHaveProperty("async");
   });
 
@@ -90,22 +102,30 @@ describe("projectScripts helpers", () => {
     expect(projectScriptIdFromCommand("terminal.toggle")).toBeNull();
   });
 
-  it.each(["install-javascript-dependencies", "A", "a.b", "a b", "-a", "", "a".repeat(25)])(
+  it.each([
+    "install-javascript-dependencies",
+    "A",
+    "a.b",
+    "a b",
+    "-a",
+    "",
+    "a".repeat(25),
+  ])(
     "omits the shortcut for legacy script ID %j without crashing script menus",
     (id) => {
       const commands = ["lint", id, "test"].map(commandForProjectScript);
       expect(commands).toEqual(["script.lint.run", null, "script.test.run"]);
-      expect(commands.map((command) => shortcutLabelForCommand([], command))).toEqual([
-        null,
-        null,
-        null,
-      ]);
+      expect(
+        commands.map((command) => shortcutLabelForCommand([], command)),
+      ).toEqual([null, null, null]);
     },
   );
 
   it("preserves the exact ID at the shortcut length limit", () => {
     const id = "a".repeat(MAX_SCRIPT_ID_LENGTH);
-    expect(projectScriptIdFromCommand(commandForProjectScript(id) ?? "")).toBe(id);
+    expect(projectScriptIdFromCommand(commandForProjectScript(id) ?? "")).toBe(
+      id,
+    );
   });
 
   it("slugifies and dedupes project script ids", () => {
@@ -143,7 +163,9 @@ describe("projectScripts helpers", () => {
     expect(primaryProjectScript(scripts)?.id).toBe("test");
     expect(setupProjectScript(scripts)?.id).toBe("setup");
     expect(settleProjectScript(scripts)?.id).toBe("clean");
-    expect(primaryProjectScript(scripts.filter((script) => script.id === "clean"))).toBeNull();
+    expect(
+      primaryProjectScript(scripts.filter((script) => script.id === "clean")),
+    ).toBeNull();
   });
 
   it("labels every lifecycle role a script runs in", () => {
@@ -158,7 +180,9 @@ describe("projectScripts helpers", () => {
     expect(projectScriptMenuLabel({ ...script, runOnSettle: true })).toBe(
       "Both (setup, on settle)",
     );
-    expect(projectScriptMenuLabel({ ...script, runOnWorktreeCreate: false })).toBe("Both");
+    expect(
+      projectScriptMenuLabel({ ...script, runOnWorktreeCreate: false }),
+    ).toBe("Both");
   });
 
   it("moves the setup and settle roles to the script that claims them", () => {
@@ -180,13 +204,25 @@ describe("projectScripts helpers", () => {
     };
 
     expect(
-      releaseClaimedRoles(holder, { ...input, runOnWorktreeCreate: false, runOnSettle: true }),
+      releaseClaimedRoles(holder, {
+        ...input,
+        runOnWorktreeCreate: false,
+        runOnSettle: true,
+      }),
     ).toMatchObject({ runOnWorktreeCreate: true, runOnSettle: false });
     expect(
-      releaseClaimedRoles(holder, { ...input, runOnWorktreeCreate: true, runOnSettle: false }),
+      releaseClaimedRoles(holder, {
+        ...input,
+        runOnWorktreeCreate: true,
+        runOnSettle: false,
+      }),
     ).toMatchObject({ runOnWorktreeCreate: false, runOnSettle: true });
     expect(
-      releaseClaimedRoles(holder, { ...input, runOnWorktreeCreate: false, runOnSettle: false }),
+      releaseClaimedRoles(holder, {
+        ...input,
+        runOnWorktreeCreate: false,
+        runOnSettle: false,
+      }),
     ).toBe(holder);
   });
 

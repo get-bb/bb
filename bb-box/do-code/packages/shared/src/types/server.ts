@@ -4,10 +4,19 @@ import { IsoDateTime, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { ModelCapabilities } from "./model.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 
-const ServerProviderState = Schema.Literals(["ready", "warning", "error", "disabled"]);
+const ServerProviderState = Schema.Literals([
+  "ready",
+  "warning",
+  "error",
+  "disabled",
+]);
 type ServerProviderState = typeof ServerProviderState.Type;
 
-const ServerProviderAuthStatus = Schema.Literals(["authenticated", "unauthenticated", "unknown"]);
+const ServerProviderAuthStatus = Schema.Literals([
+  "authenticated",
+  "unauthenticated",
+  "unknown",
+]);
 type ServerProviderAuthStatus = typeof ServerProviderAuthStatus.Type;
 
 const ServerProviderAuth = Schema.Struct({
@@ -32,7 +41,8 @@ type ServerProviderModel = typeof ServerProviderModel.Type;
 const ServerProviderSlashCommandInput = Schema.Struct({
   hint: TrimmedNonEmptyString,
 });
-type ServerProviderSlashCommandInput = typeof ServerProviderSlashCommandInput.Type;
+type ServerProviderSlashCommandInput =
+  typeof ServerProviderSlashCommandInput.Type;
 
 export const ServerProviderSlashCommand = Schema.Struct({
   name: TrimmedNonEmptyString,
@@ -82,7 +92,9 @@ export const ServerProvider = Schema.Struct({
   slashCommands: Schema.Array(ServerProviderSlashCommand).pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
   ),
-  skills: Schema.Array(ServerProviderSkill).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  skills: Schema.Array(ServerProviderSkill).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
 });
 export type ServerProvider = typeof ServerProvider.Type;
 

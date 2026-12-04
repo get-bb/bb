@@ -10,7 +10,12 @@
  */
 import type { Browser, BrowserContextOptions, Page } from "playwright-core";
 import { launch } from "../../../platform/test/browsers.ts";
-import { appsDir, cleanUp, startPlatform, tempDir } from "../../../platform/test/platform.ts";
+import {
+  appsDir,
+  cleanUp,
+  startPlatform,
+  tempDir,
+} from "../../../platform/test/platform.ts";
 import { machinesApp, pairDaemon, stopDaemons } from "./helpers.ts";
 
 const out = process.argv[2] ?? "/tmp";
@@ -63,12 +68,20 @@ try {
   await signUp(bea, "Bea Hopper", "bea@example.com");
 
   // Ada pairs a laptop on the pairing page.
-  const laptop = await pairDaemon(`${platform.url}/open/machines`, "--name", "ada-laptop");
+  const laptop = await pairDaemon(
+    `${platform.url}/open/machines`,
+    "--name",
+    "ada-laptop",
+  );
   await ada.goto(laptop.verifyUrl);
   await frame(ada).getByRole("button", { name: "Confirm" }).click();
   await frame(ada).getByText("ada-laptop").first().waitFor();
   // And another is waiting, for a picture of the pairing page.
-  const waiting = await pairDaemon(`${platform.url}/open/machines`, "--name", "studio-mac");
+  const waiting = await pairDaemon(
+    `${platform.url}/open/machines`,
+    "--name",
+    "studio-mac",
+  );
 
   for (const [size, options] of Object.entries(sizes)) {
     for (const scheme of ["light", "dark"] as const) {
@@ -80,7 +93,9 @@ try {
       await frame(page).locator('[data-machine-row="ada-laptop"]').waitFor();
       await page.waitForTimeout(600);
       await shot(page, "1-ada");
-      await frame(page).getByRole("button", { name: "Share ada-laptop" }).click();
+      await frame(page)
+        .getByRole("button", { name: "Share ada-laptop" })
+        .click();
       await frame(page).locator('[data-share-dialog="ada-laptop"]').waitFor();
       await page.waitForTimeout(400);
       await shot(page, "3-share");

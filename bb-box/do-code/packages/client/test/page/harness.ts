@@ -68,7 +68,10 @@ export function emptyState(): ThreadState {
   };
 }
 
-export const text = (value: string): MessagePart => ({ type: "text", text: value });
+export const text = (value: string): MessagePart => ({
+  type: "text",
+  text: value,
+});
 export const userMessage = (
   id: string,
   value: string,
@@ -94,7 +97,14 @@ export const assistant = (
   replaces?: string,
 ): ThreadEvent => ({
   type: "message",
-  message: { id, role: "assistant", parts, status: "streaming", createdAt: at, ...extra },
+  message: {
+    id,
+    role: "assistant",
+    parts,
+    status: "streaming",
+    createdAt: at,
+    ...extra,
+  },
   ...(replaces === undefined ? {} : { replaces }),
 });
 export const request = (
@@ -128,23 +138,36 @@ export function fromGateway(gateway: {
   const viewer = {
     user: gateway.user,
     call: async (op: string, input: unknown) => {
-      const response = await gateway.call(`/api/v1/ops/${encodeURIComponent(op)}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(input),
-      });
-      const body = (await response.json().catch(() => undefined)) as { error?: string } | undefined;
+      const response = await gateway.call(
+        `/api/v1/ops/${encodeURIComponent(op)}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(input),
+        },
+      );
+      const body = (await response.json().catch(() => undefined)) as
+        | { error?: string }
+        | undefined;
       if (!response.ok)
-        throw new CallError(op, response.status, sentenceOf(response.status, body?.error));
+        throw new CallError(
+          op,
+          response.status,
+          sentenceOf(response.status, body?.error),
+        );
       return body;
     },
   } as unknown as Viewer;
   const threadEvents: ThreadEvents = async (_viewer, threadId, signal) => {
-    const response = await gateway.call(`/api/v1/threads/${encodeURIComponent(threadId)}/events`, {
-      headers: { accept: "text/event-stream" },
-      signal,
-    });
-    if (!response.ok || response.body === null) return { status: response.status };
+    const response = await gateway.call(
+      `/api/v1/threads/${encodeURIComponent(threadId)}/events`,
+      {
+        headers: { accept: "text/event-stream" },
+        signal,
+      },
+    );
+    if (!response.ok || response.body === null)
+      return { status: response.status };
     return readSse<ThreadEvent>(response.body);
   };
   return { viewer, threadEvents };

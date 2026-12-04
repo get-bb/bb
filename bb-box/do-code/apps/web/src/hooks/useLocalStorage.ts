@@ -6,7 +6,15 @@ import { useSyncExternalStore } from "react";
 export class LocalStorageOperationError extends Schema.TaggedError<LocalStorageOperationError>()(
   "LocalStorageOperationError",
   {
-    operation: Schema.Literals(["read", "decode", "encode", "update", "write", "remove", "notify"]),
+    operation: Schema.Literals([
+      "read",
+      "decode",
+      "encode",
+      "update",
+      "write",
+      "remove",
+      "notify",
+    ]),
     storageKey: Schema.String,
     cause: Schema.Defect(),
   },
@@ -31,21 +39,34 @@ const fallbackStorage: Storage = (() => {
 })();
 
 // do-code: what the page keeps lasts for the life of the frame (frameStorage).
-const getStorage = (): Storage => (typeof window !== "undefined" ? frameStorage : fallbackStorage);
+const getStorage = (): Storage =>
+  typeof window !== "undefined" ? frameStorage : fallbackStorage;
 
 const read = (key: string) => {
   try {
     return getStorage().getItem(key);
   } catch (cause) {
-    throw new LocalStorageOperationError({ operation: "read", storageKey: key, cause });
+    throw new LocalStorageOperationError({
+      operation: "read",
+      storageKey: key,
+      cause,
+    });
   }
 };
 
-const decode = <T, E>(key: string, schema: Schema.Codec<T, E>, value: string) => {
+const decode = <T, E>(
+  key: string,
+  schema: Schema.Codec<T, E>,
+  value: string,
+) => {
   try {
     return Schema.decodeSync(Schema.fromJsonString(schema))(value);
   } catch (cause) {
-    throw new LocalStorageOperationError({ operation: "decode", storageKey: key, cause });
+    throw new LocalStorageOperationError({
+      operation: "decode",
+      storageKey: key,
+      cause,
+    });
   }
 };
 
@@ -53,21 +74,36 @@ const encode = <T, E>(key: string, schema: Schema.Codec<T, E>, value: T) => {
   try {
     return Schema.encodeSync(Schema.fromJsonString(schema))(value);
   } catch (cause) {
-    throw new LocalStorageOperationError({ operation: "encode", storageKey: key, cause });
+    throw new LocalStorageOperationError({
+      operation: "encode",
+      storageKey: key,
+      cause,
+    });
   }
 };
 
-export const getLocalStorageItem = <T, E>(key: string, schema: Schema.Codec<T, E>): T | null => {
+export const getLocalStorageItem = <T, E>(
+  key: string,
+  schema: Schema.Codec<T, E>,
+): T | null => {
   const item = read(key);
   return item === null ? null : decode(key, schema, item);
 };
 
-export const setLocalStorageItem = <T, E>(key: string, value: T, schema: Schema.Codec<T, E>) => {
+export const setLocalStorageItem = <T, E>(
+  key: string,
+  value: T,
+  schema: Schema.Codec<T, E>,
+) => {
   const valueToSet = encode(key, schema, value);
   try {
     getStorage().setItem(key, valueToSet);
   } catch (cause) {
-    throw new LocalStorageOperationError({ operation: "write", storageKey: key, cause });
+    throw new LocalStorageOperationError({
+      operation: "write",
+      storageKey: key,
+      cause,
+    });
   }
 };
 
@@ -75,7 +111,11 @@ export const removeLocalStorageItem = (key: string) => {
   try {
     getStorage().removeItem(key);
   } catch (cause) {
-    throw new LocalStorageOperationError({ operation: "remove", storageKey: key, cause });
+    throw new LocalStorageOperationError({
+      operation: "remove",
+      storageKey: key,
+      cause,
+    });
   }
 };
 
@@ -94,7 +134,11 @@ function dispatchLocalStorageChange(key: string) {
       }),
     );
   } catch (cause) {
-    throw new LocalStorageOperationError({ operation: "notify", storageKey: key, cause });
+    throw new LocalStorageOperationError({
+      operation: "notify",
+      storageKey: key,
+      cause,
+    });
   }
 }
 
@@ -177,22 +221,39 @@ export function useLocalStorage<T, E>(
         onStoreChange();
       }
     };
-    const handleLocalChange = (event: CustomEvent<LocalStorageChangeDetail>) => {
+    const handleLocalChange = (
+      event: CustomEvent<LocalStorageChangeDetail>,
+    ) => {
       if (event.detail.key === key) {
         onStoreChange();
       }
     };
 
     window.addEventListener("storage", handleStorageChange);
-    window.addEventListener(LOCAL_STORAGE_CHANGE_EVENT, handleLocalChange as EventListener);
+    window.addEventListener(
+      LOCAL_STORAGE_CHANGE_EVENT,
+      handleLocalChange as EventListener,
+    );
     return () => {
       window.removeEventListener("storage", handleStorageChange);
-      window.removeEventListener(LOCAL_STORAGE_CHANGE_EVENT, handleLocalChange as EventListener);
+      window.removeEventListener(
+        LOCAL_STORAGE_CHANGE_EVENT,
+        handleLocalChange as EventListener,
+      );
     };
   };
 
-  const serializedValue = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  const storedValue = decodeOrInitial(key, schema, serializedValue, initialValue);
+  const serializedValue = useSyncExternalStore(
+    subscribe,
+    getSnapshot,
+    getSnapshot,
+  );
+  const storedValue = decodeOrInitial(
+    key,
+    schema,
+    serializedValue,
+    initialValue,
+  );
 
   const setValue = (value: T | ((val: T) => T)) => {
     writeLocalStorageValue(key, value, initialValue, schema);

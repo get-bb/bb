@@ -1,5 +1,8 @@
 import type { ClosedView, ClosedViewEntry } from "./closedViewStore";
-import { type ThreadRightPanelState, useRightPanelStore } from "./rightPanelStore";
+import {
+  type ThreadRightPanelState,
+  useRightPanelStore,
+} from "./rightPanelStore";
 
 export interface ReopenOwnerState {
   environmentKnown: boolean;
@@ -27,7 +30,8 @@ export function planNextReopen(
     }
     const alreadyOpen =
       entry.kind === "panel-tab"
-        ? owner.panel.isOpen && owner.panel.surfaces.some((s) => s.id === entry.surface.id)
+        ? owner.panel.isOpen &&
+          owner.panel.surfaces.some((s) => s.id === entry.surface.id)
         : false;
     if (alreadyOpen) {
       drop.push(entry);
@@ -50,13 +54,19 @@ export async function reopenClosedView(
   const surface = view.surface;
   if (
     !options.workspaceAvailable &&
-    (surface.kind === "files" || (surface.kind === "file" && !surface.attachment))
+    (surface.kind === "files" ||
+      (surface.kind === "file" && !surface.attachment))
   )
     return false;
   switch (surface.kind) {
     case "file":
       if (surface.attachment) panels.openAttachment(ref, surface.attachment);
-      else panels.openFile(ref, surface.relativePath, surface.revealLine ?? undefined);
+      else
+        panels.openFile(
+          ref,
+          surface.relativePath,
+          surface.revealLine ?? undefined,
+        );
       break;
     default:
       panels.open(ref, surface.kind);

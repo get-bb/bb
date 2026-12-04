@@ -40,14 +40,23 @@ function makeEditor(value: string): Editor & Disposable {
       ComposerCodeBlockExtension,
       ...ComposerBlockExtensions,
     ],
-    content: buildDocJson(value, (name) => ({ label: name, description: null })),
+    content: buildDocJson(value, (name) => ({
+      label: name,
+      description: null,
+    })),
   });
   return Object.assign(editor, { [Symbol.dispose]: () => editor.destroy() });
 }
 
-function splitLastItem(value: string, type: "listItem" | "taskItem", overrides: object) {
+function splitLastItem(
+  value: string,
+  type: "listItem" | "taskItem",
+  overrides: object,
+) {
   using editor = makeEditor(value);
-  editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)));
+  editor.view.dispatch(
+    editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)),
+  );
   editor.commands.splitListItem(type, overrides);
   editor.view.dispatch(editor.state.tr.insertText("b"));
   return serializeEditorDoc(editor.state.doc).value;
@@ -59,14 +68,17 @@ describe("splitting a list item", () => {
     ["+ a", { space: " " }, "+ a\n+ b"],
     ["- p\n  - a", { space: " " }, "- p\n  - a\n  - b"],
     ["3) a", { marker: "4)", space: " " }, "3) a\n4) b"],
-  ])("keeps the source marker and indent of %s", (value, overrides, expected) => {
-    expect(splitLastItem(value, "listItem", overrides)).toBe(expected);
-  });
+  ])(
+    "keeps the source marker and indent of %s",
+    (value, overrides, expected) => {
+      expect(splitLastItem(value, "listItem", overrides)).toBe(expected);
+    },
+  );
 
   it("keeps the indent of a nested task", () => {
-    expect(splitLastItem("- [ ] p\n  - [ ] a", "taskItem", { checked: false })).toBe(
-      "- [ ] p\n  - [ ] a\n  - [ ] b",
-    );
+    expect(
+      splitLastItem("- [ ] p\n  - [ ] a", "taskItem", { checked: false }),
+    ).toBe("- [ ] p\n  - [ ] a\n  - [ ] b");
   });
 });
 
@@ -77,7 +89,9 @@ function placeCaret(editor: Editor, text: string, offset = 0) {
       caret = pos + node.text!.indexOf(text) + offset;
     }
   });
-  editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, caret)));
+  editor.view.dispatch(
+    editor.state.tr.setSelection(TextSelection.create(editor.state.doc, caret)),
+  );
 }
 
 function storedDraft(editor: Editor) {
@@ -103,7 +117,9 @@ describe("Shift+Enter twice on an item", () => {
       if (node.isText && node.text === "x") caret = pos + 1;
     });
     editor.view.dispatch(
-      editor.state.tr.setSelection(TextSelection.create(editor.state.doc, caret)),
+      editor.state.tr.setSelection(
+        TextSelection.create(editor.state.doc, caret),
+      ),
     );
     expect(splitOrLiftListItem(editor)).toBe(true);
     expect(splitOrLiftListItem(editor)).toBe(true);
@@ -130,13 +146,16 @@ describe("Shift+Enter in the middle of an ordered list", () => {
 });
 
 describe("Shift+Enter on an empty task under a bullet", () => {
-  it.each(["- a\n  - [ ] x", "- [ ] a\n  - x"])("in %j keeps the draft honest", (value) => {
-    using editor = makeEditor(value);
-    placeCaret(editor, "x", 1);
-    splitOrLiftListItem(editor);
-    splitOrLiftListItem(editor);
-    storedDraft(editor);
-  });
+  it.each(["- a\n  - [ ] x", "- [ ] a\n  - x"])(
+    "in %j keeps the draft honest",
+    (value) => {
+      using editor = makeEditor(value);
+      placeCaret(editor, "x", 1);
+      splitOrLiftListItem(editor);
+      splitOrLiftListItem(editor);
+      storedDraft(editor);
+    },
+  );
 });
 
 describe("Backspace at the start of a line", () => {
@@ -158,12 +177,15 @@ describe("Backspace at the start of a line", () => {
   it.each([
     ["- a\n```\nl1\nl2\n```", "- a\nl1\nl2"],
     ["p\n```ts\nl1\n```", "p\nl1"],
-  ])("removes the fence of %j rather than joining its code up", (value, expected) => {
-    using editor = makeEditor(value);
-    placeCaret(editor, "l1");
-    editor.commands.keyboardShortcut("Backspace");
-    expect(storedDraft(editor)).toBe(expected);
-  });
+  ])(
+    "removes the fence of %j rather than joining its code up",
+    (value, expected) => {
+      using editor = makeEditor(value);
+      placeCaret(editor, "l1");
+      editor.commands.keyboardShortcut("Backspace");
+      expect(storedDraft(editor)).toBe(expected);
+    },
+  );
 });
 
 describe("Delete at the end of a line", () => {
@@ -178,19 +200,27 @@ describe("Delete at the end of a line", () => {
     expect(storedDraft(editor)).toBe(expected);
   });
 
-  it.each(["- a\n```\nl1\n```", "a\n```\nl1\n```"])("leaves the fence in %j alone", (value) => {
-    using editor = makeEditor(value);
-    placeCaret(editor, "a", 1);
-    editor.commands.keyboardShortcut("Delete");
-    expect(storedDraft(editor)).toBe(value);
-  });
+  it.each(["- a\n```\nl1\n```", "a\n```\nl1\n```"])(
+    "leaves the fence in %j alone",
+    (value) => {
+      using editor = makeEditor(value);
+      placeCaret(editor, "a", 1);
+      editor.commands.keyboardShortcut("Delete");
+      expect(storedDraft(editor)).toBe(value);
+    },
+  );
 });
 
 describe("blocks that a list item or quote cannot hold", () => {
   it("puts lines pasted at the end of an item after the list", () => {
     using editor = makeEditor("- a");
-    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)));
-    const lines = buildTiptapContent("one\ntwo", (name) => ({ label: name, description: null }));
+    editor.view.dispatch(
+      editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)),
+    );
+    const lines = buildTiptapContent("one\ntwo", (name) => ({
+      label: name,
+      description: null,
+    }));
     editor.commands.insertContent(lines);
     expect(storedDraft(editor)).toBe("- a\none\ntwo");
   });
@@ -216,7 +246,9 @@ describe("[ ] typed at the start of a bullet item", () => {
     placeCaret(editor, "[ ]x");
     const from = editor.state.selection.from;
     editor.view.dispatch(
-      editor.state.tr.setSelection(TextSelection.create(editor.state.doc, from + 3)),
+      editor.state.tr.setSelection(
+        TextSelection.create(editor.state.doc, from + 3),
+      ),
     );
     const { tr } = editor.state;
     convertBulletItemToTask(tr, from, from + 3, false);
@@ -231,11 +263,16 @@ describe("a rule at the end of the draft", () => {
   it("keeps an empty line after it to type on", () => {
     using editor = makeEditor("a\n---");
     editor.view.dispatch(
-      editor.state.tr.delete(editor.state.doc.content.size - 2, editor.state.doc.content.size),
+      editor.state.tr.delete(
+        editor.state.doc.content.size - 2,
+        editor.state.doc.content.size,
+      ),
     );
     expect(editor.state.doc.lastChild?.type.name).toBe("paragraph");
     expect(storedDraft(editor)).toBe("a\n---");
-    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)));
+    editor.view.dispatch(
+      editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)),
+    );
     editor.view.dispatch(editor.state.tr.insertText("b"));
     expect(storedDraft(editor)).toBe("a\n---\nb");
   });

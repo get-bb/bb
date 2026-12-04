@@ -28,7 +28,13 @@ const worktree: Worktree = {
 const listed: WorktreeList = {
   worktrees: [worktree],
   unreachable: [],
-  rules: { threadDeleted: true, archivedDays: 7, prMerged: true, idleDays: null, keepAtMost: null },
+  rules: {
+    threadDeleted: true,
+    archivedDays: 7,
+    prMerged: true,
+    idleDays: null,
+    keepAtMost: null,
+  },
   lastRun: null,
 };
 vi.mock(import("./WorktreesModel"), async (original) => {
@@ -65,12 +71,16 @@ describe("Worktrees settings", () => {
       container,
       router: "/settings/worktrees",
     });
-    await expect.poll(() => container.querySelector("[data-worktree-row]")).not.toBeNull();
+    await expect
+      .poll(() => container.querySelector("[data-worktree-row]"))
+      .not.toBeNull();
 
     const visibleHeadings = [...container.querySelectorAll("h1, h2, h3")]
       .filter((heading) => box(heading).width > 1)
       .map((heading) => heading.textContent?.trim());
-    expect(visibleHeadings.filter((text) => text === "Worktrees")).toHaveLength(1);
+    expect(visibleHeadings.filter((text) => text === "Worktrees")).toHaveLength(
+      1,
+    );
 
     const title = [...container.querySelectorAll("h1")].find(
       (heading) => heading.textContent === "Worktrees",
@@ -84,7 +94,9 @@ describe("Worktrees settings", () => {
     for (const label of ["Sizes", "Remove merged and orphaned", "Remove"]) {
       const button =
         screen.container.querySelector(`button[aria-label="${label}"]`) ??
-        [...screen.container.querySelectorAll("button")].find((one) => one.textContent === label)!;
+        [...screen.container.querySelectorAll("button")].find(
+          (one) => one.textContent === label,
+        )!;
       expect(box(button).right, label).toBeLessThanOrEqual(page.right);
       expect(box(button).top, label).toBeGreaterThanOrEqual(box(title).bottom);
     }

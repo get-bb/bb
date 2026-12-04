@@ -19,8 +19,16 @@ describe("a pull request's status on a row", () => {
     expect(pullRequestStatusOf(pr)).toBeNull();
   });
   it("is its state and title, with the kind of host its address is at", () => {
-    expect(pullRequestStatusOf({ ...pr, head: "feature", base: "main" })).toEqual({
-      pr: { number: 42, url: pr.url, title: "Change", state: "merged", isDraft: false },
+    expect(
+      pullRequestStatusOf({ ...pr, head: "feature", base: "main" }),
+    ).toEqual({
+      pr: {
+        number: 42,
+        url: pr.url,
+        title: "Change",
+        state: "merged",
+        isDraft: false,
+      },
       hostKind: "gitlab",
     });
   });
@@ -32,7 +40,13 @@ describe("a pull request's status on a row", () => {
     ["https://github.com/owner/repo/pull/42", "github"],
   ])("classifies %s as %s", (url, kind) => {
     expect(
-      pullRequestStatusOf({ ...pr, url, state: "open", head: "feature", base: "main" })?.hostKind,
+      pullRequestStatusOf({
+        ...pr,
+        url,
+        state: "open",
+        head: "feature",
+        base: "main",
+      })?.hostKind,
     ).toBe(kind);
   });
 });

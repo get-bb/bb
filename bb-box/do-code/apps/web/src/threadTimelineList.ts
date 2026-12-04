@@ -6,7 +6,11 @@
 // the thread's own (`pastPageItems`).
 import { threadRunsOf, type ThreadRuns } from "@do-code/client/runs";
 import { hasPast, type ThreadPast } from "@do-code/client/thread";
-import type { ChatMessage, ThreadState, ThreadSummary } from "@do-code/protocol";
+import type {
+  ChatMessage,
+  ThreadState,
+  ThreadSummary,
+} from "@do-code/protocol";
 import type { AnsweredRequest } from "@do-code/client/page/aliases";
 import { ORDINAL_STEP, PAST_ORDINALS } from "./threadTimeline";
 import type {
@@ -27,14 +31,21 @@ export const WINDOW_BYTES = 200_000;
 const WINDOW_TO_TURN = 25;
 
 /** The thread's own rows and the runs whose queued message never reached it (`cancelledRuns`). */
-export type OwnRows = { readonly own: OwnItems; readonly cancelled: ReadonlySet<string> };
+export type OwnRows = {
+  readonly own: OwnItems;
+  readonly cancelled: ReadonlySet<string>;
+};
 
 const cancelledOf = new WeakMap<ThreadRuns, ReadonlySet<string>>();
 /** The runs of messages that left the queue undelivered: their messages are no rows of the chat. */
 export function cancelledRuns(runs: ThreadRuns): ReadonlySet<string> {
   let cancelled = cancelledOf.get(runs);
   if (cancelled === undefined) {
-    cancelled = new Set(runs.runs.filter((run) => run.status === "cancelled").map((run) => run.id));
+    cancelled = new Set(
+      runs.runs
+        .filter((run) => run.status === "cancelled")
+        .map((run) => run.id),
+    );
     cancelledOf.set(runs, cancelled);
   }
   return cancelled;
@@ -53,9 +64,13 @@ const shown = (item: Item, cancelled: ReadonlySet<string>): boolean =>
   );
 
 /** The shown rows of a place, in order. */
-function shownAt({ own, cancelled }: OwnRows, place: number): ReadonlyArray<Item> {
+function shownAt(
+  { own, cancelled }: OwnRows,
+  place: number,
+): ReadonlyArray<Item> {
   const items = own.at(place);
-  if (cancelled.size === 0 || items.every((item) => shown(item, cancelled))) return items;
+  if (cancelled.size === 0 || items.every((item) => shown(item, cancelled)))
+    return items;
   return items.filter((item) => shown(item, cancelled));
 }
 
@@ -76,7 +91,10 @@ function weightOf(item: Item): number {
  * their turn where that is a few rows further. Undefined where every one below fits: there is
  * nothing before the window. Only the rows it looks at are made.
  */
-export function windowStart(rows: OwnRows, below = Number.POSITIVE_INFINITY): number | undefined {
+export function windowStart(
+  rows: OwnRows,
+  below = Number.POSITIVE_INFINITY,
+): number | undefined {
   // The shown rows from the latest back, made a place at a time as they are asked for.
   const back: Item[] = [];
   let place = rows.own.places;
@@ -101,7 +119,11 @@ export function windowStart(rows: OwnRows, below = Number.POSITIVE_INFINITY): nu
   }
   if (row(index + 1) === undefined) return undefined;
   // A few more to the start of the turn, so that the window does not begin within an answer.
-  for (let turn = index; turn <= index + WINDOW_TO_TURN && row(turn) !== undefined; turn += 1) {
+  for (
+    let turn = index;
+    turn <= index + WINDOW_TO_TURN && row(turn) !== undefined;
+    turn += 1
+  ) {
     if (row(turn)!.type !== "user_message") continue;
     return row(turn + 1) === undefined ? undefined : row(turn)!.ordinal;
   }
@@ -119,7 +141,10 @@ const sameId = (id: string) => id;
  */
 export function createPastItems() {
   const made = new WeakMap<readonly ChatMessage[], ReadonlyArray<Item>>();
-  let previous: { pages: readonly (readonly ChatMessage[])[]; items: ReadonlyArray<Item> } = {
+  let previous: {
+    pages: readonly (readonly ChatMessage[])[];
+    items: ReadonlyArray<Item>;
+  } = {
     pages: [],
     items: [],
   };
@@ -155,7 +180,10 @@ function pageItems(
   if (messages.length === 0) return [];
   // A message's rows are numbered from (its place + 1) steps: the oldest here goes this far
   // below the thread's own first.
-  const ordinalBase = Math.max(0, PAST_ORDINALS - (served + messages.length + 1) * ORDINAL_STEP);
+  const ordinalBase = Math.max(
+    0,
+    PAST_ORDINALS - (served + messages.length + 1) * ORDINAL_STEP,
+  );
   const state: ThreadState = {
     ...chat.state,
     messages: [...messages],
@@ -177,7 +205,8 @@ function pageItems(
     cancelled: cancelledRuns(runs),
   };
   const items: Item[] = [];
-  for (let place = 0; place < rows.own.places; place += 1) items.push(...shownAt(rows, place));
+  for (let place = 0; place < rows.own.places; place += 1)
+    items.push(...shownAt(rows, place));
   return items;
 }
 
@@ -197,7 +226,9 @@ export function createTimelineList() {
     const { own } = rows;
     const items: Item[] = [...past];
     const first =
-      start === undefined ? 0 : Math.max(0, Math.floor((start - own.ordinalBase) / ORDINAL_STEP));
+      start === undefined
+        ? 0
+        : Math.max(0, Math.floor((start - own.ordinalBase) / ORDINAL_STEP));
     for (let place = first; place < own.places; place += 1) {
       for (const item of shownAt(rows, place))
         if (start === undefined || item.ordinal >= start) items.push(item);
@@ -289,7 +320,11 @@ export function createThreadTimeline() {
   const pastItems = createPastItems();
   const list = createTimelineList();
   let previous = NO_TIMELINE;
-  return (source: TimelineSource, window: TimelineWindow, pagedIn: number): ThreadTimeline => {
+  return (
+    source: TimelineSource,
+    window: TimelineWindow,
+    pagedIn: number,
+  ): ThreadTimeline => {
     const { state, summary, runs, idOf, answered, past } = source;
     if (state === undefined || summary === undefined || runs === undefined) {
       previous = NO_TIMELINE;
@@ -308,7 +343,8 @@ export function createThreadTimeline() {
       window.pagedIn = pagedIn;
     }
     for (; window.pagedIn < pagedIn; window.pagedIn += 1)
-      if (window.start !== undefined) window.start = windowStart(rows, window.start);
+      if (window.start !== undefined)
+        window.start = windowStart(rows, window.start);
     const shown = list(rows, window.start, pastItems(chat, past.pages));
     const hasMoreHistory = window.start !== undefined || past.more;
     const history =
@@ -318,7 +354,11 @@ export function createThreadTimeline() {
         ? previous.history
         : { hasMoreHistory, loading: past.loading, error: past.error };
     const windowed = window.start !== undefined;
-    if (shown !== previous.rows || history !== previous.history || windowed !== previous.windowed)
+    if (
+      shown !== previous.rows ||
+      history !== previous.history ||
+      windowed !== previous.windowed
+    )
       previous = { rows: shown, history, windowed };
     return previous;
   };

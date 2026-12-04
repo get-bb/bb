@@ -28,21 +28,26 @@ const jon = person("jon");
 const priya = person("priya");
 
 async function database() {
-  const { app } = openNodeAppDatabase(join(mkdtempSync(join(tmpdir(), "dc-teams-")), "app.sqlite"));
+  const { app } = openNodeAppDatabase(
+    join(mkdtempSync(join(tmpdir(), "dc-teams-")), "app.sqlite"),
+  );
   await migrateAppDatabase(app);
   return app;
 }
 
 /** The server's members, with Maya its owner and Sawyer and Jon members, as the platform says. */
 async function team(db: Awaited<ReturnType<typeof database>>) {
-  for (const [at, who] of [maya, sawyer, jon].entries()) await admitMember(db, who, 1_000 + at);
+  for (const [at, who] of [maya, sawyer, jon].entries())
+    await admitMember(db, who, 1_000 + at);
 }
 
 describe("the members", () => {
   it("are everyone the platform has said is a member, with the role it said last", async () => {
     const db = await database();
     await team(db);
-    expect((await listPeople(db)).map((member) => [member.name, member.email])).toEqual([
+    expect(
+      (await listPeople(db)).map((member) => [member.name, member.email]),
+    ).toEqual([
       ["Maya", "maya@example.com"],
       ["Sawyer", "sawyer@example.com"],
       ["Jon", "jon@example.com"],
@@ -52,16 +57,23 @@ describe("the members", () => {
     expect(await isMember(db, "jon")).toBe(true);
     // What the platform says next is what is kept: a new name, a new role.
     await admitMember(db, { ...jon, name: "Jonathan", role: "owner" });
-    expect((await listPeople(db)).find((member) => member.id === "jon")).toMatchObject({
+    expect(
+      (await listPeople(db)).find((member) => member.id === "jon"),
+    ).toMatchObject({
       name: "Jonathan",
     });
-    const role = await db.get<{ role: string }>("SELECT role FROM docode_people WHERE id = 'jon'");
+    const role = await db.get<{ role: string }>(
+      "SELECT role FROM docode_people WHERE id = 'jon'",
+    );
     expect(role?.role).toBe("owner");
     // Someone it removed is not listed, and nothing it says after admits them again.
     await removeMember(db, "jon");
     expect(await isMember(db, "jon")).toBe(false);
     expect(await admitMember(db, jon)).toBe(false);
-    expect((await listPeople(db)).map((member) => member.id)).toEqual(["maya", "sawyer"]);
+    expect((await listPeople(db)).map((member) => member.id)).toEqual([
+      "maya",
+      "sawyer",
+    ]);
   });
 
   it("all read a shared thread, only its creator writes in it, and a private one is its creator's alone", async () => {
@@ -83,8 +95,11 @@ describe("the members", () => {
         userId,
         role,
       );
-    const refusal = async (userId: string, threadId: string, need: "read" | "write" | "manage") =>
-      threadRefusal(db, (await threadAccess(db, userId, threadId))!, need);
+    const refusal = async (
+      userId: string,
+      threadId: string,
+      need: "read" | "write" | "manage",
+    ) => threadRefusal(db, (await threadAccess(db, userId, threadId))!, need);
     await thread("shared", "sawyer");
     await thread("mine", "sawyer", 1);
     await thread("secret", "jon", 1);
@@ -119,13 +134,17 @@ describe("the members", () => {
 
     // A private thread is its creator's alone: not even the server's owner reads it, and a row
     // of watching, or from when people were invited, is not enough.
-    expect(await threadAccess(db, "jon", "secret")).toMatchObject({ private: true });
+    expect(await threadAccess(db, "jon", "secret")).toMatchObject({
+      private: true,
+    });
     expect(await threadAccess(db, "maya", "secret")).toBeUndefined();
     expect(await threadAccess(db, "sawyer", "secret")).toBeUndefined();
     expect(await peopleOfThread(db, "secret")).toEqual(["jon"]);
     await part("secret", "sawyer", "watcher");
     expect(await threadAccess(db, "sawyer", "secret")).toBeUndefined();
-    await db.run("UPDATE docode_thread_users SET role = 'collaborator' WHERE thread_id = 'secret'");
+    await db.run(
+      "UPDATE docode_thread_users SET role = 'collaborator' WHERE thread_id = 'secret'",
+    );
     expect(await threadAccess(db, "sawyer", "secret")).toBeUndefined();
     expect(await peopleOfThread(db, "secret")).toEqual(["jon"]);
     // The server's owner may not delete what they cannot see.
@@ -145,20 +164,45 @@ describe("the members", () => {
       part: "watcher",
       writes: false,
     });
-    await db.run("UPDATE docode_thread_users SET role = 'collaborator' WHERE thread_id = 'shared'");
-    expect(await threadAccess(db, "jon", "shared")).toMatchObject({ part: null, writes: false });
+    await db.run(
+      "UPDATE docode_thread_users SET role = 'collaborator' WHERE thread_id = 'shared'",
+    );
+    expect(await threadAccess(db, "jon", "shared")).toMatchObject({
+      part: null,
+      writes: false,
+    });
     await thread("child", "sawyer");
-    await db.run("UPDATE docode_threads SET parent_id = 'shared', kind = 'sub' WHERE id = 'child'");
-    expect(await threadAccess(db, "jon", "child")).toMatchObject({ part: null, writes: false });
-    expect(await threadAccess(db, "sawyer", "child")).toMatchObject({ part: "owner" });
-    expect(await threadAccess(db, "maya", "child")).toMatchObject({ part: null, writes: false });
+    await db.run(
+      "UPDATE docode_threads SET parent_id = 'shared', kind = 'sub' WHERE id = 'child'",
+    );
+    expect(await threadAccess(db, "jon", "child")).toMatchObject({
+      part: null,
+      writes: false,
+    });
+    expect(await threadAccess(db, "sawyer", "child")).toMatchObject({
+      part: "owner",
+    });
+    expect(await threadAccess(db, "maya", "child")).toMatchObject({
+      part: null,
+      writes: false,
+    });
     await db.run("DELETE FROM docode_thread_users WHERE thread_id = 'shared'");
 
     // Deleting a thread is for whoever started it and, for a shared one, the server's owner.
-    expect(mayRemoveThread((await threadAccess(db, "jon", "shared"))!)).toBe(false);
-    expect(mayRemoveThread((await threadAccess(db, "sawyer", "shared"))!)).toBe(true);
-    expect(mayRemoveThread((await threadAccess(db, "maya", "shared"))!)).toBe(true);
-    expect((await peopleOfThread(db, "shared")).sort()).toEqual(["jon", "maya", "sawyer"]);
+    expect(mayRemoveThread((await threadAccess(db, "jon", "shared"))!)).toBe(
+      false,
+    );
+    expect(mayRemoveThread((await threadAccess(db, "sawyer", "shared"))!)).toBe(
+      true,
+    );
+    expect(mayRemoveThread((await threadAccess(db, "maya", "shared"))!)).toBe(
+      true,
+    );
+    expect((await peopleOfThread(db, "shared")).sort()).toEqual([
+      "jon",
+      "maya",
+      "sawyer",
+    ]);
     expect(await peopleOfThread(db, "mine")).toEqual(["sawyer"]);
 
     // Removed, out of every thread, their own private ones included.

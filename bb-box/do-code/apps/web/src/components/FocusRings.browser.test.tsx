@@ -29,7 +29,8 @@ describe("Focus rings", () => {
       </div>,
       { router: false },
     );
-    const target = screen.container.querySelector<HTMLElement>("[data-target]")!;
+    const target =
+      screen.container.querySelector<HTMLElement>("[data-target]")!;
     await tabTo(screen.container, target);
     const style = getComputedStyle(target);
     expect(style.outlineStyle).toBe("solid");
@@ -55,11 +56,14 @@ describe("Focus rings", () => {
       </div>,
       { router: false },
     );
-    const target = screen.container.querySelector<HTMLElement>("[data-target]")!;
+    const target =
+      screen.container.querySelector<HTMLElement>("[data-target]")!;
     await tabTo(screen.container, target);
     const shadow = getComputedStyle(target).boxShadow;
     expect(shadow).not.toBe("none");
     // The ring: 2px, inset, in the focus colour (not a transparent layer).
-    expect(shadow).toMatch(/(oklab|rgb)\([^)]*\/ 0\.\d+\) 0px 0px 0px 2px inset/);
+    expect(shadow).toMatch(
+      /(oklab|rgb)\([^)]*\/ 0\.\d+\) 0px 0px 0px 2px inset/,
+    );
   });
 });

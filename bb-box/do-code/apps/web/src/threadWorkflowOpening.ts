@@ -16,7 +16,8 @@ export interface WorkflowOpening {
 }
 
 // A workflow's script opens with its `meta` export, after any leading comments.
-const WORKFLOW_SCRIPT_START = /^\s*(?:(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/)\s*)*export\s+const\s+meta\b/;
+const WORKFLOW_SCRIPT_START =
+  /^\s*(?:(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/)\s*)*export\s+const\s+meta\b/;
 
 /**
  * The first message of a person's the thread's timeline says: one waiting in the queue (or left
@@ -52,9 +53,12 @@ export function workflowOpeningParentId(
   state: ThreadState | undefined,
   runs: ThreadRuns | undefined,
 ): string | null {
-  if (summary?.parentId == null || state === undefined || runs === undefined) return null;
+  if (summary?.parentId == null || state === undefined || runs === undefined)
+    return null;
   const first = firstSaid(state, runs);
-  return first !== undefined && WORKFLOW_SCRIPT_START.test(first.text) ? summary.parentId : null;
+  return first !== undefined && WORKFLOW_SCRIPT_START.test(first.text)
+    ? summary.parentId
+    : null;
 }
 
 /** The opening of a sub-thread whose first message is a workflow's script, else null. */
@@ -66,6 +70,12 @@ export function workflowOpeningOf(
 ): WorkflowOpening | null {
   if (workflowOpeningParentId(summary, state, runs) === null) return null;
   const first = firstSaid(state!, runs!)!;
-  const started = parentSubthreads.find((one) => one.childThreadId === summary!.id);
-  return { messageId: first.id, script: first.text, title: started?.title ?? null };
+  const started = parentSubthreads.find(
+    (one) => one.childThreadId === summary!.id,
+  );
+  return {
+    messageId: first.id,
+    script: first.text,
+    title: started?.title ?? null,
+  };
 }

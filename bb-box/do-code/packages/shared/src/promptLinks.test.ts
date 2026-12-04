@@ -29,7 +29,9 @@ describe("sanitizeLinkedPrompt", () => {
     });
     expect(sanitizeLinkedPrompt("a\u200Db").hiddenCharacters).toBe(1);
     expect(sanitizeLinkedPrompt("\u{1F468}\u200D").hiddenCharacters).toBe(1);
-    expect(sanitizeLinkedPrompt("\u{20000}\u200D\u{20001}").hiddenCharacters).toBe(1);
+    expect(
+      sanitizeLinkedPrompt("\u{20000}\u200D\u{20001}").hiddenCharacters,
+    ).toBe(1);
   });
 });
 
@@ -82,7 +84,10 @@ describe("thread links", () => {
       ok: true,
       value: { text: "Fix it", hiddenCharacters: 0 },
     });
-    expect(parseThreadLinkPrompt("?panel=diff")).toEqual({ ok: true, value: null });
+    expect(parseThreadLinkPrompt("?panel=diff")).toEqual({
+      ok: true,
+      value: null,
+    });
     expect(withoutPromptLinkParams("?prompt=x&panel=diff")).toBe("?panel=diff");
   });
 });

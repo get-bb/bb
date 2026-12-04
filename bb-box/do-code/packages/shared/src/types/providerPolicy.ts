@@ -32,7 +32,10 @@ export const ProviderApprovalOption = Schema.Struct({
 });
 export type ProviderApprovalOption = typeof ProviderApprovalOption.Type;
 
-export const ProviderUserInputAnswers = Schema.Record(Schema.String, Schema.Unknown);
+export const ProviderUserInputAnswers = Schema.Record(
+  Schema.String,
+  Schema.Unknown,
+);
 export type ProviderUserInputAnswers = typeof ProviderUserInputAnswers.Type;
 
 export const UserInputAttachments = Schema.Record(
@@ -45,8 +48,11 @@ export type UserInputAttachments = typeof UserInputAttachments.Type;
 
 export const UserInputAttachmentAnswerPayload = Schema.Struct({
   requestId: TrimmedNonEmptyString,
-  questionTextById: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  questionTextById: Schema.optional(
+    Schema.Record(Schema.String, Schema.String),
+  ),
   answers: ProviderUserInputAnswers,
   attachmentsByQuestionId: UserInputAttachments,
 });
-export type UserInputAttachmentAnswerPayload = typeof UserInputAttachmentAnswerPayload.Type;
+export type UserInputAttachmentAnswerPayload =
+  typeof UserInputAttachmentAnswerPayload.Type;

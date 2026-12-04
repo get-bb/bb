@@ -18,7 +18,12 @@ import type {
   SqlValue,
 } from "../index.ts";
 import { FileBlobStore } from "./blobs.ts";
-import { actorFileName, DATABASE_SUFFIXES, INDEX_FILE, INDEX_TABLES } from "./files.ts";
+import {
+  actorFileName,
+  DATABASE_SUFFIXES,
+  INDEX_FILE,
+  INDEX_TABLES,
+} from "./files.ts";
 
 export { FileBlobStore } from "./blobs.ts";
 export { actorFileName, actorNameOf } from "./files.ts";
@@ -54,8 +59,14 @@ export interface SocketLike {
   readonly readyState: number;
   send(data: string): void;
   close(code?: number, reason?: string): void;
-  on(event: "message", listener: (data: unknown, isBinary: boolean) => void): unknown;
-  on(event: "close", listener: (code: number, reason: unknown) => void): unknown;
+  on(
+    event: "message",
+    listener: (data: unknown, isBinary: boolean) => void,
+  ): unknown;
+  on(
+    event: "close",
+    listener: (code: number, reason: unknown) => void,
+  ): unknown;
   on(event: "error", listener: (error: unknown) => void): unknown;
 }
 
@@ -95,7 +106,10 @@ export class NodeActorNamespace implements ActorNamespace {
   readonly #options: NodeActorNamespaceOptions;
   readonly #instances = new Map<string, Promise<Instance>>();
   readonly #alarms = new Map<string, Alarm>();
-  readonly #sockets = new Map<string, Map<string, { like: SocketLike; socket: ActorSocket }>>();
+  readonly #sockets = new Map<
+    string,
+    Map<string, { like: SocketLike; socket: ActorSocket }>
+  >();
   #socketCounter = 0;
   readonly #index: DatabaseSync;
   readonly #indexStatement: ReturnType<typeof statementCache>;
@@ -110,9 +124,13 @@ export class NodeActorNamespace implements ActorNamespace {
     this.#index.exec("PRAGMA journal_mode = WAL");
     for (const table of INDEX_TABLES) this.#index.exec(table);
     // An index from before alarms said whether they were live.
-    const columns = this.#index.prepare("PRAGMA table_info(alarms)").all() as { name: string }[];
+    const columns = this.#index.prepare("PRAGMA table_info(alarms)").all() as {
+      name: string;
+    }[];
     if (!columns.some((column) => column.name === "live"))
-      this.#index.exec("ALTER TABLE alarms ADD COLUMN live INTEGER NOT NULL DEFAULT 0");
+      this.#index.exec(
+        "ALTER TABLE alarms ADD COLUMN live INTEGER NOT NULL DEFAULT 0",
+      );
     this.#indexStatement = statementCache(this.#index);
     if (options.idleMs !== undefined) {
       const every = Math.max(Math.min(options.idleMs / 2, 30_000), 10);
@@ -129,7 +147,8 @@ export class NodeActorNamespace implements ActorNamespace {
     for (const [name, loading] of this.#instances) {
       const instance = await loading.catch(() => undefined);
       if (instance === undefined) continue;
-      if (instance.busy === 0 && Date.now() - instance.usedAt >= idleMs) await this.evict(name);
+      if (instance.busy === 0 && Date.now() - instance.usedAt >= idleMs)
+        await this.evict(name);
     }
   }
 
@@ -142,7 +161,8 @@ export class NodeActorNamespace implements ActorNamespace {
   async evict(name?: string): Promise<boolean> {
     if (name === undefined) {
       let any = false;
-      for (const loaded of [...this.#instances.keys()]) any = (await this.evict(loaded)) || any;
+      for (const loaded of [...this.#instances.keys()])
+        any = (await this.evict(loaded)) || any;
       return any;
     }
     const loading = this.#instances.get(name);
@@ -165,7 +185,10 @@ export class NodeActorNamespace implements ActorNamespace {
   }
 
   /** Run something of an actor's, counting it as busy until it is done. */
-  async #use<T>(name: string, work: (actor: Actor) => Promise<T> | T): Promise<T> {
+  async #use<T>(
+    name: string,
+    work: (actor: Actor) => Promise<T> | T,
+  ): Promise<T> {
     const instance = await this.#load(name);
     instance.busy++;
     try {
@@ -258,7 +281,11 @@ export class NodeActorNamespace implements ActorNamespace {
    * Attach an accepted WebSocket to the actor named `name`. The caller has already authenticated
    * `request`, the request that upgraded.
    */
-  async connect(name: string, like: SocketLike, request: Request): Promise<void> {
+  async connect(
+    name: string,
+    like: SocketLike,
+    request: Request,
+  ): Promise<void> {
     const { actor: first } = await this.#load(name);
     if (first.socketOpen === undefined) {
       like.close(1011, "This actor does not accept sockets");
@@ -292,7 +319,9 @@ export class NodeActorNamespace implements ActorNamespace {
       // no actor left to tell.
       if (this.#closed) return;
       // The actor may have been unloaded since the socket opened: whichever is loaded now hears.
-      void this.#use(name, (actor) => actor.socketClose?.(socket, code, reason)).catch(report);
+      void this.#use(name, (actor) =>
+        actor.socketClose?.(socket, code, reason),
+      ).catch(report);
     };
     like.on("message", (data, isBinary) => {
       if (isBinary) return;
@@ -301,7 +330,9 @@ export class NodeActorNamespace implements ActorNamespace {
         socket.send(auto.response);
         return;
       }
-      void this.#use(name, (actor) => actor.socketMessage?.(socket, text)).catch(report);
+      void this.#use(name, (actor) =>
+        actor.socketMessage?.(socket, text),
+      ).catch(report);
     });
     like.on("close", (code, reason) => close(code, String(reason ?? "")));
     like.on("error", () => close(1006, "socket error"));
@@ -314,7 +345,9 @@ export class NodeActorNamespace implements ActorNamespace {
    * waiting for the time it was set for would leave it cut until then.
    */
   start(): void {
-    const rows = this.#index.prepare("SELECT name, at, live FROM alarms").all() as {
+    const rows = this.#index
+      .prepare("SELECT name, at, live FROM alarms")
+      .all() as {
       name: string;
       at: number;
       live: number;
@@ -338,7 +371,8 @@ export class NodeActorNamespace implements ActorNamespace {
     clearInterval(this.#sweeper);
     for (const alarm of this.#alarms.values()) clearTimeout(alarm.timer);
     for (const sockets of this.#sockets.values()) {
-      for (const { like } of sockets.values()) like.close(1001, "Server is shutting down");
+      for (const { like } of sockets.values())
+        like.close(1001, "Server is shutting down");
     }
     const instances = await Promise.allSettled(this.#instances.values());
     for (const instance of instances) {
@@ -354,7 +388,8 @@ export class NodeActorNamespace implements ActorNamespace {
   }
 
   #load(name: string): Promise<Instance> {
-    if (this.#closed) return Promise.reject(new Error("Actor namespace is closed"));
+    if (this.#closed)
+      return Promise.reject(new Error("Actor namespace is closed"));
     let instance = this.#instances.get(name);
     if (instance === undefined) {
       instance = this.#open(name);
@@ -372,7 +407,8 @@ export class NodeActorNamespace implements ActorNamespace {
       sql: database,
       blobs: this.#options.blobs(name),
       now: () => this.#now(),
-      setAlarm: async (at, options) => this.#setAlarm(name, at, options?.live === true),
+      setAlarm: async (at, options) =>
+        this.#setAlarm(name, at, options?.live === true),
       getAlarm: async () => this.#alarm(name).at,
       sockets: () =>
         [...(this.#sockets.get(name)?.values() ?? [])]
@@ -392,9 +428,11 @@ export class NodeActorNamespace implements ActorNamespace {
         // The next request for this name opens a new, empty actor.
         this.#instances.delete(name);
         await database.close();
-        for (const suffix of DATABASE_SUFFIXES) rmSync(`${file}${suffix}`, { force: true });
+        for (const suffix of DATABASE_SUFFIXES)
+          rmSync(`${file}${suffix}`, { force: true });
         const blobs = this.#options.blobs(name);
-        for (const object of await blobs.list("")) await blobs.delete(object.key);
+        for (const object of await blobs.list(""))
+          await blobs.delete(object.key);
       },
       reset: async () => {
         const loading = this.#instances.get(name);
@@ -406,7 +444,12 @@ export class NodeActorNamespace implements ActorNamespace {
         await database.close().catch(() => undefined);
       },
     };
-    return { actor: this.#options.factory(host), database, busy: 0, usedAt: Date.now() };
+    return {
+      actor: this.#options.factory(host),
+      database,
+      busy: 0,
+      usedAt: Date.now(),
+    };
   }
 
   #alarm(name: string): Alarm {
@@ -461,7 +504,9 @@ export class NodeActorNamespace implements ActorNamespace {
   }
 
   #unrecord(name: string, alarm: Alarm): void {
-    this.#indexStatement("DELETE FROM alarms WHERE name = ?", (statement) => statement.run(name));
+    this.#indexStatement("DELETE FROM alarms WHERE name = ?", (statement) =>
+      statement.run(name),
+    );
     alarm.recorded = undefined;
   }
 
@@ -501,7 +546,8 @@ export class NodeActorNamespace implements ActorNamespace {
       }
     } finally {
       alarm.firing = false;
-      if (alarm.at !== null && alarm.timer === undefined) this.#arm(name, alarm);
+      if (alarm.at !== null && alarm.timer === undefined)
+        this.#arm(name, alarm);
     }
   }
 }
@@ -533,7 +579,8 @@ function statementCache(
   const prepare = (sql: string) => {
     const statement = database.prepare(sql);
     statements.set(sql, statement);
-    if (statements.size > size) statements.delete(statements.keys().next().value!);
+    if (statements.size > size)
+      statements.delete(statements.keys().next().value!);
     return statement;
   };
   return (sql, use) => {
@@ -573,9 +620,13 @@ export function nodeAppDatabase(database: DatabaseSync): AppDatabase {
   return {
     run: async (sql, ...params) => run(sql, params),
     get: async <T extends object>(sql: string, ...params: SqlValue[]) =>
-      statement(sql, (prepared) => prepared.get(...params.map(bindNode))) as T | undefined,
+      statement(sql, (prepared) => prepared.get(...params.map(bindNode))) as
+        | T
+        | undefined,
     all: async <T extends object>(sql: string, ...params: SqlValue[]) =>
-      statement(sql, (prepared) => prepared.all(...params.map(bindNode))) as T[],
+      statement(sql, (prepared) =>
+        prepared.all(...params.map(bindNode)),
+      ) as T[],
     batch: async (statements) => {
       if (statements.length === 0) return;
       database.exec("BEGIN IMMEDIATE");
@@ -591,7 +642,10 @@ export function nodeAppDatabase(database: DatabaseSync): AppDatabase {
 }
 
 /** Open (or create) the app database file with the same durability settings as actor databases. */
-export function openNodeAppDatabase(file: string): { database: DatabaseSync; app: AppDatabase } {
+export function openNodeAppDatabase(file: string): {
+  database: DatabaseSync;
+  app: AppDatabase;
+} {
   const database = new DatabaseSync(file, { timeout: 5_000 });
   database.exec("PRAGMA journal_mode = WAL");
   database.exec("PRAGMA synchronous = NORMAL");

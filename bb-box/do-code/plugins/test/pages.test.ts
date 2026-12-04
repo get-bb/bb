@@ -1,11 +1,16 @@
 import type { ThreadEvent, ThreadPanel, ThreadState } from "@do-code/protocol";
 import { reduceThread } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MAX_PAGE_BYTES, MAX_PANELS, PAGE_CONTENT_POLICY } from "../pages/contract.ts";
+import {
+  MAX_PAGE_BYTES,
+  MAX_PANELS,
+  PAGE_CONTENT_POLICY,
+} from "../pages/contract.ts";
 import { pageProblem } from "../pages/server.ts";
 import { type Bb, callTool, deployment, newThread } from "./helpers.ts";
 
-const page = (body: string) => `<!doctype html><html><body>${body}</body></html>`;
+const page = (body: string) =>
+  `<!doctype html><html><body>${body}</body></html>`;
 const stateOf = (bb: Bb, threadId: string, as = "sawyer") =>
   bb.api<ThreadState>(as, "GET", `/api/v1/threads/${threadId}/state`);
 
@@ -24,17 +29,22 @@ describe("a visual: a page in the timeline", () => {
       html,
     });
     expect(call.status).toBe("done");
-    const details = call.details as { visual: { id: string; title: string; height: number } };
-    expect(details.visual).toMatchObject({ title: "Signups by week", height: 480 });
+    const details = call.details as {
+      visual: { id: string; title: string; height: number };
+    };
+    expect(details.visual).toMatchObject({
+      title: "Signups by week",
+      height: 480,
+    });
     expect(details.visual.id).toMatch(/^vis_[a-z0-9]{12}$/);
 
     // The page is the agent's own document, with the policy to show it under, and it is still
     // there for someone who opens the thread later.
-    const kept = await bb.api<{ html: string; title: string; contentSecurityPolicy: string }>(
-      "sawyer",
-      "GET",
-      `/api/v1/visuals/${thread.id}/${details.visual.id}`,
-    );
+    const kept = await bb.api<{
+      html: string;
+      title: string;
+      contentSecurityPolicy: string;
+    }>("sawyer", "GET", `/api/v1/visuals/${thread.id}/${details.visual.id}`);
     expect(kept.html).toBe(html);
     expect(kept.title).toBe("Signups by week");
     expect(kept.contentSecurityPolicy).toBe(PAGE_CONTENT_POLICY);
@@ -44,7 +54,9 @@ describe("a visual: a page in the timeline", () => {
     const again = (await stateOf(bb, thread.id)).messages
       .flatMap((message) => message.parts)
       .find((part) => part.type === "tool" && part.name === "visual");
-    expect(again).toMatchObject({ details: { visual: { id: details.visual.id } } });
+    expect(again).toMatchObject({
+      details: { visual: { id: details.visual.id } },
+    });
     const { visuals } = await bb.api<{ visuals: { id: string }[] }>(
       "sawyer",
       "GET",
@@ -65,9 +77,15 @@ describe("a visual: a page in the timeline", () => {
 
   it("refuses an empty page, and one with no title", async () => {
     const thread = await newThread(bb);
-    const empty = await callTool(bb, thread.id, "visual", { title: "Empty", html: "  " });
+    const empty = await callTool(bb, thread.id, "visual", {
+      title: "Empty",
+      html: "  ",
+    });
     expect(empty.call.status).toBe("error");
-    const untitled = await callTool(bb, thread.id, "visual", { title: " ", html: page("x") });
+    const untitled = await callTool(bb, thread.id, "visual", {
+      title: " ",
+      html: page("x"),
+    });
     expect(untitled.call.status).toBe("error");
     const { visuals } = await bb.api<{ visuals: unknown[] }>(
       "sawyer",
@@ -112,7 +130,10 @@ describe("a panel: a page pinned beside the thread", () => {
       bytes: page("one").length,
       by: { type: "agent", toolCallId: opened.call.toolCallId },
     });
-    expect(await pageOf(thread.id, "checklist")).toMatchObject({ html: page("one"), media: [] });
+    expect(await pageOf(thread.id, "checklist")).toMatchObject({
+      html: page("one"),
+      media: [],
+    });
 
     const updated = await callTool(bb, thread.id, "panel", {
       action: "update",
@@ -127,12 +148,20 @@ describe("a panel: a page pinned beside the thread", () => {
     expect((await pageOf(thread.id, "checklist")).html).toBe(page("two"));
 
     // A reload: the state asked for afresh still has the panel, and its page.
-    expect((await stateOf(bb, thread.id)).panels.map((panel) => panel.id)).toEqual(["checklist"]);
+    expect(
+      (await stateOf(bb, thread.id)).panels.map((panel) => panel.id),
+    ).toEqual(["checklist"]);
 
-    const closed = await callTool(bb, thread.id, "panel", { action: "close", id: "checklist" });
+    const closed = await callTool(bb, thread.id, "panel", {
+      action: "close",
+      id: "checklist",
+    });
     expect(closed.state.panels).toEqual([]);
     await expect(pageOf(thread.id, "checklist")).rejects.toThrow();
-    const twice = await callTool(bb, thread.id, "panel", { action: "close", id: "checklist" });
+    const twice = await callTool(bb, thread.id, "panel", {
+      action: "close",
+      id: "checklist",
+    });
     expect(twice.call.status).toBe("error");
   });
 
@@ -141,7 +170,11 @@ describe("a panel: a page pinned beside the thread", () => {
     const thread = await newThread(bb, "sawyer", { private: false });
 
     // Maya has the thread open before anything is pinned, and is told of each change.
-    const seesOpen = bb.follow("maya", thread.id, (state) => state.panels.length === 1);
+    const seesOpen = bb.follow(
+      "maya",
+      thread.id,
+      (state) => state.panels.length === 1,
+    );
     await callTool(bb, thread.id, "panel", {
       action: "open",
       id: "board",
@@ -167,13 +200,19 @@ describe("a panel: a page pinned beside the thread", () => {
     // By the time she hears of it, the new page is what she is given.
     expect((await pageOf(thread.id, "board", "maya")).html).toBe(page("b"));
 
-    const seesClose = bb.follow("maya", thread.id, (state) => state.panels.length === 0);
+    const seesClose = bb.follow(
+      "maya",
+      thread.id,
+      (state) => state.panels.length === 0,
+    );
     await bb.api("sawyer", "DELETE", `/api/v1/panels/${thread.id}/board`);
     await seesClose;
 
     // Someone who is not a member is told nothing.
     await expect(pageOf(thread.id, "board", "jon")).rejects.toThrow();
-    await expect(bb.api("jon", "GET", `/api/v1/panels/${thread.id}`)).rejects.toThrow();
+    await expect(
+      bb.api("jon", "GET", `/api/v1/panels/${thread.id}`),
+    ).rejects.toThrow();
   });
 
   it("lets a person close a panel", async () => {
@@ -192,7 +231,9 @@ describe("a panel: a page pinned beside the thread", () => {
     expect(panels.map((panel) => panel.id)).toEqual(["notes"]);
     await bb.api("sawyer", "DELETE", `/api/v1/panels/${thread.id}/notes`);
     expect((await stateOf(bb, thread.id)).panels).toEqual([]);
-    await expect(bb.api("sawyer", "DELETE", `/api/v1/panels/${thread.id}/notes`)).rejects.toThrow();
+    await expect(
+      bb.api("sawyer", "DELETE", `/api/v1/panels/${thread.id}/notes`),
+    ).rejects.toThrow();
   });
 
   it("holds a thread to eight panels", async () => {
@@ -216,7 +257,11 @@ describe("a panel: a page pinned beside the thread", () => {
     expect(ninth.call.output).toContain("at most 8 panels");
     expect(ninth.state.panels).toHaveLength(MAX_PANELS);
     // One that is open can still be written, and a page it refuses changes nothing.
-    const empty = await callTool(bb, thread.id, "panel", { action: "update", id: "p0", html: " " });
+    const empty = await callTool(bb, thread.id, "panel", {
+      action: "update",
+      id: "p0",
+      html: " ",
+    });
     expect(empty.call.status).toBe("error");
     expect((await pageOf(thread.id, "p0")).html).toBe(page("0"));
     const ok = await callTool(bb, thread.id, "panel", {
@@ -259,9 +304,13 @@ describe("how large a page may be", () => {
     expect(MAX_PAGE_BYTES).toBe(512 * 1024);
     for (const what of ["visual", "panel"] as const) {
       expect(pageProblem("x".repeat(MAX_PAGE_BYTES), what)).toBeNull();
-      expect(pageProblem("x".repeat(MAX_PAGE_BYTES + 1), what)).toContain("up to 512 KB");
+      expect(pageProblem("x".repeat(MAX_PAGE_BYTES + 1), what)).toContain(
+        "up to 512 KB",
+      );
       // 180,000 characters of three bytes each are 540,000 bytes.
-      expect(pageProblem("€".repeat(180_000), what)).toContain(`a ${what} can be up to`);
+      expect(pageProblem("€".repeat(180_000), what)).toContain(
+        `a ${what} can be up to`,
+      );
       expect(pageProblem("  \n", what)).toContain("was empty");
     }
   });

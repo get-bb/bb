@@ -3,7 +3,9 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 
-export type SettledAsyncResult<A, E> = AsyncResult.Success<A, E> | AsyncResult.Failure<A, E>;
+export type SettledAsyncResult<A, E> =
+  | AsyncResult.Success<A, E>
+  | AsyncResult.Failure<A, E>;
 
 export type AtomCommandResult<A, E> = SettledAsyncResult<A, E>;
 
@@ -20,7 +22,10 @@ export interface AtomCommandReporter {
 
 export interface AtomCommand<W, A, E> {
   readonly label: string;
-  readonly run: (registry: AtomRegistry.AtomRegistry, input: W) => Promise<AtomCommandResult<A, E>>;
+  readonly run: (
+    registry: AtomRegistry.AtomRegistry,
+    input: W,
+  ) => Promise<AtomCommandResult<A, E>>;
 }
 
 export type AtomCommandConcurrency<W> =
@@ -38,7 +43,9 @@ interface AtomCommandSchedulerState {
 
 interface AtomCommandLatestBatch {
   execute: () => Promise<AtomCommandResult<unknown, unknown>>;
-  readonly resolve: Array<(result: AtomCommandResult<unknown, unknown>) => void>;
+  readonly resolve: Array<
+    (result: AtomCommandResult<unknown, unknown>) => void
+  >;
 }
 
 interface AtomCommandLatestLane {
@@ -66,9 +73,14 @@ async function settleAtomCommandResult<A, E>(
 }
 
 export function createAtomCommandScheduler(): AtomCommandScheduler {
-  const registryStates = new WeakMap<AtomRegistry.AtomRegistry, AtomCommandSchedulerState>();
+  const registryStates = new WeakMap<
+    AtomRegistry.AtomRegistry,
+    AtomCommandSchedulerState
+  >();
 
-  const stateFor = (registry: AtomRegistry.AtomRegistry): AtomCommandSchedulerState => {
+  const stateFor = (
+    registry: AtomRegistry.AtomRegistry,
+  ): AtomCommandSchedulerState => {
     const existing = registryStates.get(registry);
     if (existing !== undefined) {
       return existing;
@@ -121,7 +133,8 @@ export function createAtomCommandScheduler(): AtomCommandScheduler {
 
       if (concurrency.mode === "serial") {
         const previous = state.serial.get(key);
-        const current = previous === undefined ? execute() : previous.then(execute, execute);
+        const current =
+          previous === undefined ? execute() : previous.then(execute, execute);
         state.serial.set(key, current);
         void current.then(
           () => {
@@ -148,12 +161,18 @@ export function createAtomCommandScheduler(): AtomCommandScheduler {
       const result = new Promise<AtomCommandResult<A, E>>((resolve) => {
         if (activeLane.pending === undefined) {
           activeLane.pending = {
-            execute: execute as () => Promise<AtomCommandResult<unknown, unknown>>,
-            resolve: [resolve as (result: AtomCommandResult<unknown, unknown>) => void],
+            execute: execute as () => Promise<
+              AtomCommandResult<unknown, unknown>
+            >,
+            resolve: [
+              resolve as (result: AtomCommandResult<unknown, unknown>) => void,
+            ],
           };
           return;
         }
-        activeLane.pending.execute = execute as () => Promise<AtomCommandResult<unknown, unknown>>;
+        activeLane.pending.execute = execute as () => Promise<
+          AtomCommandResult<unknown, unknown>
+        >;
         activeLane.pending.resolve.push(
           resolve as (result: AtomCommandResult<unknown, unknown>) => void,
         );
@@ -194,12 +213,20 @@ export async function runAtomCommand<W, A, E>(
   options: AtomCommandOptions = {},
   reporter: AtomCommandReporter = console,
 ): Promise<AtomCommandResult<A, E>> {
-  const result = await settleAtomCommandResult(() => command.run(registry, input));
-  reportAtomCommandResult(result, { ...options, label: options.label ?? command.label }, reporter);
+  const result = await settleAtomCommandResult(() =>
+    command.run(registry, input),
+  );
+  reportAtomCommandResult(
+    result,
+    { ...options, label: options.label ?? command.label },
+    reporter,
+  );
   return result;
 }
 
-export function isAtomCommandInterrupted(result: AtomCommandResult<unknown, unknown>): boolean {
+export function isAtomCommandInterrupted(
+  result: AtomCommandResult<unknown, unknown>,
+): boolean {
   return result._tag === "Failure" && Cause.hasInterruptsOnly(result.cause);
 }
 

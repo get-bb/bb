@@ -33,8 +33,18 @@ export const ACCESS_LEVELS = ["read-only", "full-access"] as const;
 export type AccessLevel = (typeof ACCESS_LEVELS)[number];
 
 export type Issued =
-  | { ok: true; accessToken: string; refreshToken: string; expiresIn: number; access: string }
-  | { ok: false; error: "invalid_grant" | "invalid_request"; description: string };
+  | {
+      ok: true;
+      accessToken: string;
+      refreshToken: string;
+      expiresIn: number;
+      access: string;
+    }
+  | {
+      ok: false;
+      error: "invalid_grant" | "invalid_request";
+      description: string;
+    };
 
 /** What the OAuth routes need of the deployment. */
 export type OAuthDeps = {
@@ -49,14 +59,26 @@ export type OAuthDeps = {
   present(): Promise<boolean>;
 };
 
-const json = (value: unknown, status = 200, headers: Record<string, string> = {}) =>
+const json = (
+  value: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+) =>
   Response.json(value, {
     status,
-    headers: { "cache-control": "no-store", pragma: "no-cache", ...CORS, ...headers },
+    headers: {
+      "cache-control": "no-store",
+      pragma: "no-cache",
+      ...CORS,
+      ...headers,
+    },
   });
 /** For the approval page alone, which reads the session: no other origin may read it. */
 const pageJson = (value: unknown, status = 200) =>
-  Response.json(value, { status, headers: { "cache-control": "no-store", pragma: "no-cache" } });
+  Response.json(value, {
+    status,
+    headers: { "cache-control": "no-store", pragma: "no-cache" },
+  });
 
 /**
  * Metadata, registration and tokens are asked by programs, some of them in a browser on another
@@ -116,7 +138,11 @@ async function hmac(secret: string, message: string): Promise<string> {
     false,
     ["sign"],
   );
-  return base64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message))));
+  return base64Url(
+    new Uint8Array(
+      await crypto.subtle.sign("HMAC", key, encoder.encode(message)),
+    ),
+  );
 }
 
 /** Compares two strings in time that does not depend on where they differ. */
@@ -134,8 +160,11 @@ function parseRedirect(value: string): URL | undefined {
   try {
     const url = new URL(value);
     const allowed =
-      url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK.has(url.hostname));
-    return allowed && url.username === "" && url.password === "" ? url : undefined;
+      url.protocol === "https:" ||
+      (url.protocol === "http:" && LOOPBACK.has(url.hostname));
+    return allowed && url.username === "" && url.password === ""
+      ? url
+      : undefined;
   } catch {
     return undefined;
   }
@@ -146,11 +175,15 @@ function parseRedirect(value: string): URL | undefined {
  * everything but the port (RFC 8252 §7.3), since an agent listens on whatever port is free;
  * an https one matches exactly.
  */
-export function redirectMatches(registered: string, presented: string): boolean {
+export function redirectMatches(
+  registered: string,
+  presented: string,
+): boolean {
   const left = parseRedirect(registered);
   const right = parseRedirect(presented);
   if (left === undefined || right === undefined) return false;
-  if (left.protocol === "https:" || right.protocol === "https:") return left.href === right.href;
+  if (left.protocol === "https:" || right.protocol === "https:")
+    return left.href === right.href;
   return (
     left.hostname === right.hostname &&
     left.pathname === right.pathname &&
@@ -175,7 +208,10 @@ class PageError extends Error {}
 /** A problem the agent is told through its (verified) redirect. */
 class RedirectError extends Error {
   constructor(
-    readonly error: "invalid_request" | "unsupported_response_type" | "invalid_target",
+    readonly error:
+      | "invalid_request"
+      | "unsupported_response_type"
+      | "invalid_target",
     readonly description: string,
     readonly redirectUri: string,
     readonly state: string | undefined,
@@ -185,7 +221,10 @@ class RedirectError extends Error {
 }
 
 /** Appends OAuth response parameters, keeping any the client put in its redirect URI. */
-const redirectWith = (redirectUri: string, params: Record<string, string | undefined>) => {
+const redirectWith = (
+  redirectUri: string,
+  params: Record<string, string | undefined>,
+) => {
   const url = new URL(redirectUri);
   for (const [name, value] of Object.entries(params)) {
     if (value !== undefined) url.searchParams.set(name, value);
@@ -229,29 +268,42 @@ export function createOAuth(deps: OAuthDeps) {
     };
   };
 
-  const sign = (domain: string, payload: string) => hmac(deps.secret ?? "", `${domain}.${payload}`);
+  const sign = (domain: string, payload: string) =>
+    hmac(deps.secret ?? "", `${domain}.${payload}`);
 
   const clientIdOf = async (name: string, redirectUris: string[]) => {
     const body = base64Url(
-      new TextEncoder().encode(JSON.stringify({ v: 1, n: name, r: redirectUris })),
+      new TextEncoder().encode(
+        JSON.stringify({ v: 1, n: name, r: redirectUris }),
+      ),
     );
     return `${body}.${await sign("mcp-client-id", body)}`;
   };
 
-  const parseClientId = async (clientId: string): Promise<Client | undefined> => {
+  const parseClientId = async (
+    clientId: string,
+  ): Promise<Client | undefined> => {
     const [body, signature, extra] = clientId.split(".");
     if (!body || !signature || extra !== undefined) return undefined;
     if (!same(signature, await sign("mcp-client-id", body))) return undefined;
     try {
-      const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(body))) as {
+      const payload = JSON.parse(
+        new TextDecoder().decode(fromBase64Url(body)),
+      ) as {
         v?: unknown;
         n?: unknown;
         r?: unknown;
       };
-      if (payload.v !== 1 || typeof payload.n !== "string" || !Array.isArray(payload.r)) {
+      if (
+        payload.v !== 1 ||
+        typeof payload.n !== "string" ||
+        !Array.isArray(payload.r)
+      ) {
         return undefined;
       }
-      const redirectUris = payload.r.filter((uri): uri is string => typeof uri === "string");
+      const redirectUris = payload.r.filter(
+        (uri): uri is string => typeof uri === "string",
+      );
       return { clientId, name: payload.n, redirectUris };
     } catch {
       return undefined;
@@ -262,23 +314,37 @@ export function createOAuth(deps: OAuthDeps) {
     if (presented === undefined || presented === "") return true;
     try {
       const url = new URL(presented);
-      return url.hash === "" && `${url.origin}${url.pathname.replace(/\/+$/u, "")}` === resource;
+      return (
+        url.hash === "" &&
+        `${url.origin}${url.pathname.replace(/\/+$/u, "")}` === resource
+      );
     } catch {
       return false;
     }
   };
 
   const register = async (request: Request): Promise<Response> => {
-    const metadata = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    const metadata = (await request.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null;
     const failRegistration = (error: string, description: string) =>
       json({ error, error_description: description }, 400);
     if (metadata === null || typeof metadata !== "object") {
-      return failRegistration("invalid_client_metadata", "The body must be a JSON object.");
+      return failRegistration(
+        "invalid_client_metadata",
+        "The body must be a JSON object.",
+      );
     }
     const rawName = textField(metadata.client_name)?.trim() ?? "";
-    const name = (rawName === "" ? DEFAULT_CLIENT_NAME : rawName).slice(0, MAX_CLIENT_NAME);
+    const name = (rawName === "" ? DEFAULT_CLIENT_NAME : rawName).slice(
+      0,
+      MAX_CLIENT_NAME,
+    );
     const redirectUris = Array.isArray(metadata.redirect_uris)
-      ? metadata.redirect_uris.filter((uri): uri is string => typeof uri === "string")
+      ? metadata.redirect_uris.filter(
+          (uri): uri is string => typeof uri === "string",
+        )
       : [];
     if (redirectUris.length === 0 || redirectUris.length > MAX_REDIRECT_URIS) {
       return failRegistration(
@@ -323,9 +389,13 @@ export function createOAuth(deps: OAuthDeps) {
     const redirectUri = textField(params.redirect_uri);
     if (
       redirectUri === undefined ||
-      !client.redirectUris.some((registered) => redirectMatches(registered, redirectUri))
+      !client.redirectUris.some((registered) =>
+        redirectMatches(registered, redirectUri),
+      )
     ) {
-      throw new PageError("This sign-in link sends you to an address the app did not register.");
+      throw new PageError(
+        "This sign-in link sends you to an address the app did not register.",
+      );
     }
     const state = textField(params.state);
     if (params.response_type !== "code") {
@@ -381,16 +451,23 @@ export function createOAuth(deps: OAuthDeps) {
     );
 
   const approvalPath = (search: string) => `${APPROVAL_PAGE}${search}`;
-  const signInPath = (returnTo: string) => `/login?next=${encodeURIComponent(returnTo)}`;
+  const signInPath = (returnTo: string) =>
+    `/login?next=${encodeURIComponent(returnTo)}`;
 
   const authorize = async (request: Request, url: URL): Promise<Response> => {
-    const headers = { "cache-control": "no-store", "referrer-policy": "no-referrer" };
+    const headers = {
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+    };
     try {
       await validate(request, Object.fromEntries(url.searchParams));
     } catch (error) {
       if (error instanceof PageError) return errorPage(error.message);
       if (error instanceof RedirectError) {
-        return Response.redirect(redirectForError(error, urls(request).issuer), 302);
+        return Response.redirect(
+          redirectForError(error, urls(request).issuer),
+          302,
+        );
       }
       throw error;
     }
@@ -414,12 +491,16 @@ export function createOAuth(deps: OAuthDeps) {
     try {
       return await validate(
         request,
-        typeof params === "object" && params !== null ? (params as Record<string, unknown>) : {},
+        typeof params === "object" && params !== null
+          ? (params as Record<string, unknown>)
+          : {},
       );
     } catch (error) {
       if (error instanceof PageError) return approvalError(error.message);
       if (error instanceof RedirectError) {
-        return pageJson({ redirectTo: redirectForError(error, urls(request).issuer) });
+        return pageJson({
+          redirectTo: redirectForError(error, urls(request).issuer),
+        });
       }
       throw error;
     }
@@ -458,7 +539,8 @@ export function createOAuth(deps: OAuthDeps) {
   };
 
   const decision = async (request: Request): Promise<Response> => {
-    if (!fromApp(request)) return approvalError("That request came from somewhere else.");
+    if (!fromApp(request))
+      return approvalError("That request came from somewhere else.");
     const payload = (await request.json().catch(() => ({}))) as {
       authorization?: unknown;
       decision?: { _tag?: unknown; access?: unknown; csrfToken?: unknown };
@@ -483,10 +565,15 @@ export function createOAuth(deps: OAuthDeps) {
       typeof chosen.csrfToken !== "string" ||
       !same(chosen.csrfToken, await csrfToken(user.id, resolved))
     ) {
-      return approvalError("This page is out of date. Start the sign-in again from your agent.");
+      return approvalError(
+        "This page is out of date. Start the sign-in again from your agent.",
+      );
     }
     const access = chosen.access;
-    if (typeof access !== "string" || !(ACCESS_LEVELS as readonly string[]).includes(access)) {
+    if (
+      typeof access !== "string" ||
+      !(ACCESS_LEVELS as readonly string[]).includes(access)
+    ) {
       return approvalError("Choose what the agent may do.");
     }
     const { code } = (await deps.call("mcp.approve", {
@@ -511,7 +598,10 @@ export function createOAuth(deps: OAuthDeps) {
     const type = request.headers.get("content-type") ?? "";
     let params: Record<string, string>;
     if (type.includes("application/json")) {
-      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const body = (await request.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
       params = Object.fromEntries(
         Object.entries(body).filter(
           (entry): entry is [string, string] => typeof entry[1] === "string",
@@ -523,13 +613,20 @@ export function createOAuth(deps: OAuthDeps) {
     const failToken = (error: string, description: string, status = 400) =>
       json({ error, error_description: description }, status);
     const clientId = params.client_id;
-    if (clientId === undefined || (await parseClientId(clientId)) === undefined) {
+    if (
+      clientId === undefined ||
+      (await parseClientId(clientId)) === undefined
+    ) {
       return failToken("invalid_client", "The client is unknown.", 401);
     }
     const { resource } = urls(request);
     let issued: Issued;
     if (params.grant_type === "authorization_code") {
-      const { code, redirect_uri: redirectUri, code_verifier: codeVerifier } = params;
+      const {
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: codeVerifier,
+      } = params;
       if (!code || !redirectUri || !codeVerifier) {
         return failToken(
           "invalid_request",
@@ -537,7 +634,10 @@ export function createOAuth(deps: OAuthDeps) {
         );
       }
       if (!sameResource(resource, params.resource)) {
-        return failToken("invalid_target", `This server only issues tokens for ${resource}.`);
+        return failToken(
+          "invalid_target",
+          `This server only issues tokens for ${resource}.`,
+        );
       }
       issued = (await deps.call("mcp.exchange", {
         code,
@@ -547,7 +647,8 @@ export function createOAuth(deps: OAuthDeps) {
         resource,
       })) as Issued;
     } else if (params.grant_type === "refresh_token") {
-      if (!params.refresh_token) return failToken("invalid_request", "refresh_token is required.");
+      if (!params.refresh_token)
+        return failToken("invalid_request", "refresh_token is required.");
       issued = (await deps.call("mcp.refresh", {
         refreshToken: params.refresh_token,
         clientId,
@@ -579,18 +680,28 @@ export function createOAuth(deps: OAuthDeps) {
 
   /** Answers one of these routes. */
   const serve = async (request: Request, url: URL): Promise<Response> => {
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    if (request.method === "OPTIONS")
+      return new Response(null, { status: 204, headers: CORS });
     const { pathname } = url;
-    if (!(await deps.present())) return json({ error: "This deployment has no MCP server" }, 404);
-    if (pathname.startsWith(PROTECTED_RESOURCE)) return json(protectedResource(request));
-    if (pathname === AUTHORIZATION_SERVER || pathname === "/.well-known/openid-configuration") {
+    if (!(await deps.present()))
+      return json({ error: "This deployment has no MCP server" }, 404);
+    if (pathname.startsWith(PROTECTED_RESOURCE))
+      return json(protectedResource(request));
+    if (
+      pathname === AUTHORIZATION_SERVER ||
+      pathname === "/.well-known/openid-configuration"
+    ) {
       return json(authorizationServer(request));
     }
     if (deps.secret === undefined) {
-      return json({ error: "This deployment has no secret to sign sign-ins with" }, 503);
+      return json(
+        { error: "This deployment has no secret to sign sign-ins with" },
+        503,
+      );
     }
     const route = pathname.slice(OAUTH_PREFIX.length);
-    if (route === "authorize" && request.method === "GET") return authorize(request, url);
+    if (route === "authorize" && request.method === "GET")
+      return authorize(request, url);
     if (request.method !== "POST") return json({ error: "Not found" }, 404);
     if (route === "register") return register(request);
     if (route === "approval") return approval(request);

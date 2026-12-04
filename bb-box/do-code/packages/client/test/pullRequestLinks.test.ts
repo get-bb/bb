@@ -2,7 +2,10 @@
 // operation each is, on which resource, and that each is a command on the thread's row.
 import type { Resource } from "@do-code/protocol";
 import { describe, expect, it } from "vitest";
-import { createPullRequestLinks, NOT_TRACKED } from "../src/pullRequestLinks.ts";
+import {
+  createPullRequestLinks,
+  NOT_TRACKED,
+} from "../src/pullRequestLinks.ts";
 
 const T0 = 1_700_000_000_000;
 const THREAD = "thr_1";
@@ -24,7 +27,11 @@ const resource = (id: string, kind: string, number: number): Resource =>
   }) as Resource;
 
 function links(resources: Resource[] | undefined) {
-  const acted: { threadId: string; op: string; input: Record<string, unknown> }[] = [];
+  const acted: {
+    threadId: string;
+    op: string;
+    input: Record<string, unknown>;
+  }[] = [];
   const made = createPullRequestLinks({
     rows: {
       act: async (threadId, op, input) => {
@@ -59,10 +66,18 @@ describe("a pull request on a thread", () => {
     ]);
     await made.unlink(THREAD, key);
     expect(acted).toEqual([
-      { threadId: THREAD, op: "resources.untrack", input: { resourceId: "res_c" } },
+      {
+        threadId: THREAD,
+        op: "resources.untrack",
+        input: { resourceId: "res_c" },
+      },
     ]);
-    await expect(made.unlink(THREAD, { ...key, number: 13 })).rejects.toThrow(NOT_TRACKED);
+    await expect(made.unlink(THREAD, { ...key, number: 13 })).rejects.toThrow(
+      NOT_TRACKED,
+    );
     // With nothing known of the thread there is nothing to take off.
-    await expect(links(undefined).made.unlink(THREAD, key)).rejects.toThrow(NOT_TRACKED);
+    await expect(links(undefined).made.unlink(THREAD, key)).rejects.toThrow(
+      NOT_TRACKED,
+    );
   });
 });

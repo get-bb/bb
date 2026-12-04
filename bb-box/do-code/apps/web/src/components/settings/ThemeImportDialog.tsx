@@ -73,13 +73,15 @@ function highlightJson(value: string): string {
     const index = match.index ?? 0;
     highlighted += escapeJsonHtml(value.slice(cursor, index));
 
-    let tokenClass = "text-[var(--app-theme-secondary-foreground,var(--color-amber-600))]";
+    let tokenClass =
+      "text-[var(--app-theme-secondary-foreground,var(--color-amber-600))]";
     if (token.startsWith('"')) {
       tokenClass = /^\s*:/.test(value.slice(index + token.length))
         ? "text-[var(--app-theme-accent,var(--color-blue-600))]"
         : "text-[var(--app-theme-message-action,var(--color-emerald-600))]";
     } else if (token === "true" || token === "false" || token === "null") {
-      tokenClass = "text-[var(--app-theme-accent-surface-foreground,var(--color-violet-600))]";
+      tokenClass =
+        "text-[var(--app-theme-accent-surface-foreground,var(--color-violet-600))]";
     }
     highlighted += `<span class="${tokenClass}">${escapeJsonHtml(token)}</span>`;
     cursor = index + token.length;
@@ -138,7 +140,11 @@ function ThemeJsonEditor({
   );
 }
 
-type ImportableThemeFile = { name: string; size: number; text: () => Promise<string> };
+type ImportableThemeFile = {
+  name: string;
+  size: number;
+  text: () => Promise<string>;
+};
 
 export function ThemeImportDialog({
   open,
@@ -149,7 +155,10 @@ export function ThemeImportDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onImported: (theme: ThemeDefinition) => boolean;
-  onImportedMany: (themes: ReadonlyArray<ThemeDefinition>, context: { updated: boolean }) => void;
+  onImportedMany: (
+    themes: ReadonlyArray<ThemeDefinition>,
+    context: { updated: boolean },
+  ) => void;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [json, setJson] = useState("");
@@ -157,7 +166,8 @@ export function ThemeImportDialog({
   const [error, setError] = useState<string | null>(null);
   const [isReading, setIsReading] = useState(false);
   const [isDropTarget, setIsDropTarget] = useState(false);
-  const [conflicts, setConflicts] = useState<ReadonlyArray<ThemeDefinition> | null>(null);
+  const [conflicts, setConflicts] =
+    useState<ReadonlyArray<ThemeDefinition> | null>(null);
   const importRequestRef = useRef(0);
 
   const [renderedOpen, setRenderedOpen] = useState(open);
@@ -226,7 +236,9 @@ export function ThemeImportDialog({
         const value: unknown = JSON.parse(await file.text());
         parsed.push({
           sourceName: file.name,
-          theme: isVsCodeThemeFile(value) ? parseVsCodeThemeFile(value) : parseThemeFile(value),
+          theme: isVsCodeThemeFile(value)
+            ? parseVsCodeThemeFile(value)
+            : parseThemeFile(value),
         });
       } catch (cause) {
         failures.push(
@@ -286,7 +298,10 @@ export function ThemeImportDialog({
     theme: ThemeDefinition,
     preferredName?: string | null,
   ): ThemeDefinition => {
-    if (preferredName && preferredName.toLowerCase() !== theme.label.toLowerCase()) {
+    if (
+      preferredName &&
+      preferredName.toLowerCase() !== theme.label.toLowerCase()
+    ) {
       const candidate = parseThemeFile({
         version: THEME_FILE_VERSION,
         name: preferredName.slice(0, 48),
@@ -295,7 +310,8 @@ export function ThemeImportDialog({
         ...(theme.variants ? { variants: theme.variants } : {}),
         ...(theme.managed ? { managed: true } : {}),
       });
-      if (!getCustomThemes().some((existing) => existing.id === candidate.id)) return candidate;
+      if (!getCustomThemes().some((existing) => existing.id === candidate.id))
+        return candidate;
     }
     for (let copy = 1; copy < 100; copy += 1) {
       const candidate = parseThemeFile({
@@ -306,7 +322,8 @@ export function ThemeImportDialog({
         ...(theme.variants ? { variants: theme.variants } : {}),
         ...(theme.managed ? { managed: true } : {}),
       });
-      if (getCustomThemes().some((existing) => existing.id === candidate.id)) continue;
+      if (getCustomThemes().some((existing) => existing.id === candidate.id))
+        continue;
       return candidate;
     }
     throw new Error(`Too many copies of "${theme.label}".`);
@@ -335,10 +352,13 @@ export function ThemeImportDialog({
             : installCustomTheme(versionedCopy(theme, preferredName)),
         );
       } catch (cause) {
-        failures.push(`${theme.label}: ${cause instanceof Error ? cause.message : "failed"}`);
+        failures.push(
+          `${theme.label}: ${cause instanceof Error ? cause.message : "failed"}`,
+        );
       }
     }
-    if (resolved.length > 0) onImportedMany(resolved, { updated: mode === "update" });
+    if (resolved.length > 0)
+      onImportedMany(resolved, { updated: mode === "update" });
     setConflicts(null);
     if (failures.length > 0) setError(failures.join(" — "));
     else onOpenChange(false);
@@ -370,7 +390,9 @@ export function ThemeImportDialog({
       }
       onOpenChange(false);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "That theme file is invalid.");
+      setError(
+        cause instanceof Error ? cause.message : "That theme file is invalid.",
+      );
     }
   };
 
@@ -380,7 +402,12 @@ export function ThemeImportDialog({
   };
 
   return (
-    <Dialog isOpen={open} onOpenChange={handleOpenChange} width={768} maxHeight="85dvh">
+    <Dialog
+      isOpen={open}
+      onOpenChange={handleOpenChange}
+      width={768}
+      maxHeight="85dvh"
+    >
       <DialogHeader title="Add a theme" onOpenChange={handleOpenChange} />
       <div className="flex flex-col gap-4 pt-4">
         {/* do-code: finding a theme online asks another address from the frame: not here yet. */}
@@ -406,7 +433,10 @@ export function ThemeImportDialog({
               setIsDropTarget(true);
             },
             onDragLeave: (event: DragEvent<HTMLDivElement>) => {
-              if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+              if (
+                event.currentTarget.contains(event.relatedTarget as Node | null)
+              )
+                return;
               setIsDropTarget(false);
             },
             onDrop: handleDrop,
@@ -435,7 +465,11 @@ export function ThemeImportDialog({
               <label htmlFor="theme-json-editor">
                 <Text type="label">Theme JSON</Text>
               </label>
-              <ThemeJsonEditor id="theme-json-editor" onChange={setJson} value={json} />
+              <ThemeJsonEditor
+                id="theme-json-editor"
+                onChange={setJson}
+                value={json}
+              />
             </div>
           );
           if (conflicts) {
@@ -453,7 +487,11 @@ export function ThemeImportDialog({
                     label="Update existing"
                     onClick={() => resolveConflicts("update")}
                   />
-                  <Button size="sm" label="Keep both" onClick={() => resolveConflicts("copy")} />
+                  <Button
+                    size="sm"
+                    label="Keep both"
+                    onClick={() => resolveConflicts("copy")}
+                  />
                   <Button
                     size="sm"
                     variant="ghost"
@@ -475,7 +513,9 @@ export function ThemeImportDialog({
               <div
                 className={cn(
                   "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-3 transition-colors",
-                  isDropTarget ? "border-foreground bg-accent" : "border-border bg-muted",
+                  isDropTarget
+                    ? "border-foreground bg-accent"
+                    : "border-border bg-muted",
                 )}
                 {...dropHandlers}
               >
@@ -491,7 +531,11 @@ export function ThemeImportDialog({
               </div>
               {editorSection()}
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <Button variant="ghost" label="Cancel" onClick={() => onOpenChange(false)} />
+                <Button
+                  variant="ghost"
+                  label="Cancel"
+                  onClick={() => onOpenChange(false)}
+                />
                 <Button
                   variant="primary"
                   label="Add theme"

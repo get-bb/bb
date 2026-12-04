@@ -10,7 +10,11 @@
  * the browser sent and cannot be told who the client is by `X-Forwarded-For`.
  */
 import { Effect } from "effect";
-import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http";
+import {
+  HttpRouter,
+  type HttpServerRequest,
+  HttpServerResponse,
+} from "effect/http";
 import { Access } from "../access.ts";
 import { Auth, authBasePath, clientIpHeader } from "../auth.ts";
 import { Refused } from "../errors.ts";
@@ -27,7 +31,14 @@ import {
   withCookies,
 } from "./common.ts";
 
-const passHeaders = ["content-type", "cookie", "origin", "user-agent", "bb-setup", "bb-invitation"];
+const passHeaders = [
+  "content-type",
+  "cookie",
+  "origin",
+  "user-agent",
+  "bb-setup",
+  "bb-invitation",
+];
 
 const names: Record<number, string> = {
   400: "InvalidInput",
@@ -57,7 +68,9 @@ export const AuthRoutes = HttpRouter.use((router) =>
     const tooMany = (key: string) => {
       const now = Date.now();
       if (attempts.size > 10_000) attempts.clear();
-      const recent = (attempts.get(key) ?? []).filter((at) => at > now - signInWindowMs);
+      const recent = (attempts.get(key) ?? []).filter(
+        (at) => at > now - signInWindowMs,
+      );
       recent.push(now);
       attempts.set(key, recent);
       return recent.length > signInAttempts;
@@ -72,16 +85,22 @@ export const AuthRoutes = HttpRouter.use((router) =>
       }
     };
 
-    const forward = (request: HttpServerRequest.HttpServerRequest, path: string) =>
+    const forward = (
+      request: HttpServerRequest.HttpServerRequest,
+      path: string,
+    ) =>
       Effect.gen(function* () {
         const body = yield* readBody(request);
         if (path === "/sign-in/email") {
           const email = String(json(body)["email"] ?? "").toLowerCase();
-          if (tooMany(`${clientAddress(request, settings.trustProxy)}|${email}`)) {
+          if (
+            tooMany(`${clientAddress(request, settings.trustProxy)}|${email}`)
+          ) {
             return yield* new Refused({
               status: 429,
               name: "TooManyRequests",
-              message: "Too many sign-in attempts. Wait a minute and try again.",
+              message:
+                "Too many sign-in attempts. Wait a minute and try again.",
             });
           }
         }
@@ -113,7 +132,10 @@ export const AuthRoutes = HttpRouter.use((router) =>
           const value = header(request, name);
           if (value !== undefined) headers.set(name, value);
         }
-        headers.set(clientIpHeader, clientAddress(request, settings.trustProxy));
+        headers.set(
+          clientIpHeader,
+          clientAddress(request, settings.trustProxy),
+        );
         const response = yield* Effect.promise(() =>
           auth.handler(
             new Request(`${settings.publicUrl}${authBasePath}${path}`, {
@@ -132,7 +154,9 @@ export const AuthRoutes = HttpRouter.use((router) =>
       yield* router.add(
         "POST",
         `${authBasePath}${path}`,
-        shellRoute(settings)((request) => answer(Effect.uninterruptible(forward(request, path)))),
+        shellRoute(settings)((request) =>
+          answer(Effect.uninterruptible(forward(request, path))),
+        ),
       );
     }
   }),

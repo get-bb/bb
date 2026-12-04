@@ -16,23 +16,38 @@ import { isEditableFocused } from "../lib/editableFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { undoLatestThreadAction } from "../hooks/showThreadUndoNotice";
 import { resolveShortcutCommand } from "../keybindings";
-import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
+import {
+  selectThreadTerminalUiState,
+  useTerminalUiStateStore,
+} from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
 import { keybindingsAtom } from "~/state/server";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 
 function ChatRouteGlobalShortcuts() {
-  const clearSelection = useThreadSelectionStore((state) => state.clearSelection);
-  const selectedThreadKeysSize = useThreadSelectionStore((state) => state.selectedThreadKeys.size);
-  const { activeDraftThread, activeThread, hasProject, handleNewThread, routeThreadRef } =
-    useHandleNewThread();
+  const clearSelection = useThreadSelectionStore(
+    (state) => state.clearSelection,
+  );
+  const selectedThreadKeysSize = useThreadSelectionStore(
+    (state) => state.selectedThreadKeys.size,
+  );
+  const {
+    activeDraftThread,
+    activeThread,
+    hasProject,
+    handleNewThread,
+    routeThreadRef,
+  } = useHandleNewThread();
   const canOperatePreview = useEnvironmentScope(AuthPreviewOperateScope);
   const keybindings = useAtomValue(keybindingsAtom);
   const serverKnown = useServerKnown();
   const { canStartScratch, startScratchThread } = useScratchProject();
   const terminalOpen = useTerminalUiStateStore((state) =>
     routeThreadRef
-      ? selectThreadTerminalUiState(state.terminalUiStateByThreadKey, routeThreadRef).terminalOpen
+      ? selectThreadTerminalUiState(
+          state.terminalUiStateByThreadKey,
+          routeThreadRef,
+        ).terminalOpen
       : false,
   );
   useEffect(() => {
@@ -79,7 +94,11 @@ function ChatRouteGlobalShortcuts() {
       }
 
       if (command === "chat.newWithoutProject") {
-        if (!canStartScratch(activeThread != null || activeDraftThread != null || serverKnown)) {
+        if (
+          !canStartScratch(
+            activeThread != null || activeDraftThread != null || serverKnown,
+          )
+        ) {
           return;
         }
         event.preventDefault();

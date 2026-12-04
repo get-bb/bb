@@ -21,7 +21,12 @@ import { Store } from "./store.ts";
 import { seers, tell } from "./told.ts";
 
 /** A run's outcome, or the error it ended with. */
-export type Ran = { exitCode: number; timedOut: boolean; output: string; omitted: number };
+export type Ran = {
+  exitCode: number;
+  timedOut: boolean;
+  output: string;
+  omitted: number;
+};
 export type Run = {
   readonly machine: string;
   /** The member it was started for. */
@@ -43,13 +48,21 @@ export interface WorkShape {
   /** Runs, by `app NUL member NUL machine NUL run`. */
   readonly runs: Map<string, Run>;
   /** A terminal scope was used on a machine for a member. */
-  readonly usedTerminals: (machine: string, scope: string, member: string) => void;
+  readonly usedTerminals: (
+    machine: string,
+    scope: string,
+    member: string,
+  ) => void;
   /**
    * Stop one member's work on a computer (`member`), or everyone's, `why` said in a sentence
    * (to a run, and at the end of a job's log where everyone's is stopped). Resolves once it is
    * written down, and done where the daemon is connected.
    */
-  readonly stop: (machine: string, member: string | undefined, why: string) => Promise<void>;
+  readonly stop: (
+    machine: string,
+    member: string | undefined,
+    why: string,
+  ) => Promise<void>;
   /**
    * The computer is removed: its runs end with words, it is forgotten, and its daemon is told
    * (it stops everything, forgets its token and exits).
@@ -58,7 +71,10 @@ export interface WorkShape {
   /** It is no longer shared with `member`: said so to them for a day. */
   readonly lost: (machine: string, member: string, name: string) => void;
   /** Why the caller cannot use this computer, if it was taken from them lately. */
-  readonly whyGone: (machine: string, member: string | undefined) => string | undefined;
+  readonly whyGone: (
+    machine: string,
+    member: string | undefined,
+  ) => string | undefined;
   /** The members with work on a computer (runs, terminals, jobs) this start of Machines knows of. */
   readonly working: (machine: string) => Set<string>;
 }
@@ -71,7 +87,10 @@ export class Work extends Context.Service<Work, WorkShape>()("machines/Work") {
       const links = yield* Links;
       const runs = new Map<string, Run>();
       /** Terminal scopes used, by `machine NUL scope`, with the member they are for. */
-      const terminals = new Map<string, { machine: string; scope: string; member: string }>();
+      const terminals = new Map<
+        string,
+        { machine: string; scope: string; member: string }
+      >();
 
       /** End runs with `error`, and cancel them on their daemon where it may still run them. */
       const endRuns = (
@@ -81,7 +100,11 @@ export class Work extends Context.Service<Work, WorkShape>()("machines/Work") {
         cancel: (requestId: string) => void,
       ) => {
         for (const run of runs.values()) {
-          if (run.machine !== machine || (member !== undefined && run.member !== member)) continue;
+          if (
+            run.machine !== machine ||
+            (member !== undefined && run.member !== member)
+          )
+            continue;
           if (error !== undefined) run.settled ??= { error };
           if (run.answered !== true) cancel(run.requestId);
         }
@@ -96,13 +119,18 @@ export class Work extends Context.Service<Work, WorkShape>()("machines/Work") {
           return;
         }
         const failures: unknown[] = [];
-        const tried = <T>(work: Promise<T>) => work.catch((error: unknown) => failures.push(error));
+        const tried = <T>(work: Promise<T>) =>
+          work.catch((error: unknown) => failures.push(error));
         // Runs: cancelled where the daemon has not answered them.
-        endRuns(machine, member, undefined, (requestId) => links.core(machine).cancel(requestId));
+        endRuns(machine, member, undefined, (requestId) =>
+          links.core(machine).cancel(requestId),
+        );
         // Terminals: every scope of theirs released.
         await Promise.all(
           [...terminals.entries()]
-            .filter(([, one]) => one.machine === machine && one.member === member)
+            .filter(
+              ([, one]) => one.machine === machine && one.member === member,
+            )
             .map(([key, one]) =>
               tried(
                 ask({ t: "term", op: "release", scope: one.scope }).then(() =>
@@ -119,23 +147,28 @@ export class Work extends Context.Service<Work, WorkShape>()("machines/Work") {
           Date.now() - JOB_LIFE_MS,
         );
         const byScope = new Map<string, string[]>();
-        for (const job of jobs) byScope.set(job.scope, [...(byScope.get(job.scope) ?? []), job.id]);
+        for (const job of jobs)
+          byScope.set(job.scope, [...(byScope.get(job.scope) ?? []), job.id]);
         for (const [scope, ids] of byScope) {
           for (let at = 0; at < ids.length; at += 100) {
             const some = ids.slice(at, at + 100);
-            const found = (await tried(ask({ t: "job", op: "check", scope, jobs: some }))) as
-              | Record<string, { state?: string }>
-              | number;
+            const found = (await tried(
+              ask({ t: "job", op: "check", scope, jobs: some }),
+            )) as Record<string, { state?: string }> | number;
             if (typeof found !== "object") continue;
             await Promise.all(
               some
                 .filter((id) => found[id]?.state === "running")
-                .map((id) => tried(ask({ t: "job", op: "stop", scope, job: id }))),
+                .map((id) =>
+                  tried(ask({ t: "job", op: "stop", scope, job: id })),
+                ),
             );
           }
         }
         if (failures.length > 0) {
-          throw new Error(`${failures.length} of the stops failed: ${String(failures[0])}`);
+          throw new Error(
+            `${failures.length} of the stops failed: ${String(failures[0])}`,
+          );
         }
       });
 
@@ -171,7 +204,11 @@ export class Work extends Context.Service<Work, WorkShape>()("machines/Work") {
       return Work.of({
         runs,
         usedTerminals: (machine, scope, member) =>
-          void terminals.set(`${machine}\0${scope}`, { machine, scope, member }),
+          void terminals.set(`${machine}\0${scope}`, {
+            machine,
+            scope,
+            member,
+          }),
         stop,
         forget: (machine) => {
           const row = store.machine(machine);
@@ -220,8 +257,10 @@ export class Work extends Context.Service<Work, WorkShape>()("machines/Work") {
         },
         working: (machine) => {
           const found = new Set<string>();
-          for (const run of runs.values()) if (run.machine === machine) found.add(run.member);
-          for (const one of terminals.values()) if (one.machine === machine) found.add(one.member);
+          for (const run of runs.values())
+            if (run.machine === machine) found.add(run.member);
+          for (const one of terminals.values())
+            if (one.machine === machine) found.add(one.member);
           for (const { member } of store.all<{ member: string }>(
             "select distinct member from job where machine = ? and member is not null and at > ?",
             machine,

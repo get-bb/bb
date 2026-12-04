@@ -1,5 +1,10 @@
 import { resolveComposerDispatchMode } from "~/model/state/composerDispatch";
-import { EnvironmentId, MessageId, ThreadId, type AssistantCitation } from "@do-code/shared/types";
+import {
+  EnvironmentId,
+  MessageId,
+  ThreadId,
+  type AssistantCitation,
+} from "@do-code/shared/types";
 import {
   collectAssistantCitations,
   expandAssistantCitationsForProvider,
@@ -44,7 +49,10 @@ const citation: AssistantCitation = {
   prefix: "前: ",
   suffix: " 後",
 };
-const citationSource = serializeAssistantCitation(citation).replaceAll("+", "%20");
+const citationSource = serializeAssistantCitation(citation).replaceAll(
+  "+",
+  "%20",
+);
 
 describe("isPathSuggestionCurrent", () => {
   const searchedTarget = {
@@ -79,8 +87,12 @@ describe("formatAssistantCitationForComposer", () => {
     const text = formatAssistantCitationForComposer(citation, `  ${comment}\n`);
     const boundCitation = { ...citation, comment };
     expect(text).toBe(`${serializeAssistantCitation(boundCitation)} `);
-    expect(collectAssistantCitations(text).map((entry) => entry.citation)).toEqual([boundCitation]);
-    expect(expandAssistantCitationsForProvider(text)).toMatch(/^\[assistant-quote-1\] \n\n/);
+    expect(
+      collectAssistantCitations(text).map((entry) => entry.citation),
+    ).toEqual([boundCitation]);
+    expect(expandAssistantCitationsForProvider(text)).toMatch(
+      /^\[assistant-quote-1\] \n\n/,
+    );
   });
 });
 
@@ -91,7 +103,13 @@ describe("composerSubmissionIntentForKey", () => {
     isSoftwareKeyboardOpen: false,
     isDraftThread: false,
   };
-  const enter = { key: "Enter", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false };
+  const enter = {
+    key: "Enter",
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+  };
 
   it.each([
     ["enter", "one line", false, "foreground"],
@@ -112,81 +130,100 @@ describe("composerSubmissionIntentForKey", () => {
     ).toBe(expected);
   });
 
-  it.each(["MacIntel", "Win32", "Linux"])("uses the configured actions on %s", (platform) => {
-    const modEnter = {
-      ...enter,
-      metaKey: platform === "MacIntel",
-      ctrlKey: platform !== "MacIntel",
-    };
-    for (const [sendShortcut, prompt, requiresModifier] of [
-      ["enter", "one line", false],
-      ["enter", "two\nlines", false],
-      ["mod-enter", "one line", true],
-      ["mod-enter", "two\nlines", true],
-      ["mod-enter-multiline", "one line", false],
-      ["mod-enter-multiline", "two\nlines", true],
-    ] as const) {
-      const running = { ...input, platform, sendShortcut, prompt, isRunning: true };
-      const intent = composerSubmissionIntentForKey({ ...running, event: modEnter });
-      expect(intent).toBe(requiresModifier ? "foreground" : "alternate");
-      const alternateIntent = composerSubmissionIntentForKey({
-        ...running,
-        event: { ...modEnter, shiftKey: requiresModifier },
-      });
-      expect(alternateIntent).toBe("alternate");
-      expect(composerSubmissionIntentForKey({ ...running, event: enter })).toBe(
-        requiresModifier ? null : "foreground",
-      );
-      for (const activeTurnDefault of ["queue", "steer"] as const) {
-        expect(
-          resolveComposerDispatchMode({
-            running: true,
-            alternateModifier: intent === "alternate",
-            activeTurnDefault,
-          }),
-        ).toBe(
-          requiresModifier ? activeTurnDefault : activeTurnDefault === "queue" ? "steer" : "queue",
-        );
-        expect(
-          resolveComposerDispatchMode({
-            running: true,
-            alternateModifier: alternateIntent === "alternate",
-            activeTurnDefault,
-          }),
-        ).toBe(activeTurnDefault === "queue" ? "steer" : "queue");
-      }
-      expect(
-        composerSubmissionIntentForKey({
-          ...input,
-          platform,
-          sendShortcut,
-          isDraftThread: true,
-          event: { ...modEnter, altKey: true },
-        }),
-      ).toBe("background");
-      expect(
-        composerSubmissionIntentForKey({
-          ...input,
-          platform,
-          sendShortcut,
-          event: { ...modEnter, altKey: true },
-        }),
-      ).toBe("background");
-      expect(
-        composerSubmissionIntentForKey({
+  it.each(["MacIntel", "Win32", "Linux"])(
+    "uses the configured actions on %s",
+    (platform) => {
+      const modEnter = {
+        ...enter,
+        metaKey: platform === "MacIntel",
+        ctrlKey: platform !== "MacIntel",
+      };
+      for (const [sendShortcut, prompt, requiresModifier] of [
+        ["enter", "one line", false],
+        ["enter", "two\nlines", false],
+        ["mod-enter", "one line", true],
+        ["mod-enter", "two\nlines", true],
+        ["mod-enter-multiline", "one line", false],
+        ["mod-enter-multiline", "two\nlines", true],
+      ] as const) {
+        const running = {
           ...input,
           platform,
           sendShortcut,
           prompt,
-          isDraftThread: true,
+          isRunning: true,
+        };
+        const intent = composerSubmissionIntentForKey({
+          ...running,
           event: modEnter,
-        }),
-      ).toBe("background");
-      expect(
-        composerSubmissionIntentForKey({ ...running, event: { ...enter, shiftKey: true } }),
-      ).toBeNull();
-    }
-  });
+        });
+        expect(intent).toBe(requiresModifier ? "foreground" : "alternate");
+        const alternateIntent = composerSubmissionIntentForKey({
+          ...running,
+          event: { ...modEnter, shiftKey: requiresModifier },
+        });
+        expect(alternateIntent).toBe("alternate");
+        expect(
+          composerSubmissionIntentForKey({ ...running, event: enter }),
+        ).toBe(requiresModifier ? null : "foreground");
+        for (const activeTurnDefault of ["queue", "steer"] as const) {
+          expect(
+            resolveComposerDispatchMode({
+              running: true,
+              alternateModifier: intent === "alternate",
+              activeTurnDefault,
+            }),
+          ).toBe(
+            requiresModifier
+              ? activeTurnDefault
+              : activeTurnDefault === "queue"
+                ? "steer"
+                : "queue",
+          );
+          expect(
+            resolveComposerDispatchMode({
+              running: true,
+              alternateModifier: alternateIntent === "alternate",
+              activeTurnDefault,
+            }),
+          ).toBe(activeTurnDefault === "queue" ? "steer" : "queue");
+        }
+        expect(
+          composerSubmissionIntentForKey({
+            ...input,
+            platform,
+            sendShortcut,
+            isDraftThread: true,
+            event: { ...modEnter, altKey: true },
+          }),
+        ).toBe("background");
+        expect(
+          composerSubmissionIntentForKey({
+            ...input,
+            platform,
+            sendShortcut,
+            event: { ...modEnter, altKey: true },
+          }),
+        ).toBe("background");
+        expect(
+          composerSubmissionIntentForKey({
+            ...input,
+            platform,
+            sendShortcut,
+            prompt,
+            isDraftThread: true,
+            event: modEnter,
+          }),
+        ).toBe("background");
+        expect(
+          composerSubmissionIntentForKey({
+            ...running,
+            event: { ...enter, shiftKey: true },
+          }),
+        ).toBeNull();
+      }
+    },
+  );
 
   it("leaves queued-message steering on Mod+Shift+Enter outside a draft", () => {
     expect(
@@ -208,10 +245,18 @@ describe("composerSubmissionIntentForKey", () => {
         },
       ]),
     );
-    const running = { ...input, keybindings, isRunning: true, sendShortcut: "mod-enter" as const };
-    expect(composerSubmissionIntentForKey({ ...running, event: { ...enter, ctrlKey: true } })).toBe(
-      "foreground",
-    );
+    const running = {
+      ...input,
+      keybindings,
+      isRunning: true,
+      sendShortcut: "mod-enter" as const,
+    };
+    expect(
+      composerSubmissionIntentForKey({
+        ...running,
+        event: { ...enter, ctrlKey: true },
+      }),
+    ).toBe("foreground");
     expect(
       composerSubmissionIntentForKey({
         ...running,
@@ -236,7 +281,11 @@ describe("composerSubmissionIntentForKey", () => {
   ] as const)("accepts a remapped %s action", (key, event) => {
     const keybindings = mergeWithDefaultKeybindings(
       compileResolvedKeybindingsConfig([
-        { key, command: "composer.sendBackground", when: "composerFocus && draftThreadRoute" },
+        {
+          key,
+          command: "composer.sendBackground",
+          when: "composerFocus && draftThreadRoute",
+        },
       ]),
     );
     expect(
@@ -266,7 +315,12 @@ describe("composerSubmissionIntentForKey", () => {
           },
         ]),
       );
-      const custom = { ...input, keybindings, sendShortcut, prompt: "two\nlines" };
+      const custom = {
+        ...input,
+        keybindings,
+        sendShortcut,
+        prompt: "two\nlines",
+      };
       expect(
         composerSubmissionIntentForKey({
           ...custom,
@@ -303,7 +357,10 @@ describe("composerSubmissionIntentForKey", () => {
         }),
       ).toBeNull();
       expect(
-        composerSubmissionIntentForKey({ ...custom, event: { ...enter, key: "b", altKey: true } }),
+        composerSubmissionIntentForKey({
+          ...custom,
+          event: { ...enter, key: "b", altKey: true },
+        }),
       ).toBeNull();
     },
   );
@@ -317,14 +374,22 @@ describe("composerSubmissionIntentForKey", () => {
         ctrlKey: platform !== "MacIntel",
       };
       const keyboardOpen = { ...input, platform, isSoftwareKeyboardOpen: true };
-      expect(composerSubmissionIntentForKey({ ...keyboardOpen, event: modEnter })).toBe(
-        "foreground",
-      );
       expect(
-        composerSubmissionIntentForKey({ ...keyboardOpen, isRunning: true, event: modEnter }),
+        composerSubmissionIntentForKey({ ...keyboardOpen, event: modEnter }),
+      ).toBe("foreground");
+      expect(
+        composerSubmissionIntentForKey({
+          ...keyboardOpen,
+          isRunning: true,
+          event: modEnter,
+        }),
       ).toBe("alternate");
       expect(
-        composerSubmissionIntentForKey({ ...keyboardOpen, isDraftThread: true, event: modEnter }),
+        composerSubmissionIntentForKey({
+          ...keyboardOpen,
+          isDraftThread: true,
+          event: modEnter,
+        }),
       ).toBe("background");
     },
   );
@@ -335,7 +400,9 @@ describe("composerSubmissionIntentForKey", () => {
     { event: { ...enter, keyCode: 229 } },
     { event: { ...enter, repeat: true } },
   ])("does not submit with %j", (override) => {
-    expect(composerSubmissionIntentForKey({ ...input, event: enter, ...override })).toBeNull();
+    expect(
+      composerSubmissionIntentForKey({ ...input, event: enter, ...override }),
+    ).toBeNull();
   });
 });
 
@@ -348,25 +415,31 @@ describe("detectComposerTrigger", () => {
     expect(detectComposerTrigger(text, cursor)).toBeNull();
   });
 
-  it.each(["Use ", "Use\t", "Use\n  "])("detects inline slash skills after %j", (prefix) => {
-    const text = `${prefix}/skill:review later`;
-    const cursor = `${prefix}/skill:review`.length;
-    expect(detectComposerTrigger(text, cursor)).toEqual({
-      kind: "slash-command",
-      query: "skill:review",
-      rangeStart: prefix.length,
-      rangeEnd: cursor,
-    });
-  });
+  it.each(["Use ", "Use\t", "Use\n  "])(
+    "detects inline slash skills after %j",
+    (prefix) => {
+      const text = `${prefix}/skill:review later`;
+      const cursor = `${prefix}/skill:review`.length;
+      expect(detectComposerTrigger(text, cursor)).toEqual({
+        kind: "slash-command",
+        query: "skill:review",
+        rangeStart: prefix.length,
+        rangeEnd: cursor,
+      });
+    },
+  );
 
-  it.each(["Use /", "Use /review"])("detects the inline slash token in %j", (text) => {
-    expect(detectComposerTrigger(text, text.length)).toEqual({
-      kind: "slash-command",
-      query: text.slice(5),
-      rangeStart: 4,
-      rangeEnd: text.length,
-    });
-  });
+  it.each(["Use /", "Use /review"])(
+    "detects the inline slash token in %j",
+    (text) => {
+      expect(detectComposerTrigger(text, text.length)).toEqual({
+        kind: "slash-command",
+        query: text.slice(5),
+        rangeStart: 4,
+        rangeEnd: text.length,
+      });
+    },
+  );
 
   it.each(["Use/review", "https://example.com/review", "Use /review "])(
     "does not trigger for %j",
@@ -561,9 +634,9 @@ describe("expandCollapsedComposerCursor", () => {
     const collapsedCursorAfterMention = "what's in my ".length + 2;
     const expandedCursorAfterMention = "what's in my @AGENTS.md ".length;
 
-    expect(expandCollapsedComposerCursor(text, collapsedCursorAfterMention)).toBe(
-      expandedCursorAfterMention,
-    );
+    expect(
+      expandCollapsedComposerCursor(text, collapsedCursorAfterMention),
+    ).toBe(expandedCursorAfterMention);
   });
 
   it("maps collapsed quoted mention cursor to expanded text cursor", () => {
@@ -571,43 +644,53 @@ describe("expandCollapsedComposerCursor", () => {
     const collapsedCursorAfterMention = "what is in ".length + 2;
     const expandedCursorAfterMention = 'what is in @"My File.md" '.length;
 
-    expect(expandCollapsedComposerCursor(text, collapsedCursorAfterMention)).toBe(
-      expandedCursorAfterMention,
-    );
+    expect(
+      expandCollapsedComposerCursor(text, collapsedCursorAfterMention),
+    ).toBe(expandedCursorAfterMention);
   });
 
   it("maps collapsed markdown file links to their expanded source offsets", () => {
     const text = "what's in [AGENTS.md](AGENTS.md) please";
     const collapsedCursorAfterMention = "what's in ".length + 2;
-    const expandedCursorAfterMention = "what's in [AGENTS.md](AGENTS.md) ".length;
+    const expandedCursorAfterMention = "what's in [AGENTS.md](AGENTS.md) "
+      .length;
 
-    expect(expandCollapsedComposerCursor(text, collapsedCursorAfterMention)).toBe(
-      expandedCursorAfterMention,
-    );
+    expect(
+      expandCollapsedComposerCursor(text, collapsedCursorAfterMention),
+    ).toBe(expandedCursorAfterMention);
   });
 
   it("allows path trigger detection to close after selecting a mention", () => {
     const text = "what's in my @AGENTS.md ";
     const collapsedCursorAfterMention = "what's in my ".length + 2;
-    const expandedCursor = expandCollapsedComposerCursor(text, collapsedCursorAfterMention);
+    const expandedCursor = expandCollapsedComposerCursor(
+      text,
+      collapsedCursorAfterMention,
+    );
 
     expect(detectComposerTrigger(text, expandedCursor)).toBeNull();
   });
 
-  it.each(["$", "€", "𑿝"])("maps collapsed %s skill cursor to expanded text cursor", (prefix) => {
-    const text = `run ${prefix}review-follow-up then`;
-    const collapsedCursorAfterSkill = "run ".length + 2;
-    const expandedCursorAfterSkill = `run ${prefix}review-follow-up `.length;
+  it.each(["$", "€", "𑿝"])(
+    "maps collapsed %s skill cursor to expanded text cursor",
+    (prefix) => {
+      const text = `run ${prefix}review-follow-up then`;
+      const collapsedCursorAfterSkill = "run ".length + 2;
+      const expandedCursorAfterSkill = `run ${prefix}review-follow-up `.length;
 
-    expect(expandCollapsedComposerCursor(text, collapsedCursorAfterSkill)).toBe(
-      expandedCursorAfterSkill,
-    );
-  });
+      expect(
+        expandCollapsedComposerCursor(text, collapsedCursorAfterSkill),
+      ).toBe(expandedCursorAfterSkill);
+    },
+  );
 });
 
 describe("composerStateAtPromptEnd", () => {
   it("puts the caret at the end of a restored parked draft", () => {
-    const prompt = carryDisplacedCustomAnswerIntoPrompt("first half\n", "second half");
+    const prompt = carryDisplacedCustomAnswerIntoPrompt(
+      "first half\n",
+      "second half",
+    );
 
     expect(composerStateAtPromptEnd(prompt)).toEqual({
       cursor: prompt.length,
@@ -616,9 +699,14 @@ describe("composerStateAtPromptEnd", () => {
   });
 
   it("collapses mention chips so the next keystroke lands after the draft", () => {
-    const prompt = carryDisplacedCustomAnswerIntoPrompt("", "see @AGENTS.md please");
+    const prompt = carryDisplacedCustomAnswerIntoPrompt(
+      "",
+      "see @AGENTS.md please",
+    );
 
-    expect(composerStateAtPromptEnd(prompt).cursor).toBe("see ".length + 1 + " please".length);
+    expect(composerStateAtPromptEnd(prompt).cursor).toBe(
+      "see ".length + 1 + " please".length,
+    );
     expect(composerStateAtPromptEnd(prompt).cursor).not.toBe(0);
     expect(composerStateAtPromptEnd(prompt).cursor).not.toBe(prompt.length);
   });
@@ -628,7 +716,12 @@ describe("composerStateAtPromptEnd", () => {
 
     expect(composerStateAtPromptEnd(prompt)).toEqual({
       cursor: prompt.length,
-      trigger: { kind: "path", query: "", rangeStart: "look at ".length, rangeEnd: prompt.length },
+      trigger: {
+        kind: "path",
+        query: "",
+        rangeStart: "look at ".length,
+        rangeEnd: prompt.length,
+      },
     });
   });
 });
@@ -643,9 +736,9 @@ describe("collapseExpandedComposerCursor", () => {
     const collapsedCursorAfterMention = "what's in my ".length + 2;
     const expandedCursorAfterMention = "what's in my @AGENTS.md ".length;
 
-    expect(collapseExpandedComposerCursor(text, expandedCursorAfterMention)).toBe(
-      collapsedCursorAfterMention,
-    );
+    expect(
+      collapseExpandedComposerCursor(text, expandedCursorAfterMention),
+    ).toBe(collapsedCursorAfterMention);
   });
 
   it("maps expanded quoted mention cursor back to collapsed cursor", () => {
@@ -653,48 +746,66 @@ describe("collapseExpandedComposerCursor", () => {
     const collapsedCursorAfterMention = "what is in ".length + 2;
     const expandedCursorAfterMention = 'what is in @"My File.md" '.length;
 
-    expect(collapseExpandedComposerCursor(text, expandedCursorAfterMention)).toBe(
-      collapsedCursorAfterMention,
-    );
+    expect(
+      collapseExpandedComposerCursor(text, expandedCursorAfterMention),
+    ).toBe(collapsedCursorAfterMention);
   });
 
   it("maps expanded markdown file link cursors back to collapsed offsets", () => {
     const text = "what's in [AGENTS.md](AGENTS.md) please";
     const collapsedCursorAfterMention = "what's in ".length + 2;
-    const expandedCursorAfterMention = "what's in [AGENTS.md](AGENTS.md) ".length;
+    const expandedCursorAfterMention = "what's in [AGENTS.md](AGENTS.md) "
+      .length;
 
-    expect(collapseExpandedComposerCursor(text, expandedCursorAfterMention)).toBe(
-      collapsedCursorAfterMention,
-    );
+    expect(
+      collapseExpandedComposerCursor(text, expandedCursorAfterMention),
+    ).toBe(collapsedCursorAfterMention);
   });
 
   it("keeps package-like text expanded when another mention already exists earlier", () => {
     const text = "open @AGENTS.md then @src/index.ts ";
     const expandedCursor = text.length;
-    const collapsedCursor = collapseExpandedComposerCursor(text, expandedCursor);
+    const collapsedCursor = collapseExpandedComposerCursor(
+      text,
+      expandedCursor,
+    );
 
-    expect(collapsedCursor).toBe("open ".length + 1 + " then @src/index.ts ".length);
-    expect(expandCollapsedComposerCursor(text, collapsedCursor)).toBe(expandedCursor);
+    expect(collapsedCursor).toBe(
+      "open ".length + 1 + " then @src/index.ts ".length,
+    );
+    expect(expandCollapsedComposerCursor(text, collapsedCursor)).toBe(
+      expandedCursor,
+    );
   });
 
   it("collapses only genuine mentions when package-like text exists earlier", () => {
     const text = "install @scope/pkg then @README.md ";
     const expandedCursor = text.length;
-    const collapsedCursor = collapseExpandedComposerCursor(text, expandedCursor);
+    const collapsedCursor = collapseExpandedComposerCursor(
+      text,
+      expandedCursor,
+    );
 
-    expect(collapsedCursor).toBe("install @scope/pkg then ".length + 1 + " ".length);
-    expect(expandCollapsedComposerCursor(text, collapsedCursor)).toBe(expandedCursor);
-  });
-
-  it.each(["$", "€", "𑿝"])("maps expanded %s skill cursor back to collapsed cursor", (prefix) => {
-    const text = `run ${prefix}review-follow-up then`;
-    const collapsedCursorAfterSkill = "run ".length + 2;
-    const expandedCursorAfterSkill = `run ${prefix}review-follow-up `.length;
-
-    expect(collapseExpandedComposerCursor(text, expandedCursorAfterSkill)).toBe(
-      collapsedCursorAfterSkill,
+    expect(collapsedCursor).toBe(
+      "install @scope/pkg then ".length + 1 + " ".length,
+    );
+    expect(expandCollapsedComposerCursor(text, collapsedCursor)).toBe(
+      expandedCursor,
     );
   });
+
+  it.each(["$", "€", "𑿝"])(
+    "maps expanded %s skill cursor back to collapsed cursor",
+    (prefix) => {
+      const text = `run ${prefix}review-follow-up then`;
+      const collapsedCursorAfterSkill = "run ".length + 2;
+      const expandedCursorAfterSkill = `run ${prefix}review-follow-up `.length;
+
+      expect(
+        collapseExpandedComposerCursor(text, expandedCursorAfterSkill),
+      ).toBe(collapsedCursorAfterSkill);
+    },
+  );
 });
 
 it("preserves the caret before trailing text after mixed-width skill chips", () => {
@@ -727,7 +838,10 @@ describe("assistant citation cursor offsets", () => {
     const boundaries = [
       [prefix.length, prefix.length],
       [prefix.length + 1, prefix.length + citationSource.length],
-      [prefix.length + 1 + between.length, prefix.length + citationSource.length + between.length],
+      [
+        prefix.length + 1 + between.length,
+        prefix.length + citationSource.length + between.length,
+      ],
       [
         prefix.length + 2 + between.length,
         prefix.length + citationSource.length * 2 + between.length,
@@ -741,22 +855,39 @@ describe("assistant citation cursor offsets", () => {
     }
     for (let cursor = 0; cursor <= collapsedLength; cursor += 1) {
       expect(
-        collapseExpandedComposerCursor(text, expandCollapsedComposerCursor(text, cursor)),
+        collapseExpandedComposerCursor(
+          text,
+          expandCollapsedComposerCursor(text, cursor),
+        ),
       ).toBe(cursor);
     }
-    expect(clampCollapsedComposerCursor(text, Number.POSITIVE_INFINITY)).toBe(collapsedLength);
+    expect(clampCollapsedComposerCursor(text, Number.POSITIVE_INFINITY)).toBe(
+      collapsedLength,
+    );
   });
 
   it("snaps serialized offsets inside a citation to the end of its chip", () => {
     const prefix = "前👋";
     const text = `${prefix}${citationSource}.`;
 
-    for (const offset of [1, citationSource.length - 1, citationSource.length]) {
-      expect(collapseExpandedComposerCursor(text, prefix.length + offset)).toBe(prefix.length + 1);
+    for (const offset of [
+      1,
+      citationSource.length - 1,
+      citationSource.length,
+    ]) {
+      expect(collapseExpandedComposerCursor(text, prefix.length + offset)).toBe(
+        prefix.length + 1,
+      );
     }
-    expect(isCollapsedCursorAdjacentToInlineToken(text, prefix.length, "right")).toBe(true);
-    expect(isCollapsedCursorAdjacentToInlineToken(text, prefix.length + 1, "left")).toBe(true);
-    expect(isCollapsedCursorAdjacentToInlineToken(text, prefix.length + 2, "left")).toBe(false);
+    expect(
+      isCollapsedCursorAdjacentToInlineToken(text, prefix.length, "right"),
+    ).toBe(true);
+    expect(
+      isCollapsedCursorAdjacentToInlineToken(text, prefix.length + 1, "left"),
+    ).toBe(true);
+    expect(
+      isCollapsedCursorAdjacentToInlineToken(text, prefix.length + 2, "left"),
+    ).toBe(false);
   });
 
   it("deletes one collapsed citation without changing its neighbor or surrounding punctuation", () => {
@@ -769,20 +900,30 @@ describe("assistant citation cursor offsets", () => {
     );
 
     expect(result).toEqual({ text: `(),${citationSource}!`, cursor: 1 });
-    expect(collapseExpandedComposerCursor(result.text, result.text.length)).toBe("(),□!".length);
+    expect(
+      collapseExpandedComposerCursor(result.text, result.text.length),
+    ).toBe("(),□!".length);
   });
 });
 
 describe("isCollapsedCursorAdjacentToInlineToken", () => {
   it("returns false when no mention exists", () => {
-    expect(isCollapsedCursorAdjacentToInlineToken("plain text", 6, "left")).toBe(false);
-    expect(isCollapsedCursorAdjacentToInlineToken("plain text", 6, "right")).toBe(false);
+    expect(
+      isCollapsedCursorAdjacentToInlineToken("plain text", 6, "left"),
+    ).toBe(false);
+    expect(
+      isCollapsedCursorAdjacentToInlineToken("plain text", 6, "right"),
+    ).toBe(false);
   });
 
   it("keeps @query typing non-adjacent while no mention pill exists", () => {
     const text = "hello @pac";
-    expect(isCollapsedCursorAdjacentToInlineToken(text, text.length, "left")).toBe(false);
-    expect(isCollapsedCursorAdjacentToInlineToken(text, text.length, "right")).toBe(false);
+    expect(
+      isCollapsedCursorAdjacentToInlineToken(text, text.length, "left"),
+    ).toBe(false);
+    expect(
+      isCollapsedCursorAdjacentToInlineToken(text, text.length, "right"),
+    ).toBe(false);
   });
 
   it("detects left adjacency only when cursor is directly after a mention", () => {
@@ -790,9 +931,15 @@ describe("isCollapsedCursorAdjacentToInlineToken", () => {
     const mentionStart = "open ".length;
     const mentionEnd = mentionStart + 1;
 
-    expect(isCollapsedCursorAdjacentToInlineToken(text, mentionEnd, "left")).toBe(true);
-    expect(isCollapsedCursorAdjacentToInlineToken(text, mentionStart, "left")).toBe(false);
-    expect(isCollapsedCursorAdjacentToInlineToken(text, mentionEnd + 1, "left")).toBe(false);
+    expect(
+      isCollapsedCursorAdjacentToInlineToken(text, mentionEnd, "left"),
+    ).toBe(true);
+    expect(
+      isCollapsedCursorAdjacentToInlineToken(text, mentionStart, "left"),
+    ).toBe(false);
+    expect(
+      isCollapsedCursorAdjacentToInlineToken(text, mentionEnd + 1, "left"),
+    ).toBe(false);
   });
 
   it("detects right adjacency only when cursor is directly before a mention", () => {
@@ -800,9 +947,15 @@ describe("isCollapsedCursorAdjacentToInlineToken", () => {
     const mentionStart = "open ".length;
     const mentionEnd = mentionStart + 1;
 
-    expect(isCollapsedCursorAdjacentToInlineToken(text, mentionStart, "right")).toBe(true);
-    expect(isCollapsedCursorAdjacentToInlineToken(text, mentionEnd, "right")).toBe(false);
-    expect(isCollapsedCursorAdjacentToInlineToken(text, mentionStart - 1, "right")).toBe(false);
+    expect(
+      isCollapsedCursorAdjacentToInlineToken(text, mentionStart, "right"),
+    ).toBe(true);
+    expect(
+      isCollapsedCursorAdjacentToInlineToken(text, mentionEnd, "right"),
+    ).toBe(false);
+    expect(
+      isCollapsedCursorAdjacentToInlineToken(text, mentionStart - 1, "right"),
+    ).toBe(false);
   });
 
   it("treats context reference pills as inline tokens for adjacency checks", () => {
@@ -810,8 +963,12 @@ describe("isCollapsedCursorAdjacentToInlineToken", () => {
     const tokenStart = "open ".length;
     const tokenEnd = tokenStart + 1;
 
-    expect(isCollapsedCursorAdjacentToInlineToken(text, tokenEnd, "left")).toBe(true);
-    expect(isCollapsedCursorAdjacentToInlineToken(text, tokenStart, "right")).toBe(true);
+    expect(isCollapsedCursorAdjacentToInlineToken(text, tokenEnd, "left")).toBe(
+      true,
+    );
+    expect(
+      isCollapsedCursorAdjacentToInlineToken(text, tokenStart, "right"),
+    ).toBe(true);
   });
 
   it("treats skill pills as inline tokens for adjacency checks", () => {
@@ -819,7 +976,11 @@ describe("isCollapsedCursorAdjacentToInlineToken", () => {
     const tokenStart = "run ".length;
     const tokenEnd = tokenStart + 1;
 
-    expect(isCollapsedCursorAdjacentToInlineToken(text, tokenEnd, "left")).toBe(true);
-    expect(isCollapsedCursorAdjacentToInlineToken(text, tokenStart, "right")).toBe(true);
+    expect(isCollapsedCursorAdjacentToInlineToken(text, tokenEnd, "left")).toBe(
+      true,
+    );
+    expect(
+      isCollapsedCursorAdjacentToInlineToken(text, tokenStart, "right"),
+    ).toBe(true);
   });
 });

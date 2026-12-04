@@ -15,7 +15,9 @@ const families = vi.hoisted(() => {
     "Times New Roman",
   ];
   // The picker decides at module load whether the engine can list fonts.
-  Object.assign(window, { queryLocalFonts: async () => families.map((family) => ({ family })) });
+  Object.assign(window, {
+    queryLocalFonts: async () => families.map((family) => ({ family })),
+  });
   return families;
 });
 
@@ -40,11 +42,17 @@ describe("FontFamilyPicker", () => {
     );
 
     await page.getByRole("button", { name: /Code font/ }).click();
-    const input = document.querySelector<HTMLInputElement>('input[placeholder="Search fonts…"]');
+    const input = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Search fonts…"]',
+    );
     expect(input).not.toBeNull();
     await userEvent.type(input!, "co");
     await expect
-      .poll(() => [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent))
+      .poll(() =>
+        [...document.querySelectorAll('[role="option"]')].map(
+          (o) => o.textContent,
+        ),
+      )
       .toEqual(["Courier New", "Fira Code"]);
 
     await page.getByRole("option", { name: "Fira Code" }).click();

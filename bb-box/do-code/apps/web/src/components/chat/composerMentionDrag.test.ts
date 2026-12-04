@@ -52,7 +52,9 @@ const makeHost = (insertResult = true) => {
 
 describe("composerMentionFromTreePath", () => {
   it("serializes a file path into a mention", () => {
-    expect(composerMentionFromTreePath("docs/index.md")).toBe("[index.md](docs/index.md)");
+    expect(composerMentionFromTreePath("docs/index.md")).toBe(
+      "[index.md](docs/index.md)",
+    );
   });
 
   it("strips the trailing slash directory rows carry", () => {
@@ -69,7 +71,12 @@ describe("composerMentionFromTreePath", () => {
 
 describe("dataTransferHasComposerMention", () => {
   it("detects the mention payload among drag types", () => {
-    expect(dataTransferHasComposerMention([COMPOSER_MENTION_DRAG_TYPE, "text/plain"])).toBe(true);
+    expect(
+      dataTransferHasComposerMention([
+        COMPOSER_MENTION_DRAG_TYPE,
+        "text/plain",
+      ]),
+    ).toBe(true);
     expect(dataTransferHasComposerMention(["Files"])).toBe(false);
     expect(dataTransferHasComposerMention([])).toBe(false);
   });
@@ -115,7 +122,11 @@ describe("makeComposerMentionDragHandlers", () => {
     const handlers = makeComposerMentionDragHandlers(host);
     handlers.onDragEnter(makeDragEvent().event);
     handlers.onDrop(makeDragEvent().event);
-    expect(log).toEqual(["active:true", "active:false", "insert:[index.md](docs/index.md) "]);
+    expect(log).toEqual([
+      "active:true",
+      "active:false",
+      "insert:[index.md](docs/index.md) ",
+    ]);
   });
 
   it("reports a rejected insert instead of failing silently", () => {
@@ -157,7 +168,10 @@ describe("makeComposerMentionDragHandlers", () => {
     const { host, log } = makeHost();
     const handlers = makeComposerMentionDragHandlers(host);
     handlers.onDrop(
-      makeDragEvent({ format: COMPOSER_PULL_REQUEST_DRAG_TYPE, mention: '{"number":0}' }).event,
+      makeDragEvent({
+        format: COMPOSER_PULL_REQUEST_DRAG_TYPE,
+        mention: '{"number":0}',
+      }).event,
     );
     expect(log).toEqual(["active:false"]);
   });

@@ -25,7 +25,8 @@ describe("stackedThreadToast", () => {
   it("passes an explicit hidden action through, and leaves an absent one out", () => {
     assert.equal(hiddenToastActionProps.children, null);
     assert.equal(
-      "actionProps" in stackedThreadToast({ type: "loading", title: "Updating" }),
+      "actionProps" in
+        stackedThreadToast({ type: "loading", title: "Updating" }),
       false,
     );
     assert.deepEqual(
@@ -44,7 +45,10 @@ describe("shouldRenderThreadScopedToast", () => {
 
   it("renders a toast scoped to the active thread ref", () => {
     assert.equal(
-      shouldRenderThreadScopedToast({ threadRef: activeThreadRef }, activeThreadRef),
+      shouldRenderThreadScopedToast(
+        { threadRef: activeThreadRef },
+        activeThreadRef,
+      ),
       true,
     );
   });
@@ -57,12 +61,18 @@ describe("shouldRenderThreadScopedToast", () => {
       ),
       false,
     );
-    assert.equal(shouldRenderThreadScopedToast({ threadId: "thread-2" as never }, null), false);
+    assert.equal(
+      shouldRenderThreadScopedToast({ threadId: "thread-2" as never }, null),
+      false,
+    );
   });
 
   it("keeps thread-id scoped toasts working", () => {
     assert.equal(
-      shouldRenderThreadScopedToast({ threadId: "thread-1" as never }, activeThreadRef),
+      shouldRenderThreadScopedToast(
+        { threadId: "thread-1" as never },
+        activeThreadRef,
+      ),
       true,
     );
   });
@@ -75,7 +85,11 @@ describe("shouldRenderThreadScopedToast", () => {
 describe("toastManager", () => {
   it("adds, updates and closes by id, and replaces a toast added again with its id", () => {
     const id = toastManager.add({ type: "loading", title: "Working" });
-    toastManager.update(id, { type: "success", title: "Done", description: undefined });
+    toastManager.update(id, {
+      type: "success",
+      title: "Done",
+      description: undefined,
+    });
     const fixed = toastManager.add({ id: "fixed", title: "One" });
     assert.equal(toastManager.add({ id: "fixed", title: "Two" }), fixed);
     toastManager.close(id);

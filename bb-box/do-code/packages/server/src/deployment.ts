@@ -57,7 +57,8 @@ import { personStore, SERVER_STORE } from "./store/ids.ts";
 
 /** Whether an operation's input declares a field: an object schema that names it. */
 function declaresField(op: Op, field: string): boolean {
-  const properties = (op.input as { properties?: Record<string, unknown> }).properties;
+  const properties = (op.input as { properties?: Record<string, unknown> })
+    .properties;
   return properties !== undefined && Object.hasOwn(properties, field);
 }
 
@@ -70,9 +71,12 @@ const SLOW_START_MS = 50;
  * What trusted plugins read their settings from. The auth secret is there even where it was
  * made on first start and not set by hand: what a plugin keeps sealed is sealed under it.
  */
-const envFor = (platform: Platform): Readonly<Record<string, string | undefined>> => ({
+const envFor = (
+  platform: Platform,
+): Readonly<Record<string, string | undefined>> => ({
   ...platform.env,
-  DOCODE_AUTH_SECRET: platform.env.DOCODE_AUTH_SECRET ?? platform.config.authSecret,
+  DOCODE_AUTH_SECRET:
+    platform.env.DOCODE_AUTH_SECRET ?? platform.config.authSecret,
 });
 
 const CORE_CONTRACTS = [
@@ -88,7 +92,8 @@ const CORE_CONTRACTS = [
 ];
 
 const json = (value: unknown, status = 200) => Response.json(value, { status });
-const refuse = (status: number, error: string, code: string) => json({ error, code }, status);
+const refuse = (status: number, error: string, code: string) =>
+  json({ error, code }, status);
 
 /**
  * One deployment: the gateway, and the factories of its actors. Built from a platform, which is
@@ -101,7 +106,12 @@ export type Deployment = {
    * they are in the thread the call names, from the app database and never
    * from what the input says, and carries the call to where it runs. Throws `OpError`.
    */
-  call(member: Member, name: string, input: unknown, signal?: AbortSignal): Promise<unknown>;
+  call(
+    member: Member,
+    name: string,
+    input: unknown,
+    signal?: AbortSignal,
+  ): Promise<unknown>;
   /** Whether a member may follow a thread: what `threadAccess` says. */
   mayRead(member: Member, threadId: string): Promise<boolean>;
   /**
@@ -169,7 +179,14 @@ export function createDeployment(platform: Platform): Deployment {
   // What is done here is kept in the server's log. What is done in a person's own store is kept
   // there, by that store.
   const audited = (entry: AuditRecord) => {
-    later(tell(platform.stores.get(SERVER_STORE), "/audit", { entry }, platform.onReport));
+    later(
+      tell(
+        platform.stores.get(SERVER_STORE),
+        "/audit",
+        { entry },
+        platform.onReport,
+      ),
+    );
   };
 
   const appRealm = async (): Promise<RealmHost> => {
@@ -188,19 +205,37 @@ export function createDeployment(platform: Platform): Deployment {
         forward: async (op, input, call) => {
           if (op.scope === "thread") {
             const threadId = (input as { threadId?: unknown } | null)?.threadId;
-            if (typeof threadId !== "string") fail("invalid", `${op.name} needs a threadId`);
+            if (typeof threadId !== "string")
+              fail("invalid", `${op.name} needs a threadId`);
             // A thread's agent reaches another thread only where the person it answers may.
-            const refused = await agentRefusal(platform.db, call.caller, threadId as string);
-            if (refused !== null) throw new OpError(refused.code, refused.message);
-            return callActor(platform.threads.get(threadId as string), op, input, call);
+            const refused = await agentRefusal(
+              platform.db,
+              call.caller,
+              threadId as string,
+            );
+            if (refused !== null)
+              throw new OpError(refused.code, refused.message);
+            return callActor(
+              platform.threads.get(threadId as string),
+              op,
+              input,
+              call,
+            );
           }
           // What a person keeps for themselves is in their own store: only theirs is reached,
           // or, by an internal operation, the one it names.
           const own = op.own?.(input as never) ?? false;
           if (own !== false) {
-            const userId = typeof own === "string" && op.internal ? own : call.caller.user;
-            if (userId === null) fail("not_found", `${op.name} asks for a person's own store`);
-            return callActor(platform.stores.get(personStore(userId!)), op, input, call);
+            const userId =
+              typeof own === "string" && op.internal ? own : call.caller.user;
+            if (userId === null)
+              fail("not_found", `${op.name} asks for a person's own store`);
+            return callActor(
+              platform.stores.get(personStore(userId!)),
+              op,
+              input,
+              call,
+            );
           }
           return callActor(platform.stores.get(SERVER_STORE), op, input, call);
         },
@@ -240,7 +275,9 @@ export function createDeployment(platform: Platform): Deployment {
   const catalogue = async () => {
     const host = await appRealm();
     const ops = new Map<string, Op>();
-    const add = (members: Readonly<Record<string, { type: string; name: string }>>) => {
+    const add = (
+      members: Readonly<Record<string, { type: string; name: string }>>,
+    ) => {
       for (const member of Object.values(members)) {
         if (member.type === "op") ops.set(member.name, member as Op);
       }
@@ -299,7 +336,9 @@ export function createDeployment(platform: Platform): Deployment {
   ): Promise<Caller> => {
     const declared = (field: string) => {
       const value = input[field];
-      return typeof value === "string" && declaresField(op, field) ? value : null;
+      return typeof value === "string" && declaresField(op, field)
+        ? value
+        : null;
     };
     const threadId = declared("threadId");
     if (threadId !== null) {
@@ -319,26 +358,37 @@ export function createDeployment(platform: Platform): Deployment {
         via: [],
       };
     }
-    return { user: member.id, role: member.role, door: "app", thread: null, person: true, via: [] };
+    return {
+      user: member.id,
+      role: member.role,
+      door: "app",
+      thread: null,
+      person: true,
+      via: [],
+    };
   };
 
   const call: Deployment["call"] = async (member, name, input, signal) => {
     const { ops } = await catalogued();
     const op = ops.get(name);
-    if (op === undefined || op.internal) fail("not_found", "There is no such operation");
+    if (op === undefined || op.internal)
+      fail("not_found", "There is no such operation");
     const given =
       typeof input === "object" && input !== null && !Array.isArray(input)
         ? { ...(input as Record<string, unknown>) }
         : {};
     // Checked as the contract will check it, before anything in it is read.
     const accepted = accept(op!.input, given);
-    if (!accepted.ok) throw new OpError("invalid_input", `${name}: ${accepted.message}`);
+    if (!accepted.ok)
+      throw new OpError("invalid_input", `${name}: ${accepted.message}`);
     await admitOrRefuse(member);
     const caller = await callerFor(member, op!, given);
     const pending: Promise<unknown>[] = [];
     return notes.run(pending, async () => {
       try {
-        return await (await appRealm()).call(caller, op!, given as never, signal);
+        return await (
+          await appRealm()
+        ).call(caller, op!, given as never, signal);
       } finally {
         await Promise.allSettled(pending);
       }
@@ -397,13 +447,22 @@ export function createDeployment(platform: Platform): Deployment {
    * A member as a caller of a door to the thread's machine (following a terminal, loading a
    * port): the thread's creator alone. Whoever else reads the thread does not reach its machine.
    */
-  const creator = async (member: Member | null, threadId: string): Promise<Caller | Response> => {
+  const creator = async (
+    member: Member | null,
+    threadId: string,
+  ): Promise<Caller | Response> => {
     if (member === null) return refuse(401, "Sign in first", "unauthenticated");
-    if (!(await admit(member))) return refuse(403, "You are no longer a member here", "forbidden");
+    if (!(await admit(member)))
+      return refuse(403, "You are no longer a member here", "forbidden");
     const access = await threadAccess(platform.db, member.id, threadId);
-    if (access === undefined) return refuse(404, "There is no such thread", "not_found");
+    if (access === undefined)
+      return refuse(404, "There is no such thread", "not_found");
     if (!access.writes) {
-      return refuse(403, await onlyTheCreator(platform.db, access), "forbidden");
+      return refuse(
+        403,
+        await onlyTheCreator(platform.db, access),
+        "forbidden",
+      );
     }
     return {
       user: member.id,
@@ -455,7 +514,10 @@ export function createDeployment(platform: Platform): Deployment {
     }
   };
 
-  const doors = async (request: Request, member: Member | null): Promise<Response | undefined> => {
+  const doors = async (
+    request: Request,
+    member: Member | null,
+  ): Promise<Response | undefined> => {
     const url = new URL(request.url);
     // A page, a picture or a file under its signed link, and a place to post an upload to:
     // the signature is the whole permission, as no cookie can be relied on there.
@@ -472,10 +534,12 @@ export function createDeployment(platform: Platform): Deployment {
       reader: (_asking, threadId) => creator(member, threadId),
       call: async (caller, name, input, signal) => {
         const op = (await catalogued()).ops.get(name);
-        if (op === undefined) throw new OpError("not_found", "This deployment has no machines");
+        if (op === undefined)
+          throw new OpError("not_found", "This deployment has no machines");
         return (await appRealm()).call(caller, op, input as never, signal);
       },
-      accessEnded: (caller, threadId, signal) => accessEnded(platform, caller, threadId, signal),
+      accessEnded: (caller, threadId, signal) =>
+        accessEnded(platform, caller, threadId, signal),
     });
   };
 
@@ -486,7 +550,9 @@ export function createDeployment(platform: Platform): Deployment {
     admit,
     removeMember,
     operations: async () =>
-      new Map([...(await catalogued()).ops].filter(([, op]) => op.internal !== true)),
+      new Map(
+        [...(await catalogued()).ops].filter(([, op]) => op.internal !== true),
+      ),
     serve,
     serveLink,
     app,
@@ -516,7 +582,10 @@ export function createDeployment(platform: Platform): Deployment {
         onReport: (error) => platform.onReport?.(error),
         ...(platform.live === undefined
           ? {}
-          : { publish: platform.live.thread, held: (threadId: string) => holds.held(threadId) }),
+          : {
+              publish: platform.live.thread,
+              held: (threadId: string) => holds.held(threadId),
+            }),
         // For a test that waits for a wake-up: how often a thread with live work wakes itself.
         ...(Number(pluginEnv.DOCODE_KEEPALIVE_MS) > 0
           ? { keepAliveMs: Number(pluginEnv.DOCODE_KEEPALIVE_MS) }
@@ -560,7 +629,8 @@ export function createDeployment(platform: Platform): Deployment {
         readers: (threadId) => readersOfThread(platform.db, threadId),
         onReport: (error) => platform.onReport?.(error),
         ...(platform.live === undefined ? {} : { tell: platform.live.member }),
-        people: async () => (await listPeople(platform.db)).map((person) => person.id),
+        people: async () =>
+          (await listPeople(platform.db)).map((person) => person.id),
         owners: () => listOwners(platform.db),
         uploads: platform.uploads,
       }),

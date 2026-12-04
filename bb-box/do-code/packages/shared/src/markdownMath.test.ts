@@ -8,7 +8,8 @@ const parse = parseMarkdownWithMath;
 
 function collect(node: Nodes, out: Nodes[] = []): Nodes[] {
   out.push(node);
-  if ("children" in node) for (const child of node.children) collect(child, out);
+  if ("children" in node)
+    for (const child of node.children) collect(child, out);
   return out;
 }
 
@@ -18,7 +19,12 @@ function formulas(markdown: string) {
     if (node.type === "math") return [["display", node.value]];
     if (node.type !== "inlineMath") return [];
     const className = node.data?.hProperties?.className;
-    return [[mathKind(Array.isArray(className) ? className.join(" ") : undefined), node.value]];
+    return [
+      [
+        mathKind(Array.isArray(className) ? className.join(" ") : undefined),
+        node.value,
+      ],
+    ];
   });
 }
 
@@ -58,7 +64,9 @@ describe("chat math parsing", () => {
     "preserves indented code containing %s",
     (formula) => {
       const source = `    ${formula}`;
-      expect(collect(parse(source)).find((node) => node.type === "code")).toMatchObject({
+      expect(
+        collect(parse(source)).find((node) => node.type === "code"),
+      ).toMatchObject({
         value: formula,
       });
       expect(markdownMathRanges(source)).toEqual([]);
@@ -80,7 +88,9 @@ describe("chat math parsing", () => {
     expect(markdownMathRanges("> ```math\n> x^2\n> ```")[0]?.tex).toBe("x^2");
   });
   it("reads the four delimiters models emit", () => {
-    expect(formulas("Inline $x^2$ and \\(y_1\\), display $$a+b$$ and \\[c\\].")).toEqual([
+    expect(
+      formulas("Inline $x^2$ and \\(y_1\\), display $$a+b$$ and \\[c\\]."),
+    ).toEqual([
       ["inline", "x^2"],
       ["inline", "y_1"],
       ["display", "a+b"],
@@ -89,33 +99,46 @@ describe("chat math parsing", () => {
   });
 
   it("reads display blocks on their own lines", () => {
-    expect(formulas("$$\n\\frac{a}{b}\n$$")).toEqual([["display", "\\frac{a}{b}"]]);
+    expect(formulas("$$\n\\frac{a}{b}\n$$")).toEqual([
+      ["display", "\\frac{a}{b}"],
+    ]);
     expect(
-      formulas("Where\n\\[\n\\begin{aligned} a &= b \\\\ c &= d \\end{aligned}\n\\]\nholds."),
-    ).toEqual([["display", "\\begin{aligned} a &= b \\\\ c &= d \\end{aligned}"]]);
+      formulas(
+        "Where\n\\[\n\\begin{aligned} a &= b \\\\ c &= d \\end{aligned}\n\\]\nholds.",
+      ),
+    ).toEqual([
+      ["display", "\\begin{aligned} a &= b \\\\ c &= d \\end{aligned}"],
+    ]);
   });
 
-  it.each([" is the first formula.", ", followed by prose.", " \tthen more text."])(
+  it.each([
+    " is the first formula.",
+    ", followed by prose.",
+    " \tthen more text.",
+  ])(
     "keeps text after a same-line formula separate from later display math: %s",
     (trailing) => {
       const source = `$$a$$${trailing}\nSome prose.\n$$\nb\n$$`;
       const nodes = collect(parse(source));
       expect(
-        nodes.filter((node) => node.type === "inlineMath" || node.type === "math"),
+        nodes.filter(
+          (node) => node.type === "inlineMath" || node.type === "math",
+        ),
       ).toMatchObject([
         { type: "inlineMath", value: "a" },
         { type: "math", value: "b" },
       ]);
       expect(text(source)).toContain(`${trailing}\nSome prose.`);
-      expect(markdownMathRanges(source).map((formula) => formula.source)).toEqual([
-        "$$a$$",
-        "$$\nb\n$$",
-      ]);
+      expect(
+        markdownMathRanges(source).map((formula) => formula.source),
+      ).toEqual(["$$a$$", "$$\nb\n$$"]);
     },
   );
 
   it("keeps block syntax inside display blocks as TeX", () => {
-    expect(formulas("\\[\nx\n- y\n# z\n\\]\nafter")).toEqual([["display", "x\n- y\n# z"]]);
+    expect(formulas("\\[\nx\n- y\n# z\n\\]\nafter")).toEqual([
+      ["display", "x\n- y\n# z"],
+    ]);
     expect(formulas("> $$\n> x\n> $$")).toEqual([["display", "x"]]);
     // Same-line content is not a fence; it stays one formula.
     expect(formulas("$$x^2\n+y^2$$")).toEqual([["display", "x^2\n+y^2"]]);
@@ -142,14 +165,19 @@ describe("chat math parsing", () => {
         ["inline", "x_i"],
         ["inline", "5"],
       ]);
-      expect(text(source)).toBe(`Price ${price} stays literal. The formula is  and .`);
+      expect(text(source)).toBe(
+        `Price ${price} stays literal. The formula is  and .`,
+      );
     }
   });
 
   it("leaves code, escapes, links, and citations alone", () => {
     for (const [markdown, rendered] of [
       ["Use `$x$` in code.", "Use  in code."],
-      ["It costs $5 and $10, and `$HOME` stays code.", "It costs $5 and $10, and  stays code."],
+      [
+        "It costs $5 and $10, and `$HOME` stays code.",
+        "It costs $5 and $10, and  stays code.",
+      ],
       ["Export $PATH, then `$HOME`.", "Export $PATH, then ."],
       ["\\(a `\\)` b", "(a  b"],
       [
@@ -182,7 +210,9 @@ describe("chat math parsing", () => {
     ["text \\[a`\\]`", "\\]"],
   ])("preserves an adjacent code span in %s", (source, code) => {
     expect(formulas(source)).toEqual([]);
-    expect(collect(parse(source)).find((node) => node.type === "inlineCode")).toMatchObject({
+    expect(
+      collect(parse(source)).find((node) => node.type === "inlineCode"),
+    ).toMatchObject({
       value: code,
     });
   });
@@ -192,20 +222,28 @@ describe("chat math parsing", () => {
     ["$$  $$", ""],
     ["$$\n$\n$$", "$"],
     ["$$\n$$\n", ""],
-  ])("parses display math without empty content tokens in %j", (source, tex) => {
-    expect(formulas(source)).toEqual([["display", tex]]);
-  });
+  ])(
+    "parses display math without empty content tokens in %j",
+    (source, tex) => {
+      expect(formulas(source)).toEqual([["display", tex]]);
+    },
+  );
 
-  it.each([1, 2, 3, 4])("respects %i backslashes before a display fence", (count) => {
-    const prefix = "a+" + "\\".repeat(count);
-    for (const opening of ["$$", "$$\n"]) {
-      const source = `${opening}${prefix}$$\nb\n$$`;
-      expect(formulas(source)).toEqual([["display", count % 2 === 1 ? `${prefix}$$\nb` : prefix]]);
-      expect(markdownMathRanges(source)[0]?.source).toBe(
-        count % 2 === 1 ? source : `${opening}${prefix}$$`,
-      );
-    }
-  });
+  it.each([1, 2, 3, 4])(
+    "respects %i backslashes before a display fence",
+    (count) => {
+      const prefix = "a+" + "\\".repeat(count);
+      for (const opening of ["$$", "$$\n"]) {
+        const source = `${opening}${prefix}$$\nb\n$$`;
+        expect(formulas(source)).toEqual([
+          ["display", count % 2 === 1 ? `${prefix}$$\nb` : prefix],
+        ]);
+        expect(markdownMathRanges(source)[0]?.source).toBe(
+          count % 2 === 1 ? source : `${opening}${prefix}$$`,
+        );
+      }
+    },
+  );
 
   it("keeps TeX escapes inside formulas", () => {
     expect(formulas("Cost $a\\$b$ and \\(\\left(x\\right)\\).")).toEqual([
@@ -229,24 +267,33 @@ describe("chat math parsing", () => {
     ]);
   });
 
-  it.each(["\n", "\r\n", "\r"])("keeps authored lines and UTF-16 offsets with %j", (eol) => {
-    const source = `😀 \\(x${eol}+y\\)${eol}${eol}- [ ] check $z$`;
-    const nodes = collect(parse(source));
-    const formula = nodes.find(
-      (node) => node.type === "inlineMath" && node.value === "x" + eol + "+y",
-    );
-    expect(formula?.position?.start).toEqual({ line: 1, column: 4, offset: 3 });
-    expect(formula?.position?.end).toEqual({
-      line: 2,
-      column: 5,
-      offset: source.indexOf(eol + eol),
-    });
-    expect(nodes.find((node) => node.type === "listItem")?.position?.start).toEqual({
-      line: 4,
-      column: 1,
-      offset: source.indexOf("- [ ]"),
-    });
-  });
+  it.each(["\n", "\r\n", "\r"])(
+    "keeps authored lines and UTF-16 offsets with %j",
+    (eol) => {
+      const source = `😀 \\(x${eol}+y\\)${eol}${eol}- [ ] check $z$`;
+      const nodes = collect(parse(source));
+      const formula = nodes.find(
+        (node) => node.type === "inlineMath" && node.value === "x" + eol + "+y",
+      );
+      expect(formula?.position?.start).toEqual({
+        line: 1,
+        column: 4,
+        offset: 3,
+      });
+      expect(formula?.position?.end).toEqual({
+        line: 2,
+        column: 5,
+        offset: source.indexOf(eol + eol),
+      });
+      expect(
+        nodes.find((node) => node.type === "listItem")?.position?.start,
+      ).toEqual({
+        line: 4,
+        column: 1,
+        offset: source.indexOf("- [ ]"),
+      });
+    },
+  );
 
   it("shows unfinished formulas as text while a response streams", () => {
     const message = "Energy \\(E = mc^2\\) and $$\\sum_i x_i$$ done.";
@@ -266,13 +313,20 @@ describe("chat math parsing", () => {
 describe("math in GFM tables", () => {
   it("renders math in link labels while retaining dollars in their destinations", () => {
     const row = "| [norm $|x|$](https://example.com/$path) | y$ |";
-    for (const source of [`${row}\n| --- | --- |`, `| First | Second |\n| --- | --- |\n${row}`]) {
+    for (const source of [
+      `${row}\n| --- | --- |`,
+      `| First | Second |\n| --- | --- |\n${row}`,
+    ]) {
       const tree = parse(source);
       const table = tree.children[0];
       expect(table?.type).toBe("table");
       if (table?.type !== "table") throw new Error("Missing table");
-      expect(table.children.every((entry) => entry.children.length === 2)).toBe(true);
-      expect(markdownMathRanges(source, tree).map((range) => range.tex)).toEqual(["|x|"]);
+      expect(table.children.every((entry) => entry.children.length === 2)).toBe(
+        true,
+      );
+      expect(
+        markdownMathRanges(source, tree).map((range) => range.tex),
+      ).toEqual(["|x|"]);
       expect(collect(tree).find((node) => node.type === "link")).toMatchObject({
         url: "https://example.com/$path",
       });
@@ -287,15 +341,22 @@ describe("math in GFM tables", () => {
     '<span title="$x">a</span>',
   ])("preserves table separators after literal dollars in %s", (literal) => {
     const row = `| ${literal} | y$ |`;
-    for (const source of [`${row}\n| --- | --- |`, `| First | Second |\n| --- | --- |\n${row}`]) {
+    for (const source of [
+      `${row}\n| --- | --- |`,
+      `| First | Second |\n| --- | --- |\n${row}`,
+    ]) {
       const tree = parse(source);
       const table = tree.children[0];
       expect(table?.type).toBe("table");
       if (table?.type !== "table") throw new Error("Missing table");
-      expect(table.children.every((entry) => entry.children.length === 2)).toBe(true);
+      expect(table.children.every((entry) => entry.children.length === 2)).toBe(
+        true,
+      );
       expect(markdownMathRanges(source, tree)).toEqual([]);
       if (literal.startsWith("[a](https://example.com/$x)")) {
-        expect(collect(tree).find((node) => node.type === "link")).toMatchObject({
+        expect(
+          collect(tree).find((node) => node.type === "link"),
+        ).toMatchObject({
           url: "https://example.com/$x",
         });
       }
@@ -309,36 +370,44 @@ describe("math in GFM tables", () => {
       expect.objectContaining({ source: "\\(x\n+y\\)", inTable: false }),
     ]);
   });
-  it.each(["\\(", "\\["])("keeps table rows intact when %s closes in a later row", (opener) => {
-    const closer = opener === "\\(" ? "\\)" : "\\]";
-    const source = `| Name | Value |\n| --- | --- |\n| first | ${opener}x |\n| second | y${closer} |\n| valid | $|z|$ |`;
-    const tree = parseMarkdownWithMath(source);
-    const table = tree.children[0];
-    expect(table?.type).toBe("table");
-    if (table?.type !== "table") throw new Error("Missing table");
-    expect(table.children.map((row) => row.children.length)).toEqual([2, 2, 2, 2]);
-    expect(
-      collect(tree)
-        .filter((node) => node.type === "text")
-        .map((node) => node.value),
-    ).toEqual([
-      "Name",
-      "Value",
-      "first",
-      opener.slice(1) + "x",
-      "second",
-      "y" + closer.slice(1),
-      "valid",
-    ]);
-    expect(markdownMathRanges(source)).toEqual([
-      expect.objectContaining({ source: "$|z|$", tex: "|z|" }),
-    ]);
-    expect(JSON.stringify(tree)).not.toMatch(/[\uE000-\uF8FF]/);
-  });
+  it.each(["\\(", "\\["])(
+    "keeps table rows intact when %s closes in a later row",
+    (opener) => {
+      const closer = opener === "\\(" ? "\\)" : "\\]";
+      const source = `| Name | Value |\n| --- | --- |\n| first | ${opener}x |\n| second | y${closer} |\n| valid | $|z|$ |`;
+      const tree = parseMarkdownWithMath(source);
+      const table = tree.children[0];
+      expect(table?.type).toBe("table");
+      if (table?.type !== "table") throw new Error("Missing table");
+      expect(table.children.map((row) => row.children.length)).toEqual([
+        2, 2, 2, 2,
+      ]);
+      expect(
+        collect(tree)
+          .filter((node) => node.type === "text")
+          .map((node) => node.value),
+      ).toEqual([
+        "Name",
+        "Value",
+        "first",
+        opener.slice(1) + "x",
+        "second",
+        "y" + closer.slice(1),
+        "valid",
+      ]);
+      expect(markdownMathRanges(source)).toEqual([
+        expect.objectContaining({ source: "$|z|$", tex: "|z|" }),
+      ]);
+      expect(JSON.stringify(tree)).not.toMatch(/[\uE000-\uF8FF]/);
+    },
+  );
 
   it("retains multiline math pipes outside tables", () => {
     const source = "Outside \\(x|y\n+z\\) remains math.\n\n\\[\n|a|\n+|b|\n\\]";
-    expect(markdownMathRanges(source).map((range) => range.tex)).toEqual(["x|y\n+z", "|a|\n+|b|"]);
+    expect(markdownMathRanges(source).map((range) => range.tex)).toEqual([
+      "x|y\n+z",
+      "|a|\n+|b|",
+    ]);
   });
   it.each(["\\(\\frac{1}{|x|}\\)", "$$|x|$$", "$|x|$", "\\[|x|\\]"])(
     "keeps pipes inside %s in one cell and preserves source offsets",
@@ -350,7 +419,10 @@ describe("math in GFM tables", () => {
       if (table?.type !== "table") throw new Error("Missing table");
       expect(table.children.map((row) => row.children.length)).toEqual([2, 2]);
       expect(markdownMathRanges(source)).toEqual([
-        expect.objectContaining({ source: formula, start: source.indexOf(formula) }),
+        expect.objectContaining({
+          source: formula,
+          start: source.indexOf(formula),
+        }),
       ]);
       const checkbox = collect(tree).find((node) => node.type === "listItem");
       expect(checkbox?.position?.start.offset).toBe(source.indexOf("- [ ]"));
@@ -369,9 +441,13 @@ describe("math in GFM tables", () => {
     const source =
       "| Value | Other |\n| --- | --- |\n| `\\(a\\|b\\)` | \\(x|y\\) |\n\n\uE000\n\n[link](https://example.com/$x|y$)\n\nUnclosed \\(x|y";
     const tree = parseMarkdownWithMath(source);
-    expect(markdownMathRanges(source).map((formula) => formula.tex)).toEqual(["x|y"]);
+    expect(markdownMathRanges(source).map((formula) => formula.tex)).toEqual([
+      "x|y",
+    ]);
     expect(JSON.stringify(tree)).toContain("https://example.com/$x|y$");
-    expect(collect(tree).find((node) => node.type === "inlineCode")).toMatchObject({
+    expect(
+      collect(tree).find((node) => node.type === "inlineCode"),
+    ).toMatchObject({
       value: "\\(a|b\\)",
     });
     expect(JSON.stringify(tree)).toContain("\uE000");

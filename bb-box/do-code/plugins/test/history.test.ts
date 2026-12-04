@@ -3,7 +3,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Hit, Search, ThreadSearch } from "../history/contract.ts";
 import { matchedTerms, rank, searchTerms, snippet } from "../history/search.ts";
 import { historyPlugin } from "../history/server.ts";
-import { type Bb, callTool, deployment, newThread, settled } from "./helpers.ts";
+import {
+  type Bb,
+  callTool,
+  deployment,
+  newThread,
+  settled,
+} from "./helpers.ts";
 
 const q = (text: string) => encodeURIComponent(text);
 
@@ -19,23 +25,34 @@ describe("search terms", () => {
 });
 
 describe("matching a message", () => {
-  const ferry = "The ferry to Cacilhas leaves from Cais do Sodré every twenty minutes.";
+  const ferry =
+    "The ferry to Cacilhas leaves from Cais do Sodré every twenty minutes.";
 
   it("wants every word, whatever the case, and keeps a phrase together", () => {
     expect(
-      matchedTerms("We land on the 14th, flight TP1352.", searchTerms("FLIGHT tp1352")),
+      matchedTerms(
+        "We land on the 14th, flight TP1352.",
+        searchTerms("FLIGHT tp1352"),
+      ),
     ).toEqual(["flight", "tp1352"]);
     const proof = "Sourdough needs a longer proof in winter.";
-    expect(matchedTerms(proof, searchTerms('"longer proof"'))).toEqual(["longer proof"]);
+    expect(matchedTerms(proof, searchTerms('"longer proof"'))).toEqual([
+      "longer proof",
+    ]);
     expect(matchedTerms(proof, searchTerms('"proof longer"'))).toEqual([]);
   });
 
   it("falls back to the telling words a message has, and never to filler alone", () => {
     expect(matchedTerms(ferry, searchTerms("ferry bread"))).toEqual(["ferry"]);
     expect(
-      matchedTerms(ferry, searchTerms("what time does the ferry leave for the river crossing")),
+      matchedTerms(
+        ferry,
+        searchTerms("what time does the ferry leave for the river crossing"),
+      ),
     ).toEqual(["ferry", "leave"]);
-    expect(matchedTerms("What was the plan?", searchTerms("what was the weather"))).toEqual([]);
+    expect(
+      matchedTerms("What was the plan?", searchTerms("what was the weather")),
+    ).toEqual([]);
   });
 
   it("cuts a snippet around the first match, on one line", () => {
@@ -61,13 +78,21 @@ describe("ranking hits", () => {
   });
 
   it("keeps only the messages with every word when there are any, newest first", () => {
-    const ranked = rank([hit("a", 2, 1), hit("b", 1, 2), hit("c", 2, 3)], 2, 10);
+    const ranked = rank(
+      [hit("a", 2, 1), hit("b", 1, 2), hit("c", 2, 3)],
+      2,
+      10,
+    );
     expect(ranked.hits.map((found) => found.messageId)).toEqual(["c", "a"]);
     expect(ranked).toMatchObject({ partial: false, complete: true });
   });
 
   it("offers the closest ones when none has every word, and says so", () => {
-    const ranked = rank([hit("a", 1, 1), hit("b", 3, 2), hit("c", 2, 3)], 4, 10);
+    const ranked = rank(
+      [hit("a", 1, 1), hit("b", 3, 2), hit("c", 2, 3)],
+      4,
+      10,
+    );
     expect(ranked.hits.map((found) => found.messageId)).toEqual(["b", "c"]);
     expect(ranked.partial).toBe(true);
   });
@@ -76,7 +101,11 @@ describe("ranking hits", () => {
     const ranked = rank([hit("a", 1, 1), hit("b", 1, 2)], 1, 1);
     expect(ranked.hits.map((found) => found.messageId)).toEqual(["b"]);
     expect(ranked.complete).toBe(false);
-    expect(rank([], 1, 1)).toEqual({ hits: [], complete: true, partial: false });
+    expect(rank([], 1, 1)).toEqual({
+      hits: [],
+      complete: true,
+      partial: false,
+    });
   });
 });
 
@@ -96,7 +125,9 @@ describe("searching what was said in other threads", () => {
 
   it("finds what was said in a person's other threads, and within one of them", async () => {
     const gym = await said("sawyer", { text: "My gym locker code is 4417." });
-    const trip = await said("sawyer", { text: "We land in Lisbon on the 14th, flight TP1352." });
+    const trip = await said("sawyer", {
+      text: "We land in Lisbon on the 14th, flight TP1352.",
+    });
 
     const found = await bb.api<Search>(
       "sawyer",
@@ -138,7 +169,10 @@ describe("searching what was said in other threads", () => {
       `/api/v1/history/${trip.id}/search?query=${q("FLIGHT tp1352")}&limit=5`,
     );
     expect(within.partial).toBe(false);
-    expect(within.hits[0]).toMatchObject({ threadId: trip.id, threadTitle: trip.title });
+    expect(within.hits[0]).toMatchObject({
+      threadId: trip.id,
+      threadTitle: trip.title,
+    });
     expect(within.hits[0]!.snippet).toContain("flight TP1352");
     const none = await bb.api<ThreadSearch>(
       "sawyer",
@@ -154,19 +188,32 @@ describe("searching what was said in other threads", () => {
       `/api/v1/history/search?query=${q("what was the")}`,
     );
     expect(filler.hits).toEqual([]);
-    expect((await bb.request("sawyer", "GET", "/api/v1/history/search?query=%20")).status).toBe(
-      400,
-    );
     expect(
-      (await bb.request("sawyer", "GET", `/api/v1/history/${trip.id}/search?query=%20`)).status,
+      (await bb.request("sawyer", "GET", "/api/v1/history/search?query=%20"))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await bb.request(
+          "sawyer",
+          "GET",
+          `/api/v1/history/${trip.id}/search?query=%20`,
+        )
+      ).status,
     ).toBe(400);
   });
 
   it("lets the agent search the other threads, and not the one it is in", async () => {
-    const first = await said("sawyer", { text: "The harbour gate password is marmalade." });
-    const second = await said("sawyer", { text: "What was the harbour gate password?" });
+    const first = await said("sawyer", {
+      text: "The harbour gate password is marmalade.",
+    });
+    const second = await said("sawyer", {
+      text: "What was the harbour gate password?",
+    });
 
-    const { call } = await callTool(bb, second.id, "search_history", { query: "harbour gate" });
+    const { call } = await callTool(bb, second.id, "search_history", {
+      query: "harbour gate",
+    });
     expect(call.status).toBe("done");
     expect(call.output).toContain(`thread ${first.id} "${first.title}"`);
     expect(call.output).toContain("password is marmalade");
@@ -174,8 +221,12 @@ describe("searching what was said in other threads", () => {
     expect(call.output).not.toContain(second.id);
     expect(call.output).not.toContain("What was the harbour gate password?");
 
-    const nothing = await callTool(bb, second.id, "search_history", { query: "zeppelin" });
-    expect(nothing.call.output).toContain("Nothing in the other threads matches that.");
+    const nothing = await callTool(bb, second.id, "search_history", {
+      query: "zeppelin",
+    });
+    expect(nothing.call.output).toContain(
+      "Nothing in the other threads matches that.",
+    );
   });
 
   it("does not find another member's private thread", async () => {
@@ -190,7 +241,8 @@ describe("searching what was said in other threads", () => {
       private: true,
     });
     const search = "/api/v1/history/search?query=kestrel";
-    const threadsOf = (found: Search) => [...new Set(found.hits.map((hit) => hit.threadId))].sort();
+    const threadsOf = (found: Search) =>
+      [...new Set(found.hits.map((hit) => hit.threadId))].sort();
 
     // Whoever started the private thread finds it; another member finds only what is shared.
     expect(threadsOf(await bb.api<Search>("sawyer", "GET", search))).toEqual(
@@ -200,12 +252,24 @@ describe("searching what was said in other threads", () => {
     expect(threadsOf(hers)).toEqual([shared.id]);
     expect(hers.searched).toBe(1);
     expect(
-      (await bb.request("maya", "GET", `/api/v1/history/${hidden.id}/search?query=kestrel`)).status,
+      (
+        await bb.request(
+          "maya",
+          "GET",
+          `/api/v1/history/${hidden.id}/search?query=kestrel`,
+        )
+      ).status,
     ).toBe(404);
 
     // Her thread's agent searches as her, so it is kept from the private thread too.
     const mine = await said("maya", { text: "Where do the figures go?" });
-    const { call } = await callTool(bb, mine.id, "search_history", { query: "kestrel" }, "maya");
+    const { call } = await callTool(
+      bb,
+      mine.id,
+      "search_history",
+      { query: "kestrel" },
+      "maya",
+    );
     expect(call.output).toContain(`thread ${shared.id}`);
     expect(call.output).not.toContain(hidden.id);
     expect(call.output).not.toContain("not for the team");

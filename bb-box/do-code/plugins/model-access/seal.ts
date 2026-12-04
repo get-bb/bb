@@ -21,10 +21,17 @@ const bytesOf = (text: string): Uint8Array<ArrayBuffer> => {
 };
 
 async function keyFor(secret: string, holder: string) {
-  if (secret === "") throw new Error("The deployment has no auth secret to keep sign-ins under.");
-  const material = await crypto.subtle.importKey("raw", encoder.encode(secret), "HKDF", false, [
-    "deriveKey",
-  ]);
+  if (secret === "")
+    throw new Error(
+      "The deployment has no auth secret to keep sign-ins under.",
+    );
+  const material = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    "HKDF",
+    false,
+    ["deriveKey"],
+  );
   return crypto.subtle.deriveKey(
     {
       name: "HKDF",
@@ -40,7 +47,11 @@ async function keyFor(secret: string, holder: string) {
 }
 
 /** Seal a value for one holder. A fresh nonce each time, so the same value never reads the same. */
-export async function seal(secret: string, holder: string, value: unknown): Promise<string> {
+export async function seal(
+  secret: string,
+  holder: string,
+  value: unknown,
+): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const sealed = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
@@ -51,7 +62,11 @@ export async function seal(secret: string, holder: string, value: unknown): Prom
 }
 
 /** Open what `seal` made for this holder. Throws if it was changed, or sealed for another. */
-export async function open<T>(secret: string, holder: string, sealed: string): Promise<T> {
+export async function open<T>(
+  secret: string,
+  holder: string,
+  sealed: string,
+): Promise<T> {
   const [version, iv, body] = sealed.split(".");
   if (version !== VERSION || iv === undefined || body === undefined) {
     throw new Error("That is not a sealed sign-in.");

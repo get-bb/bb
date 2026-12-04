@@ -31,7 +31,8 @@ import {
   waitUntil,
 } from "../../platform/test/platform.ts";
 
-if (packageDir === undefined) throw new Error("Run these with pnpm check:package.");
+if (packageDir === undefined)
+  throw new Error("Run these with pnpm check:package.");
 const installed = packageDir;
 /** These tests' own platform port; startPlatform's random blocks are below it. */
 const port = portBase + 24;
@@ -42,7 +43,11 @@ const doCode = () => ({ ...echo, HOME: tempDir("home") });
 afterAll(cleanUp);
 
 /** The one command, run to its end. */
-const run = (args: string[], env: Record<string, string> = {}, path = process.env["PATH"]) => {
+const run = (
+  args: string[],
+  env: Record<string, string> = {},
+  path = process.env["PATH"],
+) => {
   const result = spawnSync("npx", [packageName, ...args], {
     cwd: installed,
     env: { ...process.env, ...echo, PATH: path, ...env },
@@ -83,7 +88,8 @@ describe("the install", () => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const path = join(dir, entry.name);
         if (entry.isDirectory()) walk(path);
-        else if (entry.name === "package.json") packages.push(path.slice(modules.length + 1));
+        else if (entry.name === "package.json")
+          packages.push(path.slice(modules.length + 1));
         else files.push(path.slice(modules.length + 1));
       }
     };
@@ -94,18 +100,30 @@ describe("the install", () => {
     expect(
       files.filter(
         (path) =>
-          /\.node$|(^|\/)binding\.gyp$/.test(path) || (path.endsWith(".wasm") && !page.test(path)),
+          /\.node$|(^|\/)binding\.gyp$/.test(path) ||
+          (path.endsWith(".wasm") && !page.test(path)),
       ),
     ).toEqual([]);
-    const manifest = JSON.parse(readFileSync(join(modules, packageName, "package.json"), "utf8"));
+    const manifest = JSON.parse(
+      readFileSync(join(modules, packageName, "package.json"), "utf8"),
+    );
     expect(manifest.dependencies).toBeUndefined();
     expect(manifest.scripts).toBeUndefined();
     expect(manifest.private).toBe(true);
   });
 
   test("has a README that says how to start it, where the data is, and the settings for a proxy", () => {
-    const readme = readFileSync(join(installed, "node_modules", packageName, "README.md"), "utf8");
-    for (const words of ["Node 24", "BB_BOX_DATA", "--port", "BB_BOX_URL", "BB_BOX_TRUST_PROXY"])
+    const readme = readFileSync(
+      join(installed, "node_modules", packageName, "README.md"),
+      "utf8",
+    );
+    for (const words of [
+      "Node 24",
+      "BB_BOX_DATA",
+      "--port",
+      "BB_BOX_URL",
+      "BB_BOX_TRUST_PROXY",
+    ])
       expect(readme).toContain(words);
     expect(readme).toContain("Do Code");
     expect(readme).toContain("Machines");
@@ -123,7 +141,10 @@ describe("the command", () => {
     const version = run(["--version"]);
     expect(version.code).toBe(0);
     const manifest = JSON.parse(
-      readFileSync(join(installed, "node_modules", packageName, "package.json"), "utf8"),
+      readFileSync(
+        join(installed, "node_modules", packageName, "package.json"),
+        "utf8",
+      ),
     );
     expect(version.out).toBe(`${manifest.version}\n`);
     const bare = run(["--port"]);
@@ -131,7 +152,9 @@ describe("the command", () => {
     expect(bare.err).toBe("--port needs a number, as in --port 4500.\n");
     const wrong = run(["--prot", "5"]);
     expect(wrong.code).toBe(2);
-    expect(wrong.err).toBe(`${packageName} does not take "--prot". See ${packageName} --help.\n`);
+    expect(wrong.err).toBe(
+      `${packageName} does not take "--prot". See ${packageName} --help.\n`,
+    );
   });
 
   // Any Node older than 24 on this machine (nvm's folder); skipped where there is none.
@@ -146,17 +169,24 @@ describe("the command", () => {
       return undefined;
     }
   })();
-  test.skipIf(older === undefined)("an older Node is told it needs Node 24", () => {
-    const result = run(["--version"], {}, `${older}:${process.env["PATH"]}`);
-    expect(result.code).toBe(1);
-    expect(result.err).toMatch(
-      new RegExp(`^${packageName} needs Node 24 or newer, and this is Node 2[0-3]\\.`),
-    );
-  });
+  test.skipIf(older === undefined)(
+    "an older Node is told it needs Node 24",
+    () => {
+      const result = run(["--version"], {}, `${older}:${process.env["PATH"]}`);
+      expect(result.code).toBe(1);
+      expect(result.err).toMatch(
+        new RegExp(
+          `^${packageName} needs Node 24 or newer, and this is Node 2[0-3]\\.`,
+        ),
+      );
+    },
+  );
 
   test("a port that is taken is one sentence and exit code 1", async () => {
     const holder = createServer();
-    await new Promise<void>((resolve) => holder.listen(port, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) =>
+      holder.listen(port, "127.0.0.1", resolve),
+    );
     try {
       const data = tempDir("taken");
       // --port=<n> is --port <n>.
@@ -181,11 +211,13 @@ describe("the command", () => {
       expect(result.out).toBe("");
       // One line: no stack.
       expect(result.err.split("\n")).toHaveLength(2);
-      if (typeof sentence === "string") expect(result.err).toBe(`${sentence}\n`);
+      if (typeof sentence === "string")
+        expect(result.err).toBe(`${sentence}\n`);
       else expect(result.err).toMatch(sentence);
     };
     const garbage = "this is not a database, it is a line of text ".repeat(100);
-    const rest = "Move it away to start with no accounts, or set BB_BOX_DATA to another folder.";
+    const rest =
+      "Move it away to start with no accounts, or set BB_BOX_DATA to another folder.";
 
     const notAFolder = join(tempDir("file"), "data");
     writeFileSync(notAFolder, "x");
@@ -218,12 +250,15 @@ describe("the command", () => {
     const file = join(damaged, "platform.sqlite");
     const db = new DatabaseSync(file);
     db.exec("create table t (x text); create table u (y text);");
-    for (let i = 0; i < 200; i++) db.exec(`insert into t values ('${"y".repeat(200)}')`);
+    for (let i = 0; i < 200; i++)
+      db.exec(`insert into t values ('${"y".repeat(200)}')`);
     db.close();
     truncateSync(file, 8192);
     refused(
       damaged,
-      new RegExp(`^${file} cannot be used \\(database disk image is malformed\\)\\. `),
+      new RegExp(
+        `^${file} cannot be used \\(database disk image is malformed\\)\\. `,
+      ),
     );
 
     const key = tempDir("key");
@@ -252,10 +287,15 @@ describe("the command", () => {
     // The first carries on, and still holds the folder; its setup link still works (a second
     // copy used to write a new setup token over it).
     expect(
-      (await new Person(first.url).signUp("Ada", "ada@example.com", { setup: first.setupToken! }))
-        .status,
+      (
+        await new Person(first.url).signUp("Ada", "ada@example.com", {
+          setup: first.setupToken!,
+        })
+      ).status,
     ).toBe(200);
-    expect(JSON.parse(readFileSync(join(data, "platform.lock"), "utf8")).pid).toBe(lock.pid);
+    expect(
+      JSON.parse(readFileSync(join(data, "platform.lock"), "utf8")).pid,
+    ).toBe(lock.pid);
 
     // Freed when it stops; then the folder is anyone's.
     await first.stop("SIGINT");
@@ -273,7 +313,11 @@ describe("the command", () => {
       writeFileSync(lock, JSON.stringify({ pid, port: port + 5 }));
       const old = new Date(Date.now() - 10 * 60 * 1000);
       utimesSync(lock, old, old);
-      const platform = await startPlatform({ dataDir: data, port, env: doCode() });
+      const platform = await startPlatform({
+        dataDir: data,
+        port,
+        env: doCode(),
+      });
       expect(JSON.parse(readFileSync(lock, "utf8")).pid).not.toBe(pid);
       await platform.stop("SIGINT");
       expect(existsSync(lock)).toBe(false);
@@ -289,14 +333,24 @@ describe("stopping", () => {
     test(`${how} stops the platform and every backend, frees the ports, and it starts again on the same data`, async () => {
       const data = tempDir("stop");
       const home = tempDir("home");
-      const first = await startPlatform({ dataDir: data, port, env: { ...echo, HOME: home } });
+      const first = await startPlatform({
+        dataDir: data,
+        port,
+        env: { ...echo, HOME: home },
+      });
       const backendPort = Number(
-        (await first.waitFor(/\[do-code\] ready on 127\.0\.0\.1:(\d+)/, 60_000))[1],
+        (
+          await first.waitFor(/\[do-code\] ready on 127\.0\.0\.1:(\d+)/, 60_000)
+        )[1],
       );
       expect(first.setupToken).toBeDefined();
       const ada = new Person(first.url);
       expect(
-        (await ada.signUp("Ada", "ada@example.com", { setup: first.setupToken! })).status,
+        (
+          await ada.signUp("Ada", "ada@example.com", {
+            setup: first.setupToken!,
+          })
+        ).status,
       ).toBe(200);
       const processes = tree(first.child.pid!);
       // npx, its shell, the platform, the supervisor, the backend's shell and the backend.
@@ -307,7 +361,11 @@ describe("stopping", () => {
       expect(await free(backendPort)).toBe(true);
       expect(existsSync(join(data, "platform.lock"))).toBe(false);
 
-      const again = await startPlatform({ dataDir: data, port, env: { ...echo, HOME: home } });
+      const again = await startPlatform({
+        dataDir: data,
+        port,
+        env: { ...echo, HOME: home },
+      });
       await again.waitFor(/\[do-code\] ready/, 60_000);
       expect(again.setupToken).toBeUndefined();
       expect(again.output()).not.toContain("/setup/");

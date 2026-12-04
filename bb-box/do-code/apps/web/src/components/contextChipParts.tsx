@@ -18,7 +18,11 @@ import type { PullRequestContextDisplayState } from "~/lib/composerContextRecord
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import { middleTruncateAttachmentName } from "./composerInlineChip";
 import { PullRequestContextDetails } from "./PullRequestContextDetails";
-import { ContextChip, ContextChipLabel, type ContextChipKind } from "./ContextChip";
+import {
+  ContextChip,
+  ContextChipLabel,
+  type ContextChipKind,
+} from "./ContextChip";
 
 export const PULL_REQUEST_CHIP_KINDS = {
   open: "pr-open",
@@ -26,7 +30,10 @@ export const PULL_REQUEST_CHIP_KINDS = {
   merged: "pr-merged",
   closed: "pr-closed",
   unknown: "pull-request",
-} as const satisfies Record<PullRequestContextDisplayState | "unknown", ContextChipKind>;
+} as const satisfies Record<
+  PullRequestContextDisplayState | "unknown",
+  ContextChipKind
+>;
 
 /**
  * Chips sit in running text, the composer's editor among it. A layer hosted beside the chip
@@ -47,13 +54,23 @@ export function ChipTooltip({
   children,
 }: {
   content: ReactNode;
-  children: ReactElement<{ ref?: Ref<HTMLElement>; "aria-describedby"?: string }>;
+  children: ReactElement<{
+    ref?: Ref<HTMLElement>;
+    "aria-describedby"?: string;
+  }>;
 }) {
   const tooltip = useTooltip({ placement: "above" });
   return (
     <>
-      {cloneElement(children, { ref: tooltip.ref, "aria-describedby": tooltip.describedBy })}
-      {outsideEditor(tooltip.renderTooltip(<span className="whitespace-pre-wrap">{content}</span>))}
+      {cloneElement(children, {
+        ref: tooltip.ref,
+        "aria-describedby": tooltip.describedBy,
+      })}
+      {outsideEditor(
+        tooltip.renderTooltip(
+          <span className="whitespace-pre-wrap">{content}</span>,
+        ),
+      )}
     </>
   );
 }
@@ -70,7 +87,9 @@ export function ContextChipShell({
 }) {
   const chip = (
     <ContextChip
-      data-context-unresolved={props.state === "unresolved" ? "true" : undefined}
+      data-context-unresolved={
+        props.state === "unresolved" ? "true" : undefined
+      }
       tabIndex={tooltip ? 0 : undefined}
       {...props}
     >
@@ -112,10 +131,15 @@ export function ContextChipPopover(props: {
         <ContextChipLabel>{props.label}</ContextChipLabel>
       </ContextChip>
       {outsideEditor(
-        renderPopover(<div className="w-[min(28rem,calc(100vw-2rem))]">{props.children}</div>, {
-          placement: "above",
-          alignment: "center",
-        }),
+        renderPopover(
+          <div className="w-[min(28rem,calc(100vw-2rem))]">
+            {props.children}
+          </div>,
+          {
+            placement: "above",
+            alignment: "center",
+          },
+        ),
       )}
     </>
   );
@@ -130,7 +154,9 @@ export function PullRequestChip(props: {
   onOpen: (event: MouseEvent<HTMLElement>, url: string) => void;
 }) {
   const displayState =
-    props.metadata.state === "open" && props.metadata.isDraft ? "draft" : props.metadata.state;
+    props.metadata.state === "open" && props.metadata.isDraft
+      ? "draft"
+      : props.metadata.state;
   const StateIcon = PULL_REQUEST_STATE_PRESENTATION[displayState].Icon;
   const button = (
     <ContextChip
@@ -146,7 +172,9 @@ export function PullRequestChip(props: {
     </ContextChip>
   );
   return (
-    <ChipTooltip content={<PullRequestContextDetails metadata={props.metadata} />}>
+    <ChipTooltip
+      content={<PullRequestContextDetails metadata={props.metadata} />}
+    >
       {button}
     </ChipTooltip>
   );
@@ -184,9 +212,13 @@ export function ImageChipButton({
         <ImageIcon />
       )}
       <ContextChipLabel className="flex items-baseline gap-[0.33em]">
-        <span className="max-w-72 truncate">{middleTruncateAttachmentName(name)}</span>
+        <span className="max-w-72 truncate">
+          {middleTruncateAttachmentName(name)}
+        </span>
         <span className="shrink-0 text-3xs text-current">{size}</span>
-        {suffix ? <span className="text-3xs text-current">{suffix}</span> : null}
+        {suffix ? (
+          <span className="text-3xs text-current">{suffix}</span>
+        ) : null}
       </ContextChipLabel>
     </ContextChip>
   );
@@ -215,7 +247,9 @@ export function FileChip(props: {
   const attributes = {
     kind: props.isVideo ? "video" : "file",
     ...(state ? { state } : {}),
-    "aria-label": [props.accessibleLabel, props.suffix].filter(Boolean).join(", "),
+    "aria-label": [props.accessibleLabel, props.suffix]
+      .filter(Boolean)
+      .join(", "),
     "data-markdown-copy": props.copyMarkdown,
     "data-context-unresolved": props.unresolved ? "true" : undefined,
   } as const;
@@ -250,18 +284,30 @@ function FileChipContent(props: {
       {props.isVideo ? (
         <FilmIcon />
       ) : (
-        <PierreEntryIcon pathValue={props.name} kind="file" theme={props.theme} />
+        <PierreEntryIcon
+          pathValue={props.name}
+          kind="file"
+          theme={props.theme}
+        />
       )}
       <ContextChipLabel className="flex items-baseline gap-[0.33em]">
-        <span className="max-w-72 truncate">{middleTruncateAttachmentName(props.name)}</span>
+        <span className="max-w-72 truncate">
+          {middleTruncateAttachmentName(props.name)}
+        </span>
         <span className="shrink-0 text-3xs text-current">{props.size}</span>
-        {props.suffix ? <span className="text-3xs text-current">{props.suffix}</span> : null}
+        {props.suffix ? (
+          <span className="text-3xs text-current">{props.suffix}</span>
+        ) : null}
       </ContextChipLabel>
     </>
   );
 }
 
-export function UnresolvedChip(props: { label: string; tooltip: string; copyMarkdown?: string }) {
+export function UnresolvedChip(props: {
+  label: string;
+  tooltip: string;
+  copyMarkdown?: string;
+}) {
   return (
     <ContextChipShell
       icon={<CircleDashedIcon />}

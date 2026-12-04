@@ -13,15 +13,17 @@ describe("a wait with a limit", () => {
     const began = Date.now();
     const late = "The store did not answer within 0 s.";
     await expect(within(40, late, never())).rejects.toThrow(late);
-    await expect(within(40, late, never())).rejects.toBeInstanceOf(DeadlineError);
+    await expect(within(40, late, never())).rejects.toBeInstanceOf(
+      DeadlineError,
+    );
     expect(Date.now() - began).toBeLessThan(2_000);
   });
 
   it("hands on what came in time, and tells the work when it is given up on", async () => {
     expect(await within(1_000, "late", Promise.resolve("here"))).toBe("here");
-    await expect(within(1_000, "late", Promise.reject(new Error("its own")))).rejects.toThrow(
-      "its own",
-    );
+    await expect(
+      within(1_000, "late", Promise.reject(new Error("its own"))),
+    ).rejects.toThrow("its own");
     let told: AbortSignal | undefined;
     await expect(
       within(20, "late", (signal) => {

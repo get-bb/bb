@@ -9,7 +9,11 @@
 // - a link's `href` is the shell's address for the place, so a modified click (a new tab, a
 //   copied link) has a real one, while a plain click stays in the app's router;
 // - the first place is the shell's, from `init`, query and fragment included.
-import { createMemoryHistory, type AnyRouter, type RouterHistory } from "@tanstack/react-router";
+import {
+  createMemoryHistory,
+  type AnyRouter,
+  type RouterHistory,
+} from "@tanstack/react-router";
 import type { Session } from "@bb-box/app-kit/frontend";
 
 export function frameHistory(

@@ -11,7 +11,13 @@ import { CheckIcon, LinkIcon, LockIcon, UsersIcon } from "~/lib/icons";
 import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { InitialsStack } from "./marks";
-import { choosesAudience, hereIn, setThreadPrivate, usePeople, type PeopleThread } from "./store";
+import {
+  choosesAudience,
+  hereIn,
+  setThreadPrivate,
+  usePeople,
+  type PeopleThread,
+} from "./store";
 
 /** The two choices, in the words a person reads. */
 export const SHARE_CHOICES = [
@@ -21,7 +27,12 @@ export const SHARE_CHOICES = [
     label: "Shared",
     says: "Everyone here can read this thread. Only you can write in it.",
   },
-  { hidden: true, which: "private", label: "Private", says: "Only you can see this thread." },
+  {
+    hidden: true,
+    which: "private",
+    label: "Private",
+    says: "Only you can see this thread.",
+  },
 ] as const;
 
 function SharePanel({ thread }: { thread: PeopleThread }) {
@@ -31,7 +42,9 @@ function SharePanel({ thread }: { thread: PeopleThread }) {
   const choose = (hidden: boolean) => {
     setError(null);
     void setThreadPrivate(thread.id, hidden).catch((failure: unknown) =>
-      setError(failure instanceof Error ? failure.message : "That did not work."),
+      setError(
+        failure instanceof Error ? failure.message : "That did not work.",
+      ),
     );
   };
   return (
@@ -53,7 +66,9 @@ function SharePanel({ thread }: { thread: PeopleThread }) {
             )}
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="font-medium">{choice.label}</span>
-              <span className="text-muted-foreground text-xs">{choice.says}</span>
+              <span className="text-muted-foreground text-xs">
+                {choice.says}
+              </span>
             </span>
             {thread.private === choice.hidden ? (
               <CheckIcon className="mt-0.5 size-3.5 shrink-0" />
@@ -61,18 +76,28 @@ function SharePanel({ thread }: { thread: PeopleThread }) {
           </button>
         ))}
       </section>
-      {error === null ? null : <p className="px-2 text-destructive-foreground text-xs">{error}</p>}
+      {error === null ? null : (
+        <p className="px-2 text-destructive-foreground text-xs">{error}</p>
+      )}
       <Button
         size="sm"
         label={copied ? "Link copied" : "Copy link"}
-        icon={copied ? <CheckIcon className="size-4" /> : <LinkIcon className="size-4" />}
+        icon={
+          copied ? (
+            <CheckIcon className="size-4" />
+          ) : (
+            <LinkIcon className="size-4" />
+          )
+        }
         onClick={() => {
           // The shell's address for the thread: the frame's own is its files'.
           const href = router.history.createHref(router.state.location.href);
-          void navigator.clipboard?.writeText(new URL(href, location.href).href).then(
-            () => setCopied(true),
-            () => {},
-          );
+          void navigator.clipboard
+            ?.writeText(new URL(href, location.href).href)
+            .then(
+              () => setCopied(true),
+              () => {},
+            );
         }}
       />
     </div>
@@ -85,7 +110,8 @@ export function ThreadPeople({ threadId }: { threadId: string }) {
   if (thread === undefined || state.me === null) return null;
   const here = hereIn(state, thread);
   // Its creator's, on a root thread, where the backend serves the change.
-  const offersShare = choosesAudience(state, thread) && serves("threads.update");
+  const offersShare =
+    choosesAudience(state, thread) && serves("threads.update");
   return (
     <div className="flex shrink-0 items-center gap-2" data-people-header="true">
       {here.length === 0 ? null : (
@@ -101,10 +127,18 @@ export function ThreadPeople({ threadId }: { threadId: string }) {
         </span>
       )}
       {thread.private ? (
-        <LockIcon className="size-3.5 text-muted-foreground" aria-label="Private" />
+        <LockIcon
+          className="size-3.5 text-muted-foreground"
+          aria-label="Private"
+        />
       ) : null}
       {offersShare ? (
-        <Popover label="Share" alignment="end" width={288} content={<SharePanel thread={thread} />}>
+        <Popover
+          label="Share"
+          alignment="end"
+          width={288}
+          content={<SharePanel thread={thread} />}
+        >
           <Button size="sm" label="Share" data-people-share="true" />
         </Popover>
       ) : null}

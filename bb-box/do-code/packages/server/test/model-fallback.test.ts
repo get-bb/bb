@@ -11,7 +11,11 @@ type Wire = Record<string, unknown> & { type: string };
 const served = (events: Wire[]) =>
   (async () =>
     new Response(
-      events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""),
+      events
+        .map(
+          (event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`,
+        )
+        .join(""),
       { status: 200, headers: { "content-type": "text/event-stream" } },
     )) as unknown as typeof fetch;
 
@@ -40,8 +44,16 @@ const fallback = (index: number): Wire[] => [
   { type: "content_block_stop", index },
 ];
 const text = (index: number, said: string): Wire[] => [
-  { type: "content_block_start", index, content_block: { type: "text", text: "" } },
-  { type: "content_block_delta", index, delta: { type: "text_delta", text: said } },
+  {
+    type: "content_block_start",
+    index,
+    content_block: { type: "text", text: "" },
+  },
+  {
+    type: "content_block_delta",
+    index,
+    delta: { type: "text_delta", text: said },
+  },
   { type: "content_block_stop", index },
 ];
 const end = (reason: string): Wire[] => [
@@ -79,7 +91,10 @@ describe("a model fallback after output has started", () => {
       {
         type: "content_block_delta",
         index: 0,
-        delta: { type: "thinking_delta", thinking: "Looking at what the tool returned, I" },
+        delta: {
+          type: "thinking_delta",
+          thinking: "Looking at what the tool returned, I",
+        },
       },
       ...fallback(1),
       ...text(2, "Here is the answer."),
@@ -87,7 +102,9 @@ describe("a model fallback after output has started", () => {
     ]);
     expect(message.errorMessage).toBeUndefined();
     expect(message.stopReason).toBe("stop");
-    expect(message.content).toEqual([{ type: "text", text: "Here is the answer." }]);
+    expect(message.content).toEqual([
+      { type: "text", text: "Here is the answer." },
+    ]);
     expect(message.responseModel).toBe("claude-opus-4-8");
     expect(seen).not.toContain("error");
   });
@@ -99,7 +116,12 @@ describe("a model fallback after output has started", () => {
       {
         type: "content_block_start",
         index: 1,
-        content_block: { type: "tool_use", id: "toolu_before", name: "bash", input: {} },
+        content_block: {
+          type: "tool_use",
+          id: "toolu_before",
+          name: "bash",
+          input: {},
+        },
       },
       {
         type: "content_block_delta",
@@ -111,7 +133,12 @@ describe("a model fallback after output has started", () => {
       {
         type: "content_block_start",
         index: 4,
-        content_block: { type: "tool_use", id: "toolu_after", name: "bash", input: {} },
+        content_block: {
+          type: "tool_use",
+          id: "toolu_after",
+          name: "bash",
+          input: {},
+        },
       },
       {
         type: "content_block_delta",
@@ -126,7 +153,12 @@ describe("a model fallback after output has started", () => {
     expect(message.content).toMatchObject([
       { type: "text", text: "I will look. " },
       { type: "text", text: "Continuing." },
-      { type: "toolCall", id: "toolu_after", name: "bash", arguments: { command: "pwd" } },
+      {
+        type: "toolCall",
+        id: "toolu_after",
+        name: "bash",
+        arguments: { command: "pwd" },
+      },
     ]);
     expect(message.content).toHaveLength(3);
     // Nothing of the stream's own bookkeeping is left on what is kept.
@@ -142,6 +174,8 @@ describe("a model fallback after output has started", () => {
       ...end("end_turn"),
     ]);
     expect(message.errorMessage).toBeUndefined();
-    expect(message.content).toEqual([{ type: "text", text: "From the start." }]);
+    expect(message.content).toEqual([
+      { type: "text", text: "From the start." },
+    ]);
   });
 });

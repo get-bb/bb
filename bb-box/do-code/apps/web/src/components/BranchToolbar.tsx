@@ -1,5 +1,12 @@
 import type { ThreadId } from "@do-code/shared/types";
-import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  memo,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { type DraftId } from "../composerDraftStore";
 import { useProject } from "../state/entities";
@@ -51,8 +58,12 @@ function labelTextWidth(label: HTMLElement, range: Range): number {
     range.selectNodeContents(node);
     width += range.getBoundingClientRect().width;
   }
-  const motion = label.querySelector<HTMLElement>("[data-composer-label-motion]");
-  const maxWidth = motion ? Number.parseFloat(getComputedStyle(motion).maxWidth) : Number.NaN;
+  const motion = label.querySelector<HTMLElement>(
+    "[data-composer-label-motion]",
+  );
+  const maxWidth = motion
+    ? Number.parseFloat(getComputedStyle(motion).maxWidth)
+    : Number.NaN;
   return Number.isFinite(maxWidth) ? Math.min(width, maxWidth) : width;
 }
 
@@ -99,8 +110,12 @@ function useLabelsOverflow(element: HTMLDivElement | null): boolean {
       // Reserving only the visible controls would let the labels expand into
       // room the composer just freed, shrink the host, and hide the controls
       // again.
-      const hostedControls = child.matches('[data-chat-resting-composer-controls-host="true"]')
-        ? child.querySelector<HTMLElement>('[data-chat-composer-resting-controls="true"]')
+      const hostedControls = child.matches(
+        '[data-chat-resting-composer-controls-host="true"]',
+      )
+        ? child.querySelector<HTMLElement>(
+            '[data-chat-composer-resting-controls="true"]',
+          )
         : null;
       const hostedMeasurement = hostedControls
         ? measureRestingComposerControls(hostedControls)
@@ -114,8 +129,13 @@ function useLabelsOverflow(element: HTMLDivElement | null): boolean {
     }
     needed += stripGap * Math.max(0, groups - 1);
     const range = document.createRange();
-    for (const label of current.querySelectorAll<HTMLElement>("[data-composer-label]")) {
-      needed += Math.max(0, labelTextWidth(label, range) - label.getBoundingClientRect().width);
+    for (const label of current.querySelectorAll<HTMLElement>(
+      "[data-composer-label]",
+    )) {
+      needed += Math.max(
+        0,
+        labelTextWidth(label, range) - label.getBoundingClientRect().width,
+      );
     }
     const nextOverflows = resolveContextStripLabelsCompact({
       compact,
@@ -124,9 +144,11 @@ function useLabelsOverflow(element: HTMLDivElement | null): boolean {
     });
     if (nextOverflows !== compact) {
       pendingLabelRectsRef.current = new Map(
-        Array.from(current.querySelectorAll<HTMLElement>(COMPOSER_CONTEXT_LABEL_SELECTOR)).map(
-          (label) => [label, label.getBoundingClientRect()],
-        ),
+        Array.from(
+          current.querySelectorAll<HTMLElement>(
+            COMPOSER_CONTEXT_LABEL_SELECTOR,
+          ),
+        ).map((label) => [label, label.getBoundingClientRect()]),
       );
     }
     setOverflows(nextOverflows);
@@ -151,7 +173,10 @@ function useLabelsOverflow(element: HTMLDivElement | null): boolean {
 
       const animation = label.animate(
         [
-          { width: `${previousRect.width}px`, maxWidth: `${previousRect.width}px` },
+          {
+            width: `${previousRect.width}px`,
+            maxWidth: `${previousRect.width}px`,
+          },
           { width: `${nextWidth}px`, maxWidth: `${nextWidth}px` },
         ],
         {
@@ -243,7 +268,8 @@ export const BranchToolbar = memo(function BranchToolbar({
         // A non-Git strip with no visible composer controls should occupy no
         // space, but its host must retain a prospective width so controls can
         // become visible again when the chat view grows.
-        !contextStripVisible && "pointer-events-none invisible absolute inset-x-0 top-full",
+        !contextStripVisible &&
+          "pointer-events-none invisible absolute inset-x-0 top-full",
       )}
     >
       {showEnvironmentIndicator ? (
@@ -256,7 +282,9 @@ export const BranchToolbar = memo(function BranchToolbar({
         >
           {showEnvironmentIndicator && availableEnvironments && (
             <>
-              <BranchToolbarEnvironmentSelector availableEnvironments={availableEnvironments} />
+              <BranchToolbarEnvironmentSelector
+                availableEnvironments={availableEnvironments}
+              />
             </>
           )}
         </div>

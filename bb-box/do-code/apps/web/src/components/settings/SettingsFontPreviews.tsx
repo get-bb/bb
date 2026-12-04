@@ -1,20 +1,33 @@
 import type { ServerProviderSkill } from "@do-code/shared/types";
 import { useEffect, useRef, useState } from "react";
-import { ComposerPromptEditor, type ComposerPromptEditorHandle } from "../ComposerPromptEditor";
+import {
+  ComposerPromptEditor,
+  type ComposerPromptEditorHandle,
+} from "../ComposerPromptEditor";
 import { EMPTY_COMPOSER_CONTEXT_RECORDS } from "../composerContextPresentation";
 import { useRenderedAppearance, useTheme } from "../../hooks/useTheme";
 import { DISCONNECTED_COMPOSER_PLACEHOLDER } from "../../composerPlaceholder";
-import { resolveDiffThemeName, type DiffThemeName } from "../../lib/diffRendering";
+import {
+  resolveDiffThemeName,
+  type DiffThemeName,
+} from "../../lib/diffRendering";
 import { PREFERRED_HIGHLIGHTER } from "../../lib/syntaxHighlighting";
 import type { GhosttyTerminalSurface } from "~/terminal/ghostty/surface";
 
 // do-code: the diff library and the terminal emulator load when a preview first shows (both
 // previews render once their content is ready anyway), not with the settings page.
 const loadTerminalPreviewModules = () =>
-  Promise.all([import("~/terminal/ghostty/surface"), import("../ThreadTerminalDrawer")]);
+  Promise.all([
+    import("~/terminal/ghostty/surface"),
+    import("../ThreadTerminalDrawer"),
+  ]);
 
 const PREVIEW_SKILLS: ReadonlyArray<ServerProviderSkill> = [
-  { name: "frontend-design", path: ".agents/skills/frontend-design/SKILL.md", enabled: true },
+  {
+    name: "frontend-design",
+    path: ".agents/skills/frontend-design/SKILL.md",
+    enabled: true,
+  },
 ];
 
 const PROMPT_PREVIEW_TEXT =
@@ -67,18 +80,28 @@ const DIFF_PREVIEW_PATCH = [
 // remount it (toggling Advanced) and lock in an unhighlighted frame; a static preview needs none
 // of that lifecycle, so it uses the deterministic renderer and injects the finished HTML into a
 // shadow root, exactly as FileDiff would.
-const diffPreviewHtmlByTheme = new Map<DiffThemeName, Promise<readonly string[]>>();
+const diffPreviewHtmlByTheme = new Map<
+  DiffThemeName,
+  Promise<readonly string[]>
+>();
 
 function loadDiffPreviewHtml(theme: DiffThemeName): Promise<readonly string[]> {
   let promise = diffPreviewHtmlByTheme.get(theme);
   if (promise === undefined) {
     // The Do Code syntax themes are registered by importing their module, before the highlighter
     // is asked for one.
-    promise = Promise.all([import("@pierre/diffs/ssr"), import("~/lib/doCodeSyntaxTheme")])
+    promise = Promise.all([
+      import("@pierre/diffs/ssr"),
+      import("~/lib/doCodeSyntaxTheme"),
+    ])
       .then(([{ preloadPatchFile }]) =>
         preloadPatchFile({
           patch: DIFF_PREVIEW_PATCH,
-          options: { diffStyle: "unified", theme, preferredHighlighter: PREFERRED_HIGHLIGHTER },
+          options: {
+            diffStyle: "unified",
+            theme,
+            preferredHighlighter: PREFERRED_HIGHLIGHTER,
+          },
         }),
       )
       .then((results) => results.map((result) => result.prerenderedHTML));
@@ -165,12 +188,21 @@ const TERMINAL_PREVIEW_TRANSCRIPT =
   "\r\n" +
   TERMINAL_PROMPT;
 
-function previewTerminalFont(family: string, size: number): { family?: string; size: number } {
+function previewTerminalFont(
+  family: string,
+  size: number,
+): { family?: string; size: number } {
   const trimmed = family.trim();
   return trimmed.length > 0 ? { family: trimmed, size } : { size };
 }
 
-export function TerminalFontPreview({ family, size }: { family: string; size: number }) {
+export function TerminalFontPreview({
+  family,
+  size,
+}: {
+  family: string;
+  size: number;
+}) {
   const mountRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<GhosttyTerminalSurface | null>(null);
   const themeFromAppRef = useRef<
@@ -233,7 +265,10 @@ export function TerminalFontPreview({ family, size }: { family: string; size: nu
         if (cancelled) return null;
         return GhosttyTerminalSurface.create(mount, {
           theme: terminalThemeFromApp(mount),
-          font: previewTerminalFont(fontRef.current.family, fontRef.current.size),
+          font: previewTerminalFont(
+            fontRef.current.family,
+            fontRef.current.size,
+          ),
           onData: echo,
           onResize: noop,
           onSelectionChange: noop,

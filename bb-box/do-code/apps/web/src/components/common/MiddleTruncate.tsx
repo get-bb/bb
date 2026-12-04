@@ -59,5 +59,8 @@ export function splitForMiddleTruncate(
   }
   if (keep <= 0 || chars.length <= keep + 4) return null;
   const cut = chars.length - keep;
-  return { head: chars.slice(0, cut).join(""), tail: chars.slice(cut).join("") };
+  return {
+    head: chars.slice(0, cut).join(""),
+    tail: chars.slice(cut).join(""),
+  };
 }

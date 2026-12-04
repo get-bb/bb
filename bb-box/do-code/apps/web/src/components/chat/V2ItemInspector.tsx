@@ -1,4 +1,8 @@
-import type { OrchestrationV2ProjectedTurnItem, RunId, ThreadId } from "@do-code/shared/types";
+import type {
+  OrchestrationV2ProjectedTurnItem,
+  RunId,
+  ThreadId,
+} from "@do-code/shared/types";
 import {
   toolCallLines,
   turnItemDetailRevision,
@@ -30,7 +34,9 @@ interface V2ItemInspectorProps {
   readonly workspaceRoot?: string | undefined;
   readonly onOpenThread: (threadId: ThreadId) => void;
   readonly onOpenTurnDiff: (runId: RunId, filePath?: string) => void;
-  readonly onImageExpand?: ((preview: ExpandedImagePreview) => void) | undefined;
+  readonly onImageExpand?:
+    | ((preview: ExpandedImagePreview) => void)
+    | undefined;
 }
 
 function SyntaxTokens({
@@ -78,11 +84,17 @@ function StructuredValue({
   readonly highlightJson?: boolean;
   readonly language?: "typescript";
 }) {
-  const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  const text =
+    typeof value === "string" ? value : JSON.stringify(value, null, 2);
   const isJson = highlightJson && isJsonText(text);
   if (!text) return null;
   return (
-    <pre className={cn("max-h-80 overflow-auto text-muted-foreground", monoClassName)}>
+    <pre
+      className={cn(
+        "max-h-80 overflow-auto text-muted-foreground",
+        monoClassName,
+      )}
+    >
       {language || isJson ? (
         <RenderErrorBoundary fallback={text}>
           <Suspense fallback={text}>
@@ -133,7 +145,9 @@ interface ToolOutputState {
   readonly pending: boolean;
   readonly error: string | null;
   readonly empty: boolean;
-  readonly onImageExpand?: ((preview: ExpandedImagePreview) => void) | undefined;
+  readonly onImageExpand?:
+    | ((preview: ExpandedImagePreview) => void)
+    | undefined;
 }
 
 function ToolOutput(props: ToolOutputState) {
@@ -147,11 +161,15 @@ function ToolOutput(props: ToolOutputState) {
     />
   ));
   const text = props.output ? (
-    <div className="max-h-80 overflow-auto text-muted-foreground">{props.output}</div>
+    <div className="max-h-80 overflow-auto text-muted-foreground">
+      {props.output}
+    </div>
   ) : props.pending ? (
     <div className="text-muted-foreground italic">Loading output…</div>
   ) : props.error ? (
-    <div className="text-destructive">Couldn&apos;t load output: {props.error}</div>
+    <div className="text-destructive">
+      Couldn&apos;t load output: {props.error}
+    </div>
   ) : props.empty && images.length === 0 ? (
     <div className="text-muted-foreground italic">No output.</div>
   ) : null;
@@ -165,7 +183,9 @@ function ToolOutput(props: ToolOutputState) {
 
 export function FetchedToolOutput(props: {
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
-  readonly onImageExpand?: ((preview: ExpandedImagePreview) => void) | undefined;
+  readonly onImageExpand?:
+    | ((preview: ExpandedImagePreview) => void)
+    | undefined;
 }) {
   const { output } = useFetchedTurnItem(props.projectedItem);
   return (
@@ -201,7 +221,9 @@ function ToolCallBody(
           ))}
         </div>
       ) : null}
-      {call.argsText ? <StructuredValue value={call.argsText} highlightJson /> : null}
+      {call.argsText ? (
+        <StructuredValue value={call.argsText} highlightJson />
+      ) : null}
       <ToolOutput {...props} />
       {props.exitCode !== undefined && props.exitCode !== 0 ? (
         <div className="text-destructive">exit {props.exitCode}</div>
@@ -210,7 +232,9 @@ function ToolCallBody(
   );
 }
 
-export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspectorProps) {
+export const V2ItemInspector = memo(function V2ItemInspector(
+  props: V2ItemInspectorProps,
+) {
   const fetched = useFetchedTurnItem(props.projectedItem);
   const item = fetched.item;
   const outputState = fetched.output;
@@ -246,8 +270,12 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
             </span>
             {item.additions !== undefined || item.deletions !== undefined ? (
               <span>
-                <span className="text-diff-addition">+{formatDiffCount(item.additions ?? 0)}</span>{" "}
-                <span className="text-diff-deletion">-{formatDiffCount(item.deletions ?? 0)}</span>
+                <span className="text-diff-addition">
+                  +{formatDiffCount(item.additions ?? 0)}
+                </span>{" "}
+                <span className="text-diff-deletion">
+                  -{formatDiffCount(item.deletions ?? 0)}
+                </span>
               </span>
             ) : null}
             {item.runId !== null ? (
@@ -265,9 +293,19 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
           {item.changes !== undefined && item.changes.length > 0 ? (
             <ul className="space-y-1 font-mono text-muted-foreground">
               {item.changes.map((change) => (
-                <li key={JSON.stringify([change.operation, change.oldPath, change.path])}>
-                  {change.operation} {change.oldPath ? `${change.oldPath} → ` : ""}
-                  {formatWorkspaceRelativePath(change.path, props.workspaceRoot)}
+                <li
+                  key={JSON.stringify([
+                    change.operation,
+                    change.oldPath,
+                    change.path,
+                  ])}
+                >
+                  {change.operation}{" "}
+                  {change.oldPath ? `${change.oldPath} → ` : ""}
+                  {formatWorkspaceRelativePath(
+                    change.path,
+                    props.workspaceRoot,
+                  )}
                   {change.fileType || change.mimeType
                     ? ` (${[change.fileType, change.mimeType].filter(Boolean).join(", ")})`
                     : ""}
@@ -279,11 +317,15 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
       ) : null}
 
       {item.type === "file_search" && item.pattern?.trim() ? (
-        <div className={cn("text-foreground/85", monoClassName)}>{item.pattern}</div>
+        <div className={cn("text-foreground/85", monoClassName)}>
+          {item.pattern}
+        </div>
       ) : null}
 
       {item.type === "web_search" && item.patterns?.length ? (
-        <div className={cn("text-foreground/85", monoClassName)}>{item.patterns.join("\n")}</div>
+        <div className={cn("text-foreground/85", monoClassName)}>
+          {item.patterns.join("\n")}
+        </div>
       ) : null}
 
       {item.type === "file_search" && item.results?.length ? (
@@ -291,12 +333,17 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
           {item.results.map((result) => (
             <li key={JSON.stringify(result)}>
               <span className="font-mono text-foreground/80">
-                {formatWorkspaceRelativePath(result.fileName, props.workspaceRoot)}
+                {formatWorkspaceRelativePath(
+                  result.fileName,
+                  props.workspaceRoot,
+                )}
                 {result.line === undefined ? "" : `:${result.line}`}
                 {result.column === undefined ? "" : `:${result.column}`}
               </span>
               {result.preview ? (
-                <p className="mt-0.5 whitespace-pre-wrap text-muted-foreground">{result.preview}</p>
+                <p className="mt-0.5 whitespace-pre-wrap text-muted-foreground">
+                  {result.preview}
+                </p>
               ) : null}
             </li>
           ))}
@@ -324,7 +371,9 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
                     {result.title ?? result.url ?? "Search result"}
                   </p>
                 )}
-                {result.snippet ? <p className="text-muted-foreground">{result.snippet}</p> : null}
+                {result.snippet ? (
+                  <p className="text-muted-foreground">{result.snippet}</p>
+                ) : null}
               </li>
             );
           })}
@@ -340,17 +389,32 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
         />
       ) : null}
 
-      {item.type === "approval_request" ? <StructuredValue value={item.prompt} /> : null}
-      {item.type === "user_input_request" ? (
-        <StructuredValue value={item.questions.map((question) => question.question).join("\n\n")} />
+      {item.type === "approval_request" ? (
+        <StructuredValue value={item.prompt} />
       ) : null}
-      {item.type === "notification" ? <StructuredValue value={item.detail} /> : null}
-      {item.type === "system_notice" ? <StructuredValue value={item.message} /> : null}
-      {item.type === "error" ? <StructuredValue value={item.failure.message} /> : null}
+      {item.type === "user_input_request" ? (
+        <StructuredValue
+          value={item.questions
+            .map((question) => question.question)
+            .join("\n\n")}
+        />
+      ) : null}
+      {item.type === "notification" ? (
+        <StructuredValue value={item.detail} />
+      ) : null}
+      {item.type === "system_notice" ? (
+        <StructuredValue value={item.message} />
+      ) : null}
+      {item.type === "error" ? (
+        <StructuredValue value={item.failure.message} />
+      ) : null}
       {item.type === "todo_list" ? (
         <StructuredValue
           value={item.steps
-            .map((step) => `${step.status === "completed" ? "✓" : "○"} ${step.text}`)
+            .map(
+              (step) =>
+                `${step.status === "completed" ? "✓" : "○"} ${step.text}`,
+            )
             .join("\n")}
         />
       ) : null}
@@ -385,7 +449,8 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
       {item.type === "handoff" ? (
         <div className="space-y-1 text-muted-foreground">
           <p>
-            {item.fromProviderInstanceIds.join(", ")} → {item.toProviderInstanceId}
+            {item.fromProviderInstanceIds.join(", ")} →{" "}
+            {item.toProviderInstanceId}
           </p>
           <p>
             {item.strategy.replaceAll("_", " ")}, {item.status}

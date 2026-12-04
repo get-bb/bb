@@ -43,7 +43,8 @@ export const marker = (name: string) => `‹${name}›`;
 export function fileSecrets(path: string, content: string): Secret[] {
   const found: Secret[] = [{ name: path, value: content.replace(/\s+$/, "") }];
   for (const line of content.split(/\r?\n/)) {
-    const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
+    const match =
+      /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line);
     if (match === null) continue;
     let value = match[2]!;
     const quoted = /^(["'])(.*)\1$/.exec(value);
@@ -126,11 +127,15 @@ export function streamMasker(mask: Masker): StreamMasker {
  * `\n` there); and the input is cut at a length and ended with "…", so the start of a value
  * left at the cut is taken out with it.
  */
-export function auditMasker(secrets: readonly Secret[]): (text: string) => string {
+export function auditMasker(
+  secrets: readonly Secret[],
+): (text: string) => string {
   const mask = masker(
     secrets.flatMap((one) => {
       const written = JSON.stringify(one.value).slice(1, -1);
-      return written === one.value ? [one] : [one, { name: one.name, value: written }];
+      return written === one.value
+        ? [one]
+        : [one, { name: one.name, value: written }];
     }),
   );
   return (text) => {

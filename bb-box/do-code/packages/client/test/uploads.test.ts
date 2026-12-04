@@ -12,7 +12,12 @@ function world(fail = false) {
     call: async (op, input) => {
       calls.push([op, input]);
       if (fail) throw new Error("the gateway is not there");
-      return { id: UPLOAD, url: `/api/v1/uploads/${UPLOAD}?s=x`, expiresAt: 5, more: true };
+      return {
+        id: UPLOAD,
+        url: `/api/v1/uploads/${UPLOAD}?s=x`,
+        expiresAt: 5,
+        more: true,
+      };
     },
   });
   return { calls, uploads };
@@ -48,8 +53,14 @@ describe("createUploads", () => {
     await uploads.place(3, "text/markdown", "plan.md", { brief: true });
     await uploads.place(3, "text/markdown", "plan.md");
     expect(calls).toEqual([
-      ["uploads.place", { size: 3, contentType: "text/markdown", name: "plan.md", brief: true }],
-      ["uploads.place", { size: 3, contentType: "text/markdown", name: "plan.md" }],
+      [
+        "uploads.place",
+        { size: 3, contentType: "text/markdown", name: "plan.md", brief: true },
+      ],
+      [
+        "uploads.place",
+        { size: 3, contentType: "text/markdown", name: "plan.md" },
+      ],
     ]);
   });
 
@@ -58,7 +69,10 @@ describe("createUploads", () => {
     await uploads.place(3, "application/pdf", "Report Q4.pdf");
     await uploads.place(3, "application/pdf", " ");
     expect(calls).toEqual([
-      ["uploads.place", { size: 3, contentType: "application/pdf", name: "Report Q4.pdf" }],
+      [
+        "uploads.place",
+        { size: 3, contentType: "application/pdf", name: "Report Q4.pdf" },
+      ],
       ["uploads.place", { size: 3, contentType: "application/pdf" }],
     ]);
   });

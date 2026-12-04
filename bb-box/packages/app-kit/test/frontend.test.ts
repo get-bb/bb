@@ -8,7 +8,10 @@ import { type BbError, connect } from "../src/frontend.ts";
 const encoder = new TextEncoder();
 const sse = (value: unknown) => `data: ${JSON.stringify(value)}\n\n`;
 const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
 const refusal = (status: number, name: string) =>
   json(status, { error: { name, message: `${name}.`, from: "platform" } });
 
@@ -23,7 +26,9 @@ let streams: Stream[];
 let ended: string[];
 /** How each attempt to open the event connection is answered: "ok", or a status. */
 let opens: Array<"ok" | number>;
-let answerSubscribe: (body: Record<string, any>) => Response | Promise<Response>;
+let answerSubscribe: (
+  body: Record<string, any>,
+) => Response | Promise<Response>;
 let answerMembers: () => Response;
 let signedIn: boolean;
 /** How the shell answers each token request, in turn (after these: a token, or signed-out). */
@@ -42,7 +47,8 @@ let shell: MessagePort;
 
 /** Lets streams, ports and promises run, without moving the (fake) clock. */
 const settle = async () => {
-  for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+  for (let i = 0; i < 20; i++)
+    await new Promise((resolve) => setImmediate(resolve));
 };
 const later = async (ms: number) => {
   await vi.advanceTimersByTimeAsync(ms);
@@ -67,7 +73,11 @@ beforeEach(() => {
   vi.stubGlobal("location", { href: "http://frame.test/" });
   vi.stubGlobal("window", {
     parent: {
-      postMessage: (_message: unknown, _origin: string, [port]: MessagePort[]) => {
+      postMessage: (
+        _message: unknown,
+        _origin: string,
+        [port]: MessagePort[],
+      ) => {
         shell = port!;
         port!.onmessage = (event) => {
           if (event.data.type === "signed-out-seen") acks++;
@@ -79,17 +89,26 @@ beforeEach(() => {
               type: "open",
               ask,
               ...(app === "nope" && {
-                refusal: { name: "NotFound", message: "There is no app called nope here." },
+                refusal: {
+                  name: "NotFound",
+                  message: "There is no app called nope here.",
+                },
               }),
             });
           }
           if (event.data.type !== "token") return;
           tokenRequests++;
-          const answer = tokenAnswers.shift() ?? (signedIn ? "token" : "signed-out");
+          const answer =
+            tokenAnswers.shift() ?? (signedIn ? "token" : "signed-out");
           if (answer === "none") return;
           port!.postMessage(
             answer === "token"
-              ? { bb: 1, type: "token", token: `t${tokenRequests + 1}`, expiresAt: far() }
+              ? {
+                  bb: 1,
+                  type: "token",
+                  token: `t${tokenRequests + 1}`,
+                  expiresAt: far(),
+                }
               : answer === "signed-out"
                 ? { bb: 1, type: "signed-out" }
                 : { bb: 1, type: "token-unavailable" },
@@ -101,7 +120,12 @@ beforeEach(() => {
           token: "t1",
           expiresAt: Math.floor(Date.now() / 1000) + firstTokenSeconds,
           home: "ws",
-          me: { id: "mem_1", name: "Ada", email: "ada@example.com", role: "owner" },
+          me: {
+            id: "mem_1",
+            name: "Ada",
+            email: "ada@example.com",
+            role: "owner",
+          },
           app: { id: "app", name: "App" },
           workspaces: [],
           path: "/",
@@ -117,7 +141,9 @@ beforeEach(() => {
       log.push(`open ${plan}`);
       if (plan !== "ok") return refusal(plan, "BackendUnavailable");
       let controller!: ReadableStreamDefaultController<Uint8Array>;
-      const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
+      const body = new ReadableStream<Uint8Array>({
+        start: (c) => void (controller = c),
+      });
       const stream: Stream = {
         push: (text) => controller.enqueue(encoder.encode(text)),
         // A connection the frame ended itself is closed already.
@@ -142,8 +168,12 @@ beforeEach(() => {
       stream.push(sse({ type: "open", connection: `c${streams.length}` }));
       return new Response(body, { status: 200 });
     }
-    if (path.startsWith("/api/w/ws/test.bb.kit/") || path.startsWith("/api/w/ws/raw/")) {
-      if (init.signal?.aborted) throw new DOMException("This operation was aborted", "AbortError");
+    if (
+      path.startsWith("/api/w/ws/test.bb.kit/") ||
+      path.startsWith("/api/w/ws/raw/")
+    ) {
+      if (init.signal?.aborted)
+        throw new DOMException("This operation was aborted", "AbortError");
       if (down) throw new TypeError("fetch failed");
       log.push(`call ${new Headers(init.headers).get("authorization")}`);
       const answer = answerCall();
@@ -156,11 +186,15 @@ beforeEach(() => {
       );
     }
     if (path === "/api/w/ws/members") {
-      log.push(`members ${init.method ?? "GET"} ${new Headers(init.headers).get("authorization")}`);
+      log.push(
+        `members ${init.method ?? "GET"} ${new Headers(init.headers).get("authorization")}`,
+      );
       return answerMembers();
     }
     const input = JSON.parse(String(init.body));
-    log.push(`${path.split("/").at(-1)} ${input.connection} ${input.from ?? "-"}`);
+    log.push(
+      `${path.split("/").at(-1)} ${input.connection} ${input.from ?? "-"}`,
+    );
     if (path === "/api/w/ws/subscribe") return answerSubscribe(input);
     return json(200, {});
   });
@@ -172,7 +206,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const subscribed = async (options: { onGone?: () => void; onRefused?: (e: BbError) => void }) => {
+const subscribed = async (options: {
+  onGone?: () => void;
+  onRefused?: (e: BbError) => void;
+}) => {
   const bb = await connect();
   const events: unknown[] = [];
   await bb.api<any>("test.bb.kit").subscribe(
@@ -215,7 +252,9 @@ test("one failed reconnect is not the last: it keeps trying, waiting longer each
 test("a call that reaches the platform while the event connection waits makes it try at once", async () => {
   opens = ["ok", 503, "ok"];
   const bb = await connect();
-  await bb.api<any>("test.bb.kit").subscribe("counter", undefined, () => undefined, {});
+  await bb
+    .api<any>("test.bb.kit")
+    .subscribe("counter", undefined, () => undefined, {});
   streams[0]!.end();
   await later(1000);
   expect(log.slice(-1)).toEqual(["open 503"]);
@@ -223,7 +262,11 @@ test("a call that reaches the platform while the event connection waits makes it
   await later(10);
   await bb.api<any>("test.bb.kit").call("ping", {});
   await settle();
-  expect(log.slice(-3)).toEqual(["call Bearer t1", "open ok", "subscribe c2 -"]);
+  expect(log.slice(-3)).toEqual([
+    "call Bearer t1",
+    "open ok",
+    "subscribe c2 -",
+  ]);
 });
 
 test("after PositionGone it subscribes again first, then calls onGone, then what arrived meanwhile", async () => {
@@ -231,7 +274,9 @@ test("after PositionGone it subscribes again first, then calls onGone, then what
   answerSubscribe = async (input) => {
     if (input.from !== undefined) return refusal(410, "PositionGone");
     // An event published after the platform has the new subscription, before its answer.
-    streams[1]!.push(sse({ topic: "test.bb.kit/counter", position: "y:5", event: { n: 5 } }));
+    streams[1]!.push(
+      sse({ topic: "test.bb.kit/counter", position: "y:5", event: { n: 5 } }),
+    );
     await settle();
     return json(200, { position: "y:4" });
   };
@@ -255,7 +300,10 @@ test("after PositionGone it subscribes again first, then calls onGone, then what
 
 test("after PositionGone, a fresh subscribe that fails for now still ends in onGone when tried again", async () => {
   await subscribed({ onGone: () => log.push("onGone") });
-  const answers = [refusal(410, "PositionGone"), refusal(503, "BackendUnavailable")];
+  const answers = [
+    refusal(410, "PositionGone"),
+    refusal(503, "BackendUnavailable"),
+  ];
   answerSubscribe = () => answers.shift() ?? json(200, { position: "y:4" });
   streams[0]!.end();
   await later(1000);
@@ -276,7 +324,9 @@ test("after PositionGone, a fresh subscribe that fails for now still ends in onG
 
 test("a subscription the platform now refuses for good ends with onRefused, and nothing reopens", async () => {
   const refused: string[] = [];
-  await subscribed({ onRefused: (error) => refused.push(`${error.name} ${error.status}`) });
+  await subscribed({
+    onRefused: (error) => refused.push(`${error.name} ${error.status}`),
+  });
   answerSubscribe = () => refusal(403, "Forbidden");
   streams[0]!.end();
   await later(1000);
@@ -290,10 +340,20 @@ test("a subscription the backend ends is over, and the connection and the others
   const refused: string[] = [];
   const bb = await connect();
   const kit = bb.api<any>("test.bb.kit");
-  await kit.subscribe("thread", "th_1", (event: any) => void log.push(`th_1 ${event.n}`), {
-    onRefused: (error: BbError) => refused.push(`${error.name} ${error.status} ${error.message}`),
-  });
-  await kit.subscribe("thread", "th_2", (event: any) => void log.push(`th_2 ${event.n}`));
+  await kit.subscribe(
+    "thread",
+    "th_1",
+    (event: any) => void log.push(`th_1 ${event.n}`),
+    {
+      onRefused: (error: BbError) =>
+        refused.push(`${error.name} ${error.status} ${error.message}`),
+    },
+  );
+  await kit.subscribe(
+    "thread",
+    "th_2",
+    (event: any) => void log.push(`th_2 ${event.n}`),
+  );
   streams[0]!.push(
     sse({
       type: "ended",
@@ -304,15 +364,21 @@ test("a subscription the backend ends is over, and the connection and the others
   await settle();
   expect(refused).toEqual(["Forbidden 403 This thread is private now."]);
   // Nothing more arrives on it; the other subscription carries on, on the same connection.
-  streams[0]!.push(sse({ topic: "test.bb.kit/thread/th_1", position: "x:2", event: { n: 2 } }));
-  streams[0]!.push(sse({ topic: "test.bb.kit/thread/th_2", position: "x:3", event: { n: 3 } }));
+  streams[0]!.push(
+    sse({ topic: "test.bb.kit/thread/th_1", position: "x:2", event: { n: 2 } }),
+  );
+  streams[0]!.push(
+    sse({ topic: "test.bb.kit/thread/th_2", position: "x:3", event: { n: 3 } }),
+  );
   await settle();
   expect(log.filter((line) => line.startsWith("th_"))).toEqual(["th_2 3"]);
   expect(bb.workspaces).toEqual([]);
   // A new connection resumes only th_2, from what it last saw.
   streams[0]!.end();
   await later(1000);
-  expect(log.filter((line) => line.startsWith("subscribe c2"))).toEqual(["subscribe c2 x:3"]);
+  expect(log.filter((line) => line.startsWith("subscribe c2"))).toEqual([
+    "subscribe c2 x:3",
+  ]);
   expect(tokenRequests).toBe(0);
 });
 
@@ -324,10 +390,16 @@ test("a subscription ended while it was being made again is over: no onGone, not
   answerSubscribe = async (input) => {
     if (input.from !== undefined) return refusal(410, "PositionGone");
     // Before the answer: an event (held until onGone), then the backend ends the subscription.
-    streams[1]!.push(sse({ topic: "test.bb.kit/counter", position: "y:5", event: { n: 5 } }));
+    streams[1]!.push(
+      sse({ topic: "test.bb.kit/counter", position: "y:5", event: { n: 5 } }),
+    );
     await settle();
     streams[1]!.push(
-      sse({ type: "ended", topic: "test.bb.kit/counter", error: { name: "Forbidden" } }),
+      sse({
+        type: "ended",
+        topic: "test.bb.kit/counter",
+        error: { name: "Forbidden" },
+      }),
     );
     await settle();
     return json(200, { position: "y:4" });
@@ -356,28 +428,46 @@ test("a subscribe that fails for now is tried again, alone, on the same connecti
   await subscribed({});
   let failures = 1;
   answerSubscribe = () =>
-    failures-- > 0 ? refusal(502, "BackendUnavailable") : json(200, { position: "x:1" });
+    failures-- > 0
+      ? refusal(502, "BackendUnavailable")
+      : json(200, { position: "x:1" });
   streams[0]!.end();
   await later(1000);
   await later(1000);
-  expect(log.slice(2)).toEqual(["open ok", "subscribe c2 x:1", "subscribe c2 x:1"]);
+  expect(log.slice(2)).toEqual([
+    "open ok",
+    "subscribe c2 x:1",
+    "subscribe c2 x:1",
+  ]);
 });
 
 test("a subscribe told its connection is gone opens a new one", async () => {
   await subscribed({});
   let failures = 1;
   answerSubscribe = () =>
-    failures-- > 0 ? refusal(404, "UnknownConnection") : json(200, { position: "x:1" });
+    failures-- > 0
+      ? refusal(404, "UnknownConnection")
+      : json(200, { position: "x:1" });
   streams[0]!.end();
   await later(1000);
   await later(1000);
-  expect(log.slice(2)).toEqual(["open ok", "subscribe c2 x:1", "open ok", "subscribe c3 x:1"]);
+  expect(log.slice(2)).toEqual([
+    "open ok",
+    "subscribe c2 x:1",
+    "open ok",
+    "subscribe c3 x:1",
+  ]);
 });
 
 test("when access ends and the shell says signed out, it stops", async () => {
   await subscribed({});
   signedIn = false;
-  streams[0]!.push(sse({ type: "closed", error: { name: "Unauthenticated", message: "Gone." } }));
+  streams[0]!.push(
+    sse({
+      type: "closed",
+      error: { name: "Unauthenticated", message: "Gone." },
+    }),
+  );
   await settle();
   streams[0]!.end();
   await later(60_000);
@@ -388,7 +478,11 @@ test("a token request the shell leaves unanswered is asked again, and one answer
   firstTokenSeconds = 30; // within a minute of expiring: every call asks for a new one
   tokenAnswers = ["none"];
   const kit = (await connect()).api<any>("test.bb.kit");
-  const calls = Promise.all([kit.call("a", {}), kit.call("b", {}), kit.call("c", {})]);
+  const calls = Promise.all([
+    kit.call("a", {}),
+    kit.call("b", {}),
+    kit.call("c", {}),
+  ]);
   await settle();
   expect(tokenRequests).toBe(1);
   await later(5000);
@@ -401,7 +495,10 @@ test("while the platform is down a call fails, and the next one asks again", asy
   firstTokenSeconds = 30;
   tokenAnswers = ["unavailable"];
   const kit = (await connect()).api<any>("test.bb.kit");
-  await expect(kit.call("a", {})).rejects.toMatchObject({ name: "Unavailable", status: 503 });
+  await expect(kit.call("a", {})).rejects.toMatchObject({
+    name: "Unavailable",
+    status: 503,
+  });
   await kit.call("b", {});
   expect(log).toEqual(["call Bearer t3"]);
   expect(tokenRequests).toBe(2);
@@ -420,7 +517,12 @@ test("a shell that never answers fails the call after three asks, not never", as
 test("after closed, a shell that cannot say does not stop the reconnecting", async () => {
   await subscribed({});
   tokenAnswers = ["unavailable"];
-  streams[0]!.push(sse({ type: "closed", error: { name: "Unauthenticated", message: "Gone." } }));
+  streams[0]!.push(
+    sse({
+      type: "closed",
+      error: { name: "Unauthenticated", message: "Gone." },
+    }),
+  );
   streams[0]!.end();
   await settle();
   await later(1000);
@@ -432,7 +534,9 @@ test("onState: connecting, live, reconnecting while it is down, live again, sign
   const bb = await connect();
   const states: string[] = [];
   bb.onState((state) => states.push(state));
-  await bb.api<any>("test.bb.kit").subscribe("counter", undefined, () => undefined);
+  await bb
+    .api<any>("test.bb.kit")
+    .subscribe("counter", undefined, () => undefined);
   expect(states).toEqual(["live", "connecting", "live"]);
   streams[0]!.end();
   await settle();
@@ -443,7 +547,12 @@ test("onState: connecting, live, reconnecting while it is down, live again, sign
   expect(states.at(-1)).toBe("live");
   // The shell says signed out (before it replaces the frame): told, and answered.
   signedIn = false;
-  streams[1]!.push(sse({ type: "closed", error: { name: "Unauthenticated", message: "Gone." } }));
+  streams[1]!.push(
+    sse({
+      type: "closed",
+      error: { name: "Unauthenticated", message: "Gone." },
+    }),
+  );
   await settle();
   streams[1]!.end();
   await settle();
@@ -463,7 +572,9 @@ test("a call or raw request that cannot reach the platform is Unavailable; an an
   // The caller's own abort is still an abort.
   const abort = new AbortController();
   abort.abort();
-  await expect(bb.raw().fetch("/x", { signal: abort.signal })).rejects.toMatchObject({
+  await expect(
+    bb.raw().fetch("/x", { signal: abort.signal }),
+  ).rejects.toMatchObject({
     name: "AbortError",
   });
   down = false;
@@ -495,11 +606,19 @@ test("a call that gets no answer fails with Unavailable after 30 s, or its own l
   await later(4999);
   expect(short.settled).toBe(false);
   await later(1);
-  expect(short.error).toMatchObject({ name: "Unavailable", status: 503, from: "platform" });
+  expect(short.error).toMatchObject({
+    name: "Unavailable",
+    status: 503,
+    from: "platform",
+  });
   await later(24_999);
   expect(byDefault.settled).toBe(false);
   await later(1);
-  expect(byDefault.error).toMatchObject({ name: "Unavailable", status: 503, from: "platform" });
+  expect(byDefault.error).toMatchObject({
+    name: "Unavailable",
+    status: 503,
+    from: "platform",
+  });
   await later(10 * 60_000);
   expect(never.settled).toBe(false);
   // Raw requests have no limit of their own.
@@ -513,7 +632,10 @@ test("a raw request stays under the app's raw routes, and does not follow a redi
   const sent: Array<{ path: string; redirect: string | undefined }> = [];
   const platform = globalThis.fetch;
   vi.stubGlobal("fetch", (url: string, init: RequestInit = {}) => {
-    sent.push({ path: new URL(url, "http://frame.test/").pathname, redirect: init.redirect });
+    sent.push({
+      path: new URL(url, "http://frame.test/").pathname,
+      redirect: init.redirect,
+    });
     return platform(url, init);
   });
   for (const path of [
@@ -524,13 +646,19 @@ test("a raw request stays under the app's raw routes, and does not follow a redi
     "//elsewhere.example/x",
     "x",
   ]) {
-    await expect(bb.raw().fetch(path), path).rejects.toMatchObject({ name: "InvalidInput" });
-    await expect(bb.raw().socket(path), path).rejects.toMatchObject({ name: "InvalidInput" });
+    await expect(bb.raw().fetch(path), path).rejects.toMatchObject({
+      name: "InvalidInput",
+    });
+    await expect(bb.raw().socket(path), path).rejects.toMatchObject({
+      name: "InvalidInput",
+    });
   }
   expect(sent).toEqual([]);
   // Within the prefix is fine, and a redirect is handed back, not followed.
   expect((await bb.raw().fetch("/echo?x=1")).status).toBe(200);
-  expect((await bb.raw("other").fetch("/echo", { redirect: "follow" })).status).toBe(200);
+  expect(
+    (await bb.raw("other").fetch("/echo", { redirect: "follow" })).status,
+  ).toBe(200);
   expect(sent).toEqual([
     { path: "/api/w/ws/raw/app/echo", redirect: "manual" },
     { path: "/api/w/ws/raw/other/echo", redirect: "manual" },
@@ -546,7 +674,9 @@ test("one subscription its backend keeps failing is tried again alone, waiting l
   bb.onState((state) => states.push(state));
   // From now on th_1's backend cannot say whether you may; th_2 is fine.
   answerSubscribe = (input) =>
-    input.topic.endsWith("th_1") ? refusal(502, "BackendFailed") : json(200, { position: "x:1" });
+    input.topic.endsWith("th_1")
+      ? refusal(502, "BackendFailed")
+      : json(200, { position: "x:1" });
   streams[0]!.end();
   await later(1000);
   await later(1000);
@@ -575,7 +705,8 @@ const lateAnswerFromAnOldConnection = async (answer: Response) => {
   });
   let late!: (response: Response) => void;
   answerSubscribe = (input) => {
-    if (input.connection === "c2") return new Promise<Response>((resolve) => (late = resolve));
+    if (input.connection === "c2")
+      return new Promise<Response>((resolve) => (late = resolve));
     if (input.from === "x:1") return refusal(410, "PositionGone");
     return json(200, { position: "z:1" });
   };
@@ -618,13 +749,20 @@ test("a first subscribe whose connection drops before its answer is made on the 
     input.connection === "c1"
       ? new Promise<Response>((resolve) => (late = resolve))
       : json(200, { position: "z:1" });
-  const made = bb.api<any>("test.bb.kit").subscribe("counter", undefined, () => undefined);
+  const made = bb
+    .api<any>("test.bb.kit")
+    .subscribe("counter", undefined, () => undefined);
   await settle();
   streams[0]!.end();
   await later(1000);
   late(refusal(404, "UnknownConnection"));
   await made;
-  expect(log).toEqual(["open ok", "subscribe c1 -", "open ok", "subscribe c2 -"]);
+  expect(log).toEqual([
+    "open ok",
+    "subscribe c1 -",
+    "open ok",
+    "subscribe c2 -",
+  ]);
 });
 
 test("a subscription's wait to be tried again ends with it: unsubscribed, ended, or signed out", async () => {
@@ -656,7 +794,12 @@ test("the event connection ends when nothing needs it: the last subscription sto
   const two = await kit.subscribe("thread", "th_2", () => undefined);
   one();
   await settle();
-  expect(log).toEqual(["open ok", "subscribe c1 -", "subscribe c1 -", "unsubscribe c1 -"]);
+  expect(log).toEqual([
+    "open ok",
+    "subscribe c1 -",
+    "subscribe c1 -",
+    "unsubscribe c1 -",
+  ]);
   expect(ended).toEqual([]);
   two();
   await settle();
@@ -667,7 +810,9 @@ test("the event connection ends when nothing needs it: the last subscription sto
 
   // The first subscription refused for good: the connection opened for it ends too.
   answerSubscribe = () => refusal(403, "Forbidden");
-  await expect(kit.subscribe("thread", "th_3", () => undefined)).rejects.toMatchObject({
+  await expect(
+    kit.subscribe("thread", "th_3", () => undefined),
+  ).rejects.toMatchObject({
     name: "Forbidden",
   });
   await settle();
@@ -680,7 +825,9 @@ test("a resume refused as signed out even with a new token goes the sign-in way,
   opens = ["ok", "ok", 401, 401];
   await subscribed({});
   answerSubscribe = (input) =>
-    input.connection === "c1" ? json(200, { position: "x:1" }) : refusal(401, "Unauthenticated");
+    input.connection === "c1"
+      ? json(200, { position: "x:1" })
+      : refusal(401, "Unauthenticated");
   streams[0]!.end();
   await later(1000);
   await later(60_000);
@@ -704,11 +851,15 @@ test("word of a backend: told to onBackend as it changes, and a start of its own
   await kit.subscribe("counter", undefined, () => undefined, {
     onGone: () => log.push("onGone kit"),
   });
-  await bb.api<any>("test.bb.other").subscribe("news", undefined, () => undefined, {
-    onGone: () => log.push("onGone other"),
-  });
+  await bb
+    .api<any>("test.bb.other")
+    .subscribe("news", undefined, () => undefined, {
+      onGone: () => log.push("onGone other"),
+    });
   const backend = (api: string, state: string, start?: string) =>
-    streams[0]!.push(sse({ type: "backend", api, state, ...(start ? { start } : {}) }));
+    streams[0]!.push(
+      sse({ type: "backend", api, state, ...(start ? { start } : {}) }),
+    );
   // What the platform says after `open`: where each backend stands.
   backend("test.bb.kit", "running", "s1");
   backend("test.bb.other", "running", "o1");
@@ -722,21 +873,33 @@ test("word of a backend: told to onBackend as it changes, and a start of its own
   backend("test.bb.kit", "running", "s2");
   await settle();
   expect(said).toEqual(["running", "stopped", "running"]);
-  expect(log.filter((line) => line.startsWith("onGone"))).toEqual(["onGone kit"]);
+  expect(log.filter((line) => line.startsWith("onGone"))).toEqual([
+    "onGone kit",
+  ]);
   // The same start said again is no news.
   backend("test.bb.kit", "running", "s2");
   await settle();
-  expect(log.filter((line) => line.startsWith("onGone"))).toEqual(["onGone kit"]);
+  expect(log.filter((line) => line.startsWith("onGone"))).toEqual([
+    "onGone kit",
+  ]);
 });
 
 test("members asks the platform with the frame token, and a refusal is a BbError", async () => {
   const bb = await connect();
-  const ada = { id: "mem_1", name: "Ada", email: "ada@example.com", role: "owner" };
+  const ada = {
+    id: "mem_1",
+    name: "Ada",
+    email: "ada@example.com",
+    role: "owner",
+  };
   answerMembers = () => json(200, { members: [ada] });
   expect(await bb.members()).toEqual([ada]);
   expect(log).toEqual(["members GET Bearer t1"]);
   answerMembers = () => refusal(404, "UnknownWorkspace");
-  await expect(bb.members()).rejects.toMatchObject({ name: "UnknownWorkspace", status: 404 });
+  await expect(bb.members()).rejects.toMatchObject({
+    name: "UnknownWorkspace",
+    status: 404,
+  });
 });
 
 test("the shell's light or dark: from init, then each change it tells, once", async () => {

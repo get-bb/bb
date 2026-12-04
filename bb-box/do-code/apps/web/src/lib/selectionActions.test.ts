@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import {
   isSelectionRectVisible,
@@ -10,11 +17,15 @@ function event(type: string, values: Record<string, unknown> = {}) {
   return Object.assign(new Event(type, { cancelable: true }), values);
 }
 
-function createSelectionSurface({ interactiveActions = false, restoreAfterScroll = false } = {}) {
+function createSelectionSurface({
+  interactiveActions = false,
+  restoreAfterScroll = false,
+} = {}) {
   const frames = new Map<number, FrameRequestCallback>();
   let frameId = 0;
   const view = Object.assign(new EventTarget(), {
-    setTimeout: (callback: () => void, delay: number) => setTimeout(callback, delay),
+    setTimeout: (callback: () => void, delay: number) =>
+      setTimeout(callback, delay),
     clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
     requestAnimationFrame: (callback: FrameRequestCallback) => {
       frames.set(++frameId, callback);
@@ -28,12 +39,14 @@ function createSelectionSurface({ interactiveActions = false, restoreAfterScroll
   });
   const element = Object.assign(new EventTarget(), {
     ownerDocument: document,
-    contains: (target: unknown): boolean => target === element || target === buttonIcon,
+    contains: (target: unknown): boolean =>
+      target === element || target === buttonIcon,
     closest: () => null,
   });
   const button = new EventTarget();
   const buttonIcon = Object.assign(new EventTarget(), {
-    closest: (selector: string) => (selector === "button, [role=button]" ? button : null),
+    closest: (selector: string) =>
+      selector === "button, [role=button]" ? button : null,
   });
   const onSelection = vi.fn();
   const onDismiss = vi.fn();
@@ -86,7 +99,9 @@ function createSelectionSurface({ interactiveActions = false, restoreAfterScroll
   };
   const up = ({ x = 300, y = 200, detail = 1, button = 0 } = {}) => {
     pointerUp(button);
-    view.dispatchEvent(event("mouseup", { clientX: x, clientY: y, detail, button }));
+    view.dispatchEvent(
+      event("mouseup", { clientX: x, clientY: y, detail, button }),
+    );
   };
   const flushFrame = () => {
     const callbacks = [...frames.values()];
@@ -234,7 +249,9 @@ describe("selection action gestures", () => {
     surface.down();
     surface.up();
     surface.flush();
-    surface.document.dispatchEvent(event("keydown", { key: "ArrowRight", shiftKey: true }));
+    surface.document.dispatchEvent(
+      event("keydown", { key: "ArrowRight", shiftKey: true }),
+    );
     surface.change();
     surface.flush();
     expect(surface.onSelection).toHaveBeenLastCalledWith(null);
@@ -247,7 +264,9 @@ describe("selection action gestures", () => {
     surface.flush();
     surface.down({ inside: false });
     surface.pointerUp();
-    surface.document.dispatchEvent(event("keydown", { key: "ArrowRight", shiftKey: true }));
+    surface.document.dispatchEvent(
+      event("keydown", { key: "ArrowRight", shiftKey: true }),
+    );
     surface.change();
     surface.flush();
     expect(surface.onSelection).toHaveBeenLastCalledWith(null);
@@ -267,13 +286,21 @@ describe("selection action gestures", () => {
     expect(surface.onSelection).toHaveBeenCalledOnce();
   });
 
-  it.each(["Escape", "contextmenu", "pointercancel", "blur", "resize", "scroll"])(
+  it.each([
+    "Escape",
+    "contextmenu",
+    "pointercancel",
+    "blur",
+    "resize",
+    "scroll",
+  ])(
     "%s dismisses pending actions and ignores a late selectionchange",
     (reason) => {
       const surface = createSelectionSurface();
       surface.down();
       surface.up({ detail: 2 });
-      if (reason === "Escape") surface.document.dispatchEvent(event("keydown", { key: reason }));
+      if (reason === "Escape")
+        surface.document.dispatchEvent(event("keydown", { key: reason }));
       else if (reason === "contextmenu" || reason === "scroll")
         surface.element.dispatchEvent(event(reason));
       else surface.view.dispatchEvent(event(reason));
@@ -319,7 +346,10 @@ describe("selection action gestures", () => {
     surface.flush(100);
     expect(surface.onSelection).toHaveBeenCalledOnce();
     surface.flush(50);
-    expect(surface.onSelection.mock.calls).toEqual([[{ x: 420, y: 310 }], [null]]);
+    expect(surface.onSelection.mock.calls).toEqual([
+      [{ x: 420, y: 310 }],
+      [null],
+    ]);
     surface.flush(1000);
     expect(surface.onSelection).toHaveBeenCalledTimes(2);
 
@@ -330,7 +360,11 @@ describe("selection action gestures", () => {
     surface.flush(149);
     expect(surface.onSelection).toHaveBeenCalledTimes(2);
     surface.flush(1);
-    expect(surface.onSelection.mock.calls).toEqual([[{ x: 420, y: 310 }], [null], [null]]);
+    expect(surface.onSelection.mock.calls).toEqual([
+      [{ x: 420, y: 310 }],
+      [null],
+      [null],
+    ]);
   });
 
   it("keeps Escape during scroll settling dismissed through later scrolling", () => {
@@ -350,11 +384,16 @@ describe("selection action gestures", () => {
     surface.flush(1000);
     expect(surface.onSelection).toHaveBeenCalledOnce();
 
-    surface.document.dispatchEvent(event("keydown", { key: "ArrowRight", shiftKey: true }));
+    surface.document.dispatchEvent(
+      event("keydown", { key: "ArrowRight", shiftKey: true }),
+    );
     surface.change();
     surface.element.dispatchEvent(event("scroll"));
     surface.flush(150);
-    expect(surface.onSelection.mock.calls).toEqual([[{ x: 300, y: 200 }], [null]]);
+    expect(surface.onSelection.mock.calls).toEqual([
+      [{ x: 300, y: 200 }],
+      [null],
+    ]);
     surface.key("Escape");
     surface.down();
     surface.up();
@@ -467,14 +506,26 @@ describe("selection visibility", () => {
   const codeBlock = rect(100, 200, 400, 260);
 
   it("only shows text overlapping both the timeline and its nested scroller", () => {
-    expect(isSelectionRectVisible(rect(150, 210, 220, 226), [timeline, codeBlock])).toBe(true);
-    expect(isSelectionRectVisible(rect(420, 210, 480, 226), [timeline, codeBlock])).toBe(false);
-    expect(isSelectionRectVisible(rect(380, 210, 460, 226), [timeline, codeBlock])).toBe(true);
     expect(
-      isSelectionRectVisible(rect(150, -40, 220, -24), [timeline, rect(100, -50, 400, 260)]),
+      isSelectionRectVisible(rect(150, 210, 220, 226), [timeline, codeBlock]),
+    ).toBe(true);
+    expect(
+      isSelectionRectVisible(rect(420, 210, 480, 226), [timeline, codeBlock]),
     ).toBe(false);
     expect(
-      isSelectionRectVisible(rect(-200, 210, 220, 226), [timeline, rect(-200, 200, -20, 260)]),
+      isSelectionRectVisible(rect(380, 210, 460, 226), [timeline, codeBlock]),
+    ).toBe(true);
+    expect(
+      isSelectionRectVisible(rect(150, -40, 220, -24), [
+        timeline,
+        rect(100, -50, 400, 260),
+      ]),
+    ).toBe(false);
+    expect(
+      isSelectionRectVisible(rect(-200, 210, 220, 226), [
+        timeline,
+        rect(-200, 200, -20, 260),
+      ]),
     ).toBe(false);
   });
 });
@@ -497,7 +548,12 @@ describe("selection action positioning", () => {
 
   it("anchors keyboard selections just below the text end", () => {
     expect(
-      resolveSelectionActionPosition({ bounds, selectionRect, pointer: null, viewport }),
+      resolveSelectionActionPosition({
+        bounds,
+        selectionRect,
+        pointer: null,
+        viewport,
+      }),
     ).toEqual({ x: 260, y: 144 });
   });
 
@@ -511,9 +567,14 @@ describe("selection action positioning", () => {
       { x: 100, y: 50 },
     ],
   ])("keeps an outside release %j within the surface", (pointer, expected) => {
-    expect(resolveSelectionActionPosition({ bounds, selectionRect, pointer, viewport })).toEqual(
-      expected,
-    );
+    expect(
+      resolveSelectionActionPosition({
+        bounds,
+        selectionRect,
+        pointer,
+        viewport,
+      }),
+    ).toEqual(expected);
   });
 
   it("keeps the anchor inside the browser even if the surface extends beyond it", () => {

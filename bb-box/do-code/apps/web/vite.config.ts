@@ -6,7 +6,10 @@ import react from "@vitejs/plugin-react";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import compression from "compression";
 import { playwright } from "vite-plus/test/browser-playwright";
-import { defineProject, type TestProjectInlineConfiguration } from "vite-plus/test/config";
+import {
+  defineProject,
+  type TestProjectInlineConfiguration,
+} from "vite-plus/test/config";
 import "vite-plus/test/config";
 import { defineConfig, type Connect, type Plugin } from "vite-plus";
 import * as Hash from "effect/Hash";
@@ -46,12 +49,16 @@ const buildSourcemap: boolean | "hidden" =
 // environment, a global) keeps modules of its own. Which is which is read from the file.
 const OWN_MODULES =
   /\bvi\b|import\.meta\.env|process\.env|globalThis|window\.|document\.|localStorage/;
-const unitTestFiles = NodeFS.globSync("src/**/*.test.{ts,tsx}", { cwd: import.meta.dirname })
+const unitTestFiles = NodeFS.globSync("src/**/*.test.{ts,tsx}", {
+  cwd: import.meta.dirname,
+})
   .map((file) => file.replaceAll("\\", "/"))
   .filter((file) => !/\.browser\.test\.tsx?$/.test(file));
 const sharedUnitTestFiles = unitTestFiles.filter(
   (file) =>
-    !OWN_MODULES.test(NodeFS.readFileSync(NodePath.join(import.meta.dirname, file), "utf8")),
+    !OWN_MODULES.test(
+      NodeFS.readFileSync(NodePath.join(import.meta.dirname, file), "utf8"),
+    ),
 );
 
 const unitTestProject = {
@@ -62,7 +69,10 @@ const unitTestProject = {
     exclude: ["src/**/*.browser.test.{ts,tsx}", ...sharedUnitTestFiles],
     hookTimeout: 15_000,
     testTimeout: 15_000,
-    setupFiles: ["../../packages/shared/src/testing/longTempDir.ts", "./test/frame.ts"],
+    setupFiles: [
+      "../../packages/shared/src/testing/longTempDir.ts",
+      "./test/frame.ts",
+    ],
   },
 } satisfies TestProjectInlineConfiguration;
 
@@ -71,11 +81,17 @@ const sharedUnitTestProject = {
   test: {
     name: "unit-shared",
     // Never empty, or it would take every file.
-    include: sharedUnitTestFiles.length > 0 ? sharedUnitTestFiles : ["src/none.test.ts"],
+    include:
+      sharedUnitTestFiles.length > 0
+        ? sharedUnitTestFiles
+        : ["src/none.test.ts"],
     isolate: false,
     hookTimeout: 15_000,
     testTimeout: 15_000,
-    setupFiles: ["../../packages/shared/src/testing/longTempDir.ts", "./test/frame.ts"],
+    setupFiles: [
+      "../../packages/shared/src/testing/longTempDir.ts",
+      "./test/frame.ts",
+    ],
   },
 } satisfies TestProjectInlineConfiguration;
 
@@ -145,8 +161,13 @@ export default defineConfig(({ command }) => {
       devCompressionPlugin(),
       thirdPartyLicensesPlugin({
         bundleName: "web",
-        configFile: new URL("../../third-party-licenses.config.json", import.meta.url),
-        packageManifests: [{ bundle: "web", path: new URL("./package.json", import.meta.url) }],
+        configFile: new URL(
+          "../../third-party-licenses.config.json",
+          import.meta.url,
+        ),
+        packageManifests: [
+          { bundle: "web", path: new URL("./package.json", import.meta.url) },
+        ],
       }),
       tanstackRouter({ autoCodeSplitting: true }),
       react({ compiler: true }),

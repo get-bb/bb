@@ -10,7 +10,12 @@ export const COMPOSER_DRAFT_KEY_PREFIX = "do-code:composer-draft:v1:";
 /** Where a draft's pictures are kept, by its thread's key: the page's alone. */
 const PICTURES_KEY_PREFIX = "do-code:composer-draft-pictures:v1:";
 
-type Kept = { state?: { draftsByThreadKey?: Record<string, unknown> } & Record<string, unknown> };
+type Kept = {
+  state?: { draftsByThreadKey?: Record<string, unknown> } & Record<
+    string,
+    unknown
+  >;
+};
 
 const keysOf = (prefix: string): string[] => {
   const keys: string[] = [];
@@ -48,7 +53,8 @@ export const keptComposerDrafts = (name: string) => readDrafts(name, false);
 
 function readDrafts(name: string, withPictures: boolean): string | null {
   const kept = parsed(frameStorage.getItem(name)) as Kept | null;
-  if (kept === null || typeof kept !== "object" || kept.state === undefined) return null;
+  if (kept === null || typeof kept !== "object" || kept.state === undefined)
+    return null;
   // Not a value taken apart here (which always says it has no drafts of its own): as it is.
   const own = kept.state.draftsByThreadKey;
   if (own === null || typeof own !== "object" || Object.keys(own).length > 0)
@@ -64,9 +70,14 @@ function readDrafts(name: string, withPictures: boolean): string | null {
     const pictures = withPictures
       ? parsed(frameStorage.getItem(`${PICTURES_KEY_PREFIX}${threadKey}`))
       : null;
-    drafts[threadKey] = Array.isArray(pictures) ? { ...draft, attachments: pictures } : draft;
+    drafts[threadKey] = Array.isArray(pictures)
+      ? { ...draft, attachments: pictures }
+      : draft;
   }
-  return JSON.stringify({ ...kept, state: { ...kept.state, draftsByThreadKey: drafts } });
+  return JSON.stringify({
+    ...kept,
+    state: { ...kept.state, draftsByThreadKey: drafts },
+  });
 }
 
 /**
@@ -107,7 +118,10 @@ export const composerDraftStorage = {
       if (!written.has(key)) frameStorage.removeItem(key);
     frameStorage.setItem(
       name,
-      JSON.stringify({ ...kept, state: { ...kept.state, draftsByThreadKey: {} } }),
+      JSON.stringify({
+        ...kept,
+        state: { ...kept.state, draftsByThreadKey: {} },
+      }),
     );
   },
   removeItem(name: string): void {

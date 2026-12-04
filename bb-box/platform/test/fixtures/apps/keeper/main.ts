@@ -34,10 +34,18 @@ serve(
       };
     },
     say: async ({ topic, key, text }) => ({
-      position: await publish(keeperApi, topicOf(topic), key, { type: "said", text }),
+      position: await publish(keeperApi, topicOf(topic), key, {
+        type: "said",
+        text,
+      }),
     }),
     end: async ({ topic, key, member }) => ({
-      ended: await revoke(keeperApi, topicOf(topic), key, member === undefined ? {} : { member }),
+      ended: await revoke(
+        keeperApi,
+        topicOf(topic),
+        key,
+        member === undefined ? {} : { member },
+      ),
     }),
     long: ({ text }) => ({ length: text.length }),
     behave: (input) => {
@@ -56,7 +64,8 @@ serve(
       secret: async (key, caller) => {
         // Said, so a test knows the platform is waiting on this answer.
         console.log(`asked ${caller.id} ${key}`);
-        if (behaviour.hold) await new Promise<void>((resolve) => held.push(resolve));
+        if (behaviour.hold)
+          await new Promise<void>((resolve) => held.push(resolve));
         if (behaviour.fail) throw new Error("This backend fails on purpose.");
         return allowed.has(`${caller.id}/${key}`);
       },

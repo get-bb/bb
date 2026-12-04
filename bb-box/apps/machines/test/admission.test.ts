@@ -47,9 +47,11 @@ afterEach(async () => {
 });
 
 describe("what a daemon, a page or a member cannot do", () => {
-  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  const meOf = async (person: { call: (method: string, path: string) => Promise<any> }) =>
-    (await person.call("GET", "/shell/me")).body.me.id as string;
+  const sleep = (ms: number) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+  const meOf = async (person: {
+    call: (method: string, path: string) => Promise<any>;
+  }) => (await person.call("GET", "/shell/me")).body.me.id as string;
 
   test("a frame that does not fit the protocol is dropped: Machines and another computer's command carry on, and a daemon that sends many is closed", async () => {
     const { platform, ada, bea, workspace } = await start();
@@ -69,9 +71,15 @@ describe("what a daemon, a page or a member cannot do", () => {
     });
     await sleep(200);
     daemon.socket.send(JSON.stringify({ t: "job_end" }));
-    daemon.socket.send(JSON.stringify({ t: "job_end", scope: { a: 1 }, job: ["x"] }));
-    daemon.socket.send(JSON.stringify({ t: "hello", home: { a: 1 }, platform: 5 }));
-    expect(await running).toMatchObject({ output: { done: true, exitCode: 0, output: "ok\n" } });
+    daemon.socket.send(
+      JSON.stringify({ t: "job_end", scope: { a: 1 }, job: ["x"] }),
+    );
+    daemon.socket.send(
+      JSON.stringify({ t: "hello", home: { a: 1 }, platform: 5 }),
+    );
+    expect(await running).toMatchObject({
+      output: { done: true, exitCode: 0, output: "ok\n" },
+    });
     expect(machinesPid(platform)).toBe(pid);
     // The hello that did not fit changed nothing.
     expect(await viaBea.ok("get", { machine: fake.id })).toMatchObject({
@@ -94,9 +102,12 @@ describe("what a daemon, a page or a member cannot do", () => {
     old.send(JSON.stringify(fakeHello(fake.home, { hostname: "first" })));
     await online(viaBea, (one) => one.id === fake.id);
     const current = await connectAs(fake.server, fake.token);
-    current.socket.send(JSON.stringify(fakeHello(fake.home, { hostname: "second" })));
+    current.socket.send(
+      JSON.stringify(fakeHello(fake.home, { hostname: "second" })),
+    );
     await waitUntil(
-      async () => (await viaBea.ok("get", { machine: fake.id })).hostname === "second",
+      async () =>
+        (await viaBea.ok("get", { machine: fake.id })).hostname === "second",
       10_000,
     );
     old.send(JSON.stringify(fakeHello("/stale/home", { hostname: "STALE" })));
@@ -114,11 +125,19 @@ describe("what a daemon, a page or a member cannot do", () => {
       return asked !== undefined;
     }, 10_000);
     const result = (stdout: string) =>
-      JSON.stringify({ t: "exec_result", id: asked!.id, stdout, stderr: "", exitCode: 0 });
+      JSON.stringify({
+        t: "exec_result",
+        id: asked!.id,
+        stdout,
+        stderr: "",
+        exitCode: 0,
+      });
     old.send(result("FORGED\n"));
     await sleep(300);
     current.socket.send(result("real\n"));
-    expect(await pending).toMatchObject({ output: { done: true, output: "real\n" } });
+    expect(await pending).toMatchObject({
+      output: { done: true, output: "real\n" },
+    });
     expect(await viaBea.ok("get", { machine: fake.id })).toMatchObject({
       hostname: "second",
       home: fake.home,
@@ -132,7 +151,11 @@ describe("what a daemon, a page or a member cannot do", () => {
     const adaProber = new Via(platform, ada, workspace);
     const beaProber = new Via(platform, bea, workspace);
     await ready(adaProber);
-    const enrolled = await adaProber.ok("enroll", { name: "probe-box", requestId: "own" }, true);
+    const enrolled = await adaProber.ok(
+      "enroll",
+      { name: "probe-box", requestId: "own" },
+      true,
+    );
     const box = enrolled.machine.id as string;
     const bea_ = await meOf(bea);
     const denied = { error: { name: "Denied" } };
@@ -145,14 +168,25 @@ describe("what a daemon, a page or a member cannot do", () => {
       ["delete", { machine: box }],
     ] as const) {
       // Her page, straight to Machines.
-      expect((await beaProber.page(op, input)).body, `page ${op}`).toMatchObject(denied);
+      expect(
+        (await beaProber.page(op, input)).body,
+        `page ${op}`,
+      ).toMatchObject(denied);
       // The app's backend, for her; and for the workspace's owner.
-      expect(await beaProber.call(op, input), `for Bea ${op}`).toMatchObject(denied);
-      expect(await adaProber.call(op, input), `for Ada ${op}`).toMatchObject(denied);
+      expect(await beaProber.call(op, input), `for Bea ${op}`).toMatchObject(
+        denied,
+      );
+      expect(await adaProber.call(op, input), `for Ada ${op}`).toMatchObject(
+        denied,
+      );
     }
     // She may still see it, as an app's computer she may use.
-    expect(await beaProber.ok("get", { machine: box })).toMatchObject({ name: "probe-box" });
-    expect(await adaProber.ok("update", { machine: box, name: "renamed" }, true)).toMatchObject({
+    expect(await beaProber.ok("get", { machine: box })).toMatchObject({
+      name: "probe-box",
+    });
+    expect(
+      await adaProber.ok("update", { machine: box, name: "renamed" }, true),
+    ).toMatchObject({
       name: "renamed",
       shared: false,
     });
@@ -164,7 +198,11 @@ describe("what a daemon, a page or a member cannot do", () => {
     const via = new Via(platform, ada, workspace);
     const server = await online(via, (one) => one.server);
     const path = join(home, "staged.txt");
-    const { handle } = await via.ok("files.stage", { machine: server.id, path, size: 10 });
+    const { handle } = await via.ok("files.stage", {
+      machine: server.id,
+      path,
+      size: 10,
+    });
     const part = (text: string) => ({
       machine: server.id,
       handle,
@@ -180,7 +218,9 @@ describe("what a daemon, a page or a member cannot do", () => {
       via.call("files.commit", { machine: server.id, handle }),
     ]);
     expect(commits.filter((one) => one.error === undefined)).toHaveLength(1);
-    expect(commits.find((one) => one.error !== undefined)?.error?.name).toMatch(/Invalid|NotFound/);
+    expect(commits.find((one) => one.error !== undefined)?.error?.name).toMatch(
+      /Invalid|NotFound/,
+    );
     expect(readFileSync(path, "utf8")).toBe("0123456789");
   });
 
@@ -192,42 +232,66 @@ describe("what a daemon, a page or a member cannot do", () => {
     for (let i = 0; i < 20; i++) {
       await viaBea.ok("enroll", { name: `box-${i}`, requestId: `limit-${i}` });
     }
-    expect(await viaBea.call("enroll", { name: "one-more", requestId: "limit-20" })).toMatchObject({
+    expect(
+      await viaBea.call("enroll", { name: "one-more", requestId: "limit-20" }),
+    ).toMatchObject({
       error: { name: "Invalid" },
     });
     // Asked again, one she has is answered as before.
-    expect(await viaBea.ok("enroll", { name: "box-0", requestId: "limit-0" })).toMatchObject({
+    expect(
+      await viaBea.ok("enroll", { name: "box-0", requestId: "limit-0" }),
+    ).toMatchObject({
       machine: { name: "box-0" },
     });
     for (let i = 0; i < 5; i++) {
-      expect(await viaBea.call("pairing.get", { code: "AAAA-AAAA" })).toMatchObject({
+      expect(
+        await viaBea.call("pairing.get", { code: "AAAA-AAAA" }),
+      ).toMatchObject({
         error: { name: "NotFound" },
       });
     }
-    expect(await viaBea.call("pairing.get", { code: "AAAA-AAAA" })).toMatchObject({
+    expect(
+      await viaBea.call("pairing.get", { code: "AAAA-AAAA" }),
+    ).toMatchObject({
       error: { name: "TooMany" },
     });
-    expect((await viaBea.page("pairing.confirm", { code: "AAAA-AAAA" })).body).toMatchObject({
+    expect(
+      (await viaBea.page("pairing.confirm", { code: "AAAA-AAAA" })).body,
+    ).toMatchObject({
       error: { name: "TooMany" },
     });
     // Another member's guesses are her own.
-    expect(await viaAda.call("pairing.get", { code: "AAAA-AAAA" })).toMatchObject({
+    expect(
+      await viaAda.call("pairing.get", { code: "AAAA-AAAA" }),
+    ).toMatchObject({
       error: { name: "NotFound" },
     });
   });
 
   test("one address has at most 5 computers waiting to be paired and starts 20 an hour, so it never takes another's place", async () => {
     // As behind `tailscale serve`: who connected is the last address of X-Forwarded-For.
-    const { platform, ada, bea, workspace } = await start({ BB_BOX_TRUST_PROXY: "1" });
+    const { platform, ada, bea, workspace } = await start({
+      BB_BOX_TRUST_PROXY: "1",
+    });
     const viaAda = new Via(platform, ada, workspace);
     const viaBea = new Via(platform, bea, workspace);
     await ready(viaAda);
     const pairStart = async (address: string, hostname: string) => {
-      const response = await fetch(`${platform.url}/open/machines/api/computers/pair/start`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-forwarded-for": address },
-        body: JSON.stringify({ hostname, platform: "linux", home: "/home/someone" }),
-      });
+      const response = await fetch(
+        `${platform.url}/open/machines/api/computers/pair/start`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-forwarded-for": address,
+          },
+          body: JSON.stringify({
+            hostname,
+            platform: "linux",
+            home: "/home/someone",
+          }),
+        },
+      );
       return { status: response.status, body: (await response.json()) as any };
     };
     const tooMany = {
@@ -250,7 +314,8 @@ describe("what a daemon, a page or a member cannot do", () => {
     // The reviewer's run: one address asks again and again, anonymously (199 times, within
     // the platform's own burst of 200 per address). Five wait; Machines refuses the rest.
     const asked = [];
-    for (let i = 0; i < 199; i++) asked.push(await pairStart("203.0.113.5", `flood-${i}`));
+    for (let i = 0; i < 199; i++)
+      asked.push(await pairStart("203.0.113.5", `flood-${i}`));
     expect(asked.filter((one) => one.status === 200)).toHaveLength(5);
     expect(asked.at(-1)).toEqual(fiveWaiting);
     // The platform's allowance for that address refills (20 a second) before it asks again.
@@ -258,14 +323,20 @@ describe("what a daemon, a page or a member cannot do", () => {
     // Another address is not held up by it, nor are the 200 places all taken.
     const other = await pairStart("198.51.100.7", "bea-laptop");
     expect(other.status).toBe(200);
-    expect(await viaBea.pageOk("pairing.confirm", { code: other.body.code })).toMatchObject({
+    expect(
+      await viaBea.pageOk("pairing.confirm", { code: other.body.code }),
+    ).toMatchObject({
       name: "bea-laptop",
     });
     // Paired, the five no longer wait; the address asks again until 20 in the hour.
-    const codes = asked.filter((one) => one.status === 200).map((one) => one.body.code);
+    const codes = asked
+      .filter((one) => one.status === 200)
+      .map((one) => one.body.code);
     for (let round = 0; round < 3; round++) {
       for (const [i, code] of codes.entries()) {
-        await (i % 2 === 0 ? viaAda : viaBea).pageOk("pairing.confirm", { code });
+        await (i % 2 === 0 ? viaAda : viaBea).pageOk("pairing.confirm", {
+          code,
+        });
       }
       codes.length = 0;
       for (let i = 0; i < 5; i++) {
@@ -282,14 +353,19 @@ describe("what a daemon, a page or a member cannot do", () => {
   });
 
   test("a code cancelled on its page stops waiting at once, and its program's poll hears it was refused", async () => {
-    const { platform, bea, workspace } = await start({ BB_BOX_TRUST_PROXY: "1" });
+    const { platform, bea, workspace } = await start({
+      BB_BOX_TRUST_PROXY: "1",
+    });
     const viaBea = new Via(platform, bea, workspace);
     await ready(viaBea);
     const open = `${platform.url}/open/machines/api/computers/pair`;
     const post = async (route: string, body: unknown) => {
       const response = await fetch(`${open}/${route}`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-forwarded-for": "192.0.2.9" },
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": "192.0.2.9",
+        },
         body: JSON.stringify(body),
       });
       return { status: response.status, body: (await response.json()) as any };
@@ -301,7 +377,9 @@ describe("what a daemon, a page or a member cannot do", () => {
     expect((await ask("box-5")).status).toBe(429);
     const [first] = five;
     // An app's backend does not cancel for her.
-    expect(await viaBea.call("pairing.refuse", { code: first.code })).toMatchObject({
+    expect(
+      await viaBea.call("pairing.refuse", { code: first.code }),
+    ).toMatchObject({
       error: { name: "Denied" },
     });
     expect((await post("poll", { pollToken: first.pollToken })).body).toEqual({
@@ -314,7 +392,9 @@ describe("what a daemon, a page or a member cannot do", () => {
       status: "refused",
     });
     // Nor can it be paired after.
-    expect((await viaBea.page("pairing.confirm", { code: first.code })).body).toMatchObject({
+    expect(
+      (await viaBea.page("pairing.confirm", { code: first.code })).body,
+    ).toMatchObject({
       error: { name: "NotFound" },
     });
   });
@@ -332,27 +412,38 @@ describe("what a daemon, a page or a member cannot do", () => {
       .filter((line) => line.startsWith("echo"))
       .join("\n");
     expect(printed).toContain("Installed the program to $DIR/daemon.cjs");
-    expect(printed.replaceAll("daemon.cjs", "").replaceAll("BB_BOX_DAEMON_DIR", "")).not.toMatch(
-      /daemon/i,
-    );
+    expect(
+      printed.replaceAll("daemon.cjs", "").replaceAll("BB_BOX_DAEMON_DIR", ""),
+    ).not.toMatch(/daemon/i);
     const laptop = await pairDaemon(server, "--name", "asked-laptop");
-    expect(await viaBea.call("pairing.confirm", { code: laptop.code })).toMatchObject({
+    expect(
+      await viaBea.call("pairing.confirm", { code: laptop.code }),
+    ).toMatchObject({
       error: {
         name: "Denied",
-        message: "A computer is paired by its member, on a page: not by an app's backend.",
+        message:
+          "A computer is paired by its member, on a page: not by an app's backend.",
       },
     });
     // Still waiting for her press, and paired by it, however she typed the code: in any case,
     // without its dash, with spaces.
     const bare = laptop.code.replace("-", "");
-    for (const typed of [bare.toLowerCase(), `${bare.slice(0, 4)} ${bare.slice(4)}`, laptop.code]) {
-      expect(await viaBea.pageOk("pairing.get", { code: typed })).toMatchObject({
-        code: laptop.code,
-        name: "asked-laptop",
-      });
+    for (const typed of [
+      bare.toLowerCase(),
+      `${bare.slice(0, 4)} ${bare.slice(4)}`,
+      laptop.code,
+    ]) {
+      expect(await viaBea.pageOk("pairing.get", { code: typed })).toMatchObject(
+        {
+          code: laptop.code,
+          name: "asked-laptop",
+        },
+      );
     }
     expect(
-      await viaBea.pageOk("pairing.confirm", { code: ` ${laptop.code.toLowerCase()} ` }),
+      await viaBea.pageOk("pairing.confirm", {
+        code: ` ${laptop.code.toLowerCase()} `,
+      }),
     ).toMatchObject({ name: "asked-laptop" });
   });
 
@@ -378,12 +469,17 @@ describe("what a daemon, a page or a member cannot do", () => {
       }
     }, 30_000);
     await ready(via);
-    await waitUntil(() => /could not be started, so it is offline/.test(platform.output()), 10_000);
+    await waitUntil(
+      () => /could not be started, so it is offline/.test(platform.output()),
+      10_000,
+    );
     await sleep(1500);
     expect(machinesPid(platform)).toBe(after);
     expect(statSync(folder).isFile()).toBe(true);
     const { machines } = await via.ok("list", {});
-    expect(machines.find((one: Machine) => one.server)).toMatchObject({ online: false });
+    expect(machines.find((one: Machine) => one.server)).toMatchObject({
+      online: false,
+    });
   });
 });
 
@@ -391,7 +487,9 @@ describe("on a computer that already runs Do Code's own daemon", () => {
   // Do Code's daemon on that computer, paired with another server: bb box reads and writes none
   // of it.
   const withDoCode = () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "bb-box-test-computer-")));
+    const home = realpathSync(
+      mkdtempSync(join(tmpdir(), "bb-box-test-computer-")),
+    );
     const theirs = join(home, ".do-code");
     mkdirSync(join(theirs, "bin"), { recursive: true });
     const config = `${JSON.stringify({
@@ -402,7 +500,10 @@ describe("on a computer that already runs Do Code's own daemon", () => {
       readOnly: false,
     })}\n`;
     writeFileSync(join(theirs, "daemon.json"), config);
-    writeFileSync(join(theirs, "bin", "daemon.cjs"), "// Do Code's own daemon\n");
+    writeFileSync(
+      join(theirs, "bin", "daemon.cjs"),
+      "// Do Code's own daemon\n",
+    );
     const unchanged = () => {
       expect(readFileSync(join(theirs, "daemon.json"), "utf8")).toBe(config);
       expect(readFileSync(join(theirs, "bin", "daemon.cjs"), "utf8")).toBe(
@@ -424,12 +525,16 @@ describe("on a computer that already runs Do Code's own daemon", () => {
     // Connected to the server asked for, not the one Do Code's daemon is paired with.
     const laptop = await online(viaBea, (one) => one.name === "has-do-code");
     const folder = join(home, ".bb-box", "daemon", daemonFolderName(server));
-    expect(installed.output()).toContain(`Installed the program to ${folder}/daemon.cjs`);
+    expect(installed.output()).toContain(
+      `Installed the program to ${folder}/daemon.cjs`,
+    );
     expect(installed.output()).toContain(
       `To keep it running in the background later: BB_BOX_DAEMON_DIR="${folder}" node "${folder}/daemon.cjs" ${server} --install-service`,
     );
     expect(statSync(join(folder, "daemon.cjs")).size).toBeGreaterThan(1000);
-    expect(JSON.parse(readFileSync(join(folder, "daemon.json"), "utf8"))).toMatchObject({
+    expect(
+      JSON.parse(readFileSync(join(folder, "daemon.json"), "utf8")),
+    ).toMatchObject({
       server,
       computerId: laptop.id,
     });
@@ -447,7 +552,9 @@ describe("on a computer that already runs Do Code's own daemon", () => {
     ).toMatchObject({ state: "exited", exitCode: 0, output: "where\n" });
     const scopes = readdirSync(join(folder, "jobs"));
     expect(scopes).toHaveLength(1);
-    expect(existsSync(join(folder, "jobs", scopes[0]!, "here", "output.log"))).toBe(true);
+    expect(
+      existsSync(join(folder, "jobs", scopes[0]!, "here", "output.log")),
+    ).toBe(true);
     unchanged();
   });
 
@@ -483,13 +590,20 @@ describe("on a computer that already runs Do Code's own daemon", () => {
     const byIp = await online(viaAda, (machine) => machine.name === "by-ip");
     const two = await pairDaemonIn(home, second, "--name", "by-name");
     await viaAda.pageOk("pairing.confirm", { code: two.code });
-    const byName = await online(viaAda, (machine) => machine.name === "by-name");
+    const byName = await online(
+      viaAda,
+      (machine) => machine.name === "by-name",
+    );
     expect(one.folder).not.toBe(two.folder);
-    expect(JSON.parse(readFileSync(join(one.folder, "daemon.json"), "utf8"))).toMatchObject({
+    expect(
+      JSON.parse(readFileSync(join(one.folder, "daemon.json"), "utf8")),
+    ).toMatchObject({
       server: first,
       computerId: byIp.id,
     });
-    expect(JSON.parse(readFileSync(join(two.folder, "daemon.json"), "utf8"))).toMatchObject({
+    expect(
+      JSON.parse(readFileSync(join(two.folder, "daemon.json"), "utf8")),
+    ).toMatchObject({
       server: second,
       computerId: byName.id,
     });

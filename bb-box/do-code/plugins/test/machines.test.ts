@@ -10,7 +10,9 @@ const files = definePlugin({
   server(bb: ServerApi) {
     const thread = bb.thread;
     if (bb.realm !== "thread" || thread === null) return;
-    const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] });
+    const text = (value: string) => ({
+      output: [{ type: "text" as const, text: value }],
+    });
     bb.agent.extend({
       tools: [
         defineTool({
@@ -19,7 +21,8 @@ const files = definePlugin({
           parameters: Type.Object({ path: Type.String() }),
           execute: async ({ path }) =>
             text(
-              (await bb.call(machines.readFile, { threadId: thread.id, path })).text ?? "(none)",
+              (await bb.call(machines.readFile, { threadId: thread.id, path }))
+                .text ?? "(none)",
             ),
         }),
         defineTool({
@@ -27,14 +30,24 @@ const files = definePlugin({
           description: "Read a picture",
           parameters: Type.Object({ path: Type.String() }),
           execute: async ({ path }) =>
-            text(JSON.stringify(await bb.call(machines.readMedia, { threadId: thread.id, path }))),
+            text(
+              JSON.stringify(
+                await bb.call(machines.readMedia, {
+                  threadId: thread.id,
+                  path,
+                }),
+              ),
+            ),
         }),
         defineTool({
           name: "file_put",
           description: "Write a file",
           parameters: Type.Object({ path: Type.String(), text: Type.String() }),
           execute: async (input) => {
-            await bb.call(machines.writeFile, { threadId: thread.id, ...input });
+            await bb.call(machines.writeFile, {
+              threadId: thread.id,
+              ...input,
+            });
             return text("ok");
           },
         }),
@@ -55,23 +68,48 @@ describe("where a thread's machine comes from", () => {
     const choose = (user: string, kind: string | null) =>
       bb.request(user, "PUT", "/api/v1/machines/default", { kind });
     const chosen = async (user: string) =>
-      bb.api<{ default: string; deploymentDefault: string }>(user, "GET", "/api/v1/machines/kinds");
+      bb.api<{ default: string; deploymentDefault: string }>(
+        user,
+        "GET",
+        "/api/v1/machines/kinds",
+      );
     expect((await choose("maya", "none")).status).toBe(403);
     expect((await choose("sawyer", "no-such-kind")).status).toBe(400);
     expect((await choose("sawyer", "none")).status).toBe(200);
-    expect(await chosen("maya")).toMatchObject({ default: "none", deploymentDefault: "stand-in" });
+    expect(await chosen("maya")).toMatchObject({
+      default: "none",
+      deploymentDefault: "stand-in",
+    });
     // A thread is no longer given a sandbox, a private one of hers too.
     const there = await newThread(bb, "maya", { private: false });
-    const none = await callTool(bb, there.id, "bash", { command: "echo there" }, "maya");
+    const none = await callTool(
+      bb,
+      there.id,
+      "bash",
+      { command: "echo there" },
+      "maya",
+    );
     expect(none.call.status).toBe("error");
     const home = await newThread(bb, "maya");
-    const alone = await callTool(bb, home.id, "bash", { command: "echo home" }, "maya");
+    const alone = await callTool(
+      bb,
+      home.id,
+      "bash",
+      { command: "echo home" },
+      "maya",
+    );
     expect(alone.call.status).toBe("error");
     // Null gives the choice back to the deployment.
     expect((await choose("sawyer", null)).status).toBe(200);
     expect((await chosen("sawyer")).default).toBe("stand-in");
     const again = await newThread(bb, "maya", { private: false });
-    const back = await callTool(bb, again.id, "bash", { command: "echo back" }, "maya");
+    const back = await callTool(
+      bb,
+      again.id,
+      "bash",
+      { command: "echo back" },
+      "maya",
+    );
     expect(back.call.output).toContain("back");
   });
 });
@@ -87,26 +125,44 @@ describe("a machine with real programs", () => {
     const first = await newThread(bb);
     const second = await newThread(bb);
     const made = await callTool(bb, first.id, "bash", {
-      command: "git init -q repo && cd repo && git rev-parse --is-inside-work-tree",
+      command:
+        "git init -q repo && cd repo && git rev-parse --is-inside-work-tree",
     });
     expect(made.call.output).toContain("true");
     // The other thread works on the same machine, so it finds the repository there.
-    const seen = await callTool(bb, second.id, "bash", { command: "ls -d repo/.git" });
+    const seen = await callTool(bb, second.id, "bash", {
+      command: "ls -d repo/.git",
+    });
     expect(seen.call.output).toContain("repo/.git");
-    const { machines } = await bb.api<{ machines: Machine[] }>("sawyer", "GET", "/api/v1/machines");
+    const { machines } = await bb.api<{ machines: Machine[] }>(
+      "sawyer",
+      "GET",
+      "/api/v1/machines",
+    );
     expect(machines).toHaveLength(1);
-    expect(machines[0]).toMatchObject({ name: "machine", kind: "stand-in", personal: false });
+    expect(machines[0]).toMatchObject({
+      name: "machine",
+      kind: "stand-in",
+      personal: false,
+    });
   });
 
   it("takes a path that does not start at the root from where the thread works", async () => {
     const thread = await newThread(bb);
-    await callTool(bb, thread.id, "bash", { command: "mkdir -p rel && echo five > rel/in.txt" });
+    await callTool(bb, thread.id, "bash", {
+      command: "mkdir -p rel && echo five > rel/in.txt",
+    });
     const read = async (path: string) =>
       (await callTool(bb, thread.id, "file_text", { path })).call.output;
     expect(await read("rel/in.txt")).toBe("five\n");
     expect(await read("~/rel/in.txt")).toBe("five\n");
-    await callTool(bb, thread.id, "file_put", { path: "rel/out.txt", text: "written" });
-    const shown = await callTool(bb, thread.id, "bash", { command: "cat rel/out.txt" });
+    await callTool(bb, thread.id, "file_put", {
+      path: "rel/out.txt",
+      text: "written",
+    });
+    const shown = await callTool(bb, thread.id, "bash", {
+      command: "cat rel/out.txt",
+    });
     expect(shown.call.output).toContain("written");
   });
 
@@ -118,7 +174,10 @@ describe("a machine with real programs", () => {
         "mkdir -p shots && printf '\\211PNG\\r\\n\\032\\n\\000\\001' > shots/one.png && cp shots/one.png shots/one.bin",
     });
     const media = async (path: string) =>
-      JSON.parse((await callTool(bb, thread.id, "file_media", { path })).call.output as string) as {
+      JSON.parse(
+        (await callTool(bb, thread.id, "file_media", { path })).call
+          .output as string,
+      ) as {
         data: string | null;
         mimeType?: string;
       };
@@ -152,14 +211,20 @@ describe("a machine with real programs", () => {
       command: "cat where.txt || echo not-here",
     });
     expect(here.call.output).toContain("not-here");
-    const missing = await callTool(bb, thread.id, "bash", { command: "true", machine: "nowhere" });
+    const missing = await callTool(bb, thread.id, "bash", {
+      command: "true",
+      machine: "nowhere",
+    });
     expect(missing.call.status).toBe("error");
     expect(missing.call.output).toContain('no machine called "nowhere"');
 
     // Deleting it deletes it at its provider, and the thread can no longer name it.
     await bb.api("sawyer", "DELETE", `/api/v1/machines/${added.id}`);
     await new Promise((resolve) => setTimeout(resolve, 5_100));
-    const gone = await callTool(bb, thread.id, "bash", { command: "true", machine: "builder" });
+    const gone = await callTool(bb, thread.id, "bash", {
+      command: "true",
+      machine: "builder",
+    });
     expect(gone.call.status).toBe("error");
   });
 });

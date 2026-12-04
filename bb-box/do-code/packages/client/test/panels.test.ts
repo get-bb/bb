@@ -28,7 +28,10 @@ const resourcesOf = () => [
   resource("repository", { machine: "sandbox", path: "/home/daytona/proj" }, 2),
 ];
 /** A thread's summary as the page's rows hold it, working in a repository on `main`. */
-const stored = (id: string, patch: Partial<ThreadSummary> = {}): ThreadSummary =>
+const stored = (
+  id: string,
+  patch: Partial<ThreadSummary> = {},
+): ThreadSummary =>
   ({
     id,
     archivedAt: null,
@@ -53,16 +56,35 @@ function world(
     standing?: { machine: string | null; home: string | null };
   } = {},
 ) {
-  const asked = { resources: 0, current: 0, gitStatus: 0, listDir: [] as string[] };
+  const asked = {
+    resources: 0,
+    current: 0,
+    gitStatus: 0,
+    listDir: [] as string[],
+  };
   /** The threads that were asked anything, with how often: a call wakes a thread's object. */
   const woken = new Map<string, number>();
   /** Whether each look said it may start the machine. */
   const wakes: Array<boolean | undefined> = [];
   const machine = { stopped: false, gone: null as string | null };
-  const files = [{ path: "a.txt", status: "modified" as const, letter: "M", added: 1, removed: 0 }];
+  const files = [
+    {
+      path: "a.txt",
+      status: "modified" as const,
+      letter: "M",
+      added: 1,
+      removed: 0,
+    },
+  ];
   const typed: string[] = [];
-  const standing = options.standing ?? { machine: "sandbox", home: "/home/daytona" };
-  const call = async (op: string, input: Record<string, unknown>): Promise<unknown> => {
+  const standing = options.standing ?? {
+    machine: "sandbox",
+    home: "/home/daytona",
+  };
+  const call = async (
+    op: string,
+    input: Record<string, unknown>,
+  ): Promise<unknown> => {
     const threadId = String(input.threadId);
     woken.set(threadId, (woken.get(threadId) ?? 0) + 1);
     switch (op) {
@@ -72,7 +94,8 @@ function world(
       case "machines.current":
         asked.current++;
         return {
-          machine: standing.machine === null ? null : { name: standing.machine },
+          machine:
+            standing.machine === null ? null : { name: standing.machine },
           home: standing.home,
         };
       case "machines.listDir":
@@ -111,18 +134,26 @@ function world(
   if (options.known !== undefined) panels.looks.provide(options.known);
   const follow = (key: string, follower: "thread" | "panel") => {
     const seen: RepositoryStatus[] = [];
-    const stop = panels.repository.follow(key, follower, (status) => void seen.push(status));
+    const stop = panels.repository.follow(
+      key,
+      follower,
+      (status) => void seen.push(status),
+    );
     return { seen, stop };
   };
   return { asked, woken, wakes, machine, files, typed, panels, follow };
 }
-const counts = (seen: RepositoryStatus[]) => seen.map((status) => status.files.length);
+const counts = (seen: RepositoryStatus[]) =>
+  seen.map((status) => status.files.length);
 
 describe("the home of a thread's machine, for the panels", () => {
   beforeEach(() => void vi.useFakeTimers({ now: 1_000_000 }));
   afterEach(() => void vi.useRealTimers());
 
-  const homeWorld = (standing: { machine: string | null; home: string | null }) => {
+  const homeWorld = (standing: {
+    machine: string | null;
+    home: string | null;
+  }) => {
     const made = world({
       standing,
       resources: () => [resource("machine", { machine: "sandbox" }, 1)],
@@ -131,7 +162,10 @@ describe("the home of a thread's machine, for the panels", () => {
   };
 
   it("is asked of the thread once, however often the place is looked up", async () => {
-    const { asked, list } = homeWorld({ machine: "sandbox", home: "/home/daytona" });
+    const { asked, list } = homeWorld({
+      machine: "sandbox",
+      home: "/home/daytona",
+    });
     expect(await list()).toEqual({
       entries: [
         { path: "src", kind: "directory" },
@@ -172,16 +206,20 @@ describe("the home of a thread's machine, for the panels", () => {
 describe("a thread's files", () => {
   it("are listed folders first, without .git, and read by a path from the place's root", async () => {
     const { panels, asked } = world();
-    expect((await panels.files.list(REPOSITORY, "src")).entries.map((entry) => entry.path)).toEqual(
-      ["src/src", "src/a.txt"],
-    );
+    expect(
+      (await panels.files.list(REPOSITORY, "src")).entries.map(
+        (entry) => entry.path,
+      ),
+    ).toEqual(["src/src", "src/a.txt"]);
     expect(asked.listDir).toEqual(["/home/daytona/proj/src"]);
     expect(await panels.files.read(REPOSITORY, "a.txt")).toEqual({
       path: "a.txt",
       text: "one\n",
       size: 4,
     });
-    expect(await panels.files.read(REPOSITORY, "/home/daytona/proj/a.txt")).toEqual({
+    expect(
+      await panels.files.read(REPOSITORY, "/home/daytona/proj/a.txt"),
+    ).toEqual({
       path: "a.txt",
       text: "one\n",
       size: 4,
@@ -191,7 +229,9 @@ describe("a thread's files", () => {
   it("say why a file cannot be shown", async () => {
     const { panels } = world();
     const reason = (path: string) =>
-      panels.files.read(REPOSITORY, path).catch((error: FileReadError) => error.reason);
+      panels.files
+        .read(REPOSITORY, path)
+        .catch((error: FileReadError) => error.reason);
     expect(await reason("../secret")).toBe("outside");
     expect(await reason("/etc/passwd")).toBe("outside");
     expect(await reason("logo.png")).toBe("binary");
@@ -205,14 +245,18 @@ describe("a thread's files", () => {
       entries: [{ path: "a.txt", kind: "file" }],
       truncated: true,
     });
-    expect(await panels.files.search("dc://t1/sandbox/elsewhere", "a", 10)).toEqual({
+    expect(
+      await panels.files.search("dc://t1/sandbox/elsewhere", "a", 10),
+    ).toEqual({
       entries: [],
       truncated: false,
     });
   });
 
   it("never climb out of where the thread works", () => {
-    expect(within("/home/u/proj", "src/app.ts")).toBe("/home/u/proj/src/app.ts");
+    expect(within("/home/u/proj", "src/app.ts")).toBe(
+      "/home/u/proj/src/app.ts",
+    );
     expect(within("/home/u/proj", "")).toBe("/home/u/proj");
     expect(within("/home/u/proj", "../other")).toBeUndefined();
   });
@@ -256,7 +300,13 @@ describe("the open thread's repository", () => {
     expect(typed.join("")).toBe("ls\r");
     // Still being typed into a moment ago: not looked at yet.
     expect(asked.gitStatus).toBe(1);
-    files.push({ path: "b.txt", status: "modified", letter: "M", added: 2, removed: 0 });
+    files.push({
+      path: "b.txt",
+      status: "modified",
+      letter: "M",
+      added: 2,
+      removed: 0,
+    });
     await vi.advanceTimersByTimeAsync(2_000);
     expect(asked.gitStatus).toBe(2);
     expect(counts(open.seen)).toEqual([1, 2]);
@@ -266,20 +316,31 @@ describe("the open thread's repository", () => {
   });
 
   it("is not looked at once the thread is settled or archived, whatever happens and however long a panel is open", async () => {
-    for (const patch of [{ archivedAt: 5 }, { settledAt: 5 }] as Partial<ThreadSummary>[]) {
+    for (const patch of [
+      { archivedAt: 5 },
+      { settledAt: 5 },
+    ] as Partial<ThreadSummary>[]) {
       const { asked, woken, panels, follow } = world({
         known: (threadId) => ({ summary: stored(threadId, patch) }),
       });
-      const followers = [follow(REPOSITORY, "thread"), follow(REPOSITORY, "panel")];
+      const followers = [
+        follow(REPOSITORY, "thread"),
+        follow(REPOSITORY, "panel"),
+      ];
       await vi.advanceTimersByTimeAsync(300_000);
       panels.looks.tell("t1", "work");
       await vi.advanceTimersByTimeAsync(300_000);
       // What the thread's summary says: a repository, on its branch.
       for (const follower of followers)
-        expect(follower.seen.map((status) => [status.repository, status.branch])).toEqual([
-          [true, "main"],
-        ]);
-      expect(asked).toEqual({ resources: 0, current: 0, gitStatus: 0, listDir: [] });
+        expect(
+          follower.seen.map((status) => [status.repository, status.branch]),
+        ).toEqual([[true, "main"]]);
+      expect(asked).toEqual({
+        resources: 0,
+        current: 0,
+        gitStatus: 0,
+        listDir: [],
+      });
       expect(woken.size).toBe(0);
       for (const follower of followers) follower.stop();
     }
@@ -294,7 +355,9 @@ describe("the open thread's repository", () => {
     machine.gone = words;
     panels.looks.tell("t1", "work");
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(open.seen.map((status) => [status.files.length, status.unavailable])).toEqual([
+    expect(
+      open.seen.map((status) => [status.files.length, status.unavailable]),
+    ).toEqual([
       [1, undefined],
       [1, words],
     ]);
@@ -313,7 +376,12 @@ describe("the open thread's repository", () => {
     const open = follow(REPOSITORY, "thread");
     await vi.advanceTimersByTimeAsync(100);
     expect(counts(open.seen)).toEqual([1]);
-    expect(asked).toEqual({ resources: 0, current: 0, gitStatus: 1, listDir: [] });
+    expect(asked).toEqual({
+      resources: 0,
+      current: 0,
+      gitStatus: 1,
+      listDir: [],
+    });
     open.stop();
   });
 });
@@ -336,11 +404,15 @@ describe("a repository the page does not hold yet", () => {
     const open = follow(REPOSITORY, "thread");
     await vi.advanceTimersByTimeAsync(100);
     // Meanwhile what the row says stands: a repository, on its branch.
-    expect(open.seen.map((status) => [status.repository, status.branch])).toEqual([[true, "main"]]);
+    expect(
+      open.seen.map((status) => [status.repository, status.branch]),
+    ).toEqual([[true, "main"]]);
     // The state catches up, and nothing is told of it (the run had already ended).
     resources = resourcesOf();
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(open.seen.map((status) => [status.repository, status.files.length])).toEqual([
+    expect(
+      open.seen.map((status) => [status.repository, status.files.length]),
+    ).toEqual([
       [true, 0],
       [true, 1],
     ]);
@@ -363,7 +435,13 @@ describe("an open Diff panel", () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(asked.gitStatus).toBe(4);
     expect(seen).toHaveLength(1);
-    files.push({ path: "b.txt", status: "modified", letter: "M", added: 2, removed: 0 });
+    files.push({
+      path: "b.txt",
+      status: "modified",
+      letter: "M",
+      added: 2,
+      removed: 0,
+    });
     await vi.advanceTimersByTimeAsync(10_000);
     expect(counts(seen)).toEqual([1, 2]);
     stop();
@@ -383,7 +461,13 @@ describe("an open Diff panel", () => {
     expect(counts(seen)).toEqual([1]);
     // Started again by someone's use of it (a tool call ran there), with something changed.
     machine.stopped = false;
-    files.push({ path: "b.txt", status: "modified", letter: "M", added: 2, removed: 0 });
+    files.push({
+      path: "b.txt",
+      status: "modified",
+      letter: "M",
+      added: 2,
+      removed: 0,
+    });
     panels.looks.tell("t1", "work");
     await vi.advanceTimersByTimeAsync(1_000);
     expect(counts(seen)).toEqual([1, 2]);
@@ -410,7 +494,12 @@ describe("an open Diff panel", () => {
     const { seen, stop } = follow(HOME, "panel");
     await vi.advanceTimersByTimeAsync(120_000);
     expect(seen).toEqual([NOT_REPOSITORY]);
-    expect(asked).toEqual({ resources: 0, current: 0, gitStatus: 0, listDir: [] });
+    expect(asked).toEqual({
+      resources: 0,
+      current: 0,
+      gitStatus: 0,
+      listDir: [],
+    });
     stop();
   });
 });
@@ -432,7 +521,10 @@ describe("a thread's terminals", () => {
       exit,
       startedAt: 1,
     });
-    const call = async (op: string, input: Record<string, unknown>): Promise<unknown> => {
+    const call = async (
+      op: string,
+      input: Record<string, unknown>,
+    ): Promise<unknown> => {
       asked.push([op, input]);
       switch (op) {
         case "threads.state":
@@ -443,7 +535,11 @@ describe("a thread's terminals", () => {
           return { terminals: [terminal()] };
         case "machines.terminalRead": {
           const after = Number(input.after);
-          if (after >= printed.length && exit === null && Number(input.waitMs) > 0) {
+          if (
+            after >= printed.length &&
+            exit === null &&
+            Number(input.waitMs) > 0
+          ) {
             await new Promise<void>((resolve) => (waiting = resolve));
           }
           const data = btoa(printed.slice(after));
@@ -473,11 +569,13 @@ describe("a thread's terminals", () => {
       call,
       print,
       end,
-      ops: (name: string) => asked.filter(([op]) => op === name).map(([, input]) => input),
+      ops: (name: string) =>
+        asked.filter(([op]) => op === name).map(([, input]) => input),
     };
   }
-  const text = (screen: { output: { chunks: ReadonlyArray<{ data: string }> } }) =>
-    screen.output.chunks.map((chunk) => chunk.data).join("");
+  const text = (screen: {
+    output: { chunks: ReadonlyArray<{ data: string }> };
+  }) => screen.output.chunks.map((chunk) => chunk.data).join("");
 
   it("shows the scroll-back, then what is printed, then that it ended; attaching again replays it", async () => {
     const box = machine();
@@ -486,7 +584,13 @@ describe("a thread's terminals", () => {
     const screens: Array<ReturnType<typeof text>> = [];
     const statuses: string[] = [];
     const stop = panels.terminals.attach(
-      { threadId: "t1", terminalId: "term-1", cwd: REPOSITORY, cols: 100, rows: 30 },
+      {
+        threadId: "t1",
+        terminalId: "term-1",
+        cwd: REPOSITORY,
+        cols: 100,
+        rows: 30,
+      },
       (screen) => {
         screens.push(text(screen));
         statuses.push(screen.status);
@@ -518,7 +622,10 @@ describe("a thread's terminals", () => {
     await vi.waitFor(() => expect(screens.at(-1)).toBe("$ hello\r\n"));
     box.end(0);
     await vi.waitFor(() => expect(statuses.at(-1)).toBe("exited"));
-    expect(panels.terminals.known()[0]).toMatchObject({ status: "exited", exitCode: 0 });
+    expect(panels.terminals.known()[0]).toMatchObject({
+      status: "exited",
+      exitCode: 0,
+    });
     stop();
 
     // A reload: the same terminal, its scroll-back again.
@@ -538,7 +645,9 @@ describe("a thread's terminals", () => {
     const panels = createPanels({ call: box.call, statusOf: () => undefined });
     const target = { threadId: "t1", terminalId: "term-1" };
     await panels.terminals.open({ ...target, cwd: REPOSITORY });
-    await Promise.all(["e", "c", "h", "o"].map((key) => panels.terminals.write(target, key)));
+    await Promise.all(
+      ["e", "c", "h", "o"].map((key) => panels.terminals.write(target, key)),
+    );
     expect(
       box
         .ops("machines.terminalWrite")

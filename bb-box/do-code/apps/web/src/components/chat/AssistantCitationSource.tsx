@@ -1,5 +1,9 @@
 import type { LegendListRef } from "@legendapp/list/react";
-import type { AssistantCitation, MessageId, ScopedThreadRef } from "@do-code/shared/types";
+import type {
+  AssistantCitation,
+  MessageId,
+  ScopedThreadRef,
+} from "@do-code/shared/types";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import {
   resolveAssistantCitationRange,
@@ -12,7 +16,9 @@ const CITATION_PULSE_DURATION_MS = 650;
 const CITATION_HIGHLIGHT_HOLD_MS = 1575;
 const CITATION_HIGHLIGHT_FADE_MS = 450;
 const CITATION_HIGHLIGHT_TOTAL_MS =
-  1.5 * CITATION_PULSE_DURATION_MS + CITATION_HIGHLIGHT_HOLD_MS + CITATION_HIGHLIGHT_FADE_MS;
+  1.5 * CITATION_PULSE_DURATION_MS +
+  CITATION_HIGHLIGHT_HOLD_MS +
+  CITATION_HIGHLIGHT_FADE_MS;
 const CITATION_HIGHLIGHT_OPACITY = "--assistant-citation-highlight-opacity";
 const CITATION_HIGHLIGHT_PEAK = 0.45;
 const COMMENT_HIGHLIGHT_NAME = "do-code-assistant-citation-comment";
@@ -32,7 +38,9 @@ export function observeAssistantCitationCommentSource({
   let stopped = false;
   const observer = new MutationObserver((records) => {
     if (stopped) return;
-    const sourceChanged = records.some((record) => source.contains(record.target));
+    const sourceChanged = records.some((record) =>
+      source.contains(record.target),
+    );
     validate(sourceChanged);
   });
   const dispose = () => {
@@ -41,7 +49,10 @@ export function observeAssistantCitationCommentSource({
     observer.disconnect();
     if (!highlight) return;
     highlight.delete(range);
-    if (highlight.size === 0 && registry?.get(COMMENT_HIGHLIGHT_NAME) === highlight) {
+    if (
+      highlight.size === 0 &&
+      registry?.get(COMMENT_HIGHLIGHT_NAME) === highlight
+    ) {
       registry.delete(COMMENT_HIGHLIGHT_NAME);
     }
   };
@@ -79,7 +90,11 @@ export function observeAssistantCitationCommentSource({
     highlight.add(range);
     if (!existing) registry.set(COMMENT_HIGHLIGHT_NAME, highlight);
   }
-  observer.observe(viewport, { childList: true, subtree: true, characterData: true });
+  observer.observe(viewport, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  });
   return dispose;
 }
 
@@ -114,7 +129,9 @@ export function observeAssistantCitationSource({
   if (activation.dismissed) return;
   const scrollNode = list.getScrollableNode();
   if (!(scrollNode instanceof HTMLElement)) return;
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reducedMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
   let highlighted: Highlight | null = null;
   let ownedRange: Range | null = null;
   let selected: { range: Range; snapshot: Range } | null = null;
@@ -132,13 +149,17 @@ export function observeAssistantCitationSource({
     selected.range.endContainer === selected.snapshot.endContainer &&
     selected.range.endOffset === selected.snapshot.endOffset;
   const clear = () => {
-    if (highlighted && CSS.highlights.get("do-code-assistant-citation") === highlighted) {
+    if (
+      highlighted &&
+      CSS.highlights.get("do-code-assistant-citation") === highlighted
+    ) {
       CSS.highlights.delete("do-code-assistant-citation");
     }
     highlighted = null;
     ownedRange = null;
     const selection = selected ? root.ownerDocument.getSelection() : null;
-    if (selected && ownsSelection(selection)) selection?.removeRange(selected.range);
+    if (selected && ownsSelection(selection))
+      selection?.removeRange(selected.range);
     selected = null;
     delete root.dataset.citationHighlighted;
   };
@@ -149,13 +170,19 @@ export function observeAssistantCitationSource({
   };
   const highlight = () => {
     frame = null;
-    if (stopped || activation.dismissed || !root.isConnected || !scrollNode.contains(root)) {
+    if (
+      stopped ||
+      activation.dismissed ||
+      !root.isConnected ||
+      !scrollNode.contains(root)
+    ) {
       clear();
       return;
     }
     if (
       activation.pulse &&
-      performance.now() - activation.pulse.startedAt >= CITATION_HIGHLIGHT_TOTAL_MS
+      performance.now() - activation.pulse.startedAt >=
+        CITATION_HIGHLIGHT_TOTAL_MS
     ) {
       finishHighlight();
       return;
@@ -176,7 +203,10 @@ export function observeAssistantCitationSource({
         0,
         Math.min(
           scrollNode.scrollHeight - scrollNode.clientHeight,
-          state.scroll + rect.top - scrollRect.top - Math.min(120, scrollNode.clientHeight / 3),
+          state.scroll +
+            rect.top -
+            scrollRect.top -
+            Math.min(120, scrollNode.clientHeight / 3),
         ),
       );
       if (Math.abs(offset - state.scroll) > 1) {
@@ -201,14 +231,16 @@ export function observeAssistantCitationSource({
         );
         return;
       }
-      if (rect.bottom <= scrollRect.top || rect.top >= scrollRect.bottom) return;
+      if (rect.bottom <= scrollRect.top || rect.top >= scrollRect.bottom)
+        return;
       activation.scrolled = true;
       request.onComplete();
       if (!range) {
         toastManager.add({
           type: "warning",
           title: "The quoted text has changed",
-          description: "Showing the source response. The saved quote is unchanged.",
+          description:
+            "Showing the source response. The saved quote is unchanged.",
         });
       }
     }
@@ -216,7 +248,11 @@ export function observeAssistantCitationSource({
       finishHighlight();
       return;
     }
-    if (typeof Highlight !== "undefined" && typeof CSS !== "undefined" && CSS.highlights) {
+    if (
+      typeof Highlight !== "undefined" &&
+      typeof CSS !== "undefined" &&
+      CSS.highlights
+    ) {
       highlighted = new Highlight(range);
       CSS.highlights.set("do-code-assistant-citation", highlighted);
       ownedRange = range;
@@ -226,7 +262,10 @@ export function observeAssistantCitationSource({
       if (selection && (canReplaceSelection || ownsSelection(selection))) {
         selection.removeAllRanges();
         selection.addRange(range);
-        selected = { range: selection.getRangeAt(0), snapshot: range.cloneRange() };
+        selected = {
+          range: selection.getRangeAt(0),
+          snapshot: range.cloneRange(),
+        };
         canReplaceSelection = false;
         ownedRange = range;
         root.dataset.citationHighlighted = "true";
@@ -240,13 +279,22 @@ export function observeAssistantCitationSource({
         startedAt: performance.now(),
         reducedMotion,
       });
-      const at = (milliseconds: number) => milliseconds / CITATION_HIGHLIGHT_TOTAL_MS;
-      const holdEnd = at(CITATION_HIGHLIGHT_TOTAL_MS - CITATION_HIGHLIGHT_FADE_MS);
+      const at = (milliseconds: number) =>
+        milliseconds / CITATION_HIGHLIGHT_TOTAL_MS;
+      const holdEnd = at(
+        CITATION_HIGHLIGHT_TOTAL_MS - CITATION_HIGHLIGHT_FADE_MS,
+      );
       pulseAnimation = root.animate(
         pulse.reducedMotion
           ? [
-              { offset: 0, [CITATION_HIGHLIGHT_OPACITY]: CITATION_HIGHLIGHT_PEAK },
-              { offset: holdEnd, [CITATION_HIGHLIGHT_OPACITY]: CITATION_HIGHLIGHT_PEAK },
+              {
+                offset: 0,
+                [CITATION_HIGHLIGHT_OPACITY]: CITATION_HIGHLIGHT_PEAK,
+              },
+              {
+                offset: holdEnd,
+                [CITATION_HIGHLIGHT_OPACITY]: CITATION_HIGHLIGHT_PEAK,
+              },
               { offset: 1, [CITATION_HIGHLIGHT_OPACITY]: 0 },
             ]
           : [
@@ -255,18 +303,27 @@ export function observeAssistantCitationSource({
                 offset: at(CITATION_PULSE_DURATION_MS * 0.5),
                 [CITATION_HIGHLIGHT_OPACITY]: CITATION_HIGHLIGHT_PEAK,
               },
-              { offset: at(CITATION_PULSE_DURATION_MS), [CITATION_HIGHLIGHT_OPACITY]: 0 },
+              {
+                offset: at(CITATION_PULSE_DURATION_MS),
+                [CITATION_HIGHLIGHT_OPACITY]: 0,
+              },
               {
                 offset: at(CITATION_PULSE_DURATION_MS * 1.5),
                 [CITATION_HIGHLIGHT_OPACITY]: CITATION_HIGHLIGHT_PEAK,
               },
-              { offset: holdEnd, [CITATION_HIGHLIGHT_OPACITY]: CITATION_HIGHLIGHT_PEAK },
+              {
+                offset: holdEnd,
+                [CITATION_HIGHLIGHT_OPACITY]: CITATION_HIGHLIGHT_PEAK,
+              },
               { offset: 1, [CITATION_HIGHLIGHT_OPACITY]: 0 },
             ],
         { duration: CITATION_HIGHLIGHT_TOTAL_MS, easing: "ease-in-out" },
       );
       pulseAnimation.id = "do-code-assistant-citation-pulse";
-      pulseAnimation.currentTime = Math.max(0, performance.now() - pulse.startedAt);
+      pulseAnimation.currentTime = Math.max(
+        0,
+        performance.now() - pulse.startedAt,
+      );
       void pulseAnimation.finished.then(finishHighlight, () => {});
     }
   };
@@ -281,7 +338,8 @@ export function observeAssistantCitationSource({
         !root.contains(ownedRange.startContainer) ||
         !root.contains(ownedRange.endContainer));
     if (rangeMoved) {
-      canReplaceSelection ||= selected !== null && ownsSelection(root.ownerDocument.getSelection());
+      canReplaceSelection ||=
+        selected !== null && ownsSelection(root.ownerDocument.getSelection());
       clear();
     }
     if (
@@ -289,13 +347,19 @@ export function observeAssistantCitationSource({
       records.some(
         (record) =>
           root.contains(record.target) ||
-          [...record.addedNodes, ...record.removedNodes].some((node) => node.contains(root)),
+          [...record.addedNodes, ...record.removedNodes].some((node) =>
+            node.contains(root),
+          ),
       )
     ) {
       schedule();
     }
   });
-  observer.observe(scrollNode, { childList: true, characterData: true, subtree: true });
+  observer.observe(scrollNode, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  });
   const stopObservingResize = observeResize([root, scrollNode], schedule);
   const state = list.getState();
   const unsubscribe = [
@@ -326,7 +390,8 @@ export function observeAssistantCitationSource({
     observer.disconnect();
     stopObservingResize();
     for (const stop of unsubscribe) stop();
-    if (activation.cancelScroll === cancelScroll) delete activation.cancelScroll;
+    if (activation.cancelScroll === cancelScroll)
+      delete activation.cancelScroll;
     clear();
   };
   return dispose;
@@ -351,7 +416,8 @@ export function AssistantCitationSource({
   useEffect(() => {
     const root = rootRef.current;
     const list = listRef.current;
-    if (!root || !list || !request || request.citation.messageId !== messageId) return;
+    if (!root || !list || !request || request.citation.messageId !== messageId)
+      return;
     return observeAssistantCitationSource({ root, itemKey, request, list });
   }, [itemKey, listRef, messageId, request]);
 

@@ -35,7 +35,12 @@ export function SidebarToggleButton({
       aria-pressed={isOpen}
       data-sidebar="trigger"
       className={className}
-      icon={<MorphIcon className="size-4" icon={isOpen ? PanelLeftClose : PanelLeft} />}
+      icon={
+        <MorphIcon
+          className="size-4"
+          icon={isOpen ? PanelLeftClose : PanelLeft}
+        />
+      }
       onClick={toggleSidebar}
     />
   );

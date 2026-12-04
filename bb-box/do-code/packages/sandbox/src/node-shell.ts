@@ -1,4 +1,8 @@
-import { type ChildProcess, type SpawnOptions, spawn } from "node:child_process";
+import {
+  type ChildProcess,
+  type SpawnOptions,
+  spawn,
+} from "node:child_process";
 import { stat } from "node:fs/promises";
 import type { Writable } from "node:stream";
 
@@ -26,8 +30,12 @@ export function spawnShell(
   options: ShellSpawnOptions = {},
 ): ChildProcess {
   const stdio = [...(options.stdio ?? ["pipe", "pipe", "pipe"])].slice(0, 3);
-  if (process.platform === "win32") return spawn(shell, ["-c", command], { ...options, stdio });
-  const child = spawn(shell, ["-c", RUN_FROM_FD3], { ...options, stdio: [...stdio, "pipe"] });
+  if (process.platform === "win32")
+    return spawn(shell, ["-c", command], { ...options, stdio });
+  const child = spawn(shell, ["-c", RUN_FROM_FD3], {
+    ...options,
+    stdio: [...stdio, "pipe"],
+  });
   const script = child.stdio[3] as Writable | null | undefined;
   if (script) {
     // A shell that is gone before it read the command closes the pipe: that is its exit to report.
@@ -41,10 +49,14 @@ export function spawnShell(
  * What is wrong with `cwd` as the directory a command starts in, in words, or undefined where
  * nothing is. Node reports a missing one as the shell missing ("spawn sh ENOENT").
  */
-export async function workingDirectoryProblem(cwd: string): Promise<string | undefined> {
+export async function workingDirectoryProblem(
+  cwd: string,
+): Promise<string | undefined> {
   try {
     const stats = await stat(cwd);
-    return stats.isDirectory() ? undefined : `The working directory ${cwd} is not a directory.`;
+    return stats.isDirectory()
+      ? undefined
+      : `The working directory ${cwd} is not a directory.`;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR") {

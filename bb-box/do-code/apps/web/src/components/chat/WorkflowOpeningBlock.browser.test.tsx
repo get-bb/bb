@@ -17,7 +17,8 @@ vi.mock(import("../../lib/syntaxHighlighting"), async (original) => ({
   getSyntaxHighlighterPromise: async () =>
     ({
       codeToHtml: (code: string) =>
-        Object.assign(document.createElement("pre"), { textContent: code }).outerHTML,
+        Object.assign(document.createElement("pre"), { textContent: code })
+          .outerHTML,
     }) as never,
 }));
 
@@ -25,7 +26,10 @@ const SHORT_SCRIPT =
   "export const meta = { name: 'repo-check' }\nagent('Run SCRIPTONLY with Bash')";
 const LONG_SCRIPT = [
   "export const meta = { name: 'repo-check' }",
-  ...Array.from({ length: 24 }, (_, index) => `const step${index} = await agent('Step ${index}')`),
+  ...Array.from(
+    { length: 24 },
+    (_, index) => `const step${index} = await agent('Step ${index}')`,
+  ),
   "return 'TAILONLY'",
 ].join("\n");
 
@@ -35,7 +39,10 @@ const opening = (script: string): WorkflowOpening => ({
   title: "Two agents each inspect one file",
 });
 
-function Find(props: { readonly container: HTMLElement | null; readonly query: string }) {
+function Find(props: {
+  readonly container: HTMLElement | null;
+  readonly query: string;
+}) {
   useThreadFindHighlights({
     container: props.container,
     query: props.query,
@@ -60,7 +67,10 @@ async function renderOpening(script: string, query = "") {
     </AppAtomRegistryProvider>
   );
   const nextFrame = () =>
-    act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    act(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    );
   await using stack = new AsyncDisposableStack();
   stack.defer(() => CSS.highlights.clear());
   const screen = stack.use(await render(block(script, query), { container }));
@@ -84,30 +94,42 @@ const foldToggle = (host: HTMLElement) =>
 it("shows a short script as highlighted code with nothing to open", async () => {
   await using screen = await renderOpening(SHORT_SCRIPT);
   await act(() => getSyntaxHighlighterPromise("javascript"));
-  expect(screen.container.querySelector('[data-language="javascript"]')?.textContent).toContain(
-    "SCRIPTONLY",
-  );
+  expect(
+    screen.container.querySelector('[data-language="javascript"]')?.textContent,
+  ).toContain("SCRIPTONLY");
   await vi.waitFor(() =>
-    expect(screen.container.querySelector(".chat-markdown-shiki")).not.toBeNull(),
+    expect(
+      screen.container.querySelector(".chat-markdown-shiki"),
+    ).not.toBeNull(),
   );
   expect(foldToggle(screen.container)).toBeUndefined();
 });
 
 it("folds a long script until it is opened", async () => {
   await using screen = await renderOpening(LONG_SCRIPT);
-  expect(foldToggle(screen.container)?.getAttribute("aria-expanded")).toBe("false");
-  expect(screen.container.querySelector("[data-thread-find-fold]")).not.toBeNull();
+  expect(foldToggle(screen.container)?.getAttribute("aria-expanded")).toBe(
+    "false",
+  );
+  expect(
+    screen.container.querySelector("[data-thread-find-fold]"),
+  ).not.toBeNull();
   await act(() => foldToggle(screen.container)?.click());
-  expect(foldToggle(screen.container)?.getAttribute("aria-expanded")).toBe("true");
+  expect(foldToggle(screen.container)?.getAttribute("aria-expanded")).toBe(
+    "true",
+  );
   expect(screen.container.querySelector("[data-thread-find-fold]")).toBeNull();
 });
 
 it("finds the workflow's name and opens a folded script on a match below the fold", async () => {
   await using screen = await renderOpening(LONG_SCRIPT, "repo-check");
   expect(CSS.highlights.get("do-code-thread-find-active")?.size).toBe(1);
-  expect(foldToggle(screen.container)?.getAttribute("aria-expanded")).toBe("false");
+  expect(foldToggle(screen.container)?.getAttribute("aria-expanded")).toBe(
+    "false",
+  );
 
   await screen.rerender(LONG_SCRIPT, "TAILONLY");
   expect(CSS.highlights.get("do-code-thread-find-active")?.size).toBe(1);
-  expect(foldToggle(screen.container)?.getAttribute("aria-expanded")).toBe("true");
+  expect(foldToggle(screen.container)?.getAttribute("aria-expanded")).toBe(
+    "true",
+  );
 });

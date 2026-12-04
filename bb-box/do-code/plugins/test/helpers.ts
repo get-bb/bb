@@ -1,6 +1,9 @@
 import type { PluginDefinition } from "@do-code/plugin";
 import type { ThreadState, ThreadSummary, ToolPart } from "@do-code/protocol";
-import { createTestDeployment, type TestDeployment } from "@do-code/server/testing";
+import {
+  createTestDeployment,
+  type TestDeployment,
+} from "@do-code/server/testing";
 import { builtinPlugins } from "../index.ts";
 import { STAND_IN, standInComputerPlugin } from "./stand-in-computer.ts";
 
@@ -37,7 +40,9 @@ export async function deployment(
 }
 
 export const settled = (state: ThreadState) =>
-  !state.busy && state.status !== "working" && state.messages.at(-1)?.role === "assistant";
+  !state.busy &&
+  state.status !== "working" &&
+  state.messages.at(-1)?.role === "assistant";
 
 /** Every tool call of a thread, in order. */
 export const toolsOf = (state: ThreadState): ToolPart[] =>
@@ -79,5 +84,8 @@ export async function newThread(
   user = "sawyer",
   body: object = {},
 ): Promise<ThreadSummary> {
-  return bb.api<ThreadSummary>(user, "POST", "/api/v1/threads", { private: true, ...body });
+  return bb.api<ThreadSummary>(user, "POST", "/api/v1/threads", {
+    private: true,
+    ...body,
+  });
 }

@@ -33,7 +33,9 @@ describe("window capture animation", () => {
 
     const pending = getPendingSnapShotAnimations();
     expect(pending[0]).toMatchObject({ target: draft });
-    expect(pendingSnapShotAnimationIdsForTarget(pending, draft)).toEqual(["capture-1"]);
+    expect(pendingSnapShotAnimationIdsForTarget(pending, draft)).toEqual([
+      "capture-1",
+    ]);
     expect(pendingSnapShotAnimationIdsForTarget(pending, thread)).toEqual([]);
     expect(pending[0]?.source).toEqual(source);
   });
@@ -42,13 +44,22 @@ describe("window capture animation", () => {
     const start = vi.fn();
     beginSnapShotAnimation("capture-1", "draft-1" as DraftId);
 
-    const stopFirstSetup = scheduleSnapShotAnimationDestination("capture-1", start);
+    const stopFirstSetup = scheduleSnapShotAnimationDestination(
+      "capture-1",
+      start,
+    );
     stopFirstSetup();
-    const stopPlaceholder = scheduleSnapShotAnimationDestination("capture-1", start);
+    const stopPlaceholder = scheduleSnapShotAnimationDestination(
+      "capture-1",
+      start,
+    );
     await Promise.resolve();
     expect(start).toHaveBeenCalledTimes(1);
     stopPlaceholder();
-    const stopAttachment = scheduleSnapShotAnimationDestination("capture-1", start);
+    const stopAttachment = scheduleSnapShotAnimationDestination(
+      "capture-1",
+      start,
+    );
     await Promise.resolve();
 
     expect(start).toHaveBeenCalledTimes(2);
@@ -60,8 +71,12 @@ describe("window capture animation", () => {
   it("uses composer arrival feedback only for a fresh capture", () => {
     const now = Date.parse("2026-09-01T12:00:05.000Z");
 
-    expect(shouldAnimateSnapShotArrival("2026-09-01T12:00:02.000Z", now)).toBe(true);
-    expect(shouldAnimateSnapShotArrival("2026-09-01T11:59:00.000Z", now)).toBe(false);
+    expect(shouldAnimateSnapShotArrival("2026-09-01T12:00:02.000Z", now)).toBe(
+      true,
+    );
+    expect(shouldAnimateSnapShotArrival("2026-09-01T11:59:00.000Z", now)).toBe(
+      false,
+    );
     expect(shouldAnimateSnapShotArrival("invalid", now)).toBe(false);
   });
 });

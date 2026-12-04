@@ -23,25 +23,37 @@ describe("fileBreadcrumbs", () => {
   });
 
   it("normalizes repeated separators", () => {
-    expect(fileBreadcrumbs("workspace", "src//index.ts").map((crumb) => crumb.label)).toEqual([
-      "workspace",
-      "src",
-      "index.ts",
-    ]);
+    expect(
+      fileBreadcrumbs("workspace", "src//index.ts").map((crumb) => crumb.label),
+    ).toEqual(["workspace", "src", "index.ts"]);
   });
 
   it("starts host paths outside the workspace at the filesystem root", () => {
-    expect(fileBreadcrumbs("widgets", "/tmp/do-code-cleanup/report.md")).toEqual([
+    expect(
+      fileBreadcrumbs("widgets", "/tmp/do-code-cleanup/report.md"),
+    ).toEqual([
       { label: "tmp", path: "/tmp", kind: "directory" },
-      { label: "do-code-cleanup", path: "/tmp/do-code-cleanup", kind: "directory" },
-      { label: "report.md", path: "/tmp/do-code-cleanup/report.md", kind: "file" },
+      {
+        label: "do-code-cleanup",
+        path: "/tmp/do-code-cleanup",
+        kind: "directory",
+      },
+      {
+        label: "report.md",
+        path: "/tmp/do-code-cleanup/report.md",
+        kind: "file",
+      },
     ]);
     expect(fileBreadcrumbs("widgets", "C:\\Temp\\report.md")).toEqual([
       { label: "C:", path: "C:\\", kind: "directory" },
       { label: "Temp", path: "C:\\Temp", kind: "directory" },
       { label: "report.md", path: "C:\\Temp\\report.md", kind: "file" },
     ]);
-    expect(fileBreadcrumbs("widgets", "\\\\server\\share\\report.md").map((c) => c.path)).toEqual([
+    expect(
+      fileBreadcrumbs("widgets", "\\\\server\\share\\report.md").map(
+        (c) => c.path,
+      ),
+    ).toEqual([
       "\\\\server",
       "\\\\server\\share",
       "\\\\server\\share\\report.md",
@@ -102,17 +114,16 @@ describe("fileBreadcrumbChildren", () => {
   });
 
   it("uses natural file-name ordering and preserves input order for equivalent names", () => {
-    const files = ["file10.ts", "File2.ts", "file02.ts", "file2.ts"].map((name) => ({
-      path: `src/lib/${name}`,
-      kind: "file" as const,
-    }));
+    const files = ["file10.ts", "File2.ts", "file02.ts", "file2.ts"].map(
+      (name) => ({
+        path: `src/lib/${name}`,
+        kind: "file" as const,
+      }),
+    );
 
-    expect(fileBreadcrumbChildren(files, "src/lib").map((entry) => entry.label)).toEqual([
-      "File2.ts",
-      "file02.ts",
-      "file2.ts",
-      "file10.ts",
-    ]);
+    expect(
+      fileBreadcrumbChildren(files, "src/lib").map((entry) => entry.label),
+    ).toEqual(["File2.ts", "file02.ts", "file2.ts", "file10.ts"]);
   });
 
   it("returns an empty list for an empty or missing directory", () => {
@@ -142,7 +153,11 @@ describe("retainedBreadcrumbTrail", () => {
     ["C:\\Users\\me\\scope", "C:\\", "C:\\Users\\me\\scope"],
     ["C:\\Users\\me\\scope", "C:\\Users", "C:\\Users\\me\\scope"],
     ["C:\\Users\\me\\scope", "D:\\", "D:\\"],
-    ["\\\\nas\\share\\docs\\notes", "\\\\nas\\share", "\\\\nas\\share\\docs\\notes"],
+    [
+      "\\\\nas\\share\\docs\\notes",
+      "\\\\nas\\share",
+      "\\\\nas\\share\\docs\\notes",
+    ],
   ])("from trail %j to %j keeps %j", (trail, path, expected) => {
     expect(retainedBreadcrumbTrail(trail, path)).toBe(expected);
   });

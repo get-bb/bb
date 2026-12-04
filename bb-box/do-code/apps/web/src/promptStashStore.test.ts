@@ -71,7 +71,11 @@ describe("partitionStashAttachments", () => {
       sizeBytes: 10,
       dataUrl: "x".repeat(10),
     };
-    const { kept, droppedNames } = partitionStashAttachments([small, huge, alsoSmall]);
+    const { kept, droppedNames } = partitionStashAttachments([
+      small,
+      huge,
+      alsoSmall,
+    ]);
     expect(kept.map((attachment) => attachment.id)).toEqual(["a", "c"]);
     expect(droppedNames).toEqual(["huge.png"]);
   });
@@ -113,7 +117,8 @@ describe("promptStashStore", () => {
       threadId: ThreadId.make("source-thread"),
       messageId: MessageId.make("source-message"),
       text: "A quote to revisit later.",
-      comment: "Revisit this tomorrow.\nCheck whether the example still applies.",
+      comment:
+        "Revisit this tomorrow.\nCheck whether the example still applies.",
       start: 0,
       end: 24,
       prefix: "",
@@ -126,18 +131,26 @@ describe("promptStashStore", () => {
         state: { entries: [makeEntry({ id: "citation-stash", prompt })] },
       }),
     );
-    const restored = usePromptStashStore.getState().takeEntry("citation-stash").entry;
+    const restored = usePromptStashStore
+      .getState()
+      .takeEntry("citation-stash").entry;
     expect(restored?.prompt).toBe(prompt);
     expect(
-      collectAssistantCitations(restored?.prompt ?? "").map((entry) => entry.citation),
+      collectAssistantCitations(restored?.prompt ?? "").map(
+        (entry) => entry.citation,
+      ),
     ).toEqual([citation]);
-    expect(usePromptStashStore.getState().takeEntry("citation-stash").entry).toBeNull();
+    expect(
+      usePromptStashStore.getState().takeEntry("citation-stash").entry,
+    ).toBeNull();
   });
 
   it("evicts the oldest entry past the cap and returns it", () => {
     const store = usePromptStashStore.getState();
     for (let index = 0; index < MAX_STASH_ENTRIES; index += 1) {
-      expect(store.stashEntry(makeEntry({ id: `entry-${index}` })).evicted).toBeNull();
+      expect(
+        store.stashEntry(makeEntry({ id: `entry-${index}` })).evicted,
+      ).toBeNull();
     }
     const { evicted } = store.stashEntry(makeEntry({ id: "overflow" }));
     expect(evicted?.id).toBe("entry-0");
@@ -151,9 +164,9 @@ describe("promptStashStore", () => {
     const result = store.stashEntry(makeEntry({ id: "memory-only" }));
     expect(result.written).toBe(true);
     expect(result.durable).toBe(false);
-    expect(usePromptStashStore.getState().entries.map((entry) => entry.id)).toEqual([
-      "memory-only",
-    ]);
+    expect(
+      usePromptStashStore.getState().entries.map((entry) => entry.id),
+    ).toEqual(["memory-only"]);
   });
 
   it("takeEntry removes and returns the entry; second take returns null", () => {
@@ -193,7 +206,10 @@ describe("promptStashStore", () => {
 
   it("takeEntry returns images and drop metadata finalized after a menu snapshot", () => {
     const store = usePromptStashStore.getState();
-    store.stashEntry({ ...makeEntry({ id: "pending-restore" }), pendingImageCount: 1 });
+    store.stashEntry({
+      ...makeEntry({ id: "pending-restore" }),
+      pendingImageCount: 1,
+    });
     const menuSnapshot = usePromptStashStore.getState().entries[0];
     expect(menuSnapshot?.attachments).toEqual([]);
 
@@ -239,7 +255,9 @@ describe("promptStashStore", () => {
     writePromptStashStorageForTest(
       JSON.stringify({
         version: 2,
-        state: { entries: [{ ...makeEntry({ id: "with-file" }), files: [file] }] },
+        state: {
+          entries: [{ ...makeEntry({ id: "with-file" }), files: [file] }],
+        },
       }),
     );
     store.finalizeEntryImages("with-file", {
@@ -314,7 +332,8 @@ describe("prompt stash context records", () => {
             {
               id: "entry-records",
               createdAt: "2026-01-01T00:00:00.000Z",
-              prompt: "see [Terminal 1 line 4](do-code-context://v1/terminal/ctx-1)",
+              prompt:
+                "see [Terminal 1 line 4](do-code-context://v1/terminal/ctx-1)",
               attachments: [],
               droppedImageNames: [],
               records,

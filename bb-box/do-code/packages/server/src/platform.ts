@@ -15,7 +15,11 @@ export type Live = {
    * End a member's subscription to a thread's topic, or everyone's (`userId` null): they may no
    * longer read it. Whether they may subscribe again is asked anew each time.
    */
-  revoke(threadId: string, userId: string | null, message: string): Promise<void>;
+  revoke(
+    threadId: string,
+    userId: string | null,
+    message: string,
+  ): Promise<void>;
 };
 
 /** Everything the server code needs from its runtime (`platform.node.ts`). */

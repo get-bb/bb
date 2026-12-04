@@ -3,7 +3,12 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import type { ImageLimits } from "@do-code/protocol";
-import { fittedSize, imageHeader, prepareImage, type ShrunkImage } from "./node-image.ts";
+import {
+  fittedSize,
+  imageHeader,
+  prepareImage,
+  type ShrunkImage,
+} from "./node-image.ts";
 
 /**
  * For the pictures `prepareImage` cannot decode itself (more than 25 megapixels, or a PNG or JPEG
@@ -79,8 +84,11 @@ const TOOL_TIMEOUT_MS = 30_000;
 
 const run = (program: string, args: string[]) =>
   new Promise<boolean>((resolve) => {
-    execFile(program, args, { timeout: TOOL_TIMEOUT_MS, maxBuffer: 1024 * 1024 }, (error) =>
-      resolve(error === null),
+    execFile(
+      program,
+      args,
+      { timeout: TOOL_TIMEOUT_MS, maxBuffer: 1024 * 1024 },
+      (error) => resolve(error === null),
     );
   });
 
@@ -97,7 +105,8 @@ export async function prepareImageWithTools(
   const prepared = prepareImage(bytes, limits);
   if (prepared !== undefined) return prepared;
   const header = imageHeader(bytes);
-  if (header === undefined || header.width === 0 || header.height === 0) return undefined;
+  if (header === undefined || header.width === 0 || header.height === 0)
+    return undefined;
   const shown =
     header.orientation >= 5
       ? { width: header.height, height: header.width }
@@ -106,17 +115,24 @@ export async function prepareImageWithTools(
   const from = { mimeType: header.mimeType, ...shown, bytes: bytes.length };
   const dir = await mkdtemp(path.join(tmpdir(), "docode-image-"));
   try {
-    const input = path.join(dir, header.mimeType === "image/png" ? "in.png" : "in.jpg");
+    const input = path.join(
+      dir,
+      header.mimeType === "image/png" ? "in.png" : "in.jpg",
+    );
     await writeFile(input, bytes);
     for (const tool of tools) {
       // Whether `sips` and `ffmpeg` turn a photo by its EXIF differs between versions: one
       // that needs turning is left to ImageMagick, which is told to.
       if (!tool.orients && header.orientation !== 1) continue;
       const output = path.join(dir, `out-${tool.program}.png`);
-      if (!(await run(tool.program, tool.args(input, output, target)))) continue;
+      if (!(await run(tool.program, tool.args(input, output, target))))
+        continue;
       const copy = await readFile(output).catch(() => undefined);
       if (copy === undefined) continue;
-      const made = prepareImage(new Uint8Array(copy), limits, { orientation: 1, from });
+      const made = prepareImage(new Uint8Array(copy), limits, {
+        orientation: 1,
+        from,
+      });
       if (made !== undefined) return made;
     }
     return undefined;

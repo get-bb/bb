@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import { showBootError } from "./lib/bootError";
 
@@ -21,7 +28,9 @@ class BootElement extends EventTarget {
   }
 
   get text(): string {
-    return this.textContent + this.children.map((child) => child.text).join(" ");
+    return (
+      this.textContent + this.children.map((child) => child.text).join(" ")
+    );
   }
 }
 
@@ -39,7 +48,9 @@ describe("app startup failures", () => {
   });
 
   it("shows failures from asynchronous app startup", async () => {
-    vi.doMock("./main", () => ({ startup: Promise.reject(new Error("Startup chunks failed")) }));
+    vi.doMock("./main", () => ({
+      startup: Promise.reject(new Error("Startup chunks failed")),
+    }));
 
     await import("./bootstrap");
     await vi.dynamicImportSettled();
@@ -56,7 +67,9 @@ describe("app startup failures", () => {
 
   it("replaces the splash when an app import throws before main can run", async () => {
     vi.doMock("./main", () => {
-      throw new Error("@vitejs/plugin-react can't detect preamble. Something is wrong.");
+      throw new Error(
+        "@vitejs/plugin-react can't detect preamble. Something is wrong.",
+      );
     });
     const reload = vi.fn();
     vi.stubGlobal("window", { location: { reload } });
@@ -74,15 +87,18 @@ describe("app startup failures", () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it.each([true, false])("shows startup error details only in dev mode, DEV=%s", (dev) => {
-    vi.stubEnv("DEV", dev);
+  it.each([true, false])(
+    "shows startup error details only in dev mode, DEV=%s",
+    (dev) => {
+      vi.stubEnv("DEV", dev);
 
-    showBootError(new Error("internal module path"));
+      showBootError(new Error("internal module path"));
 
-    // do-code: the product's name.
-    expect(bootShell?.text).toContain("Do Code could not load.");
-    expect(bootShell?.text.includes("internal module path")).toBe(dev);
-  });
+      // do-code: the product's name.
+      expect(bootShell?.text).toContain("Do Code could not load.");
+      expect(bootShell?.text.includes("internal module path")).toBe(dev);
+    },
+  );
 
   it("does not replace the app after React removes the splash", () => {
     bootShell = null;

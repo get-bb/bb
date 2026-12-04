@@ -23,7 +23,8 @@ function dateTimeFormatter(
   locale: string,
   options: Intl.DateTimeFormatOptions,
 ): Intl.DateTimeFormat {
-  if (options.timeZone === undefined) return new Intl.DateTimeFormat(locale, options);
+  if (options.timeZone === undefined)
+    return new Intl.DateTimeFormat(locale, options);
   const key = JSON.stringify([locale, options]);
   let formatter = dateTimeFormatters.get(key);
   if (formatter === undefined) {
@@ -38,7 +39,11 @@ function hourOptions(hour12: boolean): Intl.DateTimeFormatOptions {
   return hour12 ? { hour: "numeric" } : { hour: "2-digit", hourCycle: "h23" };
 }
 
-function formatHour(formatter: Intl.DateTimeFormat, date: Date, hour12: boolean): string {
+function formatHour(
+  formatter: Intl.DateTimeFormat,
+  date: Date,
+  hour12: boolean,
+): string {
   if (hour12) return formatter.format(date);
   // Rolling buckets can start between whole hours, but their labels always name the hour.
   return formatter
@@ -51,7 +56,11 @@ function formatHour(formatter: Intl.DateTimeFormat, date: Date, hour12: boolean)
  * Repeated wall-clock hours during a fall-back transition include their short zone name so the
  * two distinct buckets remain distinguishable.
  */
-export function formatHourShort(hourStart: string, timeZone?: string, hour12 = true): string {
+export function formatHourShort(
+  hourStart: string,
+  timeZone?: string,
+  hour12 = true,
+): string {
   const instant = new Date(hourStart);
   if (Number.isNaN(instant.getTime())) return hourStart;
   const options = timeZone === undefined ? {} : { timeZone };
@@ -69,7 +78,8 @@ export function formatHourShort(hourStart: string, timeZone?: string, hour12 = t
   });
   const wallHour = wallHourFormat.format(instant);
   const isRepeatedHour = [-HOUR_MS, HOUR_MS].some(
-    (offset) => wallHourFormat.format(new Date(instant.getTime() + offset)) === wallHour,
+    (offset) =>
+      wallHourFormat.format(new Date(instant.getTime() + offset)) === wallHour,
   );
 
   if (!isRepeatedHour) return formatHour(hourFormat, instant, hour12);
@@ -81,7 +91,11 @@ export function formatHourShort(hourStart: string, timeZone?: string, hour12 = t
   return formatHour(zonedHourFormat, instant, hour12);
 }
 
-export function formatDateTimeShort(instant: string, timeZone?: string, hour12 = true): string {
+export function formatDateTimeShort(
+  instant: string,
+  timeZone?: string,
+  hour12 = true,
+): string {
   const date = new Date(instant);
   if (Number.isNaN(date.getTime())) return instant;
   const dateHourFormat = dateTimeFormatter("en-US", {
@@ -113,7 +127,9 @@ export function formatRelativeHourShort(
   });
   const instantDay = Date.parse(`${dayFormat.format(instant)}T00:00:00Z`);
   const referenceDay = Date.parse(`${dayFormat.format(reference)}T00:00:00Z`);
-  const calendarDaysAgo = Math.round((referenceDay - instantDay) / (24 * HOUR_MS));
+  const calendarDaysAgo = Math.round(
+    (referenceDay - instantDay) / (24 * HOUR_MS),
+  );
   const hour = formatHourShort(hourStart, timeZone, hour12);
 
   if (calendarDaysAgo === 0) return `${hour} today`;

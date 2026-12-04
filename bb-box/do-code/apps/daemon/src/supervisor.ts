@@ -41,7 +41,9 @@ export async function supervise(options: SupervisorOptions): Promise<number> {
       fresh = false;
       if (await options.restore()) {
         await options.onBad();
-        options.log("The new daemon would not start, so the one before it is back.");
+        options.log(
+          "The new daemon would not start, so the one before it is back.",
+        );
         continue;
       }
     }

@@ -2,14 +2,23 @@ import { scopeThreadRef } from "~/model/environment";
 import { ThreadId } from "@do-code/shared/types";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
-import { openDiffFilePrimaryAction, resolveDiffPathForWorkspace } from "./diffFileActions";
-import { selectThreadRightPanelState, useRightPanelStore } from "./rightPanelStore";
+import {
+  openDiffFilePrimaryAction,
+  resolveDiffPathForWorkspace,
+} from "./diffFileActions";
+import {
+  selectThreadRightPanelState,
+  useRightPanelStore,
+} from "./rightPanelStore";
 
 const THREAD_REF = scopeThreadRef(ThreadId.make("thread-1"));
 
 describe("openDiffFilePrimaryAction", () => {
   beforeEach(() => {
-    useRightPanelStore.setState({ byThreadKey: {}, threadPanelVisibilityByThreadKey: {} });
+    useRightPanelStore.setState({
+      byThreadKey: {},
+      threadPanelVisibilityByThreadKey: {},
+    });
   });
 
   it("opens diff files in the thread file viewer", () => {
@@ -20,7 +29,10 @@ describe("openDiffFilePrimaryAction", () => {
     });
 
     expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, THREAD_REF),
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        THREAD_REF,
+      ),
     ).toMatchObject({
       isOpen: true,
       activeSurfaceId: "file:apps/web/src/components/DiffPanel.tsx",
@@ -36,7 +48,10 @@ describe("openDiffFilePrimaryAction", () => {
     });
 
     expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, THREAD_REF),
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        THREAD_REF,
+      ),
     ).toMatchObject({
       isOpen: true,
       activeSurfaceId: "file:Dockerfile",
@@ -66,29 +81,37 @@ describe("openDiffFilePrimaryAction", () => {
   it.each([
     { workspaceRoot: "/frontend", repositoryRoot: "/" },
     { workspaceRoot: "C:\\frontend", repositoryRoot: "C:\\" },
-  ])("handles filesystem roots: $repositoryRoot", ({ workspaceRoot, repositoryRoot }) => {
-    expect(
-      resolveDiffPathForWorkspace({
-        filePath: "frontend/index.ts",
-        workspaceRoot,
-        repositoryRoot,
-      }),
-    ).toBe("index.ts");
-  });
-
-  it.each(["backend/server.ts", "frontend2/app.ts", "frontend/../secret.ts", "C:secret.ts"])(
-    "does not open an out-of-project diff path: %s",
-    (filePath) => {
-      openDiffFilePrimaryAction({
-        threadRef: THREAD_REF,
-        filePath,
-        activeCwd: "/repo/frontend",
-        repositoryRoot: "/repo",
-      });
-
+  ])(
+    "handles filesystem roots: $repositoryRoot",
+    ({ workspaceRoot, repositoryRoot }) => {
       expect(
-        selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, THREAD_REF),
-      ).toMatchObject({ isOpen: false });
+        resolveDiffPathForWorkspace({
+          filePath: "frontend/index.ts",
+          workspaceRoot,
+          repositoryRoot,
+        }),
+      ).toBe("index.ts");
     },
   );
+
+  it.each([
+    "backend/server.ts",
+    "frontend2/app.ts",
+    "frontend/../secret.ts",
+    "C:secret.ts",
+  ])("does not open an out-of-project diff path: %s", (filePath) => {
+    openDiffFilePrimaryAction({
+      threadRef: THREAD_REF,
+      filePath,
+      activeCwd: "/repo/frontend",
+      repositoryRoot: "/repo",
+    });
+
+    expect(
+      selectThreadRightPanelState(
+        useRightPanelStore.getState().byThreadKey,
+        THREAD_REF,
+      ),
+    ).toMatchObject({ isOpen: false });
+  });
 });

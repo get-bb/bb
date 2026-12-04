@@ -18,14 +18,20 @@ export const SCRATCH_WORKSPACE_ROOT = "/scratch";
  * "No project": the server's scratch workspace. The client makes it once the thread list has
  * arrived.
  */
-export function scratchProject(scratchWorkspaceRoot: string): EnvironmentProject {
+export function scratchProject(
+  scratchWorkspaceRoot: string,
+): EnvironmentProject {
   return {
     id: SCRATCH_PROJECT_ID,
     title: "No project",
     workspaceRoot: scratchWorkspaceRoot,
     defaultModelSelection: null,
     defaultThreadEnvMode: "local",
-    projectIcon: { kind: "lucide", name: "message-square-dashed", color: "gray" },
+    projectIcon: {
+      kind: "lucide",
+      name: "message-square-dashed",
+      color: "gray",
+    },
     scripts: [],
     createdAt: SCRATCH_PROJECT_CREATED_AT,
     updatedAt: SCRATCH_PROJECT_CREATED_AT,

@@ -21,7 +21,13 @@ export function DiffFileStatus({
       }
       variant="ghost"
       size="sm"
-      icon={error ? <RotateCwIcon className="size-3.5" /> : <InfoIcon className="size-3.5" />}
+      icon={
+        error ? (
+          <RotateCwIcon className="size-3.5" />
+        ) : (
+          <InfoIcon className="size-3.5" />
+        )
+      }
       onClick={(event) => {
         event.stopPropagation();
         if (error) retry();

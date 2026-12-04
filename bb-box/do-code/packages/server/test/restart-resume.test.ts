@@ -26,13 +26,20 @@ async function server(): Promise<TestDeployment> {
 describe("a server that starts again", () => {
   it("carries on the runs that were under way at once", async () => {
     const first = await server();
-    const thread = await first.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {});
+    const thread = await first.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      {},
+    );
     await first.api("sawyer", "POST", `/api/v1/threads/${thread.id}/messages`, {
       text: "word ".repeat(1_000),
       requestId: "long",
     });
     await first.follow("sawyer", thread.id, (state) =>
-      state.messages.some((message) => message.role === "assistant" && message.status !== "done"),
+      state.messages.some(
+        (message) => message.role === "assistant" && message.status !== "done",
+      ),
     );
     await first.close();
 
@@ -45,7 +52,9 @@ describe("a server that starts again", () => {
       "GET",
       `/api/v1/threads/${thread.id}/state`,
     );
-    const after = state.messages.filter((message) => (message.createdAt ?? 0) >= back);
+    const after = state.messages.filter(
+      (message) => (message.createdAt ?? 0) >= back,
+    );
     expect(after.length).toBeGreaterThan(0);
     expect(after[0]!.role).toBe("assistant");
     // Begun before anything asked for the thread.

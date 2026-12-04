@@ -17,9 +17,14 @@ export function buildFileTreePathUpdates(
     .filter((path) => !next.has(path))
     .toSorted((left, right) => pathDepth(left) - pathDepth(right));
   for (const path of removedPaths) {
-    if (removedDirectoryRoots.some((directory) => path.startsWith(directory))) continue;
+    if (removedDirectoryRoots.some((directory) => path.startsWith(directory)))
+      continue;
     const recursive = path.endsWith("/");
-    updates.push({ type: "remove", path, ...(recursive ? { recursive: true } : {}) });
+    updates.push({
+      type: "remove",
+      path,
+      ...(recursive ? { recursive: true } : {}),
+    });
     if (recursive) removedDirectoryRoots.push(path);
   }
 

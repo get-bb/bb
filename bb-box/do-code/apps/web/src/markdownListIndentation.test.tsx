@@ -7,7 +7,9 @@ import { remarkNormalizeListItemIndentation } from "@do-code/shared/markdownList
 
 function renderMarkdown(markdown: string): string {
   return renderToStaticMarkup(
-    <ReactMarkdown remarkPlugins={[remarkGfm, remarkNormalizeListItemIndentation]}>
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm, remarkNormalizeListItemIndentation]}
+    >
       {markdown}
     </ReactMarkdown>,
   );
@@ -26,7 +28,9 @@ describe("remarkNormalizeListItemIndentation", () => {
     expect(html).not.toContain("<pre>");
     expect(html).toContain("<li>for (const step of rest.steps) {</li>");
     expect(html).toContain("<li>if (step.request.body) {</li>");
-    expect(html).toContain("<li>step.request.body = &quot;&lt;redacted&gt;&quot;;</li>");
+    expect(html).toContain(
+      "<li>step.request.body = &quot;&lt;redacted&gt;&quot;;</li>",
+    );
   });
 
   it("parses inline markdown in recovered list content", () => {

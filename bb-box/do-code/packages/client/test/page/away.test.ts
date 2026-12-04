@@ -39,11 +39,14 @@ describe("the page while its backend is away", () => {
     vi.useFakeTimers();
     const { backend, page } = await awayPage();
     backend.away(false);
-    const sending = page.call("threads.send", { threadId: THREAD, requestId: "req_1" });
+    const sending = page.call("threads.send", {
+      threadId: THREAD,
+      requestId: "req_1",
+    });
     await vi.advanceTimersByTimeAsync(0);
-    expect(backend.sentOf("threads.send").map((call) => call.input["requestId"])).toEqual([
-      "req_1",
-    ]);
+    expect(
+      backend.sentOf("threads.send").map((call) => call.input["requestId"]),
+    ).toEqual(["req_1"]);
     await sending;
   });
 
@@ -65,7 +68,9 @@ describe("the page while its backend is away", () => {
     const page = createPage(backend.host);
     await page.session.viewer();
     backend.away(true);
-    await expect(page.call("threads.list", {})).rejects.toBeInstanceOf(Unreached);
+    await expect(page.call("threads.list", {})).rejects.toBeInstanceOf(
+      Unreached,
+    );
     backend.away(false);
     await page.call("threads.list", {});
     expect(backend.sentOf("threads.list")).toHaveLength(2);
@@ -104,7 +109,11 @@ describe("the page while its backend is away", () => {
     vi.useFakeTimers();
     const { backend, viewer } = await awayPage();
     const abort = new AbortController();
-    const reading = viewer.call("threads.get", { threadId: "thr_9" }, { signal: abort.signal });
+    const reading = viewer.call(
+      "threads.get",
+      { threadId: "thr_9" },
+      { signal: abort.signal },
+    );
     const refused = expect(reading).rejects.toBeInstanceOf(GivenUp);
     await vi.advanceTimersByTimeAsync(1_000);
     abort.abort();
@@ -119,7 +128,10 @@ describe("the page while its backend is away", () => {
     const page = createPage(backend.host);
     const views = (await page.threadViews())!;
     let status = "";
-    const leave = views.follow(THREAD, (thread) => void (status = thread.status));
+    const leave = views.follow(
+      THREAD,
+      (thread) => void (status = thread.status),
+    );
     await expect.poll(() => status).toBe("live");
     vi.useFakeTimers();
     backend.backend("stopped");

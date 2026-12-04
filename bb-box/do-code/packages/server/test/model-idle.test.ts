@@ -1,6 +1,14 @@
-import type { Api, AssistantMessage, Model, StreamOptions } from "@earendil-works/pi-ai";
+import type {
+  Api,
+  AssistantMessage,
+  Model,
+  StreamOptions,
+} from "@earendil-works/pi-ai";
 import { createModels, type Provider } from "@earendil-works/pi-ai/models";
-import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai/providers/faux";
+import {
+  fauxAssistantMessage,
+  fauxProvider,
+} from "@earendil-works/pi-ai/providers/faux";
 import { AssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-stream";
 import { isRetryableAssistantError } from "@earendil-works/pi-ai/utils/retry";
 import { describe, expect, it } from "vitest";
@@ -19,14 +27,18 @@ type Behaviour = (
  * request that was given up on must have been let go of, not left open.
  */
 function scripted(behave: Behaviour) {
-  const faux = fauxProvider({ provider: "stub", models: [{ id: "one", name: "One" }] });
+  const faux = fauxProvider({
+    provider: "stub",
+    models: [{ id: "one", name: "One" }],
+  });
   const signals: AbortSignal[] = [];
-  const reply = () => (model: Model<Api>, _context: unknown, options?: StreamOptions) => {
-    if (options?.signal) signals.push(options.signal);
-    const stream = new AssistantMessageEventStream();
-    behave(model, options, stream);
-    return stream;
-  };
+  const reply =
+    () => (model: Model<Api>, _context: unknown, options?: StreamOptions) => {
+      if (options?.signal) signals.push(options.signal);
+      const stream = new AssistantMessageEventStream();
+      behave(model, options, stream);
+      return stream;
+    };
   const provider = {
     ...faux.provider,
     getModels: () => faux.provider.getModels(),
@@ -61,7 +73,11 @@ async function ask(
   model: Model<Api>,
   signal?: AbortSignal,
 ) {
-  const stream = models.streamSimple(model, { messages: [] }, signal ? { signal } : {});
+  const stream = models.streamSimple(
+    model,
+    { messages: [] },
+    signal ? { signal } : {},
+  );
   const seen: string[] = [];
   for await (const event of stream) seen.push(event.type);
   return { message: await stream.result(), seen };
@@ -106,7 +122,12 @@ describe("a request to a model that nothing comes of", () => {
         // Ten times the limit in all, never more than half of it apart.
         for (let i = 0; i < 20; i++) {
           await sleep(30);
-          stream.push({ type: "text_delta", contentIndex: 0, delta: ".", partial });
+          stream.push({
+            type: "text_delta",
+            contentIndex: 0,
+            delta: ".",
+            partial,
+          });
         }
         const done = answer(m, "slow but there");
         stream.push({ type: "done", reason: "stop", message: done });
@@ -125,7 +146,10 @@ describe("a request to a model that nothing comes of", () => {
         // A provider that thinks out of sight and says only that it is still at it.
         for (let i = 0; i < 8; i++) {
           await sleep(30);
-          await options?.onProviderStreamEvent?.({ type: "response.in_progress" }, m);
+          await options?.onProviderStreamEvent?.(
+            { type: "response.in_progress" },
+            m,
+          );
         }
         const done = answer(m, "thought it over");
         stream.push({ type: "done", reason: "stop", message: done });
@@ -225,6 +249,8 @@ describe("the sign-in a request is made with", () => {
     );
     const { message } = await ask(thread.models, model);
     expect(asked).toBe(3);
-    expect(message.errorMessage).toBe("The database did not answer within 30 s.");
+    expect(message.errorMessage).toBe(
+      "The database did not answer within 30 s.",
+    );
   });
 });

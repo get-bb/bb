@@ -24,13 +24,20 @@ import type { Viewer } from "./viewer.ts";
 export { isUploadId, uploadKey };
 
 /** An upload as the gateway tells of it (`uploads.about`). */
-export type UploadAbout = { size: number; contentType: string | null; uploadedAt: number };
+export type UploadAbout = {
+  size: number;
+  contentType: string | null;
+  uploadedAt: number;
+};
 
 /** The person's own uploads, as the gateway keeps them: the `uploads` operations. */
 export type UploadsBackend = {
   about(viewer: Viewer, id: string): Promise<UploadAbout | undefined>;
   /** The upload with its bytes in base64, or undefined. */
-  read(viewer: Viewer, id: string): Promise<(UploadAbout & { data: string }) | undefined>;
+  read(
+    viewer: Viewer,
+    id: string,
+  ): Promise<(UploadAbout & { data: string }) | undefined>;
   delete(viewer: Viewer, id: string): Promise<void>;
 };
 
@@ -78,7 +85,9 @@ export type Uploads = {
   ): Promise<SentAttachments>;
 };
 
-export function createUploads(backend: UploadsBackend = gatewayUploads): Uploads {
+export function createUploads(
+  backend: UploadsBackend = gatewayUploads,
+): Uploads {
   return {
     async attached(viewer, attachments) {
       const images: MessageImage[] = [];
@@ -100,15 +109,20 @@ export function createUploads(backend: UploadsBackend = gatewayUploads): Uploads
             );
           }
           if (images.length >= MAX_MESSAGE_IMAGES) {
-            throw new Error(`A message can carry up to ${MAX_MESSAGE_IMAGES} pictures.`);
+            throw new Error(
+              `A message can carry up to ${MAX_MESSAGE_IMAGES} pictures.`,
+            );
           }
-          const stored = about === undefined ? undefined : await backend.read(viewer, id);
+          const stored =
+            about === undefined ? undefined : await backend.read(viewer, id);
           if (stored === undefined) {
             throw new Error(
               `"${attachment.name}" did not arrive. Attach it again and send once more.`,
             );
           }
-          const mimeType = (stored.contentType ?? attachment.mimeType).toLowerCase();
+          const mimeType = (
+            stored.contentType ?? attachment.mimeType
+          ).toLowerCase();
           if (!(MESSAGE_IMAGE_TYPES as readonly string[]).includes(mimeType)) {
             throw new Error("A picture must be a PNG, JPEG, WebP or GIF.");
           }
@@ -133,7 +147,9 @@ export function createUploads(backend: UploadsBackend = gatewayUploads): Uploads
         });
       }
       if (images.length > MAX_MESSAGE_IMAGES) {
-        throw new Error(`A message can carry up to ${MAX_MESSAGE_IMAGES} pictures.`);
+        throw new Error(
+          `A message can carry up to ${MAX_MESSAGE_IMAGES} pictures.`,
+        );
       }
       if (chars > MAX_MESSAGE_IMAGE_CHARS) {
         throw new Error(
@@ -141,13 +157,17 @@ export function createUploads(backend: UploadsBackend = gatewayUploads): Uploads
         );
       }
       if (files.length > MAX_MESSAGE_FILES) {
-        throw new Error(`A message can carry up to ${MAX_MESSAGE_FILES} files.`);
+        throw new Error(
+          `A message can carry up to ${MAX_MESSAGE_FILES} files.`,
+        );
       }
       return {
         ...(images.length === 0 ? {} : { images }),
         ...(files.length === 0 ? {} : { files }),
         sent: async () => {
-          await Promise.all(spent.map((id) => backend.delete(viewer, id).catch(() => {})));
+          await Promise.all(
+            spent.map((id) => backend.delete(viewer, id).catch(() => {})),
+          );
         },
       };
     },

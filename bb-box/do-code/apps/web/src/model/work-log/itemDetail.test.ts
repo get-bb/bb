@@ -42,7 +42,10 @@ describe("tool output images", () => {
     ]);
     expect(turnItemOutputText(screenshot)).toBe("Captured the home screen.");
     expect(
-      turnItemOutputText({ ...screenshot, output: { content: [screenshot.output.content[1]] } }),
+      turnItemOutputText({
+        ...screenshot,
+        output: { content: [screenshot.output.content[1]] },
+      }),
     ).toBeNull();
   });
 
@@ -57,11 +60,18 @@ describe("tool output images", () => {
       type: "image",
       file: { filePath: "/tmp/blk.png", type: "image/png", sizeBytes: 1024 },
     };
-    const item = { ...screenshot, toolName: "Read", viewedImagePath: "/tmp/blk.png", output };
+    const item = {
+      ...screenshot,
+      toolName: "Read",
+      viewedImagePath: "/tmp/blk.png",
+      output,
+    };
 
     expect(turnItemOutputImages(item)).toEqual([]);
     expect(turnItemOutputText(item)).toBeNull();
-    expect(turnItemOutputText({ ...item, viewedImagePath: undefined })).toBe("[image]");
+    expect(turnItemOutputText({ ...item, viewedImagePath: undefined })).toBe(
+      "[image]",
+    );
   });
 
   it("keeps accompanying text and literal image markers when the file has a preview", () => {
@@ -71,9 +81,13 @@ describe("tool output images", () => {
         screenshot.output.content[1],
       ],
     };
-    expect(turnItemOutputText({ ...screenshot, viewedImagePath: "/tmp/blk.png", output })).toBe(
-      "Read /tmp/blk.png. Literal marker: [image]",
-    );
+    expect(
+      turnItemOutputText({
+        ...screenshot,
+        viewedImagePath: "/tmp/blk.png",
+        output,
+      }),
+    ).toBe("Read /tmp/blk.png. Literal marker: [image]");
   });
 
   it("keeps placeholders for unserved images in a list despite a file preview", () => {
@@ -83,9 +97,15 @@ describe("tool output images", () => {
       screenshot.output.content[1],
       { type: "image", mimeType: "image/svg+xml" },
     ];
-    for (const output of [blocks, { content: blocks }, { content: blocks, isError: false }]) {
+    for (const output of [
+      blocks,
+      { content: blocks },
+      { content: blocks, isError: false },
+    ]) {
       const item = { ...screenshot, viewedImagePath: "/tmp/blk.png", output };
-      expect(turnItemOutputText(item)).toBe("Read /tmp/blk.png.\n[image]\n[image]");
+      expect(turnItemOutputText(item)).toBe(
+        "Read /tmp/blk.png.\n[image]\n[image]",
+      );
       expect(turnItemOutputImages(item)).toHaveLength(1);
     }
   });

@@ -23,9 +23,15 @@ import {
 
 const now = DateTime.makeUnsafe("2026-04-20T00:00:00.000Z");
 
-const decodeOrchestrationV2Command = Schema.decodeUnknownSync(OrchestrationV2Command);
-const decodeOrchestrationV2TurnItem = Schema.decodeUnknownSync(OrchestrationV2TurnItem);
-const decodeOrchestrationV2Subagent = Schema.decodeUnknownSync(OrchestrationV2Subagent);
+const decodeOrchestrationV2Command = Schema.decodeUnknownSync(
+  OrchestrationV2Command,
+);
+const decodeOrchestrationV2TurnItem = Schema.decodeUnknownSync(
+  OrchestrationV2TurnItem,
+);
+const decodeOrchestrationV2Subagent = Schema.decodeUnknownSync(
+  OrchestrationV2Subagent,
+);
 const decodeOrchestrationV2ThreadProjection = Schema.decodeUnknownSync(
   OrchestrationV2ThreadProjection,
 );
@@ -40,7 +46,10 @@ describe("orchestration V2 contracts", () => {
         projectId: "project-1",
         title: "Thread",
         providerInstanceId: "codex",
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5-codex" },
+        modelSelection: {
+          instanceId: ProviderInstanceId.make("codex"),
+          model: "gpt-5-codex",
+        },
         runtimeMode: "full-access",
         branch: null,
         worktreePath: null,
@@ -75,7 +84,11 @@ describe("orchestration V2 contracts", () => {
           nodeId: "node-command-1",
           providerThreadId: "provider-thread-1",
           providerTurnId: "provider-turn-1",
-          nativeItemRef: { driver: "codex", nativeId: "item-command-1", strength: "strong" },
+          nativeItemRef: {
+            driver: "codex",
+            nativeId: "item-command-1",
+            strength: "strong",
+          },
           parentItemId: null,
           ordinal: 1,
           status: "completed",
@@ -102,7 +115,11 @@ describe("orchestration V2 contracts", () => {
             nodeId: "node-command-1",
             providerThreadId: "provider-thread-1",
             providerTurnId: "provider-turn-1",
-            nativeItemRef: { driver: "codex", nativeId: "item-command-1", strength: "strong" },
+            nativeItemRef: {
+              driver: "codex",
+              nativeId: "item-command-1",
+              strength: "strong",
+            },
             parentItemId: null,
             ordinal: 1,
             status: "completed",
@@ -123,7 +140,9 @@ describe("orchestration V2 contracts", () => {
       updatedAt: now,
     });
 
-    expect(projection.turnItems.map((item) => item.type)).toEqual(["command_execution"]);
+    expect(projection.turnItems.map((item) => item.type)).toEqual([
+      "command_execution",
+    ]);
   });
 
   it("accepts a thread Stop without a client-resolved run", () => {
@@ -255,7 +274,11 @@ describe("orchestration V2 contracts", () => {
       nodeId: "node-file-change-1",
       providerThreadId: "provider-thread-1",
       providerTurnId: "provider-turn-1",
-      nativeItemRef: { driver: "codex", nativeId: "item-file-change-1", strength: "strong" },
+      nativeItemRef: {
+        driver: "codex",
+        nativeId: "item-file-change-1",
+        strength: "strong",
+      },
       parentItemId: null,
       ordinal: 3,
       status: "completed",
@@ -276,7 +299,11 @@ describe("orchestration V2 contracts", () => {
       nodeId: "node-dynamic-1",
       providerThreadId: "provider-thread-1",
       providerTurnId: "provider-turn-1",
-      nativeItemRef: { driver: "codex", nativeId: "item-dynamic-1", strength: "strong" },
+      nativeItemRef: {
+        driver: "codex",
+        nativeId: "item-dynamic-1",
+        strength: "strong",
+      },
       parentItemId: null,
       ordinal: 4,
       status: "completed",
@@ -333,7 +360,9 @@ describe("orchestration V2 contracts", () => {
       updatedAt: now,
       failure: { ...errorItem.failure, class: "usage_limit" },
     });
-    expect(usageLimited.type === "error" && usageLimited.failure.class).toBe("usage_limit");
+    expect(usageLimited.type === "error" && usageLimited.failure.class).toBe(
+      "usage_limit",
+    );
     expect(() =>
       decodeOrchestrationV2TurnItem({
         ...errorItem,
@@ -428,11 +457,16 @@ describe("orchestration V2 contracts", () => {
     const decode = Schema.decodeUnknownSync(OrchestrationV2Subagent);
 
     expect(decode(appOwnedSubagent).completionWake).toBeUndefined();
-    expect(decode({ ...appOwnedSubagent, completionWake: "always" }).completionWake).toBe("always");
-    expect(decode({ ...appOwnedSubagent, completionWake: "settled_only" }).completionWake).toBe(
-      "settled_only",
-    );
-    expect(() => decode({ ...appOwnedSubagent, completionWake: "sometimes" })).toThrow();
+    expect(
+      decode({ ...appOwnedSubagent, completionWake: "always" }).completionWake,
+    ).toBe("always");
+    expect(
+      decode({ ...appOwnedSubagent, completionWake: "settled_only" })
+        .completionWake,
+    ).toBe("settled_only");
+    expect(() =>
+      decode({ ...appOwnedSubagent, completionWake: "sometimes" }),
+    ).toThrow();
   });
 
   it("decodes orchestration lifecycle turn items for compaction, handoff, and fork UI", () => {
@@ -514,8 +548,12 @@ describe("orchestration V2 contracts", () => {
     expect(ProjectId.make("project-1")).toBe("project-1");
     expect(MessageId.make("message-1")).toBe("message-1");
     expect(NodeId.make("node-1")).toBe("node-1");
-    expect(ProviderThreadId.make("provider-thread-1")).toBe("provider-thread-1");
+    expect(ProviderThreadId.make("provider-thread-1")).toBe(
+      "provider-thread-1",
+    );
     expect(CheckpointRef.make("git-ref-1")).toBe("git-ref-1");
-    expect(ContextTransferId.make("context-transfer-1")).toBe("context-transfer-1");
+    expect(ContextTransferId.make("context-transfer-1")).toBe(
+      "context-transfer-1",
+    );
   });
 });

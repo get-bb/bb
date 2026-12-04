@@ -5,14 +5,19 @@ const textEncoder = new TextEncoder();
 export type PastedTextDisposition = "attachment" | "inline";
 
 export function isPasteAsTextShortcut(
-  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
+  event: Pick<
+    KeyboardEvent,
+    "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey"
+  >,
   macPlatform: boolean,
 ): boolean {
   return (
     event.key.toLowerCase() === "v" &&
     event.shiftKey &&
     !event.altKey &&
-    (macPlatform ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)
+    (macPlatform
+      ? event.metaKey && !event.ctrlKey
+      : event.ctrlKey && !event.metaKey)
   );
 }
 
@@ -38,17 +43,24 @@ export function pastedTextDisposition(input: {
   readonly bypassAutoAttachment?: boolean;
   readonly wouldExceedInputLimit?: boolean;
 }): PastedTextDisposition {
-  if (input.bypassAutoAttachment || !input.canAttach || input.text.length === 0) {
+  if (
+    input.bypassAutoAttachment ||
+    !input.canAttach ||
+    input.text.length === 0
+  ) {
     return "inline";
   }
   return input.wouldExceedInputLimit ||
     input.text.length >= PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES ||
-    textEncoder.encode(input.text).byteLength >= PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES
+    textEncoder.encode(input.text).byteLength >=
+      PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES
     ? "attachment"
     : "inline";
 }
 
-export function nextPastedTextFileName(existingNames: ReadonlyArray<string>): string {
+export function nextPastedTextFileName(
+  existingNames: ReadonlyArray<string>,
+): string {
   const names = new Set(existingNames.map((name) => name.toLowerCase()));
   if (!names.has("pasted-text.txt")) {
     return "pasted-text.txt";

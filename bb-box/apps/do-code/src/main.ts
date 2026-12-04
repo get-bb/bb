@@ -16,7 +16,12 @@
  * the app's own secret (`appSecret()`), which the platform keeps apart from the data folder.
  */
 import { hkdfSync } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -47,17 +52,23 @@ import { ERRORS } from "./catalog.ts";
 
 const env = (name: string) => {
   const value = process.env[name];
-  if (value === undefined || value === "") throw new Error(`${name} is not set.`);
+  if (value === undefined || value === "")
+    throw new Error(`${name} is not set.`);
   return value;
 };
 
 /** The catalog this backend serves, as app-kit takes it: the schemas are the platform's. */
-const catalog = JSON.parse(readFileSync(new URL("../api.json", import.meta.url), "utf8")) as {
+const catalog = JSON.parse(
+  readFileSync(new URL("../api.json", import.meta.url), "utf8"),
+) as {
   name: string;
   permissions: Api["permissions"];
   operations: Record<
     string,
-    Omit<Operation, "input" | "output"> & { input: JsonSchema; output: JsonSchema }
+    Omit<Operation, "input" | "output"> & {
+      input: JsonSchema;
+      output: JsonSchema;
+    }
   >;
   topics: Record<string, Omit<Topic, "events">>;
 };
@@ -71,7 +82,10 @@ const api = {
     ]),
   ),
   topics: Object.fromEntries(
-    Object.entries(catalog.topics).map(([name, topic]) => [name, { ...topic, events: {} }]),
+    Object.entries(catalog.topics).map(([name, topic]) => [
+      name,
+      { ...topic, events: {} },
+    ]),
   ),
 } satisfies Api;
 
@@ -82,7 +96,12 @@ const api = {
  */
 const revokeFault = process.env["DOCODE_REVOKE_FAULT"];
 const revokeFaulted = async () => {
-  if (revokeFault === undefined || revokeFault === "" || !existsSync(revokeFault)) return;
+  if (
+    revokeFault === undefined ||
+    revokeFault === "" ||
+    !existsSync(revokeFault)
+  )
+    return;
   appendFileSync(`${revokeFault}.tries`, "try\n");
   let says = "";
   try {
@@ -90,8 +109,10 @@ const revokeFaulted = async () => {
   } catch {
     return;
   }
-  if (says === "refuse") throw new Error("The platform refused the revoke (DOCODE_REVOKE_FAULT).");
-  while (existsSync(revokeFault)) await new Promise((resolve) => setTimeout(resolve, 100));
+  if (says === "refuse")
+    throw new Error("The platform refused the revoke (DOCODE_REVOKE_FAULT).");
+  while (existsSync(revokeFault))
+    await new Promise((resolve) => setTimeout(resolve, 100));
 };
 
 /**
@@ -105,10 +126,14 @@ const builtin =
     ? builtinPlugins
     : await (async () => {
         const { providers } = (await import(testProviders)) as {
-          providers: NonNullable<Parameters<typeof createModelAccessPlugin>[0]>["providers"];
+          providers: NonNullable<
+            Parameters<typeof createModelAccessPlugin>[0]
+          >["providers"];
         };
         return builtinPlugins.map((plugin) =>
-          plugin.manifest.id === "model-access" ? createModelAccessPlugin({ providers }) : plugin,
+          plugin.manifest.id === "model-access"
+            ? createModelAccessPlugin({ providers })
+            : plugin,
         );
       })();
 // Threads work on a computer in the Machines app (machines.ts).
@@ -142,17 +167,17 @@ const deployment = createNodeDeployment({
     // One item at a time, numbered by the backend (`ThreadMark`): one whose answer is late is
     // followed by a `reread`.
     thread: async (threadId, item) =>
-      publish(api, "thread", threadId, item as never, { timeoutMs: 5000 }).catch(
-        (error: unknown) => {
-          throw oneLine(error);
-        },
-      ),
+      publish(api, "thread", threadId, item as never, {
+        timeoutMs: 5000,
+      }).catch((error: unknown) => {
+        throw oneLine(error);
+      }),
     member: async (userId, event) => {
-      await publish(api, "member", userId, event as never, { timeoutMs: 5000 }).catch(
-        (error: unknown) => {
-          throw oneLine(error);
-        },
-      );
+      await publish(api, "member", userId, event as never, {
+        timeoutMs: 5000,
+      }).catch((error: unknown) => {
+        throw oneLine(error);
+      });
     },
     revoke: async (threadId, userId, message) => {
       await revokeFaulted();
@@ -174,7 +199,10 @@ const memberOf = (caller: Caller): Member => ({
 /** Do Code's failure as the error its operation declares; anything else is the backend's. */
 const declared = (error: unknown): never => {
   if (error instanceof OpError) {
-    throw new AppError(ERRORS[error.code as keyof typeof ERRORS] ?? "Invalid", error.message);
+    throw new AppError(
+      ERRORS[error.code as keyof typeof ERRORS] ?? "Invalid",
+      error.message,
+    );
   }
   throw error;
 };
@@ -185,7 +213,9 @@ const handlers = Object.fromEntries(
   Object.keys(api.operations).map((name) => [
     name,
     (input: unknown, caller: Caller) =>
-      deployment.call(memberOf(caller), doCodeNames.get(name) ?? name, input).catch(declared),
+      deployment
+        .call(memberOf(caller), doCodeNames.get(name) ?? name, input)
+        .catch(declared),
   ]),
 );
 
@@ -194,7 +224,8 @@ const handlers = Object.fromEntries(
  * at first), so that a removal made while this backend was down still reaches it. A member is
  * one here from their first call (`Deployment.admit`), and one removed is never admitted again.
  */
-const cursorOf = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").trim() : "0");
+const cursorOf = (file: string) =>
+  existsSync(file) ? readFileSync(file, "utf8").trim() : "0";
 const removalsAt = join(env("BB_DATA_DIR"), "removals-cursor");
 const unfollowRemovals = followRemovals({
   after: cursorOf(removalsAt),
@@ -220,7 +251,10 @@ const followJobs = async (attempt = 0): Promise<void> => {
     });
     if (stopping) unfollowJobs();
   } catch {
-    setTimeout(() => void followJobs(attempt + 1), Math.min(30_000, 500 * 2 ** attempt)).unref();
+    setTimeout(
+      () => void followJobs(attempt + 1),
+      Math.min(30_000, 500 * 2 ** attempt),
+    ).unref();
   }
 };
 void followJobs();
@@ -242,12 +276,18 @@ function oneLine(error: unknown): Error {
  */
 const openRoute =
   (route: "pages" | "uploads") =>
-  async (request: IncomingMessage, response: ServerResponse, _caller: null, path: string) => {
+  async (
+    request: IncomingMessage,
+    response: ServerResponse,
+    _caller: null,
+    path: string,
+  ) => {
     const query = new URL(request.url ?? "/", "http://backend").search;
     const headers = new Headers();
     for (const [name, value] of Object.entries(request.headers)) {
       if (value === undefined) continue;
-      for (const one of Array.isArray(value) ? value : [value]) headers.append(name, one);
+      for (const one of Array.isArray(value) ? value : [value])
+        headers.append(name, one);
     }
     const withBody = request.method !== "GET" && request.method !== "HEAD";
     const answer = await deployment.serveLink(
@@ -255,7 +295,9 @@ const openRoute =
       new Request(`http://backend${path === "" ? "/" : path}${query}`, {
         method: request.method ?? "GET",
         headers,
-        ...(withBody ? { body: Readable.toWeb(request) as ReadableStream, duplex: "half" } : {}),
+        ...(withBody
+          ? { body: Readable.toWeb(request) as ReadableStream, duplex: "half" }
+          : {}),
       } as RequestInit),
     );
     response.writeHead(answer.status, Object.fromEntries(answer.headers));
@@ -273,7 +315,10 @@ const server = serve(api, handlers as never, {
   maySubscribe: {
     thread: (key, caller) => deployment.mayRead(memberOf(caller), key),
   },
-  open: { "/pages": { http: openRoute("pages") }, "/uploads": { http: openRoute("uploads") } },
+  open: {
+    "/pages": { http: openRoute("pages") },
+    "/uploads": { http: openRoute("uploads") },
+  },
 });
 /** How long the drain waits for what is under way: within the manifest's `stopSeconds` (10). */
 const DRAIN_MS = 6000;

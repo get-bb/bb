@@ -1,7 +1,10 @@
 import { FileDiff } from "@pierre/diffs/react";
 
 import { useRenderedAppearance } from "../../hooks/useTheme";
-import { resolveDiffThemeName, resolveFileDiffPath } from "../../lib/diffRendering";
+import {
+  resolveDiffThemeName,
+  resolveFileDiffPath,
+} from "../../lib/diffRendering";
 import { getRenderablePatch } from "../../lib/renderablePatch";
 import { PREFERRED_HIGHLIGHTER } from "../../lib/syntaxHighlighting";
 import {
@@ -12,7 +15,11 @@ import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
 
 // do-code: a review comment's diff, apart from the timeline so that the diff viewer loads only
 // for a message that has one.
-export default function ReviewCommentPatch({ comment }: { comment: ReviewCommentContext }) {
+export default function ReviewCommentPatch({
+  comment,
+}: {
+  comment: ReviewCommentContext;
+}) {
   const renderedAppearance = useRenderedAppearance();
   const renderablePatch = getRenderablePatch(
     buildReviewCommentRenderablePatch(comment),

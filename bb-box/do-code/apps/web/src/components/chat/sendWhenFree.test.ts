@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { flag, sendLine, wordsGivenBack, type Flag, type Pressed } from "./sendWhenFree";
+import {
+  flag,
+  sendLine,
+  wordsGivenBack,
+  type Flag,
+  type Pressed,
+} from "./sendWhenFree";
 
 const ticks = async (count = 10) => {
   for (let tick = 0; tick < count; tick++) await Promise.resolve();
@@ -58,7 +64,9 @@ describe("a send that waits", () => {
     one.composer.words = "And one more thing";
     const going = one.press();
     expect(one.composer.words).toBe("");
-    expect(one.line.waiting().map((pressed) => pressed.message)).toEqual(["And one more thing"]);
+    expect(one.line.waiting().map((pressed) => pressed.message)).toEqual([
+      "And one more thing",
+    ]);
     one.composer.words = "something else, written after";
     one.inFlight.current = false;
     await going;
@@ -133,7 +141,10 @@ describe("a send that waits", () => {
     const first = one.press();
     one.composer.words = "second";
     const second = one.press();
-    expect(one.line.waiting().map((pressed) => pressed.message)).toEqual(["first", "second"]);
+    expect(one.line.waiting().map((pressed) => pressed.message)).toEqual([
+      "first",
+      "second",
+    ]);
     // A send that, like the page's, holds the next until it is answered.
     one.inFlight.current = false;
     await first;
@@ -148,7 +159,12 @@ describe("a send that waits", () => {
     const fourth = one.press();
     one.busy.current = false;
     await Promise.all([third, fourth]);
-    expect(one.sent.map((sent) => sent.words)).toEqual(["first", "second", "third", "fourth"]);
+    expect(one.sent.map((sent) => sent.words)).toEqual([
+      "first",
+      "second",
+      "third",
+      "fourth",
+    ]);
   });
 
   it("a message the page refuses when its turn comes is given back", async () => {

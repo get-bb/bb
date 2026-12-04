@@ -18,9 +18,18 @@ import { Settings } from "./settings.ts";
 
 export interface DbShape {
   readonly file: string;
-  readonly all: <Row>(sql: string, ...params: ReadonlyArray<SQLInputValue>) => Array<Row>;
-  readonly get: <Row>(sql: string, ...params: ReadonlyArray<SQLInputValue>) => Row | undefined;
-  readonly run: (sql: string, ...params: ReadonlyArray<SQLInputValue>) => number;
+  readonly all: <Row>(
+    sql: string,
+    ...params: ReadonlyArray<SQLInputValue>
+  ) => Array<Row>;
+  readonly get: <Row>(
+    sql: string,
+    ...params: ReadonlyArray<SQLInputValue>
+  ) => Row | undefined;
+  readonly run: (
+    sql: string,
+    ...params: ReadonlyArray<SQLInputValue>
+  ) => number;
   readonly exec: (sql: string) => void;
 }
 
@@ -107,8 +116,11 @@ export class Db extends Context.Service<Db, DbShape>()("bb-box/Db") {
             db = open(file);
             // A file that is not a database, or a damaged one, fails here rather than later. The
             // file is small (accounts, sessions, invitations), so the check is quick.
-            const check = db.prepare("pragma quick_check").get() as { quick_check: string };
-            if (check.quick_check !== "ok") throw new Error("database disk image is malformed");
+            const check = db.prepare("pragma quick_check").get() as {
+              quick_check: string;
+            };
+            if (check.quick_check !== "ok")
+              throw new Error("database disk image is malformed");
           } catch (error) {
             db?.close();
             throw new CannotStart(
@@ -127,7 +139,8 @@ export class Db extends Context.Service<Db, DbShape>()("bb-box/Db") {
           connection.prepare(sql).all(...params) as Array<Row>,
         get: <Row>(sql: string, ...params: ReadonlyArray<SQLInputValue>) =>
           connection.prepare(sql).get(...params) as Row | undefined,
-        run: (sql, ...params) => Number(connection.prepare(sql).run(...params).changes),
+        run: (sql, ...params) =>
+          Number(connection.prepare(sql).run(...params).changes),
         exec: (sql) => connection.exec(sql),
       });
     }),

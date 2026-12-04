@@ -7,12 +7,16 @@ const loadCustomSnoozeDialog = () => import("./CustomSnoozeDialogPanel");
 const CustomSnoozeDialog = lazy(loadCustomSnoozeDialog);
 
 type Request = { readonly resolve: (choice: SnoozeChoice | null) => void };
-const useRequest = create<{ request: Request | null }>(() => ({ request: null }));
+const useRequest = create<{ request: Request | null }>(() => ({
+  request: null,
+}));
 
 export function requestCustomSnooze(): Promise<SnoozeChoice | null> {
   void loadCustomSnoozeDialog();
   useRequest.getState().request?.resolve(null);
-  return new Promise((resolve) => useRequest.setState({ request: { resolve } }));
+  return new Promise((resolve) =>
+    useRequest.setState({ request: { resolve } }),
+  );
 }
 
 function finish(choice: SnoozeChoice | null) {

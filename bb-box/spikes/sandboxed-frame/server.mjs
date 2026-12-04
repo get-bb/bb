@@ -50,7 +50,9 @@ createServer(async (req, res) => {
       })
       .end(shell);
   if (url.pathname === "/apps/hello/main.js")
-    return res.writeHead(200, { "content-type": "text/javascript", ...cors }).end(main);
+    return res
+      .writeHead(200, { "content-type": "text/javascript", ...cors })
+      .end(main);
   if (url.pathname === "/apps/hello/dep.js")
     return res
       .writeHead(200, { "content-type": "text/javascript", ...cors })
@@ -63,16 +65,20 @@ createServer(async (req, res) => {
       })
       .end(app);
   if (url.pathname === "/api/whoami")
-    return res.writeHead(200, { "content-type": "application/json", ...cors }).end(
-      JSON.stringify({
-        cookie: req.headers.cookie ? "sent" : "not sent",
-        origin: req.headers.origin ?? null,
-      }),
-    );
+    return res
+      .writeHead(200, { "content-type": "application/json", ...cors })
+      .end(
+        JSON.stringify({
+          cookie: req.headers.cookie ? "sent" : "not sent",
+          origin: req.headers.origin ?? null,
+        }),
+      );
   if (url.pathname === "/api/stream") {
     res.writeHead(200, { "content-type": "text/event-stream", ...cors });
     for (let i = 0; i < 3; i++) {
-      res.write(`data: ${i} auth=${req.headers.authorization} origin=${req.headers.origin}\n\n`);
+      res.write(
+        `data: ${i} auth=${req.headers.authorization} origin=${req.headers.origin}\n\n`,
+      );
       await new Promise((r) => setTimeout(r, 150));
     }
     return res.end();

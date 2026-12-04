@@ -10,14 +10,18 @@ describe("isSoftwareRenderer", () => {
       ),
     ).toBe(true);
     expect(isSoftwareRenderer("llvmpipe (LLVM 15.0.7, 256 bits)")).toBe(true);
-    expect(isSoftwareRenderer("ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11)")).toBe(
-      true,
-    );
+    expect(
+      isSoftwareRenderer(
+        "ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11)",
+      ),
+    ).toBe(true);
   });
 
   it("passes GPUs", () => {
     expect(
-      isSoftwareRenderer("ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)"),
+      isSoftwareRenderer(
+        "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+      ),
     ).toBe(false);
     expect(isSoftwareRenderer("NVIDIA GeForce RTX 4070/PCIe/SSE2")).toBe(false);
   });

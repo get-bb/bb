@@ -27,28 +27,31 @@ describe("markdownFileCopyMenuItems", () => {
       relative: null,
       full: "/Users/jordan/project/src/main.ts",
     },
-  ])("offers accurate clipboard values for $name", ({ href, cwd, relative, full }) => {
-    const meta = resolveMarkdownFileLinkMeta(href, cwd);
-    expect(meta).not.toBeNull();
-    if (!meta) throw new Error(`Expected a file link for ${href}`);
+  ])(
+    "offers accurate clipboard values for $name",
+    ({ href, cwd, relative, full }) => {
+      const meta = resolveMarkdownFileLinkMeta(href, cwd);
+      expect(meta).not.toBeNull();
+      if (!meta) throw new Error(`Expected a file link for ${href}`);
 
-    expect(markdownFileCopyMenuItems(meta)).toEqual([
-      ...(relative === null
-        ? []
-        : [
-            {
-              id: "copy-relative",
-              label: "Copy relative path",
-              value: relative,
-              title: "Relative path",
-            },
-          ]),
-      {
-        id: "copy-full",
-        label: "Copy full path",
-        value: full,
-        title: "Full path",
-      },
-    ]);
-  });
+      expect(markdownFileCopyMenuItems(meta)).toEqual([
+        ...(relative === null
+          ? []
+          : [
+              {
+                id: "copy-relative",
+                label: "Copy relative path",
+                value: relative,
+                title: "Relative path",
+              },
+            ]),
+        {
+          id: "copy-full",
+          label: "Copy full path",
+          value: full,
+          title: "Full path",
+        },
+      ]);
+    },
+  );
 });

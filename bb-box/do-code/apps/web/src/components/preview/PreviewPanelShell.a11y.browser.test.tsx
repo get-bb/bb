@@ -15,7 +15,10 @@ async function renderPanel(
   await screen.rerender(
     <Dialog isOpen onOpenChange={() => {}} aria-label="Workspace">
       {present ? (
-        <PreviewPanelShell mode={mode} {...(open === undefined ? {} : { open })}>
+        <PreviewPanelShell
+          mode={mode}
+          {...(open === undefined ? {} : { open })}
+        >
           <input aria-label="Preview URL" />
           <button type="button">Reload preview</button>
         </PreviewPanelShell>
@@ -53,7 +56,9 @@ function nextFrame() {
 // Tabbing past the dialog's last control wraps to its first tabbable
 // descendant, which skips anything inert.
 async function enterFocusScope() {
-  const toggle = document.querySelector<HTMLElement>('[aria-label="Toggle right panel"]')!;
+  const toggle = document.querySelector<HTMLElement>(
+    '[aria-label="Toggle right panel"]',
+  )!;
   await act(async () => toggle.focus());
   await userEvent.tab();
   await act(nextFrame);
@@ -63,14 +68,18 @@ describe("right panel keyboard access", () => {
   it("skips collapsed controls and restores access after reopening", async () => {
     await using screen = await render(null);
     await renderPanel(screen, false);
-    const outside = document.querySelector<HTMLElement>('[data-testid="outside"]')!;
+    const outside = document.querySelector<HTMLElement>(
+      '[data-testid="outside"]',
+    )!;
     expect(document.activeElement).toBe(outside);
     await enterFocusScope();
     expect(document.activeElement).toBe(outside);
 
     await renderPanel(screen, true);
     await enterFocusScope();
-    expect(document.activeElement).toBe(document.querySelector('[aria-label="Preview URL"]'));
+    expect(document.activeElement).toBe(
+      document.querySelector('[aria-label="Preview URL"]'),
+    );
 
     await renderPanel(screen, false);
     await enterFocusScope();
@@ -80,7 +89,9 @@ describe("right panel keyboard access", () => {
   it("returns focus to the right-panel toggle when a focused panel closes", async () => {
     await using screen = await render(null);
     await renderPanel(screen, true);
-    const input = document.querySelector<HTMLInputElement>('[aria-label="Preview URL"]')!;
+    const input = document.querySelector<HTMLInputElement>(
+      '[aria-label="Preview URL"]',
+    )!;
     await act(async () => input.focus());
     await renderPanel(screen, false);
     expect(document.activeElement).toBe(
@@ -95,13 +106,19 @@ describe("right panel keyboard access", () => {
     await using screen = await render(null);
     await renderPanel(screen, true);
     await act(async () => {
-      document.querySelector<HTMLInputElement>('[aria-label="Preview URL"]')!.focus();
+      document
+        .querySelector<HTMLInputElement>('[aria-label="Preview URL"]')!
+        .focus();
     });
     await renderPanel(screen, false);
-    const closingToggle = document.querySelector('[aria-label="Toggle right panel"]');
+    const closingToggle = document.querySelector(
+      '[aria-label="Toggle right panel"]',
+    );
     expect(document.activeElement).toBe(closingToggle);
     await renderPanel(screen, false, "inline", false);
-    const settledToggle = document.querySelector('[aria-label="Toggle right panel"]');
+    const settledToggle = document.querySelector(
+      '[aria-label="Toggle right panel"]',
+    );
     expect(settledToggle).not.toBe(closingToggle);
     expect(document.activeElement).toBe(settledToggle);
   });
@@ -110,7 +127,9 @@ describe("right panel keyboard access", () => {
     await using screen = await render(null);
     await renderPanel(screen, true);
     await act(async () => {
-      document.querySelector<HTMLInputElement>('[aria-label="Preview URL"]')!.focus();
+      document
+        .querySelector<HTMLInputElement>('[aria-label="Preview URL"]')!
+        .focus();
     });
     await renderPanel(screen, false, "inline", false);
     expect(document.activeElement).toBe(
@@ -122,10 +141,14 @@ describe("right panel keyboard access", () => {
     await using screen = await render(null);
     await renderPanel(screen, true);
     await act(async () => {
-      document.querySelector<HTMLInputElement>('[aria-label="Preview URL"]')!.focus();
+      document
+        .querySelector<HTMLInputElement>('[aria-label="Preview URL"]')!
+        .focus();
     });
     await renderPanel(screen, false);
-    const outside = document.querySelector<HTMLButtonElement>('[data-testid="outside"]')!;
+    const outside = document.querySelector<HTMLButtonElement>(
+      '[data-testid="outside"]',
+    )!;
     await act(async () => outside.focus());
     await renderPanel(screen, false, "inline", false);
     expect(document.activeElement).toBe(outside);
@@ -134,7 +157,9 @@ describe("right panel keyboard access", () => {
   it("preserves focus outside the panel when it closes", async () => {
     await using screen = await render(null);
     await renderPanel(screen, true);
-    const outside = document.querySelector<HTMLButtonElement>('[data-testid="outside"]')!;
+    const outside = document.querySelector<HTMLButtonElement>(
+      '[data-testid="outside"]',
+    )!;
     await act(async () => outside.focus());
     await renderPanel(screen, false);
     expect(document.activeElement).toBe(outside);
@@ -145,13 +170,17 @@ describe("right panel keyboard access", () => {
     async (mode) => {
       await using screen = await render(null);
       await renderPanel(screen, false, mode);
-      expect(document.activeElement).toBe(document.querySelector('[aria-label="Preview URL"]'));
+      expect(document.activeElement).toBe(
+        document.querySelector('[aria-label="Preview URL"]'),
+      );
     },
   );
 
   it("keeps non-collapsible inline controls reachable", async () => {
     await using screen = await render(null);
     await renderPanel(screen, undefined);
-    expect(document.activeElement).toBe(document.querySelector('[aria-label="Preview URL"]'));
+    expect(document.activeElement).toBe(
+      document.querySelector('[aria-label="Preview URL"]'),
+    );
   });
 });

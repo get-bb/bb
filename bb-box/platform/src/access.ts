@@ -40,7 +40,10 @@ export interface AccessShape {
    * Ends every session the member has, then runs `alsoThen` (removal deletes the account there),
    * then closes everything they have open.
    */
-  readonly endEverything: (memberId: string, alsoThen?: Effect.Effect<void>) => Effect.Effect<void>;
+  readonly endEverything: (
+    memberId: string,
+    alsoThen?: Effect.Effect<void>,
+  ) => Effect.Effect<void>;
   /** Closes everything opened under this session (it was signed out). */
   readonly endSession: (sessionId: string) => Effect.Effect<void>;
   /** Closes everything, when the platform stops: event connections end without `closed`. */
@@ -50,7 +53,9 @@ export interface AccessShape {
 /** How often to look for sessions that ended on their own. */
 const sweepMs = 5000;
 
-export class Access extends Context.Service<Access, AccessShape>()("bb-box/Access") {
+export class Access extends Context.Service<Access, AccessShape>()(
+  "bb-box/Access",
+) {
   static readonly layer = Layer.effect(
     Access,
     Effect.gen(function* () {
@@ -59,7 +64,10 @@ export class Access extends Context.Service<Access, AccessShape>()("bb-box/Acces
       const open = new Set<Open>();
       const revoking = new Map<string, number>();
 
-      const closeWhere = (match: (item: Open) => boolean, why: "ended" | "stopping" = "ended") => {
+      const closeWhere = (
+        match: (item: Open) => boolean,
+        why: "ended" | "stopping" = "ended",
+      ) => {
         // Deleting the current item while iterating a Set is safe.
         for (const item of open) {
           if (!match(item)) continue;
@@ -79,7 +87,9 @@ export class Access extends Context.Service<Access, AccessShape>()("bb-box/Acces
           sessionId,
           memberId,
         );
-        return row !== undefined && new Date(row.expiresAt).getTime() > Date.now();
+        return (
+          row !== undefined && new Date(row.expiresAt).getTime() > Date.now()
+        );
       };
 
       /** Closes what belongs to a session that has ended: one query per session, not per item. */
@@ -113,19 +123,24 @@ export class Access extends Context.Service<Access, AccessShape>()("bb-box/Acces
         },
         count: (sessionId, kind) => {
           let n = 0;
-          for (const item of open) if (item.sessionId === sessionId && item.kind === kind) n++;
+          for (const item of open)
+            if (item.sessionId === sessionId && item.kind === kind) n++;
           return n;
         },
         revoking: (memberId) => revoking.has(memberId),
         endEverything: (memberId, alsoThen = Effect.void) =>
           Effect.acquireUseRelease(
-            Effect.sync(() => revoking.set(memberId, (revoking.get(memberId) ?? 0) + 1)),
+            Effect.sync(() =>
+              revoking.set(memberId, (revoking.get(memberId) ?? 0) + 1),
+            ),
             () =>
               auth.endSessions(memberId).pipe(
                 Effect.andThen(alsoThen),
                 // Last, so anything that opened meanwhile is closed too.
                 Effect.ensuring(
-                  Effect.sync(() => closeWhere((item) => item.memberId === memberId)),
+                  Effect.sync(() =>
+                    closeWhere((item) => item.memberId === memberId),
+                  ),
                 ),
               ),
             () =>

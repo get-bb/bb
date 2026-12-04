@@ -35,7 +35,9 @@ export function useThreadFindNavigation({
       }
     | undefined;
 }) {
-  const matchKey = match ? `${navigationId}:${query}:${match.entryId}:${match.occurrence}` : null;
+  const matchKey = match
+    ? `${navigationId}:${query}:${match.entryId}:${match.occurrence}`
+    : null;
   const positioningRef = useRef<{
     key: string;
     rowIndex: number;
@@ -44,9 +46,11 @@ export function useThreadFindNavigation({
   const settledMatchRef = useRef<string | null>(null);
   const currentMatchKeyRef = useRef(matchKey);
   const activeRangeRef = useRef<Range | null>(null);
-  const pagingPositionRef = useRef<{ key: string; entries: typeof entries; top: number } | null>(
-    null,
-  );
+  const pagingPositionRef = useRef<{
+    key: string;
+    entries: typeof entries;
+    top: number;
+  } | null>(null);
   const currentEntriesRef = useRef(entries);
   useLayoutEffect(() => {
     currentEntriesRef.current = entries;
@@ -94,7 +98,11 @@ export function useThreadFindNavigation({
       entries.some((entry) => entry.id === match.entryId)
     )
       return;
-    if (!historyControls?.hasMoreHistory || historyControls.loading || historyControls.error)
+    if (
+      !historyControls?.hasMoreHistory ||
+      historyControls.loading ||
+      historyControls.error
+    )
       return;
     const cursor = entries[0]?.id ?? "first";
     if (requestedPagesRef.current.pages.has(cursor)) return;
@@ -112,7 +120,8 @@ export function useThreadFindNavigation({
       return;
     }
     const pagingPosition = pagingPositionRef.current;
-    if (pagingPosition && pagingPosition.key !== matchKey) pagingPositionRef.current = null;
+    if (pagingPosition && pagingPosition.key !== matchKey)
+      pagingPositionRef.current = null;
     if (
       range?.startContainer.isConnected &&
       pagingPosition?.key === matchKey &&
@@ -130,7 +139,10 @@ export function useThreadFindNavigation({
         const delta = currentRange.getBoundingClientRect().top - pinned.top;
         const scroll = listRef.current?.getState?.().scroll;
         if (Math.abs(delta) >= 1 && typeof scroll === "number")
-          listRef.current?.scrollToOffset({ offset: scroll + delta, animated: false });
+          listRef.current?.scrollToOffset({
+            offset: scroll + delta,
+            animated: false,
+          });
       };
       pagingPosition.entries = entries;
       restore();
@@ -138,7 +150,10 @@ export function useThreadFindNavigation({
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           restore();
-          if (!historyControls?.loading && pagingPositionRef.current === pagingPosition)
+          if (
+            !historyControls?.loading &&
+            pagingPositionRef.current === pagingPosition
+          )
             pagingPositionRef.current = null;
         }),
       );
@@ -168,7 +183,11 @@ export function useThreadFindNavigation({
           viewOffset: FIND_MATCH_VIEW_MARGIN,
         })
         .then(() => {
-          if (positioningRef.current !== request || currentMatchKeyRef.current !== matchKey) return;
+          if (
+            positioningRef.current !== request ||
+            currentMatchKeyRef.current !== matchKey
+          )
+            return;
 
           positionedEntriesRef.current = entries;
           settledMatchRef.current = matchKey;
@@ -184,7 +203,8 @@ export function useThreadFindNavigation({
     if (codeScroller) {
       const rect = range.getBoundingClientRect();
       const viewport = codeScroller.getBoundingClientRect();
-      if (rect.left < viewport.left) codeScroller.scrollLeft += rect.left - viewport.left - 16;
+      if (rect.left < viewport.left)
+        codeScroller.scrollLeft += rect.left - viewport.left - 16;
       else if (rect.right > viewport.right)
         codeScroller.scrollLeft += rect.right - viewport.right + 16;
     }
@@ -193,11 +213,19 @@ export function useThreadFindNavigation({
     if (!viewport || rect.height === 0) return;
     const margin = Math.min(
       FIND_MATCH_VIEW_MARGIN,
-      Math.max(0, (viewport.height - contentInsetEndAdjustment - rect.height) / 2),
+      Math.max(
+        0,
+        (viewport.height - contentInsetEndAdjustment - rect.height) / 2,
+      ),
     );
     const top = viewport.top + margin;
     const bottom = viewport.bottom - margin - contentInsetEndAdjustment;
-    const delta = rect.top < top ? rect.top - top : rect.bottom > bottom ? rect.bottom - bottom : 0;
+    const delta =
+      rect.top < top
+        ? rect.top - top
+        : rect.bottom > bottom
+          ? rect.bottom - bottom
+          : 0;
     // A new list can expose DOM text before its virtual row sizes settle.
     // Await row positioning before measuring an offscreen occurrence.
     if (
@@ -213,9 +241,16 @@ export function useThreadFindNavigation({
 
     revealedMatchRef.current = matchKey;
     if (historyControls?.loading)
-      pagingPositionRef.current = { key: matchKey, entries, top: rect.top - delta };
+      pagingPositionRef.current = {
+        key: matchKey,
+        entries,
+        top: rect.top - delta,
+      };
     if (Math.abs(delta) >= 1 && typeof scroll === "number") {
-      listRef.current?.scrollToOffset({ offset: scroll + delta, animated: false });
+      listRef.current?.scrollToOffset({
+        offset: scroll + delta,
+        animated: false,
+      });
       requestAnimationFrame(() => {
         if (currentMatchKeyRef.current !== matchKey) return;
         if (

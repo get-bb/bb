@@ -7,13 +7,15 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { projectEnvironment } from "~/state/projects";
 
 export function useDirectoryEntries(cwd: string) {
-  const [directories, setDirectories] = useState(new Map<string, readonly PlaceEntry[]>());
+  const [directories, setDirectories] = useState(
+    new Map<string, readonly PlaceEntry[]>(),
+  );
   const [errors, setErrors] = useState(new Map<string, string>());
   // The root starts counted as loading because the mount effect requests it.
   const [pending, setPending] = useState(1);
-  const [loadingDirectories, setLoadingDirectories] = useState<ReadonlySet<string>>(
-    () => new Set([""]),
-  );
+  const [loadingDirectories, setLoadingDirectories] = useState<
+    ReadonlySet<string>
+  >(() => new Set([""]));
   const requests = useRef(new Map<string, Promise<void>>());
   const loaded = useRef(new Set<string>());
   const requested = useRef(new Set<string>());
@@ -22,12 +24,16 @@ export function useDirectoryEntries(cwd: string) {
   const waiting = useRef<Array<() => void>>([]);
 
   // Callers count the request as pending first; the mount load is counted by the initial state.
-  const startRequest = (directoryPath: string, refresh: boolean): Promise<void> => {
+  const startRequest = (
+    directoryPath: string,
+    refresh: boolean,
+  ): Promise<void> => {
     loaded.current.add(directoryPath);
     requested.current.add(directoryPath);
     const atom = projectEnvironment.listEntries({ cwd, directoryPath });
     const request = (async () => {
-      if (running.current >= 4) await new Promise<void>((resolve) => waiting.current.push(resolve));
+      if (running.current >= 4)
+        await new Promise<void>((resolve) => waiting.current.push(resolve));
       else running.current++;
       // executeAtomQuery settles instead of throwing, so the slot is always released.
       const result = active.current
@@ -50,7 +56,10 @@ export function useDirectoryEntries(cwd: string) {
               directoryPath,
               result.value.entries.filter(
                 (entry) =>
-                  entry.path.slice(0, Math.max(0, entry.path.lastIndexOf("/"))) === directoryPath,
+                  entry.path.slice(
+                    0,
+                    Math.max(0, entry.path.lastIndexOf("/")),
+                  ) === directoryPath,
               ),
             ),
           );
@@ -85,19 +94,26 @@ export function useDirectoryEntries(cwd: string) {
     return request;
   };
 
-  const load = function loadDirectory(directoryPath: string, refresh = false): Promise<void> {
+  const load = function loadDirectory(
+    directoryPath: string,
+    refresh = false,
+  ): Promise<void> {
     const existing = requests.current.get(directoryPath);
     if (existing)
-      return refresh ? existing.then(() => loadDirectory(directoryPath, true)) : existing;
+      return refresh
+        ? existing.then(() => loadDirectory(directoryPath, true))
+        : existing;
     if (!refresh && loaded.current.has(directoryPath)) return Promise.resolve();
     setPending((count) => count + 1);
-    if (!refresh) setLoadingDirectories((previous) => new Set(previous).add(directoryPath));
+    if (!refresh)
+      setLoadingDirectories((previous) => new Set(previous).add(directoryPath));
     return startRequest(directoryPath, refresh);
   };
 
   useEffect(() => {
     active.current = true;
-    if (!requests.current.has("") && !loaded.current.has("")) void startRequest("", false);
+    if (!requests.current.has("") && !loaded.current.has(""))
+      void startRequest("", false);
     return () => {
       active.current = false;
     };
@@ -114,11 +130,15 @@ export function useDirectoryEntries(cwd: string) {
 
   const reachableDirectories = new Set([
     "",
-    ...entries.filter((entry) => entry.kind === "directory").map((entry) => entry.path),
+    ...entries
+      .filter((entry) => entry.kind === "directory")
+      .map((entry) => entry.path),
   ]);
 
   const refresh = () => {
-    const paths = [...requested.current].filter((path) => reachableDirectories.has(path));
+    const paths = [...requested.current].filter((path) =>
+      reachableDirectories.has(path),
+    );
     const workerCount = Math.min(4, paths.length);
     const worker = async () => {
       while (active.current) {
@@ -137,6 +157,7 @@ export function useDirectoryEntries(cwd: string) {
     isPending: pending > 0,
     loadingDirectories,
     ready: directories.has(""),
-    error: [...errors].find(([path]) => reachableDirectories.has(path))?.[1] ?? null,
+    error:
+      [...errors].find(([path]) => reachableDirectories.has(path))?.[1] ?? null,
   };
 }

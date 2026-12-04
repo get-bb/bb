@@ -6,8 +6,9 @@ export type SecretRequestItem = Extract<
 >;
 
 /** The variables a request asks for, in order. */
-export const secretRequestNames = (item: Pick<SecretRequestItem, "fields">): string[] =>
-  item.fields.map((field) => field.name);
+export const secretRequestNames = (
+  item: Pick<SecretRequestItem, "fields">,
+): string[] => item.fields.map((field) => field.name);
 
 export type SecretRequestDisplay =
   | { readonly kind: "pending" }
@@ -49,7 +50,9 @@ export function secretRequestDisplay(
 ): SecretRequestDisplay {
   switch (item.secretStatus) {
     case "pending":
-      return visibility === "local" ? PENDING_DISPLAY : PENDING_ELSEWHERE_DISPLAY;
+      return visibility === "local"
+        ? PENDING_DISPLAY
+        : PENDING_ELSEWHERE_DISPLAY;
     case "saved":
       return SAVED_DISPLAY;
     case "declined":

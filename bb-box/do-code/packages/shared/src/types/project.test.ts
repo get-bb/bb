@@ -7,7 +7,9 @@ import { OrchestrationProjectShell } from "./orchestrationProject.ts";
 import { ReceivedProjectIcon } from "./project.ts";
 const decodeReceivedIcon = Schema.decodeUnknownEffect(ReceivedProjectIcon);
 const encodeReceivedIcon = Schema.encodeEffect(ReceivedProjectIcon);
-const decodeProjectShell = Schema.decodeUnknownEffect(OrchestrationProjectShell);
+const decodeProjectShell = Schema.decodeUnknownEffect(
+  OrchestrationProjectShell,
+);
 
 effectIt.effect("sends and stores icons in their plain shape", () =>
   Effect.gen(function* () {
@@ -25,7 +27,11 @@ effectIt.effect("sends and stores icons in their plain shape", () =>
 effectIt.effect("reads monograms stored in the pre-v2 fallback shape", () =>
   Effect.gen(function* () {
     const monogram = { kind: "monogram", text: "DC", color: "violet" } as const;
-    const fallback = { kind: "lucide", name: "folder-code", color: "violet" } as const;
+    const fallback = {
+      kind: "lucide",
+      name: "folder-code",
+      color: "violet",
+    } as const;
     for (const legacy of [
       { ...fallback, monogramText: "DC" },
       { ...fallback, monogram: "DC" },
@@ -37,7 +43,12 @@ effectIt.effect("reads monograms stored in the pre-v2 fallback shape", () =>
 
 effectIt.effect("an icon kind from a newer server shows the default icon", () =>
   Effect.gen(function* () {
-    assert.isNull(yield* decodeReceivedIcon({ kind: "image", url: "https://example.com/a.png" }));
+    assert.isNull(
+      yield* decodeReceivedIcon({
+        kind: "image",
+        url: "https://example.com/a.png",
+      }),
+    );
     const shell = yield* decodeProjectShell({
       id: "project-1",
       title: "Project",

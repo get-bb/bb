@@ -11,7 +11,14 @@ import {
   type UnknownUnionMember,
 } from "./baseSchemas.ts";
 
-const ProjectScriptIcon = Schema.Literals(["play", "test", "lint", "configure", "build", "debug"]);
+const ProjectScriptIcon = Schema.Literals([
+  "play",
+  "test",
+  "lint",
+  "configure",
+  "build",
+  "debug",
+]);
 type ProjectScriptIcon = typeof ProjectScriptIcon.Type;
 
 export const ProjectScript = Schema.Struct({
@@ -104,14 +111,18 @@ const fromLegacyMonogram = (icon: ProjectIconMember): ProjectIconOverride => {
     : { kind: "monogram", text, color: icon.color };
 };
 
-export const ReceivedProjectIcon = ForwardCompatibleUnion(projectIconMembers, "kind").pipe(
+export const ReceivedProjectIcon = ForwardCompatibleUnion(
+  projectIconMembers,
+  "kind",
+).pipe(
   Schema.decodeTo(
     Schema.NullOr(Schema.toType(ProjectIconOverride)),
     SchemaTransformation.transform<
       ProjectIconOverride | null,
       ProjectIconMember | UnknownUnionMember<"kind">
     >({
-      decode: (icon) => (isUnknownUnionMember(icon) ? null : fromLegacyMonogram(icon)),
+      decode: (icon) =>
+        isUnknownUnionMember(icon) ? null : fromLegacyMonogram(icon),
       encode: (icon) => icon as ProjectIconMember,
     }),
   ),

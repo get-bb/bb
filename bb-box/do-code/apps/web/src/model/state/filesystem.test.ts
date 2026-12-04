@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
-import { AuthFilesystemReadScope, AuthOrchestrationReadScope } from "@do-code/shared/types";
+import {
+  AuthFilesystemReadScope,
+  AuthOrchestrationReadScope,
+} from "@do-code/shared/types";
 
-import { filterFilesystemBrowseEntries, resolveFilesystemReadAccess } from "./filesystem.ts";
+import {
+  filterFilesystemBrowseEntries,
+  resolveFilesystemReadAccess,
+} from "./filesystem.ts";
 
-const SPLIT_SCOPES_SERVER = { serverUpdateScope: "environment:maintain" } as const;
+const SPLIT_SCOPES_SERVER = {
+  serverUpdateScope: "environment:maintain",
+} as const;
 
 describe("filesystem read access", () => {
   it("waits for the initial catalog before declaring a missing environment disconnected", () => {
@@ -72,7 +80,11 @@ describe("filesystem read access", () => {
         session: null,
         sessionError: null,
       }),
-    ).toEqual({ canReadFiles: false, isPending: false, error: "The relay is unavailable." });
+    ).toEqual({
+      canReadFiles: false,
+      isPending: false,
+      error: "The relay is unavailable.",
+    });
   });
 
   it.each([false, true])(
@@ -90,31 +102,53 @@ describe("filesystem read access", () => {
         error: null,
       });
       expect(
-        resolveFilesystemReadAccess({ ...input, sessionError: "The session has expired." }),
-      ).toEqual({ canReadFiles: false, isPending: false, error: "The session has expired." });
+        resolveFilesystemReadAccess({
+          ...input,
+          sessionError: "The session has expired.",
+        }),
+      ).toEqual({
+        canReadFiles: false,
+        isPending: false,
+        error: "The session has expired.",
+      });
     },
   );
 
   it.each([
-    { authenticated: true, scopes: [AuthOrchestrationReadScope], auth: SPLIT_SCOPES_SERVER },
-    { authenticated: false, scopes: [AuthFilesystemReadScope], auth: SPLIT_SCOPES_SERVER },
-  ] as const)("does not infer file access from an ungranted session", (session) => {
-    expect(
-      resolveFilesystemReadAccess({
-        isCatalogReady: true,
-        connection: { phase: "connected", error: null },
-        session,
-        sessionError: null,
-      }),
-    ).toEqual({ canReadFiles: false, isPending: false, error: null });
-  });
+    {
+      authenticated: true,
+      scopes: [AuthOrchestrationReadScope],
+      auth: SPLIT_SCOPES_SERVER,
+    },
+    {
+      authenticated: false,
+      scopes: [AuthFilesystemReadScope],
+      auth: SPLIT_SCOPES_SERVER,
+    },
+  ] as const)(
+    "does not infer file access from an ungranted session",
+    (session) => {
+      expect(
+        resolveFilesystemReadAccess({
+          isCatalogReady: true,
+          connection: { phase: "connected", error: null },
+          session,
+          sessionError: null,
+        }),
+      ).toEqual({ canReadFiles: false, isPending: false, error: null });
+    },
+  );
 
   it("falls back to the orchestration grant on a server that predates filesystem:read", () => {
     expect(
       resolveFilesystemReadAccess({
         isCatalogReady: true,
         connection: { phase: "connected", error: null },
-        session: { authenticated: true, scopes: [AuthOrchestrationReadScope], auth: {} },
+        session: {
+          authenticated: true,
+          scopes: [AuthOrchestrationReadScope],
+          auth: {},
+        },
         sessionError: null,
       }),
     ).toEqual({ canReadFiles: true, isPending: false, error: null });
@@ -133,8 +167,14 @@ describe("filesystem browse model", () => {
       visibleEntries: entries.slice(1, 3),
       exactEntry: null,
     });
-    expect(filterFilesystemBrowseEntries(entries, "").visibleEntries).toEqual(entries.slice(1));
-    expect(filterFilesystemBrowseEntries(entries, ".").visibleEntries).toEqual(entries.slice(0, 1));
-    expect(filterFilesystemBrowseEntries(entries, "Code").exactEntry).toEqual(entries[1]);
+    expect(filterFilesystemBrowseEntries(entries, "").visibleEntries).toEqual(
+      entries.slice(1),
+    );
+    expect(filterFilesystemBrowseEntries(entries, ".").visibleEntries).toEqual(
+      entries.slice(0, 1),
+    );
+    expect(filterFilesystemBrowseEntries(entries, "Code").exactEntry).toEqual(
+      entries[1],
+    );
   });
 });

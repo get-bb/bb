@@ -24,7 +24,10 @@ export interface PlaceDiffs {
 }
 
 /** The diffs of a thread's place. */
-export const placeDiffsAtom = panelQueryFamily<{ readonly place: string }, PlaceDiffs>({
+export const placeDiffsAtom = panelQueryFamily<
+  { readonly place: string },
+  PlaceDiffs
+>({
   label: "do-code-diffs",
   staleTimeMs: 5_000,
   run: async (panels, input) => ({
@@ -39,7 +42,8 @@ const FILE_READS = 4;
 let reading = 0;
 const waiting: Array<() => void> = [];
 async function oneOfFew<A>(work: () => Promise<A>): Promise<A> {
-  if (reading >= FILE_READS) await new Promise<void>((resolve) => waiting.push(resolve));
+  if (reading >= FILE_READS)
+    await new Promise<void>((resolve) => waiting.push(resolve));
   else reading++;
   try {
     return await work();
@@ -58,13 +62,17 @@ export interface DiffFileTarget {
 }
 
 /** The diff of one file of a place, for a diff too long to be sent whole. */
-export const diffFilePatchAtom = panelQueryFamily<DiffFileTarget, RepositoryDiff>({
+export const diffFilePatchAtom = panelQueryFamily<
+  DiffFileTarget,
+  RepositoryDiff
+>({
   label: "do-code-diff-file",
   staleTimeMs: 5 * 60_000,
   run: (panels, input) =>
     oneOfFew(async () => {
       const [diff] = await panels.repository.diffs(input.place, input.file);
-      if (diff === undefined) throw new Error("Diff no longer available. Refresh the comparison.");
+      if (diff === undefined)
+        throw new Error("Diff no longer available. Refresh the comparison.");
       return diff;
     }),
 });
@@ -89,16 +97,26 @@ export const diffFileContents: AtomCommand<
   run: (registry, input) =>
     contentsScheduler.schedule(
       registry,
-      { mode: "singleFlight", key: (value: DiffFileContentsInput) => JSON.stringify(value) },
+      {
+        mode: "singleFlight",
+        key: (value: DiffFileContentsInput) => JSON.stringify(value),
+      },
       input,
-      async (): Promise<AtomCommandResult<{ before: string; after: string }, Error>> => {
+      async (): Promise<
+        AtomCommandResult<{ before: string; after: string }, Error>
+      > => {
         try {
           const panels = await threadPanels();
-          if (panels === undefined) throw new Error("You are signed out. Sign in again.");
-          return AsyncResult.success(await panels.repository.contents(input.place, input));
+          if (panels === undefined)
+            throw new Error("You are signed out. Sign in again.");
+          return AsyncResult.success(
+            await panels.repository.contents(input.place, input),
+          );
         } catch (error) {
           return AsyncResult.failure(
-            Cause.fail(error instanceof Error ? error : new Error(String(error))),
+            Cause.fail(
+              error instanceof Error ? error : new Error(String(error)),
+            ),
           );
         }
       },

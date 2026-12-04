@@ -1,4 +1,9 @@
-import type { PullRequestFact, ThreadFacts, ThreadSummary, ThreadViewer } from "@do-code/protocol";
+import type {
+  PullRequestFact,
+  ThreadFacts,
+  ThreadSummary,
+  ThreadViewer,
+} from "@do-code/protocol";
 import { NO_VIEWER } from "@do-code/protocol";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -31,7 +36,13 @@ const summaryOf = (over: Partial<ThreadSummary> = {}): ThreadSummary =>
   }) as ThreadSummary;
 
 const factsOf = (over: Partial<ThreadFacts> = {}): ThreadFacts => ({
-  latestRun: { id: "m1", status: "completed", requestedAt: s(2), startedAt: s(3), endedAt: s(9) },
+  latestRun: {
+    id: "m1",
+    status: "completed",
+    requestedAt: s(2),
+    startedAt: s(3),
+    endedAt: s(9),
+  },
   pending: null,
   lastUserMessageAt: s(2),
   latestMessage: { id: "a1", role: "assistant", text: "Done.", at: s(9) },
@@ -68,11 +79,16 @@ const CASES: Record<string, [ThreadSummary, string?]> = {
   "never ran, no facts": [summaryOf({ updatedAt: s(0) })],
   "no facts, idle after a change": [summaryOf()],
   "no facts, working": [summaryOf({ status: "working" })],
-  "no facts, working, launched here": [summaryOf({ status: "working" }), "u-first"],
+  "no facts, working, launched here": [
+    summaryOf({ status: "working" }),
+    "u-first",
+  ],
   "no facts, waiting": [summaryOf({ status: "waiting" })],
   "no facts, error": [summaryOf({ status: "error" })],
   "no facts, viewer pinned + visited": [
-    summaryOf({ viewer: viewerOf({ pinnedAt: s(4), pinOrderKey: "a", visitedAt: s(5) }) }),
+    summaryOf({
+      viewer: viewerOf({ pinnedAt: s(4), pinOrderKey: "a", visitedAt: s(5) }),
+    }),
   ],
   completed: [summaryOf({ facts: factsOf() })],
   "completed, run id already a run id": [
@@ -191,25 +207,35 @@ const CASES: Record<string, [ThreadSummary, string?]> = {
   ],
   "no run, no message": [
     summaryOf({
-      facts: factsOf({ latestRun: null, latestMessage: null, lastUserMessageAt: null }),
+      facts: factsOf({
+        latestRun: null,
+        latestMessage: null,
+        lastUserMessageAt: null,
+      }),
     }),
   ],
   "pending approval": [
     summaryOf({
       status: "waiting",
-      facts: factsOf({ pending: { id: "r1", kind: "approval", createdAt: s(8) } }),
+      facts: factsOf({
+        pending: { id: "r1", kind: "approval", createdAt: s(8) },
+      }),
     }),
   ],
   "pending question": [
     summaryOf({
       status: "waiting",
-      facts: factsOf({ pending: { id: "r1", kind: "question", createdAt: s(8) } }),
+      facts: factsOf({
+        pending: { id: "r1", kind: "question", createdAt: s(8) },
+      }),
     }),
   ],
   "pending secret": [
     summaryOf({
       status: "waiting",
-      facts: factsOf({ pending: { id: "r1", kind: "secret", createdAt: s(8) } }),
+      facts: factsOf({
+        pending: { id: "r1", kind: "secret", createdAt: s(8) },
+      }),
     }),
   ],
   "pending other": [
@@ -248,7 +274,9 @@ const CASES: Record<string, [ThreadSummary, string?]> = {
       } as unknown as ThreadFacts,
     }),
   ],
-  retitling: [summaryOf({ facts: factsOf({ retitling: { startedAt: s(11) } }) })],
+  retitling: [
+    summaryOf({ facts: factsOf({ retitling: { startedAt: s(11) } }) }),
+  ],
   "blank title": [summaryOf({ title: "  ", facts: factsOf() })],
   "pull requests of each state": [
     summaryOf({
@@ -314,7 +342,13 @@ const CASES: Record<string, [ThreadSummary, string?]> = {
   "a place: home of a machine": [
     summaryOf({
       facts: factsOf({
-        workplace: { machine: "bee", path: null, resourceId: null, git: false, branch: null },
+        workplace: {
+          machine: "bee",
+          path: null,
+          resourceId: null,
+          git: false,
+          branch: null,
+        },
       }),
     }),
   ],
@@ -333,18 +367,31 @@ const CASES: Record<string, [ThreadSummary, string?]> = {
       }),
     }),
   ],
-  "no thinking, blank model": [summaryOf({ model: " ", thinking: "off", facts: factsOf() })],
-  "empty thinking": [summaryOf({ thinking: "" as ThreadSummary["thinking"], facts: factsOf() })],
+  "no thinking, blank model": [
+    summaryOf({ model: " ", thinking: "off", facts: factsOf() }),
+  ],
+  "empty thinking": [
+    summaryOf({ thinking: "" as ThreadSummary["thinking"], facts: factsOf() }),
+  ],
   "started by a schedule": [summaryOf({ createdBy: null, facts: factsOf() })],
   "a sub-thread": [
-    summaryOf({ parentId: "p1", title: "Subagent: /root/work/fix_tests", facts: factsOf() }),
+    summaryOf({
+      parentId: "p1",
+      title: "Subagent: /root/work/fix_tests",
+      facts: factsOf(),
+    }),
   ],
   "a sub-thread, plain title": [
     summaryOf({ parentId: "p1", title: "Look around", facts: factsOf() }),
   ],
   archived: [summaryOf({ archivedAt: s(40), facts: factsOf() })],
   "settled for all": [
-    summaryOf({ settledAt: s(12), settledBy: "auto", viewer: viewerOf(), facts: factsOf() }),
+    summaryOf({
+      settledAt: s(12),
+      settledBy: "auto",
+      viewer: viewerOf(),
+      facts: factsOf(),
+    }),
   ],
   "settled by the viewer": [
     summaryOf({ viewer: viewerOf({ settledAt: s(13) }), facts: factsOf() }),
@@ -361,25 +408,44 @@ const CASES: Record<string, [ThreadSummary, string?]> = {
       facts: factsOf(),
     }),
   ],
-  unsettled: [summaryOf({ viewer: viewerOf({ unsettledAt: s(15) }), facts: factsOf() })],
+  unsettled: [
+    summaryOf({ viewer: viewerOf({ unsettledAt: s(15) }), facts: factsOf() }),
+  ],
   "settled and unsettled": [
-    summaryOf({ settledAt: s(12), viewer: viewerOf({ unsettledAt: s(15) }), facts: factsOf() }),
-  ],
-  snoozed: [
-    summaryOf({ viewer: viewerOf({ snoozedUntil: s(50), snoozedAt: s(14) }), facts: factsOf() }),
-  ],
-  "pinned by the viewer, keys": [
     summaryOf({
-      viewer: viewerOf({ pinnedAt: s(16), pinOrderKey: "k1", activeOrderKey: "k2" }),
+      settledAt: s(12),
+      viewer: viewerOf({ unsettledAt: s(15) }),
       facts: factsOf(),
     }),
   ],
-  "pinned on the summary, no viewer": [summaryOf({ pinnedAt: s(17), facts: factsOf() })],
+  snoozed: [
+    summaryOf({
+      viewer: viewerOf({ snoozedUntil: s(50), snoozedAt: s(14) }),
+      facts: factsOf(),
+    }),
+  ],
+  "pinned by the viewer, keys": [
+    summaryOf({
+      viewer: viewerOf({
+        pinnedAt: s(16),
+        pinOrderKey: "k1",
+        activeOrderKey: "k2",
+      }),
+      facts: factsOf(),
+    }),
+  ],
+  "pinned on the summary, no viewer": [
+    summaryOf({ pinnedAt: s(17), facts: factsOf() }),
+  ],
   "visited / never visited": [
     summaryOf({ viewer: viewerOf({ visitedAt: s(18) }), facts: factsOf() }),
   ],
-  "viewer who never visited": [summaryOf({ viewer: viewerOf(), facts: factsOf() })],
-  "auto-settle disabled": [summaryOf({ autoSettleDisabledAt: s(19), facts: factsOf() })],
+  "viewer who never visited": [
+    summaryOf({ viewer: viewerOf(), facts: factsOf() }),
+  ],
+  "auto-settle disabled": [
+    summaryOf({ autoSettleDisabledAt: s(19), facts: factsOf() }),
+  ],
 };
 
 describe("threadShellOf", () => {

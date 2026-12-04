@@ -6,7 +6,8 @@ import "./doCodeSyntaxTheme";
 import { createIncrementalHighlightedDocument } from "./incrementalHighlighting";
 
 const samples = {
-  typescript: "/* multi\nline comment */\nconst x = `template\n${1 + 2}`;\nconst re = /abc/;\n",
+  typescript:
+    "/* multi\nline comment */\nconst x = `template\n${1 + 2}`;\nconst re = /abc/;\n",
   python: '#!/usr/bin/python\nx = """multi\nline"""\nprint(x)\n',
   bash: "#!/bin/bash\ncat <<EOF\nhello\nEOF\necho hi\n",
   html: "<script>\nconst x = 1;\n</script>\n<style>\np {color:red;}\n</style>\n",
@@ -31,7 +32,11 @@ describe("incremental code highlighting", () => {
     async (language, code) => {
       const highlighter = await highlighterPromise;
       for (const theme of ["do-code-dark", "do-code-light"] as const) {
-        const highlight = createIncrementalHighlightedDocument(highlighter, language, theme);
+        const highlight = createIncrementalHighlightedDocument(
+          highlighter,
+          language,
+          theme,
+        );
         for (let end = 0; end <= code.length; end++) {
           const text = code.slice(0, end);
           expect(toHtml(highlight(text)), `${theme}, prefix ${end}`).toBe(
@@ -60,7 +65,10 @@ describe("incremental code highlighting", () => {
     ];
     for (const text of inputs) {
       expect(toHtml(highlight(text))).toBe(
-        highlighter.codeToHtml(text, { lang: "typescript", theme: "do-code-dark" }),
+        highlighter.codeToHtml(text, {
+          lang: "typescript",
+          theme: "do-code-dark",
+        }),
       );
     }
   });
@@ -69,10 +77,17 @@ describe("incremental code highlighting", () => {
     "preserves %s without requesting grammar state",
     async (language) => {
       const highlighter = await highlighterPromise;
-      const highlight = createIncrementalHighlightedDocument(highlighter, language, "do-code-dark");
+      const highlight = createIncrementalHighlightedDocument(
+        highlighter,
+        language,
+        "do-code-dark",
+      );
       for (const text of ["plain\ntext", "\u001b[31mred\ncontinued", "\n"]) {
         expect(toHtml(highlight(text))).toBe(
-          highlighter.codeToHtml(text, { lang: language, theme: "do-code-dark" }),
+          highlighter.codeToHtml(text, {
+            lang: language,
+            theme: "do-code-dark",
+          }),
         );
       }
     },
@@ -89,7 +104,10 @@ describe("incremental code highlighting", () => {
     for (let end = 0; end <= code.length; end++) {
       const text = code.slice(0, end);
       expect(toHtml(highlight(text))).toBe(
-        highlighter.codeToHtml(text, { lang: "typescript", theme: "do-code-dark" }),
+        highlighter.codeToHtml(text, {
+          lang: "typescript",
+          theme: "do-code-dark",
+        }),
       );
     }
   });

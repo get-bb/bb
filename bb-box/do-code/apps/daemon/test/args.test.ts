@@ -12,21 +12,27 @@ describe("the daemon's command line", () => {
   });
 
   it("finds the server wherever it is put, without its trailing slash", () => {
-    expect(parseArguments(["--read-only", "http://localhost:3000/"]).server).toBe(
-      "http://localhost:3000",
-    );
-    expect(parseArguments(["https://a.example", "--install-service"])).toMatchObject({
+    expect(
+      parseArguments(["--read-only", "http://localhost:3000/"]).server,
+    ).toBe("http://localhost:3000");
+    expect(
+      parseArguments(["https://a.example", "--install-service"]),
+    ).toMatchObject({
       server: "https://a.example",
       installService: true,
     });
   });
 
   it("takes the word after --name as the name, even when it looks like an address", () => {
-    expect(parseArguments(["https://a.example", "--name", "studio"])).toMatchObject({
+    expect(
+      parseArguments(["https://a.example", "--name", "studio"]),
+    ).toMatchObject({
       server: "https://a.example",
       name: "studio",
     });
-    expect(parseArguments(["--name", "https://odd.example", "https://a.example"])).toMatchObject({
+    expect(
+      parseArguments(["--name", "https://odd.example", "https://a.example"]),
+    ).toMatchObject({
       server: "https://a.example",
       name: "https://odd.example",
     });
@@ -34,7 +40,10 @@ describe("the daemon's command line", () => {
 
   it("has no server when none was given, as when it is started again after pairing", () => {
     expect(parseArguments([]).server).toBeUndefined();
-    expect(parseArguments(["--read-only"])).toMatchObject({ server: undefined, readOnly: true });
+    expect(parseArguments(["--read-only"])).toMatchObject({
+      server: undefined,
+      readOnly: true,
+    });
   });
 
   it("reads the switches", () => {
@@ -51,7 +60,11 @@ describe("the daemon's command line", () => {
   });
 
   it("takes an enrollment token, and does not mistake it for anything else", () => {
-    const asked = parseArguments(["--enroll", "docodee_abc", "https://code.example.com/"]);
+    const asked = parseArguments([
+      "--enroll",
+      "docodee_abc",
+      "https://code.example.com/",
+    ]);
     expect(asked.enroll).toBe("docodee_abc");
     expect(asked.server).toBe("https://code.example.com");
     expect(parseArguments(["https://code.example.com"]).enroll).toBeUndefined();

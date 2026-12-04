@@ -85,7 +85,8 @@ test("a publish made before the platform routes calls to the backend waits until
   await frame.waitFor(() => said(frame).length === 1);
   // The frame heard it was running before it heard what it published.
   const running = frame.messages.findIndex(
-    (message) => message["type"] === "backend" && message["state"] === "running",
+    (message) =>
+      message["type"] === "backend" && message["state"] === "running",
   );
   expect(running).toBeGreaterThan(0);
   expect(running).toBeLessThan(frame.messages.indexOf(said(frame)[0]!));
@@ -97,15 +98,24 @@ test("a publish made before the platform routes calls to the backend waits until
 test("a frame is told when a backend it uses stops and when it is back, as a new start; others are not", async () => {
   const frame = await events("life");
   const elsewhere = await events("other");
-  expect(word(frame)).toEqual([{ type: "backend", api, state: "running", start }]);
+  expect(word(frame)).toEqual([
+    { type: "backend", api, state: "running", start },
+  ]);
 
   // It stops, and stays unrouted while the hold file is there.
   writeFileSync(hold, "");
   const before = platform.output().length;
-  await frameCall(platform.url, await ada.frameToken("life"), `/api/w/${ws}/${api}/exit`, {});
+  await frameCall(
+    platform.url,
+    await ada.frameToken("life"),
+    `/api/w/${ws}/${api}/exit`,
+    {},
+  );
   await frame.waitFor(() => word(frame).length === 2);
   expect(word(frame)[1]).toEqual({ type: "backend", api, state: "stopped" });
-  await waitUntil(() => /\[life\] life: publishing/.test(platform.output().slice(before)));
+  await waitUntil(() =>
+    /\[life\] life: publishing/.test(platform.output().slice(before)),
+  );
 
   // A connection opened meanwhile is told it is stopped.
   const late = await events("life");

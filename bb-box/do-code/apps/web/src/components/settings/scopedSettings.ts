@@ -1,5 +1,8 @@
 import { DEFAULT_APP_SETTINGS, type AppSettings } from "@do-code/protocol";
-import { ClientSettingsSchema, type ClientSettingsPatch } from "@do-code/shared/types";
+import {
+  ClientSettingsSchema,
+  type ClientSettingsPatch,
+} from "@do-code/shared/types";
 import type { ConnectionPresentation } from "@do-code/client/connection";
 
 /** A change to settings: the person's (`AppSettings`, on the server) and this device's. */
@@ -14,10 +17,12 @@ const APP_KEYS = new Set<string>(Object.keys(DEFAULT_APP_SETTINGS));
 const CLIENT_KEYS = new Set<string>(Object.keys(ClientSettingsSchema.fields));
 
 /** The server settings are written to: while it is connected. */
-export function connectedSettingsEnvironment<T extends ScopedSettingsEnvironment>(
-  environment: T | null,
-): T | null {
-  return environment !== null && environment.connection.phase === "connected" ? environment : null;
+export function connectedSettingsEnvironment<
+  T extends ScopedSettingsEnvironment,
+>(environment: T | null): T | null {
+  return environment !== null && environment.connection.phase === "connected"
+    ? environment
+    : null;
 }
 
 /**
@@ -29,13 +34,16 @@ export function planScopedSettingsPatch(
   patch: ScopedSettingsPatch,
 ) {
   const clientPatch = Object.fromEntries(
-    Object.entries(patch).filter(([key]) => CLIENT_KEYS.has(key) && !APP_KEYS.has(key)),
+    Object.entries(patch).filter(
+      ([key]) => CLIENT_KEYS.has(key) && !APP_KEYS.has(key),
+    ),
   ) as ClientSettingsPatch;
   const appPatch = Object.fromEntries(
     Object.entries(patch).filter(([key]) => APP_KEYS.has(key)),
   ) as Partial<AppSettings>;
   const connected = connectedSettingsEnvironment(environment);
-  const appWrite = Object.keys(appPatch).length === 0 || !connected ? null : appPatch;
+  const appWrite =
+    Object.keys(appPatch).length === 0 || !connected ? null : appPatch;
   const hasClientWrite = Object.keys(clientPatch).length > 0;
   const hasWrite = hasClientWrite || appWrite !== null;
   const unavailableReason =

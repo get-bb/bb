@@ -1,5 +1,8 @@
 import type { ClientSettings } from "@do-code/shared/types/settings";
-import type { AssistantCitation, ResolvedKeybindingsConfig } from "@do-code/shared/types";
+import type {
+  AssistantCitation,
+  ResolvedKeybindingsConfig,
+} from "@do-code/shared/types";
 import type { ComposerPathSearchTarget } from "~/model/state/threads";
 import {
   serializeAssistantCitation,
@@ -13,9 +16,16 @@ import {
 
 import { resolveShortcutCommand, type ShortcutEventLike } from "./keybindings";
 
-export type ComposerTriggerKind = "path" | "pull-request" | "slash-command" | "skill";
+export type ComposerTriggerKind =
+  | "path"
+  | "pull-request"
+  | "slash-command"
+  | "skill";
 export type ComposerSlashCommand = "model";
-export type ComposerSubmissionIntent = "foreground" | "background" | "alternate";
+export type ComposerSubmissionIntent =
+  | "foreground"
+  | "background"
+  | "alternate";
 
 export interface ComposerTrigger {
   kind: ComposerTriggerKind;
@@ -36,7 +46,10 @@ export function isPathSuggestionCurrent(
   );
 }
 
-export function formatAssistantCitationForComposer(citation: AssistantCitation, comment = "") {
+export function formatAssistantCitationForComposer(
+  citation: AssistantCitation,
+  comment = "",
+) {
   return `${serializeAssistantCitation(withAssistantCitationComment(citation, comment))} `;
 }
 
@@ -51,7 +64,11 @@ export function composerRequiresModifier(
 }
 
 export function composerSubmissionIntentForKey(input: {
-  event: ShortcutEventLike & { isComposing?: boolean; keyCode?: number; repeat?: boolean };
+  event: ShortcutEventLike & {
+    isComposing?: boolean;
+    keyCode?: number;
+    repeat?: boolean;
+  };
   keybindings: ResolvedKeybindingsConfig;
   platform?: string;
   isSoftwareKeyboardOpen: boolean;
@@ -62,7 +79,12 @@ export function composerSubmissionIntentForKey(input: {
 }): ComposerSubmissionIntent | null {
   const { event } = input;
   if (event.isComposing || event.keyCode === 229 || event.repeat) return null;
-  if (input.isSoftwareKeyboardOpen && event.key === "Enter" && !event.metaKey && !event.ctrlKey)
+  if (
+    input.isSoftwareKeyboardOpen &&
+    event.key === "Enter" &&
+    !event.metaKey &&
+    !event.ctrlKey
+  )
     return null;
   const command = resolveShortcutCommand(event, input.keybindings, {
     ...(input.platform === undefined ? {} : { platform: input.platform }),
@@ -70,13 +92,25 @@ export function composerSubmissionIntentForKey(input: {
       composerFocus: true,
       draftThreadRoute: input.isDraftThread,
       turnRunning: input.isRunning === true,
-      composerRequiresModifier: composerRequiresModifier(input.sendShortcut, input.prompt ?? ""),
+      composerRequiresModifier: composerRequiresModifier(
+        input.sendShortcut,
+        input.prompt ?? "",
+      ),
     },
   });
-  if (command === "composer.sendAlternate" && input.isRunning) return "alternate";
-  if (command === "composer.sendBackground" && input.isDraftThread) return "background";
-  if (command === "composer.sendAndNewThread" && !input.isDraftThread) return "background";
-  if (command !== null || event.key !== "Enter" || event.shiftKey || event.altKey) return null;
+  if (command === "composer.sendAlternate" && input.isRunning)
+    return "alternate";
+  if (command === "composer.sendBackground" && input.isDraftThread)
+    return "background";
+  if (command === "composer.sendAndNewThread" && !input.isDraftThread)
+    return "background";
+  if (
+    command !== null ||
+    event.key !== "Enter" ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return null;
   if (
     composerRequiresModifier(input.sendShortcut, input.prompt ?? "") &&
     !event.metaKey &&
@@ -86,7 +120,8 @@ export function composerSubmissionIntentForKey(input: {
   return "foreground";
 }
 
-const isInlineTokenSegment = (segment: ComposerPromptSegment): boolean => segment.type !== "text";
+const isInlineTokenSegment = (segment: ComposerPromptSegment): boolean =>
+  segment.type !== "text";
 
 function clampCursor(text: string, cursor: number): number {
   if (!Number.isFinite(cursor)) return text.length;
@@ -105,7 +140,10 @@ function tokenStartForCursor(text: string, cursor: number): number {
   return index + 1;
 }
 
-export function expandCollapsedComposerCursor(text: string, cursorInput: number): number {
+export function expandCollapsedComposerCursor(
+  text: string,
+  cursorInput: number,
+): number {
   const collapsedCursor = clampCursor(text, cursorInput);
   const segments = splitPromptIntoComposerSegments(text);
   if (segments.length === 0) {
@@ -171,14 +209,20 @@ function clampCollapsedComposerCursorForSegments(
   return Math.max(0, Math.min(collapsedLength, Math.floor(cursorInput)));
 }
 
-export function clampCollapsedComposerCursor(text: string, cursorInput: number): number {
+export function clampCollapsedComposerCursor(
+  text: string,
+  cursorInput: number,
+): number {
   return clampCollapsedComposerCursorForSegments(
     splitPromptIntoComposerSegments(text),
     cursorInput,
   );
 }
 
-export function collapseExpandedComposerCursor(text: string, cursorInput: number): number {
+export function collapseExpandedComposerCursor(
+  text: string,
+  cursorInput: number,
+): number {
   const expandedCursor = clampCursor(text, cursorInput);
   const segments = splitPromptIntoComposerSegments(text);
   if (segments.length === 0) {
@@ -257,7 +301,10 @@ export function isCollapsedCursorAdjacentToInlineToken(
   return false;
 }
 
-export function detectComposerTrigger(text: string, cursorInput: number): ComposerTrigger | null {
+export function detectComposerTrigger(
+  text: string,
+  cursorInput: number,
+): ComposerTrigger | null {
   const cursor = clampCursor(text, cursorInput);
   const tokenStart = tokenStartForCursor(text, cursor);
   const token = text.slice(tokenStart, cursor);
@@ -306,7 +353,8 @@ export function pastedPathQueryLength(
   pathQueryActive = true,
 ): number {
   if (!pathQueryActive) return 0;
-  if (detectComposerTrigger(lineBefore, lineBefore.length)?.kind !== "path") return 0;
+  if (detectComposerTrigger(lineBefore, lineBefore.length)?.kind !== "path")
+    return 0;
   return /^\S*/.exec(pasted)![0].length;
 }
 
@@ -317,7 +365,10 @@ export function composerStateAtPromptEnd(text: string): {
   const cursor = collapseExpandedComposerCursor(text, text.length);
   return {
     cursor,
-    trigger: detectComposerTrigger(text, expandCollapsedComposerCursor(text, cursor)),
+    trigger: detectComposerTrigger(
+      text,
+      expandCollapsedComposerCursor(text, cursor),
+    ),
   };
 }
 

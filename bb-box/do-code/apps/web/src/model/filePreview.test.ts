@@ -11,7 +11,10 @@ describe("readFilePreviewResponse", () => {
         cancelled = true;
       },
     });
-    const result = readFilePreviewResponse(new Response(body), controller.signal);
+    const result = readFilePreviewResponse(
+      new Response(body),
+      controller.signal,
+    );
     controller.abort();
     await expect(result).rejects.toThrow();
     expect(cancelled).toBe(true);
@@ -19,14 +22,18 @@ describe("readFilePreviewResponse", () => {
   it("supports native AbortSignal implementations without throwIfAborted", async () => {
     const signal = new AbortController().signal;
     Object.defineProperty(signal, "throwIfAborted", { value: undefined });
-    await expect(readFilePreviewResponse(new Response("native text"), signal)).resolves.toEqual({
+    await expect(
+      readFilePreviewResponse(new Response("native text"), signal),
+    ).resolves.toEqual({
       text: "native text",
       truncated: false,
     });
   });
   it("reads text and rejects unsuccessful responses", async () => {
     const signal = new AbortController().signal;
-    await expect(readFilePreviewResponse(new Response('{"ok":true}'), signal)).resolves.toEqual({
+    await expect(
+      readFilePreviewResponse(new Response('{"ok":true}'), signal),
+    ).resolves.toEqual({
       text: '{"ok":true}',
       truncated: false,
     });
@@ -53,13 +60,18 @@ describe("readFilePreviewResponse", () => {
     let cancelled = false;
     const body = new ReadableStream<Uint8Array>({
       pull(controller) {
-        controller.enqueue(new Uint8Array(FILE_TEXT_PREVIEW_MAX_BYTES).fill(97));
+        controller.enqueue(
+          new Uint8Array(FILE_TEXT_PREVIEW_MAX_BYTES).fill(97),
+        );
       },
       cancel() {
         cancelled = true;
       },
     });
-    const result = await readFilePreviewResponse(new Response(body), new AbortController().signal);
+    const result = await readFilePreviewResponse(
+      new Response(body),
+      new AbortController().signal,
+    );
     expect(result.text.length).toBe(FILE_TEXT_PREVIEW_MAX_BYTES);
     expect(result.truncated).toBe(true);
     expect(cancelled).toBe(true);

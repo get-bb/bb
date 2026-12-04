@@ -4,14 +4,29 @@ import { describe, expect, it } from "vitest";
 import { reduceThread, type ThreadState } from "../src/thread.ts";
 
 const state = {
-  messages: [{ id: "m1", role: "user", parts: [{ type: "text", text: "hello" }], status: "done" }],
+  messages: [
+    {
+      id: "m1",
+      role: "user",
+      parts: [{ type: "text", text: "hello" }],
+      status: "done",
+    },
+  ],
   busy: false,
   queued: [],
   usage: { inputTokens: 0, outputTokens: 0, cost: 0 },
   info: { id: "thr_1" },
   status: "idle",
   resources: [],
-  requests: [{ id: "r1", plugin: "ask", kind: "question", title: "Which?", createdAt: 1 }],
+  requests: [
+    {
+      id: "r1",
+      plugin: "ask",
+      kind: "question",
+      title: "Which?",
+      createdAt: 1,
+    },
+  ],
   plans: [],
   panels: [],
 } as unknown as ThreadState;
@@ -28,7 +43,13 @@ describe("a thread's stream", () => {
         {
           id: "n1",
           role: "notice" as const,
-          parts: [{ type: "notice" as const, kind: "compaction" as const, text: "Summarized" }],
+          parts: [
+            {
+              type: "notice" as const,
+              kind: "compaction" as const,
+              text: "Summarized",
+            },
+          ],
           status: "done" as const,
         },
       ],
@@ -41,6 +62,8 @@ describe("a thread's stream", () => {
     expect(next.requests).toBe(state.requests);
     expect(next.info).toBe(state.info);
     // Before the thread's own snapshot there is nothing to keep it in.
-    expect(reduceThread(undefined, { type: "snapshot", state: chat })).toBeUndefined();
+    expect(
+      reduceThread(undefined, { type: "snapshot", state: chat }),
+    ).toBeUndefined();
   });
 });

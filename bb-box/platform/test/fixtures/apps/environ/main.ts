@@ -24,4 +24,7 @@ writeFileSync(
   }),
 );
 
-serve(defineApi({ name: "test.bb.environ", permissions: {}, operations: {} }), {});
+serve(
+  defineApi({ name: "test.bb.environ", permissions: {}, operations: {} }),
+  {},
+);

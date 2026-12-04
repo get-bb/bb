@@ -2,8 +2,18 @@ import { RefreshIcon } from "~/components/common/RefreshIcon";
 import type { FileDiffContentsLoader, FileDiffMetadata } from "@pierre/diffs";
 import type { ScopedThreadRef, RunId } from "@do-code/shared/types";
 import type { TurnDiffSummary } from "../types";
-import { ArrowRightIcon, Columns2Icon, EllipsisIcon, Rows3Icon } from "~/lib/icons";
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown } from "~/lib/iconNodes";
+import {
+  ArrowRightIcon,
+  Columns2Icon,
+  EllipsisIcon,
+  Rows3Icon,
+} from "~/lib/icons";
+import {
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+} from "~/lib/iconNodes";
 import * as Schema from "effect/Schema";
 import { useEffect, useRef, useState } from "react";
 import { useCodeViewFileReveal } from "./diffs/useCodeViewFileReveal";
@@ -30,16 +40,26 @@ import {
 } from "../lib/diffRendering";
 import { getRenderablePatch } from "../lib/renderablePatch";
 import { PREFERRED_HIGHLIGHTER } from "../lib/syntaxHighlighting";
-import { areAllDiffFilesCollapsed, toggleAllDiffFiles } from "../lib/diffCollapse";
+import {
+  areAllDiffFilesCollapsed,
+  toggleAllDiffFiles,
+} from "../lib/diffCollapse";
 import { useWorkspaceMutationRefresh } from "../hooks/useWorkspaceMutationRefresh";
 import { useProject, useQuietThreadShell } from "../state/entities";
 import { useClientSettings, updateClientSettings } from "../hooks/useSettings";
 import { formatShortTimestamp } from "../timestampFormat";
 import { DiffFilePathCopyButton } from "./DiffFilePathCopyButton";
 import { useWarmDiffWorkerPool } from "./DiffWorkerPoolProvider"; // do-code
-import { DiffPanelLoadingState, DiffPanelShell, type DiffPanelMode } from "./DiffPanelShell";
+import {
+  DiffPanelLoadingState,
+  DiffPanelShell,
+  type DiffPanelMode,
+} from "./DiffPanelShell";
 import { DiffStatLabel } from "./chat/DiffStatLabel";
-import { AnnotatableCodeView, type AnnotatableCodeViewHandle } from "./diffs/AnnotatableCodeView";
+import {
+  AnnotatableCodeView,
+  type AnnotatableCodeViewHandle,
+} from "./diffs/AnnotatableCodeView";
 import { DiffFileTree } from "./diffs/DiffFileTree";
 import { diffFileTreeEntries } from "./diffs/diffFileTree.logic";
 import { MorphIcon } from "~/components/MorphIcon";
@@ -56,7 +76,10 @@ import {
 import { Banner } from "@astryxdesign/core/Banner";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@astryxdesign/core/SegmentedControl";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
@@ -64,7 +87,10 @@ import { useEnvironmentQuery } from "../state/query";
 import { useAtomCommand } from "../state/use-atom-command";
 import { diffFileContents, placeDiffsAtom } from "../state/review";
 import { repositoryStatusAtom } from "../state/vcs";
-import { buildBaseRefChoices, filterBaseRefChoices } from "../lib/baseRefChoices";
+import {
+  buildBaseRefChoices,
+  filterBaseRefChoices,
+} from "../lib/baseRefChoices";
 import { createGitDiffFileContentsLoader } from "../lib/diffFileContents";
 
 import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
@@ -72,7 +98,11 @@ import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
 import { DiffFileStatus } from "./diffs/DiffFileStatus";
 import { useThreadRouteRef } from "../hooks/useThreadRouteTarget";
 
-const NO_CHECKPOINT_DIFF: CheckpointDiffState = { data: null, error: null, isPending: false };
+const NO_CHECKPOINT_DIFF: CheckpointDiffState = {
+  data: null,
+  error: null,
+  isPending: false,
+};
 
 type DiffThemeType = "light" | "dark";
 const AUTOMATIC_BASE_REF = "__automatic_base_ref__";
@@ -151,7 +181,11 @@ function DiffFileHeaderSuffix({
     <>
       <DiffFilePathCopyButton filePath={filePath} />
       {hasStat ? (
-        <DiffFileStatus error={error} truncated={truncated} retry={() => onRetry(filePath)} />
+        <DiffFileStatus
+          error={error}
+          truncated={truncated}
+          retry={() => onRetry(filePath)}
+        />
       ) : null}
     </>
   );
@@ -188,7 +222,9 @@ export default function DiffPanel({
   }));
   const diffLayout = settings.diffLayout;
   const [wordWrap, setWordWrap] = useState(settings.wordWrap);
-  const [diffIgnoreWhitespace, setDiffIgnoreWhitespace] = useState(settings.diffIgnoreWhitespace);
+  const [diffIgnoreWhitespace, setDiffIgnoreWhitespace] = useState(
+    settings.diffIgnoreWhitespace,
+  );
   const [fileTreeOpen, setFileTreeOpen] = useLocalStorage(
     DIFF_FILE_TREE_STORAGE_KEY,
     false,
@@ -196,7 +232,9 @@ export default function DiffPanel({
   );
   const [baseRefQuery, setBaseRefQuery] = useState("");
   const [codeViewRevision, setCodeViewRevision] = useState(0);
-  const [codeView, setCodeView] = useState<AnnotatableCodeViewHandle | null>(null);
+  const [codeView, setCodeView] = useState<AnnotatableCodeViewHandle | null>(
+    null,
+  );
 
   const routeThreadRef = useThreadRouteRef();
   const activeThread = useQuietThreadShell(routeThreadRef);
@@ -231,17 +269,22 @@ export default function DiffPanel({
     );
   }, [diffSelection, orderedTurnDiffSummaries, routeThreadRef]);
 
-  const selectedRunId = diffSelection.kind === "turn" ? diffSelection.turnId : null;
-  const selectedGitScope = diffSelection.kind === "unstaged" ? "unstaged" : "branch";
-  const selectedBaseRef = diffSelection.kind === "branch" ? diffSelection.baseRef : null;
-  const selectedFilePath = diffSelection.kind === "turn" ? diffSelection.filePath : null;
+  const selectedRunId =
+    diffSelection.kind === "turn" ? diffSelection.turnId : null;
+  const selectedGitScope =
+    diffSelection.kind === "unstaged" ? "unstaged" : "branch";
+  const selectedBaseRef =
+    diffSelection.kind === "branch" ? diffSelection.baseRef : null;
+  const selectedFilePath =
+    diffSelection.kind === "turn" ? diffSelection.filePath : null;
   const selectedFileRevealRequestId =
     diffSelection.kind === "turn" ? diffSelection.revealRequestId : 0;
   const selectedTurn =
     selectedRunId === null
       ? undefined
-      : (orderedTurnDiffSummaries.find((summary) => summary.runId === selectedRunId) ??
-        orderedTurnDiffSummaries[0]);
+      : (orderedTurnDiffSummaries.find(
+          (summary) => summary.runId === selectedRunId,
+        ) ?? orderedTurnDiffSummaries[0]);
   const selectedCheckpointTurnCount = selectedTurn?.checkpointTurnCount;
   const latestTurn = orderedTurnDiffSummaries[0];
   const selectedScopeLabel =
@@ -252,8 +295,12 @@ export default function DiffPanel({
       : selectedTurn?.runId === latestTurn?.runId
         ? "Latest turn"
         : `Turn ${selectedCheckpointTurnCount ?? "?"}`;
-  const reviewSectionId = selectedTurn ? `turn:${selectedTurn.runId}` : selectedGitScope;
-  const collapseScopeKey = routeThreadRef ? `${routeThreadRef.threadId}:${reviewSectionId}` : null;
+  const reviewSectionId = selectedTurn
+    ? `turn:${selectedTurn.runId}`
+    : selectedGitScope;
+  const collapseScopeKey = routeThreadRef
+    ? `${routeThreadRef.threadId}:${reviewSectionId}`
+    : null;
   const codeViewMountKey = `${collapseScopeKey ?? reviewSectionId}:${codeViewRevision}`;
   const reviewSectionTitle = selectedTurn
     ? `Turn ${selectedCheckpointTurnCount ?? "?"}`
@@ -268,11 +315,18 @@ export default function DiffPanel({
       : null,
   );
   const canRefreshGitDiff =
-    isGitRepo && selectedRunId === null && activeThread != null && activeCwd != null;
-  const activeThreadRefreshKey = routeThreadRef ? `${routeThreadRef.threadId}` : null;
+    isGitRepo &&
+    selectedRunId === null &&
+    activeThread != null &&
+    activeCwd != null;
+  const activeThreadRefreshKey = routeThreadRef
+    ? `${routeThreadRef.threadId}`
+    : null;
 
   const selectedGitSource = branchDiffPreview.data?.diffs.find(
-    (source) => source.kind === (selectedGitScope === "unstaged" ? "working-tree" : "branch-range"),
+    (source) =>
+      source.kind ===
+      (selectedGitScope === "unstaged" ? "working-tree" : "branch-range"),
   );
   const refreshPreviewQuery = branchDiffPreview.refresh;
   const refreshDiffFromUserAction = refreshPreviewQuery;
@@ -280,11 +334,19 @@ export default function DiffPanel({
   const preview = branchDiffPreview.data;
   const gitDiff = selectedGitSource?.patch;
 
-  const selectedPatch = selectedTurn ? activeCheckpointDiff.data?.diff : gitDiff;
-  const isSelectedPatchTruncated = !selectedTurn && selectedGitSource?.truncated === true;
-  const selectedPatchQuery = selectedTurn ? activeCheckpointDiff : branchDiffPreview;
-  const isLoadingSelectedPatch = selectedPatchQuery.isPending && selectedPatchQuery.data === null;
-  const selectedPatchError = selectedTurn ? activeCheckpointDiff.error : branchDiffPreview.error;
+  const selectedPatch = selectedTurn
+    ? activeCheckpointDiff.data?.diff
+    : gitDiff;
+  const isSelectedPatchTruncated =
+    !selectedTurn && selectedGitSource?.truncated === true;
+  const selectedPatchQuery = selectedTurn
+    ? activeCheckpointDiff
+    : branchDiffPreview;
+  const isLoadingSelectedPatch =
+    selectedPatchQuery.isPending && selectedPatchQuery.data === null;
+  const selectedPatchError = selectedTurn
+    ? activeCheckpointDiff.error
+    : branchDiffPreview.error;
   const hasResolvedPatch = typeof selectedPatch === "string";
   const hasNoNetChanges = hasResolvedPatch && selectedPatch.trim().length === 0;
   const lazySource =
@@ -296,7 +358,9 @@ export default function DiffPanel({
     `diff-panel:${resolvedTheme}`,
     { compactPartialHunkOffsets: selectedRunId === null },
   );
-  const fileStats = new Map(lazySource?.files?.map((file) => [file.path, file]));
+  const fileStats = new Map(
+    lazySource?.files?.map((file) => [file.path, file]),
+  );
   const sourceLineStat =
     !selectedTurn && selectedGitSource?.files
       ? selectedGitSource.files.reduce(
@@ -308,7 +372,11 @@ export default function DiffPanel({
         )
       : null;
   const currentLoadDiffFiles =
-    selectedRunId === null && activeThread && preview && selectedGitSource && canReadFiles
+    selectedRunId === null &&
+    activeThread &&
+    preview &&
+    selectedGitSource &&
+    canReadFiles
       ? createGitDiffFileContentsLoader(getDiffFileContents, {
           place: preview.place,
           kind: selectedGitSource.kind,
@@ -316,15 +384,22 @@ export default function DiffPanel({
         })
       : undefined;
   // The code view keeps one loader for its lifetime; a new identity would remount it.
-  const loadDiffFiles: FileDiffContentsLoader = useStableCallback(async (fileDiff) => {
-    if (!currentLoadDiffFiles) {
-      throw new Error("Diff file contents are unavailable for this selection.");
-    }
-    return currentLoadDiffFiles(fileDiff);
-  });
+  const loadDiffFiles: FileDiffContentsLoader = useStableCallback(
+    async (fileDiff) => {
+      if (!currentLoadDiffFiles) {
+        throw new Error(
+          "Diff file contents are unavailable for this selection.",
+        );
+      }
+      return currentLoadDiffFiles(fileDiff);
+    },
+  );
   // do-code: the machine lists no refs to compare against: "Automatic" is the one choice.
   const baseRefChoices = buildBaseRefChoices([], []);
-  const matchingBaseRefChoices = filterBaseRefChoices(baseRefChoices, baseRefQuery);
+  const matchingBaseRefChoices = filterBaseRefChoices(
+    baseRefChoices,
+    baseRefQuery,
+  );
   const {
     scope: filePatchScope,
     isPending: areFilePatchesPending,
@@ -339,7 +414,9 @@ export default function DiffPanel({
     place: branchDiffPreview.data?.place,
     source: lazySource,
     theme: resolvedTheme,
-    revision: branchDiffPreview.data ? String(branchDiffPreview.data.at) : undefined,
+    revision: branchDiffPreview.data
+      ? String(branchDiffPreview.data.at)
+      : undefined,
     preview: renderablePatch,
   });
   const refreshBranchDiffPreview = refreshPreviewQuery;
@@ -353,7 +430,8 @@ export default function DiffPanel({
   useWorkspaceMutationRefresh({
     enabled: canRefreshGitDiff,
     // do-code: the first diff, asked for as the panel mounts, is not asked for a second time.
-    loadingAfresh: branchDiffPreview.isPending && branchDiffPreview.data === null,
+    loadingAfresh:
+      branchDiffPreview.isPending && branchDiffPreview.data === null,
     mutationId: workspaceMutationId,
     refresh: refreshDiffForWorkspaceMutation,
     resourceKey: `diff:${activeThreadRefreshKey ?? ""}`,
@@ -392,16 +470,23 @@ export default function DiffPanel({
     ? new Set(diffFileKeys)
     : EMPTY_COLLAPSED_DIFF_FILE_KEYS;
   const storedCollapsedDiffFileKeys = useDiffPanelSessionStore((state) =>
-    collapseScopeKey ? state.collapsedFileKeysByScopeKey[collapseScopeKey] : undefined,
+    collapseScopeKey
+      ? state.collapsedFileKeysByScopeKey[collapseScopeKey]
+      : undefined,
   );
-  const collapsedDiffFileKeys = storedCollapsedDiffFileKeys ?? defaultCollapsedDiffFileKeys;
+  const collapsedDiffFileKeys =
+    storedCollapsedDiffFileKeys ?? defaultCollapsedDiffFileKeys;
   const updateCollapsedDiffFiles = (
     update: (current: ReadonlySet<string>) => ReadonlySet<string>,
   ) => {
     if (!collapseScopeKey) return;
     useDiffPanelSessionStore
       .getState()
-      .updateCollapsedFileKeys(collapseScopeKey, defaultCollapsedDiffFileKeys, update);
+      .updateCollapsedFileKeys(
+        collapseScopeKey,
+        defaultCollapsedDiffFileKeys,
+        update,
+      );
   };
   const renderLoadingBoundary = () =>
     settledFileCount < renderableFiles.length ? (
@@ -413,7 +498,9 @@ export default function DiffPanel({
   const codeViewFiles = renderableFileEntries
     .filter(
       ({ fileDiff }) =>
-        !lazySource || !readyFilePaths || readyFilePaths.has(resolveFileDiffPath(fileDiff)),
+        !lazySource ||
+        !readyFilePaths ||
+        readyFilePaths.has(resolveFileDiffPath(fileDiff)),
     )
     .map(({ fileDiff, fileKey, fileVersion }) => ({
       fileDiff,
@@ -421,15 +508,25 @@ export default function DiffPanel({
       fileKey,
       fileVersion,
       collapsed:
-        collapsedDiffFileKeys.has(fileKey) || fileDiff.cacheKey?.endsWith(":pending") === true,
+        collapsedDiffFileKeys.has(fileKey) ||
+        fileDiff.cacheKey?.endsWith(":pending") === true,
     }));
   const codeViewFileKeys = codeViewFiles.map((file) => file.fileKey);
-  const pendingFiles = renderableFiles.filter((file) => file.cacheKey?.endsWith(":pending"));
-  const allDiffFilesCollapsed = areAllDiffFilesCollapsed(diffFileKeys, collapsedDiffFileKeys);
+  const pendingFiles = renderableFiles.filter((file) =>
+    file.cacheKey?.endsWith(":pending"),
+  );
+  const allDiffFilesCollapsed = areAllDiffFilesCollapsed(
+    diffFileKeys,
+    collapsedDiffFileKeys,
+  );
   const diffLineStat = sourceLineStat ?? getDiffLineStat(renderableFiles);
   const fileTreeEntries = diffFileTreeEntries(renderableFiles);
   const treeRevealScope = { collapseScopeKey, diffSelection };
-  const requestTreeReveal = useCodeViewFileReveal(codeView, treeRevealScope, codeViewFileKeys);
+  const requestTreeReveal = useCodeViewFileReveal(
+    codeView,
+    treeRevealScope,
+    codeViewFileKeys,
+  );
   const revealDiffFile = (filePath: string) => {
     const index = renderableFileEntries.findIndex(
       (candidate) => resolveFileDiffPath(candidate.fileDiff) === filePath,
@@ -454,12 +551,21 @@ export default function DiffPanel({
       externalRevealRef.current = null;
       return;
     }
-    const key = JSON.stringify([collapseScopeKey, selectedFilePath, selectedFileRevealRequestId]);
+    const key = JSON.stringify([
+      collapseScopeKey,
+      selectedFilePath,
+      selectedFileRevealRequestId,
+    ]);
     if (externalRevealRef.current === key) return;
     if (revealDiffFile(selectedFilePath)) {
       externalRevealRef.current = key;
     }
-  }, [collapseScopeKey, selectedFilePath, selectedFileRevealRequestId, revealDiffFile]);
+  }, [
+    collapseScopeKey,
+    selectedFilePath,
+    selectedFileRevealRequestId,
+    revealDiffFile,
+  ]);
 
   const openDiffFile = (filePath: string) => {
     openDiffFilePrimaryAction({
@@ -493,7 +599,9 @@ export default function DiffPanel({
 
   const toggleDiffFileCollapse = () => {
     setCodeViewRevision((current) => current + 1);
-    updateCollapsedDiffFiles((current) => toggleAllDiffFiles(diffFileKeys, current));
+    updateCollapsedDiffFiles((current) =>
+      toggleAllDiffFiles(diffFileKeys, current),
+    );
   };
 
   const selectTurn = (runId: RunId) => {
@@ -521,13 +629,19 @@ export default function DiffPanel({
     } else if (value === "latest") {
       if (latestTurn) selectTurn(latestTurn.runId);
     } else {
-      const turn = orderedTurnDiffSummaries.find((summary) => `turn:${summary.runId}` === value);
+      const turn = orderedTurnDiffSummaries.find(
+        (summary) => `turn:${summary.runId}` === value,
+      );
       if (turn) selectTurn(turn.runId);
     }
   };
 
-  const localBaseRefChoices = matchingBaseRefChoices.filter((choice) => choice.local !== null);
-  const remoteBaseRefChoices = matchingBaseRefChoices.filter((choice) => choice.remote !== null);
+  const localBaseRefChoices = matchingBaseRefChoices.filter(
+    (choice) => choice.local !== null,
+  );
+  const remoteBaseRefChoices = matchingBaseRefChoices.filter(
+    (choice) => choice.remote !== null,
+  );
   const selectedBaseRefValue = selectedBaseRef ?? AUTOMATIC_BASE_REF;
 
   const headerRow = (
@@ -536,7 +650,12 @@ export default function DiffPanel({
       size="sm"
       className="w-full min-w-0"
       startContent={
-        <div className={cn("flex min-w-0 items-center gap-2", mode === "embedded" && "-ms-2")}>
+        <div
+          className={cn(
+            "flex min-w-0 items-center gap-2",
+            mode === "embedded" && "-ms-2",
+          )}
+        >
           <DropdownMenu
             button={{
               label: selectedScopeLabel,
@@ -572,7 +691,10 @@ export default function DiffPanel({
                       label={`Turn ${summary.checkpointTurnCount}`}
                       endContent={
                         <span className="text-xs tabular-nums text-muted-foreground">
-                          {formatShortTimestamp(summary.completedAt, settings.timestampFormat)}
+                          {formatShortTimestamp(
+                            summary.completedAt,
+                            settings.timestampFormat,
+                          )}
                         </span>
                       }
                     />
@@ -625,11 +747,16 @@ export default function DiffPanel({
                     label="Comparison target"
                     value={selectedBaseRefValue}
                     onChange={(value) =>
-                      selectBranchBaseRef(value === AUTOMATIC_BASE_REF ? null : value)
+                      selectBranchBaseRef(
+                        value === AUTOMATIC_BASE_REF ? null : value,
+                      )
                     }
                   >
                     {baseRefQuery.trim().length === 0 ? (
-                      <DropdownMenuRadioItem value={AUTOMATIC_BASE_REF} label="Automatic" />
+                      <DropdownMenuRadioItem
+                        value={AUTOMATIC_BASE_REF}
+                        label="Automatic"
+                      />
                     ) : null}
                   </DropdownMenuRadioGroup>
                   {localBaseRefChoices.length > 0 ? (
@@ -666,8 +793,11 @@ export default function DiffPanel({
                       </DropdownMenuRadioGroup>
                     </DropdownMenuGroup>
                   ) : null}
-                  {matchingBaseRefChoices.length === 0 && baseRefQuery.trim().length > 0 ? (
-                    <div className="px-3 py-2 text-xs text-muted-foreground">No matching refs.</div>
+                  {matchingBaseRefChoices.length === 0 &&
+                  baseRefQuery.trim().length > 0 ? (
+                    <div className="px-3 py-2 text-xs text-muted-foreground">
+                      No matching refs.
+                    </div>
                   ) : null}
                 </DropdownMenu>
               </div>
@@ -679,7 +809,8 @@ export default function DiffPanel({
         // diff is laid out. What is set once and left (wrapping, whitespace, the file tree,
         // folding every file) is in one menu at the bar's end, each with its name.
         <div data-quiet-toggles className="flex shrink-0 items-center gap-2">
-          {codeViewFiles.length > 0 || (!selectedTurn && selectedGitSource?.files?.length) ? (
+          {codeViewFiles.length > 0 ||
+          (!selectedTurn && selectedGitSource?.files?.length) ? (
             <DiffStatLabel
               additions={diffLineStat.additions}
               deletions={diffLineStat.deletions}
@@ -756,11 +887,17 @@ export default function DiffPanel({
               <>
                 <DropdownMenuDivider />
                 <DropdownMenuItem
-                  label={allDiffFilesCollapsed ? "Expand all files" : "Collapse all files"}
+                  label={
+                    allDiffFilesCollapsed
+                      ? "Expand all files"
+                      : "Collapse all files"
+                  }
                   icon={
                     <MorphIcon
                       className="size-4"
-                      icon={allDiffFilesCollapsed ? ChevronsUpDown : ChevronsDownUp}
+                      icon={
+                        allDiffFilesCollapsed ? ChevronsUpDown : ChevronsDownUp
+                      }
                     />
                   }
                   onClick={toggleDiffFileCollapse}
@@ -785,7 +922,11 @@ export default function DiffPanel({
         fileAccess.isPending ? (
           <DiffPanelLoadingState label="Checking file access..." />
         ) : (
-          <DiffPanelEmpty title={fileAccess.error ?? "This connection cannot read local diffs."} />
+          <DiffPanelEmpty
+            title={
+              fileAccess.error ?? "This connection cannot read local diffs."
+            }
+          />
         )
       ) : (
         <>
@@ -798,7 +939,11 @@ export default function DiffPanel({
               />
             )}
             {selectedPatchError && !renderablePatch && (
-              <Banner container="section" status="error" title={selectedPatchError} />
+              <Banner
+                container="section"
+                status="error"
+                title={selectedPatchError}
+              />
             )}
             {!renderablePatch && !lazySource ? (
               isLoadingSelectedPatch ? (
@@ -825,18 +970,23 @@ export default function DiffPanel({
                 <div
                   className="min-h-0 min-w-0 flex-1"
                   onClickCapture={(event) => {
-                    const composedPath = event.nativeEvent.composedPath?.() ?? [];
+                    const composedPath =
+                      event.nativeEvent.composedPath?.() ?? [];
                     for (const node of composedPath) {
                       if (!(node instanceof HTMLElement)) continue;
                       // Header controls keep their own actions. In particular, the chevron must
                       // not also trigger the row handler or the two toggles cancel each other.
-                      if (node instanceof HTMLButtonElement || node instanceof HTMLAnchorElement) {
+                      if (
+                        node instanceof HTMLButtonElement ||
+                        node instanceof HTMLAnchorElement
+                      ) {
                         return;
                       }
                     }
                     const title = composedPath.find(
                       (node): node is HTMLElement =>
-                        node instanceof HTMLElement && node.hasAttribute("data-title"),
+                        node instanceof HTMLElement &&
+                        node.hasAttribute("data-title"),
                     );
                     const filePath = title?.textContent;
                     if (filePath) {
@@ -845,9 +995,11 @@ export default function DiffPanel({
                     }
                     const header = composedPath.find(
                       (node): node is HTMLElement =>
-                        node instanceof HTMLElement && node.hasAttribute("data-diffs-header"),
+                        node instanceof HTMLElement &&
+                        node.hasAttribute("data-diffs-header"),
                     );
-                    const headerFilePath = header?.querySelector("[data-title]")?.textContent;
+                    const headerFilePath =
+                      header?.querySelector("[data-title]")?.textContent;
                     if (!headerFilePath) return;
                     const file = codeViewFiles.find(
                       (candidate) => candidate.filePath === headerFilePath,
@@ -883,8 +1035,12 @@ export default function DiffPanel({
                       ? {
                           unsafeCSSExtra:
                             "[data-additions-count], [data-deletions-count] { display: none; }",
-                          renderHeaderMetadata: (fileDiff: FileDiffMetadata) => {
-                            const stat = fileStats.get(resolveFileDiffPath(fileDiff));
+                          renderHeaderMetadata: (
+                            fileDiff: FileDiffMetadata,
+                          ) => {
+                            const stat = fileStats.get(
+                              resolveFileDiffPath(fileDiff),
+                            );
                             return stat ? (
                               <DiffStatLabel
                                 additions={stat.additions}
@@ -896,12 +1052,15 @@ export default function DiffPanel({
                       : {})}
                     onRevealSearchMatch={unfoldDiffFile}
                     renderHeaderPrefix={(fileDiff, fileKey) => {
-                      const unavailable = fileDiff.cacheKey?.endsWith(":pending") === true;
+                      const unavailable =
+                        fileDiff.cacheKey?.endsWith(":pending") === true;
                       return (
                         <DiffFileCollapseToggle
                           filePath={resolveFileDiffPath(fileDiff)}
                           fileKey={fileKey}
-                          collapsed={unavailable || collapsedDiffFileKeys.has(fileKey)}
+                          collapsed={
+                            unavailable || collapsedDiffFileKeys.has(fileKey)
+                          }
                           unavailable={unavailable}
                           iconClassName={getDiffCollapseIconClassName(fileDiff)}
                           onToggle={toggleDiffFileCollapsed}
@@ -936,7 +1095,9 @@ export default function DiffPanel({
               <div className="min-h-0 flex-1 overflow-auto p-2">
                 <div className="space-y-2">
                   <p className="text-xs text-muted-foreground">
-                    {renderablePatch?.kind === "raw" ? renderablePatch.reason : null}
+                    {renderablePatch?.kind === "raw"
+                      ? renderablePatch.reason
+                      : null}
                   </p>
                   <pre
                     className={cn(
@@ -946,7 +1107,9 @@ export default function DiffPanel({
                         : "overflow-auto",
                     )}
                   >
-                    {renderablePatch?.kind === "raw" ? renderablePatch.text : null}
+                    {renderablePatch?.kind === "raw"
+                      ? renderablePatch.text
+                      : null}
                   </pre>
                 </div>
               </div>

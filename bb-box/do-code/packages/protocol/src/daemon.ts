@@ -44,7 +44,12 @@ export type ExecFrame = {
   env?: Record<string, string>;
   timeoutMs?: number;
 };
-export type ReadFrame = { t: "read"; id: string; path: string; maxBytes?: number };
+export type ReadFrame = {
+  t: "read";
+  id: string;
+  path: string;
+  maxBytes?: number;
+};
 
 /**
  * The longest edge and the most pixels of a picture a model is shown. Anthropic scales anything
@@ -78,8 +83,18 @@ export type PreparedImage = {
   height: number;
   from: { mimeType: string; width: number; height: number; bytes: number };
 };
-export type WriteBeginFrame = { t: "write_begin"; id: string; path: string; size: number };
-export type WriteChunkFrame = { t: "write_chunk"; id: string; seq: number; data: string };
+export type WriteBeginFrame = {
+  t: "write_begin";
+  id: string;
+  path: string;
+  size: number;
+};
+export type WriteChunkFrame = {
+  t: "write_chunk";
+  id: string;
+  seq: number;
+  data: string;
+};
 export type WriteEndFrame = { t: "write_end"; id: string };
 /**
  * A file-system operation the daemon performs itself, without a shell. `stat`, `list` and
@@ -216,7 +231,12 @@ export type HttpFrame = {
   headers: [string, string][];
   body: boolean;
 };
-export type HttpBodyFrame = { t: "http_body"; id: string; data: string; last: boolean };
+export type HttpBodyFrame = {
+  t: "http_body";
+  id: string;
+  data: string;
+  last: boolean;
+};
 export type HttpCancelFrame = { t: "http_cancel"; id: string };
 /** Stop a command an `exec` started, or keep one that has not arrived yet from starting. */
 export type ExecCancelFrame = { t: "exec_cancel"; id: string };
@@ -238,8 +258,18 @@ export type WsFrame = {
   protocols: string[];
 };
 /** One message: the text itself, or the bytes in base64 when `binary`. */
-export type WsDataFrame = { t: "ws_data"; id: string; data: string; binary: boolean };
-export type WsCloseFrame = { t: "ws_close"; id: string; code?: number; reason?: string };
+export type WsDataFrame = {
+  t: "ws_data";
+  id: string;
+  data: string;
+  binary: boolean;
+};
+export type WsCloseFrame = {
+  t: "ws_close";
+  id: string;
+  code?: number;
+  reason?: string;
+};
 export type WsOpenFrame = { t: "ws_open"; id: string; protocol: string };
 
 export type HostFrame =
@@ -330,7 +360,12 @@ export type RemoteFileStat = {
 export type FsResultFrame = {
   t: "fs_result";
   id: string;
-  value: RemoteFileStat | null | (RemoteFileStat & { name: string })[] | string | true;
+  value:
+    | RemoteFileStat
+    | null
+    | (RemoteFileStat & { name: string })[]
+    | string
+    | true;
 };
 /** The answer to a `job` frame: how the job stands and what it printed, or nothing. */
 export type JobResultFrame = { t: "job_result"; id: string; value: unknown };
@@ -338,7 +373,12 @@ export type JobResultFrame = { t: "job_result"; id: string; value: unknown };
  * A job that was watched has ended (or is lost): how it stands now. Sent once for each watch,
  * and kept in the outbox while the socket is down. It has no `id`: nobody waits for it.
  */
-export type JobEndFrame = { t: "job_end"; scope: string; job: string; value: unknown };
+export type JobEndFrame = {
+  t: "job_end";
+  scope: string;
+  job: string;
+  value: unknown;
+};
 /** How often a daemon looks at the jobs it watches. */
 export const JOB_WATCH_EVERY_MS = 2_000;
 /** The most jobs a daemon watches at once. */
@@ -349,14 +389,23 @@ export type TermResultFrame = { t: "term_result"; id: string; value: unknown };
  * can prepare (another format, too large to decode, or still too large once made smaller), and
  * is to be read as it is.
  */
-export type ImageResultFrame = { t: "image_result"; id: string; value: PreparedImage | null };
+export type ImageResultFrame = {
+  t: "image_result";
+  id: string;
+  value: PreparedImage | null;
+};
 export type HttpHeadFrame = {
   t: "http_head";
   id: string;
   status: number;
   headers: [string, string][];
 };
-export type HttpChunkFrame = { t: "http_chunk"; id: string; data: string; last: boolean };
+export type HttpChunkFrame = {
+  t: "http_chunk";
+  id: string;
+  data: string;
+  last: boolean;
+};
 export type DaemonErrorCode =
   | "not_found"
   | "not_directory"
@@ -367,7 +416,12 @@ export type DaemonErrorCode =
   | "io"
   | "bad_request"
   | "read_only";
-export type ErrFrame = { t: "err"; id: string; code: DaemonErrorCode; message: string };
+export type ErrFrame = {
+  t: "err";
+  id: string;
+  code: DaemonErrorCode;
+  message: string;
+};
 
 export type DaemonFrame =
   | HelloFrame
@@ -389,7 +443,8 @@ export type DaemonFrame =
 const isString = (value: unknown): value is string => typeof value === "string";
 const isNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
-const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+const isBoolean = (value: unknown): value is boolean =>
+  typeof value === "boolean";
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const optional =
@@ -398,7 +453,9 @@ const optional =
     value === undefined || check(value);
 const isStat = (value: unknown): boolean =>
   isRecord(value) &&
-  (value.kind === "file" || value.kind === "directory" || value.kind === "symlink") &&
+  (value.kind === "file" ||
+    value.kind === "directory" ||
+    value.kind === "symlink") &&
   isNumber(value.size) &&
   isNumber(value.mtimeMs);
 const ERROR_CODES: ReadonlySet<string> = new Set<DaemonErrorCode>([
@@ -413,7 +470,10 @@ const ERROR_CODES: ReadonlySet<string> = new Set<DaemonErrorCode>([
   "read_only",
 ]);
 /** What each frame a daemon sends must hold, besides `t`: a check for each field. */
-const DAEMON_FRAMES: Record<DaemonFrame["t"], Record<string, (value: unknown) => boolean>> = {
+const DAEMON_FRAMES: Record<
+  DaemonFrame["t"],
+  Record<string, (value: unknown) => boolean>
+> = {
   hello: {
     platform: isString,
     hostname: isString,
@@ -435,7 +495,12 @@ const DAEMON_FRAMES: Record<DaemonFrame["t"], Record<string, (value: unknown) =>
     images: optional(isBoolean),
     jobEnds: optional(isBoolean),
   },
-  exec_result: { id: isString, stdout: isString, stderr: isString, exitCode: isNumber },
+  exec_result: {
+    id: isString,
+    stdout: isString,
+    stderr: isString,
+    exitCode: isNumber,
+  },
   file_chunk: {
     id: isString,
     seq: (value) => Number.isInteger(value) && (value as number) >= 0,
@@ -450,7 +515,8 @@ const DAEMON_FRAMES: Record<DaemonFrame["t"], Record<string, (value: unknown) =>
       value === true ||
       isString(value) ||
       isStat(value) ||
-      (Array.isArray(value) && value.every((one) => isStat(one) && isString(one.name))),
+      (Array.isArray(value) &&
+        value.every((one) => isStat(one) && isString(one.name))),
   },
   job_result: { id: isString, value: (value) => value !== undefined },
   job_end: { scope: isString, job: isString, value: isRecord },
@@ -471,12 +537,19 @@ const DAEMON_FRAMES: Record<DaemonFrame["t"], Record<string, (value: unknown) =>
     status: isNumber,
     headers: (value) =>
       Array.isArray(value) &&
-      value.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every(isString)),
+      value.every(
+        (pair) =>
+          Array.isArray(pair) && pair.length === 2 && pair.every(isString),
+      ),
   },
   http_chunk: { id: isString, data: isString, last: isBoolean },
   ws_open: { id: isString, protocol: isString },
   ws_data: { id: isString, data: isString, binary: isBoolean },
-  ws_close: { id: isString, code: optional(isNumber), reason: optional(isString) },
+  ws_close: {
+    id: isString,
+    code: optional(isNumber),
+    reason: optional(isString),
+  },
   err: {
     id: isString,
     code: (value) => isString(value) && ERROR_CODES.has(value),
@@ -520,7 +593,11 @@ export function parseFrame<T extends { t: string }>(raw: unknown): T | null {
   if (typeof raw !== "string") return null;
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (parsed && typeof parsed === "object" && typeof (parsed as { t?: unknown }).t === "string") {
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      typeof (parsed as { t?: unknown }).t === "string"
+    ) {
       return parsed as T;
     }
   } catch {
@@ -541,7 +618,8 @@ export function bytesToBase64(bytes: Uint8Array): string {
 export function base64ToBytes(base64: string): Uint8Array {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  for (let index = 0; index < binary.length; index++)
+    bytes[index] = binary.charCodeAt(index);
   return bytes;
 }
 

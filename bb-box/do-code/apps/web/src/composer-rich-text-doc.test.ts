@@ -1,11 +1,19 @@
-import { Editor, getSchemaByResolvedExtensions, Node, resolveExtensions } from "@tiptap/core";
+import {
+  Editor,
+  getSchemaByResolvedExtensions,
+  Node,
+  resolveExtensions,
+} from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskList } from "@tiptap/extension-task-list";
 import { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
 
-import { expandCollapsedComposerCursor, pastedPathQueryLength } from "./composer-logic";
+import {
+  expandCollapsedComposerCursor,
+  pastedPathQueryLength,
+} from "./composer-logic";
 
 import {
   buildDocJson,
@@ -52,7 +60,10 @@ const schema = getSchemaByResolvedExtensions(
       code: false,
     }),
     ComposerCodeExtension,
-    stubAtom("composer-mention", { path: { default: "" }, source: { default: "" } }),
+    stubAtom("composer-mention", {
+      path: { default: "" },
+      source: { default: "" },
+    }),
     stubAtom("composer-skill", {
       skillName: { default: "" },
       skillLabel: { default: "" },
@@ -78,7 +89,10 @@ const schema = getSchemaByResolvedExtensions(
 );
 
 function roundTrip(value: string) {
-  const json = buildDocJson(value, (name) => ({ label: name, description: null }));
+  const json = buildDocJson(value, (name) => ({
+    label: name,
+    description: null,
+  }));
   const doc = ProseMirrorNode.fromJSON(schema, json);
   // `insertContent` validates every node against the schema; `fromJSON` does not.
   doc.check();
@@ -100,7 +114,9 @@ describe("editable math source", () => {
   ])("keeps TeX editable and round trips its source: %s", (source) => {
     const map = roundTrip(source);
     expect(map.value).toBe(source);
-    expect(map.runs.some((run) => run.nodeName === "composer-math")).toBe(false);
+    expect(map.runs.some((run) => run.nodeName === "composer-math")).toBe(
+      false,
+    );
     const doc = schema.nodeFromJSON(
       buildDocJson(source, (name) => ({ label: name, description: null })),
     );
@@ -117,13 +133,17 @@ describe("editable math source", () => {
     const position = flatToPm(map, offset);
     const state = EditorState.create({ doc });
     const next = state.apply(state.tr.insertText("c", position, position + 1));
-    expect(serializeEditorDoc(next.doc).value).toBe(source.replace("{a}", "{c}"));
+    expect(serializeEditorDoc(next.doc).value).toBe(
+      source.replace("{a}", "{c}"),
+    );
   });
   it("preserves formula source as text when styling is disabled", () => {
     const source =
       "\\[\n\\text{use $browser, @README.md and [file](do-code-context://v1/file/ctx_1)}\n\\]";
     const doc = plainSchema.nodeFromJSON(
-      buildDocJson(source, (name) => ({ label: name, description: null }), { styling: false }),
+      buildDocJson(source, (name) => ({ label: name, description: null }), {
+        styling: false,
+      }),
     );
     const map = serializeEditorDoc(doc);
     expect(map.value).toBe(source);
@@ -151,7 +171,10 @@ const plainSchema = getSchemaByResolvedExtensions(
       strike: false,
       code: false,
     }),
-    stubAtom("composer-mention", { path: { default: "" }, source: { default: "" } }),
+    stubAtom("composer-mention", {
+      path: { default: "" },
+      source: { default: "" },
+    }),
     stubAtom("composer-skill", {
       skillName: { default: "" },
       skillLabel: { default: "" },
@@ -174,9 +197,13 @@ const plainSchema = getSchemaByResolvedExtensions(
 );
 
 function roundTripPlain(value: string) {
-  const json = buildDocJson(value, (name) => ({ label: name, description: null }), {
-    styling: false,
-  });
+  const json = buildDocJson(
+    value,
+    (name) => ({ label: name, description: null }),
+    {
+      styling: false,
+    },
+  );
   const doc = ProseMirrorNode.fromJSON(plainSchema, json);
   return serializeEditorDoc(doc);
 }
@@ -259,11 +286,16 @@ describe("composer rich text document model", () => {
 
   it("keeps the caret after a trailing hard break inside the same paragraph", () => {
     const doc = schema.node("doc", null, [
-      schema.node("paragraph", null, [schema.text("a"), schema.node("hardBreak")]),
+      schema.node("paragraph", null, [
+        schema.text("a"),
+        schema.node("hardBreak"),
+      ]),
     ]);
     const map = serializeEditorDoc(doc);
     expect(flatToPm(map, map.docLength)).toBe(3);
-    expect(doc.resolve(flatToPm(map, map.docLength)).parent.isTextblock).toBe(true);
+    expect(doc.resolve(flatToPm(map, map.docLength)).parent.isTextblock).toBe(
+      true,
+    );
   });
 
   it("renders a leading task dedent as siblings and nests under the new indent", () => {
@@ -283,7 +315,10 @@ describe("composer rich text document model", () => {
   it("applies a shared mark to text on both sides of a chip", () => {
     const doc = ProseMirrorNode.fromJSON(
       schema,
-      buildDocJson("**before @README.md after**", (name) => ({ label: name, description: null })),
+      buildDocJson("**before @README.md after**", (name) => ({
+        label: name,
+        description: null,
+      })),
     );
     expect(doc.firstChild!.childCount).toBe(3);
     doc.firstChild!.forEach((child) =>
@@ -297,32 +332,41 @@ describe("composer rich text document model", () => {
     [["italic"], ["bold", "italic"], ["bold"]],
     [["bold"], ["bold", "strike"], ["strike"]],
     [["strike"], ["bold", "strike"], ["bold"]],
-  ])("preserves crossing mark ranges %j through controlled rebuilds", (...marks) => {
-    const doc = schema.node("doc", null, [
-      schema.node(
-        "paragraph",
-        null,
-        marks.map((names, index) =>
-          schema.text(
-            String.fromCharCode(97 + index),
-            names.map((name) => schema.mark(name)),
+  ])(
+    "preserves crossing mark ranges %j through controlled rebuilds",
+    (...marks) => {
+      const doc = schema.node("doc", null, [
+        schema.node(
+          "paragraph",
+          null,
+          marks.map((names, index) =>
+            schema.text(
+              String.fromCharCode(97 + index),
+              names.map((name) => schema.mark(name)),
+            ),
           ),
         ),
-      ),
-    ]);
-    const serialized = serializeEditorDoc(doc).value;
-    const rebuilt = ProseMirrorNode.fromJSON(
-      schema,
-      buildDocJson(serialized, (name) => ({ label: name, description: null })),
-    );
-    expect(rebuilt.eq(doc)).toBe(true);
-    expect(serializeEditorDoc(rebuilt).value).toBe(serialized);
-  });
+      ]);
+      const serialized = serializeEditorDoc(doc).value;
+      const rebuilt = ProseMirrorNode.fromJSON(
+        schema,
+        buildDocJson(serialized, (name) => ({
+          label: name,
+          description: null,
+        })),
+      );
+      expect(rebuilt.eq(doc)).toBe(true);
+      expect(serializeEditorDoc(rebuilt).value).toBe(serialized);
+    },
+  );
 
   it.each([
     { parts: [{ text: "hello ", marks: ["bold"] }], expected: "**hello** " },
     { parts: [{ text: "  ", marks: ["bold"] }], expected: "  " },
-    { parts: [{ text: " left ", marks: ["bold", "italic"] }], expected: " ***left*** " },
+    {
+      parts: [{ text: " left ", marks: ["bold", "italic"] }],
+      expected: " ***left*** ",
+    },
     {
       parts: [
         { text: "one ", marks: ["bold"] },
@@ -339,45 +383,63 @@ describe("composer rich text document model", () => {
       expected: "**hello *world*** ",
     },
     { parts: [{ text: " hello ", marks: ["code"] }], expected: "` hello `" },
-    { parts: [{ text: " hello ", marks: ["bold", "code"] }], expected: "**` hello `**" },
+    {
+      parts: [{ text: " hello ", marks: ["bold", "code"] }],
+      expected: "**` hello `**",
+    },
     { parts: [{ text: " ", marks: ["bold", "code"] }], expected: "**` `**" },
-  ])("keeps boundary whitespace outside emphasis in $expected", ({ parts, expected }) => {
-    const doc = schema.node("doc", null, [
-      schema.node(
-        "paragraph",
-        null,
-        parts.map(({ text, marks }) =>
-          schema.text(
-            text,
-            marks.map((name) => schema.mark(name)),
+  ])(
+    "keeps boundary whitespace outside emphasis in $expected",
+    ({ parts, expected }) => {
+      const doc = schema.node("doc", null, [
+        schema.node(
+          "paragraph",
+          null,
+          parts.map(({ text, marks }) =>
+            schema.text(
+              text,
+              marks.map((name) => schema.mark(name)),
+            ),
           ),
         ),
-      ),
-    ]);
-    const map = serializeEditorDoc(doc);
-    expect(map.value).toBe(expected);
-    const rebuilt = ProseMirrorNode.fromJSON(
-      schema,
-      buildDocJson(map.value, (name) => ({ label: name, description: null })),
-    );
-    expect(rebuilt.textContent).toBe(doc.textContent);
-    expect(serializeEditorDoc(rebuilt).value).toBe(map.value);
-    for (let flat = 0; flat <= map.docLength; flat += 1) {
-      expect(pmToFlat(map, flatToPm(map, flat))).toBe(flat);
-      expect(markdownToFlat(map, flatToMarkdown(map, flat))).toBe(flat);
-      if (flat < map.docLength && !/\s/.test(doc.textContent[flat]!)) {
-        expect(rebuilt.resolve(flat + 1).nodeAfter!.marks.map((mark) => mark.type.name)).toEqual(
-          doc.resolve(flat + 1).nodeAfter!.marks.map((mark) => mark.type.name),
-        );
+      ]);
+      const map = serializeEditorDoc(doc);
+      expect(map.value).toBe(expected);
+      const rebuilt = ProseMirrorNode.fromJSON(
+        schema,
+        buildDocJson(map.value, (name) => ({ label: name, description: null })),
+      );
+      expect(rebuilt.textContent).toBe(doc.textContent);
+      expect(serializeEditorDoc(rebuilt).value).toBe(map.value);
+      for (let flat = 0; flat <= map.docLength; flat += 1) {
+        expect(pmToFlat(map, flatToPm(map, flat))).toBe(flat);
+        expect(markdownToFlat(map, flatToMarkdown(map, flat))).toBe(flat);
+        if (flat < map.docLength && !/\s/.test(doc.textContent[flat]!)) {
+          expect(
+            rebuilt
+              .resolve(flat + 1)
+              .nodeAfter!.marks.map((mark) => mark.type.name),
+          ).toEqual(
+            doc
+              .resolve(flat + 1)
+              .nodeAfter!.marks.map((mark) => mark.type.name),
+          );
+        }
       }
-    }
-  });
+    },
+  );
 
   it("keeps chip sources canonical through the document", () => {
-    const map = roundTrip("explain @README.md with **care**\nsecond line *here*");
-    expect(map.value).toBe("explain @README.md with **care**\nsecond line *here*");
+    const map = roundTrip(
+      "explain @README.md with **care**\nsecond line *here*",
+    );
+    expect(map.value).toBe(
+      "explain @README.md with **care**\nsecond line *here*",
+    );
     expect(
-      map.runs.some((run) => run.kind === "token" && run.nodeName === "composer-mention"),
+      map.runs.some(
+        (run) => run.kind === "token" && run.nodeName === "composer-mention",
+      ),
     ).toBe(true);
   });
 
@@ -441,7 +503,12 @@ describe("composer rich text document model", () => {
     expect(roundTripPlain(value).value).toBe(value);
   });
 
-  it.each(["- one\n- two", "1. a\n   - b\n2. c", "- **bold** @README.md tail", "-"])(
+  it.each([
+    "- one\n- two",
+    "1. a\n   - b\n2. c",
+    "- **bold** @README.md tail",
+    "-",
+  ])(
     "maps every document offset of the list %s through markdown coordinates and back",
     (value) => {
       const map = roundTrip(value);
@@ -477,9 +544,12 @@ describe("composer rich text document model", () => {
     "- item\n> quote after list",
     "> quoted\n\ncomment",
     "> line one\n> line two\n\ncomment",
-  ])("round-trips the quote %s through a real ProseMirror document", (value) => {
-    expect(roundTrip(value).value).toBe(value);
-  });
+  ])(
+    "round-trips the quote %s through a real ProseMirror document",
+    (value) => {
+      expect(roundTrip(value).value).toBe(value);
+    },
+  );
 
   describe("a paragraph after a quote", () => {
     const paragraph = (text?: string) => ({
@@ -498,18 +568,19 @@ describe("composer rich text document model", () => {
     };
 
     it("is written after a blank line, or Markdown folds it into the quote", () => {
-      expect(serialize(quote("quoted"), paragraph("Comment to it")).map.value).toBe(
-        "> quoted\n\nComment to it",
-      );
+      expect(
+        serialize(quote("quoted"), paragraph("Comment to it")).map.value,
+      ).toBe("> quoted\n\nComment to it");
       expect(serialize(quote("a", "b"), paragraph("comment")).map.value).toBe(
         "> a\n> b\n\ncomment",
       );
     });
 
     it("does not double up on the empty line the user left themselves", () => {
-      expect(serialize(quote("quoted"), paragraph(), paragraph("Comment to it")).map.value).toBe(
-        "> quoted\n\nComment to it",
-      );
+      expect(
+        serialize(quote("quoted"), paragraph(), paragraph("Comment to it")).map
+          .value,
+      ).toBe("> quoted\n\nComment to it");
     });
 
     it("settles on the blank line when a draft glued it to the quote", () => {
@@ -534,9 +605,15 @@ describe("composer rich text document model", () => {
       // The caret on the end of the quote stays on it, and the blank line is
       // not a place to type: it clamps to the start of the comment.
       expect(flatToMarkdown(map, "quoted".length)).toBe("> quoted".length);
-      expect(markdownToFlat(map, "> quoted\n".length)).toBe("quoted".length + 1);
-      expect(flatToMarkdown(map, "quoted".length + 1)).toBe("> quoted\n\n".length);
-      expect(flatToPm(map, "quoted".length + 1)).toBe(doc.child(0).nodeSize + 1);
+      expect(markdownToFlat(map, "> quoted\n".length)).toBe(
+        "quoted".length + 1,
+      );
+      expect(flatToMarkdown(map, "quoted".length + 1)).toBe(
+        "> quoted\n\n".length,
+      );
+      expect(flatToPm(map, "quoted".length + 1)).toBe(
+        doc.child(0).nodeSize + 1,
+      );
     });
   });
 
@@ -588,9 +665,12 @@ describe("composer rich text document model", () => {
     "# ",
     "text\n# Heading\ntext",
     "# Heading\n- item\n> quote\n---",
-  ])("round-trips the heading %s through a real ProseMirror document", (value) => {
-    expect(roundTrip(value).value).toBe(value);
-  });
+  ])(
+    "round-trips the heading %s through a real ProseMirror document",
+    (value) => {
+      expect(roundTrip(value).value).toBe(value);
+    },
+  );
 
   it.each(["> quoted", "> a\n>b", "---", "- - -", "# Heading", "#1234"])(
     "keeps the block %s literal in plain mode",
@@ -600,10 +680,13 @@ describe("composer rich text document model", () => {
   );
 
   it("parses the blocks it renders as the right node types", () => {
-    const json = buildDocJson("# Title\n> quote\n---\n#1234 ref\n- - -", (n) => ({
-      label: n,
-      description: null,
-    }));
+    const json = buildDocJson(
+      "# Title\n> quote\n---\n#1234 ref\n- - -",
+      (n) => ({
+        label: n,
+        description: null,
+      }),
+    );
     expect(json.content.map((block) => block.type)).toEqual([
       "heading",
       "blockquote",
@@ -618,13 +701,21 @@ describe("composer rich text document model", () => {
     ["---", "---"],
     ["a\n---", "a\n---"],
     ["---\n", "---"],
-  ])("gives the caret a line after the final rule of %j, written %j", (value, expected) => {
-    const map = roundTrip(value);
-    expect(map.value).toBe(expected);
-    const json = buildDocJson(value, () => ({ label: "", description: null }));
-    const doc = ProseMirrorNode.fromJSON(schema, json);
-    expect(doc.resolve(flatToPm(map, map.docLength)).parent.isTextblock).toBe(true);
-  });
+  ])(
+    "gives the caret a line after the final rule of %j, written %j",
+    (value, expected) => {
+      const map = roundTrip(value);
+      expect(map.value).toBe(expected);
+      const json = buildDocJson(value, () => ({
+        label: "",
+        description: null,
+      }));
+      const doc = ProseMirrorNode.fromJSON(schema, json);
+      expect(doc.resolve(flatToPm(map, map.docLength)).parent.isTextblock).toBe(
+        true,
+      );
+    },
+  );
 
   it("parses rules ahead of lists and emphasis", () => {
     const json = buildDocJson("- - -\n***\n___\ntext\n---\n- item", (n) => ({
@@ -656,9 +747,12 @@ describe("composer rich text document model", () => {
     "# ",
     "text\n# Heading\ntext",
     "# Heading\n- item\n> quote\n---",
-  ])("round-trips the heading %s through a real ProseMirror document", (value) => {
-    expect(roundTrip(value).value).toBe(value);
-  });
+  ])(
+    "round-trips the heading %s through a real ProseMirror document",
+    (value) => {
+      expect(roundTrip(value).value).toBe(value);
+    },
+  );
 
   it.each(["> quoted", "> a\n>b", "---", "- - -", "# Heading", "#1234"])(
     "keeps the block %s literal in plain mode",
@@ -668,8 +762,14 @@ describe("composer rich text document model", () => {
   );
 
   it("parses a quote as a blockquote of one paragraph per line", () => {
-    const json = buildDocJson("> a\n> b\n>c", (n) => ({ label: n, description: null }));
-    expect(json.content.map((block) => block.type)).toEqual(["blockquote", "blockquote"]);
+    const json = buildDocJson("> a\n> b\n>c", (n) => ({
+      label: n,
+      description: null,
+    }));
+    expect(json.content.map((block) => block.type)).toEqual([
+      "blockquote",
+      "blockquote",
+    ]);
     expect((json.content[0] as { content: unknown[] }).content).toHaveLength(2);
   });
 
@@ -725,7 +825,11 @@ describe("composer rich text document model", () => {
     expect(roundTrip(value).value).toBe(value);
   });
 
-  it.each(["```ts\nconst a = 1;\n```", "```\n```", "before\n```ts\ncode\n```\nafter"])(
+  it.each([
+    "```ts\nconst a = 1;\n```",
+    "```\n```",
+    "before\n```ts\ncode\n```\nafter",
+  ])(
     "maps every document offset of %s through markdown coordinates and back",
     (value) => {
       const map = roundTrip(value);
@@ -737,7 +841,8 @@ describe("composer rich text document model", () => {
   );
 
   it("reads blocks written with CRLF line endings", () => {
-    const value = "# Title\r\n> quote\r\n---\r\n```ts\r\nconst a = 1;\r\n```\r\nafter";
+    const value =
+      "# Title\r\n> quote\r\n---\r\n```ts\r\nconst a = 1;\r\n```\r\nafter";
     const doc = buildDocJson(value, () => ({ label: "", description: null }));
     expect(doc.content.map((block) => block.type)).toEqual([
       "heading",
@@ -778,7 +883,11 @@ describe("composer rich text document model", () => {
       expect(markdownToFlat(map, markdown)).toBe(0);
     }
     expect(markdownToFlat(map, "```ts\na".length)).toBe(1);
-    for (let markdown = "```ts\nab".length; markdown <= value.length; markdown += 1) {
+    for (
+      let markdown = "```ts\nab".length;
+      markdown <= value.length;
+      markdown += 1
+    ) {
       expect(markdownToFlat(map, markdown)).toBe(2);
     }
   });
@@ -797,7 +906,10 @@ describe("composer rich text document model", () => {
     const after = json.content[1] as {
       content: { type: string; attrs?: { skillName?: string } }[];
     };
-    expect(after.content.map((n) => n.type)).toEqual(["composer-skill", "text"]);
+    expect(after.content.map((n) => n.type)).toEqual([
+      "composer-skill",
+      "text",
+    ]);
     expect(after.content[0]?.attrs?.skillName).toBe("my-skill");
   });
 
@@ -812,25 +924,33 @@ describe("composer rich text document model", () => {
   it.each([
     ["listItem", { marker: "-", space: "" }, "bulletList", "- text"],
     ["listItem", { marker: "1.", space: "" }, "orderedList", "1. text"],
-  ])("gives a bare %s a space once it has text", (item, attrs, list, expected) => {
-    const doc = ProseMirrorNode.fromJSON(schema, {
-      type: "doc",
-      content: [
-        {
-          type: list,
-          content: [
-            {
-              type: item,
-              attrs,
-              content: [{ type: "paragraph", content: [{ type: "text", text: "text" }] }],
-            },
-          ],
-        },
-      ],
-    });
-    expect(serializeEditorDoc(doc).value).toBe(expected);
-    expect(roundTrip("-").value).toBe("-");
-  });
+  ])(
+    "gives a bare %s a space once it has text",
+    (item, attrs, list, expected) => {
+      const doc = ProseMirrorNode.fromJSON(schema, {
+        type: "doc",
+        content: [
+          {
+            type: list,
+            content: [
+              {
+                type: item,
+                attrs,
+                content: [
+                  {
+                    type: "paragraph",
+                    content: [{ type: "text", text: "text" }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+      expect(serializeEditorDoc(doc).value).toBe(expected);
+      expect(roundTrip("-").value).toBe("-");
+    },
+  );
 
   it("writes code holding a closing fence inside a longer fence", () => {
     const doc = ProseMirrorNode.fromJSON(schema, {
@@ -845,7 +965,9 @@ describe("composer rich text document model", () => {
     });
     const stored = serializeEditorDoc(doc).value;
     expect(stored).toBe("````\ninitial\n```\nsecret\n````");
-    expect(buildDocJson(stored, () => ({ label: "", description: null })).content).toHaveLength(1);
+    expect(
+      buildDocJson(stored, () => ({ label: "", description: null })).content,
+    ).toHaveLength(1);
     expect(roundTrip(stored).value).toBe(stored);
   });
 
@@ -853,7 +975,11 @@ describe("composer rich text document model", () => {
     const doc = ProseMirrorNode.fromJSON(schema, {
       type: "doc",
       content: [
-        { type: "codeBlock", attrs: { close: "" }, content: [{ type: "text", text: "code" }] },
+        {
+          type: "codeBlock",
+          attrs: { close: "" },
+          content: [{ type: "text", text: "code" }],
+        },
         { type: "paragraph", content: [{ type: "text", text: "after" }] },
       ],
     });
@@ -894,18 +1020,21 @@ describe("composer rich text document model", () => {
     "a chip @README.md counts one character in both modes",
     "$my-skill leads the line",
     "trailing newline\n",
-  ])("resolves a collapsed cursor identically in both modes for %s", (value) => {
-    const rich = roundTrip(value);
-    const plain = roundTripPlain(value);
-    expect(rich.value).toBe(value);
-    expect(plain.value).toBe(value);
-    for (let collapsed = 0; collapsed <= value.length; collapsed += 1) {
-      const markdown = expandCollapsedComposerCursor(value, collapsed);
-      expect(flatToMarkdown(rich, markdownToFlat(rich, markdown))).toBe(
-        flatToMarkdown(plain, markdownToFlat(plain, markdown)),
-      );
-    }
-  });
+  ])(
+    "resolves a collapsed cursor identically in both modes for %s",
+    (value) => {
+      const rich = roundTrip(value);
+      const plain = roundTripPlain(value);
+      expect(rich.value).toBe(value);
+      expect(plain.value).toBe(value);
+      for (let collapsed = 0; collapsed <= value.length; collapsed += 1) {
+        const markdown = expandCollapsedComposerCursor(value, collapsed);
+        expect(flatToMarkdown(rich, markdownToFlat(rich, markdown))).toBe(
+          flatToMarkdown(plain, markdownToFlat(plain, markdown)),
+        );
+      }
+    },
+  );
 
   it("clamps a cursor that was sitting inside a marker onto the styled text", () => {
     const value = "a **bold** c";
@@ -947,7 +1076,9 @@ describe("serializeSelection", () => {
   it("keeps the markers of the list items it spans", () => {
     expect(copy("- one\n- two\n- three", "one", "two")).toBe("- one\n- two");
     expect(copy("3) one\n4) two", "one", "two")).toBe("3) one\n4) two");
-    expect(copy("- [ ] one\n- [x] two", "one", "two")).toBe("- [ ] one\n- [x] two");
+    expect(copy("- [ ] one\n- [x] two", "one", "two")).toBe(
+      "- [ ] one\n- [x] two",
+    );
   });
 
   it("keeps the nesting of an item and its children", () => {
@@ -974,9 +1105,18 @@ describe("pasting into a list item or quote", () => {
       () => ({ label: "", description: null }),
       { styling: true, blocks: false },
     );
-    expect(content.map((block) => block.type)).toEqual(["paragraph", "paragraph", "paragraph"]);
-    const first = content[0] as { content: { text: string; marks?: { type: string }[] }[] };
-    expect(first.content[0]).toMatchObject({ text: "bold", marks: [{ type: "bold" }] });
+    expect(content.map((block) => block.type)).toEqual([
+      "paragraph",
+      "paragraph",
+      "paragraph",
+    ]);
+    const first = content[0] as {
+      content: { text: string; marks?: { type: string }[] }[];
+    };
+    expect(first.content[0]).toMatchObject({
+      text: "bold",
+      marks: [{ type: "bold" }],
+    });
     expect(JSON.stringify(content[1])).toContain("- item");
     expect(JSON.stringify(content[2])).toContain("> quote");
   });
@@ -985,16 +1125,31 @@ describe("pasting into a list item or quote", () => {
 describe("pasting into a path query", () => {
   const skillLabelFor = (name: string) => ({ label: name, description: null });
 
-  function paste(prompt: string | ProseMirrorNode, pasted: string, pathQueryActive = true) {
+  function paste(
+    prompt: string | ProseMirrorNode,
+    pasted: string,
+    pathQueryActive = true,
+  ) {
     const promptDoc =
       typeof prompt === "string"
         ? ProseMirrorNode.fromJSON(schema, buildDocJson(prompt, skillLabelFor))
         : prompt;
     const line = promptDoc.lastChild!;
-    const lineBefore = line.textBetween(0, line.content.size, undefined, "\uFFFC");
-    const literalLength = pastedPathQueryLength(lineBefore, pasted, pathQueryActive);
+    const lineBefore = line.textBetween(
+      0,
+      line.content.size,
+      undefined,
+      "\uFFFC",
+    );
+    const literalLength = pastedPathQueryLength(
+      lineBefore,
+      pasted,
+      pathQueryActive,
+    );
     const blocks = buildTiptapContent(pasted, skillLabelFor, { literalLength });
-    const [first, ...rest] = blocks.map((block) => ProseMirrorNode.fromJSON(schema, block));
+    const [first, ...rest] = blocks.map((block) =>
+      ProseMirrorNode.fromJSON(schema, block),
+    );
     const head = promptDoc.lastChild!.content.append(first!.content);
     const doc = schema.node("doc", null, [first!.copy(head), ...rest]);
     doc.check();
@@ -1011,17 +1166,22 @@ describe("pasting into a path query", () => {
     return bold;
   }
 
-  it.each(["src/__test__.tsx", "src/__tests__/a.ts", "pkg/__init__.py", "a/**b**/c"])(
-    "keeps %s literal after @ so file search can match it",
-    (path) => {
-      const doc = paste("Open @", path);
-      expect(boldText(doc)).toEqual([]);
-      expect(serializeEditorDoc(doc).value).toBe(`Open @${path}`);
-    },
-  );
+  it.each([
+    "src/__test__.tsx",
+    "src/__tests__/a.ts",
+    "pkg/__init__.py",
+    "a/**b**/c",
+  ])("keeps %s literal after @ so file search can match it", (path) => {
+    const doc = paste("Open @", path);
+    expect(boldText(doc)).toEqual([]);
+    expect(serializeEditorDoc(doc).value).toBe(`Open @${path}`);
+  });
 
   it("still styles the text after the path", () => {
-    const doc = paste("Open @", "src/__test__.tsx and **this**\n- [ ] then __that__");
+    const doc = paste(
+      "Open @",
+      "src/__test__.tsx and **this**\n- [ ] then __that__",
+    );
     expect(boldText(doc)).toEqual(["this", "that"]);
     expect(doc.lastChild!.type.name).toBe("taskList");
     expect(serializeEditorDoc(doc).value).toBe(
@@ -1038,7 +1198,9 @@ describe("pasting into a path query", () => {
   it("keeps the rest of the path's line on that line", () => {
     const doc = paste("Open @", "src/a.ts - not a list item");
     expect(doc.childCount).toBe(1);
-    expect(serializeEditorDoc(doc).value).toBe("Open @src/a.ts - not a list item");
+    expect(serializeEditorDoc(doc).value).toBe(
+      "Open @src/a.ts - not a list item",
+    );
   });
 
   it("parses markdown when the paste does not continue a path query", () => {
@@ -1074,7 +1236,10 @@ describe("caret stops at styled edges", () => {
       schema,
       buildDocJson(value, (name) => ({ label: name, description: null })),
     );
-    return EditorState.create({ doc, selection: TextSelection.create(doc, pmPos) });
+    return EditorState.create({
+      doc,
+      selection: TextSelection.create(doc, pmPos),
+    });
   }
 
   function typed(state: EditorState, text: string) {
@@ -1120,10 +1285,16 @@ describe("caret stops at styled edges", () => {
     const doc = schema.node("doc", null, [
       schema.node("paragraph", null, [
         schema.text("bold", [schema.marks.bold!.create()]),
-        schema.nodes["composer-mention"]!.create({ path: "README.md", source: "@README.md" }),
+        schema.nodes["composer-mention"]!.create({
+          path: "README.md",
+          source: "@README.md",
+        }),
       ]),
     ]);
-    const inside = EditorState.create({ doc, selection: TextSelection.create(doc, 5) });
+    const inside = EditorState.create({
+      doc,
+      selection: TextSelection.create(doc, 5),
+    });
     expect(caretTakesMarksBefore(inside)).toBe(true);
     const outside = inside.apply(stepCaretAcrossStyledEdge(inside, 1)!);
     expect(caretTakesMarksBefore(outside)).toBe(false);
@@ -1143,14 +1314,19 @@ describe("caret stops at styled edges", () => {
   it("keeps marks the user toggled at an edge and lets the arrow move", () => {
     const inside = stateAt("a **b** c", 3);
     const toggled = inside.apply(
-      inside.tr.setStoredMarks([schema.marks.bold!.create(), schema.marks.italic!.create()]),
+      inside.tr.setStoredMarks([
+        schema.marks.bold!.create(),
+        schema.marks.italic!.create(),
+      ]),
     );
     expect(stepCaretAcrossStyledEdge(toggled, 1)).toBeNull();
     expect(stepCaretAcrossStyledEdge(toggled, -1)).toBeNull();
   });
 
   it("leaves arrow keys alone away from styled edges", () => {
-    expect(stepCaretAcrossStyledEdge(stateAt("**bold** tail", 3), -1)).toBeNull();
+    expect(
+      stepCaretAcrossStyledEdge(stateAt("**bold** tail", 3), -1),
+    ).toBeNull();
     expect(stepCaretAcrossStyledEdge(stateAt("plain text", 1), -1)).toBeNull();
     expect(caretTakesMarksBefore(stateAt("plain text", 1))).toBe(false);
   });
@@ -1161,15 +1337,24 @@ describe("inline code entry", () => {
     const editor = new Editor({
       element: null,
       extensions: [
-        StarterKit.configure({ code: false, codeBlock: false, trailingNode: false }),
+        StarterKit.configure({
+          code: false,
+          codeBlock: false,
+          trailingNode: false,
+        }),
         ComposerCodeExtension,
         ComposerCodeBlockExtension,
-        stubAtom("composer-mention", { path: { default: "" }, source: { default: "" } }),
+        stubAtom("composer-mention", {
+          path: { default: "" },
+          source: { default: "" },
+        }),
       ],
       content: { type: "doc", content: [{ type: block }] },
     });
     // Unmounted editors need the same plugins that Tiptap installs on mount.
-    editor.view.updateState(editor.state.reconfigure({ plugins: editor.extensionManager.plugins }));
+    editor.view.updateState(
+      editor.state.reconfigure({ plugins: editor.extensionManager.plugins }),
+    );
     if (mark) editor.commands.setMark(mark);
     onTestFinished(() => editor.destroy());
     return editor;
@@ -1180,7 +1365,14 @@ describe("inline code entry", () => {
       const { from, to } = editor.state.selection;
       const insert = () => editor.state.tr.insertText(ch, from, to);
       const handled = editor.state.plugins.some((plugin) =>
-        plugin.props.handleTextInput?.call(plugin, editor.view, from, to, ch, insert),
+        plugin.props.handleTextInput?.call(
+          plugin,
+          editor.view,
+          from,
+          to,
+          ch,
+          insert,
+        ),
       );
       if (!handled) editor.view.dispatch(insert());
     }
@@ -1202,14 +1394,18 @@ describe("inline code entry", () => {
       type(editor, "``");
       editor.commands.setTextSelection(offset + 2);
       type(editor, "hello world");
-      expect(serializeEditorDoc(editor.state.doc).value).toBe(`${prefix}\`hello world\``);
+      expect(serializeEditorDoc(editor.state.doc).value).toBe(
+        `${prefix}\`hello world\``,
+      );
       expect(editor.state.doc.firstChild?.lastChild?.marks).toEqual([]);
 
       editor.commands.setTextSelection(offset + 14);
       expect(editor.state.doc.textContent).toBe(
         `${prefix === "@README.md" ? "" : prefix}hello world`,
       );
-      expect(serializeEditorDoc(editor.state.doc).value).toBe(`${prefix}\`hello world\``);
+      expect(serializeEditorDoc(editor.state.doc).value).toBe(
+        `${prefix}\`hello world\``,
+      );
       type(editor, " next `typed`");
       expect(serializeEditorDoc(editor.state.doc).value).toBe(
         `${prefix}\`hello world\` next \`typed\``,
@@ -1219,7 +1415,8 @@ describe("inline code entry", () => {
       while (editor.commands.undo()) undos += 1;
       expect(undos).toBeGreaterThan(0);
       expect(serializeEditorDoc(editor.state.doc).value).toBe("");
-      for (let i = 0; i < undos; i += 1) expect(editor.commands.redo()).toBe(true);
+      for (let i = 0; i < undos; i += 1)
+        expect(editor.commands.redo()).toBe(true);
       expect(editor.state.doc.toJSON()).toEqual(formatted);
     },
   );
@@ -1228,8 +1425,12 @@ describe("inline code entry", () => {
     const editor = editorFor();
     type(editor, "``");
     editor.commands.setTextSelection(2);
-    editor.view.dispatch(editor.state.tr.insertText("世").setMeta("composition", 1));
-    editor.view.dispatch(editor.state.tr.insertText("世界", 2, 3).setMeta("composition", 1));
+    editor.view.dispatch(
+      editor.state.tr.insertText("世").setMeta("composition", 1),
+    );
+    editor.view.dispatch(
+      editor.state.tr.insertText("世界", 2, 3).setMeta("composition", 1),
+    );
     expect(editor.state.doc.textContent).toBe("`世界`");
     expect(editor.state.doc.firstChild?.firstChild?.marks).toEqual([]);
     editor.commands.setTextSelection(5);
@@ -1237,23 +1438,30 @@ describe("inline code entry", () => {
     expect(serializeEditorDoc(editor.state.doc).value).toBe("`世界`");
   });
 
-  it.each(["paste", "setContent"])("keeps a %s pair literal after moving through it", (source) => {
-    const editor = editorFor();
-    const literal = "`literal`";
-    if (source === "paste") {
-      editor.view.dispatch(editor.state.tr.insertText(literal).setMeta("uiEvent", "paste"));
-    } else {
-      type(editor, "``");
-      editor.commands.setContent({
-        type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "text", text: literal }] }],
-      });
-    }
-    const before = editor.state.doc.toJSON();
-    editor.commands.setTextSelection(2);
-    editor.commands.setTextSelection(literal.length + 1);
-    expect(editor.state.doc.toJSON()).toEqual(before);
-  });
+  it.each(["paste", "setContent"])(
+    "keeps a %s pair literal after moving through it",
+    (source) => {
+      const editor = editorFor();
+      const literal = "`literal`";
+      if (source === "paste") {
+        editor.view.dispatch(
+          editor.state.tr.insertText(literal).setMeta("uiEvent", "paste"),
+        );
+      } else {
+        type(editor, "``");
+        editor.commands.setContent({
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: literal }] },
+          ],
+        });
+      }
+      const before = editor.state.doc.toJSON();
+      editor.commands.setTextSelection(2);
+      editor.commands.setTextSelection(literal.length + 1);
+      expect(editor.state.doc.toJSON()).toEqual(before);
+    },
+  );
 
   it.each([
     { name: "doubled delimiters", delimiters: "````", caret: 3 },
@@ -1261,16 +1469,19 @@ describe("inline code entry", () => {
     { name: "bold text", delimiters: "``", caret: 2, mark: "bold" },
     { name: "existing inline code", delimiters: "``", caret: 2, mark: "code" },
     { name: "a code block", delimiters: "``", caret: 2, block: "codeBlock" },
-  ])("leaves $name unchanged on caret movement", ({ delimiters, caret, mark, block }) => {
-    const editor = editorFor(block, mark);
-    type(editor, delimiters);
-    editor.commands.setTextSelection(caret);
-    type(editor, "literal");
-    const before = editor.state.doc.toJSON();
-    // Visit both the gap between closing ticks and the end of the pair.
-    editor.commands.setTextSelection(caret + "literal".length + 1);
-    expect(editor.state.doc.toJSON()).toEqual(before);
-    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
-    expect(editor.state.doc.toJSON()).toEqual(before);
-  });
+  ])(
+    "leaves $name unchanged on caret movement",
+    ({ delimiters, caret, mark, block }) => {
+      const editor = editorFor(block, mark);
+      type(editor, delimiters);
+      editor.commands.setTextSelection(caret);
+      type(editor, "literal");
+      const before = editor.state.doc.toJSON();
+      // Visit both the gap between closing ticks and the end of the pair.
+      editor.commands.setTextSelection(caret + "literal".length + 1);
+      expect(editor.state.doc.toJSON()).toEqual(before);
+      editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+      expect(editor.state.doc.toJSON()).toEqual(before);
+    },
+  );
 });

@@ -5,7 +5,10 @@ export default defineConfig({
     // The remote gate gives this suite its own platform blocks. Bound simultaneous
     // processes so isolation doesn't turn into desktop memory pressure.
     ...(process.env.BBX_DOCODE_APP_PORT
-      ? { env: { BB_BOX_TEST_PORT: process.env.BBX_DOCODE_APP_PORT }, maxWorkers: 3 }
+      ? {
+          env: { BB_BOX_TEST_PORT: process.env.BBX_DOCODE_APP_PORT },
+          maxWorkers: 3,
+        }
       : {}),
     include: ["test/**/*.test.ts"],
     // As the platform's (platform/vitest.config.ts): only there to end a test that hangs, and

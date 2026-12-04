@@ -13,9 +13,9 @@ function useResolvedSettingsScope() {
   return { available, environment };
 }
 
-const SettingsScopeContext = createContext<ReturnType<typeof useResolvedSettingsScope> | null>(
-  null,
-);
+const SettingsScopeContext = createContext<ReturnType<
+  typeof useResolvedSettingsScope
+> | null>(null);
 
 export function SettingsScopeProvider({ children }: { children: ReactNode }) {
   const value = useResolvedSettingsScope();
@@ -28,6 +28,9 @@ export function useOptionalSettingsScope() {
 
 export function useSettingsScope() {
   const scope = useOptionalSettingsScope();
-  if (scope === null) throw new Error("Settings scope must be read inside SettingsScopeProvider.");
+  if (scope === null)
+    throw new Error(
+      "Settings scope must be read inside SettingsScopeProvider.",
+    );
   return scope;
 }

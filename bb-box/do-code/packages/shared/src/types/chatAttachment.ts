@@ -22,8 +22,12 @@ const PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPE_SET = new Set<string>(
   PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
 );
 
-export function isProviderSendTurnSupportedImageMimeType(mimeType: string): boolean {
-  return PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPE_SET.has(mimeType.toLowerCase());
+export function isProviderSendTurnSupportedImageMimeType(
+  mimeType: string,
+): boolean {
+  return PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPE_SET.has(
+    mimeType.toLowerCase(),
+  );
 }
 const CHAT_ATTACHMENT_ID_MAX_CHARS = 128;
 
@@ -67,29 +71,41 @@ export interface SnapShotAccessibilityNode {
   readonly children: Array<SnapShotAccessibilityNode>;
 }
 
-export const SnapShotAccessibilityNode: Schema.Codec<SnapShotAccessibilityNode> = Schema.Struct({
-  role: TrimmedNonEmptyString.check(Schema.isMaxLength(100)),
-  name: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(1_000))),
-  value: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(8_000))),
-  description: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(2_000))),
-  bounds: Schema.NullOr(SnapShotAccessibilityBounds),
-  state: Schema.optionalKey(SnapShotAccessibilityState),
-  actions: Schema.optionalKey(
-    Schema.mutable(Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(100)))).check(
-      Schema.isMaxLength(32),
+export const SnapShotAccessibilityNode: Schema.Codec<SnapShotAccessibilityNode> =
+  Schema.Struct({
+    role: TrimmedNonEmptyString.check(Schema.isMaxLength(100)),
+    name: Schema.optionalKey(
+      TrimmedNonEmptyString.check(Schema.isMaxLength(1_000)),
     ),
-  ),
-  children: Schema.mutable(
-    Schema.Array(
-      Schema.suspend((): Schema.Codec<SnapShotAccessibilityNode> => SnapShotAccessibilityNode),
+    value: Schema.optionalKey(
+      TrimmedNonEmptyString.check(Schema.isMaxLength(8_000)),
     ),
-  ).check(Schema.isMaxLength(SNAP_SHOT_ACCESSIBILITY_MAX_NODES)),
-});
+    description: Schema.optionalKey(
+      TrimmedNonEmptyString.check(Schema.isMaxLength(2_000)),
+    ),
+    bounds: Schema.NullOr(SnapShotAccessibilityBounds),
+    state: Schema.optionalKey(SnapShotAccessibilityState),
+    actions: Schema.optionalKey(
+      Schema.mutable(
+        Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(100))),
+      ).check(Schema.isMaxLength(32)),
+    ),
+    children: Schema.mutable(
+      Schema.Array(
+        Schema.suspend(
+          (): Schema.Codec<SnapShotAccessibilityNode> =>
+            SnapShotAccessibilityNode,
+        ),
+      ),
+    ).check(Schema.isMaxLength(SNAP_SHOT_ACCESSIBILITY_MAX_NODES)),
+  });
 
 const SnapShotAccessibilityWire = Schema.Union([
   Schema.Struct({
     format: Schema.Literal("flat-text"),
-    text: TrimmedNonEmptyString.check(Schema.isMaxLength(SNAP_SHOT_ACCESSIBLE_TEXT_MAX_CHARS)),
+    text: TrimmedNonEmptyString.check(
+      Schema.isMaxLength(SNAP_SHOT_ACCESSIBLE_TEXT_MAX_CHARS),
+    ),
     truncated: Schema.Boolean,
   }),
   Schema.Struct({
@@ -115,7 +131,8 @@ const SnapShotAccessibility = SnapShotAccessibilityWire.check(
       stack.push(...node.children);
     }
     return (
-      JSON.stringify(accessibility).length <= SNAP_SHOT_ACCESSIBILITY_MAX_SERIALIZED_CHARS ||
+      JSON.stringify(accessibility).length <=
+        SNAP_SHOT_ACCESSIBILITY_MAX_SERIALIZED_CHARS ||
       `Accessibility trees must not exceed ${SNAP_SHOT_ACCESSIBILITY_MAX_SERIALIZED_CHARS} serialized characters.`
     );
   }),
@@ -128,10 +145,14 @@ export const SnapShotSource = Schema.Struct({
   appName: TrimmedNonEmptyString.check(Schema.isMaxLength(255)),
   windowTitle: TrimmedString.check(Schema.isMaxLength(1_000)),
   accessibleText: Schema.optional(
-    TrimmedNonEmptyString.check(Schema.isMaxLength(SNAP_SHOT_ACCESSIBLE_TEXT_MAX_CHARS)),
+    TrimmedNonEmptyString.check(
+      Schema.isMaxLength(SNAP_SHOT_ACCESSIBLE_TEXT_MAX_CHARS),
+    ),
   ),
   accessibility: Schema.optional(SnapShotAccessibility),
-  appIdentifier: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(255))),
+  appIdentifier: Schema.optional(
+    TrimmedNonEmptyString.check(Schema.isMaxLength(255)),
+  ),
   appIconDataUrl: Schema.optional(
     TrimmedNonEmptyString.check(
       Schema.isMaxLength(100_000),
@@ -145,13 +166,21 @@ export const ChatImageAttachment = Schema.Struct({
   type: Schema.Literal("image"),
   id: ChatAttachmentId,
   name: TrimmedNonEmptyString.check(Schema.isMaxLength(255)),
-  mimeType: TrimmedNonEmptyString.check(Schema.isMaxLength(100), Schema.isPattern(/^image\//i)),
-  sizeBytes: NonNegativeInt.check(Schema.isLessThanOrEqualTo(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES)),
+  mimeType: TrimmedNonEmptyString.check(
+    Schema.isMaxLength(100),
+    Schema.isPattern(/^image\//i),
+  ),
+  sizeBytes: NonNegativeInt.check(
+    Schema.isLessThanOrEqualTo(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES),
+  ),
   source: Schema.optional(SnapShotSource),
 });
 export type ChatImageAttachment = typeof ChatImageAttachment.Type;
 
-export const PastedTextAttachmentSource = Schema.TaggedStruct("pasted-text", {});
+export const PastedTextAttachmentSource = Schema.TaggedStruct(
+  "pasted-text",
+  {},
+);
 export type PastedTextAttachmentSource = typeof PastedTextAttachmentSource.Type;
 
 export const ChatFileAttachment = Schema.Struct({

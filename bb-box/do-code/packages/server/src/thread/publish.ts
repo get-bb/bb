@@ -102,7 +102,10 @@ export class ThreadPublisher {
   emit = (value: unknown): Promise<void> => {
     if (this.#stopped) return Promise.resolve();
     this.#pending.push(value as ThreadEvent);
-    if ((this.#holding || this.#pending.length > MAX_PENDING_EVENTS) && this.#state !== undefined) {
+    if (
+      (this.#holding || this.#pending.length > MAX_PENDING_EVENTS) &&
+      this.#state !== undefined
+    ) {
       // Held, or too many wait: they are in the state a page reads from now on, and the next
       // item says to read it. Nothing waits for the platform but that one item.
       this.#fold();
@@ -117,8 +120,12 @@ export class ThreadPublisher {
    */
   async state(): Promise<PublishedState> {
     await this.#first.promise;
-    if (this.#stopped || this.#state === undefined) throw new PublisherStopped();
-    return { state: this.#state, at: { generation: this.generation, seq: this.#seq } };
+    if (this.#stopped || this.#state === undefined)
+      throw new PublisherStopped();
+    return {
+      state: this.#state,
+      at: { generation: this.generation, seq: this.#seq },
+    };
   }
 
   /** How many events wait to be numbered, for tests. */
@@ -146,8 +153,9 @@ export class ThreadPublisher {
             this.#pending = [];
             return;
           }
-          this.#state = (this.#pending[at] as Extract<ThreadEvent, { type: "snapshot" }>)
-            .state as ThreadState;
+          this.#state = (
+            this.#pending[at] as Extract<ThreadEvent, { type: "snapshot" }>
+          ).state as ThreadState;
           this.#pending.splice(0, at + 1);
           // A new view of the thread: whatever a page holds may be older than it.
           this.#owed = true;
@@ -167,14 +175,17 @@ export class ThreadPublisher {
         let event: ThreadTopicEvent;
         if (this.#owed) {
           // Everything waiting is in the state a page reads again.
-          for (const one of this.#pending.splice(0)) this.#state = this.#reduce(one);
+          for (const one of this.#pending.splice(0))
+            this.#state = this.#reduce(one);
           event = { type: "reread" };
           this.#owed = false;
         } else {
           const next = this.#pending.shift();
           if (next === undefined) return;
           this.#state = this.#reduce(next);
-          const fits = new TextEncoder().encode(JSON.stringify(next)).length <= MAX_EVENT_BYTES;
+          const fits =
+            new TextEncoder().encode(JSON.stringify(next)).length <=
+            MAX_EVENT_BYTES;
           event = fits ? (next as ThreadTopicEvent) : { type: "reread" };
         }
         const at = { generation: this.generation, seq: ++this.#seq };

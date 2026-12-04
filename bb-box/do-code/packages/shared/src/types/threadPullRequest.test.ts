@@ -4,7 +4,9 @@ import * as Schema from "effect/Schema";
 
 import { ThreadPullRequestLink } from "./threadPullRequest.ts";
 
-const decodeLinks = Schema.decodeUnknownEffect(Schema.Array(ThreadPullRequestLink));
+const decodeLinks = Schema.decodeUnknownEffect(
+  Schema.Array(ThreadPullRequestLink),
+);
 
 it.effect("decodes thread pull request links with snapshot and stack", () =>
   Effect.gen(function* () {

@@ -60,7 +60,10 @@ export function PullRequestReviewDecisionGlyph({
   return (
     <Tooltip content={presentation.label}>
       <span className="inline-flex shrink-0">
-        <presentation.Icon aria-hidden className={cn("size-3.5", presentation.toneClassName)} />
+        <presentation.Icon
+          aria-hidden
+          className={cn("size-3.5", presentation.toneClassName)}
+        />
         <span className="sr-only">{presentation.label}</span>
       </span>
     </Tooltip>
@@ -87,11 +90,17 @@ export function resolvePullRequestConflict(input: {
   readonly mergeability?: PullRequestMergeability;
   readonly baseBranch?: string;
 }): PullRequestConflictPresentation | null {
-  if (input.state !== "open" || input.isDraft || input.mergeability !== "conflicting") {
+  if (
+    input.state !== "open" ||
+    input.isDraft ||
+    input.mergeability !== "conflicting"
+  ) {
     return null;
   }
   return {
-    label: input.baseBranch ? `Conflicts with ${input.baseBranch}` : "Has conflicts",
+    label: input.baseBranch
+      ? `Conflicts with ${input.baseBranch}`
+      : "Has conflicts",
     toneClassName: "text-destructive",
     Icon: PullRequestGlyph.conflicting,
   };
@@ -113,7 +122,11 @@ export function PullRequestStateGlyph({
         <presentation.Icon
           role="img"
           aria-label={presentation.label}
-          className={cn("size-4 shrink-0", presentation.toneClassName, className)}
+          className={cn(
+            "size-4 shrink-0",
+            presentation.toneClassName,
+            className,
+          )}
         />
       </span>
     </Tooltip>
@@ -146,7 +159,11 @@ export function PullRequestConflictGlyph({
         <presentation.Icon
           role="img"
           aria-label={presentation.label}
-          className={cn("size-4 shrink-0", presentation.toneClassName, className)}
+          className={cn(
+            "size-4 shrink-0",
+            presentation.toneClassName,
+            className,
+          )}
         />
       </span>
     </Tooltip>
@@ -154,7 +171,11 @@ export function PullRequestConflictGlyph({
 }
 
 const CHECK_STATUS_PRESENTATION = {
-  pending: { label: "Running", Icon: LoaderCircleIcon, toneClassName: "text-amber-500" },
+  pending: {
+    label: "Running",
+    Icon: LoaderCircleIcon,
+    toneClassName: "text-amber-500",
+  },
   "action-required": {
     label: "Awaiting action",
     Icon: CircleDotIcon,
@@ -165,10 +186,26 @@ const CHECK_STATUS_PRESENTATION = {
     Icon: CircleCheckIcon,
     toneClassName: "text-emerald-600 dark:text-emerald-300/90",
   },
-  failure: { label: "Failed", Icon: CircleXIcon, toneClassName: "text-destructive" },
-  cancelled: { label: "Cancelled", Icon: CircleXIcon, toneClassName: "text-destructive" },
-  skipped: { label: "Skipped", Icon: CircleSlashIcon, toneClassName: "text-muted-foreground" },
-  neutral: { label: "Neutral", Icon: CircleDashedIcon, toneClassName: "text-muted-foreground" },
+  failure: {
+    label: "Failed",
+    Icon: CircleXIcon,
+    toneClassName: "text-destructive",
+  },
+  cancelled: {
+    label: "Cancelled",
+    Icon: CircleXIcon,
+    toneClassName: "text-destructive",
+  },
+  skipped: {
+    label: "Skipped",
+    Icon: CircleSlashIcon,
+    toneClassName: "text-muted-foreground",
+  },
+  neutral: {
+    label: "Neutral",
+    Icon: CircleDashedIcon,
+    toneClassName: "text-muted-foreground",
+  },
 } as const satisfies Record<
   PullRequestCheckStatus,
   { label: string; Icon: typeof CircleCheckIcon; toneClassName: string }
@@ -195,7 +232,9 @@ const CHECKS_STATE_PRESENTATION = {
   { label: string; Icon: typeof CircleCheckIcon; toneClassName: string }
 >;
 
-export function pullRequestChecksStatePresentation(state: PullRequestChecksState) {
+export function pullRequestChecksStatePresentation(
+  state: PullRequestChecksState,
+) {
   return CHECKS_STATE_PRESENTATION[state];
 }
 
@@ -212,8 +251,12 @@ export function PullRequestDiffStat({
     return null;
   }
   return (
-    <span className={cn("inline-flex items-baseline gap-1 tabular-nums", className)}>
-      <span className="text-diff-addition-foreground">+{formatDiffCount(additions)}</span>
+    <span
+      className={cn("inline-flex items-baseline gap-1 tabular-nums", className)}
+    >
+      <span className="text-diff-addition-foreground">
+        +{formatDiffCount(additions)}
+      </span>
       <span className="text-diff-deletion">-{formatDiffCount(deletions)}</span>
     </span>
   );

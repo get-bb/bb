@@ -15,7 +15,11 @@ export const helloApi = defineApi({
     admin: { title: "Change the greeting", grantedTo: "owner" },
   },
   operations: {
-    whoami: query({ permission: "read", input: s.object({}), output: s.object({ name: s.string() }) }),
+    whoami: query({
+      permission: "read",
+      input: s.object({}),
+      output: s.object({ name: s.string() }),
+    }),
     greet: mutation({
       permission: "admin",
       input: s.object({ greeting: s.string({ maxLength: 80 }) }),
@@ -52,7 +56,8 @@ import { AppError, serve } from "@bb-box/app-kit";
 serve(helloApi, {
   whoami: (input, caller) => ({ name: caller.name }),
   greet: ({ greeting }) => {
-    if (greeting.includes("shut up")) throw new AppError("TooRude", "That greeting is too rude.");
+    if (greeting.includes("shut up"))
+      throw new AppError("TooRude", "That greeting is too rude.");
     return { greeting };
   },
 });
@@ -64,13 +69,20 @@ Publish, typed from the declaration, and serve raw routes:
 import { publish } from "@bb-box/app-kit";
 await publish(helloApi, "counter", undefined, { type: "count", value: 3 });
 // Rejects if the platform refuses it, or has not answered in 10 s (or `timeoutMs`):
-await publish(helloApi, "counter", undefined, { type: "count", value: 4 }, { timeoutMs: 2000 });
+await publish(
+  helloApi,
+  "counter",
+  undefined,
+  { type: "count", value: 4 },
+  { timeoutMs: 2000 },
+);
 
 serve(helloApi, handlers, {
   raw: {
     "/echo": {
       http: (request, response, caller, path) => response.end("hi"), // path is what follows /echo
-      websocket: (socket, caller) => void socket.on("message", (data) => socket.send(data)),
+      websocket: (socket, caller) =>
+        void socket.on("message", (data) => socket.send(data)),
     },
   },
 });
@@ -87,7 +99,9 @@ use from it rather than use it as it is:
 ```ts
 import { hkdfSync } from "node:crypto";
 import { appSecret } from "@bb-box/app-kit";
-const sealing = Buffer.from(hkdfSync("sha256", appSecret(), "", "my-app sign-ins", 32));
+const sealing = Buffer.from(
+  hkdfSync("sha256", appSecret(), "", "my-app sign-ins", 32),
+);
 ```
 
 It listens on `PORT` (127.0.0.1), answers `GET /bb/health`, and verifies the caller token of
@@ -189,14 +203,29 @@ import { call, follow, onBackend } from "@bb-box/app-kit";
 import { machinesApi } from "machines/api"; // the callee's declared API
 
 // For a member: the one the handler serves (caller.id), or any member the app keeps.
-const { output } = await call(machinesApi, "exec", { machine, command }, { member: caller.id });
+const { output } = await call(
+  machinesApi,
+  "exec",
+  { machine, command },
+  { member: caller.id },
+);
 // As itself: only operations whose permission has `apps: true`.
-const box = await call(machinesApi, "create", { kind: "local", owner: "app", requestId });
+const box = await call(machinesApi, "create", {
+  kind: "local",
+  owner: "app",
+  requestId,
+});
 
 // Follow a topic as this app: the same reconnects, positions and onGone as a frame's subscribe.
-const stop = await follow(machinesApi, "jobs", "docode.run-1", (event) => ended(event), {
-  onGone: () => checkTheJobsAgain(), // missed events: Machines (or the platform) started again
-});
+const stop = await follow(
+  machinesApi,
+  "jobs",
+  "docode.run-1",
+  (event) => ended(event),
+  {
+    onGone: () => checkTheJobsAgain(), // missed events: Machines (or the platform) started again
+  },
+);
 onBackend("app.bb.machines", (state) => note(state)); // "running" | "stopped", while following
 ```
 
@@ -245,22 +274,33 @@ A page drawn with React takes the session once and reads through a few hooks
 (`@bb-box/app-kit/react`; `docs/app-page.md` has the whole page):
 
 ```tsx
-<SessionProvider session={bb}><App /></SessionProvider>
+<SessionProvider session={bb}>
+  <App />
+</SessionProvider>;
 
 const theme = useTheme(); // for @bb-box/ui's UiProvider
 const { data, error, loading, reload } = useCall(hello, "greeting", {});
-const count = useLive(hello, "counter", undefined, () => hello.call("count", {}), (now, event) =>
-  event.value >= now.value ? { value: event.value } : now,
+const count = useLive(
+  hello,
+  "counter",
+  undefined,
+  () => hello.call("count", {}),
+  (now, event) => (event.value >= now.value ? { value: event.value } : now),
 );
 ```
 
 Subscribe first, then read; and use raw routes with the frame token:
 
 ```ts
-const stop = await hello.subscribe("counter", undefined, (event) => show(event.value), {
-  onGone: () => readAgain(),
-  onRefused: (error) => showGone(error), // optional
-});
+const stop = await hello.subscribe(
+  "counter",
+  undefined,
+  (event) => show(event.value),
+  {
+    onGone: () => readAgain(),
+    onRefused: (error) => showGone(error), // optional
+  },
+);
 const { value } = await hello.call("count", {});
 const ticks = await bb.raw().fetch("/echo/ticks"); // a streamed answer
 const socket = await bb.raw().socket("/echo"); // subprotocols "bb.v1" and "bb.token.<token>"

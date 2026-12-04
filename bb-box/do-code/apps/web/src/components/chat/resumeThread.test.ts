@@ -34,7 +34,10 @@ function thread(state: { interrupted: boolean; held: string[] }) {
 describe("Resume", () => {
   it("lets a held queue go and adds nothing: three held messages are three messages", async () => {
     // Stop held the queue and interrupted the run: both may be resumed.
-    const stopped = thread({ interrupted: true, held: ["one", "two", "three"] });
+    const stopped = thread({
+      interrupted: true,
+      held: ["one", "two", "three"],
+    });
     expect(howToResume(stopped.state)).toBe("letQueueGo");
     await resumeThread(howToResume(stopped.state)!, stopped.steps);
     expect(stopped.said.slice(1)).toEqual(["one", "two", "three"]);

@@ -30,21 +30,38 @@ const LEFT_TO_MACHINES = new Set([
 ]);
 const doors = new Map<string, Door>();
 for (const path of modules) {
-  const loaded = (await import(pathToFileURL(path).href)) as Record<string, unknown>;
+  const loaded = (await import(pathToFileURL(path).href)) as Record<
+    string,
+    unknown
+  >;
   for (const exported of Object.values(loaded)) {
     if (typeof exported !== "object" || exported === null) continue;
     for (const member of Object.values(exported as Record<string, unknown>)) {
-      const op = member as { type?: unknown; name?: unknown; doors?: { http?: Door } };
-      if (op?.type !== "op" || typeof op.name !== "string" || op.doors?.http === undefined)
+      const op = member as {
+        type?: unknown;
+        name?: unknown;
+        doors?: { http?: Door };
+      };
+      if (
+        op?.type !== "op" ||
+        typeof op.name !== "string" ||
+        op.doors?.http === undefined
+      )
         continue;
       if (LEFT_TO_MACHINES.has(op.name)) continue;
-      doors.set(op.name, { method: op.doors.http.method, path: op.doors.http.path });
+      doors.set(op.name, {
+        method: op.doors.http.method,
+        path: op.doors.http.path,
+      });
     }
   }
 }
 
 const rows = [...doors]
-  .sort(([, a], [, b]) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method))
+  .sort(
+    ([, a], [, b]) =>
+      a.path.localeCompare(b.path) || a.method.localeCompare(b.method),
+  )
   .map(
     ([name, door]) =>
       `  [${JSON.stringify(door.method)}, ${JSON.stringify(door.path)}, ${JSON.stringify(name)}],`,

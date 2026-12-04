@@ -93,7 +93,10 @@ export const FILE_TREE_ICONS = {
   },
   byFileExtension: {
     ...Object.fromEntries(
-      VIDEO_FILE_EXTENSIONS.map((extension) => [extension, "do-code-file-icon-video"]),
+      VIDEO_FILE_EXTENSIONS.map((extension) => [
+        extension,
+        "do-code-file-icon-video",
+      ]),
     ),
     cs: "do-code-file-icon-csharp",
     csx: "do-code-file-icon-csharp",
@@ -167,7 +170,10 @@ export function resolvePierreIconForEntry(
   mimeType?: string,
 ): PierreIconResolution | null {
   if (kind === "directory") return null;
-  const icon = completeIconResolver.resolveIcon("file-tree-icon-file", pathValue);
+  const icon = completeIconResolver.resolveIcon(
+    "file-tree-icon-file",
+    pathValue,
+  );
   return icon?.token === "default" && mimeType
     ? completeIconResolver.resolveIcon(
         "file-tree-icon-file",
@@ -181,7 +187,11 @@ export function hasSpecificPierreIconForFileName(fileName: string): boolean {
 }
 
 export function ensurePierreIconSprite(): void {
-  if (typeof document === "undefined" || document.getElementById(PIERRE_ICON_SPRITE_ID)) return;
+  if (
+    typeof document === "undefined" ||
+    document.getElementById(PIERRE_ICON_SPRITE_ID)
+  )
+    return;
   const container = document.createElement("div");
   container.id = PIERRE_ICON_SPRITE_ID;
   container.setAttribute("aria-hidden", "true");

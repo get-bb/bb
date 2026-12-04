@@ -1,8 +1,11 @@
-export const DRAFT_HERO_TRANSITION_ANIMATION_ID = "do-code-draft-hero-transition";
+export const DRAFT_HERO_TRANSITION_ANIMATION_ID =
+  "do-code-draft-hero-transition";
 export const DRAFT_HERO_TRANSITION_EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
 export const MOBILE_COMPOSER_VIEW_TRANSITION_NAME = "do-code-mobile-composer";
-export const MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME = "do-code-mobile-draft-headline";
-const MOBILE_COMPOSER_TRANSITION_DURATION_PROPERTY = "--mobile-composer-transition-duration";
+export const MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME =
+  "do-code-mobile-draft-headline";
+const MOBILE_COMPOSER_TRANSITION_DURATION_PROPERTY =
+  "--mobile-composer-transition-duration";
 
 type ComposerViewTransition = {
   readonly finished: Promise<void>;
@@ -11,12 +14,17 @@ type ComposerViewTransition = {
 let activeMobileComposerTransition: Promise<void> | null = null;
 
 type ComposerViewTransitionDocument = Document & {
-  startViewTransition?: (update: () => void | Promise<void>) => ComposerViewTransition;
+  startViewTransition?: (
+    update: () => void | Promise<void>,
+  ) => ComposerViewTransition;
 };
 
 export async function waitForDraftHeroTransition(): Promise<void> {
   const mobileComposerTransition = activeMobileComposerTransition;
-  if (typeof document === "undefined" || typeof document.getAnimations !== "function") {
+  if (
+    typeof document === "undefined" ||
+    typeof document.getAnimations !== "function"
+  ) {
     await mobileComposerTransition;
     return;
   }
@@ -45,7 +53,8 @@ export async function runMobileComposerTransition(
   }
 
   const transitionDocument = document as ComposerViewTransitionDocument;
-  const mobileViewport = window.matchMedia?.("(max-width: 639px)").matches ?? false;
+  const mobileViewport =
+    window.matchMedia?.("(max-width: 639px)").matches ?? false;
   const prefersReducedMotion =
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   if (
@@ -69,7 +78,8 @@ export async function runMobileComposerTransition(
     MOBILE_COMPOSER_TRANSITION_DURATION_PROPERTY,
     `${String(options.durationMs)}ms`,
   );
-  transitionDocument.documentElement.dataset.mobileComposerRouteTransition = "true";
+  transitionDocument.documentElement.dataset.mobileComposerRouteTransition =
+    "true";
   try {
     const transition = transitionDocument.startViewTransition(runUpdate);
     transitionFinished = transition.finished.catch(() => undefined);
@@ -85,7 +95,8 @@ export async function runMobileComposerTransition(
     if (activeMobileComposerTransition === transitionFinished) {
       activeMobileComposerTransition = null;
     }
-    delete transitionDocument.documentElement.dataset.mobileComposerRouteTransition;
+    delete transitionDocument.documentElement.dataset
+      .mobileComposerRouteTransition;
     transitionDocument.documentElement.style.removeProperty(
       MOBILE_COMPOSER_TRANSITION_DURATION_PROPERTY,
     );

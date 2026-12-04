@@ -10,7 +10,10 @@ export function ThreadDetailsSection({
   showHeading = true,
   children,
   ...props
-}: Omit<ComponentProps<"section">, "className" | "style" | "title" | "aria-labelledby"> & {
+}: Omit<
+  ComponentProps<"section">,
+  "className" | "style" | "title" | "aria-labelledby"
+> & {
   headingId: string;
   title: string;
   actions?: ReactNode;
@@ -22,7 +25,10 @@ export function ThreadDetailsSection({
       {...props}
       aria-labelledby={showHeading ? headingId : undefined}
       aria-label={showHeading ? undefined : title}
-      className={cn("px-2 pt-2 pb-2.5", separated && "border-t border-border/65")}
+      className={cn(
+        "px-2 pt-2 pb-2.5",
+        separated && "border-t border-border/65",
+      )}
     >
       <div
         className={cn(
@@ -36,7 +42,9 @@ export function ThreadDetailsSection({
         >
           {title}
         </h3>
-        {actions ? <div className="flex shrink-0 items-center gap-1">{actions}</div> : null}
+        {actions ? (
+          <div className="flex shrink-0 items-center gap-1">{actions}</div>
+        ) : null}
       </div>
       {children}
     </section>

@@ -10,7 +10,11 @@ import {
   type BrowserProfile,
 } from "./browserProfile.ts";
 
-const work: BrowserProfile = { id: "profile-work", name: "Work", kind: "persistent" };
+const work: BrowserProfile = {
+  id: "profile-work",
+  name: "Work",
+  kind: "persistent",
+};
 
 describe("resolveBrowserProfiles", () => {
   it("lists built-ins ahead of the user's own profiles", () => {

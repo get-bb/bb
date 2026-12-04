@@ -58,13 +58,16 @@ type LocaleWithWeekInfo = Intl.Locale & {
  * `undefined` when the runtime has no week data, so callers keep their own
  * default.
  */
-export function resolveWeekStartsOn(locale: string | undefined): WeekdayIndex | undefined {
+export function resolveWeekStartsOn(
+  locale: string | undefined,
+): WeekdayIndex | undefined {
   try {
     const resolved: LocaleWithWeekInfo = new Intl.Locale(
       locale ?? Intl.DateTimeFormat().resolvedOptions().locale,
     );
     // Week info counts Monday as 1 and Sunday as 7.
-    const firstDay = resolved.getWeekInfo?.().firstDay ?? resolved.weekInfo?.firstDay;
+    const firstDay =
+      resolved.getWeekInfo?.().firstDay ?? resolved.weekInfo?.firstDay;
     return firstDay === undefined ? undefined : WEEKDAY_INDEXES[firstDay % 7];
   } catch {
     return undefined;
@@ -98,7 +101,10 @@ export function parseTimestampDate(isoDate: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-export function formatTimestamp(isoDate: string, timestampFormat: TimestampFormat): string {
+export function formatTimestamp(
+  isoDate: string,
+  timestampFormat: TimestampFormat,
+): string {
   const date = parseTimestampDate(isoDate);
   if (!date) return "";
   return getTimestampFormatter(timestampFormat, true).format(date);
@@ -137,7 +143,10 @@ export function formatChatTimestampTooltip(
   return `${time}, ${day}${ordinalSuffix(day)} ${month} ${year}`;
 }
 
-export function formatShortTimestamp(isoDate: string, timestampFormat: TimestampFormat): string {
+export function formatShortTimestamp(
+  isoDate: string,
+  timestampFormat: TimestampFormat,
+): string {
   const date = parseTimestampDate(isoDate);
   if (!date) return "";
   return getTimestampFormatter(timestampFormat, false).format(date);
@@ -163,15 +172,25 @@ export function formatDayAwareTimestamp(
   const time = getTimestampFormatter(timestampFormat, false).format(date);
 
   const now = new Date(nowMs);
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const startOfMessageDay = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+  const startOfMessageDay = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+  ).getTime();
   // Round so DST-shifted 23/25 hour days still count as whole days.
   const dayDiff = Math.round((startOfToday - startOfMessageDay) / 86_400_000);
 
   if (dayDiff <= 0) return time;
   if (dayDiff === 1) return `yesterday at ${time}`;
   const dateFormatter =
-    date.getFullYear() === now.getFullYear() ? numericDateFormatter : numericDateWithYearFormatter;
+    date.getFullYear() === now.getFullYear()
+      ? numericDateFormatter
+      : numericDateWithYearFormatter;
   return `${dateFormatter.format(date)} ${time}`;
 }
 
@@ -185,15 +204,26 @@ export function formatUpcomingTimestamp(
   const time = getTimestampFormatter(timestampFormat, false).format(date);
 
   const now = new Date(nowMs);
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const startOfTargetDay = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+  const startOfTargetDay = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+  ).getTime();
   const dayDiff = Math.round((startOfTargetDay - startOfToday) / 86_400_000);
 
-  if (dayDiff < 0) return formatDayAwareTimestamp(isoDate, timestampFormat, nowMs);
+  if (dayDiff < 0)
+    return formatDayAwareTimestamp(isoDate, timestampFormat, nowMs);
   if (dayDiff === 0) return time;
   if (dayDiff === 1) return `tomorrow at ${time}`;
   const dateFormatter =
-    date.getFullYear() === now.getFullYear() ? numericDateFormatter : numericDateWithYearFormatter;
+    date.getFullYear() === now.getFullYear()
+      ? numericDateFormatter
+      : numericDateWithYearFormatter;
   return `${dateFormatter.format(date)} ${time}`;
 }
 
@@ -217,7 +247,10 @@ function relativeTimeUnitMs(elapsedMs: number): number {
  * Elapsed time floored to the precision `formatRelativeTime` shows, so two
  * instants with the same label return the same number.
  */
-export function relativeTimeElapsedMs(isoDate: string, nowMs: number = Date.now()): number | null {
+export function relativeTimeElapsedMs(
+  isoDate: string,
+  nowMs: number = Date.now(),
+): number | null {
   const date = parseTimestampDate(isoDate);
   if (!date) return null;
   const elapsedMs = Math.max(0, nowMs - date.getTime());
@@ -234,7 +267,8 @@ export function msUntilRelativeTimeChange(
   if (!date) return null;
   const elapsedMs = Math.max(0, nowMs - date.getTime());
   const unitMs = relativeTimeUnitMs(elapsedMs);
-  const nextChangeMs = date.getTime() + (Math.floor(elapsedMs / unitMs) + 1) * unitMs;
+  const nextChangeMs =
+    date.getTime() + (Math.floor(elapsedMs / unitMs) + 1) * unitMs;
   // setTimeout fires at once past 2^31-1 ms, which would loop on a far-future
   // timestamp. Waking early is harmless: the caller re-reads and re-schedules.
   return Math.min(nextChangeMs - nowMs, DAY_MS);
@@ -259,13 +293,21 @@ export function formatRelativeTime(
   return elapsedMs === null ? null : formatRelativeElapsed(elapsedMs);
 }
 
-export function formatRelativeTimeLabel(isoDate: string, nowMs: number = Date.now()) {
+export function formatRelativeTimeLabel(
+  isoDate: string,
+  nowMs: number = Date.now(),
+) {
   const relative = formatRelativeTime(isoDate, nowMs);
   if (!relative) return "";
-  return relative.suffix ? `${relative.value} ${relative.suffix}` : relative.value;
+  return relative.suffix
+    ? `${relative.value} ${relative.suffix}`
+    : relative.value;
 }
 
-export function formatElapsedDurationLabel(isoDate: string, nowMs: number = Date.now()): string {
+export function formatElapsedDurationLabel(
+  isoDate: string,
+  nowMs: number = Date.now(),
+): string {
   const date = parseTimestampDate(isoDate);
   if (!date) return "";
   const diffMs = nowMs - date.getTime();
@@ -285,7 +327,9 @@ export function formatElapsedDurationLabel(isoDate: string, nowMs: number = Date
   return `${days}d`;
 }
 
-export function formatRelativeTimeUntil(isoDate: string): RelativeTimeParts | null {
+export function formatRelativeTimeUntil(
+  isoDate: string,
+): RelativeTimeParts | null {
   const date = parseTimestampDate(isoDate);
   if (!date) return null;
   const diffMs = date.getTime() - Date.now();
@@ -304,13 +348,18 @@ export function formatRelativeTimeUntil(isoDate: string): RelativeTimeParts | nu
 export function formatRelativeTimeUntilLabel(isoDate: string): string {
   const relative = formatRelativeTimeUntil(isoDate);
   if (!relative) return "";
-  return relative.suffix ? `${relative.value} ${relative.suffix}` : relative.value;
+  return relative.suffix
+    ? `${relative.value} ${relative.suffix}`
+    : relative.value;
 }
 
 /**
  * Pass `nowMs` when a parent tick drives re-renders so the diff matches that snapshot.
  */
-export function formatExpiresInLabel(isoDate: string, nowMs: number = Date.now()): string {
+export function formatExpiresInLabel(
+  isoDate: string,
+  nowMs: number = Date.now(),
+): string {
   const date = parseTimestampDate(isoDate);
   if (!date) return "";
   const diffMs = date.getTime() - nowMs;
@@ -323,7 +372,9 @@ export function formatExpiresInLabel(isoDate: string, nowMs: number = Date.now()
   if (totalSeconds < 3600) {
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = totalSeconds % 60;
-    return seconds === 0 ? `Expires in ${minutes}m` : `Expires in ${minutes}m ${seconds}s`;
+    return seconds === 0
+      ? `Expires in ${minutes}m`
+      : `Expires in ${minutes}m ${seconds}s`;
   }
 
   if (totalSeconds < 86_400) {
@@ -348,5 +399,7 @@ export function formatExpiresInLabel(isoDate: string, nowMs: number = Date.now()
   if (hours > 0) tail.push(`${hours}h`);
   if (minutes > 0) tail.push(`${minutes}m`);
   if (seconds > 0) tail.push(`${seconds}s`);
-  return tail.length > 0 ? `Expires in ${days}d ${tail.join(" ")}` : `Expires in ${days}d`;
+  return tail.length > 0
+    ? `Expires in ${days}d ${tail.join(" ")}`
+    : `Expires in ${days}d`;
 }

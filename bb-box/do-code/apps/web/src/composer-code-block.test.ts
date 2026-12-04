@@ -79,7 +79,11 @@ describe("indentLines", () => {
   });
 
   it("outdents every line it is given", () => {
-    expect(indentLines(["    a", "  b", "c"], "out")).toEqual(["  a", "b", "c"]);
+    expect(indentLines(["    a", "  b", "c"], "out")).toEqual([
+      "  a",
+      "b",
+      "c",
+    ]);
   });
 });
 
@@ -95,7 +99,9 @@ function codeEditor(code: string, at?: { from: number; to?: number }) {
   const from = start + (at?.from ?? code.length);
   const to = start + (at?.to ?? at?.from ?? code.length);
   editor.view.dispatch(
-    editor.state.tr.setSelection(TextSelection.create(editor.state.doc, from, to)),
+    editor.state.tr.setSelection(
+      TextSelection.create(editor.state.doc, from, to),
+    ),
   );
   return editor;
 }
@@ -105,14 +111,20 @@ const textOf = (editor: Editor) => editor.state.doc.textContent;
 describe("indentedNewlineInCodeBlock", () => {
   it("carries the current indentation onto the new line", () => {
     const editor = codeEditor("function f() {\n  body()");
-    const handled = indentedNewlineInCodeBlock(editor.state, (tr) => editor.view.dispatch(tr));
+    const handled = indentedNewlineInCodeBlock(editor.state, (tr) =>
+      editor.view.dispatch(tr),
+    );
     expect(handled).toBe(true);
     expect(textOf(editor)).toBe("function f() {\n  body()\n  ");
   });
 
   it("declines an unindented line", () => {
     const editor = codeEditor("flush()");
-    expect(indentedNewlineInCodeBlock(editor.state, (tr) => editor.view.dispatch(tr))).toBe(false);
+    expect(
+      indentedNewlineInCodeBlock(editor.state, (tr) =>
+        editor.view.dispatch(tr),
+      ),
+    ).toBe(false);
     expect(textOf(editor)).toBe("flush()");
   });
 
@@ -133,15 +145,22 @@ describe("indentedNewlineInCodeBlock", () => {
       extensions,
       content: {
         type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "text", text: "  hi" }] }],
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "  hi" }] },
+        ],
       },
     });
-    expect(indentedNewlineInCodeBlock(editor.state, (tr) => editor.view.dispatch(tr))).toBe(false);
+    expect(
+      indentedNewlineInCodeBlock(editor.state, (tr) =>
+        editor.view.dispatch(tr),
+      ),
+    ).toBe(false);
   });
 });
 
 function pressEnter(editor: Editor) {
-  const dispatch = (tr: Parameters<typeof editor.view.dispatch>[0]) => editor.view.dispatch(tr);
+  const dispatch = (tr: Parameters<typeof editor.view.dispatch>[0]) =>
+    editor.view.dispatch(tr);
   return (
     exitCodeBlockOnTrailingBlankLines(editor.view) ||
     indentedNewlineInCodeBlock(editor.state, dispatch) ||
@@ -218,7 +237,9 @@ describe("exitCodeBlockOnClosingFence", () => {
 describe("indentCodeBlock", () => {
   it("inserts an indent at a collapsed caret", () => {
     const editor = codeEditor("ab", { from: 1 });
-    expect(indentCodeBlock(editor.state, "in", (tr) => editor.view.dispatch(tr))).toBe(true);
+    expect(
+      indentCodeBlock(editor.state, "in", (tr) => editor.view.dispatch(tr)),
+    ).toBe(true);
     expect(textOf(editor)).toBe(`a${CODE_BLOCK_INDENT}b`);
   });
 
@@ -249,7 +270,9 @@ describe("indentCodeBlock", () => {
 
   it("reports handled when outdenting can go no further, so Tab never escapes the editor", () => {
     const editor = codeEditor("one\ntwo", { from: 0, to: 7 });
-    expect(indentCodeBlock(editor.state, "out", (tr) => editor.view.dispatch(tr))).toBe(true);
+    expect(
+      indentCodeBlock(editor.state, "out", (tr) => editor.view.dispatch(tr)),
+    ).toBe(true);
     expect(textOf(editor)).toBe("one\ntwo");
   });
 
@@ -258,19 +281,31 @@ describe("indentCodeBlock", () => {
       extensions,
       content: {
         type: "doc",
-        content: [{ type: "paragraph", content: [{ type: "text", text: "hi" }] }],
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "hi" }] },
+        ],
       },
     });
-    expect(indentCodeBlock(editor.state, "in", (tr) => editor.view.dispatch(tr))).toBe(false);
+    expect(
+      indentCodeBlock(editor.state, "in", (tr) => editor.view.dispatch(tr)),
+    ).toBe(false);
   });
 });
 
 describe("selections across two identical fences", () => {
   function twoBlockEditor() {
-    const block = { type: "codeBlock", content: [{ type: "text", text: "  a" }] };
-    const editor = new Editor({ extensions, content: { type: "doc", content: [block, block] } });
+    const block = {
+      type: "codeBlock",
+      content: [{ type: "text", text: "  a" }],
+    };
+    const editor = new Editor({
+      extensions,
+      content: { type: "doc", content: [block, block] },
+    });
     editor.view.dispatch(
-      editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 2, 7)),
+      editor.state.tr.setSelection(
+        TextSelection.create(editor.state.doc, 2, 7),
+      ),
     );
     return editor;
   }
@@ -278,8 +313,14 @@ describe("selections across two identical fences", () => {
   it("leaves Tab and Enter alone rather than editing through the boundary", () => {
     const editor = twoBlockEditor();
     const before = editor.getJSON();
-    expect(indentCodeBlock(editor.state, "in", (tr) => editor.view.dispatch(tr))).toBe(false);
-    expect(indentedNewlineInCodeBlock(editor.state, (tr) => editor.view.dispatch(tr))).toBe(false);
+    expect(
+      indentCodeBlock(editor.state, "in", (tr) => editor.view.dispatch(tr)),
+    ).toBe(false);
+    expect(
+      indentedNewlineInCodeBlock(editor.state, (tr) =>
+        editor.view.dispatch(tr),
+      ),
+    ).toBe(false);
     expect(editor.getJSON()).toEqual(before);
   });
 });
@@ -288,10 +329,15 @@ describe("convertCodeFenceOnEnter", () => {
   function paragraphEditor(text: string) {
     const editor = new Editor({
       extensions,
-      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] },
+      content: {
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+      },
     });
     editor.view.dispatch(
-      editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 1 + text.length)),
+      editor.state.tr.setSelection(
+        TextSelection.create(editor.state.doc, 1 + text.length),
+      ),
     );
     return editor;
   }
@@ -305,7 +351,9 @@ describe("convertCodeFenceOnEnter", () => {
     ["``` js", "```", " js"],
   ])("turns %s into a code block", (text, fence, language) => {
     const editor = paragraphEditor(text);
-    expect(convertCodeFenceOnEnter(editor.state, (tr) => editor.view.dispatch(tr))).toBe(true);
+    expect(
+      convertCodeFenceOnEnter(editor.state, (tr) => editor.view.dispatch(tr)),
+    ).toBe(true);
     const block = editor.state.doc.firstChild!;
     expect(block.type.name).toBe("codeBlock");
     expect(block.attrs).toMatchObject({ fence, language, close: `\n${fence}` });
@@ -315,7 +363,9 @@ describe("convertCodeFenceOnEnter", () => {
 
   it.each(["``", "text ```", "```a`b"])("leaves %s alone", (text) => {
     const editor = paragraphEditor(text);
-    expect(convertCodeFenceOnEnter(editor.state, (tr) => editor.view.dispatch(tr))).toBe(false);
+    expect(
+      convertCodeFenceOnEnter(editor.state, (tr) => editor.view.dispatch(tr)),
+    ).toBe(false);
   });
 
   it("refuses to open a fence inside a list item", () => {
@@ -330,7 +380,9 @@ describe("convertCodeFenceOnEnter", () => {
             content: [
               {
                 type: "listItem",
-                content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+                content: [
+                  { type: "paragraph", content: [{ type: "text", text }] },
+                ],
               },
             ],
           },
@@ -338,10 +390,14 @@ describe("convertCodeFenceOnEnter", () => {
       },
     });
     editor.view.dispatch(
-      editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 3 + text.length)),
+      editor.state.tr.setSelection(
+        TextSelection.create(editor.state.doc, 3 + text.length),
+      ),
     );
     const before = editor.getJSON();
-    expect(convertCodeFenceOnEnter(editor.state, (tr) => editor.view.dispatch(tr))).toBe(false);
+    expect(
+      convertCodeFenceOnEnter(editor.state, (tr) => editor.view.dispatch(tr)),
+    ).toBe(false);
     expect(editor.getJSON()).toEqual(before);
   });
 
@@ -355,20 +411,31 @@ describe("convertCodeFenceOnEnter", () => {
             type: "paragraph",
             content: [
               { type: "text", text: "```ts " },
-              { type: "composer-mention", attrs: { path: "a.md", source: "@a.md" } },
+              {
+                type: "composer-mention",
+                attrs: { path: "a.md", source: "@a.md" },
+              },
             ],
           },
         ],
       },
     });
-    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)));
-    expect(convertCodeFenceOnEnter(editor.state, (tr) => editor.view.dispatch(tr))).toBe(true);
+    editor.view.dispatch(
+      editor.state.tr.setSelection(TextSelection.atEnd(editor.state.doc)),
+    );
+    expect(
+      convertCodeFenceOnEnter(editor.state, (tr) => editor.view.dispatch(tr)),
+    ).toBe(true);
     expect(editor.state.doc.firstChild?.attrs.language).toBe("ts @a.md");
   });
 
   it("ignores a fence with the caret before its end", () => {
     const editor = paragraphEditor("```ts");
-    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 3)));
-    expect(convertCodeFenceOnEnter(editor.state, (tr) => editor.view.dispatch(tr))).toBe(false);
+    editor.view.dispatch(
+      editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 3)),
+    );
+    expect(
+      convertCodeFenceOnEnter(editor.state, (tr) => editor.view.dispatch(tr)),
+    ).toBe(false);
   });
 });

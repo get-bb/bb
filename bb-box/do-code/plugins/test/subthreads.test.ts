@@ -13,23 +13,39 @@ import {
   REPORTED,
   subthreadsPlugin,
 } from "../subthreads/server.ts";
-import { type Bb, callTool, deployment, newThread, settled, toolsOf } from "./helpers.ts";
+import {
+  type Bb,
+  callTool,
+  deployment,
+  newThread,
+  settled,
+  toolsOf,
+} from "./helpers.ts";
 
 const stateOf = (bb: Bb, threadId: string) =>
   bb.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${threadId}/state`);
 
 const subsOf = async (bb: Bb, threadId: string) =>
-  (await bb.api<{ subthreads: SubThread[] }>("sawyer", "GET", `/api/v1/subthreads/${threadId}`))
-    .subthreads;
+  (
+    await bb.api<{ subthreads: SubThread[] }>(
+      "sawyer",
+      "GET",
+      `/api/v1/subthreads/${threadId}`,
+    )
+  ).subthreads;
 
 /** The rows sub-threads' word became in a thread, in order. */
 const rowsOf = (state: ThreadState) =>
   state.messages.flatMap((message) =>
-    message.parts.flatMap((part) => (part.type === "row" && part.kind === REPORTED ? [part] : [])),
+    message.parts.flatMap((part) =>
+      part.type === "row" && part.kind === REPORTED ? [part] : [],
+    ),
   );
 
 const textOf = (message: ThreadState["messages"][number] | undefined) =>
-  (message?.parts ?? []).flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
+  (message?.parts ?? [])
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("\n");
 
 /** The thread once `count` reports have arrived and the agent has had its turn for the last. */
 const reported = (bb: Bb, threadId: string, count: number) =>
@@ -37,11 +53,17 @@ const reported = (bb: Bb, threadId: string, count: number) =>
     "sawyer",
     threadId,
     (state) =>
-      settled(state) && rowsOf(state).length >= count && textOf(state.messages.at(-1)) === "Noted.",
+      settled(state) &&
+      rowsOf(state).length >= count &&
+      textOf(state.messages.at(-1)) === "Noted.",
   );
 
 const start = async (bb: Bb, threadId: string, title: string, task: string) => {
-  const { call } = await callTool(bb, threadId, "subthread", { action: "start", title, task });
+  const { call } = await callTool(bb, threadId, "subthread", {
+    action: "start",
+    title,
+    task,
+  });
   const id = /Started sub-thread (\S+),/.exec(call.output ?? "")?.[1];
   return { call, id: id! };
 };
@@ -67,7 +89,10 @@ const pictures = definePlugin({
               {
                 type: "text" as const,
                 text: JSON.stringify(
-                  await bb.call(machines.readMedia, { threadId: threadId ?? thread.id, ...input }),
+                  await bb.call(machines.readMedia, {
+                    threadId: threadId ?? thread.id,
+                    ...input,
+                  }),
                 ),
               },
             ],
@@ -86,10 +111,10 @@ const SLOWER = `/tool bash ${JSON.stringify({ command: "sleep 120" })}`;
 describe("sub-threads", () => {
   let bb: Bb;
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "stand-in", DOCODE_FOREGROUND_MS: "30000" }, [
-      subthreadsPlugin,
-      pictures,
-    ]);
+    bb = await deployment(
+      { DOCODE_SANDBOX: "stand-in", DOCODE_FOREGROUND_MS: "30000" },
+      [subthreadsPlugin, pictures],
+    );
   });
   afterAll(() => bb.close());
 
@@ -101,7 +126,11 @@ describe("sub-threads", () => {
     expect(started.call.output).toContain('"Count files"');
     expect(started.call.output).toContain("Do not wait for it.");
 
-    const child = await bb.api<ThreadSummary>("sawyer", "GET", `/api/v1/threads/${started.id}`);
+    const child = await bb.api<ThreadSummary>(
+      "sawyer",
+      "GET",
+      `/api/v1/threads/${started.id}`,
+    );
     expect(child).toMatchObject({
       kind: "sub",
       parentId: parent.id,
@@ -113,7 +142,9 @@ describe("sub-threads", () => {
       "GET",
       "/api/v1/threads",
     );
-    expect(threads.find((thread) => thread.id === started.id)?.parentId).toBe(parent.id);
+    expect(threads.find((thread) => thread.id === started.id)?.parentId).toBe(
+      parent.id,
+    );
 
     // The report arrives by itself: a row for people, and a turn for the agent.
     const state = await reported(bb, parent.id, 1);
@@ -136,19 +167,29 @@ describe("sub-threads", () => {
     });
     const listed = await subsOf(bb, parent.id);
     expect(listed).toHaveLength(1);
-    expect(listed[0]).toMatchObject({ id: started.id, status: "done", reports: 1, task });
+    expect(listed[0]).toMatchObject({
+      id: started.id,
+      status: "done",
+      reports: 1,
+      task,
+    });
     const tool = await callTool(bb, parent.id, "subthread", { action: "list" });
     expect(tool.call.output).toBe(`- ${started.id} [done] Count files`);
 
     // The sub-thread got the task and nothing else, and is not a person's to write in.
     const theirs = await stateOf(bb, started.id);
-    expect(theirs.messages.filter((message) => message.role === "user").map(textOf)).toEqual([
-      task,
-    ]);
-    const written = await bb.request("sawyer", "POST", `/api/v1/threads/${started.id}/messages`, {
-      text: "hello",
-      requestId: "person-1",
-    });
+    expect(
+      theirs.messages.filter((message) => message.role === "user").map(textOf),
+    ).toEqual([task]);
+    const written = await bb.request(
+      "sawyer",
+      "POST",
+      `/api/v1/threads/${started.id}/messages`,
+      {
+        text: "hello",
+        requestId: "person-1",
+      },
+    );
     expect(written.status).toBe(409);
 
     // More to do goes to the same thread, and its next answer is reported like the first.
@@ -163,9 +204,14 @@ describe("sub-threads", () => {
       expect.stringContaining(`You said: ${task}`),
       expect.stringContaining("You said: Now count the folders."),
     ]);
-    expect((await subsOf(bb, parent.id))[0]).toMatchObject({ status: "done", reports: 2 });
+    expect((await subsOf(bb, parent.id))[0]).toMatchObject({
+      status: "done",
+      reports: 2,
+    });
     expect(
-      (await stateOf(bb, started.id)).messages.filter((message) => message.role === "user"),
+      (await stateOf(bb, started.id)).messages.filter(
+        (message) => message.role === "user",
+      ),
     ).toHaveLength(2);
   });
 
@@ -177,16 +223,34 @@ describe("sub-threads", () => {
     writeFileSync(looked, "\x89PNG looked");
     const parent = await newThread(bb);
     // The echo model's report repeats its task, so it shows both pictures, which it keeps.
-    const started = await start(bb, parent.id, "Shots", `![one](${relayed}) ![two](${looked})`);
+    const started = await start(
+      bb,
+      parent.id,
+      "Shots",
+      `![one](${relayed}) ![two](${looked})`,
+    );
     await reported(bb, parent.id, 1);
-    const media = async (input: { path: string; kept?: boolean; threadId?: string }) =>
-      JSON.parse((await callTool(bb, parent.id, "file_media", input)).call.output as string) as {
+    const media = async (input: {
+      path: string;
+      kept?: boolean;
+      threadId?: string;
+    }) =>
+      JSON.parse(
+        (await callTool(bb, parent.id, "file_media", input)).call
+          .output as string,
+      ) as {
         data: string | null;
       };
     const text = (read: { data: string | null }) =>
-      read.data === null ? null : Buffer.from(read.data, "base64").toString("utf8");
+      read.data === null
+        ? null
+        : Buffer.from(read.data, "base64").toString("utf8");
     for (let tries = 0; tries < 40; tries++) {
-      if ((await media({ path: looked, kept: true, threadId: started.id })).data !== null) break;
+      if (
+        (await media({ path: looked, kept: true, threadId: started.id }))
+          .data !== null
+      )
+        break;
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     // The files go: only what the sub-thread kept is left of them.
@@ -202,7 +266,8 @@ describe("sub-threads", () => {
     let kept: string | null = null;
     for (let tries = 0; tries < 40 && kept === null; tries++) {
       kept = text(await media({ path: relayed, kept: true }));
-      if (kept === null) await new Promise((resolve) => setTimeout(resolve, 50));
+      if (kept === null)
+        await new Promise((resolve) => setTimeout(resolve, 50));
     }
     expect(kept).toBe("\x89PNG relayed");
     // One a reply of its own did not keep is found there when it is looked at.
@@ -211,7 +276,11 @@ describe("sub-threads", () => {
   });
 
   it("tells the agent whose word it is, and that the person has not seen it", () => {
-    const report = { childId: "thr_1", title: "Count files", text: "There are 12." };
+    const report = {
+      childId: "thr_1",
+      title: "Count files",
+      text: "There are 12.",
+    };
     const reportedNote = noteOf({ ...report, outcome: "reported" });
     expect(reportedNote).toContain(
       '[Your sub-thread "Count files" (id thr_1) has reported back. This is its report.]\n\nThere are 12.',
@@ -224,9 +293,13 @@ describe("sub-threads", () => {
 
   it("lists the models there are, and starts a sub-thread on the one it is given", async () => {
     const parent = await newThread(bb);
-    const listed = await callTool(bb, parent.id, "subthread", { action: "models" });
+    const listed = await callTool(bb, parent.id, "subthread", {
+      action: "models",
+    });
     expect(listed.call.status).toBe("done");
-    expect(listed.call.output).toBe("Default: echo/echo-1\n- echo/echo-1 (Echo)");
+    expect(listed.call.output).toBe(
+      "Default: echo/echo-1\n- echo/echo-1 (Echo)",
+    );
 
     const { call } = await callTool(bb, parent.id, "subthread", {
       action: "start",
@@ -236,8 +309,16 @@ describe("sub-threads", () => {
     });
     expect(call.status).toBe("done");
     const id = /Started sub-thread (\S+),/.exec(call.output ?? "")?.[1];
-    const child = await bb.api<ThreadSummary>("sawyer", "GET", `/api/v1/threads/${id}`);
-    expect(child).toMatchObject({ parentId: parent.id, model: "echo/echo-1", thinking: "off" });
+    const child = await bb.api<ThreadSummary>(
+      "sawyer",
+      "GET",
+      `/api/v1/threads/${id}`,
+    );
+    expect(child).toMatchObject({
+      parentId: parent.id,
+      model: "echo/echo-1",
+      thinking: "off",
+    });
     await reported(bb, parent.id, 1);
   });
 
@@ -257,17 +338,27 @@ describe("sub-threads", () => {
       "GET",
       "/api/v1/threads",
     );
-    expect(threads.filter((thread) => thread.parentId === parent.id)).toEqual([]);
+    expect(threads.filter((thread) => thread.parentId === parent.id)).toEqual(
+      [],
+    );
   });
 
   it("reports a sub-thread that failed as a failure", async () => {
     const parent = await newThread(bb);
     await start(bb, parent.id, "Broken", "/fail the model fell over");
     const state = await reported(bb, parent.id, 1);
-    expect(rowsOf(state)[0]).toMatchObject({ title: "Broken failed", status: "error" });
+    expect(rowsOf(state)[0]).toMatchObject({
+      title: "Broken failed",
+      status: "error",
+    });
     expect(rowsOf(state)[0]!.detail).toContain("the model fell over");
-    expect(state.resources[0]).toMatchObject({ kind: "thread", state: { status: "failed" } });
-    expect((await subsOf(bb, parent.id))[0]).toMatchObject({ status: "failed" });
+    expect(state.resources[0]).toMatchObject({
+      kind: "thread",
+      state: { status: "failed" },
+    });
+    expect((await subsOf(bb, parent.id))[0]).toMatchObject({
+      status: "failed",
+    });
   });
 
   it("does not let a sub-thread start sub-threads of its own", async () => {
@@ -277,7 +368,9 @@ describe("sub-threads", () => {
     await reported(bb, parent.id, 1);
     const call = toolsOf(await stateOf(bb, started.id)).at(-1)!;
     expect(call.status).toBe("error");
-    expect(call.output).toContain("A sub-thread cannot start sub-threads of its own");
+    expect(call.output).toContain(
+      "A sub-thread cannot start sub-threads of its own",
+    );
     expect(await subsOf(bb, started.id)).toEqual([]);
   });
 
@@ -290,10 +383,19 @@ describe("sub-threads", () => {
     await bb.api("sawyer", "DELETE", `/api/v1/threads/${parent.id}`);
     // Neither is left: a sub-thread is in nobody's list, so nobody could have deleted it after.
     for (const id of [started.id, done.id]) {
-      expect((await bb.request("sawyer", "GET", `/api/v1/threads/${id}`)).status).toBe(404);
-      expect((await bb.request("sawyer", "GET", `/api/v1/threads/${id}/state`)).status).toBe(404);
+      expect(
+        (await bb.request("sawyer", "GET", `/api/v1/threads/${id}`)).status,
+      ).toBe(404);
+      expect(
+        (await bb.request("sawyer", "GET", `/api/v1/threads/${id}/state`))
+          .status,
+      ).toBe(404);
     }
-    const gone = await bb.request("sawyer", "GET", `/api/v1/subthreads/${parent.id}`);
+    const gone = await bb.request(
+      "sawyer",
+      "GET",
+      `/api/v1/subthreads/${parent.id}`,
+    );
     expect(gone.status).toBe(404);
     const other = await newThread(bb);
     await start(bb, other.id, "Still works", "Say hello");
@@ -311,18 +413,34 @@ describe("sub-threads", () => {
     expect((await subsOf(bb, parent.id)).map((sub) => sub.status)).toEqual(
       ids.map(() => "working"),
     );
-    const over = await callTool(bb, parent.id, "subthread", { action: "start", task: "One more" });
+    const over = await callTool(bb, parent.id, "subthread", {
+      action: "start",
+      task: "One more",
+    });
     expect(over.call.status).toBe("error");
     expect(over.call.output).toContain(
       `There are already ${MAX_WORKING_SUBTHREADS} sub-threads at work`,
     );
 
     // The agent stops one: it is told in the tool's result, and people get a row.
-    const stopped = await callTool(bb, parent.id, "subthread", { action: "stop", id: ids[0] });
-    expect(stopped.call.output).toContain(`Stopped sub-thread ${ids[0]}, "Slow 0".`);
-    expect(rowsOf(stopped.state).map((row) => row.title)).toEqual(["Slow 0 was stopped"]);
-    expect(stopped.state.resources[0]).toMatchObject({ state: { status: "stopped" } });
-    await bb.follow("sawyer", ids[0]!, (state) => !state.busy && state.status !== "working");
+    const stopped = await callTool(bb, parent.id, "subthread", {
+      action: "stop",
+      id: ids[0],
+    });
+    expect(stopped.call.output).toContain(
+      `Stopped sub-thread ${ids[0]}, "Slow 0".`,
+    );
+    expect(rowsOf(stopped.state).map((row) => row.title)).toEqual([
+      "Slow 0 was stopped",
+    ]);
+    expect(stopped.state.resources[0]).toMatchObject({
+      state: { status: "stopped" },
+    });
+    await bb.follow(
+      "sawyer",
+      ids[0]!,
+      (state) => !state.busy && state.status !== "working",
+    );
 
     // A person stops one from the app, by the operation and by the resource's action.
     const byHand = await bb.api<SubThread>(
@@ -332,13 +450,22 @@ describe("sub-threads", () => {
     );
     expect(byHand).toMatchObject({ id: ids[1], status: "stopped" });
     const resource = (await stateOf(bb, parent.id)).resources.find(
-      (one: Resource) => (one.data as { threadId?: string }).threadId === ids[2],
+      (one: Resource) =>
+        (one.data as { threadId?: string }).threadId === ids[2],
     )!;
-    await bb.api("sawyer", "POST", `/api/v1/resources/${parent.id}/${resource.id}/actions/stop`);
+    await bb.api(
+      "sawyer",
+      "POST",
+      `/api/v1/resources/${parent.id}/${resource.id}/actions/stop`,
+    );
     expect((await subsOf(bb, parent.id)).map((sub) => sub.status)).toEqual(
       ids.map((_, index) => (index < 3 ? "stopped" : "working")),
     );
-    const missing = await bb.request("sawyer", "POST", `/api/v1/subthreads/${parent.id}/nope/stop`);
+    const missing = await bb.request(
+      "sawyer",
+      "POST",
+      `/api/v1/subthreads/${parent.id}/nope/stop`,
+    );
     expect(missing.status).toBe(404);
 
     // With room again, another starts. A stop gives the agent no turn of its own.
@@ -351,9 +478,15 @@ describe("sub-threads", () => {
       "Slow 2 was stopped",
       "After reported",
     ]);
-    expect(state.messages.map(textOf).filter((text) => text === "Noted.")).toHaveLength(1);
+    expect(
+      state.messages.map(textOf).filter((text) => text === "Noted."),
+    ).toHaveLength(1);
     for (const id of ids.slice(3)) {
-      await bb.api("sawyer", "POST", `/api/v1/subthreads/${parent.id}/${id}/stop`);
+      await bb.api(
+        "sawyer",
+        "POST",
+        `/api/v1/subthreads/${parent.id}/${id}/stop`,
+      );
     }
     // It starts MAX_WORKING_SUBTHREADS threads: ~28 s on an idle machine, past 30 s on a busy one.
   }, 90_000);
@@ -364,7 +497,11 @@ let asking = false;
 
 /** Stands in for a plugin whose request a sub-thread can wait on. */
 const askPlugin = definePlugin({
-  manifest: { id: "ask", name: "Ask", description: "Has sub-threads wait, for tests." },
+  manifest: {
+    id: "ask",
+    name: "Ask",
+    description: "Has sub-threads wait, for tests.",
+  },
   server(bb) {
     const thread = bb.thread;
     if (bb.realm !== "thread" || thread === null) return;
@@ -372,7 +509,15 @@ const askPlugin = definePlugin({
       id: "ask",
       list: async () =>
         asking && (await thread.info()).parentId !== null
-          ? [{ id: "ask-1", plugin: "ask", kind: "question", title: "May I?", createdAt: 0 }]
+          ? [
+              {
+                id: "ask-1",
+                plugin: "ask",
+                kind: "question",
+                title: "May I?",
+                createdAt: 0,
+              },
+            ]
           : [],
       watch: async () => () => {},
     });
@@ -392,16 +537,31 @@ describe("a sub-thread that waits on a person", () => {
     const started = await start(bb, parent.id, "Needs a yes", "Say hello");
 
     // The sub-thread comes to rest with a question for a person.
-    const theirs = await bb.follow("sawyer", started.id, (state) => state.status === "waiting");
+    const theirs = await bb.follow(
+      "sawyer",
+      started.id,
+      (state) => state.status === "waiting",
+    );
     expect(theirs.requests).toHaveLength(1);
     let listed = await subsOf(bb, parent.id);
-    for (let tries = 0; listed[0]?.status !== "waiting" && tries < 100; tries++) {
+    for (
+      let tries = 0;
+      listed[0]?.status !== "waiting" && tries < 100;
+      tries++
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 50));
       listed = await subsOf(bb, parent.id);
     }
-    expect(listed[0]).toMatchObject({ id: started.id, status: "waiting", reports: 0 });
+    expect(listed[0]).toMatchObject({
+      id: started.id,
+      status: "waiting",
+      reports: 0,
+    });
     const state = await stateOf(bb, parent.id);
-    expect(state.resources[0]).toMatchObject({ kind: "thread", state: { status: "waiting" } });
+    expect(state.resources[0]).toMatchObject({
+      kind: "thread",
+      state: { status: "waiting" },
+    });
     expect(rowsOf(state)).toEqual([]);
     expect(state.messages.map(textOf)).not.toContain("Noted.");
 
@@ -413,15 +573,23 @@ describe("a sub-thread that waits on a person", () => {
       task: "Carry on",
     });
     const after = await reported(bb, parent.id, 1);
-    expect(rowsOf(after).map((row) => row.title)).toEqual(["Needs a yes reported"]);
-    expect((await subsOf(bb, parent.id))[0]).toMatchObject({ status: "done", reports: 1 });
+    expect(rowsOf(after).map((row) => row.title)).toEqual([
+      "Needs a yes reported",
+    ]);
+    expect((await subsOf(bb, parent.id))[0]).toMatchObject({
+      status: "done",
+      reports: 1,
+    });
   });
 });
 
 describe("what a sub-thread asks a person, and stopping", () => {
   let bb: Bb;
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "stand-in", DOCODE_FOREGROUND_MS: "30000" });
+    bb = await deployment({
+      DOCODE_SANDBOX: "stand-in",
+      DOCODE_FOREGROUND_MS: "30000",
+    });
     await bb.person("maya");
   });
   afterAll(() => bb.close());
@@ -464,7 +632,10 @@ describe("what a sub-thread asks a person, and stopping", () => {
     expect(JSON.stringify(child.messages)).not.toContain("from-the-child\\n");
     // The sub-thread's own row says so a moment after its request is listed.
     await vi.waitFor(async () =>
-      expect((await subsOf(bb, parent.id))[0]).toMatchObject({ status: "waiting", reports: 0 }),
+      expect((await subsOf(bb, parent.id))[0]).toMatchObject({
+        status: "waiting",
+        reports: 0,
+      }),
     );
     expect(rowsOf(waiting)).toEqual([]);
 
@@ -473,14 +644,21 @@ describe("what a sub-thread asks a person, and stopping", () => {
     const stranger = await bb.request("maya", "POST", path, { action: "once" });
     expect([403, 404]).toContain(stranger.status);
     // The answer is given in the sub-thread, which is told and carries on; then it reports.
-    expect((await bb.request("sawyer", "POST", path, { action: "once" })).status).toBe(200);
+    expect(
+      (await bb.request("sawyer", "POST", path, { action: "once" })).status,
+    ).toBe(200);
     const after = await reported(bb, parent.id, 1);
     expect(after.requests).toEqual([]);
-    expect(rowsOf(after).map((row) => row.title)).toEqual(["Runs a command reported"]);
+    expect(rowsOf(after).map((row) => row.title)).toEqual([
+      "Runs a command reported",
+    ]);
     expect(JSON.stringify((await stateOf(bb, started.id)).messages)).toContain(
       "Sawyer allowed: Run commands",
     );
-    expect((await subsOf(bb, parent.id))[0]).toMatchObject({ status: "done", reports: 1 });
+    expect((await subsOf(bb, parent.id))[0]).toMatchObject({
+      status: "done",
+      reports: 1,
+    });
     await setRules({ "tool:bash": "allow" });
   });
 
@@ -503,10 +681,14 @@ describe("what a sub-thread asks a person, and stopping", () => {
       from: "Has a question",
     });
     const path = `/api/v1/ask/${started.id}/requests/${request.id}`;
-    expect((await bb.request("sawyer", "POST", path, { action: "1" })).status).toBe(200);
+    expect(
+      (await bb.request("sawyer", "POST", path, { action: "1" })).status,
+    ).toBe(200);
     const after = await reported(bb, parent.id, 1);
     expect(after.requests).toEqual([]);
-    expect(JSON.stringify((await stateOf(bb, started.id)).messages)).toContain("answered: next");
+    expect(JSON.stringify((await stateOf(bb, started.id)).messages)).toContain(
+      "answered: next",
+    );
   });
 
   it("stops a thread's sub-threads when the thread is stopped, working or waiting", async () => {
@@ -522,30 +704,40 @@ describe("what a sub-thread asks a person, and stopping", () => {
     // The question is listed as soon as it is asked; the sub-thread then comes to rest on it.
     await bb.follow("sawyer", asks.id, (next) => next.status === "waiting");
     let listed = await subsOf(bb, parent.id);
-    for (let tries = 0; listed[1]?.status !== "waiting" && tries < 100; tries++) {
+    for (
+      let tries = 0;
+      listed[1]?.status !== "waiting" && tries < 100;
+      tries++
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 50));
       listed = await subsOf(bb, parent.id);
     }
     expect(listed.map((sub) => sub.status)).toEqual(["working", "waiting"]);
 
     await bb.api("sawyer", "POST", `/api/v1/threads/${parent.id}/stop`);
-    expect((await subsOf(bb, parent.id)).map((sub) => sub.status)).toEqual(["stopped", "stopped"]);
+    expect((await subsOf(bb, parent.id)).map((sub) => sub.status)).toEqual([
+      "stopped",
+      "stopped",
+    ]);
     const state = await stateOf(bb, parent.id);
     expect(state.requests).toEqual([]);
     expect(rowsOf(state).map((row) => row.title)).toEqual([
       "Slow one was stopped",
       "Asks one was stopped",
     ]);
-    expect(rowsOf(state)[0]!.detail).toBe("It was stopped with the thread that started it.");
+    expect(rowsOf(state)[0]!.detail).toBe(
+      "It was stopped with the thread that started it.",
+    );
     // The sub-threads themselves came to rest: the command was cut short, the question withdrawn.
     const stopped = await bb.follow(
       "sawyer",
       slow.id,
       (next) => !next.busy && next.status !== "working",
     );
-    expect(stopped.messages.findLast((message) => message.role === "assistant")?.status).toBe(
-      "aborted",
-    );
+    expect(
+      stopped.messages.findLast((message) => message.role === "assistant")
+        ?.status,
+    ).toBe("aborted");
     expect((await stateOf(bb, asks.id)).requests).toEqual([]);
     // Nobody is woken for a stop.
     expect(state.messages.map(textOf)).not.toContain("Noted.");
@@ -555,16 +747,21 @@ describe("what a sub-thread asks a person, and stopping", () => {
     const parent = await newThread(bb);
     const started = await start(bb, parent.id, "Says hello", "Say hello");
     await reported(bb, parent.id, 1);
-    const sent = await bb.request("sawyer", "POST", `/api/v1/threads/${started.id}/messages`, {
-      text: "And another thing",
-      requestId: "by-hand-1",
-    });
+    const sent = await bb.request(
+      "sawyer",
+      "POST",
+      `/api/v1/threads/${started.id}/messages`,
+      {
+        text: "And another thing",
+        requestId: "by-hand-1",
+      },
+    );
     expect(sent.status).toBe(409);
     expect(JSON.stringify(await sent.json())).toContain(
       "Only the thread that started this one writes in it",
     );
-    expect(JSON.stringify((await stateOf(bb, started.id)).messages)).not.toContain(
-      "And another thing",
-    );
+    expect(
+      JSON.stringify((await stateOf(bb, started.id)).messages),
+    ).not.toContain("And another thing");
   });
 });

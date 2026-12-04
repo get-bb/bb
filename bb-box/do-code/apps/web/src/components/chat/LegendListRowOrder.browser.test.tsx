@@ -30,7 +30,8 @@ function domOrder(container: HTMLElement) {
   );
 }
 
-const sorted = (numbers: number[]) => numbers.every((n, i) => i === 0 || numbers[i - 1]! < n);
+const sorted = (numbers: number[]) =>
+  numbers.every((n, i) => i === 0 || numbers[i - 1]! < n);
 
 async function list() {
   const screen = await render(
@@ -55,23 +56,32 @@ async function list() {
   await scrollTo(viewport, viewport.scrollHeight);
   await act(() => wait(800));
   await scrollTo(viewport, 0);
-  expect(sorted(domOrder(screen.container)), "rows out of order after the scroll").toBe(false);
+  expect(
+    sorted(domOrder(screen.container)),
+    "rows out of order after the scroll",
+  ).toBe(false);
   return screen;
 }
 
 describe("LegendList's rows put back in order", () => {
   let moveBefore: PropertyDescriptor | undefined;
   beforeEach(() => {
-    moveBefore = Object.getOwnPropertyDescriptor(Element.prototype, "moveBefore");
+    moveBefore = Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      "moveBefore",
+    );
     Reflect.deleteProperty(Element.prototype, "moveBefore");
   });
   afterEach(() => {
-    if (moveBefore) Object.defineProperty(Element.prototype, "moveBefore", moveBefore);
+    if (moveBefore)
+      Object.defineProperty(Element.prototype, "moveBefore", moveBefore);
   });
 
   it("keep an open popover open, and are put in order once it closes", async () => {
     await using screen = await list();
-    const menus = [...screen.container.querySelectorAll<HTMLElement>("[data-menu]")];
+    const menus = [
+      ...screen.container.querySelectorAll<HTMLElement>("[data-menu]"),
+    ];
     for (const menu of menus) menu.showPopover();
     await act(() => wait(800));
     // A row the list let go of (out of its draw distance) takes its menu with it; every row
@@ -90,8 +100,12 @@ describe("LegendList's rows put back in order", () => {
     await using screen = await list();
     // A row the sort would move: one before a row with a lower number.
     const order = domOrder(screen.container);
-    const moved = order.find((n, i) => order.slice(i + 1).some((later) => later < n))!;
-    const row = screen.container.querySelector<HTMLElement>(`[data-row="${moved}"]`)!;
+    const moved = order.find((n, i) =>
+      order.slice(i + 1).some((later) => later < n),
+    )!;
+    const row = screen.container.querySelector<HTMLElement>(
+      `[data-row="${moved}"]`,
+    )!;
     row.tabIndex = -1;
     row.focus();
     await act(() => wait(800));

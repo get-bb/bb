@@ -66,13 +66,22 @@ function contrastRatio(first: string, second: string): number {
   const toRgb = (value: string) => {
     const hex = asHex(value).slice(1);
     return [0, 1, 2].map(
-      (channel) => Number.parseInt(hex.slice(channel * 2, channel * 2 + 2), 16) / 255,
+      (channel) =>
+        Number.parseInt(hex.slice(channel * 2, channel * 2 + 2), 16) / 255,
     );
   };
   const luminance = (value: string) =>
     toRgb(value)
-      .map((channel) => (channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4))
-      .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index]!, 0);
+      .map((channel) =>
+        channel <= 0.03928
+          ? channel / 12.92
+          : ((channel + 0.055) / 1.055) ** 2.4,
+      )
+      .reduce(
+        (sum, channel, index) =>
+          sum + channel * [0.2126, 0.7152, 0.0722][index]!,
+        0,
+      );
   const lighter = Math.max(luminance(first), luminance(second));
   const darker = Math.min(luminance(first), luminance(second));
   return (lighter + 0.05) / (darker + 0.05);
@@ -81,7 +90,10 @@ function contrastRatio(first: string, second: string): number {
 describe("theme files", () => {
   it("keeps every built-in palette value in canonical OKLCH form", () => {
     for (const theme of BUILT_IN_THEMES) {
-      for (const colors of [theme.colors, ...Object.values(theme.variants ?? {})]) {
+      for (const colors of [
+        theme.colors,
+        ...Object.values(theme.variants ?? {}),
+      ]) {
         for (const value of Object.values(colors)) {
           expect(toCanonicalThemeColor(value)).toBe(value);
         }
@@ -99,21 +111,41 @@ describe("theme files", () => {
     const palettes = [
       getStandardThemeColors("light"),
       getStandardThemeColors("dark"),
-      ...BUILT_IN_THEMES.flatMap((theme) => [theme.colors, ...Object.values(theme.variants ?? {})]),
+      ...BUILT_IN_THEMES.flatMap((theme) => [
+        theme.colors,
+        ...Object.values(theme.variants ?? {}),
+      ]),
     ];
     for (const colors of palettes) {
       expect(
-        contrastRatio(colors.searchMatchForeground, colors.searchMatchBackground),
+        contrastRatio(
+          colors.searchMatchForeground,
+          colors.searchMatchBackground,
+        ),
       ).toBeGreaterThanOrEqual(4.5);
       expect(
-        contrastRatio(colors.searchMatchActiveForeground, colors.searchMatchActiveBackground),
+        contrastRatio(
+          colors.searchMatchActiveForeground,
+          colors.searchMatchActiveBackground,
+        ),
       ).toBeGreaterThanOrEqual(4.5);
       expect(
-        distance(colors.searchMatchBackground, colors.searchMatchActiveBackground),
+        distance(
+          colors.searchMatchBackground,
+          colors.searchMatchActiveBackground,
+        ),
       ).toBeGreaterThan(0.14);
-      for (const background of [colors.muted, colors.messageSurface, colors.codeBackground]) {
-        expect(distance(colors.searchMatchBackground, background)).toBeGreaterThan(0.08);
-        expect(distance(colors.searchMatchActiveBackground, background)).toBeGreaterThan(0.08);
+      for (const background of [
+        colors.muted,
+        colors.messageSurface,
+        colors.codeBackground,
+      ]) {
+        expect(
+          distance(colors.searchMatchBackground, background),
+        ).toBeGreaterThan(0.08);
+        expect(
+          distance(colors.searchMatchActiveBackground, background),
+        ).toBeGreaterThan(0.08);
       }
     }
   });
@@ -138,7 +170,12 @@ describe("theme files", () => {
         searchMatchActiveBackground: "#aaddff",
         searchMatchActiveForeground: "#112233",
       },
-      variants: { light: { searchMatchBackground: "#ddeeff", searchMatchForeground: "#112233" } },
+      variants: {
+        light: {
+          searchMatchBackground: "#ddeeff",
+          searchMatchForeground: "#112233",
+        },
+      },
     });
     const restored = parseThemeFile(JSON.parse(serializeThemeFile(theme)));
     expect(restored.colors).toEqual(theme.colors);
@@ -150,12 +187,19 @@ describe("theme files", () => {
     (role) => {
       const original = getDefaultThemeColors("dark");
       const foreground =
-        role === "searchMatchBackground" ? "searchMatchForeground" : "searchMatchActiveForeground";
+        role === "searchMatchBackground"
+          ? "searchMatchForeground"
+          : "searchMatchActiveForeground";
       for (const value of ["#ffffff", "#000000", "#33669980"]) {
         const updated = updateThemeColorFamily("dark", original, role, value);
-        expect(contrastRatio(updated[foreground], updated[role])).toBeGreaterThanOrEqual(4.5);
-        for (const key of Object.keys(original) as Array<keyof typeof original>) {
-          if (key !== role && key !== foreground) expect(updated[key]).toBe(original[key]);
+        expect(
+          contrastRatio(updated[foreground], updated[role]),
+        ).toBeGreaterThanOrEqual(4.5);
+        for (const key of Object.keys(original) as Array<
+          keyof typeof original
+        >) {
+          if (key !== role && key !== foreground)
+            expect(updated[key]).toBe(original[key]);
         }
       }
     },
@@ -199,55 +243,73 @@ describe("theme files", () => {
       ["dark", "#f5ecf5", "#a84370"],
     ];
     const channels = (value: string) =>
-      [1, 3, 5].map((index) => Number.parseInt(asHex(value).slice(index, index + 2), 16)) as [
-        number,
-        number,
-        number,
-      ];
+      [1, 3, 5].map((index) =>
+        Number.parseInt(asHex(value).slice(index, index + 2), 16),
+      ) as [number, number, number];
     for (const [appearance, canvas, accent] of seeds) {
       const colors = createVividThemeColors(appearance, canvas, accent);
       expect(colors.canvas).toMatch(/^oklch\(/);
       expect(colors.accent).toMatch(/^oklch\(/);
       expect(asHex(colors.canvas)).toBe(canvas);
       expect(asHex(colors.accent)).toBe(accent);
-      expect(contrastRatio(colors.text, colors.canvas)).toBeGreaterThanOrEqual(7);
-      expect(contrastRatio(colors.textMuted, colors.canvas)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(colors.text, colors.canvas)).toBeGreaterThanOrEqual(
+        7,
+      );
+      expect(
+        contrastRatio(colors.textMuted, colors.canvas),
+      ).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(colors.textMuted, colors.canvas)).toBeLessThan(5.5);
-      expect(contrastRatio(colors.mutedForeground, colors.muted)).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(colors.mutedForeground, colors.muted),
+      ).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(colors.mutedForeground, colors.muted)).toBeLessThan(
         contrastRatio(colors.text, colors.muted),
       );
-      expect(contrastRatio(colors.placeholder, colors.surfaceRaised)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(colors.placeholder, colors.surfaceRaised)).toBeLessThan(
-        contrastRatio(colors.text, colors.surfaceRaised),
-      );
-      expect(colors.secondaryLabel).toBe(colors.textMuted);
-      expect(contrastRatio(colors.accentForeground, colors.accent)).toBeGreaterThanOrEqual(4.5);
       expect(
-        contrastRatio(colors.searchMatchForeground, colors.searchMatchBackground),
+        contrastRatio(colors.placeholder, colors.surfaceRaised),
       ).toBeGreaterThanOrEqual(4.5);
       expect(
-        contrastRatio(colors.searchMatchActiveForeground, colors.searchMatchActiveBackground),
+        contrastRatio(colors.placeholder, colors.surfaceRaised),
+      ).toBeLessThan(contrastRatio(colors.text, colors.surfaceRaised));
+      expect(colors.secondaryLabel).toBe(colors.textMuted);
+      expect(
+        contrastRatio(colors.accentForeground, colors.accent),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(
+          colors.searchMatchForeground,
+          colors.searchMatchBackground,
+        ),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(
+          colors.searchMatchActiveForeground,
+          colors.searchMatchActiveBackground,
+        ),
       ).toBeGreaterThanOrEqual(4.5);
       expect(
         contrastRatio(colors.messageActionForeground, colors.messageAction),
       ).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(colors.messageForeground, colors.messageSurface)).toBeGreaterThanOrEqual(
-        4.5,
-      );
-      expect(contrastRatio(colors.secondaryForeground, colors.secondary)).toBeGreaterThanOrEqual(
-        4.5,
-      );
-      expect(contrastRatio(colors.sidebarForeground, colors.sidebar)).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(colors.messageForeground, colors.messageSurface),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(colors.secondaryForeground, colors.secondary),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(colors.sidebarForeground, colors.sidebar),
+      ).toBeGreaterThanOrEqual(4.5);
       expect(colors.messageAction).not.toBe(colors.accent);
       expect(asHex(colors.update)).toBe(accent);
       const [errorRed, errorGreen, errorBlue] = channels(colors.error);
       expect(errorRed).toBeGreaterThan(errorGreen * 2);
       expect(errorRed).toBeGreaterThan(errorBlue * 2);
-      expect(contrastRatio(colors.error, "#ffffff")).toBeGreaterThanOrEqual(2.5);
-      expect(contrastRatio(colors.errorForeground, colors.errorSurface)).toBeGreaterThanOrEqual(
-        4.5,
+      expect(contrastRatio(colors.error, "#ffffff")).toBeGreaterThanOrEqual(
+        2.5,
       );
+      expect(
+        contrastRatio(colors.errorForeground, colors.errorSurface),
+      ).toBeGreaterThanOrEqual(4.5);
       const [warnRed, warnGreen, warnBlue] = channels(colors.warning);
       expect(warnRed).toBeGreaterThan(warnBlue);
       expect(warnGreen).toBeGreaterThan(warnBlue);
@@ -262,12 +324,12 @@ describe("theme files", () => {
       createVividThemeColors("dark", "#fdfdfd", "#c2571b"),
     ];
     for (const colors of inverted) {
-      expect(contrastRatio(colors.errorForeground, colors.errorSurface)).toBeGreaterThanOrEqual(
-        4.5,
-      );
-      expect(contrastRatio(colors.warningForeground, colors.warningSurface)).toBeGreaterThanOrEqual(
-        4.5,
-      );
+      expect(
+        contrastRatio(colors.errorForeground, colors.errorSurface),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(colors.warningForeground, colors.warningSurface),
+      ).toBeGreaterThanOrEqual(4.5);
     }
   });
 
@@ -321,7 +383,9 @@ describe("theme files", () => {
     expect(themeColorToHex(theme.colors.focus)).toBe("#0a141e80");
     expect(themeColorToHex(theme.colors.terminalSelection)).toBe("#663399");
     expect(theme.colors.terminalScrollbar).toBe("oklch(0 0 0 / 0)");
-    expect(themeColorToHex(theme.colors.terminalScrollbarHover)).toBe("#0a141e00");
+    expect(themeColorToHex(theme.colors.terminalScrollbarHover)).toBe(
+      "#0a141e00",
+    );
     for (const role of [
       "error",
       "warning",
@@ -399,7 +463,9 @@ describe("theme files", () => {
       appearance: "dark",
       collection: theme.collection,
     });
-    expect(parseThemeFile(JSON.parse(serialized)).collection).toEqual(theme.collection);
+    expect(parseThemeFile(JSON.parse(serialized)).collection).toEqual(
+      theme.collection,
+    );
   });
 
   it("keeps sidebar artwork disabled for custom theme files", () => {
@@ -412,7 +478,9 @@ describe("theme files", () => {
     });
 
     expect(theme.sidebarArtwork).toBeUndefined();
-    expect(JSON.parse(serializeThemeFile(theme))).not.toHaveProperty("sidebarArtwork");
+    expect(JSON.parse(serializeThemeFile(theme))).not.toHaveProperty(
+      "sidebarArtwork",
+    );
   });
 
   it("suppresses sidebar artwork during a live custom-theme preview", () => {
@@ -458,7 +526,9 @@ describe("theme files", () => {
     expect(getThemeModes(ORCHID_THEME)).toEqual(["light", "dark"]);
     expect(resolveThemeAppearance(ORCHID_THEME.id, true, true)).toBe("dark");
     expect(resolveDesktopTheme(ORCHID_THEME.id, true)).toBe("system");
-    expect(resolveThemeAppearance(ORCHID_THEME.id, false, false, "dark")).toBe("dark");
+    expect(resolveThemeAppearance(ORCHID_THEME.id, false, false, "dark")).toBe(
+      "dark",
+    );
     expect(resolveDesktopTheme(ORCHID_THEME.id, false, "dark")).toBe("dark");
     expect(JSON.parse(serializeThemeFile(theme)).variants.dark).toMatchObject({
       canvas: canonical("#101827"),
@@ -497,21 +567,35 @@ describe("theme files", () => {
 
     for (const mode of ["light", "dark"] as const) {
       const colors = getThemeColorsForMode(ORCHID_THEME, mode)!;
-      expect(contrastRatio(colors.text, colors.canvas)).toBeGreaterThanOrEqual(7);
-      expect(contrastRatio(colors.textMuted, colors.canvas)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(colors.messageForeground, colors.messageSurface)).toBeGreaterThanOrEqual(
-        4.5,
+      expect(contrastRatio(colors.text, colors.canvas)).toBeGreaterThanOrEqual(
+        7,
       );
-      expect(contrastRatio(colors.secondaryForeground, colors.secondary)).toBeGreaterThanOrEqual(
-        4.5,
-      );
-      expect(contrastRatio(colors.sidebarForeground, colors.sidebar)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(colors.accentForeground, colors.accent)).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(colors.textMuted, colors.canvas),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(colors.messageForeground, colors.messageSurface),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(colors.secondaryForeground, colors.secondary),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(colors.sidebarForeground, colors.sidebar),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(colors.accentForeground, colors.accent),
+      ).toBeGreaterThanOrEqual(4.5);
     }
   });
 
   it("includes the dual-mode maintainer themes", () => {
-    for (const theme of [ORCHID_THEME, GROVE_THEME, OCEAN_THEME, EMBER_THEME, IRIS_THEME]) {
+    for (const theme of [
+      ORCHID_THEME,
+      GROVE_THEME,
+      OCEAN_THEME,
+      EMBER_THEME,
+      IRIS_THEME,
+    ]) {
       expect(getThemeDefinition(theme.id)).toBe(theme);
       expect(getThemeModes(theme)).toEqual(["light", "dark"]);
       expect(theme.sidebarArtwork).toBe(true);
@@ -522,18 +606,29 @@ describe("theme files", () => {
       for (const mode of ["light", "dark"] as const) {
         const colors = getThemeColorsForMode(theme, mode);
         expect(colors).not.toBeNull();
-        expect(contrastRatio(colors!.text, colors!.canvas)).toBeGreaterThanOrEqual(4.5);
-        expect(contrastRatio(colors!.textMuted, colors!.canvas)).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrastRatio(colors!.text, colors!.canvas),
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrastRatio(colors!.textMuted, colors!.canvas),
+        ).toBeGreaterThanOrEqual(4.5);
         if (theme !== ORCHID_THEME) {
-          expect(contrastRatio(colors!.textMuted, colors!.canvas)).toBeLessThan(5.5);
+          expect(contrastRatio(colors!.textMuted, colors!.canvas)).toBeLessThan(
+            5.5,
+          );
           expect(contrastRatio(colors!.textMuted, colors!.canvas)).toBeCloseTo(
             mode === "dark" ? 5.082 : 4.705,
             1,
           );
         }
-        expect(contrastRatio(colors!.accentForeground, colors!.accent)).toBeGreaterThanOrEqual(4.5);
         expect(
-          contrastRatio(colors!.toolbarControlForeground, colors!.toolbarControl),
+          contrastRatio(colors!.accentForeground, colors!.accent),
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrastRatio(
+            colors!.toolbarControlForeground,
+            colors!.toolbarControl,
+          ),
         ).toBeGreaterThanOrEqual(4.5);
         expect(
           contrastRatio(colors!.messageForeground, colors!.messageSurface),
@@ -542,12 +637,17 @@ describe("theme files", () => {
           contrastRatio(colors!.messageActionForeground, colors!.messageAction),
         ).toBeGreaterThanOrEqual(4.5);
         expect(
-          contrastRatio(colors!.messageActionForeground, colors!.messageActionHover),
+          contrastRatio(
+            colors!.messageActionForeground,
+            colors!.messageActionHover,
+          ),
         ).toBeGreaterThanOrEqual(4.5);
-        expect(contrastRatio(colors!.mutedForeground, colors!.muted)).toBeGreaterThanOrEqual(4.5);
-        expect(contrastRatio(colors!.placeholder, colors!.surfaceRaised)).toBeGreaterThanOrEqual(
-          4.5,
-        );
+        expect(
+          contrastRatio(colors!.mutedForeground, colors!.muted),
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrastRatio(colors!.placeholder, colors!.surfaceRaised),
+        ).toBeGreaterThanOrEqual(4.5);
       }
     }
     expect(themeAllowsSidebarArtwork("my-custom-theme")).toBe(false);
@@ -592,12 +692,16 @@ describe("theme files", () => {
     ]);
     let storageHandler: ((event: StorageEvent) => void) | undefined;
     vi.stubGlobal("window", {
-      addEventListener: (type: string, listener: (event: StorageEvent) => void) => {
+      addEventListener: (
+        type: string,
+        listener: (event: StorageEvent) => void,
+      ) => {
         if (type === "storage") storageHandler = listener;
       },
       removeEventListener: vi.fn(),
       localStorage: {
-        getItem: (key: string) => (key === CUSTOM_THEMES_STORAGE_KEY ? storedThemes : null),
+        getItem: (key: string) =>
+          key === CUSTOM_THEMES_STORAGE_KEY ? storedThemes : null,
       },
     });
 
@@ -627,14 +731,20 @@ describe("theme files", () => {
                   label: "GitHub Dark",
                   appearance: "dark",
                   colors: { canvas: "#0d1117" },
-                  collection: { id: "open-vsx:github.github-vscode-theme", label: "GitHub Theme" },
+                  collection: {
+                    id: "open-vsx:github.github-vscode-theme",
+                    label: "GitHub Theme",
+                  },
                 },
                 {
                   id: "github-light",
                   label: "GitHub Light",
                   appearance: "light",
                   colors: { canvas: "#ffffff" },
-                  collection: { id: "bad collection id", label: "GitHub Theme" },
+                  collection: {
+                    id: "bad collection id",
+                    label: "GitHub Theme",
+                  },
                 },
               ])
             : null,
@@ -643,7 +753,12 @@ describe("theme files", () => {
 
     invalidateCustomThemes();
     expect(getCustomThemes()).toMatchObject([
-      { collection: { id: "open-vsx:github.github-vscode-theme", label: "GitHub Theme" } },
+      {
+        collection: {
+          id: "open-vsx:github.github-vscode-theme",
+          label: "GitHub Theme",
+        },
+      },
       { id: "github-light" },
     ]);
     expect(getCustomThemes()[1]).not.toHaveProperty("collection");
@@ -683,7 +798,9 @@ describe("theme files", () => {
         ]),
       ],
     ]);
-    const setItem = vi.fn((key: string, value: string) => stored.set(key, value));
+    const setItem = vi.fn((key: string, value: string) =>
+      stored.set(key, value),
+    );
     vi.stubGlobal("window", {
       localStorage: {
         getItem: (key: string) => stored.get(key) ?? null,
@@ -731,7 +848,9 @@ describe("theme files", () => {
     ];
 
     expect(
-      replaceCustomThemeCollection(collection.id, replacement, { expectedCollection }),
+      replaceCustomThemeCollection(collection.id, replacement, {
+        expectedCollection,
+      }),
     ).toEqual(replacement);
     expect(getCustomThemes().map((theme) => theme.id)).toEqual([
       "personal",
@@ -740,7 +859,9 @@ describe("theme files", () => {
       "other-tab",
     ]);
     expect(setItem).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(stored.get(CUSTOM_THEMES_STORAGE_KEY) ?? "[]")[0]).toEqual(personalTheme);
+    expect(
+      JSON.parse(stored.get(CUSTOM_THEMES_STORAGE_KEY) ?? "[]")[0],
+    ).toEqual(personalTheme);
 
     vi.unstubAllGlobals();
     invalidateCustomThemes();
@@ -781,7 +902,9 @@ describe("theme files", () => {
       collection,
     };
 
-    expect(replaceCustomThemeCollection(collection.id, [replacement])).toEqual([replacement]);
+    expect(replaceCustomThemeCollection(collection.id, [replacement])).toEqual([
+      replacement,
+    ]);
     expect(getCustomThemes()).toEqual([replacement]);
 
     vi.unstubAllGlobals();
@@ -828,7 +951,9 @@ describe("theme files", () => {
       colors: { accent: canonical("hsl(263 70% 58%)") },
     });
     expect(updatedTheme).not.toHaveProperty("sidebarArtwork");
-    const storedThemes = JSON.parse(stored.get(CUSTOM_THEMES_STORAGE_KEY) ?? "[]");
+    const storedThemes = JSON.parse(
+      stored.get(CUSTOM_THEMES_STORAGE_KEY) ?? "[]",
+    );
     expect(storedThemes[0]).toEqual(untouchedTheme);
     expect(storedThemes[1]).toMatchObject({
       id: "aurora",
@@ -837,12 +962,16 @@ describe("theme files", () => {
     });
     expect(storedThemes[1]).not.toHaveProperty("sidebarArtwork");
     invalidateCustomThemes();
-    expect(getCustomThemes().find((theme) => theme.id === "aurora")).toMatchObject({
+    expect(
+      getCustomThemes().find((theme) => theme.id === "aurora"),
+    ).toMatchObject({
       id: "aurora",
       colors: { accent: canonical("hsl(263 70% 58%)") },
     });
     removeCustomTheme("aurora");
-    expect(JSON.parse(stored.get(CUSTOM_THEMES_STORAGE_KEY) ?? "[]")).toEqual([untouchedTheme]);
+    expect(JSON.parse(stored.get(CUSTOM_THEMES_STORAGE_KEY) ?? "[]")).toEqual([
+      untouchedTheme,
+    ]);
 
     vi.unstubAllGlobals();
     invalidateCustomThemes();
@@ -879,7 +1008,9 @@ describe("theme files", () => {
         ]),
       ],
     ]);
-    const setItem = vi.fn((key: string, value: string) => stored.set(key, value));
+    const setItem = vi.fn((key: string, value: string) =>
+      stored.set(key, value),
+    );
     vi.stubGlobal("window", {
       localStorage: {
         getItem: (key: string) => stored.get(key) ?? null,
@@ -891,8 +1022,12 @@ describe("theme files", () => {
     removeCustomThemes(["demo-light", "demo-dark"]);
 
     expect(setItem).toHaveBeenCalledOnce();
-    expect(getCustomThemes()).toEqual([expect.objectContaining({ id: "personal" })]);
-    expect(JSON.parse(stored.get(CUSTOM_THEMES_STORAGE_KEY) ?? "[]")).toEqual([personalTheme]);
+    expect(getCustomThemes()).toEqual([
+      expect.objectContaining({ id: "personal" }),
+    ]);
+    expect(JSON.parse(stored.get(CUSTOM_THEMES_STORAGE_KEY) ?? "[]")).toEqual([
+      personalTheme,
+    ]);
 
     vi.unstubAllGlobals();
     invalidateCustomThemes();
@@ -965,7 +1100,9 @@ describe("theme files", () => {
           colors: { accent: "#5b6cff" },
         }),
       ),
-    ).toThrow(`Failed to read the theme library from ${CUSTOM_THEMES_STORAGE_KEY}.`);
+    ).toThrow(
+      `Failed to read the theme library from ${CUSTOM_THEMES_STORAGE_KEY}.`,
+    );
     expect(setItem).not.toHaveBeenCalled();
 
     vi.unstubAllGlobals();
@@ -1008,10 +1145,18 @@ describe("theme files", () => {
       appearance: "light",
       colors: { accent: "#5b6cff" },
     };
-    const untouchedTheme = { id: "future", malformed: true, metadata: { version: 2 } };
+    const untouchedTheme = {
+      id: "future",
+      malformed: true,
+      metadata: { version: 2 },
+    };
     stored.set(
       CUSTOM_THEMES_STORAGE_KEY,
-      JSON.stringify([theme, { id: "aurora", malformed: true }, untouchedTheme]),
+      JSON.stringify([
+        theme,
+        { id: "aurora", malformed: true },
+        untouchedTheme,
+      ]),
     );
     vi.stubGlobal("window", {
       localStorage: {
@@ -1028,10 +1173,12 @@ describe("theme files", () => {
       colors: { ...installedTheme.colors, accent: "hsl(263 70% 58%)" },
     });
 
-    const updatedLibrary = JSON.parse(stored.get(CUSTOM_THEMES_STORAGE_KEY) ?? "[]");
-    expect(updatedLibrary.filter((entry: { id?: string }) => entry.id === "aurora")).toHaveLength(
-      1,
+    const updatedLibrary = JSON.parse(
+      stored.get(CUSTOM_THEMES_STORAGE_KEY) ?? "[]",
     );
+    expect(
+      updatedLibrary.filter((entry: { id?: string }) => entry.id === "aurora"),
+    ).toHaveLength(1);
     expect(updatedLibrary[0]).toMatchObject({
       id: "aurora",
       label: "Aurora Night",
@@ -1056,16 +1203,24 @@ describe("stored theme preferences", () => {
     vi.stubGlobal("window", {
       localStorage: {
         getItem: (key: string) =>
-          key === CUSTOM_THEMES_STORAGE_KEY ? JSON.stringify([lightOnly]) : null,
+          key === CUSTOM_THEMES_STORAGE_KEY
+            ? JSON.stringify([lightOnly])
+            : null,
       },
     });
     invalidateCustomThemes();
     try {
       expect(resolveThemeAppearance("paper", true, true)).toBe("light");
       const halves = { dark: GROVE_THEME.id };
-      expect(resolveThemeAppearance("paper", true, true, undefined, halves)).toBe("dark");
-      expect(resolveThemeAppearance("paper", false, false, "dark", halves)).toBe("dark");
-      expect(resolveDesktopTheme("paper", true, undefined, halves)).toBe("system");
+      expect(
+        resolveThemeAppearance("paper", true, true, undefined, halves),
+      ).toBe("dark");
+      expect(
+        resolveThemeAppearance("paper", false, false, "dark", halves),
+      ).toBe("dark");
+      expect(resolveDesktopTheme("paper", true, undefined, halves)).toBe(
+        "system",
+      );
     } finally {
       vi.unstubAllGlobals();
       invalidateCustomThemes();
@@ -1073,7 +1228,13 @@ describe("stored theme preferences", () => {
   });
 
   it("recognizes only preferences the runtime can render", () => {
-    for (const preference of ["light", "dark", "system", ORCHID_THEME.id, GROVE_THEME.id]) {
+    for (const preference of [
+      "light",
+      "dark",
+      "system",
+      ORCHID_THEME.id,
+      GROVE_THEME.id,
+    ]) {
       expect(isKnownThemePreference(preference)).toBe(true);
     }
     expect(isKnownThemePreference(`${GROVE_THEME.id}:dark`)).toBe(false);
@@ -1086,7 +1247,11 @@ describe("stored theme preferences", () => {
         id: "aurora",
         label: "Aurora",
         appearance: "light",
-        colors: { canvas: "#f8fbff", futureRole: "#123456", accent: "not-a-color" },
+        colors: {
+          canvas: "#f8fbff",
+          futureRole: "#123456",
+          accent: "not-a-color",
+        },
         variants: { dark: { canvas: "rgb(16 24 39)" } },
       },
       { id: "light", label: "Reserved", appearance: "light", colors: {} },
@@ -1095,7 +1260,8 @@ describe("stored theme preferences", () => {
     const setItem = vi.fn();
     vi.stubGlobal("window", {
       localStorage: {
-        getItem: (key: string) => (key === CUSTOM_THEMES_STORAGE_KEY ? storedThemes : null),
+        getItem: (key: string) =>
+          key === CUSTOM_THEMES_STORAGE_KEY ? storedThemes : null,
         setItem,
       },
     });
@@ -1105,10 +1271,15 @@ describe("stored theme preferences", () => {
     expect(themes).toHaveLength(1);
     expect(themes[0]).toMatchObject({
       id: "aurora",
-      colors: { canvas: canonical("#f8fbff"), accent: getDefaultThemeColors("light").accent },
+      colors: {
+        canvas: canonical("#f8fbff"),
+        accent: getDefaultThemeColors("light").accent,
+      },
     });
     expect(getThemeModes(themes[0]!)).toEqual(["light", "dark"]);
-    expect(getThemeColorsForMode(themes[0]!, "dark")?.canvas).toBe(canonical("rgb(16 24 39)"));
+    expect(getThemeColorsForMode(themes[0]!, "dark")?.canvas).toBe(
+      canonical("rgb(16 24 39)"),
+    );
     expect(setItem).not.toHaveBeenCalled();
     expect(JSON.parse(storedThemes)[0].colors).toEqual({
       canvas: "#f8fbff",
@@ -1124,7 +1295,9 @@ describe("stored theme preferences", () => {
 describe("singleAppearanceOf", () => {
   it("reports the only half a theme can claim, and null for a pair", () => {
     const { variants: _pair, ...base } = ORCHID_THEME;
-    expect(singleAppearanceOf({ ...base, id: "x", appearance: "dark" })).toBe("dark");
+    expect(singleAppearanceOf({ ...base, id: "x", appearance: "dark" })).toBe(
+      "dark",
+    );
     expect(singleAppearanceOf(ORCHID_THEME)).toBe(null);
   });
 });

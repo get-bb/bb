@@ -19,7 +19,12 @@ export type Door = "app" | "cli" | "agent" | "http" | "webhook" | "system";
 export type CallerRole = "owner" | "member" | "system";
 /** Built-in guards run outermost, then the product's own. */
 export type Tier = "policy" | "product";
-export type HookAction = "rewrote-input" | "rewrote-output" | "answered" | "denied" | "failed";
+export type HookAction =
+  | "rewrote-input"
+  | "rewrote-output"
+  | "answered"
+  | "denied"
+  | "failed";
 export type OpOutcome = "ok" | "denied" | "error";
 export type OpErrorCode =
   | "denied"
@@ -150,7 +155,10 @@ export interface Next<Input, Output> {
   (input?: Input): Promise<Output>;
   readonly origin: Caller;
 }
-export type Hook<Input, Output> = (input: Input, next: Next<Input, Output>) => MaybePromise<Output>;
+export type Hook<Input, Output> = (
+  input: Input,
+  next: Next<Input, Output>,
+) => MaybePromise<Output>;
 export interface CallContext {
   caller: Caller;
   signal: AbortSignal;
@@ -189,8 +197,16 @@ export interface LiveHandle<Value> {
 }
 
 export interface OpCalls {
-  call<O extends Op>(op: O, input: In<O>, options?: CallOptions): Promise<Out<O>>;
-  emit<E extends EventDef>(event: E, payload: Static<E["payload"]>, audience?: Audience): void;
+  call<O extends Op>(
+    op: O,
+    input: In<O>,
+    options?: CallOptions,
+  ): Promise<Out<O>>;
+  emit<E extends EventDef>(
+    event: E,
+    payload: Static<E["payload"]>,
+    audience?: Audience,
+  ): void;
   read<Item>(slot: Slot<Item>): Item[];
   entries<Item>(slot: Slot<Item>): SlotEntryView<Item>[];
   find<Item>(slot: Slot<Item>, key: string): Item | null;
@@ -213,10 +229,21 @@ export interface PluginVerbs extends OpCalls {
     options?: ImplementOptions,
   ): void;
   on<O extends Op>(op: O, hook: Hook<In<O>, Out<O>>): Registration;
-  on<O extends Op>(op: O, matcher: Partial<In<O>>, hook: Hook<In<O>, Out<O>>): Registration;
-  on<E extends EventDef>(event: E, listener: Listener<Static<E["payload"]>>): Registration;
+  on<O extends Op>(
+    op: O,
+    matcher: Partial<In<O>>,
+    hook: Hook<In<O>, Out<O>>,
+  ): Registration;
+  on<E extends EventDef>(
+    event: E,
+    listener: Listener<Static<E["payload"]>>,
+  ): Registration;
   add<Item>(slot: Slot<Item>, item: Item): () => void;
-  wrap<Item>(slot: Slot<Item>, matcher: Partial<Item> | null, change: (item: Item) => Item): void;
+  wrap<Item>(
+    slot: Slot<Item>,
+    matcher: Partial<Item> | null,
+    change: (item: Item) => Item,
+  ): void;
   provide<L extends Live>(live: L, initial: ValueOf<L>): LiveHandle<ValueOf<L>>;
 }
 
@@ -254,9 +281,16 @@ export interface Kernel extends OpCalls {
    * Make a contract known here though nothing here implements it, so that its operations can be
    * found by name and carried to where they run.
    */
-  declare(plugin: string, members: Readonly<Record<string, ContractMember>>): void;
+  declare(
+    plugin: string,
+    members: Readonly<Record<string, ContractMember>>,
+  ): void;
   op(name: string): Op | null;
-  ops(): { op: Op; owner: string | null; offered: ((context: DoorContext) => boolean) | null }[];
+  ops(): {
+    op: Op;
+    owner: string | null;
+    offered: ((context: DoorContext) => boolean) | null;
+  }[];
   contracts(): KnownContract[];
   live(name: string): Live | null;
   /** Called whenever a slot changes. */
@@ -356,7 +390,11 @@ interface LiveState {
 }
 
 const TIER_RANK: Record<Tier, number> = { policy: 0, product: 1 };
-const ROLE_RANK: Record<CallerRole, number> = { member: 0, owner: 1, system: 2 };
+const ROLE_RANK: Record<CallerRole, number> = {
+  member: 0,
+  owner: 1,
+  system: 2,
+};
 const INPUT_RECORD_LIMIT = 600;
 const DEFAULT_HOOK_BUDGET_MS = 10_000;
 const UNSETTLED = Symbol("unsettled");
@@ -382,7 +420,8 @@ function matches(matcher: Matcher | null, input: unknown): boolean {
 /** An operation's input as the audit log keeps it: secrets removed, and cut to a sensible length. */
 export function describeInput(op: Op, input: unknown): string | null {
   if (input === undefined) return null;
-  const redact = (key: string, value: unknown) => (op.secret.includes(key) ? "[secret]" : value);
+  const redact = (key: string, value: unknown) =>
+    op.secret.includes(key) ? "[secret]" : value;
   try {
     const text = JSON.stringify(input, redact) ?? null;
     if (text === null || text.length <= INPUT_RECORD_LIMIT) return text;
@@ -402,7 +441,8 @@ function byTier<Entry extends { tier: Tier; order: number }>(
 ): Entry[] {
   const direction = outermost === "policy" ? 1 : -1;
   return [...entries].sort(
-    (a, b) => direction * (TIER_RANK[a.tier] - TIER_RANK[b.tier]) || a.order - b.order,
+    (a, b) =>
+      direction * (TIER_RANK[a.tier] - TIER_RANK[b.tier]) || a.order - b.order,
   );
 }
 
@@ -454,7 +494,11 @@ export function createKernel(options: KernelOptions): Kernel {
   let version = 0;
 
   const contracts = new Map<string, KnownContract>();
-  const learn = (plugin: string, member: ContractMember, undo: (() => void)[]): void => {
+  const learn = (
+    plugin: string,
+    member: ContractMember,
+    undo: (() => void)[],
+  ): void => {
     const members = contractOf(member);
     const [id = ""] = member.name.split(".");
     if (members === null || contracts.has(id)) return;
@@ -502,7 +546,8 @@ export function createKernel(options: KernelOptions): Kernel {
     let winners = pick === "one" ? ranked.slice(-1) : state.entries;
     if (pick === "many" && key !== null) {
       const byKey = new Map<unknown, SlotEntry>();
-      for (const entry of ranked) byKey.set((entry.item as Record<string, unknown>)[key], entry);
+      for (const entry of ranked)
+        byKey.set((entry.item as Record<string, unknown>)[key], entry);
       winners = [...byKey.values()];
     }
     const wraps = byTier(state.wraps, "product");
@@ -527,10 +572,16 @@ export function createKernel(options: KernelOptions): Kernel {
   };
 
   /** Tell an event's listeners. Resolves with the work they started, or null for a bad payload. */
-  const announce = (event: EventDef, payload: unknown): Promise<void> | null => {
+  const announce = (
+    event: EventDef,
+    payload: unknown,
+  ): Promise<void> | null => {
     const parsed = accept(event.payload, payload, true);
     if (!parsed.ok) {
-      options.warn("An event payload is invalid", { event: event.name, reason: parsed.message });
+      options.warn("An event payload is invalid", {
+        event: event.name,
+        reason: parsed.message,
+      });
       return null;
     }
     const started: Promise<unknown>[] = [];
@@ -553,23 +604,33 @@ export function createKernel(options: KernelOptions): Kernel {
     return all;
   };
 
-  async function run(op: Op, raw: unknown, caller: Caller, signal: AbortSignal): Promise<unknown> {
+  async function run(
+    op: Op,
+    raw: unknown,
+    caller: Caller,
+    signal: AbortSignal,
+  ): Promise<unknown> {
     // Somewhere else is where this runs. It is checked, hooked and recorded there, once.
     if (options.home !== undefined && !options.home(op, raw)) {
       if (options.forward === undefined) {
-        throw new OpError("unimplemented", `${op.name} cannot be reached from here`);
+        throw new OpError(
+          "unimplemented",
+          `${op.name} cannot be reached from here`,
+        );
       }
       return options.forward(op, raw, { caller, signal });
     }
     const refused = refusal(op, caller);
     if (refused !== null) throw new OpError("forbidden", refused);
     const accepted = accept(op.input, raw);
-    if (!accepted.ok) throw new OpError("invalid_input", `${op.name}: ${accepted.message}`);
+    if (!accepted.ok)
+      throw new OpError("invalid_input", `${op.name}: ${accepted.message}`);
     const state = stateOf(op);
     const chain = byTier(state.chain, "policy");
     const traces: HookTrace[] = [];
     const owner = async (input: unknown): Promise<unknown> => {
-      if (state.owner === null) throw new OpError("unimplemented", `Nothing implements ${op.name}`);
+      if (state.owner === null)
+        throw new OpError("unimplemented", `Nothing implements ${op.name}`);
       const { plugin, run: answer } = state.owner;
       try {
         return await answer(input, { caller, signal });
@@ -577,7 +638,10 @@ export function createKernel(options: KernelOptions): Kernel {
         throw error instanceof Refusal ? attributed(error, plugin) : error;
       }
     };
-    const dispatch = async (index: number, input: unknown): Promise<unknown> => {
+    const dispatch = async (
+      index: number,
+      input: unknown,
+    ): Promise<unknown> => {
       const entry = chain[index];
       if (entry === undefined) return owner(input);
       if (!matches(entry.matcher, input)) return dispatch(index + 1, input);
@@ -599,13 +663,15 @@ export function createKernel(options: KernelOptions): Kernel {
         const hooked = Promise.resolve(entry.run(input, next));
         const answer = await Promise.race([hooked, watch.expired]);
         if (flight.beneath === null) {
-          if (op.hooks !== "answer") throw new Error(`a hook on ${op.name} must call next`);
+          if (op.hooks !== "answer")
+            throw new Error(`a hook on ${op.name} must call next`);
           traces.push({ plugin, action: "answered" });
           return answer;
         }
         const result = await flight.beneath;
         if (op.hooks === "observe") return result;
-        if (answer !== result) traces.push({ plugin, action: "rewrote-output" });
+        if (answer !== result)
+          traces.push({ plugin, action: "rewrote-output" });
         return answer;
       } catch (error) {
         const pending = flight.beneath;
@@ -626,7 +692,11 @@ export function createKernel(options: KernelOptions): Kernel {
         options.warn("A plugin hook failed", { plugin, op: op.name, reason });
         if (entry.failClosed) {
           traces.push({ plugin, action: "denied" });
-          throw new OpError("denied", `${plugin} could not check ${op.name}: ${reason}`, plugin);
+          throw new OpError(
+            "denied",
+            `${plugin} could not check ${op.name}: ${reason}`,
+            plugin,
+          );
         }
         traces.push({ plugin, action: "failed" });
         return pending ?? dispatch(index + 1, input);
@@ -636,7 +706,9 @@ export function createKernel(options: KernelOptions): Kernel {
     };
     const startedAt = options.now();
     const finish = (outcome: OpOutcome, detail: string | null) => {
-      const decided = traces.some(({ action }) => action === "answered" || action === "denied");
+      const decided = traces.some(
+        ({ action }) => action === "answered" || action === "denied",
+      );
       if (!op.audit) return;
       // A read that went through untouched is not worth a line.
       if (op.kind === "read" && outcome === "ok" && !decided) return;
@@ -671,11 +743,16 @@ export function createKernel(options: KernelOptions): Kernel {
   }
 
   const calls = (caller: () => Caller): OpCalls => ({
-    call<O extends Op>(op: O, input: In<O>, { signal = neverAborted() }: CallOptions = {}) {
+    call<O extends Op>(
+      op: O,
+      input: In<O>,
+      { signal = neverAborted() }: CallOptions = {},
+    ) {
       return run(op, input, caller(), signal) as Promise<Out<O>>;
     },
     emit(event, payload, audience = {}) {
-      if (announce(event, payload) !== null) options.emitted?.(event, payload, audience);
+      if (announce(event, payload) !== null)
+        options.emitted?.(event, payload, audience);
     },
     read<Item>(slot: Slot<Item>): Item[] {
       return shownOf(slot).items as Item[];
@@ -704,7 +781,10 @@ export function createKernel(options: KernelOptions): Kernel {
       const state = lives.get(live.name);
       const user = caller().user;
       if (state === undefined) return undefined;
-      const value = user !== null && state.users.has(user) ? state.users.get(user) : state.value;
+      const value =
+        user !== null && state.users.has(user)
+          ? state.users.get(user)
+          : state.value;
       return value as ValueOf<L>;
     },
     changed(member, audience = {}) {
@@ -738,12 +818,19 @@ export function createKernel(options: KernelOptions): Kernel {
     const own = calls(through);
     return {
       ...direct,
-      call<O extends Op>(op: O, input: In<O>, { signal = neverAborted() }: CallOptions = {}) {
+      call<O extends Op>(
+        op: O,
+        input: In<O>,
+        { signal = neverAborted() }: CallOptions = {},
+      ) {
         alive();
         // A plugin calling its own operation is not a second plugin in the chain.
         const mine = ops.get(op.name)?.owner?.plugin === plugin;
         const caller = mine ? options.currentCaller() : through();
-        return options.enter(caller, () => run(op, input, caller, signal) as Promise<Out<O>>);
+        return options.enter(
+          caller,
+          () => run(op, input, caller, signal) as Promise<Out<O>>,
+        );
       },
       emit(event, payload, audience) {
         alive();
@@ -755,7 +842,9 @@ export function createKernel(options: KernelOptions): Kernel {
         learn(plugin, op, undo);
         const state = stateOf(op);
         if (state.owner !== null) {
-          throw new Error(`${op.name} is already implemented by ${state.owner.plugin}`);
+          throw new Error(
+            `${op.name} is already implemented by ${state.owner.plugin}`,
+          );
         }
         const owner = {
           plugin,
@@ -785,7 +874,14 @@ export function createKernel(options: KernelOptions): Kernel {
         const hook = (third ?? second) as AnyHook;
         const matcher = third === undefined ? null : (second as Matcher);
         order += 1;
-        const entry: HookEntry = { plugin, tier, order, matcher, run: hook, failClosed: false };
+        const entry: HookEntry = {
+          plugin,
+          tier,
+          order,
+          matcher,
+          run: hook,
+          failClosed: false,
+        };
         state.chain.push(entry);
         undo.push(drop(state.chain, entry));
         const registration: Registration = {
@@ -838,11 +934,14 @@ export function createKernel(options: KernelOptions): Kernel {
         learn(plugin, definition, undo);
         const held = lives.get(definition.name);
         if (held !== undefined) {
-          throw new Error(`${definition.name} is already provided by ${held.owner}`);
+          throw new Error(
+            `${definition.name} is already provided by ${held.owner}`,
+          );
         }
         const parse = (value: unknown) => {
           const parsed = accept(definition.value, value);
-          if (!parsed.ok) throw new Error(`${definition.name}: ${parsed.message}`);
+          if (!parsed.ok)
+            throw new Error(`${definition.name}: ${parsed.message}`);
           return parsed.value;
         };
         const state: LiveState = {
@@ -853,7 +952,8 @@ export function createKernel(options: KernelOptions): Kernel {
         };
         lives.set(definition.name, state);
         undo.push(() => {
-          if (lives.get(definition.name) === state) lives.delete(definition.name);
+          if (lives.get(definition.name) === state)
+            lives.delete(definition.name);
         });
         const get = ({ userId }: Audience = {}) =>
           (userId !== undefined && state.users.has(userId)
@@ -864,7 +964,10 @@ export function createKernel(options: KernelOptions): Kernel {
           const parsed = parse(value);
           if (userId === undefined) state.value = parsed;
           else state.users.set(userId, parsed);
-          options.changed?.(definition.name, userId === undefined ? {} : { userId });
+          options.changed?.(
+            definition.name,
+            userId === undefined ? {} : { userId },
+          );
         };
         return {
           get,
@@ -894,7 +997,10 @@ export function createKernel(options: KernelOptions): Kernel {
       ops.get(name)?.op ??
       [...contracts.values()]
         .flatMap(({ members }) => Object.values(members))
-        .find((member): member is Op => member.type === "op" && member.name === name) ??
+        .find(
+          (member): member is Op =>
+            member.type === "op" && member.name === name,
+        ) ??
       null,
     ops: () =>
       [...ops.values()].map(({ op, owner }) => ({
@@ -923,7 +1029,11 @@ export function createKernel(options: KernelOptions): Kernel {
           allow: op.allow,
           owner: owner?.plugin ?? null,
           doors: [...(op.internal ? [] : ["app"]), ...Object.keys(op.doors)],
-          chain: chain.map(({ plugin, tier, failClosed }) => ({ plugin, tier, failClosed })),
+          chain: chain.map(({ plugin, tier, failClosed }) => ({
+            plugin,
+            tier,
+            failClosed,
+          })),
         })),
         events: [...listeners].map(([name, list]) => ({
           name,
@@ -934,8 +1044,14 @@ export function createKernel(options: KernelOptions): Kernel {
           pick: slot.pick,
           entries: entries.map(({ plugin }) => plugin),
         })),
-        live: [...lives.values()].map(({ live: { name }, owner }) => ({ name, owner })),
-        plugins: [...scopes].map(([id, { tier: held }]) => ({ id, tier: held })),
+        live: [...lives.values()].map(({ live: { name }, owner }) => ({
+          name,
+          owner,
+        })),
+        plugins: [...scopes].map(([id, { tier: held }]) => ({
+          id,
+          tier: held,
+        })),
         contracts: [...contracts.values()].map(({ id, plugin, members }) => ({
           id,
           plugin,

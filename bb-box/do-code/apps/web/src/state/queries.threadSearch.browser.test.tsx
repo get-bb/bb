@@ -10,12 +10,17 @@ const searchResults = vi.hoisted(() => ({
 vi.mock("@effect/atom-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@effect/atom-react")>()),
   useAtomValue: (atom: { label?: ReadonlyArray<unknown> }) =>
-    String(atom.label?.[0]).includes("empty") ? { matches: [], isLoading: false } : searchResults,
+    String(atom.label?.[0]).includes("empty")
+      ? { matches: [], isLoading: false }
+      : searchResults,
 }));
 
 type ThreadSearch = ReturnType<typeof useThreadSearch>;
 
-function Probe(props: { query: string; onResult: (result: ThreadSearch) => void }) {
+function Probe(props: {
+  query: string;
+  onResult: (result: ThreadSearch) => void;
+}) {
   props.onResult(useThreadSearch(true, props.query));
   return null;
 }

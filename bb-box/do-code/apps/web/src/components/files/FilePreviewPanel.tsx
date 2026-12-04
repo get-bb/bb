@@ -1,13 +1,20 @@
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { type ResolvedKeybindingsConfig, type ScopedThreadRef } from "@do-code/shared/types";
+import {
+  type ResolvedKeybindingsConfig,
+  type ScopedThreadRef,
+} from "@do-code/shared/types";
 import { filePreviewDelimiter } from "@do-code/shared/delimitedPreview";
 import {
   isWorkspaceAudioPreviewPath,
   isWorkspaceImagePreviewPath,
   isWorkspaceVideoPreviewPath,
 } from "@do-code/shared/filePreview";
-import { VirtualizedFile, type File as FileInstance, type PostRenderPhase } from "@pierre/diffs";
+import {
+  VirtualizedFile,
+  type File as FileInstance,
+  type PostRenderPhase,
+} from "@pierre/diffs";
 import { useWarmDiffWorkerPool } from "../DiffWorkerPoolProvider"; // do-code
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import { mediaFileReference } from "~/model/mediaReference";
@@ -19,11 +26,18 @@ import { useEffect, useRef, useState } from "react";
 import { isBrowserPreviewFile } from "~/browser/openFileInPreview";
 import { useAssetUrlRefresh, useAssetUrlState } from "~/assets/assetUrls";
 import { MediaVideoPlayer } from "~/components/media/MediaVideoPlayer";
-import { MediaActions, type MediaActionSource } from "~/components/media/MediaActions";
+import {
+  MediaActions,
+  type MediaActionSource,
+} from "~/components/media/MediaActions";
 import { MorphIcon } from "~/components/MorphIcon";
 import { useClientSettings, updateClientSettings } from "~/hooks/useSettings";
 import { useTheme } from "~/hooks/useTheme";
-import { getLocalStorageItem, setLocalStorageItem, useLocalStorage } from "~/hooks/useLocalStorage";
+import {
+  getLocalStorageItem,
+  setLocalStorageItem,
+  useLocalStorage,
+} from "~/hooks/useLocalStorage";
 import { useWorkspaceMutationRefresh } from "~/hooks/useWorkspaceMutationRefresh";
 import { cn } from "~/lib/utils";
 import type { ChatFileAttachment } from "~/types";
@@ -37,7 +51,11 @@ import { BrowserDocumentFrame, isPdfPreviewFile } from "./BrowserDocumentFrame";
 import { DelimitedTablePreview } from "./DelimitedTablePreview";
 import FileBrowserPanel from "./FileBrowserPanel";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
-import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
+import {
+  breadcrumbPathOf,
+  retainedBreadcrumbTrail,
+  trailChildOf,
+} from "./filePath";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
 import {
   FILE_LINK_REVEAL_ATTRIBUTE,
@@ -70,7 +88,11 @@ interface FilePreviewPanelProps {
   revealRequestId: number;
   onOpenFile: (relativePath: string) => void;
   /** Moves this folder browser to another folder in place; see `navigateFolder`. */
-  onNavigateFolder: (relativePath: string, folderTrail: string, keepSource: boolean) => void;
+  onNavigateFolder: (
+    relativePath: string,
+    folderTrail: string,
+    keepSource: boolean,
+  ) => void;
   /** The deeper path breadcrumbs keep after the browser moved up; see `navigateFolder`. */
   folderTrail: string | undefined;
   onPendingChange: (relativePath: string, pending: boolean) => void;
@@ -109,7 +131,8 @@ function WorkspaceImagePreview(props: {
     props.workspaceMutationId === null
       ? ""
       : `${assetUrl._tag === "Success" && assetUrl.url.includes("?") ? "&" : "?"}workspace-revision=${encodeURIComponent(props.workspaceMutationId)}`;
-  const imageUrl = assetUrl._tag === "Success" ? `${assetUrl.url}${revisionSuffix}` : null;
+  const imageUrl =
+    assetUrl._tag === "Success" ? `${assetUrl.url}${revisionSuffix}` : null;
   const actionsSource: MediaActionSource = {
     kind: "image",
     name: props.alt,
@@ -118,7 +141,10 @@ function WorkspaceImagePreview(props: {
     asset: { resource },
   };
 
-  if (assetUrl._tag === "Failure" || (imageUrl !== null && failedUrl === imageUrl)) {
+  if (
+    assetUrl._tag === "Failure" ||
+    (imageUrl !== null && failedUrl === imageUrl)
+  ) {
     return (
       <MediaActions source={actionsSource}>
         <div className="flex min-h-0 flex-1 items-center justify-center px-6 text-center text-xs leading-relaxed text-destructive">
@@ -159,7 +185,8 @@ function WorkspaceBrowserPreview(props: {
   readonly workspaceMutationId: string | null;
 }) {
   const insideWorkspace =
-    mediaFileReference(props.absolutePath, props.workspaceRoot).relativePath !== undefined;
+    mediaFileReference(props.absolutePath, props.workspaceRoot).relativePath !==
+    undefined;
   const resource = workspaceAssetResource({
     kind: insideWorkspace ? "workspace-file" : "media-file",
     threadRef: props.threadRef,
@@ -225,7 +252,8 @@ function WorkspaceVideoPreview(props: {
     props.workspaceMutationId === null
       ? ""
       : `${assetUrl._tag === "Success" && assetUrl.url.includes("?") ? "&" : "?"}workspace-revision=${encodeURIComponent(props.workspaceMutationId)}`;
-  const latestUrl = assetUrl._tag === "Success" ? `${assetUrl.url}${revisionSuffix}` : null;
+  const latestUrl =
+    assetUrl._tag === "Success" ? `${assetUrl.url}${revisionSuffix}` : null;
 
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4">
@@ -241,7 +269,10 @@ function WorkspaceVideoPreview(props: {
           kind: "video",
           name: props.name,
           src: latestUrl,
-          reference: mediaFileReference(props.absolutePath, props.workspaceRoot),
+          reference: mediaFileReference(
+            props.absolutePath,
+            props.workspaceRoot,
+          ),
           asset: { resource },
         }}
       />
@@ -278,7 +309,8 @@ function WorkspaceAudioPreview(props: {
     props.workspaceMutationId === null
       ? ""
       : `${assetUrl._tag === "Success" && assetUrl.url.includes("?") ? "&" : "?"}workspace-revision=${encodeURIComponent(props.workspaceMutationId)}`;
-  const url = assetUrl._tag === "Success" ? `${assetUrl.url}${revisionSuffix}` : null;
+  const url =
+    assetUrl._tag === "Success" ? `${assetUrl.url}${revisionSuffix}` : null;
   if (assetUrl._tag === "Failure" || (url !== null && failedUrl === url)) {
     return (
       <FileSurfaceFailure
@@ -291,7 +323,13 @@ function WorkspaceAudioPreview(props: {
     );
   }
   if (url === null) return <FileSurfaceLoading />;
-  return <AudioPreview src={url} name={props.name} onError={() => setFailedUrl(url)} />;
+  return (
+    <AudioPreview
+      src={url}
+      name={props.name}
+      onError={() => setFailedUrl(url)}
+    />
+  );
 }
 
 function clampFileLine(contents: string, requestedLine: number): number {
@@ -308,9 +346,14 @@ function clampFileLine(contents: string, requestedLine: number): number {
   return Math.min(Math.max(1, requestedLine), lineCount);
 }
 
-function updateFileLinkReveal(fileContainer: HTMLElement, line: number | null): void {
+function updateFileLinkReveal(
+  fileContainer: HTMLElement,
+  line: number | null,
+): void {
   const root = fileContainer.shadowRoot ?? fileContainer;
-  for (const element of root.querySelectorAll<HTMLElement>(`[${FILE_LINK_REVEAL_ATTRIBUTE}]`)) {
+  for (const element of root.querySelectorAll<HTMLElement>(
+    `[${FILE_LINK_REVEAL_ATTRIBUTE}]`,
+  )) {
     element.removeAttribute(FILE_LINK_REVEAL_ATTRIBUTE);
   }
   if (line === null) return;
@@ -344,7 +387,9 @@ function useFileLineReveal(
   revealLine: number | null,
   revealRequestId: number,
 ): FilePostRender {
-  const [revealStatesByPath] = useState(() => new Map<string, FileRevealState>());
+  const [revealStatesByPath] = useState(
+    () => new Map<string, FileRevealState>(),
+  );
 
   return (fileContainer, instance, phase) => {
     if (relativePath === null) return;
@@ -373,7 +418,9 @@ function useFileLineReveal(
 
     const contents = instance.file?.contents;
     const targetLine =
-      revealLine === null || contents === undefined ? null : clampFileLine(contents, revealLine);
+      revealLine === null || contents === undefined
+        ? null
+        : clampFileLine(contents, revealLine);
     updateFileLinkReveal(fileContainer, targetLine);
 
     if (!(instance instanceof VirtualizedFile)) return;
@@ -389,7 +436,9 @@ function useFileLineReveal(
       return;
     }
 
-    const scrollContainer = fileContainer.closest<HTMLElement>(".file-preview-virtualizer");
+    const scrollContainer = fileContainer.closest<HTMLElement>(
+      ".file-preview-virtualizer",
+    );
     if (!scrollContainer) return;
     fileContainer.style.minHeight = `${Math.ceil(
       Math.max(instance.height, scrollContainer.clientHeight),
@@ -409,7 +458,9 @@ function useFileLineReveal(
         fileContainer.getBoundingClientRect().top -
         scrollContainerRect.top;
       const root = fileContainer.shadowRoot ?? fileContainer;
-      const renderedLineElement = root.querySelector<HTMLElement>(`[data-line="${line}"]`);
+      const renderedLineElement = root.querySelector<HTMLElement>(
+        `[data-line="${line}"]`,
+      );
       const renderedLineRect = renderedLineElement?.getBoundingClientRect();
 
       return resolveCenteredFileLineScrollTop({
@@ -445,7 +496,9 @@ function useFileLineReveal(
         if (state.cancelGuard === cancelGuard) state.cancelGuard = null;
       };
       scrollContainer.addEventListener("wheel", cancelGuard, { passive: true });
-      scrollContainer.addEventListener("touchstart", cancelGuard, { passive: true });
+      scrollContainer.addEventListener("touchstart", cancelGuard, {
+        passive: true,
+      });
       // Pierre stops gutter pointer events from bubbling. Listen in capture
       // so starting a comment cancels the reveal guard before the row expands.
       scrollContainer.addEventListener("pointerdown", cancelGuard, {
@@ -463,7 +516,8 @@ function useFileLineReveal(
         const targetTop = resolveScrollTarget(line);
         if (
           targetTop !== null &&
-          Math.abs(scrollContainer.scrollTop - targetTop) > REVEAL_GUARD_TOLERANCE_PX
+          Math.abs(scrollContainer.scrollTop - targetTop) >
+            REVEAL_GUARD_TOLERANCE_PX
         ) {
           scrollContainer.scrollTop = targetTop;
         }
@@ -476,7 +530,10 @@ function useFileLineReveal(
     const scheduleReveal = (attempt: number) => {
       state.frameId = requestAnimationFrame(() => {
         state.frameId = null;
-        if (state.latestRequestId !== revealRequestId || !fileContainer.isConnected) {
+        if (
+          state.latestRequestId !== revealRequestId ||
+          !fileContainer.isConnected
+        ) {
           return;
         }
 
@@ -485,7 +542,9 @@ function useFileLineReveal(
         // and wrongly mark the request handled.
         const currentContents = instance.file?.contents;
         const line =
-          currentContents === undefined ? null : clampFileLine(currentContents, revealLine);
+          currentContents === undefined
+            ? null
+            : clampFileLine(currentContents, revealLine);
         const targetTop = line === null ? null : resolveScrollTarget(line);
         if (line === null || targetTop === null) {
           if (attempt < REVEAL_MAX_ATTEMPTS) scheduleReveal(attempt + 1);
@@ -529,15 +588,21 @@ function RenderedMarkdownSurface({
   );
 }
 
-function renderedToggleLabel(mode: "markdown" | "html" | "table", rendered: boolean): string {
-  if (mode === "markdown") return rendered ? "Show markdown source" : "Show rendered markdown";
+function renderedToggleLabel(
+  mode: "markdown" | "html" | "table",
+  rendered: boolean,
+): string {
+  if (mode === "markdown")
+    return rendered ? "Show markdown source" : "Show rendered markdown";
   if (mode === "table") return rendered ? "Show source" : "Show table";
   return rendered ? "Show HTML source" : "Show rendered page";
 }
 
 function initialExplorerOpen(): boolean {
   try {
-    return getLocalStorageItem(FILE_EXPLORER_STORAGE_KEY, Schema.Boolean) ?? true;
+    return (
+      getLocalStorageItem(FILE_EXPLORER_STORAGE_KEY, Schema.Boolean) ?? true
+    );
   } catch (error) {
     console.error(error);
     return true;
@@ -562,18 +627,29 @@ export default function FilePreviewPanel({
   workspaceMutationId,
 }: FilePreviewPanelProps) {
   const relativePath =
-    attachment === undefined ? resolveFilePreviewPath(requestedPath, cwd) : requestedPath;
+    attachment === undefined
+      ? resolveFilePreviewPath(requestedPath, cwd)
+      : requestedPath;
   const draft = typeof composerDraftTarget === "string";
   useTheme();
   const wordWrap = useClientSettings((settings) => settings.wordWrap);
-  const isVideo = relativePath !== null && isWorkspaceVideoPreviewPath(relativePath);
-  const isAudio = relativePath !== null && !isVideo && isWorkspaceAudioPreviewPath(relativePath);
-  const isImage = relativePath !== null && !isVideo && isWorkspaceImagePreviewPath(relativePath);
+  const isVideo =
+    relativePath !== null && isWorkspaceVideoPreviewPath(relativePath);
+  const isAudio =
+    relativePath !== null &&
+    !isVideo &&
+    isWorkspaceAudioPreviewPath(relativePath);
+  const isImage =
+    relativePath !== null &&
+    !isVideo &&
+    isWorkspaceImagePreviewPath(relativePath);
   const isMedia = isImage || isVideo || isAudio;
   const isPdf = relativePath !== null && isPdfPreviewFile(relativePath);
-  const isHtml = relativePath !== null && !isPdf && isBrowserPreviewFile(relativePath);
+  const isHtml =
+    relativePath !== null && !isPdf && isBrowserPreviewFile(relativePath);
   const isHostFile =
-    attachment !== undefined || (relativePath !== null && isHostPath(relativePath));
+    attachment !== undefined ||
+    (relativePath !== null && isHostPath(relativePath));
   const fileAccess = useFilesystemReadAccess();
   const { canReadFiles } = fileAccess;
   // do-code: the highlighter's code and its workers are started when Files opens, not when the first file is clicked.
@@ -595,16 +671,21 @@ export default function FilePreviewPanel({
   // `folderTrail` is set only when crumbs walked the browser up: the deeper path
   // kept for the way back down. The explorer (`""`) shows crumbs only then.
   const breadcrumbPath =
-    attachment !== undefined ? null : (relativePath ?? (folderTrail === undefined ? null : ""));
+    attachment !== undefined
+      ? null
+      : (relativePath ?? (folderTrail === undefined ? null : ""));
   // A host trail that walked up to the workspace root (`/repo/project` is `""`) no
   // longer passes through the current path, so the crumbs start over there.
   const breadcrumbTrail =
-    breadcrumbPath === null ? null : retainedBreadcrumbTrail(folderTrail, breadcrumbPath);
+    breadcrumbPath === null
+      ? null
+      : retainedBreadcrumbTrail(folderTrail, breadcrumbPath);
   // The trail only continues below folders, so a surface with one is a folder
   // before its read settles, and walking up never flashes a file preview.
   const isFolder =
     attachment === undefined &&
-    (file.isNotFile || (folderTrail !== undefined && file.data === null && file.error === null));
+    (file.isNotFile ||
+      (folderTrail !== undefined && file.data === null && file.error === null));
   const hostFolderPath = isFolder && isHostFile ? relativePath : null;
   // Everything preview-related keys off previewPath; a folder has no preview.
   const previewPath = isFolder ? null : relativePath;
@@ -619,11 +700,8 @@ export default function FilePreviewPanel({
     false,
     Schema.Boolean,
   );
-  const [renderBrowserFilePreferred, setRenderBrowserFilePreferred] = useLocalStorage(
-    RENDER_BROWSER_FILE_STORAGE_KEY,
-    true,
-    Schema.Boolean,
-  );
+  const [renderBrowserFilePreferred, setRenderBrowserFilePreferred] =
+    useLocalStorage(RENDER_BROWSER_FILE_STORAGE_KEY, true, Schema.Boolean);
   const [renderTablePreferred, setRenderTablePreferred] = useLocalStorage(
     RENDER_TABLE_STORAGE_KEY,
     true,
@@ -632,19 +710,25 @@ export default function FilePreviewPanel({
   // Paired with the path on purpose: each file surface counts its reveals from
   // one, so a bare id would let a dismissed reveal on one file swallow the first
   // reveal on the next.
-  const [handledReveal, setHandledReveal] = useState<{ path: string; requestId: number } | null>(
-    null,
-  );
+  const [handledReveal, setHandledReveal] = useState<{
+    path: string;
+    requestId: number;
+  } | null>(null);
   const breadcrumbRef = useRef<HTMLDivElement>(null);
   const isMarkdown = previewPath ? isMarkdownPreviewFile(previewPath) : false;
   const tableDelimiter =
-    previewPath && attachment === undefined ? filePreviewDelimiter({ name: previewPath }) : null;
+    previewPath && attachment === undefined
+      ? filePreviewDelimiter({ name: previewPath })
+      : null;
   const revealHandled =
     revealLine === null ||
-    (handledReveal?.path === relativePath && handledReveal.requestId === revealRequestId);
+    (handledReveal?.path === relativePath &&
+      handledReveal.requestId === revealRequestId);
   const renderMarkdown = isMarkdown && renderMarkdownPreferred && revealHandled;
-  const renderBrowserFile = isPdf || (isHtml && renderBrowserFilePreferred && revealHandled);
-  const renderTable = tableDelimiter !== null && renderTablePreferred && revealHandled;
+  const renderBrowserFile =
+    isPdf || (isHtml && renderBrowserFilePreferred && revealHandled);
+  const renderTable =
+    tableDelimiter !== null && renderTablePreferred && revealHandled;
   const renderedMode = isMarkdown
     ? ("markdown" as const)
     : tableDelimiter
@@ -660,7 +744,11 @@ export default function FilePreviewPanel({
     !(isMarkdown && renderMarkdown) &&
     !(tableDelimiter && renderTable) &&
     !renderBrowserFile;
-  const rendered = isMarkdown ? renderMarkdown : tableDelimiter ? renderTable : renderBrowserFile;
+  const rendered = isMarkdown
+    ? renderMarkdown
+    : tableDelimiter
+      ? renderTable
+      : renderBrowserFile;
   const setRenderedPreferred = isMarkdown
     ? setRenderMarkdownPreferred
     : tableDelimiter
@@ -670,10 +758,15 @@ export default function FilePreviewPanel({
   // The trail's end keeps its own spelling (`C:/a` or `C:\a`), so it finds its tab.
   const navigateToFolder = (crumbPath: string) => {
     const path =
-      breadcrumbTrail !== null && breadcrumbPathOf(breadcrumbTrail) === crumbPath
+      breadcrumbTrail !== null &&
+      breadcrumbPathOf(breadcrumbTrail) === crumbPath
         ? breadcrumbTrail
         : crumbPath;
-    onNavigateFolder(path, retainedBreadcrumbTrail(breadcrumbTrail ?? undefined, path), !isFolder);
+    onNavigateFolder(
+      path,
+      retainedBreadcrumbTrail(breadcrumbTrail ?? undefined, path),
+      !isFolder,
+    );
   };
   const absolutePath =
     breadcrumbPath === ""
@@ -681,7 +774,11 @@ export default function FilePreviewPanel({
       : relativePath && attachment === undefined
         ? resolvePathLinkTarget(relativePath, cwd)
         : null;
-  const onFilePostRender = useFileLineReveal(relativePath, revealLine, revealRequestId);
+  const onFilePostRender = useFileLineReveal(
+    relativePath,
+    revealLine,
+    revealRequestId,
+  );
   useWorkspaceMutationRefresh({
     enabled:
       attachment === undefined &&
@@ -699,9 +796,13 @@ export default function FilePreviewPanel({
   });
 
   useEffect(() => {
-    const crumbs = breadcrumbRef.current?.querySelectorAll<HTMLElement>("[data-file-crumb]");
+    const crumbs =
+      breadcrumbRef.current?.querySelectorAll<HTMLElement>("[data-file-crumb]");
     // Show the deepest crumb when it fits, but never at the cost of the current one.
-    crumbs?.[crumbs.length - 1]?.scrollIntoView({ block: "nearest", inline: "end" });
+    crumbs?.[crumbs.length - 1]?.scrollIntoView({
+      block: "nearest",
+      inline: "end",
+    });
     breadcrumbRef.current
       ?.querySelector<HTMLElement>("[data-current-file-crumb='true']")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -775,7 +876,9 @@ export default function FilePreviewPanel({
             >
               <MorphIcon
                 className="size-3.5"
-                icon={rendered ? Code2 : renderedMode === "table" ? Table2 : Eye}
+                icon={
+                  rendered ? Code2 : renderedMode === "table" ? Table2 : Eye
+                }
               />
             </FileSurfaceAction>
           ) : null}
@@ -802,7 +905,10 @@ export default function FilePreviewPanel({
       ) : null}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div
-          className={cn("min-w-0 flex-1 flex-col overflow-hidden", previewPath ? "flex" : "hidden")}
+          className={cn(
+            "min-w-0 flex-1 flex-col overflow-hidden",
+            previewPath ? "flex" : "hidden",
+          )}
         >
           {isFolder ? null : relativePath && attachment ? (
             <AttachmentFilePreview
@@ -861,12 +967,17 @@ export default function FilePreviewPanel({
             >
               <div className="my-auto flex shrink-0 flex-col gap-3 px-6 py-6 text-center text-xs leading-relaxed">
                 <p className="text-destructive">
-                  {file.readError ? filePreviewReadErrorMessage(file.readError) : file.error}
+                  {file.readError
+                    ? filePreviewReadErrorMessage(file.readError)
+                    : file.error}
                 </p>
                 {!isHostFile ? (
                   <p className="text-muted-foreground">
-                    Workspace folder: <code className="break-all font-mono select-all">{cwd}</code>.
-                    Check the link's path or locate the file in Files.
+                    Workspace folder:{" "}
+                    <code className="break-all font-mono select-all">
+                      {cwd}
+                    </code>
+                    . Check the link's path or locate the file in Files.
                   </p>
                 ) : null}
               </div>
@@ -896,7 +1007,11 @@ export default function FilePreviewPanel({
               <SourceFilePreview
                 name={relativePath}
                 text={file.data.text}
-                cacheKey={projectFileCacheKey(cwd, relativePath, file.data.text)}
+                cacheKey={projectFileCacheKey(
+                  cwd,
+                  relativePath,
+                  file.data.text,
+                )}
                 onPostRender={onFilePostRender}
               />
             )
@@ -906,7 +1021,9 @@ export default function FilePreviewPanel({
           <aside
             className={cn(
               "flex min-h-0 shrink-0 bg-background",
-              previewPath ? "w-[min(22rem,46%)] min-w-64 border-l border-border" : "min-w-0 flex-1",
+              previewPath
+                ? "w-[min(22rem,46%)] min-w-64 border-l border-border"
+                : "min-w-0 flex-1",
             )}
           >
             <FileBrowserPanel
@@ -917,7 +1034,10 @@ export default function FilePreviewPanel({
               selectedPath={
                 hostFolderPath === null
                   ? relativePath
-                  : trailChildOf(hostFolderPath, breadcrumbTrail ?? hostFolderPath)
+                  : trailChildOf(
+                      hostFolderPath,
+                      breadcrumbTrail ?? hostFolderPath,
+                    )
               }
               selectedPathRevealId={revealRequestId}
               onOpenFile={onOpenFile}

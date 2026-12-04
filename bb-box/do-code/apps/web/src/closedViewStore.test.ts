@@ -25,14 +25,24 @@ const snapshot: PreviewSessionSnapshot = {
   threadId: refA.threadId,
   tabId: "private-tab",
   profileId: INCOGNITO_BROWSER_PROFILE_ID,
-  navStatus: { _tag: "Success", url: "https://private.example", title: "Private page" },
+  navStatus: {
+    _tag: "Success",
+    url: "https://private.example",
+    title: "Private page",
+  },
   canGoBack: false,
   canGoForward: false,
   updatedAt: "2026-10-06T17:00:00.000Z",
 };
 
 describe("closedViewStore", () => {
-  it.each([null, {}, { entries: null }, { entries: {} }, { entries: "invalid" }])(
+  it.each([
+    null,
+    {},
+    { entries: null },
+    { entries: {} },
+    { entries: "invalid" },
+  ])(
     "rehydrates malformed older history %j as empty history",
     async (state) => {
       useClosedViewStore.getState().remember(diff(refA));
@@ -44,7 +54,10 @@ describe("closedViewStore", () => {
       await useClosedViewStore.persist.rehydrate();
       expect(useClosedViewStore.persist.hasHydrated()).toBe(true);
       expect(useClosedViewStore.getState().entries).toEqual([]);
-      expect(await storage!.getItem(name!)).toEqual({ state: { entries: [] }, version: 2 });
+      expect(await storage!.getItem(name!)).toEqual({
+        state: { entries: [] },
+        version: 2,
+      });
     },
   );
 
@@ -58,14 +71,29 @@ describe("closedViewStore", () => {
     },
     { id: "bad", kind: "panel-tab", surface: { kind: "diff", id: "diff" } },
     { id: "bad", kind: "panel-tab", threadRef: refA },
-    { id: "bad", kind: "panel-tab", threadRef: {}, surface: { kind: "diff", id: "diff" } },
+    {
+      id: "bad",
+      kind: "panel-tab",
+      threadRef: {},
+      surface: { kind: "diff", id: "diff" },
+    },
     { id: "bad", kind: "panel-tab", threadRef: refA, surface: {} },
-    { id: "bad", kind: "panel-tab", threadRef: refA, surface: { kind: "file", id: "file:x" } },
     {
       id: "bad",
       kind: "panel-tab",
       threadRef: refA,
-      surface: { kind: "pull-request", id: "pull-request:x", repository: "owner/repo", number: 1 },
+      surface: { kind: "file", id: "file:x" },
+    },
+    {
+      id: "bad",
+      kind: "panel-tab",
+      threadRef: refA,
+      surface: {
+        kind: "pull-request",
+        id: "pull-request:x",
+        repository: "owner/repo",
+        number: 1,
+      },
     },
     // A browser tab, or a pull request's detail tab, which there are no longer: dropped from
     // what was saved.
@@ -81,25 +109,43 @@ describe("closedViewStore", () => {
         number: 1,
       },
     },
-  ])("discards incomplete saved views %j while retaining valid history", async (entry) => {
-    const id = useClosedViewStore.getState().remember(diff(refA));
-    const { storage, name } = useClosedViewStore.persist.getOptions();
-    await storage!.setItem(name!, {
-      state: { entries: [entry as ClosedViewEntry, ...useClosedViewStore.getState().entries] },
-      version: 1,
-    });
-    await useClosedViewStore.persist.rehydrate();
-    expect(useClosedViewStore.persist.hasHydrated()).toBe(true);
-    expect(useClosedViewStore.getState().entries).toEqual([{ ...diff(refA), id }]);
-    expect(() => useClosedViewStore.getState().remember(diff(refB))).not.toThrow();
-  });
+  ])(
+    "discards incomplete saved views %j while retaining valid history",
+    async (entry) => {
+      const id = useClosedViewStore.getState().remember(diff(refA));
+      const { storage, name } = useClosedViewStore.persist.getOptions();
+      await storage!.setItem(name!, {
+        state: {
+          entries: [
+            entry as ClosedViewEntry,
+            ...useClosedViewStore.getState().entries,
+          ],
+        },
+        version: 1,
+      });
+      await useClosedViewStore.persist.rehydrate();
+      expect(useClosedViewStore.persist.hasHydrated()).toBe(true);
+      expect(useClosedViewStore.getState().entries).toEqual([
+        { ...diff(refA), id },
+      ]);
+      expect(() =>
+        useClosedViewStore.getState().remember(diff(refB)),
+      ).not.toThrow();
+    },
+  );
 
   it("preserves every supported saved panel type and its restore data", async () => {
     const surfaces = [
       { kind: "diff", id: "diff" },
       { kind: "files", id: "files" },
       { kind: "pull-requests", id: "pull-requests" },
-      { kind: "file", id: "file:x", relativePath: "x", revealLine: 12, revealRequestId: 1 },
+      {
+        kind: "file",
+        id: "file:x",
+        relativePath: "x",
+        revealLine: 12,
+        revealRequestId: 1,
+      },
       {
         kind: "file",
         id: "attachment:a",

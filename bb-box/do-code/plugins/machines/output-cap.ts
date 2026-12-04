@@ -26,7 +26,8 @@ export type Cut = {
 
 const newlines = (text: string) => {
   let count = 0;
-  for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1)) count++;
+  for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1))
+    count++;
   return count;
 };
 
@@ -48,11 +49,16 @@ function join(
   if (lastBreak >= HEAD_CHARS * 0.75) start = start.slice(0, lastBreak + 1);
   let end = tail.slice(-TAIL_CHARS);
   const firstBreak = end.indexOf("\n");
-  if (end.length === TAIL_CHARS && firstBreak !== -1 && firstBreak <= TAIL_CHARS * 0.25) {
+  if (
+    end.length === TAIL_CHARS &&
+    firstBreak !== -1 &&
+    firstBreak <= TAIL_CHARS * 0.25
+  ) {
     end = end.slice(firstBreak + 1);
   }
   // Whether the end kept starts a line, or shows the last part of one.
-  const endStartsLine = end.length === tail.length || tail[tail.length - end.length - 1] === "\n";
+  const endStartsLine =
+    end.length === tail.length || tail[tail.length - end.length - 1] === "\n";
   // Lines are counted as a file's are, from 1; the first not shown whole is the first cut.
   const totalLines = totalNewlines + 1;
   const fromLine = newlines(start) + 1;
@@ -128,7 +134,10 @@ export class OutputCap {
 }
 
 /** The marker for output that is all in a file on a machine. */
-export function cutToFile(file: string, machine?: string): (cut: Cut) => string {
+export function cutToFile(
+  file: string,
+  machine?: string,
+): (cut: Cut) => string {
   const where = machine === undefined ? file : `${file} on "${machine}"`;
   return (cut) =>
     `[… ${grouped(cut.chars)} characters (${grouped(cut.lines)} lines) of ${grouped(cut.totalChars)} were cut here, to keep this short. All of it is in ${where}: search or read the part you need there (grep, sed -n, or read with offset and limit) rather than printing it again.]`;
@@ -139,7 +148,10 @@ export const cutUnkept = (cut: Cut): string =>
   `[… ${grouped(cut.chars)} characters (${grouped(cut.lines)} lines) of ${grouped(cut.totalChars)} were cut here, to keep this short, and could not be kept in a file. If you need them, run it again with its output narrowed (grep, head, tail, or into a file).]`;
 
 /** The marker for a part of a file that `read` left out: the lines to read next. */
-export function cutFromRead(path: string, firstLine: number): (cut: Cut) => string {
+export function cutFromRead(
+  path: string,
+  firstLine: number,
+): (cut: Cut) => string {
   return (cut) => {
     const from = firstLine + cut.fromLine - 1;
     const to = firstLine + cut.toLine - 1;

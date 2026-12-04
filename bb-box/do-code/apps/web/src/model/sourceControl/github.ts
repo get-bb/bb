@@ -24,7 +24,9 @@ const KIND = SourceControlProviderKind.make("github");
 
 export const GitHubHostChoice = Schema.Struct({
   account: Schema.optionalKey(TrimmedNonEmptyString),
-  enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  enabled: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(true)),
+  ),
 });
 export type GitHubHostChoice = typeof GitHubHostChoice.Type;
 
@@ -74,7 +76,8 @@ export const definition = defineSourceControlClient({
       : new URL(`/${encodeURIComponent(login)}`, repositoryUrl).toString(),
   referenceAutolinkRepositoryUrl: (repositoryUrl) => repositoryUrl,
   reviewSummaryRequired: () => false,
-  checkoutCommandArgument: (input) => CHECKOUT_COMMAND.exec(input)?.[1]?.trim() ?? null,
+  checkoutCommandArgument: (input) =>
+    CHECKOUT_COMMAND.exec(input)?.[1]?.trim() ?? null,
   isChangeRequestReference: (url) => CHANGE_REQUEST_REFERENCE.test(url),
   changeRequestUrlHost: (url) => url.hostname,
   checkoutChangeRequestHost: (identity) => pullRequestHostOf(identity, KIND),

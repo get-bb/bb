@@ -47,7 +47,9 @@ export const secrets = contract("secrets", {
     output: Type.Object({ ok: Type.Literal(true) }),
     description:
       "Give the secrets the agent asked for, or decline to. Anyone who may write in the thread may.",
-    doors: { http: { method: "POST", path: "/secrets/:threadId/requests/:requestId" } },
+    doors: {
+      http: { method: "POST", path: "/secrets/:threadId/requests/:requestId" },
+    },
   }),
   /**
    * Whoever keeps what was typed beyond the file it was asked for: the credential store, where
@@ -55,6 +57,9 @@ export const secrets = contract("secrets", {
    * is not this thread's to fill.
    */
   keeper: service<
-    (given: { by: string; values: Readonly<Record<string, string>> }) => Promise<string[]>
+    (given: {
+      by: string;
+      values: Readonly<Record<string, string>>;
+    }) => Promise<string[]>
   >({ description: "Keeps a typed secret in its person's stored credentials" }),
 });

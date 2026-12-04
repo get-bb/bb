@@ -1,5 +1,8 @@
 import { isMacPlatform, normalizeSearchText } from "~/lib/utils";
-import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@do-code/shared/types";
+import {
+  STATIC_KEYBINDING_COMMANDS,
+  type KeybindingCommand,
+} from "@do-code/shared/types";
 import { DEFAULT_KEYBINDINGS } from "@do-code/shared/keybindings";
 import { commandLabel } from "./KeybindingsSettings.logic";
 
@@ -27,16 +30,18 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/archived": "Archive",
 };
 
-export function keybindingSearchAnchorId<Command extends KeybindingCommand>(command: Command) {
+export function keybindingSearchAnchorId<Command extends KeybindingCommand>(
+  command: Command,
+) {
   return `keybinding-${command}` as const;
 }
 
-const KEYBINDING_SEARCH_ITEMS = STATIC_KEYBINDING_COMMANDS.toSorted((left, right) =>
-  commandLabel(left).localeCompare(commandLabel(right)),
+const KEYBINDING_SEARCH_ITEMS = STATIC_KEYBINDING_COMMANDS.toSorted(
+  (left, right) => commandLabel(left).localeCompare(commandLabel(right)),
 ).map((command) => {
-  const defaultKeys = DEFAULT_KEYBINDINGS.filter((binding) => binding.command === command).map(
-    (binding) => binding.key,
-  );
+  const defaultKeys = DEFAULT_KEYBINDINGS.filter(
+    (binding) => binding.command === command,
+  ).map((binding) => binding.key);
   return {
     id: keybindingSearchAnchorId(command),
     title: commandLabel(command),
@@ -79,7 +84,9 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "diff-color-scheme",
     title: "Diff colors",
     to: "/settings/appearance",
-    searchTerms: ["red green blue orange additions deletions changes counts palette colorblind"],
+    searchTerms: [
+      "red green blue orange additions deletions changes counts palette colorblind",
+    ],
   },
   {
     id: "chat-width",
@@ -97,7 +104,9 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "chat-backdrop",
     title: "Chat backdrop",
     to: "/settings/appearance",
-    searchTerms: ["background shader gradient threads mesh aurora smoke contours animation"],
+    searchTerms: [
+      "background shader gradient threads mesh aurora smoke contours animation",
+    ],
   },
   {
     id: "panel-animations",
@@ -120,7 +129,9 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "code-font",
     title: "Code font",
     to: "/settings/appearance",
-    searchTerms: ["typography family size monospace code blocks diffs file previews"],
+    searchTerms: [
+      "typography family size monospace code blocks diffs file previews",
+    ],
   },
   {
     id: "terminal-font",
@@ -152,7 +163,9 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "compact-idle-threads",
     title: "Compact idle Claude threads (beta)",
     to: "/settings/general",
-    searchTerms: ["context compaction idle cache tokens usage summary beta experimental"],
+    searchTerms: [
+      "context compaction idle cache tokens usage summary beta experimental",
+    ],
   },
   {
     id: "days-before-auto-settle",
@@ -196,7 +209,9 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "default-diff-file-state",
     title: "Default diff file state",
     to: "/settings/general",
-    searchTerms: ["collapsed expanded collapse expand files pull request pr code tab"],
+    searchTerms: [
+      "collapsed expanded collapse expand files pull request pr code tab",
+    ],
   },
   {
     id: "diff-layout",
@@ -214,19 +229,25 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "composer-rich-text",
     title: "Rich text composer",
     to: "/settings/general",
-    searchTerms: ["composer rich text tiptap bold italic markdown styled wysiwyg"],
+    searchTerms: [
+      "composer rich text tiptap bold italic markdown styled wysiwyg",
+    ],
   },
   {
     id: "composer-collapse",
     title: "Collapse composer on scroll",
     to: "/settings/general",
-    searchTerms: ["composer rest resting scroll wheel conversation timeline shrink minimize"],
+    searchTerms: [
+      "composer rest resting scroll wheel conversation timeline shrink minimize",
+    ],
   },
   {
     id: "send-shortcut",
     title: "Send shortcut",
     to: "/settings/general",
-    searchTerms: ["enter return command ctrl multiline prompt new line composer"],
+    searchTerms: [
+      "enter return command ctrl multiline prompt new line composer",
+    ],
   },
   {
     id: "follow-up-behavior",
@@ -256,7 +277,9 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "mobile-app",
     title: "Mobile app",
     to: "/settings/general",
-    searchTerms: ["phone tablet iPhone iPad iOS Android App Store Google Play QR"],
+    searchTerms: [
+      "phone tablet iPhone iPad iOS Android App Store Google Play QR",
+    ],
   },
   {
     id: "open-source-licenses",
@@ -286,7 +309,9 @@ export const SETTINGS_SEARCH_ITEMS = [
 
 export type SettingsSearchItemId = (typeof SETTINGS_SEARCH_ITEMS)[number]["id"];
 
-const SEARCH_ITEMS_BY_ID = new Map(SETTINGS_SEARCH_ITEMS.map((item) => [item.id, item] as const));
+const SEARCH_ITEMS_BY_ID = new Map(
+  SETTINGS_SEARCH_ITEMS.map((item) => [item.id, item] as const),
+);
 
 export function getSettingsSearchTargetScope(targetId: string) {
   const items: readonly SettingsSearchItem[] = SETTINGS_SEARCH_ITEMS;
@@ -296,7 +321,9 @@ export function getSettingsSearchTargetScope(targetId: string) {
   return item
     ? {
         title: item.title,
-        ...(item.requiresThreadAutoSettlement ? { requiresThreadAutoSettlement: true } : {}),
+        ...(item.requiresThreadAutoSettlement
+          ? { requiresThreadAutoSettlement: true }
+          : {}),
       }
     : null;
 }
@@ -334,9 +361,16 @@ export function searchSettings(
         normalizeSearchText(SETTINGS_SECTION_LABELS[item.to]),
         ...(item.searchTerms ?? []).map(normalizeSearchText),
       ];
-      if (!queryTokens.every((token) => fields.some((field) => field.includes(token)))) return [];
+      if (
+        !queryTokens.every((token) =>
+          fields.some((field) => field.includes(token)),
+        )
+      )
+        return [];
 
-      const exactPhraseField = fields.findIndex((field) => field.includes(normalizedQuery));
+      const exactPhraseField = fields.findIndex((field) =>
+        field.includes(normalizedQuery),
+      );
       const rank =
         title === normalizedQuery
           ? 5
@@ -353,7 +387,8 @@ export function searchSettings(
     })
     .toSorted(
       (left, right) =>
-        Number(left.item.secondary ?? false) - Number(right.item.secondary ?? false) ||
+        Number(left.item.secondary ?? false) -
+          Number(right.item.secondary ?? false) ||
         right.rank - left.rank ||
         left.index - right.index,
     )

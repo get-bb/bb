@@ -50,6 +50,11 @@ export function createPanels(options: PanelsOptions) {
     places,
     files: createFiles({ call: options.call, places }),
     repository: createRepository({ call: options.call, places, looks }),
-    terminals: createTerminals({ call: options.call, statusOf: options.statusOf, places, typed }),
+    terminals: createTerminals({
+      call: options.call,
+      statusOf: options.statusOf,
+      places,
+      typed,
+    }),
   };
 }

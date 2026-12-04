@@ -7,7 +7,8 @@ export type PatchFile = {
   deletions: number;
 };
 
-const unquote = (path: string) => (path.startsWith('"') ? path.slice(1, -1) : path);
+const unquote = (path: string) =>
+  path.startsWith('"') ? path.slice(1, -1) : path;
 
 export function filesOfPatch(patch: string): PatchFile[] {
   const files: PatchFile[] = [];
@@ -15,8 +16,15 @@ export function filesOfPatch(patch: string): PatchFile[] {
   let inHunk = false;
   for (const line of patch.split("\n")) {
     if (line.startsWith("diff --git ")) {
-      const names = / a\/(.+) b\/(.+)$/.exec(line) ?? / "?a\/(.+?)"? "?b\/(.+?)"?$/.exec(line);
-      file = { path: unquote(names?.[2] ?? ""), previousPath: null, additions: 0, deletions: 0 };
+      const names =
+        / a\/(.+) b\/(.+)$/.exec(line) ??
+        / "?a\/(.+?)"? "?b\/(.+?)"?$/.exec(line);
+      file = {
+        path: unquote(names?.[2] ?? ""),
+        previousPath: null,
+        additions: 0,
+        deletions: 0,
+      };
       files.push(file);
       inHunk = false;
     } else if (file === undefined) {
@@ -24,8 +32,10 @@ export function filesOfPatch(patch: string): PatchFile[] {
     } else if (line.startsWith("@@")) {
       inHunk = true;
     } else if (!inHunk) {
-      if (line.startsWith("rename from ")) file.previousPath = unquote(line.slice(12));
-      else if (line.startsWith("rename to ")) file.path = unquote(line.slice(10));
+      if (line.startsWith("rename from "))
+        file.previousPath = unquote(line.slice(12));
+      else if (line.startsWith("rename to "))
+        file.path = unquote(line.slice(10));
       else if (line.startsWith("+++ b/")) file.path = unquote(line.slice(6));
     } else if (line.startsWith("+")) {
       file.additions++;

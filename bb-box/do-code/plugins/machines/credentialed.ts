@@ -42,7 +42,10 @@ const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
  * again when one has changed: a digest of each is kept, so that it is not rewritten at every
  * call. What a command prints is masked as it arrives and when it ends.
  */
-export function withCredentials(sandbox: Sandbox, options: CredentialedOptions): Sandbox {
+export function withCredentials(
+  sandbox: Sandbox,
+  options: CredentialedOptions,
+): Sandbox {
   let known: Record<string, string> | undefined;
   let turn: Promise<unknown> = Promise.resolve();
   const waitMs = options.waitMs ?? WAIT_MS;
@@ -52,7 +55,10 @@ export function withCredentials(sandbox: Sandbox, options: CredentialedOptions):
     const absolute = `${sandbox.home.replace(/\/+$/, "")}/${file.path.slice(2)}`;
     const folder = absolute.slice(0, absolute.lastIndexOf("/"));
     await sandbox.fs.mkdir(folder, { recursive: true });
-    await sandbox.fs.writeFile(absolute, new TextEncoder().encode(file.content));
+    await sandbox.fs.writeFile(
+      absolute,
+      new TextEncoder().encode(file.content),
+    );
     // A shell without chmod has no other users to keep out.
     if (options.chmod) {
       await sandbox.exec(`chmod ${file.mode.toString(8)} ${quote(absolute)}`);
@@ -87,7 +93,10 @@ export function withCredentials(sandbox: Sandbox, options: CredentialedOptions):
             await place(file);
             changed = true;
           } catch (error) {
-            options.warn(`A stored file could not be written (${file.path})`, error);
+            options.warn(
+              `A stored file could not be written (${file.path})`,
+              error,
+            );
             continue;
           }
         }
@@ -97,10 +106,13 @@ export function withCredentials(sandbox: Sandbox, options: CredentialedOptions):
       for (const path of Object.keys(known)) {
         if (path in next) continue;
         try {
-          await sandbox.fs.remove(`${sandbox.home.replace(/\/+$/, "")}/${path.slice(2)}`, {
-            recursive: false,
-            force: true,
-          });
+          await sandbox.fs.remove(
+            `${sandbox.home.replace(/\/+$/, "")}/${path.slice(2)}`,
+            {
+              recursive: false,
+              force: true,
+            },
+          );
         } catch (error) {
           options.warn(
             `A stored file that is no longer given could not be removed (${path})`,
@@ -147,8 +159,12 @@ export function withCredentials(sandbox: Sandbox, options: CredentialedOptions):
   };
 
   /** Mask what arrives in pieces, and give back how to let go of what was held at the end. */
-  const streamed = (mask: Masker | undefined, onOutput: ((text: string) => void) | undefined) => {
-    if (mask === undefined || onOutput === undefined) return { onOutput, end: () => {} };
+  const streamed = (
+    mask: Masker | undefined,
+    onOutput: ((text: string) => void) | undefined,
+  ) => {
+    if (mask === undefined || onOutput === undefined)
+      return { onOutput, end: () => {} };
     const stream = streamMasker(mask);
     return {
       onOutput: (text: string) => {
@@ -182,9 +198,14 @@ export function withCredentials(sandbox: Sandbox, options: CredentialedOptions):
       const mask = await masker();
       const { onOutput, end } = streamed(mask, follow.onOutput);
       const { onOutput: _plain, ...rest } = follow;
-      const result = await run({ ...rest, ...(onOutput === undefined ? {} : { onOutput }) });
+      const result = await run({
+        ...rest,
+        ...(onOutput === undefined ? {} : { onOutput }),
+      });
       end();
-      return mask === undefined ? result : { ...result, output: mask(result.output) };
+      return mask === undefined
+        ? result
+        : { ...result, output: mask(result.output) };
     };
     return {
       start: async (job, follow) => {
@@ -195,16 +216,23 @@ export function withCredentials(sandbox: Sandbox, options: CredentialedOptions):
           // Whoever stops a call stops its command, which the machine has not heard of yet:
           // started now, it would run with nobody left to end it.
           stopIfAborted(follow.signal);
-          return inner.start({ ...rest, ...(Object.keys(env).length > 0 ? { env } : {}) }, options);
+          return inner.start(
+            { ...rest, ...(Object.keys(env).length > 0 ? { env } : {}) },
+            options,
+          );
         });
       },
       follow: (id, follow) =>
-        followed(follow, (options) => inner.follow(id, { ...options, from: follow.from })),
+        followed(follow, (options) =>
+          inner.follow(id, { ...options, from: follow.from }),
+        ),
       stop: (id) => inner.stop(id),
       check: (ids) => inner.check(ids),
       remove: (ids) => inner.remove(ids),
       log: (id) => inner.log(id),
-      ...(inner.watch === undefined ? {} : { watch: (ids) => inner.watch!(ids) }),
+      ...(inner.watch === undefined
+        ? {}
+        : { watch: (ids) => inner.watch!(ids) }),
     };
   };
 
@@ -225,10 +253,14 @@ export function withCredentials(sandbox: Sandbox, options: CredentialedOptions):
         ...(onOutput === undefined ? {} : { onOutput }),
       });
       end();
-      return mask === undefined ? outcome : { ...outcome, output: mask(outcome.output) };
+      return mask === undefined
+        ? outcome
+        : { ...outcome, output: mask(outcome.output) };
     },
     ...(sandbox.jobs === undefined ? {} : { jobs }),
     flush: () => sandbox.flush(),
-    ...(sandbox.destroy === undefined ? {} : { destroy: () => sandbox.destroy!() }),
+    ...(sandbox.destroy === undefined
+      ? {}
+      : { destroy: () => sandbox.destroy!() }),
   };
 }

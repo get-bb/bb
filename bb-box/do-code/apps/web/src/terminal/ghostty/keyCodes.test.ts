@@ -14,7 +14,9 @@ describe("ghosttyKeyForCode", () => {
       ghosttyKeyHeader.indexOf("GHOSTTY_KEY_UNIDENTIFIED"),
       ghosttyKeyHeader.indexOf("GHOSTTY_KEY_MAX_VALUE"),
     );
-    const keys = [...enumBody.matchAll(/GHOSTTY_KEY_([A-Z0-9_]+)/g)].map((match) => match[1]);
+    const keys = [...enumBody.matchAll(/GHOSTTY_KEY_([A-Z0-9_]+)/g)].map(
+      (match) => match[1],
+    );
     for (const [code, native] of [
       ["F24", "F24"],
       ["F25", "F25"],
@@ -34,7 +36,9 @@ describe("ghosttyKeyForEvent", () => {
   it.each(["", "Unidentified", "Unknown"])(
     "falls back to the logical key when code '%s' is not mapped",
     (code) => {
-      expect(ghosttyKeyForEvent({ code, key: "Backspace" })).toBe(ghosttyKeyForCode("Backspace"));
+      expect(ghosttyKeyForEvent({ code, key: "Backspace" })).toBe(
+        ghosttyKeyForCode("Backspace"),
+      );
     },
   );
 
@@ -54,7 +58,13 @@ describe("ghosttyKeyForEvent", () => {
 });
 
 describe("ghosttyConsumedMods", () => {
-  const shifted = { altKey: false, ctrlKey: false, key: "@", metaKey: false, shiftKey: true };
+  const shifted = {
+    altKey: false,
+    ctrlKey: false,
+    key: "@",
+    metaKey: false,
+    shiftKey: true,
+  };
 
   it("only consumes a lone Shift producing a character", () => {
     expect(ghosttyConsumedMods(shifted)).toBe(1);
@@ -66,29 +76,37 @@ describe("ghosttyConsumedMods", () => {
 
 describe("ghosttyUnshiftedCodepoint", () => {
   it("provides the logical base character for Kitty keyboard encoding", () => {
-    expect(ghosttyUnshiftedCodepoint({ code: "KeyC", key: "c", shiftKey: false })).toBe(
-      "c".codePointAt(0),
-    );
-    expect(ghosttyUnshiftedCodepoint({ code: "KeyC", key: "C", shiftKey: true })).toBe(
-      "c".codePointAt(0),
-    );
-    expect(ghosttyUnshiftedCodepoint({ code: "Digit1", key: "!", shiftKey: true })).toBe(
-      "1".codePointAt(0),
-    );
-    expect(ghosttyUnshiftedCodepoint({ code: "Slash", key: "?", shiftKey: true })).toBe(
-      "/".codePointAt(0),
-    );
-    expect(ghosttyUnshiftedCodepoint({ code: "Digit1", key: "&", shiftKey: false })).toBe(
-      "&".codePointAt(0),
-    );
-    expect(ghosttyUnshiftedCodepoint({ code: "Enter", key: "Enter", shiftKey: false })).toBe(0);
+    expect(
+      ghosttyUnshiftedCodepoint({ code: "KeyC", key: "c", shiftKey: false }),
+    ).toBe("c".codePointAt(0));
+    expect(
+      ghosttyUnshiftedCodepoint({ code: "KeyC", key: "C", shiftKey: true }),
+    ).toBe("c".codePointAt(0));
+    expect(
+      ghosttyUnshiftedCodepoint({ code: "Digit1", key: "!", shiftKey: true }),
+    ).toBe("1".codePointAt(0));
+    expect(
+      ghosttyUnshiftedCodepoint({ code: "Slash", key: "?", shiftKey: true }),
+    ).toBe("/".codePointAt(0));
+    expect(
+      ghosttyUnshiftedCodepoint({ code: "Digit1", key: "&", shiftKey: false }),
+    ).toBe("&".codePointAt(0));
+    expect(
+      ghosttyUnshiftedCodepoint({
+        code: "Enter",
+        key: "Enter",
+        shiftKey: false,
+      }),
+    ).toBe(0);
   });
 
   it("reports unknown instead of the shifted character without layout data", () => {
-    expect(ghosttyUnshiftedCodepoint({ code: "Digit7", key: "/", shiftKey: true })).toBe(0);
-    expect(ghosttyUnshiftedCodepoint({ code: "KeyD", key: "Д", shiftKey: true })).toBe(
-      "д".codePointAt(0),
-    );
+    expect(
+      ghosttyUnshiftedCodepoint({ code: "Digit7", key: "/", shiftKey: true }),
+    ).toBe(0);
+    expect(
+      ghosttyUnshiftedCodepoint({ code: "KeyD", key: "Д", shiftKey: true }),
+    ).toBe("д".codePointAt(0));
   });
 
   it("prefers the active browser layout over US physical key positions", () => {
@@ -96,11 +114,17 @@ describe("ghosttyUnshiftedCodepoint", () => {
       ["Digit1", "&"],
       ["KeyC", "j"],
     ]);
-    expect(ghosttyUnshiftedCodepoint({ code: "Digit1", key: "1", shiftKey: true }, layoutMap)).toBe(
-      "&".codePointAt(0),
-    );
-    expect(ghosttyUnshiftedCodepoint({ code: "KeyC", key: "J", shiftKey: true }, layoutMap)).toBe(
-      "j".codePointAt(0),
-    );
+    expect(
+      ghosttyUnshiftedCodepoint(
+        { code: "Digit1", key: "1", shiftKey: true },
+        layoutMap,
+      ),
+    ).toBe("&".codePointAt(0));
+    expect(
+      ghosttyUnshiftedCodepoint(
+        { code: "KeyC", key: "J", shiftKey: true },
+        layoutMap,
+      ),
+    ).toBe("j".codePointAt(0));
   });
 });

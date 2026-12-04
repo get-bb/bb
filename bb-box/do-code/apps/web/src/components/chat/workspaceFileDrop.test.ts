@@ -84,7 +84,11 @@ function makeHost() {
   const setDragActive = vi.fn();
   const addFiles = vi.fn();
   const addFolders = vi.fn();
-  const host = { setDragActive, addFiles, addFolders } satisfies WorkspaceFileDropHost;
+  const host = {
+    setDragActive,
+    addFiles,
+    addFolders,
+  } satisfies WorkspaceFileDropHost;
   return { host, setDragActive, addFiles, addFolders };
 }
 

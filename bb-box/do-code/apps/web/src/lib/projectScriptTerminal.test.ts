@@ -38,7 +38,10 @@ describe("findReusableProjectScriptTerminal", () => {
     },
   ])("$name", ({ panelTerminalIds, expected, ...input }) => {
     expect(
-      findReusableProjectScriptTerminal({ ...input, panelTerminalIds: new Set(panelTerminalIds) }),
+      findReusableProjectScriptTerminal({
+        ...input,
+        panelTerminalIds: new Set(panelTerminalIds),
+      }),
     ).toBe(expected);
   });
 });

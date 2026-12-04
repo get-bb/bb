@@ -1,4 +1,8 @@
-import type { AtomCommand, AtomCommandOptions, AtomCommandResult } from "~/model/state/atomCommand";
+import type {
+  AtomCommand,
+  AtomCommandOptions,
+  AtomCommandResult,
+} from "~/model/state/atomCommand";
 import {
   AuthOrchestrationOperateScope,
   EnvironmentAuthorizationError,
@@ -15,9 +19,13 @@ export const ORCHESTRATION_OPERATE_DENIED_MESSAGE =
 export function useOrchestrationCommand<W, A, E>(
   command: AtomCommand<W, A, E>,
   options?: string | AtomCommandOptions,
-): (value: W) => Promise<AtomCommandResult<A, E | EnvironmentAuthorizationError>> {
+): (
+  value: W,
+) => Promise<AtomCommandResult<A, E | EnvironmentAuthorizationError>> {
   const run = useAtomCommand(command, options);
-  return async (value: W): Promise<AtomCommandResult<A, E | EnvironmentAuthorizationError>> => {
+  return async (
+    value: W,
+  ): Promise<AtomCommandResult<A, E | EnvironmentAuthorizationError>> => {
     if (!readEnvironmentScope(AuthOrchestrationOperateScope)) {
       return AsyncResult.failure(
         Cause.fail(

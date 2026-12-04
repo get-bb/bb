@@ -14,10 +14,19 @@ export function threadRefsEqual(
 ): boolean {
   return (
     left.length === right.length &&
-    left.every((ref, index) => right[index] != null && ref.threadId === right[index]?.threadId)
+    left.every(
+      (ref, index) =>
+        right[index] != null && ref.threadId === right[index]?.threadId,
+    )
   );
 }
 
-export function arrayElementsEqual<A>(left: ReadonlyArray<A>, right: ReadonlyArray<A>): boolean {
-  return left.length === right.length && left.every((value, index) => value === right[index]);
+export function arrayElementsEqual<A>(
+  left: ReadonlyArray<A>,
+  right: ReadonlyArray<A>,
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every((value, index) => value === right[index])
+  );
 }

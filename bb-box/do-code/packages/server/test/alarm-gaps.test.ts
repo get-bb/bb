@@ -10,7 +10,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createTestDeployment, type TestDeployment } from "../src/testing.ts";
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-async function until(what: () => boolean | Promise<boolean>, ms = 10_000): Promise<void> {
+async function until(
+  what: () => boolean | Promise<boolean>,
+  ms = 10_000,
+): Promise<void> {
   const end = Date.now() + ms;
   while (!(await what())) {
     if (Date.now() > end) throw new Error("Waited too long");
@@ -85,11 +88,13 @@ async function deployment(
 
 /** The thread's pending wake-up as the runtime has it recorded, read without waking the thread. */
 function alarmOf(threadId: string): number | null {
-  const index = new DatabaseSync(join(dataDir, "threads", "_alarms.sqlite"), { readOnly: true });
+  const index = new DatabaseSync(join(dataDir, "threads", "_alarms.sqlite"), {
+    readOnly: true,
+  });
   try {
-    const row = index.prepare("SELECT at FROM alarms WHERE name = ?").get(threadId) as
-      | { at: number }
-      | undefined;
+    const row = index
+      .prepare("SELECT at FROM alarms WHERE name = ?")
+      .get(threadId) as { at: number } | undefined;
     return row?.at ?? null;
   } finally {
     index.close();
@@ -106,7 +111,12 @@ const send = (threadId: string, text: string) =>
 
 /** A thread whose first message has been answered, with no wake-up near. */
 async function restingThread(): Promise<string> {
-  const thread = await bb!.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", { text: "hi" });
+  const thread = await bb!.api<ThreadSummary>(
+    "sawyer",
+    "POST",
+    "/api/v1/threads",
+    { text: "hi" },
+  );
   await until(async () => {
     const found = await state(thread.id);
     return !found.busy && found.status !== "working";
@@ -129,7 +139,10 @@ describe("the wake-up that keeps a thread's run going", () => {
     const reached = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     db.run = async (sql, ...params) => {
-      if (sql.startsWith("UPDATE docode_threads") && params.includes("working")) {
+      if (
+        sql.startsWith("UPDATE docode_threads") &&
+        params.includes("working")
+      ) {
         reached.resolve();
         await release.promise;
       }
@@ -184,7 +197,10 @@ describe("the wake-up that keeps a thread's run going", () => {
           if (typeof value !== "function") return value;
           return (...given: unknown[]) => {
             if (broken) throw new Error("The store is out of reach");
-            return (value as (...given: unknown[]) => unknown).apply(target, given);
+            return (value as (...given: unknown[]) => unknown).apply(
+              target,
+              given,
+            );
           };
         },
       }),
@@ -200,7 +216,9 @@ describe("the wake-up that keeps a thread's run going", () => {
     await sleep(1_500);
     // A runtime gives up on a wake-up whose handler keeps failing: the thread has to have set
     // one of its own, or a run that is stored would have nothing left to bring it back.
-    expect(set.filter((one) => one.broken && one.at !== null).length).toBeGreaterThan(0);
+    expect(
+      set.filter((one) => one.broken && one.at !== null).length,
+    ).toBeGreaterThan(0);
     broken = false;
     held.tool.resolve();
     // Nothing is asked of the thread from here on: only its own wake-up can bring it back.

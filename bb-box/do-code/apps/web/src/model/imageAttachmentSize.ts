@@ -7,10 +7,13 @@ export const IMAGE_ATTACHMENT_MAX_EDGE = 2000;
 
 export type DownscalableImageMimeType = "image/png" | "image/jpeg";
 
-export function downscalableImageMimeType(mimeType: string): DownscalableImageMimeType | null {
+export function downscalableImageMimeType(
+  mimeType: string,
+): DownscalableImageMimeType | null {
   const normalized = mimeType.toLowerCase();
   if (normalized === "image/png") return "image/png";
-  if (normalized === "image/jpeg" || normalized === "image/jpg") return "image/jpeg";
+  if (normalized === "image/jpeg" || normalized === "image/jpg")
+    return "image/jpeg";
   return null;
 }
 
@@ -22,7 +25,13 @@ export function fitImageAttachmentSize(size: {
   if (longestEdge <= IMAGE_ATTACHMENT_MAX_EDGE) return null;
   const scale = IMAGE_ATTACHMENT_MAX_EDGE / longestEdge;
   return {
-    width: Math.max(1, Math.min(IMAGE_ATTACHMENT_MAX_EDGE, Math.round(size.width * scale))),
-    height: Math.max(1, Math.min(IMAGE_ATTACHMENT_MAX_EDGE, Math.round(size.height * scale))),
+    width: Math.max(
+      1,
+      Math.min(IMAGE_ATTACHMENT_MAX_EDGE, Math.round(size.width * scale)),
+    ),
+    height: Math.max(
+      1,
+      Math.min(IMAGE_ATTACHMENT_MAX_EDGE, Math.round(size.height * scale)),
+    ),
   };
 }

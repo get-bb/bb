@@ -4,12 +4,19 @@ import type { ChatMessage, ThreadState } from "@do-code/protocol";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Subthread } from "./threadSubthreads";
-import { workflowOpeningOf, workflowOpeningParentId } from "./threadWorkflowOpening";
+import {
+  workflowOpeningOf,
+  workflowOpeningParentId,
+} from "./threadWorkflowOpening";
 
 const SCRIPT =
   "// a workflow\n/* two agents */\nexport const meta = { name: 'repo-check' }\nagent('x')";
 
-const user = (id: string, text: string, extra: Partial<ChatMessage> = {}): ChatMessage => ({
+const user = (
+  id: string,
+  text: string,
+  extra: Partial<ChatMessage> = {},
+): ChatMessage => ({
   id: `entry_${id}`,
   clientId: id,
   role: "user",
@@ -19,9 +26,20 @@ const user = (id: string, text: string, extra: Partial<ChatMessage> = {}): ChatM
   ...extra,
 });
 const stateOf = (messages: ChatMessage[], extra: Partial<ThreadState> = {}) =>
-  ({ messages, busy: false, queued: [], requests: [], ...extra }) as unknown as ThreadState;
+  ({
+    messages,
+    busy: false,
+    queued: [],
+    requests: [],
+    ...extra,
+  }) as unknown as ThreadState;
 const child = { id: "thr_child", parentId: "thr_parent" };
-const started = [{ childThreadId: "thr_child", title: "Check the repo" } as unknown as Subthread];
+const started = [
+  {
+    childThreadId: "thr_child",
+    title: "Check the repo",
+  } as unknown as Subthread,
+];
 
 function openingOf(
   state: ThreadState,
@@ -47,7 +65,11 @@ describe("workflowOpeningOf", () => {
     ]);
     expect(openingOf(state)).toEqual({
       parentId: "thr_parent",
-      opening: { messageId: "u1", script: `${SCRIPT}\n\nmore`, title: "Check the repo" },
+      opening: {
+        messageId: "u1",
+        script: `${SCRIPT}\n\nmore`,
+        title: "Check the repo",
+      },
     });
     expect(openingOf(state, child, []).opening?.title).toBeNull();
   });
@@ -57,7 +79,12 @@ describe("workflowOpeningOf", () => {
       parentId: null,
       opening: null,
     });
-    expect(openingOf(stateOf([user("u1", SCRIPT)]), { id: "thr_child", parentId: null })).toEqual({
+    expect(
+      openingOf(stateOf([user("u1", SCRIPT)]), {
+        id: "thr_child",
+        parentId: null,
+      }),
+    ).toEqual({
       parentId: null,
       opening: null,
     });

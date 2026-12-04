@@ -74,5 +74,6 @@ export function keepHeardOrder(
 }
 
 /** The person's latest message, as heard. */
-export const latestUserMessageOf = (heard: readonly HeardMessage[]): HeardMessage | null =>
-  heard.findLast((one) => one.user) ?? null;
+export const latestUserMessageOf = (
+  heard: readonly HeardMessage[],
+): HeardMessage | null => heard.findLast((one) => one.user) ?? null;

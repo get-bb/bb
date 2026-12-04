@@ -41,7 +41,11 @@ const terminal: TerminalSummary = {
   updatedAt: "2026-09-05T00:00:00.000Z",
 };
 
-function Probe({ onSessions }: { onSessions: (sessions: KnownSessions) => void }) {
+function Probe({
+  onSessions,
+}: {
+  onSessions: (sessions: KnownSessions) => void;
+}) {
   const sessions = useKnownTerminalSessions(target);
   useEffect(() => {
     onSessions(sessions);

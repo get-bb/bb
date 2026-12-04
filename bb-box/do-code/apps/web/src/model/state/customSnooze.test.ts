@@ -1,6 +1,10 @@
 // @effect-diagnostics globalDate:off -- Tests exercise local calendar and elapsed-time snooze input.
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { localSnoozeDate, localSnoozeTime, resolveCustomSnooze } from "./threadSettled.ts";
+import {
+  localSnoozeDate,
+  localSnoozeTime,
+  resolveCustomSnooze,
+} from "./threadSettled.ts";
 
 const now = new Date(2026, 8, 14, 14, 30);
 
@@ -8,9 +12,12 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("custom snooze", () => {
   it("converts local date and time to an absolute wake time", () => {
-    expect(resolveCustomSnooze({ mode: "date", date: "2026-09-15", time: "09:15" }, now)).toBe(
-      new Date(2026, 8, 15, 9, 15).toISOString(),
-    );
+    expect(
+      resolveCustomSnooze(
+        { mode: "date", date: "2026-09-15", time: "09:15" },
+        now,
+      ),
+    ).toBe(new Date(2026, 8, 15, 9, 15).toISOString());
   });
 
   it.each([
@@ -30,16 +37,24 @@ describe("custom snooze", () => {
     ["minutes", "45", 45 * 60_000],
     ["hours", "1.5", 90 * 60_000],
     ["days", "2", 48 * 3_600_000],
-  ] as const)("resolves %s from the confirmation time", (unit, amount, elapsed) => {
-    const confirmedAt = new Date(now.getTime() + 5 * 60_000);
-    expect(resolveCustomSnooze({ mode: "duration", amount, unit }, confirmedAt)).toBe(
-      new Date(confirmedAt.getTime() + elapsed).toISOString(),
-    );
-  });
+  ] as const)(
+    "resolves %s from the confirmation time",
+    (unit, amount, elapsed) => {
+      const confirmedAt = new Date(now.getTime() + 5 * 60_000);
+      expect(
+        resolveCustomSnooze({ mode: "duration", amount, unit }, confirmedAt),
+      ).toBe(new Date(confirmedAt.getTime() + elapsed).toISOString());
+    },
+  );
 
-  it.each(["", "0", "-1", "NaN", "Infinity", "1e300"])("rejects invalid duration %s", (amount) => {
-    expect(resolveCustomSnooze({ mode: "duration", amount, unit: "hours" }, now)).toBeNull();
-  });
+  it.each(["", "0", "-1", "NaN", "Infinity", "1e300"])(
+    "rejects invalid duration %s",
+    (amount) => {
+      expect(
+        resolveCustomSnooze({ mode: "duration", amount, unit: "hours" }, now),
+      ).toBeNull();
+    },
+  );
 
   it("rejects nonexistent local times at the spring DST transition", () => {
     vi.stubEnv("TZ", "America/Los_Angeles");
@@ -54,7 +69,10 @@ describe("custom snooze", () => {
   it("treats duration days as 24 hours across DST", () => {
     vi.stubEnv("TZ", "America/Los_Angeles");
     const before = new Date(2027, 2, 13, 12);
-    const wake = resolveCustomSnooze({ mode: "duration", amount: "1", unit: "days" }, before);
+    const wake = resolveCustomSnooze(
+      { mode: "duration", amount: "1", unit: "days" },
+      before,
+    );
     expect(wake).toBe(new Date(2027, 2, 14, 13).toISOString());
   });
 

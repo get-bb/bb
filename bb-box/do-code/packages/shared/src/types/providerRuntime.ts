@@ -1,10 +1,19 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  NonNegativeInt,
+  PositiveInt,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 
 const TrimmedNonEmptyStringSchema = TrimmedNonEmptyString;
 
-const RuntimeItemStatus = Schema.Literals(["inProgress", "completed", "failed", "declined"]);
+const RuntimeItemStatus = Schema.Literals([
+  "inProgress",
+  "completed",
+  "failed",
+  "declined",
+]);
 export type RuntimeItemStatus = typeof RuntimeItemStatus.Type;
 
 const TOOL_LIFECYCLE_ITEM_TYPES = [
@@ -20,7 +29,9 @@ const TOOL_LIFECYCLE_ITEM_TYPES = [
 export const ToolLifecycleItemType = Schema.Literals(TOOL_LIFECYCLE_ITEM_TYPES);
 export type ToolLifecycleItemType = typeof ToolLifecycleItemType.Type;
 
-export function isToolLifecycleItemType(value: string): value is ToolLifecycleItemType {
+export function isToolLifecycleItemType(
+  value: string,
+): value is ToolLifecycleItemType {
   return TOOL_LIFECYCLE_ITEM_TYPES.includes(value as ToolLifecycleItemType);
 }
 
@@ -91,20 +102,27 @@ export const ToolActivityNativeAppReference = Schema.Union([
     displayName: TrimmedNonEmptyStringSchema.check(Schema.isMaxLength(160)),
   }),
 ]);
-export type ToolActivityNativeAppReference = typeof ToolActivityNativeAppReference.Type;
+export type ToolActivityNativeAppReference =
+  typeof ToolActivityNativeAppReference.Type;
 
 export const ToolActivityIcon = Schema.Union([
   Schema.TaggedStruct("website", {
     pageUrl: TrimmedNonEmptyStringSchema.check(Schema.isMaxLength(4096)),
-    faviconUrl: Schema.optional(TrimmedNonEmptyStringSchema.check(Schema.isMaxLength(4096))),
-    faviconUrlDark: Schema.optional(TrimmedNonEmptyStringSchema.check(Schema.isMaxLength(4096))),
+    faviconUrl: Schema.optional(
+      TrimmedNonEmptyStringSchema.check(Schema.isMaxLength(4096)),
+    ),
+    faviconUrlDark: Schema.optional(
+      TrimmedNonEmptyStringSchema.check(Schema.isMaxLength(4096)),
+    ),
   }),
   Schema.TaggedStruct("native-app", {
     app: ToolActivityNativeAppReference,
   }),
   Schema.TaggedStruct("themed-logo", {
     logoUrl: TrimmedNonEmptyStringSchema.check(Schema.isMaxLength(4096)),
-    logoUrlDark: Schema.optional(TrimmedNonEmptyStringSchema.check(Schema.isMaxLength(4096))),
+    logoUrlDark: Schema.optional(
+      TrimmedNonEmptyStringSchema.check(Schema.isMaxLength(4096)),
+    ),
   }),
 ]);
 export type ToolActivityIcon = typeof ToolActivityIcon.Type;

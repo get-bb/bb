@@ -40,14 +40,17 @@ const ACTION_ORDER: ReadonlyArray<ToolGroupAction> = [
 ];
 
 function entryPaths(entry: WorkLogEntry): ReadonlyArray<string> {
-  if (entry.changedFiles && entry.changedFiles.length > 0) return entry.changedFiles;
+  if (entry.changedFiles && entry.changedFiles.length > 0)
+    return entry.changedFiles;
   const structured = entry.structuredPayload;
   if (structured?.type === "dynamic_tool") {
     const paths = collectToolFilePaths({ input: structured.input });
     if (paths.length > 0) return paths;
   }
   const data =
-    entry.toolData !== null && typeof entry.toolData === "object" && !Array.isArray(entry.toolData)
+    entry.toolData !== null &&
+    typeof entry.toolData === "object" &&
+    !Array.isArray(entry.toolData)
       ? (entry.toolData as Record<string, unknown>)
       : undefined;
   return collectToolFilePaths(data);
@@ -89,7 +92,8 @@ function phrase(
       const verb = action === "edit" ? "Edited" : "Read";
       const { paths, unnamed } = uniquePaths(entries);
       const total = paths.length + unnamed;
-      if (!lead || paths.length === 0) return counted(`${verb} ${plural(total, "file", "files")}`);
+      if (!lead || paths.length === 0)
+        return counted(`${verb} ${plural(total, "file", "files")}`);
       const files = paths.slice(0, NAMED_FILES);
       return { verb, files, moreFiles: total - files.length };
     }
@@ -117,7 +121,9 @@ function filesText(files: ReadonlyArray<string>, moreFiles: number): string {
 }
 
 /** The line a group of work entries reads as, or null when there is nothing to say. */
-export function describeWork(entries: ReadonlyArray<WorkLogEntry>): WorkHeadline | null {
+export function describeWork(
+  entries: ReadonlyArray<WorkLogEntry>,
+): WorkHeadline | null {
   if (entries.length === 0) return null;
   const tools = entries.filter((entry) => entry.itemType !== "reasoning");
   if (tools.length === 0) {
@@ -134,7 +140,12 @@ export function describeWork(entries: ReadonlyArray<WorkLogEntry>): WorkHeadline
   for (const entry of tools) {
     const action = toolGroupAction(entry);
     // Notes and updates between tools are not work of their own.
-    if (action === "update" && !workLogEntryIsToolLike(entry) && tools.length > 1) continue;
+    if (
+      action === "update" &&
+      !workLogEntryIsToolLike(entry) &&
+      tools.length > 1
+    )
+      continue;
     const list = byAction.get(action);
     if (list) list.push(entry);
     else byAction.set(action, [entry]);
@@ -145,9 +156,14 @@ export function describeWork(entries: ReadonlyArray<WorkLogEntry>): WorkHeadline
   const lead = phrase(first, byAction.get(first)!, true);
   const second = actions[1];
   const thenPhrase =
-    second === undefined ? null : phrase(second, byAction.get(second)!, false).verb;
-  const then = thenPhrase ? thenPhrase.charAt(0).toLowerCase() + thenPhrase.slice(1) : null;
-  const named = lead.files.length > 0 ? ` ${filesText(lead.files, lead.moreFiles)}` : "";
+    second === undefined
+      ? null
+      : phrase(second, byAction.get(second)!, false).verb;
+  const then = thenPhrase
+    ? thenPhrase.charAt(0).toLowerCase() + thenPhrase.slice(1)
+    : null;
+  const named =
+    lead.files.length > 0 ? ` ${filesText(lead.files, lead.moreFiles)}` : "";
   return {
     action: first,
     verb: lead.verb,
@@ -158,7 +174,10 @@ export function describeWork(entries: ReadonlyArray<WorkLogEntry>): WorkHeadline
   };
 }
 
-export function workHeadlinesEqual(a: WorkHeadline | undefined, b: WorkHeadline | undefined) {
+export function workHeadlinesEqual(
+  a: WorkHeadline | undefined,
+  b: WorkHeadline | undefined,
+) {
   if (a === b) return true;
   if (!a || !b) return false;
   return (

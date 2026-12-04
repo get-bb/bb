@@ -33,17 +33,25 @@ describe("readLimited", () => {
 
   it("stops reading as soon as the limit is passed, and lets the sender go", async () => {
     const { stream, state } = endless();
-    await expect(readLimited(stream, 10_000)).rejects.toBeInstanceOf(BodyTooLarge);
+    await expect(readLimited(stream, 10_000)).rejects.toBeInstanceOf(
+      BodyTooLarge,
+    );
     // It did not keep pulling a body that has no end.
     expect(state.pulled).toBeLessThan(20_000);
     expect(state.cancelled).toBe(true);
   });
 
   it("does not trust a declared length, but uses one that already rules the body out", () => {
-    expect(declaredTooLarge(new Headers({ "content-length": "11" }), 10)).toBe(true);
-    expect(declaredTooLarge(new Headers({ "content-length": "10" }), 10)).toBe(false);
+    expect(declaredTooLarge(new Headers({ "content-length": "11" }), 10)).toBe(
+      true,
+    );
+    expect(declaredTooLarge(new Headers({ "content-length": "10" }), 10)).toBe(
+      false,
+    );
     // Absent or nonsense: not a reason to refuse, and not a reason to believe it is small.
     expect(declaredTooLarge(new Headers(), 10)).toBe(false);
-    expect(declaredTooLarge(new Headers({ "content-length": "many" }), 10)).toBe(false);
+    expect(
+      declaredTooLarge(new Headers({ "content-length": "many" }), 10),
+    ).toBe(false);
   });
 });

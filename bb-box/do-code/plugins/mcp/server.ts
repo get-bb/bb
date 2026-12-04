@@ -1,5 +1,8 @@
 import { definePlugin, deny, fail } from "@do-code/plugin";
-import type { TrustedDatabase, TrustedServerApi } from "@do-code/plugin/trusted";
+import type {
+  TrustedDatabase,
+  TrustedServerApi,
+} from "@do-code/plugin/trusted";
 import { randomToken, sha256 } from "../remote/signing.ts";
 import {
   MAX_MCP_CLIENTS,
@@ -56,7 +59,9 @@ type CodeRow = {
 };
 
 const accessOf = (value: string): McpAccess =>
-  (MCP_ACCESS as readonly string[]).includes(value) ? (value as McpAccess) : "read-only";
+  (MCP_ACCESS as readonly string[]).includes(value)
+    ? (value as McpAccess)
+    : "read-only";
 
 const toClient = (row: GrantRow): McpClient => ({
   id: row.id,
@@ -70,33 +75,49 @@ const toClient = (row: GrantRow): McpClient => ({
 
 /** RFC 7636: the S256 challenge of a verifier, base64url without padding. */
 async function challengeOf(verifier: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(verifier),
+  );
   return btoa(String.fromCharCode(...new Uint8Array(digest)))
     .replaceAll("+", "-")
     .replaceAll("/", "_")
     .replaceAll("=", "");
 }
 
-const refused = (error: McpRefused["error"], description: string): McpRefused => ({
+const refused = (
+  error: McpRefused["error"],
+  description: string,
+): McpRefused => ({
   ok: false,
   error,
   description,
 });
 
-function implement(bb: TrustedServerApi, db: TrustedDatabase, options: McpOptions): void {
+function implement(
+  bb: TrustedServerApi,
+  db: TrustedDatabase,
+  options: McpOptions,
+): void {
   const accessTtl = options.accessTtlMs ?? DAY_MS;
   const refreshTtl = options.refreshTtlMs ?? 90 * DAY_MS;
   const codeTtl = options.codeTtlMs ?? 60_000;
   const isOwner = (role: string) => role !== "member";
   /** Nothing signed in with a token, of either kind, manages who is signed in. */
   const notByToken = (caller: { token?: unknown; via: readonly string[] }) => {
-    if (caller.token !== undefined || caller.via.some((step) => step.startsWith("token:"))) {
+    if (
+      caller.token !== undefined ||
+      caller.via.some((step) => step.startsWith("token:"))
+    ) {
       deny("Agents signed in over MCP cannot be managed with a token");
     }
   };
 
   /** New tokens for a grant, which replace whatever it had. */
-  const issue = async (grantId: string, access: McpAccess): Promise<McpIssued> => {
+  const issue = async (
+    grantId: string,
+    access: McpAccess,
+  ): Promise<McpIssued> => {
     const now = bb.now();
     const accessToken = MCP_TOKEN_PREFIX + randomToken();
     const refreshToken = MCP_REFRESH_PREFIX + randomToken();
@@ -138,7 +159,10 @@ function implement(bb: TrustedServerApi, db: TrustedDatabase, options: McpOption
       `SELECT ${GRANT_COLUMNS} FROM docode_mcp_grants WHERE id = ?`,
       clientId,
     );
-    if (row === undefined || (row.user_id !== caller.user && !isOwner(caller.role))) {
+    if (
+      row === undefined ||
+      (row.user_id !== caller.user && !isOwner(caller.role))
+    ) {
       return fail("not_found", "There is no such agent");
     }
     await db.run("DELETE FROM docode_mcp_grants WHERE id = ?", row.id);
@@ -170,9 +194,13 @@ function implement(bb: TrustedServerApi, db: TrustedDatabase, options: McpOption
 
   bb.implement(mcp.exchange, async (input) => {
     const hash = await sha256(input.code);
-    const row = await db.get<CodeRow>("SELECT * FROM docode_mcp_codes WHERE code_hash = ?", hash);
+    const row = await db.get<CodeRow>(
+      "SELECT * FROM docode_mcp_codes WHERE code_hash = ?",
+      hash,
+    );
     // A code that was presented is spent, even when what came with it was wrong (RFC 6749 §4.1.2).
-    if (row !== undefined) await db.run("DELETE FROM docode_mcp_codes WHERE code_hash = ?", hash);
+    if (row !== undefined)
+      await db.run("DELETE FROM docode_mcp_codes WHERE code_hash = ?", hash);
     const now = bb.now();
     if (
       row === undefined ||
@@ -183,7 +211,10 @@ function implement(bb: TrustedServerApi, db: TrustedDatabase, options: McpOption
       !CODE_VERIFIER.test(input.codeVerifier) ||
       (await challengeOf(input.codeVerifier)) !== row.code_challenge
     ) {
-      return refused("invalid_grant", "The authorization code is invalid or expired.");
+      return refused(
+        "invalid_grant",
+        "The authorization code is invalid or expired.",
+      );
     }
     let redirectHost: string;
     try {
@@ -230,14 +261,24 @@ function implement(bb: TrustedServerApi, db: TrustedDatabase, options: McpOption
 
   bb.implement(mcp.refresh, async ({ refreshToken, clientId }) => {
     if (!refreshToken.startsWith(MCP_REFRESH_PREFIX)) {
-      return refused("invalid_grant", "The refresh token is invalid or expired.");
+      return refused(
+        "invalid_grant",
+        "The refresh token is invalid or expired.",
+      );
     }
     const row = await db.get<GrantRow>(
       `SELECT ${GRANT_COLUMNS} FROM docode_mcp_grants WHERE refresh_hash = ?`,
       await sha256(refreshToken),
     );
-    if (row === undefined || row.refresh_expires_at <= bb.now() || row.client_id !== clientId) {
-      return refused("invalid_grant", "The refresh token is invalid or expired.");
+    if (
+      row === undefined ||
+      row.refresh_expires_at <= bb.now() ||
+      row.client_id !== clientId
+    ) {
+      return refused(
+        "invalid_grant",
+        "The refresh token is invalid or expired.",
+      );
     }
     return issue(row.id, accessOf(row.access));
   });
@@ -250,8 +291,15 @@ function implement(bb: TrustedServerApi, db: TrustedDatabase, options: McpOption
     );
     const now = bb.now();
     if (row === undefined || row.access_expires_at <= now) return null;
-    if (row.last_used_at === null || now - row.last_used_at > LAST_USED_EVERY_MS) {
-      await db.run("UPDATE docode_mcp_grants SET last_used_at = ? WHERE id = ?", now, row.id);
+    if (
+      row.last_used_at === null ||
+      now - row.last_used_at > LAST_USED_EVERY_MS
+    ) {
+      await db.run(
+        "UPDATE docode_mcp_grants SET last_used_at = ? WHERE id = ?",
+        now,
+        row.id,
+      );
     }
     const access = accessOf(row.access);
     return {

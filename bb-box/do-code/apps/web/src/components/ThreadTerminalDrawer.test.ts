@@ -40,9 +40,12 @@ describe("terminal drawer height", () => {
   });
 
   it("keeps the window cap for panel terminals and collapses to zero when the controls fill the column", () => {
-    expect(clampDrawerHeight(900, resolveTerminalDrawerMaxHeight({ viewportHeight: 800 }))).toBe(
-      600,
-    );
+    expect(
+      clampDrawerHeight(
+        900,
+        resolveTerminalDrawerMaxHeight({ viewportHeight: 800 }),
+      ),
+    ).toBe(600);
 
     const crowdedMax = resolveTerminalDrawerMaxHeight({
       viewportHeight: 200,
@@ -56,8 +59,13 @@ describe("terminal drawer height", () => {
 
 describe("terminal selection menus", () => {
   it("omits Add to chat when the terminal has no chat target", () => {
-    expect(terminalSelectionMenuItems().map(({ id }) => id)).toEqual(["add-to-chat", "copy"]);
-    expect(terminalContextMenuItems({ hasSelection: true }).map(({ id }) => id)).toEqual([
+    expect(terminalSelectionMenuItems().map(({ id }) => id)).toEqual([
+      "add-to-chat",
+      "copy",
+    ]);
+    expect(
+      terminalContextMenuItems({ hasSelection: true }).map(({ id }) => id),
+    ).toEqual([
       "add-to-chat",
       "copy",
       "paste",
@@ -65,25 +73,27 @@ describe("terminal selection menus", () => {
       "scroll-to-bottom",
     ]);
 
-    expect(terminalSelectionMenuItems({ canAddToChat: false }).map(({ id }) => id)).toEqual([
-      "copy",
-    ]);
     expect(
-      terminalContextMenuItems({ hasSelection: true, canAddToChat: false }).map(({ id }) => id),
+      terminalSelectionMenuItems({ canAddToChat: false }).map(({ id }) => id),
+    ).toEqual(["copy"]);
+    expect(
+      terminalContextMenuItems({ hasSelection: true, canAddToChat: false }).map(
+        ({ id }) => id,
+      ),
     ).toEqual(["copy", "paste", "select-all", "scroll-to-bottom"]);
   });
 
   it("keeps local viewing actions available to a read-only observer", () => {
-    const items = terminalContextMenuItems({ hasSelection: false, readOnly: true });
-    expect(items.filter((item) => item.disabled).map((item) => item.id)).toEqual([
-      "add-to-chat",
-      "copy",
-      "paste",
-    ]);
-    expect(items.filter((item) => !item.disabled).map((item) => item.id)).toEqual([
-      "select-all",
-      "scroll-to-bottom",
-    ]);
+    const items = terminalContextMenuItems({
+      hasSelection: false,
+      readOnly: true,
+    });
+    expect(
+      items.filter((item) => item.disabled).map((item) => item.id),
+    ).toEqual(["add-to-chat", "copy", "paste"]);
+    expect(
+      items.filter((item) => !item.disabled).map((item) => item.id),
+    ).toEqual(["select-all", "scroll-to-bottom"]);
   });
 });
 
@@ -141,7 +151,8 @@ describe("terminalThemeFromApp", () => {
         backgroundColor: local ? "#000" : "#fff",
         color: local ? "#fff" : "#111",
         colorScheme: local ? "dark" : "light",
-        getPropertyValue: (name: string) => values[name as keyof typeof values] ?? "",
+        getPropertyValue: (name: string) =>
+          values[name as keyof typeof values] ?? "",
       };
     });
 
@@ -203,14 +214,21 @@ describe("terminal selection actions", () => {
     expect(shouldHandleTerminalExit("closed", "running", true, 1)).toBe(false);
   });
 
-  it.each(["closed", "exited"] as const)("ignores an unsynchronized %s seed", (status) => {
-    expect(shouldHandleTerminalExit(status, "running", false, 0)).toBe(false);
-    expect(shouldHandleTerminalExit(status, "running", false, 1)).toBe(true);
-  });
+  it.each(["closed", "exited"] as const)(
+    "ignores an unsynchronized %s seed",
+    (status) => {
+      expect(shouldHandleTerminalExit(status, "running", false, 0)).toBe(false);
+      expect(shouldHandleTerminalExit(status, "running", false, 1)).toBe(true);
+    },
+  );
 });
 
 it("retains visible output and selection until a replacement subscription receives its snapshot", () => {
-  const terminal = { resetAndWrite: vi.fn(), write: vi.fn(), clearSelection: vi.fn() };
+  const terminal = {
+    resetAndWrite: vi.fn(),
+    write: vi.fn(),
+    clearSelection: vi.fn(),
+  };
   const summary = {
     threadId: "thread",
     terminalId: "term-1",
@@ -223,7 +241,11 @@ it("retains visible output and selection until a replacement subscription receiv
     updatedAt: "2026-09-05T00:00:00.000Z",
   };
   const attached = screenShowing(freshTerminalScreen(), "host output", true);
-  const cursor = synchronizeTerminalOutput(terminal, attached, INITIAL_TERMINAL_OUTPUT_CURSOR);
+  const cursor = synchronizeTerminalOutput(
+    terminal,
+    attached,
+    INITIAL_TERMINAL_OUTPUT_CURSOR,
+  );
   expect(terminal.resetAndWrite).toHaveBeenLastCalledWith("host output");
   terminal.resetAndWrite.mockClear();
   terminal.clearSelection.mockClear();
@@ -235,7 +257,13 @@ it("retains visible output and selection until a replacement subscription receiv
   expect(terminal.write).not.toHaveBeenCalled();
   expect(terminal.clearSelection).not.toHaveBeenCalled();
 
-  const observed = screenShowing(freshTerminalScreen(), "host output\nobserved output", true);
+  const observed = screenShowing(
+    freshTerminalScreen(),
+    "host output\nobserved output",
+    true,
+  );
   synchronizeTerminalOutput(terminal, observed, cursor);
-  expect(terminal.resetAndWrite).toHaveBeenLastCalledWith("host output\nobserved output");
+  expect(terminal.resetAndWrite).toHaveBeenLastCalledWith(
+    "host output\nobserved output",
+  );
 });

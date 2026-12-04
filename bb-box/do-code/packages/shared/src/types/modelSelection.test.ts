@@ -8,17 +8,21 @@ import { ProviderInstanceId } from "./providerInstance.ts";
 const decodeModelSelection = Schema.decodeUnknownEffect(ModelSelection);
 const encodeModelSelection = Schema.encodeUnknownEffect(ModelSelection);
 
-it.effect("ModelSelection migrates legacy `provider` field to `instanceId`", () =>
-  Effect.gen(function* () {
-    const parsed = yield* decodeModelSelection({
-      provider: "codex",
-      model: "gpt-5-codex",
-      options: [{ id: "reasoningEffort", value: "high" }],
-    });
-    assert.strictEqual(parsed.instanceId, ProviderInstanceId.make("codex"));
-    assert.strictEqual(parsed.model, "gpt-5-codex");
-    assert.deepStrictEqual(parsed.options, [{ id: "reasoningEffort", value: "high" }]);
-  }),
+it.effect(
+  "ModelSelection migrates legacy `provider` field to `instanceId`",
+  () =>
+    Effect.gen(function* () {
+      const parsed = yield* decodeModelSelection({
+        provider: "codex",
+        model: "gpt-5-codex",
+        options: [{ id: "reasoningEffort", value: "high" }],
+      });
+      assert.strictEqual(parsed.instanceId, ProviderInstanceId.make("codex"));
+      assert.strictEqual(parsed.model, "gpt-5-codex");
+      assert.deepStrictEqual(parsed.options, [
+        { id: "reasoningEffort", value: "high" },
+      ]);
+    }),
 );
 
 it.effect("ModelSelection accepts an explicit instanceId routing key", () =>
@@ -27,19 +31,27 @@ it.effect("ModelSelection accepts an explicit instanceId routing key", () =>
       instanceId: "codex_personal",
       model: "gpt-5-codex",
     });
-    assert.strictEqual(parsed.instanceId, ProviderInstanceId.make("codex_personal"));
+    assert.strictEqual(
+      parsed.instanceId,
+      ProviderInstanceId.make("codex_personal"),
+    );
   }),
 );
 
-it.effect("ModelSelection prefers explicit instanceId over legacy provider", () =>
-  Effect.gen(function* () {
-    const parsed = yield* decodeModelSelection({
-      provider: "codex",
-      instanceId: "codex_personal",
-      model: "gpt-5-codex",
-    });
-    assert.strictEqual(parsed.instanceId, ProviderInstanceId.make("codex_personal"));
-  }),
+it.effect(
+  "ModelSelection prefers explicit instanceId over legacy provider",
+  () =>
+    Effect.gen(function* () {
+      const parsed = yield* decodeModelSelection({
+        provider: "codex",
+        instanceId: "codex_personal",
+        model: "gpt-5-codex",
+      });
+      assert.strictEqual(
+        parsed.instanceId,
+        ProviderInstanceId.make("codex_personal"),
+      );
+    }),
 );
 
 it.effect(

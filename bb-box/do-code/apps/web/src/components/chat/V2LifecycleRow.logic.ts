@@ -22,6 +22,7 @@ export function subagentResumedSince(
   if (agent.startedAt === null) return false;
   const notifiedAtMillis = Date.parse(notifiedAt);
   return (
-    !Number.isNaN(notifiedAtMillis) && DateTime.toEpochMillis(agent.startedAt) > notifiedAtMillis
+    !Number.isNaN(notifiedAtMillis) &&
+    DateTime.toEpochMillis(agent.startedAt) > notifiedAtMillis
   );
 }

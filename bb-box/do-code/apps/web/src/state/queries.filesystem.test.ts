@@ -1,4 +1,7 @@
-import { AuthFilesystemReadScope, type AuthSessionState } from "@do-code/shared/types";
+import {
+  AuthFilesystemReadScope,
+  type AuthSessionState,
+} from "@do-code/shared/types";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
@@ -12,7 +15,14 @@ const state = vi.hoisted(() => ({
   contentRequests: vi.fn(),
   contentError: null as string | null,
   contentData: {
-    matches: [{ path: "src/index.ts", lineNumber: 3, lineContent: "a match", matchRanges: [] }],
+    matches: [
+      {
+        path: "src/index.ts",
+        lineNumber: 3,
+        lineContent: "a match",
+        matchRanges: [],
+      },
+    ],
     truncated: false,
   },
 }));
@@ -61,15 +71,17 @@ vi.mock("./query", () => ({
           : null,
     isPending:
       atom === state.sessionAtom &&
-      (state.sessionWaiting || (state.session === null && state.sessionError === null)),
+      (state.sessionWaiting ||
+        (state.session === null && state.sessionError === null)),
     refresh: vi.fn(),
   }),
 }));
 
 import { useProjectPathSearch } from "./queries";
 
-const useComposerPathSearch = (input: Parameters<typeof useProjectPathSearch>[0]) =>
-  useProjectPathSearch(input, 20);
+const useComposerPathSearch = (
+  input: Parameters<typeof useProjectPathSearch>[0],
+) => useProjectPathSearch(input, 20);
 
 const target = {
   cwd: "/repo",
@@ -100,7 +112,9 @@ it("keeps a file search pending until its grant loads, then shows matches", () =
 });
 
 it("leaves an inactive search idle while its grant loads", () => {
-  expect(useComposerPathSearch({ ...target, cwd: null, query: null })).toMatchObject({
+  expect(
+    useComposerPathSearch({ ...target, cwd: null, query: null }),
+  ).toMatchObject({
     entries: [],
     error: null,
     isPending: false,

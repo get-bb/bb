@@ -67,7 +67,9 @@ export type Config = {
  * The connectors named in `DOCODE_SANDBOX_KINDS`. Any name is taken here: the connectors come
  * from plugins, and the machines plugin says which names none of them has.
  */
-function sandboxKinds(value: string | undefined): readonly string[] | undefined {
+function sandboxKinds(
+  value: string | undefined,
+): readonly string[] | undefined {
   const names = (value ?? "")
     .split(",")
     .map((name) => name.trim())
@@ -75,7 +77,9 @@ function sandboxKinds(value: string | undefined): readonly string[] | undefined 
   return names.length === 0 ? undefined : names;
 }
 
-function readEchoReplies(json: string | undefined): Record<string, EchoReply> | undefined {
+function readEchoReplies(
+  json: string | undefined,
+): Record<string, EchoReply> | undefined {
   if (json === undefined) return undefined;
   const value: unknown = JSON.parse(json);
   if (typeof value !== "object" || value === null) return undefined;
@@ -83,8 +87,11 @@ function readEchoReplies(json: string | undefined): Record<string, EchoReply> | 
 }
 
 function readEchoModel(value: string | undefined) {
-  const match = value === undefined ? null : /^([^/|]+)\/([^|]+)\|(.+)$/.exec(value.trim());
-  return match === null ? undefined : { provider: match[1]!, id: match[2]!, name: match[3]! };
+  const match =
+    value === undefined ? null : /^([^/|]+)\/([^|]+)\|(.+)$/.exec(value.trim());
+  return match === null
+    ? undefined
+    : { provider: match[1]!, id: match[2]!, name: match[3]! };
 }
 
 export function readConfig(env: Record<string, string | undefined>): Config {

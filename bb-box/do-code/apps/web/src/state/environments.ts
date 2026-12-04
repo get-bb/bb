@@ -14,27 +14,29 @@ export interface EnvironmentPresentation {
 }
 
 /** The page's server and its connection, null while no server is known. */
-export const environmentPresentationAtom = Atom.make((get): EnvironmentPresentation | null => {
-  const server = get(pageServerAtom).server;
-  const connection = get(connectionPresentationAtom);
-  if (server === null || connection === null) return null;
-  const previous = get.self<EnvironmentPresentation | null>();
-  if (
-    previous._tag === "Some" &&
-    previous.value !== null &&
-    previous.value.label === server.label &&
-    previous.value.displayUrl === server.httpBaseUrl &&
-    previous.value.connection === connection
-  ) {
-    return previous.value;
-  }
-  return { label: server.label, displayUrl: server.httpBaseUrl, connection };
-}).pipe(Atom.withLabel("do-code-environment-presentation"));
+export const environmentPresentationAtom = Atom.make(
+  (get): EnvironmentPresentation | null => {
+    const server = get(pageServerAtom).server;
+    const connection = get(connectionPresentationAtom);
+    if (server === null || connection === null) return null;
+    const previous = get.self<EnvironmentPresentation | null>();
+    if (
+      previous._tag === "Some" &&
+      previous.value !== null &&
+      previous.value.label === server.label &&
+      previous.value.displayUrl === server.httpBaseUrl &&
+      previous.value.connection === connection
+    ) {
+      return previous.value;
+    }
+    return { label: server.label, displayUrl: server.httpBaseUrl, connection };
+  },
+).pipe(Atom.withLabel("do-code-environment-presentation"));
 
 /** Whether the page has named the one server yet (false on a signed-out page). */
-const serverKnownAtom = Atom.make((get): boolean => get(pageServerAtom).server !== null).pipe(
-  Atom.withLabel("web-server-known"),
-);
+const serverKnownAtom = Atom.make(
+  (get): boolean => get(pageServerAtom).server !== null,
+).pipe(Atom.withLabel("web-server-known"));
 
 /** Whether the platform has named the one server yet. */
 export function useServerKnown(): boolean {
@@ -61,7 +63,9 @@ export function useEnvironmentHttpBaseUrl(): string | null {
   return usePreparedConnection()?.httpBaseUrl ?? null;
 }
 
-const labelAtom = Atom.make((get) => get(environmentPresentationAtom)?.label ?? null);
+const labelAtom = Atom.make(
+  (get) => get(environmentPresentationAtom)?.label ?? null,
+);
 const connectedAtom = Atom.make(
   (get) => get(environmentPresentationAtom)?.connection.phase === "connected",
 );

@@ -1,13 +1,21 @@
 import { Schema } from "effect";
-import { NonNegativeInt, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  NonNegativeInt,
+  PositiveInt,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import { BrowserProfileId } from "./browserProfile.ts";
 
 const PREVIEW_URL_MAX_LENGTH = 2_048;
 
-const Url = TrimmedNonEmptyString.check(Schema.isMaxLength(PREVIEW_URL_MAX_LENGTH));
+const Url = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(PREVIEW_URL_MAX_LENGTH),
+);
 const Title = Schema.String.check(Schema.isMaxLength(512));
 
-export const PreviewTabId = TrimmedNonEmptyString.check(Schema.isMaxLength(128));
+export const PreviewTabId = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(128),
+);
 export type PreviewTabId = typeof PreviewTabId.Type;
 
 export const PREVIEW_VIEWPORT_MIN_DIMENSION = 240;
@@ -42,7 +50,8 @@ export const PreviewRenderedViewportSize = Schema.Struct({
   width: Schema.Int.check(Schema.isGreaterThan(0)),
   height: Schema.Int.check(Schema.isGreaterThan(0)),
 });
-export type PreviewRenderedViewportSize = typeof PreviewRenderedViewportSize.Type;
+export type PreviewRenderedViewportSize =
+  typeof PreviewRenderedViewportSize.Type;
 
 const PREVIEW_VIEWPORT_PRESET_IDS = [
   "iphone-se",
@@ -64,7 +73,9 @@ const PREVIEW_VIEWPORT_PRESET_IDS = [
   "nest-hub-max",
 ] as const;
 
-export const PreviewViewportPresetId = Schema.Literals(PREVIEW_VIEWPORT_PRESET_IDS);
+export const PreviewViewportPresetId = Schema.Literals(
+  PREVIEW_VIEWPORT_PRESET_IDS,
+);
 export type PreviewViewportPresetId = typeof PreviewViewportPresetId.Type;
 
 const LEGACY_PREVIEW_VIEWPORT_PRESET_IDS = [
@@ -104,7 +115,8 @@ export const FILL_PREVIEW_VIEWPORT = {
  * the settings UI can offer exactly the steps the zoom controls step through.
  */
 const PREVIEW_ZOOM_LEVELS = [
-  0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0,
+  0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5,
+  3.0, 4.0, 5.0,
 ] as const;
 
 export const PreviewZoomFactor = Schema.Literals(PREVIEW_ZOOM_LEVELS);
@@ -112,12 +124,20 @@ export type PreviewZoomFactor = typeof PreviewZoomFactor.Type;
 
 export const DEFAULT_PREVIEW_ZOOM_FACTOR: PreviewZoomFactor = 1.0;
 
-export const PreviewAppearancePreference = Schema.Literals(["system", "light", "dark"]);
-export type PreviewAppearancePreference = typeof PreviewAppearancePreference.Type;
+export const PreviewAppearancePreference = Schema.Literals([
+  "system",
+  "light",
+  "dark",
+]);
+export type PreviewAppearancePreference =
+  typeof PreviewAppearancePreference.Type;
 
 export const DEFAULT_PREVIEW_APPEARANCE: PreviewAppearancePreference = "system";
 
-const PreviewFileDownload = Schema.Struct({ id: Schema.String, fileName: Schema.String });
+const PreviewFileDownload = Schema.Struct({
+  id: Schema.String,
+  fileName: Schema.String,
+});
 
 const PreviewNavStatus = Schema.Union([
   Schema.TaggedStruct("Idle", {}),
@@ -172,7 +192,9 @@ export const PreviewSessionSnapshot = Schema.Struct({
   runtime: Schema.optional(PreviewRuntime),
   automationOwner: Schema.optional(Schema.String),
   reveal: Schema.optional(Schema.Boolean),
-  revealRequest: Schema.optional(Schema.Struct({ id: Schema.String, force: Schema.Boolean })),
+  revealRequest: Schema.optional(
+    Schema.Struct({ id: Schema.String, force: Schema.Boolean }),
+  ),
   updatedAt: Schema.String,
 });
 export type PreviewSessionSnapshot = typeof PreviewSessionSnapshot.Type;

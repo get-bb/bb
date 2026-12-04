@@ -78,8 +78,8 @@ export function AssistantCitationCommentEditor({
       />
       {commentTooLong ? (
         <p role="status" className="pt-1 text-xs text-destructive-foreground">
-          Comments can contain up to {ASSISTANT_CITATION_MAX_COMMENT_LENGTH.toLocaleString()}{" "}
-          characters.
+          Comments can contain up to{" "}
+          {ASSISTANT_CITATION_MAX_COMMENT_LENGTH.toLocaleString()} characters.
         </p>
       ) : null}
       <div className="mt-2 flex items-center justify-end gap-2">

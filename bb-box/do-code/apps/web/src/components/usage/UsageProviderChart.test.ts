@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildPeriodColumns, chartScale, niceScale } from "./UsageProviderChart";
+import {
+  buildPeriodColumns,
+  chartScale,
+  niceScale,
+} from "./UsageProviderChart";
 import { providersWithUsage } from "./usageProviders";
 
 describe("chartScale", () => {
@@ -17,16 +21,20 @@ describe("chartScale", () => {
   });
 
   it("scales to what is on screen, loading or not", () => {
-    expect(chartScale([column(40)], new Set(["codex" as const]))).toMatchObject({
-      max: 40,
-      labeled: true,
-    });
+    expect(chartScale([column(40)], new Set(["codex" as const]))).toMatchObject(
+      {
+        max: 40,
+        labeled: true,
+      },
+    );
   });
 });
 
 describe("niceScale", () => {
   it("never puts the peak above the top of the scale", () => {
-    for (const peak of [1122.71, 999, 1, 0.04, 1_400_000_000, 37.5, 5000, 100.001]) {
+    for (const peak of [
+      1122.71, 999, 1, 0.04, 1_400_000_000, 37.5, 5000, 100.001,
+    ]) {
       const { max } = niceScale(peak, 4);
       expect(max, `peak ${peak}`).toBeGreaterThanOrEqual(peak);
     }
@@ -41,7 +49,9 @@ describe("niceScale", () => {
 
   it("uses evenly spaced 1/2/5 steps", () => {
     const { ticks } = niceScale(1122.71, 4);
-    const steps = ticks.slice(1).map((tick, index) => tick - (ticks[index] ?? 0));
+    const steps = ticks
+      .slice(1)
+      .map((tick, index) => tick - (ticks[index] ?? 0));
 
     for (const step of steps) expect(step).toBeCloseTo(steps[0] ?? 0, 6);
     const [first = 0] = steps;
@@ -82,21 +92,23 @@ describe("buildPeriodColumns", () => {
         day: "2026-08-03",
         costUsd: 5,
         totalTokens: 50,
-        byProvider: new Map([["claude" as const, { costUsd: 5, totalTokens: 50 }]]),
+        byProvider: new Map([
+          ["claude" as const, { costUsd: 5, totalTokens: 50 }],
+        ]),
       },
     ],
   ]);
 
   it("plots each day on its own", () => {
-    expect(buildPeriodColumns(days, byDay, "cost").map((column) => column.total)).toEqual([
-      35, 0, 5,
-    ]);
+    expect(
+      buildPeriodColumns(days, byDay, "cost").map((column) => column.total),
+    ).toEqual([35, 0, 5]);
   });
 
   it("reads the requested metric", () => {
-    expect(buildPeriodColumns(days, byDay, "tokens").map((column) => column.total)).toEqual([
-      350, 0, 50,
-    ]);
+    expect(
+      buildPeriodColumns(days, byDay, "tokens").map((column) => column.total),
+    ).toEqual([350, 0, 50]);
   });
 
   it("keeps band values absolute rather than cumulative", () => {
@@ -115,7 +127,10 @@ describe("buildPeriodColumns", () => {
 
   it("reports the total as the sum of its bands", () => {
     for (const column of buildPeriodColumns(days, byDay, "cost")) {
-      const sum = column.bands.reduce((running, band) => running + band.value, 0);
+      const sum = column.bands.reduce(
+        (running, band) => running + band.value,
+        0,
+      );
       expect(column.total).toBeCloseTo(sum, 9);
     }
   });
@@ -142,14 +157,20 @@ describe("hourly chart columns", () => {
           hourStart: "2026-08-11T09:37:00.000Z",
           costUsd: 4,
           totalTokens: 40,
-          byProvider: new Map([["codex" as const, { costUsd: 4, totalTokens: 40 }]]),
+          byProvider: new Map([
+            ["codex" as const, { costUsd: 4, totalTokens: 40 }],
+          ]),
         },
       ],
     ]);
 
     expect(
       buildPeriodColumns(
-        ["2026-08-11T08:37:00.000Z", "2026-08-11T09:37:00.000Z", "2026-08-11T10:37:00.000Z"],
+        [
+          "2026-08-11T08:37:00.000Z",
+          "2026-08-11T09:37:00.000Z",
+          "2026-08-11T10:37:00.000Z",
+        ],
         byHour,
         "cost",
       ).map((column) => column.total),

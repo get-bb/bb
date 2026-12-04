@@ -41,7 +41,9 @@ const daemonBundle = () =>
   existsSync(join(process.cwd(), "daemon.cjs"))
     ? join(process.cwd(), "daemon.cjs")
     : join(
-        dirname(fileURLToPath(import.meta.resolve("@do-code/daemon/package.json"))),
+        dirname(
+          fileURLToPath(import.meta.resolve("@do-code/daemon/package.json")),
+        ),
         "dist",
         "daemon.cjs",
       );
@@ -56,6 +58,9 @@ export const readSettings = (): SettingsShape => ({
   serverDaemon: process.env["BB_MACHINES_SERVER_DAEMON"] || daemonBundle(),
 });
 
-export class Settings extends Context.Service<Settings, SettingsShape>()("machines/Settings") {
-  static readonly layer = (settings: SettingsShape) => Layer.succeed(Settings)(settings);
+export class Settings extends Context.Service<Settings, SettingsShape>()(
+  "machines/Settings",
+) {
+  static readonly layer = (settings: SettingsShape) =>
+    Layer.succeed(Settings)(settings);
 }

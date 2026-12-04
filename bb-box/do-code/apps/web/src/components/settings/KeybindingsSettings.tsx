@@ -82,7 +82,11 @@ function KeybindingsSearchInput({
 function KeybindingRowTitle({ row }: { row: KeybindingRow }) {
   return (
     <span className="flex items-center gap-2">
-      <Tooltip content={row.command} placement="above" hasHoverIndication={false}>
+      <Tooltip
+        content={row.command}
+        placement="above"
+        hasHoverIndication={false}
+      >
         <span>{commandLabel(row.command)}</span>
       </Tooltip>
       {row.source === "Default" ? null : <Badge label={row.source} />}
@@ -129,9 +133,17 @@ interface KeybindingsGroupsProps {
 function KeybindingsGroups(props: KeybindingsGroupsProps) {
   const { groups, anchorIds } = props;
   return groups.map((group) => (
-    <SettingsSection key={group.id} id={`keybindings-${group.id}`} title={group.title}>
+    <SettingsSection
+      key={group.id}
+      id={`keybindings-${group.id}`}
+      title={group.title}
+    >
       {group.rows.map((row) => (
-        <KeybindingSettingsRow key={row.id} row={row} anchorId={anchorIds.get(row.id)} />
+        <KeybindingSettingsRow
+          key={row.id}
+          row={row}
+          anchorId={anchorIds.get(row.id)}
+        />
       ))}
     </SettingsSection>
   ));
@@ -172,8 +184,11 @@ function useKeybindingCatalog() {
 export function KeybindingsSettingsPanel() {
   const [query, setQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const searchTargetId = useLocation({ select: (location) => location.hash.replace(/^#/, "") });
-  const [handledSearchTargetId, setHandledSearchTargetId] = useState(searchTargetId);
+  const searchTargetId = useLocation({
+    select: (location) => location.hash.replace(/^#/, ""),
+  });
+  const [handledSearchTargetId, setHandledSearchTargetId] =
+    useState(searchTargetId);
 
   if (searchTargetId !== handledSearchTargetId) {
     setHandledSearchTargetId(searchTargetId);
@@ -190,8 +205,16 @@ export function KeybindingsSettingsPanel() {
       description="The keyboard shortcuts Do Code answers to, and where each one works."
       actions={<BrowserKeybindingNotice />}
     >
-      <SettingsSection {...searchableSetting("keybindings")} hideTitle variant="plain">
-        <KeybindingsSearchInput query={query} onChange={setQuery} inputRef={searchInputRef} />
+      <SettingsSection
+        {...searchableSetting("keybindings")}
+        hideTitle
+        variant="plain"
+      >
+        <KeybindingsSearchInput
+          query={query}
+          onChange={setQuery}
+          inputRef={searchInputRef}
+        />
       </SettingsSection>
 
       <div className="flex flex-col gap-8">

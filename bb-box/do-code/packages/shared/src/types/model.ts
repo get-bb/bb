@@ -25,14 +25,16 @@ const SelectProviderOptionDescriptor = Schema.Struct({
   currentValue: Schema.optional(TrimmedNonEmptyString),
   promptInjectedValues: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
 });
-type SelectProviderOptionDescriptor = typeof SelectProviderOptionDescriptor.Type;
+type SelectProviderOptionDescriptor =
+  typeof SelectProviderOptionDescriptor.Type;
 
 const BooleanProviderOptionDescriptor = Schema.Struct({
   ...ProviderOptionDescriptorBase,
   type: Schema.Literal("boolean"),
   currentValue: Schema.optional(Schema.Boolean),
 });
-type BooleanProviderOptionDescriptor = typeof BooleanProviderOptionDescriptor.Type;
+type BooleanProviderOptionDescriptor =
+  typeof BooleanProviderOptionDescriptor.Type;
 
 export const ProviderOptionDescriptor = Schema.Union([
   SelectProviderOptionDescriptor,
@@ -40,7 +42,10 @@ export const ProviderOptionDescriptor = Schema.Union([
 ]);
 export type ProviderOptionDescriptor = typeof ProviderOptionDescriptor.Type;
 
-const ProviderOptionSelectionValue = Schema.Union([TrimmedNonEmptyString, Schema.Boolean]);
+const ProviderOptionSelectionValue = Schema.Union([
+  TrimmedNonEmptyString,
+  Schema.Boolean,
+]);
 type ProviderOptionSelectionValue = typeof ProviderOptionSelectionValue.Type;
 
 export const ProviderOptionSelection = Schema.Struct({
@@ -49,17 +54,23 @@ export const ProviderOptionSelection = Schema.Struct({
 });
 export type ProviderOptionSelection = typeof ProviderOptionSelection.Type;
 
-const LegacyProviderOptionSelectionsObject = Schema.Record(Schema.String, Schema.Unknown);
-
-const ProviderOptionSelectionsFromLegacyObject = LegacyProviderOptionSelectionsObject.pipe(
-  Schema.decodeTo(
-    Schema.Array(ProviderOptionSelection),
-    SchemaTransformation.transformEffect({
-      decode: (record) => Effect.succeed(coerceLegacyOptionsObjectToArray(record)),
-      encode: (selections) => Effect.succeed(canonicalSelectionsToLegacyObject(selections)),
-    }),
-  ),
+const LegacyProviderOptionSelectionsObject = Schema.Record(
+  Schema.String,
+  Schema.Unknown,
 );
+
+const ProviderOptionSelectionsFromLegacyObject =
+  LegacyProviderOptionSelectionsObject.pipe(
+    Schema.decodeTo(
+      Schema.Array(ProviderOptionSelection),
+      SchemaTransformation.transformEffect({
+        decode: (record) =>
+          Effect.succeed(coerceLegacyOptionsObjectToArray(record)),
+        encode: (selections) =>
+          Effect.succeed(canonicalSelectionsToLegacyObject(selections)),
+      }),
+    ),
+  );
 
 export const ProviderOptionSelections = Schema.Union([
   Schema.Array(ProviderOptionSelection),

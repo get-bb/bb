@@ -50,8 +50,13 @@ function extensionOf(mimeType: string): string {
 }
 
 /** The name to save a file under: its own, cleaned, or `stem` with the extension of its type. */
-export const nameToSave = (name: string | undefined, stem: string, mimeType: string): string =>
-  (name === undefined ? undefined : cleanFileName(name)) ?? `${stem}${extensionOf(mimeType)}`;
+export const nameToSave = (
+  name: string | undefined,
+  stem: string,
+  mimeType: string,
+): string =>
+  (name === undefined ? undefined : cleanFileName(name)) ??
+  `${stem}${extensionOf(mimeType)}`;
 
 /** A name as RFC 8187 writes it: UTF-8, and every byte but a few plain ones as `%XX`. */
 const extended = (name: string) =>
@@ -64,7 +69,10 @@ const extended = (name: string) =>
  * `Content-Disposition` for a file named `name` (as `nameToSave` gives it): `filename*` with the
  * name itself, and `filename` with only plain ASCII for whatever does not read the first.
  */
-export function contentDisposition(disposition: "inline" | "attachment", name: string): string {
+export function contentDisposition(
+  disposition: "inline" | "attachment",
+  name: string,
+): string {
   const plain = name.replace(/[^\x20-\x7e]|["\\%]/g, "_");
   return `${disposition}; filename="${plain}"; filename*=UTF-8''${extended(name)}`;
 }

@@ -3,7 +3,11 @@ import type { ChatMessage } from "@do-code/protocol";
 import { describe, expect, it } from "vitest";
 import { runsOf, threadRunsOf } from "../src/runs.ts";
 
-const user = (id: string, at: number, intent?: ChatMessage["intent"]): ChatMessage => ({
+const user = (
+  id: string,
+  at: number,
+  intent?: ChatMessage["intent"],
+): ChatMessage => ({
   id: `e_${id}`,
   clientId: id,
   role: "user",
@@ -12,7 +16,11 @@ const user = (id: string, at: number, intent?: ChatMessage["intent"]): ChatMessa
   createdAt: at,
   ...(intent === undefined ? {} : { intent }),
 });
-const reply = (id: string, at: number, extra: Partial<ChatMessage> = {}): ChatMessage => ({
+const reply = (
+  id: string,
+  at: number,
+  extra: Partial<ChatMessage> = {},
+): ChatMessage => ({
   id,
   role: "assistant",
   parts: [{ type: "text", text: "ok" }],
@@ -32,12 +40,18 @@ describe("the runs of a chat", () => {
   it("begin with a person's message, take what follows, and a steer joins the run at work", () => {
     const { runs, runOf, intents } = runsOf(
       {
-        messages: [user("u1", 1), reply("a1", 2, { status: "streaming" }), user("u2", 3)],
+        messages: [
+          user("u1", 1),
+          reply("a1", 2, { status: "streaming" }),
+          user("u2", 3),
+        ],
         busy: true,
       },
       { createdAt: 0 },
     );
-    expect(runs.map((run) => [run.id, run.members])).toEqual([["run:u1", [0, 1, 2]]]);
+    expect(runs.map((run) => [run.id, run.members])).toEqual([
+      ["run:u1", [0, 1, 2]],
+    ]);
     expect(intents).toEqual(["turn_start", undefined, "steer"]);
     expect(runOf[2]?.id).toBe("run:u1");
   });
@@ -84,7 +98,12 @@ describe("the runs of a chat", () => {
 
 describe("a steer the run had not taken, when it is stopped", () => {
   it("is a steer of the run at work while it waits, and a queued run once it came back to the queue", () => {
-    const steer = { id: "s1", text: "and also this", createdAt: 3, position: 0 };
+    const steer = {
+      id: "s1",
+      text: "and also this",
+      createdAt: 3,
+      position: 0,
+    };
     const busy = threadRunsOf(
       {
         messages: [user("u1", 1), reply("a1", 2, { status: "streaming" })],

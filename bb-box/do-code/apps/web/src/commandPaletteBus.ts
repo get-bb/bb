@@ -18,5 +18,8 @@ export function markCommandPaletteOpen(): () => void {
 
 /** For the palette: it counts as open while `isOpen` holds. */
 export function useCommandPaletteOpen(isOpen: boolean): void {
-  useLayoutEffect(() => (isOpen ? markCommandPaletteOpen() : undefined), [isOpen]);
+  useLayoutEffect(
+    () => (isOpen ? markCommandPaletteOpen() : undefined),
+    [isOpen],
+  );
 }

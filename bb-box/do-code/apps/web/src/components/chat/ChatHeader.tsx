@@ -1,10 +1,16 @@
 import { usePeopleReads } from "../docode/people/hooks"; // do-code
 import { ThreadPeople } from "../docode/people/ThreadPeople"; // do-code
 import { WhoSeesIt } from "../docode/people/WhoSeesIt"; // do-code
-import { AuthOrchestrationOperateScope, type ThreadId } from "@do-code/shared/types";
+import {
+  AuthOrchestrationOperateScope,
+  type ThreadId,
+} from "@do-code/shared/types";
 import { scopeThreadRef } from "~/model/environment";
 import type { EnvironmentProject } from "~/model/state/shell";
-import { isAtomCommandInterrupted, squashAtomCommandFailure } from "~/model/state/atomCommand";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "~/model/state/atomCommand";
 import { ChevronDownIcon } from "~/lib/icons";
 import {
   memo,
@@ -67,27 +73,40 @@ export const ChatHeader = memo(function ChatHeader({
   onNewThreadInProject,
   end,
 }: ChatHeaderProps) {
-  const activeProjectName = activeProject?.isScratch ? "No project" : activeProject?.title;
+  const activeProjectName = activeProject?.isScratch
+    ? "No project"
+    : activeProject?.title;
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
-  const interfaceFont = useClientSettings((settings) => settings.fontFamilySans);
+  const interfaceFont = useClientSettings(
+    (settings) => settings.fontFamilySans,
+  );
   const breadcrumbContainerRef = useRef<HTMLDivElement>(null);
   const [collapseParentTitle, setCollapseParentTitle] = useState(false);
   const activeThreadRef = scopeThreadRef(activeThreadId);
   // do-code: a reader of a teammate's thread does not rename it.
   const doCodeReads = usePeopleReads(activeThreadId);
-  const canOperateThread = useEnvironmentScope(AuthOrchestrationOperateScope) && !doCodeReads;
-  const updateThreadMetadata = useOrchestrationCommand(threadRowCommands.rename, {
-    reportFailure: false,
-  });
+  const canOperateThread =
+    useEnvironmentScope(AuthOrchestrationOperateScope) && !doCodeReads;
+  const updateThreadMetadata = useOrchestrationCommand(
+    threadRowCommands.rename,
+    {
+      reportFailure: false,
+    },
+  );
   const [renaming, setRenaming] = useState<{
     threadId: ThreadId;
     title: string;
   } | null>(null);
-  if (renaming !== null && (renaming.threadId !== activeThreadId || !canOperateThread)) {
+  if (
+    renaming !== null &&
+    (renaming.threadId !== activeThreadId || !canOperateThread)
+  ) {
     setRenaming(null);
   }
   const renamingTitle =
-    canOperateThread && renaming?.threadId === activeThreadId ? renaming.title : null;
+    canOperateThread && renaming?.threadId === activeThreadId
+      ? renaming.title
+      : null;
   const isRenamingTitle = renamingTitle !== null;
   useEffect(() => {
     const list = breadcrumbContainerRef.current?.querySelector("ol");
@@ -96,8 +115,12 @@ export const ChatHeader = memo(function ChatHeader({
       const gap = Number.parseFloat(getComputedStyle(list).columnGap) || 0;
       const width = Array.from(list.children).reduce(
         (total, item) => {
-          const label = item.querySelector('[data-slot="workspace-breadcrumb-text"]');
-          const ellipsis = item.querySelector("[data-parent-breadcrumb-ellipsis]");
+          const label = item.querySelector(
+            '[data-slot="workspace-breadcrumb-text"]',
+          );
+          const ellipsis = item.querySelector(
+            "[data-parent-breadcrumb-ellipsis]",
+          );
           return (
             total +
             (item.firstElementChild?.getBoundingClientRect().width ?? 0) +
@@ -130,7 +153,8 @@ export const ChatHeader = memo(function ChatHeader({
   ]);
   const renameCommittedRef = useRef(false);
   const startRename = () => {
-    if (!isServerThread || !readEnvironmentScope(AuthOrchestrationOperateScope)) return;
+    if (!isServerThread || !readEnvironmentScope(AuthOrchestrationOperateScope))
+      return;
     renameCommittedRef.current = false;
     setRenaming({
       threadId: activeThreadId,
@@ -140,20 +164,25 @@ export const ChatHeader = memo(function ChatHeader({
   const commitRename = (title: string) => {
     setRenaming(null);
     if (!readEnvironmentScope(AuthOrchestrationOperateScope)) return;
-    const resolution = resolveRenameCommit({ title, originalTitle: activeThreadTitle });
+    const resolution = resolveRenameCommit({
+      title,
+      originalTitle: activeThreadTitle,
+    });
     if (resolution.action === "noop") return;
-    void updateThreadMetadata({ threadId: activeThreadId, title: resolution.title }).then(
-      (result) => {
-        if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-          const error = squashAtomCommandFailure(result);
-          toastManager.add({
-            type: "error",
-            title: "Failed to rename thread",
-            description: error instanceof Error ? error.message : "An error occurred.",
-          });
-        }
-      },
-    );
+    void updateThreadMetadata({
+      threadId: activeThreadId,
+      title: resolution.title,
+    }).then((result) => {
+      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        toastManager.add({
+          type: "error",
+          title: "Failed to rename thread",
+          description:
+            error instanceof Error ? error.message : "An error occurred.",
+        });
+      }
+    });
   };
   const { openMenu, closeMenu } = useThreadActionMenu({
     threadRef: isServerThread ? activeThreadRef : null,
@@ -171,8 +200,13 @@ export const ChatHeader = memo(function ChatHeader({
     openTitleMenuNow();
   };
   const handleTitleDoubleClick = (event: ReactMouseEvent) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    if ((event.target as HTMLElement).closest("[data-thread-title-chevron]") !== null) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    if (
+      (event.target as HTMLElement).closest("[data-thread-title-chevron]") !==
+      null
+    )
+      return;
     closeMenu();
     startRename();
   };
@@ -267,7 +301,9 @@ export const ChatHeader = memo(function ChatHeader({
               aria-label={`Thread actions for ${activeThreadTitle}`}
               aria-haspopup="menu"
               onClick={openMenuFromTitle}
-              onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
+              onDoubleClick={
+                canOperateThread ? handleTitleDoubleClick : undefined
+              }
               className="group/thread-title inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <h2 className="min-w-0">

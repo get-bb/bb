@@ -45,17 +45,25 @@ function Composer({ dialog = false }: { dialog?: boolean }) {
           stashShortcutLabel="Ctrl+S"
           onRestore={(entry) => {
             setDraft(entry.prompt);
-            setEntries((current) => current.filter(({ id }) => id !== entry.id));
+            setEntries((current) =>
+              current.filter(({ id }) => id !== entry.id),
+            );
             setOpen(false);
           }}
           onDelete={(entry) => {
-            setEntries((current) => current.filter(({ id }) => id !== entry.id));
+            setEntries((current) =>
+              current.filter(({ id }) => id !== entry.id),
+            );
             if (entries.length === 1) setOpen(false);
           }}
           onClose={() => setOpen(false)}
         />
       )}
-      <Dialog isOpen={dialogOpen} onOpenChange={setDialogOpen} aria-label="Command palette">
+      <Dialog
+        isOpen={dialogOpen}
+        onOpenChange={setDialogOpen}
+        aria-label="Command palette"
+      >
         <input aria-label="Search commands" />
       </Dialog>
     </>
@@ -67,11 +75,14 @@ const stash = () => page.getByRole("list", { name: "Stashed prompts" });
 const restore = (prompt: string) =>
   page.getByRole("button", { name: `Restore stashed prompt: ${prompt}` });
 const press = (keys: string) => userEvent.keyboard(keys);
-const focus = (element: Element) => act(async () => (element as HTMLElement).focus());
+const focus = (element: Element) =>
+  act(async () => (element as HTMLElement).focus());
 
 it("leaves dialog, unrelated input and question button shortcuts alone while the stash is open", async () => {
   await using _screen = await render(<Composer dialog />);
-  const input = page.getByRole("textbox", { name: "Search commands" }).element();
+  const input = page
+    .getByRole("textbox", { name: "Search commands" })
+    .element();
   await focus(input);
 
   for (const key of [
@@ -81,7 +92,11 @@ it("leaves dialog, unrelated input and question button shortcuts alone while the
     { key: "Backspace", ctrlKey: true },
     { key: "Backspace", metaKey: true },
   ]) {
-    const event = new KeyboardEvent("keydown", { ...key, bubbles: true, cancelable: true });
+    const event = new KeyboardEvent("keydown", {
+      ...key,
+      bubbles: true,
+      cancelable: true,
+    });
     await act(async () => {
       input.dispatchEvent(event);
     });
@@ -95,16 +110,20 @@ it("leaves dialog, unrelated input and question button shortcuts alone while the
   await expect.element(editor()).toHaveValue("Unsent draft");
 
   await focus(page.getByRole("textbox", { name: "Search threads" }).element());
-  await press("{ArrowDown}{Enter}{Control>}{Backspace}{/Control}{Meta>}{Backspace}{/Meta}{Escape}");
+  await press(
+    "{ArrowDown}{Enter}{Control>}{Backspace}{/Control}{Meta>}{Backspace}{/Meta}{Escape}",
+  );
   expect(stash().element().textContent).toContain("first prompt");
   expect(stash().element().textContent).toContain("second prompt");
   await expect.element(editor()).toHaveValue("Unsent draft");
 
-  await focus(page.getByRole("button", { name: "Continue", exact: true }).element());
-  await press("{Enter}");
-  expect(page.getByRole("status", { name: "Answer" }).element().textContent).toBe(
-    "Selected: Continue",
+  await focus(
+    page.getByRole("button", { name: "Continue", exact: true }).element(),
   );
+  await press("{Enter}");
+  expect(
+    page.getByRole("status", { name: "Answer" }).element().textContent,
+  ).toBe("Selected: Continue");
   expect(stash().element().textContent).toContain("first prompt");
   expect(stash().element().textContent).toContain("second prompt");
   await press("{Control>}{Backspace}{/Control}{Meta>}{Backspace}{/Meta}");

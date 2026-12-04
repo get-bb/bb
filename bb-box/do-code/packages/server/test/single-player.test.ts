@@ -46,7 +46,9 @@ const machine = definePlugin({
   manifest: { id: "machines", name: "Machines", core: true },
   server(bb: ServerApi) {
     bb.implement(pictures.readMedia, async ({ kept }) => ({
-      data: btoa(kept === true ? "as it was shown" : "as it is now on the machine"),
+      data: btoa(
+        kept === true ? "as it was shown" : "as it is now on the machine",
+      ),
       mimeType: "image/png",
     }));
   },
@@ -79,7 +81,10 @@ const wordPlugin = definePlugin({
 });
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-async function until(what: () => boolean | Promise<boolean>, ms = 15_000): Promise<void> {
+async function until(
+  what: () => boolean | Promise<boolean>,
+  ms = 15_000,
+): Promise<void> {
   const end = Date.now() + ms;
   while (!(await what())) {
     if (Date.now() > end) throw new Error("Waited too long");
@@ -97,13 +102,19 @@ afterAll(async () => {
   await bb.close();
 });
 
-const rested = (state: { busy: boolean; status: string }) => !state.busy && state.status === "idle";
+const rested = (state: { busy: boolean; status: string }) =>
+  !state.busy && state.status === "idle";
 
 describe("a picture a reply showed from the creator's machine", () => {
   it("is what the thread kept of it to a reader, and read from the machine only for its creator", async () => {
-    const thread = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-      text: "shoot it",
-    });
+    const thread = await bb.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "shoot it",
+      },
+    );
     const served = async (who: string) => {
       const { url } = await bb.op<{ url: string }>(who, "pages.link", {
         kind: "media",
@@ -130,7 +141,9 @@ describe("what a page keeps", () => {
     via: [],
   });
   const keptOf = async (user: string) =>
-    (await bb.app.call(caller(user), users.kept, {})) as { items: { key: string }[] };
+    (await bb.app.call(caller(user), users.kept, {})) as {
+      items: { key: string }[];
+    };
 
   it("takes one of two writes that cross when only one fits, and keeps within its limit", async () => {
     const value = "x".repeat(MAX_KEPT_VALUE_BYTES);
@@ -141,9 +154,16 @@ describe("what a page keeps", () => {
     const crossing = await Promise.allSettled(
       ["one", "two"].map((key) => bb.op("maya", "users.keep", { key, value })),
     );
-    expect(crossing.map((one) => one.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(crossing.map((one) => one.status).sort()).toEqual([
+      "fulfilled",
+      "rejected",
+    ]);
     expect(
-      (crossing.find((one) => one.status === "rejected") as PromiseRejectedResult).reason,
+      (
+        crossing.find(
+          (one) => one.status === "rejected",
+        ) as PromiseRejectedResult
+      ).reason,
     ).toMatchObject({ message: "That is more than a page keeps in all." });
     expect((await keptOf("maya")).items).toHaveLength(fits);
   });
@@ -162,9 +182,14 @@ describe("what a page keeps", () => {
 describe("a thread whose creator is no longer a member", () => {
   it("does not run, nor start anything under it, and says why", async () => {
     await bb.person("ann");
-    const thread = await bb.api<ThreadSummary>("ann", "POST", "/api/v1/threads", {
-      text: "first words",
-    });
+    const thread = await bb.api<ThreadSummary>(
+      "ann",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "first words",
+      },
+    );
     await bb.follow("ann", thread.id, rested);
     await bb.remove("ann");
     // The app's own work in it, which runs as its creator, as everything in it does.
@@ -175,24 +200,36 @@ describe("a thread whose creator is no longer a member", () => {
         requestId: "after-removal",
       }),
     ).rejects.toMatchObject({
-      message: "Ann created this thread and is no longer a member here, so it cannot run.",
+      message:
+        "Ann created this thread and is no longer a member here, so it cannot run.",
     });
     await expect(
-      bb.app.call(SYSTEM_CALLER, threads.create, { parentId: thread.id, text: "a sub-thread" }),
+      bb.app.call(SYSTEM_CALLER, threads.create, {
+        parentId: thread.id,
+        text: "a sub-thread",
+      }),
     ).rejects.toMatchObject({
       message: "Ann is no longer a member here, so nothing more runs as them.",
     });
     const state = await bb.follow("maya", thread.id, rested);
-    expect(state.messages.map((one) => one.role)).toEqual(["user", "assistant"]);
+    expect(state.messages.map((one) => one.role)).toEqual([
+      "user",
+      "assistant",
+    ]);
   });
 });
 
 describe("a tree of threads", () => {
   it("has its top's audience: what it starts is as shared or private as it is, and changed only there", async () => {
-    const top = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-      text: "first words",
-      private: false,
-    });
+    const top = await bb.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "first words",
+        private: false,
+      },
+    );
     await bb.follow("sawyer", top.id, rested);
     // Started under it, asked to be private: it is shared, as its top is.
     const child = (await bb.app.call(SYSTEM_CALLER, threads.create, {
@@ -201,15 +238,22 @@ describe("a tree of threads", () => {
     })) as ThreadSummary;
     expect(child.private).toBe(false);
     // Made private by itself it would be listed, and its requests copied, by a shared thread.
-    const narrowed = await bb.request("sawyer", "PATCH", `/api/v1/threads/${child.id}`, {
-      private: true,
-    });
+    const narrowed = await bb.request(
+      "sawyer",
+      "PATCH",
+      `/api/v1/threads/${child.id}`,
+      {
+        private: true,
+      },
+    );
     expect(narrowed.status).toBe(409);
     expect(JSON.stringify(await narrowed.json())).toContain(
       "This thread is shared or private as the thread that started it is. Change that one.",
     );
     // Changed at its top, it changes all through.
-    await bb.api("sawyer", "PATCH", `/api/v1/threads/${top.id}`, { private: true });
+    await bb.api("sawyer", "PATCH", `/api/v1/threads/${top.id}`, {
+      private: true,
+    });
     const below = (await bb.app.call(SYSTEM_CALLER, threads.get, {
       threadId: child.id,
     })) as ThreadSummary;
@@ -231,14 +275,22 @@ describe("a tree of threads", () => {
     ).rejects.toMatchObject({
       message: "The thread this would be started under is not here any more.",
     });
-    const top = await bb.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-      text: "first words",
-      private: false,
-    });
+    const top = await bb.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "first words",
+        private: false,
+      },
+    );
     await bb.follow("sawyer", top.id, rested);
     await bb.api("sawyer", "DELETE", `/api/v1/threads/${top.id}`);
     await expect(
-      bb.app.call(SYSTEM_CALLER, threads.create, { parentId: top.id, kind: "schedule" }),
+      bb.app.call(SYSTEM_CALLER, threads.create, {
+        parentId: top.id,
+        kind: "schedule",
+      }),
     ).rejects.toMatchObject({
       message: "The thread this would be started under is not here any more.",
     });
@@ -275,17 +327,27 @@ describe("a thread deleted while something is made under it", () => {
   });
 
   it("takes that with it too", async () => {
-    const top = await racing.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {
-      text: "first words",
-    });
+    const top = await racing.api<ThreadSummary>(
+      "sawyer",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "first words",
+      },
+    );
     await racing.follow("sawyer", top.id, rested);
     underway = top.id;
     await racing.api("sawyer", "DELETE", `/api/v1/threads/${top.id}`);
     expect(underway).toBeNull();
     expect(
-      await racing.platform.db.all("SELECT id FROM docode_threads WHERE parent_id = ?", top.id),
+      await racing.platform.db.all(
+        "SELECT id FROM docode_threads WHERE parent_id = ?",
+        top.id,
+      ),
     ).toEqual([]);
-    expect(await racing.platform.db.all("SELECT id FROM docode_threads")).toEqual([]);
+    expect(
+      await racing.platform.db.all("SELECT id FROM docode_threads"),
+    ).toEqual([]);
   });
 });
 
@@ -313,15 +375,22 @@ describe("work of a creator who is gone", () => {
   it("is not taken up again when the thread is read, nor when it wakes, nor queued", async () => {
     const faux = here.platform.models.faux!;
     const before = faux.state.callCount;
-    const thread = await here.api<ThreadSummary>("ann", "POST", "/api/v1/threads", {
-      text: "/fail 529 overloaded",
-      private: false,
-    });
+    const thread = await here.api<ThreadSummary>(
+      "ann",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "/fail 529 overloaded",
+        private: false,
+      },
+    );
     // The first try failed, and the next one sleeps for its backoff.
     await until(() => faux.state.callCount > before);
     await sleep(100);
     const tries = faux.state.callCount;
-    const due = (here.platform.threads as NodeActorNamespace).alarmAt(thread.id)!;
+    const due = (here.platform.threads as NodeActorNamespace).alarmAt(
+      thread.id,
+    )!;
     expect(due).toBeGreaterThan(Date.now());
     expect(await here.evictThread(thread.id)).toBe(true);
     await removeMember(here.platform.db, "ann");
@@ -336,12 +405,15 @@ describe("work of a creator who is gone", () => {
         delivery: "queue",
       }),
     ).rejects.toMatchObject({
-      message: "Ann created this thread and is no longer a member here, so it cannot run.",
+      message:
+        "Ann created this thread and is no longer a member here, so it cannot run.",
     });
     // Past the end of the backoff, and the wake-up that was set for it: no second try.
     await sleep(Math.max(0, due - Date.now()) + 1_500);
     expect(faux.state.callCount).toBe(tries);
-    expect((here.platform.threads as NodeActorNamespace).alarmAt(thread.id)).toBeNull();
+    expect(
+      (here.platform.threads as NodeActorNamespace).alarmAt(thread.id),
+    ).toBeNull();
     const state = await here.api<{ queued: unknown[] }>(
       "jon",
       "GET",
@@ -351,18 +423,29 @@ describe("work of a creator who is gone", () => {
   }, 30_000);
 
   it("is given no turn by a plugin's word coming back", async () => {
-    const thread = await here.api<ThreadSummary>("bo", "POST", "/api/v1/threads", {
-      text: "first words",
-      private: false,
-    });
+    const thread = await here.api<ThreadSummary>(
+      "bo",
+      "POST",
+      "/api/v1/threads",
+      {
+        text: "first words",
+        private: false,
+      },
+    );
     await here.follow("bo", thread.id, rested);
     const faux = here.platform.models.faux!;
     const tries = faux.state.callCount;
     await removeMember(here.platform.db, "bo");
-    await here.app.call(SYSTEM_CALLER, word.back, { threadId: thread.id, key: "ended" });
+    await here.app.call(SYSTEM_CALLER, word.back, {
+      threadId: thread.id,
+      key: "ended",
+    });
     await sleep(500);
     expect(faux.state.callCount).toBe(tries);
     const state = await here.follow("jon", thread.id, rested);
-    expect(state.messages.map((one) => one.role)).toEqual(["user", "assistant"]);
+    expect(state.messages.map((one) => one.role)).toEqual([
+      "user",
+      "assistant",
+    ]);
   });
 });

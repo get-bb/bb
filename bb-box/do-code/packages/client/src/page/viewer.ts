@@ -27,5 +27,6 @@ export type PersonHubs = {
 /** Sequences from the clock, always rising. `after`: the one given is past one numbered elsewhere. */
 export function sequenceClock(): (after?: number) => number {
   let last = 0;
-  return (after = 0) => (last = Math.max(last + 1, Date.now() * 1000, after + 1));
+  return (after = 0) =>
+    (last = Math.max(last + 1, Date.now() * 1000, after + 1));
 }

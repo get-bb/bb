@@ -68,7 +68,12 @@ export class SharedWatch<V> {
     const watch = await this.#open();
     this.opened++;
     const first = watch.value;
-    const share: Share<V> = { watch, value: first, listeners: new Set(), done: false };
+    const share: Share<V> = {
+      watch,
+      value: first,
+      listeners: new Set(),
+      done: false,
+    };
     watch.start(async (call) => {
       if (call.kind !== "value") return;
       share.value = call.value;

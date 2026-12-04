@@ -32,7 +32,9 @@ const gated = definePlugin({
           parameters: Type.Object({ name: Type.String() }),
           execute: async ({ name }, _api, context) => {
             const stopped = new Promise<void>((resolve) =>
-              context.abortSignal?.addEventListener("abort", () => resolve(), { once: true }),
+              context.abortSignal?.addEventListener("abort", () => resolve(), {
+                once: true,
+              }),
             );
             await Promise.race([gate(name).promise, stopped]);
             return { output: [{ type: "text", text: `${name} opened` }] };
@@ -61,19 +63,29 @@ async function server(dataDir: string): Promise<TestDeployment> {
   return bb;
 }
 
-const users = (state: ThreadState) => state.messages.filter((message) => message.role === "user");
+const users = (state: ThreadState) =>
+  state.messages.filter((message) => message.role === "user");
 const atRest = (state: ThreadState) =>
-  !state.busy && state.status === "idle" && state.messages.at(-1)?.role === "assistant";
+  !state.busy &&
+  state.status === "idle" &&
+  state.messages.at(-1)?.role === "assistant";
 const running = (state: ThreadState) =>
   state.messages.some((message) =>
-    message.parts.some((part) => part.type === "tool" && part.status === "running"),
+    message.parts.some(
+      (part) => part.type === "tool" && part.status === "running",
+    ),
   );
 
 /** A server with a thread whose run waits at the gate `name`. */
 async function heldRun(name: string) {
   const dataDir = mkdtempSync(join(tmpdir(), "docode-steer-crash-"));
   const first = await server(dataDir);
-  const thread = await first.api<ThreadSummary>("sawyer", "POST", "/api/v1/threads", {});
+  const thread = await first.api<ThreadSummary>(
+    "sawyer",
+    "POST",
+    "/api/v1/threads",
+    {},
+  );
   const send = (bb: TestDeployment, text: string, more: object = {}) =>
     bb.request("sawyer", "POST", `/api/v1/threads/${thread.id}/messages`, {
       text,
@@ -94,9 +106,12 @@ function dieAt<K extends "takeBack" | "steered">(
   when: (...args: Parameters<ThreadQueue[K]>) => boolean = () => true,
 ): Promise<void> {
   const reached = Promise.withResolvers<void>();
-  const real = ThreadQueue.prototype[method] as (...args: unknown[]) => Promise<void>;
+  const real = ThreadQueue.prototype[method] as (
+    ...args: unknown[]
+  ) => Promise<void>;
   const dying = function (this: ThreadQueue, ...args: unknown[]) {
-    if (!when(...(args as Parameters<ThreadQueue[K]>))) return real.apply(this, args);
+    if (!when(...(args as Parameters<ThreadQueue[K]>)))
+      return real.apply(this, args);
     reached.resolve();
     return new Promise<never>(() => {});
   };
@@ -111,7 +126,9 @@ it("a steer a held stop took out of the run is held after a death before it was 
   // The stop takes the steer out of the run, and dies before the queue has it.
   const died = dieAt("takeBack", (_taken, back) => back.length > 0);
   void first
-    .request("sawyer", "POST", `/api/v1/threads/${thread.id}/stop`, { holdQueue: true })
+    .request("sawyer", "POST", `/api/v1/threads/${thread.id}/stop`, {
+      holdQueue: true,
+    })
     .catch(() => undefined);
   await died;
   await first.close();
@@ -123,17 +140,24 @@ it("a steer a held stop took out of the run is held after a death before it was 
     "sawyer",
     thread.id,
     (state) =>
-      atRest(state) && (users(state).length > 1 || state.queued.some((one) => one.held === true)),
+      atRest(state) &&
+      (users(state).length > 1 ||
+        state.queued.some((one) => one.held === true)),
   );
   expect(users(state)).toHaveLength(1);
   expect(state.queued).toMatchObject([{ id: "k1-s", held: true }]);
 
   // Let go, it is sent, once.
-  await second.api("sawyer", "POST", `/api/v1/threads/${thread.id}/queue/resume`);
+  await second.api(
+    "sawyer",
+    "POST",
+    `/api/v1/threads/${thread.id}/queue/resume`,
+  );
   const sent = await second.follow(
     "sawyer",
     thread.id,
-    (state) => atRest(state) && state.queued.length === 0 && users(state).length === 2,
+    (state) =>
+      atRest(state) && state.queued.length === 0 && users(state).length === 2,
   );
   expect(users(sent)[1]).toMatchObject({ clientId: "k1-s" });
 });
@@ -142,13 +166,17 @@ it("a steer taken by the run before a death that kept its note from being writte
   const { dataDir, first, thread, send } = await heldRun("k1-admit");
   // The harness takes the steer, and the server dies before the thread notes it.
   const died = dieAt("steered");
-  void send(first, "steer unnoted", { messageId: "k1-t" }).catch(() => undefined);
+  void send(first, "steer unnoted", { messageId: "k1-t" }).catch(
+    () => undefined,
+  );
   await died;
   await first.close();
   vi.restoreAllMocks();
 
   const second = await server(dataDir);
-  await second.api("sawyer", "POST", `/api/v1/threads/${thread.id}/stop`, { holdQueue: true });
+  await second.api("sawyer", "POST", `/api/v1/threads/${thread.id}/stop`, {
+    holdQueue: true,
+  });
   const state = await second.follow(
     "sawyer",
     thread.id,
@@ -163,19 +191,28 @@ it("a steer noted before a death that kept the harness from having it is forgott
   // The thread notes the steer, and the server dies before the harness has it.
   const died = Promise.withResolvers<void>();
   const real = ThreadQueue.prototype.steering;
-  const dying = async function (this: ThreadQueue, ...args: Parameters<ThreadQueue["steering"]>) {
+  const dying = async function (
+    this: ThreadQueue,
+    ...args: Parameters<ThreadQueue["steering"]>
+  ) {
     await real.apply(this, args);
     died.resolve();
     return new Promise<never>(() => {});
   };
-  vi.spyOn(ThreadQueue.prototype, "steering").mockImplementation(dying as never);
-  void send(first, "steer unsent", { messageId: "k1-u" }).catch(() => undefined);
+  vi.spyOn(ThreadQueue.prototype, "steering").mockImplementation(
+    dying as never,
+  );
+  void send(first, "steer unsent", { messageId: "k1-u" }).catch(
+    () => undefined,
+  );
   await died.promise;
   await first.close();
   vi.restoreAllMocks();
 
   const second = await server(dataDir);
-  await second.api("sawyer", "POST", `/api/v1/threads/${thread.id}/stop`, { holdQueue: true });
+  await second.api("sawyer", "POST", `/api/v1/threads/${thread.id}/stop`, {
+    holdQueue: true,
+  });
   const stopped = await second.follow("sawyer", thread.id, atRest);
   expect(users(stopped)).toHaveLength(1);
   expect(stopped.queued).toEqual([]);

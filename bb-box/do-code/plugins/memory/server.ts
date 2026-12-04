@@ -31,7 +31,10 @@ import {
  * One in the server's store, and a person's memory is this document in their own store, which
  * is why there is one definition.
  */
-const NotesDoc = doc<MemoryDoc>("memory.notes", () => ({ notes: "", places: [] }));
+const NotesDoc = doc<MemoryDoc>("memory.notes", () => ({
+  notes: "",
+  places: [],
+}));
 
 /** How long a thread trusts what it read, so that a prompt is not a read of two documents. */
 const FRESH_MS = 5_000;
@@ -40,13 +43,19 @@ type Problem = { code: FailureCode; message: string };
 /** What a change says of itself. It cannot throw: it may be run more than once, on a copy. */
 type Outcome = { problem: Problem } | { saved: MemoryDoc };
 
-const problem = (code: FailureCode, message: string): Outcome => ({ problem: { code, message } });
+const problem = (code: FailureCode, message: string): Outcome => ({
+  problem: { code, message },
+});
 // Copied out of the draft, which cannot be read once the change has settled.
 const saved = (state: MemoryDoc): Outcome => ({
-  saved: { notes: state.notes, places: state.places.map((place) => ({ ...place })) },
+  saved: {
+    notes: state.notes,
+    places: state.places.map((place) => ({ ...place })),
+  },
 });
 
-const lines = (text: string) => text.split("\n").filter((line) => line.trim() !== "");
+const lines = (text: string) =>
+  text.split("\n").filter((line) => line.trim() !== "");
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 const sameName = (name: string) => {
   const wanted = name.trim().toLowerCase();
@@ -65,7 +74,11 @@ function setNotes(state: MemoryDoc, text: string): Outcome {
 
 function editNotes(
   state: MemoryDoc,
-  edit: { action: "add" | "replace" | "remove"; content?: string; match?: string },
+  edit: {
+    action: "add" | "replace" | "remove";
+    content?: string;
+    match?: string;
+  },
 ): Outcome {
   const content = edit.content === undefined ? "" : oneLine(edit.content);
   if (edit.action !== "remove" && content === "") {
@@ -80,10 +93,16 @@ function editNotes(
     if (kept.includes(content)) return saved(state);
     kept.push(content);
   } else {
-    const found = kept.flatMap((line, index) => (line.includes(match) ? [index] : []));
-    if (found.length === 0) return problem("not_found", `No line contains "${match}".`);
+    const found = kept.flatMap((line, index) =>
+      line.includes(match) ? [index] : [],
+    );
+    if (found.length === 0)
+      return problem("not_found", `No line contains "${match}".`);
     if (found.length > 1) {
-      return problem("conflict", `${found.length} lines contain "${match}"; be more specific.`);
+      return problem(
+        "conflict",
+        `${found.length} lines contain "${match}"; be more specific.`,
+      );
     }
     if (edit.action === "replace") kept[found[0]!] = content;
     else kept.splice(found[0]!, 1);
@@ -137,14 +156,16 @@ function setPlace(state: MemoryDoc, input: Place, at: number): Outcome {
 /** Say a place was used to start work just now (\`at\`), so that it counts as recent. */
 function usePlace(state: MemoryDoc, name: string, at: number): Outcome {
   const place = state.places.find(sameName(name));
-  if (place === undefined) return problem("not_found", `There is no place called "${name}".`);
+  if (place === undefined)
+    return problem("not_found", `There is no place called "${name}".`);
   place.touchedAt = at;
   return saved(state);
 }
 
 function removePlace(state: MemoryDoc, name: string): Outcome {
   const index = state.places.findIndex(sameName(name));
-  if (index === -1) return problem("not_found", `There is no place called "${name}".`);
+  if (index === -1)
+    return problem("not_found", `There is no place called "${name}".`);
   state.places.splice(index, 1);
   return saved(state);
 }
@@ -161,14 +182,20 @@ export const OWNER_ONLY =
 /** Said after what was meant for the workspace's memory was saved for the thread's owner instead. */
 export const MOVED = `${NOT_SHARED} It was saved to the memory of the person who started this thread instead, which only the threads they start read.`;
 
-const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] });
-const refused = (value: string) => ({ ...text(value), isError: true });
-const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-const ScopeParam = Type.Union([Type.Literal("person"), Type.Literal("workspace")], {
-  description:
-    '"person": the memory of whoever started this thread, which goes with every thread they start; "workspace": shared by everyone in the workspace, and changed only in threads the workspace\'s owner started (anywhere else, write to "person"). Needed where there are two; leave it out where only one memory can be written (a private thread, a thread no person started).',
+const text = (value: string) => ({
+  output: [{ type: "text" as const, text: value }],
 });
+const refused = (value: string) => ({ ...text(value), isError: true });
+const reason = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+const ScopeParam = Type.Union(
+  [Type.Literal("person"), Type.Literal("workspace")],
+  {
+    description:
+      '"person": the memory of whoever started this thread, which goes with every thread they start; "workspace": shared by everyone in the workspace, and changed only in threads the workspace\'s owner started (anywhere else, write to "person"). Needed where there are two; leave it out where only one memory can be written (a private thread, a thread no person started).',
+  },
+);
 
 /**
  * The scope a write means when none was given, where only one memory can be meant: a private
@@ -176,7 +203,10 @@ const ScopeParam = Type.Union([Type.Literal("person"), Type.Literal("workspace")
  * thread everyone reads there are two, and guessing would put a note where it was not meant, so
  * it is asked.
  */
-function implied(where: { private: boolean; person: string | null }): Scope | undefined {
+function implied(where: {
+  private: boolean;
+  person: string | null;
+}): Scope | undefined {
   if (where.person === null) return "workspace";
   if (where.private) return "person";
   return undefined;
@@ -218,14 +248,20 @@ export const memoryPlugin = definePlugin({
       ): Promise<Memory> => {
         if (scope === "workspace" && caller.role === "member") {
           if (caller.door !== "agent") {
-            deny("Only the owner changes everyone's memory. Your own memory is yours to change.");
+            deny(
+              "Only the owner changes everyone's memory. Your own memory is yours to change.",
+            );
           }
-          if (caller.user !== null && (await bb.person(caller.user))?.role !== "owner") {
+          if (
+            caller.user !== null &&
+            (await bb.person(caller.user))?.role !== "owner"
+          ) {
             deny(OWNER_ONLY);
           }
         }
         const outcome = await notes.update(edit);
-        if ("problem" in outcome) return fail(outcome.problem.code, outcome.problem.message);
+        if ("problem" in outcome)
+          return fail(outcome.problem.code, outcome.problem.message);
         bb.emit(memory.changed, { scope });
         return view(outcome.saved);
       };
@@ -237,13 +273,18 @@ export const memoryPlugin = definePlugin({
       bb.implement(memory.editNotes, (input, { caller }) =>
         change(caller, (state) => editNotes(state, input)),
       );
-      bb.implement(memory.setPlace, ({ scope: _scope, ...place }, { caller }) => {
-        const at = bb.now();
-        return change(caller, (state) => setPlace(state, place, at));
-      });
+      bb.implement(
+        memory.setPlace,
+        ({ scope: _scope, ...place }, { caller }) => {
+          const at = bb.now();
+          return change(caller, (state) => setPlace(state, place, at));
+        },
+      );
       bb.implement(memory.usePlace, async (input) => {
         const at = bb.now();
-        const outcome = await notes.update((state) => usePlace(state, input.name, at));
+        const outcome = await notes.update((state) =>
+          usePlace(state, input.name, at),
+        );
         if ("problem" in outcome) return { used: false };
         bb.emit(memory.changed, { scope });
         return { used: true };
@@ -280,7 +321,10 @@ export const memoryPlugin = definePlugin({
         return keep(await bb.call(memory.read, { scope }));
       } catch (error) {
         // A prompt is not worth failing a turn for: say what was known last, or nothing.
-        bb.log.warn("Memory could not be read", { scope, reason: reason(error) });
+        bb.log.warn("Memory could not be read", {
+          scope,
+          reason: reason(error),
+        });
         return (
           had?.value ?? {
             scope,
@@ -308,7 +352,9 @@ export const memoryPlugin = definePlugin({
       given: Scope | undefined,
       adds: boolean,
       action: string,
-    ): Promise<{ scope: Scope; label: string; moved: string } | { error: string }> => {
+    ): Promise<
+      { scope: Scope; label: string; moved: string } | { error: string }
+    > => {
       const person = await starter();
       const info = await thread.info();
       const scope = given ?? implied({ private: info.private, person });
@@ -346,7 +392,8 @@ export const memoryPlugin = definePlugin({
       };
     };
 
-    const used = (value: Memory) => `${value.notes.length}/${value.limits.notes} characters`;
+    const used = (value: Memory) =>
+      `${value.notes.length}/${value.limits.notes} characters`;
 
     bb.agent.extend({
       sections: [
@@ -375,29 +422,47 @@ export const memoryPlugin = definePlugin({
             scope: Type.Optional(ScopeParam),
             content: Type.Optional(
               Type.String({
-                description: "The line, for add and replace. All the notes, for rewrite.",
+                description:
+                  "The line, for add and replace. All the notes, for rewrite.",
               }),
             ),
             match: Type.Optional(
-              Type.String({ description: "Text that picks the line, for replace and remove." }),
+              Type.String({
+                description:
+                  "Text that picks the line, for replace and remove.",
+              }),
             ),
           }),
           replay: "safe",
           execute: async (args) => {
-            const to = await target(args.scope, args.action === "add", args.action);
+            const to = await target(
+              args.scope,
+              args.action === "add",
+              args.action,
+            );
             if ("error" in to) return refused(to.error);
             const { scope } = to;
             try {
               if (args.action === "rewrite") {
-                if (args.content === undefined) return refused('"rewrite" needs content.');
-                const now = keep(await bb.call(memory.setNotes, { scope, notes: args.content }));
-                return text(`Saved. All of ${to.label} was replaced: ${used(now)}.`);
+                if (args.content === undefined)
+                  return refused('"rewrite" needs content.');
+                const now = keep(
+                  await bb.call(memory.setNotes, {
+                    scope,
+                    notes: args.content,
+                  }),
+                );
+                return text(
+                  `Saved. All of ${to.label} was replaced: ${used(now)}.`,
+                );
               }
               const now = keep(
                 await bb.call(memory.editNotes, {
                   scope,
                   action: args.action,
-                  ...(args.content === undefined ? {} : { content: args.content }),
+                  ...(args.content === undefined
+                    ? {}
+                    : { content: args.content }),
                   ...(args.match === undefined ? {} : { match: args.match }),
                 }),
               );
@@ -425,7 +490,8 @@ export const memoryPlugin = definePlugin({
             ),
             name: Type.Optional(
               Type.String({
-                description: "What people call it, for example bb-150k. For save and remove.",
+                description:
+                  "What people call it, for example bb-150k. For save and remove.",
                 maxLength: PLACE_FIELD_LIMITS.name,
               }),
             ),
@@ -444,7 +510,8 @@ export const memoryPlugin = definePlugin({
             ),
             clone: Type.Optional(
               Type.String({
-                description: "An address to clone it from, where it is not on a machine yet.",
+                description:
+                  "An address to clone it from, where it is not on a machine yet.",
                 maxLength: PLACE_FIELD_LIMITS.clone,
               }),
             ),
@@ -456,7 +523,8 @@ export const memoryPlugin = definePlugin({
             ),
             setup: Type.Optional(
               Type.String({
-                description: "How to set up a fresh copy, for example pnpm install.",
+                description:
+                  "How to set up a fresh copy, for example pnpm install.",
                 maxLength: PLACE_FIELD_LIMITS.setup,
               }),
             ),
@@ -477,16 +545,23 @@ export const memoryPlugin = definePlugin({
               const own = person === null ? null : await load("person");
               const known: ScopedPlace[] = [
                 ...shared.places.map((one): ScopedPlace =>
-                  own === null ? { place: one } : { place: one, scope: "workspace" },
+                  own === null
+                    ? { place: one }
+                    : { place: one, scope: "workspace" },
                 ),
-                ...(own?.places ?? []).map((one): ScopedPlace => ({ place: one, scope: "person" })),
+                ...(own?.places ?? []).map((one): ScopedPlace => ({
+                  place: one,
+                  scope: "person",
+                })),
               ];
               const lines = (found: ScopedPlace[]) =>
                 found.map((one) => placeLine(one.place, one.scope)).join("\n");
               if (known.length === 0) return text("No places are saved yet.");
               if (args.action === "list") return text(lines(byRecency(known)));
               if (args.query === undefined || args.query.trim() === "") {
-                return refused('"search" needs a query: words to find in a place.');
+                return refused(
+                  '"search" needs a query: words to find in a place.',
+                );
               }
               const found = searchPlaces(known, args.query);
               return text(
@@ -495,31 +570,55 @@ export const memoryPlugin = definePlugin({
                   : `${found.length} of ${known.length} places match:\n${lines(found)}`,
               );
             }
-            if (args.name === undefined) return refused(`"${args.action}" needs a name.`);
-            const to = await target(args.scope, args.action === "save", args.action);
+            if (args.name === undefined)
+              return refused(`"${args.action}" needs a name.`);
+            const to = await target(
+              args.scope,
+              args.action === "save",
+              args.action,
+            );
             if ("error" in to) return refused(to.error);
             const { scope } = to;
             try {
               if (args.action === "remove") {
-                const now = keep(await bb.call(memory.removePlace, { scope, name: args.name }));
+                const now = keep(
+                  await bb.call(memory.removePlace, { scope, name: args.name }),
+                );
                 return text(
                   `Removed "${args.name}" from ${to.label}, which now holds ${now.places.length} ${now.places.length === 1 ? "place" : "places"}.`,
                 );
               }
-              const { action: _action, scope: _scope, query: _query, name, ...fields } = args;
+              const {
+                action: _action,
+                scope: _scope,
+                query: _query,
+                name,
+                ...fields
+              } = args;
               // The machine is saved by its id beside its name, as everything saved about a
               // computer is; one this thread cannot use is saved by its name alone.
               const machine =
                 fields.machine === undefined || fields.machine.trim() === ""
                   ? {}
                   : await bb
-                      .call(machines.find, { threadId: thread.id, computer: fields.machine })
+                      .call(machines.find, {
+                        threadId: thread.id,
+                        computer: fields.machine,
+                      })
                       .then(
-                        (found) => ({ machine: found.name, machineId: found.id }),
+                        (found) => ({
+                          machine: found.name,
+                          machineId: found.id,
+                        }),
                         () => ({}),
                       );
               const now = keep(
-                await bb.call(memory.setPlace, { scope, name, ...fields, ...machine }),
+                await bb.call(memory.setPlace, {
+                  scope,
+                  name,
+                  ...fields,
+                  ...machine,
+                }),
               );
               const place = now.places.find(sameName(name!));
               return text(

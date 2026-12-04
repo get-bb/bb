@@ -27,7 +27,8 @@ export type ComputersSeen = {
 
 export function computersSeen(
   follow: Follow,
-  wait: (then: () => void, ms: number) => void = (then, ms) => void setTimeout(then, ms),
+  wait: (then: () => void, ms: number) => void = (then, ms) =>
+    void setTimeout(then, ms),
 ): ComputersSeen {
   let seen = 0;
   const listeners = new Set<() => void>();
@@ -67,7 +68,8 @@ export function computersSeen(
 }
 
 let made: ComputersSeen | undefined;
-const seenHere = () => (made ??= computersSeen((handlers) => thisPage().followComputers(handlers)));
+const seenHere = () =>
+  (made ??= computersSeen((handlers) => thisPage().followComputers(handlers)));
 
 /** The count of `computersSeen`, for this page: a key to read a computer again by. */
 export function useComputersSeen(): number {

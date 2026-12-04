@@ -11,7 +11,12 @@ import {
 
 import { cn } from "~/lib/utils";
 
-export type ComposerBannerVariant = "default" | "error" | "info" | "success" | "warning";
+export type ComposerBannerVariant =
+  | "default"
+  | "error"
+  | "info"
+  | "success"
+  | "warning";
 
 /**
  * Renders `props` onto `render` (an element such as `<li />` or `<button type="button" />`)
@@ -19,7 +24,9 @@ export type ComposerBannerVariant = "default" | "error" | "info" | "success" | "
  * otherwise.
  */
 function renderAs(
-  render: ReactElement<HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> }> | undefined,
+  render:
+    | ReactElement<HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> }>
+    | undefined,
   props: HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> },
 ) {
   if (!render) return <div {...(props as ComponentProps<"div">)} />;
@@ -156,8 +163,10 @@ function Root({
     <Surface
       className={cn(
         "min-w-0 px-1 py-(--composer-banner-padding-block) after:block after:h-(--chat-composer-attachment-overlap) text-xs/4 [--composer-banner-icon-column:--spacing(7)] [--composer-banner-padding-block:--spacing(1)] sm:[--composer-banner-icon-column:--spacing(6)]",
-        density === "comfortable" && "[--composer-banner-padding-block:--spacing(1.25)]",
-        density === "spacious" && "px-3 [--composer-banner-padding-block:--spacing(3)]",
+        density === "comfortable" &&
+          "[--composer-banner-padding-block:--spacing(1.25)]",
+        density === "spacious" &&
+          "px-3 [--composer-banner-padding-block:--spacing(3)]",
         width === "content" ? "w-fit max-w-full flex-none" : "@container",
         className,
       )}
@@ -191,7 +200,11 @@ function Row({
     "data-composer-banner-row": "true",
     "data-composer-banner-layout": layout,
   };
-  return renderAs(render, { ...props, ...rowProps, className: cn(rowProps.className) });
+  return renderAs(render, {
+    ...props,
+    ...rowProps,
+    className: cn(rowProps.className),
+  });
 }
 
 function Icon({ className, ...props }: ComponentProps<"span">) {
@@ -243,14 +256,20 @@ function Actions({ className, ...props }: ComponentProps<"span">) {
 function Children({ className, render, ...props }: RenderProps) {
   return renderAs(render, {
     ...props,
-    className: cn("grid gap-px [&_[data-composer-banner-row]]:min-h-5", className),
+    className: cn(
+      "grid gap-px [&_[data-composer-banner-row]]:min-h-5",
+      className,
+    ),
   });
 }
 
 function Scroll({ className, children, ...props }: ComponentProps<"div">) {
   return (
     <div
-      className={cn("max-h-[min(24rem,40dvh)] overflow-y-auto overscroll-contain", className)}
+      className={cn(
+        "max-h-[min(24rem,40dvh)] overflow-y-auto overscroll-contain",
+        className,
+      )}
       {...props}
     >
       {children}
@@ -281,7 +300,10 @@ function ToggleIcon({ expanded }: { expanded: boolean }) {
       className="pointer-events-none flex size-6 items-center justify-center text-muted-foreground"
     >
       <ChevronDownIcon
-        className={cn("size-3.5 transition-transform duration-150", !expanded && "rotate-180")}
+        className={cn(
+          "size-3.5 transition-transform duration-150",
+          !expanded && "rotate-180",
+        )}
       />
     </span>
   );

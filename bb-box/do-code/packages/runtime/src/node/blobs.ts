@@ -1,7 +1,21 @@
 import { createHash } from "node:crypto";
-import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { BlobMetadata, BlobObject, BlobStore, ReceivedBlob } from "../index.ts";
+import type {
+  BlobMetadata,
+  BlobObject,
+  BlobStore,
+  ReceivedBlob,
+} from "../index.ts";
 
 const META_SUFFIX = ".meta.json";
 
@@ -40,7 +54,11 @@ function decodeKey(path: string): string | undefined {
 }
 
 /** What a key keeps beside its bytes, in its sidecar: the key itself too. */
-const writeMeta = (path: string, key: string, metadata: BlobMetadata | undefined) =>
+const writeMeta = (
+  path: string,
+  key: string,
+  metadata: BlobMetadata | undefined,
+) =>
   writeFile(
     path + META_SUFFIX,
     JSON.stringify({
@@ -59,7 +77,11 @@ export class FileBlobStore implements BlobStore {
     return join(this.root, encodeKey(key));
   }
 
-  async put(key: string, data: Uint8Array, metadata?: BlobMetadata): Promise<void> {
+  async put(
+    key: string,
+    data: Uint8Array,
+    metadata?: BlobMetadata,
+  ): Promise<void> {
     const path = this.path(key);
     await mkdir(dirname(path), { recursive: true });
     // Write then rename, so a reader never sees a half-written object.
@@ -104,7 +126,8 @@ export class FileBlobStore implements BlobStore {
     try {
       const info = await stat(path);
       if (!info.isFile()) return undefined;
-      let meta: { contentType?: unknown; name?: unknown; expiresAt?: unknown } = {};
+      let meta: { contentType?: unknown; name?: unknown; expiresAt?: unknown } =
+        {};
       try {
         meta = JSON.parse(await readFile(path + META_SUFFIX, "utf8"));
       } catch {
@@ -113,9 +136,13 @@ export class FileBlobStore implements BlobStore {
       return {
         key,
         size: info.size,
-        ...(typeof meta.contentType === "string" ? { contentType: meta.contentType } : {}),
+        ...(typeof meta.contentType === "string"
+          ? { contentType: meta.contentType }
+          : {}),
         ...(typeof meta.name === "string" ? { name: meta.name } : {}),
-        ...(typeof meta.expiresAt === "number" ? { expiresAt: meta.expiresAt } : {}),
+        ...(typeof meta.expiresAt === "number"
+          ? { expiresAt: meta.expiresAt }
+          : {}),
         uploadedAt: info.mtimeMs,
       };
     } catch {
@@ -126,10 +153,17 @@ export class FileBlobStore implements BlobStore {
   async get(key: string) {
     const object = await this.head(key);
     if (object === undefined) return undefined;
-    return { ...object, bytes: async () => new Uint8Array(await readFile(this.path(key))) };
+    return {
+      ...object,
+      bytes: async () => new Uint8Array(await readFile(this.path(key))),
+    };
   }
 
-  async getRange(key: string, offset: number, length: number): Promise<Uint8Array | undefined> {
+  async getRange(
+    key: string,
+    offset: number,
+    length: number,
+  ): Promise<Uint8Array | undefined> {
     let file;
     try {
       file = await open(this.path(key), "r");
@@ -138,10 +172,17 @@ export class FileBlobStore implements BlobStore {
     }
     try {
       const size = (await file.stat()).size;
-      const bytes = new Uint8Array(Math.max(0, Math.min(length, size - offset)));
+      const bytes = new Uint8Array(
+        Math.max(0, Math.min(length, size - offset)),
+      );
       let read = 0;
       while (read < bytes.length) {
-        const { bytesRead } = await file.read(bytes, read, bytes.length - read, offset + read);
+        const { bytesRead } = await file.read(
+          bytes,
+          read,
+          bytes.length - read,
+          offset + read,
+        );
         if (bytesRead === 0) break;
         read += bytesRead;
       }
@@ -160,7 +201,9 @@ export class FileBlobStore implements BlobStore {
   /** The key an object's sidecar says it is under. */
   private async keyIn(path: string): Promise<string | undefined> {
     try {
-      const { key } = JSON.parse(await readFile(path + META_SUFFIX, "utf8")) as { key?: unknown };
+      const { key } = JSON.parse(
+        await readFile(path + META_SUFFIX, "utf8"),
+      ) as { key?: unknown };
       return typeof key === "string" ? key : undefined;
     } catch {
       return undefined;

@@ -14,7 +14,14 @@ import {
   waitUntil,
   withTwo,
 } from "../../../platform/test/platform.ts";
-import { Client, doCodeApps, echoEnv, requestId, settled, Told } from "./helpers.ts";
+import {
+  Client,
+  doCodeApps,
+  echoEnv,
+  requestId,
+  settled,
+  Told,
+} from "./helpers.ts";
 
 let platform: Running;
 let ws: string;
@@ -53,7 +60,8 @@ const refusal = async (client: Client, op: string, input: unknown) => {
 const changed = (name: string, scope?: string) => (event: MemberEvent) =>
   event.type === "event" &&
   event.name === name &&
-  (scope === undefined || (event.payload as { scope?: string }).scope === scope);
+  (scope === undefined ||
+    (event.payload as { scope?: string }).scope === scope);
 
 describe("memory", () => {
   test("a person's own memory is theirs alone; the server's is everyone's, and each is told only of their own", async () => {
@@ -61,7 +69,10 @@ describe("memory", () => {
     const his = await Told.open(ada);
     const [herMark, hisMark] = [hers.mark(), his.mark()];
 
-    await bea.ok("memory.setNotes", { scope: "person", notes: "Bea likes short answers." });
+    await bea.ok("memory.setNotes", {
+      scope: "person",
+      notes: "Bea likes short answers.",
+    });
     await bea.ok("memory.setPlace", {
       scope: "person",
       name: "notes-site",
@@ -82,7 +93,10 @@ describe("memory", () => {
     // The server's: set by the owner, read by everyone, changed a line at a time, by the owner
     // alone (owner-only.test.ts has every refusal).
     await ada.ok("memory.setNotes", { notes: "Releases go out on Thursdays." });
-    await ada.ok("memory.editNotes", { action: "add", content: "Format with oxfmt." });
+    await ada.ok("memory.editNotes", {
+      action: "add",
+      content: "Format with oxfmt.",
+    });
     await ada.ok("memory.editNotes", {
       action: "replace",
       match: "Thursdays",
@@ -91,16 +105,23 @@ describe("memory", () => {
     expect(((await bea.ok("memory.read", {})) as { notes: string }).notes).toBe(
       "Releases go out on Fridays.\nFormat with oxfmt.",
     );
-    await ada.ok("memory.setPlace", { name: "site", clone: "https://example.com/site.git" });
+    await ada.ok("memory.setPlace", {
+      name: "site",
+      clone: "https://example.com/site.git",
+    });
     await ada.ok("memory.removePlace", { name: "site" });
     expect(await ada.ok("memory.read", {})).toMatchObject({ places: [] });
     // Both are told the server's changed; Ada was never told of Bea's own.
     await his.next(hisMark, changed("memory.changed", "workspace"));
     await hers.next(herMark, changed("memory.changed", "workspace"));
-    expect(his.since(hisMark).filter(changed("memory.changed", "person"))).toEqual([]);
+    expect(
+      his.since(hisMark).filter(changed("memory.changed", "person")),
+    ).toEqual([]);
 
     // Too long is refused in words.
-    const long = await refusal(ada, "memory.setNotes", { notes: "x".repeat(2300) });
+    const long = await refusal(ada, "memory.setNotes", {
+      notes: "x".repeat(2300),
+    });
     expect(long.message).toMatch(/2,?200/);
   });
 });
@@ -114,7 +135,10 @@ describe("skills", () => {
     });
     const names = async (client: Client, scope?: string) =>
       (
-        (await client.ok("skills.list", scope === undefined ? {} : { scope })) as {
+        (await client.ok(
+          "skills.list",
+          scope === undefined ? {} : { scope },
+        )) as {
           skills: { name: string; enabled: boolean }[];
         }
       ).skills.map((one) => one.name);
@@ -123,7 +147,10 @@ describe("skills", () => {
     expect(await names(ada)).not.toContain("bea-review");
     expect(
       (
-        (await bea.ok("skills.get", { scope: "person", name: "bea-review" })) as {
+        (await bea.ok("skills.get", {
+          scope: "person",
+          name: "bea-review",
+        })) as {
           contents: Record<string, string>;
         }
       ).contents["SKILL.md"],
@@ -132,13 +159,20 @@ describe("skills", () => {
     // Everyone's: written, switched off and on, removed.
     await ada.ok("skills.save", {
       name: "release-notes",
-      files: { "SKILL.md": SKILL("release-notes", "How to write the release notes.") },
+      files: {
+        "SKILL.md": SKILL("release-notes", "How to write the release notes."),
+      },
     });
     expect(await names(bea)).toContain("release-notes");
-    await ada.ok("skills.setEnabled", { name: "release-notes", enabled: false });
+    await ada.ok("skills.setEnabled", {
+      name: "release-notes",
+      enabled: false,
+    });
     expect(
       (
-        (await bea.ok("skills.list", {})) as { skills: { name: string; enabled: boolean }[] }
+        (await bea.ok("skills.list", {})) as {
+          skills: { name: string; enabled: boolean }[];
+        }
       ).skills.find((one) => one.name === "release-notes")?.enabled,
     ).toBe(false);
     await ada.ok("skills.remove", { name: "release-notes" });
@@ -146,7 +180,11 @@ describe("skills", () => {
 
     // Installing fetches from the network, over https only: said in words.
     expect(
-      (await refusal(ada, "skills.install", { url: "http://example.com/SKILL.md" })).message,
+      (
+        await refusal(ada, "skills.install", {
+          url: "http://example.com/SKILL.md",
+        })
+      ).message,
     ).toBe("Skills can only be installed from https URLs.");
   });
 
@@ -172,27 +210,29 @@ describe("skills", () => {
         requestId: requestId(),
       });
       const state = await view.until(
-        (one: ThreadState) => settled(one) && JSON.stringify(one).includes(name),
+        (one: ThreadState) =>
+          settled(one) && JSON.stringify(one).includes(name),
       );
       // The request waits in the thread for an answer, as the page draws it.
-      const asked = (state as unknown as { requests?: { id: string }[] }).requests?.find((one) =>
-        JSON.stringify(one).includes(name),
-      );
+      const asked = (
+        state as unknown as { requests?: { id: string }[] }
+      ).requests?.find((one) => JSON.stringify(one).includes(name));
       expect(asked).toBeDefined();
       return { threadId: thread.id, requestId: asked!.id };
     };
     const everyones = async () =>
-      ((await bea.ok("skills.list", {})) as { skills: { name: string }[] }).skills.map(
-        (one) => one.name,
-      );
+      (
+        (await bea.ok("skills.list", {})) as { skills: { name: string }[] }
+      ).skills.map((one) => one.name);
 
     // In Bea's thread she may not say yes. (The owner, who only reads it, answers nothing in it:
     // single-player.test.ts asks that of every operation.)
     const hers = await ask(bea, "deploy-steps");
     expect(await everyones()).not.toContain("deploy-steps");
-    expect((await refusal(bea, "skills.answer", { ...hers, action: "approve" })).message).toBe(
-      "Only the owner can make a skill everyone's.",
-    );
+    expect(
+      (await refusal(bea, "skills.answer", { ...hers, action: "approve" }))
+        .message,
+    ).toBe("Only the owner can make a skill everyone's.");
     await bea.ok("skills.answer", { ...hers, action: "decline" });
     expect(await everyones()).not.toContain("deploy-steps");
 
@@ -228,10 +268,13 @@ describe("usage", () => {
     };
     const { id: beaId } = (await bea.ok("users.current", {})) as { id: string };
     const { id: adaId } = (await ada.ok("users.current", {})) as { id: string };
-    const summaryOf = (client: Client) => client.ok("usage.summary", {}) as Promise<Summary>;
+    const summaryOf = (client: Client) =>
+      client.ok("usage.summary", {}) as Promise<Summary>;
     await waitUntil(async () => {
       const all = await summaryOf(ada);
-      return [adas, beas].every((id) => all.threads.some((one) => one.threadId === id));
+      return [adas, beas].every((id) =>
+        all.threads.some((one) => one.threadId === id),
+      );
     }, 30_000);
 
     const hers = await summaryOf(bea);
@@ -250,8 +293,12 @@ describe("usage", () => {
     expect(hers).toHaveProperty("limits");
 
     const all = await summaryOf(ada);
-    expect(all.members.map((one) => one.userId).sort()).toEqual([adaId, beaId].sort());
-    expect(all.threads.map((one) => one.threadId)).toEqual(expect.arrayContaining([adas, beas]));
+    expect(all.members.map((one) => one.userId).sort()).toEqual(
+      [adaId, beaId].sort(),
+    );
+    expect(all.threads.map((one) => one.threadId)).toEqual(
+      expect.arrayContaining([adas, beas]),
+    );
     expect(all.models.length).toBeGreaterThan(0);
     expect(all.total.cost).toBeGreaterThan(hers.total.cost);
 

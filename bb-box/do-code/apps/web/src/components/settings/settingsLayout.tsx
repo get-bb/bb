@@ -7,7 +7,12 @@ import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import * as Equal from "effect/Equal";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { createContext, type ComponentPropsWithoutRef, type ReactNode, useContext } from "react";
+import {
+  createContext,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+  useContext,
+} from "react";
 
 import { Undo2Icon } from "~/lib/icons";
 import { PRIMARY_SETTINGS_UNAVAILABLE_MESSAGE } from "../../hooks/useSettings";
@@ -15,9 +20,15 @@ import { cn } from "../../lib/utils";
 import { useAppSettings } from "../../state/appSettings";
 import { usePrimaryEnvironment } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
-import { WorkspacePageContainer, type WorkspacePageWidth } from "../WorkspacePageContainer";
+import {
+  WorkspacePageContainer,
+  type WorkspacePageWidth,
+} from "../WorkspacePageContainer";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
-import { SettingInheritance, type SettingInheritanceState } from "./SettingInheritance";
+import {
+  SettingInheritance,
+  type SettingInheritanceState,
+} from "./SettingInheritance";
 
 const EMPTY_SETTING_KEYS: readonly (keyof AppSettings)[] = [];
 
@@ -34,11 +45,12 @@ interface SettingsSearchTargetContextValue {
 }
 
 const noop = () => undefined;
-const SettingsSearchTargetContext = createContext<SettingsSearchTargetContextValue>({
-  targetId: null,
-  highlightTarget: true,
-  onTargetHandled: noop,
-});
+const SettingsSearchTargetContext =
+  createContext<SettingsSearchTargetContextValue>({
+    targetId: null,
+    highlightTarget: true,
+    onTargetHandled: noop,
+  });
 
 function SettingsSearchTargetProvider({
   targetId,
@@ -52,14 +64,25 @@ function SettingsSearchTargetProvider({
   children: ReactNode;
 }) {
   const value = { targetId, highlightTarget, onTargetHandled };
-  return <SettingsSearchTargetContext value={value}>{children}</SettingsSearchTargetContext>;
+  return (
+    <SettingsSearchTargetContext value={value}>
+      {children}
+    </SettingsSearchTargetContext>
+  );
 }
 
-function scrollAndFocusSettingsTarget(target: HTMLElement, highlight = true): void {
-  const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function scrollAndFocusSettingsTarget(
+  target: HTMLElement,
+  highlight = true,
+): void {
+  const prefersReducedMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
   const markedScrollTarget =
     typeof target.querySelector === "function"
-      ? target.querySelector<HTMLElement>(":scope > [data-settings-scroll-target]")
+      ? target.querySelector<HTMLElement>(
+          ":scope > [data-settings-scroll-target]",
+        )
       : null;
   const scrollTarget =
     markedScrollTarget ??
@@ -75,17 +98,25 @@ function scrollAndFocusSettingsTarget(target: HTMLElement, highlight = true): vo
   if (!highlight || prefersReducedMotion) return;
   void target.offsetWidth;
   target.classList.add("settings-search-target-pulse");
-  target.addEventListener("blur", () => target.classList.remove("settings-search-target-pulse"), {
-    once: true,
-  });
+  target.addEventListener(
+    "blur",
+    () => target.classList.remove("settings-search-target-pulse"),
+    {
+      once: true,
+    },
+  );
 }
 
 export function useSettingsSearchTargetId(): string | null {
   return useContext(SettingsSearchTargetContext).targetId;
 }
 
-export function useSettingsSearchTarget<T extends HTMLElement>(id: string | undefined) {
-  const { targetId, highlightTarget, onTargetHandled } = useContext(SettingsSearchTargetContext);
+export function useSettingsSearchTarget<T extends HTMLElement>(
+  id: string | undefined,
+) {
+  const { targetId, highlightTarget, onTargetHandled } = useContext(
+    SettingsSearchTargetContext,
+  );
   const isSearchTarget = id !== undefined && id === targetId;
   const targetRef = (target: T | null) => {
     if (target && isSearchTarget) {
@@ -168,7 +199,10 @@ export function SettingsSection({
       {hideTitle ? (
         <h2 className="sr-only">{title}</h2>
       ) : (
-        <div data-settings-scroll-target className="flex min-h-7 items-end justify-between gap-4">
+        <div
+          data-settings-scroll-target
+          className="flex min-h-7 items-end justify-between gap-4"
+        >
           <div className="flex min-w-0 flex-col gap-0.5">
             <div className="flex min-w-0 items-center gap-1">
               {/* A section's name leads its group: 13px semibold in the text colour, over rows
@@ -177,7 +211,11 @@ export function SettingsSection({
               <OutlineHeading
                 level={2}
                 look={4}
-                style={{ fontSize: "0.8125rem", lineHeight: "1.25rem", fontWeight: 600 }}
+                style={{
+                  fontSize: "0.8125rem",
+                  lineHeight: "1.25rem",
+                  fontWeight: 600,
+                }}
               >
                 <span className="flex items-center gap-2">
                   {icon}
@@ -199,7 +237,10 @@ export function SettingsSection({
           ) : null}
         </div>
       )}
-      <SettingsGroup data-settings-scroll-target={hideTitle ? "" : undefined} variant={variant}>
+      <SettingsGroup
+        data-settings-scroll-target={hideTitle ? "" : undefined}
+        variant={variant}
+      >
         {children}
       </SettingsGroup>
     </section>
@@ -207,7 +248,13 @@ export function SettingsSection({
 }
 
 /** Shows a control greyed out and inert, and says why on hover or focus. */
-function InertControl({ message, children }: { message: string; children: ReactNode }) {
+function InertControl({
+  message,
+  children,
+}: {
+  message: string;
+  children: ReactNode;
+}) {
   return (
     <Tooltip content={message} placement="above">
       <span
@@ -266,7 +313,8 @@ export function SettingsRow({
     ? context.environment !== null && primaryCanWrite
     : primaryCanWrite;
   const unavailable =
-    serverScoped && (!canWriteSettings || (context !== null && context.environment === null));
+    serverScoped &&
+    (!canWriteSettings || (context !== null && context.environment === null));
   const appSettings = useAppSettings();
   const environmentSettings = context?.environment ? appSettings : undefined;
   const renderedReset = unavailable ? null : resetAction;
@@ -287,12 +335,19 @@ export function SettingsRow({
     );
   const customized =
     environmentSettings !== undefined &&
-    settingKeys.some((key) => !Equal.equals(environmentSettings[key], DEFAULT_APP_SETTINGS[key]));
-  const inheritance: { state: SettingInheritanceState; summary: string } = customized
-    ? { state: "environment", summary: "Set on the environment" }
-    : { state: "default", summary: "Built-in default" };
+    settingKeys.some(
+      (key) =>
+        !Equal.equals(environmentSettings[key], DEFAULT_APP_SETTINGS[key]),
+    );
+  const inheritance: { state: SettingInheritanceState; summary: string } =
+    customized
+      ? { state: "environment", summary: "Set on the environment" }
+      : { state: "default", summary: "Built-in default" };
   const renderedInheritance =
-    context?.environment && environmentSettings && serverScoped && settingKeys.length > 0 ? (
+    context?.environment &&
+    environmentSettings &&
+    serverScoped &&
+    settingKeys.length > 0 ? (
       <SettingInheritance
         state={inheritance.state}
         summary={inheritance.summary}
@@ -327,10 +382,16 @@ export function SettingsRow({
             {renderedInheritance ? (
               <span className={revealOnRowHover}>{renderedInheritance}</span>
             ) : null}
-            {renderedReset ? <span className={revealOnRowHover}>{renderedReset}</span> : null}
+            {renderedReset ? (
+              <span className={revealOnRowHover}>{renderedReset}</span>
+            ) : null}
           </div>
           {description ? (
-            <Text as="p" type="supporting" className="max-w-[40rem] text-pretty">
+            <Text
+              as="p"
+              type="supporting"
+              className="max-w-[40rem] text-pretty"
+            >
               {description}
             </Text>
           ) : null}
@@ -430,9 +491,16 @@ export function SettingsPageContainer({
         className="topbar-scroll-fade scrollbar-gutter-both flex-1 overflow-y-auto"
         data-settings-page-scroll
       >
-        <WorkspacePageContainer width={width} className={cn("gap-8", className)}>
+        <WorkspacePageContainer
+          width={width}
+          className={cn("gap-8", className)}
+        >
           {title ? (
-            <SettingsPageHeader title={title} description={description} actions={actions} />
+            <SettingsPageHeader
+              title={title}
+              description={description}
+              actions={actions}
+            />
           ) : null}
           {children}
         </WorkspacePageContainer>
@@ -463,7 +531,9 @@ export function SettingsPageHeader({
           </Text>
         ) : null}
       </div>
-      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+      {actions ? (
+        <div className="flex shrink-0 items-center gap-2">{actions}</div>
+      ) : null}
     </header>
   );
 }

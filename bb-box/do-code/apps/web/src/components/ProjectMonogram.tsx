@@ -1,6 +1,8 @@
 import { cn } from "~/lib/utils";
 
-const monogramSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const monogramSegmenter = new Intl.Segmenter(undefined, {
+  granularity: "grapheme",
+});
 
 export function ProjectMonogram({
   text,
@@ -17,7 +19,10 @@ export function ProjectMonogram({
   return (
     <span
       aria-hidden="true"
-      className={cn("inline-flex size-4 shrink-0 items-center justify-center", className)}
+      className={cn(
+        "inline-flex size-4 shrink-0 items-center justify-center",
+        className,
+      )}
     >
       <svg
         viewBox="0 0 16 16"
@@ -33,7 +38,9 @@ export function ProjectMonogram({
           className="font-mono"
           fontSize="8.25"
           fontWeight="700"
-          textLength={Array.from(monogramSegmenter.segment(text)).length === 1 ? 6 : 12}
+          textLength={
+            Array.from(monogramSegmenter.segment(text)).length === 1 ? 6 : 12
+          }
           lengthAdjust="spacingAndGlyphs"
           textRendering="geometricPrecision"
         >

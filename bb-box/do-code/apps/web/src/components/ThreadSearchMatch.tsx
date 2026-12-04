@@ -18,7 +18,11 @@ function HighlightedSearchText(props: { text: string; query: string }) {
   while (cursor < props.text.length) {
     const matchIndex = normalizedText.indexOf(normalizedQuery, cursor);
     if (matchIndex === -1) {
-      parts.push({ text: props.text.slice(cursor), highlighted: false, start: cursor });
+      parts.push({
+        text: props.text.slice(cursor),
+        highlighted: false,
+        start: cursor,
+      });
       break;
     }
     if (matchIndex > cursor) {
@@ -38,7 +42,10 @@ function HighlightedSearchText(props: { text: string; query: string }) {
 
   return parts.map((part) =>
     part.highlighted ? (
-      <mark className="bg-transparent font-semibold text-foreground" key={part.start}>
+      <mark
+        className="bg-transparent font-semibold text-foreground"
+        key={part.start}
+      >
         {part.text}
       </mark>
     ) : (
@@ -59,7 +66,10 @@ export function ThreadSearchMatchExcerpt(props: {
     <span className="truncate text-xs text-muted-foreground">
       {/* do-code: who said it is said by the word, in the line's own ink (no blue). */}
       <span className="text-foreground">{isUser ? "You:" : "Agent:"}</span>{" "}
-      <HighlightedSearchText text={props.match.snippet} query={props.match.query} />
+      <HighlightedSearchText
+        text={props.match.snippet}
+        query={props.match.query}
+      />
     </span>
   );
 }

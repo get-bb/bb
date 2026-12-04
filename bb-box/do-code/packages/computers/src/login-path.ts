@@ -9,7 +9,9 @@ const PRINTED_CAP = 1_000_000;
 
 /** The PATH out of what a shell printed between two marks, whatever else it printed. */
 export function pathBetweenMarks(printed: string): string | undefined {
-  const found = new RegExp(`${MARK}(.*?)${MARK}`, "s").exec(printed)?.[1]?.trim();
+  const found = new RegExp(`${MARK}(.*?)${MARK}`, "s")
+    .exec(printed)?.[1]
+    ?.trim();
   return found === undefined || found === "" ? undefined : found;
 }
 
@@ -52,11 +54,15 @@ export function loginPath(
     // argument of its own is said the same way by every shell. It runs in a session of its
     // own, with no terminal: an interactive shell takes the terminal it finds, and would leave
     // a daemon started from one unable to hear its owner's Ctrl-C.
-    const child = spawn(shellOf(env), ["-ilc", `printf '%s%s%s\\n' '${MARK}' "$PATH" '${MARK}'`], {
-      env,
-      detached: true,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
+    const child = spawn(
+      shellOf(env),
+      ["-ilc", `printf '%s%s%s\\n' '${MARK}' "$PATH" '${MARK}'`],
+      {
+        env,
+        detached: true,
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    );
     const timer = setTimeout(() => {
       try {
         // The shell and whatever it started. An interactive shell does not heed a polite stop.

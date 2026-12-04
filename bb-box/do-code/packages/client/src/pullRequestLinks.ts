@@ -17,7 +17,8 @@ export type PullRequestKey = {
 export const NOT_TRACKED = "That pull request is not on this thread's list.";
 
 /** A host as links compare them: lower case, without a port. */
-const linkHost = (host: string): string => host.toLowerCase().replace(/:\d+$/, "");
+const linkHost = (host: string): string =>
+  host.toLowerCase().replace(/:\d+$/, "");
 
 /** The thread's resource that tracks this pull request, if one does. */
 export function pullRequestResourceOf(
@@ -26,10 +27,16 @@ export function pullRequestResourceOf(
 ): Resource | undefined {
   return resources.find((one) => {
     if (one.kind !== PULL_REQUEST_KIND) return false;
-    const data = one.data as { host?: unknown; owner?: unknown; repo?: unknown; number?: unknown };
+    const data = one.data as {
+      host?: unknown;
+      owner?: unknown;
+      repo?: unknown;
+      number?: unknown;
+    };
     return (
       linkHost(String(data.host)) === linkHost(key.host) &&
-      `${String(data.owner)}/${String(data.repo)}`.toLowerCase() === key.repository.toLowerCase() &&
+      `${String(data.owner)}/${String(data.repo)}`.toLowerCase() ===
+        key.repository.toLowerCase() &&
       data.number === key.number
     );
   });
@@ -52,7 +59,9 @@ export function createPullRequestLinks(options: {
       const resources = (await options.state(threadId)).resources ?? [];
       const resource = pullRequestResourceOf(resources, key);
       if (resource === undefined) throw new Error(NOT_TRACKED);
-      await options.rows.act(threadId, "resources.untrack", { resourceId: resource.id });
+      await options.rows.act(threadId, "resources.untrack", {
+        resourceId: resource.id,
+      });
     },
   };
 }

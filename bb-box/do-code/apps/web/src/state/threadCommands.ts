@@ -6,7 +6,11 @@
 // "Messages, queue, steer, stop".
 import type { Decision, SecretAnswer } from "@do-code/client/requests";
 import type { Delivery } from "@do-code/client/threadCommands";
-import type { LaunchInput, SendInput, ThreadCommands } from "@do-code/client/page";
+import type {
+  LaunchInput,
+  SendInput,
+  ThreadCommands,
+} from "@do-code/client/page";
 import {
   createAtomCommandScheduler,
   type AtomCommand,
@@ -30,7 +34,9 @@ function threadCommandsOfPage(): Promise<ThreadCommands | undefined> {
 }
 
 /** For tests: commands of their own, in place of the page's. */
-export function setThreadCommandsForTests(commands: ThreadCommands | undefined): void {
+export function setThreadCommandsForTests(
+  commands: ThreadCommands | undefined,
+): void {
   forTests = commands;
 }
 
@@ -41,16 +47,28 @@ export const queuedIdOfRun = (runId: string): string =>
 const scheduler = createAtomCommandScheduler();
 // Answers wait for no message: they keep a lane of their own, one thread's after another.
 const answerScheduler = createAtomCommandScheduler();
-const perThread = { mode: "serial" as const, key: (input: { threadId: string }) => input.threadId };
+const perThread = {
+  mode: "serial" as const,
+  key: (input: { threadId: string }) => input.threadId,
+};
 
 /**
  * What watches the composer's commands: the browser specs put theirs in `__doCodeCommandTaps`
  * (harness.ts, `onCommands`), and are told each command's name, its input (JSON, attachments
  * by name) and how it ended. Nothing else reads them.
  */
-type CommandTap = (name: string, input: string, outcome: "success" | "failure") => void;
-function tapCommand(name: string, input: unknown, outcome: "success" | "failure"): void {
-  const taps = (globalThis as { __doCodeCommandTaps?: CommandTap[] }).__doCodeCommandTaps;
+type CommandTap = (
+  name: string,
+  input: string,
+  outcome: "success" | "failure",
+) => void;
+function tapCommand(
+  name: string,
+  input: unknown,
+  outcome: "success" | "failure",
+): void {
+  const taps = (globalThis as { __doCodeCommandTaps?: CommandTap[] })
+    .__doCodeCommandTaps;
   if (taps === undefined || taps.length === 0) return;
   const json = JSON.stringify(input);
   for (const tap of taps) tap(name, json, outcome);
@@ -77,14 +95,17 @@ function threadCommand<Input extends { readonly threadId: string }>(
         async (): Promise<AtomCommandResult<void, Error>> => {
           try {
             const commands = await threadCommandsOfPage();
-            if (commands === undefined) throw new Error("You are signed out. Sign in again.");
+            if (commands === undefined)
+              throw new Error("You are signed out. Sign in again.");
             await run(commands, input);
             tapCommand(name, tapped(input), "success");
             return AsyncResult.success(undefined);
           } catch (error) {
             tapCommand(name, tapped(input), "failure");
             return AsyncResult.failure(
-              Cause.fail(error instanceof Error ? error : new Error(String(error))),
+              Cause.fail(
+                error instanceof Error ? error : new Error(String(error)),
+              ),
             );
           }
         },
@@ -94,16 +115,19 @@ function threadCommand<Input extends { readonly threadId: string }>(
 
 export const threadCommands = {
   /** A message; `restart` (stop the run and start with this) is not something Do Code does. */
-  send: threadCommand<Omit<SendInput, "delivery"> & { readonly delivery: Delivery | "restart" }>(
-    "send",
-    async (commands, { delivery, ...input }) => {
-      if (delivery === "restart") {
-        throw new Error("Restarting a run with a new message is not supported; stop it first.");
-      }
-      await commands.send({ ...input, delivery });
-    },
+  send: threadCommand<
+    Omit<SendInput, "delivery"> & { readonly delivery: Delivery | "restart" }
+  >("send", async (commands, { delivery, ...input }) => {
+    if (delivery === "restart") {
+      throw new Error(
+        "Restarting a run with a new message is not supported; stop it first.",
+      );
+    }
+    await commands.send({ ...input, delivery });
+  }),
+  launch: threadCommand<LaunchInput>("launch", (commands, input) =>
+    commands.launch(input),
   ),
-  launch: threadCommand<LaunchInput>("launch", (commands, input) => commands.launch(input)),
   queueEdit: threadCommand<Parameters<ThreadCommands["queueEdit"]>[0]>(
     "queueEdit",
     (commands, input) => commands.queueEdit(input),
@@ -143,11 +167,15 @@ export const requestAnswers = {
       commands.answer({
         threadId,
         requestId,
-        answer: decision !== undefined ? { decision } : { answers: answers ?? {} },
+        answer:
+          decision !== undefined ? { decision } : { answers: answers ?? {} },
       }),
     { lane: answerScheduler },
   ),
-  dismiss: threadCommand<{ readonly threadId: string; readonly requestId: string }>(
+  dismiss: threadCommand<{
+    readonly threadId: string;
+    readonly requestId: string;
+  }>(
     "dismiss",
     (commands, { threadId, requestId }) =>
       commands.answer({ threadId, requestId, answer: { dismiss: true } }),

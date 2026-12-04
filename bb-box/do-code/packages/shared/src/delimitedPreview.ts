@@ -1,8 +1,12 @@
-export function filePreviewDelimiter(file: { name: string; mimeType?: string }): "," | "\t" | null {
+export function filePreviewDelimiter(file: {
+  name: string;
+  mimeType?: string;
+}): "," | "\t" | null {
   const mime = file.mimeType?.split(";", 1)[0]?.trim().toLowerCase();
   if (mime === "text/csv") return ",";
   if (mime === "text/tab-separated-values") return "\t";
-  if (mime && mime !== "text/plain" && mime !== "application/octet-stream") return null;
+  if (mime && mime !== "text/plain" && mime !== "application/octet-stream")
+    return null;
   if (/\.csv$/i.test(file.name)) return ",";
   if (/\.tsv$/i.test(file.name)) return "\t";
   return null;
@@ -41,7 +45,8 @@ export function parseDelimitedPreview(text: string, delimiter: "," | "\t") {
         row = [];
         if (char === "\r" && text[index + 1] === "\n") index++;
         rowStart = index + 1;
-        if (rows.length === 100) return { rows, truncated: truncated || index < text.length - 1 };
+        if (rows.length === 100)
+          return { rows, truncated: truncated || index < text.length - 1 };
       }
     } else if (cell.length < 2000) cell += char;
     else truncated = true;

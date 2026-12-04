@@ -9,14 +9,22 @@ import { readLocalApi } from "../../localApi";
 import { stackedThreadToast, toastManager } from "~/toasts";
 import { api } from "./api";
 
-type OwnedResource = { readonly id: string; readonly kind: string; readonly title: string };
+type OwnedResource = {
+  readonly id: string;
+  readonly kind: string;
+  readonly title: string;
+};
 
 const at = (threadId: string) => `/resources/${encodeURIComponent(threadId)}`;
 
 /** The worktrees a thread made. None where they cannot be asked for: nothing is offered then. */
-export async function ownedWorktrees(threadId: string): Promise<OwnedResource[]> {
+export async function ownedWorktrees(
+  threadId: string,
+): Promise<OwnedResource[]> {
   try {
-    const { resources } = await api.get<{ resources: OwnedResource[] }>(`${at(threadId)}/owned`);
+    const { resources } = await api.get<{ resources: OwnedResource[] }>(
+      `${at(threadId)}/owned`,
+    );
     return resources.filter((resource) => resource.kind === "worktree");
   } catch {
     return [];
@@ -50,14 +58,18 @@ export async function confirmWithWorktrees(input: {
     const { confirmed, checked } = await asked;
     return { confirmed, remove: checked };
   }
-  const confirmed = (await readLocalApi()?.dialogs.confirm(input.message, { variant })) ?? false;
+  const confirmed =
+    (await readLocalApi()?.dialogs.confirm(input.message, { variant })) ??
+    false;
   return { confirmed, remove: null };
 }
 
 /** Before a delete: take the thread's worktrees off its list, so that they stay on the machine. */
 export async function keepWorktrees(threadId: string): Promise<void> {
   for (const resource of await ownedWorktrees(threadId)) {
-    await api.delete(`${at(threadId)}/${encodeURIComponent(resource.id)}`).catch(() => {});
+    await api
+      .delete(`${at(threadId)}/${encodeURIComponent(resource.id)}`)
+      .catch(() => {});
   }
 }
 
@@ -73,7 +85,9 @@ export async function removeWorktrees(threadId: string): Promise<void> {
       stackedThreadToast({
         type: "warning",
         title: failed.length === 1 ? "Worktree kept" : "Worktrees kept",
-        description: failed.map((one) => `${one.title}: ${one.reason}`).join("\n"),
+        description: failed
+          .map((one) => `${one.title}: ${one.reason}`)
+          .join("\n"),
       }),
     );
   } catch (cause) {
@@ -81,7 +95,8 @@ export async function removeWorktrees(threadId: string): Promise<void> {
       stackedThreadToast({
         type: "error",
         title: "Could not remove worktree",
-        description: cause instanceof Error ? cause.message : "An error occurred.",
+        description:
+          cause instanceof Error ? cause.message : "An error occurred.",
       }),
     );
   }

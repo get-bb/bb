@@ -43,7 +43,9 @@ export interface SourceControlClientDefinition {
   readonly publicHost: string | null;
   readonly publishDescription: string;
   readonly publishHost: (signedInHost: string | null) => string;
-  readonly newRepositoryOwner: (account: string | null) => { readonly owner: string | null } | null;
+  readonly newRepositoryOwner: (
+    account: string | null,
+  ) => { readonly owner: string | null } | null;
   readonly defaultCloneTransport: "https" | "ssh";
   readonly changeRequestUrl: (input: ChangeRequestUrlInput) => string | null;
   /**
@@ -51,10 +53,19 @@ export interface SourceControlClientDefinition {
    * declares in `capabilities.actions`.
    */
   readonly changeRequestActions: ReadonlySet<PullRequestAction>;
-  readonly checkoutCommand: (changeRequest: ChangeRequestCheckoutInput) => string | null;
-  readonly authorProfileUrl: (login: string, repositoryUrl: string) => string | null;
-  readonly referenceAutolinkRepositoryUrl: (repositoryUrl: string) => string | null;
-  readonly reviewSummaryRequired: (verdict: PullRequestReviewVerdict) => boolean;
+  readonly checkoutCommand: (
+    changeRequest: ChangeRequestCheckoutInput,
+  ) => string | null;
+  readonly authorProfileUrl: (
+    login: string,
+    repositoryUrl: string,
+  ) => string | null;
+  readonly referenceAutolinkRepositoryUrl: (
+    repositoryUrl: string,
+  ) => string | null;
+  readonly reviewSummaryRequired: (
+    verdict: PullRequestReviewVerdict,
+  ) => boolean;
   readonly checkoutCommandArgument: (input: string) => string | null;
   readonly isChangeRequestReference: (url: string) => boolean;
   readonly isChangeRequestInRepository: (
@@ -66,7 +77,9 @@ export interface SourceControlClientDefinition {
     link: ChangeRequestLink,
   ) => boolean;
   readonly changeRequestUrlHost: (url: URL) => string;
-  readonly checkoutChangeRequestHost: (identity: ChangeRequestProjectIdentity) => string | null;
+  readonly checkoutChangeRequestHost: (
+    identity: ChangeRequestProjectIdentity,
+  ) => string | null;
   readonly isChangeRequestUrl: (url: string) => boolean;
   readonly settings?: SourceControlHostSettingsSchema;
 }
@@ -85,9 +98,9 @@ export function isChangeRequestPath(url: string, route: string): boolean {
   }
 }
 
-export function defineSourceControlClient<const Definition extends SourceControlClientDefinition>(
-  definition: Definition,
-): Definition {
+export function defineSourceControlClient<
+  const Definition extends SourceControlClientDefinition,
+>(definition: Definition): Definition {
   return definition;
 }
 
@@ -117,10 +130,14 @@ export function isChangeRequestOnProjectHost(
   return host === link.host.toLowerCase() || host === link.authority;
 }
 
-function projectRepositoryPath(identity: ChangeRequestProjectIdentity): string | null {
+function projectRepositoryPath(
+  identity: ChangeRequestProjectIdentity,
+): string | null {
   return (
     identity.displayName ??
-    (identity.owner && identity.name ? `${identity.owner}/${identity.name}` : null)
+    (identity.owner && identity.name
+      ? `${identity.owner}/${identity.name}`
+      : null)
   );
 }
 
@@ -160,18 +177,32 @@ export const UNKNOWN_SOURCE_CONTROL_CLIENT: SourceControlClientDefinition = {
   changeRequestUrlHost: (url) => url.hostname,
   checkoutChangeRequestHost: () => null,
   isChangeRequestInRepository: (identity, link) =>
-    isChangeRequestInProjectRepository(SourceControlProviderKind.make("unknown"), identity, link),
+    isChangeRequestInProjectRepository(
+      SourceControlProviderKind.make("unknown"),
+      identity,
+      link,
+    ),
   canReadChangeRequestOnHost: (identity, link) =>
-    isChangeRequestOnProjectHost(SourceControlProviderKind.make("unknown"), identity, link),
+    isChangeRequestOnProjectHost(
+      SourceControlProviderKind.make("unknown"),
+      identity,
+      link,
+    ),
   isChangeRequestUrl: () => false,
 };
 
 export interface SourceControlClientRegistry {
   readonly definitions: ReadonlyArray<SourceControlClientDefinition>;
-  readonly get: (kind: string | null | undefined) => SourceControlClientDefinition;
+  readonly get: (
+    kind: string | null | undefined,
+  ) => SourceControlClientDefinition;
   readonly find: (kind: string) => SourceControlClientDefinition | undefined;
-  readonly findByPublicHost: (hostname: string) => SourceControlClientDefinition | undefined;
-  readonly findByChangeRequestUrl: (url: string) => SourceControlClientDefinition | undefined;
+  readonly findByPublicHost: (
+    hostname: string,
+  ) => SourceControlClientDefinition | undefined;
+  readonly findByChangeRequestUrl: (
+    url: string,
+  ) => SourceControlClientDefinition | undefined;
   readonly hostLabelForChangeRequestUrl: (url: string) => string;
 }
 
@@ -181,14 +212,17 @@ export function makeSourceControlClientRegistry(
   const byKind = new Map<string, SourceControlClientDefinition>();
   for (const definition of definitions) {
     if (byKind.has(definition.kind)) {
-      throw new Error(`Source control host '${definition.kind}' is defined more than once.`);
+      throw new Error(
+        `Source control host '${definition.kind}' is defined more than once.`,
+      );
     }
     byKind.set(definition.kind, definition);
   }
   return {
     definitions,
     get: (kind) =>
-      (kind == null ? definitions[0] : byKind.get(kind)) ?? UNKNOWN_SOURCE_CONTROL_CLIENT,
+      (kind == null ? definitions[0] : byKind.get(kind)) ??
+      UNKNOWN_SOURCE_CONTROL_CLIENT,
     find: (kind) => byKind.get(kind),
     findByPublicHost: (hostname) => {
       const host = hostname.toLowerCase();
@@ -197,6 +231,7 @@ export function makeSourceControlClientRegistry(
     findByChangeRequestUrl: (url) =>
       definitions.find((definition) => definition.isChangeRequestUrl(url)),
     hostLabelForChangeRequestUrl: (url) =>
-      definitions.find((definition) => definition.isChangeRequestUrl(url))?.label ?? "the host",
+      definitions.find((definition) => definition.isChangeRequestUrl(url))
+        ?.label ?? "the host",
   };
 }

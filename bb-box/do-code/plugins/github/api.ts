@@ -1,10 +1,16 @@
 import { withTimeout } from "@do-code/runtime";
-import type { MyPullRequest, PullRequestData, PullRequestState } from "./contract.ts";
+import type {
+  MyPullRequest,
+  PullRequestData,
+  PullRequestState,
+} from "./contract.ts";
 
 /** Where GitHub is: the API, and the site people and git use. */
 export type GithubPlace = { apiUrl: string; webUrl: string; host: string };
 
-export function placeFrom(env: Record<string, string | undefined>): GithubPlace {
+export function placeFrom(
+  env: Record<string, string | undefined>,
+): GithubPlace {
   const trim = (value: string) => value.replace(/\/+$/, "");
   const webUrl = trim(env.DOCODE_GITHUB_WEB_URL ?? "https://github.com");
   return {
@@ -14,7 +20,12 @@ export function placeFrom(env: Record<string, string | undefined>): GithubPlace 
   };
 }
 
-export type Answer = { status: number; json: any; etag: string | null; headers: Headers };
+export type Answer = {
+  status: number;
+  json: any;
+  etag: string | null;
+  headers: Headers;
+};
 
 /** One call of the REST API. With `etag` it is conditional: a 304 costs nothing. */
 export async function call(
@@ -34,13 +45,22 @@ export async function call(
         accept: "application/vnd.github+json",
         "x-github-api-version": "2022-11-28",
         "user-agent": "do-code",
-        ...(options.body === undefined ? {} : { "content-type": "application/json" }),
-        ...(options.etag === undefined ? {} : { "if-none-match": options.etag }),
+        ...(options.body === undefined
+          ? {}
+          : { "content-type": "application/json" }),
+        ...(options.etag === undefined
+          ? {}
+          : { "if-none-match": options.etag }),
       },
-      ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+      ...(options.body === undefined
+        ? {}
+        : { body: JSON.stringify(options.body) }),
       signal,
     });
-    return { response, text: response.status === 304 ? "" : await response.text() };
+    return {
+      response,
+      text: response.status === 304 ? "" : await response.text(),
+    };
   });
   let json: unknown = null;
   try {
@@ -75,10 +95,18 @@ export function myPullRequests(json: any): MyPullRequest[] {
   const items: unknown[] = Array.isArray(json?.items) ? json.items : [];
   const rows: MyPullRequest[] = [];
   for (const item of items as any[]) {
-    if (item?.pull_request === undefined || item.pull_request === null) continue;
-    const where = /\/repos\/([^/]+)\/([^/]+)$/.exec(String(item.repository_url ?? ""));
+    if (item?.pull_request === undefined || item.pull_request === null)
+      continue;
+    const where = /\/repos\/([^/]+)\/([^/]+)$/.exec(
+      String(item.repository_url ?? ""),
+    );
     const updatedAt = Date.parse(String(item.updated_at ?? ""));
-    if (where === null || typeof item.number !== "number" || !Number.isFinite(updatedAt)) continue;
+    if (
+      where === null ||
+      typeof item.number !== "number" ||
+      !Number.isFinite(updatedAt)
+    )
+      continue;
     const merged = Date.parse(String(item.pull_request.merged_at ?? ""));
     const mergedAt = Number.isFinite(merged) ? merged : null;
     rows.push({
@@ -106,8 +134,13 @@ export function myPullRequests(json: any): MyPullRequest[] {
 }
 
 /** A pull request's address, taken apart. Null for anything else. */
-export function parsePullRequestUrl(text: string, place: GithubPlace): PullRequestData | null {
-  const match = /https?:\/\/([^/\s]+)\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/.exec(text);
+export function parsePullRequestUrl(
+  text: string,
+  place: GithubPlace,
+): PullRequestData | null {
+  const match = /https?:\/\/([^/\s]+)\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/.exec(
+    text,
+  );
   if (match === null) return null;
   const [, host, owner, repo, number] = match;
   if (host !== place.host && host !== "github.com") return null;
@@ -121,7 +154,9 @@ export function parsePullRequestUrl(text: string, place: GithubPlace): PullReque
 }
 
 /** `owner/repo` from a remote's address, https or ssh. Null for a path or another host's. */
-export function repositoryOfRemote(address: string): { owner: string; repo: string } | null {
+export function repositoryOfRemote(
+  address: string,
+): { owner: string; repo: string } | null {
   const match =
     /^(?:https?|ssh|git):\/\/(?:[^@/]+@)?[^/]+\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(
       address,
@@ -135,7 +170,10 @@ const at = (value: unknown): number | null => {
 };
 
 /** Commit statuses and check runs of one commit, counted as one. */
-export function countChecks(status: any, runs: any): PullRequestState["checks"] {
+export function countChecks(
+  status: any,
+  runs: any,
+): PullRequestState["checks"] {
   let passing = 0;
   let failing = 0;
   let pending = 0;
@@ -146,16 +184,26 @@ export function countChecks(status: any, runs: any): PullRequestState["checks"] 
   }
   for (const run of Array.isArray(runs?.check_runs) ? runs.check_runs : []) {
     if (run?.status !== "completed") pending++;
-    else if (["success", "neutral", "skipped"].includes(run?.conclusion)) passing++;
+    else if (["success", "neutral", "skipped"].includes(run?.conclusion))
+      passing++;
     else failing++;
   }
   const state =
-    failing > 0 ? "failing" : pending > 0 ? "pending" : passing > 0 ? "passing" : "none";
+    failing > 0
+      ? "failing"
+      : pending > 0
+        ? "pending"
+        : passing > 0
+          ? "passing"
+          : "none";
   return { state, passing, failing, pending };
 }
 
 /** What the reviews of a pull request come to: each reviewer's last word counts. */
-export function reviewOf(reviews: any, requested: number): PullRequestState["review"] {
+export function reviewOf(
+  reviews: any,
+  requested: number,
+): PullRequestState["review"] {
   const last = new Map<string, string>();
   for (const review of Array.isArray(reviews) ? reviews : []) {
     const who = review?.user?.login;
@@ -232,7 +280,9 @@ export async function readPullRequest(
             : "unknown",
       review: reviewOf(
         reviews.status === 200 ? reviews.json : [],
-        Array.isArray(body.requested_reviewers) ? body.requested_reviewers.length : 0,
+        Array.isArray(body.requested_reviewers)
+          ? body.requested_reviewers.length
+          : 0,
       ),
       checks:
         known?.headSha === body.head?.sha && known !== undefined
@@ -255,21 +305,33 @@ export async function readPullRequest(
   const current = next ?? known!;
   // What a commit's checks say is asked while the pull request is open, and once more as it
   // is found to be over.
-  if (current.headSha !== "" && (current.state === "open" || next !== undefined)) {
+  if (
+    current.headSha !== "" &&
+    (current.state === "open" || next !== undefined)
+  ) {
     const sha = current.headSha;
     requests += 2;
     const [status, runs] = await Promise.all([
-      call(place, token, "GET", `${repo}/commits/${sha}/status`, { etag: tags.status }),
-      call(place, token, "GET", `${repo}/commits/${sha}/check-runs?per_page=100`, {
-        etag: tags.runs,
+      call(place, token, "GET", `${repo}/commits/${sha}/status`, {
+        etag: tags.status,
       }),
+      call(
+        place,
+        token,
+        "GET",
+        `${repo}/commits/${sha}/check-runs?per_page=100`,
+        {
+          etag: tags.runs,
+        },
+      ),
     ]);
     if (status.status === 304) notModified++;
     if (runs.status === 304) notModified++;
     if (status.status === 200 || runs.status === 200) {
       // The half that had not changed is not sent again, so it is asked for outright.
       const whole = async (answer: Answer, path: string) => {
-        if (answer.status !== 304) return answer.status === 200 ? answer.json : null;
+        if (answer.status !== 304)
+          return answer.status === 200 ? answer.json : null;
         requests++;
         const again = await call(place, token, "GET", path);
         return again.status === 200 ? again.json : null;
@@ -278,9 +340,13 @@ export async function readPullRequest(
         await whole(status, `${repo}/commits/${sha}/status`),
         await whole(runs, `${repo}/commits/${sha}/check-runs?per_page=100`),
       );
-      if (status.status === 200 && status.etag !== null) tags.status = status.etag;
+      if (status.status === 200 && status.etag !== null)
+        tags.status = status.etag;
       if (runs.status === 200 && runs.etag !== null) tags.runs = runs.etag;
-      if (next !== undefined || JSON.stringify(checks) !== JSON.stringify(current.checks)) {
+      if (
+        next !== undefined ||
+        JSON.stringify(checks) !== JSON.stringify(current.checks)
+      ) {
         next = { ...current, checks, syncedAt: now };
       }
     }
@@ -315,7 +381,10 @@ export const ghViewCommand = (url: string): string =>
  * A pull request's state from what `gh pr view --json` printed, in the words the API's answer
  * is kept in. Undefined for anything that is not that: an error, a sign-in prompt, nothing.
  */
-export function stateFromGh(output: string, now: number): PullRequestState | undefined {
+export function stateFromGh(
+  output: string,
+  now: number,
+): PullRequestState | undefined {
   let body: any;
   try {
     body = JSON.parse(output.slice(Math.max(0, output.indexOf("{"))));
@@ -335,14 +404,17 @@ export function stateFromGh(output: string, now: number): PullRequestState | und
   let passing = 0;
   let failing = 0;
   let pending = 0;
-  for (const one of Array.isArray(body.statusCheckRollup) ? body.statusCheckRollup : []) {
+  for (const one of Array.isArray(body.statusCheckRollup)
+    ? body.statusCheckRollup
+    : []) {
     if (one?.status === undefined && typeof one?.state === "string") {
       // A commit status says its state outright.
       if (one.state === "SUCCESS") passing++;
       else if (one.state === "PENDING" || one.state === "EXPECTED") pending++;
       else failing++;
     } else if (one?.status !== "COMPLETED") pending++;
-    else if (["SUCCESS", "NEUTRAL", "SKIPPED"].includes(one?.conclusion)) passing++;
+    else if (["SUCCESS", "NEUTRAL", "SKIPPED"].includes(one?.conclusion))
+      passing++;
     else failing++;
   }
   return {
@@ -364,7 +436,14 @@ export function stateFromGh(output: string, now: number): PullRequestState | und
             ? "review_required"
             : null,
     checks: {
-      state: failing > 0 ? "failing" : pending > 0 ? "pending" : passing > 0 ? "passing" : "none",
+      state:
+        failing > 0
+          ? "failing"
+          : pending > 0
+            ? "pending"
+            : passing > 0
+              ? "passing"
+              : "none",
       passing,
       failing,
       pending,
@@ -413,11 +492,18 @@ export const DEFAULT_CADENCE: Cadence = {
  * The steps of `Cadence.unwatched` as a deployment writes them: `quietForMs:everyMs`, with commas
  * between. Undefined for anything else.
  */
-export function unwatchedSteps(text: string | undefined): Cadence["unwatched"] | undefined {
+export function unwatchedSteps(
+  text: string | undefined,
+): Cadence["unwatched"] | undefined {
   if (text === undefined || text.trim() === "") return undefined;
   const steps = text.split(",").map((step) => {
-    const [quietForMs, everyMs] = step.split(":").map((part) => Number(part.trim()));
-    return { quietForMs: quietForMs ?? Number.NaN, everyMs: everyMs ?? Number.NaN };
+    const [quietForMs, everyMs] = step
+      .split(":")
+      .map((part) => Number(part.trim()));
+    return {
+      quietForMs: quietForMs ?? Number.NaN,
+      everyMs: everyMs ?? Number.NaN,
+    };
   });
   return steps.every((step) => step.quietForMs >= 0 && step.everyMs > 0)
     ? steps.sort((a, b) => a.quietForMs - b.quietForMs)

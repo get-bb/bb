@@ -12,12 +12,19 @@ describe("serverUnreachedState", () => {
   });
 
   it("says the server is not reached while the page tries again, and why", () => {
-    expect(serverUnreachedState({ phase: "reconnecting", error: "The socket closed." })).toEqual({
+    expect(
+      serverUnreachedState({
+        phase: "reconnecting",
+        error: "The socket closed.",
+      }),
+    ).toEqual({
       kind: "unreached",
       trying: true,
       why: "The socket closed.",
     });
-    expect(serverUnreachedState({ phase: "reconnecting", error: null })).toEqual({
+    expect(
+      serverUnreachedState({ phase: "reconnecting", error: null }),
+    ).toEqual({
       kind: "unreached",
       trying: true,
       why: null,

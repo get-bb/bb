@@ -42,11 +42,13 @@ describe("filterBaseRefChoices", () => {
       [ref("origin/main", "origin"), ref("origin/feature/search", "origin")],
     );
 
-    expect(filterBaseRefChoices(choices, "SEARCH").map((choice) => choice.label)).toEqual([
-      "feature/search",
-    ]);
-    expect(filterBaseRefChoices(choices, "origin/main").map((choice) => choice.label)).toEqual([
-      "main",
-    ]);
+    expect(
+      filterBaseRefChoices(choices, "SEARCH").map((choice) => choice.label),
+    ).toEqual(["feature/search"]);
+    expect(
+      filterBaseRefChoices(choices, "origin/main").map(
+        (choice) => choice.label,
+      ),
+    ).toEqual(["main"]);
   });
 });

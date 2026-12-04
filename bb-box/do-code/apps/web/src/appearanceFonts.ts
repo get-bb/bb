@@ -54,7 +54,10 @@ export function cssFontFamilies(input: string): string | null {
   return families.length > 0 ? families.join(", ") : null;
 }
 
-export function appearanceFontStack(custom: string, defaultStack: string): string {
+export function appearanceFontStack(
+  custom: string,
+  defaultStack: string,
+): string {
   const families = cssFontFamilies(custom);
   return families === null ? defaultStack : `${families}, ${defaultStack}`;
 }
@@ -78,7 +81,9 @@ export function applyAppearanceFontVariables(
   root: HTMLElement,
   preferences: AppearanceFontPreferences,
 ): void {
-  const families: ReadonlyArray<readonly [variable: string, custom: string, fallback: string]> = [
+  const families: ReadonlyArray<
+    readonly [variable: string, custom: string, fallback: string]
+  > = [
     ["--font-sans", preferences.sans, DEFAULT_SANS_FONT_STACK],
     ["--font-mono", preferences.code, DEFAULT_CODE_FONT_STACK],
     ["--font-composer", preferences.composer, "var(--font-sans)"],
@@ -93,7 +98,10 @@ export function applyAppearanceFontVariables(
   }
 
   root.style.fontSize = `${clampInterfaceFontSize(preferences.sizeInterface)}px`;
-  root.style.setProperty("--font-size-prompt", `${clampPromptFontSize(preferences.sizePrompt)}px`);
+  root.style.setProperty(
+    "--font-size-prompt",
+    `${clampPromptFontSize(preferences.sizePrompt)}px`,
+  );
   const code = clampCodeFontSize(preferences.sizeCode);
   root.style.setProperty("--font-size-code", `${code}px`);
   root.style.setProperty("--diffs-font-size", `${code}px`);
@@ -105,7 +113,12 @@ export function applyAppearanceFontVariables(
   }
 }
 
-function clampFontSize(value: number, minimum: number, maximum: number, fallback: number): number {
+function clampFontSize(
+  value: number,
+  minimum: number,
+  maximum: number,
+  fallback: number,
+): number {
   if (!Number.isFinite(value)) return fallback;
   return Math.min(maximum, Math.max(minimum, Math.round(value)));
 }
@@ -120,11 +133,21 @@ export function clampInterfaceFontSize(value: number): number {
 }
 
 export function clampPromptFontSize(value: number): number {
-  return clampFontSize(value, MIN_PROMPT_FONT_SIZE, MAX_PROMPT_FONT_SIZE, DEFAULT_PROMPT_FONT_SIZE);
+  return clampFontSize(
+    value,
+    MIN_PROMPT_FONT_SIZE,
+    MAX_PROMPT_FONT_SIZE,
+    DEFAULT_PROMPT_FONT_SIZE,
+  );
 }
 
 export function clampCodeFontSize(value: number): number {
-  return clampFontSize(value, MIN_CODE_FONT_SIZE, MAX_CODE_FONT_SIZE, DEFAULT_CODE_FONT_SIZE);
+  return clampFontSize(
+    value,
+    MIN_CODE_FONT_SIZE,
+    MAX_CODE_FONT_SIZE,
+    DEFAULT_CODE_FONT_SIZE,
+  );
 }
 
 const FONT_PROBE_TEXT = "mmmmmmmmMMWli1O0@# fjord";
@@ -147,7 +170,8 @@ function probeWidth(fontList: string): number | null {
 export function isFontFamilyAvailable(family: string): boolean {
   const families = cssFontFamilies(family);
   if (families === null) return false;
-  if (/^(system-ui|sans-serif|serif|monospace|ui-monospace)$/i.test(families)) return true;
+  if (/^(system-ui|sans-serif|serif|monospace|ui-monospace)$/i.test(families))
+    return true;
   try {
     for (const generic of ["monospace", "serif", "sans-serif"]) {
       const baseline = probeWidth(generic);
@@ -161,8 +185,22 @@ export function isFontFamilyAvailable(family: string): boolean {
   }
 }
 
-const MONOSPACE_PROBE_VARIANTS = ["normal 400", "normal 700", "italic 400", "italic 700"] as const;
-const MONOSPACE_PROBE_GLYPHS = ["i", "M", "W", "0", "@", "#", ".", " "] as const;
+const MONOSPACE_PROBE_VARIANTS = [
+  "normal 400",
+  "normal 700",
+  "italic 400",
+  "italic 700",
+] as const;
+const MONOSPACE_PROBE_GLYPHS = [
+  "i",
+  "M",
+  "W",
+  "0",
+  "@",
+  "#",
+  ".",
+  " ",
+] as const;
 const MONOSPACE_ADVANCE_TOLERANCE = 0.01;
 
 export function areFontAdvancesMonospace(advances: readonly number[]): boolean {
@@ -174,7 +212,9 @@ export function areFontAdvancesMonospace(advances: readonly number[]): boolean {
   ) {
     return true;
   }
-  return advances.every((advance) => Math.abs(advance - reference) < MONOSPACE_ADVANCE_TOLERANCE);
+  return advances.every(
+    (advance) => Math.abs(advance - reference) < MONOSPACE_ADVANCE_TOLERANCE,
+  );
 }
 
 export function isMonospaceFamily(family: string): boolean {
@@ -188,7 +228,9 @@ export function isMonospaceFamily(family: string): boolean {
     const context = fontProbeContext;
     for (const variant of MONOSPACE_PROBE_VARIANTS) {
       context.font = `${variant} 32px ${families}, monospace`;
-      const advances = MONOSPACE_PROBE_GLYPHS.map((glyph) => context.measureText(glyph).width);
+      const advances = MONOSPACE_PROBE_GLYPHS.map(
+        (glyph) => context.measureText(glyph).width,
+      );
       if (!areFontAdvancesMonospace(advances)) return false;
     }
     return true;
@@ -256,7 +298,9 @@ function resolveGenericFamilyLabel(generic: string): string | null {
   const monoLike = lower === "ui-monospace" || lower === "monospace";
   const genericWidth = measureDomProbeWidth(generic);
   if (genericWidth === null) return null;
-  for (const candidate of monoLike ? MONO_GENERIC_CANDIDATES : SANS_GENERIC_CANDIDATES) {
+  for (const candidate of monoLike
+    ? MONO_GENERIC_CANDIDATES
+    : SANS_GENERIC_CANDIDATES) {
     if (!isFontFamilyAvailable(candidate)) continue;
     const candidateWidth = measureDomProbeWidth(`"${candidate}"`);
     if (candidateWidth !== null && widthsMatch(genericWidth, candidateWidth)) {
@@ -268,7 +312,8 @@ function resolveGenericFamilyLabel(generic: string): string | null {
   // tells the UI face apart from SF Mono.
   if (/mac|iphone|ipad|ipod/i.test(navigator.platform)) {
     const systemWidth = measureDomProbeWidth("-apple-system");
-    if (systemWidth !== null && widthsMatch(genericWidth, systemWidth)) return "SF Pro";
+    if (systemWidth !== null && widthsMatch(genericWidth, systemWidth))
+      return "SF Pro";
     return monoLike ? "SF Mono" : "SF Pro";
   }
   return null;
@@ -307,7 +352,9 @@ export async function queryInstalledFontFamilies(): Promise<InstalledFontFamilie
   if (installedFamiliesCache !== null) return installedFamiliesCache;
   const query = (
     window as Window & {
-      queryLocalFonts?: () => Promise<ReadonlyArray<{ readonly family: string }>>;
+      queryLocalFonts?: () => Promise<
+        ReadonlyArray<{ readonly family: string }>
+      >;
     }
   ).queryLocalFonts;
   if (typeof query !== "function") {

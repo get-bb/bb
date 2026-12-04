@@ -49,7 +49,8 @@ export const instructionsPlugin = definePlugin({
       const parts: string[] = [];
       for (const path of paths) {
         const { text } = await bb.call(machines.readFile, { threadId, path });
-        if (text !== null && text.trim() !== "") parts.push(`From ${path}:\n\n${text.trim()}`);
+        if (text !== null && text.trim() !== "")
+          parts.push(`From ${path}:\n\n${text.trim()}`);
       }
       if (parts.length === 0) return undefined;
       const whole = parts.join("\n\n");
@@ -62,10 +63,16 @@ export const instructionsPlugin = definePlugin({
       sections: [
         section("repository-instructions", async () => {
           try {
-            const { machine, cwd } = await bb.call(machines.current, { threadId });
+            const { machine, cwd } = await bb.call(machines.current, {
+              threadId,
+            });
             // Only where the thread has settled on somewhere to work, on a machine with files.
             if (machine === null || cwd === null) return undefined;
-            if (read !== undefined && read.cwd === cwd && bb.now() - read.at < KEEP_MS) {
+            if (
+              read !== undefined &&
+              read.cwd === cwd &&
+              bb.now() - read.at < KEEP_MS
+            ) {
               return read.text;
             }
             const text = await gather(cwd);

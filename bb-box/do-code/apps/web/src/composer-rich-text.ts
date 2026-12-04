@@ -12,7 +12,11 @@ export const RICH_TEXT_DELIMITERS: Record<RichTextMark, string> = {
   code: "`",
 };
 
-function pushSpan(spans: RichTextSpan[], text: string, marks: RichTextMark[]): void {
+function pushSpan(
+  spans: RichTextSpan[],
+  text: string,
+  marks: RichTextMark[],
+): void {
   if (!text) return;
   const last = spans[spans.length - 1];
   if (
@@ -28,7 +32,11 @@ function pushSpan(spans: RichTextSpan[], text: string, marks: RichTextMark[]): v
 
 export function parseInlineMarkdown(text: string): RichTextSpan[] {
   const root: RichTextSpan[] = [];
-  const stack: { delimiter: string; mark: RichTextMark; spans: RichTextSpan[] }[] = [];
+  const stack: {
+    delimiter: string;
+    mark: RichTextMark;
+    spans: RichTextSpan[];
+  }[] = [];
   const current = () => stack.at(-1)?.spans ?? root;
   let index = 0;
   while (index < text.length) {
@@ -64,8 +72,12 @@ export function parseInlineMarkdown(text: string): RichTextSpan[] {
     while (text[end] === char) end += 1;
     const before = text[index - 1] ?? "";
     const after = text[end] ?? "";
-    const canClose = before !== "" && !/\s/.test(before) && (char !== "_" || !/\w/.test(after));
-    const canOpen = after !== "" && !/\s/.test(after) && (char !== "_" || !/\w/.test(before));
+    const canClose =
+      before !== "" &&
+      !/\s/.test(before) &&
+      (char !== "_" || !/\w/.test(after));
+    const canOpen =
+      after !== "" && !/\s/.test(after) && (char !== "_" || !/\w/.test(before));
     while (index < end) {
       const top = stack.at(-1);
       const opensNestedBold =
@@ -82,7 +94,8 @@ export function parseInlineMarkdown(text: string): RichTextSpan[] {
         index + top.delimiter.length <= end
       ) {
         stack.pop();
-        for (const span of top.spans) pushSpan(current(), span.text, [top.mark, ...span.marks]);
+        for (const span of top.spans)
+          pushSpan(current(), span.text, [top.mark, ...span.marks]);
         index += top.delimiter.length;
       } else if (canOpen && (char !== "~" || end - index >= 2)) {
         const length = char === "~" || end - index >= 2 ? 2 : 1;

@@ -2,9 +2,15 @@ import type { ContextMenuItem } from "@do-code/shared/types";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<string, string> }>> = {
+const ICON_PATHS: Record<
+  string,
+  ReadonlyArray<{ tag: string; attrs: Record<string, string> }>
+> = {
   archive: [
-    { tag: "rect", attrs: { width: "20", height: "5", x: "2", y: "3", rx: "1" } },
+    {
+      tag: "rect",
+      attrs: { width: "20", height: "5", x: "2", y: "3", rx: "1" },
+    },
     { tag: "path", attrs: { d: "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" } },
     { tag: "path", attrs: { d: "M10 12h4" } },
   ],
@@ -33,8 +39,14 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
     { tag: "path", attrs: { d: "m15 5 4 4" } },
   ],
   copy: [
-    { tag: "rect", attrs: { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2" } },
-    { tag: "path", attrs: { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" } },
+    {
+      tag: "rect",
+      attrs: { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2" },
+    },
+    {
+      tag: "path",
+      attrs: { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" },
+    },
   ],
   folder: [
     {
@@ -63,7 +75,10 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
         d: "M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6Z",
       },
     },
-    { tag: "path", attrs: { d: "m22 10-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10" } },
+    {
+      tag: "path",
+      attrs: { d: "m22 10-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 10" },
+    },
   ],
   "message-square-plus": [
     {
@@ -86,7 +101,10 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
   ],
   "pin-off": [
     { tag: "path", attrs: { d: "M12 17v5" } },
-    { tag: "path", attrs: { d: "M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89" } },
+    {
+      tag: "path",
+      attrs: { d: "M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89" },
+    },
     { tag: "path", attrs: { d: "m2 2 20 20" } },
     {
       tag: "path",
@@ -96,9 +114,15 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
     },
   ],
   "refresh-cw": [
-    { tag: "path", attrs: { d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" } },
+    {
+      tag: "path",
+      attrs: { d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" },
+    },
     { tag: "path", attrs: { d: "M21 3v5h-5" } },
-    { tag: "path", attrs: { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" } },
+    {
+      tag: "path",
+      attrs: { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" },
+    },
     { tag: "path", attrs: { d: "M8 16H3v5" } },
   ],
   settings: [
@@ -135,7 +159,10 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
   ],
 };
 
-function createIconElement(name: string, tone: "neutral" | "destructive"): SVGSVGElement | null {
+function createIconElement(
+  name: string,
+  tone: "neutral" | "destructive",
+): SVGSVGElement | null {
   const paths = ICON_PATHS[name];
   if (!paths || typeof document.createElementNS !== "function") {
     return null;
@@ -164,7 +191,11 @@ function createIconElement(name: string, tone: "neutral" | "destructive"): SVGSV
   return svg;
 }
 
-function clampMenuPosition(menu: HTMLDivElement, preferredLeft: number, preferredTop: number) {
+function clampMenuPosition(
+  menu: HTMLDivElement,
+  preferredLeft: number,
+  preferredTop: number,
+) {
   const rect = menu.getBoundingClientRect();
   const left = Math.min(
     Math.max(4, preferredLeft),
@@ -178,7 +209,10 @@ function clampMenuPosition(menu: HTMLDivElement, preferredLeft: number, preferre
   menu.style.top = `${top}px`;
 }
 
-function isNodeWithinMenuStack(target: EventTarget | null, menuStack: readonly HTMLDivElement[]) {
+function isNodeWithinMenuStack(
+  target: EventTarget | null,
+  menuStack: readonly HTMLDivElement[],
+) {
   if (typeof Node !== "undefined" && target instanceof Node) {
     return menuStack.some((menu) => menu.contains(target));
   }
@@ -213,7 +247,9 @@ export function showContextMenuFallback<T extends string>(
 ): Promise<T | null> {
   return new Promise<T | null>((resolve) => {
     const previouslyFocusedElement =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     const menuStack: HTMLDivElement[] = [];
     const submenuTriggerStack: Array<HTMLButtonElement | undefined> = [];
     let isDisposed = false;
@@ -232,7 +268,10 @@ export function showContextMenuFallback<T extends string>(
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("contextmenu", onContextMenu, true);
-      const shouldRestoreFocus = isNodeWithinMenuStack(document.activeElement, menuStack);
+      const shouldRestoreFocus = isNodeWithinMenuStack(
+        document.activeElement,
+        menuStack,
+      );
       for (const menu of menuStack) {
         menu.remove();
       }
@@ -250,14 +289,20 @@ export function showContextMenuFallback<T extends string>(
     };
 
     const onPointerDown = (event: PointerEvent) => {
-      if (!canDismissFromPointer || isNodeWithinMenuStack(event.target, menuStack)) {
+      if (
+        !canDismissFromPointer ||
+        isNodeWithinMenuStack(event.target, menuStack)
+      ) {
         return;
       }
       cleanup(null);
     };
 
     const onContextMenu = (event: MouseEvent) => {
-      if (!canDismissFromPointer || isNodeWithinMenuStack(event.target, menuStack)) {
+      if (
+        !canDismissFromPointer ||
+        isNodeWithinMenuStack(event.target, menuStack)
+      ) {
         return;
       }
       event.preventDefault();
@@ -308,15 +353,18 @@ export function showContextMenuFallback<T extends string>(
 
         if (item.header === true) {
           const header = document.createElement("div");
-          header.className = "px-2 py-1.5 font-medium text-muted-foreground text-xs";
+          header.className =
+            "px-2 py-1.5 font-medium text-muted-foreground text-xs";
           header.textContent = item.label;
           inner.appendChild(header);
           continue;
         }
 
-        const hasChildren = Array.isArray(item.children) && item.children.length > 0;
+        const hasChildren =
+          Array.isArray(item.children) && item.children.length > 0;
         const isLeafDestructive =
-          !hasChildren && (item.destructive === true || item.id === ("delete" as T));
+          !hasChildren &&
+          (item.destructive === true || item.id === ("delete" as T));
 
         const button = document.createElement("button");
         button.type = "button";
@@ -343,18 +391,24 @@ export function showContextMenuFallback<T extends string>(
         if (typeof item.checked === "boolean") {
           button.setAttribute("role", "menuitemradio");
           button.setAttribute("aria-checked", item.checked ? "true" : "false");
-          const check = item.checked ? createIconElement("check", "neutral") : null;
+          const check = item.checked
+            ? createIconElement("check", "neutral")
+            : null;
           if (check) {
             button.appendChild(check);
           } else {
             const spacer = document.createElement("span");
             spacer.className = "size-4.5 shrink-0 sm:size-4";
-            spacer.style.cssText = "display:inline-block;width:1rem;height:1rem;flex-shrink:0;";
+            spacer.style.cssText =
+              "display:inline-block;width:1rem;height:1rem;flex-shrink:0;";
             spacer.setAttribute("aria-hidden", "true");
             button.appendChild(spacer);
           }
         } else if (typeof item.icon === "string") {
-          const icon = createIconElement(item.icon, isLeafDestructive ? "destructive" : "neutral");
+          const icon = createIconElement(
+            item.icon,
+            isLeafDestructive ? "destructive" : "neutral",
+          );
           if (icon) {
             button.appendChild(icon);
           }
@@ -430,7 +484,11 @@ export function showContextMenuFallback<T extends string>(
               }
               const childRect = childMenu.getBoundingClientRect();
               if (childRect.right > window.innerWidth) {
-                clampMenuPosition(childMenu, rect.left - childRect.width - 4, rect.top);
+                clampMenuPosition(
+                  childMenu,
+                  rect.left - childRect.width - 4,
+                  rect.top,
+                );
               }
               if (focusFirstItem) {
                 [...childMenu.querySelectorAll<HTMLButtonElement>("button")]

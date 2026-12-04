@@ -1,7 +1,13 @@
 export function prepareVideoFirstFrame(
   video: Pick<
     HTMLVideoElement,
-    "autoplay" | "currentTime" | "duration" | "paused" | "played" | "seeking" | "src"
+    | "autoplay"
+    | "currentTime"
+    | "duration"
+    | "paused"
+    | "played"
+    | "seeking"
+    | "src"
   >,
 ): void {
   if (

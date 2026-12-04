@@ -47,7 +47,8 @@ import {
  * button is offered again.
  */
 const UPDATE_GIVEN_MS = 16 * 60_000;
-const UPDATE_OFFLINE = "This computer is offline. It updates by itself when it next connects.";
+const UPDATE_OFFLINE =
+  "This computer is offline. It updates by itself when it next connects.";
 
 const said = (failure: unknown) =>
   failure instanceof Error ? failure.message : "Something went wrong.";
@@ -57,15 +58,22 @@ const said = (failure: unknown) =>
  * id), when events were missed, when the page is seen again, and once the follow is there; a
  * follow that fails is tried again (follow.ts).
  */
-function useKeptFresh(machines: Client<MachinesApi>, member: string, reload: () => void) {
+function useKeptFresh(
+  machines: Client<MachinesApi>,
+  member: string,
+  reload: () => void,
+) {
   useEffect(
     () =>
       followFresh({
         subscribe: (changed, gone) =>
-          machines.subscribe("computers", member, () => changed(), { onGone: gone }),
+          machines.subscribe("computers", member, () => changed(), {
+            onGone: gone,
+          }),
         reload,
         page: browserPage,
-        failed: (failure) => console.warn("machines: computers not followed yet", failure),
+        failed: (failure) =>
+          console.warn("machines: computers not followed yet", failure),
       }),
     [machines, member, reload],
   );
@@ -90,13 +98,19 @@ export function Computers({
   const [renaming, setRenaming] = useState<Machine | undefined>(undefined);
   const [sharingId, setSharingId] = useState<string | undefined>(undefined);
   const [removing, setRemoving] = useState<Machine | undefined>(undefined);
-  const [rowError, setRowError] = useState<{ id: string; message: string } | undefined>(undefined);
+  const [rowError, setRowError] = useState<
+    { id: string; message: string } | undefined
+  >(undefined);
   /** When each computer was told to update. It counts until its daemon is the current one. */
   const [toldAt, setToldAt] = useState<ReadonlyMap<string, number>>(new Map());
-  const [askingUpdate, setAskingUpdate] = useState<string | undefined>(undefined);
+  const [askingUpdate, setAskingUpdate] = useState<string | undefined>(
+    undefined,
+  );
 
   // A person's computers: an app's own are not a person's to look after.
-  const all = (list.data?.machines ?? []).filter((machine) => machine.owner !== undefined);
+  const all = (list.data?.machines ?? []).filter(
+    (machine) => machine.owner !== undefined,
+  );
   const mine = all.filter((machine) => machine.owner === me.id);
   const theirs = all.filter((machine) => machine.owner !== me.id);
   const sharing = mine.find((machine) => machine.id === sharingId);
@@ -104,7 +118,10 @@ export function Computers({
   const setReadOnly = async (machine: Machine, readOnly: boolean) => {
     setRowError(undefined);
     try {
-      const changed = await machines.call("update", { machine: machine.id, readOnly });
+      const changed = await machines.call("update", {
+        machine: machine.id,
+        readOnly,
+      });
       reload();
       // A daemon started read-only keeps it so, whatever is chosen here.
       if (!readOnly && changed.readOnly) {
@@ -122,8 +139,11 @@ export function Computers({
     setAskingUpdate(machine.id);
     setRowError(undefined);
     try {
-      const { told } = await machines.call("daemon.update", { machine: machine.id });
-      if (told) setToldAt((before) => new Map(before).set(machine.id, Date.now()));
+      const { told } = await machines.call("daemon.update", {
+        machine: machine.id,
+      });
+      if (told)
+        setToldAt((before) => new Map(before).set(machine.id, Date.now()));
       else {
         setRowError({
           id: machine.id,
@@ -142,14 +162,19 @@ export function Computers({
       {list.error !== undefined && <Refusal>{list.error.message}</Refusal>}
       {list.data === undefined ? null : mine.length === 0 ? (
         <Group title="Your computers">
-          <EmptyRow>No computers yet. Connect one below to let your threads work on it.</EmptyRow>
+          <EmptyRow>
+            No computers yet. Connect one below to let your threads work on it.
+          </EmptyRow>
         </Group>
       ) : (
         <Group title="Your computers" list>
           {mine.map((machine) => {
-            const behind = machine.daemon === "updating" || machine.daemon === "outdated";
+            const behind =
+              machine.daemon === "updating" || machine.daemon === "outdated";
             // Told, and not yet back as the current one: it restarts once it is not busy.
-            const updating = behind && Date.now() - (toldAt.get(machine.id) ?? 0) < UPDATE_GIVEN_MS;
+            const updating =
+              behind &&
+              Date.now() - (toldAt.get(machine.id) ?? 0) < UPDATE_GIVEN_MS;
             const shared = sharedInWords(machine, members);
             return (
               <ListRow
@@ -162,7 +187,9 @@ export function Computers({
                     {machine.readOnly && <Mark tone="warning">Read-only</Mark>}
                     {shared !== null && <Mark>{shared}</Mark>}
                     {behind && (
-                      <Mark tone="warning">{updating ? "Updating" : "Update available"}</Mark>
+                      <Mark tone="warning">
+                        {updating ? "Updating" : "Update available"}
+                      </Mark>
                     )}
                   </>
                 }
@@ -177,7 +204,9 @@ export function Computers({
                     : machine.daemon === "outdated"
                       ? "The program on this computer is out of date and does not update itself. Run the install command below on it again."
                       : null,
-                  rowError?.id === machine.id ? <Refusal inline>{rowError.message}</Refusal> : null,
+                  rowError?.id === machine.id ? (
+                    <Refusal inline>{rowError.message}</Refusal>
+                  ) : null,
                 ]}
                 end={
                   <>
@@ -213,7 +242,10 @@ export function Computers({
                         label: "Let threads change files",
                         onClick: () => void setReadOnly(machine, false),
                       }
-                    : { label: "Make read-only", onClick: () => void setReadOnly(machine, true) },
+                    : {
+                        label: "Make read-only",
+                        onClick: () => void setReadOnly(machine, true),
+                      },
                   { type: "divider" },
                   {
                     label: "Remove",
@@ -350,7 +382,9 @@ function ShareDialog({
         value={machine.shared}
         isDisabled={busy !== undefined}
         onChange={(shared) =>
-          void change("everyone", () => machines.call("update", { machine: machine.id, shared }))
+          void change("everyone", () =>
+            machines.call("update", { machine: machine.id, shared }),
+          )
         }
       />
       {machine.shared ? null : others.length === 0 ? (
@@ -368,7 +402,11 @@ function ShareDialog({
             isDisabled={busy !== undefined}
             onChange={(shared) =>
               void change(member.id, () =>
-                machines.call("share", { machine: machine.id, member: member.id, shared }),
+                machines.call("share", {
+                  machine: machine.id,
+                  member: member.id,
+                  shared,
+                }),
               )
             }
           />
@@ -435,7 +473,12 @@ function Connect({
             value={code}
             onChange={setCode}
           />
-          <Button size="sm" type="submit" label="Continue" isDisabled={typed.length === 0} />
+          <Button
+            size="sm"
+            type="submit"
+            label="Continue"
+            isDisabled={typed.length === 0}
+          />
         </form>
       </UnderRow>
     </Group>
@@ -482,7 +525,12 @@ function RenameDialog({
       onSubmit={() => void save()}
       footer={
         <>
-          <Button variant="ghost" label="Cancel" isDisabled={busy} onClick={onClose} />
+          <Button
+            variant="ghost"
+            label="Cancel"
+            isDisabled={busy}
+            onClick={onClose}
+          />
           <Button
             type="submit"
             variant="primary"

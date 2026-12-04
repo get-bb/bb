@@ -123,9 +123,18 @@ export interface MachineRow {
 }
 
 export interface StoreShape {
-  readonly all: <Row>(sql: string, ...params: ReadonlyArray<SQLInputValue>) => Array<Row>;
-  readonly get: <Row>(sql: string, ...params: ReadonlyArray<SQLInputValue>) => Row | undefined;
-  readonly run: (sql: string, ...params: ReadonlyArray<SQLInputValue>) => number;
+  readonly all: <Row>(
+    sql: string,
+    ...params: ReadonlyArray<SQLInputValue>
+  ) => Array<Row>;
+  readonly get: <Row>(
+    sql: string,
+    ...params: ReadonlyArray<SQLInputValue>
+  ) => Row | undefined;
+  readonly run: (
+    sql: string,
+    ...params: ReadonlyArray<SQLInputValue>
+  ) => number;
   readonly machine: (id: string) => MachineRow | undefined;
   readonly meta: (name: string) => string | undefined;
   readonly setMeta: (name: string, value: string) => void;
@@ -133,11 +142,15 @@ export interface StoreShape {
   readonly transaction: <T>(work: () => T) => T;
 }
 
-export const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+export const sha256 = (text: string) =>
+  createHash("sha256").update(text).digest("hex");
 export const randomToken = () => randomBytes(32).toString("base64url");
-export const newId = (prefix: string) => `${prefix}_${randomBytes(9).toString("base64url")}`;
+export const newId = (prefix: string) =>
+  `${prefix}_${randomBytes(9).toString("base64url")}`;
 
-export class Store extends Context.Service<Store, StoreShape>()("machines/Store") {
+export class Store extends Context.Service<Store, StoreShape>()(
+  "machines/Store",
+) {
   static readonly layer = Layer.effect(
     Store,
     Effect.gen(function* () {
@@ -150,12 +163,16 @@ export class Store extends Context.Service<Store, StoreShape>()("machines/Store"
           db.exec("pragma journal_mode = wal;");
           db.exec(schema);
           // A pairing table from before `address`: its rows count under no address.
-          const columns = db.prepare("pragma table_info(pairing)").all() as Array<{ name: string }>;
+          const columns = db
+            .prepare("pragma table_info(pairing)")
+            .all() as Array<{ name: string }>;
           if (!columns.some((column) => column.name === "address")) {
             db.exec("alter table pairing add column address text");
           }
           if (!columns.some((column) => column.name === "refused")) {
-            db.exec("alter table pairing add column refused integer not null default 0");
+            db.exec(
+              "alter table pairing add column refused integer not null default 0",
+            );
           }
           chmodSync(file, 0o600);
           return db;
@@ -172,9 +189,11 @@ export class Store extends Context.Service<Store, StoreShape>()("machines/Store"
         all,
         get,
         run,
-        machine: (id) => get<MachineRow>("select * from machine where id = ?", id),
+        machine: (id) =>
+          get<MachineRow>("select * from machine where id = ?", id),
         meta: (name) =>
-          get<{ value: string }>("select value from meta where name = ?", name)?.value,
+          get<{ value: string }>("select value from meta where name = ?", name)
+            ?.value,
         setMeta: (name, value) =>
           void run(
             "insert into meta (name, value) values (?, ?) on conflict (name) do update set value = excluded.value",

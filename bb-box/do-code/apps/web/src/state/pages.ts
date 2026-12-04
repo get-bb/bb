@@ -47,7 +47,8 @@ export async function linkOf(resource: PageResource): Promise<PageLink> {
 }
 
 /** Whether a link was refused because what it names is not there for this person. */
-export const isPageMissing = (error: unknown): boolean => error instanceof PageMissingError;
+export const isPageMissing = (error: unknown): boolean =>
+  error instanceof PageMissingError;
 
 const linkFamily = Atom.family((key: string) => {
   const resource = JSON.parse(key) as PageResource;
@@ -56,7 +57,8 @@ const linkFamily = Atom.family((key: string) => {
       try: async () => {
         return linkOf(resource);
       },
-      catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+      catch: (error) =>
+        error instanceof Error ? error : new Error(String(error)),
     }),
   ).pipe(
     Atom.swr({ staleTime: LINK_STALE_TIME_MS, revalidateOnMount: true }),
@@ -75,12 +77,15 @@ export const pageLink = (target: {
 
 const linksFamily = Atom.family((key: string) => {
   const resources = JSON.parse(key) as ReadonlyArray<PageResource>;
-  return Atom.make((get) => resources.map((resource) => get(pageLink({ resource })))).pipe(
+  return Atom.make((get) =>
+    resources.map((resource) => get(pageLink({ resource }))),
+  ).pipe(
     Atom.setIdleTTL(LINK_IDLE_TTL_MS),
     Atom.withLabel(`do-code-page-links:${key}`),
   );
 });
 
 /** The links to each of `resources`, in order. */
-export const pageLinks = (target: { readonly resources: ReadonlyArray<PageResource> }) =>
-  linksFamily(JSON.stringify(target.resources));
+export const pageLinks = (target: {
+  readonly resources: ReadonlyArray<PageResource>;
+}) => linksFamily(JSON.stringify(target.resources));

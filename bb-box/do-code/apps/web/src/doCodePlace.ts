@@ -17,8 +17,11 @@ const SCHEME = "dc://";
 const HOME = "/~";
 
 /** The place a `worktreePath` names, or null for a string that is not one of Do Code's. */
-export function parseDoCodePlace(worktreePath: string | null | undefined): DoCodePlace | null {
-  if (typeof worktreePath !== "string" || !worktreePath.startsWith(SCHEME)) return null;
+export function parseDoCodePlace(
+  worktreePath: string | null | undefined,
+): DoCodePlace | null {
+  if (typeof worktreePath !== "string" || !worktreePath.startsWith(SCHEME))
+    return null;
   const [, machine, ...rest] = worktreePath.slice(SCHEME.length).split("/");
   if (!machine || rest.length === 0) return null;
   let name: string;

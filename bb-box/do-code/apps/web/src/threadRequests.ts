@@ -25,7 +25,10 @@ export interface PendingApproval {
   /** The request's title and detail, where it has either. */
   readonly detail?: string;
   /** Each decision the request offers, with the words of its action. */
-  readonly options?: ReadonlyArray<{ readonly decision: Decision; readonly label: string }>;
+  readonly options?: ReadonlyArray<{
+    readonly decision: Decision;
+    readonly label: string;
+  }>;
   /** A page the person opens to answer it (a service's sign-in), drawn as the main button. */
   readonly link?: { readonly url: string; readonly label: string };
 }
@@ -57,7 +60,10 @@ export interface PendingThreadRequests {
   readonly userInputs: ReadonlyArray<PendingUserInput>;
 }
 
-export const NO_PENDING_REQUESTS: PendingThreadRequests = { approvals: [], userInputs: [] };
+export const NO_PENDING_REQUESTS: PendingThreadRequests = {
+  approvals: [],
+  userInputs: [],
+};
 
 const nonBlank = (text: string, fallback: string): string => {
   const trimmed = text.trim();
@@ -101,7 +107,9 @@ function pendingOf(
   const kind = requestKindOf(request.kind, request.data);
   if (kind === "user_input") {
     // What skips the question is the panel's own dismiss, so "Skip" is not also a choice.
-    const skip = decisionsOf(request).find((one) => one.decision === "cancel")?.actionId;
+    const skip = decisionsOf(request).find(
+      (one) => one.decision === "cancel",
+    )?.actionId;
     const actions = request.actions ?? [];
     return {
       userInput: {
@@ -127,7 +135,10 @@ function pendingOf(
       },
     };
   }
-  const options = decisionsOf(request).map(({ decision, label }) => ({ decision, label }));
+  const options = decisionsOf(request).map(({ decision, label }) => ({
+    decision,
+    label,
+  }));
   return {
     approval: {
       requestId,
@@ -139,13 +150,18 @@ function pendingOf(
   };
 }
 
-const made = new WeakMap<ReadonlyArray<PendingRequest>, PendingThreadRequests>();
+const made = new WeakMap<
+  ReadonlyArray<PendingRequest>,
+  PendingThreadRequests
+>();
 
 /**
  * The approvals and questions a thread waits on, the oldest first. A sub-thread's request says
  * whose it is. The same list of requests gives back the same answer.
  */
-export function pendingRequestsOf(state: Pick<ThreadState, "requests">): PendingThreadRequests {
+export function pendingRequestsOf(
+  state: Pick<ThreadState, "requests">,
+): PendingThreadRequests {
   const requests = state.requests;
   if (requests.length === 0) return NO_PENDING_REQUESTS;
   const known = made.get(requests);
@@ -165,8 +181,12 @@ export function pendingRequestsOf(state: Pick<ThreadState, "requests">): Pending
     approvals.length === 0 && userInputs.length === 0
       ? NO_PENDING_REQUESTS
       : {
-          approvals: approvals.length === 0 ? NO_PENDING_REQUESTS.approvals : approvals,
-          userInputs: userInputs.length === 0 ? NO_PENDING_REQUESTS.userInputs : userInputs,
+          approvals:
+            approvals.length === 0 ? NO_PENDING_REQUESTS.approvals : approvals,
+          userInputs:
+            userInputs.length === 0
+              ? NO_PENDING_REQUESTS.userInputs
+              : userInputs,
         };
   made.set(requests, result);
   return result;

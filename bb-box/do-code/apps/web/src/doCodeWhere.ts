@@ -61,7 +61,9 @@ export function whereRecents(
   threads: ReadonlyArray<WhereThread>,
   computers: ReadonlyArray<WhereComputer>,
 ): WhereRecents {
-  const byName = new Map(computers.map((computer) => [computer.name, computer]));
+  const byName = new Map(
+    computers.map((computer) => [computer.name, computer]),
+  );
   const pairs = new Map<string, WherePair>();
   const usedAt = new Map<string, number>();
   for (const thread of threads) {
@@ -85,7 +87,9 @@ export function whereRecents(
       usedAt: at,
     });
   }
-  const newestFirst = [...pairs.values()].toSorted((a, b) => b.usedAt - a.usedAt);
+  const newestFirst = [...pairs.values()].toSorted(
+    (a, b) => b.usedAt - a.usedAt,
+  );
   const projects = new Map<string, WhereProject>();
   for (const pair of newestFirst) {
     const known = projects.get(pair.repository);
@@ -103,7 +107,11 @@ export function whereRecents(
     pairs: newestFirst.slice(0, MAX_PAIRS),
     projects: [...projects.values()].slice(0, MAX_PROJECTS),
     computers: computers
-      .map((computer, order) => ({ computer, order, at: usedAt.get(computer.id) ?? -1 }))
+      .map((computer, order) => ({
+        computer,
+        order,
+        at: usedAt.get(computer.id) ?? -1,
+      }))
       .toSorted((a, b) => b.at - a.at || a.order - b.order)
       .map((one) => one.computer),
   };
@@ -125,7 +133,8 @@ export function whereOfPair(pair: WherePair): WhereHint {
 }
 
 /** A project picked by itself goes where it was last worked on. */
-export const whereOfProject = (project: WhereProject): WhereHint => whereOfPair(project.last);
+export const whereOfProject = (project: WhereProject): WhereHint =>
+  whereOfPair(project.last);
 
 /**
  * A computer picked by itself keeps the project that is chosen, and its folder there if a
@@ -140,9 +149,13 @@ export function whereOnComputer(
   const project =
     repository === undefined
       ? {}
-      : { repository, ...(current?.remote === undefined ? {} : { remote: current.remote }) };
+      : {
+          repository,
+          ...(current?.remote === undefined ? {} : { remote: current.remote }),
+        };
   const there = recents.pairs.find(
-    (pair) => pair.repository === repository && pair.computer.id === computer.id,
+    (pair) =>
+      pair.repository === repository && pair.computer.id === computer.id,
   );
   return {
     ...project,
@@ -162,14 +175,20 @@ export function whereAmong(
   computers: ReadonlyArray<WhereComputer> | undefined,
 ): WhereHint | null {
   if (where === null || computers === undefined) return where;
-  if (where.machineId === undefined && where.machine === undefined) return where;
+  if (where.machineId === undefined && where.machine === undefined)
+    return where;
   const computer =
     where.machineId === undefined
       ? computers.find((one) => one.name === where.machine)
       : computers.find((one) => one.id === where.machineId);
   const { machineId: _id, machine: _name, path, ...project } = where;
-  if (computer === undefined) return project.repository === undefined ? null : project;
-  return { ...project, ...onComputer(computer), ...(path === undefined ? {} : { path }) };
+  if (computer === undefined)
+    return project.repository === undefined ? null : project;
+  return {
+    ...project,
+    ...onComputer(computer),
+    ...(path === undefined ? {} : { path }),
+  };
 }
 
 /** The choice in a few words: "storefront-web on studio". */
@@ -180,7 +199,8 @@ export function whereLabel(where: WhereHint): string {
 }
 
 const sameWhere = (a: WhereHint | null, b: WhereHint | null) =>
-  a?.repository === b?.repository && (a?.machineId ?? a?.machine) === (b?.machineId ?? b?.machine);
+  a?.repository === b?.repository &&
+  (a?.machineId ?? a?.machine) === (b?.machineId ?? b?.machine);
 export { sameWhere };
 
 // ---- The choice, kept by the browser -----------------------------------------------------
@@ -209,7 +229,12 @@ export function whereFromStored(raw: string | null): WhereHint | null {
   const machineId = text(given.machineId);
   const machine = text(given.machine);
   const path = text(given.path);
-  if (repository === undefined && machine === undefined && machineId === undefined) return null;
+  if (
+    repository === undefined &&
+    machine === undefined &&
+    machineId === undefined
+  )
+    return null;
   return {
     ...(repository === undefined ? {} : { repository }),
     ...(repository === undefined || remote === undefined ? {} : { remote }),
@@ -224,7 +249,8 @@ const storage = (): Storage | null => frameStorage;
 /** The choice as it stands: what the next new thread is sent with. Null: the agent decides. */
 export function readWhereHint(): WhereHint | null {
   const raw = storage()?.getItem(STORAGE_KEY) ?? null;
-  if (cached === undefined || cached.raw !== raw) cached = { raw, value: whereFromStored(raw) };
+  if (cached === undefined || cached.raw !== raw)
+    cached = { raw, value: whereFromStored(raw) };
   return cached.value;
 }
 

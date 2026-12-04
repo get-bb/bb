@@ -5,19 +5,30 @@
  * app-kit says nothing about that, nor about not reaching the platform after it.
  */
 import { afterAll, expect, test } from "vitest";
-import { appsDir, cleanUp, fixture, frameCall, startPlatform, withTwo } from "./platform.ts";
+import {
+  appsDir,
+  cleanUp,
+  fixture,
+  frameCall,
+  startPlatform,
+  withTwo,
+} from "./platform.ts";
 
 afterAll(cleanUp);
 
 test("a backend still following while the platform stops says nothing", async () => {
-  const platform = await startPlatform({ apps: appsDir(fixture("apps", "follower")) });
+  const platform = await startPlatform({
+    apps: appsDir(fixture("apps", "follower")),
+  });
   await platform.waitFor(/\[follower\] ready on/);
   await platform.stop();
   expect(platform.output()).not.toMatch(/Following (removed|joined) members/);
 });
 
 test("a backend following the members says nothing, and the stop is as quick", async () => {
-  const { platform, ada, workspace } = await withTwo({ apps: appsDir(fixture("apps", "roster")) });
+  const { platform, ada, workspace } = await withTwo({
+    apps: appsDir(fixture("apps", "roster")),
+  });
   await platform.waitFor(/\[roster\] ready/);
   const roster = async (op: string, input: unknown = {}) =>
     (

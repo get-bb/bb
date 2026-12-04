@@ -10,10 +10,16 @@ import {
 describe("compactDynamicToolOutput", () => {
   it("extracts IDs through MCP result envelopes", () => {
     const metadata = { threadId: "thread-1", messageId: "message-1" };
-    const json = JSON.stringify({ ...metadata, response: "Private response body" });
+    const json = JSON.stringify({
+      ...metadata,
+      response: "Private response body",
+    });
     for (const value of [
       { ...metadata, response: "Private response body" },
-      { structuredContent: JSON.parse(json), content: "Ignored alternative body" },
+      {
+        structuredContent: JSON.parse(json),
+        content: "Ignored alternative body",
+      },
       [{ type: "text", text: json }],
       { content: [{ text: { text: json } }], isError: false },
       json,
@@ -53,18 +59,29 @@ describe("compactDynamicToolOutput", () => {
       ).toEqual({ isError: true, threadId: "thread-1" });
     }
     expect(compactDynamicToolOutput("Private plain text")).toBeUndefined();
-    expect(compactDynamicToolOutput({ result: { body: "Private result" } })).toBeUndefined();
+    expect(
+      compactDynamicToolOutput({ result: { body: "Private result" } }),
+    ).toBeUndefined();
   });
 
   it("uses the first result data but combines explicit failure flags across content blocks", () => {
     expect(
       compactDynamicToolOutput([
         { text: JSON.stringify({ threadId: "first" }) },
-        { text: JSON.stringify({ threadId: "second", isError: true, error: "Private error" }) },
+        {
+          text: JSON.stringify({
+            threadId: "second",
+            isError: true,
+            error: "Private error",
+          }),
+        },
       ]),
     ).toEqual({ threadId: "first", isError: true });
     expect(
-      compactDynamicToolOutput([{ text: "{}" }, { text: JSON.stringify({ threadId: "second" }) }]),
+      compactDynamicToolOutput([
+        { text: "{}" },
+        { text: JSON.stringify({ threadId: "second" }) },
+      ]),
     ).toBeUndefined();
   });
 
@@ -72,8 +89,16 @@ describe("compactDynamicToolOutput", () => {
     expect(
       compactDynamicToolOutput({
         threads: [
-          { threadId: "created", status: "running", messages: ["Private message"] },
-          { threadId: "reverted", status: "rolled_back", error: "Private error" },
+          {
+            threadId: "created",
+            status: "running",
+            messages: ["Private message"],
+          },
+          {
+            threadId: "reverted",
+            status: "rolled_back",
+            error: "Private error",
+          },
           { status: "rolled_back" },
         ],
       }),
@@ -84,7 +109,9 @@ describe("compactDynamicToolOutput", () => {
         { status: "rolled_back" },
       ],
     });
-    expect(compactDynamicToolOutput({ threadId: "reverted", status: "rolled_back" })).toEqual({
+    expect(
+      compactDynamicToolOutput({ threadId: "reverted", status: "rolled_back" }),
+    ).toEqual({
       threadId: "reverted",
       status: "rolled_back",
     });
@@ -94,8 +121,12 @@ describe("compactDynamicToolOutput", () => {
   it("omits incomplete or oversized creation evidence instead of returning a partial count", () => {
     for (const threads of [
       [{ threadId: "known" }, { title: "No confirmed ID" }],
-      Array.from({ length: 101 }, (_, index) => ({ threadId: `thread-${index}` })),
-      Array.from({ length: 100 }, (_, index) => ({ threadId: `${index}`.padEnd(256, "x") })),
+      Array.from({ length: 101 }, (_, index) => ({
+        threadId: `thread-${index}`,
+      })),
+      Array.from({ length: 100 }, (_, index) => ({
+        threadId: `${index}`.padEnd(256, "x"),
+      })),
       [{ threadId: "x".repeat(257) }],
     ]) {
       expect(
@@ -114,21 +145,39 @@ describe("compactDynamicToolOutput", () => {
     };
     expect(compactDynamicToolOutput(normalBatch)).toEqual(normalBatch);
     expect(
-      new TextEncoder().encode(JSON.stringify(compactDynamicToolOutput(normalBatch))).byteLength,
+      new TextEncoder().encode(
+        JSON.stringify(compactDynamicToolOutput(normalBatch)),
+      ).byteLength,
     ).toBeLessThanOrEqual(8_192);
   });
 
   it("bounds parsing and envelope scanning while preserving an outer failure marker", () => {
-    const oversizedJson = JSON.stringify({ threadId: "hidden", body: "😄".repeat(5_000) });
+    const oversizedJson = JSON.stringify({
+      threadId: "hidden",
+      body: "😄".repeat(5_000),
+    });
     for (const content of [
       "x".repeat(1_000_000),
       oversizedJson,
-      Array.from({ length: 33 }, () => ({ text: JSON.stringify({ threadId: "hidden" }) })),
-      { content: { content: { content: { content: { threadId: "too-deep" } } } } },
+      Array.from({ length: 33 }, () => ({
+        text: JSON.stringify({ threadId: "hidden" }),
+      })),
+      {
+        content: {
+          content: { content: { content: { threadId: "too-deep" } } },
+        },
+      },
     ]) {
-      expect(compactDynamicToolOutput({ isError: true, content })).toEqual({ isError: true });
+      expect(compactDynamicToolOutput({ isError: true, content })).toEqual({
+        isError: true,
+      });
     }
-    expect(compactDynamicToolOutput({ threadId: "known", body: "x".repeat(1_000_000) })).toEqual({
+    expect(
+      compactDynamicToolOutput({
+        threadId: "known",
+        body: "x".repeat(1_000_000),
+      }),
+    ).toEqual({
       threadId: "known",
     });
   });
@@ -188,12 +237,18 @@ describe("toolOutputImages", () => {
   const text = { type: "text", text: "{}" };
 
   it("finds images in each place providers store them, in order", () => {
-    expect(toolOutputImages({ content: [text, claudeImage, mcpImage] })).toEqual([
+    expect(
+      toolOutputImages({ content: [text, claudeImage, mcpImage] }),
+    ).toEqual([
       { mimeType: "image/jpeg", data: "BBBB" },
       { mimeType: "image/png", data: "AAAA" },
     ]);
-    expect(toolOutputImages([mcpImage])).toEqual([{ mimeType: "image/png", data: "AAAA" }]);
-    expect(toolOutputImages(mcpImage)).toEqual([{ mimeType: "image/png", data: "AAAA" }]);
+    expect(toolOutputImages([mcpImage])).toEqual([
+      { mimeType: "image/png", data: "AAAA" },
+    ]);
+    expect(toolOutputImages(mcpImage)).toEqual([
+      { mimeType: "image/png", data: "AAAA" },
+    ]);
   });
 
   it("skips types the server must not serve inline", () => {
@@ -201,13 +256,18 @@ describe("toolOutputImages", () => {
       toolOutputImages([
         { ...mcpImage, mimeType: "image/svg+xml" },
         { ...mcpImage, mimeType: "text/html" },
-        { type: "image", source: { type: "url", url: "https://example.com/a.png" } },
+        {
+          type: "image",
+          source: { type: "url", url: "https://example.com/a.png" },
+        },
       ]),
     ).toEqual([]);
   });
 
   it("stops after the first few images", () => {
-    const images = toolOutputImages(Array.from({ length: 10_000 }, () => mcpImage));
+    const images = toolOutputImages(
+      Array.from({ length: 10_000 }, () => mcpImage),
+    );
     expect(images).toHaveLength(MAX_TOOL_OUTPUT_IMAGES);
   });
 });

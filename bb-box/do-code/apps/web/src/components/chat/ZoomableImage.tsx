@@ -1,4 +1,11 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 
 import { AttachmentImage } from "../media/AttachmentImage";
 
@@ -30,7 +37,12 @@ export function ZoomableImage({
   const [viewerSize, setViewerSize] = useState(readViewerSize);
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(1);
-  const anchorRef = useRef<{ x: number; y: number; clientX: number; clientY: number } | null>(null);
+  const anchorRef = useRef<{
+    x: number;
+    y: number;
+    clientX: number;
+    clientY: number;
+  } | null>(null);
   const dragRef = useRef<{
     pointerId: number;
     x: number;
@@ -40,10 +52,14 @@ export function ZoomableImage({
   } | null>(null);
   const suppressClickRef = useRef(false);
   const [dragging, setDragging] = useState(false);
-  const maxHeight = Math.max(1, Math.min(viewerSize.height * 0.86, viewerSize.height - 160));
+  const maxHeight = Math.max(
+    1,
+    Math.min(viewerSize.height * 0.86, viewerSize.height - 160),
+  );
   const fit = Math.min(
     1,
-    (viewerSize.width * 0.92 - (viewerSize.width >= 640 ? 96 : 0)) / (naturalSize.width || 1),
+    (viewerSize.width * 0.92 - (viewerSize.width >= 640 ? 96 : 0)) /
+      (naturalSize.width || 1),
     maxHeight / (naturalSize.height || 1),
   );
   const width = naturalSize.width * fit * zoom;
@@ -128,11 +144,18 @@ export function ZoomableImage({
       event.preventDefault();
       const delta =
         event.deltaY *
-        (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1);
-      changeZoom(zoomRef.current * Math.exp(-delta * (event.ctrlKey ? 0.01 : 0.002)), {
-        x: event.clientX,
-        y: event.clientY,
-      });
+        (event.deltaMode === 1
+          ? 16
+          : event.deltaMode === 2
+            ? viewport.clientHeight
+            : 1);
+      changeZoom(
+        zoomRef.current * Math.exp(-delta * (event.ctrlKey ? 0.01 : 0.002)),
+        {
+          x: event.clientX,
+          y: event.clientY,
+        },
+      );
     };
     viewport.addEventListener("wheel", wheel, { passive: false });
     return () => viewport.removeEventListener("wheel", wheel);
@@ -156,7 +179,10 @@ export function ZoomableImage({
         onClick={(event) => {
           // Pointer capture also produces a click after dragging; leave the image zoomed.
           if (suppressClickRef.current || event.detail > 1) return;
-          changeZoom(zoomRef.current > 1 ? 1 : 2, { x: event.clientX, y: event.clientY });
+          changeZoom(zoomRef.current > 1 ? 1 : 2, {
+            x: event.clientX,
+            y: event.clientY,
+          });
         }}
         onKeyDown={(event) => {
           if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -177,7 +203,12 @@ export function ZoomableImage({
         onPointerDown={(event) => {
           if (dragRef.current) return;
           suppressClickRef.current = false;
-          if (event.pointerType !== "mouse" || event.button !== 0 || zoomRef.current <= 1) return;
+          if (
+            event.pointerType !== "mouse" ||
+            event.button !== 0 ||
+            zoomRef.current <= 1
+          )
+            return;
           const viewport = event.currentTarget;
           const bounds = viewport.getBoundingClientRect();
           if (
@@ -226,7 +257,9 @@ export function ZoomableImage({
           draggable={false}
           className="block max-w-none select-none"
           style={
-            naturalSize.width ? { width, height } : { maxWidth: "var(--media-width)", maxHeight }
+            naturalSize.width
+              ? { width, height }
+              : { maxWidth: "var(--media-width)", maxHeight }
           }
           onLoad={(event) => {
             setNaturalSize({

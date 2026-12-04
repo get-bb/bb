@@ -9,14 +9,29 @@ import type { GitFile, GitState } from "../git/contract.ts";
 import type { Memory } from "../memory/contract.ts";
 import type { CommandEnded } from "../commands/contract.ts";
 import { gitPlugin } from "../git/server.ts";
-import { inspectScript, parseInspection, repositoryName } from "../git/shell.ts";
+import {
+  inspectScript,
+  parseInspection,
+  repositoryName,
+} from "../git/shell.ts";
 import { builtinPlugins } from "../index.ts";
 import { standInComputerPlugin } from "./stand-in-computer.ts";
-import { type Bb, callTool, deployment, newThread, settled } from "./helpers.ts";
+import {
+  type Bb,
+  callTool,
+  deployment,
+  newThread,
+  settled,
+} from "./helpers.ts";
 
 const listed = async (bb: Bb, threadId: string): Promise<Resource[]> =>
-  (await bb.api<{ resources: Resource[] }>("sawyer", "GET", `/api/v1/resources/${threadId}`))
-    .resources;
+  (
+    await bb.api<{ resources: Resource[] }>(
+      "sawyer",
+      "GET",
+      `/api/v1/resources/${threadId}`,
+    )
+  ).resources;
 
 /** A repository with one commit on `main`, made the way an agent would: through the shell. */
 const makeRepository = async (bb: Bb, threadId: string, name: string) => {
@@ -55,7 +70,11 @@ let said = 0;
  * one a command's end gives it, by going back to the last thing a person said, and that should
  * not be a `/tool` message.
  */
-async function reported(bb: Bb, threadId: string, job: string): Promise<CommandEnded> {
+async function reported(
+  bb: Bb,
+  threadId: string,
+  job: string,
+): Promise<CommandEnded> {
   const text = `carry on ${++said}`;
   await bb.api("sawyer", "POST", `/api/v1/threads/${threadId}/messages`, {
     text,
@@ -66,9 +85,13 @@ async function reported(bb: Bb, threadId: string, job: string): Promise<CommandE
   const after = await bb.follow("sawyer", threadId, (state) => {
     if (!settled(state) || mine(state) === undefined) return false;
     const row = state.messages.findLastIndex((message) =>
-      message.parts.some((part) => part.type === "row" && part.kind === "commands.ended"),
+      message.parts.some(
+        (part) => part.type === "row" && part.kind === "commands.ended",
+      ),
     );
-    const answered = state.messages.slice(row + 1).some((message) => message.role === "assistant");
+    const answered = state.messages
+      .slice(row + 1)
+      .some((message) => message.role === "assistant");
     const heard = state.messages.some((message) =>
       message.parts.some((part) => part.type === "text" && part.text === text),
     );
@@ -82,7 +105,11 @@ async function reported(bb: Bb, threadId: string, job: string): Promise<CommandE
  * tool's result; one still running then is a background command, and its end is word in the
  * thread. A quick command is the first on a quiet machine and can be the second on a busy one.
  */
-async function setupExit(bb: Bb, threadId: string, made: Worktree): Promise<number | undefined> {
+async function setupExit(
+  bb: Bb,
+  threadId: string,
+  made: Worktree,
+): Promise<number | undefined> {
   if (made.setup !== undefined) return made.setup.exitCode;
   expect(made.setupJob).toBeDefined();
   return (await reported(bb, threadId, made.setupJob!)).exitCode;
@@ -115,7 +142,9 @@ describe("git on a machine with real programs", () => {
     // Making it in the machine's home tracked nothing: the home is not a repository.
     expect(await listed(bb, thread.id)).toEqual([]);
 
-    const first = await callTool(bb, thread.id, "worktree", { repository: "repo-a" });
+    const first = await callTool(bb, thread.id, "worktree", {
+      repository: "repo-a",
+    });
     expect(first.call.status).toBe("done");
     const made = JSON.parse(String(first.call.output)) as Worktree;
     expect(made.created).toBe(true);
@@ -123,7 +152,9 @@ describe("git on a machine with real programs", () => {
     expect(made.base).toBe("main");
     expect(made.path).toContain("/worktrees/repo-a/");
     // Everyone in the thread is shown where the work is happening.
-    expect(JSON.stringify(first.state)).toContain("Working in repo-a on machine");
+    expect(JSON.stringify(first.state)).toContain(
+      "Working in repo-a on machine",
+    );
 
     const [resource, ...others] = await listed(bb, thread.id);
     expect(others).toEqual([]);
@@ -132,7 +163,13 @@ describe("git on a machine with real programs", () => {
       kind: "worktree",
       ownership: "owned",
       data: { branch: made.branch, base: "main", path: made.path },
-      state: { branch: made.branch, base: "main", ahead: 0, changed: 0, dirty: false },
+      state: {
+        branch: made.branch,
+        base: "main",
+        ahead: 0,
+        changed: 0,
+        dirty: false,
+      },
     });
 
     // The thread works there now.
@@ -142,9 +179,15 @@ describe("git on a machine with real programs", () => {
     expect(here.call.output).toContain(made.path);
     expect(here.call.output).toContain(made.branch);
 
-    const again = await callTool(bb, thread.id, "worktree", { repository: "../../../repo-a" });
+    const again = await callTool(bb, thread.id, "worktree", {
+      repository: "../../../repo-a",
+    });
     const found = JSON.parse(String(again.call.output)) as Worktree;
-    expect(found).toMatchObject({ created: false, path: made.path, resourceId: made.resourceId });
+    expect(found).toMatchObject({
+      created: false,
+      path: made.path,
+      resourceId: made.resourceId,
+    });
     expect(await listed(bb, thread.id)).toHaveLength(1);
 
     // Removed with nothing done in it, its branch goes too, and the thread is back at home.
@@ -154,7 +197,8 @@ describe("git on a machine with real programs", () => {
       `/api/v1/resources/${thread.id}/${made.resourceId}/actions/remove`,
     );
     const home = await callTool(bb, thread.id, "bash", {
-      command: "git -C repo-a branch --list && git -C repo-a worktree list | wc -l",
+      command:
+        "git -C repo-a branch --list && git -C repo-a worktree list | wc -l",
     });
     expect(home.call.status).toBe("done");
     expect(home.call.output).not.toContain("bb/");
@@ -165,21 +209,29 @@ describe("git on a machine with real programs", () => {
   it("removes the worktree a thread made when a person says to, and leaves what it found", async () => {
     const thread = await newThread(bb);
     await makeRepository(bb, thread.id, "repo-clean");
-    const { call } = await callTool(bb, thread.id, "worktree", { repository: "repo-clean" });
+    const { call } = await callTool(bb, thread.id, "worktree", {
+      repository: "repo-clean",
+    });
     const made = JSON.parse(String(call.output)) as Worktree;
     const at = `/api/v1/resources/${thread.id}`;
     // What archiving asks about is what the thread made itself.
-    const owned = await bb.api<{ resources: Resource[] }>("sawyer", "GET", `${at}/owned`);
-    expect(owned.resources.map((resource) => resource.id)).toEqual([made.resourceId]);
+    const owned = await bb.api<{ resources: Resource[] }>(
+      "sawyer",
+      "GET",
+      `${at}/owned`,
+    );
+    expect(owned.resources.map((resource) => resource.id)).toEqual([
+      made.resourceId,
+    ]);
     const done = await bb.api<{ cleaned: string[]; failed: unknown[] }>(
       "sawyer",
       "POST",
       `${at}/cleanup`,
     );
     expect(done).toEqual({ cleaned: ["repo-clean"], failed: [] });
-    expect((await listed(bb, thread.id)).map((resource) => resource.kind)).not.toContain(
-      "worktree",
-    );
+    expect(
+      (await listed(bb, thread.id)).map((resource) => resource.kind),
+    ).not.toContain("worktree");
     // The worktree is gone from the machine, and the repository it came from is still there.
     const there = await callTool(bb, thread.id, "bash", {
       command: `(test -e ${made.path} && echo still || echo gone) && git -C repo-clean rev-parse --is-inside-work-tree`,
@@ -193,11 +245,18 @@ describe("git on a machine with real programs", () => {
     await makeRepository(bb, thread.id, "repo-gone");
     await makeRepository(bb, thread.id, "repo-kept");
     const clean = JSON.parse(
-      String((await callTool(bb, thread.id, "worktree", { repository: "repo-gone" })).call.output),
+      String(
+        (await callTool(bb, thread.id, "worktree", { repository: "repo-gone" }))
+          .call.output,
+      ),
     ) as Worktree;
     const dirty = JSON.parse(
       String(
-        (await callTool(bb, thread.id, "worktree", { repository: "~/repo-kept" })).call.output,
+        (
+          await callTool(bb, thread.id, "worktree", {
+            repository: "~/repo-kept",
+          })
+        ).call.output,
       ),
     ) as Worktree;
     // Files git ignores are no work: the clean one has some, and goes anyway.
@@ -208,10 +267,12 @@ describe("git on a machine with real programs", () => {
 
     // Asked to remove the one with work in it, it says so and keeps it.
     const at = `/api/v1/resources/${thread.id}`;
-    const refused = await bb.api("sawyer", "POST", `${at}/${dirty.resourceId}/actions/remove`).then(
-      () => "removed",
-      (error: unknown) => String(error),
-    );
+    const refused = await bb
+      .api("sawyer", "POST", `${at}/${dirty.resourceId}/actions/remove`)
+      .then(
+        () => "removed",
+        (error: unknown) => String(error),
+      );
     expect(refused).toContain("uncommitted changes");
     expect(existsSync(dirty.path)).toBe(true);
 
@@ -221,14 +282,22 @@ describe("git on a machine with real programs", () => {
     // The clean one had a commit: its branch is kept.
     const repo = join(clean.path, "../../../repo-gone");
     expect(
-      execFileSync("git", ["-C", repo, "branch", "--list", clean.branch]).toString(),
+      execFileSync("git", [
+        "-C",
+        repo,
+        "branch",
+        "--list",
+        clean.branch,
+      ]).toString(),
     ).toContain(clean.branch);
   });
 
   it("sets up a copy with what memory says of the place, when the call does not say", async () => {
     const thread = await newThread(bb);
     await makeRepository(bb, thread.id, "repo-place");
-    const pwd = await callTool(bb, thread.id, "bash", { command: "cd repo-place && pwd" });
+    const pwd = await callTool(bb, thread.id, "bash", {
+      command: "cd repo-place && pwd",
+    });
     const path = String(pwd.call.output).trim().split("\n").at(-1)!;
     // Kept for the person: a private thread like this one writes none of the shared memory.
     await bb.api("sawyer", "PUT", "/api/v1/memory/places", {
@@ -239,16 +308,20 @@ describe("git on a machine with real programs", () => {
       setup: "echo from-memory > .setup-ran",
     });
     const touched = async () =>
-      (await bb.api<Memory>("sawyer", "GET", "/api/v1/memory?scope=person")).places.find(
-        (one) => one.name === "repo-place",
-      )?.touchedAt ?? 0;
+      (
+        await bb.api<Memory>("sawyer", "GET", "/api/v1/memory?scope=person")
+      ).places.find((one) => one.name === "repo-place")?.touchedAt ?? 0;
     const saved = await touched();
     expect(saved).toBeGreaterThan(0);
     await new Promise((done) => setTimeout(done, 5));
-    const { call } = await callTool(bb, thread.id, "worktree", { repository: "repo-place" });
+    const { call } = await callTool(bb, thread.id, "worktree", {
+      repository: "repo-place",
+    });
     const made = JSON.parse(String(call.output)) as Worktree;
     expect(await setupExit(bb, thread.id, made)).toBe(0);
-    const ran = await callTool(bb, thread.id, "bash", { command: "cat .setup-ran" });
+    const ran = await callTool(bb, thread.id, "bash", {
+      command: "cat .setup-ran",
+    });
     expect(ran.call.output).toContain("from-memory");
     // Starting work at the place made it recent, so the prompt keeps showing it.
     expect(await touched()).toBeGreaterThan(saved);
@@ -260,7 +333,10 @@ describe("git on a machine with real programs", () => {
     // It cannot end before the test lets it, so the call that returns has not waited for it.
     const setup =
       "while [ ! -e ../release ]; do sleep 0.2; done; echo slow > .setup-ran && echo installed";
-    const { call } = await callTool(bb, thread.id, "worktree", { repository: "repo-slow", setup });
+    const { call } = await callTool(bb, thread.id, "worktree", {
+      repository: "repo-slow",
+      setup,
+    });
     expect(call.status).toBe("done");
     const made = JSON.parse(String(call.output)) as Worktree;
     // The call did not wait: there is no outcome yet, only the command setup runs as.
@@ -279,7 +355,9 @@ describe("git on a machine with real programs", () => {
       title: setup,
       data: { jobId: "b1" },
     });
-    expect(during.find((one) => one.kind === "worktree")?.data).toMatchObject({ setup });
+    expect(during.find((one) => one.kind === "worktree")?.data).toMatchObject({
+      setup,
+    });
 
     // Asked for again while setup runs, the worktree is found and setup is not started twice.
     const again = await callTool(bb, thread.id, "worktree", {
@@ -293,11 +371,20 @@ describe("git on a machine with real programs", () => {
 
     await callTool(bb, thread.id, "bash", { command: "touch ../release" });
     const ended = await reported(bb, thread.id, "b1");
-    expect(ended).toMatchObject({ id: "b1", command: setup, status: "done", exitCode: 0 });
+    expect(ended).toMatchObject({
+      id: "b1",
+      command: setup,
+      status: "done",
+      exitCode: 0,
+    });
     expect(ended.output).toContain("installed");
-    const late = await callTool(bb, thread.id, "bash", { command: "cat .setup-ran" });
+    const late = await callTool(bb, thread.id, "bash", {
+      command: "cat .setup-ran",
+    });
     expect(late.call.output).toContain("slow");
-    const commandsRun = (await listed(bb, thread.id)).filter((one) => one.kind === "command");
+    const commandsRun = (await listed(bb, thread.id)).filter(
+      (one) => one.kind === "command",
+    );
     expect(commandsRun).toHaveLength(1);
   }, 60_000);
 
@@ -334,7 +421,9 @@ describe("git on a machine with real programs", () => {
         ...failing,
         repository: "../../../repo-broken",
       });
-      expect(JSON.parse(String(retried.call.output))).toMatchObject({ setup: { exitCode: 4 } });
+      expect(JSON.parse(String(retried.call.output))).toMatchObject({
+        setup: { exitCode: 4 },
+      });
     }
   }, 60_000);
 
@@ -350,22 +439,27 @@ describe("git on a machine with real programs", () => {
     expect(made).toMatchObject({ branch: "feature/b" });
     expect(await setupExit(bb, thread.id, made)).toBe(0);
 
-    await callTool(bb, thread.id, "bash", { command: "echo two >> a.txt && echo new > b.txt" });
+    await callTool(bb, thread.id, "bash", {
+      command: "echo two >> a.txt && echo new > b.txt",
+    });
     // The round of tools ended, so the list already says so.
     const [changed] = await listed(bb, thread.id);
     expect(changed?.state).toMatchObject({ changed: 3, dirty: true, ahead: 0 });
 
     const at = `/api/v1/git/${thread.id}/${made.resourceId}`;
-    const { patch, truncated } = await bb.api<{ patch: string; truncated: boolean }>(
-      "sawyer",
-      "GET",
-      `${at}/diff`,
-    );
+    const { patch, truncated } = await bb.api<{
+      patch: string;
+      truncated: boolean;
+    }>("sawyer", "GET", `${at}/diff`);
     expect(truncated).toBe(false);
     expect(patch).toContain("+++ b/a.txt");
     expect(patch).toContain("+two");
     expect(patch).toContain("+++ b/b.txt");
-    const only = await bb.api<{ patch: string }>("sawyer", "GET", `${at}/diff?path=b.txt`);
+    const only = await bb.api<{ patch: string }>(
+      "sawyer",
+      "GET",
+      `${at}/diff?path=b.txt`,
+    );
     expect(only.patch).not.toContain("a.txt");
 
     const status = await bb.api<{ state: GitState; files: GitFile[] }>(
@@ -393,19 +487,32 @@ describe("git on a machine with real programs", () => {
       message: "it's a change",
     });
     expect(committed.call.status).toBe("done");
-    expect(JSON.parse(String(committed.call.output))).toMatchObject({ committed: true });
+    expect(JSON.parse(String(committed.call.output))).toMatchObject({
+      committed: true,
+    });
     // The commit is by the person the thread is answering. The repository's own identity
     // (set when it was made) is who committed it.
     const by = await callTool(bb, thread.id, "bash", {
       command: "git log -1 --format='%an <%ae> / %cn <%ce>'",
     });
-    expect(by.call.output).toContain("Sawyer <sawyer@example.com> / Test <t@example.com>");
-    const after = await bb.api<{ state: GitState }>("sawyer", "GET", `${at}/status`);
+    expect(by.call.output).toContain(
+      "Sawyer <sawyer@example.com> / Test <t@example.com>",
+    );
+    const after = await bb.api<{ state: GitState }>(
+      "sawyer",
+      "GET",
+      `${at}/status`,
+    );
     // Committed work is still what the thread changed against its base.
     expect(after.state).toMatchObject({ dirty: false, ahead: 1, changed: 3 });
-    const none = await bb.api<{ committed: boolean }>("sawyer", "POST", `${at}/commit`, {
-      message: "again",
-    });
+    const none = await bb.api<{ committed: boolean }>(
+      "sawyer",
+      "POST",
+      `${at}/commit`,
+      {
+        message: "again",
+      },
+    );
     expect(none.committed).toBe(false);
 
     // A person removes the worktree. Its branch has a commit, so the branch stays.
@@ -426,11 +533,17 @@ describe("git on a machine with real programs", () => {
   it("clones a repository given by address, and starts from what its remote has", async () => {
     const thread = await newThread(bb);
     await makeRepository(bb, thread.id, "repo-d");
-    const home = String((await callTool(bb, thread.id, "bash", { command: "pwd" })).call.output);
+    const home = String(
+      (await callTool(bb, thread.id, "bash", { command: "pwd" })).call.output,
+    );
     const address = `file://${home.trim().split("\n").at(-1)}/repo-d`;
-    const { call } = await callTool(bb, thread.id, "worktree", { repository: address });
+    const { call } = await callTool(bb, thread.id, "worktree", {
+      repository: address,
+    });
     expect(call.status).toBe("done");
-    const made = JSON.parse(String(call.output)) as Worktree & { repository: string };
+    const made = JSON.parse(String(call.output)) as Worktree & {
+      repository: string;
+    };
     expect(made.repository.endsWith("/repos/repo-d")).toBe(true);
     expect(made).toMatchObject({ created: true, base: "origin/main" });
     const [resource] = await listed(bb, thread.id);
@@ -474,9 +587,10 @@ describe("what a list is told of where a thread works", () => {
   let bb: Bb;
   const machinesDir = mkdtempSync(join(tmpdir(), "docode-git-facts-"));
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "stand-in", DOCODE_LOCAL_MACHINES: machinesDir }, [
-      gitPlugin,
-    ]);
+    bb = await deployment(
+      { DOCODE_SANDBOX: "stand-in", DOCODE_LOCAL_MACHINES: machinesDir },
+      [gitPlugin],
+    );
   });
   afterAll(async () => {
     await bb.close();
@@ -484,17 +598,22 @@ describe("what a list is told of where a thread works", () => {
   });
   type Summary = {
     id: string;
-    facts?: { workplace?: { branch: string | null; repository?: string | null } };
+    facts?: {
+      workplace?: { branch: string | null; repository?: string | null };
+    };
   };
   const workplace = async (threadId: string) =>
-    (await bb.api<{ threads: Summary[] }>("sawyer", "GET", "/api/v1/threads")).threads.find(
-      (one) => one.id === threadId,
-    )?.facts?.workplace;
+    (
+      await bb.api<{ threads: Summary[] }>("sawyer", "GET", "/api/v1/threads")
+    ).threads.find((one) => one.id === threadId)?.facts?.workplace;
 
   it("is its repository by name, and is told as soon as it changes, with nothing running and nobody watching", async () => {
     const thread = await newThread(bb);
     await makeRepository(bb, thread.id, "repo-f");
-    await callTool(bb, thread.id, "write", { path: "repo-f/a.txt", content: "changed\n" });
+    await callTool(bb, thread.id, "write", {
+      path: "repo-f/a.txt",
+      content: "changed\n",
+    });
     await expect
       .poll(() => workplace(thread.id))
       .toMatchObject({ branch: "main", repository: "repo-f" });
@@ -504,13 +623,20 @@ describe("what a list is told of where a thread works", () => {
     // runs nothing in the thread. Nobody has the thread open.
     const [resource] = await listed(bb, thread.id);
     const path = (resource!.data as { path: string }).path;
-    execFileSync("git", ["remote", "add", "origin", "https://example.com/owner/named.git"], {
-      cwd: path,
-    });
+    execFileSync(
+      "git",
+      ["remote", "add", "origin", "https://example.com/owner/named.git"],
+      {
+        cwd: path,
+      },
+    );
     execFileSync("git", ["checkout", "-q", "-b", "another"], { cwd: path });
     await bb.api("sawyer", "POST", `/api/v1/resources/${thread.id}/refresh`);
     const [looked] = await listed(bb, thread.id);
-    expect(looked!.state).toMatchObject({ branch: "another", repository: "named" });
+    expect(looked!.state).toMatchObject({
+      branch: "another",
+      repository: "named",
+    });
     // The list hears of it without a run and without the thread being opened by anyone.
     await expect
       .poll(() => workplace(thread.id), { timeout: 10_000 })
@@ -519,7 +645,10 @@ describe("what a list is told of where a thread works", () => {
     // Unloaded, and loaded again by a read: it says the same.
     await bb.evict();
     await bb.api("sawyer", "GET", `/api/v1/threads/${thread.id}/state`);
-    expect(await workplace(thread.id)).toMatchObject({ branch: "another", repository: "named" });
+    expect(await workplace(thread.id)).toMatchObject({
+      branch: "another",
+      repository: "named",
+    });
   }, 60_000);
 });
 
@@ -553,7 +682,9 @@ describe("git where background commands are switched off", () => {
     const made = JSON.parse(String(call.output)) as Worktree;
     expect(made.setup).toMatchObject({ exitCode: 0 });
     expect(made.setupJob).toBeUndefined();
-    const ran = await callTool(bb, thread.id, "bash", { command: "cat .setup-ran" });
+    const ran = await callTool(bb, thread.id, "bash", {
+      command: "cat .setup-ran",
+    });
     expect(ran.call.output).toContain("ready");
   }, 40_000);
 });
@@ -592,7 +723,10 @@ describe("a repository's name", () => {
       ["/srv/git/named.git", "named"],
       ["../named", "named"],
     ] as const) {
-      sh(repo, `git remote remove origin 2>/dev/null; git remote add origin '${address}'`);
+      sh(
+        repo,
+        `git remote remove origin 2>/dev/null; git remote add origin '${address}'`,
+      );
       expect(inspect(repo).state.repository, address).toBe(name);
     }
   });
@@ -611,7 +745,10 @@ describe("a repository's name", () => {
       ["/srv/git/named.git", null],
       ["../named", null],
     ] as const) {
-      sh(repo, `git remote remove origin 2>/dev/null; git remote add origin '${address}'`);
+      sh(
+        repo,
+        `git remote remove origin 2>/dev/null; git remote add origin '${address}'`,
+      );
       const { output, state } = inspect(repo);
       expect(state.remote, address).toBe(remote);
       expect(output, address).not.toContain("s3cr3t");
@@ -621,7 +758,10 @@ describe("a repository's name", () => {
 
   it("prints nothing of a remote's address but the name, so a token in one stays on the machine", () => {
     const repo = init("with-token");
-    sh(repo, "git remote add origin 'https://someone:s3cr3t-t0ken@example.com/owner/named.git'");
+    sh(
+      repo,
+      "git remote add origin 'https://someone:s3cr3t-t0ken@example.com/owner/named.git'",
+    );
     const { output, state } = inspect(repo);
     expect(state.repository).toBe("named");
     expect(output).not.toContain("s3cr3t");
@@ -637,12 +777,20 @@ describe("a repository's name", () => {
 
   it("is its clone's for a worktree, whose own directory is named after a branch", () => {
     const repo = init("main-checkout");
-    sh(repo, `git worktree add -q -b fix-a-thing ${join(dir, "trees", "fix-a-thing")}`);
+    sh(
+      repo,
+      `git worktree add -q -b fix-a-thing ${join(dir, "trees", "fix-a-thing")}`,
+    );
     const tree = inspect(join(dir, "trees", "fix-a-thing")).state;
-    expect(tree).toMatchObject({ repository: "main-checkout", branch: "fix-a-thing" });
+    expect(tree).toMatchObject({
+      repository: "main-checkout",
+      branch: "fix-a-thing",
+    });
     // ...and the remote's once the clone has one: a worktree shares its clone's remotes.
     sh(repo, "git remote add origin https://example.com/owner/project.git");
-    expect(inspect(join(dir, "trees", "fix-a-thing")).state.repository).toBe("project");
+    expect(inspect(join(dir, "trees", "fix-a-thing")).state.repository).toBe(
+      "project",
+    );
     // From a directory inside it, too.
     sh(repo, "mkdir -p deep/er");
     expect(inspect(join(repo, "deep", "er")).state.repository).toBe("project");
@@ -652,9 +800,13 @@ describe("a repository's name", () => {
     expect(repositoryName(null, "/home/u/projects/thing/.git")).toBe("thing");
     expect(repositoryName(null, "/srv/git/thing.git")).toBe("thing");
     expect(repositoryName(null, "/home/u/thing/.bare")).toBe("thing");
-    expect(repositoryName(null, "/home/u/thing/.git/modules/part")).toBe("part");
+    expect(repositoryName(null, "/home/u/thing/.git/modules/part")).toBe(
+      "part",
+    );
     expect(repositoryName("", "/home/u/thing/.git")).toBe("thing");
-    expect(repositoryName("  named\u0007 ", "/home/u/thing/.git")).toBe("named");
+    expect(repositoryName("  named\u0007 ", "/home/u/thing/.git")).toBe(
+      "named",
+    );
     expect(repositoryName(null, "/.git")).toBeNull();
     expect(repositoryName(null, "relative/.git")).toBeNull();
     expect(repositoryName(null, null)).toBeNull();
@@ -662,6 +814,9 @@ describe("a repository's name", () => {
 
   it("is nothing for a directory that is not a repository", () => {
     sh(dir, "mkdir -p plain");
-    expect(inspect(join(dir, "plain")).state).toMatchObject({ missing: true, repository: null });
+    expect(inspect(join(dir, "plain")).state).toMatchObject({
+      missing: true,
+      repository: null,
+    });
   });
 });

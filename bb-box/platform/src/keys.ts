@@ -4,7 +4,12 @@
  * and caller tokens (docs/protocol/2-calls.md).
  */
 import { Context, Effect, Layer } from "effect";
-import { createPrivateKey, generateKeyPairSync, type KeyObject, randomBytes } from "node:crypto";
+import {
+  createPrivateKey,
+  generateKeyPairSync,
+  type KeyObject,
+  randomBytes,
+} from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CannotStart } from "./errors.ts";
@@ -32,9 +37,14 @@ export class Keys extends Context.Service<Keys, KeysShape>()("bb-box/Keys") {
       const jwks = { keys: [publicJwk(key, kid)] };
       return Keys.of({
         sign: (claims) => signJwt(claims, key, kid),
-        verify: (token) => verifyJwt(token, (id) => (id === kid ? key : undefined)),
+        verify: (token) =>
+          verifyJwt(token, (id) => (id === kid ? key : undefined)),
         signedHere: (token) =>
-          verifyJwt(token, (id) => (id === kid ? key : undefined), -Infinity) !== undefined,
+          verifyJwt(
+            token,
+            (id) => (id === kid ? key : undefined),
+            -Infinity,
+          ) !== undefined,
         jwks,
       });
     }),
@@ -52,9 +62,15 @@ const readOrMake = (file: string): { key: KeyObject; kid: string } => {
       );
     }
     const { privateKey } = generateKeyPairSync("ed25519");
-    stored = { kid: randomBytes(8).toString("hex"), jwk: privateKey.export({ format: "jwk" }) };
+    stored = {
+      kid: randomBytes(8).toString("hex"),
+      jwk: privateKey.export({ format: "jwk" }),
+    };
     writeFileSync(file, JSON.stringify(stored), { mode: 0o600, flag: "wx" });
   }
   privateFiles(file);
-  return { key: createPrivateKey({ key: stored.jwk as never, format: "jwk" }), kid: stored.kid };
+  return {
+    key: createPrivateKey({ key: stored.jwk as never, format: "jwk" }),
+    kid: stored.kid,
+  };
 };

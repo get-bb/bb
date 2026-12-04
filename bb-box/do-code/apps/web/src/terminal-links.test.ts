@@ -9,10 +9,14 @@ import {
   type TerminalBufferLineLike,
 } from "./terminal-links";
 
-function createBufferLine(text: string, isWrapped = false): TerminalBufferLineLike {
+function createBufferLine(
+  text: string,
+  isWrapped = false,
+): TerminalBufferLineLike {
   return {
     isWrapped,
-    translateToString: (trimRight = false) => (trimRight ? text.replace(/\s+$/u, "") : text),
+    translateToString: (trimRight = false) =>
+      trimRight ? text.replace(/\s+$/u, "") : text,
   };
 }
 
@@ -30,12 +34,15 @@ describe("extractTerminalLinks", () => {
     ]);
   });
 
-  it.each(['"', "'", "`"])("finds paths containing spaces enclosed in %s", (quote) => {
-    const text = String.raw`C:\Users\Jane Doe\project\index.ts:12:7`;
-    expect(extractTerminalLinks(`see ${quote}${text}${quote}.`)).toEqual([
-      { kind: "path", text, start: 5, end: 5 + text.length },
-    ]);
-  });
+  it.each(['"', "'", "`"])(
+    "finds paths containing spaces enclosed in %s",
+    (quote) => {
+      const text = String.raw`C:\Users\Jane Doe\project\index.ts:12:7`;
+      expect(extractTerminalLinks(`see ${quote}${text}${quote}.`)).toEqual([
+        { kind: "path", text, start: 5, end: 5 + text.length },
+      ]);
+    },
+  );
 
   it.each([
     String.raw`src\my folder\index.ts`,
@@ -60,7 +67,9 @@ describe("extractTerminalLinks", () => {
     ["`my file.ts`", "my file.ts", 11],
     ['"mój plik.ts":12', "mój plik.ts:12", 16],
   ])("finds a quoted basename in %s", (line, text, end) => {
-    expect(extractTerminalLinks(line)).toEqual([{ kind: "path", text, start: 1, end }]);
+    expect(extractTerminalLinks(line)).toEqual([
+      { kind: "path", text, start: 1, end },
+    ]);
   });
 
   it("keeps quoted paths and URLs separate without duplicate partial paths", () => {
@@ -69,8 +78,18 @@ describe("extractTerminalLinks", () => {
     const line = `"${path}" ${url} src/index.ts`;
     expect(extractTerminalLinks(line)).toEqual([
       { kind: "path", text: path, start: 1, end: 1 + path.length },
-      { kind: "url", text: url, start: path.length + 3, end: path.length + 3 + url.length },
-      { kind: "path", text: "src/index.ts", start: line.length - 12, end: line.length },
+      {
+        kind: "url",
+        text: url,
+        start: path.length + 3,
+        end: path.length + 3 + url.length,
+      },
+      {
+        kind: "path",
+        text: "src/index.ts",
+        start: line.length - 12,
+        end: line.length,
+      },
     ]);
   });
 
@@ -168,22 +187,38 @@ describe("extractTerminalLinks", () => {
   });
 
   it("keeps a trailing colon on URLs", () => {
-    expect(extractTerminalLinks("GET https://example.test/items/foo:")).toEqual([
-      { kind: "url", text: "https://example.test/items/foo:", start: 4, end: 35 },
-    ]);
+    expect(extractTerminalLinks("GET https://example.test/items/foo:")).toEqual(
+      [
+        {
+          kind: "url",
+          text: "https://example.test/items/foo:",
+          start: 4,
+          end: 35,
+        },
+      ],
+    );
   });
 
   it.each([
     ["./main.go:10:5: undefined: x", "./main.go:10:5"],
-    ["/home/dev/app/src/main.c:10:5: error: expected ';'", "/home/dev/app/src/main.c:10:5"],
-    ["C:\\dev\\app\\src\\main.c:10:5: error: expected ';'", "C:\\dev\\app\\src\\main.c:10:5"],
+    [
+      "/home/dev/app/src/main.c:10:5: error: expected ';'",
+      "/home/dev/app/src/main.c:10:5",
+    ],
+    [
+      "C:\\dev\\app\\src\\main.c:10:5: error: expected ';'",
+      "C:\\dev\\app\\src\\main.c:10:5",
+    ],
     ["wrote ./out/report.txt:", "./out/report.txt"],
-  ])("drops the colon that ends a compiler diagnostic location in %s", (line, text) => {
-    const start = line.indexOf(text);
-    expect(extractTerminalLinks(line)).toEqual([
-      { kind: "path", text, start, end: start + text.length },
-    ]);
-  });
+  ])(
+    "drops the colon that ends a compiler diagnostic location in %s",
+    (line, text) => {
+      const start = line.indexOf(text);
+      expect(extractTerminalLinks(line)).toEqual([
+        { kind: "path", text, start, end: start + text.length },
+      ]);
+    },
+  );
 
   it.each([
     " GET /api/trpc/post.list,user.me?batch=1&input=%7B%220%22%3A%7B%22json%22%3Anull%7D%7D 200 in 35ms",
@@ -204,7 +239,12 @@ describe("extractTerminalLinks", () => {
 
     expect(extractTerminalLinks(line)).toEqual([
       { kind: "path", text: before, start: 0, end: before.length },
-      { kind: "path", text: after, start: afterStart, end: afterStart + after.length },
+      {
+        kind: "path",
+        text: after,
+        start: afterStart,
+        end: afterStart + after.length,
+      },
       { kind: "url", text: url, start: urlStart, end: urlStart + url.length },
     ]);
   });
@@ -228,8 +268,14 @@ describe("collectWrappedTerminalLinkLine", () => {
       createBufferLine("done"),
     ];
 
-    const fromFirstRow = collectWrappedTerminalLinkLine(2, (index) => lines[index]);
-    const fromWrappedRow = collectWrappedTerminalLinkLine(3, (index) => lines[index]);
+    const fromFirstRow = collectWrappedTerminalLinkLine(
+      2,
+      (index) => lines[index],
+    );
+    const fromWrappedRow = collectWrappedTerminalLinkLine(
+      3,
+      (index) => lines[index],
+    );
 
     expect(fromFirstRow).toEqual({
       text: `${firstSegment}${secondSegment}`,
@@ -254,9 +300,15 @@ describe("collectWrappedTerminalLinkLine", () => {
   it("preserves trailing spaces on continued segments for downstream offsets", () => {
     const firstSegment = "prefix   ";
     const secondSegment = "https://example.com/path";
-    const lines = [createBufferLine(firstSegment), createBufferLine(secondSegment, true)];
+    const lines = [
+      createBufferLine(firstSegment),
+      createBufferLine(secondSegment, true),
+    ];
 
-    const wrappedLine = collectWrappedTerminalLinkLine(2, (index) => lines[index]);
+    const wrappedLine = collectWrappedTerminalLinkLine(
+      2,
+      (index) => lines[index],
+    );
 
     expect(wrappedLine?.text).toBe(`${firstSegment}${secondSegment}`);
     expect(extractTerminalLinks(wrappedLine?.text ?? "")).toEqual([
@@ -272,10 +324,15 @@ describe("collectWrappedTerminalLinkLine", () => {
 
 describe("resolvePathLinkTarget", () => {
   it("resolves a quoted terminal link against a Windows environment", () => {
-    const [link] = extractTerminalLinks(String.raw`error at "src\my folder\index.ts":12:7`);
-    expect(resolvePathLinkTarget(link?.text ?? "", String.raw`C:\Users\Jane Doe\project`)).toBe(
-      String.raw`C:\Users\Jane Doe\project\src\my folder\index.ts:12:7`,
+    const [link] = extractTerminalLinks(
+      String.raw`error at "src\my folder\index.ts":12:7`,
     );
+    expect(
+      resolvePathLinkTarget(
+        link?.text ?? "",
+        String.raw`C:\Users\Jane Doe\project`,
+      ),
+    ).toBe(String.raw`C:\Users\Jane Doe\project\src\my folder\index.ts:12:7`);
   });
 
   it("resolves relative paths against cwd", () => {
@@ -284,26 +341,36 @@ describe("resolvePathLinkTarget", () => {
         "src/components/ThreadTerminalDrawer.tsx:42:7",
         "/Users/julius/project",
       ),
-    ).toBe("/Users/julius/project/src/components/ThreadTerminalDrawer.tsx:42:7");
+    ).toBe(
+      "/Users/julius/project/src/components/ThreadTerminalDrawer.tsx:42:7",
+    );
   });
 
   it("keeps absolute paths unchanged", () => {
     expect(
-      resolvePathLinkTarget("/Users/julius/project/src/main.ts:12", "/Users/julius/project"),
+      resolvePathLinkTarget(
+        "/Users/julius/project/src/main.ts:12",
+        "/Users/julius/project",
+      ),
     ).toBe("/Users/julius/project/src/main.ts:12");
   });
 
   it("keeps Windows absolute paths with forward slashes unchanged", () => {
     expect(
-      resolvePathLinkTarget("C:/Users/julius/project/src/main.ts:12", "C:\\Users\\julius\\project"),
+      resolvePathLinkTarget(
+        "C:/Users/julius/project/src/main.ts:12",
+        "C:\\Users\\julius\\project",
+      ),
     ).toBe("C:/Users/julius/project/src/main.ts:12");
   });
 
   it("keeps the line and column of a compiler diagnostic", () => {
-    const [link] = extractTerminalLinks("/Users/julius/project/main.c:10:5: error: expected ';'");
-    expect(resolvePathLinkTarget(link?.text ?? "", "/Users/julius/project")).toBe(
-      "/Users/julius/project/main.c:10:5",
+    const [link] = extractTerminalLinks(
+      "/Users/julius/project/main.c:10:5: error: expected ';'",
     );
+    expect(
+      resolvePathLinkTarget(link?.text ?? "", "/Users/julius/project"),
+    ).toBe("/Users/julius/project/main.c:10:5");
   });
 });
 

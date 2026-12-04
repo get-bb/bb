@@ -28,7 +28,8 @@ let nextSessionId = 0;
 
 export const useThemeEditorStore = create<ThemeEditorStore>((set) => ({
   session: null,
-  openThemeEditor: (session) => set({ session: { ...session, id: ++nextSessionId } }),
+  openThemeEditor: (session) =>
+    set({ session: { ...session, id: ++nextSessionId } }),
   closeThemeEditor: () => set({ session: null }),
 }));
 
@@ -44,8 +45,11 @@ export function toggleThemeEditorForTheme(input: {
   }
 
   const baseThemeId = getThemeDefinition(input.theme)?.id ?? null;
-  const activeThemeId = input.themeHalves?.[input.initialAppearance] ?? baseThemeId;
-  const seedThemeId = activeThemeId ? (getThemeDefinition(activeThemeId)?.id ?? null) : null;
+  const activeThemeId =
+    input.themeHalves?.[input.initialAppearance] ?? baseThemeId;
+  const seedThemeId = activeThemeId
+    ? (getThemeDefinition(activeThemeId)?.id ?? null)
+    : null;
   store.openThemeEditor({
     editingThemeId: null,
     seedThemeId,

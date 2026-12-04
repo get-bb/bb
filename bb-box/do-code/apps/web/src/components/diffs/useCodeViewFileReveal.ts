@@ -11,7 +11,10 @@ export function useCodeViewFileReveal<TScope>(
   scope: TScope,
   readyFileKeys?: ReadonlyArray<string>,
 ) {
-  const [request, setRequest] = useState<{ fileKey: string; scope: TScope } | null>(null);
+  const [request, setRequest] = useState<{
+    fileKey: string;
+    scope: TScope;
+  } | null>(null);
   const handledRequest = useRef<typeof request>(null);
 
   useEffect(() => {
@@ -20,7 +23,10 @@ export function useCodeViewFileReveal<TScope>(
       handledRequest.current = request;
       return;
     }
-    if (!viewer?.getInstance() || (readyFileKeys && !readyFileKeys.includes(request.fileKey)))
+    if (
+      !viewer?.getInstance() ||
+      (readyFileKeys && !readyFileKeys.includes(request.fileKey))
+    )
       return;
 
     viewer.scrollTo({ type: "item", id: request.fileKey, align: "start" });

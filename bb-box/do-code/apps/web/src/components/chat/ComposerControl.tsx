@@ -17,7 +17,10 @@ export type ComposerControlSize = "sm" | "xs";
  * as the app's own element because the resting composer measures and collapses their labels
  * (`data-composer-control-label`) to fit one row.
  */
-function composerControlClassName(size: ComposerControlSize, className?: string) {
+function composerControlClassName(
+  size: ComposerControlSize,
+  className?: string,
+) {
   return cn(
     "relative inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-(--radius-element) text-base outline-none transition-[background-color,color] duration-100",
     "hover:bg-(--color-overlay-hover) aria-expanded:bg-(--color-overlay-hover) data-pressed:bg-(--color-overlay-hover) active:bg-(--color-overlay-pressed)",
@@ -49,7 +52,10 @@ export function ComposerControl({
   render,
   ...props
 }: ComposerControlProps) {
-  const merged = { ...props, className: composerControlClassName(size, className) };
+  const merged = {
+    ...props,
+    className: composerControlClassName(size, className),
+  };
   if (render) {
     return cloneElement(render, {
       ...merged,
@@ -76,7 +82,11 @@ export function ComposerControlIcon({
       aria-hidden="true"
       className={cn(
         "shrink-0",
-        size === "xs" ? "size-3" : opticalSize === "large" ? "size-4.5" : "size-4",
+        size === "xs"
+          ? "size-3"
+          : opticalSize === "large"
+            ? "size-4.5"
+            : "size-4",
         className,
       )}
       data-composer-control-icon
@@ -96,7 +106,11 @@ export function ComposerControlChevron({
     // access picker is Astryx's selector; index.css sets its trigger and chevron as these.)
     <ChevronDownIcon
       aria-hidden="true"
-      className={cn("shrink-0 text-faint", size === "xs" ? "size-3" : "size-3.5", className)}
+      className={cn(
+        "shrink-0 text-faint",
+        size === "xs" ? "size-3" : "size-3.5",
+        className,
+      )}
       data-composer-control-chevron
     />
   );

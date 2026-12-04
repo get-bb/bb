@@ -7,7 +7,9 @@ import {
 
 describe("typography settings restore", () => {
   it("detects family and size changes by font row", () => {
-    expect(getChangedTypographySettingLabels(DEFAULT_UNIFIED_SETTINGS)).toEqual([]);
+    expect(getChangedTypographySettingLabels(DEFAULT_UNIFIED_SETTINGS)).toEqual(
+      [],
+    );
     expect(
       getChangedTypographySettingLabels({
         ...DEFAULT_UNIFIED_SETTINGS,
@@ -20,14 +22,18 @@ describe("typography settings restore", () => {
 
 describe("getChangedBrowserSettingLabels", () => {
   it("reports nothing for the defaults", () => {
-    expect(getChangedBrowserSettingLabels(DEFAULT_UNIFIED_SETTINGS)).toEqual([]);
+    expect(getChangedBrowserSettingLabels(DEFAULT_UNIFIED_SETTINGS)).toEqual(
+      [],
+    );
   });
 
   it("treats a structurally equal viewport as unchanged", () => {
     expect(
       getChangedBrowserSettingLabels({
         ...DEFAULT_UNIFIED_SETTINGS,
-        browserDefaultViewport: { ...DEFAULT_UNIFIED_SETTINGS.browserDefaultViewport },
+        browserDefaultViewport: {
+          ...DEFAULT_UNIFIED_SETTINGS.browserDefaultViewport,
+        },
       }),
     ).toEqual([]);
   });
@@ -52,7 +58,8 @@ describe("getChangedBrowserSettingLabels", () => {
         browserRecordingShowKeyPresses: true,
         browserRecordingShowMousePresses: true,
         browserLinkTarget: "app",
-        browserAutoShowFloatingPreview: !DEFAULT_UNIFIED_SETTINGS.browserAutoShowFloatingPreview,
+        browserAutoShowFloatingPreview:
+          !DEFAULT_UNIFIED_SETTINGS.browserAutoShowFloatingPreview,
         pullRequestLinksOpenInApp: false,
       }),
     ).toEqual([

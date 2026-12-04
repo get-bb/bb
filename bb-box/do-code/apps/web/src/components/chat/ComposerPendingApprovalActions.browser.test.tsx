@@ -1,4 +1,7 @@
-import { RuntimeRequestId, type ProviderApprovalOption } from "@do-code/shared/types";
+import {
+  RuntimeRequestId,
+  type ProviderApprovalOption,
+} from "@do-code/shared/types";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";
@@ -25,7 +28,9 @@ const rowLabels = (container: HTMLElement) =>
 
 async function openMore(container: HTMLElement) {
   await act(async () =>
-    container.querySelector<HTMLElement>('[aria-label="More approval options"]')!.click(),
+    container
+      .querySelector<HTMLElement>('[aria-label="More approval options"]')!
+      .click(),
   );
   return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 }
@@ -42,7 +47,10 @@ describe("ComposerPendingApprovalActions", () => {
       "Always allow this session",
     ]);
     await act(async () => items[1]!.click());
-    expect(onRespond).toHaveBeenCalledWith(RuntimeRequestId.make("approval-1"), "acceptForSession");
+    expect(onRespond).toHaveBeenCalledWith(
+      RuntimeRequestId.make("approval-1"),
+      "acceptForSession",
+    );
   });
 
   it("keeps provider labels, including secondary ones, where the user can find them", async () => {
@@ -53,15 +61,20 @@ describe("ComposerPendingApprovalActions", () => {
       { decision: "accept", label: "Allow once" },
     ]);
     expect(rowLabels(screen.container)).toEqual(["Deny", "Allow once"]);
-    expect((await openMore(screen.container)).map((item) => item.textContent?.trim())).toEqual([
-      "Always allow Safari",
-    ]);
+    expect(
+      (await openMore(screen.container)).map((item) =>
+        item.textContent?.trim(),
+      ),
+    ).toEqual(["Always allow Safari"]);
 
     await act(async () =>
       [...screen.container.querySelectorAll("button")]
         .find((button) => button.textContent?.trim() === "Allow once")!
         .click(),
     );
-    expect(onRespond).toHaveBeenCalledWith(RuntimeRequestId.make("approval-1"), "accept");
+    expect(onRespond).toHaveBeenCalledWith(
+      RuntimeRequestId.make("approval-1"),
+      "accept",
+    );
   });
 });

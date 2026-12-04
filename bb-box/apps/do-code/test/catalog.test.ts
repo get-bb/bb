@@ -12,7 +12,9 @@ import { catalogOperationName } from "@do-code/protocol";
 import { API_NAME, SERVED, servedOperations } from "../src/api.ts";
 import { catalogOf, lower } from "../src/catalog.ts";
 
-const onDisk = JSON.parse(readFileSync(new URL("../api.json", import.meta.url), "utf8"));
+const onDisk = JSON.parse(
+  readFileSync(new URL("../api.json", import.meta.url), "utf8"),
+);
 
 describe("Do Code's catalog", () => {
   it("is what the contracts make now: `pnpm build` writes it", () => {
@@ -20,18 +22,23 @@ describe("Do Code's catalog", () => {
   });
 
   it("serves the operations it lists, privately, each with Do Code's errors", () => {
-    expect(Object.keys(onDisk.operations).sort()).toEqual(SERVED.map(catalogOperationName).sort());
+    expect(Object.keys(onDisk.operations).sort()).toEqual(
+      SERVED.map(catalogOperationName).sort(),
+    );
     // A name with a "-" is not one a catalog takes: Do Code's is written in camel case there.
     expect(onDisk.operations["modelAccess.completeSignIn"]).toMatchObject({
       kind: "mutation",
       permission: "write",
     });
     expect(onDisk.operations["model-access.completeSignIn"]).toBeUndefined();
-    for (const [name, op] of Object.entries<{ visibility: string; errors: string[] }>(
-      onDisk.operations,
-    )) {
+    for (const [name, op] of Object.entries<{
+      visibility: string;
+      errors: string[];
+    }>(onDisk.operations)) {
       expect(op.visibility, name).toBe("private");
-      expect(op.errors, name).toEqual(expect.arrayContaining(["NotFound", "Denied", "Invalid"]));
+      expect(op.errors, name).toEqual(
+        expect.arrayContaining(["NotFound", "Denied", "Invalid"]),
+      );
     }
     // What everyone shares is changed by the owner alone.
     expect(onDisk.operations["server.setSettings"].permission).toBe("admin");
@@ -42,27 +49,41 @@ describe("Do Code's catalog", () => {
       permission: "write",
       maxInputBytes: 2 * 1024 * 1024,
     });
-    expect(onDisk.operations["threads.state"]).toMatchObject({ kind: "query", permission: "read" });
+    expect(onDisk.operations["threads.state"]).toMatchObject({
+      kind: "query",
+      permission: "read",
+    });
     // Settings as large as the handler keeps, in bytes, get past the platform to it.
-    expect(onDisk.operations["users.saveAppSettings"].maxInputBytes).toBeGreaterThan(
-      MAX_APP_SETTINGS_BYTES,
-    );
+    expect(
+      onDisk.operations["users.saveAppSettings"].maxInputBytes,
+    ).toBeGreaterThan(MAX_APP_SETTINGS_BYTES);
     // And what a page keeps, however JSON writes it (a control character as six).
-    expect(onDisk.operations["users.keep"].maxInputBytes).toBeGreaterThan(6 * MAX_KEPT_VALUE_BYTES);
+    expect(onDisk.operations["users.keep"].maxInputBytes).toBeGreaterThan(
+      6 * MAX_KEPT_VALUE_BYTES,
+    );
     // A thread's topic is asked about; a member's is theirs alone.
     expect(onDisk.topics.thread).toMatchObject({ keyed: true, keys: "ask" });
     expect(onDisk.topics.member).toMatchObject({ keyed: true, keys: "own" });
   });
 
   it("is in the platform's schema language throughout", () => {
-    for (const [name, op] of Object.entries<{ input: unknown; output: unknown }>(
-      onDisk.operations,
-    )) {
+    for (const [name, op] of Object.entries<{
+      input: unknown;
+      output: unknown;
+    }>(onDisk.operations)) {
       expect(checkSchema(op.input, `${name}.input`, {}), name).toBeUndefined();
-      expect(checkSchema(op.output, `${name}.output`, {}), name).toBeUndefined();
+      expect(
+        checkSchema(op.output, `${name}.output`, {}),
+        name,
+      ).toBeUndefined();
     }
-    for (const [name, topic] of Object.entries<{ event: unknown }>(onDisk.topics)) {
-      expect(checkSchema(topic.event, `${name}.event`, {}), name).toBeUndefined();
+    for (const [name, topic] of Object.entries<{ event: unknown }>(
+      onDisk.topics,
+    )) {
+      expect(
+        checkSchema(topic.event, `${name}.event`, {}),
+        name,
+      ).toBeUndefined();
     }
   });
 });
@@ -70,7 +91,9 @@ describe("Do Code's catalog", () => {
 describe("lowering a TypeBox schema", () => {
   const takes = (schema: ReturnType<typeof Type.Object>, value: unknown) => ({
     typebox: Value.Check(schema, value),
-    platform: validate(lower(JSON.parse(JSON.stringify(schema))), value, {}) === undefined,
+    platform:
+      validate(lower(JSON.parse(JSON.stringify(schema))), value, {}) ===
+      undefined,
   });
 
   it("keeps what the platform can check, and drops what it cannot", () => {
@@ -109,8 +132,16 @@ describe("lowering a TypeBox schema", () => {
     });
     const tagged = {
       anyOf: [
-        { type: "object", properties: { type: { const: "a" } }, required: ["type"] },
-        { type: "object", properties: { type: { const: "b" } }, required: ["type"] },
+        {
+          type: "object",
+          properties: { type: { const: "a" } },
+          required: ["type"],
+        },
+        {
+          type: "object",
+          properties: { type: { const: "b" } },
+          required: ["type"],
+        },
       ],
     };
     expect(lower(tagged)).toHaveProperty("oneOf");
@@ -124,9 +155,11 @@ describe("lowering a TypeBox schema", () => {
         ],
       }),
     ).toEqual({ type: ["object"] });
-    expect(lower({ anyOf: [{ type: "number" }, { type: "integer" }] })).toEqual({
-      type: ["number"],
-    });
+    expect(lower({ anyOf: [{ type: "number" }, { type: "integer" }] })).toEqual(
+      {
+        type: ["number"],
+      },
+    );
     // Anything at all, where a branch is anything.
     expect(lower({ anyOf: [{}, { type: "string" }] })).toEqual({});
   });

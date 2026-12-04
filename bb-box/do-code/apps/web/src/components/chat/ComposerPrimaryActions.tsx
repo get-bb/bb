@@ -6,13 +6,21 @@ import {
 } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { CheckIcon, ChevronLeftIcon, CornerDownLeftIcon, PlayIcon } from "~/lib/icons";
+import {
+  CheckIcon,
+  ChevronLeftIcon,
+  CornerDownLeftIcon,
+  PlayIcon,
+} from "~/lib/icons";
 import { CornerUpRight, ListPlus } from "~/lib/iconNodes";
 import { MorphIcon } from "~/components/MorphIcon";
 import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { useShortcutModifierState } from "../../shortcutModifierState";
-import { StageBackdropButtonArt, useSidebarStageBackdropVariant } from "../SidebarStageBackdrop";
+import {
+  StageBackdropButtonArt,
+  useSidebarStageBackdropVariant,
+} from "../SidebarStageBackdrop";
 import {
   alternateComposerDispatchAction,
   resolveComposerDispatchMode,
@@ -128,7 +136,13 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         if (canOperateThread) onInterrupt();
       }}
       icon={
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="currentColor"
+          aria-hidden="true"
+        >
           <rect x="3" y="3" width="10" height="10" rx="2" />
         </svg>
       }
@@ -137,7 +151,12 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
 
   if (pendingAction) {
     return (
-      <div className={cn("flex items-center justify-end", compact ? "gap-1.5" : "gap-2")}>
+      <div
+        className={cn(
+          "flex items-center justify-end",
+          compact ? "gap-1.5" : "gap-2",
+        )}
+      >
         {canInterrupt ? renderStopGenerationButton(true) : null}
         {pendingAction.questionIndex > 0 ? (
           compact ? (
@@ -176,7 +195,9 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
             !canOperateThread ||
             isEnvironmentUnavailable ||
             pendingAction.isResponding ||
-            (pendingAction.isLastQuestion ? !pendingAction.isComplete : !pendingAction.canAdvance)
+            (pendingAction.isLastQuestion
+              ? !pendingAction.isComplete
+              : !pendingAction.canAdvance)
           }
         />
       </div>
@@ -187,7 +208,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     return renderStopGenerationButton(false);
   }
 
-  const showResume = canResume && !hasSendableContent && !isEditingQueuedMessage;
+  const showResume =
+    canResume && !hasSendableContent && !isEditingQueuedMessage;
 
   const submitLabel = showResume
     ? "Resume thread"
@@ -245,12 +267,17 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       }}
       isLoading={isConnecting || isSendBusy}
       isDisabled={
-        isSendDisabled || isEnvironmentUnavailable || (!hasSendableContent && !showResume)
+        isSendDisabled ||
+        isEnvironmentUnavailable ||
+        (!hasSendableContent && !showResume)
       }
       icon={
         stageBackdropVariant ? (
           <>
-            <span className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
+            <span
+              className="pointer-events-none absolute inset-0 -z-10"
+              aria-hidden="true"
+            >
               <StageBackdropButtonArt variant={stageBackdropVariant} />
             </span>
             {sendIcon}

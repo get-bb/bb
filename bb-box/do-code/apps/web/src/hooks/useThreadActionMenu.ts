@@ -41,7 +41,8 @@ function failureToast(title: string, error: unknown) {
     stackedThreadToast({
       type: "error",
       title,
-      description: error instanceof Error ? error.message : "An error occurred.",
+      description:
+        error instanceof Error ? error.message : "An error occurred.",
     }),
   );
 }
@@ -64,29 +65,48 @@ export function useThreadActionMenu(input: {
     deleteThread,
     markThreadUnread,
   } = useThreadActions();
-  const updateThreadMetadata = useOrchestrationCommand(threadRowCommands.rename, {
-    reportFailure: false,
-  });
+  const updateThreadMetadata = useOrchestrationCommand(
+    threadRowCommands.rename,
+    {
+      reportFailure: false,
+    },
+  );
   const handleNewThread = useNewThreadHandler();
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
   useCopyToClipboard<{ path: string }>({
     onCopy: ({ path }) => {
-      toastManager.add({ type: "success", title: "Path copied", description: path });
+      toastManager.add({
+        type: "success",
+        title: "Path copied",
+        description: path,
+      });
     },
     onError: (error) => failureToast("Failed to copy path", error),
   });
-  const { copyToClipboard: copyBranchToClipboard } = useCopyToClipboard<{ branch: string }>({
+  const { copyToClipboard: copyBranchToClipboard } = useCopyToClipboard<{
+    branch: string;
+  }>({
     target: "branch name",
     onCopy: ({ branch }) => {
-      toastManager.add({ type: "success", title: "Branch copied", description: branch });
+      toastManager.add({
+        type: "success",
+        title: "Branch copied",
+        description: branch,
+      });
     },
     onError: (error) => failureToast("Failed to copy branch", error),
   });
-  const { copyToClipboard: copyThreadIdToClipboard } = useCopyToClipboard<{ threadId: ThreadId }>({
+  const { copyToClipboard: copyThreadIdToClipboard } = useCopyToClipboard<{
+    threadId: ThreadId;
+  }>({
     onCopy: ({ threadId }) => {
-      toastManager.add({ type: "success", title: "Thread ID copied", description: threadId });
+      toastManager.add({
+        type: "success",
+        title: "Thread ID copied",
+        description: threadId,
+      });
     },
     onError: (error) => failureToast("Failed to copy thread ID", error),
   });
@@ -114,7 +134,9 @@ export function useThreadActionMenu(input: {
         snoozePresets,
         serves,
       });
-      const clicked = await settlePromise(() => api.contextMenu.show(items, position));
+      const clicked = await settlePromise(() =>
+        api.contextMenu.show(items, position),
+      );
       if (clicked._tag === "Failure" || clicked.value === null) return;
       const action: ThreadActionMenuId = clicked.value;
       if (
@@ -131,11 +153,16 @@ export function useThreadActionMenu(input: {
         const preset =
           action === "snooze:custom"
             ? await requestCustomSnooze()
-            : snoozePresets.find((candidate) => `snooze:${candidate.id}` === action);
+            : snoozePresets.find(
+                (candidate) => `snooze:${candidate.id}` === action,
+              );
         if (!preset) return;
         const result = await snoozeThread(threadRef, preset.snoozedUntil);
         if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-          failureToast("Failed to snooze thread", squashAtomCommandFailure(result));
+          failureToast(
+            "Failed to snooze thread",
+            squashAtomCommandFailure(result),
+          );
         }
         return;
       }
@@ -159,24 +186,37 @@ export function useThreadActionMenu(input: {
             }),
           );
           if (result._tag === "Failure") {
-            failureToast("Could not create thread", squashAtomCommandFailure(result));
+            failureToast(
+              "Could not create thread",
+              squashAtomCommandFailure(result),
+            );
           }
           return;
         }
         case "settle":
-          await reportFailure("Failed to settle thread", () => settleThread(threadRef));
+          await reportFailure("Failed to settle thread", () =>
+            settleThread(threadRef),
+          );
           return;
         case "unsettle":
-          await reportFailure("Failed to un-settle thread", () => unsettleThread(threadRef));
+          await reportFailure("Failed to un-settle thread", () =>
+            unsettleThread(threadRef),
+          );
           return;
         case "unsnooze":
-          await reportFailure("Failed to wake thread", () => unsnoozeThread(threadRef));
+          await reportFailure("Failed to wake thread", () =>
+            unsnoozeThread(threadRef),
+          );
           return;
         case "pin":
-          await reportFailure("Failed to pin thread", () => pinThread(threadRef));
+          await reportFailure("Failed to pin thread", () =>
+            pinThread(threadRef),
+          );
           return;
         case "unpin": {
-          await reportFailure("Failed to unpin thread", () => confirmAndUnpinThread(threadRef));
+          await reportFailure("Failed to unpin thread", () =>
+            confirmAndUnpinThread(threadRef),
+          );
           return;
         }
         case "auto-settle:enabled":
@@ -191,7 +231,10 @@ export function useThreadActionMenu(input: {
         case "regenerate-title":
           if (isRegeneratingTitle) return;
           await reportFailure("Failed to regenerate thread title", () =>
-            updateThreadMetadata({ threadId: threadRef.threadId, regenerateTitle: true }),
+            updateThreadMetadata({
+              threadId: threadRef.threadId,
+              regenerateTitle: true,
+            }),
           );
           return;
         case "mark-unread":
@@ -215,7 +258,8 @@ export function useThreadActionMenu(input: {
                 remove: false,
               }),
             );
-            if (confirmed._tag === "Failure" || !confirmed.value.confirmed) return;
+            if (confirmed._tag === "Failure" || !confirmed.value.confirmed)
+              return;
             removeOwned = confirmed.value.remove === true;
           }
           let didArchive = false;
@@ -227,7 +271,9 @@ export function useThreadActionMenu(input: {
           });
           if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
             failureToast(
-              didArchive ? "Thread archived, but navigation failed" : "Failed to archive thread",
+              didArchive
+                ? "Thread archived, but navigation failed"
+                : "Failed to archive thread",
               squashAtomCommandFailure(result),
             );
           }
@@ -246,8 +292,10 @@ export function useThreadActionMenu(input: {
                 remove: true,
               }),
             );
-            if (confirmed._tag === "Failure" || !confirmed.value.confirmed) return;
-            if (confirmed.value.remove === false) await keepWorktrees(threadRef.threadId);
+            if (confirmed._tag === "Failure" || !confirmed.value.confirmed)
+              return;
+            if (confirmed.value.remove === false)
+              await keepWorktrees(threadRef.threadId);
           }
           const deleted = await deleteThread(threadRef);
           if (
@@ -258,7 +306,10 @@ export function useThreadActionMenu(input: {
             // that itself, and "Failed to delete thread" would be a lie.
             readThreadShell(threadRef) !== null
           ) {
-            failureToast("Failed to delete thread", squashAtomCommandFailure(deleted));
+            failureToast(
+              "Failed to delete thread",
+              squashAtomCommandFailure(deleted),
+            );
           }
           return;
         }

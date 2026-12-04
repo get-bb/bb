@@ -4,7 +4,10 @@ import {
   rememberCheckoutIsRepo,
   threadShellHasStarted,
 } from "./ChatView.logic";
-import { selectThreadDiffPanelSelection, useDiffPanelStore } from "../diffPanelStore";
+import {
+  selectThreadDiffPanelSelection,
+  useDiffPanelStore,
+} from "../diffPanelStore";
 import {
   selectActiveRightPanel,
   selectThreadRightPanelState,
@@ -22,7 +25,14 @@ import {
 } from "@do-code/shared/types";
 import type { CodexArtifactTemplate } from "@do-code/shared/codexArtifactTemplates";
 import * as DateTime from "effect/DateTime";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import type { Thread, TurnDiffSummary } from "../types";
 import { makeThreadFixture } from "../test-fixtures";
@@ -137,7 +147,10 @@ describe("resolveDraftPromotionNavigationTarget", () => {
   });
 
   it("promotes a persisted send while its worktree is still preparing", () => {
-    const serverThread = makeThread({ latestRun: preparingRun, latestUserMessageAt: now });
+    const serverThread = makeThread({
+      latestRun: preparingRun,
+      latestUserMessageAt: now,
+    });
     expect(
       resolveDraftPromotionNavigationTarget({
         serverThreadRef,
@@ -272,20 +285,29 @@ describe("buildExpiredTerminalContextToastCopy", () => {
 
 describe("resolveSendEnvMode", () => {
   it("keeps worktree mode only for git repositories", () => {
-    expect(resolveSendEnvMode({ requestedEnvMode: "worktree", isGitRepo: true })).toBe("worktree");
-    expect(resolveSendEnvMode({ requestedEnvMode: "worktree", isGitRepo: false })).toBe("local");
+    expect(
+      resolveSendEnvMode({ requestedEnvMode: "worktree", isGitRepo: true }),
+    ).toBe("worktree");
+    expect(
+      resolveSendEnvMode({ requestedEnvMode: "worktree", isGitRepo: false }),
+    ).toBe("local");
   });
 });
 
 describe("branchMismatchKey", () => {
   it("builds a key from thread id and both branches", () => {
-    expect(branchMismatchKey("thread-1", { threadBranch: "feat/a", currentBranch: "feat/b" })).toBe(
-      "thread-1:feat/a:feat/b",
-    );
+    expect(
+      branchMismatchKey("thread-1", {
+        threadBranch: "feat/a",
+        currentBranch: "feat/b",
+      }),
+    ).toBe("thread-1:feat/a:feat/b");
   });
 
   it("returns null without a thread or mismatch", () => {
-    expect(branchMismatchKey(null, { threadBranch: "a", currentBranch: "b" })).toBeNull();
+    expect(
+      branchMismatchKey(null, { threadBranch: "a", currentBranch: "b" }),
+    ).toBeNull();
     expect(branchMismatchKey("thread-1", null)).toBeNull();
   });
 });
@@ -321,7 +343,11 @@ describe("resolveTerminalWorktreePath", () => {
     ).toBeNull();
 
     expect(
-      resolveTerminalWorktreePath({ launchContext: null, summary: null, threadWorktreePath }),
+      resolveTerminalWorktreePath({
+        launchContext: null,
+        summary: null,
+        threadWorktreePath,
+      }),
     ).toBe(threadWorktreePath);
   });
 });
@@ -461,7 +487,11 @@ describe("hasServerAcknowledgedLocalDispatch", () => {
         localDispatch,
         phase: "disconnected",
         latestRun: preparingRun,
-        runtime: { ...readySession, status: "preparing", activeRunId: preparingRun.runId },
+        runtime: {
+          ...readySession,
+          status: "preparing",
+          activeRunId: preparingRun.runId,
+        },
         hasPendingApproval: false,
         hasPendingUserInput: false,
         threadError: null,
@@ -556,9 +586,21 @@ describe("hasServerAcknowledgedLocalDispatch", () => {
       threadError: null,
     };
 
-    expect(hasServerAcknowledgedLocalDispatch({ ...common, hasPendingApproval: true })).toBe(true);
-    expect(hasServerAcknowledgedLocalDispatch({ ...common, hasPendingUserInput: true })).toBe(true);
-    expect(hasServerAcknowledgedLocalDispatch({ ...common, threadError: "failed" })).toBe(true);
+    expect(
+      hasServerAcknowledgedLocalDispatch({
+        ...common,
+        hasPendingApproval: true,
+      }),
+    ).toBe(true);
+    expect(
+      hasServerAcknowledgedLocalDispatch({
+        ...common,
+        hasPendingUserInput: true,
+      }),
+    ).toBe(true);
+    expect(
+      hasServerAcknowledgedLocalDispatch({ ...common, threadError: "failed" }),
+    ).toBe(true);
   });
 
   // do-code: the shell and the detail are streams of their own, and the shell's can arrive
@@ -610,7 +652,11 @@ describe("hasServerAcknowledgedLocalDispatch", () => {
     });
 
     it("acknowledges once the detail has the message's run, at work or over already", () => {
-      const running = { ...newRun, status: "running" as const, completedAt: null };
+      const running = {
+        ...newRun,
+        status: "running" as const,
+        completedAt: null,
+      };
       expect(
         hasServerAcknowledgedLocalDispatch({
           ...atRest,
@@ -645,7 +691,10 @@ describe("hasServerAcknowledgedLocalDispatch", () => {
 // do-code
 describe("sendStartOfActiveRun", () => {
   const sentAt = "2026-03-29T00:00:59.000Z";
-  const dispatch = { startedAt: sentAt, sentMessageId: MessageId.make("message-sent") };
+  const dispatch = {
+    startedAt: sentAt,
+    sentMessageId: MessageId.make("message-sent"),
+  };
   const run = {
     runId: RunId.make("run:message-sent"),
     requestedAt: "2026-03-29T00:01:00.000Z",
@@ -653,32 +702,51 @@ describe("sendStartOfActiveRun", () => {
     completedAt: null,
   };
   const runs = [
-    { id: RunId.make("run:message-before"), userMessageId: MessageId.make("message-before") },
+    {
+      id: RunId.make("run:message-before"),
+      userMessageId: MessageId.make("message-before"),
+    },
     { id: run.runId, userMessageId: MessageId.make("message-sent") },
   ];
 
   it("is when the message was sent, for the run that message began", () => {
-    expect(sendStartOfActiveRun({ dispatch, activeRun: run, runs })).toBe(sentAt);
+    expect(sendStartOfActiveRun({ dispatch, activeRun: run, runs })).toBe(
+      sentAt,
+    );
   });
 
   it("is nothing for a run begun by another message, or by none", () => {
     const other = { ...run, runId: RunId.make("run:message-before") };
-    expect(sendStartOfActiveRun({ dispatch, activeRun: other, runs })).toBeNull();
-    expect(sendStartOfActiveRun({ dispatch, activeRun: null, runs })).toBeNull();
-    expect(sendStartOfActiveRun({ dispatch: null, activeRun: run, runs })).toBeNull();
     expect(
-      sendStartOfActiveRun({ dispatch: { startedAt: sentAt }, activeRun: run, runs }),
+      sendStartOfActiveRun({ dispatch, activeRun: other, runs }),
+    ).toBeNull();
+    expect(
+      sendStartOfActiveRun({ dispatch, activeRun: null, runs }),
+    ).toBeNull();
+    expect(
+      sendStartOfActiveRun({ dispatch: null, activeRun: run, runs }),
+    ).toBeNull();
+    expect(
+      sendStartOfActiveRun({
+        dispatch: { startedAt: sentAt },
+        activeRun: run,
+        runs,
+      }),
     ).toBeNull();
   });
 
   it("is nothing for a message that waited in the queue, whose run began later", () => {
     const waited = { ...run, startedAt: "2026-03-29T00:05:00.000Z" };
-    expect(sendStartOfActiveRun({ dispatch, activeRun: waited, runs })).toBeNull();
+    expect(
+      sendStartOfActiveRun({ dispatch, activeRun: waited, runs }),
+    ).toBeNull();
   });
 
   it("is nothing once the run is over", () => {
     const over = { ...run, completedAt: "2026-03-29T00:01:30.000Z" };
-    expect(sendStartOfActiveRun({ dispatch, activeRun: over, runs })).toBeNull();
+    expect(
+      sendStartOfActiveRun({ dispatch, activeRun: over, runs }),
+    ).toBeNull();
   });
 });
 
@@ -784,9 +852,13 @@ describe("deriveCommittedServerUserMessageIds", () => {
 
 describe("proactive panels", () => {
   it("opens an existing pull request on entry and follows newly observed links", () => {
-    expect(shouldOpenProactivePullRequest(undefined, "project:repo:42")).toBe(true);
+    expect(shouldOpenProactivePullRequest(undefined, "project:repo:42")).toBe(
+      true,
+    );
     expect(shouldOpenProactivePullRequest(null, "project:repo:42")).toBe(true);
-    expect(shouldOpenProactivePullRequest("project:repo:42", "project:repo:42")).toBe(false);
+    expect(
+      shouldOpenProactivePullRequest("project:repo:42", "project:repo:42"),
+    ).toBe(false);
     expect(shouldOpenProactivePullRequest("project:repo:42", null)).toBe(false);
   });
 
@@ -829,9 +901,12 @@ describe("proactive panels", () => {
 
 describe("artifact template composer insertion", () => {
   it("does not insert an already-present prompt", () => {
-    const prompt = "Create a document using this $artifact-template-hello-world about…";
+    const prompt =
+      "Create a document using this $artifact-template-hello-world about…";
 
-    expect(codexArtifactTemplatePromptToAppend(prompt, helloWorldTemplate)).toBeNull();
+    expect(
+      codexArtifactTemplatePromptToAppend(prompt, helloWorldTemplate),
+    ).toBeNull();
   });
 });
 
@@ -948,8 +1023,14 @@ describe("resolveThreadSwitchTimeline", () => {
 
   it("paints a remembered destination instead of the last-viewed thread", () => {
     rememberReadyThreadTimeline(held);
-    rememberReadyThreadTimeline({ threadKey: "env-1:thread-b", entries: ["b1", "b2"] });
-    expect(peekRememberedThreadTimeline<string[]>("env-1:thread-a")).toEqual(["a1", "a2"]);
+    rememberReadyThreadTimeline({
+      threadKey: "env-1:thread-b",
+      entries: ["b1", "b2"],
+    });
+    expect(peekRememberedThreadTimeline<string[]>("env-1:thread-a")).toEqual([
+      "a1",
+      "a2",
+    ]);
     expect(
       resolveThreadSwitchTimeline({
         loading: true,
@@ -960,7 +1041,10 @@ describe("resolveThreadSwitchTimeline", () => {
   });
 
   it("prefers live entries over a remembered snapshot", () => {
-    rememberReadyThreadTimeline({ threadKey: "env-1:thread-b", entries: ["stale-b"] });
+    rememberReadyThreadTimeline({
+      threadKey: "env-1:thread-b",
+      entries: ["stale-b"],
+    });
     expect(
       resolveThreadSwitchTimeline({
         loading: false,
@@ -982,8 +1066,12 @@ describe("resolveThreadSwitchTimeline", () => {
   });
 
   it("treats a foreign held timeline as paint-only", () => {
-    expect(isPaintOnlyThreadTimeline("env-1:thread-a", "env-1:thread-b")).toBe(true);
-    expect(isPaintOnlyThreadTimeline("env-1:thread-b", "env-1:thread-b")).toBe(false);
+    expect(isPaintOnlyThreadTimeline("env-1:thread-a", "env-1:thread-b")).toBe(
+      true,
+    );
+    expect(isPaintOnlyThreadTimeline("env-1:thread-b", "env-1:thread-b")).toBe(
+      false,
+    );
   });
 
   it("does not remember a timeline that still has handoff blob previews", () => {
@@ -1141,12 +1229,18 @@ describe("shouldReleaseTimelineAnchorForToolActivity", () => {
       timelineEntries: [activeToolEntry],
     };
 
-    expect(shouldReleaseTimelineAnchorForToolActivity({ ...input, anchorMessageId: null })).toBe(
-      false,
-    );
-    expect(shouldReleaseTimelineAnchorForToolActivity({ ...input, runningTurnId: null })).toBe(
-      false,
-    );
+    expect(
+      shouldReleaseTimelineAnchorForToolActivity({
+        ...input,
+        anchorMessageId: null,
+      }),
+    ).toBe(false);
+    expect(
+      shouldReleaseTimelineAnchorForToolActivity({
+        ...input,
+        runningTurnId: null,
+      }),
+    ).toBe(false);
   });
 });
 
@@ -1232,7 +1326,9 @@ describe("proactive completed diff guard", () => {
     } satisfies Pick<TurnDiffSummary, "status" | "files">;
     const changedCheckpoint = {
       status: "ready",
-      files: [{ path: "src/app.ts", kind: "modified", additions: 1, deletions: 0 }],
+      files: [
+        { path: "src/app.ts", kind: "modified", additions: 1, deletions: 0 },
+      ],
     } satisfies Pick<TurnDiffSummary, "status" | "files">;
 
     expect(
@@ -1258,7 +1354,9 @@ describe("proactive completed diff guard", () => {
   it("delegates a qualifying completed diff to the store while a pull request is active", () => {
     const changedCheckpoint = {
       status: "ready",
-      files: [{ path: "src/app.ts", kind: "modified", additions: 50, deletions: 0 }],
+      files: [
+        { path: "src/app.ts", kind: "modified", additions: 50, deletions: 0 },
+      ],
     } satisfies Pick<TurnDiffSummary, "status" | "files">;
 
     expect(
@@ -1291,13 +1389,19 @@ describe("proactive completed diff guard", () => {
 
 describe("Diff scope across right-panel tab switches", () => {
   const threadRef: ScopedThreadRef = { threadId };
-  const otherThreadRef: ScopedThreadRef = { threadId: ThreadId.make("thread-2") };
+  const otherThreadRef: ScopedThreadRef = {
+    threadId: ThreadId.make("thread-2"),
+  };
   let explicitDiffOpen: ScopedThreadRef | null = null;
 
   const diffIsActive = (ref: ScopedThreadRef) =>
-    selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, ref) === "diff";
+    selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, ref) ===
+    "diff";
   const diffScope = (ref: ScopedThreadRef) =>
-    selectThreadDiffPanelSelection(useDiffPanelStore.getState().byThreadKey, ref).kind;
+    selectThreadDiffPanelSelection(
+      useDiffPanelStore.getState().byThreadKey,
+      ref,
+    ).kind;
   const settle = (ref: ScopedThreadRef) => {
     const explicit = explicitDiffOpen;
     explicitDiffOpen = null;
@@ -1326,7 +1430,10 @@ describe("Diff scope across right-panel tab switches", () => {
       userActionRevisionByThreadKey: {},
       closeRevisionByThreadKey: {},
     });
-    useDiffPanelStore.setState({ byThreadKey: {}, branchBaseRefByThreadKey: {} });
+    useDiffPanelStore.setState({
+      byThreadKey: {},
+      branchBaseRefByThreadKey: {},
+    });
   });
 
   it("keeps Uncommitted when the user clicks back to the Diff tab", () => {
@@ -1397,9 +1504,12 @@ describe("shouldRefocusComposerOnWindowFocus", () => {
     return {
       tagName,
       isContentEditable: options?.editable ?? false,
-      getAttribute: (name: string) => (name === "role" ? (options?.role ?? null) : null),
+      getAttribute: (name: string) =>
+        name === "role" ? (options?.role ?? null) : null,
       closest: (selector: string) =>
-        options?.within !== undefined && selector.includes(options.within) ? ({} as Element) : null,
+        options?.within !== undefined && selector.includes(options.within)
+          ? ({} as Element)
+          : null,
     };
   }
 
@@ -1416,38 +1526,63 @@ describe("shouldRefocusComposerOnWindowFocus", () => {
 
   it("leaves focus the person moved in alone: Tab from the shell's rail into the frame", () => {
     const body = element("BODY");
-    expect(shouldRefocusComposerOnWindowFocus(element("BUTTON"), body)).toBe(false);
-    expect(shouldRefocusComposerOnWindowFocus(element("BUTTON"), null)).toBe(false);
+    expect(shouldRefocusComposerOnWindowFocus(element("BUTTON"), body)).toBe(
+      false,
+    );
+    expect(shouldRefocusComposerOnWindowFocus(element("BUTTON"), null)).toBe(
+      false,
+    );
     // Nothing in particular has it: the composer, as before.
-    expect(shouldRefocusComposerOnWindowFocus(body, element("BUTTON"))).toBe(true);
+    expect(shouldRefocusComposerOnWindowFocus(body, element("BUTTON"))).toBe(
+      true,
+    );
   });
 
   it("leaves other text fields alone", () => {
     expect(shouldRefocusComposerOnWindowFocus(element("INPUT"))).toBe(false);
     expect(shouldRefocusComposerOnWindowFocus(element("TEXTAREA"))).toBe(false);
-    expect(shouldRefocusComposerOnWindowFocus(element("DIV", { editable: true }))).toBe(false);
-    expect(shouldRefocusComposerOnWindowFocus(element("DIV", { role: "textbox" }))).toBe(false);
+    expect(
+      shouldRefocusComposerOnWindowFocus(element("DIV", { editable: true })),
+    ).toBe(false);
+    expect(
+      shouldRefocusComposerOnWindowFocus(element("DIV", { role: "textbox" })),
+    ).toBe(false);
   });
 
-  it.each(["IFRAME", "WEBVIEW"])("leaves a focused %s preview alone", (tagName) => {
-    expect(shouldRefocusComposerOnWindowFocus(element(tagName))).toBe(false);
-  });
+  it.each(["IFRAME", "WEBVIEW"])(
+    "leaves a focused %s preview alone",
+    (tagName) => {
+      expect(shouldRefocusComposerOnWindowFocus(element(tagName))).toBe(false);
+    },
+  );
 
   it("leaves a focused device screen alone", () => {
-    expect(shouldRefocusComposerOnWindowFocus(element("DIV", { within: "application" }))).toBe(
-      false,
-    );
+    expect(
+      shouldRefocusComposerOnWindowFocus(
+        element("DIV", { within: "application" }),
+      ),
+    ).toBe(false);
   });
 
   it("leaves a focused terminal alone in the drawer and the right panel", () => {
     expect(
-      shouldRefocusComposerOnWindowFocus(element("BUTTON", { within: "data-terminal-owner" })),
+      shouldRefocusComposerOnWindowFocus(
+        element("BUTTON", { within: "data-terminal-owner" }),
+      ),
     ).toBe(false);
   });
 
   it("leaves focus inside a dialog or popup alone", () => {
-    expect(shouldRefocusComposerOnWindowFocus(element("BUTTON", { within: "dialog" }))).toBe(false);
-    expect(shouldRefocusComposerOnWindowFocus(element("BUTTON", { within: "-popup" }))).toBe(false);
+    expect(
+      shouldRefocusComposerOnWindowFocus(
+        element("BUTTON", { within: "dialog" }),
+      ),
+    ).toBe(false);
+    expect(
+      shouldRefocusComposerOnWindowFocus(
+        element("BUTTON", { within: "-popup" }),
+      ),
+    ).toBe(false);
   });
 });
 
@@ -1473,7 +1608,11 @@ describe("checkout Git memory", () => {
 describe("threadShellHasStarted", () => {
   it("counts a thread that has a user message but no latest turn", () => {
     expect(
-      threadShellHasStarted({ latestRun: null, latestUserMessageAt: now, runtime: null }),
+      threadShellHasStarted({
+        latestRun: null,
+        latestUserMessageAt: now,
+        runtime: null,
+      }),
     ).toBe(true);
   });
 
@@ -1494,7 +1633,11 @@ describe("threadShellHasStarted", () => {
 
   it("does not count a thread that never sent anything", () => {
     expect(
-      threadShellHasStarted({ latestRun: null, latestUserMessageAt: null, runtime: null }),
+      threadShellHasStarted({
+        latestRun: null,
+        latestUserMessageAt: null,
+        runtime: null,
+      }),
     ).toBe(false);
     expect(threadShellHasStarted(null)).toBe(false);
   });
@@ -1509,15 +1652,28 @@ describe("isThreadWokeUnseen", () => {
   };
 
   it("shows a wake the user has not seen", () => {
-    expect(isThreadWokeUnseen({ ...base, lastVisitedAt: "2026-10-16T09:00:00.000Z" })).toBe(true);
+    expect(
+      isThreadWokeUnseen({
+        ...base,
+        lastVisitedAt: "2026-10-16T09:00:00.000Z",
+      }),
+    ).toBe(true);
     expect(isThreadWokeUnseen(base)).toBe(true);
   });
 
   it("hides a wake seen by a later visit or a later completed run", () => {
-    expect(isThreadWokeUnseen({ ...base, lastVisitedAt: "2026-10-16T11:00:00.000Z" })).toBe(false);
-    expect(isThreadWokeUnseen({ ...base, latestRunCompletedAt: "2026-10-16T11:00:00.000Z" })).toBe(
-      false,
-    );
+    expect(
+      isThreadWokeUnseen({
+        ...base,
+        lastVisitedAt: "2026-10-16T11:00:00.000Z",
+      }),
+    ).toBe(false);
+    expect(
+      isThreadWokeUnseen({
+        ...base,
+        latestRunCompletedAt: "2026-10-16T11:00:00.000Z",
+      }),
+    ).toBe(false);
   });
 
   it("hides settled threads and unparseable wake times", () => {

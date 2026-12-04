@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 import { createSidebarListMotion } from "./Sidebar.motion";
 
@@ -37,17 +44,25 @@ class TestRow {
     public offsetHeight = 82,
   ) {}
   getBoundingClientRect() {
-    return { top: this.offsetTop + this.dragTranslate, height: this.offsetHeight };
+    return {
+      top: this.offsetTop + this.dragTranslate,
+      height: this.offsetHeight,
+    };
   }
   setAttribute(name: string, value: string) {
     this.removeAttribute(name);
     this.attributes.push({ name, value });
   }
   removeAttribute(name: string) {
-    this.attributes = this.attributes.filter((attribute) => attribute.name !== name);
+    this.attributes = this.attributes.filter(
+      (attribute) => attribute.name !== name,
+    );
   }
   querySelectorAll(_selector: string): TestRow[] {
-    return this.children.flatMap((child) => [child, ...child.querySelectorAll("*")]);
+    return this.children.flatMap((child) => [
+      child,
+      ...child.querySelectorAll("*"),
+    ]);
   }
   cloneNode(_deep: boolean): TestRow {
     const clone = new TestRow(`${this.name} clone`, this.offsetHeight);
@@ -96,7 +111,10 @@ function fixture(rows: TestRow[]) {
 
 function expectMove(row: TestRow, offset: number) {
   expect(row.animate).toHaveBeenLastCalledWith(
-    [{ transform: `translateY(${offset}px)` }, { transform: "translateY(0px)" }],
+    [
+      { transform: `translateY(${offset}px)` },
+      { transform: "translateY(0px)" },
+    ],
     { duration: 150, easing: "ease-out" },
   );
 }
@@ -204,7 +222,11 @@ describe("sidebar list motion", () => {
   });
 
   it("retargets rapid changes from the current visual position", () => {
-    const [a, b, c] = [new TestRow("a", 99), new TestRow("b", 99), new TestRow("c", 99)];
+    const [a, b, c] = [
+      new TestRow("a", 99),
+      new TestRow("b", 99),
+      new TestRow("c", 99),
+    ];
     const { motion, layout } = fixture([a, b, c]);
     motion.update(true);
     layout([b, c, a]);
@@ -299,7 +321,9 @@ describe("sidebar list motion", () => {
     });
     expect(clone.inert).toBe(true);
     expect(clone.attributes).toEqual([{ name: "aria-hidden", value: "true" }]);
-    expect(clone.children[0]!.attributes).toEqual([{ name: "data-state", value: "open" }]);
+    expect(clone.children[0]!.attributes).toEqual([
+      { name: "data-state", value: "open" },
+    ]);
     expect(clone.children[1]!.attributes).toEqual(icon.attributes);
     expect(clone.animate).toHaveBeenCalledWith(
       [
@@ -366,15 +390,31 @@ describe("sidebar list motion", () => {
     expect(settled.animate).not.toHaveBeenCalled();
     expect(x.animate).toHaveBeenLastCalledWith(
       [
-        { opacity: 0, transform: "translateY(74px)", clipPath: "inset(0px 0px 36px 0px)" },
-        { opacity: 1, transform: "translateY(0px)", clipPath: "inset(0px 0px -38px 0px)" },
+        {
+          opacity: 0,
+          transform: "translateY(74px)",
+          clipPath: "inset(0px 0px 36px 0px)",
+        },
+        {
+          opacity: 1,
+          transform: "translateY(0px)",
+          clipPath: "inset(0px 0px -38px 0px)",
+        },
       ],
       { duration: 150, easing: "ease-out" },
     );
     expect(y.animate).toHaveBeenLastCalledWith(
       [
-        { opacity: 0, transform: "translateY(74px)", clipPath: "inset(0px 0px 73px 0px)" },
-        { opacity: 1, transform: "translateY(0px)", clipPath: "inset(0px 0px -1px 0px)" },
+        {
+          opacity: 0,
+          transform: "translateY(74px)",
+          clipPath: "inset(0px 0px 73px 0px)",
+        },
+        {
+          opacity: 1,
+          transform: "translateY(0px)",
+          clipPath: "inset(0px 0px -1px 0px)",
+        },
       ],
       { duration: 150, easing: "ease-out" },
     );
@@ -383,8 +423,16 @@ describe("sidebar list motion", () => {
     motion.update(true);
     expect(y.clones[0]!.animate).toHaveBeenCalledWith(
       [
-        { opacity: 1, transform: "translateY(0px)", clipPath: "inset(0px 0px -1px 0px)" },
-        { opacity: 0, transform: "translateY(74px)", clipPath: "inset(0px 0px 73px 0px)" },
+        {
+          opacity: 1,
+          transform: "translateY(0px)",
+          clipPath: "inset(0px 0px -1px 0px)",
+        },
+        {
+          opacity: 0,
+          transform: "translateY(74px)",
+          clipPath: "inset(0px 0px 73px 0px)",
+        },
       ],
       { duration: 150, easing: "ease-out" },
     );
@@ -419,11 +467,16 @@ describe("sidebar list motion", () => {
     motion.update(true);
     const first = a.animations[0]!;
     first.progress = 0.4;
-    const incoming = Array.from({ length: 41 }, (_, index) => new TestRow(`new-${index}`));
+    const incoming = Array.from(
+      { length: 41 },
+      (_, index) => new TestRow(`new-${index}`),
+    );
     layout(incoming);
     motion.update(true);
     expect(first.cancel).toHaveBeenCalledOnce();
-    expect(incoming.every((row) => row.animate.mock.calls.length === 0)).toBe(true);
+    expect(incoming.every((row) => row.animate.mock.calls.length === 0)).toBe(
+      true,
+    );
   });
 
   it("keeps in-flight shelf entry travel when the shelf closes mid-animation", () => {
@@ -534,21 +587,32 @@ describe("sidebar list motion", () => {
   });
 
   it("skips fades when a large list change would clone too many rows", () => {
-    const rows = Array.from({ length: 41 }, (_, index) => new TestRow(`row-${index}`));
+    const rows = Array.from(
+      { length: 41 },
+      (_, index) => new TestRow(`row-${index}`),
+    );
     const { motion, layout, parent } = fixture(rows);
     motion.update(true);
     layout([]);
     motion.update(true);
     expect(rows.every((row) => row.clones.length === 0)).toBe(true);
     expect(parent.children).toHaveLength(0);
-    const entering = Array.from({ length: 41 }, (_, index) => new TestRow(`new-${index}`));
+    const entering = Array.from(
+      { length: 41 },
+      (_, index) => new TestRow(`new-${index}`),
+    );
     layout(entering);
     motion.update(true);
-    expect(entering.every((row) => row.animate.mock.calls.length === 0)).toBe(true);
+    expect(entering.every((row) => row.animate.mock.calls.length === 0)).toBe(
+      true,
+    );
   });
 
   it("still slides rows when one removal displaces a large list", () => {
-    const rows = Array.from({ length: 60 }, (_, index) => new TestRow(`row-${index}`));
+    const rows = Array.from(
+      { length: 60 },
+      (_, index) => new TestRow(`row-${index}`),
+    );
     const { motion, layout } = fixture(rows);
     motion.update(true);
     const [removed, ...rest] = rows;

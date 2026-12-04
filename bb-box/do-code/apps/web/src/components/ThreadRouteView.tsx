@@ -4,7 +4,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import ChatView from "./ChatView";
-import { resolveDraftPromotionNavigationTarget, threadHasStarted } from "./ChatView.logic";
+import {
+  resolveDraftPromotionNavigationTarget,
+  threadHasStarted,
+} from "./ChatView.logic";
 import { waitForDraftHeroTransition } from "./chat/draftHeroTransition";
 import { ShellMain } from "./shell/ShellMain";
 import { ThreadNoAccess, useTeammateThread } from "./docode/people/hooks"; // do-code
@@ -16,7 +19,11 @@ import {
   useComposerDraftStore,
 } from "../composerDraftStore";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
-import { useEnvironmentThreadRefs, useThreadRefs, useQuietThreadShell } from "../state/entities";
+import {
+  useEnvironmentThreadRefs,
+  useThreadRefs,
+  useQuietThreadShell,
+} from "../state/entities";
 import { useEnvironmentShellStatus } from "../state/shell";
 import { useEnvironmentThread } from "../state/threads";
 import {
@@ -73,8 +80,12 @@ export function ThreadRouteView({ target }: { target: ThreadRouteTarget }) {
   // The draft record is removed once the promoted thread has started, which
   // is after the route swap. Latch the key so the element that carried the
   // draft keeps its identity for as long as this thread stays on screen.
-  const [chatViewKey, setChatViewKey] = useState<{ threadKey: string; key: string } | null>(null);
-  const serverThreadKey = target.kind === "server" ? scopedThreadKey(target.threadRef) : null;
+  const [chatViewKey, setChatViewKey] = useState<{
+    threadKey: string;
+    key: string;
+  } | null>(null);
+  const serverThreadKey =
+    target.kind === "server" ? scopedThreadKey(target.threadRef) : null;
   const nextChatViewKey =
     serverThreadKey === null
       ? null
@@ -115,10 +126,13 @@ export function ThreadRouteView({ target }: { target: ThreadRouteTarget }) {
     })
       ? target.threadRef
       : null;
-  const unlistedThreadState = useEnvironmentThread(unlistedThreadRef?.threadId ?? null);
+  const unlistedThreadState = useEnvironmentThread(
+    unlistedThreadRef?.threadId ?? null,
+  );
   const unlistedThreadChat = useThreadChat(unlistedThreadRef?.threadId ?? null);
   const unlistedThreadDetail: UnlistedThreadDetail =
-    unlistedThreadChat.state === undefined || unlistedThreadChat.summary === undefined
+    unlistedThreadChat.state === undefined ||
+    unlistedThreadChat.summary === undefined
       ? unlistedThreadState
       : {
           ...unlistedThreadState,
@@ -138,7 +152,8 @@ export function ThreadRouteView({ target }: { target: ThreadRouteTarget }) {
     target.kind === "server" && renderState === "archived"
       ? accessOf(people, target.threadRef.threadId)
       : null;
-  const environmentHasAnyThreads = environmentThreadRefs.length > 0 || environmentHasDraftThreads;
+  const environmentHasAnyThreads =
+    environmentThreadRefs.length > 0 || environmentHasDraftThreads;
 
   useEffect(() => {
     if (!inferredThreadRef || draftSession?.promotedTo) {
@@ -184,13 +199,21 @@ export function ThreadRouteView({ target }: { target: ThreadRouteTarget }) {
     // do-code: it may be a teammate's thread, asked for below.
     if (renderState === "missing" && doCodeTeammate !== "none") return;
     if (renderState === "missing") {
-      const { clearPendingFileDropsForThread } = useSidebarPendingFileDropStore.getState();
+      const { clearPendingFileDropsForThread } =
+        useSidebarPendingFileDropStore.getState();
       clearPendingFileDropsForThread(target.threadRef);
       if (environmentHasAnyThreads) {
         void navigate({ to: "/", replace: true });
       }
     }
-  }, [bootstrapComplete, doCodeTeammate, environmentHasAnyThreads, navigate, renderState, target]);
+  }, [
+    bootstrapComplete,
+    doCodeTeammate,
+    environmentHasAnyThreads,
+    navigate,
+    renderState,
+    target,
+  ]);
 
   useEffect(() => {
     if (target.kind !== "server" || !serverThreadStarted || !draftThread) {

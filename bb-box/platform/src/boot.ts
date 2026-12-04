@@ -6,7 +6,11 @@ import { CannotStart } from "./errors.ts";
 import { stopNow } from "./backends.ts";
 import { claimDataDir, inUse } from "./lock.ts";
 import { Platform } from "./server.ts";
-import { insecureAddressWarning, Settings, type SettingsShape } from "./settings.ts";
+import {
+  insecureAddressWarning,
+  Settings,
+  type SettingsShape,
+} from "./settings.ts";
 
 const refuse = (sentence: string): never => {
   process.stderr.write(`${sentence}\n`);
@@ -19,14 +23,18 @@ export async function boot(settings: SettingsShape) {
   const tryListen = (host: string, port: number) =>
     new Promise<string | undefined>((resolve) => {
       const server = createServer();
-      server.once("error", (error: NodeJS.ErrnoException) => resolve(error.code ?? error.message));
+      server.once("error", (error: NodeJS.ErrnoException) =>
+        resolve(error.code ?? error.message),
+      );
       server.listen(port, host, () => server.close(() => resolve(undefined)));
     });
 
   // One platform per data folder (lock.ts), claimed before anything is opened in it.
-  const holder = await claimDataDir(settings.dataDir, settings.host, settings.port).catch(
-    (error: Error) => refuse(error.message),
-  );
+  const holder = await claimDataDir(
+    settings.dataDir,
+    settings.host,
+    settings.port,
+  ).catch((error: Error) => refuse(error.message));
   if (holder !== undefined) refuse(inUse(settings.dataDir, holder));
 
   const taken = await tryListen(settings.host, settings.port);
@@ -36,7 +44,9 @@ export async function boot(settings: SettingsShape) {
         `Start with --port <n> (or PORT=<n>) to use another.`,
     );
   } else if (taken !== undefined) {
-    refuse(`Port ${settings.port} on ${settings.host} cannot be used (${taken}).`);
+    refuse(
+      `Port ${settings.port} on ${settings.host} cannot be used (${taken}).`,
+    );
   }
 
   const program = Effect.gen(function* () {
@@ -47,7 +57,9 @@ export async function boot(settings: SettingsShape) {
       process.stdout.write(
         `bb box platform at ${settings.publicUrl} (data in ${settings.dataDir})\n` +
           insecureAddressWarning(settings) +
-          (setupLink === undefined ? "" : `Open ${setupLink} to make the owner's account.\n`),
+          (setupLink === undefined
+            ? ""
+            : `Open ${setupLink} to make the owner's account.\n`),
       ),
     );
     return yield* Effect.never;
@@ -71,7 +83,8 @@ export async function boot(settings: SettingsShape) {
   // With the terminal (or whatever read its output) gone, a line written is an error (EIO, EPIPE):
   // that must not end the platform before its stop is done, which would leave a backend whose
   // supervisor does not answer running, and on its port. What it says is lost, and it goes on.
-  for (const stream of [process.stdout, process.stderr]) stream.on("error", () => undefined);
+  for (const stream of [process.stdout, process.stderr])
+    stream.on("error", () => undefined);
 
   // The first Ctrl-C (or SIGTERM) stops it, giving each backend the time its app asked for; the
   // next stops the backends at once.
@@ -87,6 +100,11 @@ export async function boot(settings: SettingsShape) {
 
   NodeRuntime.runMain(program, {
     teardown: (exit, onExit) =>
-      onExit(!cannotStart && (Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)) ? 0 : 1),
+      onExit(
+        !cannotStart &&
+          (Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause))
+          ? 0
+          : 1,
+      ),
   });
 }

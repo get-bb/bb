@@ -6,7 +6,13 @@ import { shallow } from "zustand/vanilla/shallow";
 import { shouldPreserveAssistantLineBreaks } from "@do-code/shared/markdownPipeline";
 import { MarkdownFindContext, findRevealRef } from "./markdownFindContext";
 import { useChatCanvas } from "./ChatCanvasContext";
-import { WorkLogBlock, WorkLogDetails, WorkLogList, WorkLogNestedCtx, WorkLogRow } from "./WorkLog";
+import {
+  WorkLogBlock,
+  WorkLogDetails,
+  WorkLogList,
+  WorkLogNestedCtx,
+  WorkLogRow,
+} from "./WorkLog";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { ReadOnlySourcePreview } from "../files/AttachmentFilePreview";
 import { useRightPanelStore } from "~/rightPanelStore";
@@ -45,9 +51,15 @@ import {
   workEntryViewedImagePath,
 } from "~/model/work-log/presentation";
 import { resolveWorkGroupScrollAnchor } from "~/model/work-log/scrollAnchor";
-import { turnItemHasDetail, turnItemNeedsDetailFetch } from "~/model/work-log/itemDetail";
+import {
+  turnItemHasDetail,
+  turnItemNeedsDetailFetch,
+} from "~/model/work-log/itemDetail";
 import { formatAttachmentSize } from "~/model/state/attachments";
-import { subagentGroupSummary, summarizeSubagentStatuses } from "~/model/state/subagentDisplay";
+import {
+  subagentGroupSummary,
+  summarizeSubagentStatuses,
+} from "~/model/state/subagentDisplay";
 import type { WorkflowOpening } from "../../threadWorkflowOpening";
 import { observeResize } from "~/lib/observeResize";
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -59,7 +71,10 @@ import { resolveChatListAnchoredEndSpace } from "@do-code/shared/chatList";
 import { toolActivityFaviconUrl } from "@do-code/shared/favicon";
 import { formatDuration } from "@do-code/shared/orchestrationTiming";
 import { getProjectFaviconCacheKey } from "@do-code/shared/projectFavicon";
-import { claudeSkillInvocation, isJavaScriptReplTool } from "@do-code/shared/toolActivity";
+import {
+  claudeSkillInvocation,
+  isJavaScriptReplTool,
+} from "@do-code/shared/toolActivity";
 import { observeVisibleAnimation } from "../../lib/visibleAnimation";
 import { workHeadlineBasename, type WorkHeadline } from "./workHeadline";
 import {
@@ -146,7 +161,11 @@ import { Button } from "@astryxdesign/core/Button";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Link as TextLink } from "@astryxdesign/core/Link";
 import { MorphIcon } from "~/components/MorphIcon";
-import { useAssetUrlRefresh, useAssetUrls, useAssetUrlState } from "../../assets/assetUrls";
+import {
+  useAssetUrlRefresh,
+  useAssetUrls,
+  useAssetUrlState,
+} from "../../assets/assetUrls";
 import { AttachmentImage } from "../media/AttachmentImage";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
 import { getVirtualizedScrollFadeClassName } from "../common/scrollFade";
@@ -171,7 +190,10 @@ import {
 } from "./timelineScrollAnchoring";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { PierreEntryIcon } from "./PierreEntryIcon";
-import { WorkspaceEntryIcon, WorkspaceEntryTooltip } from "./WorkspaceEntryIcon";
+import {
+  WorkspaceEntryIcon,
+  WorkspaceEntryTooltip,
+} from "./WorkspaceEntryIcon";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import {
@@ -179,7 +201,10 @@ import {
   type AssistantCitationRequest,
   type AssistantCitationTarget,
 } from "./AssistantCitationSource";
-import { useAssistantCitationTarget, type CitationHistoryPage } from "./useAssistantCitationTarget";
+import {
+  useAssistantCitationTarget,
+  type CitationHistoryPage,
+} from "./useAssistantCitationTarget";
 import {
   computeStableMessagesTimelineRows,
   deriveMessagesTimelineRowsWithState,
@@ -246,7 +271,11 @@ import {
   encodeComposerContextFragment,
 } from "@do-code/shared/composerContextClipboard";
 import { chatMarkdownClipboardPayload } from "../../markdown-clipboard";
-import { ContextChip, ContextChipLabel, type ContextChipKind } from "../ContextChip";
+import {
+  ContextChip,
+  ContextChipLabel,
+  type ContextChipKind,
+} from "../ContextChip";
 import { createContextPresentationRegistry } from "../contextPresentationRegistry";
 import { useOpenPrLink } from "~/lib/openPullRequestLink";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -301,7 +330,9 @@ function notificationChildThreadId(
 }
 
 // do-code: the diff viewer loads only for a message with a review comment's diff.
-const ReviewCommentPatch = lazyWithPreload(() => import("./ReviewCommentPatch"));
+const ReviewCommentPatch = lazyWithPreload(
+  () => import("./ReviewCommentPatch"),
+);
 
 interface TimelineRowSharedState {
   citationRequest: AssistantCitationTarget | null;
@@ -390,7 +421,9 @@ function TimelineListFooter({
   );
 }
 
-const EMPTY_TIMELINE_SKILLS: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">> = [];
+const EMPTY_TIMELINE_SKILLS: ReadonlyArray<
+  Pick<ServerProviderSkill, "name" | "displayName">
+> = [];
 const TIMELINE_MAINTAIN_SCROLL_AT_END = {
   animated: false,
   on: {
@@ -491,7 +524,10 @@ export function MessagesTimeline(props: MessagesTimelineProps) {
     if (findOpen) onManualNavigation();
   }, [findOpen, onManualNavigation]);
   return (
-    <ConversationTimeline {...props} liveFollowEnabled={!findOpen && props.liveFollowEnabled} />
+    <ConversationTimeline
+      {...props}
+      liveFollowEnabled={!findOpen && props.liveFollowEnabled}
+    />
   );
 }
 
@@ -554,22 +590,29 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const listIdentityKey = displayThreadKey ?? routeThreadKey;
   // The remembered position is a snapshot taken when the list identity changes;
   // scrolling keeps rewriting the stored entry, which must not move the restore.
-  const [listState, setListState] = useState(() => timelineListStateFor(listIdentityKey));
+  const [listState, setListState] = useState(() =>
+    timelineListStateFor(listIdentityKey),
+  );
   const [expandedRunIds, setExpandedRunIds] = useState<ReadonlySet<RunId>>(
     () => listState.rememberedPosition?.disclosures?.runs ?? new Set(),
   );
-  const [expandedWorkGroupIds, setExpandedWorkGroupIds] = useState<ReadonlySet<string>>(
-    () => listState.rememberedPosition?.disclosures?.workGroups ?? new Set(),
-  );
-  const [expandedAttemptIds, setExpandedAttemptIds] = useState<ReadonlySet<RunAttemptId>>(
-    () => listState.rememberedPosition?.disclosures?.attempts ?? new Set(),
-  );
-  const [positionedThreadKey, setPositionedThreadKey] = useState<string | null>(() =>
-    listState.rememberedPosition?.atEnd === false ? null : listIdentityKey,
+  const [expandedWorkGroupIds, setExpandedWorkGroupIds] = useState<
+    ReadonlySet<string>
+  >(() => listState.rememberedPosition?.disclosures?.workGroups ?? new Set());
+  const [expandedAttemptIds, setExpandedAttemptIds] = useState<
+    ReadonlySet<RunAttemptId>
+  >(() => listState.rememberedPosition?.disclosures?.attempts ?? new Set());
+  const [positionedThreadKey, setPositionedThreadKey] = useState<string | null>(
+    () =>
+      listState.rememberedPosition?.atEnd === false ? null : listIdentityKey,
   );
   const restoringThreadPosition = positionedThreadKey !== listIdentityKey;
-  const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const [settlingListIdentity, setSettlingListIdentity] = useState<string | null>(listIdentityKey);
+  const prefersReducedMotion = useMediaQuery(
+    "(prefers-reduced-motion: reduce)",
+  );
+  const [settlingListIdentity, setSettlingListIdentity] = useState<
+    string | null
+  >(listIdentityKey);
   let paintedExpandedRunIds = expandedRunIds;
   let paintedExpandedWorkGroupIds = expandedWorkGroupIds;
   let paintedExpandedAttemptIds = expandedAttemptIds;
@@ -578,12 +621,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
     ? timelineListStateFor(listIdentityKey)
     : listState;
   if (identityChanged) {
-    setListState({ identity: listIdentityKey, rememberedPosition, workGroupViewState });
+    setListState({
+      identity: listIdentityKey,
+      rememberedPosition,
+      workGroupViewState,
+    });
     setPositionedThreadKey(null);
     setSettlingListIdentity(listIdentityKey);
     paintedExpandedRunIds = rememberedPosition?.disclosures?.runs ?? new Set();
-    paintedExpandedWorkGroupIds = rememberedPosition?.disclosures?.workGroups ?? new Set();
-    paintedExpandedAttemptIds = rememberedPosition?.disclosures?.attempts ?? new Set();
+    paintedExpandedWorkGroupIds =
+      rememberedPosition?.disclosures?.workGroups ?? new Set();
+    paintedExpandedAttemptIds =
+      rememberedPosition?.disclosures?.attempts ?? new Set();
     setExpandedRunIds(paintedExpandedRunIds);
     setExpandedWorkGroupIds(paintedExpandedWorkGroupIds);
     setExpandedAttemptIds(paintedExpandedAttemptIds);
@@ -591,10 +640,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const citationThreadRef = parseScopedThreadKey(routeThreadKey);
   const openPullRequest = useOpenPrLink(citationThreadRef ?? undefined);
   const expandCitedRun = (runId: RunId) => {
-    setExpandedRunIds((current) => (current.has(runId) ? current : new Set([...current, runId])));
+    setExpandedRunIds((current) =>
+      current.has(runId) ? current : new Set([...current, runId]),
+    );
   };
   const [minimapStripMap] = useState(() => new Map<string, HTMLSpanElement>());
-  const [disclosureToggleSettling, setDisclosureToggleSettling] = useState(false);
+  const [disclosureToggleSettling, setDisclosureToggleSettling] =
+    useState(false);
   const disclosureAnchorKeyRef = useRef<string | null>(null);
   const disclosureSettleFrameRef = useRef<number | null>(null);
   const disclosureSettleSecondFrameRef = useRef<number | null>(null);
@@ -617,7 +669,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
     let second: number | null = null;
     const first = requestAnimationFrame(() => {
       second = requestAnimationFrame(() => {
-        setSettlingListIdentity((current) => (current === settlingListIdentity ? null : current));
+        setSettlingListIdentity((current) =>
+          current === settlingListIdentity ? null : current,
+        );
       });
     });
     return () => {
@@ -660,10 +714,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
     });
   };
 
-  const suspendEndScrollMaintenanceForDisclosure = (anchorKey: string, collapsed = false) => {
+  const suspendEndScrollMaintenanceForDisclosure = (
+    anchorKey: string,
+    collapsed = false,
+  ) => {
     disclosureAnchorKeyRef.current = anchorKey;
     disclosureCollapsedRef.current = collapsed;
-    disclosurePinsEndRef.current = resolveTimelineIsAtEnd(listRef.current?.getState()) === true;
+    disclosurePinsEndRef.current =
+      resolveTimelineIsAtEnd(listRef.current?.getState()) === true;
     setDisclosureToggleSettling(true);
     scheduleDisclosureSettle();
   };
@@ -687,7 +745,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
     });
   };
   const onToggleWorkGroup = (groupId: string, anchorKey: string) => {
-    suspendEndScrollMaintenanceForDisclosure(anchorKey, expandedWorkGroupIds.has(groupId));
+    suspendEndScrollMaintenanceForDisclosure(
+      anchorKey,
+      expandedWorkGroupIds.has(groupId),
+    );
     setExpandedWorkGroupIds((existing) => {
       const next = new Set(existing);
       if (next.has(groupId)) {
@@ -711,11 +772,21 @@ const ConversationTimeline = memo(function ConversationTimeline({
     });
   };
 
-  const previousLatestRunRef = useRef({ identity: listIdentityKey, run: latestRun });
+  const previousLatestRunRef = useRef({
+    identity: listIdentityKey,
+    run: latestRun,
+  });
   useEffect(() => {
     const { identity, run: previous } = previousLatestRunRef.current;
-    previousLatestRunRef.current = { identity: listIdentityKey, run: latestRun };
-    if (identity !== listIdentityKey || !latestRun || previous?.runId === undefined) {
+    previousLatestRunRef.current = {
+      identity: listIdentityKey,
+      run: latestRun,
+    };
+    if (
+      identity !== listIdentityKey ||
+      !latestRun ||
+      previous?.runId === undefined
+    ) {
       return;
     }
     if (latestRun.runId === previous.runId) {
@@ -749,13 +820,19 @@ const ConversationTimeline = memo(function ConversationTimeline({
       })
     : null;
   const activeFindRunId =
-    findActive && activeFindMatch ? findFoldRunIds?.get(activeFindMatch.entryId) : undefined;
-  const [expandedFindRunId, setExpandedFindRunId] = useState<RunId | undefined>();
+    findActive && activeFindMatch
+      ? findFoldRunIds?.get(activeFindMatch.entryId)
+      : undefined;
+  const [expandedFindRunId, setExpandedFindRunId] = useState<
+    RunId | undefined
+  >();
   if (expandedFindRunId !== activeFindRunId) {
     setExpandedFindRunId(activeFindRunId);
     if (activeFindRunId) {
       setExpandedRunIds((previous) =>
-        previous.has(activeFindRunId) ? previous : new Set(previous).add(activeFindRunId),
+        previous.has(activeFindRunId)
+          ? previous
+          : new Set(previous).add(activeFindRunId),
       );
     }
   }
@@ -765,14 +842,19 @@ const ConversationTimeline = memo(function ConversationTimeline({
       : new Set(paintedExpandedRunIds).add(activeFindRunId);
 
   const activeFindAttemptId = activeFindMatch
-    ? timelineEntries.find((entry) => entry.id === activeFindMatch.entryId)?.attempt?.id
+    ? timelineEntries.find((entry) => entry.id === activeFindMatch.entryId)
+        ?.attempt?.id
     : undefined;
-  const [expandedFindAttemptId, setExpandedFindAttemptId] = useState<RunAttemptId | undefined>();
+  const [expandedFindAttemptId, setExpandedFindAttemptId] = useState<
+    RunAttemptId | undefined
+  >();
   if (expandedFindAttemptId !== activeFindAttemptId) {
     setExpandedFindAttemptId(activeFindAttemptId);
     if (activeFindAttemptId) {
       setExpandedAttemptIds((previous) =>
-        previous.has(activeFindAttemptId) ? previous : new Set(previous).add(activeFindAttemptId),
+        previous.has(activeFindAttemptId)
+          ? previous
+          : new Set(previous).add(activeFindAttemptId),
       );
     }
   }
@@ -781,18 +863,21 @@ const ConversationTimeline = memo(function ConversationTimeline({
       ? new Set(paintedExpandedAttemptIds).add(activeFindAttemptId)
       : paintedExpandedAttemptIds;
 
-  const rawRows = useIncrementalTimelineRows(`${listIdentityKey}\0${workspaceRoot ?? ""}`, {
-    timelineEntries,
-    latestRun,
-    runningRunId,
-    expandedRunIds: visibleExpandedRunIds,
-    expandedAttemptIds: visibleExpandedAttemptIds,
-    expandedWorkGroupIds,
-    isWorking,
-    runlessWorkActive,
-    activeTurnStartedAt,
-    turnDiffSummaries,
-  });
+  const rawRows = useIncrementalTimelineRows(
+    `${listIdentityKey}\0${workspaceRoot ?? ""}`,
+    {
+      timelineEntries,
+      latestRun,
+      runningRunId,
+      expandedRunIds: visibleExpandedRunIds,
+      expandedAttemptIds: visibleExpandedAttemptIds,
+      expandedWorkGroupIds,
+      isWorking,
+      runlessWorkActive,
+      activeTurnStartedAt,
+      turnDiffSummaries,
+    },
+  );
   const rows = useStableRows(rawRows, listIdentityKey);
   // Run status/timestamps churn on every stream event; the shared row context
   // must not change with them or every timeline row re-renders per event.
@@ -819,7 +904,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
       ? rows.findIndex((row) => row.id === rememberedPosition.rowId)
       : -1;
   const restoringAlwaysRender =
-    restoringThreadPosition && restoreRowIndex >= 0 ? { indices: [restoreRowIndex] } : undefined;
+    restoringThreadPosition && restoreRowIndex >= 0
+      ? { indices: [restoreRowIndex] }
+      : undefined;
   useLayoutEffect(() => {
     if (!restoringThreadPosition || rows.length === 0) return;
     const list = listRef.current;
@@ -836,7 +923,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
       if (cancelled) return;
       cancelled = true;
       if (settleFrame !== null) cancelAnimationFrame(settleFrame);
-      if (viewport) void list.scrollToOffset({ offset: viewport.scrollTop, animated: false });
+      if (viewport)
+        void list.scrollToOffset({
+          offset: viewport.scrollTop,
+          animated: false,
+        });
       setPositionedThreadKey(listIdentityKey);
     };
     const cancelForNavigation = () => {
@@ -845,7 +936,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
     };
     const onScrollKey = (event: globalThis.KeyboardEvent) => {
       if (
-        ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key) &&
+        [
+          "ArrowUp",
+          "ArrowDown",
+          "PageUp",
+          "PageDown",
+          "Home",
+          "End",
+          " ",
+        ].includes(event.key) &&
         !(
           event.target instanceof Element &&
           event.target.closest("input, textarea, [contenteditable=true]")
@@ -854,13 +953,20 @@ const ConversationTimeline = memo(function ConversationTimeline({
         cancelForNavigation();
     };
     viewport?.addEventListener("wheel", cancelForNavigation, { passive: true });
-    viewport?.addEventListener("touchmove", cancelForNavigation, { passive: true });
-    viewport?.addEventListener("pointerdown", cancelForNavigation, { passive: true });
+    viewport?.addEventListener("touchmove", cancelForNavigation, {
+      passive: true,
+    });
+    viewport?.addEventListener("pointerdown", cancelForNavigation, {
+      passive: true,
+    });
     viewport?.ownerDocument.addEventListener("keydown", onScrollKey);
     const position = rememberedPosition;
-    const index = position ? rows.findIndex((row) => row.id === position.rowId) : -1;
+    const index = position
+      ? rows.findIndex((row) => row.id === position.rowId)
+      : -1;
     if (position?.atEnd === false) onManualNavigation();
-    if (cancelPositionRestoreRef) cancelPositionRestoreRef.current = cancelRestoration;
+    if (cancelPositionRestoreRef)
+      cancelPositionRestoreRef.current = cancelRestoration;
     const scrolling =
       position?.atEnd === false
         ? index >= 0
@@ -870,7 +976,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
               viewPosition: 0,
               viewOffset: -position.offsetWithinRow,
             })
-          : list.scrollToOffset({ offset: position.scrollOffset, animated: false })
+          : list.scrollToOffset({
+              offset: position.scrollOffset,
+              animated: false,
+            })
         : listOpenedOnRef.current?.identity === listIdentityKey
           ? undefined
           : list.scrollToEnd({ animated: false });
@@ -887,7 +996,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
         if (cancelled) return;
         const state = list.getState();
         const rowIndex = state.indexByKey(position.rowId);
-        const row = rowIndex === undefined ? undefined : state.elementAtIndex(rowIndex);
+        const row =
+          rowIndex === undefined ? undefined : state.elementAtIndex(rowIndex);
         const element = list.getScrollableNode();
         if (!row || !element) return;
         const offset = Math.max(
@@ -938,9 +1048,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     rows,
   ]);
 
-  const [timelineViewportElement, setTimelineViewportElement] = useState<HTMLDivElement | null>(
-    null,
-  );
+  const [timelineViewportElement, setTimelineViewportElement] =
+    useState<HTMLDivElement | null>(null);
   const chatWidth = useClientSettings((settings) => settings.chatWidth);
   const {
     target: readyCitationRequest,
@@ -974,10 +1083,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onCitationListLoad();
     setFindListReady(true);
   };
-  const [minimapHasPersistentGutter, setMinimapHasPersistentGutter] = useState(false);
-  const [fullscreenAppRowId, setFullscreenAppRowId] = useState<string | null>(null);
+  const [minimapHasPersistentGutter, setMinimapHasPersistentGutter] =
+    useState(false);
+  const [fullscreenAppRowId, setFullscreenAppRowId] = useState<string | null>(
+    null,
+  );
   const onAppFullscreenChange = (rowId: string, fullscreen: boolean) => {
-    setFullscreenAppRowId((current) => (fullscreen ? rowId : current === rowId ? null : current));
+    setFullscreenAppRowId((current) =>
+      fullscreen ? rowId : current === rowId ? null : current,
+    );
   };
   const alwaysRenderIndices = restoringAlwaysRender?.indices ?? [];
   const alwaysRenderKeys = [
@@ -988,11 +1102,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
     alwaysRenderIndices.length === 0 && alwaysRenderKeys.length === 0
       ? undefined
       : {
-          ...(alwaysRenderIndices.length === 0 ? {} : { indices: alwaysRenderIndices }),
+          ...(alwaysRenderIndices.length === 0
+            ? {}
+            : { indices: alwaysRenderIndices }),
           ...(alwaysRenderKeys.length === 0 ? {} : { keys: alwaysRenderKeys }),
         };
   const [minimapHitStripWidth, setMinimapHitStripWidth] = useState(0);
-  const [minimapCurrentIndex, setMinimapCurrentIndex] = useState<number | null>(null);
+  const [minimapCurrentIndex, setMinimapCurrentIndex] = useState<number | null>(
+    null,
+  );
   const handleAnchorReady = (info: { anchorIndex: number | undefined }) => {
     if (anchorMessageId !== null && info.anchorIndex !== undefined) {
       onAnchorReady(anchorMessageId, info.anchorIndex);
@@ -1006,7 +1124,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const anchoredEndSpaceConfig = resolveChatListAnchoredEndSpace(
     rows,
     anchorMessageId,
-    (row) => (row.kind === "message" && row.message.role === "user" ? row.message.id : null),
+    (row) =>
+      row.kind === "message" && row.message.role === "user"
+        ? row.message.id
+        : null,
     { anchorOffset: CHAT_TIMELINE_ANCHOR_OFFSET },
   );
   const anchoredEndSpace = anchoredEndSpaceConfig
@@ -1022,7 +1143,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
     shouldRestorePosition: shouldRestoreVisibleContentPosition,
   };
   const timelineListFooter = (
-    <TimelineListFooter composerInset={anchoredEndSpace ? 0 : contentInsetEndAdjustment}>
+    <TimelineListFooter
+      composerInset={anchoredEndSpace ? 0 : contentInsetEndAdjustment}
+    >
       {footer}
     </TimelineListFooter>
   );
@@ -1042,7 +1165,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     }
   };
   const reportContentOverflow = () => {
-    if (!onContentOverflowChange || contentOverflowFrameRef.current !== null) return;
+    if (!onContentOverflowChange || contentOverflowFrameRef.current !== null)
+      return;
     contentOverflowFrameRef.current = requestAnimationFrame(() => {
       contentOverflowFrameRef.current = null;
       onContentOverflowChange(measureContentOverflow());
@@ -1053,7 +1177,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
     cancelContentOverflowFrame();
     onContentOverflowChange?.(measureContentOverflow());
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Added or removed rows change the content height.
-  }, [cancelContentOverflowFrame, measureContentOverflow, onContentOverflowChange, rows.length]);
+  }, [
+    cancelContentOverflowFrame,
+    measureContentOverflow,
+    onContentOverflowChange,
+    rows.length,
+  ]);
 
   const refreshMinimap = useStableCallback(() => {
     const state = listRef.current?.getState?.();
@@ -1064,10 +1193,15 @@ const ConversationTimeline = memo(function ConversationTimeline({
 
     const firstBufferedIndex = state.startBuffered;
     const firstBufferedRow: HTMLElement | undefined =
-      firstBufferedIndex == null ? undefined : state.elementAtIndex(firstBufferedIndex);
+      firstBufferedIndex == null
+        ? undefined
+        : state.elementAtIndex(firstBufferedIndex);
     const firstBufferedTop =
-      firstBufferedIndex == null ? undefined : state.positionAtIndex(firstBufferedIndex);
-    const viewport: HTMLElement | undefined = listRef.current?.getScrollableNode();
+      firstBufferedIndex == null
+        ? undefined
+        : state.positionAtIndex(firstBufferedIndex);
+    const viewport: HTMLElement | undefined =
+      listRef.current?.getScrollableNode();
     // Cached row positions exclude the header and pending scroll adjustments.
     const scroll =
       firstBufferedRow && viewport && firstBufferedTop !== undefined
@@ -1075,7 +1209,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
           viewport.getBoundingClientRect().top -
           firstBufferedRow.getBoundingClientRect().top
         : state.scroll;
-    const visibleRange = resolveTimelineMinimapVisibleRange({ ...state, scroll });
+    const visibleRange = resolveTimelineMinimapVisibleRange({
+      ...state,
+      scroll,
+    });
     for (const item of minimapItems) {
       const strip = minimapStripMap.get(item.id);
       const inView = isTimelineMinimapRowVisible(
@@ -1113,7 +1250,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
     const state = listRef.current?.getState?.();
     if (restoringThreadPosition || state?.data !== rows) return;
     const isAtEnd = resolveTimelineIsAtEnd(state);
-    const position = state?.data?.length ? resolveWorkGroupScrollAnchor(state) : undefined;
+    const position = state?.data?.length
+      ? resolveWorkGroupScrollAnchor(state)
+      : undefined;
     if (position && state && isAtEnd !== undefined && !paintOnly) {
       const index = state.indexByKey(position.rowId);
       const row = index === undefined ? undefined : state.elementAtIndex(index);
@@ -1123,7 +1262,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
           listIdentityKey,
           {
             ...position,
-            offsetWithinRow: element.getBoundingClientRect().top - row.getBoundingClientRect().top,
+            offsetWithinRow:
+              element.getBoundingClientRect().top -
+              row.getBoundingClientRect().top,
             scrollOffset: element.scrollTop,
             atEnd: isAtEnd,
             disclosures: {
@@ -1182,7 +1323,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     }
 
     const measure = () => {
-      const viewportWidth = timelineViewportElement.getBoundingClientRect().width;
+      const viewportWidth =
+        timelineViewportElement.getBoundingClientRect().width;
       const contentWidth =
         timelineViewportElement
           .querySelector<HTMLElement>("[data-timeline-root]")
@@ -1194,7 +1336,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
       setMinimapHasPersistentGutter((current) =>
         current === nextHasPersistentGutter ? current : nextHasPersistentGutter,
       );
-      setMinimapHitStripWidth(resolveTimelineMinimapHitStripWidth(viewportWidth, contentWidth));
+      setMinimapHitStripWidth(
+        resolveTimelineMinimapHitStripWidth(viewportWidth, contentWidth),
+      );
       reportContentOverflow();
     };
 
@@ -1238,7 +1382,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     workGroupViewState,
   };
   const compactionAwaitingRow =
-    isCompacting && !rows.some((row) => row.kind === "context-compaction" && row.active);
+    isCompacting &&
+    !rows.some((row) => row.kind === "context-compaction" && row.active);
   const activityState: TimelineRowActivityState = {
     isWorking,
     isCompacting: compactionAwaitingRow,
@@ -1294,7 +1439,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
           isWorking,
           runlessWorkActive,
         });
-      const entryById = new Map(timelineEntries.map((entry) => [entry.id, entry]));
+      const entryById = new Map(
+        timelineEntries.map((entry) => [entry.id, entry]),
+      );
       return readThreadFindPosition(
         timelineViewportElement,
         query,
@@ -1302,7 +1449,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
           const rowIndex = rows.findIndex((row) => row.id === rowId);
           for (const row of rows.slice(Math.max(0, rowIndex))) {
             if (row.kind !== "turn-fold" && row.kind !== "attempt-fold") {
-              const entry = entryById.get(row.kind === "assistant-meta" ? row.message.id : row.id);
+              const entry = entryById.get(
+                row.kind === "assistant-meta" ? row.message.id : row.id,
+              );
               if (entry?.kind === "message") return entry.id;
               continue;
             }
@@ -1315,8 +1464,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
                     : null;
               return (
                 runId === row.runId &&
-                (entry.kind !== "message" || entry.message.role === "assistant") &&
-                (row.kind !== "attempt-fold" || entry.attempt?.id === row.attemptId)
+                (entry.kind !== "message" ||
+                  entry.message.role === "assistant") &&
+                (row.kind !== "attempt-fold" ||
+                  entry.attempt?.id === row.attemptId)
               );
             });
             if (entry?.kind === "message") return entry.id;
@@ -1328,7 +1479,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     };
     findPositionReaderRef.current = read;
     return () => {
-      if (findPositionReaderRef.current === read) findPositionReaderRef.current = null;
+      if (findPositionReaderRef.current === read)
+        findPositionReaderRef.current = null;
     };
   }, [
     contentInsetEndAdjustment,
@@ -1351,7 +1503,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
     query: normalizedFindQuery,
     match: activeFindMatch,
     navigationId: findNavigationId,
-    rowIndex: activeFindMatch ? rows.findIndex((row) => row.id === activeFindMatch.entryId) : -1,
+    rowIndex: activeFindMatch
+      ? rows.findIndex((row) => row.id === activeFindMatch.entryId)
+      : -1,
     listRef,
     contentInsetEndAdjustment,
   });
@@ -1373,7 +1527,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
       </div>
     </TimelineRowCtx>
   );
-  const listExtraData = { identity: listIdentityKey, rowCount: rows.length, sharedState };
+  const listExtraData = {
+    identity: listIdentityKey,
+    rowCount: rows.length,
+    sharedState,
+  };
 
   const forwardMinimapWheel = (event: WheelEvent) => {
     const scrollNode = listRef.current?.getScrollableNode();
@@ -1395,7 +1553,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
         className="flex h-full items-center justify-center ps-(--chat-lane-inset-start) pe-(--chat-lane-inset-end)"
         style={{ paddingBottom: emptyPlaceholderInset }}
       >
-        <p className="text-sm text-placeholder">Send a message to start the conversation.</p>
+        <p className="text-sm text-placeholder">
+          Send a message to start the conversation.
+        </p>
       </div>
     );
   }
@@ -1424,23 +1584,30 @@ const ConversationTimeline = memo(function ConversationTimeline({
             renderItem={renderItem}
             estimatedItemSize={90}
             initialScrollAtEnd={
-              !findActive && citationRequest === null && rememberedPosition?.atEnd !== false
+              !findActive &&
+              citationRequest === null &&
+              rememberedPosition?.atEnd !== false
             }
             // Legend needs a data refresh to mount new pins without a scroll event.
             dataVersion={readyCitationRequest?.key ?? listIdentityKey}
             {...(alwaysRender ? { alwaysRender } : {})}
             onLoad={handleListLoad}
             {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
-            contentInsetEndAdjustment={anchoredEndSpace ? contentInsetEndAdjustment : 0}
+            contentInsetEndAdjustment={
+              anchoredEndSpace ? contentInsetEndAdjustment : 0
+            }
             maintainScrollAtEnd={
               citationPositioning ||
-              (restoringThreadPosition && rememberedPosition?.atEnd === false) ||
+              (restoringThreadPosition &&
+                rememberedPosition?.atEnd === false) ||
               anchoredEndSpace ||
               !liveFollowEnabled ||
               fullscreenAppRowId !== null ||
               disclosureToggleSettling
                 ? false
-                : isWorking && !prefersReducedMotion && settlingListIdentity === null
+                : isWorking &&
+                    !prefersReducedMotion &&
+                    settlingListIdentity === null
                   ? TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH
                   : TIMELINE_MAINTAIN_SCROLL_AT_END
             }
@@ -1472,7 +1639,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
               onManualNavigation();
               void listRef.current?.scrollToIndex({
                 index: item.rowIndex,
-                animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+                animated: !window.matchMedia("(prefers-reduced-motion: reduce)")
+                  .matches,
                 viewOffset: 24,
               });
             }}
@@ -1487,7 +1655,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
 const LOAD_EARLIER_MARGIN_PX = 600;
 // Only a reader's own scrolling loads earlier turns: the list shows its top for a moment while
 // it is laid out and scrolled to the end, which must not load every page of a long thread.
-const READER_INPUT_EVENTS = ["wheel", "touchmove", "keydown", "pointerdown"] as const;
+const READER_INPUT_EVENTS = [
+  "wheel",
+  "touchmove",
+  "keydown",
+  "pointerdown",
+] as const;
 const READER_INPUT_FRESH_MS = 10_000;
 let lastReaderInputAt = Number.NEGATIVE_INFINITY;
 const noteReaderInput = () => {
@@ -1497,17 +1670,24 @@ const isEditableTarget = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable ||
     target.closest("input, textarea, select, [contenteditable]") !== null);
-const readerIsScrolling = () => performance.now() - lastReaderInputAt < READER_INPUT_FRESH_MS;
+const readerIsScrolling = () =>
+  performance.now() - lastReaderInputAt < READER_INPUT_FRESH_MS;
 
 function TimelineHistoryControl(props: MessagesTimelineHistoryControls) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const loadEarlier = useEffectEvent(() => props.onLoadEarlier());
   // Scrolling up to the top loads the turns before it, as the button does. Not again after a
   // failure: the button and the error stay for the reader to retry.
-  const autoLoad = props.hasMoreHistory && !props.loading && props.error === null;
+  const autoLoad =
+    props.hasMoreHistory && !props.loading && props.error === null;
   useEffect(() => {
     const node = buttonRef.current;
-    if (!autoLoad || node === null || typeof IntersectionObserver === "undefined") return;
+    if (
+      !autoLoad ||
+      node === null ||
+      typeof IntersectionObserver === "undefined"
+    )
+      return;
     let near = false;
     const maybeLoad = () => {
       if (near && readerIsScrolling()) loadEarlier();
@@ -1515,7 +1695,11 @@ function TimelineHistoryControl(props: MessagesTimelineHistoryControls) {
     const onInput = (event: Event) => {
       // Typing in the composer (or pressing in it) is not reading: with a short window of a
       // long thread on screen it loaded every earlier page, a page a key.
-      if (event.type !== "wheel" && event.type !== "touchmove" && isEditableTarget(event.target))
+      if (
+        event.type !== "wheel" &&
+        event.type !== "touchmove" &&
+        isEditableTarget(event.target)
+      )
         return;
       noteReaderInput();
       maybeLoad();
@@ -1561,7 +1745,10 @@ function TimelineHistoryControl(props: MessagesTimelineHistoryControls) {
           </button>
         ) : null}
         {props.error !== null ? (
-          <p role="status" className="text-center text-muted-foreground text-xs">
+          <p
+            role="status"
+            className="text-center text-muted-foreground text-xs"
+          >
             {props.error}
           </p>
         ) : null}
@@ -1583,12 +1770,18 @@ function keyExtractor(item: MessagesTimelineRow) {
 // each average within about 2x of the rows it estimates.
 function getItemType(item: MessagesTimelineRow) {
   if (item.kind !== "message") return item.kind;
-  const lengthBucket = Math.max(0, Math.floor(Math.log2(item.message.text.length / 1000)));
+  const lengthBucket = Math.max(
+    0,
+    Math.floor(Math.log2(item.message.text.length / 1000)),
+  );
   return `message:${item.message.role}:${lengthBucket}`;
 }
 
 function timelineMinimapEventTargetsPreview(target: EventTarget): boolean {
-  return target instanceof Element && target.closest("[data-minimap-preview]") !== null;
+  return (
+    target instanceof Element &&
+    target.closest("[data-minimap-preview]") !== null
+  );
 }
 
 // A release outside the window can skip `mouseup`, so the next button-free
@@ -1660,10 +1853,17 @@ function TimelineMinimap({
           ? "-100%"
           : "-50%";
   const resolvedCurrentIndex =
-    currentIndex !== null && currentIndex >= 0 && currentIndex < items.length ? currentIndex : null;
+    currentIndex !== null && currentIndex >= 0 && currentIndex < items.length
+      ? currentIndex
+      : null;
   const previousItem =
-    resolvedCurrentIndex === null ? null : (items[resolvedCurrentIndex - 1] ?? null);
-  const nextItem = resolvedCurrentIndex === null ? null : (items[resolvedCurrentIndex + 1] ?? null);
+    resolvedCurrentIndex === null
+      ? null
+      : (items[resolvedCurrentIndex - 1] ?? null);
+  const nextItem =
+    resolvedCurrentIndex === null
+      ? null
+      : (items[resolvedCurrentIndex + 1] ?? null);
 
   const resolveActiveIndexFromPointer = (event: MouseEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -1707,7 +1907,9 @@ function TimelineMinimap({
         <div
           className={cn(
             "absolute top-1/2 left-3 -translate-y-1/2",
-            hitStripWidth > 0 && !passThrough ? "pointer-events-auto" : "pointer-events-none",
+            hitStripWidth > 0 && !passThrough
+              ? "pointer-events-auto"
+              : "pointer-events-none",
           )}
           onMouseDown={() => {
             if (pressedOnStripRef.current) return;
@@ -1717,11 +1919,15 @@ function TimelineMinimap({
             });
           }}
           onMouseMove={(event) => {
-            if (event.buttons !== 0 && !pressedOnStripRef.current) setPassThrough(true);
+            if (event.buttons !== 0 && !pressedOnStripRef.current)
+              setPassThrough(true);
           }}
           style={{
             height: resolveTimelineMinimapHeightStyle(items.length),
-            width: resolveTimelineMinimapInteractiveWidth(hitStripWidth, activeItem !== null),
+            width: resolveTimelineMinimapInteractiveWidth(
+              hitStripWidth,
+              activeItem !== null,
+            ),
           }}
         >
           <TimelineMinimapNavigationButton
@@ -1741,13 +1947,16 @@ function TimelineMinimap({
                 return;
               }
               const nextIndex = resolveActiveIndexFromPointer(event);
-              const selectedItem = nextIndex === null ? null : (items[nextIndex] ?? null);
+              const selectedItem =
+                nextIndex === null ? null : (items[nextIndex] ?? null);
               if (selectedItem) {
                 onSelect(selectedItem);
               }
               event.currentTarget.blur();
             }}
-            onFocus={() => setActiveIndex((current) => current ?? resolvedCurrentIndex ?? 0)}
+            onFocus={() =>
+              setActiveIndex((current) => current ?? resolvedCurrentIndex ?? 0)
+            }
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
@@ -1785,7 +1994,9 @@ function TimelineMinimap({
             {items.map((item, index) => {
               const top = `${resolveTimelineMinimapTopPercent(index, items.length)}%`;
               const activeDistance =
-                resolvedActiveIndex === null ? null : Math.abs(index - resolvedActiveIndex);
+                resolvedActiveIndex === null
+                  ? null
+                  : Math.abs(index - resolvedActiveIndex);
               return (
                 // Compositor-friendly on purpose: in-view state and the hover
                 // fisheye animate constantly (every scroll tick and streaming
@@ -1795,7 +2006,9 @@ function TimelineMinimap({
                   aria-hidden="true"
                   className={cn(
                     "group/strip pointer-events-none absolute left-0 h-0.5 w-6 origin-left -translate-y-1/2 rounded-full transition-transform duration-150",
-                    activeDistance === 0 ? "bg-muted-foreground/75" : "bg-muted-foreground/35",
+                    activeDistance === 0
+                      ? "bg-muted-foreground/75"
+                      : "bg-muted-foreground/35",
                     activeDistance === 0
                       ? "scale-x-100"
                       : activeDistance === 1
@@ -1901,14 +2114,23 @@ function TimelineMinimapNavigationButton({
   );
 }
 
-type TimelineWorkEntry = Extract<MessagesTimelineRow, { kind: "work" }>["groupedEntries"][number];
+type TimelineWorkEntry = Extract<
+  MessagesTimelineRow,
+  { kind: "work" }
+>["groupedEntries"][number];
 type TimelineRow = MessagesTimelineRow;
 
-const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
+const TimelineRowContent = memo(function TimelineRowContent({
+  row,
+}: {
+  row: TimelineRow;
+}) {
   const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
   const isWorkLogRow = timelineRowIsWorkLog(row);
   const isExpandedToolGroupHeader =
-    (row.kind === "work-toggle" || row.kind === "work-live" || row.kind === "thinking") &&
+    (row.kind === "work-toggle" ||
+      row.kind === "work-live" ||
+      row.kind === "thinking") &&
     row.expanded === true;
 
   return (
@@ -1946,7 +2168,9 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       data-timeline-row-id={row.id}
       data-timeline-row-kind={row.kind}
       data-message-id={
-        row.kind === "message" || row.kind === "assistant-meta" ? row.message.id : undefined
+        row.kind === "message" || row.kind === "assistant-meta"
+          ? row.message.id
+          : undefined
       }
       data-message-role={row.kind === "message" ? row.message.role : undefined}
     >
@@ -1971,24 +2195,40 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
               headline={row.headline}
             />
           ) : null}
-          {row.kind === "work-live" ? <LiveWorkEntryTimelineRow row={row} /> : null}
-          {row.kind === "work-toggle" ? <WorkGroupToggleTimelineRow row={row} /> : null}
+          {row.kind === "work-live" ? (
+            <LiveWorkEntryTimelineRow row={row} />
+          ) : null}
+          {row.kind === "work-toggle" ? (
+            <WorkGroupToggleTimelineRow row={row} />
+          ) : null}
           {row.kind === "thinking" ? <ThinkingTimelineRow row={row} /> : null}
           {row.kind === "event" ? <V2EventTimelineRow row={row} /> : null}
         </WorkLogBlock>
       ) : null}
       {row.kind === "turn-fold" ? <TurnFoldTimelineRow row={row} /> : null}
-      {row.kind === "attempt-fold" ? <AttemptFoldTimelineRow row={row} /> : null}
-      {row.kind === "context-compaction" ? <ContextCompactionTimelineRow row={row} /> : null}
-      {row.kind === "message" && row.message.role === "user" ? <UserMessageRow row={row} /> : null}
+      {row.kind === "attempt-fold" ? (
+        <AttemptFoldTimelineRow row={row} />
+      ) : null}
+      {row.kind === "context-compaction" ? (
+        <ContextCompactionTimelineRow row={row} />
+      ) : null}
+      {row.kind === "message" && row.message.role === "user" ? (
+        <UserMessageRow row={row} />
+      ) : null}
       {row.kind === "message" && row.message.role === "assistant" ? (
         <AssistantTimelineRow row={row} />
       ) : null}
-      {row.kind === "message" && row.activityBelow === true ? <ThinkingUnderReply /> : null}
-      {row.kind === "assistant-meta" ? <AssistantMetaTimelineRow row={row} /> : null}
+      {row.kind === "message" && row.activityBelow === true ? (
+        <ThinkingUnderReply />
+      ) : null}
+      {row.kind === "assistant-meta" ? (
+        <AssistantMetaTimelineRow row={row} />
+      ) : null}
       {row.kind === "html-render" ? <HtmlRenderTimelineRow row={row} /> : null}
       {row.kind === "working" ? <WorkingTimelineRow row={row} /> : null}
-      {row.kind === "event" && !isWorkLogRow ? <V2EventTimelineRow row={row} /> : null}
+      {row.kind === "event" && !isWorkLogRow ? (
+        <V2EventTimelineRow row={row} />
+      ) : null}
     </div>
   );
 });
@@ -2024,7 +2264,9 @@ function ContextCompactionTimelineRow({
         className="relative shrink-0 overflow-hidden"
       >
         {content}
-        {row.active ? <ActivityShimmerOverlay>{content}</ActivityShimmerOverlay> : null}
+        {row.active ? (
+          <ActivityShimmerOverlay>{content}</ActivityShimmerOverlay>
+        ) : null}
       </span>
       <span className="h-px flex-1 bg-border/70" />
     </div>
@@ -2036,11 +2278,15 @@ function UserVideoAttachment({ file }: { readonly file: ChatFileAttachment }) {
   // Row updates rebuild attachment objects, so the asset follows only the
   // fields it reads.
   const { downloadable, id, mimeType, name } = file;
-  const asset = downloadable === false ? null : buildAttachmentVideoAsset({ id, mimeType, name });
+  const asset =
+    downloadable === false
+      ? null
+      : buildAttachmentVideoAsset({ id, mimeType, name });
   const resource = asset?.resource ?? null;
   const assetUrl = useAssetUrlState(resource);
   const refreshAssetUrl = useAssetUrlRefresh(resource);
-  const src = assetUrl._tag === "Success" ? assetUrl.url : (file.previewUrl ?? null);
+  const src =
+    assetUrl._tag === "Success" ? assetUrl.url : (file.previewUrl ?? null);
 
   if (asset === null && src === null) {
     return (
@@ -2054,7 +2300,9 @@ function UserVideoAttachment({ file }: { readonly file: ChatFileAttachment }) {
     <MediaVideoPlayer
       src={src}
       sourceFailed={
-        file.previewUrl === undefined && resource !== null && assetUrl._tag === "Failure"
+        file.previewUrl === undefined &&
+        resource !== null &&
+        assetUrl._tag === "Failure"
       }
       label={file.name}
       preload="visible"
@@ -2066,7 +2314,9 @@ function UserVideoAttachment({ file }: { readonly file: ChatFileAttachment }) {
       videoClassName="aspect-auto size-full rounded-lg border border-border/80"
       stateClassName="aspect-auto min-h-full rounded-lg border border-border/80 bg-black text-white"
       onRetry={asset ? refreshAssetUrl : undefined}
-      actionsSource={asset ? { kind: "video", name: file.name, src, asset } : undefined}
+      actionsSource={
+        asset ? { kind: "video", name: file.name, src, asset } : undefined
+      }
     />
   );
 }
@@ -2077,7 +2327,11 @@ function MessageAuthorHeading({ children }: { children: string }) {
   return <h3 className="sr-only select-none">{children}</h3>;
 }
 
-function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+function UserMessageRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "message" }>;
+}) {
   const ctx = use(TimelineRowCtx);
   return ctx.workflowOpening?.messageId === row.message.id ? (
     <WorkflowOpeningBlock opening={ctx.workflowOpening} />
@@ -2086,7 +2340,11 @@ function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "message" }
   );
 }
 
-function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+function UserTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "message" }>;
+}) {
   const ctx = use(TimelineRowCtx);
   const { onImageExpand, onFileOpen } = ctx;
   const senderThreadId = row.message.senderThreadId;
@@ -2102,24 +2360,39 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   const messageWithPreviews = projectPreviews(row.message, (attachment) =>
     previewUrlsById.get(attachment.id),
   );
-  const userImages = (messageWithPreviews.attachments ?? []).filter(isImageAttachment);
+  const userImages = (messageWithPreviews.attachments ?? []).filter(
+    isImageAttachment,
+  );
   const userFiles = (row.message.attachments ?? []).filter(isFileAttachment);
   const userVideos = userFiles.filter(isVideoAttachment);
   const otherUserFiles = userFiles.filter((file) => !isVideoAttachment(file));
   const unknownAttachments = (row.message.attachments ?? []).filter(
-    (attachment) => !isImageAttachment(attachment) && !isFileAttachment(attachment),
+    (attachment) =>
+      !isImageAttachment(attachment) && !isFileAttachment(attachment),
   );
   const userMessage = resolveUserMessagePresentation(row.message);
   const resolvedContext = resolveUserMessageContext(row.message);
-  const previewImages = userImages.filter((image) => image.name.startsWith("preview-annotation-"));
-  const chippedAttachmentIds = new Set(
-    collectComposerContextReferences(resolvedContext.text).flatMap((occurrence) => {
-      const record = asKnownContextRecord(resolvedContext.recordsById.get(occurrence.contextId));
-      return record?.kind === "file" || record?.kind === "image" ? [record.attachmentId] : [];
-    }),
+  const previewImages = userImages.filter((image) =>
+    image.name.startsWith("preview-annotation-"),
   );
-  const regularImages = userImages.filter((image) => !image.name.startsWith("preview-annotation-"));
-  const unchippedFiles = otherUserFiles.filter((file) => !chippedAttachmentIds.has(file.id));
+  const chippedAttachmentIds = new Set(
+    collectComposerContextReferences(resolvedContext.text).flatMap(
+      (occurrence) => {
+        const record = asKnownContextRecord(
+          resolvedContext.recordsById.get(occurrence.contextId),
+        );
+        return record?.kind === "file" || record?.kind === "image"
+          ? [record.attachmentId]
+          : [];
+      },
+    ),
+  );
+  const regularImages = userImages.filter(
+    (image) => !image.name.startsWith("preview-annotation-"),
+  );
+  const unchippedFiles = otherUserFiles.filter(
+    (file) => !chippedAttachmentIds.has(file.id),
+  );
   const annotationRecordIds = resolvedContext.records
     .filter((record) => record.kind === "preview-annotation")
     .map((record) => record.contextId);
@@ -2165,17 +2438,26 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
     // custom MIME type. The default content must then be written back explicitly.
     const payload = chatMarkdownClipboardPayload(selection);
     event.preventDefault();
-    event.clipboardData.setData("text/plain", payload?.text ?? selection.toString());
+    event.clipboardData.setData(
+      "text/plain",
+      payload?.text ?? selection.toString(),
+    );
     if (payload) {
       event.clipboardData.setData(
         "text/html",
-        encodeComposerContextClipboardHtml(payload.text, fragment, payload.html),
+        encodeComposerContextClipboardHtml(
+          payload.text,
+          fragment,
+          payload.html,
+        ),
       );
     }
     event.clipboardData.setData(COMPOSER_CONTEXT_CLIPBOARD_MIME, fragment);
   };
   const renderContextReference = (reference: ChatMarkdownContextReference) => {
-    const record = asKnownContextRecord(resolvedContext.recordsById.get(reference.contextId));
+    const record = asKnownContextRecord(
+      resolvedContext.recordsById.get(reference.contextId),
+    );
     const annotationImage =
       record?.kind === "preview-annotation"
         ? resolvePreviewAnnotationImage({
@@ -2225,12 +2507,18 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           Sent by automation
         </p>
       ) : userMessage.attribution === "do-code" ? (
-        <p className="me-1 text-2xs text-muted-foreground" data-user-message-attribution="do-code">
+        <p
+          className="me-1 text-2xs text-muted-foreground"
+          data-user-message-attribution="do-code"
+        >
           {/* do-code: the product's name. */}
           Sent by Do Code
         </p>
       ) : userMessage.attribution === "agent" ? (
-        <p className="me-1 text-2xs text-muted-foreground" data-user-message-attribution="agent">
+        <p
+          className="me-1 text-2xs text-muted-foreground"
+          data-user-message-attribution="agent"
+        >
           {senderThreadId ? (
             <TextLink
               label="Open sending thread"
@@ -2270,7 +2558,10 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
                     className="block h-full w-full cursor-zoom-in"
                     aria-label={`Preview ${image.name}`}
                     onClick={() => {
-                      const preview = buildExpandedImagePreview(regularImages, image.id);
+                      const preview = buildExpandedImagePreview(
+                        regularImages,
+                        image.id,
+                      );
                       if (!preview) return;
                       ctx.onImageExpand(preview);
                     }}
@@ -2304,13 +2595,20 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             {unchippedFiles.map((file) => {
               const fileIdentity = (
                 <>
-                  <PierreEntryIcon pathValue={file.name} kind="file" theme={ctx.resolvedTheme} />
+                  <PierreEntryIcon
+                    pathValue={file.name}
+                    kind="file"
+                    theme={ctx.resolvedTheme}
+                  />
                   <span className="min-w-0 flex-1 truncate">{file.name}</span>
                 </>
               );
               if (file.downloadable !== false) {
                 return (
-                  <div key={file.id} className="flex min-w-0 items-center gap-1">
+                  <div
+                    key={file.id}
+                    className="flex min-w-0 items-center gap-1"
+                  >
                     <button
                       type="button"
                       aria-label={`Preview ${file.name}`}
@@ -2334,19 +2632,27 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
               }
 
               return (
-                <div key={file.id} className="flex min-w-0 items-center gap-2 py-1 text-sm">
+                <div
+                  key={file.id}
+                  className="flex min-w-0 items-center gap-2 py-1 text-sm"
+                >
                   {fileIdentity}
                 </div>
               );
             })}
             {unknownAttachments.map((attachment) => (
-              <div key={attachment.id} className="flex min-w-0 items-center gap-2 py-1 text-sm">
+              <div
+                key={attachment.id}
+                className="flex min-w-0 items-center gap-2 py-1 text-sm"
+              >
                 <PierreEntryIcon
                   pathValue={attachment.name}
                   kind="file"
                   theme={ctx.resolvedTheme}
                 />
-                <span className="min-w-0 flex-1 truncate">{attachment.name}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  {attachment.name}
+                </span>
               </div>
             ))}
           </div>
@@ -2383,19 +2689,30 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       <div className="flex w-full max-w-[85%] items-center justify-end pe-1 text-xs tabular-nums sm:max-w-[70%] opacity-0 transition-opacity duration-200 pointer-coarse:group-[:hover]:opacity-100 focus-within:opacity-100 group-hover:opacity-100">
         <div className="flex shrink-0 items-center gap-2">
           <LazyTooltip
-            content={formatChatTimestampTooltip(row.message.createdAt, ctx.timestampFormat)}
+            content={formatChatTimestampTooltip(
+              row.message.createdAt,
+              ctx.timestampFormat,
+            )}
           >
             <p className="text-muted-foreground text-xs tabular-nums pointer-coarse:hidden">
-              {formatDayAwareTimestamp(row.message.createdAt, ctx.timestampFormat)}
+              {formatDayAwareTimestamp(
+                row.message.createdAt,
+                ctx.timestampFormat,
+              )}
             </p>
           </LazyTooltip>
           <div className="flex items-center gap-0.5">
             {resolvedContext.text && (
               <MessageCopyButton
-                text={contextClipboardFragment ? resolvedContext.text : plainText}
+                text={
+                  contextClipboardFragment ? resolvedContext.text : plainText
+                }
                 {...(contextClipboardFragment
                   ? {
-                      extraFlavors: { [COMPOSER_CONTEXT_CLIPBOARD_MIME]: contextClipboardFragment },
+                      extraFlavors: {
+                        [COMPOSER_CONTEXT_CLIPBOARD_MIME]:
+                          contextClipboardFragment,
+                      },
                     }
                   : {})}
               />
@@ -2439,16 +2756,23 @@ function resolvePreviewAnnotationImage(input: {
   annotationRecordIds: ReadonlyArray<string>;
 }): ChatImageAttachment | null {
   const screenshotRecord = input.record.screenshotContextId
-    ? asKnownContextRecord(input.recordsById.get(input.record.screenshotContextId))
+    ? asKnownContextRecord(
+        input.recordsById.get(input.record.screenshotContextId),
+      )
     : undefined;
   return (
     (screenshotRecord?.kind === "image"
-      ? input.userImages.find((image) => image.id === screenshotRecord.attachmentId)
+      ? input.userImages.find(
+          (image) => image.id === screenshotRecord.attachmentId,
+        )
       : undefined) ??
     input.previewImages.find(
-      (image) => image.name === `preview-annotation-${input.record.annotationId}.png`,
+      (image) =>
+        image.name === `preview-annotation-${input.record.annotationId}.png`,
     ) ??
-    input.previewImages[input.annotationRecordIds.indexOf(input.record.contextId)] ??
+    input.previewImages[
+      input.annotationRecordIds.indexOf(input.record.contextId)
+    ] ??
     null
   );
 }
@@ -2465,7 +2789,9 @@ function TimelineRowTimestamp({
   alwaysVisible?: boolean;
 }) {
   return (
-    <LazyTooltip content={formatChatTimestampTooltip(createdAt, timestampFormat)}>
+    <LazyTooltip
+      content={formatChatTimestampTooltip(createdAt, timestampFormat)}
+    >
       <span
         className={cn(
           "pointer-events-none absolute me-1 shrink-0 whitespace-nowrap rounded-md text-muted-foreground text-xs tabular-nums opacity-0 group-hover/timeline-row:pointer-events-auto group-hover/timeline-row:static group-hover/timeline-row:opacity-100 group-has-[:focus-visible]/timeline-row:pointer-events-auto group-has-[:focus-visible]/timeline-row:static group-has-[:focus-visible]/timeline-row:opacity-100",
@@ -2479,7 +2805,11 @@ function TimelineRowTimestamp({
   );
 }
 
-function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-fold" }> }) {
+function TurnFoldTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "turn-fold" }>;
+}) {
   const ctx = use(TimelineRowCtx);
   // do-code: a settled turn's work reads as one quiet line saying what it did (bb's timeline
   // headers); how long it took and when are there on hover.
@@ -2491,7 +2821,11 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
       icon={
         <WorkEntryIcon
           name={
-            row.interrupted ? "x" : headline ? toolGroupSummaryIconName(headline.action) : "check"
+            row.interrupted
+              ? "x"
+              : headline
+                ? toolGroupSummaryIconName(headline.action)
+                : "check"
           }
           className="size-3.5 shrink-0 stroke-2"
         />
@@ -2507,11 +2841,18 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
               {row.label}
             </span>
           ) : null}
-          <TimelineRowTimestamp createdAt={row.createdAt} timestampFormat={ctx.timestampFormat} />
+          <TimelineRowTimestamp
+            createdAt={row.createdAt}
+            timestampFormat={ctx.timestampFormat}
+          />
         </>
       }
     >
-      {headline ? <WorkHeadlineText headline={headline} runId={row.runId} /> : row.label}
+      {headline ? (
+        <WorkHeadlineText headline={headline} runId={row.runId} />
+      ) : (
+        row.label
+      )}
     </TimelineDisclosureHeader>
   );
 }
@@ -2549,7 +2890,9 @@ function TimelineDisclosureHeader(props: {
     >
       <button
         type="button"
-        aria-label={props.failed ? `${props.label}, tool call failed` : props.label}
+        aria-label={
+          props.failed ? `${props.label}, tool call failed` : props.label
+        }
         aria-description={props.description}
         aria-expanded={props.expanded}
         data-scroll-anchor-ignore={props.scrollAnchorIgnore ? true : undefined}
@@ -2576,7 +2919,10 @@ function TimelineDisclosureHeader(props: {
       >
         {props.children}
       </span>
-      <WorkLogChevron expanded={props.expanded} className="pointer-events-none" />
+      <WorkLogChevron
+        expanded={props.expanded}
+        className="pointer-events-none"
+      />
       {props.trailing ? (
         <span className="relative ms-auto flex shrink-0 items-center gap-2 ps-2">
           {props.trailing}
@@ -2591,7 +2937,13 @@ function TimelineDisclosureHeader(props: {
  * (the line's own gap), pointing right while folded and down while open. A line that does not
  * unfold has none.
  */
-function WorkLogChevron({ expanded, className }: { expanded: boolean; className?: string }) {
+function WorkLogChevron({
+  expanded,
+  className,
+}: {
+  expanded: boolean;
+  className?: string;
+}) {
   return (
     <ChevronRightIcon
       aria-hidden
@@ -2627,12 +2979,19 @@ function WorkHeadlineText({
           headline.action === "edit" && runId
             ? () => ctx.onOpenTurnDiff(runId, relative)
             : ctx.threadRef
-              ? () => useRightPanelStore.getState().openFile(ctx.threadRef!, relative)
+              ? () =>
+                  useRightPanelStore
+                    .getState()
+                    .openFile(ctx.threadRef!, relative)
               : null;
         const name = workHeadlineBasename(path);
         return (
           <Fragment key={path}>
-            {index === 0 ? null : index === last && headline.moreFiles === 0 ? " and " : ", "}
+            {index === 0
+              ? null
+              : index === last && headline.moreFiles === 0
+                ? " and "
+                : ", "}
             {open ? (
               <button
                 type="button"
@@ -2661,7 +3020,11 @@ function WorkHeadlineText({
   );
 }
 
-function AttemptFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "attempt-fold" }> }) {
+function AttemptFoldTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "attempt-fold" }>;
+}) {
   const ctx = use(TimelineRowCtx);
 
   return (
@@ -2677,15 +3040,22 @@ function AttemptFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "at
         className="size-3.5 shrink-0 text-muted-foreground"
         icon={row.expanded ? ChevronDown : ChevronRight}
       />
-      <span className="text-xs font-medium text-foreground/80">{row.label}</span>
+      <span className="text-xs font-medium text-foreground/80">
+        {row.label}
+      </span>
       <span className="text-2xs text-muted-foreground">Cut off by a steer</span>
     </button>
   );
 }
 
-function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+function AssistantTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "message" }>;
+}) {
   const ctx = use(TimelineRowCtx);
-  const messageText = row.message.text || (row.message.streaming ? "" : "(empty response)");
+  const messageText =
+    row.message.text || (row.message.streaming ? "" : "(empty response)");
 
   return (
     <>
@@ -2794,7 +3164,12 @@ function AssistantMessageMeta({
         streaming={copyStreaming}
       />
       {!message.streaming && (
-        <LazyTooltip content={formatChatTimestampTooltip(message.updatedAt, ctx.timestampFormat)}>
+        <LazyTooltip
+          content={formatChatTimestampTooltip(
+            message.updatedAt,
+            ctx.timestampFormat,
+          )}
+        >
           <p className="text-muted-foreground text-xs tabular-nums pointer-coarse:hidden">
             {formatDayAwareTimestamp(message.updatedAt, ctx.timestampFormat)}
           </p>
@@ -2826,10 +3201,15 @@ function AssistantCopyButton({
   return <MessageCopyButton text={assistantCopyState.text ?? ""} />;
 }
 
-function HtmlRenderTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "html-render" }> }) {
+function HtmlRenderTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "html-render" }>;
+}) {
   const ctx = use(TimelineRowCtx);
   const { onAppFullscreenChange } = ctx;
-  const onFullscreenChange = (fullscreen: boolean) => onAppFullscreenChange(row.id, fullscreen);
+  const onFullscreenChange = (fullscreen: boolean) =>
+    onAppFullscreenChange(row.id, fullscreen);
 
   return (
     <div className="min-w-0 px-1">
@@ -2897,7 +3277,8 @@ function v2EventPresentation(item: OrchestrationV2TurnItem): {
       };
     case "compaction": {
       const tokenSummary =
-        item.beforeTokenCount === undefined && item.afterTokenCount === undefined
+        item.beforeTokenCount === undefined &&
+        item.afterTokenCount === undefined
           ? null
           : `${item.beforeTokenCount ?? "?"} → ${item.afterTokenCount ?? "?"} tokens`;
       return {
@@ -2908,7 +3289,9 @@ function v2EventPresentation(item: OrchestrationV2TurnItem): {
       };
     }
     case "todo_list": {
-      const steps = item.steps.map((step) => `${step.status}: ${step.text}`).join("\n");
+      const steps = item.steps
+        .map((step) => `${step.status}: ${step.text}`)
+        .join("\n");
       return {
         label: "Plan updated",
         detail: [item.explanation, steps].filter(Boolean).join("\n\n") || null,
@@ -2926,7 +3309,11 @@ function v2EventPresentation(item: OrchestrationV2TurnItem): {
   }
 }
 
-function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "event" }> }) {
+function V2EventTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "event" }>;
+}) {
   const ctx = use(TimelineRowCtx);
   const { item, visibility, sourceThreadId } = row.projectedItem;
   if (item.type === "subagent" && (row.subagents?.length ?? 1) > 1) {
@@ -2954,7 +3341,8 @@ function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "event"
         className={cn(
           "group rounded-md border",
           presentation.tone === "warning" && "border-warning/25 bg-warning/5",
-          presentation.tone === "danger" && "border-destructive/25 bg-destructive/5",
+          presentation.tone === "danger" &&
+            "border-destructive/25 bg-destructive/5",
           presentation.tone === "success" && "border-success/20 bg-success/5",
         )}
         data-v2-item-type={item.type}
@@ -2970,7 +3358,9 @@ function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "event"
               presentation.tone === "success" && "text-success",
             )}
           />
-          <span className="shrink-0 font-medium text-foreground/90">{presentation.label}</span>
+          <span className="shrink-0 font-medium text-foreground/90">
+            {presentation.label}
+          </span>
           {item.status !== "completed" ? (
             <span
               className={cn(
@@ -3008,7 +3398,9 @@ function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "event"
             </div>
           ) : null}
           {visibility === "inherited" ? (
-            <p className="mt-1 font-mono text-3xs text-muted-foreground">From {sourceThreadId}</p>
+            <p className="mt-1 font-mono text-3xs text-muted-foreground">
+              From {sourceThreadId}
+            </p>
           ) : null}
           <div className={presentation.detail ? "mt-2" : undefined}>
             <V2ItemInspector
@@ -3029,7 +3421,8 @@ function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "event"
       className={cn(
         "rounded-lg border px-3 py-2",
         presentation.tone === "warning" && "border-warning/25 bg-warning/5",
-        presentation.tone === "danger" && "border-destructive/25 bg-destructive/5",
+        presentation.tone === "danger" &&
+          "border-destructive/25 bg-destructive/5",
         presentation.tone === "success" && "border-success/20 bg-success/5",
         presentation.tone === "muted" && "border-border/60 bg-card/30",
       )}
@@ -3048,7 +3441,9 @@ function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "event"
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-xs font-medium text-foreground/90">{presentation.label}</span>
+            <span className="text-xs font-medium text-foreground/90">
+              {presentation.label}
+            </span>
             {item.status !== "completed" ? (
               <span
                 className={cn(
@@ -3079,7 +3474,9 @@ function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "event"
             </div>
           ) : null}
           {visibility === "inherited" ? (
-            <p className="mt-1 font-mono text-3xs text-muted-foreground">From {sourceThreadId}</p>
+            <p className="mt-1 font-mono text-3xs text-muted-foreground">
+              From {sourceThreadId}
+            </p>
           ) : null}
           <div className="mt-2">
             <V2ItemInspector
@@ -3120,12 +3517,16 @@ function subagentGroupTiming(
     }
   }
   const live = agents.some(
-    ({ status }) => status === "pending" || status === "running" || status === "waiting",
+    ({ status }) =>
+      status === "pending" || status === "running" || status === "waiting",
   );
   return {
     status: live ? ("running" as const) : ("completed" as const),
     startedAt: startMs === null ? null : new Date(startMs).toISOString(),
-    completedAt: live || endUnknown || endMs === null ? null : new Date(endMs).toISOString(),
+    completedAt:
+      live || endUnknown || endMs === null
+        ? null
+        : new Date(endMs).toISOString(),
   };
 }
 
@@ -3142,7 +3543,9 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
   const members = (row.subagents ?? [row.projectedItem]).flatMap(({ item }) =>
     item.type === "subagent" ? [item] : [],
   );
-  const liveAgents = useAtomValue(threadSubthreadsFamily(row.projectedItem.item.threadId));
+  const liveAgents = useAtomValue(
+    threadSubthreadsFamily(row.projectedItem.item.threadId),
+  );
   const agents = members.map((item) => {
     const live = liveAgents.find((agent) => agent.id === item.subagentId);
     return {
@@ -3155,7 +3558,9 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
   });
   const summary = subagentGroupSummary(agents);
   const label = `${members.length} ${members.length === 1 ? "subagent" : "subagents"}`;
-  const statusSummary = summarizeSubagentStatuses(agents.map(({ status }) => status));
+  const statusSummary = summarizeSubagentStatuses(
+    agents.map(({ status }) => status),
+  );
   const toggleExpanded = (open: boolean) => {
     ctx.onToggleWorkEntry(row.id, expanded);
     if (open) ctx.workGroupViewState.expandedEntries.add(groupId);
@@ -3179,12 +3584,17 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
             : "text-muted-foreground hover:text-foreground",
         )}
       >
-        <WorkEntryIcon name="bot" className="size-3.5 shrink-0 stroke-2 opacity-80" />
+        <WorkEntryIcon
+          name="bot"
+          className="size-3.5 shrink-0 stroke-2 opacity-80"
+        />
         <span className="shrink-0">{label}</span>
         <span
           className={cn(
             "min-w-0 truncate",
-            summary.failed && !summary.active ? "text-destructive" : "opacity-70",
+            summary.failed && !summary.active
+              ? "text-destructive"
+              : "opacity-70",
           )}
         >
           {statusSummary.toLowerCase()}
@@ -3222,12 +3632,16 @@ const WorkGroupSection = memo(function WorkGroupSection({
 }: {
   anchorKey: string;
   disclosureAnchorKey?: string;
-  groupedEntries: Extract<MessagesTimelineRow, { kind: "work" }>["groupedEntries"];
+  groupedEntries: Extract<
+    MessagesTimelineRow,
+    { kind: "work" }
+  >["groupedEntries"];
   isExpandedToolGroup: boolean;
   displayLabel?: string | undefined;
   headline?: WorkHeadline | undefined;
 }) {
-  const { workspaceRoot, routeThreadKey, onToggleWorkEntry } = use(TimelineRowCtx);
+  const { workspaceRoot, routeThreadKey, onToggleWorkEntry } =
+    use(TimelineRowCtx);
   const onToggleStandaloneEntry = (collapsed: boolean) =>
     onToggleWorkEntry(disclosureAnchorKey, collapsed);
   const nonEmptyEntries = groupedEntries.filter((entry) =>
@@ -3235,7 +3649,10 @@ const WorkGroupSection = memo(function WorkGroupSection({
   );
 
   if (nonEmptyEntries.length === 0) return null;
-  if (isExpandedToolGroup && nonEmptyEntries.every((entry) => entry.itemType === "reasoning")) {
+  if (
+    isExpandedToolGroup &&
+    nonEmptyEntries.every((entry) => entry.itemType === "reasoning")
+  ) {
     return <ReasoningTraceContent entries={nonEmptyEntries} />;
   }
   if (isExpandedToolGroup) {
@@ -3273,7 +3690,10 @@ function formatWorkingTimer(startIso: string, endIso: string): string | null {
     return null;
   }
 
-  const elapsedSeconds = Math.max(0, Math.floor((endedAtMs - startedAtMs) / 1000));
+  const elapsedSeconds = Math.max(
+    0,
+    Math.floor((endedAtMs - startedAtMs) / 1000),
+  );
   if (elapsedSeconds < 60) {
     return `${elapsedSeconds}s`;
   }
@@ -3320,14 +3740,24 @@ function ExpandedWorkGroupEntries({
   entries: TimelineWorkEntry[];
   workspaceRoot: string | undefined;
 }) {
-  const { workGroupViewState: viewState, onToggleWorkEntry } = use(TimelineRowCtx);
+  const { workGroupViewState: viewState, onToggleWorkEntry } =
+    use(TimelineRowCtx);
   const [initialScrollIndex] = useState(() =>
-    resolveWorkGroupScrollIndex(entries, viewState.scrollPositions.get(anchorKey)),
+    resolveWorkGroupScrollIndex(
+      entries,
+      viewState.scrollPositions.get(anchorKey),
+    ),
   );
-  const [restoringPosition, setRestoringPosition] = useState(initialScrollIndex !== undefined);
+  const [restoringPosition, setRestoringPosition] = useState(
+    initialScrollIndex !== undefined,
+  );
   const listRef = useRef<LegendListRef>(null);
   const [expandedContentHeight, setExpandedContentHeight] = useState(0);
-  const [fades, setFades] = useState({ top: false, bottom: false, viewportHeight: 0 });
+  const [fades, setFades] = useState({
+    top: false,
+    bottom: false,
+    viewportHeight: 0,
+  });
   const [appendState, setAppendState] = useState({ entries, follow: false });
   // Capture the pre-change edge once per incoming array, before new layout
   // metrics arrive. Edge/viewport changes never turn a status update into a follow.
@@ -3336,18 +3766,24 @@ function ExpandedWorkGroupEntries({
       entries,
       follow:
         fades.viewportHeight > 0 &&
-        shouldFollowWorkGroupAppend(appendState.entries, entries, fades.bottom ? Infinity : 0),
+        shouldFollowWorkGroupAppend(
+          appendState.entries,
+          entries,
+          fades.bottom ? Infinity : 0,
+        ),
     });
   }
 
   const groupView = {
     state: viewState,
-    onToggleEntry: (collapsed: boolean) => onToggleWorkEntry(disclosureAnchorKey, collapsed),
+    onToggleEntry: (collapsed: boolean) =>
+      onToggleWorkEntry(disclosureAnchorKey, collapsed),
   };
   const updateScrollFades = () => {
     const element = listRef.current?.getScrollableNode();
     if (!element) return;
-    const distanceFromEnd = element.scrollHeight - element.clientHeight - element.scrollTop;
+    const distanceFromEnd =
+      element.scrollHeight - element.clientHeight - element.scrollTop;
     const viewportHeight = element.clientHeight;
     const top = element.scrollTop > 1;
     const bottom = distanceFromEnd > 1;
@@ -3380,7 +3816,10 @@ function ExpandedWorkGroupEntries({
       // Reconcile once at load, before releasing the measured anchor row.
       const offset = Math.max(
         0,
-        Math.min(list.getState().scroll, element.scrollHeight - element.clientHeight),
+        Math.min(
+          list.getState().scroll,
+          element.scrollHeight - element.clientHeight,
+        ),
       );
       if (Math.abs(element.scrollTop - offset) > 1) {
         void list.scrollToOffset({ offset, animated: false });
@@ -3394,11 +3833,18 @@ function ExpandedWorkGroupEntries({
     if (!element) return;
     updateScrollFades();
     const content = element.firstElementChild;
-    return observeResize(content ? [element, content] : element, updateScrollFades);
+    return observeResize(
+      content ? [element, content] : element,
+      updateScrollFades,
+    );
   }, [updateScrollFades]);
 
   const renderEntry = ({ item }: { item: TimelineWorkEntry }) => (
-    <SimpleWorkEntryRow key={item.id} workEntry={item} workspaceRoot={workspaceRoot} />
+    <SimpleWorkEntryRow
+      key={item.id}
+      workEntry={item}
+      workspaceRoot={workspaceRoot}
+    />
   );
 
   const updateExpandedContentHeight = () => {
@@ -3408,13 +3854,17 @@ function ExpandedWorkGroupEntries({
       if (state?.indexByKey(entryId) === undefined) continue;
       height += Math.max(
         0,
-        (state.sizes.get(entryId) ?? compactWorkEntryHeight) - compactWorkEntryHeight,
+        (state.sizes.get(entryId) ?? compactWorkEntryHeight) -
+          compactWorkEntryHeight,
       );
     }
     setExpandedContentHeight(height);
   };
 
-  useLayoutEffect(updateExpandedContentHeight, [entries, updateExpandedContentHeight]);
+  useLayoutEffect(updateExpandedContentHeight, [
+    entries,
+    updateExpandedContentHeight,
+  ]);
 
   return (
     <WorkGroupViewCtx value={groupView}>
@@ -3430,7 +3880,9 @@ function ExpandedWorkGroupEntries({
           recycleItems
           {...(initialScrollIndex ? { initialScrollIndex } : {})}
           maintainScrollAtEnd={
-            appendState.follow ? { animated: false, on: { dataChange: true } } : false
+            appendState.follow
+              ? { animated: false, on: { dataChange: true } }
+              : false
           }
           maintainScrollAtEndThreshold={1 / Math.max(1, fades.viewportHeight)}
           // Measure the restored row even when an intra-row offset puts its
@@ -3447,7 +3899,9 @@ function ExpandedWorkGroupEntries({
           role="region"
           aria-label="Tool calls"
           data-tool-group-scroll
-          style={{ maxHeight: `calc(min(18rem, 50dvh) + ${expandedContentHeight}px)` }}
+          style={{
+            maxHeight: `calc(min(18rem, 50dvh) + ${expandedContentHeight}px)`,
+          }}
           className={cn(
             "scrollbar-gutter-stable scroll-py-6 overflow-x-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
             getVirtualizedScrollFadeClassName(fades),
@@ -3467,7 +3921,9 @@ function ActivityShimmerOverlay({ children }: { children: ReactNode }) {
       className="live-activity-focus pointer-events-none absolute inset-y-0 select-none"
     >
       <span className="live-activity-focus-counter block">
-        <span className="live-activity-focus-aligned block text-foreground">{children}</span>
+        <span className="live-activity-focus-aligned block text-foreground">
+          {children}
+        </span>
       </span>
     </span>
   );
@@ -3479,7 +3935,11 @@ function toolIconAcceptsTint(toolIcon: ToolActivityIcon | undefined): boolean {
   return toolIcon === undefined;
 }
 
-function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "working" }> }) {
+function WorkingTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "working" }>;
+}) {
   const { isCompacting, isPreparingWorktree } = use(TimelineRowActivityCtx);
   const shimmer = isPreparingWorktree || isCompacting;
   const label = isPreparingWorktree ? (
@@ -3505,7 +3965,9 @@ function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "workin
         )}
       >
         {label}
-        {shimmer ? <ActivityShimmerOverlay>{label}</ActivityShimmerOverlay> : null}
+        {shimmer ? (
+          <ActivityShimmerOverlay>{label}</ActivityShimmerOverlay>
+        ) : null}
       </span>
     </div>
   );
@@ -3534,11 +3996,17 @@ function ThinkingUnderReply() {
   );
 }
 
-function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "thinking" }> }) {
+function ThinkingTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "thinking" }>;
+}) {
   const ctx = use(TimelineRowCtx);
   const { isCompacting, isPreparingWorktree } = use(TimelineRowActivityCtx);
   if (isPreparingWorktree || isCompacting) return <WorkLogRow label="" />;
-  const activity = <LiveActivityRow label="Thinking" iconName="brain" active shimmer />;
+  const activity = (
+    <LiveActivityRow label="Thinking" iconName="brain" active shimmer />
+  );
   const { groupId } = row;
   if (groupId === undefined) return activity;
   return (
@@ -3585,7 +4053,12 @@ function LiveActivityRow({
       />
       {showShimmer ? (
         <ActivityShimmerOverlay>
-          <LiveActivityContent label={label} iconName={iconName} toolIcon={toolIcon} highlighted />
+          <LiveActivityContent
+            label={label}
+            iconName={iconName}
+            toolIcon={toolIcon}
+            highlighted
+          />
         </ActivityShimmerOverlay>
       ) : null}
     </div>
@@ -3651,22 +4124,34 @@ function LiveActivityContent({
       }
       trailing={
         showTrailingFailureMark ? (
-          <XIcon aria-hidden className={cn("size-3 shrink-0", failedToolIconClassName)} />
+          <XIcon
+            aria-hidden
+            className={cn("size-3 shrink-0", failedToolIconClassName)}
+          />
         ) : null
       }
     />
   );
 }
 
-function LiveWorkEntryTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "work-live" }> }) {
+function LiveWorkEntryTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "work-live" }>;
+}) {
   const ctx = use(TimelineRowCtx);
   const questionHeading = row.entry.questionAnswer
     ? getQuestionTextPreview(row.entry.questionAnswer)
     : "";
-  const label = questionHeading || liveWorkEntryLabel(row.entry, ctx.workspaceRoot, row.active);
+  const label =
+    questionHeading ||
+    liveWorkEntryLabel(row.entry, ctx.workspaceRoot, row.active);
 
   const failed = workEntryDisplayIndicatesToolFailure(row.entry);
-  const thoughtLine = row.thought && !row.expanded ? liveThoughtLine(row.thought.detail ?? "") : "";
+  const thoughtLine =
+    row.thought && !row.expanded
+      ? liveThoughtLine(row.thought.detail ?? "")
+      : "";
   const thoughtIsStatus = thoughtLine !== "" && row.entry === row.thought;
 
   return (
@@ -3677,7 +4162,9 @@ function LiveWorkEntryTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "
         thoughtLine ? "flex-col items-start" : "min-h-6 items-center",
       )}
       aria-label={
-        failed ? `${thoughtLine ? `${thoughtLine} ` : ""}${label}, tool call failed` : undefined
+        failed
+          ? `${thoughtLine ? `${thoughtLine} ` : ""}${label}, tool call failed`
+          : undefined
       }
       aria-expanded={row.expanded}
       onClick={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
@@ -3716,7 +4203,8 @@ function LiveWorkEntryTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "
             ) : (
               "Thought"
             )
-          ) : row.entry.questionAnswer && hasQuestionAnswer(row.entry.questionAnswer) ? (
+          ) : row.entry.questionAnswer &&
+            hasQuestionAnswer(row.entry.questionAnswer) ? (
             <span className="flex min-w-0 gap-1.5">
               <span className="min-w-0 truncate">{label}</span>
               <span className="min-w-0 truncate text-foreground">
@@ -3729,7 +4217,9 @@ function LiveWorkEntryTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "
               text={row.entry.detail ?? label}
               cwd={ctx.markdownCwd}
               parseRawHtml={false}
-              extraRemarkPlugins={[[remarkThoughtPreview, row.active ? "Thinking" : "Thought"]]}
+              extraRemarkPlugins={[
+                [remarkThoughtPreview, row.active ? "Thinking" : "Thought"],
+              ]}
             />
           ) : (
             label
@@ -3805,42 +4295,51 @@ function WorkGroupToggleTimelineRow({
       onToggle={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
       hasLinks={headline !== undefined && headline.files.length > 0}
       trailing={
-        <TimelineRowTimestamp createdAt={row.createdAt} timestampFormat={ctx.timestampFormat} />
+        <TimelineRowTimestamp
+          createdAt={row.createdAt}
+          timestampFormat={ctx.timestampFormat}
+        />
       }
     >
-      {headline ? <WorkHeadlineText headline={headline} runId={row.runId} /> : row.summary}
+      {headline ? (
+        <WorkHeadlineText headline={headline} runId={row.runId} />
+      ) : (
+        row.summary
+      )}
     </TimelineDisclosureHeader>
   );
 }
 
 /** Subscribes directly to the UI state store for expand/collapse state,
  *  so toggling re-renders only this component — not the entire list. */
-const AssistantChangedFilesSection = memo(function AssistantChangedFilesSection({
-  turnSummary,
-  routeThreadKey,
-  resolvedTheme,
-  onOpenTurnDiff,
-}: {
-  turnSummary: TurnDiffSummary | undefined;
-  routeThreadKey: string;
-  resolvedTheme: "light" | "dark";
-  displayThreadKey?: string;
-  onOpenTurnDiff: (runId: RunId, filePath?: string) => void;
-}) {
-  if (!turnSummary) return null;
-  const checkpointFiles = turnSummary.files;
-  if (checkpointFiles.length === 0) return null;
+const AssistantChangedFilesSection = memo(
+  function AssistantChangedFilesSection({
+    turnSummary,
+    routeThreadKey,
+    resolvedTheme,
+    onOpenTurnDiff,
+  }: {
+    turnSummary: TurnDiffSummary | undefined;
+    routeThreadKey: string;
+    resolvedTheme: "light" | "dark";
+    displayThreadKey?: string;
+    onOpenTurnDiff: (runId: RunId, filePath?: string) => void;
+  }) {
+    if (!turnSummary) return null;
+    const checkpointFiles = turnSummary.files;
+    if (checkpointFiles.length === 0) return null;
 
-  return (
-    <AssistantChangedFilesSectionInner
-      turnSummary={turnSummary}
-      checkpointFiles={checkpointFiles}
-      routeThreadKey={routeThreadKey}
-      resolvedTheme={resolvedTheme}
-      onOpenTurnDiff={onOpenTurnDiff}
-    />
-  );
-});
+    return (
+      <AssistantChangedFilesSectionInner
+        turnSummary={turnSummary}
+        checkpointFiles={checkpointFiles}
+        routeThreadKey={routeThreadKey}
+        resolvedTheme={resolvedTheme}
+        onOpenTurnDiff={onOpenTurnDiff}
+      />
+    );
+  },
+);
 
 function AssistantChangedFilesSectionInner({
   turnSummary,
@@ -3857,9 +4356,12 @@ function AssistantChangedFilesSectionInner({
   onOpenTurnDiff: (runId: RunId, filePath?: string) => void;
 }) {
   const persistedExpanded = useUiStateStore(
-    (store) => store.threadChangedFilesExpandedById[routeThreadKey]?.[turnSummary.runId],
+    (store) =>
+      store.threadChangedFilesExpandedById[routeThreadKey]?.[turnSummary.runId],
   );
-  const setExpanded = useUiStateStore((store) => store.setThreadChangedFilesExpanded);
+  const setExpanded = useUiStateStore(
+    (store) => store.setThreadChangedFilesExpanded,
+  );
   const allDirectoriesExpanded = persistedExpanded ?? false;
 
   return (
@@ -3885,7 +4387,10 @@ function UserMessageMentionChip(props: {
     <LazyTooltip
       content={
         <>
-          <WorkspaceEntryTooltip path={props.record.path} cwd={ctx.workspaceRoot} />
+          <WorkspaceEntryTooltip
+            path={props.record.path}
+            cwd={ctx.workspaceRoot}
+          />
         </>
       }
     >
@@ -3896,7 +4401,9 @@ function UserMessageMentionChip(props: {
         data-markdown-copy={props.copyMarkdown}
         onClick={() => {
           if (ctx.threadRef)
-            useRightPanelStore.getState().openFile(ctx.threadRef, props.record.path);
+            useRightPanelStore
+              .getState()
+              .openFile(ctx.threadRef, props.record.path);
         }}
       >
         <WorkspaceEntryIcon
@@ -3923,7 +4430,9 @@ function UserMessageContextChip(props: {
       kind={props.kind}
       icon={props.icon}
       label={props.label}
-      aria-label={props.kindLabel ? `${props.kindLabel}, ${props.label}` : undefined}
+      aria-label={
+        props.kindLabel ? `${props.kindLabel}, ${props.label}` : undefined
+      }
       data-markdown-copy={props.copyMarkdown}
       tooltip={props.tooltip}
     />
@@ -3965,7 +4474,10 @@ function UserMessagePreviewAnnotationDetails(props: {
           aria-label={`Preview ${props.image.name}`}
           onClick={() => {
             if (!props.image) return;
-            const preview = buildExpandedImagePreview([props.image], props.image.id);
+            const preview = buildExpandedImagePreview(
+              [props.image],
+              props.image.id,
+            );
             if (preview) ctx.onImageExpand(preview);
           }}
         >
@@ -3982,7 +4494,9 @@ function UserMessagePreviewAnnotationDetails(props: {
       )}
       <div className="min-w-0 px-3 py-2.5">
         <div className="text-message-foreground text-xs font-medium">
-          {props.record.pageTitle?.trim() || props.record.pageUrl || "Preview annotation"}
+          {props.record.pageTitle?.trim() ||
+            props.record.pageUrl ||
+            "Preview annotation"}
         </div>
         {props.record.comment ? (
           <div className="mt-1 whitespace-pre-wrap wrap-break-word text-sm">
@@ -4017,7 +4531,9 @@ function UserMessagePreviewAnnotationDetails(props: {
                       {element.selector || `<${element.tagName}>`}
                     </code>
                     {sourceLabel ? (
-                      <span className="ml-auto shrink-0 text-secondary-label">{sourceLabel}</span>
+                      <span className="ml-auto shrink-0 text-secondary-label">
+                        {sourceLabel}
+                      </span>
                     ) : null}
                   </div>
                   {element.htmlPreview?.trim() ? (
@@ -4030,8 +4546,8 @@ function UserMessagePreviewAnnotationDetails(props: {
             })}
             {(props.record.elements?.length ?? 0) > visibleElements.length ? (
               <div className="text-secondary-label text-3xs">
-                {(props.record.elements?.length ?? 0) - visibleElements.length} more selected
-                elements
+                {(props.record.elements?.length ?? 0) - visibleElements.length}{" "}
+                more selected elements
               </div>
             ) : null}
           </div>
@@ -4055,7 +4571,9 @@ function UserMessageElementDetails({
         <div className="truncate text-message-foreground text-xs font-medium">
           {record.pageTitle?.trim() || record.pageUrl}
         </div>
-        <div className="mt-0.5 truncate text-secondary-label text-3xs">{record.pageUrl}</div>
+        <div className="mt-0.5 truncate text-secondary-label text-3xs">
+          {record.pageUrl}
+        </div>
       </div>
       <div className="space-y-2 px-3 py-2.5">
         <div className="flex min-w-0 items-center gap-2 text-xs">
@@ -4063,12 +4581,17 @@ function UserMessageElementDetails({
             {record.selector || `<${record.tagName}>`}
           </code>
           {sourceLabel ? (
-            <span className="ml-auto shrink-0 text-secondary-label">{sourceLabel}</span>
+            <span className="ml-auto shrink-0 text-secondary-label">
+              {sourceLabel}
+            </span>
           ) : null}
         </div>
         {record.htmlPreview?.trim() ? (
           <div className="flex h-40 flex-col overflow-hidden rounded border border-border">
-            <ReadOnlySourcePreview name="element.html" text={record.htmlPreview} />
+            <ReadOnlySourcePreview
+              name="element.html"
+              text={record.htmlPreview}
+            />
           </div>
         ) : null}
         {record.styles?.trim() ? (
@@ -4092,7 +4615,9 @@ interface UserMessageContextRenderContext {
   onOpenFile: (file: ChatFileAttachment) => void;
 }
 
-function UnavailableUserMessageContextChip(props: UserMessageContextRenderContext) {
+function UnavailableUserMessageContextChip(
+  props: UserMessageContextRenderContext,
+) {
   return (
     <UnresolvedChip
       label={props.reference.label}
@@ -4102,217 +4627,249 @@ function UnavailableUserMessageContextChip(props: UserMessageContextRenderContex
   );
 }
 
-const userMessageContextPresentationRegistry = createContextPresentationRegistry<
-  KnownComposerContextRecord,
-  UserMessageContextRenderContext,
-  ReactNode
->({
-  requiredKinds: COMPOSER_CONTEXT_KINDS,
-  handlers: [
-    {
-      kind: "mention",
-      canRender: (record) => record.kind === "mention",
-      render: (record, context) =>
-        record.kind === "mention" ? (
-          <UserMessageMentionChip record={record} copyMarkdown={context.copyMarkdown} />
-        ) : (
-          <UnavailableUserMessageContextChip {...context} />
-        ),
-    },
-    {
-      kind: "skill",
-      canRender: (record) => record.kind === "skill",
-      render: (record, context) =>
-        record.kind === "skill" ? (
-          <UserMessageContextChip
-            icon={<SkillChipIcon />}
-            label={record.label || record.name}
-            kindLabel="Skill"
-            tooltip={`$${record.name}`}
-            copyMarkdown={context.copyMarkdown}
-            kind="skill"
-          />
-        ) : (
-          <UnavailableUserMessageContextChip {...context} />
-        ),
-    },
-    {
-      kind: "thread",
-      canRender: (record) => record.kind === "thread",
-      render: (record, context) =>
-        record.kind === "thread" ? (
-          <ThreadContextChip record={record} copyMarkdown={context.copyMarkdown} />
-        ) : (
-          <UnavailableUserMessageContextChip {...context} />
-        ),
-    },
-    {
-      kind: "image",
-      canRender: (record, context) =>
-        record.kind === "image" &&
-        context.attachment !== null &&
-        isImageAttachment(context.attachment),
-      render: (record, context) => {
-        if (
-          record.kind !== "image" ||
-          context.attachment === null ||
-          !isImageAttachment(context.attachment)
-        ) {
-          return <UnavailableUserMessageContextChip {...context} />;
-        }
-        const attachment = context.attachment;
-        return (
-          <ImageChipButton
-            name={record.name}
-            previewUrl={attachment.previewUrl}
-            size={formatAttachmentSize(record.sizeBytes)}
-            data-markdown-copy={context.copyMarkdown}
-            onClick={() => context.onExpandImage(attachment)}
-          />
-        );
-      },
-    },
-    {
-      kind: "file",
-      canRender: (record, context) =>
-        record.kind === "file" && context.attachment !== null && context.attachment.type === "file",
-      render: (record, context) => {
-        if (
-          record.kind !== "file" ||
-          context.attachment === null ||
-          context.attachment.type !== "file"
-        ) {
-          return <UnavailableUserMessageContextChip {...context} />;
-        }
-        const attachment = context.attachment;
-        const isVideo = isVideoAttachment(attachment);
-        const disabled =
-          attachment.downloadable === false && (!isVideo || attachment.previewUrl === undefined);
-        const size = formatAttachmentSize(record.sizeBytes);
-        return (
-          <FileChip
-            name={record.name}
-            size={size}
-            isVideo={isVideo}
-            theme={context.resolvedTheme}
-            disabled={disabled}
-            accessibleLabel={`${isVideo ? "Video" : "File"} attachment, ${record.name}, ${size}`}
-            copyMarkdown={context.copyMarkdown}
-            onOpen={() =>
-              isVideo ? context.onExpandVideo(attachment) : context.onOpenFile(attachment)
-            }
-            tooltip={`${record.name}\n${size}`}
-          />
-        );
-      },
-    },
-    {
-      kind: "terminal",
-      canRender: (record) => record.kind === "terminal",
-      render: (record, context, definition) =>
-        record.kind === "terminal" ? (
-          <span data-markdown-copy={context.copyMarkdown}>
-            <TerminalContextInlineChip
-              label={record.label}
-              terminalLabel={record.terminalLabel}
-              lineStart={record.lineStart}
-              lineEnd={record.lineEnd}
-              text={record.text}
-              detailsMode={definition.capabilities.details}
-            />
-          </span>
-        ) : (
-          <UnavailableUserMessageContextChip {...context} />
-        ),
-    },
-    {
-      kind: "element",
-      canRender: (record) => record.kind === "element",
-      render: (record, context) =>
-        record.kind === "element" ? (
-          <UserMessageContextPopover
-            copyMarkdown={context.copyMarkdown}
-            accessibleLabel={`Browser element, ${record.label}`}
-            kind="element"
-            icon={<MousePointerClickIcon />}
-            label={record.label}
-          >
-            <UserMessageElementDetails record={record} />
-          </UserMessageContextPopover>
-        ) : (
-          <UnavailableUserMessageContextChip {...context} />
-        ),
-    },
-    {
-      kind: "review-comment",
-      canRender: (record) => record.kind === "review-comment",
-      render: (record, context) => {
-        if (record.kind !== "review-comment") {
-          return <UnavailableUserMessageContextChip {...context} />;
-        }
-        const isPullRequest = isPullRequestSummaryContext(record);
-        const label = reviewCommentContextLabel(record);
-        const kindLabel = isPullRequest ? pullRequestContextKindLabel(record) : "Review comment";
-        const pullRequestState = pullRequestContextDisplayState(record) ?? "unknown";
-        if (isPullRequest && record.pullRequest !== undefined) {
-          return (
-            <UserMessagePullRequestContextChip
+const userMessageContextPresentationRegistry =
+  createContextPresentationRegistry<
+    KnownComposerContextRecord,
+    UserMessageContextRenderContext,
+    ReactNode
+  >({
+    requiredKinds: COMPOSER_CONTEXT_KINDS,
+    handlers: [
+      {
+        kind: "mention",
+        canRender: (record) => record.kind === "mention",
+        render: (record, context) =>
+          record.kind === "mention" ? (
+            <UserMessageMentionChip
               record={record}
               copyMarkdown={context.copyMarkdown}
-              kind={PULL_REQUEST_CHIP_KINDS[pullRequestState]}
+            />
+          ) : (
+            <UnavailableUserMessageContextChip {...context} />
+          ),
+      },
+      {
+        kind: "skill",
+        canRender: (record) => record.kind === "skill",
+        render: (record, context) =>
+          record.kind === "skill" ? (
+            <UserMessageContextChip
+              icon={<SkillChipIcon />}
+              label={record.label || record.name}
+              kindLabel="Skill"
+              tooltip={`$${record.name}`}
+              copyMarkdown={context.copyMarkdown}
+              kind="skill"
+            />
+          ) : (
+            <UnavailableUserMessageContextChip {...context} />
+          ),
+      },
+      {
+        kind: "thread",
+        canRender: (record) => record.kind === "thread",
+        render: (record, context) =>
+          record.kind === "thread" ? (
+            <ThreadContextChip
+              record={record}
+              copyMarkdown={context.copyMarkdown}
+            />
+          ) : (
+            <UnavailableUserMessageContextChip {...context} />
+          ),
+      },
+      {
+        kind: "image",
+        canRender: (record, context) =>
+          record.kind === "image" &&
+          context.attachment !== null &&
+          isImageAttachment(context.attachment),
+        render: (record, context) => {
+          if (
+            record.kind !== "image" ||
+            context.attachment === null ||
+            !isImageAttachment(context.attachment)
+          ) {
+            return <UnavailableUserMessageContextChip {...context} />;
+          }
+          const attachment = context.attachment;
+          return (
+            <ImageChipButton
+              name={record.name}
+              previewUrl={attachment.previewUrl}
+              size={formatAttachmentSize(record.sizeBytes)}
+              data-markdown-copy={context.copyMarkdown}
+              onClick={() => context.onExpandImage(attachment)}
             />
           );
-        }
-        return (
-          <UserMessageContextPopover
-            copyMarkdown={context.copyMarkdown}
-            accessibleLabel={`${kindLabel}, ${label}${record.pullRequest ? `, ${record.pullRequest.title}` : ""}`}
-            kind={isPullRequest ? PULL_REQUEST_CHIP_KINDS[pullRequestState] : "review-comment"}
-            icon={isPullRequest ? <PullRequestGlyph.pullRequest /> : <MessageCircleIcon />}
-            label={label}
-          >
-            <UserMessageReviewCommentCard
-              comment={{
-                id: record.contextId,
-                sectionId: record.sectionId,
-                sectionTitle: record.sectionTitle,
-                filePath: record.filePath,
-                startIndex: record.startIndex,
-                endIndex: record.endIndex,
-                rangeLabel: record.rangeLabel,
-                text: record.text,
-                diff: record.diff,
-                ...(record.fenceLanguage !== undefined
-                  ? { fenceLanguage: record.fenceLanguage }
-                  : {}),
-                ...(record.pullRequest !== undefined ? { pullRequest: record.pullRequest } : {}),
-              }}
-            />
-          </UserMessageContextPopover>
-        );
+        },
       },
-    },
-    {
-      kind: "preview-annotation",
-      canRender: (record) => record.kind === "preview-annotation",
-      render: (record, context) =>
-        record.kind === "preview-annotation" ? (
-          <UserMessageContextPopover
-            copyMarkdown={context.copyMarkdown}
-            accessibleLabel={`Preview annotation, ${record.label}`}
-            kind="preview-annotation"
-            icon={<MousePointerClickIcon />}
-            label={record.label}
-          >
-            <UserMessagePreviewAnnotationDetails record={record} image={context.annotationImage} />
-          </UserMessageContextPopover>
-        ) : (
-          <UnavailableUserMessageContextChip {...context} />
-        ),
-    },
-  ],
-  fallback: (_kind, _record, context) => <UnavailableUserMessageContextChip {...context} />,
-});
+      {
+        kind: "file",
+        canRender: (record, context) =>
+          record.kind === "file" &&
+          context.attachment !== null &&
+          context.attachment.type === "file",
+        render: (record, context) => {
+          if (
+            record.kind !== "file" ||
+            context.attachment === null ||
+            context.attachment.type !== "file"
+          ) {
+            return <UnavailableUserMessageContextChip {...context} />;
+          }
+          const attachment = context.attachment;
+          const isVideo = isVideoAttachment(attachment);
+          const disabled =
+            attachment.downloadable === false &&
+            (!isVideo || attachment.previewUrl === undefined);
+          const size = formatAttachmentSize(record.sizeBytes);
+          return (
+            <FileChip
+              name={record.name}
+              size={size}
+              isVideo={isVideo}
+              theme={context.resolvedTheme}
+              disabled={disabled}
+              accessibleLabel={`${isVideo ? "Video" : "File"} attachment, ${record.name}, ${size}`}
+              copyMarkdown={context.copyMarkdown}
+              onOpen={() =>
+                isVideo
+                  ? context.onExpandVideo(attachment)
+                  : context.onOpenFile(attachment)
+              }
+              tooltip={`${record.name}\n${size}`}
+            />
+          );
+        },
+      },
+      {
+        kind: "terminal",
+        canRender: (record) => record.kind === "terminal",
+        render: (record, context, definition) =>
+          record.kind === "terminal" ? (
+            <span data-markdown-copy={context.copyMarkdown}>
+              <TerminalContextInlineChip
+                label={record.label}
+                terminalLabel={record.terminalLabel}
+                lineStart={record.lineStart}
+                lineEnd={record.lineEnd}
+                text={record.text}
+                detailsMode={definition.capabilities.details}
+              />
+            </span>
+          ) : (
+            <UnavailableUserMessageContextChip {...context} />
+          ),
+      },
+      {
+        kind: "element",
+        canRender: (record) => record.kind === "element",
+        render: (record, context) =>
+          record.kind === "element" ? (
+            <UserMessageContextPopover
+              copyMarkdown={context.copyMarkdown}
+              accessibleLabel={`Browser element, ${record.label}`}
+              kind="element"
+              icon={<MousePointerClickIcon />}
+              label={record.label}
+            >
+              <UserMessageElementDetails record={record} />
+            </UserMessageContextPopover>
+          ) : (
+            <UnavailableUserMessageContextChip {...context} />
+          ),
+      },
+      {
+        kind: "review-comment",
+        canRender: (record) => record.kind === "review-comment",
+        render: (record, context) => {
+          if (record.kind !== "review-comment") {
+            return <UnavailableUserMessageContextChip {...context} />;
+          }
+          const isPullRequest = isPullRequestSummaryContext(record);
+          const label = reviewCommentContextLabel(record);
+          const kindLabel = isPullRequest
+            ? pullRequestContextKindLabel(record)
+            : "Review comment";
+          const pullRequestState =
+            pullRequestContextDisplayState(record) ?? "unknown";
+          if (isPullRequest && record.pullRequest !== undefined) {
+            return (
+              <UserMessagePullRequestContextChip
+                record={record}
+                copyMarkdown={context.copyMarkdown}
+                kind={PULL_REQUEST_CHIP_KINDS[pullRequestState]}
+              />
+            );
+          }
+          return (
+            <UserMessageContextPopover
+              copyMarkdown={context.copyMarkdown}
+              accessibleLabel={`${kindLabel}, ${label}${record.pullRequest ? `, ${record.pullRequest.title}` : ""}`}
+              kind={
+                isPullRequest
+                  ? PULL_REQUEST_CHIP_KINDS[pullRequestState]
+                  : "review-comment"
+              }
+              icon={
+                isPullRequest ? (
+                  <PullRequestGlyph.pullRequest />
+                ) : (
+                  <MessageCircleIcon />
+                )
+              }
+              label={label}
+            >
+              <UserMessageReviewCommentCard
+                comment={{
+                  id: record.contextId,
+                  sectionId: record.sectionId,
+                  sectionTitle: record.sectionTitle,
+                  filePath: record.filePath,
+                  startIndex: record.startIndex,
+                  endIndex: record.endIndex,
+                  rangeLabel: record.rangeLabel,
+                  text: record.text,
+                  diff: record.diff,
+                  ...(record.fenceLanguage !== undefined
+                    ? { fenceLanguage: record.fenceLanguage }
+                    : {}),
+                  ...(record.pullRequest !== undefined
+                    ? { pullRequest: record.pullRequest }
+                    : {}),
+                }}
+              />
+            </UserMessageContextPopover>
+          );
+        },
+      },
+      {
+        kind: "preview-annotation",
+        canRender: (record) => record.kind === "preview-annotation",
+        render: (record, context) =>
+          record.kind === "preview-annotation" ? (
+            <UserMessageContextPopover
+              copyMarkdown={context.copyMarkdown}
+              accessibleLabel={`Preview annotation, ${record.label}`}
+              kind="preview-annotation"
+              icon={<MousePointerClickIcon />}
+              label={record.label}
+            >
+              <UserMessagePreviewAnnotationDetails
+                record={record}
+                image={context.annotationImage}
+              />
+            </UserMessageContextPopover>
+          ) : (
+            <UnavailableUserMessageContextChip {...context} />
+          ),
+      },
+    ],
+    fallback: (_kind, _record, context) => (
+      <UnavailableUserMessageContextChip {...context} />
+    ),
+  });
 
 function UserMessageContextReferenceChip(props: {
   reference: ChatMarkdownContextReference;
@@ -4329,96 +4886,113 @@ function UserMessageContextReferenceChip(props: {
     contextId: props.reference.contextId as ComposerContextId,
     label: props.reference.label,
   });
-  return userMessageContextPresentationRegistry.render(props.reference.kind, props.record, {
-    reference: props.reference,
-    annotationImage: props.annotationImage,
-    attachment: props.attachment,
-    resolvedTheme,
-    copyMarkdown,
-    onExpandImage: props.onExpandImage,
-    onExpandVideo: props.onExpandVideo,
-    onOpenFile: props.onOpenFile,
-  });
+  return userMessageContextPresentationRegistry.render(
+    props.reference.kind,
+    props.record,
+    {
+      reference: props.reference,
+      annotationImage: props.annotationImage,
+      attachment: props.attachment,
+      resolvedTheme,
+      copyMarkdown,
+      onExpandImage: props.onExpandImage,
+      onExpandVideo: props.onExpandVideo,
+      onOpenFile: props.onOpenFile,
+    },
+  );
 }
 
 const COLLAPSED_USER_MESSAGE_FADE_HEIGHT_REM = 1.75;
 const COLLAPSED_USER_MESSAGE_FADE_MASK = `linear-gradient(to bottom, black calc(100% - ${COLLAPSED_USER_MESSAGE_FADE_HEIGHT_REM}rem), transparent)`;
 
-const CollapsibleUserMessageBody = memo(function CollapsibleUserMessageBody(props: {
-  text: string;
-  renderContextReference: (reference: ChatMarkdownContextReference) => ReactNode;
-  skills: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">>;
-  markdownCwd: string | undefined;
-  footer?: ReactNode;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const revealForFind = () => setExpanded(true);
-  const revealRef = findRevealRef(revealForFind);
-  const hasVisibleBody = props.text.trim().length > 0;
-  const canCollapse = hasVisibleBody && shouldCollapseUserMessage(props.text);
-  const isCollapsed = canCollapse && !expanded;
-  const showCollapseControl = canCollapse;
+const CollapsibleUserMessageBody = memo(
+  function CollapsibleUserMessageBody(props: {
+    text: string;
+    renderContextReference: (
+      reference: ChatMarkdownContextReference,
+    ) => ReactNode;
+    skills: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">>;
+    markdownCwd: string | undefined;
+    footer?: ReactNode;
+  }) {
+    const [expanded, setExpanded] = useState(false);
+    const revealForFind = () => setExpanded(true);
+    const revealRef = findRevealRef(revealForFind);
+    const hasVisibleBody = props.text.trim().length > 0;
+    const canCollapse = hasVisibleBody && shouldCollapseUserMessage(props.text);
+    const isCollapsed = canCollapse && !expanded;
+    const showCollapseControl = canCollapse;
 
-  return (
-    <div>
-      {hasVisibleBody ? (
-        <div
-          ref={revealRef}
-          className={cn("relative", isCollapsed && "max-h-44 overflow-hidden")}
-          data-user-message-body="true"
-          data-thread-find-text="true"
-          data-thread-find-fold={isCollapsed ? "" : undefined}
-          data-user-message-collapsed={isCollapsed ? "true" : "false"}
-          data-user-message-collapsible={canCollapse ? "true" : "false"}
-          data-user-message-fade={isCollapsed ? "true" : "false"}
-          style={
-            isCollapsed
-              ? {
-                  WebkitMaskImage: COLLAPSED_USER_MESSAGE_FADE_MASK,
-                  maskImage: COLLAPSED_USER_MESSAGE_FADE_MASK,
-                }
-              : undefined
-          }
-        >
-          <UserMessageBody
-            text={props.text}
-            renderContextReference={props.renderContextReference}
-            skills={props.skills}
-            markdownCwd={props.markdownCwd}
-          />
-        </div>
-      ) : null}
-      {showCollapseControl || props.footer ? (
-        <div
-          className={cn(
-            "mt-1.5 flex items-center gap-2",
-            showCollapseControl && props.footer ? "justify-between" : "justify-end",
-          )}
-          data-user-message-footer="true"
-        >
-          {showCollapseControl ? (
-            <Button
-              label={expanded ? "Show less" : "Show full message"}
-              size="sm"
-              variant="ghost"
-              aria-expanded={expanded}
-              data-scroll-anchor-ignore
-              onClick={() => setExpanded((value) => !value)}
-              className="-ms-2"
+    return (
+      <div>
+        {hasVisibleBody ? (
+          <div
+            ref={revealRef}
+            className={cn(
+              "relative",
+              isCollapsed && "max-h-44 overflow-hidden",
+            )}
+            data-user-message-body="true"
+            data-thread-find-text="true"
+            data-thread-find-fold={isCollapsed ? "" : undefined}
+            data-user-message-collapsed={isCollapsed ? "true" : "false"}
+            data-user-message-collapsible={canCollapse ? "true" : "false"}
+            data-user-message-fade={isCollapsed ? "true" : "false"}
+            style={
+              isCollapsed
+                ? {
+                    WebkitMaskImage: COLLAPSED_USER_MESSAGE_FADE_MASK,
+                    maskImage: COLLAPSED_USER_MESSAGE_FADE_MASK,
+                  }
+                : undefined
+            }
+          >
+            <UserMessageBody
+              text={props.text}
+              renderContextReference={props.renderContextReference}
+              skills={props.skills}
+              markdownCwd={props.markdownCwd}
             />
-          ) : null}
-          {props.footer ? (
-            <div className="ml-auto flex items-center gap-2">{props.footer}</div>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
-  );
-});
+          </div>
+        ) : null}
+        {showCollapseControl || props.footer ? (
+          <div
+            className={cn(
+              "mt-1.5 flex items-center gap-2",
+              showCollapseControl && props.footer
+                ? "justify-between"
+                : "justify-end",
+            )}
+            data-user-message-footer="true"
+          >
+            {showCollapseControl ? (
+              <Button
+                label={expanded ? "Show less" : "Show full message"}
+                size="sm"
+                variant="ghost"
+                aria-expanded={expanded}
+                data-scroll-anchor-ignore
+                onClick={() => setExpanded((value) => !value)}
+                className="-ms-2"
+              />
+            ) : null}
+            {props.footer ? (
+              <div className="ml-auto flex items-center gap-2">
+                {props.footer}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    );
+  },
+);
 
 const UserMessageBody = memo(function UserMessageBody(props: {
   text: string;
-  renderContextReference?: (reference: ChatMarkdownContextReference) => ReactNode;
+  renderContextReference?: (
+    reference: ChatMarkdownContextReference,
+  ) => ReactNode;
   skills: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">>;
   markdownCwd: string | undefined;
 }) {
@@ -4441,7 +5015,11 @@ const UserMessageBody = memo(function UserMessageBody(props: {
   );
 });
 
-function UserMessageReviewCommentCard({ comment }: { comment: ReviewCommentContext }) {
+function UserMessageReviewCommentCard({
+  comment,
+}: {
+  comment: ReviewCommentContext;
+}) {
   const ctx = use(TimelineRowCtx);
   const fenceLanguage = comment.fenceLanguage ?? "diff";
 
@@ -4451,7 +5029,9 @@ function UserMessageReviewCommentCard({ comment }: { comment: ReviewCommentConte
         <div className="text-xs font-medium text-foreground">
           {formatWorkspaceRelativePath(comment.filePath, ctx.workspaceRoot)}
         </div>
-        <div className="text-2xs text-muted-foreground">{reviewCommentWhere(comment)}</div>
+        <div className="text-2xs text-muted-foreground">
+          {reviewCommentWhere(comment)}
+        </div>
       </div>
       {comment.text.length > 0 && (
         <div className="wrap-break-word text-sm">
@@ -4486,12 +5066,22 @@ type MessagesTimelineRowsInput = MessagesTimelineRowsProjection["input"];
 
 // Expanded-id sets can be rebuilt during render; comparing them by content keeps
 // the render-time state update below from repeating forever.
-function sameRowsInput(left: MessagesTimelineRowsInput, right: MessagesTimelineRowsInput): boolean {
-  for (const key of Object.keys(right) as Array<keyof MessagesTimelineRowsInput>) {
+function sameRowsInput(
+  left: MessagesTimelineRowsInput,
+  right: MessagesTimelineRowsInput,
+): boolean {
+  for (const key of Object.keys(right) as Array<
+    keyof MessagesTimelineRowsInput
+  >) {
     const previous = left[key];
     const next = right[key];
     if (Object.is(previous, next)) continue;
-    if (previous instanceof Set && next instanceof Set && shallow(previous, next)) continue;
+    if (
+      previous instanceof Set &&
+      next instanceof Set &&
+      shallow(previous, next)
+    )
+      continue;
     return false;
   }
   return Object.keys(left).length === Object.keys(right).length;
@@ -4521,16 +5111,22 @@ function useIncrementalTimelineRows(
   return projection.rows;
 }
 
-function useStableRows(rows: MessagesTimelineRow[], identity: string): MessagesTimelineRow[] {
+function useStableRows(
+  rows: MessagesTimelineRow[],
+  identity: string,
+): MessagesTimelineRow[] {
   const [state, setState] = useState<{
     readonly identity: string;
     readonly source: MessagesTimelineRow[] | null;
     readonly stable: StableMessagesTimelineRowsState;
   }>({ identity, source: null, stable: { byId: new Map(), result: [] } });
-  if (state.identity === identity && state.source === rows) return state.stable.result;
+  if (state.identity === identity && state.source === rows)
+    return state.stable.result;
   const stable = computeStableMessagesTimelineRows(
     rows,
-    state.identity === identity ? state.stable : { byId: new Map(), result: [] },
+    state.identity === identity
+      ? state.stable
+      : { byId: new Map(), result: [] },
   );
   setState({ identity, source: rows, stable });
   return stable.result;
@@ -4572,7 +5168,11 @@ function BrowserAppIcon({ className }: { className: string }) {
       <path d="M8.5 19H7.2C4.4 19 3 17.5 3 14.6V7.4C3 4.5 4.5 3 7.4 3h8.2C18.5 3 20 4.5 20 7.4v2.4" />
       <circle cx="7.4" cy="7.2" r="0.75" fill="currentColor" stroke="none" />
       <path d="M11.2 7.2h4.3" />
-      <path d="m12.4 11.4 7.5 2.6-3.4 1.6-1.5 3.6z" fill="currentColor" stroke="none" />
+      <path
+        d="m12.4 11.4 7.5 2.6-3.4 1.6-1.5 3.6z"
+        fill="currentColor"
+        stroke="none"
+      />
     </svg>
   );
 }
@@ -4584,9 +5184,14 @@ function ToolActivityIconView(props: {
   muted: boolean;
 }) {
   const { resolvedTheme } = use(TimelineRowCtx);
-  const fallbackClassName = cn(props.className, props.muted && "opacity-70 light:brightness-60");
+  const fallbackClassName = cn(
+    props.className,
+    props.muted && "opacity-70 light:brightness-60",
+  );
   if (!props.icon) {
-    return <WorkEntryIcon name={props.fallbackName} className={fallbackClassName} />;
+    return (
+      <WorkEntryIcon name={props.fallbackName} className={fallbackClassName} />
+    );
   }
   if (props.icon._tag === "website") {
     const src = toolActivityFaviconUrl(props.icon, resolvedTheme, 32);
@@ -4643,11 +5248,17 @@ function NativeAppToolActivityIcon(props: {
     return (
       <WorkEntryIcon
         name={props.fallbackName}
-        className={cn(props.className, props.muted && "opacity-70 light:brightness-60")}
+        className={cn(
+          props.className,
+          props.muted && "opacity-70 light:brightness-60",
+        )}
       />
     );
   }
-  const cacheKey = getProjectFaviconCacheKey(JSON.stringify(props.app), asset.url);
+  const cacheKey = getProjectFaviconCacheKey(
+    JSON.stringify(props.app),
+    asset.url,
+  );
   return (
     <ToolActivityImageIcon
       key={cacheKey}
@@ -4677,14 +5288,19 @@ function ToolActivityImageIcon(props: {
     if (loadedToolActivityIconSrcs.get(props.cacheKey) === failedSrc) {
       loadedToolActivityIconSrcs.delete(props.cacheKey);
     }
-    setDisplayedSrc((currentSrc) => (currentSrc === failedSrc ? null : currentSrc));
+    setDisplayedSrc((currentSrc) =>
+      currentSrc === failedSrc ? null : currentSrc,
+    );
   };
   return (
     <>
       {displayedSrc === null ? (
         <WorkEntryIcon
           name={props.fallbackName}
-          className={cn(props.className, props.muted && "opacity-70 light:brightness-60")}
+          className={cn(
+            props.className,
+            props.muted && "opacity-70 light:brightness-60",
+          )}
         />
       ) : null}
       {displayedSrc ? (
@@ -4701,7 +5317,10 @@ function ToolActivityImageIcon(props: {
             aria-hidden
             decoding="async"
             referrerPolicy="no-referrer"
-            className={cn("block size-full object-contain", props.muted && "light:brightness-60")}
+            className={cn(
+              "block size-full object-contain",
+              props.muted && "light:brightness-60",
+            )}
             onError={() => handleLoadError(displayedSrc)}
           />
         </span>
@@ -4725,7 +5344,13 @@ function ToolActivityImageIcon(props: {
   );
 }
 
-function WorkEntryIcon({ name, className }: { name: WorkEntryIconName; className: string }) {
+function WorkEntryIcon({
+  name,
+  className,
+}: {
+  name: WorkEntryIconName;
+  className: string;
+}) {
   switch (name) {
     case "pull-request":
       return <PullRequestGlyph.pullRequest className={className} aria-hidden />;
@@ -4819,7 +5444,10 @@ function buildToolCallExpandedBody(
     seen.add(text);
     blocks.push(text);
   };
-  if (workEntry.itemType === "dynamic_tool" && workEntry.toolData !== undefined) {
+  if (
+    workEntry.itemType === "dynamic_tool" &&
+    workEntry.toolData !== undefined
+  ) {
     const input =
       workEntry.structuredPayload?.type === "dynamic_tool"
         ? workEntry.structuredPayload.input
@@ -4828,7 +5456,8 @@ function buildToolCallExpandedBody(
             "input" in workEntry.toolData
           ? workEntry.toolData.input
           : undefined;
-    if (input !== undefined) addBlock(`Tool input\n${JSON.stringify(input, null, 2)}`);
+    if (input !== undefined)
+      addBlock(`Tool input\n${JSON.stringify(input, null, 2)}`);
   }
   const command = workEntry.command?.trim();
   const raw = workEntryRawCommand(workEntry);
@@ -4843,7 +5472,10 @@ function buildToolCallExpandedBody(
   }
   const viewedImagePaths = new Set(
     viewedImagePath
-      ? [viewedImagePath.trim(), formatWorkspaceRelativePath(viewedImagePath, workspaceRoot)]
+      ? [
+          viewedImagePath.trim(),
+          formatWorkspaceRelativePath(viewedImagePath, workspaceRoot),
+        ]
       : [],
   );
   const changedFiles = (workEntry.changedFiles ?? []).flatMap((filePath) => {
@@ -4885,7 +5517,10 @@ function workEntryIconName(workEntry: TimelineWorkEntry): WorkEntryIconName {
         return "zap";
     }
   }
-  if (workEntry.itemType === "user_input_request" || workEntry.itemType === "approval_request") {
+  if (
+    workEntry.itemType === "user_input_request" ||
+    workEntry.itemType === "approval_request"
+  ) {
     return "message-circle";
   }
   if (workEntry.toolSurface) return workEntry.toolSurface;
@@ -4909,7 +5544,8 @@ function workEntryIconName(workEntry: TimelineWorkEntry): WorkEntryIconName {
   return workToneIcon(workEntry.tone).iconName;
 }
 
-const stopRowToggle = (e: { stopPropagation: () => void }) => e.stopPropagation();
+const stopRowToggle = (e: { stopPropagation: () => void }) =>
+  e.stopPropagation();
 
 /** Compact reasoning keeps formulas while flattening other Markdown into label text. */
 export function remarkThoughtPreview(fallback: string) {
@@ -4918,7 +5554,8 @@ export function remarkThoughtPreview(fallback: string) {
     const append = (value: string) => {
       const last = children.at(-1);
       const text = value.replace(/\s+/g, " ");
-      if (last?.type === "text") last.value = (last.value + text).replace(/\s+/g, " ");
+      if (last?.type === "text")
+        last.value = (last.value + text).replace(/\s+/g, " ");
       else children.push({ type: "text", value: text });
     };
     const visit = (node: Root | RootContent) => {
@@ -4940,7 +5577,14 @@ export function remarkThoughtPreview(fallback: string) {
         node.children.forEach((child, index) => {
           if (
             index &&
-            ["root", "blockquote", "list", "listItem", "table", "tableRow"].includes(node.type)
+            [
+              "root",
+              "blockquote",
+              "list",
+              "listItem",
+              "table",
+              "tableRow",
+            ].includes(node.type)
           )
             append(" ");
           visit(child);
@@ -4952,17 +5596,25 @@ export function remarkThoughtPreview(fallback: string) {
     const last = children.at(-1);
     if (first?.type === "text") first.value = first.value.trimStart();
     if (last?.type === "text") last.value = last.value.trimEnd();
-    tree.children = children.some((child) => child.type !== "text" || child.value)
+    tree.children = children.some(
+      (child) => child.type !== "text" || child.value,
+    )
       ? children
       : [{ type: "text", value: fallback }];
   };
 }
 
-function ReasoningTraceContent({ entries }: { entries: ReadonlyArray<TimelineWorkEntry> }) {
+function ReasoningTraceContent({
+  entries,
+}: {
+  entries: ReadonlyArray<TimelineWorkEntry>;
+}) {
   const ctx = use(TimelineRowCtx);
   const { isWorking, latestRunId } = use(TimelineRowActivityCtx);
   const isStreaming = (entry: TimelineWorkEntry) =>
-    isWorking && entry.runId === latestRunId && entry.toolLifecycleStatus === "inProgress";
+    isWorking &&
+    entry.runId === latestRunId &&
+    entry.toolLifecycleStatus === "inProgress";
   return (
     <WorkLogDetails followLive={entries.some(isStreaming)}>
       {entries.map((entry) => (
@@ -4992,11 +5644,15 @@ type WorkEntryRowProps = {
   onToggleEntry?: ((collapsed: boolean) => void) | undefined;
 };
 
-const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEntryRowProps) {
+const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(
+  props: WorkEntryRowProps,
+) {
   const ctx = use(TimelineRowCtx);
   const item = props.workEntry.projectedItem?.item;
   const childThreadId =
-    item?.type === "notification" ? notificationChildThreadId(item.source) : undefined;
+    item?.type === "notification"
+      ? notificationChildThreadId(item.source)
+      : undefined;
   if (item?.type !== "notification" || childThreadId === undefined) {
     return <WorkEntryLogRow {...props} />;
   }
@@ -5044,7 +5700,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   if (failureItem?.type === "error" && failureItem.status === "failed") {
     const warning = failureItem.failure.class === "usage_limit";
     const resetAt = failureItem.failure.resetAt;
-    const resetTime = resetAt ? formatUpcomingTimestamp(resetAt, timestampFormat) : null;
+    const resetTime = resetAt
+      ? formatUpcomingTimestamp(resetAt, timestampFormat)
+      : null;
     const label = warning
       ? `Usage limit reached.${resetTime ? ` Retry after ${resetTime}.` : ""}`
       : workEntry.label;
@@ -5056,12 +5714,18 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         keepIcon
         icon={
           <CircleAlertIcon
-            className={cn("size-4", warning ? "text-warning" : "text-destructive")}
+            className={cn(
+              "size-4",
+              warning ? "text-warning" : "text-destructive",
+            )}
           />
         }
         label={
           <span
-            className={cn("text-sm font-medium", warning ? "text-warning" : "text-destructive")}
+            className={cn(
+              "text-sm font-medium",
+              warning ? "text-warning" : "text-destructive",
+            )}
           >
             {label}
           </span>
@@ -5083,15 +5747,19 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
     );
   }
   const iconConfig = workToneIcon(workEntry.tone);
-  const showWarningIndicator = workEntry.sourceActivityKind === "runtime.warning";
+  const showWarningIndicator =
+    workEntry.sourceActivityKind === "runtime.warning";
   const showFailedIndicator =
     !showWarningIndicator && workEntryDisplayIndicatesToolFailure(workEntry);
   const showDestructiveRowStyle =
     !showWarningIndicator &&
     showFailedIndicator &&
-    (workEntrySignalsSevereFailure(workEntry) || !workLogEntryIsToolLike(workEntry));
+    (workEntrySignalsSevereFailure(workEntry) ||
+      !workLogEntryIsToolLike(workEntry));
   const entryIconName =
-    showWarningIndicator || showDestructiveRowStyle ? "circle-alert" : workEntryIconName(workEntry);
+    showWarningIndicator || showDestructiveRowStyle
+      ? "circle-alert"
+      : workEntryIconName(workEntry);
   const entryToolIcon =
     showWarningIndicator || showDestructiveRowStyle
       ? undefined
@@ -5105,7 +5773,8 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       ? workEntry.toolLifecycleStatus === "inProgress"
         ? "Thinking"
         : "Thought"
-      : questionHeading || (displayLabel ?? workEntryDisplayLabel(workEntry, workspaceRoot));
+      : questionHeading ||
+        (displayLabel ?? workEntryDisplayLabel(workEntry, workspaceRoot));
   const answerPreview =
     workEntry.questionAnswer && hasQuestionAnswer(workEntry.questionAnswer)
       ? getQuestionAnswerPreview(workEntry.questionAnswer)
@@ -5131,7 +5800,8 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       : null;
   const canExpand =
     previewText.trim().length > 0 ||
-    (workEntry.itemType === "dynamic_tool" && workEntry.toolData !== undefined) ||
+    (workEntry.itemType === "dynamic_tool" &&
+      workEntry.toolData !== undefined) ||
     Boolean(
       workEntryRawCommand(workEntry) ||
       workEntry.command?.trim() ||
@@ -5156,7 +5826,12 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
     turnItemNeedsDetailFetch(workEntry.projectedItem.item);
   const canExpandProjectedItem =
     plainOutput !== undefined
-      ? Boolean(plainOutput || viewedImage || workEntry.questionAnswer || plainOutputFetches)
+      ? Boolean(
+          plainOutput ||
+          viewedImage ||
+          workEntry.questionAnswer ||
+          plainOutputFetches,
+        )
       : workEntry.projectedItem === undefined
         ? canExpand
         : isReasoning
@@ -5184,7 +5859,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       ? "font-medium text-destructive"
       : // One tone for every line of the work log, whatever made it.
         "text-secondary-label";
-  const accessiblePreview = [previewText, answerPreview].filter(Boolean).join(": ");
+  const accessiblePreview = [previewText, answerPreview]
+    .filter(Boolean)
+    .join(": ");
   const accessibleDisplayText = showFailedIndicator
     ? `${accessiblePreview}, tool call failed`
     : accessiblePreview;
@@ -5196,7 +5873,10 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         "aria-expanded": expanded,
         onClick: toggleExpanded,
         onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
-          if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+          if (
+            e.target === e.currentTarget &&
+            (e.key === "Enter" || e.key === " ")
+          ) {
             e.preventDefault();
             toggleExpanded();
           }
@@ -5209,7 +5889,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       data-v2-item-type={workEntry.projectedItem?.item.type}
       data-v2-item-visibility={workEntry.projectedItem?.visibility}
       {...rowToggleProps}
-      keepIcon={showWarningIndicator || showFailedIndicator || showDestructiveRowStyle}
+      keepIcon={
+        showWarningIndicator || showFailedIndicator || showDestructiveRowStyle
+      }
       icon={
         <span
           className={iconWrapperClass}
@@ -5237,12 +5919,17 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
                   extraRemarkPlugins={[
                     [
                       remarkThoughtPreview,
-                      workEntry.toolLifecycleStatus === "inProgress" ? "Thinking" : "Thought",
+                      workEntry.toolLifecycleStatus === "inProgress"
+                        ? "Thinking"
+                        : "Thought",
                     ],
                   ]}
                 />
               ) : props.headline && !expanded ? (
-                <WorkHeadlineText headline={props.headline} runId={workEntry.runId} />
+                <WorkHeadlineText
+                  headline={props.headline}
+                  runId={workEntry.runId}
+                />
               ) : workEntry.command !== undefined &&
                 previewText.trim() === workEntry.command.trim() ? (
                 // A command is shown as code is everywhere else: in the mono face.
@@ -5267,7 +5954,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
             ) : null}
             {/* do-code: the chevron follows its label, as a group's does; at the row's far end
               it was a column away from what it opens. */}
-            {canExpandProjectedItem ? <WorkLogChevron expanded={expanded} /> : null}
+            {canExpandProjectedItem ? (
+              <WorkLogChevron expanded={expanded} />
+            ) : null}
           </p>
         </div>
       }
@@ -5306,9 +5995,15 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
           {showFailedIndicator &&
           !showDestructiveRowStyle &&
           !toolIconAcceptsTint(entryToolIcon) ? (
-            <XIcon aria-hidden className={cn("size-3 shrink-0", failedToolIconClassName)} />
+            <XIcon
+              aria-hidden
+              className={cn("size-3 shrink-0", failedToolIconClassName)}
+            />
           ) : null}
-          <TimelineRowTimestamp createdAt={workEntry.createdAt} timestampFormat={timestampFormat} />
+          <TimelineRowTimestamp
+            createdAt={workEntry.createdAt}
+            timestampFormat={timestampFormat}
+          />
         </>
       }
     >
@@ -5327,7 +6022,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       {expanded && workEntry.questionAnswer ? (
         <QuestionAnswerHistory answer={workEntry.questionAnswer} />
       ) : null}
-      {expanded && isReasoning ? <ReasoningTraceContent entries={[workEntry]} /> : null}
+      {expanded && isReasoning ? (
+        <ReasoningTraceContent entries={[workEntry]} />
+      ) : null}
       {expanded &&
       !isReasoning &&
       !workEntry.questionAnswer &&
@@ -5348,7 +6045,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
           ) : (
             <>
               {expandedBody ? (
-                <pre className={toolCallExpandedBodyClassName}>{expandedBody}</pre>
+                <pre className={toolCallExpandedBodyClassName}>
+                  {expandedBody}
+                </pre>
               ) : null}
               {plainOutputFetches && workEntry.projectedItem ? (
                 <FetchedToolOutput
@@ -5397,28 +6096,30 @@ function QuestionAnswerHistory({
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            {(answer.attachmentsByQuestionId[questionId] ?? []).map((attachment) => {
-              const url = urls[attachments.indexOf(attachment)];
-              return (
-                <a
-                  key={attachment.id}
-                  href={url ?? undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-sm underline"
-                >
-                  {attachment.type === "image" && url ? (
-                    <img
-                      src={url}
-                      alt={attachment.name}
-                      className="h-20 max-w-32 rounded object-contain"
-                    />
-                  ) : (
-                    attachment.name
-                  )}
-                </a>
-              );
-            })}
+            {(answer.attachmentsByQuestionId[questionId] ?? []).map(
+              (attachment) => {
+                const url = urls[attachments.indexOf(attachment)];
+                return (
+                  <a
+                    key={attachment.id}
+                    href={url ?? undefined}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sm underline"
+                  >
+                    {attachment.type === "image" && url ? (
+                      <img
+                        src={url}
+                        alt={attachment.name}
+                        className="h-20 max-w-32 rounded object-contain"
+                      />
+                    ) : (
+                      attachment.name
+                    )}
+                  </a>
+                );
+              },
+            )}
           </div>
         </div>
       ))}

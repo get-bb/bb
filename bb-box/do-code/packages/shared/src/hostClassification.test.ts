@@ -36,7 +36,12 @@ describe("isPublicFaviconHost", () => {
   });
 
   it("detects the Tailscale 100.64.0.0/10 range", () => {
-    for (const host of ["100.64.0.1", "100.100.100.100", "100.126.17.15", "100.127.255.255"]) {
+    for (const host of [
+      "100.64.0.1",
+      "100.100.100.100",
+      "100.126.17.15",
+      "100.127.255.255",
+    ]) {
       expect(isPublicFaviconHost(host), host).toBe(false);
     }
     expect(isPublicFaviconHost("100.63.255.255")).toBe(true);
@@ -59,7 +64,14 @@ describe("isPublicFaviconHost", () => {
   });
 
   it("detects private IPv6 addresses", () => {
-    for (const host of ["::1", "[::1]", "fd00::1", "fc00::1", "fe80::1", "FD12:3456::1"]) {
+    for (const host of [
+      "::1",
+      "[::1]",
+      "fd00::1",
+      "fc00::1",
+      "fe80::1",
+      "FD12:3456::1",
+    ]) {
       expect(isPublicFaviconHost(host), host).toBe(false);
     }
     expect(isPublicFaviconHost("2606:4700:4700::1111")).toBe(true);
@@ -94,7 +106,11 @@ describe("isPublicFaviconHost", () => {
   });
 
   it("detects names under .localhost", () => {
-    for (const host of ["app.localhost", "api.app.localhost", "APP.LOCALHOST"]) {
+    for (const host of [
+      "app.localhost",
+      "api.app.localhost",
+      "APP.LOCALHOST",
+    ]) {
       expect(isPublicFaviconHost(host), host).toBe(false);
     }
   });

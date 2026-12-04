@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ProviderDriverKind, ProviderInstanceId, type ModelCapabilities } from "./types/index.ts";
+import {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ModelCapabilities,
+} from "./types/index.ts";
 
 import {
   buildProviderOptionSelectionsFromDescriptors,
@@ -15,7 +19,9 @@ import {
 } from "./model.ts";
 
 it("keeps the Codex catalog display formatting", () => {
-  expect(formatCodexModelName("gpt-5.3-codex-spark")).toBe("GPT-5.3-Codex-Spark");
+  expect(formatCodexModelName("gpt-5.3-codex-spark")).toBe(
+    "GPT-5.3-Codex-Spark",
+  );
   expect(formatCodexModelName("GPT Test")).toBe("GPT Test");
 });
 
@@ -29,9 +35,12 @@ it.each([
   ["custom/model-v2", "custom/model-v2"],
   ["gpt-proxy", "gpt-proxy"],
   ["My Custom Model", "My Custom Model"],
-])("formats a known model ID without losing its qualifiers: %s", (slug, expected) => {
-  expect(formatModelSlugName(slug)).toBe(expected);
-});
+])(
+  "formats a known model ID without losing its qualifiers: %s",
+  (slug, expected) => {
+    expect(formatModelSlugName(slug)).toBe(expected);
+  },
+);
 
 const codexCaps: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [
@@ -141,14 +150,22 @@ describe("descriptor helpers", () => {
   });
 
   it("compares complete model selections independent of option ordering", () => {
-    const left = createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.4", [
-      { id: "reasoningEffort", value: "high" },
-      { id: "fastMode", value: true },
-    ]);
-    const reordered = createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.4", [
-      { id: "fastMode", value: true },
-      { id: "reasoningEffort", value: "high" },
-    ]);
+    const left = createModelSelection(
+      ProviderInstanceId.make("codex"),
+      "gpt-5.4",
+      [
+        { id: "reasoningEffort", value: "high" },
+        { id: "fastMode", value: true },
+      ],
+    );
+    const reordered = createModelSelection(
+      ProviderInstanceId.make("codex"),
+      "gpt-5.4",
+      [
+        { id: "fastMode", value: true },
+        { id: "reasoningEffort", value: "high" },
+      ],
+    );
 
     expect(modelSelectionsEqual(left, reordered)).toBe(true);
     expect(
@@ -160,7 +177,9 @@ describe("descriptor helpers", () => {
         ],
       }),
     ).toBe(false);
-    expect(modelSelectionsEqual(left, { ...reordered, model: "gpt-5.5" })).toBe(false);
+    expect(modelSelectionsEqual(left, { ...reordered, model: "gpt-5.5" })).toBe(
+      false,
+    );
   });
 });
 
@@ -196,7 +215,9 @@ describe("readCustomModelEntries", () => {
 
   it("drops unparseable capabilities but keeps the entry", () => {
     expect(
-      readCustomModelEntries([{ slug: "x", capabilities: { optionDescriptors: "nope" } }]),
+      readCustomModelEntries([
+        { slug: "x", capabilities: { optionDescriptors: "nope" } },
+      ]),
     ).toEqual([{ slug: "x", name: "x", capabilities: null }]);
     expect(readCustomModelEntries("not a list")).toEqual([]);
   });

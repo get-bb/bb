@@ -4,7 +4,8 @@ import { getProjectFaviconCacheKey } from "./projectFavicon.ts";
 
 describe("project favicon", () => {
   it("uses the project and versioned filename as the cache identity", () => {
-    const firstUrl = "https://environment.example/api/assets/first-signed-token/v1-20-favicon.svg";
+    const firstUrl =
+      "https://environment.example/api/assets/first-signed-token/v1-20-favicon.svg";
     const refreshedUrl =
       "https://environment.example/api/assets/refreshed-signed-token/v1-20-favicon.svg";
 

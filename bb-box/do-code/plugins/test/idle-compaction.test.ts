@@ -1,6 +1,9 @@
 import type { ThreadState } from "@do-code/protocol";
 import type { Context as ModelContext } from "@earendil-works/pi-ai";
-import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
+import {
+  fauxAssistantMessage,
+  fauxToolCall,
+} from "@earendil-works/pi-ai/providers/faux";
 import { afterEach, describe, expect, it } from "vitest";
 import { type Bb, deployment, newThread } from "./helpers.ts";
 
@@ -17,12 +20,18 @@ const AFTER_MS = 1_000;
 const words = (tokens: number, word: string) =>
   `${word} `.repeat(Math.round((tokens * 4) / (word.length + 1)));
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-async function until<T>(look: () => Promise<T>, done: (value: T) => boolean, ms = 15_000) {
+async function until<T>(
+  look: () => Promise<T>,
+  done: (value: T) => boolean,
+  ms = 15_000,
+) {
   const end = Date.now() + ms;
   let value = await look();
   while (!done(value)) {
     if (Date.now() > end)
-      throw new Error(`Waited too long: ${JSON.stringify(value).slice(0, 800)}`);
+      throw new Error(
+        `Waited too long: ${JSON.stringify(value).slice(0, 800)}`,
+      );
     await sleep(50);
     value = await look();
   }
@@ -31,7 +40,9 @@ async function until<T>(look: () => Promise<T>, done: (value: T) => boolean, ms 
 
 const compacted = (state: ThreadState) =>
   state.messages.some((message) =>
-    message.parts.some((part) => part.type === "notice" && part.kind === "compaction"),
+    message.parts.some(
+      (part) => part.type === "notice" && part.kind === "compaction",
+    ),
   );
 
 let bb: Bb | undefined;
@@ -58,11 +69,17 @@ describe("a thread at rest that waits on a person", () => {
         summaries++;
         return fauxAssistantMessage(SUMMARY);
       }
-      if (context.systemPrompt !== undefined) return fauxAssistantMessage("A title");
+      if (context.systemPrompt !== undefined)
+        return fauxAssistantMessage("A title");
       if (last?.role === "toolResult") return fauxAssistantMessage("Asked.");
       if (said.includes("second second")) {
         return fauxAssistantMessage(
-          [fauxToolCall("ask_user", { question: "Which one?", choices: ["A", "B"] })],
+          [
+            fauxToolCall("ask_user", {
+              question: "Which one?",
+              choices: ["A", "B"],
+            }),
+          ],
           { stopReason: "toolUse" },
         );
       }
@@ -70,9 +87,15 @@ describe("a thread at rest that waits on a person", () => {
     };
     faux.setResponses(Array.from({ length: 100 }, () => step));
     const state = (threadId: string) =>
-      bb!.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${threadId}/state`);
+      bb!.api<ThreadState>(
+        "sawyer",
+        "GET",
+        `/api/v1/threads/${threadId}/state`,
+      );
 
-    const thread = await newThread(bb, "sawyer", { text: words(25_000, "first") });
+    const thread = await newThread(bb, "sawyer", {
+      text: words(25_000, "first"),
+    });
     await until(
       () => state(thread.id),
       (found) => !found.busy && found.messages.at(-1)?.role === "assistant",
@@ -121,19 +144,26 @@ describe("a settled thread", () => {
         summaries++;
         return fauxAssistantMessage(SUMMARY);
       }
-      if (context.systemPrompt !== undefined) return fauxAssistantMessage("A title");
+      if (context.systemPrompt !== undefined)
+        return fauxAssistantMessage("A title");
       return fauxAssistantMessage("Answered.");
     };
     faux.setResponses(Array.from({ length: 100 }, () => step));
     const state = (threadId: string) =>
-      bb!.api<ThreadState>("sawyer", "GET", `/api/v1/threads/${threadId}/state`);
+      bb!.api<ThreadState>(
+        "sawyer",
+        "GET",
+        `/api/v1/threads/${threadId}/state`,
+      );
 
     const answered = (threadId: string) =>
       until(
         () => state(threadId),
         (found) => !found.busy && found.messages.at(-1)?.role === "assistant",
       );
-    const thread = await newThread(bb, "sawyer", { text: words(25_000, "first") });
+    const thread = await newThread(bb, "sawyer", {
+      text: words(25_000, "first"),
+    });
     await answered(thread.id);
     // Settled by its owner as its second message is answered, before the look comes round.
     await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/messages`, {
@@ -141,7 +171,9 @@ describe("a settled thread", () => {
       requestId: "second",
     });
     await answered(thread.id);
-    await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/settle`, { settled: true });
+    await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/settle`, {
+      settled: true,
+    });
     await sleep(AFTER_MS * 3);
     expect(summaries).toBe(0);
     expect(compacted(await state(thread.id))).toBe(false);

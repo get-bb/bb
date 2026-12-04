@@ -6,7 +6,9 @@ function viewport(text = "COD4 COD4") {
   const container = document.createElement("div");
   container.innerHTML = `<div data-timeline-row-id="above"><div data-thread-find-text>COD4</div></div>
     <div data-timeline-row-id="reading"><div data-thread-find-text>${text}</div></div>`;
-  vi.spyOn(container, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 500, 400));
+  vi.spyOn(container, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 100, 500, 400),
+  );
   vi.spyOn(container.children[0]!, "getBoundingClientRect").mockReturnValue(
     new DOMRect(0, 0, 500, 80),
   );
@@ -19,11 +21,11 @@ function viewport(text = "COD4 COD4") {
 describe("reading position for find", () => {
   it("skips earlier rows and occurrences above the viewport within the current message", () => {
     const container = viewport();
-    using _ranges = vi.spyOn(Range.prototype, "getBoundingClientRect").mockImplementation(function (
-      this: Range,
-    ) {
-      return new DOMRect(0, this.startOffset === 0 ? 60 : 160, 40, 20);
-    });
+    using _ranges = vi
+      .spyOn(Range.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Range) {
+        return new DOMRect(0, this.startOffset === 0 ? 60 : 160, 40, 20);
+      });
     expect(readThreadFindPosition(container, "COD4", (id) => id, 100)).toEqual({
       entryId: "reading",
       occurrence: 1,
@@ -43,13 +45,17 @@ describe("reading position for find", () => {
 
   it("anchors unmatched or folded content and excludes rows hidden behind the composer", () => {
     const container = viewport("nothing");
-    expect(readThreadFindPosition(container, "COD4", () => "folded-message", 100)).toEqual({
+    expect(
+      readThreadFindPosition(container, "COD4", () => "folded-message", 100),
+    ).toEqual({
       entryId: "folded-message",
       occurrence: 0,
     });
     vi.spyOn(container.children[1]!, "getBoundingClientRect").mockReturnValue(
       new DOMRect(0, 420, 500, 300),
     );
-    expect(readThreadFindPosition(container, "COD4", (id) => id, 100)).toBeUndefined();
+    expect(
+      readThreadFindPosition(container, "COD4", (id) => id, 100),
+    ).toBeUndefined();
   });
 });

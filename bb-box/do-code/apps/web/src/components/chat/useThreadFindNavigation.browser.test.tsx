@@ -37,7 +37,9 @@ function setup() {
     configurable: true,
     value: () => rect,
   });
-  stack.defer(() => Reflect.deleteProperty(Range.prototype, "getBoundingClientRect"));
+  stack.defer(() =>
+    Reflect.deleteProperty(Range.prototype, "getBoundingClientRect"),
+  );
   container = document.createElement("div");
   container.innerHTML =
     '<div data-timeline-row-id="message"><p data-thread-find-text>COD4 and COD4</p></div>';
@@ -66,7 +68,8 @@ function setup() {
   return stack.move();
 }
 
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+const nextFrame = () =>
+  new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 describe("find result navigation", () => {
   it("retargets a pending first jump when progressive history moves the matching row", async () => {
@@ -89,9 +92,15 @@ describe("find result navigation", () => {
       );
     await using screen = await render(<Probe {...props} rowIndex={2} />);
     await screen.rerender(
-      <Probe {...props} rowIndex={6} entries={[{ id: "tool" }, ...props.entries]} />,
+      <Probe
+        {...props}
+        rowIndex={6}
+        entries={[{ id: "tool" }, ...props.entries]}
+      />,
     );
-    expect(scrollToIndex.mock.calls.map(([request]) => request.index)).toEqual([2, 6]);
+    expect(scrollToIndex.mock.calls.map(([request]) => request.index)).toEqual([
+      2, 6,
+    ]);
     await act(async () => first());
     expect(scrollToOffset).not.toHaveBeenCalled();
     await act(async () => {
@@ -101,7 +110,10 @@ describe("find result navigation", () => {
       second();
       await nextFrame();
     });
-    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({ offset: 366, animated: false });
+    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({
+      offset: 366,
+      animated: false,
+    });
   });
 
   it("keeps the highlighted text at the same position when progressive activity arrives", async () => {
@@ -112,7 +124,9 @@ describe("find result navigation", () => {
       error: null,
       onLoadEarlier: vi.fn(),
     };
-    await using screen = await render(<Probe {...props} historyControls={historyControls} />);
+    await using screen = await render(
+      <Probe {...props} historyControls={historyControls} />,
+    );
     rect = new DOMRect(0, 368, 40, 20);
     scrollToOffset.mockImplementationOnce(async () => {
       rect = new DOMRect(0, 200, 40, 20);
@@ -124,7 +138,10 @@ describe("find result navigation", () => {
         historyControls={{ ...historyControls, loading: false }}
       />,
     );
-    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({ offset: 468, animated: false });
+    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({
+      offset: 468,
+      animated: false,
+    });
     expect(scrollToIndex).not.toHaveBeenCalled();
   });
 
@@ -136,7 +153,9 @@ describe("find result navigation", () => {
       error: null,
       onLoadEarlier: vi.fn(),
     };
-    await using screen = await render(<Probe {...props} historyControls={historyControls} />);
+    await using screen = await render(
+      <Probe {...props} historyControls={historyControls} />,
+    );
     rect = new DOMRect(0, -600, 40, 20);
     container.dispatchEvent(new Event("scroll"));
     await screen.rerender(
@@ -167,7 +186,10 @@ describe("find result navigation", () => {
       complete();
       await nextFrame();
     });
-    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({ offset: 366, animated: false });
+    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({
+      offset: 366,
+      animated: false,
+    });
     expect(renders).toHaveBeenCalledTimes(1);
   });
 
@@ -204,28 +226,48 @@ describe("find result navigation", () => {
       second();
       await nextFrame();
     });
-    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({ offset: 366, animated: false });
+    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({
+      offset: 366,
+      animated: false,
+    });
   });
 
   it("loads history until a distant match can be revealed in the conversation", async () => {
     using _environment = setup();
     const onLoadEarlier = vi.fn();
-    const historyControls = { hasMoreHistory: true, loading: false, error: null, onLoadEarlier };
-    const pending = { ...props, rowIndex: -1, entries: [{ id: "recent" }], historyControls };
+    const historyControls = {
+      hasMoreHistory: true,
+      loading: false,
+      error: null,
+      onLoadEarlier,
+    };
+    const pending = {
+      ...props,
+      rowIndex: -1,
+      entries: [{ id: "recent" }],
+      historyControls,
+    };
     await using screen = await render(<Probe {...pending} />);
     expect(onLoadEarlier).toHaveBeenCalledTimes(1);
     expect(scrollToIndex).not.toHaveBeenCalled();
     await screen.rerender(
-      <Probe {...pending} historyControls={{ ...historyControls, loading: true }} />,
+      <Probe
+        {...pending}
+        historyControls={{ ...historyControls, loading: true }}
+      />,
     );
     expect(onLoadEarlier).toHaveBeenCalledTimes(1);
-    await screen.rerender(<Probe {...pending} entries={[{ id: "older" }, ...pending.entries]} />);
+    await screen.rerender(
+      <Probe {...pending} entries={[{ id: "older" }, ...pending.entries]} />,
+    );
     expect(onLoadEarlier).toHaveBeenCalledTimes(2);
     rect = new DOMRect(0, 1800, 40, 20);
     scrollToIndex.mockImplementationOnce(async () => {
       rect = new DOMRect(0, 200, 40, 20);
     });
-    await screen.rerender(<Probe {...props} historyControls={historyControls} />);
+    await screen.rerender(
+      <Probe {...props} historyControls={historyControls} />,
+    );
     expect(onLoadEarlier).toHaveBeenCalledTimes(2);
     expect(scrollToIndex).toHaveBeenCalledTimes(1);
   });
@@ -272,11 +314,15 @@ describe("find result navigation", () => {
       getState: () => ({ scroll: 2400 }),
     } as unknown as LegendListRef;
     await screen.rerender(<Probe {...props} navigationId={1} />);
-    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({ offset: 504, animated: false });
+    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({
+      offset: 504,
+      animated: false,
+    });
     expect(scrollToIndex).not.toHaveBeenCalled();
     expect(
-      Array.from(CSS.highlights.get("do-code-thread-find-active") ?? [], (range) =>
-        range.toString(),
+      Array.from(
+        CSS.highlights.get("do-code-thread-find-active") ?? [],
+        (range) => range.toString(),
       ),
     ).toEqual(["COD4"]);
   });
@@ -293,7 +339,10 @@ describe("find result navigation", () => {
       />,
     );
     expect(scrollToIndex).not.toHaveBeenCalled();
-    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({ offset: 366, animated: false });
+    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({
+      offset: 366,
+      animated: false,
+    });
   });
 
   it("moves only far enough to reveal text above the viewport margin", async () => {
@@ -308,7 +357,10 @@ describe("find result navigation", () => {
       />,
     );
     expect(scrollToIndex).not.toHaveBeenCalled();
-    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({ offset: 244, animated: false });
+    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({
+      offset: 244,
+      animated: false,
+    });
   });
 
   it("keeps the selected text visible when newly measured rows shift during scrolling", async () => {
@@ -358,7 +410,10 @@ describe("find result navigation", () => {
     await using _screen = await render(<Probe {...props} />);
     await act(nextFrame);
     expect(scrollToIndex).toHaveBeenCalledTimes(1);
-    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({ offset: 366, animated: false });
+    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({
+      offset: 366,
+      animated: false,
+    });
   });
 
   it("materializes a virtualized message before revealing its occurrence", async () => {
@@ -378,6 +433,9 @@ describe("find result navigation", () => {
       await nextFrame();
     });
     expect(scrollToIndex).toHaveBeenCalledTimes(1);
-    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({ offset: 366, animated: false });
+    expect(scrollToOffset).toHaveBeenCalledExactlyOnceWith({
+      offset: 366,
+      animated: false,
+    });
   });
 });

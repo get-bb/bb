@@ -4,7 +4,13 @@
  * sentence naming the file and the problem, and the others load.
  */
 import { Context, Effect, Layer } from "effect";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { appIdProblem, envProblem } from "./environment.ts";
 import { checkSchema, type JsonSchema, refCycle } from "./schema.ts";
@@ -111,7 +117,8 @@ export class Apps extends Context.Service<Apps, AppsShape>()("bb-box/Apps") {
     Effect.gen(function* () {
       const settings = yield* Settings;
       const { apps, refused } = loadApps(settings.appsDir);
-      for (const sentence of refused) yield* Effect.logWarning(`refused ${sentence}`);
+      for (const sentence of refused)
+        yield* Effect.logWarning(`refused ${sentence}`);
       return Apps.of({
         all: apps,
         byId: (id) => apps.find((app) => app.id === id),
@@ -154,7 +161,9 @@ export const loadApps = (appsDir: string) => {
         if (!statSync(dir).isDirectory()) continue;
         realDir = realpathSync(dir);
       } catch {
-        throw new Bad(`${shown(dir)}: the folder cannot be read (a broken link?).`);
+        throw new Bad(
+          `${shown(dir)}: the folder cannot be read (a broken link?).`,
+        );
       }
       if (!existsSync(file)) continue;
       const manifest = readJson(realDir, file, shown);
@@ -178,7 +187,9 @@ export const loadApps = (appsDir: string) => {
       }
       const clash =
         apps.find((other) => other.id === app.id) ??
-        (api === undefined ? undefined : apps.find((other) => other.api?.name === api.name));
+        (api === undefined
+          ? undefined
+          : apps.find((other) => other.api?.name === api.name));
       if (clash !== undefined) {
         throw new Bad(
           clash.id === app.id
@@ -206,12 +217,18 @@ const openRouteKeys = new Set(["prefix", "maxBodyBytes", "crossOrigin"]);
 /** One entry of `backend.open`: a prefix, or a prefix with what more it allows. */
 const openRouteOf = (entry: unknown): OpenRoute | undefined => {
   if (isPrefix(entry)) {
-    return { prefix: entry, maxBodyBytes: defaultOpenBodyBytes, crossOrigin: false };
+    return {
+      prefix: entry,
+      maxBodyBytes: defaultOpenBodyBytes,
+      crossOrigin: false,
+    };
   }
   if (!isObject(entry) || !isPrefix(entry["prefix"])) return undefined;
-  if (Object.keys(entry).some((key) => !openRouteKeys.has(key))) return undefined;
+  if (Object.keys(entry).some((key) => !openRouteKeys.has(key)))
+    return undefined;
   // Given only by being there: `null` is a wrong value like any other.
-  const bytes = "maxBodyBytes" in entry ? entry["maxBodyBytes"] : defaultOpenBodyBytes;
+  const bytes =
+    "maxBodyBytes" in entry ? entry["maxBodyBytes"] : defaultOpenBodyBytes;
   const crossOrigin = "crossOrigin" in entry ? entry["crossOrigin"] : false;
   if (
     typeof bytes !== "number" ||
@@ -242,7 +259,8 @@ const readJson = (
     throw new Bad(`${shown(file)}: the file cannot be read.`);
   }
   // Links are followed only within the app's own folder.
-  if (!isInside(realDir, real)) throw new Bad(`${shown(file)}: it leads outside the app's folder.`);
+  if (!isInside(realDir, real))
+    throw new Bad(`${shown(file)}: it leads outside the app's folder.`);
   try {
     text = readFileSync(real, "utf8");
   } catch {
@@ -250,11 +268,14 @@ const readJson = (
   }
   try {
     const value = JSON.parse(text);
-    if (!isObject(value)) throw new Bad(`${shown(file)}: it must hold a JSON object.`);
+    if (!isObject(value))
+      throw new Bad(`${shown(file)}: it must hold a JSON object.`);
     return value;
   } catch (error) {
     if (error instanceof Bad) throw error;
-    throw new Bad(`${shown(file)}: it is not valid JSON (${(error as Error).message}).`);
+    throw new Bad(
+      `${shown(file)}: it is not valid JSON (${(error as Error).message}).`,
+    );
   }
 };
 
@@ -329,10 +350,13 @@ const checkManifest = (
   /** The absolute path of an SVG file inside the app's folder, links resolved, or undefined. */
   const svgFile = (path: unknown) => {
     const file = typeof path === "string" ? resolve(dir, path) : undefined;
-    if (file === undefined || !file.toLowerCase().endsWith(".svg")) return undefined;
+    if (file === undefined || !file.toLowerCase().endsWith(".svg"))
+      return undefined;
     try {
       const real = realpathSync(file);
-      return isInside(realDir, real) && statSync(real).isFile() ? file : undefined;
+      return isInside(realDir, real) && statSync(real).isFile()
+        ? file
+        : undefined;
     } catch {
       return undefined;
     }
@@ -341,14 +365,22 @@ const checkManifest = (
   if (m["icon"] !== undefined) {
     icon = svgFile(m["icon"]);
     if (icon === undefined) {
-      throw bad(`"icon" must be the path of an SVG file inside the app's folder.`);
+      throw bad(
+        `"icon" must be the path of an SVG file inside the app's folder.`,
+      );
     }
   }
-  if (m["api"] !== undefined && (typeof m["api"] !== "string" || backend === undefined)) {
+  if (
+    m["api"] !== undefined &&
+    (typeof m["api"] !== "string" || backend === undefined)
+  ) {
     throw bad(`"api" must be the path of a catalog, and needs a backend.`);
   }
   const uses = m["uses"] ?? [];
-  if (!Array.isArray(uses) || !uses.every((u) => typeof u === "string" && apiName.test(u))) {
+  if (
+    !Array.isArray(uses) ||
+    !uses.every((u) => typeof u === "string" && apiName.test(u))
+  ) {
     throw bad(`"uses" must be a list of API names like "app.bb.hello".`);
   }
   return {
@@ -363,7 +395,10 @@ const checkManifest = (
   };
 };
 
-const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Catalog => {
+const checkCatalog = (
+  c: Record<string, unknown>,
+  bad: (p: string) => Bad,
+): Catalog => {
   if (typeof c["name"] !== "string" || !apiName.test(c["name"])) {
     throw bad(
       `"name" must be at least three parts of lowercase letters and digits, separated by dots.`,
@@ -377,10 +412,13 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
   }
   const cycle = refCycle(defs);
   if (cycle !== undefined) {
-    throw bad(`$defs.${cycle} leads back to itself without a property or an item between.`);
+    throw bad(
+      `$defs.${cycle} leads back to itself without a property or an item between.`,
+    );
   }
   const permissions = c["permissions"];
-  if (!isObject(permissions)) throw bad(`"permissions" must be an object of permission bundles.`);
+  if (!isObject(permissions))
+    throw bad(`"permissions" must be an object of permission bundles.`);
   for (const [key, p] of Object.entries(permissions)) {
     if (
       !isObject(p) ||
@@ -412,13 +450,20 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
     const limit = op["maxInputBytes"];
     if (
       limit !== undefined &&
-      (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > maxInputCap)
+      (typeof limit !== "number" ||
+        !Number.isInteger(limit) ||
+        limit < 1 ||
+        limit > maxInputCap)
     ) {
-      throw bad(`${at}.maxInputBytes must be a whole number of bytes from 1 to ${maxInputCap}.`);
+      throw bad(
+        `${at}.maxInputBytes must be a whole number of bytes from 1 to ${maxInputCap}.`,
+      );
     }
     if (
       !Array.isArray(op["errors"]) ||
-      !op["errors"].every((e) => typeof e === "string" && /^[A-Z][A-Za-z0-9]*$/.test(e))
+      !op["errors"].every(
+        (e) => typeof e === "string" && /^[A-Z][A-Za-z0-9]*$/.test(e),
+      )
     ) {
       throw bad(`${at}.errors must be a list of error names like "TooRude".`);
     }
@@ -433,7 +478,8 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
       );
     if (!isObject(topic)) throw bad(`${at} must be an object.`);
     checkAccess(topic, at, permissions, bad);
-    if (typeof topic["keyed"] !== "boolean") throw bad(`${at}.keyed must be true or false.`);
+    if (typeof topic["keyed"] !== "boolean")
+      throw bad(`${at}.keyed must be true or false.`);
     // Left out, it is "any"; given, it must be one of the three, and only on a keyed topic.
     const keys = topic["keys"] === undefined ? "any" : topic["keys"];
     if (keys !== "any" && keys !== "own" && keys !== "ask") {
@@ -446,7 +492,11 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
     if (problem !== undefined) throw bad(problem);
     const shapes = (topic["event"] as Record<string, unknown>)["oneOf"];
     const typed = (shape: unknown) => {
-      if (!isObject(shape) || shape["type"] !== "object" || !isObject(shape["properties"]))
+      if (
+        !isObject(shape) ||
+        shape["type"] !== "object" ||
+        !isObject(shape["properties"])
+      )
         return false;
       const type = shape["properties"]["type"];
       return (
@@ -468,7 +518,9 @@ const checkCatalog = (c: Record<string, unknown>, bad: (p: string) => Bad): Cata
   for (const [i, route] of raw.entries()) {
     const at = `raw[${i}]`;
     if (!isObject(route) || !isPrefix(route["prefix"])) {
-      throw bad(`${at}.prefix must be a path like "/echo", with no trailing "/".`);
+      throw bad(
+        `${at}.prefix must be a path like "/echo", with no trailing "/".`,
+      );
     }
     if (prefixes.has(route["prefix"]))
       throw bad(`${at}.prefix "${route["prefix"]}" is declared twice.`);
@@ -495,7 +547,10 @@ const checkAccess = (
   if (item["visibility"] !== "public" && item["visibility"] !== "private") {
     throw bad(`${at}.visibility must be "public" or "private".`);
   }
-  if (typeof item["permission"] !== "string" || !Object.hasOwn(permissions, item["permission"])) {
+  if (
+    typeof item["permission"] !== "string" ||
+    !Object.hasOwn(permissions, item["permission"])
+  ) {
     throw bad(`${at}.permission must name one of the catalog's permissions.`);
   }
 };

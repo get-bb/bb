@@ -39,16 +39,22 @@ export function flightOf(inspection: HarnessInspection): Flight {
       text: `${record.id} ${record.kind} ${state.kind}${why}${on}`,
     };
   });
-  const submissions = inspection.submissions.map((submission) => String(submission.id));
+  const submissions = inspection.submissions.map((submission) =>
+    String(submission.id),
+  );
   return {
     live: tasks.length > 0 || submissions.length > 0,
     running: tasks.some((task) => task.running),
     // What a person sends joins a run that is going and starts no task: a message written to a
     // stalled thread must not make it look as if it had moved.
     mark:
-      tasks.length > 0 ? tasks.map((task) => task.mark).join(" ") : `s:${submissions.join(",")}`,
+      tasks.length > 0
+        ? tasks.map((task) => task.mark).join(" ")
+        : `s:${submissions.join(",")}`,
     tasks: tasks.map((task) => task.text),
-    submissions: inspection.submissions.map((submission) => Number(submission.id)),
+    submissions: inspection.submissions.map((submission) =>
+      Number(submission.id),
+    ),
   };
 }
 
@@ -79,14 +85,19 @@ export function verdict(
 ): Verdict {
   if (!flight.live || flight.running) return { kind: "clear" };
   if (stored === undefined || stored.mark !== flight.mark) {
-    return { kind: "note", stall: { mark: flight.mark, since: now, resumedAt: null } };
+    return {
+      kind: "note",
+      stall: { mark: flight.mark, since: now, resumedAt: null },
+    };
   }
   if (stored.resumedAt === null) {
     return now - stored.since >= stalledMs
       ? { kind: "resume", stall: { ...stored, resumedAt: now } }
       : { kind: "wait" };
   }
-  return now - stored.resumedAt >= stalledMs ? { kind: "end", stall: stored } : { kind: "wait" };
+  return now - stored.resumedAt >= stalledMs
+    ? { kind: "end", stall: stored }
+    : { kind: "wait" };
 }
 
 /** What was noted of a thread with nothing running, kept in its own store so a new actor has it. */
@@ -117,9 +128,11 @@ export class StallRecord {
 
   async get(): Promise<Stall | undefined> {
     await this.#open();
-    const row = await this.#sql.get<{ mark: string; since: number; resumed_at: number | null }>(
-      "SELECT mark, since, resumed_at FROM docode_stall WHERE id = 1",
-    );
+    const row = await this.#sql.get<{
+      mark: string;
+      since: number;
+      resumed_at: number | null;
+    }>("SELECT mark, since, resumed_at FROM docode_stall WHERE id = 1");
     return row === undefined
       ? undefined
       : { mark: row.mark, since: row.since, resumedAt: row.resumed_at };
@@ -143,7 +156,10 @@ export class StallRecord {
   }
 
   /** Write down a stall that was ended, with what was stuck: the newest few are kept. */
-  async ended(at: number, flight: Pick<Flight, "tasks" | "submissions">): Promise<void> {
+  async ended(
+    at: number,
+    flight: Pick<Flight, "tasks" | "submissions">,
+  ): Promise<void> {
     await this.#openEnded();
     await this.#sql.run(
       "INSERT INTO docode_stalls_ended (at, tasks, submissions) VALUES (?, ?, ?)",
@@ -157,9 +173,15 @@ export class StallRecord {
   }
 
   /** The stalls that were ended, newest first. */
-  async history(): Promise<{ at: number; tasks: string[]; submissions: number[] }[]> {
+  async history(): Promise<
+    { at: number; tasks: string[]; submissions: number[] }[]
+  > {
     await this.#openEnded();
-    const rows = await this.#sql.all<{ at: number; tasks: string; submissions: string }>(
+    const rows = await this.#sql.all<{
+      at: number;
+      tasks: string;
+      submissions: string;
+    }>(
       "SELECT at, tasks, submissions FROM docode_stalls_ended ORDER BY at DESC LIMIT 10",
     );
     return rows.map((row) => ({

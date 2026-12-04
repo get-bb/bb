@@ -1,6 +1,10 @@
 // do-code: a tool call that did nothing (`ToolPart.notRun`: refused, no computer, no such tool)
 // shows as not run, not failed, and is not counted among the commands that ran.
-import { aliasOf, createIdAliases, threadRunsOfAliases } from "@do-code/client/page/aliases";
+import {
+  aliasOf,
+  createIdAliases,
+  threadRunsOfAliases,
+} from "@do-code/client/page/aliases";
 import type { ChatMessage, MessagePart, ThreadState } from "@do-code/protocol";
 import type { OrchestrationV2ProjectedTurnItem } from "@do-code/shared/types";
 import { describe, expect, it } from "vite-plus/test";
@@ -11,11 +15,18 @@ import {
   summarizeToolGroup,
   workEntryDisplayIndicatesToolFailure,
 } from "./model/work-log/presentation";
-import { deriveTimelineEntriesFromVisibleTurnItems, type WorkLogEntry } from "./session-logic";
+import {
+  deriveTimelineEntriesFromVisibleTurnItems,
+  type WorkLogEntry,
+} from "./session-logic";
 import { createMessageItems } from "./threadTimeline";
 
 const T0 = Date.UTC(2026, 11, 4);
-const bash = (id: string, command: string, extra: Record<string, unknown> = {}): MessagePart =>
+const bash = (
+  id: string,
+  command: string,
+  extra: Record<string, unknown> = {},
+): MessagePart =>
   ({
     type: "tool",
     toolCallId: id,
@@ -27,7 +38,11 @@ const bash = (id: string, command: string, extra: Record<string, unknown> = {}):
     endedAt: T0 + 3_000,
     ...extra,
   }) as MessagePart;
-const notRun = { status: "error", output: "Commands are switched off here.", notRun: true };
+const notRun = {
+  status: "error",
+  output: "Commands are switched off here.",
+  notRun: true,
+};
 
 /** The work entries the timeline draws for one reply's calls, as the page makes them. */
 function workOf(parts: MessagePart[]): WorkLogEntry[] {
@@ -95,18 +110,29 @@ describe("a tool call that did not run", () => {
     const [entry] = workOf([bash("c1", "git push", notRun)]);
     expect(entry?.toolLifecycleStatus).toBe("notRun");
     expect(workEntryDisplayIndicatesToolFailure(entry!)).toBe(false);
-    expect(liveWorkEntryLabel(entry!, undefined, false)).toBe("Did not run git");
+    expect(liveWorkEntryLabel(entry!, undefined, false)).toBe(
+      "Did not run git",
+    );
     // One that ran and failed still fails.
-    const [failed] = workOf([bash("c2", "git push", { status: "error", output: "rejected" })]);
+    const [failed] = workOf([
+      bash("c2", "git push", { status: "error", output: "rejected" }),
+    ]);
     expect(failed?.toolLifecycleStatus).toBe("failed");
     expect(workEntryDisplayIndicatesToolFailure(failed!)).toBe(true);
     expect(liveWorkEntryLabel(failed!, undefined, false)).toBe("Failed git");
   });
 
   it("is not counted in Ran N commands", () => {
-    const work = workOf([bash("c1", "ls"), bash("c2", "git push", notRun), bash("c3", "pwd")]);
+    const work = workOf([
+      bash("c1", "ls"),
+      bash("c2", "git push", notRun),
+      bash("c3", "pwd"),
+    ]);
     expect(describeWork(work)?.text).toBe("Ran 2 commands");
-    expect(summarizeToolGroup(work)).toEqual({ summary: "Ran 2 commands", hasFailure: false });
+    expect(summarizeToolGroup(work)).toEqual({
+      summary: "Ran 2 commands",
+      hasFailure: false,
+    });
     const none = workOf([bash("c1", "git push", notRun)]);
     expect(describeWork(none)?.text).toBe("Did not run 1 command");
     expect(summarizeToolGroup(none)).toEqual({

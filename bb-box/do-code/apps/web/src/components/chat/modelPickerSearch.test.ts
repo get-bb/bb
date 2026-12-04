@@ -210,8 +210,13 @@ const catalog: CatalogModel[] = [
   },
 ];
 
-function search(query: string, models: ReadonlyArray<CatalogModel> = catalog): string[] {
-  return rankModelPickerSearch(models, query, (model) => model).map((model) => model.name);
+function search(
+  query: string,
+  models: ReadonlyArray<CatalogModel> = catalog,
+): string[] {
+  return rankModelPickerSearch(models, query, (model) => model).map(
+    (model) => model.name,
+  );
 }
 
 describe("rankModelPickerSearch", () => {
@@ -272,13 +277,23 @@ describe("rankModelPickerSearch", () => {
       "Claude Opus 4.6",
       "Claude Opus 4.5",
     ]);
-    expect(search("opus 5")).toEqual(["Claude Opus 5.5", "Claude Opus 5", "Claude Opus 4.5"]);
+    expect(search("opus 5")).toEqual([
+      "Claude Opus 5.5",
+      "Claude Opus 5",
+      "Claude Opus 4.5",
+    ]);
     expect(search("opus 5.")).toEqual(["Claude Opus 5.5"]);
   });
 
   it("still ranks an exact name above newer models that extend it", () => {
-    expect(search("gpt-6 sol").slice(0, 2)).toEqual(["GPT-6 Sol", "GPT-6.1 Sol"]);
-    expect(search("claude opus 5").slice(0, 2)).toEqual(["Claude Opus 5", "Claude Opus 5.5"]);
+    expect(search("gpt-6 sol").slice(0, 2)).toEqual([
+      "GPT-6 Sol",
+      "GPT-6.1 Sol",
+    ]);
+    expect(search("claude opus 5").slice(0, 2)).toEqual([
+      "Claude Opus 5",
+      "Claude Opus 5.5",
+    ]);
     expect(search("Grok 4.6")[0]).toBe("Grok 4.6");
   });
 
@@ -309,6 +324,10 @@ describe("rankModelPickerSearch", () => {
   });
 
   it("follows the order it is given, including a user's custom model order", () => {
-    expect(search("grok", catalog.toReversed())).toEqual(["Grok 4.5", "Grok 4.6", "Grok 4.7"]);
+    expect(search("grok", catalog.toReversed())).toEqual([
+      "Grok 4.5",
+      "Grok 4.6",
+      "Grok 4.7",
+    ]);
   });
 });

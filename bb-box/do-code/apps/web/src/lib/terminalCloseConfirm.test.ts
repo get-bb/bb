@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const { confirmMock, readLocalApiMock } = vi.hoisted(() => {
-  const confirmMock = vi.fn<(message: string, options?: unknown) => Promise<boolean>>();
+  const confirmMock =
+    vi.fn<(message: string, options?: unknown) => Promise<boolean>>();
   const readLocalApiMock = vi.fn<
     () =>
       | {
-          dialogs: { confirm: (message: string, options?: unknown) => Promise<boolean> };
+          dialogs: {
+            confirm: (message: string, options?: unknown) => Promise<boolean>;
+          };
         }
       | undefined
   >();
@@ -16,7 +19,10 @@ vi.mock("~/localApi", () => ({
   readLocalApi: () => readLocalApiMock(),
 }));
 
-import { confirmTerminalClose, isTerminalCloseConfirmPending } from "./terminalCloseConfirm";
+import {
+  confirmTerminalClose,
+  isTerminalCloseConfirmPending,
+} from "./terminalCloseConfirm";
 
 describe("terminal close confirmation", () => {
   beforeEach(() => {
@@ -27,7 +33,9 @@ describe("terminal close confirmation", () => {
 
   it("tracks pending state until the confirmation settles", async () => {
     let settle: (value: boolean) => void = () => undefined;
-    confirmMock.mockImplementation(() => new Promise<boolean>((resolve) => (settle = resolve)));
+    confirmMock.mockImplementation(
+      () => new Promise<boolean>((resolve) => (settle = resolve)),
+    );
 
     expect(isTerminalCloseConfirmPending()).toBe(false);
 
@@ -59,7 +67,9 @@ describe("terminal close confirmation", () => {
   it("names every terminal in a multi-terminal close", async () => {
     confirmMock.mockResolvedValue(true);
 
-    await expect(confirmTerminalClose(["Terminal 1", "Development server"])).resolves.toBe(true);
+    await expect(
+      confirmTerminalClose(["Terminal 1", "Development server"]),
+    ).resolves.toBe(true);
     expect(confirmMock).toHaveBeenCalledWith(
       [
         "Close 2 terminals?",

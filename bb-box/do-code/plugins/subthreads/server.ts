@@ -62,7 +62,12 @@ const ChildrenDoc = doc<{
  * What the agent is told of a sub-thread's word, as the message that gives it a turn. The row
  * is for people; this is all the agent sees of it.
  */
-export const noteOf = ({ childId, title, outcome, text }: SubThreadReport): string => {
+export const noteOf = ({
+  childId,
+  title,
+  outcome,
+  text,
+}: SubThreadReport): string => {
   const told =
     outcome === "reported"
       ? `[Your sub-thread "${title}" (id ${childId}) has reported back. This is its report.]\n\n${text}`
@@ -70,11 +75,14 @@ export const noteOf = ({ childId, title, outcome, text }: SubThreadReport): stri
   return `${told}\n\n${NUDGE}`;
 };
 
-const live = (status: SubThreadStatus) => status === "working" || status === "waiting";
+const live = (status: SubThreadStatus) =>
+  status === "working" || status === "waiting";
 
 const titleOf = (task: string) => {
   const line = task.trim().split("\n")[0]!.trim();
-  return line.length > MAX_TITLE_CHARS ? `${line.slice(0, MAX_TITLE_CHARS - 1).trimEnd()}…` : line;
+  return line.length > MAX_TITLE_CHARS
+    ? `${line.slice(0, MAX_TITLE_CHARS - 1).trimEnd()}…`
+    : line;
 };
 
 function randomId(): string {
@@ -97,17 +105,24 @@ const view = ({
  * itself lists for a sub-thread of its own already names where it is answered, and keeps it:
  * so a request rises to the thread at the top, whatever the depth.
  */
-const raised = (child: Child, requests: readonly PendingRequest[]): PendingRequest[] =>
+const raised = (
+  child: Child,
+  requests: readonly PendingRequest[],
+): PendingRequest[] =>
   requests.map((request) => ({
     ...request,
     threadId: request.threadId ?? child.id,
     from: request.from ?? child.title,
   }));
 
-const sameRequests = (a: readonly PendingRequest[], b: readonly PendingRequest[]) =>
-  a.length === b.length && a.every((one, index) => one.id === b[index]!.id);
+const sameRequests = (
+  a: readonly PendingRequest[],
+  b: readonly PendingRequest[],
+) => a.length === b.length && a.every((one, index) => one.id === b[index]!.id);
 
-const STOP = [{ id: "stop", label: "Stop", confirm: "Stop this sub-thread's work?" }] as const;
+const STOP = [
+  { id: "stop", label: "Stop", confirm: "Stop this sub-thread's work?" },
+] as const;
 
 /**
  * Sub-threads: a thread hands a piece of work that stands on its own to another thread, which
@@ -133,10 +148,16 @@ export const subthreadsPlugin = definePlugin({
         try {
           const summary = await bb.call(threads.get, { threadId });
           if (summary.kind !== "sub" || summary.parentId === null) return;
-          await bb.call(subthreads.settled, { threadId: summary.parentId, childId: threadId });
+          await bb.call(subthreads.settled, {
+            threadId: summary.parentId,
+            childId: threadId,
+          });
         } catch (error) {
           // The thread or its parent was deleted in the meantime: there is nobody to tell.
-          bb.log.debug("a sub-thread's word was not carried", { threadId, error: String(error) });
+          bb.log.debug("a sub-thread's word was not carried", {
+            threadId,
+            error: String(error),
+          });
         }
       };
       bb.on(threads.idle, tell);
@@ -144,16 +165,25 @@ export const subthreadsPlugin = definePlugin({
       bb.on(threads.active, tell);
       bb.on(subthreads.outbound, async ({ threadId, childId, messageId }) => {
         try {
-          const { text } = await bb.call(subthreads.take, { threadId, messageId });
+          const { text } = await bb.call(subthreads.take, {
+            threadId,
+            messageId,
+          });
           if (text === null) return;
-          await bb.call(threads.send, { threadId: childId, text, requestId: messageId });
+          await bb.call(threads.send, {
+            threadId: childId,
+            text,
+            requestId: messageId,
+          });
         } catch (error) {
           bb.log.warn("a message to a sub-thread was not delivered", {
             childId,
             error: String(error),
           });
           // The parent listed it as working when it sent this. Have it look again.
-          await bb.call(subthreads.settled, { threadId, childId }).catch(() => {});
+          await bb
+            .call(subthreads.settled, { threadId, childId })
+            .catch(() => {});
         }
       });
     }
@@ -161,12 +191,17 @@ export const subthreadsPlugin = definePlugin({
     const thread = bb.thread;
     if (bb.realm !== "thread" || thread === null) {
       // The same kind as in a thread, so that every place says what can be done to one.
-      bb.add(resources.kind, { kind: "thread", label: "Sub-thread", actions: STOP });
+      bb.add(resources.kind, {
+        kind: "thread",
+        label: "Sub-thread",
+        actions: STOP,
+      });
       return;
     }
     const threadId = thread.id;
     const children = thread.doc(ChildrenDoc);
-    const known = async (childId: string) => (await children.get()).children[childId];
+    const known = async (childId: string) =>
+      (await children.get()).children[childId];
 
     const announce = () => {
       bb.emit(subthreads.changed, { threadId });
@@ -179,7 +214,9 @@ export const subthreadsPlugin = definePlugin({
       if (resourceId === null) return;
       await bb
         .call(resources.update, { threadId, resourceId, state: { status } })
-        .catch((error) => bb.log.warn("a sub-thread's resource was not updated", { error }));
+        .catch((error) =>
+          bb.log.warn("a sub-thread's resource was not updated", { error }),
+        );
     };
 
     /** Record how a sub-thread is getting on, and say so where it shows if that changed. */
@@ -211,10 +248,15 @@ export const subthreadsPlugin = definePlugin({
     const retell = () =>
       bb
         .call(threads.refresh, { threadId })
-        .catch((error) => bb.log.debug("the thread's status was not told again", { error }));
+        .catch((error) =>
+          bb.log.debug("the thread's status was not told again", { error }),
+        );
 
     /** Keep what a sub-thread waits on a person for, which this thread lists as its own. */
-    const ask = async (childId: string, requests: PendingRequest[]): Promise<void> => {
+    const ask = async (
+      childId: string,
+      requests: PendingRequest[],
+    ): Promise<void> => {
       const kept = (await known(childId))?.requests ?? [];
       if (sameRequests(kept, requests)) return;
       await children.update((state) => {
@@ -229,7 +271,10 @@ export const subthreadsPlugin = definePlugin({
      * is woken: the agent stopped it itself, or a person did and knows of it, and the list the
      * agent is shown says it was stopped. Returns undefined for one that had come to rest.
      */
-    const halt = async (child: Child, text: string): Promise<Child | undefined> => {
+    const halt = async (
+      child: Child,
+      text: string,
+    ): Promise<Child | undefined> => {
       if (!live(child.status)) return undefined;
       const now = bb.now();
       // Marked first: stopping it brings it to rest, which must not be taken for a failure.
@@ -292,7 +337,9 @@ export const subthreadsPlugin = definePlugin({
         await move(childId, "waiting");
         return;
       }
-      const last = state.messages.findLast((message) => message.role === "assistant");
+      const last = state.messages.findLast(
+        (message) => message.role === "assistant",
+      );
       if (last !== undefined && last.id === child.reported) {
         await move(childId, child.rested ?? "done");
         return;
@@ -324,7 +371,11 @@ export const subthreadsPlugin = definePlugin({
         key: `subthreads:${childId}:${last?.id ?? "none"}`,
       });
       const rested: SubThreadStatus =
-        outcome === "reported" ? "done" : outcome === "failed" ? "failed" : "stopped";
+        outcome === "reported"
+          ? "done"
+          : outcome === "failed"
+            ? "failed"
+            : "stopped";
       const lastId = last?.id ?? null;
       await move(childId, rested, (one) => {
         // Two looks at the same answer count as one report.
@@ -365,7 +416,8 @@ export const subthreadsPlugin = definePlugin({
       // It may have come to rest with word that has not arrived here yet: that is reported first.
       await settle(childId);
       const child = await known(childId);
-      if (child === undefined) fail("not_found", "This thread has no such sub-thread");
+      if (child === undefined)
+        fail("not_found", "This thread has no such sub-thread");
       const stopped = await halt(
         child!,
         caller.door === "agent"
@@ -386,9 +438,13 @@ export const subthreadsPlugin = definePlugin({
           // It may have come to rest with word that has not arrived here yet: that is kept.
           await settle(id);
           const now = await known(id);
-          if (now !== undefined) await halt(now, "It was stopped with the thread that started it.");
+          if (now !== undefined)
+            await halt(now, "It was stopped with the thread that started it.");
         } catch (error) {
-          bb.log.warn("a sub-thread was not stopped with its parent", { id, error: String(error) });
+          bb.log.warn("a sub-thread was not stopped with its parent", {
+            id,
+            error: String(error),
+          });
         }
       }
       return result;
@@ -402,10 +458,13 @@ export const subthreadsPlugin = definePlugin({
         const state = await children.get();
         return state.order.flatMap((id) => {
           const child = state.children[id];
-          return child !== undefined && live(child.status) ? (child.requests ?? []) : [];
+          return child !== undefined && live(child.status)
+            ? (child.requests ?? [])
+            : [];
         });
       },
-      watch: async (listener) => (await children.watch?.(listener)) ?? (() => {}),
+      watch: async (listener) =>
+        (await children.watch?.(listener)) ?? (() => {}),
     });
 
     bb.add(timeline.row, {
@@ -447,14 +506,20 @@ export const subthreadsPlugin = definePlugin({
           // A thread the agent put on the list by hand, which this thread did not start.
           return "This thread did not start that one, so it is not its to stop.";
         }
-        const stopped = await bb.call(subthreads.stop, { threadId, childId: id });
+        const stopped = await bb.call(subthreads.stop, {
+          threadId,
+          childId: id,
+        });
         return `"${stopped.title}" is ${stopped.status}.`;
       },
     });
 
-    const text = (value: string) => ({ output: [{ type: "text" as const, text: value }] });
+    const text = (value: string) => ({
+      output: [{ type: "text" as const, text: value }],
+    });
     const refuse = (value: string) => ({ ...text(value), isError: true });
-    const describe = (child: Child) => `- ${child.id} [${child.status}] ${child.title}`;
+    const describe = (child: Child) =>
+      `- ${child.id} [${child.status}] ${child.title}`;
 
     /** What a sub-thread runs on, where the agent chose: absent, the person's default. */
     type RunsOn = { model?: string; thinking?: ThinkingLevel };
@@ -462,14 +527,20 @@ export const subthreadsPlugin = definePlugin({
     const listModels = async () => {
       const offered = await bb.call(models.list, {});
       const lines = offered.models.map((model) => {
-        const levels = model.thinking?.length ? ` thinking: ${model.thinking.join("/")}` : "";
+        const levels = model.thinking?.length
+          ? ` thinking: ${model.thinking.join("/")}`
+          : "";
         const images = model.images === false ? " no images" : "";
         return `- ${model.id} (${model.name})${levels}${images}`;
       });
       return text(`Default: ${offered.default}\n${lines.join("\n")}`);
     };
 
-    const start = async (task: string, wanted: string | undefined, runsOn: RunsOn) => {
+    const start = async (
+      task: string,
+      wanted: string | undefined,
+      runsOn: RunsOn,
+    ) => {
       const info = await thread.info();
       if (info.parentId !== null) {
         return refuse(
@@ -504,7 +575,9 @@ export const subthreadsPlugin = definePlugin({
       }
       const childId = created.id;
       // The thread is named for people, who see it in their list. Not worth failing for.
-      await bb.call(threads.update, { threadId: childId, title }).catch(() => {});
+      await bb
+        .call(threads.update, { threadId: childId, title })
+        .catch(() => {});
       const resource = await bb
         .call(resources.track, {
           threadId,
@@ -516,7 +589,9 @@ export const subthreadsPlugin = definePlugin({
           state: { status: "working" },
         })
         .catch((error) => {
-          bb.log.warn("a sub-thread was not put on the list of resources", { error });
+          bb.log.warn("a sub-thread was not put on the list of resources", {
+            error,
+          });
           return null;
         });
       const now = bb.now();
@@ -553,9 +628,15 @@ export const subthreadsPlugin = definePlugin({
     const message = async (childId: string, said: string) => {
       const state = await children.get();
       const child = state.children[childId];
-      if (child === undefined) return refuse(`There is no sub-thread ${childId}. Use list.`);
-      const working = Object.values(state.children).filter((one) => one.status === "working");
-      if (child.status !== "working" && working.length >= MAX_WORKING_SUBTHREADS) {
+      if (child === undefined)
+        return refuse(`There is no sub-thread ${childId}. Use list.`);
+      const working = Object.values(state.children).filter(
+        (one) => one.status === "working",
+      );
+      if (
+        child.status !== "working" &&
+        working.length >= MAX_WORKING_SUBTHREADS
+      ) {
         return refuse(
           `There are already ${MAX_WORKING_SUBTHREADS} sub-threads at work. Wait for one to report, or stop one.`,
         );
@@ -586,7 +667,8 @@ export const subthreadsPlugin = definePlugin({
           const state = await children.get().catch(() => null);
           const at = (state?.order ?? []).flatMap((id) => {
             const child = state!.children[id];
-            return child !== undefined && (live(child.status) || child.status === "stopped")
+            return child !== undefined &&
+              (live(child.status) || child.status === "stopped")
               ? [describe(child)]
               : [];
           });
@@ -594,7 +676,9 @@ export const subthreadsPlugin = definePlugin({
             "You can hand work to sub-threads with the `subthread` tool. A sub-thread is a thread of its own, with its own agent, that works in the background and reports back to you. Use one for a piece of work that takes many steps and stands on its own and can run beside this conversation, such as research, comparing options or a change to code in a worktree of its own, and start several when the pieces do not depend on each other. Do not use one for something quick, or for something you must know before you can reply.",
             "A sub-thread starts with nothing but the task you give it: it knows nothing of this conversation. So the task must say everything it needs: where the work lives (the machine, the folder, the repository and branch), what to do, and what to report back.",
             "After starting them, say in a sentence what you started, and do not wait: each report reaches you by itself when it is ready and gives you a turn then. Do not poll, and do not do the same work yourself in the meantime.",
-            ...(at.length === 0 ? [] : ["Your sub-threads that have not reported:", ...at]),
+            ...(at.length === 0
+              ? []
+              : ["Your sub-threads that have not reported:", ...at]),
           ].join("\n");
         }),
       ],
@@ -615,12 +699,20 @@ export const subthreadsPlugin = definePlugin({
               Type.Literal("models"),
             ]),
             id: Type.Optional(
-              Type.String({ description: "A sub-thread's id, from start or list" }),
+              Type.String({
+                description: "A sub-thread's id, from start or list",
+              }),
             ),
-            title: Type.Optional(Type.String({ description: "A few words to call it by" })),
-            task: Type.Optional(Type.String({ description: "What it should do and report back" })),
+            title: Type.Optional(
+              Type.String({ description: "A few words to call it by" }),
+            ),
+            task: Type.Optional(
+              Type.String({ description: "What it should do and report back" }),
+            ),
             model: Type.Optional(
-              Type.String({ description: 'For start: `provider/model`, from "models"' }),
+              Type.String({
+                description: 'For start: `provider/model`, from "models"',
+              }),
             ),
             thinking: Type.Optional(
               Type.Union(
@@ -645,7 +737,10 @@ export const subthreadsPlugin = definePlugin({
               if ((await known(args.id)) === undefined) {
                 return refuse(`There is no sub-thread ${args.id}. Use list.`);
               }
-              const stopped = await bb.call(subthreads.stop, { threadId, childId: args.id });
+              const stopped = await bb.call(subthreads.stop, {
+                threadId,
+                childId: args.id,
+              });
               return text(
                 stopped.status === "stopped"
                   ? `Stopped sub-thread ${stopped.id}, "${stopped.title}".`
@@ -655,7 +750,9 @@ export const subthreadsPlugin = definePlugin({
             const task = args.task?.trim() ?? "";
             if (task === "") return refuse(`${args.action} needs a task`);
             if (task.length > MAX_TASK_CHARS) {
-              return refuse(`A task can be at most ${MAX_TASK_CHARS} characters.`);
+              return refuse(
+                `A task can be at most ${MAX_TASK_CHARS} characters.`,
+              );
             }
             if (args.action === "message") {
               if (args.id === undefined) return refuse("message needs an id");
@@ -664,7 +761,9 @@ export const subthreadsPlugin = definePlugin({
             const model = args.model?.trim();
             return start(task, args.title, {
               ...(model ? { model } : {}),
-              ...(args.thinking === undefined ? {} : { thinking: args.thinking }),
+              ...(args.thinking === undefined
+                ? {}
+                : { thinking: args.thinking }),
             });
           },
         }),

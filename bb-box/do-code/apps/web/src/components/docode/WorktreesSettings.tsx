@@ -60,12 +60,16 @@ export function WorktreesSettings() {
 
 function WorktreesPage({ state }: { readonly state: DoCodeMe }) {
   const [sizes, setSizes] = useState(false);
-  const list = useApiQuery(`worktrees:${sizes}`, (signal) => worktreesApi.list(sizes, signal));
+  const list = useApiQuery(`worktrees:${sizes}`, (signal) =>
+    worktreesApi.list(sizes, signal),
+  );
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [asking, setAsking] = useState<Worktree[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<ReadonlyArray<WorktreeOutcome> | null>(null);
+  const [outcome, setOutcome] = useState<ReadonlyArray<WorktreeOutcome> | null>(
+    null,
+  );
 
   const all = list.data?.worktrees ?? [];
   const picked = all.filter((one) => selected.has(keyOf(one)));
@@ -93,7 +97,9 @@ function WorktreesPage({ state }: { readonly state: DoCodeMe }) {
       setOutcome(results);
       setSelected(new Set());
       const gone = new Set(
-        results.filter((one) => one.outcome === "removed").map((one) => keyOf(one)),
+        results
+          .filter((one) => one.outcome === "removed")
+          .map((one) => keyOf(one)),
       );
       if (list.data !== undefined && gone.size > 0) {
         list.setData({
@@ -113,7 +119,10 @@ function WorktreesPage({ state }: { readonly state: DoCodeMe }) {
     <>
       {/* The page's own buttons, over its list: they wrap on a narrow screen. The list's
           section has the page's name, so it is not said twice. */}
-      <div className="-mb-6 flex flex-wrap items-center justify-end gap-2" data-worktrees-actions>
+      <div
+        className="-mb-6 flex flex-wrap items-center justify-end gap-2"
+        data-worktrees-actions
+      >
         <Button
           size="sm"
           variant="ghost"
@@ -132,13 +141,19 @@ function WorktreesPage({ state }: { readonly state: DoCodeMe }) {
           size="sm"
           variant="destructive"
           // Said in words, not a spinner alone: a spinner on its own does not say what is going on.
-          label={busy ? "Removing…" : `Remove${picked.length > 0 ? ` ${picked.length}` : ""}`}
+          label={
+            busy
+              ? "Removing…"
+              : `Remove${picked.length > 0 ? ` ${picked.length}` : ""}`
+          }
           isDisabled={busy || picked.length === 0}
           onClick={() => setAsking(picked)}
         />
       </div>
       <SettingsSection title="Worktrees" hideTitle>
-        {list.error !== null ? <SettingsError>{list.error.message}</SettingsError> : null}
+        {list.error !== null ? (
+          <SettingsError>{list.error.message}</SettingsError>
+        ) : null}
         {error !== null ? <SettingsError>{error}</SettingsError> : null}
         {outcome !== null ? <OutcomeLines results={outcome} /> : null}
         {list.data === undefined ? (
@@ -253,7 +268,10 @@ function MachineTable({
                       className="block max-w-full truncate"
                       onClick={(event) => {
                         event.preventDefault();
-                        void navigate({ to: "/$threadId", params: { threadId: one.thread!.id } });
+                        void navigate({
+                          to: "/$threadId",
+                          params: { threadId: one.thread!.id },
+                        });
                       }}
                     >
                       {one.thread.title ?? "Private thread"}
@@ -264,7 +282,9 @@ function MachineTable({
                     </span>
                   )}
                   {one.thread?.archivedAt != null ? (
-                    <div className="text-xs text-muted-foreground">Archived</div>
+                    <div className="text-xs text-muted-foreground">
+                      Archived
+                    </div>
                   ) : one.thread?.settledAt != null ? (
                     <div className="text-xs text-muted-foreground">Settled</div>
                   ) : null}
@@ -277,7 +297,10 @@ function MachineTable({
                       rel="noreferrer"
                       className="whitespace-nowrap"
                     >
-                      #{one.pr.number} <span className="text-muted-foreground">{one.pr.state}</span>
+                      #{one.pr.number}{" "}
+                      <span className="text-muted-foreground">
+                        {one.pr.state}
+                      </span>
                     </Link>
                   ) : (
                     <span className="text-muted-foreground">—</span>
@@ -290,7 +313,9 @@ function MachineTable({
                   {one.size === null ? "—" : formatBytes(one.size)}
                 </TableCell>
                 <TableCell className="text-right tabular-nums text-muted-foreground">
-                  {one.lastActivity === null ? "—" : formatAgo(one.lastActivity)}
+                  {one.lastActivity === null
+                    ? "—"
+                    : formatAgo(one.lastActivity)}
                 </TableCell>
               </TableRow>
             ))}
@@ -304,15 +329,20 @@ function MachineTable({
 function Changes({ worktree }: { readonly worktree: Worktree }) {
   const parts: { text: string; strong: boolean }[] = [];
   if (worktree.inUse) parts.push({ text: "in use", strong: true });
-  if (worktree.dirty > 0) parts.push({ text: `${worktree.dirty} uncommitted`, strong: true });
-  if ((worktree.ahead ?? 0) > 0) parts.push({ text: `${worktree.ahead} ahead`, strong: false });
-  if (parts.length === 0) return <span className="text-muted-foreground">—</span>;
+  if (worktree.dirty > 0)
+    parts.push({ text: `${worktree.dirty} uncommitted`, strong: true });
+  if ((worktree.ahead ?? 0) > 0)
+    parts.push({ text: `${worktree.ahead} ahead`, strong: false });
+  if (parts.length === 0)
+    return <span className="text-muted-foreground">—</span>;
   return (
     <>
       {parts.map((part, index) => (
         <span
           key={part.text}
-          className={part.strong ? "text-warning-foreground" : "text-muted-foreground"}
+          className={
+            part.strong ? "text-warning-foreground" : "text-muted-foreground"
+          }
         >
           {index > 0 ? ", " : ""}
           {part.text}
@@ -322,13 +352,21 @@ function Changes({ worktree }: { readonly worktree: Worktree }) {
   );
 }
 
-function OutcomeLines({ results }: { readonly results: ReadonlyArray<WorktreeOutcome> }) {
+function OutcomeLines({
+  results,
+}: {
+  readonly results: ReadonlyArray<WorktreeOutcome>;
+}) {
   const notable = results.filter((one) => one.outcome !== "removed");
   return (
     <div className="px-3 py-2 text-sm sm:px-4" data-worktrees-outcome>
       <p className="text-foreground">{summarize(results)}</p>
       {notable.map((one) => (
-        <p key={keyOf(one)} className="truncate text-xs text-muted-foreground" title={one.path}>
+        <p
+          key={keyOf(one)}
+          className="truncate text-xs text-muted-foreground"
+          title={one.path}
+        >
           {one.path.split("/").slice(-2).join("/")}: {one.reason}
         </p>
       ))}
@@ -432,14 +470,18 @@ function RulesSection({
         </DisabledReason>
       }
     >
-      {toggleRow("Thread deleted", value.threadDeleted, (on) => ({ threadDeleted: on }))}
+      {toggleRow("Thread deleted", value.threadDeleted, (on) => ({
+        threadDeleted: on,
+      }))}
       {toggleRow(
         "Archived or settled",
         value.archivedDays !== null,
         (on) => ({ archivedDays: on ? DEFAULTS.archivedDays : null }),
         { value: value.archivedDays, unit: "days", key: "archivedDays" },
       )}
-      {toggleRow("Pull request merged", value.prMerged, (on) => ({ prMerged: on }))}
+      {toggleRow("Pull request merged", value.prMerged, (on) => ({
+        prMerged: on,
+      }))}
       {toggleRow(
         "Idle",
         value.idleDays !== null,
@@ -455,8 +497,11 @@ function RulesSection({
       <SettingsError>{error}</SettingsError>
       {lastRun !== null && lastRunAt !== null ? (
         <SettingsNote className="px-3 py-3 sm:px-4">
-          Last run {formatAgo(lastRunAt) === "now" ? "just now" : `${formatAgo(lastRunAt)} ago`}:{" "}
-          {summarize(lastRun)}
+          Last run{" "}
+          {formatAgo(lastRunAt) === "now"
+            ? "just now"
+            : `${formatAgo(lastRunAt)} ago`}
+          : {summarize(lastRun)}
         </SettingsNote>
       ) : null}
       {lastRun !== null ? <RunLines results={lastRun} /> : null}
@@ -464,7 +509,11 @@ function RulesSection({
   );
 }
 
-function RunLines({ results }: { readonly results: ReadonlyArray<WorktreeOutcome> }) {
+function RunLines({
+  results,
+}: {
+  readonly results: ReadonlyArray<WorktreeOutcome>;
+}) {
   if (results.length === 0) return null;
   return (
     <ul className="px-3 pb-3 sm:px-4" aria-label="Last run">

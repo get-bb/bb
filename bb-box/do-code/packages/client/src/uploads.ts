@@ -5,7 +5,11 @@
 import { isUploadId, MAX_MESSAGE_FILE_BYTES } from "@do-code/protocol";
 
 /** Where to post one upload's bytes: an address signed for the person (absolute in bb box). */
-export type UploadPlace = { readonly id: string; readonly url: string; readonly expiresAt: number };
+export type UploadPlace = {
+  readonly id: string;
+  readonly url: string;
+  readonly expiresAt: number;
+};
 
 export type Uploads = {
   /**
@@ -32,7 +36,9 @@ export function createUploads(options: {
     async place(sizeBytes, contentType, name, placeOptions) {
       const place = (await options.call("uploads.place", {
         size: Math.min(sizeBytes, MAX_MESSAGE_FILE_BYTES),
-        ...(contentType === undefined || contentType === "" ? {} : { contentType }),
+        ...(contentType === undefined || contentType === ""
+          ? {}
+          : { contentType }),
         ...(name === undefined || name.trim() === "" ? {} : { name }),
         ...(placeOptions?.brief === true ? { brief: true } : {}),
       })) as UploadPlace;

@@ -22,7 +22,11 @@ export type Refusals = { count: number; since: number | undefined };
 export const noRefusals = (): Refusals => ({ count: 0, since: undefined });
 
 /** The count after one more try: `refused` when the upgrade was answered 401. */
-export function afterTry(before: Refusals, refused: boolean, now: number): Refusals {
+export function afterTry(
+  before: Refusals,
+  refused: boolean,
+  now: number,
+): Refusals {
   if (!refused) return noRefusals();
   return { count: before.count + 1, since: before.since ?? now };
 }

@@ -8,10 +8,23 @@ import {
   threads,
   timeline,
 } from "@do-code/plugin";
-import { defineTool, section, type ToolRegistration, Type } from "@do-code/plugin/agent";
+import {
+  defineTool,
+  section,
+  type ToolRegistration,
+  Type,
+} from "@do-code/plugin/agent";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
-import { type Json, MAX_SECRET_CHARS, type PendingRequest } from "@do-code/protocol";
-import { BlockedAddressError, checkAddress, guardedFetch } from "@do-code/runtime";
+import {
+  type Json,
+  MAX_SECRET_CHARS,
+  type PendingRequest,
+} from "@do-code/protocol";
+import {
+  BlockedAddressError,
+  checkAddress,
+  guardedFetch,
+} from "@do-code/runtime";
 import { readConfig } from "@do-code/server";
 import {
   McpClient,
@@ -81,16 +94,21 @@ type Ask = {
   authorizationUrl?: string;
   createdAt: number;
 };
-const AsksDoc = doc<{ asks: Record<string, Ask>; closed: string[] }>("connectors.asks", () => ({
-  asks: {},
-  closed: [],
-}));
+const AsksDoc = doc<{ asks: Record<string, Ask>; closed: string[] }>(
+  "connectors.asks",
+  () => ({
+    asks: {},
+    closed: [],
+  }),
+);
 
 type ConnectorRecord = Omit<Connector, "id">;
 type ConnectorsState = { connectors: Record<string, ConnectorRecord> };
 
 /** What connectors the server has and how they are doing. Holds nothing secret. */
-const ConnectorsDoc = doc<ConnectorsState>("connectors.list", () => ({ connectors: {} }));
+const ConnectorsDoc = doc<ConnectorsState>("connectors.list", () => ({
+  connectors: {},
+}));
 
 /**
  * Credentials and cached tool definitions. Kept in a table of the store actor's own
@@ -125,18 +143,24 @@ const slug = (value: string) =>
 
 /** A provider-safe tool name, at most 64 characters, that says which connector a tool is from. */
 export function connectorToolName(connector: string, tool: string): string {
-  return `${slug(connector)}__${tool.replace(/[^A-Za-z0-9_-]/g, "_")}`.slice(0, 64);
+  return `${slug(connector)}__${tool.replace(/[^A-Za-z0-9_-]/g, "_")}`.slice(
+    0,
+    64,
+  );
 }
 
 /** How a connector is doing, in a few words. */
 function stateOf(connector: ConnectorRecord): string {
   if (!connector.enabled) return "turned off";
-  if (connector.status === "needs_auth") return "waiting for someone to sign in";
-  if (connector.status === "error") return `not connected: ${connector.error ?? "no answer"}`;
+  if (connector.status === "needs_auth")
+    return "waiting for someone to sign in";
+  if (connector.status === "error")
+    return `not connected: ${connector.error ?? "no answer"}`;
   return `connected, ${connector.tools.length} tool${connector.tools.length === 1 ? "" : "s"}`;
 }
 
-const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const reason = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
 
 /** A call that failed, as the operations answer it: the shape of an MCP tool result. */
 const problem = (text: string) => ({
@@ -149,7 +173,9 @@ const APP_SCHEME = "ui://";
 
 const uiOf = (tool: McpTool): Record<string, unknown> => {
   const ui = tool._meta?.ui;
-  return ui !== null && typeof ui === "object" ? (ui as Record<string, unknown>) : {};
+  return ui !== null && typeof ui === "object"
+    ? (ui as Record<string, unknown>)
+    : {};
 };
 
 /**
@@ -158,7 +184,9 @@ const uiOf = (tool: McpTool): Record<string, unknown> => {
  */
 function appUriOf(tool: McpTool): string | undefined {
   const uri = uiOf(tool).resourceUri ?? tool._meta?.["ui/resourceUri"];
-  return typeof uri === "string" && uri.startsWith(APP_SCHEME) ? uri : undefined;
+  return typeof uri === "string" && uri.startsWith(APP_SCHEME)
+    ? uri
+    : undefined;
 }
 
 /** Whether a tool's app may call it. A tool that says who it is for and leaves apps out is not. */
@@ -172,7 +200,11 @@ function capped(content: unknown[]): unknown[] {
   let left = MAX_RESULT_CHARS;
   let cut = false;
   const kept: unknown[] = [];
-  for (const block of content as { type?: string; text?: string; data?: string }[]) {
+  for (const block of content as {
+    type?: string;
+    text?: string;
+    data?: string;
+  }[]) {
     const size = (block.text ?? block.data ?? "").length;
     if (size <= left) {
       kept.push(block);
@@ -266,7 +298,10 @@ export const connectorsPlugin = definePlugin({
         return row === undefined ? {} : (JSON.parse(row.value) as Secrets);
       };
 
-      const saveSecrets = async (id: string, change: (secrets: Secrets) => Secrets) => {
+      const saveSecrets = async (
+        id: string,
+        change: (secrets: Secrets) => Secrets,
+      ) => {
         const next = change(await secretsOf(id));
         await sql.run(
           "INSERT INTO connectors_secrets (id, value) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET value = excluded.value",
@@ -290,11 +325,14 @@ export const connectorsPlugin = definePlugin({
             ? {}
             : {
                 clientId: client.id,
-                ...(client.secret === undefined ? {} : { clientSecret: client.secret }),
+                ...(client.secret === undefined
+                  ? {}
+                  : { clientSecret: client.secret }),
               }),
           store: {
             load: async () => (await secretsOf(id)).oauth,
-            save: (state) => saveSecrets(id, (secrets) => ({ ...secrets, oauth: state })),
+            save: (state) =>
+              saveSecrets(id, (secrets) => ({ ...secrets, oauth: state })),
           },
           onRedirect,
         });
@@ -317,7 +355,13 @@ export const connectorsPlugin = definePlugin({
             authProvider:
               secrets.headers === undefined && secrets.redirectUrl !== undefined
                 ? adaptOAuthProvider(
-                    oauth(id, url, secrets.redirectUrl, secrets.client, onRedirect),
+                    oauth(
+                      id,
+                      url,
+                      secrets.redirectUrl,
+                      secrets.client,
+                      onRedirect,
+                    ),
                   )
                 : undefined,
           }),
@@ -360,7 +404,8 @@ export const connectorsPlugin = definePlugin({
 
       const get = async (id: string): Promise<Connector> => {
         const found = (await all()).find((connector) => connector.id === id);
-        if (found === undefined) throw new ConnectorError("There is no such connector.");
+        if (found === undefined)
+          throw new ConnectorError("There is no such connector.");
         return found;
       };
 
@@ -391,15 +436,25 @@ export const connectorsPlugin = definePlugin({
         let outcome: Pick<ConnectorRecord, "status" | "error">;
         let tools: McpTool[] = [];
         try {
-          const client = await open(id, connector.url, (url) => void (authorization = url));
+          const client = await open(
+            id,
+            connector.url,
+            (url) => void (authorization = url),
+          );
           try {
-            tools = (await client.listTools()).slice(0, MAX_TOOLS_PER_CONNECTOR);
+            tools = (await client.listTools()).slice(
+              0,
+              MAX_TOOLS_PER_CONNECTOR,
+            );
           } finally {
             await client.close().catch(() => {});
           }
           outcome = { status: "connected", error: null };
         } catch (error) {
-          if (error instanceof McpOAuthAuthorizationRequiredError && authorization !== undefined) {
+          if (
+            error instanceof McpOAuthAuthorizationRequiredError &&
+            authorization !== undefined
+          ) {
             outcome = { status: "needs_auth", error: null };
           } else {
             const secrets = await secretsOf(id);
@@ -451,7 +506,8 @@ export const connectorsPlugin = definePlugin({
         try {
           return await work();
         } catch (error) {
-          if (error instanceof ConnectorError) return fail("invalid", error.message);
+          if (error instanceof ConnectorError)
+            return fail("invalid", error.message);
           throw error;
         }
       };
@@ -462,10 +518,18 @@ export const connectorsPlugin = definePlugin({
        * only in the owner's threads; a thread no person started (the host's own) is the
        * server's, and changes them. Connectors have no person's own scope.
        */
-      const ownersOnly = async (caller: { role: string; door: string; user: string | null }) => {
+      const ownersOnly = async (caller: {
+        role: string;
+        door: string;
+        user: string | null;
+      }) => {
         if (caller.role !== "member") return;
-        if (caller.door !== "agent") deny("Only the owner changes the server's connectors.");
-        if (caller.user !== null && (await bb.person(caller.user))?.role !== "owner") {
+        if (caller.door !== "agent")
+          deny("Only the owner changes the server's connectors.");
+        if (
+          caller.user !== null &&
+          (await bb.person(caller.user))?.role !== "owner"
+        ) {
           deny(OWNER_ONLY);
         }
       };
@@ -477,13 +541,17 @@ export const connectorsPlugin = definePlugin({
           await ownersOnly(caller);
           const name = input.name.trim();
           if (!name || name.length > 60)
-            throw new ConnectorError("Give the connector a name of up to 60 characters.");
+            throw new ConnectorError(
+              "Give the connector a name of up to 60 characters.",
+            );
           let url: URL;
           try {
             url = checkAddress(input.url.trim(), config.allowPrivateHosts);
           } catch (error) {
             throw new ConnectorError(
-              error instanceof BlockedAddressError ? error.message : `"${input.url}" is not a URL.`,
+              error instanceof BlockedAddressError
+                ? error.message
+                : `"${input.url}" is not a URL.`,
             );
           }
           // Starts with a letter so that it is never mistaken for a number, as "12345678" or
@@ -495,7 +563,11 @@ export const connectorsPlugin = definePlugin({
             if (Object.hasOwn(state.connectors, id)) return undefined;
             if (Object.keys(state.connectors).length >= MAX_CONNECTORS)
               return `There are already ${MAX_CONNECTORS} connectors. Remove one first.`;
-            if (Object.values(state.connectors).some((other) => slug(other.name) === slug(name)))
+            if (
+              Object.values(state.connectors).some(
+                (other) => slug(other.name) === slug(name),
+              )
+            )
               return `There is already a connector called "${name}".`;
             state.connectors[id] = {
               name,
@@ -516,7 +588,12 @@ export const connectorsPlugin = definePlugin({
             token
               ? { headers: { authorization: `Bearer ${token}` } }
               : clientId
-                ? { client: { id: clientId, ...(clientSecret ? { secret: clientSecret } : {}) } }
+                ? {
+                    client: {
+                      id: clientId,
+                      ...(clientSecret ? { secret: clientSecret } : {}),
+                    },
+                  }
                 : {},
           );
           return connect(id, caller.user, askedIn(caller));
@@ -532,64 +609,95 @@ export const connectorsPlugin = definePlugin({
 
       bb.implement(connectors.authorize, ({ code, state }, { caller }) =>
         answer(async () => {
-          const waiting = new ConnectorError("No connector is waiting for that sign-in.");
+          const waiting = new ConnectorError(
+            "No connector is waiting for that sign-in.",
+          );
           let found: { connector: Connector; secrets: Secrets } | undefined;
           for (const connector of await all()) {
             const secrets = await secretsOf(connector.id);
-            if (state !== "" && secrets.pending?.state === state) found = { connector, secrets };
+            if (state !== "" && secrets.pending?.state === state)
+              found = { connector, secrets };
           }
-          if (found === undefined || found.secrets.redirectUrl === undefined) throw waiting;
+          if (found === undefined || found.secrets.redirectUrl === undefined)
+            throw waiting;
           const { connector, secrets } = found;
           // This call may have come through the app's callback, which checks nothing about who
           // is a member of what. Whoever started the sign-in was one, so it has to be them.
           if (caller.user === null || caller.user !== secrets.pending?.user)
-            return deny("Only the person who started this sign-in can finish it.");
+            return deny(
+              "Only the person who started this sign-in can finish it.",
+            );
           try {
             await authorizeMcp(
-              oauth(connector.id, connector.url, secrets.redirectUrl!, secrets.client, () => {}),
-              { serverUrl: connector.url, authorizationCode: code, fetch: mcpFetch },
+              oauth(
+                connector.id,
+                connector.url,
+                secrets.redirectUrl!,
+                secrets.client,
+                () => {},
+              ),
+              {
+                serverUrl: connector.url,
+                authorizationCode: code,
+                fetch: mcpFetch,
+              },
             );
           } catch (error) {
-            throw new ConnectorError(`The sign-in could not be completed: ${reason(error)}`);
+            throw new ConnectorError(
+              `The sign-in could not be completed: ${reason(error)}`,
+            );
           }
           const outcome = await connect(connector.id, caller.user);
           // The agent that asked for this sign-in is told, in its thread, how it went.
           const thread = secrets.pending?.askedIn;
           if (thread !== undefined) {
             await bb
-              .call(connectors.signedIn, { threadId: thread, connector: outcome.connector })
+              .call(connectors.signedIn, {
+                threadId: thread,
+                connector: outcome.connector,
+              })
               .catch((error: unknown) =>
-                bb.log.warn("The thread that asked for a sign-in could not be told", {
-                  reason: reason(error),
-                }),
+                bb.log.warn(
+                  "The thread that asked for a sign-in could not be told",
+                  {
+                    reason: reason(error),
+                  },
+                ),
               );
           }
           return outcome;
         }),
       );
 
-      bb.implement(connectors.setEnabled, ({ connectorId, enabled }, { caller }) =>
-        answer(async () => {
-          await ownersOnly(caller);
-          const found = await list.update((state) => {
-            if (!Object.hasOwn(state.connectors, connectorId)) return false;
-            state.connectors[connectorId]!.enabled = enabled;
-            return true;
-          });
-          if (!found) throw new ConnectorError("There is no such connector.");
-          told();
-          return get(connectorId);
-        }),
+      bb.implement(
+        connectors.setEnabled,
+        ({ connectorId, enabled }, { caller }) =>
+          answer(async () => {
+            await ownersOnly(caller);
+            const found = await list.update((state) => {
+              if (!Object.hasOwn(state.connectors, connectorId)) return false;
+              state.connectors[connectorId]!.enabled = enabled;
+              return true;
+            });
+            if (!found) throw new ConnectorError("There is no such connector.");
+            told();
+            return get(connectorId);
+          }),
       );
 
       bb.implement(connectors.remove, ({ connectorId }, { caller }) =>
         answer(async () => {
           await ownersOnly(caller);
           await get(connectorId);
-          await list.update((state) => void delete state.connectors[connectorId]);
+          await list.update(
+            (state) => void delete state.connectors[connectorId],
+          );
           drop(connectorId);
           await prepare();
-          await sql.run("DELETE FROM connectors_secrets WHERE id = ?", connectorId);
+          await sql.run(
+            "DELETE FROM connectors_secrets WHERE id = ?",
+            connectorId,
+          );
           told();
           return { removed: true };
         }),
@@ -607,12 +715,15 @@ export const connectorsPlugin = definePlugin({
               name: connectorToolName(connector.name, tool.name),
               tool: tool.name,
               description: `[${connector.name}] ${tool.description ?? tool.title ?? tool.name}`,
-              ...(appUriOf(tool) === undefined ? {} : { app: { uri: appUriOf(tool)! } }),
+              ...(appUriOf(tool) === undefined
+                ? {}
+                : { app: { uri: appUriOf(tool)! } }),
               // Providers need an object schema, and some reject one without `properties`.
               parameters: {
                 ...tool.inputSchema,
                 type: "object",
-                properties: (tool.inputSchema.properties as object | undefined) ?? {},
+                properties:
+                  (tool.inputSchema.properties as object | undefined) ?? {},
               },
             });
           }
@@ -625,7 +736,8 @@ export const connectorsPlugin = definePlugin({
         connector: Connector,
         work: (client: McpClient) => Promise<T>,
       ): Promise<T> => {
-        const attempt = async () => work(await clientOf(connector.id, connector.url));
+        const attempt = async () =>
+          work(await clientOf(connector.id, connector.url));
         try {
           return await attempt();
         } catch (error) {
@@ -647,10 +759,15 @@ export const connectorsPlugin = definePlugin({
         args: Record<string, unknown>,
         signal: AbortSignal | undefined,
       ) => {
-        const connector = (await all()).find((other) => other.id === connectorId);
-        if (connector === undefined) return problem("That connector has been removed.");
+        const connector = (await all()).find(
+          (other) => other.id === connectorId,
+        );
+        if (connector === undefined)
+          return problem("That connector has been removed.");
         if (!connector.enabled)
-          return problem(`${connector.name} is turned off. Its tools are not yours for now.`);
+          return problem(
+            `${connector.name} is turned off. Its tools are not yours for now.`,
+          );
         try {
           const result = await reach(connector, (client) =>
             client.callTool(tool, args, { signal }),
@@ -668,21 +785,29 @@ export const connectorsPlugin = definePlugin({
         }
       };
 
-      bb.implement(connectors.callTool, ({ connectorId, tool, arguments: args }, { signal }) =>
-        callTool(connectorId, tool, args, signal),
+      bb.implement(
+        connectors.callTool,
+        ({ connectorId, tool, arguments: args }, { signal }) =>
+          callTool(connectorId, tool, args, signal),
       );
 
       bb.implement(connectors.appResource, ({ connectorId, uri }, { signal }) =>
         answer(async () => {
           // Any other address is a resource of the service that nobody asked to be shown.
           if (!uri.startsWith(APP_SCHEME))
-            throw new ConnectorError("Only a ui:// resource can be shown as an app.");
+            throw new ConnectorError(
+              "Only a ui:// resource can be shown as an app.",
+            );
           const connector = await get(connectorId);
-          if (!connector.enabled) throw new ConnectorError(`${connector.name} is turned off.`);
+          if (!connector.enabled)
+            throw new ConnectorError(`${connector.name} is turned off.`);
           let contents;
           try {
-            contents = (await reach(connector, (client) => client.readResource(uri, { signal })))
-              .contents;
+            contents = (
+              await reach(connector, (client) =>
+                client.readResource(uri, { signal }),
+              )
+            ).contents;
           } catch (error) {
             throw new ConnectorError(unreachable(connector, error));
           }
@@ -690,16 +815,22 @@ export const connectorsPlugin = definePlugin({
             (content.mimeType ?? "").toLowerCase().startsWith("text/html"),
           );
           if (page === undefined)
-            throw new ConnectorError(`${connector.name} has no HTML page at that address.`);
+            throw new ConnectorError(
+              `${connector.name} has no HTML page at that address.`,
+            );
           // Measured before a blob is decoded: base64 is four characters for every three bytes.
           const size =
-            "text" in page ? new TextEncoder().encode(page.text).length : page.blob.length * 0.75;
+            "text" in page
+              ? new TextEncoder().encode(page.text).length
+              : page.blob.length * 0.75;
           if (size > MAX_APP_HTML_BYTES)
             throw new ConnectorError(
               `That app is larger than ${MAX_APP_HTML_BYTES / 1024} KB and is not shown.`,
             );
           if ("text" in page) return { html: page.text };
-          const bytes = Uint8Array.from(atob(page.blob), (char) => char.charCodeAt(0));
+          const bytes = Uint8Array.from(atob(page.blob), (char) =>
+            char.charCodeAt(0),
+          );
           return { html: new TextDecoder().decode(bytes) };
         }),
       );
@@ -719,7 +850,8 @@ export const connectorsPlugin = definePlugin({
           rules = (await bb.call(approvals.rules, {})).rules;
         } catch (error) {
           // A deployment without approvals has no rules, for the agent either.
-          if (error instanceof OpError && error.code === "unimplemented") return undefined;
+          if (error instanceof OpError && error.code === "unimplemented")
+            return undefined;
           return "This could not be checked against the server's rules, so it was not done.";
         }
         const abilities = bb
@@ -728,7 +860,8 @@ export const connectorsPlugin = definePlugin({
             (ability) =>
               ability.tools.includes(name) &&
               (ability.actions === undefined ||
-                (typeof args.action === "string" && ability.actions.includes(args.action))),
+                (typeof args.action === "string" &&
+                  ability.actions.includes(args.action))),
           )
           .map((ability) => ability.id);
         const subjects = abilities.length > 0 ? abilities : [`tool:${name}`];
@@ -736,27 +869,37 @@ export const connectorsPlugin = definePlugin({
           subjects.push(`machine:${args.machine.trim()}`);
         // Only rules that are not "allow" are listed, the defaults that ask among them.
         const held = subjects.map((subject) => rules[subject] ?? "allow");
-        if (held.includes("deny")) return `${name} has been switched off for this workspace.`;
+        if (held.includes("deny"))
+          return `${name} has been switched off for this workspace.`;
         if (held.some((rule) => rule !== "allow"))
           return `${name} needs approval in this workspace, and an app cannot ask for it. Ask the agent to do it, or allow the tool in the workspace's Tools settings.`;
         return undefined;
       };
 
-      bb.implement(connectors.appCallTool, ({ connectorId, tool, arguments: args }, { signal }) =>
-        answer(async () => {
-          const connector = await get(connectorId);
-          // Only what the agent is offered: the tools listed when the connector last connected.
-          const known = ((await secretsOf(connectorId)).tools ?? []).find(
-            (other) => other.name === tool,
-          );
-          if (known === undefined)
-            throw new ConnectorError(`${connector.name} has no tool called "${tool}".`);
-          if (!appMayCall(known))
-            throw new ConnectorError(`"${tool}" is not a tool its app may call.`);
-          const refusal = await withheld(connectorToolName(connector.name, tool), args);
-          if (refusal !== undefined) return deny(refusal);
-          return callTool(connectorId, tool, args, signal);
-        }),
+      bb.implement(
+        connectors.appCallTool,
+        ({ connectorId, tool, arguments: args }, { signal }) =>
+          answer(async () => {
+            const connector = await get(connectorId);
+            // Only what the agent is offered: the tools listed when the connector last connected.
+            const known = ((await secretsOf(connectorId)).tools ?? []).find(
+              (other) => other.name === tool,
+            );
+            if (known === undefined)
+              throw new ConnectorError(
+                `${connector.name} has no tool called "${tool}".`,
+              );
+            if (!appMayCall(known))
+              throw new ConnectorError(
+                `"${tool}" is not a tool its app may call.`,
+              );
+            const refusal = await withheld(
+              connectorToolName(connector.name, tool),
+              args,
+            );
+            if (refusal !== undefined) return deny(refusal);
+            return callTool(connectorId, tool, args, signal);
+          }),
       );
     }
 
@@ -790,7 +933,9 @@ export const connectorsPlugin = definePlugin({
             uri: tool.app.uri,
             tool: tool.tool,
             input,
-            ...(JSON.stringify(result).length > MAX_APP_RESULT_CHARS ? {} : { result }),
+            ...(JSON.stringify(result).length > MAX_APP_RESULT_CHARS
+              ? {}
+              : { result }),
           };
           // Arguments and results are JSON by the time they are here; their types do not say so.
           return { ...answered, details: { app: app as unknown as Json } };
@@ -824,7 +969,9 @@ export const connectorsPlugin = definePlugin({
       const starter = (await thread.info()).createdBy;
       return starter === null || (await bb.person(starter))?.role === "owner";
     };
-    const reply = (text: string) => ({ output: [{ type: "text" as const, text }] });
+    const reply = (text: string) => ({
+      output: [{ type: "text" as const, text }],
+    });
     const refuse = (text: string) => ({ ...reply(text), isError: true });
 
     /** Whether there is a person in the conversation to sign in or type a token. */
@@ -834,11 +981,16 @@ export const connectorsPlugin = definePlugin({
     };
 
     /** Ask the person something about a connector. The same ask made again is the one there is. */
-    const ask = async (wanted: Ask): Promise<{ id: string; fresh: boolean }> => {
+    const ask = async (
+      wanted: Ask,
+    ): Promise<{ id: string; fresh: boolean }> => {
       const newId = `k${crypto.randomUUID().slice(0, 8)}`;
       return asks.update((state) => {
         for (const [id, open] of Object.entries(state.asks)) {
-          if (open.kind === wanted.kind && slug(open.name) === slug(wanted.name)) {
+          if (
+            open.kind === wanted.kind &&
+            slug(open.name) === slug(wanted.name)
+          ) {
             // A new sign-in replaces the address of the old one: only the newest one works.
             state.asks[id] = { ...wanted, createdAt: open.createdAt };
             return { id, fresh: false };
@@ -852,7 +1004,9 @@ export const connectorsPlugin = definePlugin({
     /** Take an ask off the list. Returns it, or undefined when it was not open. */
     const settle = (where: (id: string, open: Ask) => boolean) =>
       asks.update((state): (Ask & { id: string }) | undefined => {
-        const found = Object.entries(state.asks).find(([id, open]) => where(id, open));
+        const found = Object.entries(state.asks).find(([id, open]) =>
+          where(id, open),
+        );
         if (found === undefined) return undefined;
         delete state.asks[found[0]];
         state.closed = [...(state.closed ?? []), found[0]].slice(-MAX_CLOSED);
@@ -867,7 +1021,10 @@ export const connectorsPlugin = definePlugin({
             plugin: "connectors",
             answer: connectors.answer.name,
             actions: [
-              { id: "decline", label: open.kind === "sign_in" ? "Not now" : "Don't give it" },
+              {
+                id: "decline",
+                label: open.kind === "sign_in" ? "Not now" : "Don't give it",
+              },
             ],
             createdAt: open.createdAt,
           };
@@ -877,7 +1034,10 @@ export const connectorsPlugin = definePlugin({
               kind: "sign_in",
               title: `Sign in to ${open.name}`,
               detail: `The agent added the connector "${open.name}" (${open.url}). Sign in to the service so that its tools can be used.`,
-              link: { url: open.authorizationUrl!, label: `Sign in to ${open.name}` },
+              link: {
+                url: open.authorizationUrl!,
+                label: `Sign in to ${open.name}`,
+              },
             };
           }
           const data: Json = {
@@ -920,7 +1080,9 @@ export const connectorsPlugin = definePlugin({
     /** How a connector is doing, as the agent is told it once it was added or signed in to. */
     const outcomeOf = (connector: Connector) => {
       if (connector.status === "connected") {
-        const names = connector.tools.slice(0, MAX_TOOLS_NAMED).map((tool) => tool.name);
+        const names = connector.tools
+          .slice(0, MAX_TOOLS_NAMED)
+          .map((tool) => tool.name);
         const more = connector.tools.length - names.length;
         return `"${connector.name}" is connected, with ${connector.tools.length} tool${connector.tools.length === 1 ? "" : "s"}${names.length > 0 ? `: ${names.join(", ")}${more > 0 ? ` and ${more} more` : ""}` : ""}. They are yours, named ${slug(connector.name)}__<tool>, from your next call.`;
       }
@@ -931,7 +1093,8 @@ export const connectorsPlugin = definePlugin({
 
     bb.implement(connectors.signedIn, async ({ connector }) => {
       const asked = await settle(
-        (_, open) => open.kind === "sign_in" && open.connectorId === connector.id,
+        (_, open) =>
+          open.kind === "sign_in" && open.connectorId === connector.id,
       );
       if (asked !== undefined) {
         await current(true);
@@ -945,66 +1108,75 @@ export const connectorsPlugin = definePlugin({
       return { ok: true as const };
     });
 
-    bb.implement(connectors.answer, async ({ requestId, action, values }, { caller }) => {
-      if (caller.door === "agent" || caller.user === null)
-        deny("Only a person can answer what the agent asked.");
-      const state = await asks.get();
-      const open = Object.hasOwn(state.asks, requestId) ? state.asks[requestId] : undefined;
-      if (open === undefined) {
-        if ((state.closed ?? []).includes(requestId))
-          fail("conflict", "That request is no longer open.");
-        fail("not_found", "There is no such request in this thread.");
-        throw new Error("unreachable");
-      }
-      const who = (await bb.person(caller.user!))?.name ?? "A person in this workspace";
-      if (action === "decline") {
-        if ((await settle((id) => id === requestId)) === undefined)
-          fail("conflict", "That request is no longer open.");
+    bb.implement(
+      connectors.answer,
+      async ({ requestId, action, values }, { caller }) => {
+        if (caller.door === "agent" || caller.user === null)
+          deny("Only a person can answer what the agent asked.");
+        const state = await asks.get();
+        const open = Object.hasOwn(state.asks, requestId)
+          ? state.asks[requestId]
+          : undefined;
+        if (open === undefined) {
+          if ((state.closed ?? []).includes(requestId))
+            fail("conflict", "That request is no longer open.");
+          fail("not_found", "There is no such request in this thread.");
+          throw new Error("unreachable");
+        }
+        const who =
+          (await bb.person(caller.user!))?.name ?? "A person in this workspace";
+        if (action === "decline") {
+          if ((await settle((id) => id === requestId)) === undefined)
+            fail("conflict", "That request is no longer open.");
+          await tell(
+            requestId,
+            open.name,
+            open.kind === "sign_in"
+              ? `${who} chose not to sign in to ${open.name} for now. The connector stays added and is not connected. Do not ask again unless they bring it up; carry on without it.`
+              : `${who} chose not to give the access token of ${open.name}. Nothing was added. Do not ask again: carry on without it, or say what cannot be done without it.`,
+            false,
+          );
+          return { ok: true as const };
+        }
+        if (open.kind !== "token")
+          fail("invalid", "A sign-in is finished on the service's own page.");
+        const token =
+          values !== undefined && Object.hasOwn(values, TOKEN_FIELD)
+            ? values[TOKEN_FIELD]
+            : undefined;
+        if (typeof token !== "string" || token.trim() === "")
+          fail("invalid", `Give a value for ${TOKEN_FIELD}.`);
+        if (token!.length > MAX_SECRET_CHARS || /[\r\n\0]/.test(token!))
+          fail(
+            "invalid",
+            `${TOKEN_FIELD} must be one line of at most ${MAX_SECRET_CHARS / 1024} KiB.`,
+          );
+        let outcome: ConnectorOutcome;
+        try {
+          outcome = await bb.call(connectors.add, {
+            name: open.name,
+            url: open.url,
+            token: token!.trim(),
+          });
+        } catch (error) {
+          // The store's refusals name a connector or an address, never the token.
+          const text =
+            error instanceof OpError
+              ? error.message
+              : "The connector could not be added.";
+          return fail("invalid", text);
+        }
+        await settle((id) => id === requestId);
+        await current(true);
         await tell(
           requestId,
           open.name,
-          open.kind === "sign_in"
-            ? `${who} chose not to sign in to ${open.name} for now. The connector stays added and is not connected. Do not ask again unless they bring it up; carry on without it.`
-            : `${who} chose not to give the access token of ${open.name}. Nothing was added. Do not ask again: carry on without it, or say what cannot be done without it.`,
-          false,
+          `${who} gave the access token of ${open.name}, and the connector was added. The token was not shown to you. ${outcomeOf(outcome.connector)}`,
+          outcome.connector.status === "connected",
         );
         return { ok: true as const };
-      }
-      if (open.kind !== "token")
-        fail("invalid", "A sign-in is finished on the service's own page.");
-      const token =
-        values !== undefined && Object.hasOwn(values, TOKEN_FIELD)
-          ? values[TOKEN_FIELD]
-          : undefined;
-      if (typeof token !== "string" || token.trim() === "")
-        fail("invalid", `Give a value for ${TOKEN_FIELD}.`);
-      if (token!.length > MAX_SECRET_CHARS || /[\r\n\0]/.test(token!))
-        fail(
-          "invalid",
-          `${TOKEN_FIELD} must be one line of at most ${MAX_SECRET_CHARS / 1024} KiB.`,
-        );
-      let outcome: ConnectorOutcome;
-      try {
-        outcome = await bb.call(connectors.add, {
-          name: open.name,
-          url: open.url,
-          token: token!.trim(),
-        });
-      } catch (error) {
-        // The store's refusals name a connector or an address, never the token.
-        const text = error instanceof OpError ? error.message : "The connector could not be added.";
-        return fail("invalid", text);
-      }
-      await settle((id) => id === requestId);
-      await current(true);
-      await tell(
-        requestId,
-        open.name,
-        `${who} gave the access token of ${open.name}, and the connector was added. The token was not shown to you. ${outcomeOf(outcome.connector)}`,
-        outcome.connector.status === "connected",
-      );
-      return { ok: true as const };
-    });
+      },
+    );
 
     // Take back what the thread asked for and was not given, when its work has been stopped.
     bb.on(threads.stop, async (input, next) => {
@@ -1015,7 +1187,9 @@ export const connectorsPlugin = definePlugin({
           for (const id of open) delete state.asks[id];
           state.closed = [...(state.closed ?? []), ...open].slice(-MAX_CLOSED);
         })
-        .catch((error: unknown) => bb.log.warn("Requests could not be withdrawn", { error }));
+        .catch((error: unknown) =>
+          bb.log.warn("Requests could not be withdrawn", { error }),
+        );
       return result;
     });
 
@@ -1073,9 +1247,15 @@ export const connectorsPlugin = definePlugin({
           Type.Literal("remove"),
         ]),
         name: Type.Optional(
-          Type.String({ description: "The connector: its name, or for add what to call it" }),
+          Type.String({
+            description: "The connector: its name, or for add what to call it",
+          }),
         ),
-        url: Type.Optional(Type.String({ description: "For add: the address of its MCP server" })),
+        url: Type.Optional(
+          Type.String({
+            description: "For add: the address of its MCP server",
+          }),
+        ),
         needs_token: Type.Optional(
           Type.Boolean({
             description:
@@ -1087,11 +1267,14 @@ export const connectorsPlugin = definePlugin({
         try {
           if (args.action === "list") {
             const every = (await bb.call(connectors.list, {})).connectors;
-            if (every.length === 0) return reply("This workspace has no connectors.");
+            if (every.length === 0)
+              return reply("This workspace has no connectors.");
             return reply(
               every
                 .map((one) => {
-                  const names = one.tools.slice(0, MAX_TOOLS_NAMED).map((tool) => tool.name);
+                  const names = one.tools
+                    .slice(0, MAX_TOOLS_NAMED)
+                    .map((tool) => tool.name);
                   const more = one.tools.length - names.length;
                   return `- ${one.name} (${one.url}): ${stateOf(one)}${names.length > 0 ? `. Tools: ${names.join(", ")}${more > 0 ? ` and ${more} more` : ""}` : ""}`;
                 })
@@ -1105,9 +1288,16 @@ export const connectorsPlugin = definePlugin({
           if (wanted === "") return refuse(`"${args.action}" needs \`name\`.`);
           if (args.action === "add") {
             const url = (args.url ?? "").trim();
-            if (url === "") return refuse('"add" needs `url`, the address of its MCP server.');
+            if (url === "")
+              return refuse(
+                '"add" needs `url`, the address of its MCP server.',
+              );
             const existing = await find(wanted);
-            if (existing !== undefined && existing.url === url && args.needs_token !== true)
+            if (
+              existing !== undefined &&
+              existing.url === url &&
+              args.needs_token !== true
+            )
               return connected(
                 await bb.call(connectors.connect, { connectorId: existing.id }),
                 true,
@@ -1121,7 +1311,9 @@ export const connectorsPlugin = definePlugin({
                 checkAddress(url, config.allowPrivateHosts);
               } catch (error) {
                 return refuse(
-                  error instanceof BlockedAddressError ? error.message : `"${url}" is not a URL.`,
+                  error instanceof BlockedAddressError
+                    ? error.message
+                    : `"${url}" is not a URL.`,
                 );
               }
               if (!(await hasPerson()))
@@ -1140,11 +1332,16 @@ export const connectorsPlugin = definePlugin({
                   : `You have already asked for the access token of "${wanted}", and the person has not answered yet. Do not ask again.`,
               );
             }
-            return connected(await bb.call(connectors.add, { name: wanted, url }), false);
+            return connected(
+              await bb.call(connectors.add, { name: wanted, url }),
+              false,
+            );
           }
           const connector = await find(wanted);
           if (connector === undefined)
-            return refuse(`There is no connector called "${wanted}". action "list" shows them.`);
+            return refuse(
+              `There is no connector called "${wanted}". action "list" shows them.`,
+            );
           if (args.action === "reconnect")
             return connected(
               await bb.call(connectors.connect, { connectorId: connector.id }),
@@ -1154,7 +1351,9 @@ export const connectorsPlugin = definePlugin({
             await bb.call(connectors.remove, { connectorId: connector.id });
             await settle((_, open) => open.connectorId === connector.id);
             await current(true);
-            return reply(`Removed "${connector.name}", and its credentials with it.`);
+            return reply(
+              `Removed "${connector.name}", and its credentials with it.`,
+            );
           }
           const enabled = args.action === "enable";
           const changed = await bb.call(connectors.setEnabled, {
@@ -1174,7 +1373,8 @@ export const connectorsPlugin = definePlugin({
      * are replaced whenever what was read differs from what is offered.
      */
     const current = async (fresh = false): Promise<Offered> => {
-      if (!fresh && read !== undefined && bb.now() - read.at < TOOLS_FRESH_MS) return read.value;
+      if (!fresh && read !== undefined && bb.now() - read.at < TOOLS_FRESH_MS)
+        return read.value;
       let value: Offered;
       try {
         value = await bb.call(connectors.tools, {});
@@ -1187,7 +1387,10 @@ export const connectorsPlugin = definePlugin({
       const changed = key !== (read?.key ?? "[]");
       read = { at: bb.now(), value, key };
       if (changed)
-        bb.agent.extend({ sections: [about], tools: [manage, ...value.tools.map(toolOf)] });
+        bb.agent.extend({
+          sections: [about],
+          tools: [manage, ...value.tools.map(toolOf)],
+        });
       return value;
     };
 

@@ -18,8 +18,12 @@ const decode = <S extends Schema.Top>(
     never
   >;
 
-const decodeResolvedRule = Schema.decodeUnknownEffect(ResolvedKeybindingRule as never);
-const encodeResolvedKeybindings = Schema.encodeEffect(ResolvedKeybindingsConfig);
+const decodeResolvedRule = Schema.decodeUnknownEffect(
+  ResolvedKeybindingRule as never,
+);
+const encodeResolvedKeybindings = Schema.encodeEffect(
+  ResolvedKeybindingsConfig,
+);
 
 it.effect("rejects invalid command values", () =>
   Effect.gen(function* () {

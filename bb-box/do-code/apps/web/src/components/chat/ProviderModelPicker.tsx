@@ -12,13 +12,18 @@ import {
   ComposerControlChevron,
   type ComposerControlSize,
 } from "./ComposerControl";
-import { composerFloatingLayerProps, useComposerMenuProps } from "./composerEventScope";
+import {
+  composerFloatingLayerProps,
+  useComposerMenuProps,
+} from "./composerEventScope";
 import { shortcutLabelForCommand } from "../../keybindings";
 
 // do-code: the list the picker opens loads on intent (pointer over or focus on the trigger) or once
 // the page has settled, not with the composer.
 const ModelPickerContent = lazyWithPreload(() =>
-  import("./ModelPickerContent").then((module) => ({ default: module.ModelPickerContent })),
+  import("./ModelPickerContent").then((module) => ({
+    default: module.ModelPickerContent,
+  })),
 );
 const preloadModelPickerContent = () => {
   void ModelPickerContent.preload().catch(() => undefined);
@@ -55,12 +60,15 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   // A model the list does not offer (a thread's, on another member's own sign-in) shows by its
   // id: it is what a message goes to (`composerModelOf`).
   const selectedModel = models.find((model) => model.id === props.model);
-  const triggerTitle = selectedModel ? selectedModel.name : props.model || "Choose model";
+  const triggerTitle = selectedModel
+    ? selectedModel.name
+    : props.model || "Choose model";
   const triggerLabel = triggerTitle;
 
   const setIsMenuOpen = (open: boolean) => {
     props.onOpenChange?.(open);
-    if (!open && isMenuOpen && props.isComposerOwned) composerMenuProps.restoreFocus();
+    if (!open && isMenuOpen && props.isComposerOwned)
+      composerMenuProps.restoreFocus();
     if (props.open === undefined) {
       setUncontrolledIsMenuOpen(open);
     }
@@ -72,7 +80,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     }
 
     const { documentElement, body } = document;
-    const previousDocumentOverscrollBehavior = documentElement.style.overscrollBehavior;
+    const previousDocumentOverscrollBehavior =
+      documentElement.style.overscrollBehavior;
     const previousBodyOverflow = body.style.overflow;
     const previousBodyPaddingRight = body.style.paddingRight;
     const scrollbarWidth = window.innerWidth - documentElement.clientWidth;
@@ -84,7 +93,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     }
 
     const shouldAllowOverlayScroll = (target: EventTarget | null) => {
-      return target instanceof Element && target.closest("[data-model-picker-content]");
+      return (
+        target instanceof Element &&
+        target.closest("[data-model-picker-content]")
+      );
     };
     const preventBackgroundWheel = (event: WheelEvent) => {
       if (shouldAllowOverlayScroll(event.target)) {
@@ -99,16 +111,24 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       event.preventDefault();
     };
 
-    document.addEventListener("wheel", preventBackgroundWheel, { capture: true, passive: false });
+    document.addEventListener("wheel", preventBackgroundWheel, {
+      capture: true,
+      passive: false,
+    });
     document.addEventListener("touchmove", preventBackgroundTouchMove, {
       capture: true,
       passive: false,
     });
 
     return () => {
-      document.removeEventListener("wheel", preventBackgroundWheel, { capture: true });
-      document.removeEventListener("touchmove", preventBackgroundTouchMove, { capture: true });
-      documentElement.style.overscrollBehavior = previousDocumentOverscrollBehavior;
+      document.removeEventListener("wheel", preventBackgroundWheel, {
+        capture: true,
+      });
+      document.removeEventListener("touchmove", preventBackgroundTouchMove, {
+        capture: true,
+      });
+      documentElement.style.overscrollBehavior =
+        previousDocumentOverscrollBehavior;
       body.style.overflow = previousBodyOverflow;
       body.style.paddingRight = previousBodyPaddingRight;
     };
@@ -123,7 +143,9 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   const shortcutLabel = props.keybindings
     ? shortcutLabelForCommand(props.keybindings, "modelPicker.toggle")
     : null;
-  const triggerTooltipContent = shortcutLabel ? `${triggerLabel} (${shortcutLabel})` : triggerLabel;
+  const triggerTooltipContent = shortcutLabel
+    ? `${triggerLabel} (${shortcutLabel})`
+    : triggerLabel;
 
   const content = (
     <div
@@ -173,13 +195,18 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           onFocus={preloadModelPickerContent}
           className={cn(
             "min-w-0 shrink justify-between whitespace-nowrap",
-            props.compact ? "max-w-42 shrink-0" : !props.isComposerOwned && "max-w-48 sm:max-w-56",
+            props.compact
+              ? "max-w-42 shrink-0"
+              : !props.isComposerOwned && "max-w-48 sm:max-w-56",
             props.triggerClassName,
           )}
           disabled={props.disabled}
         >
           <span
-            className={cn("flex min-w-0 flex-1 items-center", size === "xs" ? "gap-1" : "gap-1.5")}
+            className={cn(
+              "flex min-w-0 flex-1 items-center",
+              size === "xs" ? "gap-1" : "gap-1.5",
+            )}
           >
             {props.catalog !== null ? (
               <ModelIcon

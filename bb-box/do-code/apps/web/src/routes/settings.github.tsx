@@ -2,4 +2,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { GitHubSettings } from "../components/docode/GitHubSettings";
 
-export const Route = createFileRoute("/settings/github")({ component: GitHubSettings });
+export const Route = createFileRoute("/settings/github")({
+  component: GitHubSettings,
+});

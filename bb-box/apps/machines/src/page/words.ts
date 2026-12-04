@@ -43,8 +43,12 @@ export const addedOn = (createdAt: number): string =>
  * How a computer came to be here: the day it was paired, or for the server's own, which nobody
  * paired (Machines enrolls it as bb box starts), what it is.
  */
-export const cameInWords = (machine: Pick<Machine, "server" | "createdAt">): string =>
-  machine.server ? "The computer bb box runs on" : `Paired on ${addedOn(machine.createdAt)}`;
+export const cameInWords = (
+  machine: Pick<Machine, "server" | "createdAt">,
+): string =>
+  machine.server
+    ? "The computer bb box runs on"
+    : `Paired on ${addedOn(machine.createdAt)}`;
 
 /** What its daemon said it can do, as one line; null before it has connected once. */
 export function capabilitiesInWords(machine: Machine): string | null {
@@ -53,18 +57,26 @@ export function capabilitiesInWords(machine: Machine): string | null {
     machine.capabilities.jobs ? "real programs" : null,
     machine.capabilities.terminals ? "a terminal" : null,
   ].filter((item) => item !== null);
-  return has.length === 0 ? "It reported no programs or terminal." : `Has ${has.join(" and ")}.`;
+  return has.length === 0
+    ? "It reported no programs or terminal."
+    : `Has ${has.join(" and ")}.`;
 }
 
 /** A member's name, or what is said of one who has left. */
-export const nameOf = (members: ReadonlyArray<Member>, id: string | undefined): string =>
+export const nameOf = (
+  members: ReadonlyArray<Member>,
+  id: string | undefined,
+): string =>
   members.find((member) => member.id === id)?.name ?? "Someone no longer here";
 
 /**
  * Who may use a computer besides whoever it belongs to, in a few words: everyone, one member by
  * name, two, or how many; null when nobody else may.
  */
-export function sharedInWords(machine: Machine, members: ReadonlyArray<Member>): string | null {
+export function sharedInWords(
+  machine: Machine,
+  members: ReadonlyArray<Member>,
+): string | null {
   if (machine.shared) return "Shared with everyone";
   const some = machine.sharedWith.map((id) => nameOf(members, id));
   if (some.length === 0) return null;

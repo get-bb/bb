@@ -13,11 +13,17 @@ import {
 import type { ScopedThreadRef, ThreadId } from "@do-code/shared/types";
 import { Atom } from "effect/reactivity";
 
-const EMPTY_THREAD_INDEX: ReadonlyMap<ThreadId, EnvironmentThreadShell> = new Map();
+const EMPTY_THREAD_INDEX: ReadonlyMap<ThreadId, EnvironmentThreadShell> =
+  new Map();
 
 function sameValue(left: unknown, right: unknown): boolean {
   if (left === right) return true;
-  if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) {
+  if (
+    typeof left !== "object" ||
+    typeof right !== "object" ||
+    left === null ||
+    right === null
+  ) {
     return false;
   }
   if (Array.isArray(left) !== Array.isArray(right)) return false;
@@ -26,7 +32,10 @@ function sameValue(left: unknown, right: unknown): boolean {
   return leftKeys.every(
     (key) =>
       Object.hasOwn(right, key) &&
-      sameValue((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]),
+      sameValue(
+        (left as Record<string, unknown>)[key],
+        (right as Record<string, unknown>)[key],
+      ),
   );
 }
 
@@ -67,16 +76,20 @@ export function createThreadShellAtoms(input: {
 }) {
   const environmentThreadsAtom = input.threadsAtom;
 
-  const threadIndexAtom = Atom.make((get): ReadonlyMap<ThreadId, EnvironmentThreadShell> => {
-    const threads = get(environmentThreadsAtom);
-    if (threads.length === 0) return EMPTY_THREAD_INDEX;
-    return new Map(threads.map((thread) => [thread.id, thread] as const));
-  }).pipe(Atom.withLabel("environment-thread-index"));
+  const threadIndexAtom = Atom.make(
+    (get): ReadonlyMap<ThreadId, EnvironmentThreadShell> => {
+      const threads = get(environmentThreadsAtom);
+      if (threads.length === 0) return EMPTY_THREAD_INDEX;
+      return new Map(threads.map((thread) => [thread.id, thread] as const));
+    },
+  ).pipe(Atom.withLabel("environment-thread-index"));
 
   const environmentThreadRefsAtom = (() => {
     let previous: ReadonlyArray<ScopedThreadRef> = [];
     return Atom.make((get) => {
-      const next = get(environmentThreadsAtom).map((thread) => ({ threadId: thread.id }));
+      const next = get(environmentThreadsAtom).map((thread) => ({
+        threadId: thread.id,
+      }));
       if (threadRefsEqual(previous, next)) return previous;
       previous = next;
       return next;
@@ -85,9 +98,9 @@ export function createThreadShellAtoms(input: {
 
   const threadShellAtomFamily = Atom.family((key: string) => {
     const ref = parseThreadKey(key);
-    return Atom.make((get) => get(threadIndexAtom).get(ref.threadId) ?? null).pipe(
-      Atom.withLabel(`environment-thread-shell:${key}`),
-    );
+    return Atom.make(
+      (get) => get(threadIndexAtom).get(ref.threadId) ?? null,
+    ).pipe(Atom.withLabel(`environment-thread-shell:${key}`));
   });
 
   // Keeps the previous row while only streaming ticks changed. During a run, its times and item
@@ -96,7 +109,11 @@ export function createThreadShellAtoms(input: {
     let previous: EnvironmentThreadShell | null = null;
     return Atom.make((get) => {
       const next = get(threadShellAtomFamily(key));
-      if (previous !== null && next !== null && sameApartFromStreaming(previous, next)) {
+      if (
+        previous !== null &&
+        next !== null &&
+        sameApartFromStreaming(previous, next)
+      ) {
         return previous;
       }
       previous = next;
@@ -106,7 +123,10 @@ export function createThreadShellAtoms(input: {
 
   let previousThreadRefs: ReadonlyArray<ScopedThreadRef> = [];
   const threadRefsAtom = Atom.make((get) => {
-    const refs = get(input.serverAtom).server !== null ? get(environmentThreadRefsAtom) : [];
+    const refs =
+      get(input.serverAtom).server !== null
+        ? get(environmentThreadRefsAtom)
+        : [];
     if (threadRefsEqual(previousThreadRefs, refs)) return previousThreadRefs;
     previousThreadRefs = refs;
     return refs;
@@ -114,8 +134,10 @@ export function createThreadShellAtoms(input: {
 
   let previousThreadShells: ReadonlyArray<EnvironmentThreadShell> = [];
   const threadShellsAtom = Atom.make((get) => {
-    const next = get(input.serverAtom).server !== null ? get(environmentThreadsAtom) : [];
-    if (arrayElementsEqual(previousThreadShells, next)) return previousThreadShells;
+    const next =
+      get(input.serverAtom).server !== null ? get(environmentThreadsAtom) : [];
+    if (arrayElementsEqual(previousThreadShells, next))
+      return previousThreadShells;
     previousThreadShells = next;
     return previousThreadShells;
   }).pipe(Atom.withLabel("environment-thread-shell-list"));
@@ -125,7 +147,9 @@ export function createThreadShellAtoms(input: {
     environmentThreadRefsAtom,
     threadRefsAtom,
     threadShellsAtom,
-    threadShellAtom: (ref: ScopedThreadRef) => threadShellAtomFamily(threadKey(ref)),
-    quietThreadShellAtom: (ref: ScopedThreadRef) => quietThreadShellAtomFamily(threadKey(ref)),
+    threadShellAtom: (ref: ScopedThreadRef) =>
+      threadShellAtomFamily(threadKey(ref)),
+    quietThreadShellAtom: (ref: ScopedThreadRef) =>
+      quietThreadShellAtomFamily(threadKey(ref)),
   };
 }

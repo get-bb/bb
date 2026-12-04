@@ -23,7 +23,9 @@ export function parseArguments(args: readonly string[]): Arguments {
   const nameAt = args.indexOf("--name");
   const named = nameAt === -1 ? undefined : nameAt + 1;
   const enrollAt = args.indexOf("--enroll");
-  const server = args.find((arg, index) => /^https?:\/\//.test(arg) && index !== named);
+  const server = args.find(
+    (arg, index) => /^https?:\/\//.test(arg) && index !== named,
+  );
   return {
     server: server?.replace(/\/+$/, ""),
     name: named === undefined ? undefined : args[named],

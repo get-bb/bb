@@ -11,10 +11,13 @@ const ref: ScopedThreadRef = { threadId: ThreadId.make("thread-1") };
 describe("createEnvironmentThreadDetailAtoms", () => {
   it("says the thread's status as its state changes", () => {
     const state = (status: EnvironmentThreadState["status"], error?: string) =>
-      AsyncResult.success<EnvironmentThreadState>({ status, error: Option.fromUndefinedOr(error) });
-    const sourceAtom = Atom.make<AsyncResult.AsyncResult<EnvironmentThreadState, never>>(
-      state("cached"),
-    );
+      AsyncResult.success<EnvironmentThreadState>({
+        status,
+        error: Option.fromUndefinedOr(error),
+      });
+    const sourceAtom = Atom.make<
+      AsyncResult.AsyncResult<EnvironmentThreadState, never>
+    >(state("cached"));
     const details = createEnvironmentThreadDetailAtoms(() => sourceAtom);
     const registry = AtomRegistry.make();
 

@@ -15,7 +15,8 @@ export type ScheduleSpec =
   | { kind: "interval"; everyMs: number }
   | { kind: "cron"; expression: string; timezone?: string };
 
-const DURATION_PATTERN = /^(\d+)\s*(m|min|mins|minutes?|h|hr|hrs|hours?|d|days?)$/i;
+const DURATION_PATTERN =
+  /^(\d+)\s*(m|min|mins|minutes?|h|hr|hrs|hours?|d|days?)$/i;
 const MIN_INTERVAL_MS = 60_000;
 
 function parseDurationMs(text: string): number | null {
@@ -24,7 +25,11 @@ function parseDurationMs(text: string): number | null {
   const value = Number(match[1]);
   if (!Number.isFinite(value) || value <= 0) return null;
   const unit = match[2]![0]!.toLowerCase();
-  return unit === "m" ? value * 60_000 : unit === "h" ? value * 3_600_000 : value * 86_400_000;
+  return unit === "m"
+    ? value * 60_000
+    : unit === "h"
+      ? value * 3_600_000
+      : value * 86_400_000;
 }
 
 export function isValidTimezone(timezone: string): boolean {
@@ -40,11 +45,17 @@ export function isValidTimezone(timezone: string): boolean {
  * Parse a schedule string. `now` anchors relative forms. Throws with a message fit to show the
  * agent on anything it cannot read.
  */
-export function parseSchedule(raw: string, now: number, timezone?: string): ScheduleSpec {
+export function parseSchedule(
+  raw: string,
+  now: number,
+  timezone?: string,
+): ScheduleSpec {
   const text = raw.trim();
   if (!text) throw new Error("A schedule is required.");
   if (timezone !== undefined && !isValidTimezone(timezone)) {
-    throw new Error(`"${timezone}" is not an IANA timezone such as "America/New_York".`);
+    throw new Error(
+      `"${timezone}" is not an IANA timezone such as "America/New_York".`,
+    );
   }
 
   const every = /^every\s+(.+)$/i.exec(text);
@@ -55,7 +66,8 @@ export function parseSchedule(raw: string, now: number, timezone?: string): Sche
         `Could not parse interval "${raw}". Use for example "every 30m" or "every 2h".`,
       );
     }
-    if (ms < MIN_INTERVAL_MS) throw new Error("Intervals must be at least 1 minute.");
+    if (ms < MIN_INTERVAL_MS)
+      throw new Error("Intervals must be at least 1 minute.");
     return { kind: "interval", everyMs: ms };
   }
 
@@ -65,7 +77,8 @@ export function parseSchedule(raw: string, now: number, timezone?: string): Sche
   // An ISO timestamp needs a date part, so bare numbers and cron fields never match.
   if (/^\d{4}-\d{2}-\d{2}/.test(text)) {
     const at = Date.parse(text);
-    if (Number.isNaN(at)) throw new Error(`Could not parse timestamp "${raw}". Use ISO 8601.`);
+    if (Number.isNaN(at))
+      throw new Error(`Could not parse timestamp "${raw}". Use ISO 8601.`);
     if (at <= now) throw new Error(`"${raw}" is in the past.`);
     return { kind: "once", runAt: at };
   }
@@ -78,9 +91,15 @@ export function parseSchedule(raw: string, now: number, timezone?: string): Sche
       // Constructing validates; paused, so croner never arms a timer of its own.
       new Cron(text, { paused: true, timezone: timezone ?? "UTC" });
     } catch (error) {
-      throw new Error(`Invalid cron expression "${raw}": ${(error as Error).message}`);
+      throw new Error(
+        `Invalid cron expression "${raw}": ${(error as Error).message}`,
+      );
     }
-    return { kind: "cron", expression: text, ...(timezone ? { timezone } : {}) };
+    return {
+      kind: "cron",
+      expression: text,
+      ...(timezone ? { timezone } : {}),
+    };
   }
 
   throw new Error(
@@ -99,7 +118,10 @@ export function nextRunAt(spec: ScheduleSpec, from: number): number | null {
     case "interval":
       return from + spec.everyMs;
     case "cron": {
-      const cron = new Cron(spec.expression, { paused: true, timezone: spec.timezone ?? "UTC" });
+      const cron = new Cron(spec.expression, {
+        paused: true,
+        timezone: spec.timezone ?? "UTC",
+      });
       return cron.nextRun(new Date(from))?.getTime() ?? null;
     }
   }

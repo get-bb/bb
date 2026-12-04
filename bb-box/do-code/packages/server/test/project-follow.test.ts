@@ -3,7 +3,12 @@
 // chat it handed out: the follower diffs the next one against it.
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-durable";
 import { describe, expect, it } from "vitest";
-import { activeEntries, chatProjector, projectChat, STOP_ENTRY } from "../src/thread/project.ts";
+import {
+  activeEntries,
+  chatProjector,
+  projectChat,
+  STOP_ENTRY,
+} from "../src/thread/project.ts";
 
 function random(seed: number) {
   let state = seed >>> 0;
@@ -16,11 +21,14 @@ function random(seed: number) {
 describe("a follower's projector", () => {
   it("projects every view as projectChat does, and never changes what it returned", () => {
     const rows = (kind: string, data: unknown) =>
-      kind === "x.row" ? { title: String((data as { n: number }).n) } : undefined;
+      kind === "x.row"
+        ? { title: String((data as { n: number }).n) }
+        : undefined;
     let frames = 0;
     for (let seed = 1; seed <= 60; seed++) {
       const next = random(seed);
-      const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)]!;
+      const pick = <T>(list: readonly T[]): T =>
+        list[Math.floor(next() * list.length)]!;
       let id = 1;
       let t = 1000;
       let entries: EntryRecord[] = [];
@@ -28,16 +36,27 @@ describe("a follower's projector", () => {
       const add = (kind: string, model?: unknown[], data?: unknown) => {
         entries = [
           ...entries,
-          { id: id++, conversationId: "c", kind, model, data } as unknown as EntryRecord,
+          {
+            id: id++,
+            conversationId: "c",
+            kind,
+            model,
+            data,
+          } as unknown as EntryRecord,
         ];
       };
       const project = chatProjector(rows);
-      const told: { state: ReturnType<typeof projectChat>; copy: string }[] = [];
+      const told: { state: ReturnType<typeof projectChat>; copy: string }[] =
+        [];
       for (let step = 0; step < 80; step++) {
         const roll = next();
         if (roll < 0.1)
           add("pi.user", [
-            { role: "user", content: [{ type: "text", text: `hi ${step}` }], timestamp: t++ },
+            {
+              role: "user",
+              content: [{ type: "text", text: `hi ${step}` }],
+              timestamp: t++,
+            },
           ]);
         else if (roll < 0.2) {
           const made = Array.from(
@@ -85,7 +104,11 @@ describe("a follower's projector", () => {
         else if (roll < 0.37) add("x.row", undefined, { n: step });
         else if (roll < 0.39)
           add("pi.compaction", [
-            { role: "user", content: [{ type: "text", text: "<summary>" }], timestamp: t++ },
+            {
+              role: "user",
+              content: [{ type: "text", text: "<summary>" }],
+              timestamp: t++,
+            },
           ]);
         // Otherwise only the documents change, as on every word of an answer.
         const live =
@@ -134,14 +157,17 @@ describe("a follower's projector", () => {
           entries,
           docs: live === undefined ? {} : { "pi.live": live },
         } as unknown as ConversationView;
-        const started = new Map(calls.filter(() => next() < 0.3).map((c) => [c, 42] as const));
+        const started = new Map(
+          calls.filter(() => next() < 0.3).map((c) => [c, 42] as const),
+        );
         const expected = projectChat(view, rows, started);
         const state = project(view, started);
         expect(state).toEqual(expected);
         told.push({ state, copy: JSON.stringify(state) });
         frames++;
       }
-      for (const { state, copy } of told) expect(JSON.stringify(state)).toBe(copy);
+      for (const { state, copy } of told)
+        expect(JSON.stringify(state)).toBe(copy);
     }
     expect(frames).toBe(60 * 80);
   });
@@ -152,7 +178,13 @@ describe("a follower's projector", () => {
         id: 1,
         conversationId: "c",
         kind: "pi.user",
-        model: [{ role: "user", content: [{ type: "text", text: "Go" }], timestamp: 1 }],
+        model: [
+          {
+            role: "user",
+            content: [{ type: "text", text: "Go" }],
+            timestamp: 1,
+          },
+        ],
       },
       {
         id: 2,
@@ -204,7 +236,9 @@ describe("a follower's projector", () => {
       id,
       conversationId: "c",
       kind: "pi.user",
-      model: [{ role: "user", content: [{ type: "text", text }], timestamp: id }],
+      model: [
+        { role: "user", content: [{ type: "text", text }], timestamp: id },
+      ],
     });
     const calling = (id: number, call: string) => ({
       id,
@@ -213,7 +247,9 @@ describe("a follower's projector", () => {
       model: [
         {
           role: "assistant",
-          content: [{ type: "toolCall", id: call, name: "bash", arguments: {} }],
+          content: [
+            { type: "toolCall", id: call, name: "bash", arguments: {} },
+          ],
           provider: "p",
           model: "m",
           stopReason: "toolUse",
@@ -238,7 +274,12 @@ describe("a follower's projector", () => {
     });
     const view = (entries: unknown[]) =>
       ({ conversation: {}, entries, docs: {} }) as unknown as ConversationView;
-    let entries: unknown[] = [user(1, "a"), calling(2, "x"), result(3, "x"), user(4, "b")];
+    let entries: unknown[] = [
+      user(1, "a"),
+      calling(2, "x"),
+      result(3, "x"),
+      user(4, "b"),
+    ];
     const project = chatProjector();
     const first = project(view(entries));
     entries = [...entries, calling(5, "y")];
@@ -270,13 +311,24 @@ describe("a follower's projector", () => {
         conversationId: "c",
         kind: "pi.compaction",
         head: 8,
-        model: [{ role: "user", content: [{ type: "text", text: "<summary>" }], timestamp: 9 }],
+        model: [
+          {
+            role: "user",
+            content: [{ type: "text", text: "<summary>" }],
+            timestamp: 9,
+          },
+        ],
       },
     ];
-    const active = () => ({ ...view(entries), entries: activeEntries(entries as EntryRecord[]) });
+    const active = () => ({
+      ...view(entries),
+      entries: activeEntries(entries as EntryRecord[]),
+    });
     expect(project(view(entries))).toEqual(projectChat(active()));
     entries = [...entries, user(10, "d")];
     expect(project(view(entries))).toEqual(projectChat(active()));
-    expect(project(view(entries)).messages.map((message) => message.id)).toEqual(["9", "8", "10"]);
+    expect(
+      project(view(entries)).messages.map((message) => message.id),
+    ).toEqual(["9", "8", "10"]);
   });
 });

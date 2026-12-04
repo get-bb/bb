@@ -8,11 +8,15 @@ import { Button } from "@astryxdesign/core/Button";
 import { findRevealRef } from "./markdownFindContext";
 import { shouldCollapseUserMessage } from "./MessagesTimeline.logic";
 
-const FOLDED_SCRIPT_MASK = "linear-gradient(to bottom, black calc(100% - 1.75rem), transparent)";
+const FOLDED_SCRIPT_MASK =
+  "linear-gradient(to bottom, black calc(100% - 1.75rem), transparent)";
 
 /** The script as a fenced block, so it renders like any other code in the thread. */
 function scriptMarkdown(script: string) {
-  const longestRun = Math.max(2, ...(script.match(/`+/g) ?? []).map((run) => run.length));
+  const longestRun = Math.max(
+    2,
+    ...(script.match(/`+/g) ?? []).map((run) => run.length),
+  );
   const fence = "`".repeat(longestRun + 1);
   return `${fence}javascript\n${script.trimEnd()}\n${fence}`;
 }
@@ -21,7 +25,9 @@ function scriptMarkdown(script: string) {
  * Opens a sub-thread whose task is a workflow's script: what the thread that started it calls
  * it, then the script.
  */
-export function WorkflowOpeningBlock(props: { readonly opening: WorkflowOpening }) {
+export function WorkflowOpeningBlock(props: {
+  readonly opening: WorkflowOpening;
+}) {
   const { opening } = props;
   const title = opening.title ?? "Workflow";
   return (
@@ -31,10 +37,18 @@ export function WorkflowOpeningBlock(props: { readonly opening: WorkflowOpening 
       data-workflow-opening
     >
       <header className="flex min-w-0 items-start gap-2">
-        <WorkflowIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+        <WorkflowIcon
+          aria-hidden
+          className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
+        />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p className="text-2xs font-medium text-muted-foreground">Workflow started</p>
-          <h3 className="truncate text-sm font-medium text-foreground" data-thread-find-text="true">
+          <p className="text-2xs font-medium text-muted-foreground">
+            Workflow started
+          </p>
+          <h3
+            className="truncate text-sm font-medium text-foreground"
+            data-thread-find-text="true"
+          >
             {title}
           </h3>
         </div>
@@ -59,7 +73,10 @@ function WorkflowScript(props: { readonly script: string }) {
         data-thread-find-fold={folded ? "" : undefined}
         style={
           folded
-            ? { WebkitMaskImage: FOLDED_SCRIPT_MASK, maskImage: FOLDED_SCRIPT_MASK }
+            ? {
+                WebkitMaskImage: FOLDED_SCRIPT_MASK,
+                maskImage: FOLDED_SCRIPT_MASK,
+              }
             : undefined
         }
       >

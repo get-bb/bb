@@ -64,7 +64,10 @@ export function stripSlashPrefixedWindowsDrive(path: string): string {
 export function fileBasename(path: string): string {
   const trimmed = path.replace(/[/\\]+$/, "");
   if (trimmed.length === 0) return path;
-  const separatorIndex = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  const separatorIndex = Math.max(
+    trimmed.lastIndexOf("/"),
+    trimmed.lastIndexOf("\\"),
+  );
   return separatorIndex >= 0 ? trimmed.slice(separatorIndex + 1) : trimmed;
 }
 
@@ -73,13 +76,21 @@ export function workspaceRelativeFilePath(
   workspaceRoot: string | null | undefined,
 ): string | null {
   if (!workspaceRoot) return null;
-  const normalizedPath = stripSlashPrefixedWindowsDrive(path.replaceAll("\\", "/"));
+  const normalizedPath = stripSlashPrefixedWindowsDrive(
+    path.replaceAll("\\", "/"),
+  );
   const normalizedRoot = stripSlashPrefixedWindowsDrive(
     workspaceRoot.replaceAll("\\", "/"),
   ).replace(/\/+$/, "");
-  const caseInsensitive = isWindowsAbsolutePath(stripSlashPrefixedWindowsDrive(workspaceRoot));
-  const pathForCompare = caseInsensitive ? normalizedPath.toLowerCase() : normalizedPath;
-  const rootForCompare = caseInsensitive ? normalizedRoot.toLowerCase() : normalizedRoot;
+  const caseInsensitive = isWindowsAbsolutePath(
+    stripSlashPrefixedWindowsDrive(workspaceRoot),
+  );
+  const pathForCompare = caseInsensitive
+    ? normalizedPath.toLowerCase()
+    : normalizedPath;
+  const rootForCompare = caseInsensitive
+    ? normalizedRoot.toLowerCase()
+    : normalizedRoot;
   if (pathForCompare.replace(/\/+$/, "") === rootForCompare) return ".";
   if (!pathForCompare.startsWith(`${rootForCompare}/`)) return null;
   return normalizedPath.slice(normalizedRoot.length + 1);
@@ -94,8 +105,12 @@ export function isHostPath(value: string): boolean {
   return isAbsolutePath(value) || value.startsWith("~/");
 }
 
-export function resolveWorkspaceFilePath(path: string, workspaceRoot: string): string {
-  if (isAbsolutePath(path) || path.startsWith("~/") || path.startsWith("~\\")) return path;
+export function resolveWorkspaceFilePath(
+  path: string,
+  workspaceRoot: string,
+): string {
+  if (isAbsolutePath(path) || path.startsWith("~/") || path.startsWith("~\\"))
+    return path;
   const base = workspaceRoot.replace(/[/\\]+$/, "");
   return isWindowsAbsolutePath(workspaceRoot)
     ? `${base}\\${path.replaceAll("/", "\\")}`

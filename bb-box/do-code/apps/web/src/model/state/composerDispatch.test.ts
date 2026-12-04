@@ -7,12 +7,18 @@ import {
 
 describe("resolveComposerDispatchMode", () => {
   it("starts an ordinary turn while idle", () => {
-    expect(resolveComposerDispatchMode({ running: false, alternateModifier: false })).toBe("auto");
+    expect(
+      resolveComposerDispatchMode({ running: false, alternateModifier: false }),
+    ).toBe("auto");
   });
 
   it("steers by default and reserves Mod+Enter for queueing while running", () => {
-    expect(resolveComposerDispatchMode({ running: true, alternateModifier: false })).toBe("steer");
-    expect(resolveComposerDispatchMode({ running: true, alternateModifier: true })).toBe("queue");
+    expect(
+      resolveComposerDispatchMode({ running: true, alternateModifier: false }),
+    ).toBe("steer");
+    expect(
+      resolveComposerDispatchMode({ running: true, alternateModifier: true }),
+    ).toBe("queue");
   });
 
   it("queues as the alternate action when restarting is the default", () => {
@@ -59,7 +65,11 @@ describe("resolveComposerDispatchMode", () => {
         }),
       ).toBe("auto");
       expect(
-        resolveComposerDispatchMode({ running: false, alternateModifier: true, activeTurnDefault }),
+        resolveComposerDispatchMode({
+          running: false,
+          alternateModifier: true,
+          activeTurnDefault,
+        }),
       ).toBe("auto");
     },
   );

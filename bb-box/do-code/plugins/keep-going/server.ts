@@ -1,8 +1,18 @@
-import { definePlugin, doc, threadHost, threads, timeline } from "@do-code/plugin";
+import {
+  definePlugin,
+  doc,
+  threadHost,
+  threads,
+  timeline,
+} from "@do-code/plugin";
 import { defineTool, GenerationTask, hook, Type } from "@do-code/plugin/agent";
 import type { TrustedServerApi } from "@do-code/plugin/trusted";
 import { withTimeout } from "@do-code/runtime";
-import { toolSummary, type ThreadState, type ToolPart } from "@do-code/protocol";
+import {
+  toolSummary,
+  type ThreadState,
+  type ToolPart,
+} from "@do-code/protocol";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { commands } from "../commands/contract.ts";
 import { type Judged, keepGoing } from "./contract.ts";
@@ -44,7 +54,9 @@ const NudgedDoc = doc("keep-going.nudged", () => ({
  * What asking whether the agent meant to stop has cost in this thread, by model. The thread's
  * own usage does not include it.
  */
-const SpentDoc = doc("keep-going.spent", () => ({ judged: {} as Record<string, Judged> }));
+const SpentDoc = doc("keep-going.spent", () => ({
+  judged: {} as Record<string, Judged>,
+}));
 
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 /** How many times in a row a run is set going again. After that, it stops where the agent stops. */
@@ -79,10 +91,14 @@ const progress = defineTool({
   name: PROGRESS_TOOL,
   description: `Tell the person how the work is going, without ending your turn: what you just finished, what you found, or what you are about to do. They see the message in the chat right away, and you carry on. Use it whenever there is more to do after what you have to say. You can call it in the same reply as other tools. Put the words in the message only: do not also write them as text in that reply. It is not for your final answer, for a question, or for anything you need them to answer: reply normally for those.`,
   parameters: Type.Object({
-    message: Type.String({ description: "What to tell them, in a sentence or two" }),
+    message: Type.String({
+      description: "What to tell them, in a sentence or two",
+    }),
   }),
   execute: async () => ({
-    output: [{ type: "text" as const, text: "Shown to them. Carry on with the work." }],
+    output: [
+      { type: "text" as const, text: "Shown to them. Carry on with the work." },
+    ],
   }),
 });
 
@@ -110,7 +126,9 @@ const clip = (text: string, limit: number) =>
  */
 export function saidNothing(answer: AssistantMessage): boolean {
   return answer.content.every(
-    (block) => block.type === "thinking" || (block.type === "text" && block.text.trim() === ""),
+    (block) =>
+      block.type === "thinking" ||
+      (block.type === "text" && block.text.trim() === ""),
   );
 }
 
@@ -158,7 +176,10 @@ export function createKeepGoingPlugin(options: KeepGoingOptions = {}) {
     contracts: [keepGoing],
     server(bb: TrustedServerApi) {
       // In every realm, as whichever one draws a thread's rows has to know this one.
-      bb.add(timeline.row, { kind: SILENT_ROW, render: () => ({ title: SILENT_TITLE }) });
+      bb.add(timeline.row, {
+        kind: SILENT_ROW,
+        render: () => ({ title: SILENT_TITLE }),
+      });
 
       const thread = bb.thread;
       if (bb.realm !== "thread" || thread === null) return;
@@ -171,10 +192,15 @@ export function createKeepGoingPlugin(options: KeepGoingOptions = {}) {
        * sign-in the thread would use (`threadHost.modelAccess`), never the deployment's key
        * alone. With none, there is no judge. Read when it is needed.
        */
-      const judgeOf = async (): Promise<(JudgeOptions & { apiKey: string }) | undefined> => {
+      const judgeOf = async (): Promise<
+        (JudgeOptions & { apiKey: string }) | undefined
+      > => {
         const { createdBy } = await thread.info();
-        if (createdBy !== null && (await bb.person(createdBy))?.member !== true) return undefined;
-        const found = await bb.pick(threadHost.modelAccess)?.resolve("openrouter");
+        if (createdBy !== null && (await bb.person(createdBy))?.member !== true)
+          return undefined;
+        const found = await bb
+          .pick(threadHost.modelAccess)
+          ?.resolve("openrouter");
         const credential = found?.credential;
         const apiKey =
           credential === undefined
@@ -185,16 +211,24 @@ export function createKeepGoingPlugin(options: KeepGoingOptions = {}) {
         if (apiKey === undefined || apiKey === "") return undefined;
         if (options.judge !== undefined) return { ...options.judge, apiKey };
         const model = bb.env.DOCODE_JUDGE_MODEL?.trim();
-        return { apiKey, model: model === undefined || model === "" ? DEFAULT_JUDGE_MODEL : model };
+        return {
+          apiKey,
+          model:
+            model === undefined || model === "" ? DEFAULT_JUDGE_MODEL : model,
+        };
       };
 
-      bb.implement(keepGoing.spent, async () => ({ judged: (await spent.get()).judged }));
+      bb.implement(keepGoing.spent, async () => ({
+        judged: (await spent.get()).judged,
+      }));
 
       /** Count what a judgment cost as the thread's, under the model that was asked. */
       const charge = async (model: string, cost: Judged) => {
         const key = `openrouter/${model}`;
         await spent.update((state) => {
-          const before = Object.hasOwn(state.judged, key) ? state.judged[key] : undefined;
+          const before = Object.hasOwn(state.judged, key)
+            ? state.judged[key]
+            : undefined;
           // Assigned whole: a document keeps a copy of what it is given, not the object itself.
           state.judged[key] = {
             input: (before?.input ?? 0) + cost.input,
@@ -208,8 +242,12 @@ export function createKeepGoingPlugin(options: KeepGoingOptions = {}) {
        * Whether something the thread set going will give the agent a turn by itself, or the
        * thread is waiting on a person. Stopping to wait for that is not stopping by accident.
        */
-      const waiting = async (state: { status: string; requests: readonly unknown[] }) => {
-        if (state.status === "waiting" || state.requests.length > 0) return true;
+      const waiting = async (state: {
+        status: string;
+        requests: readonly unknown[];
+      }) => {
+        if (state.status === "waiting" || state.requests.length > 0)
+          return true;
         // A command left running in the background: word of its end gives the agent a turn.
         const { jobs } = await bb.call(commands.list, { threadId: thread.id });
         return jobs.some((job) => job.status === "running");
@@ -263,9 +301,12 @@ export function createKeepGoingPlugin(options: KeepGoingOptions = {}) {
         if (!silent && judge === undefined) return undefined;
         const state = await bb.call(threads.state, { threadId: thread.id });
         // What it is working on: everything since the last thing the user said.
-        const asked = state.messages.findLast((message) => message.role === "user");
+        const asked = state.messages.findLast(
+          (message) => message.role === "user",
+        );
         // A thread nobody has said anything in can still end on nothing, after a note.
-        if (judge === undefined) return afterSilence(answer, state, asked?.id ?? "");
+        if (judge === undefined)
+          return afterSilence(answer, state, asked?.id ?? "");
         const said = answer.content
           .flatMap((block) => (block.type === "text" ? [block.text] : []))
           .join("\n")
@@ -273,7 +314,9 @@ export function createKeepGoingPlugin(options: KeepGoingOptions = {}) {
         if (asked === undefined) return undefined;
         const since = state.messages.slice(state.messages.indexOf(asked) + 1);
         const steps = since.flatMap((message) =>
-          message.parts.filter((part): part is ToolPart => part.type === "tool"),
+          message.parts.filter(
+            (part): part is ToolPart => part.type === "tool",
+          ),
         );
         if (!mightBeMidway(said, steps.length)) return undefined;
         if (await waiting(state)) return undefined;
@@ -288,42 +331,53 @@ export function createKeepGoingPlugin(options: KeepGoingOptions = {}) {
         const send = judge.fetch ?? ((url, init) => fetch(url, init));
         type Verdict = {
           choices?: { message?: { content?: string | null } }[];
-          usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
+          usage?: {
+            prompt_tokens?: number;
+            completion_tokens?: number;
+            cost?: number;
+          };
           error?: { message?: string };
         };
         // Its own time limit, not the run's signal: that one can be spent by the time a run
         // yields, and the question would then never be asked.
-        const { ok, status, body } = await withTimeout(JUDGE_TIMEOUT_MS, async (signal) => {
-          const response = await send(ENDPOINT, {
-            method: "POST",
-            headers: {
-              authorization: `Bearer ${judge.apiKey}`,
-              "content-type": "application/json",
-              "x-title": "Do Code",
-            },
-            body: JSON.stringify({
-              model: judge.model,
-              max_tokens: 8,
-              temperature: 0,
-              usage: { include: true },
-              messages: [
-                { role: "system", content: INSTRUCTIONS },
-                {
-                  role: "user",
-                  content: [
-                    `Asked: ${clip(request, 700)}`,
-                    `Steps so far (${steps.length}):`,
-                    ...steps.slice(-12).map((step, index) => `${index + 1}. ${toolSummary(step)}`),
-                    `The message it just sent: ${clip(said, MAX_PROGRESS_CHARS)}`,
-                  ].join("\n"),
-                },
-              ],
-            }),
-            signal,
-          });
-          const body = (await response.json().catch(() => ({}))) as Verdict;
-          return { ok: response.ok, status: response.status, body };
-        });
+        const { ok, status, body } = await withTimeout(
+          JUDGE_TIMEOUT_MS,
+          async (signal) => {
+            const response = await send(ENDPOINT, {
+              method: "POST",
+              headers: {
+                authorization: `Bearer ${judge.apiKey}`,
+                "content-type": "application/json",
+                "x-title": "Do Code",
+              },
+              body: JSON.stringify({
+                model: judge.model,
+                max_tokens: 8,
+                temperature: 0,
+                usage: { include: true },
+                messages: [
+                  { role: "system", content: INSTRUCTIONS },
+                  {
+                    role: "user",
+                    content: [
+                      `Asked: ${clip(request, 700)}`,
+                      `Steps so far (${steps.length}):`,
+                      ...steps
+                        .slice(-12)
+                        .map(
+                          (step, index) => `${index + 1}. ${toolSummary(step)}`,
+                        ),
+                      `The message it just sent: ${clip(said, MAX_PROGRESS_CHARS)}`,
+                    ].join("\n"),
+                  },
+                ],
+              }),
+              signal,
+            });
+            const body = (await response.json().catch(() => ({}))) as Verdict;
+            return { ok: response.ok, status: response.status, body };
+          },
+        );
         // Stopped by its user while this was being asked: it stays stopped.
         if (stopped()) return undefined;
         if (!ok || body.error !== undefined) {
@@ -337,9 +391,13 @@ export function createKeepGoingPlugin(options: KeepGoingOptions = {}) {
           output: body.usage?.completion_tokens ?? 0,
           cost: body.usage?.cost ?? 0,
         }).catch((error: unknown) =>
-          bb.log.warn("What a judgment cost could not be counted", { reason: String(error) }),
+          bb.log.warn("What a judgment cost could not be counted", {
+            reason: String(error),
+          }),
         );
-        const verdict = (body.choices?.[0]?.message?.content ?? "").trim().toUpperCase();
+        const verdict = (body.choices?.[0]?.message?.content ?? "")
+          .trim()
+          .toUpperCase();
         if (!verdict.startsWith("CONTINUE")) return undefined;
         await nudged.update((doc) => {
           // A new thing its user said starts both counts again.

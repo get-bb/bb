@@ -5,7 +5,10 @@ import {
   updateComposerTypingGuard,
 } from "./composerTypingGuard";
 
-export function useComposerTypingGuard(scope: string, requestIds: readonly string[]) {
+export function useComposerTypingGuard(
+  scope: string,
+  requestIds: readonly string[],
+) {
   const requestsKey = JSON.stringify(requestIds);
   const [snapshot, setSnapshot] = useState(() => ({
     scope,
@@ -24,7 +27,10 @@ export function useComposerTypingGuard(scope: string, requestIds: readonly strin
       state: updateComposerTypingGuard(
         current.scope === scope
           ? current.state
-          : { ...createComposerTypingGuardState(), focused: current.state.focused },
+          : {
+              ...createComposerTypingGuardState(),
+              focused: current.state.focused,
+            },
         { type: "requests", requestIds, now: Date.now() },
       ),
     }));

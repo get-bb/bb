@@ -8,10 +8,17 @@ import {
 import { Link } from "@tanstack/react-router";
 import { MessageSquareTextIcon } from "~/lib/icons";
 
-import { useProject, useThreadRefs, useThreadShell } from "../../state/entities";
+import {
+  useProject,
+  useThreadRefs,
+  useThreadShell,
+} from "../../state/entities";
 import { ProjectFavicon } from "../ProjectFavicon";
 
-export function MarkdownThreadLink(props: { readonly threadId: ThreadId; readonly label: string }) {
+export function MarkdownThreadLink(props: {
+  readonly threadId: ThreadId;
+  readonly label: string;
+}) {
   const decodedId = percentDecodedThreadLinkId(props.threadId);
   const written = useThreadShell(scopeThreadRef(props.threadId));
   const decoded = useThreadShell(
@@ -20,7 +27,9 @@ export function MarkdownThreadLink(props: { readonly threadId: ThreadId; readonl
   const local = written ?? decoded;
   const refs = useThreadRefs(local === null);
   const remote = useThreadShell(
-    local === null ? resolveThreadLinkRef(scopeThreadRef(props.threadId), refs) : null,
+    local === null
+      ? resolveThreadLinkRef(scopeThreadRef(props.threadId), refs)
+      : null,
   );
   const thread = local ?? remote;
   const threadId = thread?.id ?? props.threadId;

@@ -33,7 +33,12 @@ import {
   type TunnelSocketRequest,
 } from "@do-code/computers/daemon";
 import { daemonFolderName } from "@do-code/computers/folder";
-import { joinedPath, loginPath, nodeDaemonIO, ptyBacking } from "@do-code/computers/node";
+import {
+  joinedPath,
+  loginPath,
+  nodeDaemonIO,
+  ptyBacking,
+} from "@do-code/computers/node";
 import { TUNNEL_MESSAGE_CAP } from "@do-code/protocol";
 import WebSocket from "ws";
 import { parseArguments } from "./args.ts";
@@ -63,13 +68,16 @@ const useFolder = (dir: string) => {
 
 const POLL_INTERVAL_MS = Number(process.env.BB_BOX_DAEMON_POLL_MS ?? 3_000);
 /** How often a connected daemon asks whether there is a newer one. It also asks on connecting. */
-const UPDATE_EVERY_MS = Number(process.env.BB_BOX_DAEMON_UPDATE_MS ?? 6 * 60 * 60_000);
+const UPDATE_EVERY_MS = Number(
+  process.env.BB_BOX_DAEMON_UPDATE_MS ?? 6 * 60 * 60_000,
+);
 /**
  * What ends each job's log when the daemon is told to stop everything, jobs included
  * (`SIGUSR2`): the host that ran it says, as the server's own computer does.
  */
 const STOP_ALL_WHY =
-  process.env.BB_BOX_DAEMON_STOP_ALL_WHY || "Stopped: the daemon stopped everything.";
+  process.env.BB_BOX_DAEMON_STOP_ALL_WHY ||
+  "Stopped: the daemon stopped everything.";
 /** How long a new daemon waits for what the agent is doing here to end before it takes over. */
 const UPDATE_IDLE_WAIT_MS = 15 * 60_000;
 
@@ -104,12 +112,15 @@ function saveUpdateState(state: UpdateState): void {
   writeFileSync(UPDATE_PATH, `${JSON.stringify(state)}\n`);
 }
 
-const log = (message: string) => console.log(`[${new Date().toISOString()}] ${message}`);
+const log = (message: string) =>
+  console.log(`[${new Date().toISOString()}] ${message}`);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function loadConfig(): Config | undefined {
   try {
-    const parsed = JSON.parse(readFileSync(CONFIG_PATH, "utf8")) as Partial<Config>;
+    const parsed = JSON.parse(
+      readFileSync(CONFIG_PATH, "utf8"),
+    ) as Partial<Config>;
     if (parsed.server && parsed.computerId && parsed.token && parsed.name) {
       return { readOnly: false, ...parsed } as Config;
     }
@@ -121,30 +132,48 @@ function loadConfig(): Config | undefined {
 
 function saveConfig(config: Config): void {
   mkdirSync(CONFIG_DIR, { recursive: true });
-  writeFileSync(CONFIG_PATH, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(CONFIG_PATH, `${JSON.stringify(config, null, 2)}\n`, {
+    mode: 0o600,
+  });
   chmodSync(CONFIG_PATH, 0o600);
 }
 
-async function post<T>(server: string, route: string, body: unknown): Promise<T> {
+async function post<T>(
+  server: string,
+  route: string,
+  body: unknown,
+): Promise<T> {
   const response = await fetch(`${server}${route}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
   if (!response.ok) {
-    const failure = (await response.json().catch(() => ({}))) as { error?: string };
+    const failure = (await response.json().catch(() => ({}))) as {
+      error?: string;
+    };
     throw new Error(failure.error ?? `${route} answered ${response.status}`);
   }
   return (await response.json()) as T;
 }
 
-async function pair(server: string, readOnly: boolean, name: string | undefined): Promise<Config> {
+async function pair(
+  server: string,
+  readOnly: boolean,
+  name: string | undefined,
+): Promise<Config> {
   for (;;) {
-    const started = await post<{ code: string; pollToken: string; verifyUrl: string }>(
-      server,
-      "/api/computers/pair/start",
-      { name, hostname: os.hostname(), platform: process.platform, home: HOME, readOnly },
-    );
+    const started = await post<{
+      code: string;
+      pollToken: string;
+      verifyUrl: string;
+    }>(server, "/api/computers/pair/start", {
+      name,
+      hostname: os.hostname(),
+      platform: process.platform,
+      home: HOME,
+      readOnly,
+    });
     log("This computer is not paired yet.");
     log(`Open ${started.verifyUrl}`);
     log(`and confirm the code ${started.code} while signed in. Waiting…`);
@@ -155,9 +184,9 @@ async function pair(server: string, readOnly: boolean, name: string | undefined)
         computerId?: string;
         name?: string;
         token?: string;
-      }>(server, "/api/computers/pair/poll", { pollToken: started.pollToken }).catch(
-        () => undefined,
-      );
+      }>(server, "/api/computers/pair/poll", {
+        pollToken: started.pollToken,
+      }).catch(() => undefined);
       if (result === undefined || result.status === "pending") continue;
       if (result.status === "expired") {
         log("That code expired. Starting over.");
@@ -208,7 +237,8 @@ async function enroll(
 ): Promise<Config> {
   const enrolledWith = createHash("sha256").update(token).digest("hex");
   // Carried on only where it leads to the server given: never to another.
-  if (saved?.enrolledWith === enrolledWith && sameServer(saved.server, server)) return saved;
+  if (saved?.enrolledWith === enrolledWith && sameServer(saved.server, server))
+    return saved;
   const response = await fetch(`${server}/api/computers/enroll`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -223,12 +253,19 @@ async function enroll(
     }),
   });
   if (!response.ok) {
-    const failure = (await response.json().catch(() => ({}))) as { error?: string };
+    const failure = (await response.json().catch(() => ({}))) as {
+      error?: string;
+    };
     const reason = failure.error ?? `the server answered ${response.status}`;
-    if (response.status >= 400 && response.status < 500) throw new Refused(reason);
+    if (response.status >= 400 && response.status < 500)
+      throw new Refused(reason);
     throw new Error(reason);
   }
-  const result = (await response.json()) as { computerId: string; name: string; token: string };
+  const result = (await response.json()) as {
+    computerId: string;
+    name: string;
+    token: string;
+  };
   const config: Config = {
     server,
     computerId: result.computerId,
@@ -270,7 +307,10 @@ function dialPort(request: TunnelSocketRequest): Promise<TunnelSocket> {
       request.protocols,
       {
         // The server on the port is addressed as it would be from the machine itself.
-        headers: { ...Object.fromEntries(request.headers), host: `localhost:${request.port}` },
+        headers: {
+          ...Object.fromEntries(request.headers),
+          host: `localhost:${request.port}`,
+        },
         maxPayload: TUNNEL_MESSAGE_CAP,
         handshakeTimeout: 30_000,
       },
@@ -291,8 +331,12 @@ function dialPort(request: TunnelSocketRequest): Promise<TunnelSocket> {
       });
     });
     socket.on("message", (data, isBinary) => {
-      const bytes = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as ArrayBuffer);
-      request.onMessage(isBinary ? new Uint8Array(bytes) : bytes.toString("utf8"));
+      const bytes = Array.isArray(data)
+        ? Buffer.concat(data)
+        : Buffer.from(data as ArrayBuffer);
+      request.onMessage(
+        isBinary ? new Uint8Array(bytes) : bytes.toString("utf8"),
+      );
     });
     socket.on("close", (code, reason) => close(code, reason.toString("utf8")));
     socket.on("unexpected-response", (_request, response) => {
@@ -310,7 +354,10 @@ function dialPort(request: TunnelSocketRequest): Promise<TunnelSocket> {
 /** Keep one connection open for as long as the process lives. Resolves when it should exit. */
 async function run(config: Config): Promise<void> {
   let socket: WebSocket | undefined;
-  const io: DaemonIO = { ...nodeDaemonIO({ home: HOME, dir: CONFIG_DIR, audit }), ws: dialPort };
+  const io: DaemonIO = {
+    ...nodeDaemonIO({ home: HOME, dir: CONFIG_DIR, audit }),
+    ws: dialPort,
+  };
   // Terminals do not outlive the daemon. One killed outright leaves them their closed input,
   // which ends them as well.
   process.on("exit", () => io.terminals?.closeAll());
@@ -342,7 +389,9 @@ async function run(config: Config): Promise<void> {
   });
   if (process.channel !== undefined) {
     process.on("disconnect", () => {
-      log("The daemon's supervisor is gone. Ending what runs here and exiting.");
+      log(
+        "The daemon's supervisor is gone. Ending what runs here and exiting.",
+      );
       leave(1);
     });
     // The channel is only for hearing that: it keeps nothing running.
@@ -367,7 +416,9 @@ async function run(config: Config): Promise<void> {
       });
       if (result.outcome === "skipped" && !passedOver) {
         passedOver = true;
-        log(`Staying on daemon ${VERSION}: the server's, ${result.version}, would not start here.`);
+        log(
+          `Staying on daemon ${VERSION}: the server's, ${result.version}, would not start here.`,
+        );
       }
       if (result.outcome !== "installed") return;
       saveUpdateState({ ...state, installed: result.version });
@@ -382,7 +433,8 @@ async function run(config: Config): Promise<void> {
       checking = false;
     }
   };
-  if (updating) setInterval(() => void checkForUpdate(), UPDATE_EVERY_MS).unref();
+  if (updating)
+    setInterval(() => void checkForUpdate(), UPDATE_EVERY_MS).unref();
 
   const ended = await keepConnected({
     server: config.server,
@@ -428,7 +480,9 @@ async function run(config: Config): Promise<void> {
     process.exit(0);
   }
   if (ended === "superseded") {
-    log("Another daemon connected as this computer. Exiting so the two do not fight.");
+    log(
+      "Another daemon connected as this computer. Exiting so the two do not fight.",
+    );
   }
 }
 
@@ -445,7 +499,9 @@ function installService(args: string[]): void {
     key: daemonFolderName(args[0]!),
   });
   if (service === undefined) {
-    log("Running as a service is supported on Linux (systemd) and macOS (launchd).");
+    log(
+      "Running as a service is supported on Linux (systemd) and macOS (launchd).",
+    );
     process.exitCode = 1;
     return;
   }
@@ -458,7 +514,9 @@ function installService(args: string[]): void {
       // `launchctl unload` fails the first time; the load after it is what matters.
     }
   }
-  log(`Installed ${service.path}. bb box's program for ${args[0]} now starts by itself.`);
+  log(
+    `Installed ${service.path}. bb box's program for ${args[0]} now starts by itself.`,
+  );
 }
 
 const USAGE = `Usage: bb-box-daemon <server-url> [options]
@@ -502,14 +560,18 @@ async function superviseSelf(): Promise<void> {
         });
         worker.on("error", () => resolve(1));
         worker.on("exit", (code, signal) =>
-          resolve(code ?? 128 + (signal === null ? 0 : (os.constants.signals[signal] ?? 0))),
+          resolve(
+            code ??
+              128 + (signal === null ? 0 : (os.constants.signals[signal] ?? 0)),
+          ),
         );
       }),
     stopping: () => stopping,
     restore: () => restorePrevious(script),
     onBad: () => {
       const state = loadUpdateState();
-      if (state.installed !== undefined) saveUpdateState({ ...state, bad: state.installed });
+      if (state.installed !== undefined)
+        saveUpdateState({ ...state, bad: state.installed });
     },
     log,
   });
@@ -519,16 +581,25 @@ async function main(): Promise<void> {
   const asked = parseArguments(process.argv.slice(2));
   if (asked.version) return void console.log(VERSION);
   if (asked.help) return void console.log(USAGE);
-  const server = asked.server ?? (process.env.BB_BOX_SERVER?.replace(/\/+$/, "") || undefined);
-  const folder = daemonFolder({ home: HOME, given: process.env.BB_BOX_DAEMON_DIR, server });
+  const server =
+    asked.server ??
+    (process.env.BB_BOX_SERVER?.replace(/\/+$/, "") || undefined);
+  const folder = daemonFolder({
+    home: HOME,
+    given: process.env.BB_BOX_DAEMON_DIR,
+    server,
+  });
   if (folder === undefined) {
-    if (asked.unpair) return log("This computer is not paired with any bb box.");
+    if (asked.unpair)
+      return log("This computer is not paired with any bb box.");
     return void console.log(USAGE);
   }
   useFolder(folder);
   if (asked.unpair) {
     rmSync(CONFIG_PATH, { force: true });
-    return log("Forgot this computer's credentials. Remove it in the app to finish.");
+    return log(
+      "Forgot this computer's credentials. Remove it in the app to finish.",
+    );
   }
 
   const token = asked.enroll ?? process.env.BB_BOX_ENROLL_TOKEN;
@@ -544,14 +615,17 @@ async function main(): Promise<void> {
     }
   }
 
-  if (process.env.BB_BOX_DAEMON_WORKER !== "1" && VERSION !== "dev") return superviseSelf();
+  if (process.env.BB_BOX_DAEMON_WORKER !== "1" && VERSION !== "dev")
+    return superviseSelf();
   // What the agent runs here inherits the daemon's environment, and is no worker of anything.
   delete process.env.BB_BOX_DAEMON_WORKER;
   delete process.env.BB_BOX_DAEMON_STOP_ALL_WHY;
 
   if (enrolling) {
     if (server === undefined) {
-      throw new Refused("Enrolling needs the server's address: pass it, or set BB_BOX_SERVER.");
+      throw new Refused(
+        "Enrolling needs the server's address: pass it, or set BB_BOX_SERVER.",
+      );
     }
     // The token is this machine's alone. What the agent runs here has no use for it.
     delete process.env.BB_BOX_ENROLL_TOKEN;
@@ -565,7 +639,10 @@ async function main(): Promise<void> {
     config = { ...config, readOnly: true };
     saveConfig(config);
   }
-  if (asked.autoUpdate !== undefined && asked.autoUpdate !== (config.autoUpdate !== false)) {
+  if (
+    asked.autoUpdate !== undefined &&
+    asked.autoUpdate !== (config.autoUpdate !== false)
+  ) {
     // Said once, it holds until the owner says otherwise.
     config = { ...config, autoUpdate: asked.autoUpdate };
     saveConfig(config);
@@ -582,7 +659,8 @@ async function main(): Promise<void> {
   // started with, which is whatever made it meant it to have.
   if (config.enrolledWith === undefined && process.platform !== "win32") {
     const found = await loginPath();
-    if (found !== undefined) process.env.PATH = joinedPath(found, process.env.PATH);
+    if (found !== undefined)
+      process.env.PATH = joinedPath(found, process.env.PATH);
     log(
       found === undefined
         ? "Could not read the PATH of your login shell. Commands run with the daemon's own."

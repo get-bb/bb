@@ -22,12 +22,18 @@ export function readCaller(request: Request): WireCaller | undefined {
   const value = request.headers.get(CALLER_HEADER);
   if (value === null) return undefined;
   try {
-    const parsed = JSON.parse(decodeURIComponent(value)) as Partial<WireCaller> | null;
+    const parsed = JSON.parse(
+      decodeURIComponent(value),
+    ) as Partial<WireCaller> | null;
     if (parsed === null || typeof parsed !== "object") return undefined;
-    if (!ROLES.includes(parsed.role as string) || !DOORS.includes(parsed.door as string)) {
+    if (
+      !ROLES.includes(parsed.role as string) ||
+      !DOORS.includes(parsed.door as string)
+    ) {
       return undefined;
     }
-    const text = (field: unknown) => (typeof field === "string" && field !== "" ? field : null);
+    const text = (field: unknown) =>
+      typeof field === "string" && field !== "" ? field : null;
     const token = parsed.token;
     return {
       // An API token stays with the call wherever it is carried, so a write it sets off in an

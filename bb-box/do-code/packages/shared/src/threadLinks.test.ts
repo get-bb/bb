@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 import { ThreadId } from "./types/index.ts";
 
-import { formatThreadLink, parseThreadLinkHref, resolveThreadLinkRef } from "./threadLinks.ts";
+import {
+  formatThreadLink,
+  parseThreadLinkHref,
+  resolveThreadLinkRef,
+} from "./threadLinks.ts";
 
 const ref = (threadId = "chat-1") => ({ threadId: ThreadId.make(threadId) });
 
@@ -14,16 +18,20 @@ describe("thread link destinations", () => {
   });
 
   it("leaves missing destinations unresolved", () => {
-    expect(resolveThreadLinkRef(ref("provider%3A1"), [ref("other-chat")])).toBeNull();
+    expect(
+      resolveThreadLinkRef(ref("provider%3A1"), [ref("other-chat")]),
+    ).toBeNull();
   });
 });
 
 describe("thread links", () => {
   it("takes the thread id verbatim, percent escapes included", () => {
-    expect(parseThreadLinkHref("do-code-thread://v1/mcp:1234")).toBe("mcp:1234");
-    expect(parseThreadLinkHref("do-code-thread://v1/thread:delegated-task:mcp%3A1")).toBe(
-      "thread:delegated-task:mcp%3A1",
+    expect(parseThreadLinkHref("do-code-thread://v1/mcp:1234")).toBe(
+      "mcp:1234",
     );
+    expect(
+      parseThreadLinkHref("do-code-thread://v1/thread:delegated-task:mcp%3A1"),
+    ).toBe("thread:delegated-task:mcp%3A1");
   });
 
   it("rejects other links and an empty id", () => {

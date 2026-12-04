@@ -34,13 +34,14 @@ afterEach(() => {
 describe("local storage errors", () => {
   it("preserves read failure context", async () => {
     const cause = new Error("storage unavailable");
-    const { getLocalStorageItem, LocalStorageOperationError } = await loadWithStorage(
-      createStorage({
-        getItem: () => {
-          throw cause;
-        },
-      }),
-    );
+    const { getLocalStorageItem, LocalStorageOperationError } =
+      await loadWithStorage(
+        createStorage({
+          getItem: () => {
+            throw cause;
+          },
+        }),
+      );
 
     try {
       getLocalStorageItem("read-key", Schema.String);
@@ -65,7 +66,8 @@ describe("local storage errors", () => {
         return storage;
       },
     });
-    const { getLocalStorageItem, LocalStorageOperationError } = await import("./useLocalStorage");
+    const { getLocalStorageItem, LocalStorageOperationError } =
+      await import("./useLocalStorage");
 
     expect(() => getLocalStorageItem("read-key", Schema.String)).toThrow(
       LocalStorageOperationError,
@@ -74,33 +76,36 @@ describe("local storage errors", () => {
     expect(getLocalStorageItem("read-key", Schema.String)).toBe("saved value");
   });
 
-  it.each(["", "not-json"])("preserves decode failure context for %j", async (value) => {
-    const { getLocalStorageItem, LocalStorageOperationError } = await loadWithStorage(
-      createStorage({ getItem: () => value }),
-    );
+  it.each(["", "not-json"])(
+    "preserves decode failure context for %j",
+    async (value) => {
+      const { getLocalStorageItem, LocalStorageOperationError } =
+        await loadWithStorage(createStorage({ getItem: () => value }));
 
-    try {
-      getLocalStorageItem("decode-key", Schema.String);
-      expect.unreachable("expected decoding to fail");
-    } catch (error) {
-      expect(error).toBeInstanceOf(LocalStorageOperationError);
-      expect(error).toMatchObject({
-        operation: "decode",
-        storageKey: "decode-key",
-        cause: expect.anything(),
-      });
-    }
-  });
+      try {
+        getLocalStorageItem("decode-key", Schema.String);
+        expect.unreachable("expected decoding to fail");
+      } catch (error) {
+        expect(error).toBeInstanceOf(LocalStorageOperationError);
+        expect(error).toMatchObject({
+          operation: "decode",
+          storageKey: "decode-key",
+          cause: expect.anything(),
+        });
+      }
+    },
+  );
 
   it("preserves write failure context", async () => {
     const cause = new Error("storage quota exceeded");
-    const { LocalStorageOperationError, setLocalStorageItem } = await loadWithStorage(
-      createStorage({
-        setItem: () => {
-          throw cause;
-        },
-      }),
-    );
+    const { LocalStorageOperationError, setLocalStorageItem } =
+      await loadWithStorage(
+        createStorage({
+          setItem: () => {
+            throw cause;
+          },
+        }),
+      );
 
     try {
       setLocalStorageItem("write-key", "value", Schema.String);
@@ -117,13 +122,14 @@ describe("local storage errors", () => {
 
   it("preserves removal failure context", async () => {
     const cause = new Error("storage unavailable");
-    const { LocalStorageOperationError, removeLocalStorageItem } = await loadWithStorage(
-      createStorage({
-        removeItem: () => {
-          throw cause;
-        },
-      }),
-    );
+    const { LocalStorageOperationError, removeLocalStorageItem } =
+      await loadWithStorage(
+        createStorage({
+          removeItem: () => {
+            throw cause;
+          },
+        }),
+      );
 
     try {
       removeLocalStorageItem("remove-key");

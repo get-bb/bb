@@ -42,7 +42,9 @@ const REQUEST_ROUTE_PATTERN =
 
 function trimClosingDelimiters(value: string, kind: TerminalLinkKind): string {
   let output = value.replace(
-    kind === "path" ? TRAILING_PATH_PUNCTUATION_PATTERN : TRAILING_PUNCTUATION_PATTERN,
+    kind === "path"
+      ? TRAILING_PATH_PUNCTUATION_PATTERN
+      : TRAILING_PUNCTUATION_PATTERN,
     "",
   );
   if (output.length === 0) return output;
@@ -62,7 +64,10 @@ function trimClosingDelimiters(value: string, kind: TerminalLinkKind): string {
   return output;
 }
 
-function overlaps(a: { start: number; end: number }, b: { start: number; end: number }): boolean {
+function overlaps(
+  a: { start: number; end: number },
+  b: { start: number; end: number },
+): boolean {
   return a.start < b.end && b.start < a.end;
 }
 
@@ -78,11 +83,14 @@ function collectMatches(
   for (const rawMatch of line.matchAll(pattern)) {
     const quotedPath = rawMatch.groups?.path;
     const raw =
-      quotedPath === undefined ? rawMatch[0] : quotedPath + (rawMatch.groups?.position ?? "");
+      quotedPath === undefined
+        ? rawMatch[0]
+        : quotedPath + (rawMatch.groups?.position ?? "");
     const start = rawMatch.index + (quotedPath === undefined ? 0 : 1);
     if (start < 0 || raw.length === 0) continue;
 
-    const trimmed = quotedPath === undefined ? trimClosingDelimiters(raw, kind) : raw;
+    const trimmed =
+      quotedPath === undefined ? trimClosingDelimiters(raw, kind) : raw;
     if (trimmed.length === 0) continue;
     if (kind === "path" && isTerminalUrl(trimmed)) continue;
 
@@ -94,7 +102,9 @@ function collectMatches(
       end: start + trimmed.length + (rawMatch.groups?.position ? 1 : 0),
     };
 
-    const collides = [...existing, ...matches].some((other) => overlaps(candidate, other));
+    const collides = [...existing, ...matches].some((other) =>
+      overlaps(candidate, other),
+    );
     if (collides) continue;
 
     matches.push(candidate);
@@ -104,19 +114,29 @@ function collectMatches(
 }
 
 export function extractTerminalLinks(line: string): TerminalLinkMatch[] {
-  const requestRoutes = Array.from(line.matchAll(REQUEST_ROUTE_PATTERN), (match) => ({
-    start: match.index,
-    end: match.index + match[0].length,
-  }));
+  const requestRoutes = Array.from(
+    line.matchAll(REQUEST_ROUTE_PATTERN),
+    (match) => ({
+      start: match.index,
+      end: match.index + match[0].length,
+    }),
+  );
   const urlMatches = collectMatches(line, "url", URL_PATTERN, []);
-  const quotedMatches = collectMatches(line, "path", QUOTED_FILE_PATH_PATTERN, urlMatches);
+  const quotedMatches = collectMatches(
+    line,
+    "path",
+    QUOTED_FILE_PATH_PATTERN,
+    urlMatches,
+  );
   const pathMatches = collectMatches(line, "path", FILE_PATH_PATTERN, [
     ...urlMatches,
     ...quotedMatches,
   ]);
   return [...urlMatches, ...quotedMatches, ...pathMatches]
     .filter(
-      (match) => match.kind === "url" || !requestRoutes.some((route) => overlaps(match, route)),
+      (match) =>
+        match.kind === "url" ||
+        !requestRoutes.some((route) => overlaps(match, route)),
     )
     .toSorted((a, b) => a.start - b.start);
 }
@@ -127,7 +147,9 @@ export function isTerminalUrl(value: string): boolean {
 
 export function collectWrappedTerminalLinkLine(
   bufferLineNumber: number,
-  getLine: (bufferLineIndex: number) => TerminalBufferLineLike | null | undefined,
+  getLine: (
+    bufferLineIndex: number,
+  ) => TerminalBufferLineLike | null | undefined,
 ): WrappedTerminalLinkLine | null {
   const anchorLine = getLine(bufferLineNumber - 1);
   if (!anchorLine) return null;

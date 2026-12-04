@@ -5,7 +5,10 @@ import {
   type TimelineEntriesProjection,
 } from "../session-logic";
 
-function sameInput(left: TimelineEntriesInput, right: TimelineEntriesInput): boolean {
+function sameInput(
+  left: TimelineEntriesInput,
+  right: TimelineEntriesInput,
+): boolean {
   return (
     left.visibleTurnItems === right.visibleTurnItems &&
     left.optimisticMessages === right.optimisticMessages &&
@@ -28,7 +31,10 @@ export function useIncrementalTimelineEntries(
     threadKey,
     projection: deriveTimelineEntriesFromVisibleTurnItemsWithState(input),
   }));
-  if (state.threadKey === threadKey && sameInput(state.projection.input, input)) {
+  if (
+    state.threadKey === threadKey &&
+    sameInput(state.projection.input, input)
+  ) {
     return state.projection.entries;
   }
   const projection = deriveTimelineEntriesFromVisibleTurnItemsWithState(

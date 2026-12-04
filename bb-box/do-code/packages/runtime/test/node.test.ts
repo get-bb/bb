@@ -6,7 +6,11 @@ import { openNodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlit
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { withTimeout } from "../src/deadline.ts";
 import { isTransientError } from "../src/transient.ts";
-import { fileBlobs, NodeActorNamespace, openNodeAppDatabase } from "../src/node/index.ts";
+import {
+  fileBlobs,
+  NodeActorNamespace,
+  openNodeAppDatabase,
+} from "../src/node/index.ts";
 import { type SocketLike } from "../src/node/index.ts";
 import {
   CONFORMANCE_AUTO_RESPONSE,
@@ -22,7 +26,8 @@ const open = () =>
   new NodeActorNamespace({
     directory: join(directory, "actors"),
     factory: conformanceActor,
-    blobs: (name) => fileBlobs(join(directory, "blobs", encodeURIComponent(name))),
+    blobs: (name) =>
+      fileBlobs(join(directory, "blobs", encodeURIComponent(name))),
     socketAutoResponse: CONFORMANCE_AUTO_RESPONSE,
   });
 
@@ -52,17 +57,22 @@ function socketPair(): { server: SocketLike; client: TestSocket } {
       for (const listener of listeners.close) listener(code, "");
     },
     on: (event: string, listener: never) => {
-      if (event === "message" || event === "close") listeners[event].push(listener);
+      if (event === "message" || event === "close")
+        listeners[event].push(listener);
       return server;
     },
   };
   const client: TestSocket = {
     send: (data) =>
-      queueMicrotask(() => listeners.message.forEach((listener) => listener(data, false))),
+      queueMicrotask(() =>
+        listeners.message.forEach((listener) => listener(data, false)),
+      ),
     close: (code = 1000) => {
       if (state !== 1) return;
       state = 3;
-      queueMicrotask(() => listeners.close.forEach((listener) => listener(code, "")));
+      queueMicrotask(() =>
+        listeners.close.forEach((listener) => listener(code, "")),
+      );
     },
     next: () => {
       const ready = inbox.shift();
@@ -89,38 +99,51 @@ registerSocketConformance({ describe, it, expect }, "Node", {
   uniqueName: () => `agent:${++counter}`,
   connect: async (name, tag) => {
     const { server, client } = socketPair();
-    await namespace.connect(name, server, new Request(`http://actor/connect?tag=${tag}`));
+    await namespace.connect(
+      name,
+      server,
+      new Request(`http://actor/connect?tag=${tag}`),
+    );
     return client;
   },
 });
 
 registerAppDatabaseConformance({ describe, it, expect }, "Node", async () => {
-  return openNodeAppDatabase(join(mkdtempSync(join(tmpdir(), "docode-app-")), "app.sqlite")).app;
+  return openNodeAppDatabase(
+    join(mkdtempSync(join(tmpdir(), "docode-app-")), "app.sqlite"),
+  ).app;
 });
 
 describe("Node: app database statements", () => {
   const fresh = () =>
-    openNodeAppDatabase(join(mkdtempSync(join(tmpdir(), "docode-stmt-")), "app.sqlite"));
+    openNodeAppDatabase(
+      join(mkdtempSync(join(tmpdir(), "docode-stmt-")), "app.sqlite"),
+    );
 
   it("reuses a statement with new parameters, after an error, and inside a batch", async () => {
     const { app } = fresh();
     await app.run("CREATE TABLE t (k TEXT PRIMARY KEY, v TEXT)");
     await app.run("INSERT INTO t (k, v) VALUES (?, ?)", "a", "1");
-    await expect(app.run("INSERT INTO t (k, v) VALUES (?, ?)", "a", "2")).rejects.toThrow(/UNIQUE/);
+    await expect(
+      app.run("INSERT INTO t (k, v) VALUES (?, ?)", "a", "2"),
+    ).rejects.toThrow(/UNIQUE/);
     await app.run("INSERT INTO t (k, v) VALUES (?, ?)", "b", null);
     await app.batch([
       { sql: "INSERT INTO t (k, v) VALUES (?, ?)", params: ["c", "3"] },
       { sql: "INSERT INTO t (k, v) VALUES (?, ?)", params: ["d", "4"] },
     ]);
-    expect(await app.get("SELECT v FROM t WHERE k = ?", "a")).toEqual({ v: "1" });
-    expect(await app.get("SELECT v FROM t WHERE k = ?", "b")).toEqual({ v: null });
+    expect(await app.get("SELECT v FROM t WHERE k = ?", "a")).toEqual({
+      v: "1",
+    });
+    expect(await app.get("SELECT v FROM t WHERE k = ?", "b")).toEqual({
+      v: null,
+    });
     expect(await app.get("SELECT v FROM t WHERE k = ?", "z")).toBeUndefined();
-    expect((await app.all<{ k: string }>("SELECT k FROM t ORDER BY k")).map(({ k }) => k)).toEqual([
-      "a",
-      "b",
-      "c",
-      "d",
-    ]);
+    expect(
+      (await app.all<{ k: string }>("SELECT k FROM t ORDER BY k")).map(
+        ({ k }) => k,
+      ),
+    ).toEqual(["a", "b", "c", "d"]);
   });
 
   it("keeps working past the cache's size", async () => {
@@ -149,7 +172,9 @@ describe("Node: app database statements", () => {
 
 describe("Node: restart", () => {
   const call = async <T>(name: string, path: string) =>
-    (await (await namespace.get(name).fetch(new Request(`http://actor${path}`))).json()) as T;
+    (await (
+      await namespace.get(name).fetch(new Request(`http://actor${path}`))
+    ).json()) as T;
 
   it("keeps an actor's data and re-arms its alarm after a restart", async () => {
     const name = "agent:restart";
@@ -158,14 +183,20 @@ describe("Node: restart", () => {
     await namespace.close();
 
     namespace = open();
-    expect((await call<{ value: string }>(name, "/get?key=k")).value).toBe("kept");
+    expect((await call<{ value: string }>(name, "/get?key=k")).value).toBe(
+      "kept",
+    );
     // Not started yet: the alarm is recorded but no timer is armed.
     await new Promise((resolve) => setTimeout(resolve, 300));
-    expect((await call<{ fired: unknown[] }>(name, "/alarm/fired")).fired.length).toBe(0);
+    expect(
+      (await call<{ fired: unknown[] }>(name, "/alarm/fired")).fired.length,
+    ).toBe(0);
 
     namespace.start();
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect((await call<{ fired: unknown[] }>(name, "/alarm/fired")).fired.length).toBe(1);
+    expect(
+      (await call<{ fired: unknown[] }>(name, "/alarm/fired")).fired.length,
+    ).toBe(1);
   });
 
   it("fires an alarm set as live at once after a restart, and leaves another for its time", async () => {
@@ -244,12 +275,15 @@ describe("Node: unloading an idle actor", () => {
       made.push(host.name);
       return conformanceActor(host);
     },
-    blobs: (name) => fileBlobs(join(directory, "blobs", encodeURIComponent(name))),
+    blobs: (name) =>
+      fileBlobs(join(directory, "blobs", encodeURIComponent(name))),
     idleMs: 40,
   });
   afterAll(() => namespace.close());
   const call = async (name: string, path: string) =>
-    (await namespace.get(name).fetch(new Request(`http://actor${path}`))).json();
+    (
+      await namespace.get(name).fetch(new Request(`http://actor${path}`))
+    ).json();
 
   it("unloads an actor that has had nothing to do, and loads it again with what it stored", async () => {
     await call("sleepy", "/put?key=k&value=kept");
@@ -265,7 +299,9 @@ describe("Node: unloading an idle actor", () => {
     await call("asked", "/put?key=k&value=1");
     expect(await namespace.evict("asked")).toBe(true);
     expect(await namespace.evict("asked")).toBe(false);
-    const response = await namespace.get("asked").fetch(new Request("http://actor/get?key=k"));
+    const response = await namespace
+      .get("asked")
+      .fetch(new Request("http://actor/get?key=k"));
     // Its body has not been read yet, so it is still in use.
     expect(await namespace.evict("asked")).toBe(false);
     expect(await response.json()).toEqual({ value: "1" });
@@ -278,10 +314,14 @@ describe("what kind of failure it was", () => {
   it("counts a store or an actor that did not answer in time as passing, and nothing else", () => {
     const late = "The database did not answer within 30 s.";
     expect(isTransientError(new Error(late))).toBe(true);
-    expect(isTransientError("The document docode.enabled was not answered within 30 s.")).toBe(
-      true,
+    expect(
+      isTransientError(
+        "The document docode.enabled was not answered within 30 s.",
+      ),
+    ).toBe(true);
+    expect(isTransientError(new Error("no such table: docode_threads"))).toBe(
+      false,
     );
-    expect(isTransientError(new Error("no such table: docode_threads"))).toBe(false);
   });
 });
 
@@ -312,7 +352,9 @@ describe("a time limit that is cleared", () => {
             signal.addEventListener("abort", () => reject(signal.reason));
           }),
       );
-      const failed = expect(waited).rejects.toMatchObject({ name: "TimeoutError" });
+      const failed = expect(waited).rejects.toMatchObject({
+        name: "TimeoutError",
+      });
       await vi.advanceTimersByTimeAsync(20_000);
       await failed;
       expect(vi.getTimerCount()).toBe(0);
@@ -334,7 +376,9 @@ describe("a time limit that is cleared", () => {
     caller.abort(new Error("stopped"));
     await expect(waited).rejects.toThrow("stopped");
     // One that was aborted before the work began.
-    expect(await withTimeout(1_000, async (signal) => signal.aborted, caller.signal)).toBe(true);
+    expect(
+      await withTimeout(1_000, async (signal) => signal.aborted, caller.signal),
+    ).toBe(true);
   });
 
   // `AbortSignal.timeout()` cannot be cleared: its timer stays pending until it runs out,
@@ -343,7 +387,9 @@ describe("a time limit that is cleared", () => {
     const root = resolve(import.meta.dirname, "../../..");
     const files = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-        entry.name === "node_modules" || entry.name === "test" || entry.name === "dist"
+        entry.name === "node_modules" ||
+        entry.name === "test" ||
+        entry.name === "dist"
           ? []
           : entry.isDirectory()
             ? files(join(dir, entry.name))
@@ -352,9 +398,14 @@ describe("a time limit that is cleared", () => {
               : [],
       );
     const sources = [
-      ...["computers", "plugin", "protocol", "runtime", "sandbox", "server"].map(
-        (name) => `packages/${name}/src`,
-      ),
+      ...[
+        "computers",
+        "plugin",
+        "protocol",
+        "runtime",
+        "sandbox",
+        "server",
+      ].map((name) => `packages/${name}/src`),
       "plugins",
       // Do Code's backend as a bb box app.
       "../apps/do-code/src",
@@ -386,18 +437,25 @@ describe("file blobs, taking a body in as it arrives", () => {
     const kept = await blobs.receive(pieces("one ", "two"));
     expect(kept.size).toBe(7);
     expect(await blobs.list("")).toEqual([]);
-    await kept.keep("people/ada/u1", { contentType: "text/plain", name: "Résumé.txt" });
+    await kept.keep("people/ada/u1", {
+      contentType: "text/plain",
+      name: "Résumé.txt",
+    });
     const read = await blobs.get("people/ada/u1");
-    expect([read?.contentType, read?.name, new TextDecoder().decode(await read!.bytes())]).toEqual([
-      "text/plain",
-      "Résumé.txt",
-      "one two",
-    ]);
+    expect([
+      read?.contentType,
+      read?.name,
+      new TextDecoder().decode(await read!.bytes()),
+    ]).toEqual(["text/plain", "Résumé.txt", "one two"]);
 
     const dropped = await blobs.receive(pieces("three"));
     await dropped.drop();
-    await expect(blobs.receive(pieces("four", new Error("cut off")))).rejects.toThrow("cut off");
-    expect((await blobs.list("")).map((one) => one.key)).toEqual(["people/ada/u1"]);
+    await expect(
+      blobs.receive(pieces("four", new Error("cut off"))),
+    ).rejects.toThrow("cut off");
+    expect((await blobs.list("")).map((one) => one.key)).toEqual([
+      "people/ada/u1",
+    ]);
     // Nothing half-written is left behind.
     expect(readdirSync(join(root, ".receiving"))).toEqual([]);
   });
@@ -409,16 +467,22 @@ describe("file blobs under a key too long to be a file's name", () => {
     // A message's file under its name, escaped as `messageFileKey` does: 10 bytes a letter on disk.
     const key = `attachments/f1/${encodeURIComponent(`${"é".repeat(150)}.txt`)}`;
     const nested = `${"x".repeat(300)}/inner.bin`;
-    await blobs.put(key, new TextEncoder().encode("long"), { contentType: "text/plain" });
+    await blobs.put(key, new TextEncoder().encode("long"), {
+      contentType: "text/plain",
+    });
     await blobs.put(nested, new Uint8Array([1, 2]));
     const read = await blobs.get(key);
-    expect([read?.key, read?.contentType, new TextDecoder().decode(await read!.bytes())]).toEqual([
-      key,
-      "text/plain",
-      "long",
-    ]);
-    expect((await blobs.list("attachments/f1/")).map((one) => one.key)).toEqual([key]);
-    expect((await blobs.list("")).map((one) => one.key).sort()).toEqual([key, nested].sort());
+    expect([
+      read?.key,
+      read?.contentType,
+      new TextDecoder().decode(await read!.bytes()),
+    ]).toEqual([key, "text/plain", "long"]);
+    expect((await blobs.list("attachments/f1/")).map((one) => one.key)).toEqual(
+      [key],
+    );
+    expect((await blobs.list("")).map((one) => one.key).sort()).toEqual(
+      [key, nested].sort(),
+    );
     expect(await blobs.getRange(nested, 1, 1)).toEqual(new Uint8Array([2]));
     await blobs.delete(key);
     expect(await blobs.head(key)).toBeUndefined();

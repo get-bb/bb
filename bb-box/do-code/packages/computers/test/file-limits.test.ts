@@ -14,7 +14,13 @@ function overSender(chunks: number) {
     const data = bytesToBase64(new Uint8Array(FILE_CHUNK_BYTES).fill(1));
     for (let seq = 0; seq < chunks; seq++) {
       link.onFrame(
-        JSON.stringify({ t: "file_chunk", id: ids[0], seq, data, last: seq === chunks - 1 }),
+        JSON.stringify({
+          t: "file_chunk",
+          id: ids[0],
+          seq,
+          data,
+          last: seq === chunks - 1,
+        }),
       );
     }
   };

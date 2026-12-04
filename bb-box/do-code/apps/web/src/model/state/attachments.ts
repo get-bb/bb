@@ -34,7 +34,9 @@ export async function verifyPersistedAttachmentUpload<A, E>(input: {
     return { status: "verified" };
   }
   const error = squashAtomCommandFailure(result);
-  return input.isMissing(error) ? { status: "missing" } : { status: "failed", error };
+  return input.isMissing(error)
+    ? { status: "missing" }
+    : { status: "failed", error };
 }
 
 export interface AttachmentByteUpload {
@@ -104,7 +106,9 @@ export async function runAttachmentUploadCycle(input: {
  * The contract caps what a turn may reference, so a larger advertised value must not admit
  * files the send would then refuse.
  */
-export function clampFileAttachmentUploadBytes(advertisedMaxUploadBytes: number): number {
+export function clampFileAttachmentUploadBytes(
+  advertisedMaxUploadBytes: number,
+): number {
   return Math.min(advertisedMaxUploadBytes, PROVIDER_SEND_TURN_MAX_FILE_BYTES);
 }
 
@@ -114,7 +118,10 @@ export function formatAttachmentSize(sizeBytes: number): string {
     : `${Math.max(1, Math.ceil(sizeBytes / 1024))} KB`;
 }
 
-export function fileAttachmentTooLargeMessage(name: string, maxUploadBytes: number): string {
+export function fileAttachmentTooLargeMessage(
+  name: string,
+  maxUploadBytes: number,
+): string {
   const maxUploadSize =
     maxUploadBytes >= 1024 * 1024 && maxUploadBytes % (1024 * 1024) === 0
       ? `${maxUploadBytes / (1024 * 1024)} MB`

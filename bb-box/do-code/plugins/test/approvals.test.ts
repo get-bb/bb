@@ -1,12 +1,22 @@
 import { definePlugin, type ServerApi, threads } from "@do-code/plugin";
 import { defineTool, Type } from "@do-code/plugin/agent";
 import type { ThreadState } from "@do-code/protocol";
-import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
+import {
+  fauxAssistantMessage,
+  fauxToolCall,
+} from "@earendil-works/pi-ai/providers/faux";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ApprovalRule, RulesState } from "../approvals/contract.ts";
 import { approvalsPlugin, MAX_RULES } from "../approvals/server.ts";
 import type { Machine } from "../machines/contract.ts";
-import { type Bb, callTool, deployment, newThread, settled, toolsOf } from "./helpers.ts";
+import {
+  type Bb,
+  callTool,
+  deployment,
+  newThread,
+  settled,
+  toolsOf,
+} from "./helpers.ts";
 
 /**
  * A tool that starts a thread from the thread it is called in, which is the only way to make one
@@ -32,7 +42,11 @@ const spawnPlugin = definePlugin({
           .then((info) =>
             info.parentId === null
               ? undefined
-              : bb.call(threads.send, { threadId: thread.id, text: SUB_TEXT, requestId: "sub-1" }),
+              : bb.call(threads.send, {
+                  threadId: thread.id,
+                  text: SUB_TEXT,
+                  requestId: "sub-1",
+                }),
           )
           .catch(() => {});
       }, 200);
@@ -61,12 +75,19 @@ const ASKS = { "github:force-push": "ask" };
 describe("approvals", () => {
   let bb: Bb;
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "stand-in" }, [approvalsPlugin, spawnPlugin]);
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in" }, [
+      approvalsPlugin,
+      spawnPlugin,
+    ]);
     await bb.person("maya");
   });
   afterAll(() => bb.close());
 
-  const ALLOW_ALL = { "tool:bash": "allow", "tool:files": "allow", "tool:read": "allow" } as const;
+  const ALLOW_ALL = {
+    "tool:bash": "allow",
+    "tool:files": "allow",
+    "tool:read": "allow",
+  } as const;
 
   /** Set the server's rules back to allowing everything, then to `change`. */
   const setRules = (change: Record<string, ApprovalRule>) =>
@@ -75,18 +96,34 @@ describe("approvals", () => {
     });
   const stateOf = (threadId: string, user = "sawyer") =>
     bb.api<ThreadState>(user, "GET", `/api/v1/threads/${threadId}/state`);
-  const answer = (threadId: string, requestId: string, action: string, user = "sawyer") =>
-    bb.request(user, "POST", `/api/v1/approvals/${threadId}/requests/${requestId}`, { action });
+  const answer = (
+    threadId: string,
+    requestId: string,
+    action: string,
+    user = "sawyer",
+  ) =>
+    bb.request(
+      user,
+      "POST",
+      `/api/v1/approvals/${threadId}/requests/${requestId}`,
+      { action },
+    );
   const callsOf = (state: ThreadState) => toolsOf(state).length;
   /** The thread once the agent has had the turn an answer gives it, and has come to rest. */
-  const afterAnswer = (threadId: string, _callsBefore: number, user = "sawyer") =>
+  const afterAnswer = (
+    threadId: string,
+    _callsBefore: number,
+    user = "sawyer",
+  ) =>
     bb.follow(
       user,
       threadId,
       (next) =>
         settled(next) &&
         next.messages.some((message) =>
-          message.parts.some((part) => part.type === "row" && part.kind === "approvals.answered"),
+          message.parts.some(
+            (part) => part.type === "row" && part.kind === "approvals.answered",
+          ),
         ) &&
         // The echo model acknowledges the note and stops.
         JSON.stringify(next.messages.at(-1)!.parts).includes("Noted."),
@@ -95,7 +132,9 @@ describe("approvals", () => {
   it("allows everything until a rule says otherwise, and says what a rule can be set for", async () => {
     const state = await setRules({});
     expect(state.rules).toEqual(ASKS);
-    expect(state.subjects.map((subject) => [subject.id, subject.label])).toEqual(
+    expect(
+      state.subjects.map((subject) => [subject.id, subject.label]),
+    ).toEqual(
       expect.arrayContaining([
         ["tool:bash", "Run commands"],
         ["tool:files", "Create and change files"],
@@ -117,8 +156,12 @@ describe("approvals", () => {
   it("refuses a call that must be asked about, once, and lets the next one through when allowed once", async () => {
     await setRules({ "tool:bash": "ask" });
     const thread = await newThread(bb);
-    const first = await callTool(bb, thread.id, "bash", { command: "echo asked" });
-    expect(first.call.output).toContain("needs a person's approval first (Run commands)");
+    const first = await callTool(bb, thread.id, "bash", {
+      command: "echo asked",
+    });
+    expect(first.call.output).toContain(
+      "needs a person's approval first (Run commands)",
+    );
     expect(first.call.output).not.toContain("asked\n");
     expect(first.state.status).toBe("waiting");
     expect(first.state.requests).toHaveLength(1);
@@ -129,14 +172,14 @@ describe("approvals", () => {
       detail: "echo asked",
       answer: "approvals.answer",
     });
-    expect(first.state.requests[0]!.actions?.map((action) => action.id)).toEqual([
-      "once",
-      "always",
-      "deny",
-    ]);
+    expect(
+      first.state.requests[0]!.actions?.map((action) => action.id),
+    ).toEqual(["once", "always", "deny"]);
 
     // The same call again is the same question.
-    const again = await callTool(bb, thread.id, "bash", { command: "echo asked" });
+    const again = await callTool(bb, thread.id, "bash", {
+      command: "echo asked",
+    });
     expect(again.call.output).toContain("needs a person's approval first");
     expect(again.state.requests).toHaveLength(1);
 
@@ -146,15 +189,21 @@ describe("approvals", () => {
     expect((await answer(thread.id, request.id, "once")).status).toBe(200);
     const told = await afterAnswer(thread.id, turns);
     expect(told.requests).toEqual([]);
-    expect(JSON.stringify(told.messages)).toContain("Sawyer allowed: Run commands");
+    expect(JSON.stringify(told.messages)).toContain(
+      "Sawyer allowed: Run commands",
+    );
     // It is answered once.
     expect((await answer(thread.id, request.id, "once")).status).toBe(409);
 
     // Exactly the next call goes through, and the one after asks.
-    const allowed = (await callTool(bb, thread.id, "bash", { command: "echo asked" })).call;
+    const allowed = (
+      await callTool(bb, thread.id, "bash", { command: "echo asked" })
+    ).call;
     expect(allowed.status).toBe("done");
     expect(allowed.output).toContain("asked");
-    const after = await callTool(bb, thread.id, "bash", { command: "echo asked" });
+    const after = await callTool(bb, thread.id, "bash", {
+      command: "echo asked",
+    });
     expect(after.call.output).toContain("needs a person's approval first");
     expect(after.state.requests).toHaveLength(1);
   });
@@ -163,19 +212,32 @@ describe("approvals", () => {
     // A rule about changing files governs commands too, which can change files.
     await setRules({ "tool:files": "ask" });
     const thread = await newThread(bb);
-    const asked = await callTool(bb, thread.id, "bash", { command: "echo always" });
+    const asked = await callTool(bb, thread.id, "bash", {
+      command: "echo always",
+    });
     expect(asked.call.output).toContain("needs a person's approval first");
     const turns = callsOf(asked.state);
-    expect((await answer(thread.id, asked.state.requests[0]!.id, "always")).status).toBe(200);
+    expect(
+      (await answer(thread.id, asked.state.requests[0]!.id, "always")).status,
+    ).toBe(200);
     await afterAnswer(thread.id, turns);
 
-    const rules = await bb.api<RulesState>("sawyer", "GET", "/api/v1/approvals/rules");
+    const rules = await bb.api<RulesState>(
+      "sawyer",
+      "GET",
+      "/api/v1/approvals/rules",
+    );
     expect(rules.rules).toEqual(ASKS);
     const other = await newThread(bb);
-    const ran = await callTool(bb, other.id, "bash", { command: "echo always" });
+    const ran = await callTool(bb, other.id, "bash", {
+      command: "echo always",
+    });
     expect(ran.call.status).toBe("done");
     expect(ran.state.requests).toEqual([]);
-    const here = await callTool(bb, thread.id, "write", { path: "a.txt", content: "a" });
+    const here = await callTool(bb, thread.id, "write", {
+      path: "a.txt",
+      content: "a",
+    });
     expect(here.call.status).toBe("done");
   });
 
@@ -184,14 +246,20 @@ describe("approvals", () => {
     const thread = await newThread(bb);
     const asked = await callTool(bb, thread.id, "bash", { command: "echo no" });
     const turns = callsOf(asked.state);
-    expect((await answer(thread.id, asked.state.requests[0]!.id, "deny")).status).toBe(200);
+    expect(
+      (await answer(thread.id, asked.state.requests[0]!.id, "deny")).status,
+    ).toBe(200);
     const refused = asked.state.requests[0]!.id;
     const told = await afterAnswer(thread.id, turns);
-    expect(JSON.stringify(told.messages)).toContain("Sawyer did not allow: Run commands");
+    expect(JSON.stringify(told.messages)).toContain(
+      "Sawyer did not allow: Run commands",
+    );
     // Nothing is let through: the next try is refused, and is a new question.
     const retry = await callTool(bb, thread.id, "bash", { command: "echo no" });
     expect(retry.call.output).toContain("needs a person's approval first");
-    expect(toolsOf(retry.state).every((call) => call.status !== "done")).toBe(true);
+    expect(toolsOf(retry.state).every((call) => call.status !== "done")).toBe(
+      true,
+    );
     expect(retry.state.requests).toHaveLength(1);
     expect(retry.state.requests[0]!.id).not.toBe(refused);
   });
@@ -199,22 +267,31 @@ describe("approvals", () => {
   it("takes back what was asked when the thread's work is stopped", async () => {
     await setRules({ "tool:bash": "ask" });
     const thread = await newThread(bb);
-    const asked = await callTool(bb, thread.id, "bash", { command: "echo stop" });
+    const asked = await callTool(bb, thread.id, "bash", {
+      command: "echo stop",
+    });
     expect(asked.state.requests).toHaveLength(1);
     await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/stop`);
     expect((await stateOf(thread.id)).requests).toEqual([]);
     // What was taken back cannot be answered.
-    expect((await answer(thread.id, asked.state.requests[0]!.id, "once")).status).toBe(409);
+    expect(
+      (await answer(thread.id, asked.state.requests[0]!.id, "once")).status,
+    ).toBe(409);
   });
 
   it("refuses what is switched off without asking anyone", async () => {
     await setRules({ "tool:files": "deny" });
     const thread = await newThread(bb);
-    const wrote = await callTool(bb, thread.id, "write", { path: "b.txt", content: "b" });
+    const wrote = await callTool(bb, thread.id, "write", {
+      path: "b.txt",
+      content: "b",
+    });
     expect(wrote.call.output).toContain("switched off");
     expect(wrote.call).toMatchObject({ status: "error", notRun: true });
     expect(wrote.state.requests).toEqual([]);
-    const ran = await callTool(bb, thread.id, "bash", { command: "echo b > b.txt" });
+    const ran = await callTool(bb, thread.id, "bash", {
+      command: "echo b > b.txt",
+    });
     expect(ran.call.output).toContain("switched off");
     expect(ran.call).toMatchObject({ status: "error", notRun: true });
     // Reading is another matter.
@@ -227,20 +304,33 @@ describe("approvals", () => {
     await setRules({});
     const first = await newThread(bb);
     await callTool(bb, first.id, "bash", { command: "echo here > seen.txt" });
-    const { machines } = await bb.api<{ machines: Machine[] }>("sawyer", "GET", "/api/v1/machines");
+    const { machines } = await bb.api<{ machines: Machine[] }>(
+      "sawyer",
+      "GET",
+      "/api/v1/machines",
+    );
     const name = machines[0]!.name;
     const subject = `machine:${name}`;
 
     const state = await setRules({ [subject]: "ask" });
     expect(state.rules).toEqual({ ...ASKS, [subject]: "ask" });
     expect(state.subjects).toContainEqual(
-      expect.objectContaining({ id: subject, label: `Work on ${name}`, kind: "machine" }),
+      expect.objectContaining({
+        id: subject,
+        label: `Work on ${name}`,
+        kind: "machine",
+      }),
     );
     // A call that names no machine still runs on the one the thread works on.
     const thread = await newThread(bb);
     const read = await callTool(bb, thread.id, "read", { path: "seen.txt" });
-    expect(read.call.output).toContain("needs a person's approval first (Read files)");
-    const named = await callTool(bb, thread.id, "bash", { command: "ls", machine: name });
+    expect(read.call.output).toContain(
+      "needs a person's approval first (Read files)",
+    );
+    const named = await callTool(bb, thread.id, "bash", {
+      command: "ls",
+      machine: name,
+    });
     expect(named.call.output).toContain(`(Run commands on ${name})`);
     expect(named.state.requests.map((request) => request.title)).toEqual([
       "Read files",
@@ -260,36 +350,65 @@ describe("approvals", () => {
       "sawyer",
       subId,
       (next) =>
-        settled(next) && JSON.stringify(next.messages).includes("needs a person's approval"),
+        settled(next) &&
+        JSON.stringify(next.messages).includes("needs a person's approval"),
     );
     // Asked, not allowed: the command did not run, and the request waits for a person.
-    expect(toolsOf(sub).at(-1)!.output).toContain("needs a person's approval first (Run commands)");
+    expect(toolsOf(sub).at(-1)!.output).toContain(
+      "needs a person's approval first (Run commands)",
+    );
     expect(sub.status).toBe("waiting");
     expect(sub.requests).toHaveLength(1);
-    expect(sub.requests[0]).toMatchObject({ plugin: "approvals", kind: "approval" });
+    expect(sub.requests[0]).toMatchObject({
+      plugin: "approvals",
+      kind: "approval",
+    });
   });
 
   it("keeps a bounded number of rules, a person's own and the server's", async () => {
     const made = (from: number, count: number) =>
       Object.fromEntries(
-        Array.from({ length: count }, (_, index) => [`tool:made-up ${from + index}`, "ask"]),
+        Array.from({ length: count }, (_, index) => [
+          `tool:made-up ${from + index}`,
+          "ask",
+        ]),
       );
     const personal = (rules: Record<string, string>) =>
-      bb.request("maya", "PUT", "/api/v1/approvals/rules", { scope: "personal", rules });
+      bb.request("maya", "PUT", "/api/v1/approvals/rules", {
+        scope: "personal",
+        rules,
+      });
     expect((await personal(made(0, MAX_RULES))).status).toBe(200);
     // One more is refused, and what was kept is as it was.
     const refused = await personal(made(MAX_RULES, 1));
     expect(refused.status).toBe(400);
-    const kept = await bb.api<RulesState>("maya", "GET", "/api/v1/approvals/rules?scope=personal");
+    const kept = await bb.api<RulesState>(
+      "maya",
+      "GET",
+      "/api/v1/approvals/rules?scope=personal",
+    );
     expect(Object.keys(kept.rules)).toHaveLength(MAX_RULES);
     // Taking one away makes room.
-    expect((await personal({ "tool:made-up 0": "allow", ...made(MAX_RULES, 1) })).status).toBe(200);
+    expect(
+      (await personal({ "tool:made-up 0": "allow", ...made(MAX_RULES, 1) }))
+        .status,
+    ).toBe(200);
     await personal(
-      Object.fromEntries(Object.keys(made(0, MAX_RULES + 1)).map((subject) => [subject, "allow"])),
+      Object.fromEntries(
+        Object.keys(made(0, MAX_RULES + 1)).map((subject) => [
+          subject,
+          "allow",
+        ]),
+      ),
     );
-    const everyones = await bb.request("sawyer", "PUT", "/api/v1/approvals/rules", {
-      rules: made(0, MAX_RULES + 1),
-    });
+    const everyones = await bb.request(
+      "sawyer",
+      "PUT",
+      "/api/v1/approvals/rules",
+      {
+        rules: made(0, MAX_RULES + 1),
+      },
+    );
     expect(everyones.status).toBe(400);
   });
 
@@ -306,28 +425,47 @@ describe("approvals", () => {
     expect(mine.rules["tool:bash"]).toBeUndefined();
 
     const thread = await newThread(bb, "sawyer", { private: false });
-    const asked = await callTool(bb, thread.id, "bash", { command: "echo team" });
+    const asked = await callTool(bb, thread.id, "bash", {
+      command: "echo team",
+    });
     expect(asked.state.requests).toHaveLength(1);
     // Maya sees the request, and answering it is not hers: only the thread's creator acts in it.
     const seen = await stateOf(thread.id, "maya");
     expect(seen.requests).toHaveLength(1);
-    const refused = await answer(thread.id, seen.requests[0]!.id, "once", "maya");
-    expect([refused.status, ((await refused.json()) as { error: string }).error]).toEqual([
-      403,
-      "Only Sawyer, who created this thread, can write in it.",
-    ]);
+    const refused = await answer(
+      thread.id,
+      seen.requests[0]!.id,
+      "once",
+      "maya",
+    );
+    expect([
+      refused.status,
+      ((await refused.json()) as { error: string }).error,
+    ]).toEqual([403, "Only Sawyer, who created this thread, can write in it."]);
     expect((await stateOf(thread.id)).requests).toHaveLength(1);
     const turns = callsOf(seen);
-    expect((await answer(thread.id, seen.requests[0]!.id, "once")).status).toBe(200);
+    expect((await answer(thread.id, seen.requests[0]!.id, "once")).status).toBe(
+      200,
+    );
     const told = await afterAnswer(thread.id, turns);
-    expect(JSON.stringify(told.messages)).toContain("Sawyer allowed: Run commands");
+    expect(JSON.stringify(told.messages)).toContain(
+      "Sawyer allowed: Run commands",
+    );
     expect(told.requests).toEqual([]);
     // Someone who is not a member cannot.
-    expect((await callTool(bb, thread.id, "bash", { command: "echo team" })).call.status).toBe(
-      "done",
+    expect(
+      (await callTool(bb, thread.id, "bash", { command: "echo team" })).call
+        .status,
+    ).toBe("done");
+    const more = await callTool(bb, thread.id, "bash", {
+      command: "echo more",
+    });
+    const outsider = await answer(
+      thread.id,
+      more.state.requests[0]!.id,
+      "once",
+      "jon",
     );
-    const more = await callTool(bb, thread.id, "bash", { command: "echo more" });
-    const outsider = await answer(thread.id, more.state.requests[0]!.id, "once", "jon");
     expect(outsider.status).toBeGreaterThanOrEqual(400);
     expect((await stateOf(thread.id)).requests).toHaveLength(1);
   });
@@ -354,20 +492,27 @@ describe("approvals, with a model that acts on the answer", () => {
             .map((block) => (block.type === "text" ? (block.text ?? "") : ""))
             .join("");
     const model = (context: Asked) => {
-      const last = context.messages.findLast((message) => message.role !== "system");
+      const last = context.messages.findLast(
+        (message) => message.role !== "system",
+      );
       const text = textOf(last?.content);
       turns.push(`${last?.role}: ${text}`);
       const command = /run `([^`]+)`/.exec(
         textOf(
           context.messages.findLast(
-            (message) => message.role === "user" && textOf(message.content).includes("run `"),
+            (message) =>
+              message.role === "user" &&
+              textOf(message.content).includes("run `"),
           )?.content,
         ),
       )?.[1];
       const run = () =>
-        fauxAssistantMessage([fauxToolCall("bash", { command: command ?? "echo nothing" })], {
-          stopReason: "toolUse",
-        });
+        fauxAssistantMessage(
+          [fauxToolCall("bash", { command: command ?? "echo nothing" })],
+          {
+            stopReason: "toolUse",
+          },
+        );
       if (last?.role === "toolResult") {
         return fauxAssistantMessage(
           text.includes("needs a person's approval first")
@@ -377,7 +522,9 @@ describe("approvals, with a model that acts on the answer", () => {
       }
       // Word of an answer is a note for the model alone: nobody typed it.
       if (text.includes('<meta kind="report">')) {
-        return text.includes("approved this") ? run() : fauxAssistantMessage("I will not run it.");
+        return text.includes("approved this")
+          ? run()
+          : fauxAssistantMessage("I will not run it.");
       }
       return run();
     };
@@ -390,12 +537,16 @@ describe("approvals, with a model that acts on the answer", () => {
     state.messages.filter((message) => message.role === "user").length;
   const answered = (state: ThreadState) =>
     state.messages.findIndex((message) =>
-      message.parts.some((part) => part.type === "row" && part.kind === "approvals.answered"),
+      message.parts.some(
+        (part) => part.type === "row" && part.kind === "approvals.answered",
+      ),
     );
 
   for (const action of ["once", "always"] as const) {
     it(`gives the agent a turn when a person allows ${action}, and its own retry goes through`, async () => {
-      await bb.api("sawyer", "PUT", "/api/v1/approvals/rules", { rules: { "tool:bash": "ask" } });
+      await bb.api("sawyer", "PUT", "/api/v1/approvals/rules", {
+        rules: { "tool:bash": "ask" },
+      });
       const thread = await newThread(bb);
       await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/messages`, {
         text: `Please run \`echo retried-${action}\` for me.`,
@@ -408,8 +559,12 @@ describe("approvals, with a model that acts on the answer", () => {
       );
       expect(asked.status).toBe("waiting");
       expect(toolsOf(asked)).toHaveLength(1);
-      expect(toolsOf(asked)[0]!.output).toContain("needs a person's approval first");
-      expect(JSON.stringify(asked.messages.at(-1)!.parts)).toContain("I need approval");
+      expect(toolsOf(asked)[0]!.output).toContain(
+        "needs a person's approval first",
+      );
+      expect(JSON.stringify(asked.messages.at(-1)!.parts)).toContain(
+        "I need approval",
+      );
       const before = turns.length;
 
       // The person only answers. Nothing more is written in the thread.
@@ -424,10 +579,14 @@ describe("approvals, with a model that acts on the answer", () => {
         "sawyer",
         thread.id,
         (state) =>
-          settled(state) && toolsOf(state).length === 2 && toolsOf(state)[1]!.status !== "running",
+          settled(state) &&
+          toolsOf(state).length === 2 &&
+          toolsOf(state)[1]!.status !== "running",
       );
       // The answer began a run of the agent's own: it was told who approved and what to do.
-      expect(turns[before]).toContain('user: <meta kind="report">Approved: Run commands');
+      expect(turns[before]).toContain(
+        'user: <meta kind="report">Approved: Run commands',
+      );
       expect(turns[before]).toContain("Sawyer approved this");
       expect(turns[before]).toContain("Do it now");
       // Its retry, which nobody asked for again, went through.
@@ -440,7 +599,9 @@ describe("approvals, with a model that acts on the answer", () => {
       const row = answered(done);
       expect(row).toBeGreaterThan(0);
       expect(
-        done.messages.slice(0, row).flatMap((message) => toolsOf({ ...done, messages: [message] })),
+        done.messages
+          .slice(0, row)
+          .flatMap((message) => toolsOf({ ...done, messages: [message] })),
       ).toHaveLength(1);
       expect(JSON.stringify(done.messages.at(-1)!.parts)).toContain(
         `It printed: retried-${action}`,
@@ -449,7 +610,9 @@ describe("approvals, with a model that acts on the answer", () => {
   }
 
   it("gives the agent a turn when a person says no, and nothing is run", async () => {
-    await bb.api("sawyer", "PUT", "/api/v1/approvals/rules", { rules: { "tool:bash": "ask" } });
+    await bb.api("sawyer", "PUT", "/api/v1/approvals/rules", {
+      rules: { "tool:bash": "ask" },
+    });
     const thread = await newThread(bb);
     await bb.api("sawyer", "POST", `/api/v1/threads/${thread.id}/messages`, {
       text: "Please run `echo never` for me.",
@@ -471,7 +634,8 @@ describe("approvals, with a model that acts on the answer", () => {
       "sawyer",
       thread.id,
       (state) =>
-        settled(state) && JSON.stringify(state.messages.at(-1)!.parts).includes("I will not run"),
+        settled(state) &&
+        JSON.stringify(state.messages.at(-1)!.parts).includes("I will not run"),
     );
     expect(toolsOf(done)).toHaveLength(1);
     expect(people(done)).toBe(1);

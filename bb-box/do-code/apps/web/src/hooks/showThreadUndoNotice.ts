@@ -22,7 +22,9 @@ type UndoNotice = {
   undo: () => Promise<void>;
 };
 
-export const useThreadUndoNotice = create<{ notice: UndoNotice | null }>(() => ({ notice: null }));
+export const useThreadUndoNotice = create<{ notice: UndoNotice | null }>(
+  () => ({ notice: null }),
+);
 
 let liveUndos: UndoOptions[] = [];
 let expiry: ReturnType<typeof setTimeout> | undefined;
@@ -63,13 +65,19 @@ function refreshNotice() {
                 stackedThreadToast({
                   type: "error",
                   title: failureTitle,
-                  description: error instanceof Error ? error.message : "An error occurred.",
+                  description:
+                    error instanceof Error
+                      ? error.message
+                      : "An error occurred.",
                 }),
               );
             };
             try {
               const result = await undo();
-              if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+              if (
+                result._tag === "Failure" &&
+                !isAtomCommandInterrupted(result)
+              ) {
                 reportFailure(squashAtomCommandFailure(result));
               }
             } catch (error) {

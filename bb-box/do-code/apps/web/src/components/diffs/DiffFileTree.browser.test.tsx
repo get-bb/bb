@@ -65,7 +65,8 @@ describe("diff tree file activation", () => {
   function setup() {
     targets.length = 0;
     container = document.createElement("div");
-    container.style.cssText = "display: flex; flex-direction: column; width: 320px; height: 480px";
+    container.style.cssText =
+      "display: flex; flex-direction: column; width: 320px; height: 480px";
   }
 
   function row(path: string): HTMLElement {
@@ -86,7 +87,10 @@ describe("diff tree file activation", () => {
     ];
   }
 
-  async function activate(target: string | HTMLElement, modifiers: MouseEventInit = {}) {
+  async function activate(
+    target: string | HTMLElement,
+    modifiers: MouseEventInit = {},
+  ) {
     await act(async () => {
       (typeof target === "string" ? row(target) : target).dispatchEvent(
         new MouseEvent("click", {
@@ -103,17 +107,33 @@ describe("diff tree file activation", () => {
   it("mounts a file-to-symlink type change as one tree row", async () => {
     setup();
     const typeChange = diffFileTreeEntries([
-      { type: "deleted", name: "AGENTS.md", prevName: "AGENTS.md" } as FileDiffMetadata,
-      { type: "new", name: "AGENTS.md", prevName: "AGENTS.md" } as FileDiffMetadata,
-      { type: "change", name: "CLAUDE.md", prevName: "CLAUDE.md" } as FileDiffMetadata,
+      {
+        type: "deleted",
+        name: "AGENTS.md",
+        prevName: "AGENTS.md",
+      } as FileDiffMetadata,
+      {
+        type: "new",
+        name: "AGENTS.md",
+        prevName: "AGENTS.md",
+      } as FileDiffMetadata,
+      {
+        type: "change",
+        name: "CLAUDE.md",
+        prevName: "CLAUDE.md",
+      } as FileDiffMetadata,
     ]);
-    await using _screen = await render(<Panel files={[...typeChange]} />, { container });
+    await using _screen = await render(<Panel files={[...typeChange]} />, {
+      container,
+    });
 
     const tree = model();
     expect(tree.getItem("AGENTS.md")?.isDirectory()).toBe(false);
     expect(tree.getItem("CLAUDE.md")?.isDirectory()).toBe(false);
     await activate("AGENTS.md");
-    expect(targets).toEqual([{ type: "item", id: "AGENTS.md\u0000AGENTS.md", align: "start" }]);
+    expect(targets).toEqual([
+      { type: "item", id: "AGENTS.md\u0000AGENTS.md", align: "start" },
+    ]);
   });
 
   it("reissues the reveal when the sole selected file is activated again", async () => {
@@ -134,8 +154,12 @@ describe("diff tree file activation", () => {
     await activate("02-short.ts");
     await activate("01-tall.ts");
     await activate("03-medium.ts");
-    expect(targets.map((target) => ("id" in target ? target.id : null))).toEqual(
-      ["02-short.ts", "01-tall.ts", "03-medium.ts"].map((path) => `${path}\0${path}`),
+    expect(
+      targets.map((target) => ("id" in target ? target.id : null)),
+    ).toEqual(
+      ["02-short.ts", "01-tall.ts", "03-medium.ts"].map(
+        (path) => `${path}\0${path}`,
+      ),
     );
   });
 
@@ -182,7 +206,8 @@ describe("diff tree file activation", () => {
       { container },
     );
     const directory = model().getItem("src/")!;
-    if (!("isExpanded" in directory)) throw new Error("Expected the directory handle");
+    if (!("isExpanded" in directory))
+      throw new Error("Expected the directory handle");
     expect(directory.isExpanded()).toBe(true);
     await activate("src/");
     expect(directory.isExpanded()).toBe(false);
@@ -199,11 +224,13 @@ describe("diff tree file activation", () => {
     ];
     await using screen = await render(<Panel files={files} />, { container });
     const initialFolder = model().getItem("src/features/")!;
-    if (!("collapse" in initialFolder)) throw new Error("Expected the directory handle");
+    if (!("collapse" in initialFolder))
+      throw new Error("Expected the directory handle");
     await act(async () => initialFolder.collapse());
     await screen.rerender(<Panel files={[files[1]!, files[0]!]} />);
     const folder = model().getItem("src/features/")!;
-    if (!("isExpanded" in folder)) throw new Error("Expected the directory handle");
+    if (!("isExpanded" in folder))
+      throw new Error("Expected the directory handle");
     expect(folder.isExpanded()).toBe(false);
   });
 
@@ -213,11 +240,13 @@ describe("diff tree file activation", () => {
       { path: "office/config.ts", status: "deleted" },
       { path: "office", status: "added" },
     ];
-    await using screen = await render(<Panel files={files} selectedPath="office" />, { container });
-    expect(fileRows().map((row) => row.getAttribute("data-item-git-status"))).toEqual([
-      "deleted",
-      "added",
-    ]);
+    await using screen = await render(
+      <Panel files={files} selectedPath="office" />,
+      { container },
+    );
+    expect(
+      fileRows().map((row) => row.getAttribute("data-item-git-status")),
+    ).toEqual(["deleted", "added"]);
     expect(fileRows()[1]!.getAttribute("aria-selected")).toBe("true");
     expect(targets).toEqual([]);
     await activate(fileRows()[1]!);
@@ -225,10 +254,16 @@ describe("diff tree file activation", () => {
     await activate("office/");
     expect(targets).toEqual([
       { type: "item", id: "office\0office", align: "start" },
-      { type: "item", id: "office/config.ts\0office/config.ts", align: "start" },
+      {
+        type: "item",
+        id: "office/config.ts\0office/config.ts",
+        align: "start",
+      },
     ]);
     expect(row("office/").getAttribute("aria-expanded")).toBe("false");
-    await screen.rerender(<Panel files={files} selectedPath="office/config.ts" />);
+    await screen.rerender(
+      <Panel files={files} selectedPath="office/config.ts" />,
+    );
     expect(row("office/").getAttribute("aria-expanded")).toBe("true");
     expect(fileRows()[0]!.getAttribute("aria-selected")).toBe("true");
     expect(targets).toHaveLength(2);
@@ -246,26 +281,41 @@ describe("diff tree file activation", () => {
     await act(async () => model().focusPath("office"));
     expect(model().getFocusedPath()).toBe("office");
     expect(row("office").getAttribute("aria-selected")).toBe("true");
-    const appended: DiffFileTreeEntry[] = [...files, { path: "office/config.ts", status: "added" }];
+    const appended: DiffFileTreeEntry[] = [
+      ...files,
+      { path: "office/config.ts", status: "added" },
+    ];
     await screen.rerender(<Panel files={appended} />);
     expect(row("src/").getAttribute("aria-expanded")).toBe("false");
     expect(fileRows()[0]!.getAttribute("aria-selected")).toBe("true");
     expect(row("office/").getAttribute("aria-selected")).toBe("false");
     expect.soft(model().getFocusedPath()).toBe("office\u200b");
-    expect(targets).toEqual([{ type: "item", id: "office\0office", align: "start" }]);
+    expect(targets).toEqual([
+      { type: "item", id: "office\0office", align: "start" },
+    ]);
     await activate(fileRows()[0]!);
     await activate(fileRows()[1]!);
     expect(targets).toEqual([
       { type: "item", id: "office\0office", align: "start" },
       { type: "item", id: "office\0office", align: "start" },
-      { type: "item", id: "office/config.ts\0office/config.ts", align: "start" },
+      {
+        type: "item",
+        id: "office/config.ts\0office/config.ts",
+        align: "start",
+      },
     ]);
     await activate("office/");
-    await screen.rerender(<Panel files={appended.map((file) => ({ ...file }))} />);
+    await screen.rerender(
+      <Panel files={appended.map((file) => ({ ...file }))} />,
+    );
     expect(row("src/").getAttribute("aria-expanded")).toBe("false");
     expect(row("office/").getAttribute("aria-expanded")).toBe("false");
     await activate(fileRows()[0]!);
-    expect(targets.at(-1)).toEqual({ type: "item", id: "office\0office", align: "start" });
+    expect(targets.at(-1)).toEqual({
+      type: "item",
+      id: "office\0office",
+      align: "start",
+    });
     expect(targets).toHaveLength(4);
   });
 
@@ -278,10 +328,17 @@ describe("diff tree file activation", () => {
     const rootFileIcons = () =>
       fileRows()
         .filter((row) => row.getAttribute("aria-level") === "1")
-        .map((row) => row.querySelector('[data-item-section="icon"] use')?.getAttribute("href"));
+        .map((row) =>
+          row
+            .querySelector('[data-item-section="icon"] use')
+            ?.getAttribute("href"),
+        );
     await using screen = await render(<Panel files={files} />, { container });
     const icons = rootFileIcons();
-    expect(icons).toEqual(["#do-code-file-icon-agents", "#file-tree-builtin-typescript"]);
+    expect(icons).toEqual([
+      "#do-code-file-icon-agents",
+      "#file-tree-builtin-typescript",
+    ]);
     await screen.rerender(
       <Panel
         files={[
@@ -300,20 +357,29 @@ describe("diff tree file activation", () => {
       { path: "src/office", status: "deleted" },
       { path: "src/route.ts", status: "modified" },
     ];
-    await using screen = await render(<Panel files={files} selectedPath="src/office" />, {
-      container,
-    });
+    await using screen = await render(
+      <Panel files={files} selectedPath="src/office" />,
+      {
+        container,
+      },
+    );
     expect(model().getSelectedPaths()).toEqual(["src/office"]);
     expect(targets).toEqual([]);
     await activate("src/office");
-    expect(targets).toEqual([{ type: "item", id: "src/office\0src/office", align: "start" }]);
+    expect(targets).toEqual([
+      { type: "item", id: "src/office\0src/office", align: "start" },
+    ]);
 
     const folder = model().getItem("src/")!;
-    if (!("collapse" in folder)) throw new Error("Expected the directory handle");
+    if (!("collapse" in folder))
+      throw new Error("Expected the directory handle");
     await act(async () => folder.collapse());
     expect(row("src/").getAttribute("aria-expanded")).toBe("false");
     using scroll = vi.spyOn(model(), "scrollToPath");
-    const appended: DiffFileTreeEntry[] = [...files, { path: "src/office/x.ts", status: "added" }];
+    const appended: DiffFileTreeEntry[] = [
+      ...files,
+      { path: "src/office/x.ts", status: "added" },
+    ];
     await screen.rerender(<Panel files={appended} selectedPath="src/office" />);
     expect.soft(row("src/").getAttribute("aria-expanded")).toBe("false");
     expect.soft(scroll).not.toHaveBeenCalled();
@@ -324,7 +390,9 @@ describe("diff tree file activation", () => {
 
     await act(async () => folder.collapse());
     scroll.mockClear();
-    await screen.rerender(<Panel files={appended} selectedPath="src/office" revealRequestId={1} />);
+    await screen.rerender(
+      <Panel files={appended} selectedPath="src/office" revealRequestId={1} />,
+    );
     expect(row("src/").getAttribute("aria-expanded")).toBe("true");
     expect(model().getSelectedPaths()).toEqual(selected);
     expect(row(selected[0]!).getAttribute("aria-selected")).toBe("true");
@@ -338,7 +406,11 @@ describe("diff tree file activation", () => {
 
     await act(async () => folder.collapse());
     await screen.rerender(
-      <Panel files={appended} selectedPath="src/route.ts" revealRequestId={1} />,
+      <Panel
+        files={appended}
+        selectedPath="src/route.ts"
+        revealRequestId={1}
+      />,
     );
     expect(row("src/").getAttribute("aria-expanded")).toBe("true");
     expect(model().getSelectedPaths()).toEqual(["src/route.ts"]);

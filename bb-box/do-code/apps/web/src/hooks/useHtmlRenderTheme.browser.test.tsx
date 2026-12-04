@@ -1,4 +1,7 @@
-import { HTML_RENDER_DEFAULT_FONTS, type HtmlRenderTheme } from "@do-code/shared/htmlRender";
+import {
+  HTML_RENDER_DEFAULT_FONTS,
+  type HtmlRenderTheme,
+} from "@do-code/shared/htmlRender";
 import { BUILT_IN_THEME_IDS } from "@do-code/shared/themePalettes";
 import { useEffect } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -24,7 +27,10 @@ vi.mock(import("./useTheme"), async (original) => ({
   useTheme: (() => selection) as never,
 }));
 
-function setup(theme: ThemePreference, resolvedTheme: ThemeAppearance): Disposable {
+function setup(
+  theme: ThemePreference,
+  resolvedTheme: ThemeAppearance,
+): Disposable {
   Object.assign(selection, { theme, resolvedTheme, themeHalves: null });
   return { [Symbol.dispose]: () => setEnvironmentThemes([]) };
 }
@@ -54,11 +60,16 @@ describe("useHtmlRenderTheme", () => {
 
         expect(theme.appearance).toBe(appearance);
         for (const [variable, value] of Object.entries(theme.variables)) {
-          if (variable === "--radius" || variable.startsWith("--font-")) continue;
+          if (variable === "--radius" || variable.startsWith("--font-"))
+            continue;
           expect(value, variable).toMatch(/^#[\da-f]{6}(?:[\da-f]{2})?$/i);
         }
-        expect(theme.variables["--font-sans"]).toBe(HTML_RENDER_DEFAULT_FONTS.sans);
-        expect(theme.variables["--font-mono"]).toBe(HTML_RENDER_DEFAULT_FONTS.mono);
+        expect(theme.variables["--font-sans"]).toBe(
+          HTML_RENDER_DEFAULT_FONTS.sans,
+        );
+        expect(theme.variables["--font-mono"]).toBe(
+          HTML_RENDER_DEFAULT_FONTS.mono,
+        );
         expect(theme.variables["--radius"]).toBe("0.625rem");
       },
     );
@@ -71,7 +82,10 @@ describe("useHtmlRenderTheme", () => {
         id: "transparent",
         label: "Transparent",
         appearance: "dark",
-        colors: { ...getStandardThemeColors("dark"), accent: "oklch(0.5 0 0 / 0.5)" },
+        colors: {
+          ...getStandardThemeColors("dark"),
+          accent: "oklch(0.5 0 0 / 0.5)",
+        },
       },
     ]);
 

@@ -1,4 +1,7 @@
-import { isWindowsAbsolutePath, stripSlashPrefixedWindowsDrive } from "@do-code/shared/path";
+import {
+  isWindowsAbsolutePath,
+  stripSlashPrefixedWindowsDrive,
+} from "@do-code/shared/path";
 
 import {
   normalizeMarkdownLinkDestination,
@@ -16,10 +19,15 @@ export type MarkdownImageSource =
   | { readonly _tag: "Blocked" };
 
 export function markdownImageSourceFragment(source: string): string {
-  return splitMarkdownLinkSearchAndHash(normalizeMarkdownLinkDestination(source)).hash;
+  return splitMarkdownLinkSearchAndHash(
+    normalizeMarkdownLinkDestination(source),
+  ).hash;
 }
 
-function joinWorkspacePath(workspaceRoot: string, relativePath: string): string {
+function joinWorkspacePath(
+  workspaceRoot: string,
+  relativePath: string,
+): string {
   const separator = isWindowsAbsolutePath(workspaceRoot) ? "\\" : "/";
   const root = workspaceRoot.replace(/[\\/]+$/, "");
   const path = relativePath.replace(/[\\/]/g, separator).replace(/^[\\/]+/, "");
@@ -50,7 +58,9 @@ export function classifyMarkdownImageSource(
       ? { _tag: "Blocked" }
       : {
           _tag: "WorkspaceFile",
-          path: stripSlashPrefixedWindowsDrive(safeDecodeURIComponent(target.path)),
+          path: stripSlashPrefixedWindowsDrive(
+            safeDecodeURIComponent(target.path),
+          ),
         };
   }
 
@@ -61,10 +71,17 @@ export function classifyMarkdownImageSource(
   if (path.startsWith("/") || isWindowsAbsolutePath(path)) {
     return { _tag: "WorkspaceFile", path };
   }
-  if (URI_SCHEME_PATTERN.test(path) || path.startsWith("~/") || path.startsWith("~\\")) {
+  if (
+    URI_SCHEME_PATTERN.test(path) ||
+    path.startsWith("~/") ||
+    path.startsWith("~\\")
+  ) {
     return { _tag: "Blocked" };
   }
   if (!workspaceRoot) return { _tag: "Blocked" };
 
-  return { _tag: "WorkspaceFile", path: joinWorkspacePath(workspaceRoot, path) };
+  return {
+    _tag: "WorkspaceFile",
+    path: joinWorkspacePath(workspaceRoot, path),
+  };
 }

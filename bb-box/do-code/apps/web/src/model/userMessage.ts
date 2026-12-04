@@ -4,8 +4,10 @@ import {
   ScheduledTaskId,
 } from "@do-code/shared/types";
 
-const LEGACY_AUTOMATION_PREFIX = /^\[Triggered by schedule task: [^\r\n]+\]\r?\n\r?\n/;
-const LEGACY_AUTOMATION_MESSAGE_ID = /^scheduled-task-message:(.+):\d+:(?:scheduled|manual)$/;
+const LEGACY_AUTOMATION_PREFIX =
+  /^\[Triggered by schedule task: [^\r\n]+\]\r?\n\r?\n/;
+const LEGACY_AUTOMATION_MESSAGE_ID =
+  /^scheduled-task-message:(.+):\d+:(?:scheduled|manual)$/;
 
 export function resolveUserMessagePresentation(message: {
   readonly id?: string;
@@ -20,7 +22,11 @@ export function resolveUserMessagePresentation(message: {
   readonly scheduledTaskId: ScheduledTaskId | undefined;
 } {
   if (message.role !== "user") {
-    return { text: message.text, attribution: null, scheduledTaskId: undefined };
+    return {
+      text: message.text,
+      attribution: null,
+      scheduledTaskId: undefined,
+    };
   }
   if (message.scheduledTaskId !== undefined) {
     return {
@@ -33,11 +39,17 @@ export function resolveUserMessagePresentation(message: {
   const legacyTaskId = legacyPrefix
     ? LEGACY_AUTOMATION_MESSAGE_ID.exec(message.id ?? "")?.[1]
     : undefined;
-  if (legacyPrefix !== null && (legacyTaskId !== undefined || message.createdBy === "agent")) {
+  if (
+    legacyPrefix !== null &&
+    (legacyTaskId !== undefined || message.createdBy === "agent")
+  ) {
     return {
       text: message.text.slice(legacyPrefix[0].length),
       attribution: "automation",
-      scheduledTaskId: legacyTaskId === undefined ? undefined : ScheduledTaskId.make(legacyTaskId),
+      scheduledTaskId:
+        legacyTaskId === undefined
+          ? undefined
+          : ScheduledTaskId.make(legacyTaskId),
     };
   }
   return {

@@ -13,7 +13,10 @@ import type {
   ScheduledTaskId,
   ThreadId,
 } from "@do-code/shared/types";
-import type { EnvironmentProject, EnvironmentThreadShell } from "~/model/state/shell";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "~/model/state/shell";
 import type { ThreadCheckpointSummary } from "~/model/state/threadCheckpoints";
 import { videoMimeType } from "@do-code/shared/video";
 
@@ -45,11 +48,16 @@ export interface ChatFileAttachment extends ContractChatFileAttachment {
 // older client.
 export type ChatUnknownAttachment = ContractChatUnknownAttachment;
 
-export type ChatAttachment = ChatImageAttachment | ChatFileAttachment | ChatUnknownAttachment;
+export type ChatAttachment =
+  | ChatImageAttachment
+  | ChatFileAttachment
+  | ChatUnknownAttachment;
 
 // The union has an open member (`type: string`), so a literal comparison does
 // not narrow. Use these guards wherever type-specific fields are read.
-export function isImageAttachment(attachment: ChatAttachment): attachment is ChatImageAttachment {
+export function isImageAttachment(
+  attachment: ChatAttachment,
+): attachment is ChatImageAttachment {
   // Messages sent before pictures were typed by content carry `file`; they are still
   // pictures, and reading them as such is what lets them render instead of listing. Only
   // `file` is reclassified: an attachment type this client does not know yet is not a
@@ -58,7 +66,9 @@ export function isImageAttachment(attachment: ChatAttachment): attachment is Cha
   return attachment.type === "file" && imageMimeType(attachment) !== null;
 }
 
-export function isFileAttachment(attachment: ChatAttachment): attachment is ChatFileAttachment {
+export function isFileAttachment(
+  attachment: ChatAttachment,
+): attachment is ChatFileAttachment {
   // Disjoint from `isImageAttachment` on purpose: a legacy `file` carrying an image reads as a
   // picture, and callers filter both sets independently, so overlap renders it twice.
   return attachment.type === "file" && !isImageAttachment(attachment);
@@ -69,7 +79,9 @@ export function isVideoAttachment(attachment: ChatFileAttachment): boolean {
 }
 
 export interface ChatMessage {
-  readonly context?: import("@do-code/shared/types").OrchestrationMessageContext | undefined;
+  readonly context?:
+    | import("@do-code/shared/types").OrchestrationMessageContext
+    | undefined;
   readonly id: MessageId;
   readonly role: "user" | "assistant" | "system";
   readonly text: string;

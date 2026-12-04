@@ -24,13 +24,16 @@ export const SIDEBAR_LINE_GROUP_LABEL: Record<SidebarLineGroup, string> = {
 };
 
 /** The group a thread is listed under: what it waits on a person for comes first. */
-export function sidebarLineGroup(status: SidebarThreadStatus): SidebarLineGroup {
+export function sidebarLineGroup(
+  status: SidebarThreadStatus,
+): SidebarLineGroup {
   if (status === "approval" || status === "input") return "needs-input";
   if (status === "working" || status === "waiting") return "working";
   return "completed";
 }
 
-export const sidebarLineMarker = (group: SidebarLineGroup) => `lines-${group}` as const;
+export const sidebarLineMarker = (group: SidebarLineGroup) =>
+  `lines-${group}` as const;
 
 /**
  * The rows of the threads that are not snoozed or settled, grouped, with a heading before
@@ -39,7 +42,10 @@ export const sidebarLineMarker = (group: SidebarLineGroup) => `lines-${group}` a
  * what its row's actions go by.
  */
 export function sidebarLineItems<Thread>(input: {
-  readonly threads: ReadonlyArray<{ readonly thread: Thread; readonly section: SidebarSection }>;
+  readonly threads: ReadonlyArray<{
+    readonly thread: Thread;
+    readonly section: SidebarSection;
+  }>;
   readonly keyOf: (thread: Thread) => string;
   readonly statusOf: (thread: Thread) => SidebarThreadStatus;
 }): SidebarListItem[] {
@@ -63,7 +69,12 @@ export function sidebarLineItems<Thread>(input: {
  * at rest, the computer it works on. Every place in bb box is somebody's computer, whatever it
  * is called: the app starts no sandboxes.
  */
-export type SidebarLineEnd = "approval" | "input" | "failed" | "computer" | null;
+export type SidebarLineEnd =
+  | "approval"
+  | "input"
+  | "failed"
+  | "computer"
+  | null;
 
 export function sidebarLineEnd(
   status: SidebarThreadStatus | null,
@@ -71,6 +82,7 @@ export function sidebarLineEnd(
 ): SidebarLineEnd {
   if (status === "approval" || status === "input") return status;
   if (status === "failed" || status === "limited") return "failed";
-  if (machine === null || status === "working" || status === "waiting") return null;
+  if (machine === null || status === "working" || status === "waiting")
+    return null;
   return "computer";
 }

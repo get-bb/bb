@@ -9,7 +9,12 @@ export class BbError extends Error {
   override readonly name: string;
   readonly status: number;
   readonly from: "platform" | "app";
-  constructor(name: string, message: string, status: number, from: "platform" | "app") {
+  constructor(
+    name: string,
+    message: string,
+    status: number,
+    from: "platform" | "app",
+  ) {
     super(message);
     this.name = name;
     this.status = status;
@@ -35,7 +40,11 @@ export const failure = async (response: Response) => {
 export type BackendState = "running" | "stopped";
 
 /** The state of the link to the platform (a frame's `onState`). */
-export type ConnectionState = "connecting" | "live" | "reconnecting" | "signed-out";
+export type ConnectionState =
+  | "connecting"
+  | "live"
+  | "reconnecting"
+  | "signed-out";
 
 interface Subscription {
   readonly address: string;
@@ -69,7 +78,8 @@ const done = Symbol("done");
  * seconds of the platform coming back; and a call that reaches the platform meanwhile cuts the
  * connection's wait short (`heard`).
  */
-export const retryMs = (attempt: number) => Math.min(1000 * 2 ** attempt, 3_000);
+export const retryMs = (attempt: number) =>
+  Math.min(1000 * 2 ** attempt, 3_000);
 
 /** Runs an app's callback; what it throws is logged, and the connection carries on. */
 export const run = (callback: () => void) => {
@@ -112,7 +122,10 @@ export const events = (
   /** Ends the current attempt, so that the loop opens a new connection. */
   let cut: (() => void) | undefined;
   /** Who waits for the next connection to open. */
-  let waiting: Array<{ resolve: (id: string) => void; reject: (error: unknown) => void }> = [];
+  let waiting: Array<{
+    resolve: (id: string) => void;
+    reject: (error: unknown) => void;
+  }> = [];
   let running = false;
   /** Cuts the wait before the next attempt short. */
   let wake: (() => void) | undefined;
@@ -124,13 +137,30 @@ export const events = (
     }
   };
   /** What the platform last said of the backend serving each API, and the start it named. */
-  const backends = new Map<string, { state: BackendState; start: string | undefined }>();
-  const backendListeners = new Map<string, Set<(state: BackendState) => void>>();
+  const backends = new Map<
+    string,
+    { state: BackendState; start: string | undefined }
+  >();
+  const backendListeners = new Map<
+    string,
+    Set<(state: BackendState) => void>
+  >();
   /** The platform's word on one backend: listeners told of a change, readers of a new start. */
-  const backendSaid = (api: string, state: BackendState, start: string | undefined) => {
+  const backendSaid = (
+    api: string,
+    state: BackendState,
+    start: string | undefined,
+  ) => {
     const before = backends.get(api);
-    backends.set(api, { state, start: state === "running" ? start : before?.start });
-    if (state === "running" && before?.start !== undefined && before.start !== start) {
+    backends.set(api, {
+      state,
+      start: state === "running" ? start : before?.start,
+    });
+    if (
+      state === "running" &&
+      before?.start !== undefined &&
+      before.start !== start
+    ) {
       // A start of its own: what it had not published yet is lost.
       for (const subscription of subscriptions.values()) {
         if (!subscription.address.startsWith(`${api}/`)) continue;
@@ -139,12 +169,16 @@ export const events = (
       }
     }
     if ((before?.state ?? "running") === state) return;
-    for (const listener of backendListeners.get(api) ?? []) run(() => listener(state));
+    for (const listener of backendListeners.get(api) ?? [])
+      run(() => listener(state));
   };
   /** An attempt to open the connection failed since the last one opened. */
   let unreached = false;
 
-  const post = (action: "subscribe" | "unsubscribe", body: Record<string, unknown>) =>
+  const post = (
+    action: "subscribe" | "unsubscribe",
+    body: Record<string, unknown>,
+  ) =>
     authorized(`${base}/${action}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -185,7 +219,9 @@ export const events = (
     const retire = (response: Response | undefined) => {
       letGo();
       if (response?.ok === true && !subscriptions.has(address)) {
-        void post("unsubscribe", { connection: id, topic: address }).catch(() => undefined);
+        void post("unsubscribe", { connection: id, topic: address }).catch(
+          () => undefined,
+        );
       }
     };
     /** Connection `id` ended before the answer came. */
@@ -198,7 +234,9 @@ export const events = (
      * Asks the platform. When no answer comes at all, it is over here (`done`) if the
      * subscription is no longer wanted or its connection has ended; otherwise the error is thrown.
      */
-    const ask = async (from: string | undefined): Promise<Response | typeof done> => {
+    const ask = async (
+      from: string | undefined,
+    ): Promise<Response | typeof done> => {
       try {
         return await post("subscribe", {
           connection: id,
@@ -216,7 +254,9 @@ export const events = (
       }
     };
     // After `PositionGone`, even one whose fresh subscribe then failed, only a fresh one will do.
-    let response = subscription.mustRead ? undefined : await ask(subscription.position);
+    let response = subscription.mustRead
+      ? undefined
+      : await ask(subscription.position);
     if (response === done) return;
     if (!wanted()) return retire(response);
     if (current !== id) return handOff();
@@ -276,7 +316,10 @@ export const events = (
         subscription.retry = setTimeout(
           () => {
             subscription.retry = undefined;
-            if (subscriptions.get(subscription.address) === subscription && current === id) {
+            if (
+              subscriptions.get(subscription.address) === subscription &&
+              current === id
+            ) {
               void resume(id, subscription);
             }
           },
@@ -287,7 +330,11 @@ export const events = (
   };
 
   /** One connection, from opening to its end. */
-  const attempt = async (): Promise<{ opened: boolean; closed: boolean; error: unknown }> => {
+  const attempt = async (): Promise<{
+    opened: boolean;
+    closed: boolean;
+    error: unknown;
+  }> => {
     let opened = false;
     let closed = false;
     const abort = new AbortController();
@@ -341,7 +388,10 @@ export const events = (
               stopRetry(subscription);
               if (subscription.established) void resume(current, subscription);
             }
-          } else if (message.type === "backend" && typeof message.api === "string") {
+          } else if (
+            message.type === "backend" &&
+            typeof message.api === "string"
+          ) {
             backendSaid(
               message.api,
               message.state === "stopped" ? "stopped" : "running",
@@ -350,7 +400,10 @@ export const events = (
           } else if (message.type === "closed") {
             // Access was taken away; the shell is asked once the connection has ended.
             closed = true;
-          } else if (message.type === "ended" && typeof message.topic === "string") {
+          } else if (
+            message.type === "ended" &&
+            typeof message.topic === "string"
+          ) {
             // The backend ended this one subscription (access to it was taken away): it is
             // over, and the rest carry on.
             const subscription = subscriptions.get(message.topic);
@@ -359,17 +412,21 @@ export const events = (
             stopRetry(subscription);
             const error = new BbError(
               String(message.error?.name ?? "Forbidden"),
-              String(message.error?.message ?? "Your access to this has ended."),
+              String(
+                message.error?.message ?? "Your access to this has ended.",
+              ),
               403,
               "platform",
             );
-            if (subscription.onRefused !== undefined) run(() => subscription.onRefused!(error));
+            if (subscription.onRefused !== undefined)
+              run(() => subscription.onRefused!(error));
             unneeded();
           } else if (typeof message.topic === "string") {
             const subscription = subscriptions.get(message.topic);
             if (subscription === undefined) continue;
             subscription.position = message.position;
-            if (subscription.held !== undefined) subscription.held.push(message.event);
+            if (subscription.held !== undefined)
+              subscription.held.push(message.event);
             else run(() => subscription.handler(message.event));
           }
         }
@@ -377,7 +434,12 @@ export const events = (
       return {
         opened,
         closed,
-        error: new BbError("Failed", "The event connection closed.", 0, "platform"),
+        error: new BbError(
+          "Failed",
+          "The event connection closed.",
+          0,
+          "platform",
+        ),
       };
     } catch (error) {
       // Refused even with a new token from the shell: this sign-in is over.
@@ -387,7 +449,8 @@ export const events = (
       current = undefined;
       cut = undefined;
       // What waited to be tried again on this connection is the next one's to resume.
-      for (const subscription of subscriptions.values()) stopRetry(subscription);
+      for (const subscription of subscriptions.values())
+        stopRetry(subscription);
       abort.abort();
       void reader?.cancel().catch(() => undefined);
     }
@@ -417,7 +480,8 @@ export const events = (
         waiting = [];
         for (const waiter of waiters) waiter.reject(error);
       }
-      if (signedOut || (subscriptions.size === 0 && waiting.length === 0)) break;
+      if (signedOut || (subscriptions.size === 0 && waiting.length === 0))
+        break;
       setState(opened || failures > 0 ? "reconnecting" : "connecting");
       await new Promise<void>((done) => {
         const timer = setTimeout(done, retryMs(failures++));
@@ -440,7 +504,9 @@ export const events = (
   const connection = (): Promise<string> => {
     if (current !== undefined) return Promise.resolve(current);
     if (signedOut) return Promise.reject(signedOutError());
-    const opened = new Promise<string>((resolve, reject) => waiting.push({ resolve, reject }));
+    const opened = new Promise<string>((resolve, reject) =>
+      waiting.push({ resolve, reject }),
+    );
     if (!running) void loop();
     else wake?.();
     return opened;
@@ -451,7 +517,8 @@ export const events = (
     heard: () => wake?.(),
     onBackend: (api: string, listener: (state: BackendState) => void) => {
       let listeners = backendListeners.get(api);
-      if (listeners === undefined) backendListeners.set(api, (listeners = new Set()));
+      if (listeners === undefined)
+        backendListeners.set(api, (listeners = new Set()));
       const one = (state: BackendState) => listener(state);
       listeners.add(one);
       run(() => listener(backends.get(api)?.state ?? "running"));
@@ -465,7 +532,8 @@ export const events = (
     /** The person is signed out: no more attempts. */
     end: () => {
       signedOut = true;
-      for (const subscription of subscriptions.values()) stopRetry(subscription);
+      for (const subscription of subscriptions.values())
+        stopRetry(subscription);
       cut?.();
       wake?.();
     },
@@ -490,7 +558,8 @@ export const events = (
       try {
         await add(await connection(), subscription);
       } catch (error) {
-        if (subscriptions.get(address) === subscription) subscriptions.delete(address);
+        if (subscriptions.get(address) === subscription)
+          subscriptions.delete(address);
         unneeded();
         throw error;
       }
@@ -501,7 +570,10 @@ export const events = (
         // The last one ends the connection, and its subscriptions with it.
         if (subscriptions.size === 0 && waiting.length === 0) return unneeded();
         if (current !== undefined) {
-          void post("unsubscribe", { connection: current, topic: address }).catch(() => undefined);
+          void post("unsubscribe", {
+            connection: current,
+            topic: address,
+          }).catch(() => undefined);
         }
       };
     },

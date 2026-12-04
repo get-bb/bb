@@ -28,7 +28,12 @@ import {
   type ScheduleSummary,
   schedules,
 } from "./contract.ts";
-import { formatTime, isValidTimezone, nextRunAt, parseSchedule } from "./time.ts";
+import {
+  formatTime,
+  isValidTimezone,
+  nextRunAt,
+  parseSchedule,
+} from "./time.ts";
 
 export const SILENT_MARKER = "[SILENT]";
 /** How many active schedules one person may have. Their own: nobody else's fill it. */
@@ -95,7 +100,11 @@ export const SchedulesDoc = doc<{
   runs: Record<string, string>;
 }>("schedules.list", () => ({ schedules: {}, runs: {} }));
 
-export function preamble(title: string, now: number, timezone: string | null): string {
+export function preamble(
+  title: string,
+  now: number,
+  timezone: string | null,
+): string {
   return (
     `[You are running the scheduled task "${title}". It is ${formatTime(now, timezone)}. Nobody is present, so you cannot ask questions. ` +
     "Your final reply is delivered to the user automatically; do not try to send it yourself. " +
@@ -125,13 +134,19 @@ function summarize(id: string, record: ScheduleRecord): ScheduleSummary {
 
 const titleOf = (prompt: string) => {
   const line = prompt.trim().split("\n")[0]!.trim();
-  return line.length > MAX_TITLE_CHARS ? `${line.slice(0, MAX_TITLE_CHARS - 1).trimEnd()}…` : line;
+  return line.length > MAX_TITLE_CHARS
+    ? `${line.slice(0, MAX_TITLE_CHARS - 1).trimEnd()}…`
+    : line;
 };
 
-const own = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
+const own = <T>(
+  record: Record<string, T> | undefined,
+  key: string,
+): T | undefined =>
   record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
 
 type CheckInput = { check?: string; computer?: string; wakeOn?: string };
 
@@ -143,10 +158,15 @@ export function checkOf(
   input: CheckInput,
   existing: ScheduleCheck | undefined,
 ): ScheduleCheck | null | undefined {
-  if (input.check === undefined && input.computer === undefined && input.wakeOn === undefined) {
+  if (
+    input.check === undefined &&
+    input.computer === undefined &&
+    input.wakeOn === undefined
+  ) {
     return undefined;
   }
-  const command = input.check === undefined ? existing?.command : input.check.trim();
+  const command =
+    input.check === undefined ? existing?.command : input.check.trim();
   if (input.check !== undefined && command === "") return null;
   if (command === undefined) {
     fail(
@@ -161,18 +181,34 @@ export function checkOf(
     );
   }
   const wake = input.wakeOn ?? existing?.wake ?? "output";
-  if (wake !== "output" && wake !== "change") fail("invalid", '`wake_on` is "output" or "change".');
+  if (wake !== "output" && wake !== "change")
+    fail("invalid", '`wake_on` is "output" or "change".');
   const computer =
-    input.computer === undefined ? (existing?.computer ?? null) : input.computer.trim() || null;
+    input.computer === undefined
+      ? (existing?.computer ?? null)
+      : input.computer.trim() || null;
   // Another computer named is found by its name when the check is saved.
-  const computerId = input.computer === undefined ? existing?.computerId : undefined;
-  return { command, computer, ...(computerId === undefined ? {} : { computerId }), wake };
+  const computerId =
+    input.computer === undefined ? existing?.computerId : undefined;
+  return {
+    command,
+    computer,
+    ...(computerId === undefined ? {} : { computerId }),
+    wake,
+  };
 }
 
 /** When a schedule that has just fired runs next: null for one that is spent. */
-export function afterFiring(record: { schedule: string; timezone: string | null }, now: number) {
+export function afterFiring(
+  record: { schedule: string; timezone: string | null },
+  now: number,
+) {
   try {
-    const spec = parseSchedule(record.schedule, now, record.timezone ?? undefined);
+    const spec = parseSchedule(
+      record.schedule,
+      now,
+      record.timezone ?? undefined,
+    );
     // A one-off is spent by running. Asking when it runs next would read "1m" as a minute
     // from now, and a reminder would come back every minute for ever.
     return spec.kind === "once" ? null : nextRunAt(spec, now);
@@ -202,12 +238,15 @@ function scheduler(bb: ServerApi) {
    * whoever has it run. The actor stays loaded until the work is done.
    */
   const asPlugin = <T>(work: () => Promise<T>): Promise<T> =>
-    new Promise<T>((resolve, reject) => bb.background(() => work().then(resolve, reject)));
+    new Promise<T>((resolve, reject) =>
+      bb.background(() => work().then(resolve, reject)),
+    );
 
   const all = async () => (await list.get()).schedules;
   const find = async (id: string) => {
     const record = own(await all(), id);
-    if (record === undefined) fail("not_found", `There is no schedule "${id}".`);
+    if (record === undefined)
+      fail("not_found", `There is no schedule "${id}".`);
     return record;
   };
   /**
@@ -216,18 +255,28 @@ function scheduler(bb: ServerApi) {
    * themselves whose thread is gone. An agent writes what it lists into its thread, so there it
    * is shown its own thread's and those of threads every member reads. The host sees them all.
    */
-  const shownTo = async (record: ScheduleRecord, caller: Caller): Promise<boolean> => {
-    if (caller.role === "system" || caller.thread === record.threadId) return true;
-    const thread = await bb.call(threads.get, { threadId: record.threadId }).catch(() => null);
+  const shownTo = async (
+    record: ScheduleRecord,
+    caller: Caller,
+  ): Promise<boolean> => {
+    if (caller.role === "system" || caller.thread === record.threadId)
+      return true;
+    const thread = await bb
+      .call(threads.get, { threadId: record.threadId })
+      .catch(() => null);
     if (caller.door === "agent" && caller.thread !== null) {
       return thread !== null && !thread.private;
     }
-    return thread !== null || (caller.user !== null && record.createdBy === caller.user);
+    return (
+      thread !== null ||
+      (caller.user !== null && record.createdBy === caller.user)
+    );
   };
   /** A schedule the caller may see, or a refusal that does not say whether there is one. */
   const reach = async (id: string, caller: Caller) => {
     const record = await find(id);
-    if (!(await shownTo(record, caller))) fail("not_found", `There is no schedule "${id}".`);
+    if (!(await shownTo(record, caller)))
+      fail("not_found", `There is no schedule "${id}".`);
     return record;
   };
   /**
@@ -237,8 +286,11 @@ function scheduler(bb: ServerApi) {
    */
   const control = async (id: string, caller: Caller) => {
     const record = await reach(id, caller);
-    if (caller.role === "system" || caller.thread === record.threadId) return record;
-    const thread = await bb.call(threads.get, { threadId: record.threadId }).catch(() => null);
+    if (caller.role === "system" || caller.thread === record.threadId)
+      return record;
+    const thread = await bb
+      .call(threads.get, { threadId: record.threadId })
+      .catch(() => null);
     const creator = thread === null ? record.createdBy : thread.ownerId;
     if (caller.user !== null && caller.user === creator) return record;
     const name = (creator === null ? null : await bb.person(creator))?.name;
@@ -253,11 +305,14 @@ function scheduler(bb: ServerApi) {
    * thread's creator, so the thread must be there and its creator still a member here.
    */
   const unable = async (record: ScheduleRecord): Promise<string | null> => {
-    const thread = await bb.call(threads.get, { threadId: record.threadId }).catch(() => null);
+    const thread = await bb
+      .call(threads.get, { threadId: record.threadId })
+      .catch(() => null);
     if (thread === null) {
       return "The thread that asked for this task is gone, and a task runs as part of its thread. Make the task again from a thread that is staying.";
     }
-    const creator = thread.ownerId === null ? null : await bb.person(thread.ownerId);
+    const creator =
+      thread.ownerId === null ? null : await bb.person(thread.ownerId);
     if (creator === null || creator.member === false) {
       return `${creator?.name ?? "The person who created its thread"} created the thread that asked for this task and is no longer a member here, so it does not run.`;
     }
@@ -304,7 +359,11 @@ function scheduler(bb: ServerApi) {
   async function fireDue(): Promise<void> {
     const now = bb.now();
     for (const [id, record] of Object.entries(await all())) {
-      if (record.enabled && record.nextRunAt !== null && record.nextRunAt <= now) {
+      if (
+        record.enabled &&
+        record.nextRunAt !== null &&
+        record.nextRunAt <= now
+      ) {
         await fire(id, true);
       }
     }
@@ -314,9 +373,20 @@ function scheduler(bb: ServerApi) {
    * A check with its computer saved as everything saved about a computer is: by its id, with
    * the name it has for the thread's creator. Unchanged where it names none or already has one.
    */
-  async function saveComputer(threadId: string, check: ScheduleCheck | null | undefined) {
-    if (check == null || check.computer === null || check.computerId !== undefined) return check;
-    const found = await bb.call(machines.find, { threadId, computer: check.computer });
+  async function saveComputer(
+    threadId: string,
+    check: ScheduleCheck | null | undefined,
+  ) {
+    if (
+      check == null ||
+      check.computer === null ||
+      check.computerId !== undefined
+    )
+      return check;
+    const found = await bb.call(machines.find, {
+      threadId,
+      computer: check.computer,
+    });
     return { ...check, computer: found.name, computerId: found.id };
   }
 
@@ -354,7 +424,10 @@ function scheduler(bb: ServerApi) {
         ...(machine === undefined ? {} : { machine }),
       });
       if (result.timedOut) {
-        return { ok: false, error: `It ran for more than ${CHECK_TIMEOUT_MS / 1000} seconds.` };
+        return {
+          ok: false,
+          error: `It ran for more than ${CHECK_TIMEOUT_MS / 1000} seconds.`,
+        };
       }
       if (result.exitCode !== 0) {
         return {
@@ -395,7 +468,8 @@ function scheduler(bb: ServerApi) {
       if (!waiting(stored)) return;
       // What an old check found says nothing about the one that has taken its place.
       if (check !== undefined && stored.check?.command === check.command) {
-        if (verdict.failed) stored.checkFailures = (stored.checkFailures ?? 0) + 1;
+        if (verdict.failed)
+          stored.checkFailures = (stored.checkFailures ?? 0) + 1;
         else delete stored.checkFailures;
         if (verdict.seen !== undefined) stored.seen = verdict.seen;
       }
@@ -439,7 +513,8 @@ function scheduler(bb: ServerApi) {
       record.prompt,
     ].join("\n\n");
     const ours = (stored: ScheduleRecord) =>
-      stored.pending?.firedAt === pending.firedAt && stored.pending.threadId === null;
+      stored.pending?.firedAt === pending.firedAt &&
+      stored.pending.threadId === null;
     const reason = await unable(record);
     if (reason !== null) {
       await pauseFor(id, pending.firedAt, reason);
@@ -462,14 +537,22 @@ function scheduler(bb: ServerApi) {
       await change(id, (stored) => {
         if (!ours(stored)) return;
         stored.pending = null;
-        stored.lastRun = { at: pending.firedAt, threadId: null, outcome: "failed", reason };
+        stored.lastRun = {
+          at: pending.firedAt,
+          threadId: null,
+          outcome: "failed",
+          reason,
+        };
       });
       return;
     }
     await list.update((state) => {
       state.runs[runThreadId] = id;
       const known = Object.keys(state.runs);
-      for (const old of known.slice(0, Math.max(0, known.length - MAX_RUNS_KEPT))) {
+      for (const old of known.slice(
+        0,
+        Math.max(0, known.length - MAX_RUNS_KEPT),
+      )) {
         delete state.runs[old];
       }
       const stored = own(state.schedules, id);
@@ -484,7 +567,11 @@ function scheduler(bb: ServerApi) {
   }
 
   /** Report a run whose thread has come to rest. `stale` is one nothing has been heard of. */
-  async function finish(id: string, record: ScheduleRecord, stale: boolean): Promise<void> {
+  async function finish(
+    id: string,
+    record: ScheduleRecord,
+    stale: boolean,
+  ): Promise<void> {
     const pending = record.pending!;
     const runThreadId = pending.threadId!;
     let outcome: ScheduleOutcome = "failed";
@@ -493,7 +580,9 @@ function scheduler(bb: ServerApi) {
     try {
       const state = await bb.call(threads.state, { threadId: runThreadId });
       if (state.busy || state.status === "working") return;
-      const last = state.messages.findLast((message) => message.role !== "notice");
+      const last = state.messages.findLast(
+        (message) => message.role !== "notice",
+      );
       if (last?.role !== "assistant" || last.status === "streaming") {
         // At rest before it has answered: it has not begun, unless that was long ago.
         if (!stale) return;
@@ -505,7 +594,8 @@ function scheduler(bb: ServerApi) {
           .flatMap((part) => (part.type === "text" ? [part.text] : []))
           .join("")
           .trim();
-        outcome = text === SILENT_MARKER || text === "" ? "silent" : "delivered";
+        outcome =
+          text === SILENT_MARKER || text === "" ? "silent" : "delivered";
       }
     } catch (error) {
       reason = `The run's thread could not be read: ${messageOf(error)}`;
@@ -532,7 +622,9 @@ function scheduler(bb: ServerApi) {
         at: pending.firedAt,
         threadId: runThreadId,
         outcome,
-        ...(outcome === "delivered" ? { text: clip(text, MAX_KEPT_CHARS) } : {}),
+        ...(outcome === "delivered"
+          ? { text: clip(text, MAX_KEPT_CHARS) }
+          : {}),
         ...(reason === undefined ? {} : { reason }),
       };
     });
@@ -549,7 +641,8 @@ function scheduler(bb: ServerApi) {
       firedAt = undefined;
       const pending = record.pending;
       if (pending === null || pending.threadId !== null) return;
-      if (pending.claimedAt !== undefined && now - pending.claimedAt < CLAIM_MS) return;
+      if (pending.claimedAt !== undefined && now - pending.claimedAt < CLAIM_MS)
+        return;
       pending.claimedAt = now;
       firedAt = pending.firedAt;
     });
@@ -558,7 +651,11 @@ function scheduler(bb: ServerApi) {
     // cannot be moved on is then tried every couple of minutes, not as fast as the alarm goes.
     await decide(id, firedAt);
     const pending = own(await all(), id)?.pending;
-    if (pending?.firedAt === firedAt && pending.threadId === null && pending.ready === true) {
+    if (
+      pending?.firedAt === firedAt &&
+      pending.threadId === null &&
+      pending.ready === true
+    ) {
       await start(id, pending);
     }
   }
@@ -570,10 +667,14 @@ function scheduler(bb: ServerApi) {
       if (pending === null) continue;
       try {
         if (pending.threadId === null) await advance(id);
-        else await finish(id, record, bb.now() - pending.firedAt > STALE_RUN_MS);
+        else
+          await finish(id, record, bb.now() - pending.firedAt > STALE_RUN_MS);
       } catch (error) {
         // Left as it is, to be tried again at the next wake-up.
-        bb.log.error("schedules: a run could not be moved on", { id, error: messageOf(error) });
+        bb.log.error("schedules: a run could not be moved on", {
+          id,
+          error: messageOf(error),
+        });
       }
     }
   }
@@ -592,7 +693,8 @@ function scheduler(bb: ServerApi) {
    * made in (nobody else hears that a private thread's tasks changed, or that it has any).
    */
   const tellAbout = (threadIds: Iterable<string>) => {
-    for (const threadId of new Set(threadIds)) bb.changed(schedules.list, { threadId });
+    for (const threadId of new Set(threadIds))
+      bb.changed(schedules.list, { threadId });
   };
   /** Do some work on the schedules, and tell about those it changed. */
   const telling = async (work: () => Promise<void>) => {
@@ -606,7 +708,8 @@ function scheduler(bb: ServerApi) {
     const after = await all();
     const touched: string[] = [];
     for (const [id, record] of Object.entries(after)) {
-      if (before.get(id)?.seen !== JSON.stringify(record)) touched.push(record.threadId);
+      if (before.get(id)?.seen !== JSON.stringify(record))
+        touched.push(record.threadId);
     }
     for (const [id, { threadId }] of before)
       if (own(after, id) === undefined) touched.push(threadId);
@@ -625,14 +728,23 @@ function scheduler(bb: ServerApi) {
     const now = bb.now();
     // The tool refuses these itself. Here it holds for anything else that asks for a thread.
     // A run is told by its thread's kind; the list of runs speaks for a thread that cannot be read.
-    const asker = await bb.call(threads.get, { threadId: input.threadId }).catch(() => null);
-    if (asker?.kind === "schedule" || own((await list.get()).runs, input.threadId) !== undefined) {
+    const asker = await bb
+      .call(threads.get, { threadId: input.threadId })
+      .catch(() => null);
+    if (
+      asker?.kind === "schedule" ||
+      own((await list.get()).runs, input.threadId) !== undefined
+    ) {
       fail("conflict", "A scheduled run cannot change schedules.");
     }
     const prompt = input.prompt.trim();
-    if (prompt === "") fail("invalid", "A prompt is required: what should happen on each run?");
+    if (prompt === "")
+      fail("invalid", "A prompt is required: what should happen on each run?");
     if (prompt.length > MAX_PROMPT_CHARS) {
-      fail("invalid", `A prompt can be at most ${MAX_PROMPT_CHARS} characters.`);
+      fail(
+        "invalid",
+        `A prompt can be at most ${MAX_PROMPT_CHARS} characters.`,
+      );
     }
     const timezone = input.timezone?.trim() || undefined;
     let next: number | null;
@@ -671,10 +783,14 @@ function scheduler(bb: ServerApi) {
   bb.implement(schedules.update, async ({ id, ...input }, { caller }) => {
     const now = bb.now();
     const reached = await control(id, caller);
-    const check = await saveComputer(reached.threadId, checkOf(input, reached.check));
+    const check = await saveComputer(
+      reached.threadId,
+      checkOf(input, reached.check),
+    );
     await list.update((state) => {
       const record = own(state.schedules, id);
-      if (record === undefined) fail("not_found", `There is no schedule "${id}".`);
+      if (record === undefined)
+        fail("not_found", `There is no schedule "${id}".`);
       if (check !== undefined) {
         if (check === null) delete record.check;
         else record.check = check;
@@ -687,17 +803,22 @@ function scheduler(bb: ServerApi) {
       }
       if (input.prompt !== undefined && input.prompt.trim() !== "") {
         if (input.prompt.length > MAX_PROMPT_CHARS) {
-          fail("invalid", `A prompt can be at most ${MAX_PROMPT_CHARS} characters.`);
+          fail(
+            "invalid",
+            `A prompt can be at most ${MAX_PROMPT_CHARS} characters.`,
+          );
         }
         record.prompt = input.prompt.trim();
       }
       const zone = input.timezone?.trim() ?? "";
       const moved = zone !== "";
       if (moved) {
-        if (!isValidTimezone(zone)) fail("invalid", `"${zone}" is not an IANA timezone.`);
+        if (!isValidTimezone(zone))
+          fail("invalid", `"${zone}" is not an IANA timezone.`);
         record.timezone = zone;
       }
-      const retimed = input.schedule !== undefined && input.schedule.trim() !== "";
+      const retimed =
+        input.schedule !== undefined && input.schedule.trim() !== "";
       if (retimed) record.schedule = input.schedule!.trim();
       // Read in another timezone, the same words mean another time.
       const rescheduled = retimed || (moved && record.enabled);
@@ -716,7 +837,11 @@ function scheduler(bb: ServerApi) {
       // Resuming or rescheduling starts the clock again from now.
       if (rescheduled || input.enabled === true) {
         try {
-          const spec = parseSchedule(record.schedule, now, record.timezone ?? undefined);
+          const spec = parseSchedule(
+            record.schedule,
+            now,
+            record.timezone ?? undefined,
+          );
           record.nextRunAt = nextRunAt(spec, now);
         } catch (error) {
           fail("invalid", messageOf(error));
@@ -737,7 +862,8 @@ function scheduler(bb: ServerApi) {
 
   bb.implement(schedules.run, async ({ id }, { caller }) => {
     const reached = await control(id, caller);
-    if (reached.pending !== null) fail("conflict", "That schedule is already running.");
+    if (reached.pending !== null)
+      fail("conflict", "That schedule is already running.");
     await fire(id, false);
     // Its check is waited for, so that whoever asked hears at once of a time that was skipped.
     // The run itself is not: it happens in its own thread, which is made by the plugin.
@@ -750,7 +876,10 @@ function scheduler(bb: ServerApi) {
     const record = await control(id, caller);
     const check = record.check;
     if (check === undefined) {
-      fail("invalid", "That task has no check: you are started every time it runs.");
+      fail(
+        "invalid",
+        "That task has no check: you are started every time it runs.",
+      );
     }
     // Run as the plugin, as a scheduled run's check is: whoever asks, it finds the same.
     const result = await asPlugin(() => runCheck(id, record, check));
@@ -773,7 +902,8 @@ function scheduler(bb: ServerApi) {
         }`,
       };
     }
-    const same = record.seen !== undefined && record.seen.hash === (await digest(output));
+    const same =
+      record.seen !== undefined && record.seen.hash === (await digest(output));
     return {
       text: `${printed}\n\n${
         record.seen === undefined
@@ -795,7 +925,9 @@ function scheduler(bb: ServerApi) {
       if (record?.pending?.threadId !== threadId) return;
       await finish(id, record, false);
       tellAbout([record.threadId]);
-    }).catch((error) => bb.log.error("schedules: settling failed", { error: messageOf(error) }));
+    }).catch((error) =>
+      bb.log.error("schedules: settling failed", { error: messageOf(error) }),
+    );
   });
 
   // A thread's tasks go with it: the delete waits for this (each thread under it is told of
@@ -824,7 +956,9 @@ function scheduler(bb: ServerApi) {
       ),
     // A run waiting on its check or its thread is in flight; one in its thread is that thread's.
     working: async () =>
-      Object.values(await all()).some((record) => record.pending?.threadId === null),
+      Object.values(await all()).some(
+        (record) => record.pending?.threadId === null,
+      ),
     next: async () => {
       let next: number | null = null;
       for (const record of Object.values(await all())) {
@@ -851,16 +985,19 @@ function scheduler(bb: ServerApi) {
 function threadPart(bb: ServerApi) {
   const thread = bb.thread!;
 
-  bb.implement(schedules.report, async ({ scheduleId, title, text, runThreadId, firedAt }) => {
-    await thread.report({
-      kind: REPORTED,
-      data: { scheduleId, title, text, runThreadId },
-      note: `[Your scheduled task "${title}" ran and reported the following to the user.]\n\n${text}`,
-      // A report sent again after a crash lands once.
-      key: `schedules:${scheduleId}:${firedAt}`,
-    });
-    return { ok: true };
-  });
+  bb.implement(
+    schedules.report,
+    async ({ scheduleId, title, text, runThreadId, firedAt }) => {
+      await thread.report({
+        kind: REPORTED,
+        data: { scheduleId, title, text, runThreadId },
+        note: `[Your scheduled task "${title}" ran and reported the following to the user.]\n\n${text}`,
+        // A report sent again after a crash lands once.
+        key: `schedules:${scheduleId}:${firedAt}`,
+      });
+      return { ok: true };
+    },
+  );
 
   const describe = (schedule: ScheduleSummary) =>
     `${schedule.id}: "${schedule.title}" — ${schedule.schedule}` +
@@ -871,7 +1008,9 @@ function threadPart(bb: ServerApi) {
     (schedule.check === null
       ? ""
       : `. Checked first on ${placeOf(schedule.check)}, and you are started ${
-          schedule.check.wake === "change" ? "when what it prints changes" : "if it prints anything"
+          schedule.check.wake === "change"
+            ? "when what it prints changes"
+            : "if it prints anything"
         }: \`${schedule.check.command}\``);
 
   const tool = defineTool({
@@ -897,10 +1036,13 @@ function threadPart(bb: ServerApi) {
       id: Type.Optional(Type.String()),
       schedule: Type.Optional(Type.String()),
       prompt: Type.Optional(Type.String()),
-      title: Type.Optional(Type.String({ description: "A short name for the task" })),
+      title: Type.Optional(
+        Type.String({ description: "A short name for the task" }),
+      ),
       timezone: Type.Optional(
         Type.String({
-          description: "IANA timezone for a cron expression: the user's own. UTC if not given",
+          description:
+            "IANA timezone for a cron expression: the user's own. UTC if not given",
         }),
       ),
       check: Type.Optional(
@@ -931,21 +1073,29 @@ function threadPart(bb: ServerApi) {
         if (args.action !== "list") {
           // A run and a sub-thread both have a parent; which this is is in the thread's kind.
           if ((await thread.info()).parentId !== null) {
-            const run = await bb.call(threads.get, { threadId: thread.id }).then(
-              (summary) => summary.kind === "schedule",
-              () => false,
-            );
+            const run = await bb
+              .call(threads.get, { threadId: thread.id })
+              .then(
+                (summary) => summary.kind === "schedule",
+                () => false,
+              );
             return reply(
               `A ${run ? "scheduled run" : "sub-thread"} cannot change schedules.`,
               true,
             );
           }
         }
-        const check = { check: args.check, wakeOn: args.wake_on, computer: args.computer };
+        const check = {
+          check: args.check,
+          wakeOn: args.wake_on,
+          computer: args.computer,
+        };
         switch (args.action) {
           case "list": {
             const all = (await bb.call(schedules.list, {})).schedules;
-            return reply(all.length === 0 ? "No schedules." : all.map(describe).join("\n"));
+            return reply(
+              all.length === 0 ? "No schedules." : all.map(describe).join("\n"),
+            );
           }
           case "create": {
             if (!args.schedule || !args.prompt) {
@@ -963,7 +1113,9 @@ function threadPart(bb: ServerApi) {
           }
           case "check":
             if (!args.id) return reply('"check" needs id.', true);
-            return reply((await bb.call(schedules.tryCheck, { id: args.id })).text);
+            return reply(
+              (await bb.call(schedules.tryCheck, { id: args.id })).text,
+            );
           case "remove":
             if (!args.id) return reply('"remove" needs id.', true);
             await bb.call(schedules.remove, { id: args.id });
@@ -1016,7 +1168,11 @@ export const schedulesPlugin = definePlugin({
     bb.add(timeline.row, {
       kind: REPORTED,
       render: (data) => {
-        const report = data as { title: string; text: string; runThreadId: string };
+        const report = data as {
+          title: string;
+          text: string;
+          runThreadId: string;
+        };
         return {
           title: report.title,
           detail: "Scheduled task",

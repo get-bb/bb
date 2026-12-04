@@ -1,4 +1,8 @@
-import { fileBasename, isAbsolutePath, workspaceRelativeFilePath } from "@do-code/shared/path";
+import {
+  fileBasename,
+  isAbsolutePath,
+  workspaceRelativeFilePath,
+} from "@do-code/shared/path";
 import {
   inlineCodeFilePathCandidate,
   isRelativeFilePath,
@@ -6,7 +10,10 @@ import {
   parseMarkdownFileLink,
   resolveMarkdownFileLinkTarget,
 } from "@do-code/shared/markdownLinks";
-import { parseFileUrlHref, splitFilePathPosition } from "@do-code/shared/fileLinks";
+import {
+  parseFileUrlHref,
+  splitFilePathPosition,
+} from "@do-code/shared/fileLinks";
 
 import { formatWorkspaceRelativePath } from "./filePathDisplay";
 import { isTerminalLinkActivation } from "./terminal-links";
@@ -29,11 +36,15 @@ export function shouldOpenMarkdownFileLinkInEditor(
   return isTerminalLinkActivation(event, platform);
 }
 
-export function shouldOpenMarkdownFileLinkInBrowserByDefault(path: string): boolean {
+export function shouldOpenMarkdownFileLinkInBrowserByDefault(
+  path: string,
+): boolean {
   return /\.pdf$/i.test(path.split(/[?#]/, 1)[0] ?? "");
 }
 
-export function rewriteMarkdownFileUriHref(href: string | undefined): string | null {
+export function rewriteMarkdownFileUriHref(
+  href: string | undefined,
+): string | null {
   if (!href) return null;
   const target = parseFileUrlHref(normalizeMarkdownLinkDestination(href));
   return target ? `${target.path}${target.hash}` : null;
@@ -50,7 +61,9 @@ export function resolveInlineCodeFileLinkMeta(
   return resolveMarkdownFileLinkMeta(
     candidate,
     cwd,
-    inlineCodePathNamesFromWorkspaceRoot(candidate, cwd, baseDir) ? cwd : baseDir,
+    inlineCodePathNamesFromWorkspaceRoot(candidate, cwd, baseDir)
+      ? cwd
+      : baseDir,
   );
 }
 

@@ -4,7 +4,10 @@
  * text, which a canvas, a meta tag or a terminal cannot use. Painting it as the `color` of a probe
  * inside `context` resolves it against that element's color-scheme.
  */
-export function resolveCssColor(value: string, context?: Element): string | null {
+export function resolveCssColor(
+  value: string,
+  context?: Element,
+): string | null {
   const trimmed = value.trim();
   if (trimmed === "") return null;
   // A plain colour (hex, rgb(), a name) is already what the page paints.

@@ -8,7 +8,11 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { serve } from "@bb-box/app-kit";
 import { closerApi } from "./api.ts";
 
-const handle = (request: IncomingMessage, response: ServerResponse, path: string) => {
+const handle = (
+  request: IncomingMessage,
+  response: ServerResponse,
+  path: string,
+) => {
   request.resume();
   const answer = () => {
     response.writeHead(200, { "content-type": "application/json" });
@@ -25,7 +29,17 @@ serve(
   closerApi,
   {},
   {
-    raw: { "/r": { http: (request, response, _caller, path) => handle(request, response, path) } },
-    open: { "/o": { http: (request, response, _caller, path) => handle(request, response, path) } },
+    raw: {
+      "/r": {
+        http: (request, response, _caller, path) =>
+          handle(request, response, path),
+      },
+    },
+    open: {
+      "/o": {
+        http: (request, response, _caller, path) =>
+          handle(request, response, path),
+      },
+    },
   },
 );

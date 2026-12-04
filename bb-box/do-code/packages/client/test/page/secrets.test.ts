@@ -40,26 +40,39 @@ function gateway(names: string[], refuse?: { status: number; error: string }) {
       const body = String(init?.body ?? "{}");
       if (op === "events")
         return new Response(
-          new ReadableStream({ start: (controller) => controller.enqueue(behind) }),
+          new ReadableStream({
+            start: (controller) => controller.enqueue(behind),
+          }),
           { headers: { "content-type": "text/event-stream" } },
         );
       sent.push({ path, op, body });
       if (op === "threads.list")
         return Response.json({
-          threads: JSON.parse(body).archived === true ? [] : [summaryOf({ id: THREAD })],
+          threads:
+            JSON.parse(body).archived === true
+              ? []
+              : [summaryOf({ id: THREAD })],
         });
       if (op === "threads.get") return Response.json(summaryOf({ id: THREAD }));
-      if (op === "threads.state") return Response.json({ ...emptyState(), requests });
+      if (op === "threads.state")
+        return Response.json({ ...emptyState(), requests });
       if (op === "secrets.answer") {
         if (refuse !== undefined)
-          return Response.json({ error: refuse.error }, { status: refuse.status });
+          return Response.json(
+            { error: refuse.error },
+            { status: refuse.status },
+          );
         requests = [];
       }
       return Response.json({ ok: true });
     },
   };
   const { viewer, threadEvents } = fromGateway(gateway);
-  const backend = createPersonHubs({ pollMs: 60_000, lingerMs: 0, threadEvents });
+  const backend = createPersonHubs({
+    pollMs: 60_000,
+    lingerMs: 0,
+    threadEvents,
+  });
   const commands = backend.commands(viewer);
   const follow = (listener: (status: string) => void) =>
     backend.views(viewer).follow(THREAD, (thread) => listener(thread.status));
@@ -88,7 +101,9 @@ describe("the secret card's answer", () => {
     const { run, sent, answers } = gateway(["API_KEY", "DB_PASSWORD"]);
     const exit = await run(save({ API_KEY: VALUE, DB_PASSWORD: OTHER }, false));
     expect(exit.ok).toBe(true);
-    expect(answers().map((one) => ({ path: one.path, input: JSON.parse(one.body) }))).toEqual([
+    expect(
+      answers().map((one) => ({ path: one.path, input: JSON.parse(one.body) })),
+    ).toEqual([
       {
         path: "/api/v1/ops/secrets.answer",
         input: {
@@ -103,7 +118,10 @@ describe("the secret card's answer", () => {
       expect(one.path).not.toContain(VALUE);
       expect(one.path).not.toContain(OTHER);
       if (one.op !== "secrets.answer")
-        expect(one.body.includes(VALUE) || one.body.includes(OTHER), one.op).toBe(false);
+        expect(
+          one.body.includes(VALUE) || one.body.includes(OTHER),
+          one.op,
+        ).toBe(false);
     }
     // What it answers with has no value either.
     expect(JSON.stringify(exit)).not.toContain(VALUE);
@@ -132,19 +150,23 @@ describe("the secret card's answer", () => {
   it("fails with a sentence for the card that never repeats what was typed", async () => {
     const said = (exit: Outcome) =>
       JSON.stringify(exit) +
-      (exit.ok ? "" : String((exit.error as { message?: string } | undefined)?.message));
+      (exit.ok
+        ? ""
+        : String((exit.error as { message?: string } | undefined)?.message));
     const refused = gateway(["API_KEY"], {
       status: 400,
-      error: "API_KEY is already in /work/.env in a form that cannot be changed.",
+      error:
+        "API_KEY is already in /work/.env in a form that cannot be changed.",
     });
     const exit = await refused.run(save({ API_KEY: VALUE }));
     expect(exit.ok).toBe(false);
     expect(said(exit)).toContain("API_KEY is already in /work/.env");
     expect(said(exit)).not.toContain(VALUE);
     // A gateway that echoed the value back is not quoted.
-    const echoed = await gateway(["API_KEY"], { status: 400, error: `Bad value ${VALUE}` }).run(
-      save({ API_KEY: VALUE }),
-    );
+    const echoed = await gateway(["API_KEY"], {
+      status: 400,
+      error: `Bad value ${VALUE}`,
+    }).run(save({ API_KEY: VALUE }));
     expect(said(echoed)).toContain("Could not store the secret.");
     expect(said(echoed)).not.toContain(VALUE);
     const gone = await gateway(["API_KEY"], {
@@ -154,7 +176,10 @@ describe("the secret card's answer", () => {
     expect(said(gone)).toContain("already answered");
     // A request that is not there makes no call at all.
     const absent = gateway(["API_KEY"]);
-    const none = await absent.run({ ...save({ API_KEY: VALUE }), turnItemId: "request:sec_other" });
+    const none = await absent.run({
+      ...save({ API_KEY: VALUE }),
+      turnItemId: "request:sec_other",
+    });
     expect(said(none)).toContain("no longer exists");
     expect(absent.answers()).toEqual([]);
     expect(said(none)).not.toContain(VALUE);

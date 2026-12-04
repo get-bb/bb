@@ -3,7 +3,11 @@
 // as atoms. The settings pages, the model picker and a new thread read these; a change is saved
 // with the gateway's `users.saveAppSettings`. The device's own settings (ClientSettings) are
 // apart, in hooks/useSettings.ts. See docs/backend-for-front.md, "Settings".
-import type { AppSettingsState, AppSettingsStore, ModelCatalog } from "@do-code/client/appSettings";
+import type {
+  AppSettingsState,
+  AppSettingsStore,
+  ModelCatalog,
+} from "@do-code/client/appSettings";
 import { DEFAULT_APP_SETTINGS, type AppSettings } from "@do-code/protocol";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -34,7 +38,9 @@ export function appSettingsStore(): Promise<AppSettingsStore | undefined> {
 }
 
 /** For tests: a store of their own, in place of the page's. */
-export function setAppSettingsStoreForTests(store: AppSettingsStore | undefined): void {
+export function setAppSettingsStoreForTests(
+  store: AppSettingsStore | undefined,
+): void {
   settingsNow = store;
   settingsStore = Promise.resolve(store);
 }
@@ -68,7 +74,9 @@ export function useAppSettings(): AppSettings {
 }
 
 /** Change some of the person's settings: shown at once; a refusal takes it back and says so. */
-export async function saveAppSettings(patch: Partial<AppSettings>): Promise<boolean> {
+export async function saveAppSettings(
+  patch: Partial<AppSettings>,
+): Promise<boolean> {
   const store = await appSettingsStore();
   if (store === undefined) return false;
   try {
@@ -78,7 +86,8 @@ export async function saveAppSettings(patch: Partial<AppSettings>): Promise<bool
     toastManager.add({
       type: "error",
       title: "Setting not saved",
-      description: error instanceof Error ? error.message : "The save failed. Try again.",
+      description:
+        error instanceof Error ? error.message : "The save failed. Try again.",
     });
     return false;
   }

@@ -16,12 +16,17 @@ import {
 
 const decodeRecord = Schema.decodeUnknownOption(ComposerContextRecord);
 const decodeContext = Schema.decodeUnknownSync(OrchestrationMessageContext);
-const decodeMessage = Schema.decodeUnknownSync(OrchestrationV2ConversationMessageJson);
+const decodeMessage = Schema.decodeUnknownSync(
+  OrchestrationV2ConversationMessageJson,
+);
 const decodeCommand = Schema.decodeUnknownSync(OrchestrationV2Command);
 
 const base = { version: 1, contextId: "ctx_1" } as const;
 
-const knownRecords: Record<(typeof COMPOSER_CONTEXT_KINDS)[number], Record<string, unknown>> = {
+const knownRecords: Record<
+  (typeof COMPOSER_CONTEXT_KINDS)[number],
+  Record<string, unknown>
+> = {
   image: {
     ...base,
     kind: "image",
@@ -60,7 +65,12 @@ const knownRecords: Record<(typeof COMPOSER_CONTEXT_KINDS)[number], Record<strin
     selector: "#pay",
     htmlPreview: '<button id="pay">Pay</button>',
     componentName: "Button",
-    source: { functionName: "Button", fileName: "Button.tsx", lineNumber: 12, columnNumber: 3 },
+    source: {
+      functionName: "Button",
+      fileName: "Button.tsx",
+      lineNumber: 12,
+      columnNumber: 3,
+    },
     styles: "color: red;",
   },
   "preview-annotation": {
@@ -110,7 +120,12 @@ const knownRecords: Record<(typeof COMPOSER_CONTEXT_KINDS)[number], Record<strin
       isDraft: false,
     },
   },
-  mention: { ...base, kind: "mention", label: "@src/index.ts", path: "src/index.ts" },
+  mention: {
+    ...base,
+    kind: "mention",
+    label: "@src/index.ts",
+    path: "src/index.ts",
+  },
   skill: { ...base, kind: "skill", label: "$pinchtab", name: "pinchtab" },
   thread: {
     ...base,
@@ -146,14 +161,22 @@ describe("ComposerContextRecord", () => {
   });
 
   it("does not let a malformed known kind slide through as unknown", () => {
-    expect(Option.isNone(decodeRecord({ ...base, kind: "image", label: "x" }))).toBe(true);
+    expect(
+      Option.isNone(decodeRecord({ ...base, kind: "image", label: "x" })),
+    ).toBe(true);
   });
 
   it("bounds the serialized payload of future context kinds", () => {
     const unknown = { ...base, kind: "future-thing", label: "Future" };
-    expect(Option.isSome(decodeRecord({ ...unknown, payload: "x".repeat(63_998) }))).toBe(true);
-    expect(Option.isNone(decodeRecord({ ...unknown, payload: "x".repeat(63_999) }))).toBe(true);
-    expect(Option.isNone(decodeRecord({ ...unknown, payload: '"'.repeat(32_000) }))).toBe(true);
+    expect(
+      Option.isSome(decodeRecord({ ...unknown, payload: "x".repeat(63_998) })),
+    ).toBe(true);
+    expect(
+      Option.isNone(decodeRecord({ ...unknown, payload: "x".repeat(63_999) })),
+    ).toBe(true);
+    expect(
+      Option.isNone(decodeRecord({ ...unknown, payload: '"'.repeat(32_000) })),
+    ).toBe(true);
     expect(
       decodeContext({
         version: 1,
@@ -166,11 +189,17 @@ describe("ComposerContextRecord", () => {
   });
 
   it("rejects bad ids and versions", () => {
-    expect(Option.isNone(decodeRecord({ ...knownRecords.skill, contextId: "has space" }))).toBe(
-      true,
-    );
-    expect(Option.isNone(decodeRecord({ ...knownRecords.skill, version: 2 }))).toBe(true);
-    expect(Option.isNone(decodeRecord({ ...knownRecords.skill, kind: "Bad Kind" }))).toBe(true);
+    expect(
+      Option.isNone(
+        decodeRecord({ ...knownRecords.skill, contextId: "has space" }),
+      ),
+    ).toBe(true);
+    expect(
+      Option.isNone(decodeRecord({ ...knownRecords.skill, version: 2 })),
+    ).toBe(true);
+    expect(
+      Option.isNone(decodeRecord({ ...knownRecords.skill, kind: "Bad Kind" })),
+    ).toBe(true);
   });
 });
 
@@ -187,7 +216,9 @@ describe("OrchestrationMessageContext", () => {
       })),
     };
     expect(Option.isSome(decodeRecord(record))).toBe(true);
-    expect(() => decodeContext({ version: 1, records: [record] })).not.toThrow();
+    expect(() =>
+      decodeContext({ version: 1, records: [record] }),
+    ).not.toThrow();
     expect(() =>
       decodeContext({
         version: 1,
@@ -200,21 +231,29 @@ describe("OrchestrationMessageContext", () => {
   });
 
   it("sends a message without a record it cannot encode", () => {
-    const wire = Schema.encodeUnknownSync(Schema.toCodecJson(OrchestrationMessageContext))({
+    const wire = Schema.encodeUnknownSync(
+      Schema.toCodecJson(OrchestrationMessageContext),
+    )({
       version: 1,
       records: [
-        decodeContext({ version: 1, records: [knownRecords.terminal] }).records[0],
+        decodeContext({ version: 1, records: [knownRecords.terminal] })
+          .records[0],
         { ...knownRecords.terminal, contextId: "ctx_2", terminalLabel: "   " },
       ],
     });
-    expect(decodeContext(wire).records.map((record) => record.contextId)).toEqual(["ctx_1"]);
+    expect(
+      decodeContext(wire).records.map((record) => record.contextId),
+    ).toEqual(["ctx_1"]);
   });
 
   it("sends a message without the records the wire cannot carry", () => {
-    const wire = Schema.encodeUnknownSync(Schema.toCodecJson(OrchestrationMessageContext))({
+    const wire = Schema.encodeUnknownSync(
+      Schema.toCodecJson(OrchestrationMessageContext),
+    )({
       version: 1,
       records: [
-        decodeContext({ version: 1, records: [knownRecords.terminal] }).records[0],
+        decodeContext({ version: 1, records: [knownRecords.terminal] })
+          .records[0],
         {
           ...base,
           contextId: "ctx_2",
@@ -222,32 +261,51 @@ describe("OrchestrationMessageContext", () => {
           label: "x",
           payload: { count: Number.NaN },
         },
-        { ...knownRecords["review-comment"], contextId: "ctx_3", fenceLanguage: undefined },
-        { ...base, contextId: "ctx_4", kind: "future-kind", label: "y", payload: { n: 1n } },
+        {
+          ...knownRecords["review-comment"],
+          contextId: "ctx_3",
+          fenceLanguage: undefined,
+        },
+        {
+          ...base,
+          contextId: "ctx_4",
+          kind: "future-kind",
+          label: "y",
+          payload: { n: 1n },
+        },
       ],
     });
-    expect(decodeContext(wire).records.map((record) => record.contextId)).toEqual(["ctx_1"]);
+    expect(
+      decodeContext(wire).records.map((record) => record.contextId),
+    ).toEqual(["ctx_1"]);
   });
 
   it("reports a hole as a schema issue, even when collecting every issue", () => {
-    const result = Schema.decodeUnknownExit(Schema.toType(OrchestrationMessageContext))(
-      { version: 1, records: [undefined] },
-      { errors: "all" },
-    );
+    const result = Schema.decodeUnknownExit(
+      Schema.toType(OrchestrationMessageContext),
+    )({ version: 1, records: [undefined] }, { errors: "all" });
     expect(Exit.isFailure(result) && Cause.hasFails(result.cause)).toBe(true);
   });
 
   it("normalizes decoded record identifiers", () => {
     const context = decodeContext({
       version: 1,
-      records: [{ ...knownRecords.skill, contextId: "  ctx_1  ", name: "  review  " }],
+      records: [
+        { ...knownRecords.skill, contextId: "  ctx_1  ", name: "  review  " },
+      ],
     });
-    expect(context.records[0]).toMatchObject({ contextId: "ctx_1", name: "review" });
+    expect(context.records[0]).toMatchObject({
+      contextId: "ctx_1",
+      name: "review",
+    });
   });
 
   it("rejects oversized arrays before dropping malformed records", () => {
     expect(() =>
-      decodeContext({ version: 1, records: Array.from({ length: 201 }, () => ({})) }),
+      decodeContext({
+        version: 1,
+        records: Array.from({ length: 201 }, () => ({})),
+      }),
     ).toThrow();
   });
 
@@ -260,14 +318,20 @@ describe("OrchestrationMessageContext", () => {
         { ...knownRecords.terminal, contextId: "ctx_2" },
       ],
     });
-    expect(context.records.map((record) => record.kind)).toEqual(["skill", "terminal"]);
+    expect(context.records.map((record) => record.kind)).toEqual([
+      "skill",
+      "terminal",
+    ]);
   });
 
   it("rejects duplicate normalized context identities", () => {
     expect(() =>
       decodeContext({
         version: 1,
-        records: [knownRecords.skill, { ...knownRecords.terminal, contextId: " ctx_1 " }],
+        records: [
+          knownRecords.skill,
+          { ...knownRecords.terminal, contextId: " ctx_1 " },
+        ],
       }),
     ).toThrow();
   });
@@ -306,6 +370,8 @@ describe("OrchestrationMessageContext", () => {
       context: { version: 1, records: [knownRecords.image] },
       dispatchMode: { type: "start_immediately" },
     });
-    expect(command.type === "message.dispatch" && command.context?.records[0]?.kind).toBe("image");
+    expect(
+      command.type === "message.dispatch" && command.context?.records[0]?.kind,
+    ).toBe("image");
   });
 });

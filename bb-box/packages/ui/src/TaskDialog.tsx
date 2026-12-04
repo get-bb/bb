@@ -35,7 +35,12 @@ export function TaskDialog({
       height="fill"
       padding={4}
       header={
-        <DialogHeader title={title} subtitle={subtitle} onOpenChange={close} hasDivider={false} />
+        <DialogHeader
+          title={title}
+          subtitle={subtitle}
+          onOpenChange={close}
+          hasDivider={false}
+        />
       }
       content={
         <LayoutContent>

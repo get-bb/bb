@@ -143,14 +143,23 @@ function extendedOpenAi(id: string): boolean {
  */
 export function cacheLifetimeMs(model: Model<string>): number | undefined {
   const compat = model.compat as
-    | { supportsLongCacheRetention?: boolean; supportsExplicitPromptCacheMode?: boolean }
+    | {
+        supportsLongCacheRetention?: boolean;
+        supportsExplicitPromptCacheMode?: boolean;
+      }
     | undefined;
   if (compat?.supportsLongCacheRetention === false) return undefined;
-  const openRouter = model.provider === "openrouter" || model.baseUrl.includes("openrouter.ai");
-  if (model.provider === "anthropic" || model.baseUrl.includes("api.anthropic.com")) return HOUR_MS;
+  const openRouter =
+    model.provider === "openrouter" || model.baseUrl.includes("openrouter.ai");
+  if (
+    model.provider === "anthropic" ||
+    model.baseUrl.includes("api.anthropic.com")
+  )
+    return HOUR_MS;
   if (openRouter && model.id.startsWith("anthropic/")) return HOUR_MS;
   if (model.provider === "openai" || model.baseUrl.includes("api.openai.com")) {
-    return compat?.supportsExplicitPromptCacheMode !== true && extendedOpenAi(model.id)
+    return compat?.supportsExplicitPromptCacheMode !== true &&
+      extendedOpenAi(model.id)
       ? DAY_MS
       : undefined;
   }
@@ -158,7 +167,9 @@ export function cacheLifetimeMs(model: Model<string>): number | undefined {
     return extendedOpenAi(model.id) ? DAY_MS : undefined;
   }
   const stated = model.promptCache?.long;
-  return stated !== undefined && stated * 1000 >= MIN_CACHE_MS ? stated * 1000 : undefined;
+  return stated !== undefined && stated * 1000 >= MIN_CACHE_MS
+    ? stated * 1000
+    : undefined;
 }
 
 /** What is known of a thread's work when it is looked at, which is cheap to find out. */
@@ -183,7 +194,9 @@ export type CacheFacts = {
    * Its last answer, or undefined where it has none since it was last compacted: there is then
    * nothing to compact.
    */
-  readonly last: { readonly inputTokens: number; readonly at: number } | undefined;
+  readonly last:
+    | { readonly inputTokens: number; readonly at: number }
+    | undefined;
   /** The model it would be compacted with is the one that gave that answer. */
   readonly sameModel: boolean;
   /** The size at which it is compacted (`idleThreshold`). */
@@ -215,7 +228,9 @@ export type IdleDecision =
   | "backoff";
 
 /** Whether a thread's work keeps it from being compacted now. Asked first, as it reads nothing. */
-export function restDecision(facts: RestFacts): "busy" | "settled" | "later" | undefined {
+export function restDecision(
+  facts: RestFacts,
+): "busy" | "settled" | "later" | undefined {
   if (!facts.resting) return "busy";
   if (facts.settled) return "settled";
   if (facts.watched) return "later";
@@ -228,8 +243,10 @@ export function cacheDecision(
 ): Exclude<IdleDecision, "busy" | "settled" | "later" | "backoff"> {
   if (facts.last === undefined) return "nothing";
   if (facts.last.inputTokens < facts.threshold) return "small";
-  if (!facts.sameModel || facts.cacheLifetimeMs === undefined) return "uncached";
-  if (facts.now - facts.last.at >= facts.cacheLifetimeMs - CACHE_MARGIN_MS) return "cold";
+  if (!facts.sameModel || facts.cacheLifetimeMs === undefined)
+    return "uncached";
+  if (facts.now - facts.last.at >= facts.cacheLifetimeMs - CACHE_MARGIN_MS)
+    return "cold";
   return "compact";
 }
 
@@ -239,7 +256,8 @@ export function decide(facts: IdleFacts): IdleDecision {
 }
 
 /** How many tokens a request's input was: what was read from the cache, written to it, or neither. */
-export const inputTokens = (usage: Usage) => usage.input + usage.cacheRead + usage.cacheWrite;
+export const inputTokens = (usage: Usage) =>
+  usage.input + usage.cacheRead + usage.cacheWrite;
 
 /** The part of a request's input that was read from the cache, from 0 to 1. */
 export function cacheReadShare(usage: Usage): number {
@@ -349,7 +367,12 @@ export function isSummary(text: string): boolean {
 function askFor(view: ContextView, firstKept: EntryId, now: number): Message {
   return {
     role: "user",
-    content: [{ type: "text", text: summaryRequest(keptFrom(keptMessages(view, firstKept))) }],
+    content: [
+      {
+        type: "text",
+        text: summaryRequest(keptFrom(keptMessages(view, firstKept))),
+      },
+    ],
     timestamp: now,
   };
 }
@@ -367,15 +390,25 @@ function keptMessages(view: ContextView, firstKept: EntryId): Message[] {
 export function estimateRequest(messages: readonly Message[]): number {
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index]!;
-    if (message.role !== "assistant" || inputTokens(message.usage) === 0) continue;
-    return inputTokens(message.usage) + message.usage.output + tokens(messages.slice(index + 1));
+    if (message.role !== "assistant" || inputTokens(message.usage) === 0)
+      continue;
+    return (
+      inputTokens(message.usage) +
+      message.usage.output +
+      tokens(messages.slice(index + 1))
+    );
   }
   return tokens(messages);
 }
 
 /** Whether a cached summary failed lately, after which it is not asked for a while. */
-export function failedLately(records: readonly IdleCompactionRecord[], now: number): boolean {
-  return records.some((record) => !record.summarized && now - record.at < BACKOFF_MS);
+export function failedLately(
+  records: readonly IdleCompactionRecord[],
+  now: number,
+): boolean {
+  return records.some(
+    (record) => !record.summarized && now - record.at < BACKOFF_MS,
+  );
 }
 
 /** How what is kept word for word starts, to say where the summary ends. */
@@ -388,12 +421,14 @@ function keptFrom(messages: readonly Message[]): Kept | undefined {
         ? content
         : Array.isArray(content)
           ? content
-              .flatMap((block: { type?: string; text?: unknown; name?: unknown }) =>
-                block.type === "text" && typeof block.text === "string"
-                  ? [block.text]
-                  : block.type === "toolCall" && typeof block.name === "string"
-                    ? [`[a call to ${block.name}]`]
-                    : [],
+              .flatMap(
+                (block: { type?: string; text?: unknown; name?: unknown }) =>
+                  block.type === "text" && typeof block.text === "string"
+                    ? [block.text]
+                    : block.type === "toolCall" &&
+                        typeof block.name === "string"
+                      ? [`[a call to ${block.name}]`]
+                      : [],
               )
               .join(" ")
           : "";
@@ -408,11 +443,16 @@ function keptFrom(messages: readonly Message[]): Kept | undefined {
 }
 
 /** The summary in an answer, or why the answer is not one. */
-function summaryOf(message: AssistantMessage): { summary: string } | { failure: string } {
+function summaryOf(
+  message: AssistantMessage,
+): { summary: string } | { failure: string } {
   if (message.stopReason === "error" || message.stopReason === "aborted") {
-    return { failure: `${message.stopReason}: ${message.errorMessage ?? "no message"}` };
+    return {
+      failure: `${message.stopReason}: ${message.errorMessage ?? "no message"}`,
+    };
   }
-  if (message.stopReason === "length") return { failure: "it was cut off at its token limit" };
+  if (message.stopReason === "length")
+    return { failure: "it was cut off at its token limit" };
   if (message.content.some((block) => block.type === "toolCall")) {
     return { failure: "it called a tool instead" };
   }
@@ -421,7 +461,8 @@ function summaryOf(message: AssistantMessage): { summary: string } | { failure: 
     .join("\n")
     .trim();
   if (text === "") return { failure: "it had no text" };
-  if (!isSummary(text)) return { failure: "it was not in the form of a summary" };
+  if (!isSummary(text))
+    return { failure: "it was not in the form of a summary" };
   return { summary: text };
 }
 
@@ -452,7 +493,10 @@ const MEMO = "docode.idle-summary";
 export function isIdleCompaction(task: TaskInspection): boolean {
   const { record } = task;
   if (record.kind !== CompactionTask.definition.name) return false;
-  const input = record.input as { reason?: unknown; instructions?: unknown } | null;
+  const input = record.input as {
+    reason?: unknown;
+    instructions?: unknown;
+  } | null;
   return input?.reason === "manual" && input.instructions === IDLE_INSTRUCTIONS;
 }
 
@@ -479,7 +523,9 @@ export type IdleCompactionOptions = {
    * What a request of the thread's carries, from its context: what its own requests are shaped
    * by (`shapeRequest`), so that the summary request starts as they do.
    */
-  readonly shape: (messages: readonly SentMessage[]) => Promise<readonly SentMessage[]>;
+  readonly shape: (
+    messages: readonly SentMessage[],
+  ) => Promise<readonly SentMessage[]>;
   /** The thread now has a time it is to be looked at, which the actor's wake-up has to cover. */
   readonly armed: () => void;
   /** A compaction was started; it runs as a task of the harness. */
@@ -505,10 +551,12 @@ export class IdleCompaction {
       name: "idle-compaction",
       hooks: [
         hook(GenerationTask, {
-          afterResponse: (message, api, context) => this.#answered(message, api, context),
+          afterResponse: (message, api, context) =>
+            this.#answered(message, api, context),
         }),
         hook(CompactionTask, {
-          beforeCompact: (compaction, api, context) => this.#summarize(compaction, api, context),
+          beforeCompact: (compaction, api, context) =>
+            this.#summarize(compaction, api, context),
         }),
       ],
     });
@@ -519,8 +567,13 @@ export class IdleCompaction {
   }
 
   /** The thread had an answer: note it on the compaction before it, and set when to look at it. */
-  async #answered(message: AssistantMessage, api: HookApi, context: Context): Promise<void> {
-    if (message.stopReason === "error" || message.stopReason === "aborted") return;
+  async #answered(
+    message: AssistantMessage,
+    api: HookApi,
+    context: Context,
+  ): Promise<void> {
+    if (message.stopReason === "error" || message.stopReason === "aborted")
+      return;
     try {
       // The thread's own conversation: the only one it has, its root.
       if (api.conversationId !== ROOT_CONVERSATION_ID) return;
@@ -535,11 +588,16 @@ export class IdleCompaction {
         this.#options.tokens > 0 &&
         model !== undefined &&
         cacheLifetimeMs(model) !== undefined &&
-        inputTokens(message.usage) >= idleThreshold(this.#options.tokens, model.contextWindow);
+        inputTokens(message.usage) >=
+          idleThreshold(this.#options.tokens, model.contextWindow);
       if (!worth) return await this.#disarm();
       // Past this the cache has gone, or is about to, and a look would find nothing to do.
-      const coldAt = message.timestamp + cacheLifetimeMs(model)! - CACHE_MARGIN_MS;
-      await this.#arm(this.#options.now() + (this.#options.afterMs ?? IDLE_AFTER_MS), coldAt);
+      const coldAt =
+        message.timestamp + cacheLifetimeMs(model)! - CACHE_MARGIN_MS;
+      await this.#arm(
+        this.#options.now() + (this.#options.afterMs ?? IDLE_AFTER_MS),
+        coldAt,
+      );
     } catch (error) {
       // Not being able to look must never cost the run its answer.
       this.#options.onReport(error);
@@ -550,10 +608,20 @@ export class IdleCompaction {
    * Record the first request the thread made after a compaction of it was recorded: how long
    * after, and what it cost the cache, which is what says whether compacting then paid.
    */
-  async #noteNext(message: AssistantMessage, api: HookApi, context: Context): Promise<void> {
-    const records = (await api.snapshot(CompactionsDoc, context))?.records ?? [];
+  async #noteNext(
+    message: AssistantMessage,
+    api: HookApi,
+    context: Context,
+  ): Promise<void> {
+    const records =
+      (await api.snapshot(CompactionsDoc, context))?.records ?? [];
     const waiting = records.at(-1);
-    if (waiting === undefined || !waiting.summarized || waiting.next !== undefined) return;
+    if (
+      waiting === undefined ||
+      !waiting.summarized ||
+      waiting.next !== undefined
+    )
+      return;
     if (message.timestamp <= waiting.at) return;
     await this.#harness?.commit(async (tx) => {
       const record = (await tx.doc(CompactionsDoc)).records.findLast(
@@ -601,7 +669,9 @@ export class IdleCompaction {
   async #disarm(due?: number): Promise<void> {
     await this.#open();
     if (due === undefined) {
-      await this.#options.sql.run("DELETE FROM docode_idle_compaction WHERE id = 1");
+      await this.#options.sql.run(
+        "DELETE FROM docode_idle_compaction WHERE id = 1",
+      );
     } else {
       await this.#options.sql.run(
         "DELETE FROM docode_idle_compaction WHERE id = 1 AND due = ?",
@@ -633,10 +703,16 @@ export class IdleCompaction {
       try {
         // A thread someone kept open until its cache went is not looked at again: the cache
         // is the reason to compact now rather than at pi-durable's threshold.
-        const decision = this.#options.now() >= row.cold_at ? "cold" : await this.#look(harness);
+        const decision =
+          this.#options.now() >= row.cold_at
+            ? "cold"
+            : await this.#look(harness);
         if (decision === "later") {
           // Never later than an answer would have it looked at, which a test makes short.
-          const again = Math.min(WATCHED_AGAIN_MS, this.#options.afterMs ?? IDLE_AFTER_MS);
+          const again = Math.min(
+            WATCHED_AGAIN_MS,
+            this.#options.afterMs ?? IDLE_AFTER_MS,
+          );
           await this.#arm(this.#options.now() + again, row.cold_at);
           return;
         }
@@ -672,7 +748,8 @@ export class IdleCompaction {
       : false;
     const rest = restDecision({ resting, watched, settled });
     if (rest !== undefined) return rest;
-    if (failedLately(await this.records(context), this.#options.now())) return "backoff";
+    if (failedLately(await this.records(context), this.#options.now()))
+      return "backoff";
     const conversation = await harness.root(context);
     const [view, agent] = await Promise.all([
       conversation.context(context),
@@ -680,7 +757,9 @@ export class IdleCompaction {
     ]);
     const ref = agent.model;
     const model =
-      ref === undefined ? undefined : this.#options.models().getModel(ref.provider, ref.modelId);
+      ref === undefined
+        ? undefined
+        : this.#options.models().getModel(ref.provider, ref.modelId);
     const decision = cacheDecision(this.#cacheFacts(view, model));
     if (decision === "compact") {
       const taskId = await conversation.compact(IDLE_INSTRUCTIONS, context);
@@ -697,10 +776,15 @@ export class IdleCompaction {
           ? undefined
           : { inputTokens: inputTokens(last.usage), at: last.timestamp },
       sameModel:
-        model !== undefined && last?.provider === model.provider && last.model === model.id,
+        model !== undefined &&
+        last?.provider === model.provider &&
+        last.model === model.id,
       threshold:
         this.#options.tokens > 0
-          ? idleThreshold(this.#options.tokens, model?.contextWindow ?? Number.POSITIVE_INFINITY)
+          ? idleThreshold(
+              this.#options.tokens,
+              model?.contextWindow ?? Number.POSITIVE_INFINITY,
+            )
           : Number.POSITIVE_INFINITY,
       cacheLifetimeMs: model === undefined ? undefined : cacheLifetimeMs(model),
       now: this.#options.now(),
@@ -717,12 +801,21 @@ export class IdleCompaction {
     compaction: Parameters<CompactionHooks["beforeCompact"]>[0],
     api: HookApi,
     context: Context,
-  ): Promise<{ kind: "summary"; summary: string } | { kind: "decline" } | undefined> {
-    if (compaction.reason === "manual" && compaction.instructions === IDLE_INSTRUCTIONS) {
+  ): Promise<
+    { kind: "summary"; summary: string } | { kind: "decline" } | undefined
+  > {
+    if (
+      compaction.reason === "manual" &&
+      compaction.instructions === IDLE_INSTRUCTIONS
+    ) {
       // Where there is no summary, an idle compaction does nothing: the thread is not in the way
       // of anything, and pi-durable's summarizer would send the whole thread uncached.
       try {
-        return (await this.#idleSummary(compaction, api, context)) ?? { kind: "decline" };
+        return (
+          (await this.#idleSummary(compaction, api, context)) ?? {
+            kind: "decline",
+          }
+        );
       } catch (error) {
         if (context.abortSignal?.aborted) throw error;
         this.#options.onReport(error);
@@ -755,16 +848,30 @@ export class IdleCompaction {
         ? undefined
         : { kind: "summary", summary: remembered.summary };
     }
-    const conversation = await harness.conversation(api.conversationId, context);
+    const conversation = await harness.conversation(
+      api.conversationId,
+      context,
+    );
     if (conversation === undefined) return undefined;
     const [view, agent] = await Promise.all([
       conversation.context(context),
       conversation.agent(context),
     ]);
     const ref = agent.model;
-    const model = ref === undefined ? undefined : api.models.getModel(ref.provider, ref.modelId);
+    const model =
+      ref === undefined
+        ? undefined
+        : api.models.getModel(ref.provider, ref.modelId);
     if (model === undefined) return undefined;
-    return this.#attempt(harness, compaction, view, model, agent.thinkingLevel, api, context);
+    return this.#attempt(
+      harness,
+      compaction,
+      view,
+      model,
+      agent.thinkingLevel,
+      api,
+      context,
+    );
   }
 
   /**
@@ -779,19 +886,27 @@ export class IdleCompaction {
   ): Promise<{ kind: "summary"; summary: string } | undefined> {
     const harness = this.#harness;
     if (harness === undefined) return undefined;
-    const conversation = await harness.conversation(api.conversationId, context);
+    const conversation = await harness.conversation(
+      api.conversationId,
+      context,
+    );
     if (conversation === undefined) return undefined;
     const agent = await conversation.agent(context);
     const ref = agent.model;
-    const model = ref === undefined ? undefined : api.models.getModel(ref.provider, ref.modelId);
-    if (model === undefined || cacheLifetimeMs(model) === undefined) return undefined;
+    const model =
+      ref === undefined
+        ? undefined
+        : api.models.getModel(ref.provider, ref.modelId);
+    if (model === undefined || cacheLifetimeMs(model) === undefined)
+      return undefined;
     const remembered = await api.memo<Memo>(MEMO, context);
     if (remembered !== undefined) {
       return remembered.summary === null
         ? undefined
         : { kind: "summary", summary: remembered.summary };
     }
-    if (failedLately(await this.records(context), this.#options.now())) return undefined;
+    if (failedLately(await this.records(context), this.#options.now()))
+      return undefined;
     const view = await conversation.context(context);
     // From a cold cache, the whole thread would be paid for in full, where pi-durable's
     // summarizer sends a shorter transcript of it.
@@ -813,7 +928,15 @@ export class IdleCompaction {
       estimateMessageTokens(asked) -
       PI_AI_MARGIN;
     if (room < SUMMARY_ROOM) return undefined;
-    return this.#attempt(harness, compaction, view, model, agent.thinkingLevel, api, context);
+    return this.#attempt(
+      harness,
+      compaction,
+      view,
+      model,
+      agent.thinkingLevel,
+      api,
+      context,
+    );
   }
 
   /** Ask for the summary, and remember and report what came of it. */
@@ -840,11 +963,14 @@ export class IdleCompaction {
       });
     } catch (error) {
       if (context.abortSignal?.aborted) throw error;
-      outcome = { failure: error instanceof Error ? error.message : String(error) };
+      outcome = {
+        failure: error instanceof Error ? error.message : String(error),
+      };
     }
     const summary = "summary" in outcome ? outcome.summary : null;
     await api.memo<Memo>(MEMO, { summary }, context);
-    if ("summary" in outcome) return { kind: "summary", summary: outcome.summary };
+    if ("summary" in outcome)
+      return { kind: "summary", summary: outcome.summary };
     this.#options.onReport(
       new Error(
         `The summary asked for from the cache (task ${String(api.taskId)}) failed, so ${idle ? "the thread was left as it is" : "pi-durable's own summarizer writes it"}: ${outcome.failure}`,
@@ -866,7 +992,11 @@ export class IdleCompaction {
     },
   ): Promise<{ summary: string } | { failure: string }> {
     const { view, model, api, context } = asking;
-    const provider = await api.snapshot(ProviderDoc, api.conversationId, context);
+    const provider = await api.snapshot(
+      ProviderDoc,
+      api.conversationId,
+      context,
+    );
     const kept = keptMessages(view, asking.firstKept);
     const before = lastAnswer(view);
     // Shaped as every request of the thread's is, so that it starts as the last one did.
@@ -885,8 +1015,12 @@ export class IdleCompaction {
           // part of what is cached, and only what is written is paid for. pi-ai fits it to the
           // room left in the window.
           maxTokens: model.maxTokens,
-          ...(provider?.sessionId === undefined ? {} : { sessionId: provider.sessionId }),
-          ...(context.abortSignal === undefined ? {} : { signal: context.abortSignal }),
+          ...(provider?.sessionId === undefined
+            ? {}
+            : { sessionId: provider.sessionId }),
+          ...(context.abortSignal === undefined
+            ? {}
+            : { signal: context.abortSignal }),
           ...(asking.thinking === "off" ? {} : { reasoning: asking.thinking }),
         },
       )
@@ -899,7 +1033,12 @@ export class IdleCompaction {
         ? tokens(system) +
           estimateMessageTokens({
             role: "user",
-            content: [{ type: "text", text: `${SUMMARY_PREFIX}${outcome.summary}</summary>` }],
+            content: [
+              {
+                type: "text",
+                text: `${SUMMARY_PREFIX}${outcome.summary}</summary>`,
+              },
+            ],
             timestamp: now,
           }) +
           tokens(kept.filter((message) => message.role !== "system"))
@@ -925,7 +1064,9 @@ export class IdleCompaction {
     await harness.commit(async (tx) => {
       const usage = await tx.doc(UsageDoc, api.conversationId);
       const key = record.model;
-      const total = Object.hasOwn(usage.models, key) ? usage.models[key] : undefined;
+      const total = Object.hasOwn(usage.models, key)
+        ? usage.models[key]
+        : undefined;
       if (total === undefined) {
         usage.models[key] = copyJson(answer.usage, {
           omitUndefinedProperties: true,
@@ -936,13 +1077,16 @@ export class IdleCompaction {
       // One record a compaction. A task taken up again after a restart that came before its memo
       // asked again, and paid again: the record is the newer one, with both costs.
       const kept = await tx.doc(CompactionsDoc);
-      const earlier = kept.records.findIndex((candidate) => candidate.taskId === record.taskId);
+      const earlier = kept.records.findIndex(
+        (candidate) => candidate.taskId === record.taskId,
+      );
       if (earlier >= 0) {
         record.cost += kept.records[earlier]!.cost;
         kept.records.splice(earlier, 1);
       }
       kept.records.push(record);
-      if (kept.records.length > RECORDS) kept.records.splice(0, kept.records.length - RECORDS);
+      if (kept.records.length > RECORDS)
+        kept.records.splice(0, kept.records.length - RECORDS);
     }, this.#options.context);
     this.#options.recorded?.(record);
     return outcome;
@@ -950,7 +1094,9 @@ export class IdleCompaction {
 
   /** The compactions done this way, newest last. */
   async records(context: Context): Promise<IdleCompactionRecord[]> {
-    return (await this.#harness?.snapshot(CompactionsDoc, context))?.records ?? [];
+    return (
+      (await this.#harness?.snapshot(CompactionsDoc, context))?.records ?? []
+    );
   }
 }
 
@@ -963,7 +1109,8 @@ function addUsage(total: Usage, usage: Usage): void {
   total.totalTokens += usage.totalTokens;
   if (usage.cacheWrite1h !== undefined)
     total.cacheWrite1h = (total.cacheWrite1h ?? 0) + usage.cacheWrite1h;
-  if (usage.reasoning !== undefined) total.reasoning = (total.reasoning ?? 0) + usage.reasoning;
+  if (usage.reasoning !== undefined)
+    total.reasoning = (total.reasoning ?? 0) + usage.reasoning;
   total.cost.input += usage.cost.input;
   total.cost.output += usage.cost.output;
   total.cost.cacheRead += usage.cost.cacheRead;

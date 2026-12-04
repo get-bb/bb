@@ -63,7 +63,9 @@ describe("clientPersistenceStorage", () => {
       },
     });
 
-    expect(readBrowserClientSettings()?.sidebarProjectGroupingOverrides).toEqual({
+    expect(
+      readBrowserClientSettings()?.sidebarProjectGroupingOverrides,
+    ).toEqual({
       "/repo": "separate",
     });
   });
@@ -73,7 +75,8 @@ describe("clientPersistenceStorage", () => {
     async (value) => {
       const testWindow = getTestWindow();
       testWindow.localStorage.setItem("do-code:client-settings:v1", value);
-      const { readBrowserClientSettings } = await import("./clientPersistenceStorage");
+      const { readBrowserClientSettings } =
+        await import("./clientPersistenceStorage");
 
       expect(() => readBrowserClientSettings()).toThrow(
         expect.objectContaining({
@@ -82,20 +85,29 @@ describe("clientPersistenceStorage", () => {
           storageKey: "do-code:client-settings:v1",
         }),
       );
-      expect(testWindow.localStorage.getItem("do-code:client-settings:v1")).toBe(value);
+      expect(
+        testWindow.localStorage.getItem("do-code:client-settings:v1"),
+      ).toBe(value);
     },
   );
 
   it("preserves saved settings across a transient read failure", async () => {
     const testWindow = getTestWindow();
-    const settings = { ...DEFAULT_CLIENT_SETTINGS, timestampFormat: "12-hour" as const };
-    testWindow.localStorage.setItem("do-code:client-settings:v1", JSON.stringify(settings));
+    const settings = {
+      ...DEFAULT_CLIENT_SETTINGS,
+      timestampFormat: "12-hour" as const,
+    };
+    testWindow.localStorage.setItem(
+      "do-code:client-settings:v1",
+      JSON.stringify(settings),
+    );
     const write = vi.spyOn(testWindow.localStorage, "setItem");
     const failure = new Error("storage unavailable");
     vi.spyOn(testWindow.localStorage, "getItem").mockImplementationOnce(() => {
       throw failure;
     });
-    const { readBrowserClientSettings } = await import("./clientPersistenceStorage");
+    const { readBrowserClientSettings } =
+      await import("./clientPersistenceStorage");
 
     expect(() => readBrowserClientSettings()).toThrow(
       expect.objectContaining({
@@ -118,7 +130,8 @@ describe("clientPersistenceStorage", () => {
         diffWordWrap: false,
       }),
     );
-    const { readBrowserClientSettings } = await import("./clientPersistenceStorage");
+    const { readBrowserClientSettings } =
+      await import("./clientPersistenceStorage");
     const settings = readBrowserClientSettings();
 
     expect(settings).toEqual(
@@ -135,13 +148,22 @@ describe("clientPersistenceStorage", () => {
     const { readBrowserClientSettings, writeBrowserClientSettings } =
       await import("./clientPersistenceStorage");
 
-    testWindow.localStorage.setItem("do-code:client-settings:v1", JSON.stringify({}));
+    testWindow.localStorage.setItem(
+      "do-code:client-settings:v1",
+      JSON.stringify({}),
+    );
     expect(readBrowserClientSettings()?.diffFilesCollapsed).toBe(true);
 
-    writeBrowserClientSettings({ ...DEFAULT_CLIENT_SETTINGS, diffFilesCollapsed: true });
+    writeBrowserClientSettings({
+      ...DEFAULT_CLIENT_SETTINGS,
+      diffFilesCollapsed: true,
+    });
     expect(readBrowserClientSettings()?.diffFilesCollapsed).toBe(true);
 
-    writeBrowserClientSettings({ ...DEFAULT_CLIENT_SETTINGS, diffFilesCollapsed: false });
+    writeBrowserClientSettings({
+      ...DEFAULT_CLIENT_SETTINGS,
+      diffFilesCollapsed: false,
+    });
     expect(readBrowserClientSettings()?.diffFilesCollapsed).toBe(false);
   });
 
@@ -151,10 +173,16 @@ describe("clientPersistenceStorage", () => {
       await import("./clientPersistenceStorage");
 
     expect(readBrowserClientSettings()).toBeNull();
-    testWindow.localStorage.setItem("do-code:client-settings:v1", JSON.stringify({}));
+    testWindow.localStorage.setItem(
+      "do-code:client-settings:v1",
+      JSON.stringify({}),
+    );
     expect(readBrowserClientSettings()?.diffLayout).toBe("stacked");
 
-    writeBrowserClientSettings({ ...DEFAULT_CLIENT_SETTINGS, diffLayout: "split" });
+    writeBrowserClientSettings({
+      ...DEFAULT_CLIENT_SETTINGS,
+      diffLayout: "split",
+    });
     expect(readBrowserClientSettings()?.diffLayout).toBe("split");
   });
 });

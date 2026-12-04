@@ -12,7 +12,8 @@ const AGAIN_AFTER_MS = [1_000, 4_000];
 /** The answer; null where the backend refused (the thread is gone, or not theirs). */
 export async function getDoCodeJson<T>(
   path: string,
-  wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms)),
+  wait: (ms: number) => Promise<void> = (ms) =>
+    new Promise((done) => setTimeout(done, ms)),
 ): Promise<T | null> {
   for (let attempt = 0; ; attempt++) {
     try {

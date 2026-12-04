@@ -53,10 +53,14 @@ interface UsageSummary {
   /** `YYYY-MM` (UTC). */
   readonly month: string;
   readonly total: Tally;
-  readonly members: ReadonlyArray<Tally & { userId: string | null; name: string | null }>;
+  readonly members: ReadonlyArray<
+    Tally & { userId: string | null; name: string | null }
+  >;
   readonly models: ReadonlyArray<Tally & { model: string }>;
   /** `title` is null for a thread the caller may not read, and for one that is gone. */
-  readonly threads: ReadonlyArray<Tally & { threadId: string; title: string | null }>;
+  readonly threads: ReadonlyArray<
+    Tally & { threadId: string; title: string | null }
+  >;
   readonly otherThreads: Tally;
   readonly signIns: { readonly personal: Tally; readonly workspace: Tally };
   readonly budget: Budget;
@@ -104,7 +108,12 @@ function SpendTable({
 }: {
   readonly label: string;
   readonly head: string;
-  readonly rows: ReadonlyArray<{ key: string; name: string; mono?: boolean; tally: Tally }>;
+  readonly rows: ReadonlyArray<{
+    key: string;
+    name: string;
+    mono?: boolean;
+    tally: Tally;
+  }>;
   readonly empty: string;
 }) {
   if (rows.length === 0) return <SettingsEmptyRow>{empty}</SettingsEmptyRow>;
@@ -137,7 +146,10 @@ function SpendTable({
               <TableCell className="text-right tabular-nums">
                 {count.format(row.tally.output)}
               </TableCell>
-              <TableCell className="text-right tabular-nums text-foreground" data-usage-cost>
+              <TableCell
+                className="text-right tabular-nums text-foreground"
+                data-usage-cost
+              >
                 {formatUsd(row.tally.cost)}
               </TableCell>
             </TableRow>
@@ -183,7 +195,9 @@ function LimitRow({
     const trimmed = text.trim().replace(/^\$/, "");
     const next = trimmed === "" ? null : Number(trimmed);
     if (next !== null && (!Number.isFinite(next) || next < 0)) {
-      setError(`${title}: type an amount in dollars, or leave it empty for no limit.`);
+      setError(
+        `${title}: type an amount in dollars, or leave it empty for no limit.`,
+      );
       return;
     }
     setError(null);
@@ -222,7 +236,11 @@ function LimitRow({
               inputMode="decimal"
               label={label}
               isLabelHidden
-              placeholder={source === "default" && value !== null ? String(value) : "No limit"}
+              placeholder={
+                source === "default" && value !== null
+                  ? String(value)
+                  : "No limit"
+              }
               isDisabled={reason !== null || saving}
               value={draft ?? own}
               onChange={setDraft}
@@ -248,7 +266,9 @@ function LimitRow({
 }
 
 function UsageBody({ state }: { readonly state: DoCodeMe }) {
-  const usage = useApiQuery("usage", (signal) => api.get<UsageSummary>("/usage", { signal }));
+  const usage = useApiQuery("usage", (signal) =>
+    api.get<UsageSummary>("/usage", { signal }),
+  );
 
   const summary = usage.data;
   if (summary === undefined) {
@@ -270,7 +290,12 @@ function UsageBody({ state }: { readonly state: DoCodeMe }) {
     (thread): { key: string; name: string; mono?: boolean; tally: Tally } =>
       thread.title
         ? { key: thread.threadId, name: thread.title, tally: thread }
-        : { key: thread.threadId, name: thread.threadId, mono: true, tally: thread },
+        : {
+            key: thread.threadId,
+            name: thread.threadId,
+            mono: true,
+            tally: thread,
+          },
   );
   const other = summary.otherThreads;
   if (other.cost > 0 || other.input > 0 || other.output > 0) {
@@ -285,7 +310,10 @@ function UsageBody({ state }: { readonly state: DoCodeMe }) {
           title="Paid by the deployment"
           description={`${tokens(summary.total)}. This is what counts against the limits below.`}
           control={
-            <span className="text-sm tabular-nums text-foreground" data-usage-total>
+            <span
+              className="text-sm tabular-nums text-foreground"
+              data-usage-total
+            >
               {formatUsd(summary.total.cost)}
             </span>
           }
@@ -294,7 +322,10 @@ function UsageBody({ state }: { readonly state: DoCodeMe }) {
           title="On people's own sign-ins"
           description={`${tokens(signIns.personal)}. Subscriptions and keys people signed in with themselves. A subscription has no price by the token, so it shows as $0.00. Counts against no limit.`}
           control={
-            <span className="text-sm tabular-nums text-foreground" data-usage-personal>
+            <span
+              className="text-sm tabular-nums text-foreground"
+              data-usage-personal
+            >
               {formatUsd(signIns.personal.cost)}
             </span>
           }
@@ -303,7 +334,10 @@ function UsageBody({ state }: { readonly state: DoCodeMe }) {
           title="On the workspace's sign-ins"
           description={`${tokens(signIns.workspace)}. Subscriptions and keys shared with the workspace. Counts against no limit.`}
           control={
-            <span className="text-sm tabular-nums text-foreground" data-usage-workspace>
+            <span
+              className="text-sm tabular-nums text-foreground"
+              data-usage-workspace
+            >
               {formatUsd(signIns.workspace.cost)}
             </span>
           }
@@ -318,13 +352,17 @@ function UsageBody({ state }: { readonly state: DoCodeMe }) {
             budget.monthlyUsd === null
               ? "What the workspace may spend in a calendar month (UTC). Once reached, new work is refused."
               : `${formatUsd(budget.spentUsd)} of ${formatUsd(budget.monthlyUsd)} spent${
-                  budget.reached ? ": the limit is reached, and new work is refused" : ""
+                  budget.reached
+                    ? ": the limit is reached, and new work is refused"
+                    : ""
                 }. Counted by calendar month (UTC).`
           }
           value={budget.monthlyUsd}
           source={budget.source}
           reason={reason}
-          save={async (monthlyUsd) => apply(await api.put<Left>("/usage/budget", { monthlyUsd }))}
+          save={async (monthlyUsd) =>
+            apply(await api.put<Left>("/usage/budget", { monthlyUsd }))
+          }
         />
         <LimitRow
           title="Per thread"
@@ -344,7 +382,9 @@ function UsageBody({ state }: { readonly state: DoCodeMe }) {
           value={limits.perRoundUsd}
           source={limits.perRoundSource}
           reason={reason}
-          save={async (perRoundUsd) => apply(await api.put<Left>("/usage/limits", { perRoundUsd }))}
+          save={async (perRoundUsd) =>
+            apply(await api.put<Left>("/usage/limits", { perRoundUsd }))
+          }
         />
       </SettingsSection>
 

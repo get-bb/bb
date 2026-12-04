@@ -23,7 +23,9 @@ interface BundledDevInternals {
   readonly devEngine: {
     readonly moduleGraph: {
       getModuleIds(): readonly string[];
-      getModuleInfo(id: string): { readonly dynamicallyImportedIds: readonly string[] } | null;
+      getModuleInfo(
+        id: string,
+      ): { readonly dynamicallyImportedIds: readonly string[] } | null;
     };
     removeClient(clientId: string): Promise<void>;
   };
@@ -58,7 +60,9 @@ export async function warmLazyEntries(
 
   const { moduleGraph } = bundledDev.devEngine;
   // Vite's root and Rolldown's module ids are both absolute, slash-separated paths.
-  const wanted = new Set(entries.map((entry) => `${server.config.root}/${entry}`));
+  const wanted = new Set(
+    entries.map((entry) => `${server.config.root}/${entry}`),
+  );
   const warmed = new Set<string>();
   // A lazy entry is only in the graph after its parent compiled, so walk in
   // passes. Each pass compiles at least one new wanted id, so it ends.
@@ -66,18 +70,29 @@ export async function warmLazyEntries(
     new Set(
       moduleGraph
         .getModuleIds()
-        .flatMap((id) => moduleGraph.getModuleInfo(id)?.dynamicallyImportedIds ?? [])
+        .flatMap(
+          (id) => moduleGraph.getModuleInfo(id)?.dynamicallyImportedIds ?? [],
+        )
         .filter(
           (id) =>
-            id.includes("rolldown-lazy") && !warmed.has(id) && wanted.has(id.split("?")[0] ?? id),
+            id.includes("rolldown-lazy") &&
+            !warmed.has(id) &&
+            wanted.has(id.split("?")[0] ?? id),
         ),
     );
 
   try {
-    for (let pending = nextLazyIds(); pending.size > 0; pending = nextLazyIds()) {
+    for (
+      let pending = nextLazyIds();
+      pending.size > 0;
+      pending = nextLazyIds()
+    ) {
       for (const id of pending) {
         warmed.add(id);
-        const result = await bundledDev.triggerLazyBundling(id, WARMUP_CLIENT_ID);
+        const result = await bundledDev.triggerLazyBundling(
+          id,
+          WARMUP_CLIENT_ID,
+        );
         // Acked so the engine drops the pending payload instead of holding the chunk.
         if (result) bundledDev.markPayloadDelivered(result.filename);
       }
@@ -111,9 +126,12 @@ export function warmBundledDevPlugin(): Plugin {
             );
           },
           (error: unknown) => {
-            server.config.logger.warn(`[do-code] startup chunk warmup failed: ${String(error)}`, {
-              timestamp: true,
-            });
+            server.config.logger.warn(
+              `[do-code] startup chunk warmup failed: ${String(error)}`,
+              {
+                timestamp: true,
+              },
+            );
           },
         );
       });

@@ -47,7 +47,13 @@ export type StoredCredentials = { salt: string; items: StoredItem[] };
 /** What a request to use items carries in `data`: the items asked about, by name. */
 export type CredentialsRequestData = {
   machine: string;
-  items: { id: string; kind: "env" | "file"; name: string; label?: string; scope: Scope }[];
+  items: {
+    id: string;
+    kind: "env" | "file";
+    name: string;
+    label?: string;
+    scope: Scope;
+  }[];
 };
 
 /** What goes onto a sandbox for one thread. The values are here: this never leaves the server. */
@@ -57,7 +63,12 @@ export type Given = {
 };
 
 /** The machine a thread is about to use, as whatever gives credentials is told of it. */
-export type GivenTo = { id: string; name: string; traits: ConnectorTraits; owner: MachineOwner };
+export type GivenTo = {
+  id: string;
+  name: string;
+  traits: ConnectorTraits;
+  owner: MachineOwner;
+};
 
 /**
  * Something other than the store that has credentials for a thread: a plugin that holds a
@@ -73,7 +84,10 @@ export type CredentialSource = {
   secrets(): Promise<Secret[]>;
 };
 
-const ScopeShape = Type.Union([Type.Literal("personal"), Type.Literal("workspace")]);
+const ScopeShape = Type.Union([
+  Type.Literal("personal"),
+  Type.Literal("workspace"),
+]);
 const InjectShape = Type.Union([Type.Literal("always"), Type.Literal("ask")]);
 const ItemShape = Type.Unsafe<CredentialItem>(Type.Any());
 const Listed = Type.Object({ items: Type.Array(ItemShape) });
@@ -84,9 +98,11 @@ const Listed = Type.Object({ items: Type.Array(ItemShape) });
  * A daemon's own folder is refused, since a file there could make the machine someone else's.
  */
 export function homePath(path: string): string | null {
-  if (path.includes("\0") || path.length > 1024 || !path.startsWith("~/")) return null;
+  if (path.includes("\0") || path.length > 1024 || !path.startsWith("~/"))
+    return null;
   const parts = path.slice(2).split("/");
-  if (parts.some((part) => part === "" || part === "." || part === "..")) return null;
+  if (parts.some((part) => part === "" || part === "." || part === ".."))
+    return null;
   if (DAEMON_FOLDERS.includes(parts[0]!.toLowerCase())) return null;
   return `~/${parts.join("/")}`;
 }
@@ -129,7 +145,11 @@ export const credentials = contract("credentials", {
   setInject: op({
     scope: "store",
     kind: "write",
-    input: Type.Object({ scope: ScopeShape, id: Type.String(), inject: InjectShape }),
+    input: Type.Object({
+      scope: ScopeShape,
+      id: Type.String(),
+      inject: InjectShape,
+    }),
     own: (input) => input.scope === "personal",
     output: Type.Object({ item: ItemShape }),
     description:
@@ -153,14 +173,21 @@ export const credentials = contract("credentials", {
       threadId: Type.String(),
       requestId: Type.String(),
       /** `all` or `none`. Absent: the items named in `allow`, and no others. */
-      action: Type.Optional(Type.Union([Type.Literal("all"), Type.Literal("none")])),
+      action: Type.Optional(
+        Type.Union([Type.Literal("all"), Type.Literal("none")]),
+      ),
       /** The ids of the items to use in this thread. The others asked about are declined. */
       allow: Type.Optional(Type.Array(Type.String())),
     }),
     output: Type.Object({ ok: Type.Literal(true) }),
     description:
       "Say which stored credentials that ask first may be used in a thread. Only the thread's owner may.",
-    doors: { http: { method: "POST", path: "/credentials/:threadId/requests/:requestId" } },
+    doors: {
+      http: {
+        method: "POST",
+        path: "/credentials/:threadId/requests/:requestId",
+      },
+    },
   }),
 
   /**
@@ -224,7 +251,8 @@ export const credentials = contract("credentials", {
   /** What other plugins add to `forThread` and to `mask`: one entry per plugin that has any. */
   source: slot<CredentialSource>({
     key: "id",
-    description: "A plugin's own credentials for a thread, given and masked with the stored ones",
+    description:
+      "A plugin's own credentials for a thread, given and masked with the stored ones",
   }),
   /** A masker for everything stored that the thread could come to hold, used or not. */
   mask: service<(threadId?: string) => Promise<Masker>>({

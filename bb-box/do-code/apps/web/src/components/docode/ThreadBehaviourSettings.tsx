@@ -67,8 +67,9 @@ function ThreadBehaviourPage({ state }: { readonly state: DoCodeMe }) {
   return (
     <>
       <SettingsNote>
-        A settled thread is done with: it leaves the active list in the sidebar, and any new
-        activity un-settles it automatically. These apply to every thread here.
+        A settled thread is done with: it leaves the active list in the sidebar,
+        and any new activity un-settles it automatically. These apply to every
+        thread here.
       </SettingsNote>
       <SettingsSection title="Settling">
         {value === undefined ? (
@@ -90,7 +91,9 @@ function ThreadBehaviourPage({ state }: { readonly state: DoCodeMe }) {
                     isLabelHidden
                     value={value.autoSettleOnMerge}
                     isDisabled={!isOwner || saving}
-                    onChange={(checked) => void save({ autoSettleOnMerge: checked })}
+                    onChange={(checked) =>
+                      void save({ autoSettleOnMerge: checked })
+                    }
                   />
                 </DisabledReason>
               }
@@ -107,7 +110,9 @@ function ThreadBehaviourPage({ state }: { readonly state: DoCodeMe }) {
                     value={value.autoSettleAfterDays !== null}
                     isDisabled={!isOwner || saving}
                     onChange={(checked) =>
-                      void save({ autoSettleAfterDays: checked ? DEFAULT_DAYS : null })
+                      void save({
+                        autoSettleAfterDays: checked ? DEFAULT_DAYS : null,
+                      })
                     }
                   />
                 </DisabledReason>
@@ -122,7 +127,9 @@ function ThreadBehaviourPage({ state }: { readonly state: DoCodeMe }) {
                     <DaysInput
                       value={value.autoSettleAfterDays}
                       disabled={!isOwner}
-                      onCommit={(days) => void save({ autoSettleAfterDays: days })}
+                      onCommit={(days) =>
+                        void save({ autoSettleAfterDays: days })
+                      }
                     />
                   </DisabledReason>
                 }

@@ -2,8 +2,14 @@ import { scopeThreadRef } from "~/model/environment";
 import { ThreadId } from "@do-code/shared/types";
 import { beforeEach, expect, it } from "vite-plus/test";
 
-import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
-import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
+import {
+  selectThreadRightPanelState,
+  useRightPanelStore,
+} from "../rightPanelStore";
+import {
+  selectThreadTerminalUiState,
+  useTerminalUiStateStore,
+} from "../terminalUiStateStore";
 import { revealThreadTerminal } from "./revealThreadTerminal";
 
 const threadRef = scopeThreadRef(ThreadId.make("settled-thread"));
@@ -43,7 +49,10 @@ it("reopens the existing panel and selects a running terminal in its split", () 
 
   revealThreadTerminal(threadRef, "setup-install");
   expect(
-    selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef),
+    selectThreadRightPanelState(
+      useRightPanelStore.getState().byThreadKey,
+      threadRef,
+    ),
   ).toMatchObject({
     isOpen: true,
     activeSurfaceId: surfaceId,

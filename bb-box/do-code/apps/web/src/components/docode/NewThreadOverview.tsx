@@ -9,7 +9,14 @@
  */
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type UIEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type UIEvent,
+} from "react";
 
 import { CalendarIcon, GitPullRequestIcon } from "~/lib/icons";
 import { cn } from "~/lib/utils";
@@ -35,10 +42,13 @@ import {
  * tall as what is in it, so the composer (the one raised card on the page) stays what the page
  * is for.
  */
-const PANEL_CLASS = "flex min-w-0 flex-1 flex-col rounded-xl border border-border";
-const PANEL_HEADER_CLASS = "flex h-5 items-center gap-2 font-medium text-muted-foreground text-xs";
+const PANEL_CLASS =
+  "flex min-w-0 flex-1 flex-col rounded-xl border border-border";
+const PANEL_HEADER_CLASS =
+  "flex h-5 items-center gap-2 font-medium text-muted-foreground text-xs";
 /** A quiet line under the composer: 12px, muted, after a 14px icon. */
-const LINE_CLASS = "flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs leading-5";
+const LINE_CLASS =
+  "flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs leading-5";
 const LINE_ICON_CLASS = "size-3.5 shrink-0 text-faint";
 
 /** How near the end of the list a scroll asks for the next page, in pixels. */
@@ -46,7 +56,10 @@ const LOAD_MORE_PX = 120;
 
 /** do-code: drawn where its two reads are served (neither is in bb box yet). */
 export function NewThreadOverview(props: { readonly className?: string }) {
-  if (!servesDoor("GET", "/github/pull-requests") || !servesDoor("GET", "/users/me/activity"))
+  if (
+    !servesDoor("GET", "/github/pull-requests") ||
+    !servesDoor("GET", "/users/me/activity")
+  )
     return null;
   return <Overview {...props} />;
 }
@@ -55,11 +68,13 @@ function Overview({ className }: { readonly className?: string }) {
   // One clock for the page while it is open: ages and months are counted from here.
   const [now] = useState(() => Date.now());
   const monthStart = useMemo(() => startOfMonth(now), [now]);
-  const pulls = useApiQuery<MyPullRequests>("new-thread:pull-requests", (signal) =>
-    api.get<MyPullRequests>("/github/pull-requests", {
-      query: { mergedSince: monthStart },
-      signal,
-    }),
+  const pulls = useApiQuery<MyPullRequests>(
+    "new-thread:pull-requests",
+    (signal) =>
+      api.get<MyPullRequests>("/github/pull-requests", {
+        query: { mergedSince: monthStart },
+        signal,
+      }),
   );
   const activity = useApiQuery<UserActivity>("new-thread:activity", (signal) =>
     api.get<UserActivity>("/users/me/activity", {
@@ -70,7 +85,9 @@ function Overview({ className }: { readonly className?: string }) {
 
   const month = (
     <MonthLine
-      messages={activity.data === undefined ? null : monthOfMessages(activity.data, now)}
+      messages={
+        activity.data === undefined ? null : monthOfMessages(activity.data, now)
+      }
       merged={pulls.data?.mergedSinceCount ?? null}
       connected={pulls.data?.connected === true}
     />
@@ -79,7 +96,10 @@ function Overview({ className }: { readonly className?: string }) {
   // it, two lines on one row, starting where the composer's own controls do: no boxes.
   if (pulls.data?.connected === true) {
     return (
-      <div data-new-thread-overview className={cn("grid items-start gap-2.5", className)}>
+      <div
+        data-new-thread-overview
+        className={cn("grid items-start gap-2.5", className)}
+      >
         <PullRequestsCard state={pulls} now={now} />
         <div className="flex px-4.5">{month}</div>
       </div>
@@ -117,9 +137,10 @@ function PullRequestsCard({
 }) {
   const [tab, setTab] = useState<PullRequestTab>("all");
   // Pages after the first, read as the list is scrolled near its end.
-  const [more, setMore] = useState<{ items: MyPullRequest[]; nextPage: number | null } | null>(
-    null,
-  );
+  const [more, setMore] = useState<{
+    items: MyPullRequest[];
+    nextPage: number | null;
+  } | null>(null);
   const loading = useRef(false);
   const first = state.data;
   useEffect(() => setMore(null), [first]);
@@ -141,7 +162,9 @@ function PullRequestsCard({
     loading.current = true;
     // A failed page leaves the list as it is; scrolling asks again.
     void api
-      .get<MyPullRequests>("/github/pull-requests", { query: { page: nextPage } })
+      .get<MyPullRequests>("/github/pull-requests", {
+        query: { page: nextPage },
+      })
       .then((page) =>
         setMore((previous) => ({
           items: [...(previous?.items ?? []), ...page.items],
@@ -156,12 +179,16 @@ function PullRequestsCard({
 
   const onScroll = (event: UIEvent<HTMLDivElement>) => {
     const list = event.currentTarget;
-    if (list.scrollHeight - list.scrollTop - list.clientHeight < LOAD_MORE_PX) loadMore();
+    if (list.scrollHeight - list.scrollTop - list.clientHeight < LOAD_MORE_PX)
+      loadMore();
   };
 
   const shown = items.filter((pull) => inTab(tab, pull));
   const counts = Object.fromEntries(
-    PULL_REQUEST_TABS.map(({ id }) => [id, items.filter((pull) => inTab(id, pull)).length]),
+    PULL_REQUEST_TABS.map(({ id }) => [
+      id,
+      items.filter((pull) => inTab(id, pull)).length,
+    ]),
   ) as Record<PullRequestTab, number>;
 
   return (
@@ -185,7 +212,9 @@ function PullRequestsCard({
                     label={label}
                     endContent={
                       <span className="tabular-nums text-muted-foreground">
-                        {nextPage !== null && id !== "open" ? `${counts[id]}+` : counts[id]}
+                        {nextPage !== null && id !== "open"
+                          ? `${counts[id]}+`
+                          : counts[id]}
                       </span>
                     }
                   />
@@ -196,7 +225,9 @@ function PullRequestsCard({
         </header>
         {first === undefined ? (
           <p className="px-4 py-10 text-center text-muted-foreground text-xs">
-            {state.error === null ? "Loading pull requests…" : state.error.message}
+            {state.error === null
+              ? "Loading pull requests…"
+              : state.error.message}
           </p>
         ) : (
           <div
@@ -204,7 +235,9 @@ function PullRequestsCard({
             className="mt-3 h-60 overflow-y-auto px-2 pb-6 [mask-image:linear-gradient(#000_calc(100%-1.75rem),transparent)] [scrollbar-width:none]"
           >
             {shown.length === 0 ? (
-              <p className="py-10 text-center text-muted-foreground text-xs">Nothing here.</p>
+              <p className="py-10 text-center text-muted-foreground text-xs">
+                Nothing here.
+              </p>
             ) : (
               groupByDay(shown, now).map((group) => (
                 <div key={group.label} className="not-first:mt-3">
@@ -251,7 +284,9 @@ export function PullRequestRow({
         <span
           className={cn(
             "block truncate text-[13px] leading-[18px]",
-            pull.state === "closed" ? "text-muted-foreground" : "text-foreground",
+            pull.state === "closed"
+              ? "text-muted-foreground"
+              : "text-foreground",
           )}
         >
           {pull.title}
@@ -261,7 +296,9 @@ export function PullRequestRow({
             {pull.repo} #{pull.number}
           </span>
           <span className="shrink-0">
-            {pull.state === "draft" || pull.state === "closed" ? `${look.label}, ` : ""}
+            {pull.state === "draft" || pull.state === "closed"
+              ? `${look.label}, `
+              : ""}
             {shortAge(pull.updatedAt, now)}
           </span>
         </span>
@@ -280,7 +317,10 @@ export function MonthLine({
   merged,
   connected,
 }: {
-  readonly messages: { readonly count: number; readonly change: number | null } | null;
+  readonly messages: {
+    readonly count: number;
+    readonly change: number | null;
+  } | null;
   readonly merged: number | null;
   readonly connected: boolean;
 }) {

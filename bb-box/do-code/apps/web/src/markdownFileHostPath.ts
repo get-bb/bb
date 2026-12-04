@@ -1,4 +1,7 @@
-import { formatFilePathPosition, resolvePathLinkTarget } from "@do-code/shared/fileLinks";
+import {
+  formatFilePathPosition,
+  resolvePathLinkTarget,
+} from "@do-code/shared/fileLinks";
 
 import { workspaceRelativeFilePath } from "@do-code/shared/path";
 import type { MarkdownFileLinkMeta } from "./markdown-links";
@@ -42,7 +45,8 @@ export function markdownFileCopyPaths(
     fullPath,
     relativePath: formatFilePathPosition({
       ...meta,
-      path: workspaceRelativeFilePath(hostPath.absolutePath, cwd) ?? meta.filePath,
+      path:
+        workspaceRelativeFilePath(hostPath.absolutePath, cwd) ?? meta.filePath,
     }),
   };
 }

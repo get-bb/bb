@@ -33,9 +33,9 @@ describe("folderDropTarget", () => {
 describe("resolveDroppedFolderPath", () => {
   it("returns the native path when the bridge provides it", () => {
     const folder = new File([], "contracts");
-    expect(resolveDroppedFolderPath(folder, () => "/tmp/project/contracts")).toBe(
-      "/tmp/project/contracts",
-    );
+    expect(
+      resolveDroppedFolderPath(folder, () => "/tmp/project/contracts"),
+    ).toBe("/tmp/project/contracts");
   });
 
   it("returns null for an outside-folder drop even when the folder name matches a project directory", () => {

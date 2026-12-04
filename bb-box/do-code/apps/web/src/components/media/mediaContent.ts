@@ -2,7 +2,9 @@
 export function resolveProtocolRelativeMediaUrl(src: string): string {
   if (!src.startsWith("//")) return src;
   const protocol =
-    typeof window !== "undefined" && window.location.protocol === "http:" ? "http:" : "https:";
+    typeof window !== "undefined" && window.location.protocol === "http:"
+      ? "http:"
+      : "https:";
   return `${protocol}${src}`;
 }
 
@@ -16,10 +18,13 @@ async function readMediaBlob(src: string): Promise<Blob> {
       { cause },
     );
   }
-  if (!response.ok) throw new Error(`The file could not be fetched (HTTP ${response.status}).`);
+  if (!response.ok)
+    throw new Error(`The file could not be fetched (HTTP ${response.status}).`);
   const blob = await response.blob();
   if (blob.type.split(";", 1)[0] === "text/html") {
-    throw new Error("This link returned a web page instead of media. Open the original URL.");
+    throw new Error(
+      "This link returned a web page instead of media. Open the original URL.",
+    );
   }
   return blob;
 }
@@ -64,12 +69,15 @@ export async function readMediaPng(src: string): Promise<Blob> {
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext("2d");
-    if (!context) throw new Error("Image copying is unavailable in this browser.");
+    if (!context)
+      throw new Error("Image copying is unavailable in this browser.");
     context.drawImage(image, 0, 0);
     return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
         (png) =>
-          png ? resolve(png) : reject(new Error("The image could not be converted to PNG.")),
+          png
+            ? resolve(png)
+            : reject(new Error("The image could not be converted to PNG.")),
         "image/png",
       );
     });

@@ -7,7 +7,9 @@ import { defineApi, mutation, query, s } from "@bb-box/app-kit";
 const outcome = s.object({
   /** The servant's answer, as JSON. */
   output: s.optional(s.string()),
-  error: s.optional(s.object({ name: s.string(), message: s.string(), status: s.integer() })),
+  error: s.optional(
+    s.object({ name: s.string(), message: s.string(), status: s.integer() }),
+  ),
 });
 
 export const clientApi = defineApi({
@@ -23,7 +25,10 @@ export const clientApi = defineApi({
       permission: "use",
       input: s.object({
         op: s.string(),
-        input: s.object({ ms: s.optional(s.integer()), key: s.optional(s.string()) }),
+        input: s.object({
+          ms: s.optional(s.integer()),
+          key: s.optional(s.string()),
+        }),
         as: s.string(),
         member: s.optional(s.string()),
       }),
@@ -88,7 +93,11 @@ export const clientApi = defineApi({
     slowEnd: mutation({
       permission: "use",
       input: s.object({}),
-      output: s.object({ status: s.integer(), name: s.string(), message: s.string() }),
+      output: s.object({
+        status: s.integer(),
+        name: s.string(),
+        message: s.string(),
+      }),
     }),
   },
 });

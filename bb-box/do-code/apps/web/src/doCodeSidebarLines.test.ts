@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { SidebarSection, SidebarThreadStatus } from "./components/Sidebar.logic";
-import { sidebarLineEnd, sidebarLineGroup, sidebarLineItems } from "./doCodeSidebarLines";
+import type {
+  SidebarSection,
+  SidebarThreadStatus,
+} from "./components/Sidebar.logic";
+import {
+  sidebarLineEnd,
+  sidebarLineGroup,
+  sidebarLineItems,
+} from "./doCodeSidebarLines";
 
 describe("sidebarLineGroup", () => {
   it("lists what waits on a person first, then what is at work, then the rest", () => {
@@ -16,7 +23,11 @@ describe("sidebarLineGroup", () => {
 });
 
 describe("sidebarLineItems", () => {
-  const thread = (id: string, status: SidebarThreadStatus, section: SidebarSection = "active") => ({
+  const thread = (
+    id: string,
+    status: SidebarThreadStatus,
+    section: SidebarSection = "active",
+  ) => ({
     thread: { id, status },
     section,
   });
@@ -25,7 +36,11 @@ describe("sidebarLineItems", () => {
       threads,
       keyOf: (one) => one.id,
       statusOf: (one) => one.status,
-    }).map((item) => (item.kind === "marker" ? `[${item.marker}]` : `${item.key}:${item.section}`));
+    }).map((item) =>
+      item.kind === "marker"
+        ? `[${item.marker}]`
+        : `${item.key}:${item.section}`,
+    );
 
   it("groups the threads under a heading each, in the order they came in", () => {
     expect(
@@ -53,7 +68,10 @@ describe("sidebarLineItems", () => {
   });
 
   it("has no heading for a group with nothing in it, and nothing for no threads", () => {
-    expect(items([thread("a", "ready")])).toEqual(["[lines-completed]", "a:active"]);
+    expect(items([thread("a", "ready")])).toEqual([
+      "[lines-completed]",
+      "a:active",
+    ]);
     expect(items([])).toEqual([]);
   });
 });

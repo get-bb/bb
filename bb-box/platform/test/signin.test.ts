@@ -3,16 +3,27 @@ import { chmodSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, test } from "vitest";
-import { cleanUp, Person, raw, startPlatform, tempDir, withTwo } from "./platform.ts";
+import {
+  cleanUp,
+  Person,
+  raw,
+  startPlatform,
+  tempDir,
+  withTwo,
+} from "./platform.ts";
 
 afterEach(cleanUp);
 
 const json = { "content-type": "application/json" };
 const sessionsOf = (dataDir: string, userId: string) => {
-  const db = new DatabaseSync(join(dataDir, "platform.sqlite"), { readOnly: true });
+  const db = new DatabaseSync(join(dataDir, "platform.sqlite"), {
+    readOnly: true,
+  });
   try {
     return (
-      db.prepare(`select count(*) as n from session where userId = ?`).get(userId) as { n: number }
+      db
+        .prepare(`select count(*) as n from session where userId = ?`)
+        .get(userId) as { n: number }
     ).n;
   } finally {
     db.close();
@@ -25,12 +36,18 @@ describe("sign-up", () => {
     const setup = platform.setupToken!;
     expect(platform.output()).toContain(`${platform.url}/setup/${setup}`);
     const ada = new Person(platform.url);
-    expect((await ada.call("GET", "/shell/sign-up")).body).toEqual({ signUp: "needs-setup" });
-    expect((await ada.call("GET", `/shell/sign-up?setup=${setup}`)).body).toEqual({
+    expect((await ada.call("GET", "/shell/sign-up")).body).toEqual({
+      signUp: "needs-setup",
+    });
+    expect(
+      (await ada.call("GET", `/shell/sign-up?setup=${setup}`)).body,
+    ).toEqual({
       signUp: "setup",
     });
     expect((await ada.signUp("Ada", "ada@example.com")).status).toBe(403);
-    expect((await ada.signUp("Ada", "ada@example.com", { setup: "guess" })).status).toBe(403);
+    expect(
+      (await ada.signUp("Ada", "ada@example.com", { setup: "guess" })).status,
+    ).toBe(403);
 
     const signUp = await ada.signUp("Ada", "ada@example.com", { setup });
     expect(signUp.status).toBe(200);
@@ -41,30 +58,41 @@ describe("sign-up", () => {
     expect(cookie).not.toMatch(/Secure/);
 
     const me = await ada.call("GET", "/shell/me");
-    expect(me.body.me).toMatchObject({ name: "Ada", email: "ada@example.com", role: "owner" });
+    expect(me.body.me).toMatchObject({
+      name: "Ada",
+      email: "ada@example.com",
+      role: "owner",
+    });
     expect(me.body.me.id).toMatch(/^mem_/);
     expect(me.body.workspace).toMatchObject({ name: "Ada's workspace" });
     expect(me.body.workspace.id).toMatch(/^ws_/);
 
     // The setup token is spent.
     const eve = new Person(platform.url);
-    expect((await eve.call("GET", `/shell/sign-up?setup=${setup}`)).body).toEqual({
+    expect(
+      (await eve.call("GET", `/shell/sign-up?setup=${setup}`)).body,
+    ).toEqual({
       signUp: "closed",
     });
-    expect((await eve.signUp("Eve", "eve@example.com", { setup })).status).toBe(403);
+    expect((await eve.signUp("Eve", "eve@example.com", { setup })).status).toBe(
+      403,
+    );
   });
 
   test("after that, sign-up needs an invitation", async () => {
     const { platform } = await withTwo();
     const eve = new Person(platform.url);
-    expect((await eve.call("GET", "/shell/sign-up")).body).toEqual({ signUp: "closed" });
+    expect((await eve.call("GET", "/shell/sign-up")).body).toEqual({
+      signUp: "closed",
+    });
     const refused = await eve.signUp("Eve", "eve@example.com");
     expect(refused.status).toBe(403);
     expect(refused.body.error.name).toBe("Forbidden");
     expect((await eve.signIn("eve@example.com")).status).toBe(401);
-    expect((await eve.signUp("Eve", "eve@example.com", { invitation: "made-up" })).status).toBe(
-      403,
-    );
+    expect(
+      (await eve.signUp("Eve", "eve@example.com", { invitation: "made-up" }))
+        .status,
+    ).toBe(403);
   });
 
   test("of three sign-ups with the setup link at once, exactly one is made owner", async () => {
@@ -76,16 +104,24 @@ describe("sign-up", () => {
         }),
       ),
     );
-    expect(results.map((result) => result.status).sort()).toEqual([200, 403, 403]);
+    expect(results.map((result) => result.status).sort()).toEqual([
+      200, 403, 403,
+    ]);
     const owner = new Person(platform.url);
     const winner = ["a", "b", "c"][results.findIndex((r) => r.status === 200)]!;
     await owner.signIn(`${winner}@example.com`);
-    expect((await owner.call("GET", "/shell/members")).body.members).toHaveLength(1);
+    expect(
+      (await owner.call("GET", "/shell/members")).body.members,
+    ).toHaveLength(1);
   });
 
   test("a path that is not in plain form never reaches Better Auth", async () => {
     const { platform, bea } = await withTwo();
-    const cookie = { cookie: bea.cookieHeader(), origin: platform.url, ...json };
+    const cookie = {
+      cookie: bea.cookieHeader(),
+      origin: platform.url,
+      ...json,
+    };
     const body = JSON.stringify({
       name: "Mallory",
       email: "mal@example.com",
@@ -111,10 +147,16 @@ describe("sign-up", () => {
       "/shell/auth/revoke-sessions",
       "/shell/auth/get-session",
     ]) {
-      expect((await raw(platform.port, "POST", path, cookie, body)).status, path).toBe(404);
+      expect(
+        (await raw(platform.port, "POST", path, cookie, body)).status,
+        path,
+      ).toBe(404);
     }
     const { body: list } = await bea.call("GET", "/shell/members");
-    expect(list.members.map((m: { name: string }) => m.name)).toEqual(["Ada", "Bea"]);
+    expect(list.members.map((m: { name: string }) => m.name)).toEqual([
+      "Ada",
+      "Bea",
+    ]);
   });
 });
 
@@ -127,7 +169,10 @@ describe("invitations and members", () => {
       "GET",
       `/shell/sign-up?invitation=${invitation.token}`,
     );
-    expect(state.body).toEqual({ signUp: "invitation", workspace: "Ada's workspace" });
+    expect(state.body).toEqual({
+      signUp: "invitation",
+      workspace: "Ada's workspace",
+    });
     const results = await Promise.all(
       ["cy", "di", "ed"].map((name) =>
         new Person(platform.url).signUp(name, `${name}@example.com`, {
@@ -135,8 +180,12 @@ describe("invitations and members", () => {
         }),
       ),
     );
-    expect(results.map((result) => result.status).sort()).toEqual([200, 403, 403]);
-    expect((await ada.call("GET", "/shell/members")).body.members).toHaveLength(3);
+    expect(results.map((result) => result.status).sort()).toEqual([
+      200, 403, 403,
+    ]);
+    expect((await ada.call("GET", "/shell/members")).body.members).toHaveLength(
+      3,
+    );
     const again = await new Person(platform.url).call(
       "GET",
       `/shell/sign-up?invitation=${invitation.token}`,
@@ -151,7 +200,9 @@ describe("invitations and members", () => {
     expect(sessionsOf(platform.dataDir, beaId)).toBe(2);
     expect((await second.call("GET", "/shell/me")).status).toBe(200);
 
-    expect((await ada.call("DELETE", `/shell/members/${beaId}`)).status).toBe(200);
+    expect((await ada.call("DELETE", `/shell/members/${beaId}`)).status).toBe(
+      200,
+    );
     for (const browser of [bea, second]) {
       // Each of her sessions is told why, once; after that it is simply signed out.
       const next = await browser.call("GET", "/shell/members");
@@ -165,7 +216,9 @@ describe("invitations and members", () => {
       expect(after.body.error.name).toBe("Unauthenticated");
     }
     expect(sessionsOf(platform.dataDir, beaId)).toBe(0);
-    expect((await new Person(platform.url).signIn("bea@example.com")).status).toBe(401);
+    expect(
+      (await new Person(platform.url).signIn("bea@example.com")).status,
+    ).toBe(401);
     const { body } = await ada.call("GET", "/shell/members");
     expect(body.members.map((m: { name: string }) => m.name)).toEqual(["Ada"]);
   });
@@ -176,8 +229,11 @@ describe("invitations and members", () => {
     const { body: unused } = await ada.call("POST", "/shell/invitations");
     const { body: used } = await ada.call("POST", "/shell/invitations");
     expect(
-      (await new Person(platform.url).signUp("Cy", "cy@example.com", { invitation: used.token }))
-        .status,
+      (
+        await new Person(platform.url).signUp("Cy", "cy@example.com", {
+          invitation: used.token,
+        })
+      ).status,
     ).toBe(200);
     const withCy = (await ada.call("GET", "/shell/members")).body;
     expect(withCy.members).toHaveLength(before.members.length + 1);
@@ -190,14 +246,22 @@ describe("invitations and members", () => {
     expect((await ada2.call("GET", "/shell/me")).body.me.role).toBe("owner");
     expect((await ada2.call("GET", "/shell/members")).body).toEqual(withCy);
     expect(
-      (await new Person(again.url).signUp("Di", "di@example.com", { invitation: used.token }))
-        .status,
+      (
+        await new Person(again.url).signUp("Di", "di@example.com", {
+          invitation: used.token,
+        })
+      ).status,
     ).toBe(403);
     expect(
-      (await new Person(again.url).signUp("Ed", "ed@example.com", { invitation: unused.token }))
-        .status,
+      (
+        await new Person(again.url).signUp("Ed", "ed@example.com", {
+          invitation: unused.token,
+        })
+      ).status,
     ).toBe(200);
-    expect((await new Person(again.url).signIn("bea@example.com")).status).toBe(200);
+    expect((await new Person(again.url).signIn("bea@example.com")).status).toBe(
+      200,
+    );
   });
 });
 
@@ -205,15 +269,26 @@ describe("the guard", () => {
   test("a refused sign-up says nothing about which emails have accounts", async () => {
     const { platform } = await withTwo();
     const known = await new Person(platform.url).signUp("X", "bea@example.com");
-    const unknown = await new Person(platform.url).signUp("X", "nobody@example.com");
+    const unknown = await new Person(platform.url).signUp(
+      "X",
+      "nobody@example.com",
+    );
     expect(known.status).toBe(403);
     expect(known.body).toEqual(unknown.body);
-    const badLink = await new Person(platform.url).signUp("X", "bea@example.com", {
-      invitation: "made-up",
-    });
-    const badLink2 = await new Person(platform.url).signUp("X", "nobody@example.com", {
-      invitation: "made-up",
-    });
+    const badLink = await new Person(platform.url).signUp(
+      "X",
+      "bea@example.com",
+      {
+        invitation: "made-up",
+      },
+    );
+    const badLink2 = await new Person(platform.url).signUp(
+      "X",
+      "nobody@example.com",
+      {
+        invitation: "made-up",
+      },
+    );
     expect(badLink.body).toEqual(badLink2.body);
   });
 
@@ -221,15 +296,23 @@ describe("the guard", () => {
     const { platform } = await withTwo();
     for (let i = 0; i < 11; i++)
       await new Person(platform.url).signIn("ada@example.com", `wrong ${i}`);
-    expect((await new Person(platform.url).signIn("ada@example.com")).status).toBe(429);
-    expect((await new Person(platform.url).signIn("bea@example.com")).status).toBe(200);
+    expect(
+      (await new Person(platform.url).signIn("ada@example.com")).status,
+    ).toBe(429);
+    expect(
+      (await new Person(platform.url).signIn("bea@example.com")).status,
+    ).toBe(200);
   });
 
   test("only the loopback names, BB_BOX_URL's host and BB_BOX_HOSTS are answered", async () => {
     const platform = await startPlatform({
-      env: { BB_BOX_URL: "https://bb.example", BB_BOX_HOSTS: "bee.tailnet.example" },
+      env: {
+        BB_BOX_URL: "https://bb.example",
+        BB_BOX_HOSTS: "bee.tailnet.example",
+      },
     });
-    const at = (host: string, path = "/shell/sign-up") => raw(platform.port, "GET", path, { host });
+    const at = (host: string, path = "/shell/sign-up") =>
+      raw(platform.port, "GET", path, { host });
     expect((await at(`evil.example:${platform.port}`)).status).toBe(403);
     expect((await at(`evil.example:${platform.port}`, "/")).status).toBe(403);
     expect((await at(`127.0.0.1:${platform.port}`)).status).toBe(200);
@@ -242,8 +325,17 @@ describe("the guard", () => {
         platform.port,
         "POST",
         "/shell/auth/sign-up/email",
-        { host: "bb.example", origin, "bb-setup": platform.setupToken!, ...json },
-        JSON.stringify({ name: "Ada", email: "ada@example.com", password: "correct horse" }),
+        {
+          host: "bb.example",
+          origin,
+          "bb-setup": platform.setupToken!,
+          ...json,
+        },
+        JSON.stringify({
+          name: "Ada",
+          email: "ada@example.com",
+          password: "correct horse",
+        }),
       );
     expect((await signUp("http://bb.example")).status).toBe(403);
     const ok = await signUp("https://bb.example");
@@ -266,7 +358,9 @@ describe("the guard", () => {
       statuses.push(answer.status);
     }
     expect(statuses).toContain(429);
-    expect(statuses.filter((status) => status === 401).length).toBeLessThanOrEqual(10);
+    expect(
+      statuses.filter((status) => status === 401).length,
+    ).toBeLessThanOrEqual(10);
   });
 
   test("behind a proxy the platform is told to trust, sign-ins count the address it saw", async () => {
@@ -279,7 +373,8 @@ describe("the guard", () => {
         { origin: platform.url, "x-forwarded-for": from, ...json },
         JSON.stringify({ email: "ada@example.com", password }),
       );
-    for (let i = 0; i < 10; i++) expect((await signIn("192.0.2.7", `wrong ${i}`)).status).toBe(401);
+    for (let i = 0; i < 10; i++)
+      expect((await signIn("192.0.2.7", `wrong ${i}`)).status).toBe(401);
     expect((await signIn("192.0.2.7", "correct horse")).status).toBe(429);
     // Someone else behind the same proxy, for the same email, still has their own allowance.
     expect((await signIn("198.51.100.9", "correct horse")).status).toBe(200);
@@ -288,11 +383,18 @@ describe("the guard", () => {
   test("a session Better Auth extends sends its new cookie back", async () => {
     const { platform, ada } = await withTwo();
     const adaId = (await ada.call("GET", "/shell/me")).body.me.id;
-    expect((await ada.call("GET", "/shell/me")).response.headers.getSetCookie()).toEqual([]);
+    expect(
+      (await ada.call("GET", "/shell/me")).response.headers.getSetCookie(),
+    ).toEqual([]);
     // Make the session old enough for Better Auth to extend it (it does so after a day).
-    const db = new DatabaseSync(join(platform.dataDir, "platform.sqlite"), { timeout: 5000 });
+    const db = new DatabaseSync(join(platform.dataDir, "platform.sqlite"), {
+      timeout: 5000,
+    });
     const soon = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString();
-    db.prepare(`update session set expiresAt = ? where userId = ?`).run(soon, adaId);
+    db.prepare(`update session set expiresAt = ? where userId = ?`).run(
+      soon,
+      adaId,
+    );
     db.close();
     const me = await ada.call("GET", "/shell/me");
     expect(me.status).toBe(200);
@@ -320,6 +422,8 @@ describe("the data directory", () => {
   test("an empty auth-secret stops the platform with a reason", async () => {
     const dataDir = tempDir("secret");
     writeFileSync(join(dataDir, "auth-secret"), "");
-    await expect(startPlatform({ dataDir })).rejects.toThrow(/auth-secret holds no usable secret/);
+    await expect(startPlatform({ dataDir })).rejects.toThrow(
+      /auth-secret holds no usable secret/,
+    );
   });
 });

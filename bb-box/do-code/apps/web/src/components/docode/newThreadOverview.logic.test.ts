@@ -42,7 +42,12 @@ describe("the new thread page's pull requests", () => {
       ],
       now,
     );
-    expect(groups.map((group) => [group.label, group.pulls.map((one) => one.number)])).toEqual([
+    expect(
+      groups.map((group) => [
+        group.label,
+        group.pulls.map((one) => one.number),
+      ]),
+    ).toEqual([
       ["Today", [3, 2]],
       ["Yesterday", [1]],
     ]);

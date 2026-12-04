@@ -8,19 +8,32 @@ import { chromium, firefox } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { engines } from "./engines.ts";
 import { listenAnywhere } from "./browser-suite.ts";
-import { appsDir, cleanUp, fixture, Person, type Running, withTwo } from "./platform.ts";
+import {
+  appsDir,
+  cleanUp,
+  fixture,
+  Person,
+  type Running,
+  withTwo,
+} from "./platform.ts";
 
 afterAll(cleanUp);
 
 describe("a workspace with no app to open", () => {
   test("its first page is Settings", async () => {
     // The servant has a backend and no frontend: nothing for the rail.
-    const { platform, ada } = await withTwo({ apps: appsDir(fixture("apps", "servant")) });
+    const { platform, ada } = await withTwo({
+      apps: appsDir(fixture("apps", "servant")),
+    });
     const browser = await chromium.launch();
     try {
       const context = await browser.newContext();
       await context.addCookies(
-        [...ada.cookies].map(([name, value]) => ({ name, value, url: platform.url })),
+        [...ada.cookies].map(([name, value]) => ({
+          name,
+          value,
+          url: platform.url,
+        })),
       );
       const page = await context.newPage();
       await page.goto(`${platform.url}/`);
@@ -60,7 +73,9 @@ describe("a shell that is not a secure context", () => {
       async () => {
         const browser =
           engine === "chromium"
-            ? await chromium.launch({ args: [`--host-resolver-rules=MAP ${name} 127.0.0.1`] })
+            ? await chromium.launch({
+                args: [`--host-resolver-rules=MAP ${name} 127.0.0.1`],
+              })
             : await firefox.launch({
                 firefoxUserPrefs: {
                   "network.dns.localDomains": name,
@@ -70,7 +85,8 @@ describe("a shell that is not a secure context", () => {
         let reached = 0;
         let elsewherePort = 0;
         const elsewhere = createServer((request, response) => {
-          if (request.url === "/favicon.ico") return void response.writeHead(404).end();
+          if (request.url === "/favicon.ico")
+            return void response.writeHead(404).end();
           reached++;
           response.setHeader("content-type", "text/html");
           response.end(
@@ -93,12 +109,17 @@ describe("a shell that is not a secure context", () => {
           const page = await context.newPage();
           const shell = `http://${name}:${platform.port}`;
           await page.goto(`${shell}/a/loose/`);
-          await page.frameLocator("iframe.app-frame").locator("#copy").waitFor();
+          await page
+            .frameLocator("iframe.app-frame")
+            .locator("#copy")
+            .waitFor();
           expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
-          expect(await page.locator("iframe.app-frame").getAttribute("sandbox")).not.toContain(
-            "allow-popups-to-escape-sandbox",
-          );
-          const app = page.frames().find((candidate) => candidate.url().includes("/apps/loose/"))!;
+          expect(
+            await page.locator("iframe.app-frame").getAttribute("sandbox"),
+          ).not.toContain("allow-popups-to-escape-sandbox");
+          const app = page
+            .frames()
+            .find((candidate) => candidate.url().includes("/apps/loose/"))!;
           const [away] = await Promise.all([
             context.waitForEvent("page"),
             app.evaluate(

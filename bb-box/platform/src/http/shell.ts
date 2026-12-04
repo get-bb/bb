@@ -11,11 +11,21 @@
  *   POST   /shell/token  { app }               { token, expiresAt, workspaces } for that app's frame
  */
 import { Effect } from "effect";
-import { HttpRouter, type HttpServerRequest, HttpServerResponse } from "effect/http";
+import {
+  HttpRouter,
+  type HttpServerRequest,
+  HttpServerResponse,
+} from "effect/http";
 import { randomBytes } from "node:crypto";
 import { type App, Apps } from "../apps.ts";
 import { Auth } from "../auth.ts";
-import { forbidden, notFound, type Refused, removed, unauthenticated } from "../errors.ts";
+import {
+  forbidden,
+  notFound,
+  type Refused,
+  removed,
+  unauthenticated,
+} from "../errors.ts";
 import { Keys } from "../keys.ts";
 import { FrontDoor } from "../live/front.ts";
 import { type Member, Members } from "../members.ts";
@@ -52,7 +62,9 @@ export const ShellRoutes = HttpRouter.use((router) =>
         }
         const member = members.byId(signedIn.userId);
         if (member === undefined) {
-          return yield* unauthenticated("This account is no longer in the workspace.");
+          return yield* unauthenticated(
+            "This account is no longer in the workspace.",
+          );
         }
         return { member, sessionId: signedIn.sessionId, setCookies };
       });
@@ -74,12 +86,19 @@ export const ShellRoutes = HttpRouter.use((router) =>
         shell((request) =>
           answer(
             Effect.gen(function* () {
-              const { member, sessionId, setCookies } = yield* signedIn(request);
+              const { member, sessionId, setCookies } =
+                yield* signedIn(request);
               if (ownerOnly && member.role !== "owner") {
-                return withCookies(refusal(forbidden("Only the owner can do this.")), setCookies);
+                return withCookies(
+                  refusal(forbidden("Only the owner can do this.")),
+                  setCookies,
+                );
               }
               const body = yield* handle(member, request, sessionId);
-              return withCookies(HttpServerResponse.jsonUnsafe(body), setCookies);
+              return withCookies(
+                HttpServerResponse.jsonUnsafe(body),
+                setCookies,
+              );
             }),
           ),
         ),
@@ -101,7 +120,9 @@ export const ShellRoutes = HttpRouter.use((router) =>
           return HttpServerResponse.jsonUnsafe(
             members.signUp({
               ...(query.get("setup") ? { setup: query.get("setup")! } : {}),
-              ...(query.get("invitation") ? { invitation: query.get("invitation")! } : {}),
+              ...(query.get("invitation")
+                ? { invitation: query.get("invitation")! }
+                : {}),
             }),
           );
         }),
@@ -142,7 +163,10 @@ export const ShellRoutes = HttpRouter.use((router) =>
           // Asked again after the wait: a person removed (or signed out) meanwhile is told so.
           yield* signedIn(request);
         }
-        return { members: members.list().map(view), version: members.version() };
+        return {
+          members: members.list().map(view),
+          version: members.version(),
+        };
       }),
     );
 
@@ -181,7 +205,9 @@ export const ShellRoutes = HttpRouter.use((router) =>
       Effect.gen(function* () {
         const body = yield* readJson(request);
         const app =
-          isObject(body) && typeof body["app"] === "string" ? apps.byId(body["app"]) : undefined;
+          isObject(body) && typeof body["app"] === "string"
+            ? apps.byId(body["app"])
+            : undefined;
         if (app === undefined || app.frontend === undefined) {
           return yield* notFound("There is no such app here.");
         }
@@ -203,15 +229,21 @@ export const ShellRoutes = HttpRouter.use((router) =>
         return {
           token,
           expiresAt,
-          workspaces: [{ id: workspace.id, name: workspace.name, apis: apisFor(app) }],
+          workspaces: [
+            { id: workspace.id, name: workspace.name, apis: apisFor(app) },
+          ],
         };
       }),
     );
 
     /** For each API this app may use, the operations and topics it may use there. */
     const apisFor = (app: App) => {
-      const names = new Set([...app.uses, ...(app.api === undefined ? [] : [app.api.name])]);
-      const result: Record<string, { operations: string[]; topics: string[] }> = {};
+      const names = new Set([
+        ...app.uses,
+        ...(app.api === undefined ? [] : [app.api.name]),
+      ]);
+      const result: Record<string, { operations: string[]; topics: string[] }> =
+        {};
       for (const name of names) {
         const server = apps.serving(name);
         if (server?.api === undefined) continue;

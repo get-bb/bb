@@ -3,7 +3,14 @@ import {
   type ConfirmDialogOptions,
   type ContextMenuItem,
 } from "@do-code/shared/types";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
 const showContextMenuFallbackMock =
   vi.fn<
@@ -15,7 +22,12 @@ const showContextMenuFallbackMock =
 const dismissContextMenuMock = vi.fn<() => void>();
 
 const requestConfirmDialogMock =
-  vi.fn<(message: string, options?: ConfirmDialogOptions) => Promise<boolean> | undefined>();
+  vi.fn<
+    (
+      message: string,
+      options?: ConfirmDialogOptions,
+    ) => Promise<boolean> | undefined
+  >();
 
 vi.mock("./contextMenuFallback", () => ({
   showContextMenuFallback: showContextMenuFallbackMock,
@@ -45,7 +57,9 @@ function createLocalStorageStub(): Storage {
 }
 
 function testWindow(): Window & typeof globalThis {
-  return globalThis.window ?? (globalThis as unknown as Window & typeof globalThis);
+  return (
+    globalThis.window ?? (globalThis as unknown as Window & typeof globalThis)
+  );
 }
 
 beforeEach(() => {
@@ -81,8 +95,13 @@ describe("LocalApi", () => {
     const { createLocalApi } = await import("./localApi");
     const items = [{ id: "rename", label: "Rename" }] as const;
 
-    await expect(createLocalApi().contextMenu.show(items, { x: 4, y: 5 })).resolves.toBe("rename");
-    expect(showContextMenuFallbackMock).toHaveBeenCalledWith(items, { x: 4, y: 5 });
+    await expect(
+      createLocalApi().contextMenu.show(items, { x: 4, y: 5 }),
+    ).resolves.toBe("rename");
+    expect(showContextMenuFallbackMock).toHaveBeenCalledWith(items, {
+      x: 4,
+      y: 5,
+    });
   });
 
   it("dismisses an open browser context menu without a desktop bridge", async () => {
@@ -98,25 +117,30 @@ describe("LocalApi", () => {
     const { createLocalApi } = await import("./localApi");
     const options = { variant: "destructive" } as const;
 
-    await expect(createLocalApi().dialogs.confirm("Delete this thread?", options)).resolves.toBe(
-      true,
+    await expect(
+      createLocalApi().dialogs.confirm("Delete this thread?", options),
+    ).resolves.toBe(true);
+    expect(requestConfirmDialogMock).toHaveBeenCalledWith(
+      "Delete this thread?",
+      options,
     );
-    expect(requestConfirmDialogMock).toHaveBeenCalledWith("Delete this thread?", options);
   });
 
   it("fails closed in a browser when no themed host is available", async () => {
     requestConfirmDialogMock.mockReturnValue(undefined);
     const { createLocalApi } = await import("./localApi");
 
-    await expect(createLocalApi().dialogs.confirm("Delete this thread?")).resolves.toBe(false);
+    await expect(
+      createLocalApi().dialogs.confirm("Delete this thread?"),
+    ).resolves.toBe(false);
   });
 
   it("rejects opening System Settings when the desktop bridge is unavailable", async () => {
     const { createLocalApi } = await import("./localApi");
 
-    await expect(createLocalApi().shell.openSystemSettings("full-disk-access")).rejects.toThrow(
-      "Unable to open System Settings.",
-    );
+    await expect(
+      createLocalApi().shell.openSystemSettings("full-disk-access"),
+    ).rejects.toThrow("Unable to open System Settings.");
   });
 
   it("persists client settings in browser storage", async () => {
@@ -128,6 +152,8 @@ describe("LocalApi", () => {
     };
 
     await api.persistence.setClientSettings(settings);
-    await expect(api.persistence.getClientSettings()).resolves.toEqual(settings);
+    await expect(api.persistence.getClientSettings()).resolves.toEqual(
+      settings,
+    );
   });
 });

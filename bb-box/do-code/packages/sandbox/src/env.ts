@@ -46,10 +46,17 @@ function fileError(error: unknown, path: string): FileError {
 }
 
 function info(path: string, stat: FileStat): FileInfo {
-  return { name: basename(path), path, kind: stat.kind, size: stat.size, mtimeMs: stat.mtimeMs };
+  return {
+    name: basename(path),
+    path,
+    kind: stat.kind,
+    size: stat.size,
+    mtimeMs: stat.mtimeMs,
+  };
 }
 
-const aborted = (path: string) => new FileError("aborted", "The operation was aborted", path);
+const aborted = (path: string) =>
+  new FileError("aborted", "The operation was aborted", path);
 
 const isCount = (value: number) => Number.isSafeInteger(value) && value >= 0;
 
@@ -62,7 +69,8 @@ function splitLines(text: string): { text: string; terminated: boolean }[] {
   for (;;) {
     const end = text.indexOf("\n", start);
     if (end === -1) {
-      if (start < text.length) lines.push({ text: text.slice(start), terminated: false });
+      if (start < text.length)
+        lines.push({ text: text.slice(start), terminated: false });
       return lines;
     }
     lines.push({ text: text.slice(start, end), terminated: true });
@@ -83,12 +91,14 @@ export class SandboxEnv implements ExecutionEnv {
   constructor(sandbox: Sandbox, cwd?: string) {
     this.#sandbox = sandbox;
     this.id = sandbox.id;
-    this.cwd = cwd === undefined ? sandbox.home : resolvePosix(sandbox.home, cwd);
+    this.cwd =
+      cwd === undefined ? sandbox.home : resolvePosix(sandbox.home, cwd);
   }
 
   #resolve(path: string): string {
     if (path === "~") return this.#sandbox.home;
-    if (path.startsWith("~/")) return resolvePosix(this.#sandbox.home, path.slice(2));
+    if (path.startsWith("~/"))
+      return resolvePosix(this.#sandbox.home, path.slice(2));
     return resolvePosix(this.cwd, path);
   }
 
@@ -110,7 +120,10 @@ export class SandboxEnv implements ExecutionEnv {
    * is followed by a look at its parent, and tried once more if that was missing; a write
    * whose parent was missing cannot have written anything.
    */
-  async #writeCreatingParent(absolute: string, data: Uint8Array): Promise<void> {
+  async #writeCreatingParent(
+    absolute: string,
+    data: Uint8Array,
+  ): Promise<void> {
     try {
       await this.#sandbox.fs.writeFile(absolute, data);
       return;
@@ -137,7 +150,9 @@ export class SandboxEnv implements ExecutionEnv {
     );
   }
 
-  async openTextLineReader(path: string): Promise<Result<TextLineReader, FileError>> {
+  async openTextLineReader(
+    path: string,
+  ): Promise<Result<TextLineReader, FileError>> {
     const text = await this.readTextFile(path);
     if (!text.ok) return text;
     const lines = splitLines(text.value);
@@ -155,7 +170,11 @@ export class SandboxEnv implements ExecutionEnv {
     const text = await this.readTextFile(path);
     if (!text.ok) return text;
     const lines = splitLines(text.value).map((line) => line.text);
-    return ok(options?.maxLines === undefined ? lines : lines.slice(0, options.maxLines));
+    return ok(
+      options?.maxLines === undefined
+        ? lines
+        : lines.slice(0, options.maxLines),
+    );
   }
 
   readBinaryFile(path: string): Promise<Result<Uint8Array, FileError>> {
@@ -163,12 +182,17 @@ export class SandboxEnv implements ExecutionEnv {
   }
 
   /** The file at `path` and what it is, following a symbolic link there unless told not to. */
-  async #entry(absolute: string, noFollow = false): Promise<{ path: string; stat: FileStat }> {
-    const missing = () => new SandboxError("not_found", `No such file: ${absolute}`);
+  async #entry(
+    absolute: string,
+    noFollow = false,
+  ): Promise<{ path: string; stat: FileStat }> {
+    const missing = () =>
+      new SandboxError("not_found", `No such file: ${absolute}`);
     const stat = await this.#sandbox.fs.stat(absolute);
     if (stat === undefined) throw missing();
     if (stat.kind !== "symlink") return { path: absolute, stat };
-    if (noFollow) throw new SandboxError("invalid", `Is a symbolic link: ${absolute}`);
+    if (noFollow)
+      throw new SandboxError("invalid", `Is a symbolic link: ${absolute}`);
     const path = await this.#sandbox.fs.realpath(absolute);
     const target = await this.#sandbox.fs.stat(path);
     if (target === undefined) throw missing();
@@ -191,11 +215,16 @@ export class SandboxEnv implements ExecutionEnv {
       // trip instead of two. What is read is used only when the look says it is the file.
       const early = this.#sandbox.fs.readFile(absolute);
       early.catch(() => {});
-      const { path: target, stat } = await this.#entry(absolute, options?.noFollow);
+      const { path: target, stat } = await this.#entry(
+        absolute,
+        options?.noFollow,
+      );
       if (stat.kind === "directory") {
         throw new SandboxError("is_directory", `Is a directory: ${absolute}`);
       }
-      const bytes = await (target === absolute ? early : this.#sandbox.fs.readFile(target));
+      const bytes = await (target === absolute
+        ? early
+        : this.#sandbox.fs.readFile(target));
       return { bytes, mtimeMs: stat.mtimeMs };
     });
     if (!opened.ok) return opened;
@@ -211,13 +240,17 @@ export class SandboxEnv implements ExecutionEnv {
       info: async (context) => {
         const error = check(context);
         if (error !== undefined) return err(error);
-        return ok(info(absolute, { kind: "file", size: bytes.length, mtimeMs }));
+        return ok(
+          info(absolute, { kind: "file", size: bytes.length, mtimeMs }),
+        );
       },
       read: async (offset, length, context) => {
         const error = check(context);
         if (error !== undefined) return err(error);
         if (!isCount(offset) || !isCount(length)) {
-          return err(new FileError("invalid", "Invalid offset or length", absolute));
+          return err(
+            new FileError("invalid", "Invalid offset or length", absolute),
+          );
         }
         return ok(bytes.slice(offset, offset + length));
       },
@@ -229,7 +262,9 @@ export class SandboxEnv implements ExecutionEnv {
           scanner.push(bytes);
           return ok(scanner.finish());
         } catch (error) {
-          return err(new FileError("invalid", toError(error).message, absolute));
+          return err(
+            new FileError("invalid", toError(error).message, absolute),
+          );
         }
       },
       close: async () => {
@@ -239,17 +274,25 @@ export class SandboxEnv implements ExecutionEnv {
   }
 
   /** Missing parent directories are created, as the write tool promises. */
-  writeFile(path: string, content: string | Uint8Array): Promise<Result<void, FileError>> {
+  writeFile(
+    path: string,
+    content: string | Uint8Array,
+  ): Promise<Result<void, FileError>> {
     return this.#file(path, async (absolute) => {
-      const data = typeof content === "string" ? encoder.encode(content) : content;
+      const data =
+        typeof content === "string" ? encoder.encode(content) : content;
       await this.#writeCreatingParent(absolute, data);
       await this.#sandbox.flush();
     });
   }
 
-  appendFile(path: string, content: string | Uint8Array): Promise<Result<void, FileError>> {
+  appendFile(
+    path: string,
+    content: string | Uint8Array,
+  ): Promise<Result<void, FileError>> {
     return this.#file(path, async (absolute) => {
-      const addition = typeof content === "string" ? encoder.encode(content) : content;
+      const addition =
+        typeof content === "string" ? encoder.encode(content) : content;
       const existing = (await this.#sandbox.fs.stat(absolute))
         ? await this.#sandbox.fs.readFile(absolute)
         : new Uint8Array();
@@ -275,7 +318,10 @@ export class SandboxEnv implements ExecutionEnv {
     return this.#file(path, () => this.#sandbox.flush());
   }
 
-  async renameFile(source: string, destination: string): Promise<Result<void, FileError>> {
+  async renameFile(
+    source: string,
+    destination: string,
+  ): Promise<Result<void, FileError>> {
     return this.#file(source, async (absolute) => {
       await this.#sandbox.fs.rename(absolute, this.#resolve(destination));
       await this.#sandbox.flush();
@@ -285,7 +331,8 @@ export class SandboxEnv implements ExecutionEnv {
   fileInfo(path: string): Promise<Result<FileInfo, FileError>> {
     return this.#file(path, async (absolute) => {
       const stat = await this.#sandbox.fs.stat(absolute);
-      if (stat === undefined) throw new SandboxError("not_found", `No such file: ${absolute}`);
+      if (stat === undefined)
+        throw new SandboxError("not_found", `No such file: ${absolute}`);
       return info(absolute, stat);
     });
   }
@@ -302,7 +349,10 @@ export class SandboxEnv implements ExecutionEnv {
    * A sandbox lists a directory in one go, so the first page asks for the listing and later pages
    * are cut from it.
    */
-  async openDirReader(path: string, context: Context): Promise<Result<DirReader, FileError>> {
+  async openDirReader(
+    path: string,
+    context: Context,
+  ): Promise<Result<DirReader, FileError>> {
     const absolute = this.#resolve(path);
     if (context.abortSignal?.aborted) return err(aborted(absolute));
     const opened = await this.#file(path, async () => {
@@ -317,10 +367,15 @@ export class SandboxEnv implements ExecutionEnv {
     let closed = false;
     return ok({
       next: async (maxEntries, context) => {
-        if (closed) return err(new FileError("invalid", "The reader is closed", absolute));
+        if (closed)
+          return err(
+            new FileError("invalid", "The reader is closed", absolute),
+          );
         if (context.abortSignal?.aborted) return err(aborted(absolute));
         if (!Number.isSafeInteger(maxEntries) || maxEntries <= 0) {
-          return err(new FileError("invalid", "Invalid number of entries", absolute));
+          return err(
+            new FileError("invalid", "Invalid number of entries", absolute),
+          );
         }
         if (entries === undefined) {
           try {
@@ -345,7 +400,12 @@ export class SandboxEnv implements ExecutionEnv {
    * machine on a timer would keep it awake. Nothing here loads its resources from a watched tree.
    */
   async watch(): Promise<Result<FileWatcher, FileError>> {
-    return err(new FileError("not_supported", "This computer cannot be watched for file changes"));
+    return err(
+      new FileError(
+        "not_supported",
+        "This computer cannot be watched for file changes",
+      ),
+    );
   }
 
   canonicalPath(path: string): Promise<Result<string, FileError>> {
@@ -364,7 +424,9 @@ export class SandboxEnv implements ExecutionEnv {
     options: { recursive?: boolean } | undefined,
   ): Promise<Result<void, FileError>> {
     return this.#file(path, async (absolute) => {
-      await this.#sandbox.fs.mkdir(absolute, { recursive: options?.recursive ?? false });
+      await this.#sandbox.fs.mkdir(absolute, {
+        recursive: options?.recursive ?? false,
+      });
       await this.#sandbox.flush();
     });
   }
@@ -387,7 +449,9 @@ export class SandboxEnv implements ExecutionEnv {
     return `/tmp/${prefix}${unique}${suffix}`;
   }
 
-  createTempDir(prefix: string | undefined): Promise<Result<string, FileError>> {
+  createTempDir(
+    prefix: string | undefined,
+  ): Promise<Result<string, FileError>> {
     const path = this.#temporaryName(prefix ?? "tmp-", "");
     return this.#file(path, async (absolute) => {
       await this.#sandbox.fs.mkdir(absolute, { recursive: true });
@@ -398,7 +462,10 @@ export class SandboxEnv implements ExecutionEnv {
   createTempFile(
     options: { prefix?: string; suffix?: string } | undefined,
   ): Promise<Result<string, FileError>> {
-    const path = this.#temporaryName(options?.prefix ?? "tmp-", options?.suffix ?? "");
+    const path = this.#temporaryName(
+      options?.prefix ?? "tmp-",
+      options?.suffix ?? "",
+    );
     return this.#file(path, async (absolute) => {
       await this.#sandbox.fs.mkdir("/tmp", { recursive: true });
       await this.#sandbox.fs.writeFile(absolute, new Uint8Array());
@@ -418,9 +485,15 @@ export class SandboxEnv implements ExecutionEnv {
     if (typeof command !== "string") {
       const [program] = command;
       if (program === undefined) {
-        return err(new ExecutionError("spawn_error", "Empty argv: no program to run"));
+        return err(
+          new ExecutionError("spawn_error", "Empty argv: no program to run"),
+        );
       }
-      const result = await this.exec(command.map(quote).join(" "), options, context);
+      const result = await this.exec(
+        command.map(quote).join(" "),
+        options,
+        context,
+      );
       // 127 is what a shell answers for a program it cannot find, and what a program may answer
       // for itself.
       if (!result.ok || result.value.exitCode !== 127) return result;
@@ -436,7 +509,10 @@ export class SandboxEnv implements ExecutionEnv {
     const timeout = options?.timeout;
     if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0)) {
       return err(
-        new ExecutionError("timeout", "Invalid timeout: must be a finite number of seconds"),
+        new ExecutionError(
+          "timeout",
+          "Invalid timeout: must be a finite number of seconds",
+        ),
       );
     }
     let callbackError: Error | undefined;
@@ -451,7 +527,8 @@ export class SandboxEnv implements ExecutionEnv {
         onOutput: (text) => {
           bytes += text.length;
           lines += text.split("\n").length - 1;
-          if (callbackError !== undefined || options?.onOutput === undefined) return;
+          if (callbackError !== undefined || options?.onOutput === undefined)
+            return;
           try {
             // A sandbox reports what a command printed as one stream.
             options.onOutput(text, context, { stream: "stdout" });
@@ -462,13 +539,25 @@ export class SandboxEnv implements ExecutionEnv {
       });
       await this.#sandbox.flush();
       if (callbackError !== undefined) {
-        return err(new ExecutionError("callback_error", callbackError.message, callbackError));
+        return err(
+          new ExecutionError(
+            "callback_error",
+            callbackError.message,
+            callbackError,
+          ),
+        );
       }
       // Output past the thresholds is kept whole in a file, as the bash tool only retains a window.
       let spillPath: string | undefined;
       const spill = options?.spill;
-      if (spill !== undefined && (bytes > spill.afterBytes || lines > spill.afterLines)) {
-        const created = await this.createTempFile({ prefix: "output-", suffix: ".log" });
+      if (
+        spill !== undefined &&
+        (bytes > spill.afterBytes || lines > spill.afterLines)
+      ) {
+        const created = await this.createTempFile({
+          prefix: "output-",
+          suffix: ".log",
+        });
         if (created.ok) {
           const written = await this.writeFile(created.value, outcome.output);
           if (written.ok) spillPath = created.value;
@@ -480,7 +569,10 @@ export class SandboxEnv implements ExecutionEnv {
         return err(error);
       }
       if (outcome.timedOut) {
-        const error = new ExecutionError("timeout", `Command timed out after ${timeout} seconds`);
+        const error = new ExecutionError(
+          "timeout",
+          `Command timed out after ${timeout} seconds`,
+        );
         error.spillPath = spillPath;
         return err(error);
       }

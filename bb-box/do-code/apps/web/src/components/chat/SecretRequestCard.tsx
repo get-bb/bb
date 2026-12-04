@@ -4,7 +4,10 @@ import {
   secretRequestNames,
   type SecretRequestItem,
 } from "~/model/secretRequest";
-import { isAtomCommandInterrupted, squashAtomCommandFailure } from "~/model/state/atomCommand";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "~/model/state/atomCommand";
 import type { OrchestrationV2ProjectedTurnItem } from "@do-code/shared/types";
 import { CheckIcon, LockIcon, MinusIcon, ShieldCheckIcon } from "~/lib/icons";
 import { useId, useRef, useState, type FormEvent } from "react";
@@ -27,7 +30,8 @@ export function SecretRequestCard(props: {
   const names = secretRequestNames(item);
   const display = secretRequestDisplay(item, props.visibility);
   // As approvals are for a reader, whose composer is not mounted: asked, and not theirs to answer.
-  const readOnly = display.kind === "pending" && accessOf(people, threadId) === "read";
+  const readOnly =
+    display.kind === "pending" && accessOf(people, threadId) === "read";
   if (display.kind !== "pending" || readOnly || names.length === 0) {
     const Icon =
       display.kind === "answered"
@@ -135,7 +139,8 @@ function SecretRequestForm(props: {
     >
       <div className="flex min-w-0 flex-col gap-1">
         <p className="text-sm font-medium text-foreground">
-          The agent asks for {names.length === 1 ? "a secret" : `${names.length} secrets`}
+          The agent asks for{" "}
+          {names.length === 1 ? "a secret" : `${names.length} secrets`}
         </p>
         {item.purpose === "" ? null : (
           <p className="text-sm text-muted-foreground">{item.purpose}</p>
@@ -170,13 +175,21 @@ function SecretRequestForm(props: {
             value={typed[name] ?? ""}
             isDisabled={submitting}
             aria-invalid={error !== null || undefined}
-            aria-describedby={error !== null ? `${privacyId} ${errorId}` : privacyId}
-            onChange={(value) => setTyped((current) => ({ ...current, [name]: value }))}
+            aria-describedby={
+              error !== null ? `${privacyId} ${errorId}` : privacyId
+            }
+            onChange={(value) =>
+              setTyped((current) => ({ ...current, [name]: value }))
+            }
           />
         ))}
       </div>
       {error !== null ? (
-        <p id={errorId} role="alert" className="text-xs text-destructive-foreground">
+        <p
+          id={errorId}
+          role="alert"
+          className="text-xs text-destructive-foreground"
+        >
           {error}
         </p>
       ) : null}

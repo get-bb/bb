@@ -9,7 +9,11 @@ export const MONTHS_KEPT = 36;
  * What was spent: tokens in (cached ones included, since they are paid for too), tokens out, and
  * US dollars.
  */
-const tally = { input: Type.Number(), output: Type.Number(), cost: Type.Number() };
+const tally = {
+  input: Type.Number(),
+  output: Type.Number(),
+  cost: Type.Number(),
+};
 export const TallyShape = Type.Object(tally);
 export type Tally = Static<typeof TallyShape>;
 
@@ -25,7 +29,11 @@ export const ModelDeltaShape = Type.Object({
    * the deployment. Only what the deployment paid counts against a spend limit.
    */
   paidBy: Type.Optional(
-    Type.Union([Type.Literal("personal"), Type.Literal("workspace"), Type.Literal("deployment")]),
+    Type.Union([
+      Type.Literal("personal"),
+      Type.Literal("workspace"),
+      Type.Literal("deployment"),
+    ]),
   ),
 });
 export type ModelDelta = Static<typeof ModelDeltaShape>;
@@ -35,7 +43,11 @@ export const BudgetShape = Type.Object({
   /** US dollars a calendar month (UTC). Null is no limit. */
   monthlyUsd: Type.Union([Type.Number(), Type.Null()]),
   /** `workspace`: set for this server. `default`: the deployment's. `none`: no limit. */
-  source: Type.Union([Type.Literal("workspace"), Type.Literal("default"), Type.Literal("none")]),
+  source: Type.Union([
+    Type.Literal("workspace"),
+    Type.Literal("default"),
+    Type.Literal("none"),
+  ]),
   spentUsd: Type.Number(),
   /** Never below zero. Null when there is no limit. */
   remainingUsd: Type.Union([Type.Number(), Type.Null()]),
@@ -117,7 +129,9 @@ export const usage = contract("usage", {
     audit: false,
     input: Type.Object({
       /** `YYYY-MM` (UTC). Absent, the current month. */
-      month: Type.Optional(Type.String({ pattern: "^\\d{4}-(0[1-9]|1[0-2])$" })),
+      month: Type.Optional(
+        Type.String({ pattern: "^\\d{4}-(0[1-9]|1[0-2])$" }),
+      ),
     }),
     output: SummaryShape,
     description:
@@ -137,10 +151,14 @@ export const usage = contract("usage", {
     kind: "write",
     allow: "owner",
     input: Type.Object({
-      monthlyUsd: Type.Union([Type.Number({ minimum: 0, maximum: 1_000_000_000 }), Type.Null()]),
+      monthlyUsd: Type.Union([
+        Type.Number({ minimum: 0, maximum: 1_000_000_000 }),
+        Type.Null(),
+      ]),
     }),
     output: Left,
-    description: "Set the spend limit for a calendar month, in US dollars. Null is no limit",
+    description:
+      "Set the spend limit for a calendar month, in US dollars. Null is no limit",
     doors: { http: { method: "PUT", path: "/usage/budget" } },
   }),
   setLimits: op({
@@ -150,10 +168,16 @@ export const usage = contract("usage", {
     input: Type.Object({
       // One that is left out stays as it is, so that either can be set by itself.
       perRoundUsd: Type.Optional(
-        Type.Union([Type.Number({ minimum: 0, maximum: 1_000_000_000 }), Type.Null()]),
+        Type.Union([
+          Type.Number({ minimum: 0, maximum: 1_000_000_000 }),
+          Type.Null(),
+        ]),
       ),
       perThreadUsd: Type.Optional(
-        Type.Union([Type.Number({ minimum: 0, maximum: 1_000_000_000 }), Type.Null()]),
+        Type.Union([
+          Type.Number({ minimum: 0, maximum: 1_000_000_000 }),
+          Type.Null(),
+        ]),
       ),
     }),
     output: Left,

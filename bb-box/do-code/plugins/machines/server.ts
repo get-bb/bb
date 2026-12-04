@@ -1,4 +1,11 @@
-import { definePlugin, doc, fail, OpError, threadHost, timeline } from "@do-code/plugin";
+import {
+  definePlugin,
+  doc,
+  fail,
+  OpError,
+  threadHost,
+  timeline,
+} from "@do-code/plugin";
 import {
   defineExtension,
   defineTool,
@@ -90,7 +97,11 @@ type MachineRow = {
  * `given`: the computer the thread's starter works on by default, which the thread works on
  * until it settles on another (see `startersMachines`). It is said of one machine at most.
  */
-type UsableMachine = Machine & { machineKey: string; home: string | null; given?: boolean };
+type UsableMachine = Machine & {
+  machineKey: string;
+  home: string | null;
+  given?: boolean;
+};
 /** A machine as it is put to people: without what only reaching it needs. */
 const shown = ({
   machineKey: _key,
@@ -103,10 +114,14 @@ const shown = ({
  * was given, else the first that may be picked without being named. A thread that settled on a
  * machine it can no longer use has none: it never moves to another by itself.
  */
-const workingOf = (list: UsableMachine[], settled: string | null): UsableMachine | undefined =>
+const workingOf = (
+  list: UsableMachine[],
+  settled: string | null,
+): UsableMachine | undefined =>
   settled !== null
     ? list.find((one) => one.id === settled)
-    : (list.find((one) => one.given === true) ?? list.find(rules.pickedUnnamed));
+    : (list.find((one) => one.given === true) ??
+      list.find(rules.pickedUnnamed));
 type Target = MachineTarget & { machine: UsableMachine };
 
 /**
@@ -151,10 +166,14 @@ const failed = (text: string): ToolExecutionResult => ({
 export function attachmentFileName(name: string): string {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is taken out
   const safe = name.replace(/[\\/\u0000-\u001f\u007f]/g, "_").trim();
-  return safe === "" || safe === "." || safe === ".." ? "file" : safe.slice(0, 200);
+  return safe === "" || safe === "." || safe === ".."
+    ? "file"
+    : safe.slice(0, 200);
 }
 
-const said = (text: string): ToolExecutionResult => ({ output: [{ type: "text", text }] });
+const said = (text: string): ToolExecutionResult => ({
+  output: [{ type: "text", text }],
+});
 
 /** A call that did nothing: refused, or with nowhere to run. The page says it did not run. */
 const refused = (text: string): ToolExecutionResult => ({
@@ -172,23 +191,29 @@ const offline = (machine: Machine): string | undefined =>
 
 /** `read` as pi-durable describes it, with what is sent of a long file as it is here. */
 const READ_DESCRIPTION = `Read the contents of a file. Supports text files and images (jpg, png, gif, webp). Images are sent as attachments. Text is read up to 2000 lines or 50KB, and of that you are sent at most ${OUTPUT_CAP_CHARS / 1000}k characters: the start and the end, with the lines left out named between them. Use offset/limit to read a part of a large file, and search it (grep) to find the part you need.`;
-const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const reason = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
 
 /**
  * What was written to each machine for this thread from the credential store: each file's path
  * and a digest of it, by machine id, so that a file is written once and again when it changes.
  */
-const CredentialFilesDoc = doc<{ written: Record<string, Record<string, string>> }>(
-  "machines.credential-files",
-  () => ({ written: {} }),
-);
+const CredentialFilesDoc = doc<{
+  written: Record<string, Record<string, string>>;
+}>("machines.credential-files", () => ({ written: {} }));
 
 /** The threads asking to use somebody's machine, until its owner answers. */
 const RequestsDoc = doc<{
   requests: Record<
     string,
     // `machineId`: the computer asked for, by its id (absent in one asked before ids were kept).
-    { id: string; machineId?: string; machine: string; reason: string; createdAt: number }
+    {
+      id: string;
+      machineId?: string;
+      machine: string;
+      reason: string;
+      createdAt: number;
+    }
   >;
 }>("machines.requests", () => ({ requests: {} }));
 
@@ -209,7 +234,8 @@ export const machinesPlugin = definePlugin({
   manifest: {
     id: "machines",
     name: "Machines",
-    description: "The machines threads work on, and the file and shell tools' way onto them.",
+    description:
+      "The machines threads work on, and the file and shell tools' way onto them.",
     core: true,
   },
   contracts: [machines],
@@ -267,17 +293,25 @@ export const machinesPlugin = definePlugin({
             ? true
             : config.sandboxKinds === undefined
               ? connector.lacks?.() === undefined
-              : config.sandboxKinds.includes(connector.id) && connector.lacks?.() === undefined,
+              : config.sandboxKinds.includes(connector.id) &&
+                connector.lacks?.() === undefined,
         );
 
     const toMachine = (row: MachineRow): UsableMachine => {
       const connector = connectorOf(row.kind);
       // The traits it was made with stand, whatever its connector says now.
       const traits: ConnectorTraits =
-        row.traits === null ? (connector?.traits ?? DIRECT_SANDBOX) : JSON.parse(row.traits);
+        row.traits === null
+          ? (connector?.traits ?? DIRECT_SANDBOX)
+          : JSON.parse(row.traits);
       const owner = (row.owner ??
-        (traits.provision === "enrolled" ? `user:${row.owner_id}` : "workspace")) as MachineOwner;
-      const report = row.report === null ? undefined : (JSON.parse(row.report) as MachineReport);
+        (traits.provision === "enrolled"
+          ? `user:${row.owner_id}`
+          : "workspace")) as MachineOwner;
+      const report =
+        row.report === null
+          ? undefined
+          : (JSON.parse(row.report) as MachineReport);
       return {
         id: row.id,
         name: row.name,
@@ -287,10 +321,15 @@ export const machinesPlugin = definePlugin({
         owner,
         ...(row.external_id === null ? {} : { externalId: row.external_id }),
         ownerId: row.owner_id === "" ? null : row.owner_id,
-        personal: rules.neverByDefault({ traits, owner }) && owner.startsWith("user:"),
-        realPrograms: report?.capabilities.realPrograms ?? connector?.realPrograms ?? true,
+        personal:
+          rules.neverByDefault({ traits, owner }) && owner.startsWith("user:"),
+        realPrograms:
+          report?.capabilities.realPrograms ?? connector?.realPrograms ?? true,
         readOnly: row.read_only === 1,
-        shared: owner === "workspace" ? true : owner.startsWith("user:") && row.shared === 1,
+        shared:
+          owner === "workspace"
+            ? true
+            : owner.startsWith("user:") && row.shared === 1,
         ...(report === undefined ? {} : { report }),
         createdAt: row.created_at,
         machineKey: row.machine_key ?? row.id,
@@ -338,28 +377,38 @@ export const machinesPlugin = definePlugin({
         await db.batch([
           { sql: "DELETE FROM docode_computers WHERE id = ?", params: [id] },
           { sql: "DELETE FROM machines_facts WHERE id = ?", params: [id] },
-          { sql: "DELETE FROM machines_grants WHERE machine_id = ?", params: [id] },
+          {
+            sql: "DELETE FROM machines_grants WHERE machine_id = ?",
+            params: [id],
+          },
         ]);
       };
       const freeName = async (wanted: string): Promise<string> => {
         const taken = new Set(
-          (await db.all<{ name: string }>("SELECT name FROM docode_computers")).map((row) =>
-            row.name.toLowerCase(),
-          ),
+          (
+            await db.all<{ name: string }>("SELECT name FROM docode_computers")
+          ).map((row) => row.name.toLowerCase()),
         );
         let name = wanted;
-        for (let suffix = 2; taken.has(name.toLowerCase()); suffix++) name = `${wanted}-${suffix}`;
+        for (let suffix = 2; taken.has(name.toLowerCase()); suffix++)
+          name = `${wanted}-${suffix}`;
         return name;
       };
       /** A thread, and the threads above it: a sub-thread works where its parent does. */
       const lineageOf = async (threadId: string) => {
-        const thread = await db.get<{ created_by: string | null; parent_id: string | null }>(
+        const thread = await db.get<{
+          created_by: string | null;
+          parent_id: string | null;
+        }>(
           "SELECT created_by, parent_id FROM docode_threads WHERE id = ?",
           threadId,
         );
         if (thread === undefined) return undefined;
         const lineage = [threadId];
-        for (let parent = thread.parent_id; parent !== null && lineage.length < 10;) {
+        for (
+          let parent = thread.parent_id;
+          parent !== null && lineage.length < 10;
+        ) {
           lineage.push(parent);
           const above = await db.get<{ parent_id: string | null }>(
             "SELECT parent_id FROM docode_threads WHERE id = ?",
@@ -373,14 +422,18 @@ export const machinesPlugin = definePlugin({
       /** The connector threads get their own sandbox from: the owner's choice, or ours. */
       const defaultOf = async (): Promise<string> => {
         await ready();
-        const chosen = await db.get<{ kind: string }>("SELECT kind FROM machines_default");
+        const chosen = await db.get<{ kind: string }>(
+          "SELECT kind FROM machines_default",
+        );
         // A choice whose connector the deployment no longer offers is no choice.
-        return chosen !== undefined && (chosen.kind === NONE || givesAThreadOne(chosen.kind))
+        return chosen !== undefined &&
+          (chosen.kind === NONE || givesAThreadOne(chosen.kind))
           ? chosen.kind
           : config.sandbox;
       };
       /** Whether a kind is one a thread with no machine can be given: built in, or started. */
-      const givesAThreadOne = (kind: string): boolean => connectorOf(kind) !== null;
+      const givesAThreadOne = (kind: string): boolean =>
+        connectorOf(kind) !== null;
 
       bb.implement(machines.kinds, async () => {
         const kinds: MachineKind[] = offered().map((connector) => ({
@@ -403,7 +456,10 @@ export const machinesPlugin = definePlugin({
       // The owner's alone, which the contract says (`allow`).
       bb.implement(machines.setDefault, async ({ kind }, { caller }) => {
         if (caller.door === "agent") {
-          throw new OpError("forbidden", "Only a person chooses where threads get a sandbox");
+          throw new OpError(
+            "forbidden",
+            "Only a person chooses where threads get a sandbox",
+          );
         }
         await ready();
         if (kind === null) {
@@ -432,10 +488,17 @@ export const machinesPlugin = definePlugin({
       const holders = () =>
         everyConnector().flatMap((connector) =>
           connector.held !== undefined
-            ? [{ id: connector.id, traits: connector.traits, held: connector.held }]
+            ? [
+                {
+                  id: connector.id,
+                  traits: connector.traits,
+                  held: connector.held,
+                },
+              ]
             : [],
         );
-      const nameOf = async (member: string) => (await bb.person(member))?.name ?? member;
+      const nameOf = async (member: string) =>
+        (await bb.person(member))?.name ?? member;
       /** A held computer as Do Code puts a machine to people. */
       const heldMachine = async (
         holder: { id: string; traits: ConnectorTraits },
@@ -448,7 +511,10 @@ export const machinesPlugin = definePlugin({
         traits: holder.traits,
         owner: `user:${one.owner}`,
         ownerId: one.owner,
-        personal: rules.neverByDefault({ traits: holder.traits, owner: `user:${one.owner}` }),
+        personal: rules.neverByDefault({
+          traits: holder.traits,
+          owner: `user:${one.owner}`,
+        }),
         realPrograms: true,
         readOnly: one.readOnly,
         shared: one.shared,
@@ -478,7 +544,9 @@ export const machinesPlugin = definePlugin({
       });
       bb.implement(machines.list, async (_input, { caller }) => {
         await ready();
-        const rows = await db.all<MachineRow>(`${select} ORDER BY c.created_at`);
+        const rows = await db.all<MachineRow>(
+          `${select} ORDER BY c.created_at`,
+        );
         const listed = rows.map(toMachine).filter((machine) =>
           // The server's machines and what people share; a person's own.
           machine.owner.startsWith("user:")
@@ -494,7 +562,9 @@ export const machinesPlugin = definePlugin({
             }
           }
         }
-        return { machines: [...(await Promise.all(listed.map(shown))), ...held] };
+        return {
+          machines: [...(await Promise.all(listed.map(shown))), ...held],
+        };
       });
 
       /** Make a machine's row, with what the rules will go by. */
@@ -542,7 +612,9 @@ export const machinesPlugin = definePlugin({
             `${connector.label} is one thread's alone: every thread already has its own.`,
           );
         }
-        const base = (input.name ?? connector.id).trim().replace(/\s+/g, "-") || connector.id;
+        const base =
+          (input.name ?? connector.id).trim().replace(/\s+/g, "-") ||
+          connector.id;
         const about = {
           ownerId: caller.user,
           name: await freeName(base),
@@ -556,24 +628,34 @@ export const machinesPlugin = definePlugin({
       bb.implement(machines.run, async (input, { signal }) => {
         const row = await rowOf(input.machineId);
         const machine = row === undefined ? undefined : toMachine(row);
-        if (machine === undefined) return fail("not_found", "There is no such machine");
+        if (machine === undefined)
+          return fail("not_found", "There is no such machine");
         // A computer of someone who is no longer a member is not run on.
         const member =
           !machine.owner.startsWith("user:") ||
-          (machine.ownerId !== null && (await isMember(db as never, machine.ownerId)));
+          (machine.ownerId !== null &&
+            (await isMember(db as never, machine.ownerId)));
         if (!member) return fail("not_found", "There is no such machine");
-        if (machine.readOnly) return fail("conflict", `${machine.name} is read-only`);
+        if (machine.readOnly)
+          return fail("conflict", `${machine.name} is read-only`);
         if (!machine.realPrograms)
           return fail("unavailable", `${machine.name} cannot run commands`);
         const connector = connectorOf(machine.connector);
         const sandbox =
           connector !== null && connector.perThread !== true
-            ? connector.open(machine.machineKey, null, { name: machine.name, home: machine.home })
+            ? connector.open(machine.machineKey, null, {
+                name: machine.name,
+                home: machine.home,
+              })
             : undefined;
-        if (sandbox === undefined) return fail("unavailable", `${machine.name} cannot be reached`);
+        if (sandbox === undefined)
+          return fail("unavailable", `${machine.name} cannot be reached`);
         const outcome = await sandbox.exec(input.command, {
           cwd: input.cwd ?? sandbox.home,
-          timeoutMs: Math.min(input.timeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS, MAX_EXEC_TIMEOUT_MS),
+          timeoutMs: Math.min(
+            input.timeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS,
+            MAX_EXEC_TIMEOUT_MS,
+          ),
           signal,
         });
         await sandbox.flush();
@@ -617,12 +699,18 @@ export const machinesPlugin = definePlugin({
         const known =
           machine !== undefined &&
           caller.user !== null &&
-          (!machine.owner.startsWith("user:") || machine.ownerId === caller.user || machine.shared);
+          (!machine.owner.startsWith("user:") ||
+            machine.ownerId === caller.user ||
+            machine.shared);
         if (machine === undefined || (!known && !ofThread)) {
           return fail("not_found", "There is no such machine");
         }
         // Whoever added a machine may remove it, and so may the owner.
-        if (!ofThread && caller.role === "member" && row!.owner_id !== caller.user) {
+        if (
+          !ofThread &&
+          caller.role === "member" &&
+          row!.owner_id !== caller.user
+        ) {
           throw new OpError(
             "forbidden",
             "Only whoever added a machine, or the owner, can delete it",
@@ -637,7 +725,9 @@ export const machinesPlugin = definePlugin({
         const thread = await lineageOf(threadId);
         if (thread === undefined) return undefined;
         await ready();
-        const rows = await db.all<MachineRow>(`${select} ORDER BY c.created_at`);
+        const rows = await db.all<MachineRow>(
+          `${select} ORDER BY c.created_at`,
+        );
         const granted = new Set(
           (
             await db.all<{ machine_id: string }>(
@@ -679,7 +769,9 @@ export const machinesPlugin = definePlugin({
           const theirs =
             thread.created_by === null
               ? []
-              : await fallback.startersMachines(thread.created_by).catch(() => []);
+              : await fallback
+                  .startersMachines(thread.created_by)
+                  .catch(() => []);
           return {
             machines: [
               ...theirs.map((one, at): UsableMachine => ({
@@ -720,7 +812,13 @@ export const machinesPlugin = definePlugin({
                 sql: `INSERT OR IGNORE INTO docode_computers (id, owner_id, kind, name, platform,
                         hostname, machine_key, read_only, shared, created_at)
                       VALUES (?, ?, ?, 'machine', 'linux', '', ?, 0, 1, ?)`,
-                params: [id, thread.created_by ?? "", fallback.id, id, bb.now()],
+                params: [
+                  id,
+                  thread.created_by ?? "",
+                  fallback.id,
+                  id,
+                  bb.now(),
+                ],
               },
               {
                 sql: "INSERT OR IGNORE INTO machines_facts (id, traits, owner) VALUES (?, ?, 'workspace')",
@@ -761,7 +859,9 @@ export const machinesPlugin = definePlugin({
       bb.implement(machines.overview, async ({ threadId }) => {
         const found = await reach(threadId);
         if (found === undefined) return { machines: [] };
-        const { machines: usable } = await bb.call(machines.usable, { threadId });
+        const { machines: usable } = await bb.call(machines.usable, {
+          threadId,
+        });
         // Who is working where: what the other live threads have on their lists.
         const others = await db.all<{ id: string; title: string }>(
           `SELECT id, title FROM docode_threads WHERE archived_at IS NULL
@@ -772,7 +872,8 @@ export const machinesPlugin = definePlugin({
         // that asks may read it: a private thread's title and folders stay out of the others.
         const named: typeof others = [];
         for (const other of others) {
-          if (await readableFrom(db as never, other.id, threadId)) named.push(other);
+          if (await readableFrom(db as never, other.id, threadId))
+            named.push(other);
         }
         const working = new Map<string, ListedMachine["working"]>();
         await Promise.all(
@@ -783,11 +884,19 @@ export const machinesPlugin = definePlugin({
               .catch(() => []);
             const where = new Map<string, string[]>();
             for (const resource of list) {
-              const data = resource.data as { machine?: unknown; path?: unknown } | null;
-              if (!["folder", "worktree", "repository"].includes(resource.kind)) continue;
+              const data = resource.data as {
+                machine?: unknown;
+                path?: unknown;
+              } | null;
+              if (!["folder", "worktree", "repository"].includes(resource.kind))
+                continue;
               if (typeof data?.machine !== "string") continue;
-              const path = typeof data.path === "string" ? data.path : resource.title;
-              where.set(data.machine, [...(where.get(data.machine) ?? []), path]);
+              const path =
+                typeof data.path === "string" ? data.path : resource.title;
+              where.set(data.machine, [
+                ...(where.get(data.machine) ?? []),
+                path,
+              ]);
             }
             for (const [name, paths] of where) {
               const key = name.toLowerCase();
@@ -798,7 +907,10 @@ export const machinesPlugin = definePlugin({
             }
           }),
         );
-        const listed = async (machine: UsableMachine, may: boolean): Promise<ListedMachine> => ({
+        const listed = async (
+          machine: UsableMachine,
+          may: boolean,
+        ): Promise<ListedMachine> => ({
           id: machine.id,
           name: machine.name,
           connector: connectorOf(machine.connector)?.label ?? machine.connector,
@@ -810,32 +922,42 @@ export const machinesPlugin = definePlugin({
         });
         return {
           machines: [
-            ...(await Promise.all(usable.map((machine) => listed(machine, true)))),
-            ...(await Promise.all(found.askable.map((machine) => listed(machine, false)))),
+            ...(await Promise.all(
+              usable.map((machine) => listed(machine, true)),
+            )),
+            ...(await Promise.all(
+              found.askable.map((machine) => listed(machine, false)),
+            )),
           ],
         };
       });
 
-      bb.implement(machines.grant, async ({ threadId, computer, by, allow }) => {
-        const found = await reach(threadId);
-        const machine = savedIn([...(found?.askable ?? []), ...(found?.usable ?? [])], computer);
-        if (machine === undefined) return { ok: false, gone: true };
-        // Only the person a machine belongs to says who else works on it.
-        if (!rules.hasAPersonToAsk(machine) || machine.ownerId !== by) {
-          return { ok: false };
-        }
-        if (allow) {
-          await db.run(
-            `INSERT OR IGNORE INTO machines_grants (machine_id, thread_id, granted_by, created_at)
-             VALUES (?, ?, ?, ?)`,
-            machine.id,
-            threadId,
-            by,
-            bb.now(),
+      bb.implement(
+        machines.grant,
+        async ({ threadId, computer, by, allow }) => {
+          const found = await reach(threadId);
+          const machine = savedIn(
+            [...(found?.askable ?? []), ...(found?.usable ?? [])],
+            computer,
           );
-        }
-        return { ok: true };
-      });
+          if (machine === undefined) return { ok: false, gone: true };
+          // Only the person a machine belongs to says who else works on it.
+          if (!rules.hasAPersonToAsk(machine) || machine.ownerId !== by) {
+            return { ok: false };
+          }
+          if (allow) {
+            await db.run(
+              `INSERT OR IGNORE INTO machines_grants (machine_id, thread_id, granted_by, created_at)
+             VALUES (?, ?, ?, ?)`,
+              machine.id,
+              threadId,
+              by,
+              bb.now(),
+            );
+          }
+          return { ok: true };
+        },
+      );
     }
 
     bb.add(timeline.row, {
@@ -859,7 +981,11 @@ export const machinesPlugin = definePlugin({
     const sandboxes = new Map<string, Sandbox>();
     let known: { at: number; machines: UsableMachine[] } | undefined;
     const usable = async (fresh = false): Promise<UsableMachine[]> => {
-      if (!fresh && known !== undefined && bb.now() - known.at < USABLE_FOR_MS) {
+      if (
+        !fresh &&
+        known !== undefined &&
+        bb.now() - known.at < USABLE_FOR_MS
+      ) {
         return known.machines;
       }
       const { machines: list } = await bb.call(machines.usable, { threadId });
@@ -884,26 +1010,35 @@ export const machinesPlugin = definePlugin({
     const dressed = new Map<string, { bare: Sandbox; sandbox: Sandbox }>();
     const reached = (machine: UsableMachine): Sandbox | undefined => {
       const bare = sandboxOf(machine);
-      if (bare === undefined || bb.pick(credentials.forThread) === null) return bare;
+      if (bare === undefined || bb.pick(credentials.forThread) === null)
+        return bare;
       const made = dressed.get(machine.id);
       if (made !== undefined && made.bare === bare) return made.sandbox;
       const { id, name, traits, owner } = machine;
       const sandbox = withCredentials(bare, {
         give: async () =>
-          (await bb.pick(credentials.forThread)?.({ id, name, traits, owner })) ?? {
+          (await bb.pick(credentials.forThread)?.({
+            id,
+            name,
+            traits,
+            owner,
+          })) ?? {
             env: {},
             files: [],
           },
         mask: async () => bb.pick(credentials.mask)?.(threadId),
         written: {
-          get: async () => ({ ...((await credentialFiles.get()).written[id] ?? {}) }),
+          get: async () => ({
+            ...((await credentialFiles.get()).written[id] ?? {}),
+          }),
           set: (next) =>
             credentialFiles.update((state) => {
               state.written[id] = next;
             }),
         },
         chmod: machine.realPrograms,
-        warn: (message, error) => bb.log.warn(message, { machine: name, reason: reason(error) }),
+        warn: (message, error) =>
+          bb.log.warn(message, { machine: name, reason: reason(error) }),
       });
       dressed.set(machine.id, { bare, sandbox });
       return sandbox;
@@ -920,7 +1055,8 @@ export const machinesPlugin = definePlugin({
       });
       // The file tools resolve relative paths against the conversation's directory.
       const harness = await bb.harness();
-      if (harness !== null) await (await harness.root(context)).configure({ cwd }, context);
+      if (harness !== null)
+        await (await harness.root(context)).configure({ cwd }, context);
     };
 
     /**
@@ -936,7 +1072,11 @@ export const machinesPlugin = definePlugin({
       if ((await usable()).some((one) => one.id === id)) return null;
       const starter = (await thread.info()).createdBy;
       const theirs = starter !== null && (settled.ownerId ?? null) === starter;
-      return { id, name: settled.name ?? null, reason: theirs ? "removed" : "unshared" };
+      return {
+        id,
+        name: settled.name ?? null,
+        reason: theirs ? "removed" : "unshared",
+      };
     };
     /** What a call is answered with on a thread whose machine is lost: it did not run. */
     const lostWords = async (gone: LostMachine | null): Promise<string> =>
@@ -947,7 +1087,8 @@ export const machinesPlugin = definePlugin({
       const who =
         (starter === null ? undefined : (await bb.person(starter))?.name) ??
         "the person who started it";
-      const which = gone?.name == null ? "the computer it was put on" : `"${gone.name}"`;
+      const which =
+        gone?.name == null ? "the computer it was put on" : `"${gone.name}"`;
       const why =
         gone?.reason === "removed"
           ? `which is no longer among ${who}'s computers: it was removed`
@@ -970,7 +1111,8 @@ export const machinesPlugin = definePlugin({
       // Something saved is found by its id; a name, by the name.
       const saved = typeof asked === "object" ? asked : undefined;
       const name = typeof asked === "object" ? asked.name : asked;
-      const named = saved !== undefined || (name !== undefined && name.trim() !== "");
+      const named =
+        saved !== undefined || (name !== undefined && name.trim() !== "");
       const sought: SavedComputer = saved ?? { name: name ?? "" };
       const told = known;
       let list = await usable();
@@ -994,7 +1136,8 @@ export const machinesPlugin = definePlugin({
           list = await usable(true);
           fresh = true;
         }
-        if (!list.some((one) => one.id === settled.machineId)) return lostWords(await lost());
+        if (!list.some((one) => one.id === settled.machineId))
+          return lostWords(await lost());
       }
       let machine: UsableMachine | undefined;
       took?.("own");
@@ -1038,7 +1181,8 @@ export const machinesPlugin = definePlugin({
         const was = machine;
         machine = (await usable(true)).find((one) => one.id === id);
         if (machine === undefined) {
-          if (!named && settledNow.machineId === id) return lostWords(await lost());
+          if (!named && settledNow.machineId === id)
+            return lostWords(await lost());
           return noLonger(name ?? was.name);
         }
       }
@@ -1084,10 +1228,13 @@ export const machinesPlugin = definePlugin({
       args: Record<string, unknown>,
     ): R => {
       const output = result.output;
-      if (output === undefined || !output.some((item) => item.type === "text")) return result;
+      if (output === undefined || !output.some((item) => item.type === "text"))
+        return result;
       const path = typeof args.path === "string" ? args.path : "the file";
       const first =
-        typeof args.offset === "number" && args.offset > 1 ? Math.trunc(args.offset) : 1;
+        typeof args.offset === "number" && args.offset > 1
+          ? Math.trunc(args.offset)
+          : 1;
       return {
         ...result,
         output: output.map((item) =>
@@ -1109,14 +1256,17 @@ export const machinesPlugin = definePlugin({
         parameters: {
           ...inner.parameters,
           properties: {
-            ...(inner.parameters as { properties?: Record<string, unknown> }).properties,
+            ...(inner.parameters as { properties?: Record<string, unknown> })
+              .properties,
             machine: MACHINE_PARAMETER,
           },
         } as typeof inner.parameters,
         // The inner tool checks the shape of its own arguments; ours is taken off before it sees them.
         prepareArguments: undefined,
         execute: async (args, api, c) => {
-          const { machine, ...rest } = args as Record<string, unknown> & { machine?: string };
+          const { machine, ...rest } = args as Record<string, unknown> & {
+            machine?: string;
+          };
           // Making a machine ready can take a while: a sandbox is started or woken, and its
           // daemon dials in. A run that is stopped meanwhile does not wait for that, and its
           // call does nothing on the machine once it is there. The sandbox goes on starting and
@@ -1137,7 +1287,8 @@ export const machinesPlugin = definePlugin({
           const named = typeof machine === "string" && machine.trim() !== "";
           try {
             // A call for the machine the thread is working on keeps the directory it works in.
-            const env = named || api.env === undefined ? new MachineEnv(target) : api.env;
+            const env =
+              named || api.env === undefined ? new MachineEnv(target) : api.env;
             // A picture is made smaller on the machine, where that is cheap, before the
             // thread keeps it for good; `read` does anything else.
             const image =
@@ -1177,7 +1328,8 @@ export const machinesPlugin = definePlugin({
         const { machines: list } = await bb.call(machines.usable, { threadId });
         const settled = await current.get();
         // A thread whose machine is gone keeps its tools: a call says why nothing ran.
-        if (settled.machineId !== null || workingOf(list, null) !== undefined) return [];
+        if (settled.machineId !== null || workingOf(list, null) !== undefined)
+          return [];
         return (await thread.tools())
           .map((tool) => tool.name)
           .filter((name) => NEEDS_A_MACHINE.has(name));
@@ -1232,7 +1384,9 @@ export const machinesPlugin = definePlugin({
                 : list.length === 1
                   ? `Calls run on ${working.name}.`
                   : `Calls run on ${working.name} unless you pass \`machine\` to name another.`,
-              ...(settled.cwd === null ? [] : [`You are working in ${settled.cwd}.`]),
+              ...(settled.cwd === null
+                ? []
+                : [`You are working in ${settled.cwd}.`]),
               TOOL,
               PICTURES,
             ].join("\n");
@@ -1266,10 +1420,14 @@ export const machinesPlugin = definePlugin({
               "Look at and manage the machines you work on. `list`: every machine you may use or ask for, its traits, whether it is up, and who else is working where on it. `use`: settle on one, by name. `release`: stop using one. `request`: ask the owner of a computer you may not use, with a reason.",
             parameters: Type.Object({
               action: Type.Union(
-                ["list", "use", "release", "request"].map((id) => Type.Literal(id)),
+                ["list", "use", "release", "request"].map((id) =>
+                  Type.Literal(id),
+                ),
               ),
               name: Type.Optional(Type.String({ description: "The machine" })),
-              reason: Type.Optional(Type.String({ description: "For request: why you need it" })),
+              reason: Type.Optional(
+                Type.String({ description: "For request: why you need it" }),
+              ),
             }),
             execute: async (args) => {
               const input = args as Record<string, unknown>;
@@ -1299,22 +1457,36 @@ export const machinesPlugin = definePlugin({
             // Written again, it is the same file in the same place.
             replay: "safe",
             execute: async (args, _api, c) => {
-              const input = args as { id?: unknown; path?: unknown; machine?: unknown };
+              const input = args as {
+                id?: unknown;
+                path?: unknown;
+                machine?: unknown;
+              };
               const id = typeof input.id === "string" ? input.id.trim() : "";
               const blobs = bb.actor?.blobs;
               const listed =
                 blobs === undefined || !MESSAGE_FILE_ID.test(id)
                   ? undefined
                   : (await blobs.list(messageFilePrefix(id)))[0];
-              const name = listed === undefined ? undefined : messageFileNameOf(id, listed.key);
-              if (blobs === undefined || listed === undefined || name === undefined) {
+              const name =
+                listed === undefined
+                  ? undefined
+                  : messageFileNameOf(id, listed.key);
+              if (
+                blobs === undefined ||
+                listed === undefined ||
+                name === undefined
+              ) {
                 return refused(
                   `There is no attached file with the id "${id.slice(0, 80)}" in this thread. The ids are in the note that came with the message it was attached to.`,
                 );
               }
               const signal = c.abortSignal;
               const target = await unlessStopped(
-                resolve(typeof input.machine === "string" ? input.machine : undefined, true),
+                resolve(
+                  typeof input.machine === "string" ? input.machine : undefined,
+                  true,
+                ),
                 signal,
               );
               stopIfAborted(signal);
@@ -1326,7 +1498,8 @@ export const machinesPlugin = definePlugin({
                   `${target.machine.name} is read-only: nothing can be written there.`,
                 );
               }
-              const asked = typeof input.path === "string" ? input.path.trim() : "";
+              const asked =
+                typeof input.path === "string" ? input.path.trim() : "";
               const path =
                 asked === ""
                   ? `${target.sandbox.home.replace(/\/$/, "")}/.bb-box/attachments/${id}/${attachmentFileName(name)}`
@@ -1364,17 +1537,25 @@ export const machinesPlugin = definePlugin({
 
     /** A machine this thread may use, by the name the agent gave. */
     const byName = async (name: unknown): Promise<UsableMachine | string> => {
-      if (typeof name !== "string" || name.trim() === "") return "Say which machine: pass `name`.";
+      if (typeof name !== "string" || name.trim() === "")
+        return "Say which machine: pass `name`.";
       const list = await usable(true);
       return (
-        list.find((one) => one.name.toLowerCase() === name.trim().toLowerCase()) ??
+        list.find(
+          (one) => one.name.toLowerCase() === name.trim().toLowerCase(),
+        ) ??
         `There is no machine called "${name}" that this thread may use. The ones it may: ${list.map((one) => one.name).join(", ") || "none"}.`
       );
     };
 
-    const actions: Record<string, (args: Record<string, unknown>) => Promise<string>> = {
+    const actions: Record<
+      string,
+      (args: Record<string, unknown>) => Promise<string>
+    > = {
       list: async () => {
-        const { machines: list } = await bb.call(machines.overview, { threadId });
+        const { machines: list } = await bb.call(machines.overview, {
+          threadId,
+        });
         if (list.length === 0) {
           return "There are no computers this thread may use or ask for. A person pairs a computer of their own, or has one shared with them, in the Machines app.";
         }
@@ -1382,11 +1563,18 @@ export const machinesPlugin = definePlugin({
           .map((machine) =>
             [
               `- ${machine.name} (${machine.connector}): ${machine.traits}.`,
-              machine.up === null ? "" : machine.up ? " Up." : " Not connected.",
+              machine.up === null
+                ? ""
+                : machine.up
+                  ? " Up."
+                  : " Not connected.",
               machine.own ? " This thread's own." : "",
-              machine.usable ? "" : " Somebody's own, not shared with this thread: `request` it.",
+              machine.usable
+                ? ""
+                : " Somebody's own, not shared with this thread: `request` it.",
               ...machine.working.map(
-                (other) => `\n  - "${other.title}" is working in ${other.where.join(", ")}`,
+                (other) =>
+                  `\n  - "${other.title}" is working in ${other.where.join(", ")}`,
               ),
             ].join(""),
           )
@@ -1415,15 +1603,25 @@ export const machinesPlugin = definePlugin({
       request: async ({ name, reason: why }) => {
         if (typeof name !== "string" || name.trim() === "")
           return "Say which machine: pass `name`.";
-        const { machines: list } = await bb.call(machines.overview, { threadId });
-        const machine = list.find((one) => one.name.toLowerCase() === name.trim().toLowerCase());
-        if (machine === undefined) return `There is no machine called "${name}" to ask for.`;
+        const { machines: list } = await bb.call(machines.overview, {
+          threadId,
+        });
+        const machine = list.find(
+          (one) => one.name.toLowerCase() === name.trim().toLowerCase(),
+        );
+        if (machine === undefined)
+          return `There is no machine called "${name}" to ask for.`;
         if (machine.usable)
           return `This thread may already use ${machine.name}: name it on a call.`;
         const id = randomId("mrq");
         await requests.update((state) => {
           for (const [key, asked] of Object.entries(state.requests)) {
-            if (savedIn([machine], { id: asked.machineId, name: asked.machine }) !== undefined) {
+            if (
+              savedIn([machine], {
+                id: asked.machineId,
+                name: asked.machine,
+              }) !== undefined
+            ) {
               delete state.requests[key];
             }
           }
@@ -1458,43 +1656,52 @@ export const machinesPlugin = definePlugin({
             answer: machines.answerRequest.name,
             createdAt: asked.createdAt,
           })),
-      watch: async (listener) => (await requests.watch?.(listener)) ?? (() => {}),
+      watch: async (listener) =>
+        (await requests.watch?.(listener)) ?? (() => {}),
     });
 
-    bb.implement(machines.answerRequest, async ({ requestId, action }, { caller }) => {
-      const asked = (await requests.get()).requests[requestId];
-      if (asked === undefined) return fail("not_found", "That request was already answered");
-      const allowed = action === "allow";
-      const { ok, gone } =
-        caller.user === null
-          ? { ok: false, gone: false }
-          : await bb.call(machines.grant, {
-              threadId,
-              computer: { id: asked.machineId, name: asked.machine },
-              by: caller.user,
-              allow: allowed,
-            });
-      if (gone === true) {
+    bb.implement(
+      machines.answerRequest,
+      async ({ requestId, action }, { caller }) => {
+        const asked = (await requests.get()).requests[requestId];
+        if (asked === undefined)
+          return fail("not_found", "That request was already answered");
+        const allowed = action === "allow";
+        const { ok, gone } =
+          caller.user === null
+            ? { ok: false, gone: false }
+            : await bb.call(machines.grant, {
+                threadId,
+                computer: { id: asked.machineId, name: asked.machine },
+                by: caller.user,
+                allow: allowed,
+              });
+        if (gone === true) {
+          await requests.update((state) => {
+            delete state.requests[requestId];
+          });
+          return fail("unavailable", noLonger(asked.machine));
+        }
+        if (!ok)
+          throw new OpError(
+            "forbidden",
+            `Only the owner of ${asked.machine} can answer this`,
+          );
         await requests.update((state) => {
           delete state.requests[requestId];
         });
-        return fail("unavailable", noLonger(asked.machine));
-      }
-      if (!ok) throw new OpError("forbidden", `Only the owner of ${asked.machine} can answer this`);
-      await requests.update((state) => {
-        delete state.requests[requestId];
-      });
-      known = undefined;
-      await thread.report({
-        kind: ANSWERED,
-        data: { machine: asked.machine, allowed },
-        note: allowed
-          ? `Its owner allowed this thread onto ${asked.machine}. Name it in \`machine\` on a call, or settle on it with the machines tool's \`use\`. It has someone's things on it: look before you touch.`
-          : `The owner of ${asked.machine} said not now. Work without it, or say what you could not do.`,
-        key: `machines:request:${requestId}`,
-      });
-      return { ok: true as const };
-    });
+        known = undefined;
+        await thread.report({
+          kind: ANSWERED,
+          data: { machine: asked.machine, allowed },
+          note: allowed
+            ? `Its owner allowed this thread onto ${asked.machine}. Name it in \`machine\` on a call, or settle on it with the machines tool's \`use\`. It has someone's things on it: look before you touch.`
+            : `The owner of ${asked.machine} said not now. Work without it, or say what you could not do.`,
+          key: `machines:request:${requestId}`,
+        });
+        return { ok: true as const };
+      },
+    );
 
     const need = async (name: string | undefined): Promise<Target> => {
       // What finding the machine cost a call that waits for it, as one line of the log when it
@@ -1509,7 +1716,11 @@ export const machinesPlugin = definePlugin({
         last = now;
       });
       if (bb.now() - began >= SLOW_FIND_MS) {
-        bb.log.info("a machine found slowly", { thread: threadId, ms: bb.now() - began, ...steps });
+        bb.log.info("a machine found slowly", {
+          thread: threadId,
+          ms: bb.now() - began,
+          ...steps,
+        });
       }
       if (typeof target === "string") fail("unavailable", target);
       // What this use set going (the use written down, the provider told every few minutes)
@@ -1526,11 +1737,18 @@ export const machinesPlugin = definePlugin({
     };
 
     bb.implement(machines.exec, async (input, { signal }) => {
-      const target = input.wake === false ? await asItIs(input.machine) : await need(input.machine);
-      if (target.machine.readOnly) fail("conflict", `${target.machine.name} is read-only`);
+      const target =
+        input.wake === false
+          ? await asItIs(input.machine)
+          : await need(input.machine);
+      if (target.machine.readOnly)
+        fail("conflict", `${target.machine.name} is read-only`);
       const outcome = await target.sandbox.exec(input.command, {
         cwd: input.cwd ?? target.cwd,
-        timeoutMs: Math.min(input.timeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS, MAX_EXEC_TIMEOUT_MS),
+        timeoutMs: Math.min(
+          input.timeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS,
+          MAX_EXEC_TIMEOUT_MS,
+        ),
         signal,
         ...(input.env === undefined ? {} : { env: input.env }),
       });
@@ -1568,7 +1786,8 @@ export const machinesPlugin = definePlugin({
     });
     bb.implement(machines.writeFile, async (input) => {
       const target = await need(input.machine);
-      if (target.machine.readOnly) fail("conflict", `${target.machine.name} is read-only`);
+      if (target.machine.readOnly)
+        fail("conflict", `${target.machine.name} is read-only`);
       await target.sandbox.fs.writeFile(
         within(target, input.path),
         new TextEncoder().encode(input.text),

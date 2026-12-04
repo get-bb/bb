@@ -70,7 +70,10 @@ export function toolTitle(name: string): string | null {
   if (known !== undefined) return known;
   const at = trimmed.indexOf("__");
   if (at > 0 && at + 2 < trimmed.length) {
-    const [from, tool] = [words(trimmed.slice(0, at)), words(trimmed.slice(at + 2))];
+    const [from, tool] = [
+      words(trimmed.slice(0, at)),
+      words(trimmed.slice(at + 2)),
+    ];
     if (from !== "" && tool !== "") return `${from}: ${tool}`;
   }
   const read = words(trimmed);

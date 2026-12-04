@@ -37,22 +37,28 @@ export interface UploadRequest {
   readonly brief?: boolean;
 }
 
-const nonBlank = (value: string, max: number) => value.trim().length > 0 && value.length <= max;
+const nonBlank = (value: string, max: number) =>
+  value.trim().length > 0 && value.length <= max;
 
 /**
  * Whether an upload is one a message may carry: a name, a kind, at least a byte and no more than
  * a message's picture or file may be. What is refused gets no place.
  */
 export function uploadAllowed(upload: UploadRequest): boolean {
-  if (!nonBlank(upload.name, 255) || !Number.isInteger(upload.sizeBytes)) return false;
+  if (!nonBlank(upload.name, 255) || !Number.isInteger(upload.sizeBytes))
+    return false;
   if (upload.sizeBytes < 1) return false;
   if (upload.type === "file") {
-    return nonBlank(upload.mimeType, 100) && upload.sizeBytes <= PROVIDER_SEND_TURN_MAX_FILE_BYTES;
+    return (
+      nonBlank(upload.mimeType, 100) &&
+      upload.sizeBytes <= PROVIDER_SEND_TURN_MAX_FILE_BYTES
+    );
   }
   return (
-    (PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES as ReadonlyArray<string>).includes(
-      upload.mimeType,
-    ) && upload.sizeBytes <= PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
+    (
+      PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES as ReadonlyArray<string>
+    ).includes(upload.mimeType) &&
+    upload.sizeBytes <= PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
   );
 }
 

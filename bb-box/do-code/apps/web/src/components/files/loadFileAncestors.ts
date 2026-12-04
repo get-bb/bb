@@ -11,5 +11,7 @@ export async function loadFileAncestors(
       await load(segments.slice(0, next++).join("/"));
     }
   };
-  await Promise.all(Array.from({ length: Math.min(4, segments.length) }, worker));
+  await Promise.all(
+    Array.from({ length: Math.min(4, segments.length) }, worker),
+  );
 }

@@ -2,4 +2,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SchedulesSettings } from "../components/docode/SchedulesSettings";
 
-export const Route = createFileRoute("/settings/schedules")({ component: SchedulesSettings });
+export const Route = createFileRoute("/settings/schedules")({
+  component: SchedulesSettings,
+});

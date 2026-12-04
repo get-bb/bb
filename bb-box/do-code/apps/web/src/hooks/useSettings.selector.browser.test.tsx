@@ -5,7 +5,10 @@ import { act, render } from "../../test/render";
 
 vi.mock("~/localApi", () => ({
   ensureLocalApi: () => ({
-    persistence: { getClientSettings: async () => null, setClientSettings: async () => {} },
+    persistence: {
+      getClientSettings: async () => null,
+      setClientSettings: async () => {},
+    },
   }),
 }));
 
@@ -21,7 +24,11 @@ interface Counts {
   readonly grouping: unknown[];
 }
 
-function counted(renders: Counts["renders"], key: keyof typeof renders, child: ReactNode) {
+function counted(
+  renders: Counts["renders"],
+  key: keyof typeof renders,
+  child: ReactNode,
+) {
   return createElement(
     Profiler,
     {
@@ -35,7 +42,9 @@ function counted(renders: Counts["renders"], key: keyof typeof renders, child: R
 }
 
 function MeterReader() {
-  const enabled = useClientSettings((settings) => settings.contextWindowMeterEnabled);
+  const enabled = useClientSettings(
+    (settings) => settings.contextWindowMeterEnabled,
+  );
   return createElement("span", null, String(enabled));
 }
 
@@ -58,10 +67,17 @@ async function renderReaders() {
       "div",
       null,
       counted(counts.renders, "meter", createElement(MeterReader)),
-      counted(counts.renders, "grouping", createElement(GroupingReader, { seen: counts.grouping })),
+      counted(
+        counts.renders,
+        "grouping",
+        createElement(GroupingReader, { seen: counts.grouping }),
+      ),
     ),
   );
-  return { ...counts, [Symbol.asyncDispose]: () => screen[Symbol.asyncDispose]() };
+  return {
+    ...counts,
+    [Symbol.asyncDispose]: () => screen[Symbol.asyncDispose](),
+  };
 }
 
 describe("useClientSettings(selector)", () => {
@@ -72,7 +88,8 @@ describe("useClientSettings(selector)", () => {
 
     await act(() =>
       persistClientSettingsPatch({
-        contextWindowMeterEnabled: !getClientSettings().contextWindowMeterEnabled,
+        contextWindowMeterEnabled:
+          !getClientSettings().contextWindowMeterEnabled,
       }),
     );
 
@@ -85,7 +102,9 @@ describe("useClientSettings(selector)", () => {
     const { renders } = readers;
     const before = renders.grouping;
 
-    await act(() => persistClientSettingsPatch({ sidebarProjectGroupingOverrides: {} }));
+    await act(() =>
+      persistClientSettingsPatch({ sidebarProjectGroupingOverrides: {} }),
+    );
 
     expect(renders.grouping).toBe(before);
     expect(new Set(readers.grouping).size).toBe(1);

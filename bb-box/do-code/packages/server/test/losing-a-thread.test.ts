@@ -3,7 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ThreadSummary } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createTestDeployment, type TestDeployment, type TopicFaults } from "../src/testing.ts";
+import {
+  createTestDeployment,
+  type TestDeployment,
+  type TopicFaults,
+} from "../src/testing.ts";
 
 /**
  * Whoever loses a thread hears nothing more of it, whatever the platform does with the revoke
@@ -14,7 +18,8 @@ import { createTestDeployment, type TestDeployment, type TopicFaults } from "../
 
 const dataDir = mkdtempSync(join(tmpdir(), "docode-losing-"));
 /** Which revokes the platform refuses for now. */
-let refusing: (threadId: string, userId: string | null) => boolean = () => false;
+let refusing: (threadId: string, userId: string | null) => boolean = () =>
+  false;
 /** How many revokes the platform was asked for, by thread and person (`*` for everyone). */
 const tries = new Map<string, number>();
 const tried = (threadId: string, userId: string | null) =>
@@ -45,7 +50,8 @@ const start = (title: string, body: Record<string, unknown> = {}) =>
 const retitle = (threadId: string, title: string) =>
   bb.api("ada", "PATCH", `/api/v1/threads/${threadId}`, { title });
 const titleOf = async (threadId: string) =>
-  (await bb.api<ThreadSummary>("ada", "GET", `/api/v1/threads/${threadId}`)).title;
+  (await bb.api<ThreadSummary>("ada", "GET", `/api/v1/threads/${threadId}`))
+    .title;
 /** Waits as long as a test may: what is waited for is the platform's tries, not a time. */
 const long = { timeout: 60_000, interval: 50 };
 
@@ -57,24 +63,40 @@ describe("a thread someone loses", () => {
     expect([his.status, hers.status]).toEqual([200, 200]);
     refusing = (threadId, userId) => threadId === thread.id && userId === "jon";
     try {
-      await bb.api("ada", "PATCH", `/api/v1/threads/${thread.id}`, { private: true });
+      await bb.api("ada", "PATCH", `/api/v1/threads/${thread.id}`, {
+        private: true,
+      });
       // Written: Jon may not read it from now on.
-      expect((await bb.request("jon", "GET", `/api/v1/threads/${thread.id}`)).status).toBe(404);
+      expect(
+        (await bb.request("jon", "GET", `/api/v1/threads/${thread.id}`)).status,
+      ).toBe(404);
       await retitle(thread.id, "The merger, its terms");
       // The platform has refused more often than a few tries would ask it.
-      await vi.waitFor(() => expect(tried(thread.id, "jon")).toBeGreaterThan(4), long);
+      await vi.waitFor(
+        () => expect(tried(thread.id, "jon")).toBeGreaterThan(4),
+        long,
+      );
       expect(his.ended()).toBeUndefined();
       expect(JSON.stringify(his.events())).not.toContain("its terms");
     } finally {
       refusing = () => false;
     }
     // The platform takes it: his subscription ends, and then the thread says what it held.
-    await vi.waitFor(() => expect(his.ended()).toMatchObject({ name: "Forbidden" }), long);
+    await vi.waitFor(
+      () => expect(his.ended()).toMatchObject({ name: "Forbidden" }),
+      long,
+    );
     // Ada's page is told to read it again: what was held is in the state, not item by item.
-    await vi.waitFor(() => expect(hers.events().at(-1)).toEqual({ type: "reread" }), long);
+    await vi.waitFor(
+      () => expect(hers.events().at(-1)).toEqual({ type: "reread" }),
+      long,
+    );
     expect(await titleOf(thread.id)).toBe("The merger, its terms");
     await retitle(thread.id, "The merger, signed");
-    await vi.waitFor(() => expect(JSON.stringify(hers.events())).toContain("signed"), long);
+    await vi.waitFor(
+      () => expect(JSON.stringify(hers.events())).toContain("signed"),
+      long,
+    );
     expect(JSON.stringify(his.events())).not.toMatch(/its terms|signed/);
   }, 300_000);
 
@@ -90,20 +112,33 @@ describe("a thread someone loses", () => {
     try {
       await bb.api("ada", "DELETE", `/api/v1/threads/${id}`);
       // Made again with the same id, private, by its owner.
-      await start("The second, private", { id, requestId: "second", private: true });
+      await start("The second, private", {
+        id,
+        requestId: "second",
+        private: true,
+      });
       await retitle(id, "The second, private and named");
       await vi.waitFor(
-        () => expect(tried(id, null) + tried(id, "jon") + tried(id, "maya")).toBeGreaterThan(5),
+        () =>
+          expect(
+            tried(id, null) + tried(id, "jon") + tried(id, "maya"),
+          ).toBeGreaterThan(5),
         long,
       );
       expect(JSON.stringify(his.events())).not.toContain("The second");
     } finally {
       refusing = () => false;
     }
-    await vi.waitFor(() => expect(his.ended()).toMatchObject({ name: "Forbidden" }), long);
+    await vi.waitFor(
+      () => expect(his.ended()).toMatchObject({ name: "Forbidden" }),
+      long,
+    );
     const hers = await bb.subscribe("ada", id);
     await retitle(id, "The second, at last");
-    await vi.waitFor(() => expect(JSON.stringify(hers.events())).toContain("at last"), long);
+    await vi.waitFor(
+      () => expect(JSON.stringify(hers.events())).toContain("at last"),
+      long,
+    );
     expect(JSON.stringify(his.events())).not.toContain("The second");
   }, 300_000);
 
@@ -111,25 +146,42 @@ describe("a thread someone loses", () => {
     const thread = await start("The audit");
     expect((await bb.subscribe("jon", thread.id)).status).toBe(200);
     refusing = (threadId, userId) => threadId === thread.id && userId === "jon";
-    await bb.api("ada", "PATCH", `/api/v1/threads/${thread.id}`, { private: true });
-    await vi.waitFor(() => expect(tried(thread.id, "jon")).toBeGreaterThan(1), long);
+    await bb.api("ada", "PATCH", `/api/v1/threads/${thread.id}`, {
+      private: true,
+    });
+    await vi.waitFor(
+      () => expect(tried(thread.id, "jon")).toBeGreaterThan(1),
+      long,
+    );
     await bb.close();
 
     // The same data, a new process. The platform still refuses at first.
     const before = tried(thread.id, "jon");
     await open();
     // It tries again by itself, with nobody asking anything of the thread.
-    await vi.waitFor(() => expect(tried(thread.id, "jon")).toBeGreaterThan(before + 2), long);
+    await vi.waitFor(
+      () => expect(tried(thread.id, "jon")).toBeGreaterThan(before + 2),
+      long,
+    );
     // The thread is woken and says something: nothing of it is published yet.
     await retitle(thread.id, "The audit, its findings");
-    await vi.waitFor(() => expect(tried(thread.id, "jon")).toBeGreaterThan(before + 3), long);
+    await vi.waitFor(
+      () => expect(tried(thread.id, "jon")).toBeGreaterThan(before + 3),
+      long,
+    );
     expect(bb.published(thread.id)).toEqual([]);
     refusing = () => false;
     // Once the platform takes it, the thread says to read it again, and goes on.
-    await vi.waitFor(() => expect(bb.published(thread.id).length).toBeGreaterThan(0), long);
+    await vi.waitFor(
+      () => expect(bb.published(thread.id).length).toBeGreaterThan(0),
+      long,
+    );
     expect(bb.published(thread.id)[0]!.event.type).toBe("reread");
     const own = await bb.subscribe("ada", thread.id);
     await retitle(thread.id, "The audit, signed");
-    await vi.waitFor(() => expect(JSON.stringify(own.events())).toContain("signed"), long);
+    await vi.waitFor(
+      () => expect(JSON.stringify(own.events())).toContain("signed"),
+      long,
+    );
   }, 300_000);
 });

@@ -19,8 +19,14 @@ import { readdirSync, readFileSync } from "node:fs";
 const dashes = process.argv.indexOf("--");
 const command = process.argv.slice(dashes + 1).join(" ");
 const stopAt = process.argv.indexOf("--stop-ms");
-const stopMs = stopAt >= 0 && stopAt < dashes ? Number(process.argv[stopAt + 1]) || 3000 : 3000;
-const child = spawn(command, { shell: true, stdio: ["ignore", "inherit", "inherit"] });
+const stopMs =
+  stopAt >= 0 && stopAt < dashes
+    ? Number(process.argv[stopAt + 1]) || 3000
+    : 3000;
+const child = spawn(command, {
+  shell: true,
+  stdio: ["ignore", "inherit", "inherit"],
+});
 const group = process.pid;
 
 /** Every process in this group but this one, and none that has already ended. */
@@ -31,8 +37,15 @@ const others = (): number[] => {
       if (!/^\d+$/.test(name) || Number(name) === group) continue;
       try {
         // pid (comm) state ppid pgrp ...: comm may hold spaces and parentheses.
-        const fields = readFileSync(`/proc/${name}/stat`, "utf8").split(") ").at(-1)!.split(" ");
-        if (Number(fields[2]) === group && fields[0] !== "Z" && fields[0] !== "X") {
+        const fields = readFileSync(`/proc/${name}/stat`, "utf8")
+          .split(") ")
+          .at(-1)!
+          .split(" ");
+        if (
+          Number(fields[2]) === group &&
+          fields[0] !== "Z" &&
+          fields[0] !== "X"
+        ) {
           found.push(Number(name));
         }
       } catch {
@@ -42,12 +55,16 @@ const others = (): number[] => {
     return found;
   } catch {
     // No /proc (macOS): ps, which lists zombies as Z too.
-    return execFileSync("ps", ["-A", "-o", "pid=,pgid=,stat="], { encoding: "utf8" })
+    return execFileSync("ps", ["-A", "-o", "pid=,pgid=,stat="], {
+      encoding: "utf8",
+    })
       .split("\n")
       .map((line) => line.trim().split(/\s+/))
       .filter(
         ([pid, pgid, stat]) =>
-          Number(pgid) === group && Number(pid) !== group && !stat?.startsWith("Z"),
+          Number(pgid) === group &&
+          Number(pid) !== group &&
+          !stat?.startsWith("Z"),
       )
       .map(([pid]) => Number(pid));
   }

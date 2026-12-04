@@ -2,7 +2,10 @@ import { useAtomValue } from "@effect/atom-react";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 
-import { undoLatestThreadAction, useThreadUndoNotice } from "../../hooks/showThreadUndoNotice";
+import {
+  undoLatestThreadAction,
+  useThreadUndoNotice,
+} from "../../hooks/showThreadUndoNotice";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { keybindingsAtom } from "../../state/server";
 

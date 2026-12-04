@@ -27,11 +27,16 @@ interface CommandPaletteResultsProps {
   keybindings: ResolvedKeybindingsConfig;
 }
 
-function CommandPaletteEmptyState(props: { emptyStateMessage?: string; isActionsOnly: boolean }) {
+function CommandPaletteEmptyState(props: {
+  emptyStateMessage?: string;
+  isActionsOnly: boolean;
+}) {
   return (
     <CommandPaletteEmpty>
       {props.emptyStateMessage ??
-        (props.isActionsOnly ? "No matching actions." : "No matching commands or threads.")}
+        (props.isActionsOnly
+          ? "No matching actions."
+          : "No matching commands or threads.")}
     </CommandPaletteEmpty>
   );
 }
@@ -46,7 +51,11 @@ export function CommandPaletteResults(props: CommandPaletteResultsProps) {
     <>
       {props.groups.map((group) => {
         const rows = group.items.map((item) => (
-          <CommandPaletteResultRow item={item} key={item.value} keybindings={props.keybindings} />
+          <CommandPaletteResultRow
+            item={item}
+            key={item.value}
+            keybindings={props.keybindings}
+          />
         ));
         return group.label ? (
           <AstryxCommandPaletteGroup heading={group.label} key={group.value}>
@@ -60,7 +69,10 @@ export function CommandPaletteResults(props: CommandPaletteResultsProps) {
   );
 }
 
-export function scrollCommandPaletteRowIntoView(list: LegendListRef | null, rowIndex: number) {
+export function scrollCommandPaletteRowIntoView(
+  list: LegendListRef | null,
+  rowIndex: number,
+) {
   const element = list?.getState?.().elementAtIndex(rowIndex);
   if (element instanceof HTMLElement) {
     element.scrollIntoView({ block: "nearest" });
@@ -69,7 +81,10 @@ export function scrollCommandPaletteRowIntoView(list: LegendListRef | null, rowI
   void list?.scrollIndexIntoView?.({ index: rowIndex, animated: false });
 }
 
-interface CommandPaletteVirtualizedResultsProps extends Omit<CommandPaletteResultsProps, "groups"> {
+interface CommandPaletteVirtualizedResultsProps extends Omit<
+  CommandPaletteResultsProps,
+  "groups"
+> {
   rows: ReadonlyArray<CommandPaletteRow>;
   listRef: RefObject<LegendListRef | null>;
 }
@@ -110,7 +125,10 @@ export function CommandPaletteVirtualizedResults({
           </div>
         ) : (
           <div className="pb-0.5">
-            <CommandPaletteResultRow item={row.item} keybindings={props.keybindings} />
+            <CommandPaletteResultRow
+              item={row.item}
+              keybindings={props.keybindings}
+            />
           </div>
         )
       }
@@ -171,7 +189,9 @@ function CommandPaletteResultRow(props: {
           <ThreadSearchMatchExcerpt match={item.threadContentMatch} />
         ) : null}
         {item.description ? (
-          <span className="min-w-0 truncate text-xs text-muted-foreground">{item.description}</span>
+          <span className="min-w-0 truncate text-xs text-muted-foreground">
+            {item.description}
+          </span>
         ) : null}
       </span>
       {item.titleTrailingContent}

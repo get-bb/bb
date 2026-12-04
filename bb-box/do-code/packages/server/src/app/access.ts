@@ -10,7 +10,12 @@ import type { AppDatabase } from "@do-code/runtime";
  */
 
 /** Someone signed in, as far as Do Code needs to know them. */
-export type Who = { id: string; email: string; name: string; image?: string | null | undefined };
+export type Who = {
+  id: string;
+  email: string;
+  name: string;
+  image?: string | null | undefined;
+};
 
 /** What a member is: the platform's owner, or a member. */
 export type Role = "owner" | "member";
@@ -187,7 +192,10 @@ export async function threadRefusal(
 }
 
 /** Everyone who should hear from a thread: every member, or for a private one its owner. */
-export async function peopleOfThread(db: AppDatabase, threadId: string): Promise<string[]> {
+export async function peopleOfThread(
+  db: AppDatabase,
+  threadId: string,
+): Promise<string[]> {
   const readers = await readersOfThread(db, threadId);
   if (readers === undefined) return [];
   return readers.only ?? (await listPeople(db)).map((person) => person.id);
@@ -251,9 +259,17 @@ export async function agentRefusal(
   caller: Pick<Caller, "door" | "thread" | "role" | "user">,
   threadId: string,
 ): Promise<{ code: "not_found" | "forbidden"; message: string } | null> {
-  if (caller.door !== "agent" || caller.thread === null || caller.role === "system") return null;
+  if (
+    caller.door !== "agent" ||
+    caller.thread === null ||
+    caller.role === "system"
+  )
+    return null;
   if (threadId === caller.thread) return null;
-  if (caller.user !== null && (await threadAccess(db, caller.user, threadId)) === undefined) {
+  if (
+    caller.user !== null &&
+    (await threadAccess(db, caller.user, threadId)) === undefined
+  ) {
     return { code: "not_found", message: "There is no such thread" };
   }
   return null;
@@ -278,7 +294,10 @@ export async function listOwners(db: AppDatabase): Promise<string[]> {
 }
 
 /** Whether someone is a member: the platform said so, and has not removed them. */
-export async function isMember(db: AppDatabase, userId: string): Promise<boolean> {
+export async function isMember(
+  db: AppDatabase,
+  userId: string,
+): Promise<boolean> {
   return (
     (await db.get(
       `SELECT 1 AS member FROM docode_people p WHERE p.id = ?
@@ -315,10 +334,15 @@ export async function admitMember(
 }
 
 /** Whether the platform removed this member (`removeMember`). */
-export async function wasRemoved(db: AppDatabase, memberId: string): Promise<boolean> {
+export async function wasRemoved(
+  db: AppDatabase,
+  memberId: string,
+): Promise<boolean> {
   return (
-    (await db.get("SELECT 1 AS removed FROM docode_removed_people WHERE id = ?", memberId)) !==
-    undefined
+    (await db.get(
+      "SELECT 1 AS removed FROM docode_removed_people WHERE id = ?",
+      memberId,
+    )) !== undefined
   );
 }
 

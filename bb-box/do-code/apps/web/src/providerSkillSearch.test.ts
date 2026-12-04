@@ -4,7 +4,9 @@ import type { ServerProviderSkill } from "@do-code/shared/types";
 
 import { searchProviderSkills } from "./providerSkillSearch";
 
-function makeSkill(input: Partial<ServerProviderSkill> & Pick<ServerProviderSkill, "name">) {
+function makeSkill(
+  input: Partial<ServerProviderSkill> & Pick<ServerProviderSkill, "name">,
+) {
   return {
     path: `/tmp/${input.name}/SKILL.md`,
     enabled: true,
@@ -31,7 +33,8 @@ describe("searchProviderSkills", () => {
       makeSkill({
         name: "building-native-ui",
         displayName: "Building Native Ui",
-        shortDescription: "Complete guide for building beautiful apps with Expo Router",
+        shortDescription:
+          "Complete guide for building beautiful apps with Expo Router",
       }),
       makeSkill({
         name: "ui",
@@ -40,10 +43,9 @@ describe("searchProviderSkills", () => {
       }),
     ];
 
-    expect(searchProviderSkills(skills, "ui").map((skill) => skill.name)).toEqual([
-      "ui",
-      "building-native-ui",
-    ]);
+    expect(
+      searchProviderSkills(skills, "ui").map((skill) => skill.name),
+    ).toEqual(["ui", "building-native-ui"]);
   });
 
   it("uses fuzzy ranking for abbreviated queries", () => {
@@ -53,7 +55,9 @@ describe("searchProviderSkills", () => {
       makeSkill({ name: "agent-browser", displayName: "Agent Browser" }),
     ];
 
-    expect(searchProviderSkills(skills, "gfc").map((skill) => skill.name)).toEqual(["gh-fix-ci"]);
+    expect(
+      searchProviderSkills(skills, "gfc").map((skill) => skill.name),
+    ).toEqual(["gh-fix-ci"]);
   });
 
   it("keeps user-only skills and omits agent-only ones", () => {
@@ -63,10 +67,9 @@ describe("searchProviderSkills", () => {
       makeSkill({ name: "release-version" }),
     ];
 
-    expect(searchProviderSkills(skills, "release").map((skill) => skill.name)).toEqual([
-      "release-version",
-      "re-release-version",
-    ]);
+    expect(
+      searchProviderSkills(skills, "release").map((skill) => skill.name),
+    ).toEqual(["release-version", "re-release-version"]);
   });
 
   it("omits disabled skills from results", () => {
@@ -75,7 +78,9 @@ describe("searchProviderSkills", () => {
       makeSkill({ name: "frontend-design", displayName: "Frontend Design" }),
     ];
 
-    expect(searchProviderSkills(skills, "ui").map((skill) => skill.name)).toEqual([]);
+    expect(
+      searchProviderSkills(skills, "ui").map((skill) => skill.name),
+    ).toEqual([]);
   });
 
   it("returns every enabled skill for an empty query", () => {
@@ -85,22 +90,29 @@ describe("searchProviderSkills", () => {
       makeSkill({ name: "disabled", enabled: false }),
     ];
 
-    expect(searchProviderSkills(skills, "").map((skill) => skill.name)).toEqual([
-      "unslop",
-      "browser",
-    ]);
+    expect(searchProviderSkills(skills, "").map((skill) => skill.name)).toEqual(
+      ["unslop", "browser"],
+    );
   });
 
   it("returns the first enabled definition for each skill name", () => {
     const skills = [
-      makeSkill({ name: "branch-audit", path: "/Users/matt/.codex/skills/branch-audit/SKILL.md" }),
+      makeSkill({
+        name: "branch-audit",
+        path: "/Users/matt/.codex/skills/branch-audit/SKILL.md",
+      }),
       makeSkill({ name: "browser" }),
-      makeSkill({ name: "branch-audit", path: "/Users/matt/.agents/skills/branch-audit/SKILL.md" }),
+      makeSkill({
+        name: "branch-audit",
+        path: "/Users/matt/.agents/skills/branch-audit/SKILL.md",
+      }),
     ];
 
-    expect(searchProviderSkills(skills, "").map((skill) => skill.path)).toEqual([
-      "/Users/matt/.codex/skills/branch-audit/SKILL.md",
-      "/tmp/browser/SKILL.md",
-    ]);
+    expect(searchProviderSkills(skills, "").map((skill) => skill.path)).toEqual(
+      [
+        "/Users/matt/.codex/skills/branch-audit/SKILL.md",
+        "/tmp/browser/SKILL.md",
+      ],
+    );
   });
 });

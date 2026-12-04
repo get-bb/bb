@@ -22,7 +22,8 @@ export const PullRequestGlyph = {
   unlink: Unlink2Icon,
 } as const;
 
-export type PullRequestGlyphIcon = (typeof PullRequestGlyph)[keyof typeof PullRequestGlyph];
+export type PullRequestGlyphIcon =
+  (typeof PullRequestGlyph)[keyof typeof PullRequestGlyph];
 
 export interface PullRequestStatePresentation {
   readonly label: string;
@@ -51,4 +52,7 @@ export const PULL_REQUEST_STATE_PRESENTATION = {
     toneClassName: "text-violet-600 dark:text-violet-300/90",
     Icon: PullRequestGlyph.merged,
   },
-} as const satisfies Record<PullRequestState | "draft", PullRequestStatePresentation>;
+} as const satisfies Record<
+  PullRequestState | "draft",
+  PullRequestStatePresentation
+>;

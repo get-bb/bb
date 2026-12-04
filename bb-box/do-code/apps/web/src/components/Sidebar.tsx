@@ -38,7 +38,10 @@ import {
   type Modifier,
 } from "@dnd-kit/core";
 import { SortableContext, useSortable } from "@dnd-kit/sortable";
-import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-kit/modifiers";
+import {
+  restrictToFirstScrollableAncestor,
+  restrictToVerticalAxis,
+} from "@dnd-kit/modifiers";
 import { CSS } from "@dnd-kit/utilities";
 import {
   canSnooze,
@@ -47,9 +50,19 @@ import {
   QUEUED_TURN_START_GRACE_MS,
   threadWokeAt,
 } from "~/model/state/threadSettled";
-import { resolveSettledThreadTimestamp, sortSettledThreads } from "~/model/state/threadSort";
-import { threadRuntimeCanArchive, type EnvironmentThreadShell } from "~/model/state/models";
-import { parseScopedThreadKey, scopeThreadRef, scopedThreadKey } from "~/model/environment";
+import {
+  resolveSettledThreadTimestamp,
+  sortSettledThreads,
+} from "~/model/state/threadSort";
+import {
+  threadRuntimeCanArchive,
+  type EnvironmentThreadShell,
+} from "~/model/state/models";
+import {
+  parseScopedThreadKey,
+  scopeThreadRef,
+  scopedThreadKey,
+} from "~/model/environment";
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentMachineKind,
@@ -107,7 +120,10 @@ import {
 import { useShortcutModifierState } from "../shortcutModifierState";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
-import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
+import {
+  selectThreadTerminalUiState,
+  useTerminalUiStateStore,
+} from "../terminalUiStateStore";
 import { isMacPlatform } from "~/lib/utils";
 import { useOpenPrLink } from "../lib/openPullRequestLink";
 import { readLocalApi } from "../localApi";
@@ -117,7 +133,10 @@ import {
   getThreadKeysToDeselectAfterDelete,
   useThreadSelectionStore,
 } from "../threadSelectionStore";
-import { useAcknowledgeThreadWoke, useThreadActions } from "../hooks/useThreadActions";
+import {
+  useAcknowledgeThreadWoke,
+  useThreadActions,
+} from "../hooks/useThreadActions";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useTerminalFocus } from "../hooks/useTerminalFocus";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
@@ -132,7 +151,11 @@ import {
   useEnvironmentConnected,
   useEnvironmentMachine,
 } from "../state/environments";
-import { readThreadShell, useProject, useThreadShells } from "../state/entities";
+import {
+  readThreadShell,
+  useProject,
+  useThreadShells,
+} from "../state/entities";
 import { modelCatalogAtom } from "../state/appSettings";
 import { keybindingsAtom } from "../state/server";
 import * as threadRowCommands from "../state/threadRowCommands";
@@ -141,8 +164,14 @@ import { useThreadSearch } from "../state/queries";
 import type { ThreadSearchMatch } from "../state/threadSearch";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
-import { buildThreadRouteParams, resolveActiveThreadRouteRef } from "../threadRoutes";
-import { formatRelativeTimeLabel, parseTimestampDate } from "../timestampFormat";
+import {
+  buildThreadRouteParams,
+  resolveActiveThreadRouteRef,
+} from "../threadRoutes";
+import {
+  formatRelativeTimeLabel,
+  parseTimestampDate,
+} from "../timestampFormat";
 import type { SidebarThreadSummary } from "../types";
 import type { EnvironmentProject } from "~/model/state/shell";
 import { cn } from "~/lib/utils";
@@ -207,10 +236,20 @@ import {
   currentPullRequestStatus,
   ThreadSearchPullRequestNumber,
 } from "./ThreadStatusIndicators";
-import { resolveSnoozePresets, snoozeWakeLabel, type SnoozePreset } from "./Sidebar.snooze";
+import {
+  resolveSnoozePresets,
+  snoozeWakeLabel,
+  type SnoozePreset,
+} from "./Sidebar.snooze";
 import { parseDoCodePlace } from "../doCodePlace"; // do-code
 import { RepositoryTile } from "./docode/RepositoryTile"; // do-code
-import { LaptopIcon, LayoutListIcon, LoadingIcon, Rows3Icon, TriangleAlertIcon } from "~/lib/icons"; // do-code
+import {
+  LaptopIcon,
+  LayoutListIcon,
+  LoadingIcon,
+  Rows3Icon,
+  TriangleAlertIcon,
+} from "~/lib/icons"; // do-code
 import {
   sidebarLineEnd,
   SIDEBAR_LINE_GROUP_LABEL,
@@ -218,7 +257,11 @@ import {
   type SidebarLineGroup,
 } from "../doCodeSidebarLines"; // do-code
 import { SidebarNoThreads } from "./docode/ServerUnreached"; // do-code
-import { confirmWithWorktrees, keepWorktrees, removeWorktrees } from "./docode/threadWorktrees"; // do-code
+import {
+  confirmWithWorktrees,
+  keepWorktrees,
+  removeWorktrees,
+} from "./docode/threadWorktrees"; // do-code
 import { type ProjectFaviconProject } from "./ProjectFavicon";
 import { ThreadSearchMatchExcerpt } from "./ThreadSearchMatch";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
@@ -228,7 +271,10 @@ import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { stackedThreadToast, toastManager } from "~/toasts";
 import { useAppSidebar } from "./shell/appSidebar";
-import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
+import {
+  SidebarChromeFooter,
+  SidebarChromeHeader,
+} from "./sidebar/SidebarChrome";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { inboxTimeOf, sortInboxThreads } from "./Sidebar.inbox";
 import { MiddleTruncate } from "~/components/common/MiddleTruncate";
@@ -247,7 +293,10 @@ import { useThreadPrefetch } from "../hooks/useThreadPrefetch";
 // names stay the same, so a reread of the catalog does not re-render every row.
 type SidebarModelNames = ReadonlyMap<string, string>;
 
-function sameModelNames(left: SidebarModelNames, right: SidebarModelNames): boolean {
+function sameModelNames(
+  left: SidebarModelNames,
+  right: SidebarModelNames,
+): boolean {
   if (left.size !== right.size) return false;
   for (const [id, name] of right) if (left.get(id) !== name) return false;
   return true;
@@ -256,7 +305,9 @@ function sameModelNames(left: SidebarModelNames, right: SidebarModelNames): bool
 const sidebarModelNamesAtom = Atom.make((get): SidebarModelNames | null => {
   const catalog = get(modelCatalogAtom);
   if (catalog === null) return null;
-  const names: SidebarModelNames = new Map(catalog.models.map((model) => [model.id, model.name]));
+  const names: SidebarModelNames = new Map(
+    catalog.models.map((model) => [model.id, model.name]),
+  );
   const previous = Option.getOrNull(get.self<SidebarModelNames | null>());
   return previous != null && sameModelNames(previous, names) ? previous : names;
 }).pipe(Atom.withLabel("sidebar-model-names"));
@@ -330,7 +381,9 @@ function routeThreadOnly(
   routeThreadKey: string | null,
 ): readonly EnvironmentThreadShell[] {
   if (routeThreadKey === null) return EMPTY_THREADS;
-  const routeThread = threads.find((thread) => threadShellKey(thread) === routeThreadKey);
+  const routeThread = threads.find(
+    (thread) => threadShellKey(thread) === routeThreadKey,
+  );
   return routeThread === undefined ? EMPTY_THREADS : [routeThread];
 }
 
@@ -351,7 +404,9 @@ function useSidebarThreads(input: {
     routeThreadRef === null
       ? null
       : scopedThreadKey(
-          scopeThreadRef(resolveSidebarRowThreadId(routeThreadRef.threadId, threads)),
+          scopeThreadRef(
+            resolveSidebarRowThreadId(routeThreadRef.threadId, threads),
+          ),
         );
   const nowMinute = useNowMinute();
   // Snooze wake times are second-precise, so classifying with the quantized
@@ -359,7 +414,10 @@ function useSidebarThreads(input: {
   const [snoozeWakeTick, bumpSnoozeWakeTick] = useState(0);
   const [nextSnoozeWakeAt, setNextSnoozeWakeAt] = useState<string | null>(null);
   useEffect(
-    () => scheduleSnoozeWake(nextSnoozeWakeAt, () => bumpSnoozeWakeTick((tick) => tick + 1)),
+    () =>
+      scheduleSnoozeWake(nextSnoozeWakeAt, () =>
+        bumpSnoozeWakeTick((tick) => tick + 1),
+      ),
     [nextSnoozeWakeAt],
   );
   const [settledShelfExpanded, setSettledShelfExpanded] = useLocalStorage(
@@ -372,7 +430,9 @@ function useSidebarThreads(input: {
     false,
     Schema.Boolean,
   );
-  const [settledVisibleCount, setSettledVisibleCount] = useState(SETTLED_TAIL_INITIAL_COUNT);
+  const [settledVisibleCount, setSettledVisibleCount] = useState(
+    SETTLED_TAIL_INITIAL_COUNT,
+  );
 
   const partition = partitionSidebarThreads({
     threads,
@@ -380,9 +440,11 @@ function useSidebarThreads(input: {
     clockKey: `${nowMinute}:${snoozeWakeTick}`,
   });
   const partitionNextWakeAt = partition.snoozedThreads[0]?.snoozedUntil ?? null;
-  if (partitionNextWakeAt !== nextSnoozeWakeAt) setNextSnoozeWakeAt(partitionNextWakeAt);
+  if (partitionNextWakeAt !== nextSnoozeWakeAt)
+    setNextSnoozeWakeAt(partitionNextWakeAt);
 
-  const { pinnedThreads, activeThreads, snoozedThreads, settledThreads } = partition;
+  const { pinnedThreads, activeThreads, snoozedThreads, settledThreads } =
+    partition;
   const visibleSettledThreads = (() => {
     if (settledThreads.length <= settledVisibleCount) return settledThreads;
     const visible = settledThreads.slice(0, settledVisibleCount);
@@ -413,16 +475,23 @@ function useSidebarThreads(input: {
     [snoozedThreads, "snoozed"],
     [settledThreads, "settled"],
   ] as const) {
-    for (const thread of list) sectionByThreadKey.set(threadShellKey(thread), section);
+    for (const thread of list)
+      sectionByThreadKey.set(threadShellKey(thread), section);
   }
   return {
     routeRowThreadKey,
     ...partition,
     threads,
-    searchableThreads: [...pinnedThreads, ...activeThreads, ...snoozedThreads, ...settledThreads],
+    searchableThreads: [
+      ...pinnedThreads,
+      ...activeThreads,
+      ...snoozedThreads,
+      ...settledThreads,
+    ],
     settledVisibleCount,
     hiddenSettledCount: settledThreads.length - visibleSettledThreads.length,
-    showMoreSettled: () => setSettledVisibleCount((count) => count + SETTLED_TAIL_PAGE_COUNT),
+    showMoreSettled: () =>
+      setSettledVisibleCount((count) => count + SETTLED_TAIL_PAGE_COUNT),
     settledShelfExpanded,
     toggleSettledShelf: () => setSettledShelfExpanded((value) => !value),
     snoozedShelfExpanded,
@@ -430,17 +499,25 @@ function useSidebarThreads(input: {
     renderedSettledThreads,
     visibleSnoozedThreads,
     orderedThreadKeys: orderedThreads.map(threadShellKey),
-    threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
+    threadByKey: new Map(
+      orderedThreads.map((thread) => [threadShellKey(thread), thread] as const),
+    ),
     settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
     snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
     sectionByThreadKey,
     pinnedKeys: pinnedThreads.map(threadShellKey),
     activeKeys: activeThreads.map(threadShellKey),
     pinnedKeysById: new Map(
-      threads.map((thread) => [threadShellKey(thread), thread.pinOrderKey ?? null] as const),
+      threads.map(
+        (thread) =>
+          [threadShellKey(thread), thread.pinOrderKey ?? null] as const,
+      ),
     ),
     activeKeysById: new Map(
-      threads.map((thread) => [threadShellKey(thread), thread.activeOrderKey ?? null] as const),
+      threads.map(
+        (thread) =>
+          [threadShellKey(thread), thread.activeOrderKey ?? null] as const,
+      ),
     ),
   };
 }
@@ -474,7 +551,11 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
       ).push(
         optimisticDrop.clearsSnooze
           ? projected
-          : { ...projected, snoozedAt: thread.snoozedAt, snoozedUntil: thread.snoozedUntil },
+          : {
+              ...projected,
+              snoozedAt: thread.snoozedAt,
+              snoozedUntil: thread.snoozedUntil,
+            },
       );
     } else {
       const section = resolveSidebarThreadSection({
@@ -536,7 +617,10 @@ function isOptimisticDropReleased(input: {
 }): boolean {
   const { optimisticDrop, threads, pinnedKeys, activeKeys, now } = input;
   const canonicalByKey = new Map(
-    threads.map((thread) => [scopedThreadKey(scopeThreadRef(thread.id)), thread]),
+    threads.map((thread) => [
+      scopedThreadKey(scopeThreadRef(thread.id)),
+      thread,
+    ]),
   );
   const thread = canonicalByKey.get(optimisticDrop.key);
   if (thread === undefined || thread.archivedAt !== null) {
@@ -569,7 +653,8 @@ function isOptimisticDropReleased(input: {
   }
   if (canonicalSection !== optimisticDrop.section) return false;
   if (optimisticDrop.clearsSnooze && thread.snoozedUntil != null) return false;
-  const destinationKeys = optimisticDrop.section === "pinned" ? pinnedKeys : activeKeys;
+  const destinationKeys =
+    optimisticDrop.section === "pinned" ? pinnedKeys : activeKeys;
   const canonicalDestination = destinationKeys.flatMap((key) => {
     const canonical = canonicalByKey.get(key);
     return canonical === undefined ? [] : [canonical];
@@ -577,7 +662,9 @@ function isOptimisticDropReleased(input: {
   const keyByThread = new Map(
     canonicalDestination.map((thread) => [
       scopedThreadKey(scopeThreadRef(thread.id)),
-      (optimisticDrop.section === "pinned" ? thread.pinOrderKey : thread.activeOrderKey) ?? null,
+      (optimisticDrop.section === "pinned"
+        ? thread.pinOrderKey
+        : thread.activeOrderKey) ?? null,
     ]),
   );
   const heldOrder = optimisticDrop.order;
@@ -587,7 +674,8 @@ function isOptimisticDropReleased(input: {
     destinationKeys.some((key) => !heldKeys.has(key));
   const foreignKeyLanded = destinationKeys.some((threadKey) => {
     const currentKey = keyByThread.get(threadKey) ?? null;
-    if (currentKey === (optimisticDrop.keysAtDrop.get(threadKey) ?? null)) return false;
+    if (currentKey === (optimisticDrop.keysAtDrop.get(threadKey) ?? null))
+      return false;
     return currentKey !== optimisticDrop.assignedKeys.get(threadKey);
   });
   const allAssignmentsLanded = [...optimisticDrop.assignedKeys].every(
@@ -605,19 +693,27 @@ function useSidebarLookups() {
   return { project, environmentLabel, modelNames };
 }
 
-function scheduleSnoozeWake(wakeAt: string | null, onWake: () => void): (() => void) | undefined {
+function scheduleSnoozeWake(
+  wakeAt: string | null,
+  onWake: () => void,
+): (() => void) | undefined {
   const wakeAtMs = wakeAt === null ? Number.NaN : Date.parse(wakeAt);
   if (Number.isNaN(wakeAtMs)) return undefined;
   // setTimeout delays are signed 32-bit: anything larger overflows and fires
   // immediately, turning a far-future wake (event-condition snoozes synced
   // from elsewhere) into a tight re-arm loop.
-  const delayMs = Math.min(Math.max(0, wakeAtMs - Date.now()) + 50, 2_147_483_647);
+  const delayMs = Math.min(
+    Math.max(0, wakeAtMs - Date.now()) + 50,
+    2_147_483_647,
+  );
   const id = window.setTimeout(onWake, delayMs);
   return () => window.clearTimeout(id);
 }
 
 function canOperateThreads(threads: ReadonlyArray<unknown>): boolean {
-  return threads.every((thread) => readEnvironmentScope(AuthOrchestrationOperateScope));
+  return threads.every((thread) =>
+    readEnvironmentScope(AuthOrchestrationOperateScope),
+  );
 }
 
 function checkThreadOperations(threads: ReadonlyArray<unknown>): boolean {
@@ -644,11 +740,15 @@ function RelativeTimeLabel(props: { timestamp: string | null }) {
   return props.timestamp === null
     ? null
     : compactSidebarTimeLabel(
-        formatRelativeTimeLabel(props.timestamp, Date.parse(`${nowMinute}:00.000Z`)),
+        formatRelativeTimeLabel(
+          props.timestamp,
+          Date.parse(`${nowMinute}:00.000Z`),
+        ),
       );
 }
 
-const threadTimeTimestamp = (thread: SidebarThreadSummary): string => inboxTimeOf(thread);
+const threadTimeTimestamp = (thread: SidebarThreadSummary): string =>
+  inboxTimeOf(thread);
 
 function JumpHintBadge(props: { label: string }) {
   return (
@@ -698,8 +798,13 @@ function SidebarThreadTooltip({
     >
       {thread.doCodeRepository ? (
         <div className="flex min-w-0 items-center gap-2">
-          <RepositoryTile name={thread.doCodeRepository} className="size-3 shrink-0" />
-          <div className="min-w-0 truncate text-foreground/75">{thread.doCodeRepository}</div>
+          <RepositoryTile
+            name={thread.doCodeRepository}
+            className="size-3 shrink-0"
+          />
+          <div className="min-w-0 truncate text-foreground/75">
+            {thread.doCodeRepository}
+          </div>
         </div>
       ) : null}
       {environmentLabel ? (
@@ -708,14 +813,18 @@ function SidebarThreadTooltip({
             kind={environmentMachine}
             className="size-3 shrink-0 stroke-muted-foreground"
           />
-          <div className="min-w-0 truncate text-foreground/75">{environmentLabel}</div>
+          <div className="min-w-0 truncate text-foreground/75">
+            {environmentLabel}
+          </div>
         </div>
       ) : null}
       {/* do-code: the machine the thread works on, before where on it. */}
       {place ? (
         <div className="flex min-w-0 items-center gap-2">
           <ServerIcon className="size-3 shrink-0 stroke-muted-foreground" />
-          <div className="min-w-0 truncate text-foreground/75">{place.machine}</div>
+          <div className="min-w-0 truncate text-foreground/75">
+            {place.machine}
+          </div>
         </div>
       ) : null}
       {thread.branch ? (
@@ -731,12 +840,17 @@ function SidebarThreadTooltip({
             fallbackName={DO_CODE_PROVIDER_NAME}
             iconClassName="size-3 shrink-0 grayscale opacity-60"
           />
-          <div className="min-w-0 truncate text-foreground/75">{modelLabel}</div>
+          <div className="min-w-0 truncate text-foreground/75">
+            {modelLabel}
+          </div>
         </div>
       ) : null}
       {terminalStatus ? (
         <div className="flex min-w-0 items-center gap-2">
-          <TerminalIcon aria-hidden className={cn("size-3 shrink-0", terminalStatus.colorClass)} />
+          <TerminalIcon
+            aria-hidden
+            className={cn("size-3 shrink-0", terminalStatus.colorClass)}
+          />
           <div className="min-w-0 truncate text-foreground/75">
             {terminalProcessLabel(terminalProcessCount)}
           </div>
@@ -746,7 +860,9 @@ function SidebarThreadTooltip({
         <div
           className={cn(
             "flex min-w-0 items-center gap-2",
-            thread.runtime.lastErrorClass === "usage_limit" ? "text-warning" : "text-error",
+            thread.runtime.lastErrorClass === "usage_limit"
+              ? "text-warning"
+              : "text-error",
           )}
         >
           <CircleAlertIcon className="size-3 shrink-0 stroke-current" />
@@ -835,7 +951,8 @@ type SortableThreadRowBag = Pick<
 const SIDEBAR_SORTABLE_DRAG_DISABLED = { draggable: true } as const;
 const SIDEBAR_SORTABLE_DRAG_ENABLED = { draggable: false } as const;
 /** do-code: a row is dragged to pin, settle or reorder it: only where all three are served. */
-const DRAG_SERVED = () => servesAll("threads.pin", "threads.reorder", "threads.settle");
+const DRAG_SERVED = () =>
+  servesAll("threads.pin", "threads.reorder", "threads.settle");
 
 // Takes the row's props rather than a render function: a closure from the
 // sidebar body is new on every sidebar render, which rebuilt the bag and
@@ -852,25 +969,29 @@ const SortableThreadRow = memo(function SortableThreadRow(
 ) {
   const { sortableId, sortableDisabled, contextDrag, ...rowProps } = props;
   const canOperateThread = useEnvironmentScope(AuthOrchestrationOperateScope);
-  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: sortableId,
-    disabled:
-      sortableDisabled || !canOperateThread || !DRAG_SERVED()
-        ? SIDEBAR_SORTABLE_DRAG_DISABLED
-        : SIDEBAR_SORTABLE_DRAG_ENABLED,
-    animateLayoutChanges: animateSidebarLayoutChanges,
-  });
+  const { listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({
+      id: sortableId,
+      disabled:
+        sortableDisabled || !canOperateThread || !DRAG_SERVED()
+          ? SIDEBAR_SORTABLE_DRAG_DISABLED
+          : SIDEBAR_SORTABLE_DRAG_ENABLED,
+      animateLayoutChanges: animateSidebarLayoutChanges,
+    });
   // dnd-kit memoizes each field but not the bag, so the memoized row would
   // rerender on every shell update without this.
   const bag = {
     listeners,
     setNodeRef,
     transform: contextDrag ? null : transform,
-    transition: contextDrag && isDragging ? "transform 150ms ease-out" : transition,
+    transition:
+      contextDrag && isDragging ? "transform 150ms ease-out" : transition,
     isDragging: isDragging && !contextDrag,
   };
   // Keyed by variant so a card/slim switch remounts the row.
-  return <SidebarThreadRow key={rowProps.variant} {...rowProps} sortable={bag} />;
+  return (
+    <SidebarThreadRow key={rowProps.variant} {...rowProps} sortable={bag} />
+  );
 });
 
 const draftSurfaceClassName = "bg-warning/4 hover:bg-warning/8";
@@ -956,7 +1077,9 @@ function SidebarDragBoundary(props: {
           <span
             className={cn(
               "shrink-0 text-xs font-medium",
-              props.isDropTarget ? "text-primary" : "text-sidebar-foreground/80",
+              props.isDropTarget
+                ? "text-primary"
+                : "text-sidebar-foreground/80",
             )}
           >
             {props.label}
@@ -1046,7 +1169,10 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
 }) {
   const { composer, draftId, onContextMenu, onDiscard, onNavigate } = props;
   const promptPreview =
-    replaceComposerContextReferences(composer.prompt, (occurrence) => occurrence.label)
+    replaceComposerContextReferences(
+      composer.prompt,
+      (occurrence) => occurrence.label,
+    )
       .trim()
       .split("\n", 1)[0] ?? "";
   // images mirrors persistedAttachments once rehydration finishes; before
@@ -1072,7 +1198,10 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
     // preventDefault here would swallow Space's synthesized click and
     // navigate instead of discarding.
     if ((event.target as HTMLElement).closest("button")) return;
-    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+    if (
+      event.key === "ContextMenu" ||
+      (event.shiftKey && event.key === "F10")
+    ) {
       event.preventDefault();
       const rect = event.currentTarget.getBoundingClientRect();
       onContextMenu(draftId, { x: rect.left, y: rect.bottom });
@@ -1105,7 +1234,9 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
           data-sidebar-draft-line
           className={cn(
             "group/sidebar-row relative flex h-9 w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-lg px-2.5 text-left text-sidebar-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-            props.isActive ? "bg-sidebar-row-active" : "bg-transparent hover:bg-sidebar-row-hover",
+            props.isActive
+              ? "bg-sidebar-row-active"
+              : "bg-transparent hover:bg-sidebar-row-hover",
           )}
           onClick={handleActivate}
           onContextMenu={handleContextMenu}
@@ -1196,10 +1327,17 @@ const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   // do-code: the single-line sidebar gives drafts a "Drafts" group of their own.
   lines: boolean;
   onNavigateToDraft: (draftId: DraftId) => void;
-  onDraftContextMenu: (draftId: DraftId, position: { x: number; y: number }) => void;
+  onDraftContextMenu: (
+    draftId: DraftId,
+    position: { x: number; y: number },
+  ) => void;
 }) {
-  const draftThreadsByThreadKey = useComposerDraftStore((store) => store.draftThreadsByThreadKey);
-  const draftsByThreadKey = useComposerDraftStore((store) => store.draftsByThreadKey);
+  const draftThreadsByThreadKey = useComposerDraftStore(
+    (store) => store.draftThreadsByThreadKey,
+  );
+  const draftsByThreadKey = useComposerDraftStore(
+    (store) => store.draftsByThreadKey,
+  );
   const [frozenActive, setFrozenActive] = useState<{
     routeDraftId: string | null;
     row: SidebarDraftRowData | null;
@@ -1211,7 +1349,10 @@ const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
       const session = draftThreadsByThreadKey[draftId];
       const composer = draftsByThreadKey[draftId];
       row =
-        session && session.promotedTo == null && composer && composerDraftHasUserContent(composer)
+        session &&
+        session.promotedTo == null &&
+        composer &&
+        composerDraftHasUserContent(composer)
           ? { draftId, session, composer }
           : null;
     }
@@ -1224,7 +1365,10 @@ const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
         continue;
       }
       if (draftKey === props.routeDraftId) {
-        if (frozenActive.routeDraftId === draftKey && frozenActive.row !== null) {
+        if (
+          frozenActive.routeDraftId === draftKey &&
+          frozenActive.row !== null
+        ) {
           rows.push(frozenActive.row);
         }
         continue;
@@ -1235,7 +1379,9 @@ const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
       }
       rows.push({ draftId: DraftId.make(draftKey), session, composer });
     }
-    rows.sort((left, right) => right.session.createdAt.localeCompare(left.session.createdAt));
+    rows.sort((left, right) =>
+      right.session.createdAt.localeCompare(left.session.createdAt),
+    );
     return rows;
   })();
   if (drafts.length === 0) {
@@ -1339,11 +1485,18 @@ type SidebarThreadRowProps = {
   onThreadActivate: (threadRef: ScopedThreadRef) => void;
   onStartRename: (threadRef: ScopedThreadRef, title: string) => void;
   onRenameTitleChange: (title: string) => void;
-  onCommitRename: (threadRef: ScopedThreadRef, title: string, originalTitle: string) => void;
+  onCommitRename: (
+    threadRef: ScopedThreadRef,
+    title: string,
+    originalTitle: string,
+  ) => void;
   onCancelRename: () => void;
   isRenaming: boolean;
   renamingTitle: string;
-  onContextMenu: (threadRef: ScopedThreadRef, position: { x: number; y: number }) => void;
+  onContextMenu: (
+    threadRef: ScopedThreadRef,
+    position: { x: number; y: number },
+  ) => void;
   onSettle: (threadRef: ScopedThreadRef) => void;
   onActionSweepStart: (
     threadRef: ScopedThreadRef,
@@ -1351,14 +1504,21 @@ type SidebarThreadRowProps = {
     event: PointerEvent,
   ) => void;
   onUnsettle: (threadRef: ScopedThreadRef) => void;
-  onSnooze: (threadRef: ScopedThreadRef, preset: Pick<SnoozePreset, "snoozedUntil">) => void;
+  onSnooze: (
+    threadRef: ScopedThreadRef,
+    preset: Pick<SnoozePreset, "snoozedUntil">,
+  ) => void;
   onUnsnooze: (threadRef: ScopedThreadRef) => void;
   onUnpin: (threadRef: ScopedThreadRef) => void;
   onAcknowledgeWoke: (threadRef: ScopedThreadRef, visitedAt: string) => void;
-  onFileDropThreads?: ((threadRef: ScopedThreadRef, files: File[]) => void) | undefined;
+  onFileDropThreads?:
+    | ((threadRef: ScopedThreadRef, files: File[]) => void)
+    | undefined;
 };
 
-const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowProps) {
+const SidebarThreadRow = memo(function SidebarThreadRow(
+  props: SidebarThreadRowProps,
+) {
   const {
     isRenaming,
     onCancelRename,
@@ -1392,16 +1552,24 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     if ((!canOperateThread || doCodeReads) && isRenaming) onCancelRename();
   }, [canOperateThread, doCodeReads, isRenaming, onCancelRename]);
   const isRegeneratingTitle = thread.titleRegeneration != null;
-  const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
-  const lastVisitedAt = resolveThreadLastVisitedAt(thread.lastVisitedAt, localLastVisitedAt);
-  const isSelected = useThreadSelectionStore((state) => state.selectedThreadKeys.has(threadKey));
+  const localLastVisitedAt = useUiStateStore(
+    (state) => state.threadLastVisitedAtById[threadKey],
+  );
+  const lastVisitedAt = resolveThreadLastVisitedAt(
+    thread.lastVisitedAt,
+    localLastVisitedAt,
+  );
+  const isSelected = useThreadSelectionStore((state) =>
+    state.selectedThreadKeys.has(threadKey),
+  );
   const openPrLink = useOpenPrLink();
   const runningTerminalIds = useThreadRunningTerminalIds({
     threadId: thread.id,
   });
   const terminalStatus = terminalStatusFromRunningIds(runningTerminalIds);
   const terminalProcessCount = runningTerminalIds.length;
-  const hasUnsentDraft = useThreadHasUnsentDraft(threadRef) && !props.isRouteThread;
+  const hasUnsentDraft =
+    useThreadHasUnsentDraft(threadRef) && !props.isRouteThread;
   const handleDiscardDraftClick = (event: ReactMouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -1414,8 +1582,10 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
 
   const isUnread = hasUnseenCompletion({ ...thread, lastVisitedAt });
   const status = resolveSidebarThreadStatus(thread);
-  const lastVisitedDate = lastVisitedAt === undefined ? null : parseTimestampDate(lastVisitedAt);
-  const wokeAtDate = props.wokeAt === null ? null : parseTimestampDate(props.wokeAt);
+  const lastVisitedDate =
+    lastVisitedAt === undefined ? null : parseTimestampDate(lastVisitedAt);
+  const wokeAtDate =
+    props.wokeAt === null ? null : parseTimestampDate(props.wokeAt);
   const isWoke =
     wokeAtDate !== null &&
     (lastVisitedDate === null || lastVisitedDate < wokeAtDate) &&
@@ -1489,7 +1659,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
 
   const prStatus = prStatusIndicator(pr, linkedPullRequestStatus?.hostKind);
 
-  const modelLabel = props.modelNames?.get(thread.model.model) ?? thread.model.model;
+  const modelLabel =
+    props.modelNames?.get(thread.model.model) ?? thread.model.model;
 
   // do-code: where the thread works: the machine, for the end of a single line, and the
   // repository, for a card's second line.
@@ -1633,25 +1804,41 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   useEffect(() => {
     // A gate still closed past its expiry is held by runtime status, not time,
     // so no clock tick can open it.
-    if (!Number.isFinite(snoozeGateExpiryMs) || snoozeGateExpiryMs <= Date.parse(snoozeGateNow)) {
+    if (
+      !Number.isFinite(snoozeGateExpiryMs) ||
+      snoozeGateExpiryMs <= Date.parse(snoozeGateNow)
+    ) {
       return;
     }
     const id = window.setTimeout(
       () => setSnoozeGateClock({ thread, now: new Date().toISOString() }),
-      Math.min(Math.max(0, snoozeGateExpiryMs - Date.now()) + 50, 2_147_483_647),
+      Math.min(
+        Math.max(0, snoozeGateExpiryMs - Date.now()) + 50,
+        2_147_483_647,
+      ),
     );
     return () => window.clearTimeout(id);
   }, [snoozeGateExpiryMs, snoozeGateNow, thread]);
   const showSnoozeButton =
-    canOperateThread && serves("threads.snooze") && canSnooze(thread, { now: snoozeGateNow });
+    canOperateThread &&
+    serves("threads.snooze") &&
+    canSnooze(thread, { now: snoozeGateNow });
   // Closing here, not just masking, keeps the menu from reopening when the button returns.
   if (snoozeMenuOpenRaw && !showSnoozeButton) setSnoozeMenuOpen(false);
   const snoozeMenuOpen = snoozeMenuOpenRaw && showSnoozeButton;
-  const handlePrClick = (event: ReactMouseEvent<HTMLElement>, targetUrl?: string) => {
+  const handlePrClick = (
+    event: ReactMouseEvent<HTMLElement>,
+    targetUrl?: string,
+  ) => {
     const url = targetUrl ?? pr?.url ?? currentLinkedPr?.url;
     if (!url) return;
-    const showInRightPanel = targetUrl !== undefined || openPullRequestsInRightPanel;
-    const openedInRightPanel = openPrLink(event, url, showInRightPanel ? threadRef : undefined);
+    const showInRightPanel =
+      targetUrl !== undefined || openPullRequestsInRightPanel;
+    const openedInRightPanel = openPrLink(
+      event,
+      url,
+      showInRightPanel ? threadRef : undefined,
+    );
     if (openedInRightPanel && showInRightPanel && !props.isRouteThread) {
       onThreadActivate(threadRef);
     }
@@ -1659,7 +1846,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
 
   const rowSurfaceClassName = cn(
     "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-lg text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-    variantAction === "unsettle" && "[&:not(:hover):not(:focus-within)_*]:text-secondary-label",
+    variantAction === "unsettle" &&
+      "[&:not(:hover):not(:focus-within)_*]:text-secondary-label",
     props.isActive
       ? // do-code: the open thread's row is a raised chip of the surface, no accent.
         "bg-sidebar-row-active text-sidebar-foreground shadow-(--sidebar-row-active-shadow)"
@@ -1781,7 +1969,9 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         {thread.title}
       </span>
     );
-  const accessibleTitle = isRenaming ? null : <span className="sr-only">{thread.title}</span>;
+  const accessibleTitle = isRenaming ? null : (
+    <span className="sr-only">{thread.title}</span>
+  );
 
   const prBadgeShape = resolveThreadPullRequestBadge(thread.pullRequests);
   const handlePrListClick = () => {
@@ -1820,7 +2010,9 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     </Tooltip>
   ) : null;
   const showPin =
-    props.isPinned && (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
+    props.isPinned &&
+    (!sortable?.isDragging ||
+      (props.dragOverPinned && props.dropVerb === null));
   const pinIndicator = showPin ? (
     canOperateThread && !sortable?.isDragging ? (
       <Tooltip content="Unpin thread">
@@ -1841,7 +2033,11 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         </button>
       </Tooltip>
     ) : (
-      <PinIcon aria-label="Pinned" role="img" className="size-3 shrink-0 text-faint" />
+      <PinIcon
+        aria-label="Pinned"
+        role="img"
+        className="size-3 shrink-0 text-faint"
+      />
     )
   ) : null;
 
@@ -1872,7 +2068,10 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
             aria-current={accessibility.current}
             data-testid="sidebar-row-slim"
             aria-busy={isRegeneratingTitle || undefined}
-            className={cn(rowSurfaceClassName, "flex h-7 items-center gap-2 px-2")}
+            className={cn(
+              rowSurfaceClassName,
+              "flex h-7 items-center gap-2 px-2",
+            )}
             onClick={handleClick}
             onDoubleClick={handleDoubleClick}
             onKeyDown={handleKeyDown}
@@ -1905,12 +2104,16 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     !isWoke && "group-any-hover/sidebar-row:opacity-0",
                   )}
                 >
-                  {variantAction === "unsnooze" && props.snoozeWakeLabelText !== null ? (
+                  {variantAction === "unsnooze" &&
+                  props.snoozeWakeLabelText !== null ? (
                     <span className="text-xs text-muted-foreground tabular-nums">
                       {props.snoozeWakeLabelText}
                     </span>
                   ) : isWoke ? (
-                    <Tooltip content="Dismiss Woke notification" placement="above">
+                    <Tooltip
+                      content="Dismiss Woke notification"
+                      placement="above"
+                    >
                       <button
                         type="button"
                         aria-label="Dismiss Woke notification"
@@ -1927,7 +2130,11 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     lineEnd === "approval" || lineEnd === "input" ? (
                       <TriangleAlertIcon
                         role="img"
-                        aria-label={lineEnd === "approval" ? "Needs approval" : "Needs input"}
+                        aria-label={
+                          lineEnd === "approval"
+                            ? "Needs approval"
+                            : "Needs input"
+                        }
                         data-thread-line-mark="needs-input"
                         className="size-4 text-warning-foreground"
                       />
@@ -1960,7 +2167,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                 </span>
                 {(variantAction === "unsnooze" && !serves("threads.snooze")) ||
                 (variantAction !== "unsnooze" &&
-                  !serves("threads.settle")) ? null : variantAction === "unsnooze" ? (
+                  !serves("threads.settle")) ? null : variantAction ===
+                  "unsnooze" ? (
                   <button
                     type="button"
                     aria-label="Wake thread now"
@@ -2029,7 +2237,9 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         content={detailsTooltip}
         placement="end"
         alignment="start"
-        isEnabled={!detailsSuppressed && !snoozeMenuOpen && !sortable?.isDragging}
+        isEnabled={
+          !detailsSuppressed && !snoozeMenuOpen && !sortable?.isDragging
+        }
         touchTrigger="none"
         {...(detailsSuppressed ? { isOpen: false } : {})}
       >
@@ -2082,12 +2292,16 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                         ? "pointer-events-auto"
                         : "pointer-events-none group-has-[:focus-visible]/sidebar-status-slot:absolute group-has-[:focus-visible]/sidebar-status-slot:right-0 group-has-[:focus-visible]/sidebar-status-slot:opacity-0 group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0 group-any-hover/sidebar-row:opacity-0",
                       "flex items-center self-center justify-self-end tabular-nums text-secondary-label transition-opacity",
-                      snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
+                      snoozeMenuOpen &&
+                        "pointer-events-none absolute right-0 opacity-0",
                     )}
                   >
                     {topStatus ? (
                       isWokeStatus ? (
-                        <Tooltip content="Dismiss Woke notification" placement="above">
+                        <Tooltip
+                          content="Dismiss Woke notification"
+                          placement="above"
+                        >
                           <button
                             type="button"
                             aria-label="Dismiss Woke notification"
@@ -2097,13 +2311,17 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                               topStatus.className,
                             )}
                           >
-                            <AlarmClockIcon aria-hidden className="size-4 shrink-0" />
+                            <AlarmClockIcon
+                              aria-hidden
+                              className="size-4 shrink-0"
+                            />
                             <span role="status" className="sr-only">
                               {topStatus.label}
                             </span>
                           </button>
                         </Tooltip>
-                      ) : topStatus.icon === "working" || topStatus.icon === "waiting" ? (
+                      ) : topStatus.icon === "working" ||
+                        topStatus.icon === "waiting" ? (
                         // do-code: at work, a small spinner where the time was.
                         <span className="inline-flex items-center">
                           {/* bb's working glyph and tone (ThreadStatusGlyph): the eight-ray
@@ -2117,7 +2335,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                             {topStatus.label}
                           </span>
                         </span>
-                      ) : topStatus.icon === "input" || topStatus.icon === "approval" ? (
+                      ) : topStatus.icon === "input" ||
+                        topStatus.icon === "approval" ? (
                         // do-code: waiting on the person, said in a word in the attention colour.
                         <span className="inline-flex items-center text-warning-foreground">
                           <span aria-hidden>Needs you</span>
@@ -2126,8 +2345,16 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                           </span>
                         </span>
                       ) : topStatus.icon === "failed" ? (
-                        <span className={cn("inline-flex items-center", topStatus.className)}>
-                          <CircleAlertIcon aria-hidden className="size-3.5 shrink-0" />
+                        <span
+                          className={cn(
+                            "inline-flex items-center",
+                            topStatus.className,
+                          )}
+                        >
+                          <CircleAlertIcon
+                            aria-hidden
+                            className="size-3.5 shrink-0"
+                          />
                           <span role="status" className="sr-only">
                             {topStatus.label}
                           </span>
@@ -2135,14 +2362,18 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                       ) : (
                         // do-code: done and not yet read: the time, in the title's colour.
                         <span className="inline-flex items-center font-medium text-foreground">
-                          <RelativeTimeLabel timestamp={threadTimeTimestamp(thread)} />
+                          <RelativeTimeLabel
+                            timestamp={threadTimeTimestamp(thread)}
+                          />
                           <span role="status" className="sr-only">
                             {topStatus.label}
                           </span>
                         </span>
                       )
                     ) : (
-                      <RelativeTimeLabel timestamp={threadTimeTimestamp(thread)} />
+                      <RelativeTimeLabel
+                        timestamp={threadTimeTimestamp(thread)}
+                      />
                     )}
                   </span>
                   <span
@@ -2153,7 +2384,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                       // once the pointer moves away (e.g. after a failed
                       // settle) instead of cross-fading back.
                       "pointer-events-none absolute inset-y-0 right-0 flex items-stretch opacity-0 transition-opacity has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:static has-[:focus-visible]:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:static group-any-hover/sidebar-row:opacity-100",
-                      snoozeMenuOpen && "pointer-events-auto static opacity-100",
+                      snoozeMenuOpen &&
+                        "pointer-events-auto static opacity-100",
                     )}
                   >
                     {hasUnsentDraft ? (
@@ -2251,7 +2483,8 @@ const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props: {
     isActive: props.isRouteActive,
   });
   const threadRef = scopeThreadRef(thread.id);
-  const modelLabel = props.modelNames?.get(thread.model.model) ?? thread.model.model;
+  const modelLabel =
+    props.modelNames?.get(thread.model.model) ?? thread.model.model;
   const runningTerminalIds = useThreadRunningTerminalIds({
     threadId: thread.id,
   });
@@ -2319,7 +2552,8 @@ const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props: {
                   props.isSettled
                     ? "font-normal text-secondary-label group-hover/sidebar-row:text-foreground"
                     : "font-medium text-foreground",
-                  (props.isHighlighted || props.isRouteActive) && "text-foreground",
+                  (props.isHighlighted || props.isRouteActive) &&
+                    "text-foreground",
                   thread.titleRegeneration != null && "opacity-55",
                 )}
               >
@@ -2376,9 +2610,12 @@ export default function Sidebar() {
     archiveThread,
     deleteThread,
   } = useThreadActions();
-  const updateThreadMetadata = useOrchestrationCommand(threadRowCommands.rename, {
-    reportFailure: false,
-  });
+  const updateThreadMetadata = useOrchestrationCommand(
+    threadRowCommands.rename,
+    {
+      reportFailure: false,
+    },
+  );
   useCopyToClipboard<{ path: string }>({
     onCopy: ({ path }) => {
       toastManager.add({
@@ -2392,12 +2629,15 @@ export default function Sidebar() {
         stackedThreadToast({
           type: "error",
           title: "Failed to copy path",
-          description: error instanceof Error ? error.message : "An error occurred.",
+          description:
+            error instanceof Error ? error.message : "An error occurred.",
         }),
       );
     },
   });
-  const { copyToClipboard: copyBranchToClipboard } = useCopyToClipboard<{ branch: string }>({
+  const { copyToClipboard: copyBranchToClipboard } = useCopyToClipboard<{
+    branch: string;
+  }>({
     target: "branch name",
     onCopy: ({ branch }) => {
       toastManager.add({
@@ -2411,12 +2651,15 @@ export default function Sidebar() {
         stackedThreadToast({
           type: "error",
           title: "Failed to copy branch",
-          description: error instanceof Error ? error.message : "An error occurred.",
+          description:
+            error instanceof Error ? error.message : "An error occurred.",
         }),
       );
     },
   });
-  const { copyToClipboard: copyThreadIdToClipboard } = useCopyToClipboard<{ threadId: ThreadId }>({
+  const { copyToClipboard: copyThreadIdToClipboard } = useCopyToClipboard<{
+    threadId: ThreadId;
+  }>({
     onCopy: ({ threadId }) => {
       toastManager.add({
         type: "success",
@@ -2429,7 +2672,8 @@ export default function Sidebar() {
         stackedThreadToast({
           type: "error",
           title: "Failed to copy thread ID",
-          description: error instanceof Error ? error.message : "An error occurred.",
+          description:
+            error instanceof Error ? error.message : "An error occurred.",
         }),
       );
     },
@@ -2442,28 +2686,42 @@ export default function Sidebar() {
   const acknowledgeWoke = useAcknowledgeThreadWoke();
   const routeTarget = useThreadRouteTarget();
   const routeDraftThread = useComposerDraftStore((store) =>
-    routeTarget?.kind === "draft" ? store.getDraftSession(routeTarget.draftId) : null,
+    routeTarget?.kind === "draft"
+      ? store.getDraftSession(routeTarget.draftId)
+      : null,
   );
   const environmentMachine = useEnvironmentMachine();
   const headerSearchRef = useRef<HTMLDivElement | null>(null);
   // Keep a dropped row at its destination while its server applies the
   // lifecycle command and any order-key writes. The next pickup waits for
   // this hold so a second drop cannot replace an unconfirmed placement.
-  const [optimisticDrop, setOptimisticDrop] = useState<SidebarOptimisticDrop | null>(null);
+  const [optimisticDrop, setOptimisticDrop] =
+    useState<SidebarOptimisticDrop | null>(null);
   const threadSearchInputRef = useRef<HTMLInputElement>(null);
   const [threadSearchQuery, setThreadSearchQuery] = useState("");
-  const [searchHighlight, setSearchHighlight] = useState({ orderKey: "", index: 0 });
+  const [searchHighlight, setSearchHighlight] = useState({
+    orderKey: "",
+    index: 0,
+  });
   const searchConnected = useEnvironmentConnected();
   const threadSearch = useThreadSearch(searchConnected, threadSearchQuery);
   const handleNewThreadRef = useRef(newThreadContext.handleNewThread);
-  const queuePendingFileDrop = useSidebarPendingFileDropStore((s) => s.queuePendingFileDrop);
-  const clearPendingFileDrop = useSidebarPendingFileDropStore((s) => s.clearPendingFileDrop);
-  const [renamingThreadKey, setRenamingThreadKey] = useState<string | null>(null);
+  const queuePendingFileDrop = useSidebarPendingFileDropStore(
+    (s) => s.queuePendingFileDrop,
+  );
+  const clearPendingFileDrop = useSidebarPendingFileDropStore(
+    (s) => s.clearPendingFileDrop,
+  );
+  const [renamingThreadKey, setRenamingThreadKey] = useState<string | null>(
+    null,
+  );
   const [renamingTitle, setRenamingTitle] = useState("");
   const settlingThreadKeysRef = useRef(new Set<string>());
   const threadListRef = useRef<HTMLUListElement | null>(null);
   const dragLabelOffsetRef = useRef(0);
-  const listMotionRef = useRef<ReturnType<typeof createSidebarListMotion> | null>(null);
+  const listMotionRef = useRef<ReturnType<
+    typeof createSidebarListMotion
+  > | null>(null);
   const [dragState, setDragState] = useState<{
     readonly activeKey: string;
     readonly activeSection: SidebarSection;
@@ -2479,17 +2737,27 @@ export default function Sidebar() {
     keys: ReadonlySet<string>;
   } | null>(null);
   const snoozingThreadKeysRef = useRef(new Set<string>());
-  const removeFromSelection = useThreadSelectionStore((s) => s.removeFromSelection);
+  const removeFromSelection = useThreadSelectionStore(
+    (s) => s.removeFromSelection,
+  );
   const shortcutModifiers = useShortcutModifierState();
   const terminalFocused = useTerminalFocus();
-  const routeThreadRef = resolveActiveThreadRouteRef(routeTarget, routeDraftThread);
-  const routeThreadKey = routeThreadRef ? scopedThreadKey(routeThreadRef) : null;
+  const routeThreadRef = resolveActiveThreadRouteRef(
+    routeTarget,
+    routeDraftThread,
+  );
+  const routeThreadKey = routeThreadRef
+    ? scopedThreadKey(routeThreadRef)
+    : null;
   const routeThreadKeyRef = useRef(routeThreadKey);
 
-  const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
+  const routeDraftIdForRows =
+    routeTarget?.kind === "draft" ? routeTarget.draftId : null;
   const visibleDraftSessionCount = useComposerDraftStore((store) => {
     let count = 0;
-    for (const [draftKey, session] of Object.entries(store.draftThreadsByThreadKey)) {
+    for (const [draftKey, session] of Object.entries(
+      store.draftThreadsByThreadKey,
+    )) {
       if (session.promotedTo != null) {
         continue;
       }
@@ -2556,10 +2824,15 @@ export default function Sidebar() {
 
   // The highlight belongs to one result list; a new list starts at the top.
   const activeSearchResultIndex =
-    searchHighlight.orderKey === threadSearchResultOrderKey ? searchHighlight.index : 0;
-  const setActiveSearchResultIndex = (index: number | ((index: number) => number)) =>
+    searchHighlight.orderKey === threadSearchResultOrderKey
+      ? searchHighlight.index
+      : 0;
+  const setActiveSearchResultIndex = (
+    index: number | ((index: number) => number),
+  ) =>
     setSearchHighlight((current) => {
-      const currentIndex = current.orderKey === threadSearchResultOrderKey ? current.index : 0;
+      const currentIndex =
+        current.orderKey === threadSearchResultOrderKey ? current.index : 0;
       return {
         orderKey: threadSearchResultOrderKey,
         index: typeof index === "function" ? index(currentIndex) : index,
@@ -2575,7 +2848,9 @@ export default function Sidebar() {
   useEffect(() => {
     if (activeSearchResultKey === null) return;
     document
-      .querySelector(`[data-search-result-key="${globalThis.CSS.escape(activeSearchResultKey)}"]`)
+      .querySelector(
+        `[data-search-result-key="${globalThis.CSS.escape(activeSearchResultKey)}"]`,
+      )
       ?.scrollIntoView({ block: "nearest" });
   }, [activeSearchResultKey]);
 
@@ -2597,8 +2872,10 @@ export default function Sidebar() {
     }
     return mapping;
   })();
-  const { showThreadJumpHints: showJumpHints, updateThreadJumpHintsVisibility } =
-    useThreadJumpHintVisibility();
+  const {
+    showThreadJumpHints: showJumpHints,
+    updateThreadJumpHintsVisibility,
+  } = useThreadJumpHintVisibility();
 
   const navigateToThread = (threadRef: ScopedThreadRef) => {
     if (useThreadSelectionStore.getState().selectedThreadKeys.size > 0) {
@@ -2614,7 +2891,10 @@ export default function Sidebar() {
     });
   };
 
-  const handleThreadFileDrop = async (threadRef: ScopedThreadRef, files: File[]) => {
+  const handleThreadFileDrop = async (
+    threadRef: ScopedThreadRef,
+    files: File[],
+  ) => {
     const dropId = queuePendingFileDrop({ threadRef, files });
     const landedBefore =
       router.buildLocation({
@@ -2652,7 +2932,9 @@ export default function Sidebar() {
     clearThreadSearch();
     navigateToThread(scopeThreadRef(thread.id));
   };
-  const handleThreadSearchKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+  const handleThreadSearchKeyDown = (
+    event: ReactKeyboardEvent<HTMLInputElement>,
+  ) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Escape" && isSearchingThreads) {
       event.preventDefault();
@@ -2663,13 +2945,16 @@ export default function Sidebar() {
     if (threadSearchResults.length === 0) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActiveSearchResultIndex((index) => (index + 1) % threadSearchResults.length);
+      setActiveSearchResultIndex(
+        (index) => (index + 1) % threadSearchResults.length,
+      );
       return;
     }
     if (event.key === "ArrowUp") {
       event.preventDefault();
       setActiveSearchResultIndex(
-        (index) => (index - 1 + threadSearchResults.length) % threadSearchResults.length,
+        (index) =>
+          (index - 1 + threadSearchResults.length) % threadSearchResults.length,
       );
       return;
     }
@@ -2686,28 +2971,39 @@ export default function Sidebar() {
     setRenamingTitle(title);
   };
   const cancelThreadRename = () => setRenamingThreadKey(null);
-  const commitThreadRename = (threadRef: ScopedThreadRef, title: string, originalTitle: string) => {
+  const commitThreadRename = (
+    threadRef: ScopedThreadRef,
+    title: string,
+    originalTitle: string,
+  ) => {
     void (async () => {
       if (!readEnvironmentScope(AuthOrchestrationOperateScope)) return;
       const trimmed = title.trim();
       setRenamingThreadKey(null);
       // do-code: an empty title is sent too: the backend refuses it, in its own words.
       if (trimmed === originalTitle) return;
-      const result = await updateThreadMetadata({ threadId: threadRef.threadId, title: trimmed });
+      const result = await updateThreadMetadata({
+        threadId: threadRef.threadId,
+        title: trimmed,
+      });
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         toastManager.add(
           stackedThreadToast({
             type: "error",
             title: "Failed to rename thread",
-            description: error instanceof Error ? error.message : "An error occurred.",
+            description:
+              error instanceof Error ? error.message : "An error occurred.",
           }),
         );
       }
     })();
   };
 
-  const handleThreadClick = (event: ReactMouseEvent, threadRef: ScopedThreadRef) => {
+  const handleThreadClick = (
+    event: ReactMouseEvent,
+    threadRef: ScopedThreadRef,
+  ) => {
     if (isSidebarNestedLinkClick(event.target)) return;
     const isMac = isMacPlatform(navigator.platform);
     const isModClick = isMac ? event.metaKey : event.ctrlKey;
@@ -2743,10 +3039,18 @@ export default function Sidebar() {
     const nextCardKey =
       currentIndex === -1
         ? null
-        : ([...orderedKeys.slice(currentIndex + 1), ...orderedKeys.slice(0, currentIndex)].find(
-            (key) => !settledKeys.has(key) && !snoozedKeys.has(key) && !coParkingKeys?.has(key),
+        : ([
+            ...orderedKeys.slice(currentIndex + 1),
+            ...orderedKeys.slice(0, currentIndex),
+          ].find(
+            (key) =>
+              !settledKeys.has(key) &&
+              !snoozedKeys.has(key) &&
+              !coParkingKeys?.has(key),
           ) ?? null);
-    const nextThread = nextCardKey ? threadByKeyRef.current.get(nextCardKey) : null;
+    const nextThread = nextCardKey
+      ? threadByKeyRef.current.get(nextCardKey)
+      : null;
     return nextThread
       ? () => navigateToThread(scopeThreadRef(nextThread.id))
       : shell
@@ -2762,7 +3066,10 @@ export default function Sidebar() {
       const threadKey = scopedThreadKey(threadRef);
       if (settlingThreadKeysRef.current.has(threadKey)) return;
       settlingThreadKeysRef.current.add(threadKey);
-      const navigateAfterSettle = planForwardNavigation(threadKey, opts.coSettlingKeys);
+      const navigateAfterSettle = planForwardNavigation(
+        threadKey,
+        opts.coSettlingKeys,
+      );
       const result = await settleThread(threadRef);
       settlingThreadKeysRef.current.delete(threadKey);
       if (result._tag === "Failure") {
@@ -2772,7 +3079,8 @@ export default function Sidebar() {
             stackedThreadToast({
               type: "error",
               title: "Failed to settle thread",
-              description: error instanceof Error ? error.message : "An error occurred.",
+              description:
+                error instanceof Error ? error.message : "An error occurred.",
             }),
           );
         }
@@ -2809,7 +3117,8 @@ export default function Sidebar() {
           stackedThreadToast({
             type: "error",
             title: "Failed to un-settle thread",
-            description: error instanceof Error ? error.message : "An error occurred.",
+            description:
+              error instanceof Error ? error.message : "An error occurred.",
           }),
         );
       }
@@ -2824,7 +3133,8 @@ export default function Sidebar() {
           stackedThreadToast({
             type: "error",
             title: "Failed to wake thread",
-            description: error instanceof Error ? error.message : "An error occurred.",
+            description:
+              error instanceof Error ? error.message : "An error occurred.",
           }),
         );
       }
@@ -2841,13 +3151,17 @@ export default function Sidebar() {
   const attachListMotionRef = (node: HTMLUListElement | null) => {
     threadListRef.current = node;
     listMotionRef.current?.dispose();
-    listMotionRef.current = node === null ? null : createSidebarListMotion(node);
+    listMotionRef.current =
+      node === null ? null : createSidebarListMotion(node);
     listMotionRef.current?.update(false);
   };
 
   // Working rows can supply chat context, but never preview sidebar movement.
-  const isContextDrag = dragState?.contextDrag === true || dragState?.activeSection === "working";
-  const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
+  const isContextDrag =
+    dragState?.contextDrag === true || dragState?.activeSection === "working";
+  const dragTargetSection = isContextDrag
+    ? null
+    : (dragState?.targetSection ?? null);
   const finishThreadDrag = (started: boolean) => {
     dragSensorRef.current = null;
     contextDragKeyRef.current = null;
@@ -2875,7 +3189,9 @@ export default function Sidebar() {
   };
   const pointerOutsideThreadList = (point: { x: number; y: number }) => {
     const bounds = threadListRef.current?.getBoundingClientRect();
-    return bounds !== undefined && (point.x < bounds.left || point.x > bounds.right);
+    return (
+      bounds !== undefined && (point.x < bounds.left || point.x > bounds.right)
+    );
   };
   const moveThreadContextDrag = (point: { x: number; y: number }) => {
     const contextDrag = pointerOutsideThreadList(point);
@@ -2890,7 +3206,9 @@ export default function Sidebar() {
     }
     const threads = contextDragThreads();
     const title =
-      threadByKeyRef.current.get(contextDragKeyRef.current ?? "")?.title.trim() || "Thread";
+      threadByKeyRef.current
+        .get(contextDragKeyRef.current ?? "")
+        ?.title.trim() || "Thread";
     moveThreadContextDragGhost(point, { title, count: threads.length });
     return true;
   };
@@ -2908,7 +3226,9 @@ export default function Sidebar() {
     onMove: moveThreadContextDrag,
     onDrop: dropThreadContextDrag,
   };
-  const dndSensors = useSensors(useSensor(SidebarPointerSensor, pointerSensorOptions));
+  const dndSensors = useSensors(
+    useSensor(SidebarPointerSensor, pointerSensorOptions),
+  );
   const sectionByThreadKeyRef = useRef(sectionByThreadKey);
   useLayoutEffect(() => {
     routeThreadKeyRef.current = routeThreadKey;
@@ -2920,19 +3240,31 @@ export default function Sidebar() {
     sectionByThreadKeyRef.current = sectionByThreadKey;
   });
   const startActionSweep = useStableCallback(
-    (threadRef: ScopedThreadRef, action: SidebarSweepAction, event: PointerEvent) => {
+    (
+      threadRef: ScopedThreadRef,
+      action: SidebarSweepAction,
+      event: PointerEvent,
+    ) => {
       const originKey = scopedThreadKey(threadRef);
       const originSection = sectionByThreadKeyRef.current.get(originKey);
       const canApply = (key: string) => {
         const thread = threadByKeyRef.current.get(key);
-        return thread !== undefined && sectionByThreadKeyRef.current.get(key) === originSection;
+        return (
+          thread !== undefined &&
+          sectionByThreadKeyRef.current.get(key) === originSection
+        );
       };
       let targetKey: string | null = null;
       let sweptKeys: string[] = [];
       const sweepTo = (key: string | null) => {
         if (key === null || key === targetKey) return;
         targetKey = key;
-        sweptKeys = resolveSidebarSweepKeys(orderedThreadKeysRef.current, originKey, key, canApply);
+        sweptKeys = resolveSidebarSweepKeys(
+          orderedThreadKeysRef.current,
+          originKey,
+          key,
+          canApply,
+        );
         setActionSweep({ action, keys: new Set(sweptKeys) });
       };
       dragSensorRef.current = new SidebarPointerSensor({
@@ -2949,7 +3281,10 @@ export default function Sidebar() {
         onPending: () => {},
         onStart: () => sweepTo(originKey),
         onMove: ({ y }) =>
-          sweepTo(threadListRef.current && sidebarThreadKeyAtY(threadListRef.current, y)),
+          sweepTo(
+            threadListRef.current &&
+              sidebarThreadKeyAtY(threadListRef.current, y),
+          ),
         onEnd: () => {
           const keys = sweptKeys.filter(canApply);
           if (action === "settle") {
@@ -2995,7 +3330,8 @@ export default function Sidebar() {
           stackedThreadToast({
             type: "error",
             title: "Failed to pin thread",
-            description: error instanceof Error ? error.message : "An error occurred.",
+            description:
+              error instanceof Error ? error.message : "An error occurred.",
           }),
         );
       }
@@ -3010,7 +3346,8 @@ export default function Sidebar() {
           stackedThreadToast({
             type: "error",
             title: "Failed to unpin thread",
-            description: error instanceof Error ? error.message : "An error occurred.",
+            description:
+              error instanceof Error ? error.message : "An error occurred.",
           }),
         );
       }
@@ -3024,12 +3361,17 @@ export default function Sidebar() {
     if (activeSection === undefined) return;
     listMotionRef.current?.suspend();
     const list = threadListRef.current;
-    const header = list?.querySelector<HTMLElement>('[data-testid="sidebar-pinned-header"]');
+    const header = list?.querySelector<HTMLElement>(
+      '[data-testid="sidebar-pinned-header"]',
+    );
     if (list && header) {
       const listRect = list.getBoundingClientRect();
-      const scale = list.offsetWidth > 0 ? listRect.width / list.offsetWidth : 1;
+      const scale =
+        list.offsetWidth > 0 ? listRect.width / list.offsetWidth : 1;
       dragLabelOffsetRef.current =
-        header.getBoundingClientRect().top - listRect.top + SIDEBAR_DRAG_LABEL_HEIGHT * scale;
+        header.getBoundingClientRect().top -
+        listRect.top +
+        SIDEBAR_DRAG_LABEL_HEIGHT * scale;
     } else {
       dragLabelOffsetRef.current = 0;
     }
@@ -3040,7 +3382,9 @@ export default function Sidebar() {
       contextDrag: false,
       occurredAt: new Date().toISOString(),
       activationY:
-        event.activatorEvent instanceof PointerEvent ? event.activatorEvent.clientY : null,
+        event.activatorEvent instanceof PointerEvent
+          ? event.activatorEvent.clientY
+          : null,
     });
   };
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
@@ -3061,7 +3405,9 @@ export default function Sidebar() {
     ) {
       return [];
     }
-    const items: SidebarListItem[] = [{ kind: "marker", marker: "pinned-header" }];
+    const items: SidebarListItem[] = [
+      { kind: "marker", marker: "pinned-header" },
+    ];
     if (doCodeLines) {
       // do-code: one line a thread, grouped by what it is doing. Nothing is dragged here, so
       // the markers a drag lands on are left out.
@@ -3069,8 +3415,14 @@ export default function Sidebar() {
       items.push(
         ...sidebarLineItems({
           threads: [
-            ...pinnedThreads.map((thread) => ({ thread, section: "pinned" as const })),
-            ...activeThreads.map((thread) => ({ thread, section: "active" as const })),
+            ...pinnedThreads.map((thread) => ({
+              thread,
+              section: "pinned" as const,
+            })),
+            ...activeThreads.map((thread) => ({
+              thread,
+              section: "active" as const,
+            })),
           ],
           keyOf: (thread) => scopedThreadKey(scopeThreadRef(thread.id)),
           statusOf: resolveSidebarThreadStatus,
@@ -3098,10 +3450,15 @@ export default function Sidebar() {
   // list's identity until its order changes, so the sorting strategy, the
   // sortable context and every sortable row stay memoized meanwhile.
   const sidebarListItemsKey = sidebarListItemsFresh
-    .map((item) => (item.kind === "thread" ? item.section + ":" + item.key : item.marker))
+    .map((item) =>
+      item.kind === "thread" ? item.section + ":" + item.key : item.marker,
+    )
     .join("\n");
-  const [sidebarListItemsState, setSidebarListItems] = useState(sidebarListItemsFresh);
-  const [sidebarListItemsKeyState, setSidebarListItemsKeyState] = useState(sidebarListItemsKey);
+  const [sidebarListItemsState, setSidebarListItems] = useState(
+    sidebarListItemsFresh,
+  );
+  const [sidebarListItemsKeyState, setSidebarListItemsKeyState] =
+    useState(sidebarListItemsKey);
   let sidebarListItems = sidebarListItemsState;
   if (sidebarListItemsKeyState !== sidebarListItemsKey) {
     setSidebarListItemsKeyState(sidebarListItemsKey);
@@ -3114,7 +3471,9 @@ export default function Sidebar() {
   useEffect(() => {
     if (
       dragState !== null &&
-      !sidebarListItems.some((item) => item.kind === "thread" && item.key === dragState.activeKey)
+      !sidebarListItems.some(
+        (item) => item.kind === "thread" && item.key === dragState.activeKey,
+      )
     ) {
       cancelThreadDrag();
     }
@@ -3128,16 +3487,24 @@ export default function Sidebar() {
     routeDraftIdForRows ?? "",
   ].join("\0");
   const listMotionAnimate =
-    dragState === null && sidebarListItems.length + visibleDraftSessionCount > 0;
+    dragState === null &&
+    sidebarListItems.length + visibleDraftSessionCount > 0;
   // The effect reads only `animate`; the pass object is cached on both fields,
   // so a new layout key alone also triggers it.
-  const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
+  const listMotionPass = {
+    layoutKey: listMotionLayoutKey,
+    animate: listMotionAnimate,
+  };
   useLayoutEffect(() => {
     listMotionRef.current?.update(listMotionPass.animate);
   }, [listMotionPass]);
   const handleThreadDragOver = (event: DragOverEvent) => {
     const target = event.over
-      ? resolveSidebarDropTarget(sidebarListItems, String(event.active.id), String(event.over.id))
+      ? resolveSidebarDropTarget(
+          sidebarListItems,
+          String(event.active.id),
+          String(event.over.id),
+        )
       : null;
     setDragState((current) =>
       current === null || current.activeKey !== String(event.active.id)
@@ -3162,7 +3529,9 @@ export default function Sidebar() {
     enabled: !isContextDrag,
     boundaryLabelHeight: SIDEBAR_DRAG_LABEL_HEIGHT,
     settledOrder: draggedSettledOrder,
-    ...(draggedActiveOrder === undefined ? {} : { activeOrder: draggedActiveOrder }),
+    ...(draggedActiveOrder === undefined
+      ? {}
+      : { activeOrder: draggedActiveOrder }),
     settledExpanded: settledShelfExpanded,
     settledVisibleCount,
     routeThreadKey: routeRowThreadKey,
@@ -3173,7 +3542,8 @@ export default function Sidebar() {
   // nothing calls it, so the rows get one that keeps its identity and forwards to the latest;
   // a drag hands them the strategy itself, read as each row renders.
   const idleSortingStrategy = useStableCallback(draggingSortingStrategy);
-  const sidebarSortingStrategy = dragState === null ? idleSortingStrategy : draggingSortingStrategy;
+  const sidebarSortingStrategy =
+    dragState === null ? idleSortingStrategy : draggingSortingStrategy;
   const draggedThreadKey = dragState?.activeKey;
   const draggedFromSection = dragState?.activeSection;
   const dragActivationY = dragState?.activationY;
@@ -3181,10 +3551,15 @@ export default function Sidebar() {
     if (draggedThreadKey === undefined || draggedFromSection === undefined)
       return createSidebarCollisionDetection(() => true);
     const source = threadByKey.get(draggedThreadKey);
-    if (source === undefined) return createSidebarCollisionDetection(() => false);
+    if (source === undefined)
+      return createSidebarCollisionDetection(() => false);
     return createSidebarCollisionDetection(
       (id) => {
-        const target = resolveSidebarDropTarget(sidebarListItems, draggedThreadKey, id);
+        const target = resolveSidebarDropTarget(
+          sidebarListItems,
+          draggedThreadKey,
+          id,
+        );
         if (target === null) return false;
         return (
           planSidebarThreadDrop({
@@ -3215,9 +3590,18 @@ export default function Sidebar() {
     const target =
       event.over === null
         ? null
-        : resolveSidebarDropTarget(sidebarListItems, activeKey, String(event.over.id));
+        : resolveSidebarDropTarget(
+            sidebarListItems,
+            activeKey,
+            String(event.over.id),
+          );
     const activeThread = threadByKey.get(activeKey);
-    if (activeSection === undefined || target === null || activeThread === undefined) return;
+    if (
+      activeSection === undefined ||
+      target === null ||
+      activeThread === undefined
+    )
+      return;
     const threadRef = scopeThreadRef(activeThread.id);
     const plan = planSidebarThreadDrop({
       activeKey,
@@ -3234,11 +3618,14 @@ export default function Sidebar() {
       activeTimeOrdered: true,
     });
     if (plan.kind === "none") return;
-    if (plan.kind === "settle" && settlingThreadKeysRef.current.has(activeKey)) return;
+    if (plan.kind === "settle" && settlingThreadKeysRef.current.has(activeKey))
+      return;
     const assignments =
       plan.kind === "pin"
         ? [
-            ...(plan.orderKey === undefined ? [] : [{ id: activeKey, orderKey: plan.orderKey }]),
+            ...(plan.orderKey === undefined
+              ? []
+              : [{ id: activeKey, orderKey: plan.orderKey }]),
             ...plan.extraAssignments,
           ]
         : plan.kind === "reorder-pinned" || plan.kind === "move-active"
@@ -3264,7 +3651,9 @@ export default function Sidebar() {
         (plan.kind === "move-active" && plan.unsnooze),
       order: plan.kind === "settle" ? null : plan.order,
       keysAtDrop: target.section === "active" ? activeKeysById : pinnedKeysById,
-      assignedKeys: new Map(assignments.map(({ id, orderKey }) => [id, orderKey])),
+      assignedKeys: new Map(
+        assignments.map(({ id, orderKey }) => [id, orderKey]),
+      ),
     };
     setOptimisticDrop(drop);
     void (async () => {
@@ -3281,7 +3670,8 @@ export default function Sidebar() {
             stackedThreadToast({
               type: "error",
               title,
-              description: error instanceof Error ? error.message : "An error occurred.",
+              description:
+                error instanceof Error ? error.message : "An error occurred.",
             }),
           );
         }
@@ -3291,9 +3681,10 @@ export default function Sidebar() {
         case "settle": {
           settlingThreadKeysRef.current.add(activeKey);
           const navigateAfterSettle = planForwardNavigation(activeKey);
-          const settled = await run(settleThread(threadRef), "Failed to settle thread").finally(
-            () => settlingThreadKeysRef.current.delete(activeKey),
-          );
+          const settled = await run(
+            settleThread(threadRef),
+            "Failed to settle thread",
+          ).finally(() => settlingThreadKeysRef.current.delete(activeKey));
           if (
             settled &&
             shouldNavigateAfterThreadPark({
@@ -3308,19 +3699,32 @@ export default function Sidebar() {
           return;
         }
         case "move-active":
-          if (plan.unpin && !(await run(unpinThread(threadRef), "Failed to unpin thread"))) return;
           if (
-            plan.unsettle &&
-            !(await run(unsettleThread(threadRef), "Failed to un-settle thread"))
+            plan.unpin &&
+            !(await run(unpinThread(threadRef), "Failed to unpin thread"))
           )
             return;
-          if (plan.unsnooze && !(await run(unsnoozeThread(threadRef), "Failed to wake thread")))
+          if (
+            plan.unsettle &&
+            !(await run(
+              unsettleThread(threadRef),
+              "Failed to un-settle thread",
+            ))
+          )
+            return;
+          if (
+            plan.unsnooze &&
+            !(await run(unsnoozeThread(threadRef), "Failed to wake thread"))
+          )
             return;
           break;
         case "pin":
           if (
             !(await run(
-              pinThread(threadRef, plan.orderKey === undefined ? {} : { orderKey: plan.orderKey }),
+              pinThread(
+                threadRef,
+                plan.orderKey === undefined ? {} : { orderKey: plan.orderKey },
+              ),
               "Failed to pin thread",
             ))
           )
@@ -3329,13 +3733,16 @@ export default function Sidebar() {
         case "reorder-pinned":
           break;
       }
-      const keyWrites = plan.kind === "pin" ? plan.extraAssignments : plan.assignments;
+      const keyWrites =
+        plan.kind === "pin" ? plan.extraAssignments : plan.assignments;
       for (const assignment of keyWrites) {
         const thread = threadByKey.get(assignment.id);
         if (thread === undefined) continue;
         if (
           !(await run(
-            (plan.kind === "move-active" ? reorderActiveThread : reorderPinnedThread)(
+            (plan.kind === "move-active"
+              ? reorderActiveThread
+              : reorderPinnedThread)(
               scopeThreadRef(thread.id),
               assignment.orderKey,
             ),
@@ -3358,13 +3765,19 @@ export default function Sidebar() {
       return { status: "skipped" } as const;
     }
     snoozingThreadKeysRef.current.add(threadKey);
-    const navigateAfterSnooze = planForwardNavigation(threadKey, opts.coSnoozingKeys);
+    const navigateAfterSnooze = planForwardNavigation(
+      threadKey,
+      opts.coSnoozingKeys,
+    );
     const result = await snoozeThread(threadRef, preset.snoozedUntil);
     snoozingThreadKeysRef.current.delete(threadKey);
     if (result._tag === "Failure") {
       return isAtomCommandInterrupted(result)
         ? ({ status: "interrupted" } as const)
-        : ({ status: "failure", error: squashAtomCommandFailure(result) } as const);
+        : ({
+            status: "failure",
+            error: squashAtomCommandFailure(result),
+          } as const);
     }
     if (
       shouldNavigateAfterThreadPark({
@@ -3392,7 +3805,9 @@ export default function Sidebar() {
             type: "error",
             title: "Failed to snooze thread",
             description:
-              outcome.error instanceof Error ? outcome.error.message : "An error occurred.",
+              outcome.error instanceof Error
+                ? outcome.error.message
+                : "An error occurred.",
           }),
         );
         return;
@@ -3404,7 +3819,9 @@ export default function Sidebar() {
     async (position: { x: number; y: number }) => {
       const api = readLocalApi();
       if (!api) return;
-      const selectedThreadKeys = [...useThreadSelectionStore.getState().selectedThreadKeys];
+      const selectedThreadKeys = [
+        ...useThreadSelectionStore.getState().selectedThreadKeys,
+      ];
       const threadKeys = selectedThreadKeys.filter((threadKey) =>
         threadByKeyRef.current.has(threadKey),
       );
@@ -3425,11 +3842,14 @@ export default function Sidebar() {
       const regeneratableTitleThreads = titleRegenerationThreads.filter(
         (thread) => thread.titleRegeneration == null,
       );
-      const titleRegenerationMenuItem = buildBulkTitleRegenerationContextMenuItem({
-        supportedCount: titleRegenerationThreads.length,
-        actionableCount: regeneratableTitleThreads.length,
-      });
-      const pinnedSelectedThreads = selectedThreads.filter((thread) => thread.pinnedAt != null);
+      const titleRegenerationMenuItem =
+        buildBulkTitleRegenerationContextMenuItem({
+          supportedCount: titleRegenerationThreads.length,
+          actionableCount: regeneratableTitleThreads.length,
+        });
+      const pinnedSelectedThreads = selectedThreads.filter(
+        (thread) => thread.pinnedAt != null,
+      );
       const unpinMenuItem = buildBulkUnpinContextMenuItem({
         pinnedCount: pinnedSelectedThreads.length,
       });
@@ -3438,12 +3858,19 @@ export default function Sidebar() {
       const offered = withoutUnserved(
         [
           ...(unpinMenuItem
-            ? [{ ...unpinMenuItem, disabled: !canOperateThreads(pinnedSelectedThreads) }]
+            ? [
+                {
+                  ...unpinMenuItem,
+                  disabled: !canOperateThreads(pinnedSelectedThreads),
+                },
+              ]
             : []),
           {
             id: "settle",
             label: `Settle (${count})`,
-            disabled: settlingThreads.length === 0 || !canOperateThreads(settlingThreads),
+            disabled:
+              settlingThreads.length === 0 ||
+              !canOperateThreads(settlingThreads),
           },
           ...(canSnoozeSelection
             ? [
@@ -3486,11 +3913,15 @@ export default function Sidebar() {
           },
         ] as ReadonlyArray<ContextMenuItem<string>>,
         (id) =>
-          THREAD_ACTION_OPERATION[id.startsWith("snooze:") ? "snooze" : (id as ThreadActionMenuId)],
+          THREAD_ACTION_OPERATION[
+            id.startsWith("snooze:") ? "snooze" : (id as ThreadActionMenuId)
+          ],
         serves,
       );
       if (offered.length === 0) return;
-      const clicked = await settlePromise(() => api.contextMenu.show(offered, position));
+      const clicked = await settlePromise(() =>
+        api.contextMenu.show(offered, position),
+      );
       if (clicked._tag === "Failure" || clicked.value === null) return;
       const actionTargets =
         clicked.value === "unpin"
@@ -3502,28 +3933,39 @@ export default function Sidebar() {
                   const current = threadByKeyRef.current.get(
                     scopedThreadKey(scopeThreadRef(thread.id)),
                   );
-                  return current && current.settledOverride !== "settled" ? [current] : [];
+                  return current && current.settledOverride !== "settled"
+                    ? [current]
+                    : [];
                 })
               : selectedThreads;
       if (clicked.value === "settle" && actionTargets.length === 0) return;
-      if (clicked.value !== "mark-unread" && !checkThreadOperations(actionTargets)) return;
+      if (
+        clicked.value !== "mark-unread" &&
+        !checkThreadOperations(actionTargets)
+      )
+        return;
       if (clicked.value?.startsWith("snooze:")) {
         const preset =
           clicked.value === "snooze:custom"
             ? await requestCustomSnooze()
-            : snoozePresets.find((candidate) => `snooze:${candidate.id}` === clicked.value);
+            : snoozePresets.find(
+                (candidate) => `snooze:${candidate.id}` === clicked.value,
+              );
         if (preset) {
           const coSnoozingKeys = new Set(threadKeys);
           clearSelection();
           const outcomes = await Promise.all(
             selectedThreads.map(async (thread) => {
               const threadRef = scopeThreadRef(thread.id);
-              const outcome = await performSnooze(threadRef, preset, { coSnoozingKeys });
+              const outcome = await performSnooze(threadRef, preset, {
+                coSnoozingKeys,
+              });
               return { outcome, threadRef };
             }),
           );
-          const snoozedThreadRefs = outcomes.flatMap(({ outcome, threadRef }) =>
-            outcome.status === "success" ? [threadRef] : [],
+          const snoozedThreadRefs = outcomes.flatMap(
+            ({ outcome, threadRef }) =>
+              outcome.status === "success" ? [threadRef] : [],
           );
           const failures = outcomes.flatMap(({ outcome }) =>
             outcome.status === "failure" ? [outcome.error] : [],
@@ -3539,7 +3981,9 @@ export default function Sidebar() {
                     ? `Failed to snooze ${failures.length} thread${failures.length === 1 ? "" : "s"}`
                     : "Failed to snooze threads",
                 description:
-                  firstError instanceof Error ? firstError.message : "An error occurred.",
+                  firstError instanceof Error
+                    ? firstError.message
+                    : "An error occurred.",
               }),
             );
           }
@@ -3555,7 +3999,10 @@ export default function Sidebar() {
       }
       if (clicked.value === "regenerate-title") {
         for (const thread of regeneratableTitleThreads) {
-          const result = await updateThreadMetadata({ threadId: thread.id, regenerateTitle: true });
+          const result = await updateThreadMetadata({
+            threadId: thread.id,
+            regenerateTitle: true,
+          });
           if (result._tag === "Success") continue;
           if (!isAtomCommandInterrupted(result)) {
             const error = squashAtomCommandFailure(result);
@@ -3563,7 +4010,8 @@ export default function Sidebar() {
               stackedThreadToast({
                 type: "error",
                 title: "Failed to regenerate thread titles",
-                description: error instanceof Error ? error.message : "An error occurred.",
+                description:
+                  error instanceof Error ? error.message : "An error occurred.",
               }),
             );
           }
@@ -3573,7 +4021,11 @@ export default function Sidebar() {
         return;
       }
       if (clicked.value === "settle") {
-        settleThreads(actionTargets.map((thread) => scopedThreadKey(scopeThreadRef(thread.id))));
+        settleThreads(
+          actionTargets.map((thread) =>
+            scopedThreadKey(scopeThreadRef(thread.id)),
+          ),
+        );
         clearSelection();
         return;
       }
@@ -3616,31 +4068,39 @@ export default function Sidebar() {
         )
       )
         return;
-      const { deletedThreadKeys, firstFailure } = await deleteSelectedThreadEntries({
-        entries: threadKeys.map((threadKey) => ({ threadKey })),
-        delete: async ({ threadKey }, deletedThreadKeys) => {
-          const thread = threadByKeyRef.current.get(threadKey);
-          if (!thread) return null;
-          return deleteThread(scopeThreadRef(thread.id), {
-            deletedThreadKeys,
-          });
-        },
-      });
+      const { deletedThreadKeys, firstFailure } =
+        await deleteSelectedThreadEntries({
+          entries: threadKeys.map((threadKey) => ({ threadKey })),
+          delete: async ({ threadKey }, deletedThreadKeys) => {
+            const thread = threadByKeyRef.current.get(threadKey);
+            if (!thread) return null;
+            return deleteThread(scopeThreadRef(thread.id), {
+              deletedThreadKeys,
+            });
+          },
+        });
       if (firstFailure !== null) {
         const firstError = squashAtomCommandFailure(firstFailure);
         toastManager.add(
           stackedThreadToast({
             type: "error",
             title: "Failed to delete threads",
-            description: firstError instanceof Error ? firstError.message : "An error occurred.",
+            description:
+              firstError instanceof Error
+                ? firstError.message
+                : "An error occurred.",
           }),
         );
       }
       removeFromSelection(
-        getThreadKeysToDeselectAfterDelete(selectedThreadKeys, deletedThreadKeys, (threadKey) => {
-          const threadRef = parseScopedThreadKey(threadKey);
-          return threadRef !== null && readThreadShell(threadRef) !== null;
-        }),
+        getThreadKeysToDeselectAfterDelete(
+          selectedThreadKeys,
+          deletedThreadKeys,
+          (threadKey) => {
+            const threadRef = parseScopedThreadKey(threadKey);
+            return threadRef !== null && readThreadShell(threadRef) !== null;
+          },
+        ),
       );
     },
   );
@@ -3649,7 +4109,9 @@ export default function Sidebar() {
     (draftId: DraftId, position: { x: number; y: number }) => {
       void (async () => {
         const api = readLocalApi();
-        const session = useComposerDraftStore.getState().getDraftSession(draftId);
+        const session = useComposerDraftStore
+          .getState()
+          .getDraftSession(draftId);
         if (!api || !session || session.promotedTo) return;
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
@@ -3662,12 +4124,15 @@ export default function Sidebar() {
         if (clicked._tag === "Failure") return;
         switch (clicked.value) {
           case "copy-branch":
-            if (session.branch) copyBranchToClipboard(session.branch, { branch: session.branch });
+            if (session.branch)
+              copyBranchToClipboard(session.branch, { branch: session.branch });
             return;
           case "discard": {
             // The menu can stay open while the draft sends; discarding a
             // promoting draft would strand the send.
-            const current = useComposerDraftStore.getState().getDraftSession(draftId);
+            const current = useComposerDraftStore
+              .getState()
+              .getDraftSession(draftId);
             if (current && !current.promotedTo) discardComposerDraft(draftId);
             return;
           }
@@ -3683,7 +4148,10 @@ export default function Sidebar() {
         if (!api) return;
         const threadKey = scopedThreadKey(threadRef);
         const selectionState = useThreadSelectionStore.getState();
-        if (selectionState.hasSelection() && selectionState.selectedThreadKeys.has(threadKey)) {
+        if (
+          selectionState.hasSelection() &&
+          selectionState.selectedThreadKeys.has(threadKey)
+        ) {
           await handleMultiSelectContextMenu(position);
           return;
         }
@@ -3706,7 +4174,9 @@ export default function Sidebar() {
                 isSettled,
                 autoSettleEnabled: thread.autoSettleDisabledAt == null,
                 isSnoozed,
-                canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
+                canSnoozeNow: canSnooze(thread, {
+                  now: new Date().toISOString(),
+                }),
                 isRegeneratingTitle,
                 isRunning: !threadRuntimeCanArchive(thread.runtime),
                 snoozePresets,
@@ -3727,12 +4197,18 @@ export default function Sidebar() {
           );
           return;
         }
-        if (threadActionRequiresOperate(clicked.value) && !checkThreadOperations([thread])) return;
+        if (
+          threadActionRequiresOperate(clicked.value) &&
+          !checkThreadOperations([thread])
+        )
+          return;
         if (clicked.value?.startsWith("snooze:")) {
           const preset =
             clicked.value === "snooze:custom"
               ? await requestCustomSnooze()
-              : snoozePresets.find((candidate) => `snooze:${candidate.id}` === clicked.value);
+              : snoozePresets.find(
+                  (candidate) => `snooze:${candidate.id}` === clicked.value,
+                );
           if (preset) attemptSnooze(threadRef, preset);
           return;
         }
@@ -3752,7 +4228,10 @@ export default function Sidebar() {
                 stackedThreadToast({
                   type: "error",
                   title: "Could not create thread",
-                  description: error instanceof Error ? error.message : "An error occurred.",
+                  description:
+                    error instanceof Error
+                      ? error.message
+                      : "An error occurred.",
                 }),
               );
             }
@@ -3779,13 +4258,19 @@ export default function Sidebar() {
               threadRef,
               clicked.value === "auto-settle:enabled",
             );
-            if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+            if (
+              result._tag === "Failure" &&
+              !isAtomCommandInterrupted(result)
+            ) {
               const error = squashAtomCommandFailure(result);
               toastManager.add(
                 stackedThreadToast({
                   type: "error",
                   title: "Failed to update auto-settle",
-                  description: error instanceof Error ? error.message : "An error occurred.",
+                  description:
+                    error instanceof Error
+                      ? error.message
+                      : "An error occurred.",
                 }),
               );
             }
@@ -3800,13 +4285,19 @@ export default function Sidebar() {
               threadId: threadRef.threadId,
               regenerateTitle: true,
             });
-            if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+            if (
+              result._tag === "Failure" &&
+              !isAtomCommandInterrupted(result)
+            ) {
               const error = squashAtomCommandFailure(result);
               toastManager.add(
                 stackedThreadToast({
                   type: "error",
                   title: "Failed to regenerate thread title",
-                  description: error instanceof Error ? error.message : "An error occurred.",
+                  description:
+                    error instanceof Error
+                      ? error.message
+                      : "An error occurred.",
                 }),
               );
             }
@@ -3833,7 +4324,8 @@ export default function Sidebar() {
                   remove: false,
                 }),
               );
-              if (confirmed._tag === "Failure" || !confirmed.value.confirmed) return;
+              if (confirmed._tag === "Failure" || !confirmed.value.confirmed)
+                return;
               removeOwned = confirmed.value.remove === true;
             }
             let didArchive = false;
@@ -3843,7 +4335,10 @@ export default function Sidebar() {
                 if (removeOwned) void removeWorktrees(threadRef.threadId);
               },
             });
-            if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+            if (
+              result._tag === "Failure" &&
+              !isAtomCommandInterrupted(result)
+            ) {
               const error = squashAtomCommandFailure(result);
               toastManager.add(
                 stackedThreadToast({
@@ -3851,7 +4346,10 @@ export default function Sidebar() {
                   title: didArchive
                     ? "Thread archived, but navigation failed"
                     : "Failed to archive thread",
-                  description: error instanceof Error ? error.message : "An error occurred.",
+                  description:
+                    error instanceof Error
+                      ? error.message
+                      : "An error occurred.",
                 }),
               );
               return;
@@ -3871,17 +4369,25 @@ export default function Sidebar() {
                   remove: true,
                 }),
               );
-              if (confirmed._tag === "Failure" || !confirmed.value.confirmed) return;
-              if (confirmed.value.remove === false) await keepWorktrees(threadRef.threadId);
+              if (confirmed._tag === "Failure" || !confirmed.value.confirmed)
+                return;
+              if (confirmed.value.remove === false)
+                await keepWorktrees(threadRef.threadId);
             }
             const result = await deleteThread(threadRef);
-            if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+            if (
+              result._tag === "Failure" &&
+              !isAtomCommandInterrupted(result)
+            ) {
               const error = squashAtomCommandFailure(result);
               toastManager.add(
                 stackedThreadToast({
                   type: "error",
                   title: "Failed to delete thread",
-                  description: error instanceof Error ? error.message : "An error occurred.",
+                  description:
+                    error instanceof Error
+                      ? error.message
+                      : "An error occurred.",
                 }),
               );
               return;
@@ -3897,12 +4403,20 @@ export default function Sidebar() {
 
   const routeTerminalOpen = useTerminalUiStateStore((state) =>
     routeThreadRef
-      ? selectThreadTerminalUiState(state.terminalUiStateByThreadKey, routeThreadRef).terminalOpen
+      ? selectThreadTerminalUiState(
+          state.terminalUiStateByThreadKey,
+          routeThreadRef,
+        ).terminalOpen
       : false,
   );
   useEffect(() => {
     const onWindowKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat || isCommandPaletteOpen() || isModelPickerOpen()) {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        isCommandPaletteOpen() ||
+        isModelPickerOpen()
+      ) {
         return;
       }
       const command = resolveShortcutCommand(event, keybindings, {
@@ -3989,8 +4503,16 @@ export default function Sidebar() {
             // do-code: the switch between cards and single lines.
             <>
               <IconButton
-                label={doCodeLines ? "Show threads as cards" : "Show threads as single lines"}
-                tooltip={doCodeLines ? "Show threads as cards" : "Show threads as single lines"}
+                label={
+                  doCodeLines
+                    ? "Show threads as cards"
+                    : "Show threads as single lines"
+                }
+                tooltip={
+                  doCodeLines
+                    ? "Show threads as cards"
+                    : "Show threads as single lines"
+                }
                 variant="ghost"
                 size="sm"
                 aria-pressed={doCodeLines}
@@ -4029,7 +4551,10 @@ export default function Sidebar() {
         tabIndex={-1}
         className="sidebar-scroll -mt-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [overflow-anchor:none] focus:outline-none"
       >
-        <div role="presentation" className="flex min-h-full w-full min-w-0 flex-col px-2 pb-2">
+        <div
+          role="presentation"
+          className="flex min-h-full w-full min-w-0 flex-col px-2 pb-2"
+        >
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <>
@@ -4040,7 +4565,9 @@ export default function Sidebar() {
                   className="flex flex-col gap-[3px]"
                 >
                   {threadSearchResults.map((thread, index) => {
-                    const threadKey = scopedThreadKey(scopeThreadRef(thread.id));
+                    const threadKey = scopedThreadKey(
+                      scopeThreadRef(thread.id),
+                    );
                     return (
                       <SidebarSearchResultRow
                         isSettled={settledThreadKeys.has(threadKey)}
@@ -4053,7 +4580,9 @@ export default function Sidebar() {
                         isHighlighted={activeSearchResultIndex === index}
                         isRouteActive={routeRowThreadKey === threadKey}
                         resultId={`sidebar-thread-search-result-${index}`}
-                        searchMatch={threadSearchMatchByKey.get(thread.id) ?? null}
+                        searchMatch={
+                          threadSearchMatchByKey.get(thread.id) ?? null
+                        }
                         searchQuery={threadSearchQuery}
                         onHighlight={() => setActiveSearchResultIndex(index)}
                         onSelect={() => selectThreadSearchResult(thread)}
@@ -4068,7 +4597,9 @@ export default function Sidebar() {
                 role="status"
                 className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
               >
-                {threadSearch.isPending ? "Searching thread messages…" : "No threads found"}
+                {threadSearch.isPending
+                  ? "Searching thread messages…"
+                  : "No threads found"}
               </p>
             )
           ) : null}
@@ -4084,7 +4615,10 @@ export default function Sidebar() {
                 onDragEnd={handleThreadDragEnd}
               >
                 <SidebarDragLifecycle onUnmount={cancelThreadDrag} />
-                <SortableContext items={sortableIds} strategy={sidebarSortingStrategy}>
+                <SortableContext
+                  items={sortableIds}
+                  strategy={sidebarSortingStrategy}
+                >
                   <ul
                     ref={attachListMotionRef}
                     // VoiceOver treats an exposed list as an interaction boundary,
@@ -4107,10 +4641,14 @@ export default function Sidebar() {
                         thread: EnvironmentThreadShell,
                         section: SidebarSection,
                       ) => {
-                        const threadKey = scopedThreadKey(scopeThreadRef(thread.id));
+                        const threadKey = scopedThreadKey(
+                          scopeThreadRef(thread.id),
+                        );
                         const isCard =
                           !doCodeLines && // do-code: every row of the single-line sidebar is slim
-                          (section === "active" || section === "pinned" || section === "working");
+                          (section === "active" ||
+                            section === "pinned" ||
+                            section === "working");
                         const rowVariant = isCard ? "card" : "slim";
                         return (
                           <SortableThreadRow
@@ -4136,17 +4674,24 @@ export default function Sidebar() {
                             isPinned={thread.pinnedAt != null}
                             dropVerb={
                               dragState?.activeKey === threadKey
-                                ? resolveSidebarDropVerb(dragState.activeSection, dragTargetSection)
+                                ? resolveSidebarDropVerb(
+                                    dragState.activeSection,
+                                    dragTargetSection,
+                                  )
                                 : null
                             }
                             dragOverPinned={
-                              dragState?.activeKey === threadKey && dragTargetSection === "pinned"
+                              dragState?.activeKey === threadKey &&
+                              dragTargetSection === "pinned"
                             }
                             sweepAction={
-                              actionSweep?.keys.has(threadKey) ? actionSweep.action : null
+                              actionSweep?.keys.has(threadKey)
+                                ? actionSweep.action
+                                : null
                             }
                             snoozeWakeLabelText={
-                              section === "snoozed" && thread.snoozedUntil != null
+                              section === "snoozed" &&
+                              thread.snoozedUntil != null
                                 ? snoozeWakeLabel(thread.snoozedUntil, {
                                     now: new Date().toISOString(),
                                   })
@@ -4155,9 +4700,13 @@ export default function Sidebar() {
                             wokeAt={threadWokeAt(thread, { now: snoozeNow })}
                             isActive={routeRowThreadKey === threadKey}
                             isRouteThread={routeThreadKey === threadKey}
-                            openPullRequestsInRightPanel={routeThreadRef !== null}
+                            openPullRequestsInRightPanel={
+                              routeThreadRef !== null
+                            }
                             jumpLabel={
-                              showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null
+                              showJumpHints
+                                ? (jumpLabelByKey.get(threadKey) ?? null)
+                                : null
                             }
                             environmentLabel={environmentLabel}
                             environmentMachine={environmentMachine ?? "server"}
@@ -4171,7 +4720,11 @@ export default function Sidebar() {
                             onCommitRename={commitThreadRename}
                             onCancelRename={cancelThreadRename}
                             isRenaming={renamingThreadKey === threadKey}
-                            renamingTitle={renamingThreadKey === threadKey ? renamingTitle : ""}
+                            renamingTitle={
+                              renamingThreadKey === threadKey
+                                ? renamingTitle
+                                : ""
+                            }
                             onContextMenu={handleThreadContextMenu}
                             onSettle={attemptSettle}
                             onActionSweepStart={startActionSweep}
@@ -4184,7 +4737,9 @@ export default function Sidebar() {
                           />
                         );
                       };
-                      const from = isContextDrag ? null : (dragState?.activeSection ?? null);
+                      const from = isContextDrag
+                        ? null
+                        : (dragState?.activeSection ?? null);
                       const items: ReactNode[] = [
                         <SidebarDraftBlock
                           key="draft-sessions"
@@ -4198,7 +4753,12 @@ export default function Sidebar() {
                       for (const item of sidebarListItems) {
                         if (item.kind === "thread") {
                           // do-code: a sub-thread has no row: it is in its parent's details.
-                          items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
+                          items.push(
+                            renderThreadRow(
+                              threadByKey.get(item.key)!,
+                              item.section,
+                            ),
+                          );
                           continue;
                         }
                         switch (item.marker) {
@@ -4206,7 +4766,9 @@ export default function Sidebar() {
                           case "lines-needs-input":
                           case "lines-working":
                           case "lines-completed": {
-                            const group = item.marker.slice("lines-".length) as SidebarLineGroup;
+                            const group = item.marker.slice(
+                              "lines-".length,
+                            ) as SidebarLineGroup;
                             items.push(
                               <li
                                 key={item.marker}
@@ -4278,7 +4840,9 @@ export default function Sidebar() {
                               <SidebarSectionHeader
                                 key="settled-shelf-header"
                                 marker="settled-header"
-                                className={cn(snoozedThreads.length === 0 && "mt-auto")}
+                                className={cn(
+                                  snoozedThreads.length === 0 && "mt-auto",
+                                )}
                                 label="Settled"
                                 count={settledThreads.length}
                                 dragging={from !== null}
@@ -4320,7 +4884,12 @@ export default function Sidebar() {
                           className="flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
                         >
                           <PlusIcon aria-hidden className="size-4 shrink-0" />
-                          Show {Math.min(hiddenSettledCount, SETTLED_TAIL_PAGE_COUNT)} more
+                          Show{" "}
+                          {Math.min(
+                            hiddenSettledCount,
+                            SETTLED_TAIL_PAGE_COUNT,
+                          )}{" "}
+                          more
                         </button>
                       </li>
                     ) : null}

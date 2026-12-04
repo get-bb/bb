@@ -41,30 +41,44 @@ describe("who a page is signed in as", () => {
     });
     // What the platform says next is what is answered: a new name.
     await bb.person("ada", "Ada L.");
-    expect(await op("ada", "users.current", {})).toMatchObject({ name: "Ada L." });
+    expect(await op("ada", "users.current", {})).toMatchObject({
+      name: "Ada L.",
+    });
     expect(await status(null, "users.current", {})).toBe(401);
   });
 });
 
 describe("the web app's settings", () => {
   it("are kept for each person as the app gave them, and nobody else's", async () => {
-    expect(await op("ada", "users.appSettings", {})).toEqual({ settings: null });
+    expect(await op("ada", "users.appSettings", {})).toEqual({
+      settings: null,
+    });
     const settings = { defaultAutoPull: true, nested: { list: [1, "two"] } };
-    expect(await op("ada", "users.saveAppSettings", { settings })).toEqual({ ok: true });
+    expect(await op("ada", "users.saveAppSettings", { settings })).toEqual({
+      ok: true,
+    });
     expect(await op("ada", "users.appSettings", {})).toEqual({ settings });
-    expect(await bb.api("ada", "GET", "/api/v1/users/me/app-settings")).toEqual({ settings });
-    expect(await op("eve", "users.appSettings", {})).toEqual({ settings: null });
-    expect(await status(null, "users.appSettings", {})).toBe(401);
-    expect(await status("ada", "users.saveAppSettings", { settings: "x".repeat(300_000) })).toBe(
-      400,
+    expect(await bb.api("ada", "GET", "/api/v1/users/me/app-settings")).toEqual(
+      { settings },
     );
+    expect(await op("eve", "users.appSettings", {})).toEqual({
+      settings: null,
+    });
+    expect(await status(null, "users.appSettings", {})).toBe(401);
+    expect(
+      await status("ada", "users.saveAppSettings", {
+        settings: "x".repeat(300_000),
+      }),
+    ).toBe(400);
   });
 
   it("are carried over from the front's own table, which goes", async () => {
     const { app } = openNodeAppDatabase(
       join(mkdtempSync(join(tmpdir(), "dc-settings-")), "app.sqlite"),
     );
-    const before = MIGRATIONS.findIndex((step) => step.some((sql) => sql.includes("app_settings")));
+    const before = MIGRATIONS.findIndex((step) =>
+      step.some((sql) => sql.includes("app_settings")),
+    );
     await migrateAppDatabase(app, before);
     await app.run(
       "INSERT INTO docode_front (key, value) VALUES (?, ?), (?, ?), (?, ?), (?, ?)",
@@ -77,7 +91,9 @@ describe("the web app's settings", () => {
       "receipt:ada:cmd",
       JSON.stringify({ at: 1 }),
     );
-    await app.run("INSERT INTO docode_user_settings (user_id, default_model) VALUES ('ada', 'm')");
+    await app.run(
+      "INSERT INTO docode_user_settings (user_id, default_model) VALUES ('ada', 'm')",
+    );
     await migrateAppDatabase(app);
     expect(
       await app.all(
@@ -142,7 +158,9 @@ describe("the web app's settings in Do Code's shape", () => {
         defaultRuntimeMode: "approval-required",
       }),
       "bob",
-      oldSettings({ defaultModelSelection: { instanceId: "do-code", model: "openai/sol" } }),
+      oldSettings({
+        defaultModelSelection: { instanceId: "do-code", model: "openai/sol" },
+      }),
       "cy",
       oldSettings({ defaultModelSelection: null }),
       "dee",
@@ -200,7 +218,9 @@ describe("the web app's settings in Do Code's shape", () => {
     await grant("g2", "read-only");
     await grant("g3", "full-access");
     await migrateAppDatabase(app);
-    expect(await app.all("SELECT id, access FROM docode_mcp_grants ORDER BY id")).toEqual([
+    expect(
+      await app.all("SELECT id, access FROM docode_mcp_grants ORDER BY id"),
+    ).toEqual([
       { id: "g1", access: "full-access" },
       { id: "g2", access: "read-only" },
       { id: "g3", access: "full-access" },
@@ -214,79 +234,134 @@ describe("the web app's settings in Do Code's shape", () => {
 
 describe("what a person may do in a thread", () => {
   it("says whether they may write in one they may read, and refuses one they may not", async () => {
-    expect(await op("ada", "threads.access", { threadId: thread.id })).toEqual({ writes: true });
-    expect(await bb.api("ada", "GET", `/api/v1/threads/${thread.id}/access`)).toEqual({
+    expect(await op("ada", "threads.access", { threadId: thread.id })).toEqual({
       writes: true,
     });
-    expect(await status("eve", "threads.access", { threadId: thread.id })).toBe(404);
-    expect(await status("ada", "threads.access", { threadId: "no-such-thread" })).toBe(404);
+    expect(
+      await bb.api("ada", "GET", `/api/v1/threads/${thread.id}/access`),
+    ).toEqual({
+      writes: true,
+    });
+    expect(await status("eve", "threads.access", { threadId: thread.id })).toBe(
+      404,
+    );
+    expect(
+      await status("ada", "threads.access", { threadId: "no-such-thread" }),
+    ).toBe(404);
   });
 });
 
 describe("whether a person's tab is in front", () => {
   it("is kept only for someone with a device, and says whether they have one", async () => {
-    expect(await op("ada", "push.attention", { looking: true, holder: "tab-1" })).toEqual({
+    expect(
+      await op("ada", "push.attention", { looking: true, holder: "tab-1" }),
+    ).toEqual({
       devices: false,
     });
-    expect(await bb.platform.db.all("SELECT user_id FROM docode_push_attention")).toEqual([]);
+    expect(
+      await bb.platform.db.all("SELECT user_id FROM docode_push_attention"),
+    ).toEqual([]);
     await bb.platform.db.run(
       `INSERT INTO docode_push_devices (endpoint, user_id, p256dh, auth, created_at)
        VALUES ('https://push.example.com/ada', 'ada', 'k', 'a', 1)`,
     );
-    expect(await op("ada", "push.attention", { looking: true, holder: "tab-1" })).toEqual({
+    expect(
+      await op("ada", "push.attention", { looking: true, holder: "tab-1" }),
+    ).toEqual({
       devices: true,
     });
-    expect(await bb.platform.db.all("SELECT user_id, holder FROM docode_push_attention")).toEqual([
-      { user_id: "ada", holder: "tab-1" },
-    ]);
+    expect(
+      await bb.platform.db.all(
+        "SELECT user_id, holder FROM docode_push_attention",
+      ),
+    ).toEqual([{ user_id: "ada", holder: "tab-1" }]);
   });
 });
 
 describe("links to what a page shows", () => {
   it("are signed for the person asking, for a thread they may read or an upload of their own", async () => {
     const secret = linkSecret(bb.platform);
-    const picture = await op<{ url: string; expiresAt: number }>("ada", "pages.link", {
+    const picture = await op<{ url: string; expiresAt: number }>(
+      "ada",
+      "pages.link",
+      {
+        kind: "image",
+        threadId: thread.id,
+        id: `img0-4-${thread.id}msg`,
+      },
+    );
+    const read = await readPageLink(
+      secret,
+      new URL(picture.url, "http://docode.test"),
+      Date.now(),
+    );
+    expect(read).toMatchObject({
       kind: "image",
       threadId: thread.id,
-      id: `img0-4-${thread.id}msg`,
+      userId: "ada",
     });
-    const read = await readPageLink(secret, new URL(picture.url, "http://docode.test"), Date.now());
-    expect(read).toMatchObject({ kind: "image", threadId: thread.id, userId: "ada" });
     const upload = `u${"ab".repeat(16)}`;
     // One that is not there is given no link.
-    expect(await status("ada", "pages.link", { kind: "upload", id: upload })).toBe(404);
+    expect(
+      await status("ada", "pages.link", { kind: "upload", id: upload }),
+    ).toBe(404);
     await bb.platform.uploads.put(`ada/${upload}`, new Uint8Array([1]), {
       contentType: "text/plain",
     });
-    const uploaded = await op<{ url: string }>("ada", "pages.link", { kind: "upload", id: upload });
+    const uploaded = await op<{ url: string }>("ada", "pages.link", {
+      kind: "upload",
+      id: upload,
+    });
     expect(
-      await readPageLink(secret, new URL(uploaded.url, "http://docode.test"), Date.now()),
+      await readPageLink(
+        secret,
+        new URL(uploaded.url, "http://docode.test"),
+        Date.now(),
+      ),
     ).toMatchObject({
       kind: "upload",
       id: upload,
       userId: "ada",
     });
     // Not for a thread they may not read, an upload under a thread, or a page of any other kind.
-    expect(await status("eve", "pages.link", { kind: "image", threadId: thread.id, id: "x" })).toBe(
-      404,
-    );
     expect(
-      await status("ada", "pages.link", { kind: "upload", threadId: thread.id, id: upload }),
+      await status("eve", "pages.link", {
+        kind: "image",
+        threadId: thread.id,
+        id: "x",
+      }),
+    ).toBe(404);
+    expect(
+      await status("ada", "pages.link", {
+        kind: "upload",
+        threadId: thread.id,
+        id: upload,
+      }),
     ).toBe(400);
-    expect(await status("ada", "pages.link", { kind: "image", id: "x" })).toBe(400);
-    expect(await status("ada", "pages.link", { kind: "panel", threadId: thread.id, id: "x" })).toBe(
+    expect(await status("ada", "pages.link", { kind: "image", id: "x" })).toBe(
       400,
     );
+    expect(
+      await status("ada", "pages.link", {
+        kind: "panel",
+        threadId: thread.id,
+        id: "x",
+      }),
+    ).toBe(400);
   });
 });
 
 describe("a person's uploads", () => {
   it("are posted to a place made for one, read back and forgotten by their person alone", async () => {
     const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
-    const place = await op<{ id: string; url: string; expiresAt: number }>("ada", "uploads.place", {
-      size: bytes.length,
-      contentType: "image/png",
-    });
+    const place = await op<{ id: string; url: string; expiresAt: number }>(
+      "ada",
+      "uploads.place",
+      {
+        size: bytes.length,
+        contentType: "image/png",
+      },
+    );
     expect(place.url.startsWith(`/api/v1/uploads/${place.id}?`)).toBe(true);
     // Kept as the type the place was made for, whatever the post says.
     const posted = (await bb.serve(
@@ -304,11 +379,19 @@ describe("a person's uploads", () => {
     expect(await op("ada", "uploads.read", { id: place.id })).toMatchObject({
       upload: { data: btoa(String.fromCharCode(...bytes)) },
     });
-    expect(await op("eve", "uploads.about", { id: place.id })).toEqual({ upload: null });
+    expect(await op("eve", "uploads.about", { id: place.id })).toEqual({
+      upload: null,
+    });
     await op("eve", "uploads.delete", { id: place.id });
-    expect(await op("ada", "uploads.about", { id: place.id })).not.toEqual({ upload: null });
+    expect(await op("ada", "uploads.about", { id: place.id })).not.toEqual({
+      upload: null,
+    });
     await op("ada", "uploads.delete", { id: place.id });
-    expect(await op("ada", "uploads.about", { id: place.id })).toEqual({ upload: null });
-    expect(await op("ada", "uploads.read", { id: "not-an-upload" })).toEqual({ upload: null });
+    expect(await op("ada", "uploads.about", { id: place.id })).toEqual({
+      upload: null,
+    });
+    expect(await op("ada", "uploads.read", { id: "not-an-upload" })).toEqual({
+      upload: null,
+    });
   });
 });

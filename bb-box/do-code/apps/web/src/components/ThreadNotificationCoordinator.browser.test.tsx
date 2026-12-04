@@ -21,14 +21,20 @@ const state = vi.hoisted(() => ({
   limited: false,
   subagent: false,
   add: vi.fn(
-    (_toast: { title: string; description: string; actionProps: { onClick: () => void } }) =>
-      "toast-1",
+    (_toast: {
+      title: string;
+      description: string;
+      actionProps: { onClick: () => void };
+    }) => "toast-1",
   ),
   close: vi.fn(),
   navigate: vi.fn(),
   sound: vi.fn(),
   notification: vi.fn(function (_title: string, options: NotificationOptions) {
-    return Object.assign(new EventTarget(), { tag: options.tag, close: vi.fn() });
+    return Object.assign(new EventTarget(), {
+      tag: options.tag,
+      close: vi.fn(),
+    });
   }),
 }));
 
@@ -63,7 +69,11 @@ function mockThreadShell() {
         status: state.completedAt ? "completed" : failed ? "failed" : "running",
         requestedAt: SHELL_NOW,
         startedAt: SHELL_NOW,
-        endedAt: state.completedAt ? Date.parse(state.completedAt) : failed ? SHELL_NOW : null,
+        endedAt: state.completedAt
+          ? Date.parse(state.completedAt)
+          : failed
+            ? SHELL_NOW
+            : null,
       },
       pending: state.input
         ? { id: "request-1", kind: "question", createdAt: SHELL_NOW }
@@ -75,7 +85,10 @@ function mockThreadShell() {
       queued: 0,
       queueHeld: false,
       lastError: failed
-        ? { message: "It failed.", ...(state.limited ? { class: "usage_limit" } : {}) }
+        ? {
+            message: "It failed.",
+            ...(state.limited ? { class: "usage_limit" } : {}),
+          }
         : null,
       pullRequests: [],
     },
@@ -118,11 +131,16 @@ vi.mock(import("@effect/atom-react"), async (original) => {
   return {
     ...(await original()),
     useAtomValue: ((atom: { marker?: string }) => {
-      const shell = useSyncExternalStore(shellStore.subscribe, shellStore.get) as {
+      const shell = useSyncExternalStore(
+        shellStore.subscribe,
+        shellStore.get,
+      ) as {
         status: string;
         threads: unknown[];
       } | null;
-      return atom.marker === "status" ? (shell?.status ?? "empty") : (shell?.threads ?? []);
+      return atom.marker === "status"
+        ? (shell?.status ?? "empty")
+        : (shell?.threads ?? []);
     }) as never,
   };
 });
@@ -140,9 +158,16 @@ vi.mock(import("../hooks/useSettings"), async (original) => ({
   ...(await original()),
   useClientSettings: ((
     select: (
-      settings: Pick<ClientSettings, "notificationMode" | "inAppNotificationsEnabled">,
+      settings: Pick<
+        ClientSettings,
+        "notificationMode" | "inAppNotificationsEnabled"
+      >,
     ) => unknown,
-  ) => select({ notificationMode: state.mode, inAppNotificationsEnabled: state.inApp })) as never,
+  ) =>
+    select({
+      notificationMode: state.mode,
+      inAppNotificationsEnabled: state.inApp,
+    })) as never,
   getClientSettings: (() => ({ notificationMode: state.mode })) as never,
 }));
 vi.mock(import("../state/environments"), async (original) => ({
@@ -157,7 +182,11 @@ vi.mock(import("~/toasts"), async (original) => {
   const actual = await original();
   return {
     ...actual,
-    toastManager: { ...actual.toastManager, add: state.add as never, close: state.close },
+    toastManager: {
+      ...actual.toastManager,
+      add: state.add as never,
+      close: state.close,
+    },
   };
 });
 
@@ -189,9 +218,14 @@ function setup() {
       .spyOn(document, "visibilityState", "get")
       .mockImplementation(() => state.visible as DocumentVisibilityState),
   );
-  stack.use(vi.spyOn(document, "hasFocus").mockImplementation(() => state.focused));
   stack.use(
-    stubGlobal("Notification", Object.assign(state.notification, { permission: "granted" })),
+    vi.spyOn(document, "hasFocus").mockImplementation(() => state.focused),
+  );
+  stack.use(
+    stubGlobal(
+      "Notification",
+      Object.assign(state.notification, { permission: "granted" }),
+    ),
   );
   let screen: Screen | undefined;
   const renderCoordinator = async () => {
@@ -214,19 +248,22 @@ function setup() {
 }
 
 describe("thread notifications", () => {
-  it.each([true, false])("keeps subagents silent with focus=%s", async (focused) => {
-    await using app = setup();
-    state.subagent = true;
-    state.focused = focused;
-    state.mode = "notifications-and-sound";
-    await app.render();
-    await app.complete();
-    state.input = true;
-    await app.render();
-    expect(state.sound).not.toHaveBeenCalled();
-    expect(state.add).not.toHaveBeenCalled();
-    expect(state.notification).not.toHaveBeenCalled();
-  });
+  it.each([true, false])(
+    "keeps subagents silent with focus=%s",
+    async (focused) => {
+      await using app = setup();
+      state.subagent = true;
+      state.focused = focused;
+      state.mode = "notifications-and-sound";
+      await app.render();
+      await app.complete();
+      state.input = true;
+      await app.render();
+      expect(state.sound).not.toHaveBeenCalled();
+      expect(state.add).not.toHaveBeenCalled();
+      expect(state.notification).not.toHaveBeenCalled();
+    },
+  );
 
   it("alerts once with system alerts off and opens the completed thread", async () => {
     await using app = setup();
@@ -254,7 +291,8 @@ describe("thread notifications", () => {
       if (condition === "active") state.active.threadId = "thread-1";
       if (condition === "blurred") state.focused = false;
       if (condition === "hidden") state.visible = "hidden";
-      if (condition === "archived") state.archivedAt = "2026-09-13T09:00:00.000Z";
+      if (condition === "archived")
+        state.archivedAt = "2026-09-13T09:00:00.000Z";
       if (condition === "disabled") state.inApp = false;
       await app.complete();
       expect(state.add).not.toHaveBeenCalled();
@@ -267,32 +305,37 @@ describe("thread notifications", () => {
     ["sessionError", "Thread failed"],
     ["turnError", "Thread failed"],
     ["limited", "Usage limit reached"],
-  ] as const)("uses the same %s event for in-app and desktop alerts", async (event, title) => {
-    await using app = setup();
-    state.mode = "notifications-and-sound";
-    await app.render();
-    state[event] = true;
-    await app.render();
-    await app.render();
-    expect(state.add).toHaveBeenCalledTimes(1);
-    expect(state.add).toHaveBeenLastCalledWith(expect.objectContaining({ title }));
-    expect(state.sound).toHaveBeenCalledWith("input", expect.any(Function));
-    expect(state.notification).not.toHaveBeenCalled();
+  ] as const)(
+    "uses the same %s event for in-app and desktop alerts",
+    async (event, title) => {
+      await using app = setup();
+      state.mode = "notifications-and-sound";
+      await app.render();
+      state[event] = true;
+      await app.render();
+      await app.render();
+      expect(state.add).toHaveBeenCalledTimes(1);
+      expect(state.add).toHaveBeenLastCalledWith(
+        expect.objectContaining({ title }),
+      );
+      expect(state.sound).toHaveBeenCalledWith("input", expect.any(Function));
+      expect(state.notification).not.toHaveBeenCalled();
 
-    state[event] = false;
-    await app.render();
-    state.focused = false;
-    state[event] = true;
-    await app.render();
-    await app.render();
-    expect(state.add).toHaveBeenCalledTimes(1);
-    expect(state.notification).toHaveBeenCalledTimes(1);
-    expect(state.notification).toHaveBeenCalledWith(title, {
-      body: "Fix the login form",
-      tag: expect.any(String),
-      silent: true,
-    });
-  });
+      state[event] = false;
+      await app.render();
+      state.focused = false;
+      state[event] = true;
+      await app.render();
+      await app.render();
+      expect(state.add).toHaveBeenCalledTimes(1);
+      expect(state.notification).toHaveBeenCalledTimes(1);
+      expect(state.notification).toHaveBeenCalledWith(title, {
+        body: "Fix the login form",
+        tag: expect.any(String),
+        silent: true,
+      });
+    },
+  );
 
   it("keeps background desktop alerts when in-app notifications are disabled", async () => {
     await using app = setup();
@@ -333,7 +376,10 @@ describe("thread notifications", () => {
     state.mode = "notifications-and-sound";
     await app.render();
     await app.complete();
-    expect(state.sound).toHaveBeenCalledWith("completion", expect.any(Function));
+    expect(state.sound).toHaveBeenCalledWith(
+      "completion",
+      expect.any(Function),
+    );
     expect(state.add).toHaveBeenCalledTimes(1);
     expect(state.notification).not.toHaveBeenCalled();
   });

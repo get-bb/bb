@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "@effect/vitest";
 
-import { areAllDirectoriesExpanded, setAllDirectoriesExpanded } from "./fileTreeExpansion";
+import {
+  areAllDirectoriesExpanded,
+  setAllDirectoriesExpanded,
+} from "./fileTreeExpansion";
 
 type FakeDirectoryItem = {
   isDirectory: () => true;
@@ -37,7 +40,10 @@ describe("file tree expansion", () => {
     expect(areAllDirectoriesExpanded(model, [])).toBe(false);
     expect(areAllDirectoriesExpanded(model, ["src/", "test/"])).toBe(true);
     expect(
-      areAllDirectoriesExpanded(makeModel({ "src/": true, "test/": false }), ["src/", "test/"]),
+      areAllDirectoriesExpanded(makeModel({ "src/": true, "test/": false }), [
+        "src/",
+        "test/",
+      ]),
     ).toBe(false);
   });
 

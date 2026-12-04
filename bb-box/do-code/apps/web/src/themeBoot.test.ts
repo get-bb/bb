@@ -23,11 +23,13 @@ const DEFAULT_DARK_CHROME = getDefaultThemeColors("dark").chrome;
 
 const bootScript = (() => {
   const match = indexHtml.match(/<script>([\s\S]*?)<\/script>/);
-  if (!match?.[1]) throw new Error("Could not find the inline boot script in index.html");
+  if (!match?.[1])
+    throw new Error("Could not find the inline boot script in index.html");
   // do-code: in the frame the script finds nothing kept (frameStorage lives in memory); here
   // it reads the test's storage, so that what it would draw from kept choices stays checked.
   const kept = "const kept = { getItem: () => null };";
-  if (!match[1].includes(kept)) throw new Error("The boot script no longer says what it keeps");
+  if (!match[1].includes(kept))
+    throw new Error("The boot script no longer says what it keeps");
   return match[1].replace(kept, "const kept = window.localStorage;");
 })();
 
@@ -74,7 +76,8 @@ function runBootScript(options: {
   };
   const fakeDocument = {
     documentElement,
-    querySelectorAll: (selector: string) => (selector === 'meta[name="theme-color"]' ? [meta] : []),
+    querySelectorAll: (selector: string) =>
+      selector === 'meta[name="theme-color"]' ? [meta] : [],
   };
   const items = new Map(Object.entries(options.storage ?? {}));
   const blocked = () => {
@@ -94,7 +97,11 @@ function runBootScript(options: {
       property === "color" && toCanonicalThemeColor(value) !== null,
   };
 
-  new Function("window", "document", "CSS", bootScript)(fakeWindow, fakeDocument, fakeCss);
+  new Function("window", "document", "CSS", bootScript)(
+    fakeWindow,
+    fakeDocument,
+    fakeCss,
+  );
 
   return {
     isDark: classes.has("dark"),
@@ -121,7 +128,9 @@ function runtimeResolvedAppearance(
     const followRaw = storage[THEME_FOLLOW_SYSTEM_STORAGE_KEY] ?? null;
     const appearanceRaw = storage[THEME_APPEARANCE_MODE_STORAGE_KEY] ?? null;
     const appearanceMode =
-      appearanceRaw === "light" || appearanceRaw === "dark" || appearanceRaw === "system"
+      appearanceRaw === "light" ||
+      appearanceRaw === "dark" ||
+      appearanceRaw === "system"
         ? appearanceRaw
         : followRaw === "true"
           ? "system"
@@ -131,7 +140,12 @@ function runtimeResolvedAppearance(
               ? "system"
               : null;
     const followSystem = appearanceMode === "system";
-    return resolveThemeAppearance(theme, prefersDark, followSystem, appearanceMode ?? undefined);
+    return resolveThemeAppearance(
+      theme,
+      prefersDark,
+      followSystem,
+      appearanceMode ?? undefined,
+    );
   } finally {
     vi.unstubAllGlobals();
     invalidateCustomThemes();
@@ -158,10 +172,17 @@ describe("index.html boot script", () => {
     storage: Record<string, string>;
     prefersDark: boolean;
   }> = [
-    { name: "no stored preference on a dark OS", storage: {}, prefersDark: true },
+    {
+      name: "no stored preference on a dark OS",
+      storage: {},
+      prefersDark: true,
+    },
     {
       name: "Orchid follows a dark OS",
-      storage: { [THEME_STORAGE_KEY]: "orchid", [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true" },
+      storage: {
+        [THEME_STORAGE_KEY]: "orchid",
+        [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true",
+      },
       prefersDark: true,
     },
     {
@@ -175,22 +196,34 @@ describe("index.html boot script", () => {
     },
     {
       name: "Grove follows a dark OS",
-      storage: { [THEME_STORAGE_KEY]: "grove", [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true" },
+      storage: {
+        [THEME_STORAGE_KEY]: "grove",
+        [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true",
+      },
       prefersDark: true,
     },
     {
       name: "Ocean follows a dark OS",
-      storage: { [THEME_STORAGE_KEY]: "ocean", [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true" },
+      storage: {
+        [THEME_STORAGE_KEY]: "ocean",
+        [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true",
+      },
       prefersDark: true,
     },
     {
       name: "Ember follows a dark OS",
-      storage: { [THEME_STORAGE_KEY]: "ember", [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true" },
+      storage: {
+        [THEME_STORAGE_KEY]: "ember",
+        [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true",
+      },
       prefersDark: true,
     },
     {
       name: "Iris follows a dark OS",
-      storage: { [THEME_STORAGE_KEY]: "iris", [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true" },
+      storage: {
+        [THEME_STORAGE_KEY]: "iris",
+        [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true",
+      },
       prefersDark: true,
     },
     {
@@ -226,12 +259,18 @@ describe("index.html boot script", () => {
     },
     {
       name: "a corrupted follow-system value falls back to inference",
-      storage: { [THEME_STORAGE_KEY]: "system", [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "1" },
+      storage: {
+        [THEME_STORAGE_KEY]: "system",
+        [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "1",
+      },
       prefersDark: true,
     },
     {
       name: "follow-system off keeps an explicit light preference on a dark OS",
-      storage: { [THEME_STORAGE_KEY]: "light", [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "false" },
+      storage: {
+        [THEME_STORAGE_KEY]: "light",
+        [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "false",
+      },
       prefersDark: true,
     },
     {
@@ -241,19 +280,30 @@ describe("index.html boot script", () => {
     },
     {
       name: "follow-system off keeps a bare dark preference on a light OS",
-      storage: { [THEME_STORAGE_KEY]: "dark", [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "false" },
+      storage: {
+        [THEME_STORAGE_KEY]: "dark",
+        [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "false",
+      },
       prefersDark: false,
     },
   ];
 
-  it.each(parityCases)("matches the runtime appearance: $name", ({ storage, prefersDark }) => {
-    const boot = runBootScript({ storage, prefersDark });
-    expect(boot.isDark).toBe(runtimeResolvedAppearance(storage, prefersDark) === "dark");
-  });
+  it.each(parityCases)(
+    "matches the runtime appearance: $name",
+    ({ storage, prefersDark }) => {
+      const boot = runBootScript({ storage, prefersDark });
+      expect(boot.isDark).toBe(
+        runtimeResolvedAppearance(storage, prefersDark) === "dark",
+      );
+    },
+  );
 
   it("marks built-in and custom themes on the document element", () => {
     const chat = runBootScript({
-      storage: { [THEME_STORAGE_KEY]: "orchid", [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true" },
+      storage: {
+        [THEME_STORAGE_KEY]: "orchid",
+        [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true",
+      },
       prefersDark: true,
     });
     expect(chat.themeId).toBe("orchid");
@@ -271,7 +321,9 @@ describe("index.html boot script", () => {
     expect(aurora.themeId).toBe("aurora");
     expect(aurora.isDark).toBe(true);
     expect(aurora.backgroundColor).toBe(DEFAULT_DARK_CHROME);
-    expect(aurora.bootVariables["--boot-background"]).toBe(AURORA_DUAL.variants.dark.canvas);
+    expect(aurora.bootVariables["--boot-background"]).toBe(
+      AURORA_DUAL.variants.dark.canvas,
+    );
     expect(aurora.metaContent).toBe(DEFAULT_DARK_CHROME);
   });
 
@@ -333,7 +385,13 @@ describe("index.html boot script", () => {
   });
 
   it("keeps every built-in boot splash in sync with the real palettes", () => {
-    for (const theme of [ORCHID_THEME, GROVE_THEME, OCEAN_THEME, EMBER_THEME, IRIS_THEME]) {
+    for (const theme of [
+      ORCHID_THEME,
+      GROVE_THEME,
+      OCEAN_THEME,
+      EMBER_THEME,
+      IRIS_THEME,
+    ]) {
       expect(theme.appearance).toBe("light");
       for (const mode of ["light", "dark"] as const) {
         const colors = getThemeColorsForMode(theme, mode);
@@ -447,9 +505,13 @@ describe("index.html boot script", () => {
     });
 
     expect(boot.themeId).toBe("partial");
-    expect(boot.bootVariables["--boot-background"]).toBe(getDefaultThemeColors("dark").canvas);
+    expect(boot.bootVariables["--boot-background"]).toBe(
+      getDefaultThemeColors("dark").canvas,
+    );
     expect(boot.bootVariables["--boot-foreground"]).toBe("#fffaff");
-    expect(boot.bootVariables["--boot-accent"]).toBe(getDefaultThemeColors("dark").accent);
+    expect(boot.bootVariables["--boot-accent"]).toBe(
+      getDefaultThemeColors("dark").accent,
+    );
     expect(boot.backgroundColor).toBe(DEFAULT_DARK_CHROME);
     expect(boot.metaContent).toBe(DEFAULT_DARK_CHROME);
   });

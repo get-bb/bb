@@ -1,8 +1,12 @@
 import { useLayoutEffect, useState } from "react";
 import { observeResize } from "../../lib/observeResize";
 
-export function measureComposerMultilinePrompt(body: HTMLElement): boolean | null {
-  const editor = body.querySelector<HTMLElement>('[data-testid="composer-editor"]');
+export function measureComposerMultilinePrompt(
+  body: HTMLElement,
+): boolean | null {
+  const editor = body.querySelector<HTMLElement>(
+    '[data-testid="composer-editor"]',
+  );
   if (!editor || editor.clientWidth === 0) return null;
 
   const bodyStyle = getComputedStyle(body);
@@ -31,10 +35,19 @@ export function useComposerMultilinePrompt(body: HTMLElement | null): boolean {
       if (next !== null) setIsMultiline(next);
     };
     measure();
-    const editor = body.querySelector<HTMLElement>('[data-testid="composer-editor"]');
-    const stopObserving = observeResize(editor ? [body, editor] : body, measure);
+    const editor = body.querySelector<HTMLElement>(
+      '[data-testid="composer-editor"]',
+    );
+    const stopObserving = observeResize(
+      editor ? [body, editor] : body,
+      measure,
+    );
     const mutationObserver = new MutationObserver(measure);
-    mutationObserver.observe(body, { childList: true, characterData: true, subtree: true });
+    mutationObserver.observe(body, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
     return () => {
       stopObserving();
       mutationObserver.disconnect();

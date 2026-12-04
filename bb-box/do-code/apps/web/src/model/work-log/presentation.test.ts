@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { ThreadId, TurnItemId, type OrchestrationV2TurnItem } from "@do-code/shared/types";
+import {
+  ThreadId,
+  TurnItemId,
+  type OrchestrationV2TurnItem,
+} from "@do-code/shared/types";
 import * as DateTime from "effect/DateTime";
 
 import {
@@ -18,7 +22,9 @@ import {
 } from "./presentation.js";
 
 function commandItem(
-  fields: Partial<Extract<OrchestrationV2TurnItem, { type: "command_execution" }>> = {},
+  fields: Partial<
+    Extract<OrchestrationV2TurnItem, { type: "command_execution" }>
+  > = {},
 ): OrchestrationV2TurnItem {
   return {
     id: TurnItemId.make("command"),
@@ -78,7 +84,8 @@ describe("workEntryIndicatesToolFailure", () => {
       tone: "thinking",
       itemType: "reasoning",
       toolLifecycleStatus: "completed",
-      detail: "That exit code 2 is just from listing the deleted directory, which is expected.",
+      detail:
+        "That exit code 2 is just from listing the deleted directory, which is expected.",
     };
     expect(workEntryIndicatesToolFailure(entry)).toBe(false);
     expect(workEntryDisplayIndicatesToolFailure(entry)).toBe(false);
@@ -159,7 +166,12 @@ describe("workEntryIndicatesToolFailure", () => {
     expect(workEntryDisplayIndicatesToolFailure(entry)).toBe(false);
 
     expect(workEntryIndicatesToolFailure(entry)).toBe(true);
-    expect(workEntryDisplayIndicatesToolFailure({ ...entry, detail: "File not found" })).toBe(true);
+    expect(
+      workEntryDisplayIndicatesToolFailure({
+        ...entry,
+        detail: "File not found",
+      }),
+    ).toBe(true);
   });
 
   it("does not run heuristics on non-tool info rows", () => {
@@ -192,23 +204,31 @@ describe("summarizeToolGroup", () => {
       tone: "thinking",
       detail: "Check the source",
     });
-    const command = entry("command", { itemType: "command_execution", command: "vp test run" });
-    expect(summarizeToolGroup([thought, command, { ...thought, id: "thought-2" }])).toEqual({
+    const command = entry("command", {
+      itemType: "command_execution",
+      command: "vp test run",
+    });
+    expect(
+      summarizeToolGroup([thought, command, { ...thought, id: "thought-2" }]),
+    ).toEqual({
       summary: "Ran 1 command",
       hasFailure: false,
     });
     expect(toolGroupSummaryKind([thought, command])).toBe("command");
     expect(summarizeToolGroup([thought]).summary).toBe("Thought");
-    expect(summarizeToolGroup([thought, { ...thought, id: "thought-2" }]).summary).toBe(
-      "Thought (×2)",
-    );
+    expect(
+      summarizeToolGroup([thought, { ...thought, id: "thought-2" }]).summary,
+    ).toBe("Thought (×2)");
     expect(toolGroupSummaryKind([thought])).toBe("reasoning");
   });
 
   it("counts created threads alongside adjacent commands", () => {
     expect(
       summarizeToolGroup([
-        entry("command", { itemType: "command_execution", command: "vp test run" }),
+        entry("command", {
+          itemType: "command_execution",
+          command: "vp test run",
+        }),
         entry("created", {
           itemType: "thread_created",
 
@@ -219,7 +239,11 @@ describe("summarizeToolGroup", () => {
   });
 
   it("deduplicates named sources ahead of ordinary actions", () => {
-    const source = { key: "browser-use:chrome", name: "Chrome", kind: "integration" as const };
+    const source = {
+      key: "browser-use:chrome",
+      name: "Chrome",
+      kind: "integration" as const,
+    };
     expect(
       summarizeToolGroup([
         entry("open", { label: "Open page", toolSource: source }),
@@ -243,7 +267,11 @@ describe("summarizeToolGroup", () => {
         summarizeToolGroup([
           ...names.map((name, index) =>
             entry(`integration-${index}`, {
-              toolSource: { key: `integration-${index}`, name, kind: "integration" },
+              toolSource: {
+                key: `integration-${index}`,
+                name,
+                kind: "integration",
+              },
             }),
           ),
           entry("command", {
@@ -264,7 +292,11 @@ describe("summarizeToolGroup", () => {
         }),
         entry("click", {
           label: "Click",
-          toolSource: { key: "computer-use", name: "Computer Use", kind: "computer" },
+          toolSource: {
+            key: "computer-use",
+            name: "Computer Use",
+            kind: "computer",
+          },
         }),
       ]).summary,
     ).toBe("Used Browser and Computer Use");
@@ -283,7 +315,11 @@ describe("summarizeToolGroup", () => {
         }),
         entry("failed-sky", {
           label: "Restrict the breakpoint to Git actions",
-          toolSource: { key: "computer-use", name: "Computer Use", kind: "computer" },
+          toolSource: {
+            key: "computer-use",
+            name: "Computer Use",
+            kind: "computer",
+          },
         }),
       ]).summary,
     ).toBe("Used Computer Use");
@@ -310,19 +346,27 @@ describe("known tools", () => {
     ["failed", "Failed to ask for a secret"],
     ["declined", "Declined to ask for a secret"],
     ["stopped", "Stopped asking for a secret"],
-  ] as const)("names request_secret by its %s state, with Do Code's mark", (status, label) => {
-    expect(
-      resolveWorkEntryToolPresentation(
-        known("request_secret", { toolLifecycleStatus: status as WorkLogToolLifecycleStatus }),
-      ),
-    ).toEqual({ displayName: label, icon: "do-code" });
-  });
+  ] as const)(
+    "names request_secret by its %s state, with Do Code's mark",
+    (status, label) => {
+      expect(
+        resolveWorkEntryToolPresentation(
+          known("request_secret", {
+            toolLifecycleStatus: status as WorkLogToolLifecycleStatus,
+          }),
+        ),
+      ).toEqual({ displayName: label, icon: "do-code" });
+    },
+  );
 
   it("sums up secrets asked for, and leaves other tools to the generic renderer", () => {
     expect(
       summarizeToolGroup([
         known("request_secret", { toolLifecycleStatus: "completed" }),
-        known("request_secret", { id: "second", toolLifecycleStatus: "completed" }),
+        known("request_secret", {
+          id: "second",
+          toolLifecycleStatus: "completed",
+        }),
       ]).summary,
     ).toBe("Asked for 2 secrets");
     expect(resolveWorkEntryToolPresentation(known("visual"))).toBeNull();
@@ -339,7 +383,11 @@ describe("workEntryViewedImagePath", () => {
 
   it("returns a single image path from supported read entries", () => {
     expect(
-      workEntryViewedImagePath({ ...entry, requestKind: "file-read", detail: " assets/a.png " }),
+      workEntryViewedImagePath({
+        ...entry,
+        requestKind: "file-read",
+        detail: " assets/a.png ",
+      }),
     ).toBe("assets/a.png");
     expect(
       workEntryViewedImagePath({
@@ -361,10 +409,18 @@ describe("workEntryViewedImagePath", () => {
 
   it("rejects non-image, multi-line, and non-read details", () => {
     expect(
-      workEntryViewedImagePath({ ...entry, requestKind: "file-read", detail: "a.txt" }),
+      workEntryViewedImagePath({
+        ...entry,
+        requestKind: "file-read",
+        detail: "a.txt",
+      }),
     ).toBeNull();
     expect(
-      workEntryViewedImagePath({ ...entry, requestKind: "file-read", detail: "a.png\nb.png" }),
+      workEntryViewedImagePath({
+        ...entry,
+        requestKind: "file-read",
+        detail: "a.png\nb.png",
+      }),
     ).toBeNull();
     expect(workEntryViewedImagePath({ ...entry, detail: "a.png" })).toBeNull();
   });
@@ -424,8 +480,11 @@ describe("resolveViewedImageAsset", () => {
   const threadId = ThreadId.make("thread-1");
 
   it("serves attachment paths in place like any other host path", () => {
-    const path = "/Users/demo/.do-code/dev/attachments/11111111-1111-4111-8111-111111111111.png";
-    expect(resolveViewedImageAsset(path, { threadId, workspaceRoot: "/workspace" })).toEqual({
+    const path =
+      "/Users/demo/.do-code/dev/attachments/11111111-1111-4111-8111-111111111111.png";
+    expect(
+      resolveViewedImageAsset(path, { threadId, workspaceRoot: "/workspace" }),
+    ).toEqual({
       resource: { _tag: "media-file", threadId, path },
       alt: "11111111-1111-4111-8111-111111111111.png",
       srcFragment: "",
@@ -447,7 +506,9 @@ describe("resolveViewedImageAsset", () => {
       alt: "logo.svg",
       srcFragment: "#mark",
     });
-    expect(resolveViewedImageAsset("https://example.com/logo.png", { threadId })).toBeNull();
+    expect(
+      resolveViewedImageAsset("https://example.com/logo.png", { threadId }),
+    ).toBeNull();
   });
 });
 
@@ -464,26 +525,32 @@ describe("liveThoughtLine", () => {
 
   it("does not cut at dots inside file names or long dashes", () => {
     expect(
-      liveThoughtLine("I read ThreadLaunchService.ts \u2014 it skips the fetch. Next step."),
+      liveThoughtLine(
+        "I read ThreadLaunchService.ts \u2014 it skips the fetch. Next step.",
+      ),
     ).toBe("I read ThreadLaunchService.ts \u2014 it skips the fetch.");
   });
 
   it("uses a bold-only opening line as the whole line", () => {
     expect(
-      liveThoughtLine("**Narrowing dispatch files**\n\nI should check the adapter. Then more."),
+      liveThoughtLine(
+        "**Narrowing dispatch files**\n\nI should check the adapter. Then more.",
+      ),
     ).toBe("Narrowing dispatch files");
-    expect(liveThoughtLine("**Narrowing dispatch files**\r\n\r\nI should check the adapter.")).toBe(
-      "Narrowing dispatch files",
-    );
+    expect(
+      liveThoughtLine(
+        "**Narrowing dispatch files**\r\n\r\nI should check the adapter.",
+      ),
+    ).toBe("Narrowing dispatch files");
   });
 
   it("returns unpunctuated text whole and flattens markdown", () => {
-    expect(liveThoughtLine("- Checking [the docs](https://x.dev) for **limits**")).toBe(
-      "Checking the docs for limits",
-    );
-    expect(liveThoughtLine("This is *really* ~~not~~ _fine_ in snake_case_names.")).toBe(
-      "This is really not fine in snake_case_names.",
-    );
+    expect(
+      liveThoughtLine("- Checking [the docs](https://x.dev) for **limits**"),
+    ).toBe("Checking the docs for limits");
+    expect(
+      liveThoughtLine("This is *really* ~~not~~ _fine_ in snake_case_names."),
+    ).toBe("This is really not fine in snake_case_names.");
     expect(liveThoughtLine("   ")).toBe("");
   });
 });

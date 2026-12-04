@@ -42,9 +42,10 @@ export interface AuthShape {
   /** Better Auth's own request handler. */
   readonly handler: (request: Request) => Promise<Response>;
   /** The session this cookie carries, if valid, and any refreshed cookie to send back. */
-  readonly session: (
-    cookie: string | undefined,
-  ) => Effect.Effect<{ readonly signedIn: SignedIn | undefined; readonly setCookies: string[] }>;
+  readonly session: (cookie: string | undefined) => Effect.Effect<{
+    readonly signedIn: SignedIn | undefined;
+    readonly setCookies: string[];
+  }>;
   /** Ends every session this user has. */
   readonly endSessions: (userId: string) => Effect.Effect<void>;
   /** Deletes the user, their sessions and their password. */
@@ -74,7 +75,11 @@ export class Auth extends Context.Service<Auth, AuthShape>()("bb-box/Auth") {
         secret: readOrMakeSecret(join(settings.dataDir, "auth-secret")),
         database: connection,
         emailAndPassword: { enabled: true, autoSignIn: true },
-        user: { additionalFields: { role: { type: "string", required: false, input: false } } },
+        user: {
+          additionalFields: {
+            role: { type: "string", required: false, input: false },
+          },
+        },
         rateLimit: {
           enabled: true,
           storage: "memory",
@@ -142,7 +147,8 @@ export class Auth extends Context.Service<Auth, AuthShape>()("bb-box/Auth") {
 
       let setupLink: string | undefined;
       if (hasOwner(connection)) forgetSetupToken(settings.dataDir);
-      else setupLink = `${settings.publicUrl}/setup/${makeSetupToken(settings.dataDir)}`;
+      else
+        setupLink = `${settings.publicUrl}/setup/${makeSetupToken(settings.dataDir)}`;
 
       const auth = betterAuth(options);
       const internal = Effect.promise(() => auth.$context).pipe(
@@ -155,7 +161,10 @@ export class Auth extends Context.Service<Auth, AuthShape>()("bb-box/Auth") {
           cookie === undefined
             ? Effect.succeed({ signedIn: undefined, setCookies: [] })
             : Effect.promise(() =>
-                auth.api.getSession({ headers: new Headers({ cookie }), returnHeaders: true }),
+                auth.api.getSession({
+                  headers: new Headers({ cookie }),
+                  returnHeaders: true,
+                }),
               ).pipe(
                 Effect.map(({ headers, response }) => ({
                   setCookies: headers.getSetCookie(),
@@ -174,7 +183,9 @@ export class Auth extends Context.Service<Auth, AuthShape>()("bb-box/Auth") {
             Effect.promise(() => adapter.deleteUserSessions(userId)),
           ),
         deleteUser: (userId) =>
-          Effect.flatMap(internal, (adapter) => Effect.promise(() => adapter.deleteUser(userId))),
+          Effect.flatMap(internal, (adapter) =>
+            Effect.promise(() => adapter.deleteUser(userId)),
+          ),
         setupLink,
         onCreated: (listener) => {
           created.add(listener);

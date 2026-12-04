@@ -13,13 +13,25 @@ function queuedLoader() {
 
 it("bounds loads to four and finishes children even when parents finish last", async () => {
   const queue = queuedLoader();
-  const loading = loadFileAncestors("a/b/c/d/e/f/file.ts", queue.load, new AbortController());
+  const loading = loadFileAncestors(
+    "a/b/c/d/e/f/file.ts",
+    queue.load,
+    new AbortController(),
+  );
   for (let index = 3; index < 6; index++) {
     queue.resolve[index]?.();
     await Promise.resolve();
     expect(queue.paths).toHaveLength(index + 2);
   }
-  expect(queue.paths).toEqual(["", "a", "a/b", "a/b/c", "a/b/c/d", "a/b/c/d/e", "a/b/c/d/e/f"]);
+  expect(queue.paths).toEqual([
+    "",
+    "a",
+    "a/b",
+    "a/b/c",
+    "a/b/c/d",
+    "a/b/c/d/e",
+    "a/b/c/d/e/f",
+  ]);
   for (const resolve of queue.resolve) resolve();
   await loading;
 });
@@ -27,10 +39,18 @@ it("bounds loads to four and finishes children even when parents finish last", a
 it("stops aborted reveals while a new selection loads independently", async () => {
   const old = queuedLoader();
   const controller = new AbortController();
-  const oldReveal = loadFileAncestors("old/a/b/c/d/file.ts", old.load, controller);
+  const oldReveal = loadFileAncestors(
+    "old/a/b/c/d/file.ts",
+    old.load,
+    controller,
+  );
   controller.abort();
   const fresh = queuedLoader();
-  const newReveal = loadFileAncestors("new/file.ts", fresh.load, new AbortController());
+  const newReveal = loadFileAncestors(
+    "new/file.ts",
+    fresh.load,
+    new AbortController(),
+  );
   for (const resolve of [...old.resolve, ...fresh.resolve]) resolve();
   await Promise.all([oldReveal, newReveal]);
   await loadFileAncestors("aborted/path/file.ts", old.load, controller);

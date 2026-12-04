@@ -44,7 +44,8 @@ export function DiffCommentAnnotation({
   focusOnMount = true,
 }: DiffCommentAnnotationProps) {
   const [localDraftText, setLocalDraftText] = useState("");
-  const displayedText = kind === "draft" && !onTextChange ? localDraftText : text;
+  const displayedText =
+    kind === "draft" && !onTextChange ? localDraftText : text;
   const trimmedText = displayedText.trim();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -64,8 +65,13 @@ export function DiffCommentAnnotation({
         contentEditable={false}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <MessageCircle className="size-3.5 h-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <p className="min-w-0 flex-1 whitespace-pre-wrap text-sm leading-5">{displayedText}</p>
+        <MessageCircle
+          className="size-3.5 h-5 shrink-0 text-muted-foreground"
+          aria-hidden="true"
+        />
+        <p className="min-w-0 flex-1 whitespace-pre-wrap text-sm leading-5">
+          {displayedText}
+        </p>
         {onDelete ? (
           <span className="-my-1 -mr-1 flex shrink-0 opacity-0 transition-opacity group-hover/comment:opacity-100 focus-within:opacity-100 max-sm:opacity-100">
             <IconButton
@@ -116,7 +122,9 @@ export function DiffCommentAnnotation({
         }}
       />
       <div className="mt-1.5 flex items-center gap-1">
-        <span className="mr-auto text-xs text-muted-foreground">⌘/Ctrl Enter to send</span>
+        <span className="mr-auto text-xs text-muted-foreground">
+          ⌘/Ctrl Enter to send
+        </span>
         <Button label="Cancel" variant="ghost" size="sm" onClick={onCancel} />
         {secondaryAction ? (
           <Button

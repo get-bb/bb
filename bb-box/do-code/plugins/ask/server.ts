@@ -33,20 +33,23 @@ type StoredQuestion = {
 };
 
 /** The questions a thread has open. An answered one is in the thread's history, not here. */
-const QuestionsDoc = doc<{ requests: Record<string, StoredQuestion>; closed: string[] }>(
-  "ask.questions",
-  () => ({ requests: {}, closed: [] }),
-);
+const QuestionsDoc = doc<{
+  requests: Record<string, StoredQuestion>;
+  closed: string[];
+}>("ask.questions", () => ({ requests: {}, closed: [] }));
 
 /** What the row of an answered question is drawn from. `answer` is null when it was skipped. */
 type Answered = { question: string; answer: string | null; by: string };
 
-const own = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined =>
-  Object.hasOwn(record, key) ? record[key] : undefined;
+const own = <T>(
+  record: Readonly<Record<string, T>>,
+  key: string,
+): T | undefined => (Object.hasOwn(record, key) ? record[key] : undefined);
 
 /** One line of at most `max` characters. */
 const line = (value: unknown, max: number): string => {
-  const text = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+  const text =
+    typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 };
 
@@ -68,7 +71,8 @@ export const askPlugin = definePlugin({
   manifest: {
     id: "ask",
     name: "Questions",
-    description: "The agent asks the people in its thread a question, with choices.",
+    description:
+      "The agent asks the people in its thread a question, with choices.",
     core: true,
   },
   contracts: [ask],
@@ -78,7 +82,10 @@ export const askPlugin = definePlugin({
       render(data) {
         const { question, answer, by } = data as Answered;
         return {
-          title: answer === null ? `${by} skipped the question` : `${by} answered: ${answer}`,
+          title:
+            answer === null
+              ? `${by} skipped the question`
+              : `${by} answered: ${answer}`,
           detail: question,
           status: "done" as const,
         };
@@ -104,7 +111,10 @@ export const askPlugin = definePlugin({
             ...(request.detail === "" ? {} : { detail: request.detail }),
             data,
             actions: [
-              ...request.choices.map((choice, index) => ({ id: String(index), label: choice })),
+              ...request.choices.map((choice, index) => ({
+                id: String(index),
+                label: choice,
+              })),
               { id: DISMISS, label: "Skip" },
             ],
             answer: ask.answer.name,
@@ -116,77 +126,97 @@ export const askPlugin = definePlugin({
     bb.add(threadHost.requests, {
       id: "ask",
       list: pending,
-      watch: async (listener) => (await questions.watch?.(listener)) ?? (() => {}),
+      watch: async (listener) =>
+        (await questions.watch?.(listener)) ?? (() => {}),
     });
 
     /**
      * Record a person's answer and tell the agent, in the thread it asked from. Anyone who can
      * see the thread may answer, and the agent and the others are told who did.
      */
-    bb.implement(ask.answer, async ({ requestId, action, text }, { caller }) => {
-      // The agent does not answer what it asked.
-      if (caller.door === "agent" || caller.user === null) {
-        deny("Only a person can answer a question the agent asked.");
-      }
-      const by = caller.user;
-      const typed = (text ?? "").trim();
-      if (typed === "" && action === undefined) {
-        fail("invalid", "Give an answer: `action` for one of the choices, or `text`.");
-      }
-      if (typed.length > MAX_ANSWER) {
-        fail("invalid", `An answer is at most ${MAX_ANSWER} characters.`);
-      }
-      const asked = await questions.update((state) => {
-        const found = own(state.requests, requestId);
-        if (found === undefined) {
-          return {
-            error: (state.closed ?? []).includes(requestId) ? "closed" : "missing",
-          } as const;
+    bb.implement(
+      ask.answer,
+      async ({ requestId, action, text }, { caller }) => {
+        // The agent does not answer what it asked.
+        if (caller.door === "agent" || caller.user === null) {
+          deny("Only a person can answer a question the agent asked.");
         }
-        let answer: string | null;
-        if (typed !== "") {
-          if (!found.allowOther) return { error: "choices" } as const;
-          answer = typed;
-        } else if (action === DISMISS) {
-          answer = null;
-        } else {
-          // Only the indexes the buttons carry: "01" and "1e0" are not choices.
-          const index = /^\d{1,2}$/.test(action ?? "") ? Number(action) : -1;
-          const choice = String(index) === action ? found.choices[index] : undefined;
-          if (choice === undefined) return { error: "action" } as const;
-          answer = choice;
+        const by = caller.user;
+        const typed = (text ?? "").trim();
+        if (typed === "" && action === undefined) {
+          fail(
+            "invalid",
+            "Give an answer: `action` for one of the choices, or `text`.",
+          );
         }
-        const question = found.question;
-        delete state.requests[requestId];
-        state.closed = [...(state.closed ?? []), requestId].slice(-MAX_CLOSED);
-        return { question, answer };
-      });
-      if ("error" in asked) {
-        if (asked.error === "missing")
-          fail("not_found", "There is no such question in this thread.");
-        if (asked.error === "closed") fail("conflict", "That question is no longer open.");
-        if (asked.error === "choices") {
-          fail("invalid", "That question takes one of its choices, not an answer in other words.");
+        if (typed.length > MAX_ANSWER) {
+          fail("invalid", `An answer is at most ${MAX_ANSWER} characters.`);
         }
-        fail("invalid", "That is not one of the question's choices.");
-        throw new Error("unreachable");
-      }
+        const asked = await questions.update((state) => {
+          const found = own(state.requests, requestId);
+          if (found === undefined) {
+            return {
+              error: (state.closed ?? []).includes(requestId)
+                ? "closed"
+                : "missing",
+            } as const;
+          }
+          let answer: string | null;
+          if (typed !== "") {
+            if (!found.allowOther) return { error: "choices" } as const;
+            answer = typed;
+          } else if (action === DISMISS) {
+            answer = null;
+          } else {
+            // Only the indexes the buttons carry: "01" and "1e0" are not choices.
+            const index = /^\d{1,2}$/.test(action ?? "") ? Number(action) : -1;
+            const choice =
+              String(index) === action ? found.choices[index] : undefined;
+            if (choice === undefined) return { error: "action" } as const;
+            answer = choice;
+          }
+          const question = found.question;
+          delete state.requests[requestId];
+          state.closed = [...(state.closed ?? []), requestId].slice(
+            -MAX_CLOSED,
+          );
+          return { question, answer };
+        });
+        if ("error" in asked) {
+          if (asked.error === "missing")
+            fail("not_found", "There is no such question in this thread.");
+          if (asked.error === "closed")
+            fail("conflict", "That question is no longer open.");
+          if (asked.error === "choices") {
+            fail(
+              "invalid",
+              "That question takes one of its choices, not an answer in other words.",
+            );
+          }
+          fail("invalid", "That is not one of the question's choices.");
+          throw new Error("unreachable");
+        }
 
-      // The name of whoever answered, which is what the others and the agent are told.
-      const name = by === null ? null : ((await bb.person(by))?.name ?? null);
-      const who = name ?? "A person in this workspace";
-      const data: Answered = { question: asked.question, answer: asked.answer, by: who };
-      await thread.report({
-        kind: "ask.answered",
-        data,
-        note:
-          asked.answer === null
-            ? `${who} chose not to answer your question.\nQuestion: ${asked.question}\nDo not ask it again. Decide for yourself and say what you assumed, or carry on with what does not depend on it.`
-            : `${who} answered your question.\nQuestion: ${asked.question}\nAnswer: ${asked.answer}\nCarry on with what you were doing. If the answer is a fact you will need again, such as where something lives, remember it so that nobody is asked twice.`,
-        key: requestId,
-      });
-      return { ok: true as const };
-    });
+        // The name of whoever answered, which is what the others and the agent are told.
+        const name = by === null ? null : ((await bb.person(by))?.name ?? null);
+        const who = name ?? "A person in this workspace";
+        const data: Answered = {
+          question: asked.question,
+          answer: asked.answer,
+          by: who,
+        };
+        await thread.report({
+          kind: "ask.answered",
+          data,
+          note:
+            asked.answer === null
+              ? `${who} chose not to answer your question.\nQuestion: ${asked.question}\nDo not ask it again. Decide for yourself and say what you assumed, or carry on with what does not depend on it.`
+              : `${who} answered your question.\nQuestion: ${asked.question}\nAnswer: ${asked.answer}\nCarry on with what you were doing. If the answer is a fact you will need again, such as where something lives, remember it so that nobody is asked twice.`,
+          key: requestId,
+        });
+        return { ok: true as const };
+      },
+    );
 
     // Take back what the thread asked and was not answered, when its work has been stopped.
     bb.on(threads.stop, async (input, next) => {
@@ -197,7 +227,9 @@ export const askPlugin = definePlugin({
           for (const id of open) delete state.requests[id];
           state.closed = [...(state.closed ?? []), ...open].slice(-MAX_CLOSED);
         })
-        .catch((error: unknown) => bb.log.warn("Questions could not be withdrawn", { error }));
+        .catch((error: unknown) =>
+          bb.log.warn("Questions could not be withdrawn", { error }),
+        );
       return result;
     });
 
@@ -210,7 +242,9 @@ export const askPlugin = definePlugin({
             "`question` is one clear question ending in a question mark. `choices` are 2 to 6 short, distinct answers, the one you recommend first; leave them out only when no list of answers makes sense. `detail` is a sentence or two of context, if the question needs it. People can also answer in their own words unless `allow_other` is false. " +
             "Asking returns at once and the answer reaches you later as a message: say in a sentence what you asked, then stop and wait. Do not ask again and do not guess in the meantime.",
           parameters: Type.Object({
-            question: Type.String({ description: "The question, as the person will read it" }),
+            question: Type.String({
+              description: "The question, as the person will read it",
+            }),
             choices: Type.Optional(
               Type.Array(Type.String(), {
                 minItems: MIN_CHOICES,
@@ -219,11 +253,15 @@ export const askPlugin = definePlugin({
               }),
             ),
             detail: Type.Optional(
-              Type.String({ description: "Context shown under the question, if it needs any" }),
+              Type.String({
+                description:
+                  "Context shown under the question, if it needs any",
+              }),
             ),
             allow_other: Type.Optional(
               Type.Boolean({
-                description: "Whether an answer in the person's own words is taken. Default true",
+                description:
+                  "Whether an answer in the person's own words is taken. Default true",
               }),
             ),
           }),
@@ -231,11 +269,15 @@ export const askPlugin = definePlugin({
           replay: "safe",
           execute: async (args) => {
             const question = line(args.question, MAX_QUESTION);
-            if (question === "") return refuse("Say what you are asking, in `question`.");
+            if (question === "")
+              return refuse("Say what you are asking, in `question`.");
             const choices: string[] = [];
             for (const entry of args.choices ?? []) {
               const choice = line(entry, MAX_CHOICE);
-              if (choice !== "" && !choices.some((other) => same(other, choice))) {
+              if (
+                choice !== "" &&
+                !choices.some((other) => same(other, choice))
+              ) {
                 choices.push(choice);
               }
             }
@@ -245,7 +287,8 @@ export const askPlugin = definePlugin({
               );
             }
             // A question with nothing to choose from can only be answered in the person's words.
-            const allowOther = choices.length === 0 ? true : args.allow_other !== false;
+            const allowOther =
+              choices.length === 0 ? true : args.allow_other !== false;
 
             // There is nobody to ask in a thread that no person stands behind. A thread that
             // another thread started for a person does ask: its question is listed on the thread
@@ -262,7 +305,8 @@ export const askPlugin = definePlugin({
             const newId = `q${crypto.randomUUID().slice(0, 8)}`;
             const outcome = await questions.update((state) => {
               const open = Object.values(state.requests);
-              if (open.some((request) => same(request.question, question))) return "asked";
+              if (open.some((request) => same(request.question, question)))
+                return "asked";
               if (open.length >= MAX_OPEN) return "full";
               state.requests[newId] = {
                 question,

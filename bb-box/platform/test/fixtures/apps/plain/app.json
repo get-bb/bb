@@ -1,1 +1,5 @@
-{ "id": "plain", "name": "Plain", "backend": { "start": "node main.mjs", "open": ["/raw"] } }
+{
+  "id": "plain",
+  "name": "Plain",
+  "backend": { "start": "node main.mjs", "open": ["/raw"] }
+}

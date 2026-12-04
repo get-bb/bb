@@ -15,7 +15,10 @@ class Away extends Error {}
 function backend(items: Record<string, string> = {}) {
   let revision = 0;
   const kept = new Map<string, KeptItem>(
-    Object.entries(items).map(([key, value]) => [key, { key, value, revision: ++revision }]),
+    Object.entries(items).map(([key, value]) => [
+      key,
+      { key, value, revision: ++revision },
+    ]),
   );
   const writes: [string, string | null][] = [];
   /** Each write's `keepalive`, as it was sent. */
@@ -46,13 +49,20 @@ function backend(items: Record<string, string> = {}) {
   const keeper = {
     kept: async (keys?: readonly string[]) => {
       if (state.away) throw new Away("away");
-      return [...kept.values()].filter((item) => keys === undefined || keys.includes(item.key));
+      return [...kept.values()].filter(
+        (item) => keys === undefined || keys.includes(item.key),
+      );
     },
-    keep: async (key: string, value: string | null, options?: { keepalive?: boolean }) => {
+    keep: async (
+      key: string,
+      value: string | null,
+      options?: { keepalive?: boolean },
+    ) => {
       keepalive.push(options?.keepalive === true);
       if (state.away) throw new Away("away");
       if (state.refuse !== undefined) throw new Error(state.refuse);
-      if (state.holding) await new Promise<void>((release) => state.held.push(release));
+      if (state.holding)
+        await new Promise<void>((release) => state.held.push(release));
       writes.push([key, value]);
       revision++;
       if (value === null) kept.delete(key);
@@ -60,7 +70,10 @@ function backend(items: Record<string, string> = {}) {
       heard?.(key, revision);
       return revision;
     },
-    follow: async (handlers: { changed(key: string, revision: number): void; closed(): void }) => {
+    follow: async (handlers: {
+      changed(key: string, revision: number): void;
+      closed(): void;
+    }) => {
       heard = handlers.changed;
       closed = handlers.closed;
       return () => {
@@ -114,14 +127,18 @@ describe("keepFrameStorage", () => {
   it("waits for more of a draft before writing it", async () => {
     vi.useFakeTimers();
     const world = backend();
-    await start(world, { delayOf: (key: string) => (key.includes("draft") ? 500 : 0) });
+    await start(world, {
+      delayOf: (key: string) => (key.includes("draft") ? 500 : 0),
+    });
     for (const text of ["H", "He", "Hello"]) {
       frameStorage.setItem("do-code:composer-draft:v1:t1", text);
       await vi.advanceTimersByTimeAsync(200);
     }
     expect(world.state.writes).toEqual([]);
     await vi.advanceTimersByTimeAsync(500);
-    expect(world.state.writes).toEqual([["do-code:composer-draft:v1:t1", "Hello"]]);
+    expect(world.state.writes).toEqual([
+      ["do-code:composer-draft:v1:t1", "Hello"],
+    ]);
   });
 
   it("sends what waits at once when flushed, so that it leaves as the page goes", async () => {
@@ -188,8 +205,12 @@ describe("keepFrameStorage", () => {
     world.state.holding = false;
     world.state.answer();
     await vi.runAllTimersAsync();
-    expect(frameStorage.getItem("do-code:composer-draft:v1:t1")).toBe("mine, and more");
-    expect(world.state.kept.get("do-code:composer-draft:v1:t1")?.value).toBe("mine, and more");
+    expect(frameStorage.getItem("do-code:composer-draft:v1:t1")).toBe(
+      "mine, and more",
+    );
+    expect(world.state.kept.get("do-code:composer-draft:v1:t1")?.value).toBe(
+      "mine, and more",
+    );
     expect(changed).not.toHaveBeenCalled();
   });
 
@@ -219,8 +240,12 @@ describe("keepFrameStorage", () => {
     frameStorage.setItem("do-code:composer-draft:v1:t1", "x".repeat(11));
     await vi.runAllTimersAsync();
     expect(refused).toHaveBeenCalledTimes(1);
-    expect(refused.mock.calls[0]![1]).toMatchObject({ message: "A value may be at most 256 KB." });
-    expect(frameStorage.getItem("do-code:composer-draft:v1:t1")).toBe("x".repeat(11));
+    expect(refused.mock.calls[0]![1]).toMatchObject({
+      message: "A value may be at most 256 KB.",
+    });
+    expect(frameStorage.getItem("do-code:composer-draft:v1:t1")).toBe(
+      "x".repeat(11),
+    );
   });
 
   it("reads everything again when the topic was heard again after a break", async () => {
@@ -229,7 +254,11 @@ describe("keepFrameStorage", () => {
     await start(world);
     world.state.close();
     // Kept while nothing was heard.
-    world.state.kept.set("do-code:theme", { key: "do-code:theme", value: "dark", revision: 9 });
+    world.state.kept.set("do-code:theme", {
+      key: "do-code:theme",
+      value: "dark",
+      revision: 9,
+    });
     await vi.runAllTimersAsync();
     expect(frameStorage.getItem("do-code:theme")).toBe("dark");
   });

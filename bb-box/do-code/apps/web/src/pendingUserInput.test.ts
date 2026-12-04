@@ -1,7 +1,10 @@
 import { ThreadId } from "@do-code/shared/types";
 import { describe, expect, it } from "vite-plus/test";
 import { formatInlineContextReference } from "./lib/composerContextReferences";
-import { threadContextRecord, threadContextReference } from "./lib/composerContextRecords";
+import {
+  threadContextRecord,
+  threadContextReference,
+} from "./lib/composerContextRecords";
 
 import {
   buildPendingUserInputAnswers,
@@ -32,18 +35,25 @@ describe("projectPendingUserInputAnswer", () => {
   });
 
   it("leaves plain answers unchanged when the draft has unreferenced thread records", () => {
-    expect(projectPendingUserInputAnswer("Plain answer", [record])).toBe("Plain answer");
+    expect(projectPendingUserInputAnswer("Plain answer", [record])).toBe(
+      "Plain answer",
+    );
   });
 
   it("preserves option values and exact answer text", () => {
     const options = [" first\t", "second"];
     expect(projectPendingUserInputAnswer(options, [record])).toBe(options);
-    expect(projectPendingUserInputAnswer("  Edited answer\n", [record])).toBe("  Edited answer\n");
+    expect(projectPendingUserInputAnswer("  Edited answer\n", [record])).toBe(
+      "  Edited answer\n",
+    );
   });
 });
 
 describe("threadContextsReferencedByAnswer", () => {
-  const kept = threadContextRecord({ threadId: ThreadId.make("kept-thread") }, "Kept work");
+  const kept = threadContextRecord(
+    { threadId: ThreadId.make("kept-thread") },
+    "Kept work",
+  );
   const deleted = threadContextRecord(
     { threadId: ThreadId.make("deleted-thread") },
     "Deleted work",
@@ -51,7 +61,9 @@ describe("threadContextsReferencedByAnswer", () => {
 
   it("preserves remaining chips without restoring deleted thread records", () => {
     const answer = `Compare ${formatInlineContextReference(threadContextReference(kept))}`;
-    expect(threadContextsReferencedByAnswer(answer, [deleted, kept])).toEqual([kept]);
+    expect(threadContextsReferencedByAnswer(answer, [deleted, kept])).toEqual([
+      kept,
+    ]);
   });
 });
 
@@ -156,12 +168,16 @@ describe("resolvePendingUserInputAnswer", () => {
 
 describe("togglePendingUserInputOptionSelection", () => {
   it("toggles options for multi-select questions", () => {
-    expect(togglePendingUserInputOptionSelection(multiSelectQuestion, undefined, "Server")).toEqual(
-      {
-        customAnswer: "",
-        selectedOptionValues: ["Server"],
-      },
-    );
+    expect(
+      togglePendingUserInputOptionSelection(
+        multiSelectQuestion,
+        undefined,
+        "Server",
+      ),
+    ).toEqual({
+      customAnswer: "",
+      selectedOptionValues: ["Server"],
+    });
 
     expect(
       togglePendingUserInputOptionSelection(
@@ -179,10 +195,20 @@ describe("togglePendingUserInputOptionSelection", () => {
 
   it("selects and removes options with the same label independently", () => {
     const question = { ...nativeChoiceQuestion, multiSelect: true };
-    const firstSelected = togglePendingUserInputOptionSelection(question, undefined, " first\t");
-    const bothSelected = togglePendingUserInputOptionSelection(question, firstSelected, "second");
+    const firstSelected = togglePendingUserInputOptionSelection(
+      question,
+      undefined,
+      " first\t",
+    );
+    const bothSelected = togglePendingUserInputOptionSelection(
+      question,
+      firstSelected,
+      "second",
+    );
 
-    expect(buildPendingUserInputAnswers([question], { result: bothSelected })).toEqual({
+    expect(
+      buildPendingUserInputAnswers([question], { result: bothSelected }),
+    ).toEqual({
       result: [" first\t", "second"],
     });
 
@@ -191,7 +217,9 @@ describe("togglePendingUserInputOptionSelection", () => {
       bothSelected,
       " first\t",
     );
-    expect(buildPendingUserInputAnswers([question], { result: secondSelected })).toEqual({
+    expect(
+      buildPendingUserInputAnswers([question], { result: secondSelected }),
+    ).toEqual({
       result: ["second"],
     });
   });
@@ -247,21 +275,35 @@ describe("buildPendingUserInputAnswers", () => {
     expect(buildPendingUserInputAnswers([singleSelectQuestion], {})).toBeNull();
   });
 
-  it.each([" first\t", ""])("preserves the exact selected option value %j", (value) => {
-    const question = {
-      ...nativeChoiceQuestion,
-      options: [{ ...nativeChoiceQuestion.options[0], value }, nativeChoiceQuestion.options[1]],
-    };
-    const draft = togglePendingUserInputOptionSelection(question, undefined, value);
+  it.each([" first\t", ""])(
+    "preserves the exact selected option value %j",
+    (value) => {
+      const question = {
+        ...nativeChoiceQuestion,
+        options: [
+          { ...nativeChoiceQuestion.options[0], value },
+          nativeChoiceQuestion.options[1],
+        ],
+      };
+      const draft = togglePendingUserInputOptionSelection(
+        question,
+        undefined,
+        value,
+      );
 
-    expect(buildPendingUserInputAnswers([question], { result: draft })).toEqual({ result: value });
-    expect(derivePendingUserInputProgress([question], { result: draft }, 0)).toMatchObject({
-      selectedOptionValues: [value],
-      answeredQuestionCount: 1,
-      canAdvance: true,
-      isComplete: true,
-    });
-  });
+      expect(
+        buildPendingUserInputAnswers([question], { result: draft }),
+      ).toEqual({ result: value });
+      expect(
+        derivePendingUserInputProgress([question], { result: draft }, 0),
+      ).toMatchObject({
+        selectedOptionValues: [value],
+        answeredQuestionCount: 1,
+        canAdvance: true,
+        isComplete: true,
+      });
+    },
+  );
 });
 
 describe("pending user input question progress", () => {
@@ -360,8 +402,12 @@ describe("pending user input question progress", () => {
   it("requires an option when custom answers are disabled", () => {
     const drafts = { result: { customAnswer: "Use another result" } };
 
-    expect(buildPendingUserInputAnswers([nativeChoiceQuestion], drafts)).toBeNull();
-    expect(derivePendingUserInputProgress([nativeChoiceQuestion], drafts, 0)).toMatchObject({
+    expect(
+      buildPendingUserInputAnswers([nativeChoiceQuestion], drafts),
+    ).toBeNull();
+    expect(
+      derivePendingUserInputProgress([nativeChoiceQuestion], drafts, 0),
+    ).toMatchObject({
       customAnswer: "",
       usingCustomAnswer: false,
       resolvedAnswer: null,
@@ -374,9 +420,17 @@ describe("pending user input question progress", () => {
 
 it("accepts attachment-only answers after every upload finishes", () => {
   const questions = [
-    { id: "spec", header: "Spec", question: "Provide a spec", options: [], multiSelect: false },
+    {
+      id: "spec",
+      header: "Spec",
+      question: "Provide a spec",
+      options: [],
+      multiSelect: false,
+    },
   ];
-  expect(buildPendingUserInputAnswers(questions, { spec: { attachmentCount: 1 } })).toEqual({
+  expect(
+    buildPendingUserInputAnswers(questions, { spec: { attachmentCount: 1 } }),
+  ).toEqual({
     spec: "",
   });
   expect(
@@ -385,27 +439,32 @@ it("accepts attachment-only answers after every upload finishes", () => {
     }),
   ).toBeNull();
   expect(
-    buildPendingUserInputAnswers([{ ...questions[0]!, allowCustomAnswer: false }], {
-      spec: { attachmentCount: 1 },
-    }),
+    buildPendingUserInputAnswers(
+      [{ ...questions[0]!, allowCustomAnswer: false }],
+      {
+        spec: { attachmentCount: 1 },
+      },
+    ),
   ).toBeNull();
 });
 
 describe("carryDisplacedCustomAnswerIntoPrompt", () => {
   it("keeps the thread draft when nothing was typed into the answer", () => {
-    expect(carryDisplacedCustomAnswerIntoPrompt("draft", undefined)).toBe("draft");
+    expect(carryDisplacedCustomAnswerIntoPrompt("draft", undefined)).toBe(
+      "draft",
+    );
     expect(carryDisplacedCustomAnswerIntoPrompt("draft", "   ")).toBe("draft");
   });
 
   it("moves the typed answer into an empty thread draft", () => {
-    expect(carryDisplacedCustomAnswerIntoPrompt("", "also rename the flag ")).toBe(
-      "also rename the flag",
-    );
+    expect(
+      carryDisplacedCustomAnswerIntoPrompt("", "also rename the flag "),
+    ).toBe("also rename the flag");
   });
 
   it("appends the typed answer after an existing thread draft", () => {
-    expect(carryDisplacedCustomAnswerIntoPrompt("first half\n", "second half")).toBe(
-      "first half\n\nsecond half",
-    );
+    expect(
+      carryDisplacedCustomAnswerIntoPrompt("first half\n", "second half"),
+    ).toBe("first half\n\nsecond half");
   });
 });

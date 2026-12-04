@@ -5,7 +5,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type CredentialItem, homePath } from "../credentials/contract.ts";
 import { newSalt, open, seal, storeKey } from "../credentials/crypto.ts";
 import { fileSecrets, masker, streamMasker } from "../credentials/mask.ts";
-import { type Bb, callTool, deployment, newThread, settled } from "./helpers.ts";
+import {
+  type Bb,
+  callTool,
+  deployment,
+  newThread,
+  settled,
+} from "./helpers.ts";
 import { ownComputer } from "./stand-in-computer.ts";
 
 describe("how a stored value is kept", () => {
@@ -13,7 +19,9 @@ describe("how a stored value is kept", () => {
     const key = await storeKey("the deployment's secret", newSalt());
     const sealed = await seal(key, "npm_a1b2c3d4e5", "c1\nenv\nNPM_TOKEN");
     expect(JSON.stringify(sealed)).not.toContain("npm_a1b2c3d4e5");
-    expect(await open(key, sealed, "c1\nenv\nNPM_TOKEN")).toBe("npm_a1b2c3d4e5");
+    expect(await open(key, sealed, "c1\nenv\nNPM_TOKEN")).toBe(
+      "npm_a1b2c3d4e5",
+    );
   });
 
   it("does not open under another secret, another store's salt, or another item's name", async () => {
@@ -21,10 +29,18 @@ describe("how a stored value is kept", () => {
     const key = await storeKey("the deployment's secret", salt);
     const sealed = await seal(key, "npm_a1b2c3d4e5", "c1\nenv\nNPM_TOKEN");
     await expect(
-      open(await storeKey("another secret", salt), sealed, "c1\nenv\nNPM_TOKEN"),
+      open(
+        await storeKey("another secret", salt),
+        sealed,
+        "c1\nenv\nNPM_TOKEN",
+      ),
     ).rejects.toThrow();
     await expect(
-      open(await storeKey("the deployment's secret", newSalt()), sealed, "c1\nenv\nNPM_TOKEN"),
+      open(
+        await storeKey("the deployment's secret", newSalt()),
+        sealed,
+        "c1\nenv\nNPM_TOKEN",
+      ),
     ).rejects.toThrow();
     await expect(open(key, sealed, "c2\nenv\nOTHER")).rejects.toThrow();
   });
@@ -42,7 +58,10 @@ describe("masking", () => {
   const mask = masker([
     { name: "NPM_TOKEN", value: "npm_a1b2c3d4e5" },
     { name: "SHORT", value: "abc" },
-    ...fileSecrets("~/.env.deploy", 'CF_TOKEN="cf-0123456789"\n# a comment\nREGION=eu\n'),
+    ...fileSecrets(
+      "~/.env.deploy",
+      'CF_TOKEN="cf-0123456789"\n# a comment\nREGION=eu\n',
+    ),
   ]);
 
   it("replaces a value by a marker naming it, and leaves short values alone", () => {
@@ -53,14 +72,22 @@ describe("masking", () => {
   });
 
   it("masks a file read whole, and the values of its dotenv lines", () => {
-    expect(mask('CF_TOKEN="cf-0123456789"\n# a comment\nREGION=eu\n')).toBe("‹~/.env.deploy›\n");
-    expect(mask("deploying with cf-0123456789")).toBe("deploying with ‹~/.env.deploy:CF_TOKEN›");
+    expect(mask('CF_TOKEN="cf-0123456789"\n# a comment\nREGION=eu\n')).toBe(
+      "‹~/.env.deploy›\n",
+    );
+    expect(mask("deploying with cf-0123456789")).toBe(
+      "deploying with ‹~/.env.deploy:CF_TOKEN›",
+    );
     expect(mask("# a comment")).toBe("# a comment");
   });
 
   it("catches a value split across two chunks of a stream", () => {
     const stream = streamMasker(mask);
-    const shown = [stream.push("first npm_a1b"), stream.push("2c3d4e5 then"), stream.push(" more")];
+    const shown = [
+      stream.push("first npm_a1b"),
+      stream.push("2c3d4e5 then"),
+      stream.push(" more"),
+    ];
     const all = shown.join("") + stream.flush();
     expect(all).toBe("first ‹NPM_TOKEN› then more");
     // Nothing that was let go before the end held a piece of it.
@@ -111,7 +138,10 @@ describe("stored credentials on a sandbox", () => {
   let bb: Bb;
   const closing: (() => void)[] = [];
   beforeAll(async () => {
-    bb = await deployment({ DOCODE_SANDBOX: "stand-in", DOCODE_CREDENTIALS_FRESH_MS: "0" });
+    bb = await deployment({
+      DOCODE_SANDBOX: "stand-in",
+      DOCODE_CREDENTIALS_FRESH_MS: "0",
+    });
     await bb.person("maya");
   });
   afterAll(async () => {
@@ -120,13 +150,25 @@ describe("stored credentials on a sandbox", () => {
     await bb.close();
   });
 
-  const set = (user: string, body: object) => bb.request(user, "PUT", "/api/v1/credentials", body);
+  const set = (user: string, body: object) =>
+    bb.request(user, "PUT", "/api/v1/credentials", body);
   const stored = async (user: string, body: object) =>
     ((await (await set(user, body)).json()) as { item: CredentialItem }).item;
   const state = (threadId: string, user = "sawyer") =>
     bb.api<ThreadState>(user, "GET", `/api/v1/threads/${threadId}/state`);
-  const bash = (threadId: string, command: string, user = "sawyer", machine?: string) =>
-    callTool(bb, threadId, "bash", { command, ...(machine ? { machine } : {}) }, user);
+  const bash = (
+    threadId: string,
+    command: string,
+    user = "sawyer",
+    machine?: string,
+  ) =>
+    callTool(
+      bb,
+      threadId,
+      "bash",
+      { command, ...(machine ? { machine } : {}) },
+      user,
+    );
   /** The directory a thread's commands start in on its sandbox: the machine's home. */
   const homeOf = async (threadId: string, user = "sawyer") =>
     String((await bash(threadId, "pwd", user)).call.output)
@@ -146,7 +188,11 @@ describe("stored credentials on a sandbox", () => {
     const putText = await put.text();
     expect(putText).not.toContain(NPM);
     const { item } = JSON.parse(putText) as { item: CredentialItem };
-    expect(item).toMatchObject({ kind: "env", name: "NPM_TOKEN", inject: "always" });
+    expect(item).toMatchObject({
+      kind: "env",
+      name: "NPM_TOKEN",
+      inject: "always",
+    });
 
     const file = await set("sawyer", {
       scope: "personal",
@@ -158,20 +204,36 @@ describe("stored credentials on a sandbox", () => {
     const fileText = await file.text();
     expect(fileText).not.toContain("file-token");
     const fileItem = (JSON.parse(fileText) as { item: CredentialItem }).item;
-    expect(fileItem).toMatchObject({ kind: "file", path: "~/.npmrc", mode: 0o600 });
+    expect(fileItem).toMatchObject({
+      kind: "file",
+      path: "~/.npmrc",
+      mode: 0o600,
+    });
 
     const doors = [
       await bb.request("sawyer", "GET", "/api/v1/credentials?scope=personal"),
-      await bb.request("sawyer", "POST", `/api/v1/credentials/${item.id}/inject`, {
-        scope: "personal",
-        inject: "ask",
-      }),
-      await bb.request("sawyer", "POST", `/api/v1/credentials/${item.id}/inject`, {
-        scope: "personal",
-        inject: "always",
-      }),
+      await bb.request(
+        "sawyer",
+        "POST",
+        `/api/v1/credentials/${item.id}/inject`,
+        {
+          scope: "personal",
+          inject: "ask",
+        },
+      ),
+      await bb.request(
+        "sawyer",
+        "POST",
+        `/api/v1/credentials/${item.id}/inject`,
+        {
+          scope: "personal",
+          inject: "always",
+        },
+      ),
       // The door every operation has, and the one the server keeps to itself.
-      await bb.request("sawyer", "POST", "/api/v1/ops/credentials.list", { scope: "personal" }),
+      await bb.request("sawyer", "POST", "/api/v1/ops/credentials.list", {
+        scope: "personal",
+      }),
       await bb.request("sawyer", "POST", "/api/v1/ops/credentials.sealed", {}),
       await bb.request("sawyer", "GET", "/api/v1/audit?scope=personal"),
     ];
@@ -180,7 +242,8 @@ describe("stored credentials on a sandbox", () => {
       expect(text).not.toContain(NPM);
       expect(text).not.toContain("file-token");
     }
-    for (const door of [doors[0]!, doors[3]!, doors[5]!]) expect(door.status).toBe(200);
+    for (const door of [doors[0]!, doors[3]!, doors[5]!])
+      expect(door.status).toBe(200);
     // What is kept for the server's own use is not handed out, sealed or not.
     expect(doors[4]!.status).toBeGreaterThanOrEqual(400);
 
@@ -224,9 +287,10 @@ describe("stored credentials on a sandbox", () => {
       { kind: "env", name: "NPM_TOKEN", value: NPM },
       { kind: "file", path: "~/.npmrc", content: NPMRC },
     ]) {
-      expect((await set("sawyer", { scope: "workspace", inject: "always", ...item })).status).toBe(
-        200,
-      );
+      expect(
+        (await set("sawyer", { scope: "workspace", inject: "always", ...item }))
+          .status,
+      ).toBe(200);
     }
   });
 
@@ -268,7 +332,11 @@ describe("stored credentials on a sandbox", () => {
     for (let tries = 0; tries < 50 && !log.includes("bg="); tries++) {
       await new Promise((resolve) => setTimeout(resolve, 50));
       log = JSON.stringify(
-        await bb.api("sawyer", "GET", `/api/v1/commands/${thread.id}/${id}/output?from=0`),
+        await bb.api(
+          "sawyer",
+          "GET",
+          `/api/v1/commands/${thread.id}/${id}/output?from=0`,
+        ),
       );
     }
     expect(log).toContain("bg=‹NPM_TOKEN›");
@@ -280,16 +348,26 @@ describe("stored credentials on a sandbox", () => {
       text: "/prompt credentials",
       requestId: "credentials-prompt",
     });
-    const told = JSON.stringify((await bb.follow("sawyer", thread.id, settled)).messages.at(-1));
-    expect(told).toContain("On such a machine, in the environment of every command: NPM_TOKEN.");
-    expect(told).toContain("On such a machine, files written to its home directory: ~/.npmrc.");
+    const told = JSON.stringify(
+      (await bb.follow("sawyer", thread.id, settled)).messages.at(-1),
+    );
+    expect(told).toContain(
+      "On such a machine, in the environment of every command: NPM_TOKEN.",
+    );
+    expect(told).toContain(
+      "On such a machine, files written to its home directory: ~/.npmrc.",
+    );
     expect(told.toLowerCase()).not.toContain("sandbox");
     expect(told).not.toContain(NPM);
     expect(told).not.toContain("file-token");
 
     // Each use is in the audit log, by name.
     let audit = "";
-    for (let tries = 0; tries < 50 && !audit.includes("credentials.used"); tries++) {
+    for (
+      let tries = 0;
+      tries < 50 && !audit.includes("credentials.used");
+      tries++
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 20));
       audit = JSON.stringify(await bb.api("sawyer", "GET", "/api/v1/audit"));
     }
@@ -313,11 +391,16 @@ describe("stored credentials on a sandbox", () => {
     expect(JSON.stringify(read.state)).not.toContain("file-token-8sD4fG6h");
     // Read by its creator's Files panel, the same: a stored file, and a stored value in another.
     const panel = (path: string) =>
-      bb.op<{ text: string | null }>("sawyer", "machines.readFile", { threadId: thread.id, path });
+      bb.op<{ text: string | null }>("sawyer", "machines.readFile", {
+        threadId: thread.id,
+        path,
+      });
     expect((await panel(file)).text).toContain("‹~/.npmrc");
     expect((await panel(file)).text).not.toContain("file-token-8sD4fG6h");
     writeFileSync(join(home, "notes.txt"), `the token is ${NPM}\n`);
-    expect((await panel(join(home, "notes.txt"))).text).toBe("the token is ‹NPM_TOKEN›\n");
+    expect((await panel(join(home, "notes.txt"))).text).toBe(
+      "the token is ‹NPM_TOKEN›\n",
+    );
 
     const changed = "//registry.npmjs.org/:_authToken=file-token-NEW-1a2b3c\n";
     await stored("sawyer", {
@@ -369,30 +452,52 @@ describe("stored credentials on a sandbox", () => {
     expect(again.state.requests).toHaveLength(1);
 
     // Somebody the owner invited may write in the thread, and may not hand out its owner's.
-    const answer = (user: string, threadId: string, requestId: string, body: object) =>
-      bb.request(user, "POST", `/api/v1/credentials/${threadId}/requests/${requestId}`, body);
-    expect((await answer("maya", thread.id, request.id, { action: "all" })).status).toBe(403);
+    const answer = (
+      user: string,
+      threadId: string,
+      requestId: string,
+      body: object,
+    ) =>
+      bb.request(
+        user,
+        "POST",
+        `/api/v1/credentials/${threadId}/requests/${requestId}`,
+        body,
+      );
+    expect(
+      (await answer("maya", thread.id, request.id, { action: "all" })).status,
+    ).toBe(403);
     expect((await state(thread.id)).requests).toHaveLength(1);
 
-    expect((await answer("sawyer", thread.id, request.id, { action: "none" })).status).toBe(200);
+    expect(
+      (await answer("sawyer", thread.id, request.id, { action: "none" }))
+        .status,
+    ).toBe(200);
     const declined = await bash(thread.id, 'printf %s "$CF_TOKEN" | wc -c');
     expect(declined.call.status).toBe("done");
     expect(String(declined.call.output).trim()).toBe("0");
     // The answer holds: nobody is asked again in this thread.
     expect(declined.state.requests).toEqual([]);
-    expect((await answer("sawyer", thread.id, request.id, { action: "all" })).status).toBe(409);
+    expect(
+      (await answer("sawyer", thread.id, request.id, { action: "all" })).status,
+    ).toBe(409);
 
     // In another thread the owner allows it, by its id, and there it is.
     const other = await newThread(bb);
     const waiting = await bash(other.id, "echo first");
     expect(waiting.call.status).toBe("error");
     const asked = waiting.state.requests[0]!;
-    expect((await answer("sawyer", other.id, asked.id, { allow: [shared.id] })).status).toBe(200);
+    expect(
+      (await answer("sawyer", other.id, asked.id, { allow: [shared.id] }))
+        .status,
+    ).toBe(200);
     const allowed = await bash(
       other.id,
       'printf %s "$CF_TOKEN" | wc -c; echo "cf=$CF_TOKEN npm=${NPM_TOKEN:+set}"',
     );
-    expect(String(allowed.call.output).trim().split("\n")[0]!.trim()).toBe(String(ASKED.length));
+    expect(String(allowed.call.output).trim().split("\n")[0]!.trim()).toBe(
+      String(ASKED.length),
+    );
     // What is always used was there without being asked about.
     expect(allowed.call.output).toContain("cf=‹CF_TOKEN› npm=set");
     expect(allowed.state.requests).toEqual([]);
@@ -400,7 +505,9 @@ describe("stored credentials on a sandbox", () => {
     // Neither the door that takes an answer nor the one that removes an item says a value.
     const third = await newThread(bb);
     const pending = (await bash(third.id, "echo third")).state.requests[0]!;
-    const answered = await answer("sawyer", third.id, pending.id, { action: "all" });
+    const answered = await answer("sawyer", third.id, pending.id, {
+      action: "all",
+    });
     expect(answered.status).toBe(200);
     expect(await answered.text()).not.toContain(ASKED);
     const removed = await bb.request(
@@ -410,7 +517,11 @@ describe("stored credentials on a sandbox", () => {
     );
     expect(removed.status).toBe(200);
     expect(await removed.text()).not.toContain(ASKED);
-    await bb.api("sawyer", "DELETE", `/api/v1/credentials/${item.id}?scope=personal`);
+    await bb.api(
+      "sawyer",
+      "DELETE",
+      `/api/v1/credentials/${item.id}?scope=personal`,
+    );
     // Once it is out of the store it is on no sandbox, whatever was answered.
     const gone = await bash(third.id, 'echo "cf=${CF_TOKEN:-none}"');
     expect(gone.call.output).toContain("cf=none");
@@ -420,7 +531,12 @@ describe("stored credentials on a sandbox", () => {
     const desk = await ownComputer(bb, "desk");
     closing.push(desk.close);
     const thread = await newThread(bb);
-    const there = await bash(thread.id, 'echo "npm=${NPM_TOKEN:-none}"; ls -a', "sawyer", "desk");
+    const there = await bash(
+      thread.id,
+      'echo "npm=${NPM_TOKEN:-none}"; ls -a',
+      "sawyer",
+      "desk",
+    );
     expect(there.call.status).toBe("done");
     expect(there.call.output).toContain("npm=none");
     expect(there.call.output).not.toContain(".npmrc");
@@ -445,7 +561,11 @@ describe("stored credentials on a sandbox", () => {
       inject: "always",
     });
     expect(kept.status).toBe(200);
-    const seen = await bb.request("maya", "GET", "/api/v1/credentials?scope=workspace");
+    const seen = await bb.request(
+      "maya",
+      "GET",
+      "/api/v1/credentials?scope=workspace",
+    );
     const seenText = await seen.text();
     expect(seenText).toContain("TEAM_KEY");
     expect(seenText).not.toContain(TEAM_KEY);
@@ -466,14 +586,19 @@ describe("stored credentials on a sandbox", () => {
       "maya",
     );
     expect(ran.call.status).toBe("done");
-    expect(String(ran.call.output).trim().split("\n")[0]!.trim()).toBe(String(TEAM_KEY.length));
+    expect(String(ran.call.output).trim().split("\n")[0]!.trim()).toBe(
+      String(TEAM_KEY.length),
+    );
     expect(ran.call.output).toContain("team=‹TEAM_KEY› pat=none");
     expect(JSON.stringify(ran.state)).not.toContain(TEAM_KEY);
 
     // The machine here is the server's, with every member's threads on it: what a person
     // stored for themselves is not put there, in their own threads either.
     const sawyers = await newThread(bb, "sawyer");
-    const mine = await bash(sawyers.id, 'echo "team=$TEAM_KEY pat=${GH_PAT:-none}"');
+    const mine = await bash(
+      sawyers.id,
+      'echo "team=$TEAM_KEY pat=${GH_PAT:-none}"',
+    );
     expect(mine.call.output).toContain("team=‹TEAM_KEY› pat=none");
   });
 
@@ -488,7 +613,9 @@ describe("stored credentials on a sandbox", () => {
       "sawyer",
       "POST",
       `/api/v1/secrets/${thread.id}/requests/${request.id}`,
-      { values: { KEPT_KEY: "kept-value-0001", LOOSE_KEY: "loose-value-0002" } },
+      {
+        values: { KEPT_KEY: "kept-value-0001", LOOSE_KEY: "loose-value-0002" },
+      },
     );
     expect(given.status).toBe(200);
     const list = async () =>
@@ -499,7 +626,9 @@ describe("stored credentials on a sandbox", () => {
           "/api/v1/credentials?scope=personal",
         )
       ).items.map((item) => item.name);
-    expect(await list()).toEqual(expect.arrayContaining(["KEPT_KEY", "LOOSE_KEY"]));
+    expect(await list()).toEqual(
+      expect.arrayContaining(["KEPT_KEY", "LOOSE_KEY"]),
+    );
     // Kept for the person, it is not put on a machine everyone shares, in another thread of
     // theirs either.
     const next = await newThread(bb);

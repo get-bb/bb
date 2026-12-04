@@ -13,7 +13,8 @@
 /** What a statement is for: the launch that carries this first message. */
 export type PlaceFor = { messageId: string };
 
-const keyOf = (threadId: string, what: PlaceFor) => `${threadId}\u0000${what.messageId}`;
+const keyOf = (threadId: string, what: PlaceFor) =>
+  `${threadId}\u0000${what.messageId}`;
 
 /** What one person's page said of the threads it is about to make. */
 export type Places = {

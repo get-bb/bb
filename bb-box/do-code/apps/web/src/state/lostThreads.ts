@@ -23,7 +23,9 @@ export function watchLostThreads(): void {
   if (watching || typeof window === "undefined") return;
   watching = true;
   thisPage().onLost((threadId) => {
-    useComposerDraftStore.getState().clearDraftThread(scopeThreadRef(threadId as ThreadId));
+    useComposerDraftStore
+      .getState()
+      .clearDraftThread(scopeThreadRef(threadId as ThreadId));
     lost.add(threadId);
     changed();
   });

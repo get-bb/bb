@@ -3,7 +3,10 @@ import type { RunId } from "@do-code/shared/types";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { TimelineEntry } from "../../session-logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
-import type { AssistantCitationRequest, AssistantCitationTarget } from "./AssistantCitationSource";
+import type {
+  AssistantCitationRequest,
+  AssistantCitationTarget,
+} from "./AssistantCitationSource";
 import { toastManager } from "~/toasts";
 
 export interface CitationHistoryPage {
@@ -54,7 +57,10 @@ export function useAssistantCitationTarget({
   }
 
   useEffect(() => {
-    if (navigationRef.current && navigationRef.current.target.key !== request?.key) {
+    if (
+      navigationRef.current &&
+      navigationRef.current.target.key !== request?.key
+    ) {
       navigationRef.current.target.activationRef.current.dismissed = true;
       navigationRef.current.target.activationRef.current.cancelScroll?.();
     }
@@ -83,7 +89,8 @@ export function useAssistantCitationTarget({
     }
     if (!viewport || historyLoading) return;
     const navigation = navigationRef.current;
-    if (navigation.done || navigation.target.activationRef.current.dismissed) return;
+    if (navigation.done || navigation.target.activationRef.current.dismissed)
+      return;
     const fail = (title: string, description: string) => {
       navigation.done = true;
       setFinishedKey(navigation.target.key);
@@ -91,13 +98,17 @@ export function useAssistantCitationTarget({
     };
     const source = entries.find(
       (entry) =>
-        entry.kind === "message" && entry.message.id === navigation.target.citation.messageId,
+        entry.kind === "message" &&
+        entry.message.id === navigation.target.citation.messageId,
     );
     if (!source) {
       if (loadEarlier) {
         if (loadEarlier.loading) return;
         const cursor = loadEarlier.cursor ?? entries[0]?.id ?? "first";
-        if (navigation.requestedPages.has(cursor) || navigation.requestedPages.size >= 20) {
+        if (
+          navigation.requestedPages.has(cursor) ||
+          navigation.requestedPages.size >= 20
+        ) {
           fail(
             "Could not load the cited response",
             "Load earlier turns, then click the citation to try again. Your saved quote is unchanged.",
@@ -122,7 +133,9 @@ export function useAssistantCitationTarget({
       return;
     }
     const index = rows.findIndex(
-      (row) => row.kind === "message" && row.message.id === navigation.target.citation.messageId,
+      (row) =>
+        row.kind === "message" &&
+        row.message.id === navigation.target.citation.messageId,
     );
     if (index < 0) {
       const foldRunId = getTurnFoldRunId(source.id);
@@ -150,7 +163,11 @@ export function useAssistantCitationTarget({
       const navigation = navigationRef.current;
       if (!navigation || navigation.target.key !== request.key) return;
       const activation = navigation.target.activationRef.current;
-      if (activation.dismissed || (onlyPending && (activation.scrolled || navigation.done))) return;
+      if (
+        activation.dismissed ||
+        (onlyPending && (activation.scrolled || navigation.done))
+      )
+        return;
       activation.dismissed = true;
       activation.cancelScroll?.();
       if (!activation.scrolled && !navigation.done) onManualNavigation();
@@ -163,7 +180,15 @@ export function useAssistantCitationTarget({
         dismiss(false);
       } else if (
         viewport?.contains(event.target as Node) &&
-        ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)
+        [
+          "ArrowUp",
+          "ArrowDown",
+          "PageUp",
+          "PageDown",
+          "Home",
+          "End",
+          " ",
+        ].includes(event.key)
       ) {
         dismiss(true);
       }
@@ -188,7 +213,11 @@ export function useAssistantCitationTarget({
   const positioning = request !== null && finishedKey !== request.key;
   const sourceRow =
     target && positioning
-      ? rows.find((row) => row.kind === "message" && row.message.id === target.citation.messageId)
+      ? rows.find(
+          (row) =>
+            row.kind === "message" &&
+            row.message.id === target.citation.messageId,
+        )
       : undefined;
   return {
     target,

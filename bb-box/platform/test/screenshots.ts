@@ -10,10 +10,18 @@
 import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContextOptions, Page } from "playwright-core";
 import { launch } from "./browsers.ts";
-import { appsDir, cleanUp, fixture, helloApp, startPlatform, tempDir } from "./platform.ts";
+import {
+  appsDir,
+  cleanUp,
+  fixture,
+  helloApp,
+  startPlatform,
+  tempDir,
+} from "./platform.ts";
 
 const out = process.argv[2] ?? "/tmp";
-const app = (name: string) => fileURLToPath(new URL(`../../apps/${name}`, import.meta.url));
+const app = (name: string) =>
+  fileURLToPath(new URL(`../../apps/${name}`, import.meta.url));
 const wide = { viewport: { width: 1440, height: 900 } };
 const phone = {
   viewport: { width: 390, height: 844 },
@@ -41,7 +49,9 @@ try {
       })
     ).newPage();
   const rail = (page: Page, name: string) =>
-    page.getByRole("navigation", { name: "Apps" }).getByRole("link", { name, exact: true });
+    page
+      .getByRole("navigation", { name: "Apps" })
+      .getByRole("link", { name, exact: true });
   const signUp = async (page: Page, name: string, email: string) => {
     await page.getByLabel("Name").fill(name);
     await page.getByLabel("Email").fill(email);
@@ -53,15 +63,22 @@ try {
 
   const ada = await context(wide);
   await ada.goto(`${platform.url}/setup/${platform.setupToken}`);
-  await ada.getByRole("heading", { name: "Create the owner account" }).waitFor();
+  await ada
+    .getByRole("heading", { name: "Create the owner account" })
+    .waitFor();
   await ada.waitForTimeout(300);
   await shot(ada, "1-setup");
   await signUp(ada, "Ada Lovelace", "ada@example.com");
 
   // A thread in Do Code, so that the app shows something.
   await rail(ada, "Do Code").click();
-  await frame(ada).getByText("What should we work on?").waitFor({ timeout: 30_000 });
-  await frame(ada).getByRole("textbox").first().fill("Sketch the hinges for the workshop door");
+  await frame(ada)
+    .getByText("What should we work on?")
+    .waitFor({ timeout: 30_000 });
+  await frame(ada)
+    .getByRole("textbox")
+    .first()
+    .fill("Sketch the hinges for the workshop door");
   await ada.keyboard.press("Enter");
   await frame(ada)
     .getByText(/You said:/)
@@ -97,7 +114,9 @@ try {
   await members.getByRole("button", { name: "Remove Bea Hopper" }).waitFor();
   await members.waitForTimeout(300);
   await shot(members, "5-members");
-  await members.getByRole("button", { name: "Create an invitation link" }).click();
+  await members
+    .getByRole("button", { name: "Create an invitation link" })
+    .click();
   await members.getByLabel("Invitation link").waitFor();
   await members.waitForTimeout(300);
   await shot(members, "6-invite");

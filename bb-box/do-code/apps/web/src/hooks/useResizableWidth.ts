@@ -1,5 +1,10 @@
 import * as Schema from "effect/Schema";
-import { type PointerEvent as ReactPointerEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  type PointerEvent as ReactPointerEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { getLocalStorageItem, setLocalStorageItem } from "./useLocalStorage";
 import { useResizeDrag } from "./useResizeDrag";
@@ -24,7 +29,9 @@ export interface ResizableWidthHandlers {
   readonly onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void;
   readonly onPointerCancel: (event: ReactPointerEvent<HTMLElement>) => void;
-  readonly onLostPointerCapture: (event: ReactPointerEvent<HTMLElement>) => void;
+  readonly onLostPointerCapture: (
+    event: ReactPointerEvent<HTMLElement>,
+  ) => void;
 }
 
 /**
@@ -52,7 +59,10 @@ export function useResizableWidth(options: UseResizableWidthOptions): {
       return defaultWidth;
     }
   };
-  const [widthState, setWidthState] = useState(() => ({ storageKey, width: readWidth() }));
+  const [widthState, setWidthState] = useState(() => ({
+    storageKey,
+    width: readWidth(),
+  }));
   if (widthState.storageKey !== storageKey) {
     setWidthState({ storageKey, width: readWidth() });
   }
@@ -79,7 +89,11 @@ export function useResizableWidth(options: UseResizableWidthOptions): {
       finish(finalWidth) {
         setWidthState({ storageKey, width: finalWidth });
         try {
-          setLocalStorageItem(latestOptions.current.storageKey, finalWidth, WidthSchema);
+          setLocalStorageItem(
+            latestOptions.current.storageKey,
+            finalWidth,
+            WidthSchema,
+          );
         } catch (error) {
           console.error("Could not persist panel width.", error);
         }
@@ -88,7 +102,10 @@ export function useResizableWidth(options: UseResizableWidthOptions): {
         host?.style.removeProperty("transition-property");
         // React skips the write when the rendered width did not change.
         if (!committed) {
-          host?.style.setProperty(RESIZABLE_WIDTH_PROPERTY, `${latestOptions.current.width}px`);
+          host?.style.setProperty(
+            RESIZABLE_WIDTH_PROPERTY,
+            `${latestOptions.current.width}px`,
+          );
         }
       },
     };

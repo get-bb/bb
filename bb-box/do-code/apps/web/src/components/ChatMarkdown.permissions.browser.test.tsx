@@ -30,7 +30,8 @@ vi.mock(import("../state/use-atom-query-runner"), async (original) => ({
   useAtomQueryRunner: (() => state.search) as never,
 }));
 vi.mock(import("../state/use-atom-command"), async (original) => {
-  const { linkPullRequest, unlinkPullRequest } = await import("../state/pullRequestLinks");
+  const { linkPullRequest, unlinkPullRequest } =
+    await import("../state/pullRequestLinks");
   return {
     ...(await original()),
     useAtomCommand: ((command: unknown) =>
@@ -98,9 +99,12 @@ vi.mock(import("../localApi"), async (original) => ({
 }));
 vi.mock(import("~/lib/openPullRequestLink"), async (original) => ({
   ...(await original()),
-  findProjectForChangeRequest: ((projects: readonly { id: ProjectId }[]) => projects[0]) as never,
-  matchesLinkedPullRequestUrl: (candidate: ThreadLinkedPullRequest, href: string) =>
-    candidate.url === href,
+  findProjectForChangeRequest: ((projects: readonly { id: ProjectId }[]) =>
+    projects[0]) as never,
+  matchesLinkedPullRequestUrl: (
+    candidate: ThreadLinkedPullRequest,
+    href: string,
+  ) => candidate.url === href,
   parseChangeRequestUrl: ((href: string) =>
     href === linkedPullRequest.url
       ? {
@@ -133,9 +137,15 @@ function setup() {
   state.allowed = true;
   state.listeners.clear();
   state.linkedPullRequest = null;
-  state.openEditor.mockReset().mockResolvedValue(AsyncResult.success(undefined));
-  state.updateMetadata.mockReset().mockResolvedValue(AsyncResult.success(undefined));
-  state.search.mockReset().mockResolvedValue(AsyncResult.success({ entries: [] }));
+  state.openEditor
+    .mockReset()
+    .mockResolvedValue(AsyncResult.success(undefined));
+  state.updateMetadata
+    .mockReset()
+    .mockResolvedValue(AsyncResult.success(undefined));
+  state.search
+    .mockReset()
+    .mockResolvedValue(AsyncResult.success({ entries: [] }));
   state.choose.mockReset().mockResolvedValue(null);
   state.openFile.mockReset();
   state.openExternal.mockReset().mockResolvedValue(undefined);
@@ -143,7 +153,9 @@ function setup() {
   const { openFile } = useRightPanelStore.getState();
   useRightPanelStore.setState({ openFile: state.openFile });
   stack.defer(() => useRightPanelStore.setState({ openFile }));
-  stack.use(vi.spyOn(navigator.clipboard, "writeText").mockImplementation(state.copy));
+  stack.use(
+    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(state.copy),
+  );
   stack.use(
     vi.spyOn(navigator.clipboard, "write").mockImplementation(async (items) => {
       const item = items[0]!;
@@ -154,7 +166,9 @@ function setup() {
 }
 
 async function renderMarkdown(text: string) {
-  const screen = await render(<ChatMarkdown cwd="/work" threadRef={threadRef} text={text} />);
+  const screen = await render(
+    <ChatMarkdown cwd="/work" threadRef={threadRef} text={text} />,
+  );
   const anchor = () => screen.container.querySelector("a")!;
   return Object.assign(screen, {
     anchor,
@@ -192,7 +206,11 @@ it("starts copying before the nested-file lookup finishes", async () => {
     () =>
       new Promise((resolve) => {
         finishLookup = () =>
-          resolve(AsyncResult.success({ entries: [{ path: "src/readme.md", kind: "file" }] }));
+          resolve(
+            AsyncResult.success({
+              entries: [{ path: "src/readme.md", kind: "file" }],
+            }),
+          );
       }),
   );
   state.choose.mockResolvedValue("copy-full");
@@ -201,7 +219,9 @@ it("starts copying before the nested-file lookup finishes", async () => {
   expect(navigator.clipboard.write).toHaveBeenCalledOnce();
   expect(state.copy).not.toHaveBeenCalled();
   await act(async () => finishLookup());
-  await vi.waitFor(() => expect(state.copy).toHaveBeenCalledWith("/work/src/readme.md:10:2"));
+  await vi.waitFor(() =>
+    expect(state.copy).toHaveBeenCalledWith("/work/src/readme.md:10:2"),
+  );
 });
 
 it.each([false, true])(
@@ -211,10 +231,14 @@ it.each([false, true])(
     state.allowed = false;
     state.linkedPullRequest = linked ? linkedPullRequest : null;
     state.choose.mockResolvedValue("open-external");
-    await using screen = await renderMarkdown(`[Review](${linkedPullRequest.url})`);
+    await using screen = await renderMarkdown(
+      `[Review](${linkedPullRequest.url})`,
+    );
     await screen.openContextMenu();
     expect(offeredActions()).toEqual(["open-external", "copy-link"]);
-    await vi.waitFor(() => expect(state.openExternal).toHaveBeenCalledWith(linkedPullRequest.url));
+    await vi.waitFor(() =>
+      expect(state.openExternal).toHaveBeenCalledWith(linkedPullRequest.url),
+    );
     expect(state.updateMetadata).not.toHaveBeenCalled();
   },
 );
@@ -223,7 +247,8 @@ it.each(["link-to-thread", "unlink-from-thread"])(
   "rechecks %s after a native context menu returns",
   async (action) => {
     using _setup = setup();
-    state.linkedPullRequest = action === "unlink-from-thread" ? linkedPullRequest : null;
+    state.linkedPullRequest =
+      action === "unlink-from-thread" ? linkedPullRequest : null;
     let choose: (action: string) => void = () => {
       throw new Error("Menu not opened");
     };
@@ -233,7 +258,9 @@ it.each(["link-to-thread", "unlink-from-thread"])(
           choose = resolve;
         }),
     );
-    await using screen = await renderMarkdown(`[Review](${linkedPullRequest.url})`);
+    await using screen = await renderMarkdown(
+      `[Review](${linkedPullRequest.url})`,
+    );
     await screen.openContextMenu();
     expect(offeredActions()).toContain(action);
     await act(async () => {

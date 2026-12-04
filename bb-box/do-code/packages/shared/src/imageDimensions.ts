@@ -11,11 +11,15 @@ export interface ImageDimensions {
 export const IMAGE_DIMENSIONS_HEADER_BYTES = 256 * 1024;
 
 export function readImageDimensions(bytes: Uint8Array): ImageDimensions | null {
-  const dimensions = readPng(bytes) ?? readGif(bytes) ?? readWebp(bytes) ?? readJpeg(bytes);
-  return dimensions && dimensions.width > 0 && dimensions.height > 0 ? dimensions : null;
+  const dimensions =
+    readPng(bytes) ?? readGif(bytes) ?? readWebp(bytes) ?? readJpeg(bytes);
+  return dimensions && dimensions.width > 0 && dimensions.height > 0
+    ? dimensions
+    : null;
 }
 
-const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+const view = (bytes: Uint8Array) =>
+  new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
 function readPng(bytes: Uint8Array): ImageDimensions | null {
   if (bytes.length < 24) return null;
@@ -37,7 +41,13 @@ function readPng(bytes: Uint8Array): ImageDimensions | null {
 
 function readGif(bytes: Uint8Array): ImageDimensions | null {
   if (bytes.length < 10) return null;
-  if (bytes[0] !== 0x47 || bytes[1] !== 0x49 || bytes[2] !== 0x46 || bytes[3] !== 0x38) return null;
+  if (
+    bytes[0] !== 0x47 ||
+    bytes[1] !== 0x49 ||
+    bytes[2] !== 0x46 ||
+    bytes[3] !== 0x38
+  )
+    return null;
   const data = view(bytes);
   return { width: data.getUint16(6, true), height: data.getUint16(8, true) };
 }
@@ -57,7 +67,12 @@ function readWebp(bytes: Uint8Array): ImageDimensions | null {
     return null;
   }
   const data = view(bytes);
-  const chunk = String.fromCharCode(bytes[12]!, bytes[13]!, bytes[14]!, bytes[15]!);
+  const chunk = String.fromCharCode(
+    bytes[12]!,
+    bytes[13]!,
+    bytes[14]!,
+    bytes[15]!,
+  );
   switch (chunk) {
     case "VP8 ":
       if (bytes.length < 30) return null;
@@ -68,7 +83,10 @@ function readWebp(bytes: Uint8Array): ImageDimensions | null {
     case "VP8L": {
       if (bytes.length < 25) return null;
       const packed = data.getUint32(21, true);
-      return { width: (packed & 0x3fff) + 1, height: ((packed >>> 14) & 0x3fff) + 1 };
+      return {
+        width: (packed & 0x3fff) + 1,
+        height: ((packed >>> 14) & 0x3fff) + 1,
+      };
     }
     case "VP8X":
       if (bytes.length < 30) return null;
@@ -95,7 +113,13 @@ function readJpeg(bytes: Uint8Array): ImageDimensions | null {
     }
     // Start-of-frame markers carry the dimensions; skip the arithmetic-coding
     // and Huffman-table markers that share the range.
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+    if (
+      marker >= 0xc0 &&
+      marker <= 0xcf &&
+      marker !== 0xc4 &&
+      marker !== 0xc8 &&
+      marker !== 0xcc
+    ) {
       const height = data.getUint16(offset + 5);
       const width = data.getUint16(offset + 7);
       return rotated ? { width: height, height: width } : { width, height };
@@ -110,22 +134,34 @@ function readJpeg(bytes: Uint8Array): ImageDimensions | null {
     // Viewers apply the EXIF orientation before display, so a phone photo
     // stored on its side takes the swapped size on screen.
     if (marker === 0xe1 && !rotated) {
-      rotated = exifOrientationSwapsAxes(bytes, offset + 4, offset + 2 + length);
+      rotated = exifOrientationSwapsAxes(
+        bytes,
+        offset + 4,
+        offset + 2 + length,
+      );
     }
     offset += 2 + length;
   }
   return null;
 }
 
-function exifOrientationSwapsAxes(bytes: Uint8Array, start: number, end: number): boolean {
+function exifOrientationSwapsAxes(
+  bytes: Uint8Array,
+  start: number,
+  end: number,
+): boolean {
   end = Math.min(end, bytes.length);
-  if (end - start < 14 || String.fromCharCode(...bytes.subarray(start, start + 4)) !== "Exif") {
+  if (
+    end - start < 14 ||
+    String.fromCharCode(...bytes.subarray(start, start + 4)) !== "Exif"
+  ) {
     return false;
   }
   const tiff = start + 6;
   const data = view(bytes);
   const littleEndian = bytes[tiff] === 0x49 && bytes[tiff + 1] === 0x49;
-  if (!littleEndian && !(bytes[tiff] === 0x4d && bytes[tiff + 1] === 0x4d)) return false;
+  if (!littleEndian && !(bytes[tiff] === 0x4d && bytes[tiff + 1] === 0x4d))
+    return false;
   const ifd = tiff + data.getUint32(tiff + 4, littleEndian);
   if (ifd + 2 > end) return false;
   const entries = data.getUint16(ifd, littleEndian);

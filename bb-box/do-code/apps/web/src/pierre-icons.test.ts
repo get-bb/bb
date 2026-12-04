@@ -10,33 +10,56 @@ import {
 describe("Pierre file icons", () => {
   it("uses detected types for extensionless files while keeping known filename icons", () => {
     assert.equal(
-      resolvePierreIconForEntry("custom-script", "file", "text/x-python")?.token,
+      resolvePierreIconForEntry("custom-script", "file", "text/x-python")
+        ?.token,
       "python",
     );
-    assert.equal(resolvePierreIconForEntry("image", "file", "image/png")?.token, "image");
     assert.equal(
-      resolvePierreIconForEntry("Dockerfile", "file", "text/x-shellscript")?.token,
+      resolvePierreIconForEntry("image", "file", "image/png")?.token,
+      "image",
+    );
+    assert.equal(
+      resolvePierreIconForEntry("Dockerfile", "file", "text/x-shellscript")
+        ?.token,
       "docker",
     );
-    assert.isNull(resolvePierreIconForEntry("folder.png", "directory", "image/png"));
+    assert.isNull(
+      resolvePierreIconForEntry("folder.png", "directory", "image/png"),
+    );
     assert.equal(
-      resolvePierreIconForEntry("unknown", "file", "application/octet-stream")?.token,
+      resolvePierreIconForEntry("unknown", "file", "application/octet-stream")
+        ?.token,
       "default",
     );
   });
   it("uses Pierre exact filename and complete-set extension mappings", () => {
-    assert.equal(resolvePierreIconForEntry("Dockerfile", "file")?.token, "docker");
-    assert.equal(resolvePierreIconForEntry("src/Button.tsx", "file")?.token, "react");
-    assert.equal(resolvePierreIconForEntry("vite.config.ts", "file")?.token, "vite");
+    assert.equal(
+      resolvePierreIconForEntry("Dockerfile", "file")?.token,
+      "docker",
+    );
+    assert.equal(
+      resolvePierreIconForEntry("src/Button.tsx", "file")?.token,
+      "react",
+    );
+    assert.equal(
+      resolvePierreIconForEntry("vite.config.ts", "file")?.token,
+      "vite",
+    );
   });
 
   it("uses built-in Pierre icons where available", () => {
-    assert.equal(resolvePierreIconForEntry("package.json", "file")?.name, "file-tree-builtin-npm");
+    assert.equal(
+      resolvePierreIconForEntry("package.json", "file")?.name,
+      "file-tree-builtin-npm",
+    );
     assert.equal(
       resolvePierreIconForEntry("config/tsconfig.json", "file")?.name,
       "file-tree-builtin-typescript",
     );
-    assert.equal(resolvePierreIconForEntry("CLAUDE.md", "file")?.name, "file-tree-builtin-claude");
+    assert.equal(
+      resolvePierreIconForEntry("CLAUDE.md", "file")?.name,
+      "file-tree-builtin-claude",
+    );
     assert.equal(
       resolvePierreIconForEntry("README.md", "file")?.name,
       "file-tree-builtin-markdown",
@@ -44,7 +67,10 @@ describe("Pierre file icons", () => {
   });
 
   it("extends Pierre with its own exact filename icons", () => {
-    assert.equal(resolvePierreIconForEntry("AGENTS.md", "file")?.name, "do-code-file-icon-agents");
+    assert.equal(
+      resolvePierreIconForEntry("AGENTS.md", "file")?.name,
+      "do-code-file-icon-agents",
+    );
     assert.equal(
       resolvePierreIconForEntry("pnpm-lock.yaml", "file")?.name,
       "do-code-file-icon-pnpm",
@@ -68,12 +94,17 @@ describe("Pierre file icons", () => {
   });
 
   it("uses the Pierre default icon for unknown file types", () => {
-    assert.equal(resolvePierreIconForEntry("artifact.unknown-ext", "file")?.token, "default");
+    assert.equal(
+      resolvePierreIconForEntry("artifact.unknown-ext", "file")?.token,
+      "default",
+    );
     assert.isFalse(hasSpecificPierreIconForFileName("artifact.unknown-ext"));
   });
 
   it("leaves directory rendering to the shared folder fallback", () => {
-    assert.isNull(resolvePierreIconForEntry("packages/client-runtime", "directory"));
+    assert.isNull(
+      resolvePierreIconForEntry("packages/client-runtime", "directory"),
+    );
   });
 
   it("normalizes common markdown fence language aliases", () => {
@@ -84,7 +115,11 @@ describe("Pierre file icons", () => {
   });
 
   it("gives a dockerfile fence the Docker icon", () => {
-    assert.isTrue(hasSpecificPierreIconForFileName(syntheticFileNameForLanguageId("dockerfile")));
+    assert.isTrue(
+      hasSpecificPierreIconForFileName(
+        syntheticFileNameForLanguageId("dockerfile"),
+      ),
+    );
   });
 
   it.each([
@@ -103,6 +138,10 @@ describe("Pierre file icons", () => {
     "toml",
     "xml",
   ])("gives a %s fence a language icon", (language) => {
-    assert.isTrue(hasSpecificPierreIconForFileName(syntheticFileNameForLanguageId(language)));
+    assert.isTrue(
+      hasSpecificPierreIconForFileName(
+        syntheticFileNameForLanguageId(language),
+      ),
+    );
   });
 });

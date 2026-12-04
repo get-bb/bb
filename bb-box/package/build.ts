@@ -24,7 +24,14 @@
  * (`cbor-extract`, a `.node` file; cbor-x decodes in JavaScript without it), and fdir's
  * `picomatch` (its globs, which Do Code does not use).
  */
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+} from "node:fs";
 import { rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,14 +70,20 @@ for (const [input, file] of programs) {
       const at = id.lastIndexOf("/node_modules/");
       if (at < 0) continue;
       const rest = id.slice(at + "/node_modules/".length).split("/");
-      const name = rest[0]!.startsWith("@") ? `${rest[0]}/${rest[1]}` : rest[0]!;
-      bundled.set(name, id.slice(0, at + "/node_modules/".length + name.length));
+      const name = rest[0]!.startsWith("@")
+        ? `${rest[0]}/${rest[1]}`
+        : rest[0]!;
+      bundled.set(
+        name,
+        id.slice(0, at + "/node_modules/".length + name.length),
+      );
     }
   }
 }
 
 const copy = (from: string, to: string) => {
-  if (!existsSync(join(root, from))) throw new Error(`${from} is missing: run pnpm build first.`);
+  if (!existsSync(join(root, from)))
+    throw new Error(`${from} is missing: run pnpm build first.`);
   cpSync(join(root, from), join(out, to), { recursive: true });
 };
 copy("platform/shell/dist", "platform/shell/dist");
@@ -87,14 +100,19 @@ copyFileSync(join(here, "src/README.md"), join(out, "README.md"));
 
 // The one difference from the repository: a backend is started from the built file.
 const startBuilt = (app: string, start: string) => {
-  const manifest = JSON.parse(readFileSync(join(root, "apps", app, "app.json"), "utf8"));
+  const manifest = JSON.parse(
+    readFileSync(join(root, "apps", app, "app.json"), "utf8"),
+  );
   if (manifest.backend?.start !== start) {
     throw new Error(
       `apps/${app}/app.json starts "${manifest.backend?.start}"; build.ts expects ${start}.`,
     );
   }
   manifest.backend.start = "node src/main.js";
-  writeFileSync(join(out, "apps", app, "app.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  writeFileSync(
+    join(out, "apps", app, "app.json"),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+  );
 };
 for (const app of ["do-code", "machines"]) {
   startBuilt(
@@ -106,21 +124,40 @@ for (const app of ["do-code", "machines"]) {
 // The shell's React is inside the shell's files.
 for (const name of ["react", "react-dom", "scheduler"]) {
   const from = join(root, "platform/node_modules", name);
-  bundled.set(name, existsSync(from) ? from : join(root, "node_modules/.pnpm/node_modules", name));
+  bundled.set(
+    name,
+    existsSync(from)
+      ? from
+      : join(root, "node_modules/.pnpm/node_modules", name),
+  );
 }
 const licenses = [...bundled]
   .sort(([a], [b]) => a.localeCompare(b))
   .map(([name, dir]) => {
     const about = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-    const file = readdirSync(dir).find((entry) => /^(licen[cs]e|copying)/i.test(entry));
+    const file = readdirSync(dir).find((entry) =>
+      /^(licen[cs]e|copying)/i.test(entry),
+    );
     const text =
-      file === undefined ? `License: ${about.license}` : readFileSync(join(dir, file), "utf8");
+      file === undefined
+        ? `License: ${about.license}`
+        : readFileSync(join(dir, file), "utf8");
     return `${name} ${about.version}\n\n${text.trim()}\n`;
   });
 // Do Code's page lists what is inside it, as its own build found it.
 const page = JSON.parse(
-  readFileSync(join(root, "apps/do-code/dist/third-party-licenses.json"), "utf8"),
-) as { entries: { name: string; version?: string; license?: string; noticeText?: string }[] };
+  readFileSync(
+    join(root, "apps/do-code/dist/third-party-licenses.json"),
+    "utf8",
+  ),
+) as {
+  entries: {
+    name: string;
+    version?: string;
+    license?: string;
+    noticeText?: string;
+  }[];
+};
 const inPage = page.entries
   .filter((entry) => !bundled.has(entry.name))
   .sort((a, b) => a.name.localeCompare(b.name))

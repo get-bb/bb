@@ -24,7 +24,9 @@ describe("createFileTreeDragMentionController", () => {
       dataTransfer: transfer,
       composedPath: () => [{}, rowNode("docs/index.md"), {}],
     });
-    expect(transfer.getData(COMPOSER_MENTION_DRAG_TYPE)).toBe("[index.md](docs/index.md)");
+    expect(transfer.getData(COMPOSER_MENTION_DRAG_TYPE)).toBe(
+      "[index.md](docs/index.md)",
+    );
     expect(controller.isDragInProgress()).toBe(true);
   });
 
@@ -35,7 +37,9 @@ describe("createFileTreeDragMentionController", () => {
       dataTransfer: transfer,
       composedPath: () => [rowNode("docs/architecture/")],
     });
-    expect(transfer.getData(COMPOSER_MENTION_DRAG_TYPE)).toBe("[architecture](docs/architecture)");
+    expect(transfer.getData(COMPOSER_MENTION_DRAG_TYPE)).toBe(
+      "[architecture](docs/architecture)",
+    );
   });
 
   it("mentions rows of a host folder by their host path", () => {
@@ -47,13 +51,18 @@ describe("createFileTreeDragMentionController", () => {
       dataTransfer: transfer,
       composedPath: () => [rowNode("notes/")],
     });
-    expect(transfer.getData(COMPOSER_MENTION_DRAG_TYPE)).toBe("[notes](/Users/me/scope/notes)");
+    expect(transfer.getData(COMPOSER_MENTION_DRAG_TYPE)).toBe(
+      "[notes](/Users/me/scope/notes)",
+    );
   });
 
   it("does not tag drags of selected text from the panel chrome", () => {
     const controller = createFileTreeDragMentionController({});
     const transfer = makeTransfer("selected text");
-    controller.handleDragStart({ dataTransfer: transfer, composedPath: () => [{}] });
+    controller.handleDragStart({
+      dataTransfer: transfer,
+      composedPath: () => [{}],
+    });
     expect(transfer.data.has(COMPOSER_MENTION_DRAG_TYPE)).toBe(false);
     expect(controller.isDragInProgress()).toBe(false);
   });
@@ -61,7 +70,10 @@ describe("createFileTreeDragMentionController", () => {
   it("ignores drags that carry no row path", () => {
     const controller = createFileTreeDragMentionController({});
     const transfer = makeTransfer();
-    controller.handleDragStart({ dataTransfer: transfer, composedPath: () => [{}] });
+    controller.handleDragStart({
+      dataTransfer: transfer,
+      composedPath: () => [{}],
+    });
     expect(transfer.data.has(COMPOSER_MENTION_DRAG_TYPE)).toBe(false);
     expect(controller.isDragInProgress()).toBe(false);
   });
@@ -84,7 +96,11 @@ describe("createFileTreeDragMentionController", () => {
     const deselected: Array<string> = [];
     const controller = createFileTreeDragMentionController({});
     const deselect = (path: string) => void deselected.push(path);
-    controller.handleSelectionChange(["docs/index.md", "docs/api.md", "src/app.ts"]);
+    controller.handleSelectionChange([
+      "docs/index.md",
+      "docs/api.md",
+      "src/app.ts",
+    ]);
     const transfer = makeTransfer();
     controller.handleDragStart({
       dataTransfer: transfer,
@@ -105,7 +121,9 @@ describe("createFileTreeDragMentionController", () => {
       dataTransfer: transfer,
       composedPath: () => [rowNode("src/app.ts")],
     });
-    expect(transfer.getData(COMPOSER_MENTION_DRAG_TYPE)).toBe("[app.ts](src/app.ts)");
+    expect(transfer.getData(COMPOSER_MENTION_DRAG_TYPE)).toBe(
+      "[app.ts](src/app.ts)",
+    );
   });
 
   it("does not deselect anything when no drag was started", () => {

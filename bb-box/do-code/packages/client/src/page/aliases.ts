@@ -14,7 +14,12 @@ export type AnsweredRequest = {
   request: PendingRequest;
   /** When it stopped being pending; the caller's clock, else the request's own time. */
   at: number;
-  decision?: "accept" | "acceptForSession" | "acceptAlways" | "decline" | "cancel";
+  decision?:
+    | "accept"
+    | "acceptForSession"
+    | "acceptAlways"
+    | "decline"
+    | "cancel";
   answers?: Record<string, unknown>;
 };
 
@@ -62,7 +67,10 @@ export function clearAliases(aliases: IdAliases): void {
 }
 
 /** The id the page draws a message under: the one it was first seen under. */
-export function aliasOf(aliases: IdAliases | undefined, messageId: string): string {
+export function aliasOf(
+  aliases: IdAliases | undefined,
+  messageId: string,
+): string {
   return aliases?.messages.get(messageId) ?? messageId;
 }
 
@@ -80,7 +88,9 @@ function seePending(
   requests: readonly PendingRequest[],
   at: number | undefined,
 ) {
-  const now = new Map(requests.map((request) => [request.id, request] as const));
+  const now = new Map(
+    requests.map((request) => [request.id, request] as const),
+  );
   for (const [id, request] of aliases.pending) {
     if (now.has(id)) continue;
     aliases.answered.set(id, {
@@ -98,7 +108,8 @@ function seeQueue(aliases: IdAliases, now: Partial<IdAliases["now"]>) {
   aliases.now = { ...aliases.now, ...now };
   for (const input of aliases.now.queue) {
     aliases.queued.set(input.id, input);
-    if (input.mode !== "steer" || !aliases.now.busy) aliases.shownQueued.add(input.id);
+    if (input.mode !== "steer" || !aliases.now.busy)
+      aliases.shownQueued.add(input.id);
   }
 }
 
@@ -106,11 +117,16 @@ function seeQueue(aliases: IdAliases, now: Partial<IdAliases["now"]>) {
  * Follow one event of Do Code's thread stream. Call it with every event, before or after
  * reducing the state. `at` is the caller's clock, used only as the time a request was answered.
  */
-export function applyThreadEvent(aliases: IdAliases, event: ThreadEvent, at?: number): void {
+export function applyThreadEvent(
+  aliases: IdAliases,
+  event: ThreadEvent,
+  at?: number,
+): void {
   switch (event.type) {
     case "snapshot":
       // A snapshot of the chat alone (a compaction) says nothing of the requests.
-      if ("requests" in event.state) seePending(aliases, event.state.requests, at);
+      if ("requests" in event.state)
+        seePending(aliases, event.state.requests, at);
       seeQueue(aliases, { queue: event.state.queued, busy: event.state.busy });
       return;
     case "queued":
@@ -159,6 +175,8 @@ export function threadRunsOfAliases(
     idOf: (id) => aliasOf(aliases, id),
     ...(aliases === undefined
       ? {}
-      : { seen: { queued: aliases.queued.values(), shown: aliases.shownQueued } }),
+      : {
+          seen: { queued: aliases.queued.values(), shown: aliases.shownQueued },
+        }),
   });
 }

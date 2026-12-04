@@ -11,9 +11,16 @@ import { syntheticFileNameForLanguageId } from "~/pierre-icons";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 
 function LanguageIcon(props: { language: string; theme: "light" | "dark" }) {
-  const fileName = props.language ? syntheticFileNameForLanguageId(props.language) : "file.txt";
+  const fileName = props.language
+    ? syntheticFileNameForLanguageId(props.language)
+    : "file.txt";
   return (
-    <PierreEntryIcon pathValue={fileName} kind="file" theme={props.theme} className="size-3.5" />
+    <PierreEntryIcon
+      pathValue={fileName}
+      kind="file"
+      theme={props.theme}
+      className="size-3.5"
+    />
   );
 }
 
@@ -28,7 +35,9 @@ export function ComposerCodeBlockLanguagePicker(props: {
   onChange: (language: string) => void;
 }) {
   const current = codeLanguageEntry(props.language)?.id ?? props.language;
-  const items: CodeBlockLanguage[] = CODE_BLOCK_LANGUAGES.some((entry) => entry.id === current)
+  const items: CodeBlockLanguage[] = CODE_BLOCK_LANGUAGES.some(
+    (entry) => entry.id === current,
+  )
     ? [...CODE_BLOCK_LANGUAGES]
     : [{ id: current, label: current }, ...CODE_BLOCK_LANGUAGES];
 

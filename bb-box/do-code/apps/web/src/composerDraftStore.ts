@@ -4,7 +4,10 @@ import {
   keptComposerDrafts,
 } from "./composerDraftKeeping";
 import { flushFrameStorage } from "@do-code/client/frameStorage";
-import { withoutLegacyEnvironment, withoutLegacyEnvironmentKeys } from "./legacyEnvironmentKeys";
+import {
+  withoutLegacyEnvironment,
+  withoutLegacyEnvironmentKeys,
+} from "./legacyEnvironmentKeys";
 import { stripInlineContextReferences } from "./lib/composerContextReferences";
 import {
   ProjectId,
@@ -15,13 +18,21 @@ import {
   ThreadId,
   SnapShotSource,
 } from "@do-code/shared/types";
-import { parseScopedThreadKey, scopedThreadKey, scopeThreadRef } from "~/model/environment";
+import {
+  parseScopedThreadKey,
+  scopedThreadKey,
+  scopeThreadRef,
+} from "~/model/environment";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import { DeepMutable } from "effect/Types";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import type { EnvironmentThreadShell } from "~/model/state/shell";
-import { type ChatFileAttachment, type ChatImageAttachment, videoMimeType } from "./types";
+import {
+  type ChatFileAttachment,
+  type ChatImageAttachment,
+  videoMimeType,
+} from "./types";
 import {
   type TerminalContextDraft,
   migrateLegacyTerminalContextPlaceholders,
@@ -42,7 +53,11 @@ import {
   threadContextReference,
 } from "./lib/composerContextRecords";
 import { create } from "zustand";
-import { persist, type PersistStorage, type StorageValue } from "zustand/middleware";
+import {
+  persist,
+  type PersistStorage,
+  type StorageValue,
+} from "zustand/middleware";
 import { createDeferredStorage } from "./lib/storage";
 import {
   replaceComposerContextReferences,
@@ -50,9 +65,17 @@ import {
   toKindScopedComposerContextId,
 } from "@do-code/shared/composerContextReferences";
 import { THINKING_LEVELS } from "@do-code/protocol";
-import { sameChoice, thinkingLevelOf, type ModelChoice, type ThinkingLevel } from "./models";
+import {
+  sameChoice,
+  thinkingLevelOf,
+  type ModelChoice,
+  type ThinkingLevel,
+} from "./models";
 
-import { ReviewCommentContextSchema, type ReviewCommentContext } from "./reviewCommentContext";
+import {
+  ReviewCommentContextSchema,
+  type ReviewCommentContext,
+} from "./reviewCommentContext";
 const isReviewCommentContext = Schema.is(ReviewCommentContextSchema);
 const isThreadContextRecord = Schema.is(ThreadContextRecord);
 const isSnapShotSource = Schema.is(SnapShotSource);
@@ -75,7 +98,9 @@ type ComposerPersistState =
 
 // do-code: kept by the backend as a value for the store and one for each draft
 // (composerDraftKeeping.ts).
-const composerDebouncedStorage = createDeferredStorage<StorageValue<ComposerPersistState>>(
+const composerDebouncedStorage = createDeferredStorage<
+  StorageValue<ComposerPersistState>
+>(
   composerDraftStorage,
   (value) =>
     JSON.stringify({
@@ -100,7 +125,10 @@ const composerPersistStorage: PersistStorage<ComposerPersistState> = {
   removeItem: (name) => composerDebouncedStorage.removeItem(name),
 };
 
-if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+if (
+  typeof window !== "undefined" &&
+  typeof window.addEventListener === "function"
+) {
   window.addEventListener("beforeunload", () => {
     composerDebouncedStorage.flush();
   });
@@ -125,14 +153,21 @@ export const PersistedComposerImageAttachment = Schema.Struct({
   source: Schema.optional(SnapShotSource),
   dataUrl: Schema.String,
 });
-export type PersistedComposerImageAttachment = typeof PersistedComposerImageAttachment.Type;
+export type PersistedComposerImageAttachment =
+  typeof PersistedComposerImageAttachment.Type;
 
-export interface ComposerImageAttachment extends Omit<ChatImageAttachment, "previewUrl"> {
+export interface ComposerImageAttachment extends Omit<
+  ChatImageAttachment,
+  "previewUrl"
+> {
   previewUrl: string;
   file: File;
 }
 
-export interface ComposerFileAttachment extends Omit<ChatFileAttachment, "previewUrl"> {
+export interface ComposerFileAttachment extends Omit<
+  ChatFileAttachment,
+  "previewUrl"
+> {
   file: File | null;
   uploadedAttachmentId?: string;
   /**
@@ -143,7 +178,9 @@ export interface ComposerFileAttachment extends Omit<ChatFileAttachment, "previe
   refused?: true;
 }
 
-export function composerFileNeedsReattach(file: ComposerFileAttachment): boolean {
+export function composerFileNeedsReattach(
+  file: ComposerFileAttachment,
+): boolean {
   return file.file === null && file.uploadedAttachmentId === undefined;
 }
 
@@ -155,7 +192,8 @@ export const PersistedComposerFileAttachment = Schema.Struct({
   attachmentId: Schema.String,
   source: Schema.optional(PastedTextAttachmentSource),
 });
-export type PersistedComposerFileAttachment = typeof PersistedComposerFileAttachment.Type;
+export type PersistedComposerFileAttachment =
+  typeof PersistedComposerFileAttachment.Type;
 
 /**
  * Its `File` handle cannot serialize, so it persists as a metadata-only marker
@@ -170,8 +208,11 @@ export const PersistedComposerDraftFileAttachment = Schema.Struct({
   attachmentId: Schema.optionalKey(Schema.String),
   source: Schema.optional(PastedTextAttachmentSource),
 });
-export type PersistedComposerDraftFileAttachment = typeof PersistedComposerDraftFileAttachment.Type;
-const isPersistedComposerDraftFileAttachment = Schema.is(PersistedComposerDraftFileAttachment);
+export type PersistedComposerDraftFileAttachment =
+  typeof PersistedComposerDraftFileAttachment.Type;
+const isPersistedComposerDraftFileAttachment = Schema.is(
+  PersistedComposerDraftFileAttachment,
+);
 
 const PersistedTerminalContextDraft = Schema.Struct({
   id: Schema.String,
@@ -197,7 +238,9 @@ const PersistedComposerThreadDraftState = Schema.Struct({
   prompt: Schema.String,
   attachments: Schema.Array(PersistedComposerImageAttachment),
   files: Schema.optionalKey(Schema.Array(PersistedComposerDraftFileAttachment)),
-  terminalContexts: Schema.optionalKey(Schema.Array(PersistedTerminalContextDraft)),
+  terminalContexts: Schema.optionalKey(
+    Schema.Array(PersistedTerminalContextDraft),
+  ),
   reviewComments: Schema.optionalKey(Schema.Array(ReviewCommentContextSchema)),
   threadContexts: Schema.optionalKey(Schema.Array(ThreadContextRecord)),
   /** The model picked in this composer, and its thinking where one was picked. */
@@ -205,7 +248,8 @@ const PersistedComposerThreadDraftState = Schema.Struct({
   /** Picked by the person (not carried from the last pick or a new thread's model). */
   modelExplicit: Schema.optionalKey(Schema.Boolean),
 });
-type PersistedComposerThreadDraftState = typeof PersistedComposerThreadDraftState.Type;
+type PersistedComposerThreadDraftState =
+  typeof PersistedComposerThreadDraftState.Type;
 
 type LegacyV2StoreFields = {
   projectDraftThreadIdByProjectId?: Record<string, string> | null;
@@ -215,7 +259,10 @@ type LegacyV2StoreFields = {
   draftsByThreadKey?: Record<string, PersistedComposerThreadDraftState> | null;
   draftThreadsByThreadKey?: Record<string, PersistedDraftThreadState> | null;
   projectDraftThreadKeyByProjectKey?: Record<string, string> | null;
-  logicalProjectDraftThreadKeyByLogicalProjectKey?: Record<string, string> | null;
+  logicalProjectDraftThreadKeyByLogicalProjectKey?: Record<
+    string,
+    string
+  > | null;
 };
 
 type LegacyPersistedComposerDraftStoreState = PersistedComposerDraftStoreState &
@@ -232,7 +279,9 @@ const PersistedDraftThreadState = Schema.Struct({
   branch: Schema.NullOr(Schema.String),
   worktreePath: Schema.NullOr(Schema.String),
   envMode: DraftThreadEnvModeSchema,
-  startFromOrigin: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  startFromOrigin: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(false)),
+  ),
   promotedTo: Schema.optionalKey(
     Schema.NullOr(
       Schema.Struct({
@@ -244,8 +293,14 @@ const PersistedDraftThreadState = Schema.Struct({
 type PersistedDraftThreadState = typeof PersistedDraftThreadState.Type;
 
 const PersistedComposerDraftStoreState = Schema.Struct({
-  draftsByThreadKey: Schema.Record(Schema.String, PersistedComposerThreadDraftState),
-  draftThreadsByThreadKey: Schema.Record(Schema.String, PersistedDraftThreadState),
+  draftsByThreadKey: Schema.Record(
+    Schema.String,
+    PersistedComposerThreadDraftState,
+  ),
+  draftThreadsByThreadKey: Schema.Record(
+    Schema.String,
+    PersistedDraftThreadState,
+  ),
   /** The draft a new thread opens, when it has one. */
   landingDraftThreadKey: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** The last model picked anywhere: a new draft starts on it. */
@@ -255,7 +310,8 @@ const PersistedComposerDraftStoreState = Schema.Struct({
     Schema.Record(Schema.String, Schema.Literals(THINKING_LEVELS)),
   ),
 });
-type PersistedComposerDraftStoreState = typeof PersistedComposerDraftStoreState.Type;
+type PersistedComposerDraftStoreState =
+  typeof PersistedComposerDraftStoreState.Type;
 
 const PersistedComposerDraftStoreStorage = Schema.Struct({
   version: Schema.Number,
@@ -272,7 +328,10 @@ export interface ComposerContextAddOptions {
 export type ComposerContextInsertionHandler = (
   references: ReadonlyArray<ComposerContextReference>,
 ) => boolean;
-const contextInsertionHandlers = new Map<string, ComposerContextInsertionHandler>();
+const contextInsertionHandlers = new Map<
+  string,
+  ComposerContextInsertionHandler
+>();
 
 export interface ComposerThreadDraftState {
   prompt: string;
@@ -332,10 +391,14 @@ interface ComposerDraftStoreState {
   backgroundSubmissionThreadKeys: Record<string, true>;
   stickyModel: ModelChoice | null;
   stickyThinkingByModel: Partial<Record<string, ThinkingLevel>>;
-  getComposerDraft: (target: ComposerThreadTarget) => ComposerThreadDraftState | null;
+  getComposerDraft: (
+    target: ComposerThreadTarget,
+  ) => ComposerThreadDraftState | null;
   getLandingDraftSession: () => ProjectDraftSession | null;
   getDraftSession: (draftId: DraftId) => DraftSessionState | null;
-  getDraftSessionByRef: (threadRef: ScopedThreadRef) => DraftSessionState | null;
+  getDraftSessionByRef: (
+    threadRef: ScopedThreadRef,
+  ) => DraftSessionState | null;
   getDraftIdByRef: (threadRef: ScopedThreadRef) => DraftId | null;
   getDraftThreadByRef: (threadRef: ScopedThreadRef) => DraftThreadState | null;
   getDraftThread: (threadRef: ComposerThreadTarget) => DraftThreadState | null;
@@ -362,13 +425,19 @@ interface ComposerDraftStoreState {
       startFromOrigin?: boolean;
     },
   ) => void;
-  markDraftThreadPromoting: (threadRef: ComposerThreadTarget, promotedTo?: ScopedThreadRef) => void;
+  markDraftThreadPromoting: (
+    threadRef: ComposerThreadTarget,
+    promotedTo?: ScopedThreadRef,
+  ) => void;
   finalizePromotedDraftThread: (threadRef: ComposerThreadTarget) => void;
   clearDraftThread: (threadRef: ComposerThreadTarget) => void;
   /** The model a new draft starts on: the last one picked (its thinking kept where none is said). */
   setStickyModel: (model: ModelChoice | null | undefined) => void;
   setPrompt: (threadRef: ComposerThreadTarget, prompt: string) => void;
-  setTerminalContexts: (threadRef: ComposerThreadTarget, contexts: TerminalContextDraft[]) => void;
+  setTerminalContexts: (
+    threadRef: ComposerThreadTarget,
+    contexts: TerminalContextDraft[],
+  ) => void;
   setModel: (
     threadRef: ComposerThreadTarget,
     model: ModelChoice | null | undefined,
@@ -385,7 +454,10 @@ interface ComposerDraftStoreState {
     thinking: ThinkingLevel,
     options: { model: string; persistSticky?: boolean },
   ) => void;
-  addImage: (threadRef: ComposerThreadTarget, image: ComposerImageAttachment) => boolean;
+  addImage: (
+    threadRef: ComposerThreadTarget,
+    image: ComposerImageAttachment,
+  ) => boolean;
   addImages: (
     threadRef: ComposerThreadTarget,
     images: ComposerImageAttachment[],
@@ -399,7 +471,11 @@ interface ComposerDraftStoreState {
     options?: { allowDuplicates?: boolean; appendReference?: boolean },
   ) => string[];
   removeFile: (threadRef: ComposerThreadTarget, fileId: string) => void;
-  setFileUpload: (threadRef: ComposerThreadTarget, fileId: string, attachmentId: string) => void;
+  setFileUpload: (
+    threadRef: ComposerThreadTarget,
+    fileId: string,
+    attachmentId: string,
+  ) => void;
   markFileRefused: (threadRef: ComposerThreadTarget, fileId: string) => void;
   markFileUploadMissing: (
     threadRef: ComposerThreadTarget,
@@ -412,13 +488,19 @@ interface ComposerDraftStoreState {
     context: TerminalContextDraft,
     index: number,
   ) => boolean;
-  addTerminalContext: (threadRef: ComposerThreadTarget, context: TerminalContextDraft) => void;
+  addTerminalContext: (
+    threadRef: ComposerThreadTarget,
+    context: TerminalContextDraft,
+  ) => void;
   addTerminalContexts: (
     threadRef: ComposerThreadTarget,
     contexts: TerminalContextDraft[],
     options?: ComposerContextAddOptions,
   ) => void;
-  removeTerminalContext: (threadRef: ComposerThreadTarget, contextId: string) => void;
+  removeTerminalContext: (
+    threadRef: ComposerThreadTarget,
+    contextId: string,
+  ) => void;
   clearTerminalContexts: (threadRef: ComposerThreadTarget) => void;
   addReviewComment: (
     threadRef: ComposerThreadTarget,
@@ -433,7 +515,10 @@ interface ComposerDraftStoreState {
     threadRef: ComposerThreadTarget,
     comments: ReadonlyArray<ReviewCommentContext>,
   ) => void;
-  removeReviewComment: (threadRef: ComposerThreadTarget, commentId: string) => void;
+  removeReviewComment: (
+    threadRef: ComposerThreadTarget,
+    commentId: string,
+  ) => void;
   addThreadContexts: (
     threadRef: ComposerThreadTarget,
     records: ReadonlyArray<ThreadContextRecord>,
@@ -459,11 +544,17 @@ interface ComposerDraftStoreState {
    * another environment stay in the source draft. Terminal and element
    * context, preview annotations, and review comments also stay in the source.
    */
-  moveComposerPromptAndImages: (from: ComposerThreadTarget, to: ComposerThreadTarget) => void;
+  moveComposerPromptAndImages: (
+    from: ComposerThreadTarget,
+    to: ComposerThreadTarget,
+  ) => void;
 }
 
 /** A model, with this thinking where one is said. */
-function withThinking(model: string, thinking: ThinkingLevel | undefined): ModelChoice {
+function withThinking(
+  model: string,
+  thinking: ThinkingLevel | undefined,
+): ModelChoice {
   return thinking === undefined ? { model } : { model, thinking };
 }
 
@@ -472,27 +563,32 @@ function modelChoiceOf(value: unknown): ModelChoice | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
   const model = typeof record.model === "string" ? record.model.trim() : "";
-  return model.length === 0 ? null : withThinking(model, thinkingLevelOf(record.thinking));
+  return model.length === 0
+    ? null
+    : withThinking(model, thinkingLevelOf(record.thinking));
 }
 
 /** The thinking remembered for each model, as stored. */
 function thinkingByModelOf(value: unknown): Record<string, ThinkingLevel> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const result: Record<string, ThinkingLevel> = {};
-  for (const [model, thinking] of Object.entries(value as Record<string, unknown>)) {
+  for (const [model, thinking] of Object.entries(
+    value as Record<string, unknown>,
+  )) {
     const level = thinkingLevelOf(thinking);
     if (level !== undefined && model.length > 0) result[model] = level;
   }
   return result;
 }
 
-const EMPTY_PERSISTED_DRAFT_STORE_STATE = Object.freeze<PersistedComposerDraftStoreState>({
-  draftsByThreadKey: {},
-  draftThreadsByThreadKey: {},
-  landingDraftThreadKey: null,
-  stickyModel: null,
-  stickyThinkingByModel: {},
-});
+const EMPTY_PERSISTED_DRAFT_STORE_STATE =
+  Object.freeze<PersistedComposerDraftStoreState>({
+    draftsByThreadKey: {},
+    draftThreadsByThreadKey: {},
+    landingDraftThreadKey: null,
+    stickyModel: null,
+    stickyThinkingByModel: {},
+  });
 
 const EMPTY_IMAGES: ComposerImageAttachment[] = [];
 const EMPTY_FILES: ComposerFileAttachment[] = [];
@@ -550,7 +646,8 @@ export function composerFileMatchesReattachMarker(
   marker: Pick<ComposerFileAttachment, "mimeType" | "sizeBytes" | "name">,
   file: Pick<ComposerFileAttachment, "mimeType" | "sizeBytes" | "name">,
 ): boolean {
-  if (marker.name !== file.name || marker.sizeBytes !== file.sizeBytes) return false;
+  if (marker.name !== file.name || marker.sizeBytes !== file.sizeBytes)
+    return false;
   if (marker.mimeType === file.mimeType) return true;
   const markerMimeType = marker.mimeType.toLowerCase();
   return (
@@ -596,12 +693,18 @@ function normalizeTerminalContextsForThread(
   const normalizedContexts: TerminalContextDraft[] = [];
 
   for (const context of contexts) {
-    const normalizedContext = normalizeTerminalContextForThread(threadId, context);
+    const normalizedContext = normalizeTerminalContextForThread(
+      threadId,
+      context,
+    );
     if (!normalizedContext) {
       continue;
     }
     const dedupKey = terminalContextDedupKey(normalizedContext);
-    if (existingIds.has(normalizedContext.id) || existingDedupKeys.has(dedupKey)) {
+    if (
+      existingIds.has(normalizedContext.id) ||
+      existingDedupKeys.has(dedupKey)
+    ) {
       continue;
     }
     normalizedContexts.push(normalizedContext);
@@ -635,7 +738,9 @@ function revokeObjectPreviewUrl(previewUrl: string): void {
   URL.revokeObjectURL(previewUrl);
 }
 
-function revokeDraftThreadPreviewUrls(draft: ComposerThreadDraftState | undefined): void {
+function revokeDraftThreadPreviewUrls(
+  draft: ComposerThreadDraftState | undefined,
+): void {
   if (!draft) {
     return;
   }
@@ -644,7 +749,9 @@ function revokeDraftThreadPreviewUrls(draft: ComposerThreadDraftState | undefine
   }
 }
 
-function normalizePersistedAttachment(value: unknown): PersistedComposerImageAttachment | null {
+function normalizePersistedAttachment(
+  value: unknown,
+): PersistedComposerImageAttachment | null {
   if (!value || typeof value !== "object") {
     return null;
   }
@@ -702,9 +809,12 @@ function normalizePersistedTerminalContextDraft(
   ) {
     return null;
   }
-  const terminalId = typeof candidate.terminalId === "string" ? candidate.terminalId.trim() : "";
+  const terminalId =
+    typeof candidate.terminalId === "string" ? candidate.terminalId.trim() : "";
   const terminalLabel =
-    typeof candidate.terminalLabel === "string" ? candidate.terminalLabel.trim() : "";
+    typeof candidate.terminalLabel === "string"
+      ? candidate.terminalLabel.trim()
+      : "";
   if (terminalId.length === 0 || terminalLabel.length === 0) {
     return null;
   }
@@ -739,7 +849,10 @@ export function composerTargetKey(target: ScopedThreadRef | DraftId): string {
   return scopedThreadKey(target);
 }
 
-function normalizeLegacyComposerStorageKey(threadKeyOrId: string, options?: {}): string {
+function normalizeLegacyComposerStorageKey(
+  threadKeyOrId: string,
+  options?: {},
+): string {
   const parsedThreadRef = parseScopedThreadKey(threadKeyOrId);
   if (parsedThreadRef) {
     return composerTargetKey(parsedThreadRef);
@@ -783,7 +896,9 @@ export function resolveComposerDraftKey(
     if (state.draftsByThreadKey[scopedKey]) {
       return scopedKey;
     }
-    for (const [draftId, draftSession] of Object.entries(state.draftThreadsByThreadKey)) {
+    for (const [draftId, draftSession] of Object.entries(
+      state.draftThreadsByThreadKey,
+    )) {
       if (draftSession.threadId === normalizedTarget.threadId) {
         return draftId;
       }
@@ -809,7 +924,10 @@ function resolveComposerThreadId(
 }
 
 function getComposerDraftState(
-  state: Pick<ComposerDraftStoreState, "draftsByThreadKey" | "draftThreadsByThreadKey">,
+  state: Pick<
+    ComposerDraftStoreState,
+    "draftsByThreadKey" | "draftThreadsByThreadKey"
+  >,
   target: ComposerThreadTarget,
 ): ComposerThreadDraftState | null {
   const threadKey = resolveComposerDraftKey(state, target);
@@ -846,18 +964,24 @@ function createDraftThreadState(
       ? (existingThread?.worktreePath ?? null)
       : (options.worktreePath ?? null);
   const nextBranch =
-    options?.branch === undefined ? (existingThread?.branch ?? null) : (options.branch ?? null);
+    options?.branch === undefined
+      ? (existingThread?.branch ?? null)
+      : (options.branch ?? null);
   const nextStartFromOrigin =
     options?.startFromOrigin === undefined
       ? (existingThread?.startFromOrigin ?? false)
       : options.startFromOrigin;
   return {
     threadId,
-    createdAt: options?.createdAt ?? existingThread?.createdAt ?? new Date().toISOString(),
+    createdAt:
+      options?.createdAt ??
+      existingThread?.createdAt ??
+      new Date().toISOString(),
     branch: nextBranch,
     worktreePath: nextWorktreePath,
     envMode:
-      options?.envMode ?? (nextWorktreePath ? "worktree" : (existingThread?.envMode ?? "local")),
+      options?.envMode ??
+      (nextWorktreePath ? "worktree" : (existingThread?.envMode ?? "local")),
     startFromOrigin: nextStartFromOrigin,
     promotedTo: null,
   };
@@ -873,11 +997,18 @@ function scopedThreadRefsEqual(
   return left.threadId === right.threadId;
 }
 
-function isDraftThreadPromoting(draftThread: DraftThreadState | null | undefined): boolean {
-  return draftThread?.promotedTo !== null && draftThread?.promotedTo !== undefined;
+function isDraftThreadPromoting(
+  draftThread: DraftThreadState | null | undefined,
+): boolean {
+  return (
+    draftThread?.promotedTo !== null && draftThread?.promotedTo !== undefined
+  );
 }
 
-function draftThreadsEqual(left: DraftThreadState | undefined, right: DraftThreadState): boolean {
+function draftThreadsEqual(
+  left: DraftThreadState | undefined,
+  right: DraftThreadState,
+): boolean {
   return (
     !!left &&
     left.threadId === right.threadId &&
@@ -903,9 +1034,11 @@ function removeDraftThreadReferences(
 > {
   const { [threadKey]: _removedDraftThread, ...restDraftThreadsByThreadKey } =
     state.draftThreadsByThreadKey;
-  const { [threadKey]: removedComposerDraft, ...restDraftsByThreadKey } = state.draftsByThreadKey;
+  const { [threadKey]: removedComposerDraft, ...restDraftsByThreadKey } =
+    state.draftsByThreadKey;
   if (composerDestination && removedComposerDraft) {
-    restDraftsByThreadKey[composerTargetKey(composerDestination)] = removedComposerDraft;
+    restDraftsByThreadKey[composerTargetKey(composerDestination)] =
+      removedComposerDraft;
   } else {
     revokeDraftThreadPreviewUrls(removedComposerDraft);
   }
@@ -913,7 +1046,9 @@ function removeDraftThreadReferences(
     draftsByThreadKey: restDraftsByThreadKey,
     draftThreadsByThreadKey: restDraftThreadsByThreadKey,
     landingDraftThreadKey:
-      state.landingDraftThreadKey === threadKey ? null : state.landingDraftThreadKey,
+      state.landingDraftThreadKey === threadKey
+        ? null
+        : state.landingDraftThreadKey,
   };
 }
 
@@ -926,7 +1061,10 @@ function normalizePersistedDraftThreads(
   landingDraftThreadKey: string | null;
 } {
   const draftThreadsByThreadKey: Record<string, PersistedDraftThreadState> = {};
-  if (rawDraftThreadsByThreadId && typeof rawDraftThreadsByThreadId === "object") {
+  if (
+    rawDraftThreadsByThreadId &&
+    typeof rawDraftThreadsByThreadId === "object"
+  ) {
     for (const [threadKeyOrId, rawDraftThread] of Object.entries(
       rawDraftThreadsByThreadId as Record<string, unknown>,
     )) {
@@ -950,7 +1088,8 @@ function normalizePersistedDraftThreads(
       const branch = candidateDraftThread.branch;
       const worktreePath = candidateDraftThread.worktreePath;
       const startFromOrigin = candidateDraftThread.startFromOrigin === true;
-      const normalizedWorktreePath = typeof worktreePath === "string" ? worktreePath : null;
+      const normalizedWorktreePath =
+        typeof worktreePath === "string" ? worktreePath : null;
       const promotedToCandidate = candidateDraftThread.promotedTo;
       const promotedToRecord =
         promotedToCandidate && typeof promotedToCandidate === "object"
@@ -970,16 +1109,23 @@ function normalizePersistedDraftThreads(
             : new Date().toISOString(),
         branch: typeof branch === "string" ? branch : null,
         worktreePath: normalizedWorktreePath,
-        envMode: normalizeDraftThreadEnvMode(candidateDraftThread.envMode, normalizedWorktreePath),
+        envMode: normalizeDraftThreadEnvMode(
+          candidateDraftThread.envMode,
+          normalizedWorktreePath,
+        ),
         startFromOrigin,
         promotedTo,
       };
     }
   }
 
-  if (typeof rawLandingDraftThreadKey === "string" || rawLandingDraftThreadKey === null) {
+  if (
+    typeof rawLandingDraftThreadKey === "string" ||
+    rawLandingDraftThreadKey === null
+  ) {
     const landingDraftThreadKey =
-      rawLandingDraftThreadKey !== null && draftThreadsByThreadKey[rawLandingDraftThreadKey]
+      rawLandingDraftThreadKey !== null &&
+      draftThreadsByThreadKey[rawLandingDraftThreadKey]
         ? rawLandingDraftThreadKey
         : null;
     return { draftThreadsByThreadKey, landingDraftThreadKey };
@@ -1042,8 +1188,9 @@ function normalizePersistedDraftsByThreadId(
     draftThreadIds.add(parsedThreadRef.threadId);
   }
 
-  const nextDraftsByThreadKey: DeepMutable<PersistedComposerDraftStoreState["draftsByThreadKey"]> =
-    {};
+  const nextDraftsByThreadKey: DeepMutable<
+    PersistedComposerDraftStoreState["draftsByThreadKey"]
+  > = {};
   for (const [threadKeyOrId, draftValue] of Object.entries(
     rawDraftMap as Record<string, unknown>,
   )) {
@@ -1054,7 +1201,8 @@ function normalizePersistedDraftsByThreadId(
       continue;
     }
     const draftCandidate = draftValue as PersistedComposerThreadDraftState;
-    const promptCandidate = typeof draftCandidate.prompt === "string" ? draftCandidate.prompt : "";
+    const promptCandidate =
+      typeof draftCandidate.prompt === "string" ? draftCandidate.prompt : "";
     const attachments = Array.isArray(draftCandidate.attachments)
       ? draftCandidate.attachments.flatMap((entry) => {
           const normalized = normalizePersistedAttachment(entry);
@@ -1097,15 +1245,23 @@ function normalizePersistedDraftsByThreadId(
       /!?\[([^\]\r\n]*)\]\(do-code-context:\/\/v1\/([a-z-]+)\/([^/()\r\n]+)\)/g,
       (source, label: string, kind: string, id: string) => {
         const contextId = contextIds.get(`${kind}/${id}`);
-        return contextId ? formatInlineContextReference({ kind, contextId, label }) : source;
+        return contextId
+          ? formatInlineContextReference({ kind, contextId, label })
+          : source;
       },
     );
     const prompt = ensureInlineContextReferences(
-      migrateLegacyTerminalContextPlaceholders(migratedPrompt, terminalContexts),
-      terminalContexts.map((context) => terminalContextReference({ ...context, text: "" })),
+      migrateLegacyTerminalContextPlaceholders(
+        migratedPrompt,
+        terminalContexts,
+      ),
+      terminalContexts.map((context) =>
+        terminalContextReference({ ...context, text: "" }),
+      ),
     );
     const model = modelChoiceOf(draftCandidate.model);
-    const modelExplicit = model !== null && draftCandidate.modelExplicit === true;
+    const modelExplicit =
+      model !== null && draftCandidate.modelExplicit === true;
     if (
       promptCandidate.length === 0 &&
       attachments.length === 0 &&
@@ -1133,7 +1289,9 @@ function normalizePersistedDraftsByThreadId(
       ...(terminalContexts.length > 0 ? { terminalContexts } : {}),
       ...(reviewComments.length > 0 ? { reviewComments } : {}),
       ...(threadContexts.length > 0 ? { threadContexts } : {}),
-      ...(model !== null ? { model, ...(modelExplicit ? { modelExplicit: true } : {}) } : {}),
+      ...(model !== null
+        ? { model, ...(modelExplicit ? { modelExplicit: true } : {}) }
+        : {}),
     };
   }
 
@@ -1145,7 +1303,9 @@ function normalizePersistedDraftsByThreadId(
  * with thinking as a "reasoning effort" option: Do Code's one provider's (`do-code`) become the
  * model choices.
  */
-function migrateVersion9Models(state: Record<string, unknown>): Record<string, unknown> {
+function migrateVersion9Models(
+  state: Record<string, unknown>,
+): Record<string, unknown> {
   const choiceOfSelection = (value: unknown): ModelChoice | null => {
     if (!value || typeof value !== "object") return null;
     const selection = value as { model?: unknown; options?: unknown };
@@ -1166,24 +1326,33 @@ function migrateVersion9Models(state: Record<string, unknown>): Record<string, u
   const draftsByThreadKey =
     drafts && typeof drafts === "object"
       ? Object.fromEntries(
-          Object.entries(drafts as Record<string, unknown>).map(([key, value]) => {
-            if (!value || typeof value !== "object") return [key, value];
-            const { modelSelectionByProvider, activeProvider, modelSelectionExplicit, ...draft } =
-              value as Record<string, unknown>;
-            const model = choiceOfSelection(doCodeOf(modelSelectionByProvider));
-            return [
-              key,
-              model === null
-                ? draft
-                : {
-                    ...draft,
-                    model,
-                    ...(modelSelectionExplicit === true && activeProvider === DO_CODE_INSTANCE
-                      ? { modelExplicit: true }
-                      : {}),
-                  },
-            ];
-          }),
+          Object.entries(drafts as Record<string, unknown>).map(
+            ([key, value]) => {
+              if (!value || typeof value !== "object") return [key, value];
+              const {
+                modelSelectionByProvider,
+                activeProvider,
+                modelSelectionExplicit,
+                ...draft
+              } = value as Record<string, unknown>;
+              const model = choiceOfSelection(
+                doCodeOf(modelSelectionByProvider),
+              );
+              return [
+                key,
+                model === null
+                  ? draft
+                  : {
+                      ...draft,
+                      model,
+                      ...(modelSelectionExplicit === true &&
+                      activeProvider === DO_CODE_INSTANCE
+                        ? { modelExplicit: true }
+                        : {}),
+                    },
+              ];
+            },
+          ),
         )
       : drafts;
   const {
@@ -1202,7 +1371,10 @@ function migrateVersion9Models(state: Record<string, unknown>): Record<string, u
         ? Object.fromEntries(
             Object.entries(thinkingByModel as Record<string, unknown>).flatMap(
               ([model, options]) => {
-                const thinking = choiceOfSelection({ model, options })?.thinking;
+                const thinking = choiceOfSelection({
+                  model,
+                  options,
+                })?.thinking;
                 return thinking === undefined ? [] : [[model, thinking]];
               },
             ),
@@ -1222,14 +1394,19 @@ function migratePersistedComposerDraftStoreState(
   );
 }
 
-function withoutRefusedFiles(draft: ComposerThreadDraftState): ComposerThreadDraftState {
+function withoutRefusedFiles(
+  draft: ComposerThreadDraftState,
+): ComposerThreadDraftState {
   const refused = draft.files.filter((file) => file.refused === true);
   if (refused.length === 0) return draft;
   return {
     ...draft,
     prompt: refused.reduce(
       (prompt, file) =>
-        removeInlineContextReference(prompt, fileContextReference(file).contextId).prompt,
+        removeInlineContextReference(
+          prompt,
+          fileContextReference(file).contextId,
+        ).prompt,
       draft.prompt,
     ),
     files: draft.files.filter((file) => file.refused !== true),
@@ -1256,7 +1433,10 @@ export function partializeComposerDraftStoreState(
     if (typeof threadKey !== "string" || threadKey.length === 0) {
       continue;
     }
-    if (state.draftThreadsByThreadKey[threadKey] !== undefined && !keptSessionKeys.has(threadKey)) {
+    if (
+      state.draftThreadsByThreadKey[threadKey] !== undefined &&
+      !keptSessionKeys.has(threadKey)
+    ) {
       continue;
     }
     // do-code: a file the backend refused is not kept, nor its place in the words.
@@ -1283,7 +1463,9 @@ export function partializeComposerDraftStoreState(
               mimeType: file.mimeType,
               sizeBytes: file.sizeBytes,
               ...(file.source ? { source: file.source } : {}),
-              ...(file.uploadedAttachmentId ? { attachmentId: file.uploadedAttachmentId } : {}),
+              ...(file.uploadedAttachmentId
+                ? { attachmentId: file.uploadedAttachmentId }
+                : {}),
             })),
           }
         : {}),
@@ -1303,14 +1485,23 @@ export function partializeComposerDraftStoreState(
         : {}),
       ...(draft.reviewComments.length > 0
         ? {
-            reviewComments: draft.reviewComments.map((comment) => ({ ...comment })),
+            reviewComments: draft.reviewComments.map((comment) => ({
+              ...comment,
+            })),
           }
         : {}),
       ...(draft.threadContexts.length > 0
-        ? { threadContexts: draft.threadContexts.map((record) => ({ ...record })) }
+        ? {
+            threadContexts: draft.threadContexts.map((record) => ({
+              ...record,
+            })),
+          }
         : {}),
       ...(draft.model !== null
-        ? { model: { ...draft.model }, ...(draft.modelExplicit ? { modelExplicit: true } : {}) }
+        ? {
+            model: { ...draft.model },
+            ...(draft.modelExplicit ? { modelExplicit: true } : {}),
+          }
         : {}),
     };
     persistedDraftsByThreadKey[threadKey] = persistedDraft;
@@ -1318,7 +1509,9 @@ export function partializeComposerDraftStoreState(
   const persistedDraftThreadsByThreadKey: DeepMutable<
     PersistedComposerDraftStoreState["draftThreadsByThreadKey"]
   > = {};
-  for (const [threadKey, draftThread] of Object.entries(state.draftThreadsByThreadKey)) {
+  for (const [threadKey, draftThread] of Object.entries(
+    state.draftThreadsByThreadKey,
+  )) {
     if (!keptSessionKeys.has(threadKey)) {
       continue;
     }
@@ -1332,7 +1525,10 @@ export function partializeComposerDraftStoreState(
     draftThreadsByThreadKey: persistedDraftThreadsByThreadKey,
     landingDraftThreadKey: state.landingDraftThreadKey,
     stickyModel: state.stickyModel === null ? null : { ...state.stickyModel },
-    stickyThinkingByModel: { ...state.stickyThinkingByModel } as Record<string, ThinkingLevel>,
+    stickyThinkingByModel: { ...state.stickyThinkingByModel } as Record<
+      string,
+      ThinkingLevel
+    >,
   };
 }
 
@@ -1367,9 +1563,15 @@ function withoutLegacyEnvironmentDraftKeys(
     logicalProjectDraftThreadKeyByLogicalProjectKey: keysAndValues(
       state.logicalProjectDraftThreadKeyByLogicalProjectKey,
     ),
-    projectDraftThreadKeyByProjectKey: keysAndValues(state.projectDraftThreadKeyByProjectKey),
+    projectDraftThreadKeyByProjectKey: keysAndValues(
+      state.projectDraftThreadKeyByProjectKey,
+    ),
     ...(typeof state.landingDraftThreadKey === "string"
-      ? { landingDraftThreadKey: withoutLegacyEnvironment(state.landingDraftThreadKey) }
+      ? {
+          landingDraftThreadKey: withoutLegacyEnvironment(
+            state.landingDraftThreadKey,
+          ),
+        }
       : {}),
   } as LegacyPersistedComposerDraftStoreState;
 }
@@ -1383,25 +1585,29 @@ function normalizeCurrentPersistedComposerDraftStoreState(
   const normalizedPersistedState = withoutLegacyEnvironmentDraftKeys(
     persistedState as LegacyPersistedComposerDraftStoreState,
   );
-  const { draftThreadsByThreadKey, landingDraftThreadKey } = normalizePersistedDraftThreads(
-    normalizedPersistedState.draftThreadsByThreadKey ??
-      normalizedPersistedState.draftThreadsByThreadId,
-    normalizedPersistedState.landingDraftThreadKey,
-    normalizedPersistedState.logicalProjectDraftThreadKeyByLogicalProjectKey ??
-      normalizedPersistedState.projectDraftThreadKeyByProjectKey ??
-      normalizedPersistedState.projectDraftThreadIdByProjectKey ??
-      normalizedPersistedState.projectDraftThreadIdByProjectId,
-  );
+  const { draftThreadsByThreadKey, landingDraftThreadKey } =
+    normalizePersistedDraftThreads(
+      normalizedPersistedState.draftThreadsByThreadKey ??
+        normalizedPersistedState.draftThreadsByThreadId,
+      normalizedPersistedState.landingDraftThreadKey,
+      normalizedPersistedState.logicalProjectDraftThreadKeyByLogicalProjectKey ??
+        normalizedPersistedState.projectDraftThreadKeyByProjectKey ??
+        normalizedPersistedState.projectDraftThreadIdByProjectKey ??
+        normalizedPersistedState.projectDraftThreadIdByProjectId,
+    );
 
   return {
     draftsByThreadKey: normalizePersistedDraftsByThreadId(
-      normalizedPersistedState.draftsByThreadKey ?? normalizedPersistedState.draftsByThreadId,
+      normalizedPersistedState.draftsByThreadKey ??
+        normalizedPersistedState.draftsByThreadId,
       draftThreadsByThreadKey,
     ),
     draftThreadsByThreadKey,
     landingDraftThreadKey,
     stickyModel: modelChoiceOf(normalizedPersistedState.stickyModel),
-    stickyThinkingByModel: thinkingByModelOf(normalizedPersistedState.stickyThinkingByModel),
+    stickyThinkingByModel: thinkingByModelOf(
+      normalizedPersistedState.stickyThinkingByModel,
+    ),
   };
 }
 
@@ -1415,13 +1621,15 @@ function readPersistedAttachmentIdsFromStorage(threadKey: string): string[] {
     const persisted =
       kept === null
         ? null
-        : Schema.decodeSync(Schema.fromJsonString(PersistedComposerDraftStoreStorage))(kept);
+        : Schema.decodeSync(
+            Schema.fromJsonString(PersistedComposerDraftStoreStorage),
+          )(kept);
     if (!persisted || persisted.version !== COMPOSER_DRAFT_STORAGE_VERSION) {
       return [];
     }
-    return (persisted.state.draftsByThreadKey[threadKey]?.attachments ?? []).map(
-      (attachment) => attachment.id,
-    );
+    return (
+      persisted.state.draftsByThreadKey[threadKey]?.attachments ?? []
+    ).map((attachment) => attachment.id);
   } catch {
     return [];
   }
@@ -1454,7 +1662,8 @@ function verifyPersistedAttachments(
     }
     const imageIdSet = new Set(current.images.map((image) => image.id));
     const persistedAttachments = attachments.filter(
-      (attachment) => imageIdSet.has(attachment.id) && persistedIdSet.has(attachment.id),
+      (attachment) =>
+        imageIdSet.has(attachment.id) && persistedIdSet.has(attachment.id),
     );
     const nonPersistedImageIds: string[] = [];
     for (const image of current.images) {
@@ -1481,8 +1690,12 @@ function hydratePersistedComposerImageAttachment(
   attachment: PersistedComposerImageAttachment,
 ): File | null {
   const commaIndex = attachment.dataUrl.indexOf(",");
-  const header = commaIndex === -1 ? attachment.dataUrl : attachment.dataUrl.slice(0, commaIndex);
-  const payload = commaIndex === -1 ? "" : attachment.dataUrl.slice(commaIndex + 1);
+  const header =
+    commaIndex === -1
+      ? attachment.dataUrl
+      : attachment.dataUrl.slice(0, commaIndex);
+  const payload =
+    commaIndex === -1 ? "" : attachment.dataUrl.slice(commaIndex + 1);
   if (payload.length === 0) {
     return null;
   }
@@ -1544,12 +1757,16 @@ function toHydratedThreadDraft(
       sizeBytes: file.sizeBytes,
       file: null,
       ...(file.source ? { source: file.source } : {}),
-      ...(file.attachmentId !== undefined ? { uploadedAttachmentId: file.attachmentId } : {}),
+      ...(file.attachmentId !== undefined
+        ? { uploadedAttachmentId: file.attachmentId }
+        : {}),
     })) ?? [];
 
   return {
     prompt: ensureInlineContextReferences(persistedDraft.prompt, [
-      ...(persistedDraft.reviewComments ?? []).map(reviewCommentContextReference),
+      ...(persistedDraft.reviewComments ?? []).map(
+        reviewCommentContextReference,
+      ),
       ...(persistedDraft.threadContexts ?? []).map(threadContextReference),
       ...files.map(fileContextReference),
     ]),
@@ -1562,10 +1779,14 @@ function toHydratedThreadDraft(
         ...context,
         text: context.text ?? "",
       })) ?? [],
-    reviewComments: persistedDraft.reviewComments?.map((comment) => ({ ...comment })) ?? [],
-    threadContexts: persistedDraft.threadContexts?.map((record) => ({ ...record })) ?? [],
+    reviewComments:
+      persistedDraft.reviewComments?.map((comment) => ({ ...comment })) ?? [],
+    threadContexts:
+      persistedDraft.threadContexts?.map((record) => ({ ...record })) ?? [],
     model,
-    ...(model !== null && persistedDraft.modelExplicit ? { modelExplicit: true } : {}),
+    ...(model !== null && persistedDraft.modelExplicit
+      ? { modelExplicit: true }
+      : {}),
   };
 }
 
@@ -1609,9 +1830,12 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           }
           return toProjectDraftSession(DraftId.make(draftId), draftThread);
         },
-        getDraftSession: (draftId) => get().draftThreadsByThreadKey[draftId] ?? null,
+        getDraftSession: (draftId) =>
+          get().draftThreadsByThreadKey[draftId] ?? null,
         getDraftSessionByRef: (threadRef) => {
-          for (const draftSession of Object.values(get().draftThreadsByThreadKey)) {
+          for (const draftSession of Object.values(
+            get().draftThreadsByThreadKey,
+          )) {
             if (draftSession.threadId === threadRef.threadId) {
               return draftSession;
             }
@@ -1619,7 +1843,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           return null;
         },
         getDraftIdByRef: (threadRef) => {
-          for (const [draftId, draftSession] of Object.entries(get().draftThreadsByThreadKey)) {
+          for (const [draftId, draftSession] of Object.entries(
+            get().draftThreadsByThreadKey,
+          )) {
             if (draftSession.threadId === threadRef.threadId) {
               return DraftId.make(draftId);
             }
@@ -1639,7 +1865,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           Object.values(get().draftThreadsByThreadKey).map((draftThread) =>
             scopedThreadKey(scopeThreadRef(draftThread.threadId)),
           ),
-        hasDraftThreads: () => Object.keys(get().draftThreadsByThreadKey).length > 0,
+        hasDraftThreads: () =>
+          Object.keys(get().draftThreadsByThreadKey).length > 0,
         setLandingDraftThreadId: (draftId, options) => {
           if (draftId.length === 0) {
             return;
@@ -1648,7 +1875,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             const existingThread = state.draftThreadsByThreadKey[draftId];
             const previousThreadKey = state.landingDraftThreadKey;
             const nextDraftThread = createDraftThreadState(
-              options?.threadId ?? existingThread?.threadId ?? ThreadId.make(draftId),
+              options?.threadId ??
+                existingThread?.threadId ??
+                ThreadId.make(draftId),
               existingThread,
               options,
             );
@@ -1658,7 +1887,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             ) {
               return state;
             }
-            const nextDraftThreadsByThreadKey: Record<string, DraftThreadState> = {
+            const nextDraftThreadsByThreadKey: Record<
+              string,
+              DraftThreadState
+            > = {
               ...state.draftThreadsByThreadKey,
               [draftId]: nextDraftThread,
             };
@@ -1675,7 +1907,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               previousThreadKey !== null &&
               previousThreadKey !== draftId &&
               !isDraftThreadPromoting(previousDraftThread) &&
-              !composerDraftHasUserContent(state.draftsByThreadKey[previousThreadKey])
+              !composerDraftHasUserContent(
+                state.draftsByThreadKey[previousThreadKey],
+              )
             ) {
               delete nextDraftThreadsByThreadKey[previousThreadKey];
               if (state.draftsByThreadKey[previousThreadKey] !== undefined) {
@@ -1705,7 +1939,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 ? existing.worktreePath
                 : (options.worktreePath ?? null);
             const nextBranch =
-              options.branch === undefined ? existing.branch : (options.branch ?? null);
+              options.branch === undefined
+                ? existing.branch
+                : (options.branch ?? null);
             const nextStartFromOrigin =
               options.startFromOrigin === undefined
                 ? existing.startFromOrigin
@@ -1719,7 +1955,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               branch: nextBranch,
               worktreePath: nextWorktreePath,
               envMode:
-                options.envMode ?? (nextWorktreePath ? "worktree" : (existing.envMode ?? "local")),
+                options.envMode ??
+                (nextWorktreePath ? "worktree" : (existing.envMode ?? "local")),
               startFromOrigin: nextStartFromOrigin,
               promotedTo: existing.promotedTo ?? null,
             };
@@ -1729,7 +1966,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               nextDraftThread.worktreePath === existing.worktreePath &&
               nextDraftThread.envMode === existing.envMode &&
               nextDraftThread.startFromOrigin === existing.startFromOrigin &&
-              scopedThreadRefsEqual(nextDraftThread.promotedTo, existing.promotedTo);
+              scopedThreadRefsEqual(
+                nextDraftThread.promotedTo,
+                existing.promotedTo,
+              );
             if (isUnchanged) {
               return state;
             }
@@ -1751,7 +1991,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             if (!existing) {
               return state;
             }
-            const nextPromotedTo = promotedTo ?? scopeThreadRef(existing.threadId);
+            const nextPromotedTo =
+              promotedTo ?? scopeThreadRef(existing.threadId);
             if (scopedThreadRefsEqual(existing.promotedTo, nextPromotedTo)) {
               return state;
             }
@@ -1779,7 +2020,11 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             if (!existing || !isDraftThreadPromoting(existing)) {
               return state;
             }
-            return removeDraftThreadReferences(state, threadKey, existing.promotedTo ?? undefined);
+            return removeDraftThreadReferences(
+              state,
+              threadKey,
+              existing.promotedTo ?? undefined,
+            );
           });
         },
         clearDraftThread: (threadRef) => {
@@ -1788,9 +2033,11 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             return;
           }
           set((state) => {
-            const hasDraftThread = state.draftThreadsByThreadKey[threadKey] !== undefined;
+            const hasDraftThread =
+              state.draftThreadsByThreadKey[threadKey] !== undefined;
             const isLandingDraft = state.landingDraftThreadKey === threadKey;
-            const hasComposerDraft = state.draftsByThreadKey[threadKey] !== undefined;
+            const hasComposerDraft =
+              state.draftsByThreadKey[threadKey] !== undefined;
             if (!hasDraftThread && !isLandingDraft && !hasComposerDraft) {
               return state;
             }
@@ -1805,7 +2052,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               model.thinking !== undefined
                 ? model
                 : withThinking(model.model, state.stickyModel?.thinking);
-            return sameChoice(state.stickyModel, next) ? state : { stickyModel: next };
+            return sameChoice(state.stickyModel, next)
+              ? state
+              : { stickyModel: next };
           });
         },
         applyStickyState: (threadRef) => {
@@ -1817,11 +2066,17 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             const sticky = state.stickyModel;
             const existing = state.draftsByThreadKey[threadKey];
             const base = existing ?? createEmptyThreadDraft();
-            if (sameChoice(base.model, sticky) && base.modelExplicit === undefined) {
+            if (
+              sameChoice(base.model, sticky) &&
+              base.modelExplicit === undefined
+            ) {
               return state;
             }
             const { modelExplicit: _modelExplicit, ...retained } = base;
-            const nextDraft: ComposerThreadDraftState = { ...retained, model: sticky };
+            const nextDraft: ComposerThreadDraftState = {
+              ...retained,
+              model: sticky,
+            };
             const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
             if (shouldRemoveDraft(nextDraft)) {
               delete nextDraftsByThreadKey[threadKey];
@@ -1837,7 +2092,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             return;
           }
           set((state) => {
-            const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
+            const existing =
+              state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
             const nextDraft: ComposerThreadDraftState = {
               ...existing,
               prompt,
@@ -1857,14 +2113,23 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           if (!threadKey || !threadId) {
             return;
           }
-          const normalizedContexts = normalizeTerminalContextsForThread(threadId, contexts);
+          const normalizedContexts = normalizeTerminalContextsForThread(
+            threadId,
+            contexts,
+          );
           set((state) => {
-            const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
+            const existing =
+              state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
             const nextDraft: ComposerThreadDraftState = {
               ...existing,
               prompt: ensureInlineContextReferences(
                 existing.terminalContexts
-                  .filter((context) => !normalizedContexts.some((next) => next.id === context.id))
+                  .filter(
+                    (context) =>
+                      !normalizedContexts.some(
+                        (next) => next.id === context.id,
+                      ),
+                  )
                   .reduce(
                     (prompt, context) =>
                       removeInlineContextReference(
@@ -1914,7 +2179,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             const nextDraft: ComposerThreadDraftState = {
               ...restBase,
               model: nextModel,
-              ...(opts?.explicit === true ? { modelExplicit: true as const } : {}),
+              ...(opts?.explicit === true
+                ? { modelExplicit: true as const }
+                : {}),
             };
             const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
             if (shouldRemoveDraft(nextDraft)) {
@@ -1933,22 +2200,30 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           set((state) => {
             const existing = state.draftsByThreadKey[threadKey];
             const base = existing ?? createEmptyThreadDraft();
-            const nextModel: ModelChoice = { model: base.model?.model ?? options.model, thinking };
+            const nextModel: ModelChoice = {
+              model: base.model?.model ?? options.model,
+              thinking,
+            };
 
             let nextSticky = state.stickyModel;
             let nextThinkingByModel = state.stickyThinkingByModel;
             if (options.persistSticky === true) {
               // The sticky model stays; its thinking, and the thinking remembered for this model,
               // become the one picked.
-              const stickyModel = state.stickyModel?.model ?? base.model?.model ?? options.model;
+              const stickyModel =
+                state.stickyModel?.model ?? base.model?.model ?? options.model;
               nextSticky = { model: stickyModel, thinking };
-              nextThinkingByModel = { ...state.stickyThinkingByModel, [options.model]: thinking };
+              nextThinkingByModel = {
+                ...state.stickyThinkingByModel,
+                [options.model]: thinking,
+              };
             }
 
             if (
               sameChoice(base.model, nextModel) &&
               sameChoice(state.stickyModel, nextSticky) &&
-              state.stickyThinkingByModel[options.model] === nextThinkingByModel[options.model]
+              state.stickyThinkingByModel[options.model] ===
+                nextThinkingByModel[options.model]
             ) {
               return state;
             }
@@ -1968,7 +2243,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             return {
               draftsByThreadKey: nextDraftsByThreadKey,
               ...(options.persistSticky === true
-                ? { stickyModel: nextSticky, stickyThinkingByModel: nextThinkingByModel }
+                ? {
+                    stickyModel: nextSticky,
+                    stickyThinkingByModel: nextThinkingByModel,
+                  }
                 : {}),
             };
           });
@@ -1992,12 +2270,17 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           }
           let acceptedIds: string[] = [];
           set((state) => {
-            const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
-            const existingIds = new Set(existing.images.map((image) => image.id));
+            const existing =
+              state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
+            const existingIds = new Set(
+              existing.images.map((image) => image.id),
+            );
             const existingDedupKeys = new Set(
               existing.images.map((image) => composerImageDedupKey(image)),
             );
-            const acceptedPreviewUrls = new Set(existing.images.map((image) => image.previewUrl));
+            const acceptedPreviewUrls = new Set(
+              existing.images.map((image) => image.previewUrl),
+            );
             const dedupedIncoming: ComposerImageAttachment[] = [];
             for (const image of images) {
               const dedupKey = composerImageDedupKey(image);
@@ -2012,7 +2295,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 continue;
               }
               if (
-                existing.images.length + existing.files.length + dedupedIncoming.length >=
+                existing.images.length +
+                  existing.files.length +
+                  dedupedIncoming.length >=
                 PROVIDER_SEND_TURN_MAX_ATTACHMENTS
               ) {
                 if (!acceptedPreviewUrls.has(image.previewUrl)) {
@@ -2050,7 +2335,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           if (!existing) {
             return;
           }
-          const removedImage = existing.images.find((image) => image.id === imageId);
+          const removedImage = existing.images.find(
+            (image) => image.id === imageId,
+          );
           if (removedImage) {
             revokeObjectPreviewUrl(removedImage.previewUrl);
           }
@@ -2066,7 +2353,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 toKindScopedComposerContextId("image", imageId),
               ).prompt,
               images: current.images.filter((image) => image.id !== imageId),
-              nonPersistedImageIds: current.nonPersistedImageIds.filter((id) => id !== imageId),
+              nonPersistedImageIds: current.nonPersistedImageIds.filter(
+                (id) => id !== imageId,
+              ),
               persistedAttachments: current.persistedAttachments.filter(
                 (attachment) => attachment.id !== imageId,
               ),
@@ -2087,7 +2376,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           }
           let acceptedIds: string[] = [];
           set((state) => {
-            const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
+            const existing =
+              state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
             const knownIds = new Set(existing.files.map((file) => file.id));
             const knownFiles = new Map<string, ComposerFileAttachment>(
               existing.files.map((file) => [composerFileDedupKey(file), file]),
@@ -2109,7 +2399,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                       composerFileMatchesReattachMarker(candidate, file),
                   ));
               if (duplicate) {
-                if (composerFileNeedsReattach(duplicate) && !replacements.has(duplicate.id)) {
+                if (
+                  composerFileNeedsReattach(duplicate) &&
+                  !replacements.has(duplicate.id)
+                ) {
                   replacements.set(duplicate.id, file);
                   knownIds.add(file.id);
                   knownFiles.set(key, file);
@@ -2117,7 +2410,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 continue;
               }
               if (
-                existing.images.length + existing.files.length + accepted.length >=
+                existing.images.length +
+                  existing.files.length +
+                  accepted.length >=
                 PROVIDER_SEND_TURN_MAX_ATTACHMENTS
               ) {
                 break;
@@ -2130,19 +2425,30 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               return state;
             }
             acceptedIds = accepted.map((file) => file.id);
-            const retained = existing.files.map((file) => replacements.get(file.id) ?? file);
+            const retained = existing.files.map(
+              (file) => replacements.get(file.id) ?? file,
+            );
             const prompt =
               replacements.size === 0
                 ? existing.prompt
-                : replaceComposerContextReferences(existing.prompt, (occurrence) => {
-                    const original = existing.files.find(
-                      (file) => fileContextReference(file).contextId === occurrence.contextId,
-                    );
-                    const replacement = original ? replacements.get(original.id) : undefined;
-                    return replacement
-                      ? formatInlineContextReference(fileContextReference(replacement))
-                      : occurrence.source;
-                  });
+                : replaceComposerContextReferences(
+                    existing.prompt,
+                    (occurrence) => {
+                      const original = existing.files.find(
+                        (file) =>
+                          fileContextReference(file).contextId ===
+                          occurrence.contextId,
+                      );
+                      const replacement = original
+                        ? replacements.get(original.id)
+                        : undefined;
+                      return replacement
+                        ? formatInlineContextReference(
+                            fileContextReference(replacement),
+                          )
+                        : occurrence.source;
+                    },
+                  );
             return {
               draftsByThreadKey: {
                 ...state.draftsByThreadKey,
@@ -2151,7 +2457,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                   prompt: options?.appendReference
                     ? ensureInlineContextReferences(
                         prompt,
-                        [...accepted, ...replacements.values()].map(fileContextReference),
+                        [...accepted, ...replacements.values()].map(
+                          fileContextReference,
+                        ),
                       )
                     : prompt,
                   files: [...retained, ...accepted],
@@ -2197,7 +2505,11 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           set((state) => {
             const current = state.draftsByThreadKey[threadKey];
             const file = current?.files.find((entry) => entry.id === fileId);
-            if (!current || !file || file.uploadedAttachmentId === attachmentId) {
+            if (
+              !current ||
+              !file ||
+              file.uploadedAttachmentId === attachmentId
+            ) {
               return state;
             }
             return {
@@ -2233,7 +2545,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 [threadKey]: {
                   ...current,
                   files: current.files.map((entry) =>
-                    entry.id === fileId ? { ...entry, refused: true as const } : entry,
+                    entry.id === fileId
+                      ? { ...entry, refused: true as const }
+                      : entry,
                   ),
                 },
               },
@@ -2285,20 +2599,31 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           }
           let inserted = false;
           set((state) => {
-            const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
-            const normalizedContext = normalizeTerminalContextForThread(threadId, context);
+            const existing =
+              state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
+            const normalizedContext = normalizeTerminalContextForThread(
+              threadId,
+              context,
+            );
             if (!normalizedContext) {
               return state;
             }
             const dedupKey = terminalContextDedupKey(normalizedContext);
             if (
-              existing.terminalContexts.some((entry) => entry.id === normalizedContext.id) ||
-              existing.terminalContexts.some((entry) => terminalContextDedupKey(entry) === dedupKey)
+              existing.terminalContexts.some(
+                (entry) => entry.id === normalizedContext.id,
+              ) ||
+              existing.terminalContexts.some(
+                (entry) => terminalContextDedupKey(entry) === dedupKey,
+              )
             ) {
               return state;
             }
             inserted = true;
-            const boundedIndex = Math.max(0, Math.min(existing.terminalContexts.length, index));
+            const boundedIndex = Math.max(
+              0,
+              Math.min(existing.terminalContexts.length, index),
+            );
             const nextDraft: ComposerThreadDraftState = {
               ...existing,
               prompt,
@@ -2334,7 +2659,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           if (!threadKey || !threadId || contexts.length === 0) {
             return;
           }
-          const currentContexts = get().draftsByThreadKey[threadKey]?.terminalContexts ?? [];
+          const currentContexts =
+            get().draftsByThreadKey[threadKey]?.terminalContexts ?? [];
           const incoming = normalizeTerminalContextsForThread(threadId, [
             ...currentContexts,
             ...contexts,
@@ -2343,14 +2669,17 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           const placedAtCaret =
             options?.appendReference !== false &&
             options?.insertAtCaret !== false &&
-            (contextInsertionHandlers.get(threadKey)?.(incoming.map(terminalContextReference)) ??
+            (contextInsertionHandlers.get(threadKey)?.(
+              incoming.map(terminalContextReference),
+            ) ??
               false);
           set((state) => {
-            const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
-            const acceptedContexts = normalizeTerminalContextsForThread(threadId, [
-              ...existing.terminalContexts,
-              ...contexts,
-            ]).slice(existing.terminalContexts.length);
+            const existing =
+              state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
+            const acceptedContexts = normalizeTerminalContextsForThread(
+              threadId,
+              [...existing.terminalContexts, ...contexts],
+            ).slice(existing.terminalContexts.length);
             if (acceptedContexts.length === 0) {
               return state;
             }
@@ -2364,11 +2693,15 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                       ? existing.prompt
                       : ensureInlineContextReferences(
                           existing.prompt,
-                          [...existing.terminalContexts, ...acceptedContexts].map(
-                            terminalContextReference,
-                          ),
+                          [
+                            ...existing.terminalContexts,
+                            ...acceptedContexts,
+                          ].map(terminalContextReference),
                         ),
-                  terminalContexts: [...existing.terminalContexts, ...acceptedContexts],
+                  terminalContexts: [
+                    ...existing.terminalContexts,
+                    ...acceptedContexts,
+                  ],
                 },
               },
             };
@@ -2417,8 +2750,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               ...current,
               prompt: current.terminalContexts.reduce(
                 (prompt, context) =>
-                  removeInlineContextReference(prompt, terminalContextReference(context).contextId)
-                    .prompt,
+                  removeInlineContextReference(
+                    prompt,
+                    terminalContextReference(context).contextId,
+                  ).prompt,
                 current.prompt,
               ),
               terminalContexts: [],
@@ -2438,7 +2773,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           const reference = reviewCommentContextReference(comment);
           const current = get().draftsByThreadKey[threadKey];
           const alreadyPresent =
-            current?.reviewComments.some((entry) => entry.id === comment.id) ?? false;
+            current?.reviewComments.some((entry) => entry.id === comment.id) ??
+            false;
           const shouldPlaceReference =
             options?.appendReference !== false &&
             (!alreadyPresent || options?.allowDuplicateReference === true);
@@ -2449,7 +2785,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             options?.insertAtCaret !== false &&
             (contextInsertionHandlers.get(threadKey)?.([reference]) ?? false);
           set((state) => {
-            const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
+            const existing =
+              state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
             const reviewComments = existing.reviewComments.filter(
               (entry) => entry.id !== comment.id,
             );
@@ -2461,7 +2798,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                   prompt:
                     !shouldPlaceReference || placedAtCaret
                       ? existing.prompt
-                      : appendInlineContextReference(existing.prompt, reference),
+                      : appendInlineContextReference(
+                          existing.prompt,
+                          reference,
+                        ),
                   reviewComments: [...reviewComments, { ...comment }],
                 },
               },
@@ -2486,8 +2826,11 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             .filter(isReviewCommentContext)
             .map((comment) => ({ ...comment }));
           set((state) => {
-            const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
-            const retainedIds = new Set(reviewComments.map((comment) => comment.id));
+            const existing =
+              state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
+            const retainedIds = new Set(
+              reviewComments.map((comment) => comment.id),
+            );
             let prompt = existing.prompt;
             for (const previous of existing.reviewComments) {
               if (retainedIds.has(previous.id)) continue;
@@ -2502,7 +2845,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             );
             const nextDraft = { ...existing, prompt, reviewComments };
             const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
-            if (shouldRemoveDraft(nextDraft)) delete nextDraftsByThreadKey[threadKey];
+            if (shouldRemoveDraft(nextDraft))
+              delete nextDraftsByThreadKey[threadKey];
             else nextDraftsByThreadKey[threadKey] = nextDraft;
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
@@ -2527,9 +2871,14 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             options?.insertAtCaret !== false &&
             (contextInsertionHandlers.get(threadKey)?.(references) ?? false);
           set((state) => {
-            const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
-            const known = new Set(existing.threadContexts.map((record) => record.contextId));
-            const accepted = incoming.filter((record) => !known.has(record.contextId));
+            const existing =
+              state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
+            const known = new Set(
+              existing.threadContexts.map((record) => record.contextId),
+            );
+            const accepted = incoming.filter(
+              (record) => !known.has(record.contextId),
+            );
             if (accepted.length === 0) return state;
             return {
               draftsByThreadKey: {
@@ -2556,12 +2905,18 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             .filter(isThreadContextRecord)
             .map((record) => ({ ...record }));
           set((state) => {
-            const existing = state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
-            const retainedIds = new Set(threadContexts.map((record) => record.contextId));
+            const existing =
+              state.draftsByThreadKey[threadKey] ?? createEmptyThreadDraft();
+            const retainedIds = new Set(
+              threadContexts.map((record) => record.contextId),
+            );
             let prompt = existing.prompt;
             for (const previous of existing.threadContexts) {
               if (retainedIds.has(previous.contextId)) continue;
-              prompt = removeInlineContextReference(prompt, previous.contextId).prompt;
+              prompt = removeInlineContextReference(
+                prompt,
+                previous.contextId,
+              ).prompt;
             }
             prompt = ensureInlineContextReferences(
               prompt,
@@ -2569,7 +2924,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             );
             const nextDraft = { ...existing, prompt, threadContexts };
             const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
-            if (shouldRemoveDraft(nextDraft)) delete nextDraftsByThreadKey[threadKey];
+            if (shouldRemoveDraft(nextDraft))
+              delete nextDraftsByThreadKey[threadKey];
             else nextDraftsByThreadKey[threadKey] = nextDraft;
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
@@ -2580,8 +2936,11 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           set((state) => {
             const current = state.draftsByThreadKey[threadKey];
             if (!current) return state;
-            const reviewComments = current.reviewComments.filter((entry) => entry.id !== commentId);
-            if (reviewComments.length === current.reviewComments.length) return state;
+            const reviewComments = current.reviewComments.filter(
+              (entry) => entry.id !== commentId,
+            );
+            if (reviewComments.length === current.reviewComments.length)
+              return state;
             const nextDraft = {
               ...current,
               prompt: removeInlineContextReference(
@@ -2591,7 +2950,8 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               reviewComments,
             };
             const nextDraftsByThreadKey = { ...state.draftsByThreadKey };
-            if (shouldRemoveDraft(nextDraft)) delete nextDraftsByThreadKey[threadKey];
+            if (shouldRemoveDraft(nextDraft))
+              delete nextDraftsByThreadKey[threadKey];
             else nextDraftsByThreadKey[threadKey] = nextDraft;
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
@@ -2625,7 +2985,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           if (!threadKey) {
             return;
           }
-          const attachmentIdSet = new Set(attachments.map((attachment) => attachment.id));
+          const attachmentIdSet = new Set(
+            attachments.map((attachment) => attachment.id),
+          );
           set((state) => {
             const current = state.draftsByThreadKey[threadKey];
             if (!current) {
@@ -2725,12 +3087,18 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             if (!source) {
               return state;
             }
-            const destination = state.draftsByThreadKey[toKey] ?? createEmptyThreadDraft();
-            const destinationFileIds = new Set(destination.files.map((file) => file.id));
-            const destinationFileKeys = new Set(destination.files.map(composerFileDedupKey));
+            const destination =
+              state.draftsByThreadKey[toKey] ?? createEmptyThreadDraft();
+            const destinationFileIds = new Set(
+              destination.files.map((file) => file.id),
+            );
+            const destinationFileKeys = new Set(
+              destination.files.map(composerFileDedupKey),
+            );
             const transferableFiles = source.files.filter(
               (file) =>
-                (file.file !== null || file.uploadedAttachmentId !== undefined) &&
+                (file.file !== null ||
+                  file.uploadedAttachmentId !== undefined) &&
                 !destinationFileIds.has(file.id) &&
                 !destinationFileKeys.has(composerFileDedupKey(file)),
             );
@@ -2740,15 +3108,22 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                 destination.images.length -
                 destination.files.length,
             );
-            const movedImages = source.images.slice(0, remainingAttachmentSlots);
+            const movedImages = source.images.slice(
+              0,
+              remainingAttachmentSlots,
+            );
             const movedImageIds = new Set(movedImages.map((image) => image.id));
-            const retainedImages = source.images.filter((image) => !movedImageIds.has(image.id));
+            const retainedImages = source.images.filter(
+              (image) => !movedImageIds.has(image.id),
+            );
             const movedFiles = transferableFiles.slice(
               0,
               remainingAttachmentSlots - movedImages.length,
             );
             const movedFileIds = new Set(movedFiles.map((file) => file.id));
-            const retainedFiles = source.files.filter((file) => !movedFileIds.has(file.id));
+            const retainedFiles = source.files.filter(
+              (file) => !movedFileIds.has(file.id),
+            );
             const movedPrompt = ensureInlineContextReferences(
               stripInlineContextReferences(source.prompt),
               destination.terminalContexts.map(terminalContextReference),
@@ -2760,7 +3135,9 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               files: [...destination.files, ...movedFiles],
               nonPersistedImageIds: [
                 ...destination.nonPersistedImageIds,
-                ...source.nonPersistedImageIds.filter((imageId) => movedImageIds.has(imageId)),
+                ...source.nonPersistedImageIds.filter((imageId) =>
+                  movedImageIds.has(imageId),
+                ),
               ],
               persistedAttachments: [
                 ...destination.persistedAttachments,
@@ -2813,23 +3190,28 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
         const normalizedPersisted =
           normalizeCurrentPersistedComposerDraftStoreState(persistedState);
         const draftsByThreadKey = Object.fromEntries(
-          Object.entries(normalizedPersisted.draftsByThreadKey).map(([threadKey, draft]) => [
-            threadKey,
-            toHydratedThreadDraft(draft),
-          ]),
+          Object.entries(normalizedPersisted.draftsByThreadKey).map(
+            ([threadKey, draft]) => [threadKey, toHydratedThreadDraft(draft)],
+          ),
         );
         const draftThreadsByThreadKey = Object.fromEntries(
           Object.entries(normalizedPersisted.draftThreadsByThreadKey).map(
-            ([threadKey, draftThread]) => [threadKey, toHydratedDraftThreadState(draftThread)],
+            ([threadKey, draftThread]) => [
+              threadKey,
+              toHydratedDraftThreadState(draftThread),
+            ],
           ),
         ) as Record<string, DraftThreadState>;
         return {
           ...currentState,
           draftsByThreadKey,
           draftThreadsByThreadKey,
-          landingDraftThreadKey: normalizedPersisted.landingDraftThreadKey ?? null,
+          landingDraftThreadKey:
+            normalizedPersisted.landingDraftThreadKey ?? null,
           stickyModel: modelChoiceOf(normalizedPersisted.stickyModel),
-          stickyThinkingByModel: thinkingByModelOf(normalizedPersisted.stickyThinkingByModel),
+          stickyThinkingByModel: thinkingByModelOf(
+            normalizedPersisted.stickyThinkingByModel,
+          ),
         };
       },
     },
@@ -2842,11 +3224,18 @@ export const useComposerDraftStore = composerDraftStore;
 // `storage` event): the store reads its drafts again, once for the changes that came together.
 // What the person changed here a moment ago, still in the store's wait, is written first, so
 // that the read has it: read before, it would take back what they typed (K25).
-if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+if (
+  typeof window !== "undefined" &&
+  typeof window.addEventListener === "function"
+) {
   let reading = false;
   window.addEventListener("storage", (event) => {
     const key = event.key ?? "";
-    if (key !== COMPOSER_DRAFT_STORAGE_KEY && !key.startsWith(COMPOSER_DRAFT_KEY_PREFIX)) return;
+    if (
+      key !== COMPOSER_DRAFT_STORAGE_KEY &&
+      !key.startsWith(COMPOSER_DRAFT_KEY_PREFIX)
+    )
+      return;
     if (reading) return;
     reading = true;
     queueMicrotask(() => {
@@ -2860,7 +3249,9 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 export function subscribeComposerDraftModelReconciliation(input: {
   readonly registry: AtomRegistry.AtomRegistry;
   readonly threadRefsAtom: Atom.Atom<ReadonlyArray<ScopedThreadRef>>;
-  readonly threadShellAtom: (ref: ScopedThreadRef) => Atom.Atom<EnvironmentThreadShell | null>;
+  readonly threadShellAtom: (
+    ref: ScopedThreadRef,
+  ) => Atom.Atom<EnvironmentThreadShell | null>;
   /** How far the thread list is known: a draft's pick is only dropped against a live one. */
   readonly shellStatusAtom: Atom.Atom<string>;
 }): () => void {
@@ -2912,33 +3303,48 @@ export function subscribeComposerDraftModelReconciliation(input: {
   };
 }
 
-export function beginBackgroundDraftSubmissionByRef(threadRef: ScopedThreadRef): void {
+export function beginBackgroundDraftSubmissionByRef(
+  threadRef: ScopedThreadRef,
+): void {
   const threadKey = scopedThreadKey(threadRef);
   useComposerDraftStore.setState((state) => ({
-    backgroundSubmissionThreadKeys: { ...state.backgroundSubmissionThreadKeys, [threadKey]: true },
+    backgroundSubmissionThreadKeys: {
+      ...state.backgroundSubmissionThreadKeys,
+      [threadKey]: true,
+    },
   }));
 }
 
-export function clearBackgroundDraftSubmissionByRef(threadRef: ScopedThreadRef): void {
+export function clearBackgroundDraftSubmissionByRef(
+  threadRef: ScopedThreadRef,
+): void {
   const threadKey = scopedThreadKey(threadRef);
   useComposerDraftStore.setState((state) => {
     if (!state.backgroundSubmissionThreadKeys[threadKey]) {
       return state;
     }
-    const backgroundSubmissionThreadKeys = { ...state.backgroundSubmissionThreadKeys };
+    const backgroundSubmissionThreadKeys = {
+      ...state.backgroundSubmissionThreadKeys,
+    };
     delete backgroundSubmissionThreadKeys[threadKey];
     return { backgroundSubmissionThreadKeys };
   });
 }
 
-export function useBackgroundDraftSubmissionPending(threadRef: ScopedThreadRef | null): boolean {
+export function useBackgroundDraftSubmissionPending(
+  threadRef: ScopedThreadRef | null,
+): boolean {
   const threadKey = threadRef ? scopedThreadKey(threadRef) : null;
   return useComposerDraftStore(
-    (state) => threadKey !== null && state.backgroundSubmissionThreadKeys[threadKey] === true,
+    (state) =>
+      threadKey !== null &&
+      state.backgroundSubmissionThreadKeys[threadKey] === true,
   );
 }
 
-export function useComposerThreadDraft(threadRef: ComposerThreadTarget): ComposerThreadDraftState {
+export function useComposerThreadDraft(
+  threadRef: ComposerThreadTarget,
+): ComposerThreadDraftState {
   return useComposerDraftStore((state) => {
     return getComposerDraftState(state, threadRef) ?? EMPTY_THREAD_DRAFT;
   });
@@ -2951,13 +3357,19 @@ export function useThreadHasUnsentDraft(threadRef: ScopedThreadRef): boolean {
 }
 
 /** The model picked in this composer, if one was. */
-export function useComposerDraftModel(threadRef: ComposerThreadTarget): ModelChoice | null {
-  return useComposerDraftStore((state) => getComposerDraftState(state, threadRef)?.model ?? null);
+export function useComposerDraftModel(
+  threadRef: ComposerThreadTarget,
+): ModelChoice | null {
+  return useComposerDraftStore(
+    (state) => getComposerDraftState(state, threadRef)?.model ?? null,
+  );
 }
 
 export function markPromotedDraftThreadByRef(threadRef: ScopedThreadRef): void {
   const draftStore = useComposerDraftStore.getState();
-  for (const [draftId, draftThread] of Object.entries(draftStore.draftThreadsByThreadKey)) {
+  for (const [draftId, draftThread] of Object.entries(
+    draftStore.draftThreadsByThreadKey,
+  )) {
     if (draftThread.threadId === threadRef.threadId) {
       draftStore.markDraftThreadPromoting(DraftId.make(draftId), threadRef);
     }
@@ -2975,16 +3387,22 @@ export function restoreFailedDraftThread(
       [draftId]: {
         ...(state.draftThreadsByThreadKey[draftId] ?? draftThread),
         threadId,
-        ...(threadId !== draftThread.threadId ? { createdAt: new Date().toISOString() } : {}),
+        ...(threadId !== draftThread.threadId
+          ? { createdAt: new Date().toISOString() }
+          : {}),
         promotedTo: null,
       },
     },
   }));
 }
 
-export function finalizePromotedDraftThreadByRef(threadRef: ScopedThreadRef): void {
+export function finalizePromotedDraftThreadByRef(
+  threadRef: ScopedThreadRef,
+): void {
   const draftStore = useComposerDraftStore.getState();
-  for (const [draftId, draftThread] of Object.entries(draftStore.draftThreadsByThreadKey)) {
+  for (const [draftId, draftThread] of Object.entries(
+    draftStore.draftThreadsByThreadKey,
+  )) {
     const promotedRef = draftThread.promotedTo;
     const matches = promotedRef
       ? promotedRef.threadId === threadRef.threadId

@@ -1,7 +1,10 @@
 import { FileIcon, FolderIcon } from "~/lib/icons";
 import { memo, useInsertionEffect } from "react";
 
-import { ensurePierreIconSprite, resolvePierreIconForEntry } from "../../pierre-icons";
+import {
+  ensurePierreIconSprite,
+  resolvePierreIconForEntry,
+} from "../../pierre-icons";
 import { cn } from "~/lib/utils";
 
 const ICON_COLORS: Record<string, readonly [light: string, dark: string]> = {
@@ -67,7 +70,11 @@ export const PierreEntryIcon = memo(function PierreEntryIcon(props: {
   className?: string;
 }) {
   useInsertionEffect(ensurePierreIconSprite, []);
-  const icon = resolvePierreIconForEntry(props.pathValue, props.kind, props.mimeType);
+  const icon = resolvePierreIconForEntry(
+    props.pathValue,
+    props.kind,
+    props.mimeType,
+  );
 
   if (!icon) {
     return props.kind === "directory" ? (

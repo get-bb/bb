@@ -108,7 +108,8 @@ const quote = (word: string) => `'${word.replace(/'/g, `'\\''`)}'`;
 /** Start a shell on a tty of its own. */
 export function nodePty(options: PtyOptions & { home: string }): Pty {
   const backing = ptyBacking();
-  if (backing === "none") throw new Error("This computer cannot open a terminal.");
+  if (backing === "none")
+    throw new Error("This computer cannot open a terminal.");
   const shell = options.shell ?? process.env.SHELL ?? "bash";
   const size = [String(options.cols), String(options.rows)];
   const [command, args] =
@@ -144,7 +145,9 @@ export function nodePty(options: PtyOptions & { home: string }): Pty {
       if (!ended) child.kill("SIGHUP");
     },
     onData(listener) {
-      child.stdout!.on("data", (chunk: Buffer) => listener(new Uint8Array(chunk)));
+      child.stdout!.on("data", (chunk: Buffer) =>
+        listener(new Uint8Array(chunk)),
+      );
     },
     onExit(listener) {
       const done = (code: number | null, signal: string | null) => {

@@ -8,7 +8,9 @@ type Module<P> = { readonly default: ComponentType<P> };
  * fallback until 300 ms after the fallback was shown, so a chunk that arrives in 50 ms still
  * costs 300 ms, and an effect that asks the server for something waits that long to run.
  */
-export function lazyWithPreload<P extends object>(load: () => Promise<Module<P>>) {
+export function lazyWithPreload<P extends object>(
+  load: () => Promise<Module<P>>,
+) {
   let loaded: ComponentType<P> | undefined;
   let loading: Promise<Module<P>> | undefined;
   const preload = (): Promise<Module<P>> =>

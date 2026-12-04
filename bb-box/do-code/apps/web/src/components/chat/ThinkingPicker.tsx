@@ -6,14 +6,21 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { ChoiceMenu, type ChoiceMenuGroup } from "../common/ChoiceMenu";
 import { cn } from "~/lib/utils";
-import { THINKING_TITLE, thinkingLabel, type ThinkingLevel } from "../../models";
+import {
+  THINKING_TITLE,
+  thinkingLabel,
+  type ThinkingLevel,
+} from "../../models";
 import {
   ComposerControl,
   ComposerControlChevron,
   ComposerControlIcon,
   type ComposerControlSize,
 } from "./ComposerControl";
-import { composerFloatingLayerProps, useComposerMenuProps } from "./composerEventScope";
+import {
+  composerFloatingLayerProps,
+  useComposerMenuProps,
+} from "./composerEventScope";
 import { useComposerMenuState } from "./useComposerMenuState";
 
 /** The menu's id for the thinking group (the "reasoning effort" option). */
@@ -48,7 +55,9 @@ export function thinkingMenuGroup(choice: ThinkingChoice): ChoiceMenuGroup {
     options: choice.levels.map((level) => ({
       value: level,
       label: thinkingLabel(level),
-      ...(level === choice.defaultThinking ? { endContent: <DefaultBadge /> } : {}),
+      ...(level === choice.defaultThinking
+        ? { endContent: <DefaultBadge /> }
+        : {}),
       isDisabled: false,
     })),
   };
@@ -70,7 +79,12 @@ export function nextThinking(
     [current, defaultThinking]
       .map((value) => ordered.findIndex((level) => level === value))
       .find((index) => index >= 0) ?? -1;
-  return [...ordered.slice(position + 1), ...ordered.slice(0, Math.max(position, 0))][0] ?? null;
+  return (
+    [
+      ...ordered.slice(position + 1),
+      ...ordered.slice(0, Math.max(position, 0)),
+    ][0] ?? null
+  );
 }
 
 export const ThinkingPicker = memo(function ThinkingPicker({
@@ -95,7 +109,9 @@ export const ThinkingPicker = memo(function ThinkingPicker({
   if (levels.length === 0) {
     return null;
   }
-  const groups = [thinkingMenuGroup({ levels, thinking, defaultThinking, onChange })];
+  const groups = [
+    thinkingMenuGroup({ levels, thinking, defaultThinking, onChange }),
+  ];
   const triggerLabel = thinking === undefined ? "" : thinkingLabel(thinking);
 
   return (
@@ -111,7 +127,9 @@ export const ThinkingPicker = memo(function ThinkingPicker({
             {...triggerProps}
             disabled={disabled}
             aria-label={triggerLabel}
-            data-composer-shortcut={isComposerOwned ? "composer.effort" : undefined}
+            data-composer-shortcut={
+              isComposerOwned ? "composer.effort" : undefined
+            }
             size={size}
             className={cn("shrink-0 whitespace-nowrap", triggerClassName)}
           >

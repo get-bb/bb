@@ -74,7 +74,9 @@ export function previewColorsOf(
   return card.previews.find((preview) => preview.mode === mode)?.colors ?? null;
 }
 
-export function getThemeCardDefinition(theme: ThemeDefinition): ThemeCardDefinition {
+export function getThemeCardDefinition(
+  theme: ThemeDefinition,
+): ThemeCardDefinition {
   return {
     id: theme.id,
     label: theme.label,
@@ -168,7 +170,11 @@ export function ThemePreviewCircles({
         return (
           <Tooltip
             key={mode}
-            content={mode === "light" ? "Use for light mode only" : "Use for dark mode only"}
+            content={
+              mode === "light"
+                ? "Use for light mode only"
+                : "Use for dark mode only"
+            }
           >
             <button
               aria-label={`Use ${label} ${mode} mode`}
@@ -189,7 +195,9 @@ export function ThemePreviewCircles({
                   <span
                     aria-hidden
                     className="pointer-events-none absolute inset-0 rounded-full"
-                    style={{ boxShadow: "inset 0 0 0 2px var(--color-text-primary)" }}
+                    style={{
+                      boxShadow: "inset 0 0 0 2px var(--color-text-primary)",
+                    }}
                   />
                   <span
                     aria-hidden

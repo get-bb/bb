@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { environmentThemeDefinition, publishedThemeDefinitions } from "./useEnvironmentTheme";
+import {
+  environmentThemeDefinition,
+  publishedThemeDefinitions,
+} from "./useEnvironmentTheme";
 import {
   getDefaultThemeColors,
   getThemeDefinition,
@@ -41,7 +44,9 @@ describe("environment themes", () => {
       colors: { terminalSelection: "#292e42", error: "#f7768e" },
     });
 
-    expect(overridden.colors.terminalSelection).not.toBe(generated.colors.terminalSelection);
+    expect(overridden.colors.terminalSelection).not.toBe(
+      generated.colors.terminalSelection,
+    );
     expect(overridden.colors.error).not.toBe(generated.colors.error);
     expect(overridden.colors.sidebar).toBe(generated.colors.sidebar);
   });
@@ -84,11 +89,17 @@ describe("environment themes", () => {
       { ...NIGHTFALL_THEME, id: "dark", name: "Impostor Dark" },
     ]);
 
-    expect(definitions.map((definition) => definition.id)).toEqual(["nightfall"]);
+    expect(definitions.map((definition) => definition.id)).toEqual([
+      "nightfall",
+    ]);
   });
 
   it("drops published palettes with no usable colors", () => {
-    const theme = { id: "invalid", name: "Invalid", appearance: "dark" } as const;
+    const theme = {
+      id: "invalid",
+      name: "Invalid",
+      appearance: "dark",
+    } as const;
     const definitions = publishedThemeDefinitions([
       { ...theme, colors: { canvas: "not-a-color" } },
       { ...theme, id: "unknown-roles", colors: { futureRole: "#ffffff" } },
@@ -110,7 +121,11 @@ describe("environment themes", () => {
       {
         ...theme,
         id: "partial",
-        colors: { canvas: "not-a-color", text: "#ffffff", futureRole: "#ffffff" },
+        colors: {
+          canvas: "not-a-color",
+          text: "#ffffff",
+          futureRole: "#ffffff",
+        },
       },
       {
         ...theme,
@@ -142,7 +157,10 @@ describe("environment themes", () => {
   it("marks only the pure seeded form as managed", () => {
     expect(environmentThemeDefinition(NIGHTFALL_THEME).managed).toBe(true);
     expect(
-      environmentThemeDefinition({ ...NIGHTFALL_THEME, colors: { error: "#f7768e" } }).managed,
+      environmentThemeDefinition({
+        ...NIGHTFALL_THEME,
+        colors: { error: "#f7768e" },
+      }).managed,
     ).toBeUndefined();
     expect(
       environmentThemeDefinition({

@@ -25,7 +25,10 @@ function createRuntimeCommand<R, ER, W, A, E>(
   runtime: Atom.AtomRuntime<R, ER>,
   options: {
     readonly label: string;
-    readonly execute: (input: W, registry: AtomRegistry.AtomRegistry) => Effect.Effect<A, E, R>;
+    readonly execute: (
+      input: W,
+      registry: AtomRegistry.AtomRegistry,
+    ) => Effect.Effect<A, E, R>;
     readonly scheduler?: AtomCommandScheduler;
     readonly concurrency?: AtomCommandConcurrency<W>;
   },
@@ -40,7 +43,10 @@ function createRuntimeCommand<R, ER, W, A, E>(
           const atom = runtime
             .atom(options.execute(input, registry))
             .pipe(Atom.withLabel(options.label));
-          return executeAtomQuery(registry, atom, { reportDefect: false, reportFailure: false });
+          return executeAtomQuery(registry, atom, {
+            reportDefect: false,
+            reportFailure: false,
+          });
         });
       } catch (defect) {
         return AsyncResult.failure(Cause.die(defect));
@@ -51,14 +57,18 @@ function createRuntimeCommand<R, ER, W, A, E>(
 
 describe("settleAsyncResult", () => {
   it("preserves successful values and typed failures", async () => {
-    const success = await settleAsyncResult(() => Promise.resolve(Exit.succeed("done")));
+    const success = await settleAsyncResult(() =>
+      Promise.resolve(Exit.succeed("done")),
+    );
     expect(AsyncResult.isSuccess(success)).toBe(true);
     if (AsyncResult.isSuccess(success)) {
       expect(success.value).toBe("done");
     }
 
     const expectedFailure = new Error("request failed");
-    const failure = await settleAsyncResult(() => Promise.resolve(Exit.fail(expectedFailure)));
+    const failure = await settleAsyncResult(() =>
+      Promise.resolve(Exit.fail(expectedFailure)),
+    );
     expect(AsyncResult.isFailure(failure)).toBe(true);
     if (AsyncResult.isFailure(failure)) {
       expect(Cause.hasDies(failure.cause)).toBe(false);
@@ -78,7 +88,9 @@ describe("settleAsyncResult", () => {
     }
 
     const rejectedDefect = new Error("rejected defect");
-    const rejected = await settleAsyncResult<void, never>(() => Promise.reject(rejectedDefect));
+    const rejected = await settleAsyncResult<void, never>(() =>
+      Promise.reject(rejectedDefect),
+    );
     expect(AsyncResult.isFailure(rejected)).toBe(true);
     if (AsyncResult.isFailure(rejected)) {
       expect(Cause.hasDies(rejected.cause)).toBe(true);
@@ -122,7 +134,11 @@ describe("atom command result helpers", () => {
       },
     };
 
-    await executeAtomCommand(() => Promise.resolve(Exit.fail("nope")), { label: "save" }, reporter);
+    await executeAtomCommand(
+      () => Promise.resolve(Exit.fail("nope")),
+      { label: "save" },
+      reporter,
+    );
     await executeAtomCommand(
       () => Promise.resolve(Exit.fail("ignored")),
       { label: "quiet save", reportFailure: false },
@@ -250,8 +266,16 @@ describe("runtime command runner", () => {
     secondLatch.openUnsafe();
     firstLatch.openUnsafe();
 
-    expect(await first).toMatchObject({ _tag: "Success", value: "first", waiting: false });
-    expect(await second).toMatchObject({ _tag: "Success", value: "second", waiting: false });
+    expect(await first).toMatchObject({
+      _tag: "Success",
+      value: "first",
+      waiting: false,
+    });
+    expect(await second).toMatchObject({
+      _tag: "Success",
+      value: "second",
+      waiting: false,
+    });
     registry.dispose();
   });
 
@@ -298,7 +322,10 @@ describe("runtime command runner", () => {
       label: "test.single-flight",
       concurrency: { mode: "singleFlight", key: (key: string) => key },
       execute: () =>
-        Effect.sync(() => executions++).pipe(Effect.andThen(latch.await), Effect.as("done")),
+        Effect.sync(() => executions++).pipe(
+          Effect.andThen(latch.await),
+          Effect.as("done"),
+        ),
     });
     const registry = AtomRegistry.make();
 
@@ -306,8 +333,16 @@ describe("runtime command runner", () => {
     const second = command.run(registry, "same");
     latch.openUnsafe();
 
-    expect(await first).toMatchObject({ _tag: "Success", value: "done", waiting: false });
-    expect(await second).toMatchObject({ _tag: "Success", value: "done", waiting: false });
+    expect(await first).toMatchObject({
+      _tag: "Success",
+      value: "done",
+      waiting: false,
+    });
+    expect(await second).toMatchObject({
+      _tag: "Success",
+      value: "done",
+      waiting: false,
+    });
     expect(executions).toBe(1);
     registry.dispose();
   });
@@ -333,9 +368,21 @@ describe("runtime command runner", () => {
     const third = command.run(registry, 3);
     firstLatch.openUnsafe();
 
-    expect(await first).toMatchObject({ _tag: "Success", value: 1, waiting: false });
-    expect(await second).toMatchObject({ _tag: "Success", value: 3, waiting: false });
-    expect(await third).toMatchObject({ _tag: "Success", value: 3, waiting: false });
+    expect(await first).toMatchObject({
+      _tag: "Success",
+      value: 1,
+      waiting: false,
+    });
+    expect(await second).toMatchObject({
+      _tag: "Success",
+      value: 3,
+      waiting: false,
+    });
+    expect(await third).toMatchObject({
+      _tag: "Success",
+      value: 3,
+      waiting: false,
+    });
     expect(executed).toEqual([1, 3]);
     registry.dispose();
   });

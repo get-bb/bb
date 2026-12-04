@@ -1,4 +1,8 @@
-import type { EnvironmentMachineKind, VcsRef, ProjectId } from "@do-code/shared/types";
+import type {
+  EnvironmentMachineKind,
+  VcsRef,
+  ProjectId,
+} from "@do-code/shared/types";
 import * as Schema from "effect/Schema";
 import { sanitizeNewRefName } from "@do-code/shared/git";
 import { toSortableTimestamp } from "../lib/threadSort";
@@ -18,9 +22,14 @@ export interface EnvironmentOption {
 export const EnvMode = Schema.Literals(["local", "worktree"]);
 export type EnvMode = typeof EnvMode.Type;
 
-const GENERIC_LOCAL_ENVIRONMENT_LABELS = new Set(["local", "local environment"]);
+const GENERIC_LOCAL_ENVIRONMENT_LABELS = new Set([
+  "local",
+  "local environment",
+]);
 
-function normalizeDisplayLabel(value: string | null | undefined): string | null {
+function normalizeDisplayLabel(
+  value: string | null | undefined,
+): string | null {
   const trimmed = value?.trim();
   return trimmed && trimmed.length > 0 ? trimmed : null;
 }
@@ -63,7 +72,9 @@ export function shouldShowComposerContextStrip(input: {
   return (
     input.hasActiveProject &&
     (input.isDraftHeroState || input.persistInActiveThreads) &&
-    (input.isGitRepo || input.showEnvironmentIndicator || input.hostsRestingComposerControls)
+    (input.isGitRepo ||
+      input.showEnvironmentIndicator ||
+      input.hostsRestingComposerControls)
   );
 }
 
@@ -77,7 +88,8 @@ export function resolveContextStripLabelsCompact(input: {
   availableWidth: number;
 }): boolean {
   return input.compact
-    ? input.neededWidth > input.availableWidth - CONTEXT_STRIP_COMPACT_EXPAND_HYSTERESIS_PX
+    ? input.neededWidth >
+        input.availableWidth - CONTEXT_STRIP_COMPACT_EXPAND_HYSTERESIS_PX
     : input.neededWidth > input.availableWidth;
 }
 
@@ -85,7 +97,9 @@ export function resolveEnvModeLabel(mode: EnvMode): string {
   return mode === "worktree" ? "New worktree" : "Current checkout";
 }
 
-export function resolveCurrentWorkspaceLabel(activeWorktreePath: string | null): string {
+export function resolveCurrentWorkspaceLabel(
+  activeWorktreePath: string | null,
+): string {
   return activeWorktreePath ? "Current worktree" : resolveEnvModeLabel("local");
 }
 
@@ -94,7 +108,9 @@ export function resolveLockedWorkspaceLabel(
   effectiveEnvMode: EnvMode,
 ): string {
   if (activeWorktreePath) return "Worktree";
-  return effectiveEnvMode === "worktree" ? resolveEnvModeLabel("worktree") : "Local checkout";
+  return effectiveEnvMode === "worktree"
+    ? resolveEnvModeLabel("worktree")
+    : "Local checkout";
 }
 
 export interface PreviousWorktreeSeed {
@@ -111,7 +127,11 @@ export function resolvePreviousWorktreeSeed(input: {
   }>;
   currentWorktreePath: string | null;
 }): PreviousWorktreeSeed | null {
-  let latest: { branch: string | null; worktreePath: string; updatedAt: number } | null = null;
+  let latest: {
+    branch: string | null;
+    worktreePath: string;
+    updatedAt: number;
+  } | null = null;
   for (const thread of input.threads) {
     if (
       !thread.worktreePath ||
@@ -132,11 +152,17 @@ export function resolvePreviousWorktreeSeed(input: {
       };
     }
   }
-  return latest === null ? null : { branch: latest.branch, worktreePath: latest.worktreePath };
+  return latest === null
+    ? null
+    : { branch: latest.branch, worktreePath: latest.worktreePath };
 }
 
-export function resolvePreviousWorktreeLabel(seed: PreviousWorktreeSeed): string {
-  return seed.branch ? `Previous worktree (${seed.branch})` : "Previous worktree";
+export function resolvePreviousWorktreeLabel(
+  seed: PreviousWorktreeSeed,
+): string {
+  return seed.branch
+    ? `Previous worktree (${seed.branch})`
+    : "Previous worktree";
 }
 
 export function resolveEffectiveEnvMode(input: {
@@ -145,7 +171,12 @@ export function resolveEffectiveEnvMode(input: {
   draftThreadEnvMode: EnvMode | undefined;
   preparingWorktree?: boolean;
 }): EnvMode {
-  const { activeWorktreePath, hasServerThread, draftThreadEnvMode, preparingWorktree } = input;
+  const {
+    activeWorktreePath,
+    hasServerThread,
+    draftThreadEnvMode,
+    preparingWorktree,
+  } = input;
   if (!hasServerThread) {
     if (activeWorktreePath) {
       return "local";
@@ -176,7 +207,8 @@ export function resolveBranchToolbarValue(input: {
   activeThreadBranch: string | null;
   currentGitBranch: string | null;
 }): string | null {
-  const { envMode, activeWorktreePath, activeThreadBranch, currentGitBranch } = input;
+  const { envMode, activeWorktreePath, activeThreadBranch, currentGitBranch } =
+    input;
   if (envMode === "worktree" && !activeWorktreePath) {
     return activeThreadBranch ?? currentGitBranch;
   }
@@ -213,7 +245,9 @@ export function resolveBranchToolbarPrBranch(input: {
   activeThreadBranch: string | null;
   resolvedActiveBranch: string | null;
 }): string | null {
-  return input.activeThreadBranch === input.resolvedActiveBranch ? input.activeThreadBranch : null;
+  return input.activeThreadBranch === input.resolvedActiveBranch
+    ? input.activeThreadBranch
+    : null;
 }
 
 export function resolveBranchSelectionTarget(input: {
@@ -230,13 +264,16 @@ export function resolveBranchSelectionTarget(input: {
   if (refName.worktreePath) {
     return {
       checkoutCwd: refName.worktreePath,
-      nextWorktreePath: refName.worktreePath === activeProjectCwd ? null : refName.worktreePath,
+      nextWorktreePath:
+        refName.worktreePath === activeProjectCwd ? null : refName.worktreePath,
       reuseExistingWorktree: true,
     };
   }
 
   const nextWorktreePath =
-    activeWorktreePath !== null && refName.isDefault ? null : activeWorktreePath;
+    activeWorktreePath !== null && refName.isDefault
+      ? null
+      : activeWorktreePath;
 
   return {
     checkoutCwd: nextWorktreePath ?? activeProjectCwd,

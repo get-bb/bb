@@ -1,5 +1,12 @@
 import { InfoIcon } from "~/lib/icons";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { cn } from "~/lib/utils";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -29,10 +36,16 @@ export type ComposerBannerStackContent = Pick<
   "id" | "variant" | "priority"
 > & { readonly content: ReactNode };
 
-type ComposerBannerStackEntry = ComposerBannerStackItem | ComposerBannerStackContent;
+type ComposerBannerStackEntry =
+  | ComposerBannerStackItem
+  | ComposerBannerStackContent;
 
 function bannerPriority(item: ComposerBannerStackEntry) {
-  if (item.priority === "urgent" || item.variant === "error" || item.variant === "warning") {
+  if (
+    item.priority === "urgent" ||
+    item.variant === "error" ||
+    item.variant === "warning"
+  ) {
     return 0;
   }
   if (item.priority === "activity") {
@@ -47,17 +60,24 @@ interface ComposerBannerStackProps {
   readonly attachedAbove?: ReactNode;
 }
 
-export function ComposerBannerStack({ className, items, attachedAbove }: ComposerBannerStackProps) {
+export function ComposerBannerStack({
+  className,
+  items,
+  attachedAbove,
+}: ComposerBannerStackProps) {
   const [stackExpanded, setStackExpanded] = useState(false);
   const noticesRef = useRef<HTMLDivElement>(null);
   const peekRef = useRef<HTMLButtonElement>(null);
   const expandedItemsRef = useRef<HTMLDivElement>(null);
   const pendingFocusRef = useRef<"peek" | "notice" | null>(null);
   const expandedItemsId = useId();
-  const [requestedExitingItemId, setExitingItemId] = useState<string | null>(null);
+  const [requestedExitingItemId, setExitingItemId] = useState<string | null>(
+    null,
+  );
   const dismissTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exitingItemId =
-    requestedExitingItemId !== null && items.some((item) => item.id === requestedExitingItemId)
+    requestedExitingItemId !== null &&
+    items.some((item) => item.id === requestedExitingItemId)
       ? requestedExitingItemId
       : null;
 
@@ -80,14 +100,18 @@ export function ComposerBannerStack({ className, items, attachedAbove }: Compose
       const firstControl = expandedItemsRef.current?.querySelector<HTMLElement>(
         'button:not(:disabled), a[href], input:not(:disabled), [tabindex="0"]',
       );
-      (firstControl ?? expandedItemsRef.current)?.focus({ preventScroll: true });
+      (firstControl ?? expandedItemsRef.current)?.focus({
+        preventScroll: true,
+      });
     } else if (!stackExpanded && pendingFocusRef.current === "peek") {
       pendingFocusRef.current = null;
       peekRef.current?.focus({ preventScroll: true });
     }
   }, [stackExpanded]);
 
-  const orderedItems = items.toSorted((a, b) => bannerPriority(a) - bannerPriority(b));
+  const orderedItems = items.toSorted(
+    (a, b) => bannerPriority(a) - bannerPriority(b),
+  );
   const frontItem = orderedItems[0];
   if (!frontItem) {
     return (
@@ -133,7 +157,8 @@ export function ComposerBannerStack({ className, items, attachedAbove }: Compose
             setStackExpanded(true);
           }}
           onPointerLeave={(event) => {
-            if (!event.currentTarget.contains(document.activeElement)) setStackExpanded(false);
+            if (!event.currentTarget.contains(document.activeElement))
+              setStackExpanded(false);
           }}
           onBlurCapture={(event) => {
             if (
@@ -165,7 +190,9 @@ export function ComposerBannerStack({ className, items, attachedAbove }: Compose
                 pendingFocusRef.current = "notice";
                 setStackExpanded(true);
               }}
-              className={cn(stackExpanded && "pointer-events-none invisible opacity-0")}
+              className={cn(
+                stackExpanded && "pointer-events-none invisible opacity-0",
+              )}
             />
           ) : null}
           <div
@@ -270,19 +297,26 @@ function NoticeText({
     const measure = () => {
       // Ignore the space taken by the details button itself so it cannot
       // sustain its own overflow after the text would otherwise fit.
-      const recoveredWidth = detailsRef.current ? detailsRef.current.offsetWidth + 4 : 0;
+      const recoveredWidth = detailsRef.current
+        ? detailsRef.current.offsetWidth + 4
+        : 0;
       const hidden = getComputedStyle(text).position === "absolute";
       setShowDetails(
         hidden ||
           [text, ...text.querySelectorAll("*")].some(
-            (element) => element.scrollWidth > element.clientWidth + recoveredWidth,
+            (element) =>
+              element.scrollWidth > element.clientWidth + recoveredWidth,
           ),
       );
     };
     measure();
     const stopObserving = observeResize(text, measure);
     const mutations = new MutationObserver(measure);
-    mutations.observe(text, { childList: true, subtree: true, characterData: true });
+    mutations.observe(text, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
     return () => {
       stopObserving();
       mutations.disconnect();
@@ -319,7 +353,10 @@ function NoticeText({
   );
 }
 
-const BANNER_STATUS: Record<ComposerBannerVariant, "error" | "warning" | "success" | null> = {
+const BANNER_STATUS: Record<
+  ComposerBannerVariant,
+  "error" | "warning" | "success" | null
+> = {
   default: null,
   info: null,
   success: "success",
@@ -423,7 +460,9 @@ function ComposerBannerStackAlert({
           </ComposerBanner.Actions>
         ) : null}
       </ComposerBanner.Row>
-      {item.children ? <ComposerBanner.Children>{item.children}</ComposerBanner.Children> : null}
+      {item.children ? (
+        <ComposerBanner.Children>{item.children}</ComposerBanner.Children>
+      ) : null}
     </ComposerBanner.Root>
   );
 }

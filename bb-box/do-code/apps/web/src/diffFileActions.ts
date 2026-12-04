@@ -1,5 +1,8 @@
 import type { ScopedThreadRef } from "@do-code/shared/types";
-import { isWindowsAbsolutePath, normalizeProjectPathForComparison } from "@do-code/shared/path";
+import {
+  isWindowsAbsolutePath,
+  normalizeProjectPathForComparison,
+} from "@do-code/shared/path";
 
 import { useRightPanelStore } from "./rightPanelStore";
 
@@ -10,8 +13,14 @@ interface OpenDiffFilePrimaryActionInput {
   readonly repositoryRoot?: string | undefined;
 }
 
-function normalizedRelativePathSegments(filePath: string): ReadonlyArray<string> | null {
-  if (filePath.startsWith("/") || isWindowsAbsolutePath(filePath) || /^[a-zA-Z]:/.test(filePath)) {
+function normalizedRelativePathSegments(
+  filePath: string,
+): ReadonlyArray<string> | null {
+  if (
+    filePath.startsWith("/") ||
+    isWindowsAbsolutePath(filePath) ||
+    /^[a-zA-Z]:/.test(filePath)
+  ) {
     return null;
   }
 
@@ -29,8 +38,10 @@ function repositoryRelativeWorkspaceSegments(
 ): ReadonlyArray<string> | null {
   if (!workspaceRoot || !repositoryRoot) return null;
 
-  const normalizedWorkspaceRoot = normalizeProjectPathForComparison(workspaceRoot);
-  const normalizedRepositoryRoot = normalizeProjectPathForComparison(repositoryRoot);
+  const normalizedWorkspaceRoot =
+    normalizeProjectPathForComparison(workspaceRoot);
+  const normalizedRepositoryRoot =
+    normalizeProjectPathForComparison(repositoryRoot);
   if (normalizedWorkspaceRoot === normalizedRepositoryRoot) return [];
 
   const separator = normalizedRepositoryRoot.includes("\\") ? "\\" : "/";
@@ -67,7 +78,9 @@ export function resolveDiffPathForWorkspace(input: {
   const belongsToWorkspace = workspaceSegments.every((segment, index) => {
     const candidate = fileSegments[index];
     if (candidate === undefined) return false;
-    return caseInsensitive ? candidate.toLowerCase() === segment : candidate === segment;
+    return caseInsensitive
+      ? candidate.toLowerCase() === segment
+      : candidate === segment;
   });
   if (!belongsToWorkspace) return null;
 
@@ -89,5 +102,6 @@ export function openDiffFilePrimaryAction({
   if (!workspaceFilePath) return;
 
   // Outside a thread there is nowhere to open it: the server has no editor.
-  if (threadRef) useRightPanelStore.getState().openFile(threadRef, workspaceFilePath);
+  if (threadRef)
+    useRightPanelStore.getState().openFile(threadRef, workspaceFilePath);
 }

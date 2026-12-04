@@ -13,8 +13,18 @@
 import type { ThreadState } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { fakeGithub } from "../../../do-code/plugins/test/fake-github.ts";
-import { cleanUp, type Person, type Running, withTwo } from "../../../platform/test/platform.ts";
-import { online, startDaemon, stopDaemons, Via } from "../../machines/test/helpers.ts";
+import {
+  cleanUp,
+  type Person,
+  type Running,
+  withTwo,
+} from "../../../platform/test/platform.ts";
+import {
+  online,
+  startDaemon,
+  stopDaemons,
+  Via,
+} from "../../machines/test/helpers.ts";
 import { serversComputer, withComputer } from "./computer.ts";
 import { Client, echoEnv, requestId, settled, toolsOf } from "./helpers.ts";
 
@@ -52,7 +62,10 @@ beforeAll(async () => {
   await serversComputer(platform, people.ada, ws, true);
   // Bea's own computer, where her own threads work.
   const viaBea = new Via(platform, people.bea, ws);
-  const enrolled = await viaBea.ok("enroll", { name: "bea-laptop", requestId: "bea-laptop" });
+  const enrolled = await viaBea.ok("enroll", {
+    name: "bea-laptop",
+    requestId: "bea-laptop",
+  });
   startDaemon(enrolled.server, enrolled.token);
   await online(viaBea, (one) => one.id === enrolled.machine.id);
   ada = new Client(platform, people.ada, ws);
@@ -76,7 +89,11 @@ async function thread(client: Client) {
 }
 
 /** Have `client` ask the agent to run `command` in `threadId`, and answer what it printed. */
-async function run(client: Client, threadId: string, command: string): Promise<string> {
+async function run(
+  client: Client,
+  threadId: string,
+  command: string,
+): Promise<string> {
   const view = await client.follow(threadId);
   const before = toolsOf(view.state!).length;
   await client.ok("threads.send", {
@@ -155,9 +172,9 @@ describe("stored credentials", () => {
     const names = async (client: Client, scope: string) => {
       const listed = await client.ok("credentials.list", { scope });
       expect(JSON.stringify(listed)).not.toMatch(/secret|own file|shared-1/);
-      return (listed as { items: { name?: string; path?: string }[] }).items.map(
-        (item) => item.name ?? item.path,
-      );
+      return (
+        listed as { items: { name?: string; path?: string }[] }
+      ).items.map((item) => item.name ?? item.path);
     };
     expect(await names(ada, "personal")).toEqual(["ADA_KEY", "~/.ada-file"]);
     expect(await names(bea, "personal")).toEqual(["BEA_KEY"]);
@@ -168,11 +185,15 @@ describe("stored credentials", () => {
     const look =
       'echo "ada=${#ADA_KEY} bea=${#BEA_KEY} shared=${#SHARED_KEY}"; test -f ~/.ada-file && echo file=yes || echo file=no';
     const shared = await thread(ada);
-    expect(await run(ada, shared, look)).toContain("ada=0 bea=0 shared=0\nfile=no");
+    expect(await run(ada, shared, look)).toContain(
+      "ada=0 bea=0 shared=0\nfile=no",
+    );
     // Bea reads Ada's thread and cannot make it run anything.
     await beaSends(shared, `/tool bash ${JSON.stringify({ command: look })}`);
     const hers = await thread(bea);
-    expect(await run(bea, hers, look)).toContain("ada=0 bea=0 shared=0\nfile=no");
+    expect(await run(bea, hers, look)).toContain(
+      "ada=0 bea=0 shared=0\nfile=no",
+    );
     // And the agent is told so.
     const view = await ada.follow(shared);
     const before = view.state!.messages.length;
@@ -198,23 +219,33 @@ describe("stored credentials", () => {
       value: "asked-value",
       inject: "ask",
     })) as { item: { id: string } };
-    expect(await run(ada, shared, 'echo "asked=${#ASKED_KEY}"')).toContain("asked=0");
+    expect(await run(ada, shared, 'echo "asked=${#ASKED_KEY}"')).toContain(
+      "asked=0",
+    );
     const state = (await ada.ok("threads.state", { threadId: shared })) as {
       requests?: { id: string; kind?: string }[];
     };
-    expect(state.requests?.find((one) => JSON.stringify(one).includes("ASKED_KEY"))).toBe(
-      undefined,
-    );
+    expect(
+      state.requests?.find((one) => JSON.stringify(one).includes("ASKED_KEY")),
+    ).toBe(undefined);
     await ada.ok("credentials.remove", { scope: "personal", id: askedItem.id });
   });
 });
 
 describe("GitHub", () => {
   test("a member's own GitHub serves her own threads; in Ada's thread she is refused, from the page and in words", async () => {
-    expect(await ada.ok("github.connect", { token: ADA_GH })).toMatchObject({ login: "ada-gh" });
-    expect(await bea.ok("github.connect", { token: BEA_GH })).toMatchObject({ login: "bea-gh" });
-    expect(await bea.ok("github.connection", {})).toMatchObject({ login: "bea-gh" });
-    expect(JSON.stringify(await ada.ok("github.connection", {}))).not.toContain(ADA_GH);
+    expect(await ada.ok("github.connect", { token: ADA_GH })).toMatchObject({
+      login: "ada-gh",
+    });
+    expect(await bea.ok("github.connect", { token: BEA_GH })).toMatchObject({
+      login: "bea-gh",
+    });
+    expect(await bea.ok("github.connection", {})).toMatchObject({
+      login: "bea-gh",
+    });
+    expect(JSON.stringify(await ada.ok("github.connection", {}))).not.toContain(
+      ADA_GH,
+    );
 
     const shared = await thread(ada);
     expect(await ada.ok("github.status", { threadId: shared })).toEqual({
@@ -222,7 +253,9 @@ describe("GitHub", () => {
       login: "ada-gh",
     });
     // Whom Ada's thread acts as on GitHub is hers to ask; Bea's own thread is Bea's.
-    expect((await refusal(bea, "github.status", { threadId: shared })).message).toBe(ONLY_ADA);
+    expect(
+      (await refusal(bea, "github.status", { threadId: shared })).message,
+    ).toBe(ONLY_ADA);
     const hers = await thread(bea);
     expect(await bea.ok("github.status", { threadId: hers })).toEqual({
       connected: true,
@@ -252,16 +285,23 @@ describe("GitHub", () => {
       requested_reviewers: [],
     });
     // Bea cannot make Ada's thread act on GitHub: from the page, or through its agent.
-    expect((await refusal(bea, "github.track", { threadId: shared, url: pull })).message).toBe(
-      ONLY_ADA,
+    expect(
+      (await refusal(bea, "github.track", { threadId: shared, url: pull }))
+        .message,
+    ).toBe(ONLY_ADA);
+    expect(
+      (await refusal(bea, "github.openPullRequest", { threadId: shared }))
+        .message,
+    ).toBe(ONLY_ADA);
+    await beaSends(
+      shared,
+      `/tool pull_request ${JSON.stringify({ action: "track", url: pull })}`,
     );
-    expect((await refusal(bea, "github.openPullRequest", { threadId: shared })).message).toBe(
-      ONLY_ADA,
-    );
-    await beaSends(shared, `/tool pull_request ${JSON.stringify({ action: "track", url: pull })}`);
     // Ada tracks it: read as her, from GitHub.
     const seen = gh.seen.length;
-    expect(await ada.ok("github.track", { threadId: shared, url: pull })).toMatchObject({
+    expect(
+      await ada.ok("github.track", { threadId: shared, url: pull }),
+    ).toMatchObject({
       kind: "pull-request",
     });
     expect(gh.seen.slice(seen).map((one) => one.login)).toContain("ada-gh");
@@ -271,7 +311,11 @@ describe("GitHub", () => {
       items: [{ title: "A change" }],
     });
     await bea.ok("github.disconnect", {});
-    expect(await bea.ok("github.connection", {})).toMatchObject({ connected: false });
-    expect(await ada.ok("github.connection", {})).toMatchObject({ login: "ada-gh" });
+    expect(await bea.ok("github.connection", {})).toMatchObject({
+      connected: false,
+    });
+    expect(await ada.ok("github.connection", {})).toMatchObject({
+      login: "ada-gh",
+    });
   });
 });

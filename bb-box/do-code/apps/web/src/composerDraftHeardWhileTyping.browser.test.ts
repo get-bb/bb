@@ -30,15 +30,27 @@ describe("A draft heard from elsewhere while the person types", () => {
     // Typed here, in the store's wait.
     store.setPrompt(mine, "Mine, typed just now");
     // The other draft, changed elsewhere, comes in as kept.ts says it.
-    const heard = frameStorage.getItem(keyOf(theirs))!.replace('"Before"', '"After"');
+    const heard = frameStorage
+      .getItem(keyOf(theirs))!
+      .replace('"Before"', '"After"');
     frameStorage.setItem(keyOf(theirs), heard);
-    window.dispatchEvent(new StorageEvent("storage", { key: keyOf(theirs), newValue: heard }));
+    window.dispatchEvent(
+      new StorageEvent("storage", { key: keyOf(theirs), newValue: heard }),
+    );
     await wait(0);
-    expect([promptOf(mine), promptOf(theirs)]).toEqual(["Mine, typed just now", "After"]);
+    expect([promptOf(mine), promptOf(theirs)]).toEqual([
+      "Mine, typed just now",
+      "After",
+    ]);
 
     await wait(WRITTEN_MS);
-    expect([promptOf(mine), promptOf(theirs)]).toEqual(["Mine, typed just now", "After"]);
-    expect(frameStorage.getItem(keyOf(mine))).toContain('"prompt":"Mine, typed just now"');
+    expect([promptOf(mine), promptOf(theirs)]).toEqual([
+      "Mine, typed just now",
+      "After",
+    ]);
+    expect(frameStorage.getItem(keyOf(mine))).toContain(
+      '"prompt":"Mine, typed just now"',
+    );
     expect(frameStorage.getItem(keyOf(theirs))).toContain('"prompt":"After"');
 
     store.clearComposerContent(mine);

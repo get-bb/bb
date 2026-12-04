@@ -1,7 +1,10 @@
 import type { ModelOption, ModelSource } from "@do-code/protocol";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { registerBunOAuthFlows } from "@earendil-works/pi-ai/bun-oauth";
-import { getSupportedThinkingLevels, type Provider } from "@earendil-works/pi-ai/models";
+import {
+  getSupportedThinkingLevels,
+  type Provider,
+} from "@earendil-works/pi-ai/models";
 import { antLingProvider } from "@earendil-works/pi-ai/providers/ant-ling";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { azureProvider } from "@earendil-works/pi-ai/providers/azure";
@@ -56,7 +59,9 @@ registerBunOAuthFlows();
  * `extraModels` are models the deployment's settings add to a provider's own list
  * (`extra-models.ts`).
  */
-export function modelProviders(extraModels: readonly string[] = []): Provider[] {
+export function modelProviders(
+  extraModels: readonly string[] = [],
+): Provider[] {
   const first = [
     anthropicProvider(),
     openaiProvider(),
@@ -128,7 +133,8 @@ const FEATURED = new Set([
   "google",
   "xai",
 ]);
-export const isFeatured = (provider: Pick<Provider, "id">) => FEATURED.has(provider.id);
+export const isFeatured = (provider: Pick<Provider, "id">) =>
+  FEATURED.has(provider.id);
 
 /** A provider as it is named to people. pi marks one as older, which is not part of its name. */
 export const nameOf = (provider: Pick<Provider, "name">) =>

@@ -1,5 +1,8 @@
 import { frameStorage } from "@do-code/client/frameStorage";
-import { ComposerContextRecord, ForwardCompatibleArray } from "@do-code/shared/types";
+import {
+  ComposerContextRecord,
+  ForwardCompatibleArray,
+} from "@do-code/shared/types";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 
@@ -38,7 +41,9 @@ const PersistedPromptStashState = Schema.Struct({
 });
 type PersistedPromptStashState = typeof PersistedPromptStashState.Type;
 
-const decodePersistedPromptStashState = Schema.decodeUnknownSync(PersistedPromptStashState);
+const decodePersistedPromptStashState = Schema.decodeUnknownSync(
+  PersistedPromptStashState,
+);
 
 /**
  * `pendingImageCount` only has meaning within the session that wrote it: the
@@ -77,7 +82,10 @@ export function partitionStashAttachments(
   const droppedNames: string[] = [];
   let usedChars = 0;
   for (const attachment of attachments) {
-    if (usedChars + attachment.dataUrl.length > MAX_STASH_ENTRY_ATTACHMENT_CHARS) {
+    if (
+      usedChars + attachment.dataUrl.length >
+      MAX_STASH_ENTRY_ATTACHMENT_CHARS
+    ) {
       droppedNames.push(attachment.name);
       continue;
     }
@@ -112,7 +120,10 @@ function persistEntries(entries: ReadonlyArray<PromptStashEntry>): {
     );
     return { written: true, durable: storageIsDurable };
   } catch (error) {
-    console.error("[PROMPT-STASH] Could not persist stash (storage quota?).", error);
+    console.error(
+      "[PROMPT-STASH] Could not persist stash (storage quota?).",
+      error,
+    );
     return { written: false, durable: false };
   }
 }
@@ -124,7 +135,9 @@ function readPersistedEntries(): ReadonlyArray<PromptStashEntry> | null {
     const parsed: unknown = JSON.parse(raw);
     const state = (parsed as { state?: unknown } | null)?.state;
     if (!state) return null;
-    return clearOrphanedPendingImages(decodePersistedPromptStashState(state).entries);
+    return clearOrphanedPendingImages(
+      decodePersistedPromptStashState(state).entries,
+    );
   } catch {
     return null;
   }
@@ -146,7 +159,10 @@ interface PromptStashStoreState {
    * `durable` is false when the removal could not be persisted, meaning a
    * reload would resurrect the entry.
    */
-  takeEntry: (entryId: string) => { entry: PromptStashEntry | null; durable: boolean };
+  takeEntry: (entryId: string) => {
+    entry: PromptStashEntry | null;
+    durable: boolean;
+  };
   /**
    * Returns attached=false when the entry is gone (restored or deleted while
    * encoding was still running) so the caller can tell the user their images
@@ -162,48 +178,56 @@ interface PromptStashStoreState {
   ) => { attached: boolean; durable: boolean };
 }
 
-export const usePromptStashStore = create<PromptStashStoreState>()((set, get) => ({
-  entries: [],
-  stashEntry: (entry) => {
-    const nextEntries = [entry, ...get().entries];
-    const evicted = nextEntries.length > MAX_STASH_ENTRIES ? (nextEntries.pop() ?? null) : null;
-    const { written, durable } = persistEntries(nextEntries);
-    // A rejected write must not leave the entry visible either: the caller
-    // keeps the composer intact on failure, so a stashed copy would
-    // duplicate the prompt. Eviction likewise only sticks on success.
-    if (!written) {
-      return { evicted: null, written: false, durable: false };
-    }
-    set(() => ({ entries: nextEntries }));
-    return { evicted, written: true, durable };
-  },
-  takeEntry: (entryId) => {
-    const entries = get().entries;
-    const entry = entries.find((candidate) => candidate.id === entryId) ?? null;
-    if (!entry) return { entry: null, durable: true };
-    const nextEntries = entries.filter((candidate) => candidate.id !== entryId);
-    const { durable } = persistEntries(nextEntries);
-    set(() => ({ entries: nextEntries }));
-    return { entry, durable };
-  },
-  finalizeEntryImages: (entryId, images) => {
-    const entries = get().entries;
-    const index = entries.findIndex((candidate) => candidate.id === entryId);
-    const existing = index === -1 ? undefined : entries[index];
-    if (!existing) return { attached: false, durable: true };
-    const nextEntries = [...entries];
-    nextEntries[index] = {
-      ...existing,
-      attachments: images.attachments,
-      droppedImageNames: images.droppedImageNames,
-      unreadableImageNames: images.unreadableImageNames,
-      pendingImageCount: 0,
-    };
-    const { durable } = persistEntries(nextEntries);
-    set(() => ({ entries: nextEntries }));
-    return { attached: true, durable };
-  },
-}));
+export const usePromptStashStore = create<PromptStashStoreState>()(
+  (set, get) => ({
+    entries: [],
+    stashEntry: (entry) => {
+      const nextEntries = [entry, ...get().entries];
+      const evicted =
+        nextEntries.length > MAX_STASH_ENTRIES
+          ? (nextEntries.pop() ?? null)
+          : null;
+      const { written, durable } = persistEntries(nextEntries);
+      // A rejected write must not leave the entry visible either: the caller
+      // keeps the composer intact on failure, so a stashed copy would
+      // duplicate the prompt. Eviction likewise only sticks on success.
+      if (!written) {
+        return { evicted: null, written: false, durable: false };
+      }
+      set(() => ({ entries: nextEntries }));
+      return { evicted, written: true, durable };
+    },
+    takeEntry: (entryId) => {
+      const entries = get().entries;
+      const entry =
+        entries.find((candidate) => candidate.id === entryId) ?? null;
+      if (!entry) return { entry: null, durable: true };
+      const nextEntries = entries.filter(
+        (candidate) => candidate.id !== entryId,
+      );
+      const { durable } = persistEntries(nextEntries);
+      set(() => ({ entries: nextEntries }));
+      return { entry, durable };
+    },
+    finalizeEntryImages: (entryId, images) => {
+      const entries = get().entries;
+      const index = entries.findIndex((candidate) => candidate.id === entryId);
+      const existing = index === -1 ? undefined : entries[index];
+      if (!existing) return { attached: false, durable: true };
+      const nextEntries = [...entries];
+      nextEntries[index] = {
+        ...existing,
+        attachments: images.attachments,
+        droppedImageNames: images.droppedImageNames,
+        unreadableImageNames: images.unreadableImageNames,
+        pendingImageCount: 0,
+      };
+      const { durable } = persistEntries(nextEntries);
+      set(() => ({ entries: nextEntries }));
+      return { attached: true, durable };
+    },
+  }),
+);
 
 {
   const persisted = readPersistedEntries();

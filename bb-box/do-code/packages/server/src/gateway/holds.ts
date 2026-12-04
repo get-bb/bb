@@ -62,7 +62,8 @@ export class ReaderHolds {
         "SELECT thread_id, token FROM docode_thread_holds",
       );
       // Whatever change wrote it was made or never will be: its revokes may go.
-      for (const row of rows) this.#entry(row.thread_id).tokens.set(row.token, true);
+      for (const row of rows)
+        this.#entry(row.thread_id).tokens.set(row.token, true);
       this.#loaded = true;
       for (const threadId of this.#held.keys()) void this.#settle(threadId);
     })().catch((error: unknown) => {
@@ -92,7 +93,10 @@ export class ReaderHolds {
    * before it, and its revokes are asked for after it. Answers once every thread is released,
    * or after `REVOKE_WAIT_MS` with the holds kept and the revokes still being asked.
    */
-  async change<T>(threadIds: readonly string[], work: () => Promise<T>): Promise<T> {
+  async change<T>(
+    threadIds: readonly string[],
+    work: () => Promise<T>,
+  ): Promise<T> {
     if (threadIds.length === 0) return work();
     await this.load();
     const token = randomBytes(8).toString("hex");
@@ -152,7 +156,9 @@ export class ReaderHolds {
     let failures = 0;
     try {
       while (!this.#closed) {
-        const ready = [...entry.tokens].filter(([, made]) => made).map(([token]) => token);
+        const ready = [...entry.tokens]
+          .filter(([, made]) => made)
+          .map(([token]) => token);
         // A change still being made: its end starts this again.
         if (ready.length === 0) return;
         try {
@@ -176,7 +182,9 @@ export class ReaderHolds {
         } catch (error) {
           if (failures === 0) this.#platform.onReport?.(error);
         }
-        await this.#sleep(REVOKE_RETRY_MS[Math.min(failures, REVOKE_RETRY_MS.length - 1)]!);
+        await this.#sleep(
+          REVOKE_RETRY_MS[Math.min(failures, REVOKE_RETRY_MS.length - 1)]!,
+        );
         failures++;
       }
     } finally {
@@ -197,13 +205,17 @@ export class ReaderHolds {
         return false;
       }
     };
-    const thread = await db.get("SELECT 1 AS one FROM docode_threads WHERE id = ?", threadId);
+    const thread = await db.get(
+      "SELECT 1 AS one FROM docode_threads WHERE id = ?",
+      threadId,
+    );
     if (thread === undefined) return ask(null, "This thread is gone.");
     let all = true;
     // Each on its own: one the platform did not take holds up nobody after it.
     for (const { id: userId } of await listPeople(db)) {
       if ((await threadAccess(db, userId, threadId)) !== undefined) continue;
-      if (!(await ask(userId, "This thread is no longer yours to read."))) all = false;
+      if (!(await ask(userId, "This thread is no longer yours to read.")))
+        all = false;
     }
     return all;
   }

@@ -27,7 +27,8 @@ describe("runAttachmentUploadCycle", () => {
     const result = await runAttachmentUploadCycle({
       place: place("pending-1"),
       remove,
-      resolveUploadUrl: (relativeUrl) => `https://environment.test${relativeUrl}`,
+      resolveUploadUrl: (relativeUrl) =>
+        `https://environment.test${relativeUrl}`,
       transport: (url) => {
         transferred.push(url);
         return { done: Promise.resolve(), abort: () => {} };
@@ -35,7 +36,9 @@ describe("runAttachmentUploadCycle", () => {
     });
 
     expect(result).toEqual({ status: "uploaded", attachmentId: "pending-1" });
-    expect(transferred).toEqual(["https://environment.test/api/attachments/upload/pending-1"]);
+    expect(transferred).toEqual([
+      "https://environment.test/api/attachments/upload/pending-1",
+    ]);
   });
 
   it("deletes the fresh mint when the caller cancels at onMinted", async () => {
@@ -50,7 +53,10 @@ describe("runAttachmentUploadCycle", () => {
       onMinted: () => "cancel",
     });
 
-    expect(result).toEqual({ status: "cancelled", attachmentId: "pending-cancelled" });
+    expect(result).toEqual({
+      status: "cancelled",
+      attachmentId: "pending-cancelled",
+    });
     expect(removeCalls).toEqual(["pending-cancelled"]);
   });
 
@@ -94,7 +100,8 @@ describe("verifyPersistedAttachmentUpload", () => {
       verifyPersistedAttachmentUpload({
         registry: liveRegistry,
         linkOf: () => assetUrlAtom,
-        isMissing: (error) => error instanceof Error && error.message === "missing",
+        isMissing: (error) =>
+          error instanceof Error && error.message === "missing",
         attachmentId: "pending-1",
       });
 
@@ -120,15 +127,23 @@ describe("a refused place or link", () => {
         throw new Error("transport must not run without a place");
       },
     });
-    expect(result).toEqual({ status: "failed", step: "mint", attachmentId: null, error: refusal });
+    expect(result).toEqual({
+      status: "failed",
+      step: "mint",
+      attachmentId: null,
+      error: refusal,
+    });
   });
 
   it("says an upload whose link is refused as missing is missing", async () => {
-    const missing = Atom.make(Effect.fail(new Error("missing"))).pipe(Atom.keepAlive);
+    const missing = Atom.make(Effect.fail(new Error("missing"))).pipe(
+      Atom.keepAlive,
+    );
     const verdict = await verifyPersistedAttachmentUpload({
       registry: AtomRegistry.make(),
       linkOf: () => missing,
-      isMissing: (error) => error instanceof Error && error.message === "missing",
+      isMissing: (error) =>
+        error instanceof Error && error.message === "missing",
       attachmentId: "pending-1",
     });
     expect(verdict).toEqual({ status: "missing" });
@@ -138,9 +153,9 @@ describe("a refused place or link", () => {
 describe("file attachment limits", () => {
   it("clamps the advertised limit to the turn contract cap", () => {
     expect(clampFileAttachmentUploadBytes(1024)).toBe(1024);
-    expect(clampFileAttachmentUploadBytes(PROVIDER_SEND_TURN_MAX_FILE_BYTES * 2)).toBe(
-      PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-    );
+    expect(
+      clampFileAttachmentUploadBytes(PROVIDER_SEND_TURN_MAX_FILE_BYTES * 2),
+    ).toBe(PROVIDER_SEND_TURN_MAX_FILE_BYTES);
   });
 
   it("formats attachment row sizes", () => {

@@ -10,12 +10,12 @@ the backend and of the web app; their numbers are the ones below.
 
 ## What comes over, and what does not
 
-| | |
-|---|---|
-| Comes over | The durable agents (the thread actor on pi-durable, its queue, tools and history), the 28 built-in features (machines, approvals, git, GitHub, credentials, model sign-ins, skills, memory, schedules, sub-threads and the rest), and the web app |
-| Removed | The plugin system as a way to extend Do Code: the sandboxed runner, installed and repository plugins, extensions, on/off choices (about 8,700 lines). Channels (people and the agent talking in channels and direct messages). Cloudflare support, Litestream and cold eviction. The desktop app and the command line |
-| Replaced by the platform | Accounts, sign-in, sessions, workspaces, teams, invitations and roles. One bb box server is one workspace, and it is the platform's: Do Code has none of its own (decision 7) |
-| Moves to the shell | Do Code's outer rail. The shell's rail is modelled on it, built with Astryx like the app, and holds the apps and bb box's settings; an app reaches its own places (Do Code's Search and Settings) from inside its own frame. No counts |
+|                          |                                                                                                                                                                                                                                                                                                                       |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Comes over               | The durable agents (the thread actor on pi-durable, its queue, tools and history), the 28 built-in features (machines, approvals, git, GitHub, credentials, model sign-ins, skills, memory, schedules, sub-threads and the rest), and the web app                                                                     |
+| Removed                  | The plugin system as a way to extend Do Code: the sandboxed runner, installed and repository plugins, extensions, on/off choices (about 8,700 lines). Channels (people and the agent talking in channels and direct messages). Cloudflare support, Litestream and cold eviction. The desktop app and the command line |
+| Replaced by the platform | Accounts, sign-in, sessions, workspaces, teams, invitations and roles. One bb box server is one workspace, and it is the platform's: Do Code has none of its own (decision 7)                                                                                                                                         |
+| Moves to the shell       | Do Code's outer rail. The shell's rail is modelled on it, built with Astryx like the app, and holds the apps and bb box's settings; an app reaches its own places (Do Code's Search and Settings) from inside its own frame. No counts                                                                                |
 
 ## Decisions
 
@@ -172,12 +172,12 @@ say which computers are offline, and whose.
 
 Deferred, not deleted: the code comes over and waits.
 
-| Left out | Until then |
-|---|---|
-| Push notifications | Notices in the app only |
-| Remote MCP connectors | None; their OAuth return needs the platform's open routes |
-| Do Code's own MCP server, API tokens, webhooks | No calls from outside a browser |
-| Profile pictures | Initials |
+| Left out                                       | Until then                                                |
+| ---------------------------------------------- | --------------------------------------------------------- |
+| Push notifications                             | Notices in the app only                                   |
+| Remote MCP connectors                          | None; their OAuth return needs the platform's open routes |
+| Do Code's own MCP server, API tokens, webhooks | No calls from outside a browser                           |
+| Profile pictures                               | Initials                                                  |
 
 Deleted (the cut): what Do Code had of its own for reaching computers, now that Machines holds
 them. Its sandboxes (Daytona, Modal, a process on the server), its own pairing and enrolling of
@@ -195,11 +195,11 @@ that wrote it reads as an ordinary tool call, "Plan", in the work log. The colum
 
 ## Order of work
 
-| # | Slice | Ends with |
-|---|---|---|
-| 0 | Carry the backend in and cut Cloudflare, Channels and the plugin system | Do Code's own server starts from this repository and its kept tests pass |
-| 1 | A thread through the platform; the web app's first cut in the frame | Create a thread, run a tool with the echo model, see it live; the Inbox and one thread drawn in the sandbox |
-| 2 | Threads as Do Code has them: rename, title, pin, archive, settle, snooze, unread, watch, delete, private and shared, the queue, older messages, drafts and the page's own settings kept by the backend; uploads once the platform signs links | Two members, one private thread, a removal |
-| 3 | Links and pages: pictures, files, visuals, panels | A signed link that works with no token and stops when access does |
-| 4 | Machines: terminal, files, diff, git, paired computers | A thread works in a sandbox; a second computer pairs |
-| 5 | The rest of the agent: credentials, GitHub, memory, skills, schedules (model sign-ins came early, after slice 1) | Their tests pass through the platform |
+| #   | Slice                                                                                                                                                                                                                                         | Ends with                                                                                                   |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 0   | Carry the backend in and cut Cloudflare, Channels and the plugin system                                                                                                                                                                       | Do Code's own server starts from this repository and its kept tests pass                                    |
+| 1   | A thread through the platform; the web app's first cut in the frame                                                                                                                                                                           | Create a thread, run a tool with the echo model, see it live; the Inbox and one thread drawn in the sandbox |
+| 2   | Threads as Do Code has them: rename, title, pin, archive, settle, snooze, unread, watch, delete, private and shared, the queue, older messages, drafts and the page's own settings kept by the backend; uploads once the platform signs links | Two members, one private thread, a removal                                                                  |
+| 3   | Links and pages: pictures, files, visuals, panels                                                                                                                                                                                             | A signed link that works with no token and stops when access does                                           |
+| 4   | Machines: terminal, files, diff, git, paired computers                                                                                                                                                                                        | A thread works in a sandbox; a second computer pairs                                                        |
+| 5   | The rest of the agent: credentials, GitHub, memory, skills, schedules (model sign-ins came early, after slice 1)                                                                                                                              | Their tests pass through the platform                                                                       |

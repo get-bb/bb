@@ -7,7 +7,11 @@ import type {
 } from "@pierre/trees";
 
 import { resolveFileDiffPath } from "~/lib/diffRendering";
-import { basenameOfPath, resolvePierreIconForEntry, FILE_TREE_ICONS } from "~/pierre-icons";
+import {
+  basenameOfPath,
+  resolvePierreIconForEntry,
+  FILE_TREE_ICONS,
+} from "~/pierre-icons";
 
 export interface DiffFileTreeEntry {
   readonly path: string;
@@ -36,7 +40,10 @@ export function diffFileTreeEntries(
     const path = resolveFileDiffPath(file);
     const status = toGitStatus(file);
     const previous = statusByPath.get(path);
-    statusByPath.set(path, previous === undefined || previous === status ? status : "modified");
+    statusByPath.set(
+      path,
+      previous === undefined || previous === status ? status : "modified",
+    );
   }
   return [...statusByPath].map(([path, status]) => ({ path, status }));
 }
@@ -47,10 +54,14 @@ export function diffFileTreeModel(paths: ReadonlyArray<string>) {
   const directories = new Set(collectDirectoryPaths(paths));
   // Icon overrides match basenames case-insensitively, so aliases must also avoid
   // real names in other directories, including names that already contain the suffix.
-  const occupiedNames = new Set(paths.flatMap((path) => path.toLowerCase().split("/")));
+  const occupiedNames = new Set(
+    paths.flatMap((path) => path.toLowerCase().split("/")),
+  );
   const selectionByModelPath = new Map<string, string>();
   const modelBySelectionPath = new Map<string, string>();
-  const byFileName: FileTreeIconConfig["byFileName"] = { ...FILE_TREE_ICONS.byFileName };
+  const byFileName: FileTreeIconConfig["byFileName"] = {
+    ...FILE_TREE_ICONS.byFileName,
+  };
   const modelPaths = paths.map((path) => {
     if (!directories.has(`${path}/`)) return path;
     let modelPath = path;
@@ -66,13 +77,19 @@ export function diffFileTreeModel(paths: ReadonlyArray<string>) {
   });
   return {
     paths: modelBySelectionPath.size === 0 ? paths : modelPaths,
-    selectionPath: (modelPath: string) => selectionByModelPath.get(modelPath) ?? modelPath,
+    selectionPath: (modelPath: string) =>
+      selectionByModelPath.get(modelPath) ?? modelPath,
     modelPath: (path: string) => modelBySelectionPath.get(path) ?? path,
-    icons: modelBySelectionPath.size === 0 ? FILE_TREE_ICONS : { ...FILE_TREE_ICONS, byFileName },
+    icons:
+      modelBySelectionPath.size === 0
+        ? FILE_TREE_ICONS
+        : { ...FILE_TREE_ICONS, byFileName },
   };
 }
 
-export function collectDirectoryPaths(paths: ReadonlyArray<string>): ReadonlyArray<string> {
+export function collectDirectoryPaths(
+  paths: ReadonlyArray<string>,
+): ReadonlyArray<string> {
   const directories = new Set<string>();
   for (const path of paths) {
     const segments = path.split("/");
@@ -85,7 +102,9 @@ export function collectDirectoryPaths(paths: ReadonlyArray<string>): ReadonlyArr
   return [...directories];
 }
 
-export function diffFileTreePositions(paths: ReadonlyArray<string>): ReadonlyMap<string, number> {
+export function diffFileTreePositions(
+  paths: ReadonlyArray<string>,
+): ReadonlyMap<string, number> {
   const positions = new Map<string, number>();
   paths.forEach((path, index) => {
     positions.set(path, index);
@@ -141,7 +160,8 @@ export function buildDiffFileTreeUpdates(
   const addedDirectories = [...nextDirectories]
     .filter((directory) => !previousDirectories.has(directory))
     .toSorted((left, right) => pathDepth(left) - pathDepth(right));
-  for (const directory of addedDirectories) updates.push({ type: "add", path: directory });
+  for (const directory of addedDirectories)
+    updates.push({ type: "add", path: directory });
   for (const path of nextPaths) {
     if (!previous.has(path)) updates.push({ type: "add", path });
   }

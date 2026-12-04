@@ -32,29 +32,30 @@ export interface ShortcutModifierStateLike {
   altKey: boolean;
 }
 
-export const US_SHIFTED_TO_UNSHIFTED_KEYS: ReadonlyMap<string, string> = new Map([
-  ["!", "1"],
-  ["@", "2"],
-  ["#", "3"],
-  ["$", "4"],
-  ["%", "5"],
-  ["^", "6"],
-  ["&", "7"],
-  ["*", "8"],
-  ["(", "9"],
-  [")", "0"],
-  ["~", "`"],
-  ["_", "-"],
-  ["+", "="],
-  ["{", "["],
-  ["}", "]"],
-  ["|", "\\"],
-  [":", ";"],
-  ['"', "'"],
-  ["<", ","],
-  [">", "."],
-  ["?", "/"],
-]);
+export const US_SHIFTED_TO_UNSHIFTED_KEYS: ReadonlyMap<string, string> =
+  new Map([
+    ["!", "1"],
+    ["@", "2"],
+    ["#", "3"],
+    ["$", "4"],
+    ["%", "5"],
+    ["^", "6"],
+    ["&", "7"],
+    ["*", "8"],
+    ["(", "9"],
+    [")", "0"],
+    ["~", "`"],
+    ["_", "-"],
+    ["+", "="],
+    ["{", "["],
+    ["}", "]"],
+    ["|", "\\"],
+    [":", ";"],
+    ['"', "'"],
+    ["<", ","],
+    [">", "."],
+    ["?", "/"],
+  ]);
 
 export function isMacPlatform(platform: string): boolean {
   return /mac|iphone|ipad|ipod/i.test(platform);
@@ -66,10 +67,14 @@ export function normalizeEventKey(key: string): string {
   return normalized;
 }
 
-export function shortcutKeyFromEvent(event: Pick<ShortcutEventLike, "key" | "code">): string {
+export function shortcutKeyFromEvent(
+  event: Pick<ShortcutEventLike, "key" | "code">,
+): string {
   const layoutKey = normalizeEventKey(event.key);
   if (/^[a-z]$/.test(layoutKey)) return layoutKey;
-  const physicalKey = event.code ? EVENT_CODE_SHORTCUT_KEYS[event.code] : undefined;
+  const physicalKey = event.code
+    ? EVENT_CODE_SHORTCUT_KEYS[event.code]
+    : undefined;
   return physicalKey ?? layoutKey;
 }
 
@@ -111,7 +116,8 @@ export function matchesKeybindingShortcut(
     !/^[a-z0-9]$/i.test(event.key)
   )
     return false;
-  if (!matchesKeybindingShortcutModifiers(event, shortcut, platform)) return false;
+  if (!matchesKeybindingShortcutModifiers(event, shortcut, platform))
+    return false;
   return resolveEventKeys(event).has(shortcut.key);
 }
 
@@ -130,9 +136,17 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+j", command: "terminal.toggle" },
   { key: "mod+alt+b", command: "rightPanel.toggle" },
   { key: "mod+shift+b", command: "threadPanel.toggle", when: "!terminalFocus" },
-  { key: "mod+t", command: "rightPanel.new", when: "rightPanelOpen && !terminalFocus" },
+  {
+    key: "mod+t",
+    command: "rightPanel.new",
+    when: "rightPanelOpen && !terminalFocus",
+  },
   { key: "mod+d", command: "terminal.split", when: "terminalFocus" },
-  { key: "mod+shift+d", command: "terminal.splitVertical", when: "terminalFocus" },
+  {
+    key: "mod+shift+d",
+    command: "terminal.splitVertical",
+    when: "terminalFocus",
+  },
   { key: "mod+n", command: "terminal.new", when: "terminalFocus" },
   { key: "mod+w", command: "terminal.close", when: "terminalFocus" },
   { key: "mod+w", command: "rightPanel.close", when: "!terminalFocus" },
@@ -147,15 +161,35 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+0", command: "preview.resetZoom", when: "previewFocus" },
   { key: "mod+k", command: "commandPalette.toggle", when: "!terminalFocus" },
   { key: "mod+p", command: "filePicker.toggle", when: "!terminalFocus" },
-  { key: "mod+shift+f", command: "projectSearch.toggle", when: "!terminalFocus" },
+  {
+    key: "mod+shift+f",
+    command: "projectSearch.toggle",
+    when: "!terminalFocus",
+  },
   { key: "mod+u", command: "usage.open", when: "!terminalFocus" },
   { key: "mod+alt+a", command: "theme.select", when: "!terminalFocus" },
-  { key: "mod+alt+shift+a", command: "appearance.cycle", when: "!terminalFocus" },
+  {
+    key: "mod+alt+shift+a",
+    command: "appearance.cycle",
+    when: "!terminalFocus",
+  },
   { key: "mod+alt+shift+t", command: "themeEditor.toggle" },
   { key: "mod+s", command: "composer.stash", when: "!terminalFocus" },
-  { key: "mod+shift+enter", command: "thread.steerQueuedMessage", when: "!terminalFocus" },
-  { key: "alt+arrowup", command: "thread.editQueuedMessage", when: "composerFocus" },
-  { key: "mod+enter", command: "composer.sendAlternate", when: "composerFocus && turnRunning" },
+  {
+    key: "mod+shift+enter",
+    command: "thread.steerQueuedMessage",
+    when: "!terminalFocus",
+  },
+  {
+    key: "alt+arrowup",
+    command: "thread.editQueuedMessage",
+    when: "composerFocus",
+  },
+  {
+    key: "mod+enter",
+    command: "composer.sendAlternate",
+    when: "composerFocus && turnRunning",
+  },
   {
     key: "mod+enter",
     command: "composer.sendBackground",
@@ -174,24 +208,56 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+n", command: "chat.new", when: "!terminalFocus" },
   { key: "mod+shift+o", command: "chat.new", when: "!terminalFocus" },
   { key: "mod+shift+n", command: "chat.newLocal", when: "!terminalFocus" },
-  { key: "mod+alt+n", command: "chat.newWithoutProject", when: "!terminalFocus" },
-  { key: "mod+f", command: "chat.find", when: "!terminalFocus && !previewFocus" },
+  {
+    key: "mod+alt+n",
+    command: "chat.newWithoutProject",
+    when: "!terminalFocus",
+  },
+  {
+    key: "mod+f",
+    command: "chat.find",
+    when: "!terminalFocus && !previewFocus",
+  },
   { key: "mod+shift+m", command: "modelPicker.toggle", when: "!terminalFocus" },
   { key: "mod+shift+h", command: "composer.host", when: "!terminalFocus" },
   { key: "mod+shift+e", command: "composer.effort", when: "!terminalFocus" },
   { key: "mod+shift+x", command: "composer.workspace", when: "!terminalFocus" },
   { key: "mod+shift+g", command: "composer.branch", when: "!terminalFocus" },
-  { key: "mod+shift+l", command: "composer.previousWorktree", when: "!terminalFocus" },
-  { key: "mod+shift+k", command: "pullRequest.copyNumber", when: "!terminalFocus" },
-  { key: "mod+shift+arrowup", command: "modelPicker.previousProvider", when: "modelPickerOpen" },
-  { key: "mod+shift+arrowdown", command: "modelPicker.nextProvider", when: "modelPickerOpen" },
+  {
+    key: "mod+shift+l",
+    command: "composer.previousWorktree",
+    when: "!terminalFocus",
+  },
+  {
+    key: "mod+shift+k",
+    command: "pullRequest.copyNumber",
+    when: "!terminalFocus",
+  },
+  {
+    key: "mod+shift+arrowup",
+    command: "modelPicker.previousProvider",
+    when: "modelPickerOpen",
+  },
+  {
+    key: "mod+shift+arrowdown",
+    command: "modelPicker.nextProvider",
+    when: "modelPickerOpen",
+  },
   { key: "mod+o", command: "editor.openFavorite" },
   { key: "mod+shift+[", command: "thread.previous" },
   { key: "mod+shift+]", command: "thread.next" },
-  { key: "mod+shift+c", command: "thread.copyReference", when: "!terminalFocus" },
+  {
+    key: "mod+shift+c",
+    command: "thread.copyReference",
+    when: "!terminalFocus",
+  },
   { key: "mod+shift+s", command: "thread.settle", when: "!terminalFocus" },
   { key: "mod+shift+p", command: "thread.pin", when: "!terminalFocus" },
-  { key: "mod+z", command: "thread.undo", when: "!terminalFocus && !editableFocus" },
+  {
+    key: "mod+z",
+    command: "thread.undo",
+    when: "!terminalFocus && !editableFocus",
+  },
   ...THREAD_JUMP_KEYBINDING_COMMANDS.map((command, index) => ({
     key: `mod+${index + 1}`,
     command,
@@ -208,7 +274,11 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+shift+1", command: "usage.period.day", when: "usagePageOpen" },
   { key: "mod+shift+2", command: "usage.period.week", when: "usagePageOpen" },
   { key: "mod+shift+3", command: "usage.period.month", when: "usagePageOpen" },
-  { key: "mod+shift+4", command: "usage.period.quarter", when: "usagePageOpen" },
+  {
+    key: "mod+shift+4",
+    command: "usage.period.quarter",
+    when: "usagePageOpen",
+  },
 ];
 
 function normalizeKeyToken(token: string): string {
@@ -217,7 +287,9 @@ function normalizeKeyToken(token: string): string {
   return token;
 }
 
-export function parseKeybindingShortcut(value: string): KeybindingShortcut | null {
+export function parseKeybindingShortcut(
+  value: string,
+): KeybindingShortcut | null {
   const rawTokens = value
     .toLowerCase()
     .split("+")
@@ -319,7 +391,9 @@ function tokenizeWhenExpression(expression: string): WhenToken[] | null {
       continue;
     }
 
-    const identifier = /^[A-Za-z_][A-Za-z0-9_.-]*/.exec(expression.slice(index));
+    const identifier = /^[A-Za-z_][A-Za-z0-9_.-]*/.exec(
+      expression.slice(index),
+    );
     if (!identifier) {
       return null;
     }
@@ -330,7 +404,9 @@ function tokenizeWhenExpression(expression: string): WhenToken[] | null {
   return tokens;
 }
 
-export function parseKeybindingWhenExpression(expression: string): KeybindingWhenNode | null {
+export function parseKeybindingWhenExpression(
+  expression: string,
+): KeybindingWhenNode | null {
   const tokens = tokenizeWhenExpression(expression);
   if (!tokens || tokens.length === 0) return null;
   let index = 0;
@@ -415,7 +491,9 @@ export function parseKeybindingWhenExpression(expression: string): KeybindingWhe
   return ast;
 }
 
-export function compileResolvedKeybindingRule(rule: KeybindingRule): ResolvedKeybindingRule | null {
+export function compileResolvedKeybindingRule(
+  rule: KeybindingRule,
+): ResolvedKeybindingRule | null {
   const shortcut = parseKeybindingShortcut(rule.key);
   if (!shortcut) return null;
 
@@ -448,7 +526,8 @@ export function compileResolvedKeybindingsConfig(
   return compiled.slice(-MAX_KEYBINDINGS_COUNT);
 }
 
-export const DEFAULT_RESOLVED_KEYBINDINGS = compileResolvedKeybindingsConfig(DEFAULT_KEYBINDINGS);
+export const DEFAULT_RESOLVED_KEYBINDINGS =
+  compileResolvedKeybindingsConfig(DEFAULT_KEYBINDINGS);
 
 export function mergeWithDefaultKeybindings(
   custom: ResolvedKeybindingsConfig,

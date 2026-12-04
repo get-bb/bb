@@ -15,8 +15,10 @@ import type { DatabaseSync } from "node:sqlite";
 
 export type Role = "owner" | "member";
 
-export const hash = (token: string) => createHash("sha256").update(token).digest("hex");
-export const newId = (prefix: string) => `${prefix}_${randomBytes(8).toString("hex")}`;
+export const hash = (token: string) =>
+  createHash("sha256").update(token).digest("hex");
+export const newId = (prefix: string) =>
+  `${prefix}_${randomBytes(8).toString("hex")}`;
 
 export class Refusal extends Error {}
 
@@ -32,9 +34,13 @@ export const makeSetupToken = (dataDir: string) => {
   return token;
 };
 
-export const forgetSetupToken = (dataDir: string) => rmSync(setupFile(dataDir), { force: true });
+export const forgetSetupToken = (dataDir: string) =>
+  rmSync(setupFile(dataDir), { force: true });
 
-export const isSetupToken = (dataDir: string, token: string | null | undefined) => {
+export const isSetupToken = (
+  dataDir: string,
+  token: string | null | undefined,
+) => {
   if (!token) return false;
   try {
     return readFileSync(setupFile(dataDir), "utf8").trim() === hash(token);
@@ -44,7 +50,10 @@ export const isSetupToken = (dataDir: string, token: string | null | undefined) 
 };
 
 /** The sentence for a sign-up that is not let in, the same wherever it is decided. */
-export const refusalFor = (ownerExists: boolean, invitation: string | null | undefined) =>
+export const refusalFor = (
+  ownerExists: boolean,
+  invitation: string | null | undefined,
+) =>
   !ownerExists
     ? "The first account needs the setup address printed where the platform was started."
     : invitation

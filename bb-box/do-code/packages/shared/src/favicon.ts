@@ -1,10 +1,14 @@
 import { isPublicFaviconHost } from "./hostClassification.ts";
 
-function faviconUrlForPage(rawUrl: string | null | undefined, _size = 32): string | null {
+function faviconUrlForPage(
+  rawUrl: string | null | undefined,
+  _size = 32,
+): string | null {
   if (!rawUrl || rawUrl.length > 4096) return null;
   try {
     const pageUrl = new URL(rawUrl);
-    if (pageUrl.protocol !== "http:" && pageUrl.protocol !== "https:") return null;
+    if (pageUrl.protocol !== "http:" && pageUrl.protocol !== "https:")
+      return null;
     return new URL("/favicon.ico", pageUrl.origin).href;
   } catch {
     return null;
@@ -27,8 +31,13 @@ function themedFaviconUrlForPage(
   if (!rawUrl || rawUrl.length > 4096) return null;
   try {
     const pageUrl = new URL(rawUrl);
-    if (pageUrl.protocol !== "http:" && pageUrl.protocol !== "https:") return null;
-    return THEMED_FAVICON_BY_HOSTNAME[pageUrl.hostname.toLowerCase()]?.[appearance] ?? null;
+    if (pageUrl.protocol !== "http:" && pageUrl.protocol !== "https:")
+      return null;
+    return (
+      THEMED_FAVICON_BY_HOSTNAME[pageUrl.hostname.toLowerCase()]?.[
+        appearance
+      ] ?? null
+    );
   } catch {
     return null;
   }
@@ -39,7 +48,9 @@ function explicitFaviconUrl(rawUrl: string | null | undefined): string | null {
   if (!rawUrl || rawUrl.length > 4096) return null;
   try {
     const url = new URL(rawUrl);
-    return url.protocol === "http:" || url.protocol === "https:" || url.protocol === "data:"
+    return url.protocol === "http:" ||
+      url.protocol === "https:" ||
+      url.protocol === "data:"
       ? url.href
       : null;
   } catch {
@@ -71,7 +82,10 @@ export function toolActivityFaviconUrl(
   );
 }
 
-export function faviconUrlForOrigin(rawUrl: string | null | undefined, size = 32): string | null {
+export function faviconUrlForOrigin(
+  rawUrl: string | null | undefined,
+  size = 32,
+): string | null {
   if (!rawUrl) return null;
   try {
     const url = new URL(rawUrl);

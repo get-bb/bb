@@ -1,7 +1,16 @@
-import type { Actor, ActorHost, ActorNamespace, AppDatabase, SocketAutoResponse } from "./index.ts";
+import type {
+  Actor,
+  ActorHost,
+  ActorNamespace,
+  AppDatabase,
+  SocketAutoResponse,
+} from "./index.ts";
 
 /** The auto-response conformance hosts must be configured with. */
-export const CONFORMANCE_AUTO_RESPONSE: SocketAutoResponse = { request: "ping", response: "pong" };
+export const CONFORMANCE_AUTO_RESPONSE: SocketAutoResponse = {
+  request: "ping",
+  response: "pong",
+};
 
 /** The parts of a Vitest- or Jest-compatible runner the suites use. */
 export type TestRunner = {
@@ -35,8 +44,12 @@ export function conformanceActor(host: ActorHost): Actor {
       value,
     );
   const read = async (key: string) =>
-    (await host.sql.get<{ value: string }>("SELECT value FROM conformance_kv WHERE key = ?", key))
-      ?.value;
+    (
+      await host.sql.get<{ value: string }>(
+        "SELECT value FROM conformance_kv WHERE key = ?",
+        key,
+      )
+    )?.value;
 
   return {
     async fetch(request) {
@@ -125,14 +138,21 @@ export function conformanceActor(host: ActorHost): Actor {
           return json({ pending: await host.getAlarm() });
         case "/alarm/fired":
           return json({
-            fired: await host.sql.all<{ fired_at: number; pending: number | null }>(
+            fired: await host.sql.all<{
+              fired_at: number;
+              pending: number | null;
+            }>(
               "SELECT fired_at, pending FROM conformance_alarms ORDER BY rowid",
             ),
           });
         case "/blob/put":
-          await host.blobs.put(key, new Uint8Array(await request.arrayBuffer()), {
-            contentType: request.headers.get("content-type") ?? undefined,
-          });
+          await host.blobs.put(
+            key,
+            new Uint8Array(await request.arrayBuffer()),
+            {
+              contentType: request.headers.get("content-type") ?? undefined,
+            },
+          );
           return json({ ok: true });
         case "/blob/get": {
           const object = await host.blobs.get(key);
@@ -146,7 +166,9 @@ export function conformanceActor(host: ActorHost): Actor {
         }
         case "/blob/list":
           return json({
-            keys: (await host.blobs.list(url.searchParams.get("prefix") ?? "")).map((o) => o.key),
+            keys: (
+              await host.blobs.list(url.searchParams.get("prefix") ?? "")
+            ).map((o) => o.key),
           });
         case "/blob/delete":
           await host.blobs.delete(key);
@@ -191,7 +213,8 @@ export function conformanceActor(host: ActorHost): Actor {
           if (other.id !== socket.id) other.close(4002, "superseded");
         socket.send("closed-others");
       } else if (data.startsWith("broadcast:")) {
-        for (const each of host.sockets()) each.send(data.slice("broadcast:".length));
+        for (const each of host.sockets())
+          each.send(data.slice("broadcast:".length));
       } else {
         socket.send(`echo:${data}`);
       }
@@ -232,7 +255,9 @@ export function registerSocketConformance(
       expect(await socket.next()).toBe(`open:${name}:first:1`);
       socket.send("hello");
       expect(await socket.next()).toBe("echo:hello");
-      expect(await call(options.namespace(), name, "/get?key=last-message")).toEqual({
+      expect(
+        await call(options.namespace(), name, "/get?key=last-message"),
+      ).toEqual({
         value: "hello",
       });
       socket.close(1000);
@@ -246,7 +271,9 @@ export function registerSocketConformance(
       await socket.next();
       socket.send("ping");
       expect(await socket.next()).toBe("pong");
-      expect(await call(options.namespace(), name, "/get?key=last-message")).toEqual({
+      expect(
+        await call(options.namespace(), name, "/get?key=last-message"),
+      ).toEqual({
         value: "before",
       });
       socket.close(1000);
@@ -258,7 +285,9 @@ export function registerSocketConformance(
       await first.next();
       const second = await options.connect(name, "b");
       expect(await second.next()).toBe(`open:${name}:b:2`);
-      expect(await call(options.namespace(), name, "/sockets")).toEqual({ count: 2 });
+      expect(await call(options.namespace(), name, "/sockets")).toEqual({
+        count: 2,
+      });
       second.send("broadcast:to-all");
       expect(await first.next()).toBe("to-all");
       expect(await second.next()).toBe("to-all");
@@ -267,7 +296,8 @@ export function registerSocketConformance(
       expect(await first.closed).toBe(4002);
       await until(
         async () =>
-          (await call<{ count: number }>(options.namespace(), name, "/sockets")).count === 1,
+          (await call<{ count: number }>(options.namespace(), name, "/sockets"))
+            .count === 1,
       );
       second.close(1000);
     });
@@ -279,10 +309,17 @@ export function registerSocketConformance(
       socket.close(4321);
       await until(
         async () =>
-          (await call<{ value: string | null }>(options.namespace(), name, "/get?key=last-close"))
-            .value === "4321",
+          (
+            await call<{ value: string | null }>(
+              options.namespace(),
+              name,
+              "/get?key=last-close",
+            )
+          ).value === "4321",
       );
-      expect(await call(options.namespace(), name, "/sockets")).toEqual({ count: 0 });
+      expect(await call(options.namespace(), name, "/sockets")).toEqual({
+        count: 0,
+      });
     });
   });
 }
@@ -300,14 +337,20 @@ async function call<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
-  const response = await namespace.get(name).fetch(new Request(`http://actor${path}`, init));
+  const response = await namespace
+    .get(name)
+    .fetch(new Request(`http://actor${path}`, init));
   return (await response.json()) as T;
 }
 
-async function until(check: () => Promise<boolean>, timeoutMs = 5_000): Promise<void> {
+async function until(
+  check: () => Promise<boolean>,
+  timeoutMs = 5_000,
+): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!(await check())) {
-    if (Date.now() > deadline) throw new Error("Timed out waiting for a condition");
+    if (Date.now() > deadline)
+      throw new Error("Timed out waiting for a condition");
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
 }
@@ -323,11 +366,17 @@ export function registerHostConformance(
     it("gives each actor its name and its own database", async () => {
       const namespace = options.namespace();
       const [a, b] = [options.uniqueName(), options.uniqueName()];
-      expect((await call<{ name: string }>(namespace, a, "/name")).name).toBe(a);
+      expect((await call<{ name: string }>(namespace, a, "/name")).name).toBe(
+        a,
+      );
       await call(namespace, a, "/put?key=k&value=from-a");
       await call(namespace, b, "/put?key=k&value=from-b");
-      expect((await call<{ value: string }>(namespace, a, "/get?key=k")).value).toBe("from-a");
-      expect((await call<{ value: string }>(namespace, b, "/get?key=k")).value).toBe("from-b");
+      expect(
+        (await call<{ value: string }>(namespace, a, "/get?key=k")).value,
+      ).toBe("from-a");
+      expect(
+        (await call<{ value: string }>(namespace, b, "/get?key=k")).value,
+      ).toBe("from-b");
     });
 
     it("commits a transaction and queues unrelated work behind it", async () => {
@@ -340,7 +389,9 @@ export function registerHostConformance(
       );
       expect(result.error).toBe(null);
       expect(result.raced).toBe("inside");
-      expect((await call<{ value: string }>(namespace, name, "/get?key=t")).value).toBe("inside");
+      expect(
+        (await call<{ value: string }>(namespace, name, "/get?key=t")).value,
+      ).toBe("inside");
     });
 
     it("rolls a rejected transaction back", async () => {
@@ -354,29 +405,52 @@ export function registerHostConformance(
       );
       expect(result.error).toBe("rejected");
       expect(result.raced).toBe("before");
-      expect((await call<{ value: string }>(namespace, name, "/get?key=t")).value).toBe("before");
+      expect(
+        (await call<{ value: string }>(namespace, name, "/get?key=t")).value,
+      ).toBe("before");
     });
 
     it("round-trips every value type", async () => {
-      const result = await call(options.namespace(), options.uniqueName(), "/types");
-      expect(result).toEqual({ i: 42, r: 1.5, t: "text", b: [1, 2, 3], n: null });
+      const result = await call(
+        options.namespace(),
+        options.uniqueName(),
+        "/types",
+      );
+      expect(result).toEqual({
+        i: 42,
+        r: 1.5,
+        t: "text",
+        b: [1, 2, 3],
+        n: null,
+      });
     });
 
     it("fires an alarm once, with no alarm pending inside the handler", async () => {
       const namespace = options.namespace();
       const name = options.uniqueName();
-      const set = await call<{ pending: number | null }>(namespace, name, "/alarm/set?in=50");
+      const set = await call<{ pending: number | null }>(
+        namespace,
+        name,
+        "/alarm/set?in=50",
+      );
       expect(typeof set.pending).toBe("number");
       type Fired = { fired: { fired_at: number; pending: number | null }[] };
       await until(
-        async () => (await call<Fired>(namespace, name, "/alarm/fired")).fired.length > 0,
+        async () =>
+          (await call<Fired>(namespace, name, "/alarm/fired")).fired.length > 0,
       );
       await new Promise((resolve) => setTimeout(resolve, 150));
       const { fired } = await call<Fired>(namespace, name, "/alarm/fired");
       expect(fired.length).toBe(1);
       expect(fired[0]?.pending).toBe(null);
       expect(
-        (await call<{ pending: number | null }>(namespace, name, "/alarm/pending")).pending,
+        (
+          await call<{ pending: number | null }>(
+            namespace,
+            name,
+            "/alarm/pending",
+          )
+        ).pending,
       ).toBe(null);
     });
 
@@ -384,15 +458,22 @@ export function registerHostConformance(
       const namespace = options.namespace();
       const name = options.uniqueName();
       await call(namespace, name, "/alarm/set?in=60000");
-      const cleared = await call<{ pending: number | null }>(namespace, name, "/alarm/clear");
+      const cleared = await call<{ pending: number | null }>(
+        namespace,
+        name,
+        "/alarm/clear",
+      );
       expect(cleared.pending).toBe(null);
       await call(namespace, name, "/alarm/set?in=60000");
       await call(namespace, name, "/alarm/set?in=50");
       type Fired = { fired: unknown[] };
       await until(
-        async () => (await call<Fired>(namespace, name, "/alarm/fired")).fired.length > 0,
+        async () =>
+          (await call<Fired>(namespace, name, "/alarm/fired")).fired.length > 0,
       );
-      expect((await call<Fired>(namespace, name, "/alarm/fired")).fired.length).toBe(1);
+      expect(
+        (await call<Fired>(namespace, name, "/alarm/fired")).fired.length,
+      ).toBe(1);
     });
 
     it("builds an actor anew after a reset, over what it had stored", async () => {
@@ -402,14 +483,22 @@ export function registerHostConformance(
         await call(namespace, actor, "/put?key=k&value=kept");
         await call(namespace, actor, "/seen");
       }
-      expect((await call<{ seen: number }>(namespace, name, "/seen")).seen).toBe(2);
+      expect(
+        (await call<{ seen: number }>(namespace, name, "/seen")).seen,
+      ).toBe(2);
 
       await call(namespace, name, "/reset");
 
       // What it held in memory is gone, what it stored is not, and nobody else was touched.
-      expect((await call<{ seen: number }>(namespace, name, "/seen")).seen).toBe(1);
-      expect((await call<{ value: string }>(namespace, name, "/get?key=k")).value).toBe("kept");
-      expect((await call<{ seen: number }>(namespace, other, "/seen")).seen).toBe(2);
+      expect(
+        (await call<{ seen: number }>(namespace, name, "/seen")).seen,
+      ).toBe(1);
+      expect(
+        (await call<{ value: string }>(namespace, name, "/get?key=k")).value,
+      ).toBe("kept");
+      expect(
+        (await call<{ seen: number }>(namespace, other, "/seen")).seen,
+      ).toBe(2);
     });
 
     it("deletes everything an actor has when it is destroyed", async () => {
@@ -418,24 +507,41 @@ export function registerHostConformance(
       const body = new Uint8Array([1, 2, 3]);
       for (const actor of [name, other]) {
         await call(namespace, actor, "/put?key=k&value=kept");
-        await call(namespace, actor, "/blob/put?key=library/a.bin", { method: "POST", body });
+        await call(namespace, actor, "/blob/put?key=library/a.bin", {
+          method: "POST",
+          body,
+        });
       }
       await call(namespace, name, "/alarm/set?in=100");
 
       await call(namespace, name, "/destroy");
 
       // The same name is a new, empty actor: no rows, no blobs, and the alarm never fires.
-      expect((await call<{ value: string | null }>(namespace, name, "/get?key=k")).value).toBe(
-        null,
-      );
-      expect(await call(namespace, name, "/blob/list?prefix=")).toEqual({ keys: [] });
       expect(
-        (await call<{ pending: number | null }>(namespace, name, "/alarm/pending")).pending,
+        (await call<{ value: string | null }>(namespace, name, "/get?key=k"))
+          .value,
+      ).toBe(null);
+      expect(await call(namespace, name, "/blob/list?prefix=")).toEqual({
+        keys: [],
+      });
+      expect(
+        (
+          await call<{ pending: number | null }>(
+            namespace,
+            name,
+            "/alarm/pending",
+          )
+        ).pending,
       ).toBe(null);
       await new Promise((resolve) => setTimeout(resolve, 300));
-      expect((await call<{ fired: unknown[] }>(namespace, name, "/alarm/fired")).fired).toEqual([]);
+      expect(
+        (await call<{ fired: unknown[] }>(namespace, name, "/alarm/fired"))
+          .fired,
+      ).toEqual([]);
       // And nobody else's.
-      expect((await call<{ value: string }>(namespace, other, "/get?key=k")).value).toBe("kept");
+      expect(
+        (await call<{ value: string }>(namespace, other, "/get?key=k")).value,
+      ).toBe("kept");
       expect(await call(namespace, other, "/blob/list?prefix=")).toEqual({
         keys: ["library/a.bin"],
       });
@@ -450,19 +556,31 @@ export function registerHostConformance(
         body,
         headers: { "content-type": "application/x-test" },
       });
-      await call(namespace, name, "/blob/put?key=library/c.txt", { method: "POST", body });
-      await call(namespace, name, "/blob/put?key=other/d.txt", { method: "POST", body });
-      expect(await call(namespace, name, "/blob/get?key=library/a%20b.bin")).toEqual({
+      await call(namespace, name, "/blob/put?key=library/c.txt", {
+        method: "POST",
+        body,
+      });
+      await call(namespace, name, "/blob/put?key=other/d.txt", {
+        method: "POST",
+        body,
+      });
+      expect(
+        await call(namespace, name, "/blob/get?key=library/a%20b.bin"),
+      ).toEqual({
         found: true,
         size: 3,
         contentType: "application/x-test",
         bytes: [0, 255, 7],
       });
-      expect(await call(namespace, name, "/blob/list?prefix=library/")).toEqual({
-        keys: ["library/a b.bin", "library/c.txt"],
-      });
+      expect(await call(namespace, name, "/blob/list?prefix=library/")).toEqual(
+        {
+          keys: ["library/a b.bin", "library/c.txt"],
+        },
+      );
       await call(namespace, name, "/blob/delete?key=library/c.txt");
-      expect(await call(namespace, name, "/blob/get?key=library/c.txt")).toEqual({ found: false });
+      expect(
+        await call(namespace, name, "/blob/get?key=library/c.txt"),
+      ).toEqual({ found: false });
     });
 
     it("streams a response body through the stub", async () => {
@@ -486,22 +604,32 @@ export function registerAppDatabaseConformance(
     it("runs statements and reads rows", async () => {
       const db = await open();
       await db.run("DROP TABLE IF EXISTS things");
-      await db.run("CREATE TABLE things (id TEXT PRIMARY KEY, n INTEGER, data BLOB)");
+      await db.run(
+        "CREATE TABLE things (id TEXT PRIMARY KEY, n INTEGER, data BLOB)",
+      );
       await db.run(
         "INSERT INTO things (id, n, data) VALUES (?, ?, ?)",
         "a",
         1,
         new Uint8Array([9]),
       );
-      await db.run("INSERT INTO things (id, n, data) VALUES (?, ?, ?)", "b", 2, null);
-      expect(await db.get<{ n: number }>("SELECT n FROM things WHERE id = ?", "a")).toEqual({
+      await db.run(
+        "INSERT INTO things (id, n, data) VALUES (?, ?, ?)",
+        "b",
+        2,
+        null,
+      );
+      expect(
+        await db.get<{ n: number }>("SELECT n FROM things WHERE id = ?", "a"),
+      ).toEqual({
         n: 1,
       });
-      expect(await db.get("SELECT n FROM things WHERE id = ?", "missing")).toBe(undefined);
-      expect(await db.all<{ id: string }>("SELECT id FROM things ORDER BY id")).toEqual([
-        { id: "a" },
-        { id: "b" },
-      ]);
+      expect(await db.get("SELECT n FROM things WHERE id = ?", "missing")).toBe(
+        undefined,
+      );
+      expect(
+        await db.all<{ id: string }>("SELECT id FROM things ORDER BY id"),
+      ).toEqual([{ id: "a" }, { id: "b" }]);
     });
 
     it("applies a batch atomically", async () => {

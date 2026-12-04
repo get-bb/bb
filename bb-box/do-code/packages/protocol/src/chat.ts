@@ -1,7 +1,13 @@
 import type { MessageFile } from "./agent.ts";
 import type { WhereHint } from "./where.ts";
 /** JSON as it travels between server and clients. */
-export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export type Json =
+  | null
+  | boolean
+  | number
+  | string
+  | Json[]
+  | { [key: string]: Json };
 
 export type ToolStatus = "pending" | "running" | "done" | "error";
 
@@ -57,7 +63,13 @@ export type RowPart = {
   data?: Json;
 };
 
-export type MessagePart = TextPart | ThinkingPart | ToolPart | ImagePart | NoticePart | RowPart;
+export type MessagePart =
+  | TextPart
+  | ThinkingPart
+  | ToolPart
+  | ImagePart
+  | NoticePart
+  | RowPart;
 
 /**
  * How a person's message reached the agent. `start` began a run on a thread at rest, `steer`
@@ -66,7 +78,11 @@ export type MessagePart = TextPart | ThinkingPart | ToolPart | ImagePart | Notic
 export type MessageIntent = "start" | "steer" | "queued";
 
 /** What kind of failure ended a reply: a usage or rate limit, another answer from the provider, or neither. */
-export type ErrorClass = "usage_limit" | "provider_error" | "sign_in_missing" | "unknown";
+export type ErrorClass =
+  | "usage_limit"
+  | "provider_error"
+  | "sign_in_missing"
+  | "unknown";
 
 export type ChatMessage = {
   /** The transcript entry's id; `live:<n>` while the message is still being generated. */
@@ -193,7 +209,8 @@ function findTool(
     const parts = messages[m]!.parts;
     for (let p = parts.length - 1; p >= 0; p--) {
       const part = parts[p]!;
-      if (part.type === "tool" && part.toolCallId === toolCallId) return { message: m, part: p };
+      if (part.type === "tool" && part.toolCallId === toolCallId)
+        return { message: m, part: p };
     }
   }
   return undefined;
@@ -240,28 +257,40 @@ export function reduceChat(state: ChatState, event: ChatEvent): ChatState {
       return {
         ...state,
         messages:
-          index === -1 ? [...messages, event.message] : replaceAt(messages, index, event.message),
+          index === -1
+            ? [...messages, event.message]
+            : replaceAt(messages, index, event.message),
       };
     }
     case "delta": {
       const index = messageIndex(state.messages, event.messageId);
       const message = state.messages[index];
       const part = message?.parts[event.index];
-      if (message === undefined || (part?.type !== "text" && part?.type !== "thinking")) {
+      if (
+        message === undefined ||
+        (part?.type !== "text" && part?.type !== "thinking")
+      ) {
         return state;
       }
       const parts = replaceAt(message.parts, event.index, {
         ...part,
         text: part.text + event.text,
       });
-      return { ...state, messages: replaceAt(state.messages, index, { ...message, parts }) };
+      return {
+        ...state,
+        messages: replaceAt(state.messages, index, { ...message, parts }),
+      };
     }
     case "part": {
       const index = messageIndex(state.messages, event.messageId);
       const message = state.messages[index];
-      if (message === undefined || event.index > message.parts.length) return state;
+      if (message === undefined || event.index > message.parts.length)
+        return state;
       const parts = replaceAt(message.parts, event.index, event.part);
-      return { ...state, messages: replaceAt(state.messages, index, { ...message, parts }) };
+      return {
+        ...state,
+        messages: replaceAt(state.messages, index, { ...message, parts }),
+      };
     }
     case "tool": {
       const found = findTool(state.messages, event.toolCallId);
@@ -272,7 +301,9 @@ export function reduceChat(state: ChatState, event: ChatEvent): ChatState {
       if (event.output !== undefined) {
         if ("set" in event.output) output = event.output.set;
         else
-          output = (output ?? "").slice(event.output.trimStart ?? 0) + (event.output.append ?? "");
+          output =
+            (output ?? "").slice(event.output.trimStart ?? 0) +
+            (event.output.append ?? "");
       }
       const next = {
         ...part,
@@ -283,7 +314,10 @@ export function reduceChat(state: ChatState, event: ChatEvent): ChatState {
       const parts = replaceAt(message.parts, found.part, next);
       return {
         ...state,
-        messages: replaceAt(state.messages, found.message, { ...message, parts }),
+        messages: replaceAt(state.messages, found.message, {
+          ...message,
+          parts,
+        }),
       };
     }
   }

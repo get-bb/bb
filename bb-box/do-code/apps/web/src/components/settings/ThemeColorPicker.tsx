@@ -1,9 +1,16 @@
 import { memo, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { isThemeColor, themeColorToHex, type ThemeColorRole } from "../../themePalette";
+import {
+  isThemeColor,
+  themeColorToHex,
+  type ThemeColorRole,
+} from "../../themePalette";
 import { cn } from "../../lib/utils";
 import { hexToHsv, hsvToHex, type HsvColor } from "../../lib/color";
-import { ColorHueSlider, ColorSaturationValuePlane } from "~/components/settings/ColorPicker";
+import {
+  ColorHueSlider,
+  ColorSaturationValuePlane,
+} from "~/components/settings/ColorPicker";
 import { Popover } from "@astryxdesign/core/Popover";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
@@ -26,7 +33,9 @@ export function getThemeRoleLabel(role: ThemeColorRole): string {
   };
   const label = labels[role];
   if (label) return label;
-  return role.replace(/([A-Z])/g, " $1").replace(/^./, (character) => character.toUpperCase());
+  return role
+    .replace(/([A-Z])/g, " $1")
+    .replace(/^./, (character) => character.toUpperCase());
 }
 
 function themePickerAlphaSuffix(value: string): string {
@@ -55,7 +64,9 @@ function themeRgbToHex(value: string): string | null {
     .map(Number);
   if (
     channels.length !== 3 ||
-    channels.some((channel) => !Number.isInteger(channel) || channel < 0 || channel > 255)
+    channels.some(
+      (channel) => !Number.isInteger(channel) || channel < 0 || channel > 255,
+    )
   ) {
     return null;
   }
@@ -80,7 +91,9 @@ function ThemeColorPickerPanel({
   const alphaSuffix = themePickerAlphaSuffix(value);
   const [hsv, setHsv] = useState(() => hexToHsv(normalizedValue));
   const [hexDraft, setHexDraft] = useState(normalizedValue);
-  const [rgbDraft, setRgbDraft] = useState(() => themeRgbValue(normalizedValue));
+  const [rgbDraft, setRgbDraft] = useState(() =>
+    themeRgbValue(normalizedValue),
+  );
   const [isEditingText, setIsEditingText] = useState(false);
   const [syncedValue, setSyncedValue] = useState(normalizedValue);
   const currentColor = hsvToHex(hsv.h, hsv.s, hsv.v);
@@ -161,7 +174,9 @@ function ThemeColorPickerPanel({
     <div className="w-72" data-theme-editor-panel="">
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div className="min-w-0">
-          <p className="truncate text-xs font-semibold text-foreground">{label}</p>
+          <p className="truncate text-xs font-semibold text-foreground">
+            {label}
+          </p>
           <p className="text-2xs text-muted-foreground">Choose a color</p>
         </div>
         <span
@@ -254,9 +269,19 @@ function ThemeColorPicker({
       placement="below"
       alignment="end"
       padding={0}
-      content={<ThemeColorPickerPanel label={label} onChange={onChange} value={value} />}
+      content={
+        <ThemeColorPickerPanel
+          label={label}
+          onChange={onChange}
+          value={value}
+        />
+      }
     >
-      <Tooltip content={<span data-theme-editor-panel="">{`Choose ${label} color`}</span>}>
+      <Tooltip
+        content={
+          <span data-theme-editor-panel="">{`Choose ${label} color`}</span>
+        }
+      >
         <button
           aria-label={`Choose ${label} color`}
           className="relative flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-(--focus-outline-color)"
@@ -264,7 +289,10 @@ function ThemeColorPicker({
           onPointerDown={onInteract}
           type="button"
         >
-          <span className="absolute inset-0 rounded-full" style={{ backgroundColor: value }} />
+          <span
+            className="absolute inset-0 rounded-full"
+            style={{ backgroundColor: value }}
+          />
         </button>
       </Tooltip>
     </Popover>

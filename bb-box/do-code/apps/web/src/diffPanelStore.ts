@@ -10,7 +10,12 @@ import { resolveStorage } from "./lib/storage";
 export type DiffPanelSelection =
   | { kind: "branch"; baseRef: string | null }
   | { kind: "unstaged" }
-  | { kind: "turn"; turnId: RunId; filePath: string | null; revealRequestId: number };
+  | {
+      kind: "turn";
+      turnId: RunId;
+      filePath: string | null;
+      revealRequestId: number;
+    };
 
 const DEFAULT_SELECTION: DiffPanelSelection = { kind: "branch", baseRef: null };
 
@@ -20,7 +25,10 @@ interface DiffPanelStoreState {
   selectGitScope: (ref: ScopedThreadRef, scope: "branch" | "unstaged") => void;
   selectBranchBaseRef: (ref: ScopedThreadRef, baseRef: string | null) => void;
   selectTurn: (ref: ScopedThreadRef, turnId: RunId, filePath?: string) => void;
-  reconcileTurnSelection: (ref: ScopedThreadRef, availableTurnIds: ReadonlyArray<RunId>) => void;
+  reconcileTurnSelection: (
+    ref: ScopedThreadRef,
+    availableTurnIds: ReadonlyArray<RunId>,
+  ) => void;
   removeThread: (ref: ScopedThreadRef) => void;
 }
 
@@ -52,7 +60,10 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
             },
             branchBaseRefByThreadKey:
               previous?.kind === "branch"
-                ? { ...state.branchBaseRefByThreadKey, [threadKey]: previous.baseRef }
+                ? {
+                    ...state.branchBaseRefByThreadKey,
+                    [threadKey]: previous.baseRef,
+                  }
                 : state.branchBaseRefByThreadKey,
           };
         }),
@@ -82,7 +93,8 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
                 kind: "turn",
                 turnId,
                 filePath: filePath?.trim() || null,
-                revealRequestId: previous?.kind === "turn" ? previous.revealRequestId + 1 : 1,
+                revealRequestId:
+                  previous?.kind === "turn" ? previous.revealRequestId + 1 : 1,
               },
             },
           };
@@ -109,7 +121,10 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
       removeThread: (ref) =>
         set((state) => {
           const threadKey = scopedThreadKey(ref);
-          if (!(threadKey in state.byThreadKey) && !(threadKey in state.branchBaseRefByThreadKey)) {
+          if (
+            !(threadKey in state.byThreadKey) &&
+            !(threadKey in state.branchBaseRefByThreadKey)
+          ) {
             return state;
           }
           const { [threadKey]: _removed, ...byThreadKey } = state.byThreadKey;
@@ -152,18 +167,23 @@ interface DiffPanelSessionStoreState {
 }
 
 // Session-only so folds survive right-panel switches without changing reload defaults.
-export const useDiffPanelSessionStore = create<DiffPanelSessionStoreState>()((set) => ({
-  collapsedFileKeysByScopeKey: {},
-  updateCollapsedFileKeys: (scopeKey, defaults, update) =>
-    set((state) => {
-      const current = state.collapsedFileKeysByScopeKey[scopeKey] ?? defaults;
-      const next = update(current);
-      if (next === current) return state;
-      return {
-        collapsedFileKeysByScopeKey: { ...state.collapsedFileKeysByScopeKey, [scopeKey]: next },
-      };
-    }),
-}));
+export const useDiffPanelSessionStore = create<DiffPanelSessionStoreState>()(
+  (set) => ({
+    collapsedFileKeysByScopeKey: {},
+    updateCollapsedFileKeys: (scopeKey, defaults, update) =>
+      set((state) => {
+        const current = state.collapsedFileKeysByScopeKey[scopeKey] ?? defaults;
+        const next = update(current);
+        if (next === current) return state;
+        return {
+          collapsedFileKeysByScopeKey: {
+            ...state.collapsedFileKeysByScopeKey,
+            [scopeKey]: next,
+          },
+        };
+      }),
+  }),
+);
 
 export function selectThreadDiffPanelSelection(
   byThreadKey: Record<string, DiffPanelSelection>,

@@ -12,7 +12,9 @@ function mount(html: string) {
 }
 
 function reduceMotion(matches: boolean) {
-  return vi.spyOn(window, "matchMedia").mockReturnValue({ matches } as MediaQueryList);
+  return vi
+    .spyOn(window, "matchMedia")
+    .mockReturnValue({ matches } as MediaQueryList);
 }
 
 describe("settings search targets", () => {
@@ -29,7 +31,10 @@ describe("settings search targets", () => {
     expect(scrollToSettingsTarget("providers")).toBe(true);
     expect(scrollIntoView).toHaveBeenCalledOnce();
     expect(scrollIntoView.mock.contexts[0]).toBe(section.querySelector("h2"));
-    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      behavior: "smooth",
+      block: "center",
+    });
     expect(document.activeElement).toBe(section);
     expect(section.classList.contains(PULSE)).toBe(true);
 
@@ -39,14 +44,21 @@ describe("settings search targets", () => {
 
   it("restarts the pulse when the same destination is chosen again", () => {
     using _motion = reduceMotion(false);
-    using _fixture = mount(`<div id="word-wrap" tabindex="-1" class="${PULSE}"></div>`);
+    using _fixture = mount(
+      `<div id="word-wrap" tabindex="-1" class="${PULSE}"></div>`,
+    );
     const target = document.getElementById("word-wrap")!;
     const observer = new MutationObserver(() => {});
     using _observer = { [Symbol.dispose]: () => observer.disconnect() };
-    observer.observe(target, { attributeFilter: ["class"], attributeOldValue: true });
+    observer.observe(target, {
+      attributeFilter: ["class"],
+      attributeOldValue: true,
+    });
 
     scrollToSettingsTarget("word-wrap");
-    const previousClasses = observer.takeRecords().map((record) => record.oldValue);
+    const previousClasses = observer
+      .takeRecords()
+      .map((record) => record.oldValue);
     expect(previousClasses).toEqual([PULSE, ""]);
     expect(target.classList.contains(PULSE)).toBe(true);
   });
@@ -61,7 +73,10 @@ describe("settings search targets", () => {
 
     expect(scrollToSettingsTarget("word-wrap")).toBe(true);
     expect(scrollIntoView.mock.contexts[0]).toBe(target);
-    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "auto", block: "center" });
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      behavior: "auto",
+      block: "center",
+    });
     expect(document.activeElement).toBe(target);
     expect(target.classList.contains(PULSE)).toBe(false);
   });

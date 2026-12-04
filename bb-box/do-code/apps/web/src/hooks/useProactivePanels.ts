@@ -60,11 +60,14 @@ export function useProactivePanels(input: {
       return;
     }
     const panels = useRightPanelStore.getState();
-    const observation = observeProactivePanelUserChoice(proactivePanelObservationRef.current, {
-      threadKey: threadKey,
-      runningTurnId: activeRunningTurnId,
-      userActionRevision: panels.getUserActionRevision(threadRef),
-    });
+    const observation = observeProactivePanelUserChoice(
+      proactivePanelObservationRef.current,
+      {
+        threadKey: threadKey,
+        runningTurnId: activeRunningTurnId,
+        userActionRevision: panels.getUserActionRevision(threadRef),
+      },
+    );
     proactivePanelObservationRef.current = observation;
     const {
       runningTurnId: previousRunningTurnId,
@@ -76,11 +79,16 @@ export function useProactivePanels(input: {
     const proactivePanelsEnabled = proactivePanelsEnabledSetting;
     const eligibleLink =
       proactivePanelsEnabled &&
-      shouldOpenProactivePullRequest(previousTargetKey, proactivePullRequestsKey);
+      shouldOpenProactivePullRequest(
+        previousTargetKey,
+        proactivePullRequestsKey,
+      );
     const shouldDeferLink = eligibleLink && !pullRequestsCapabilityKnown;
     proactivePanelObservationRef.current = {
       ...observation,
-      targetKey: shouldDeferLink ? (previousTargetKey ?? null) : proactivePullRequestsKey,
+      targetKey: shouldDeferLink
+        ? (previousTargetKey ?? null)
+        : proactivePullRequestsKey,
     };
     if (eligibleLink && pullRequestsCapabilityKnown) {
       if (pullRequestsSurfaceAvailable) {
@@ -93,7 +101,9 @@ export function useProactivePanels(input: {
     }
     if (threadDetailLoading) return;
 
-    const settledTurnId = latestRunSettled ? (activeLatestRun?.runId ?? null) : null;
+    const settledTurnId = latestRunSettled
+      ? (activeLatestRun?.runId ?? null)
+      : null;
     const newlyCompletedTurnId = shouldOpenProactiveTurnDiff({
       previousRunningTurnId,
       runningTurnId: activeRunningTurnId,
@@ -110,7 +120,9 @@ export function useProactivePanels(input: {
         (!pullRequestsCapabilityKnown || pullRequestsSurfaceAvailable)
       );
     const completedCheckpoint = eligibleCompletion
-      ? turnDiffSummaries.find((checkpoint) => checkpoint.runId === newlyCompletedTurnId)
+      ? turnDiffSummaries.find(
+          (checkpoint) => checkpoint.runId === newlyCompletedTurnId,
+        )
       : undefined;
     const diffAction = eligibleCompletion
       ? resolveProactiveTurnDiffAction({
@@ -122,7 +134,9 @@ export function useProactivePanels(input: {
       ...proactivePanelObservationRef.current,
       // Preserve first-entry eligibility while capabilities, checkpoint or repository load.
       runningTurnId:
-        diffAction === "defer" || shouldDeferLink ? previousRunningTurnId : activeRunningTurnId,
+        diffAction === "defer" || shouldDeferLink
+          ? previousRunningTurnId
+          : activeRunningTurnId,
     };
     if (diffAction !== "open" || newlyCompletedTurnId === null) return;
     if (

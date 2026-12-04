@@ -29,7 +29,10 @@ export type ChatErrorView = {
   detail?: string;
 };
 
-const WORDS: Record<ChatErrorKind, { title: string; hint?: string; retryable: boolean }> = {
+const WORDS: Record<
+  ChatErrorKind,
+  { title: string; hint?: string; retryable: boolean }
+> = {
   tooLong: {
     title: "This chat is too long for the model.",
     hint: "Start fresh, or pick a model with more room.",
@@ -75,8 +78,14 @@ const WORDS: Record<ChatErrorKind, { title: string; hint?: string; retryable: bo
     hint: "Check the connection and try again.",
     retryable: true,
   },
-  refused: { title: "The model provider refused the request.", retryable: true },
-  unknown: { title: "Something went wrong generating this reply.", retryable: true },
+  refused: {
+    title: "The model provider refused the request.",
+    retryable: true,
+  },
+  unknown: {
+    title: "Something went wrong generating this reply.",
+    retryable: true,
+  },
 };
 
 /**
@@ -88,13 +97,25 @@ const BY_WORDS: [ChatErrorKind, RegExp][] = [
     "tooLong",
     /context.?(length|window)|maximum context|too many tokens|prompt is too long|input is too long/,
   ],
-  ["credit", /insufficient.?(credits?|quota|balance|funds)|out of credits?|payment required/],
-  ["key", /invalid.?api.?key|incorrect api key|no auth credentials|unauthorized|unauthenticated/],
+  [
+    "credit",
+    /insufficient.?(credits?|quota|balance|funds)|out of credits?|payment required/,
+  ],
+  [
+    "key",
+    /invalid.?api.?key|incorrect api key|no auth credentials|unauthorized|unauthenticated/,
+  ],
   ["rateLimit", /rate.?limit|too many requests/],
   ["overloaded", /overloaded|over capacity|at capacity/],
-  ["modelGone", /model.?not.?found|no endpoints found|not a valid model|model .* does not exist/],
+  [
+    "modelGone",
+    /model.?not.?found|no endpoints found|not a valid model|model .* does not exist/,
+  ],
   ["timeout", /timed? ?out/],
-  ["network", /fetch failed|network|econn|enotfound|socket|connection (error|closed|reset)/],
+  [
+    "network",
+    /fetch failed|network|econn|enotfound|socket|connection (error|closed|reset)/,
+  ],
 ];
 
 function byStatus(status: number): ChatErrorKind | undefined {
@@ -159,14 +180,21 @@ function unwrap(value: unknown): unknown {
   }
   if (Array.isArray(value)) return value.map(unwrap);
   if (isObj(value)) {
-    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, unwrap(inner)]));
+    return Object.fromEntries(
+      Object.entries(value).map(([key, inner]) => [key, unwrap(inner)]),
+    );
   }
   return value;
 }
 
 /** Every value held under `key`, outermost first. */
-function valuesOf(value: unknown, key: string, into: unknown[] = []): unknown[] {
-  if (Array.isArray(value)) for (const inner of value) valuesOf(inner, key, into);
+function valuesOf(
+  value: unknown,
+  key: string,
+  into: unknown[] = [],
+): unknown[] {
+  if (Array.isArray(value))
+    for (const inner of value) valuesOf(inner, key, into);
   else if (isObj(value)) {
     if (key in value) into.push(value[key]);
     for (const inner of Object.values(value)) valuesOf(inner, key, into);
@@ -175,15 +203,22 @@ function valuesOf(value: unknown, key: string, into: unknown[] = []): unknown[] 
 }
 
 const strings = (values: unknown[]) =>
-  values.filter((value): value is string => typeof value === "string" && value.trim() !== "");
+  values.filter(
+    (value): value is string =>
+      typeof value === "string" && value.trim() !== "",
+  );
 const numbers = (values: unknown[]) =>
   values.filter((value): value is number => typeof value === "number");
-const isStatus = (value: number) => Number.isInteger(value) && value >= 400 && value <= 599;
+const isStatus = (value: number) =>
+  Number.isInteger(value) && value >= 400 && value <= 599;
 
 /** A sentence somebody wrote, as against a code or a wrapper's stock phrase. */
 function readable(text: string): boolean {
   return (
-    text.length <= 200 && /\s/.test(text) && !/[{}]/.test(text) && !/^provider returned/i.test(text)
+    text.length <= 200 &&
+    /\s/.test(text) &&
+    !/[{}]/.test(text) &&
+    !/^provider returned/i.test(text)
   );
 }
 
@@ -207,7 +242,10 @@ export function describeChatError(error: string | undefined): ChatErrorView {
   const leading = /^(?:HTTP |error:? )?(\d{3})\b/i.exec(raw);
   const status =
     (leading === null ? undefined : [Number(leading[1])].find(isStatus)) ??
-    numbers([...valuesOf(objects, "status"), ...valuesOf(objects, "code")]).find(isStatus);
+    numbers([
+      ...valuesOf(objects, "status"),
+      ...valuesOf(objects, "code"),
+    ]).find(isStatus);
 
   const haystack = raw.toLowerCase();
   const found =
@@ -217,7 +255,9 @@ export function describeChatError(error: string | undefined): ChatErrorView {
   // A model is served by several providers. When one of them says it does not have the model,
   // that is its trouble: the next try goes to another, and the model is still there to pick.
   const kind =
-    found === "modelGone" && /provider returned error/.test(haystack) ? "provider" : found;
+    found === "modelGone" && /provider returned error/.test(haystack)
+      ? "provider"
+      : found;
 
   // The innermost message is the provider's own; the ones around it are wrappers'.
   const said = strings(valuesOf(objects, "message")).filter(readable).at(-1);
@@ -252,19 +292,29 @@ export function describeChatError(error: string | undefined): ChatErrorView {
   const detail =
     first === undefined
       ? raw
-      : [first, ...laidOut.slice(1).filter((text) => !repeated.has(text))].join("\n\n");
+      : [first, ...laidOut.slice(1).filter((text) => !repeated.has(text))].join(
+          "\n\n",
+        );
 
-  const view: ChatErrorView = { kind, title: words.title, retryable: words.retryable, facts };
+  const view: ChatErrorView = {
+    kind,
+    title: words.title,
+    retryable: words.retryable,
+    facts,
+  };
   if (hint !== undefined) view.hint = hint;
   // Words that are already the hint, in full, are not worth a second look.
-  if (detail !== raw || hint === undefined || sentence(raw) !== hint) view.detail = detail;
+  if (detail !== raw || hint === undefined || sentence(raw) !== hint)
+    view.detail = detail;
   return view;
 }
 
 /** A reply that failed before it said anything. */
 function isBareFailure(message: ChatMessage): boolean {
   return (
-    message.role === "assistant" && message.status === "error" && !message.parts.some(isShownPart)
+    message.role === "assistant" &&
+    message.status === "error" &&
+    !message.parts.some(isShownPart)
   );
 }
 
@@ -288,7 +338,9 @@ export function foldFailures(
   const folded: { message: ChatMessage; failures: number }[] = [];
   let failures = 0;
   messages.forEach((message, index) => {
-    const next = messages.slice(index + 1).find((later) => later.role !== "notice");
+    const next = messages
+      .slice(index + 1)
+      .find((later) => later.role !== "notice");
     if (isBareFailure(message)) {
       failures++;
       if (next !== undefined && isBareFailure(next)) return;
@@ -297,7 +349,10 @@ export function foldFailures(
         return;
       }
     }
-    folded.push({ message, failures: message.status === "error" ? Math.max(failures, 1) : 0 });
+    folded.push({
+      message,
+      failures: message.status === "error" ? Math.max(failures, 1) : 0,
+    });
     failures = 0;
   });
   return folded;
@@ -308,7 +363,8 @@ export function foldFailures(
  * credit left), something else the provider answered or failed at, or nothing recognised.
  */
 export function errorClassOf(error: string | undefined): ErrorClass {
-  if (error !== undefined && SIGN_IN_MISSING.test(error)) return "sign_in_missing";
+  if (error !== undefined && SIGN_IN_MISSING.test(error))
+    return "sign_in_missing";
   const { kind } = describeChatError(error);
   if (kind === "rateLimit" || kind === "credit") return "usage_limit";
   return kind === "unknown" ? "unknown" : "provider_error";
@@ -320,7 +376,13 @@ export function errorClassOf(error: string | undefined): ErrorClass {
  */
 export const SIGN_IN_MISSING = /^Not signed in to /;
 
-const UNIT_MS: Record<string, number> = { ms: 1, s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+const UNIT_MS: Record<string, number> = {
+  ms: 1,
+  s: 1000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+};
 
 /**
  * When a usage or rate limit a provider answered with is over, where the provider said: as a
@@ -328,8 +390,12 @@ const UNIT_MS: Record<string, number> = { ms: 1, s: 1000, m: 60_000, h: 3_600_00
  * Providers say it in their own ways, so this reads the ones that have been seen and gives
  * nothing for the rest.
  */
-export function resetAtOf(error: string | undefined, at: number): number | undefined {
-  if (error === undefined || errorClassOf(error) !== "usage_limit") return undefined;
+export function resetAtOf(
+  error: string | undefined,
+  at: number,
+): number | undefined {
+  if (error === undefined || errorClassOf(error) !== "usage_limit")
+    return undefined;
   const stamp = /"?resets?_?at"?\s*[:=]\s*"?(\d{10,13})\b/i.exec(error);
   if (stamp !== null) {
     const value = Number(stamp[1]);
@@ -352,6 +418,7 @@ export function resetAtOf(error: string | undefined, at: number): number | undef
     /(?:try again|retry|resets?|available)\s+(?:in|after)\s+(\d+(?:\.\d+)?)\s*(ms|s|m|h|d)[a-z]*/i.exec(
       error,
     );
-  if (wait !== null) return at + Math.ceil(Number(wait[1]) * UNIT_MS[wait[2]!.toLowerCase()]!);
+  if (wait !== null)
+    return at + Math.ceil(Number(wait[1]) * UNIT_MS[wait[2]!.toLowerCase()]!);
   return undefined;
 }

@@ -1,6 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
 
-import { dispatchSnapShotComposerFocus, subscribeSnapShotComposerFocus } from "./desktopSnapShot";
+import {
+  dispatchSnapShotComposerFocus,
+  subscribeSnapShotComposerFocus,
+} from "./desktopSnapShot";
 
 beforeEach(() => {
   Object.defineProperty(globalThis, "window", {

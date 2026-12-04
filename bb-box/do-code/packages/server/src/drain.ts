@@ -57,7 +57,10 @@ export class Drain {
    * A Harness's place in the drain: install `extension` in its registry (first, and outside any
    * deadline a plugin's hook is given), and `leave()` when it closes.
    */
-  join(harness: Harness, context: Context): { extension: Extension; leave(): void } {
+  join(
+    harness: Harness,
+    context: Context,
+  ): { extension: Extension; leave(): void } {
     const member: Member = { harness, context, held: new Set() };
     this.#members.add(member);
     const hold = (taskId: number, signal: AbortSignal | undefined) =>
@@ -87,7 +90,11 @@ export class Drain {
   }
 
   /** Resolves at once, or while draining never: it fails when the Harness closes under it. */
-  #hold(member: Member, taskId: number, signal: AbortSignal | undefined): Promise<void> {
+  #hold(
+    member: Member,
+    taskId: number,
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
     if (!this.#draining) return Promise.resolve();
     member.held.add(taskId);
     this.#heldTotal++;
@@ -106,7 +113,10 @@ export class Drain {
     try {
       const { tasks } = await member.harness.inspect(member.context);
       return tasks
-        .filter(({ record, state }) => state.kind === "running" && !member.held.has(record.id))
+        .filter(
+          ({ record, state }) =>
+            state.kind === "running" && !member.held.has(record.id),
+        )
         .map(({ record }) => record.id);
     } catch {
       // Closed meanwhile: nothing of it is waited for.
@@ -124,7 +134,9 @@ export class Drain {
     const look = async () =>
       new Map(
         await Promise.all(
-          [...this.#members].map(async (member) => [member, await this.#running(member)] as const),
+          [...this.#members].map(
+            async (member) => [member, await this.#running(member)] as const,
+          ),
         ),
       );
     const first = await look();

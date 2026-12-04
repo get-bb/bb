@@ -1,5 +1,11 @@
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 type Placement = "above" | "below" | "start" | "end";
 
@@ -34,7 +40,8 @@ export function LazyTooltip({
   };
   const show = (wait: number, by: "hover" | "focus") => {
     const anchor = wrapperRef.current?.firstElementChild;
-    if (!(anchor instanceof HTMLElement) || content == null || content === "") return;
+    if (!(anchor instanceof HTMLElement) || content == null || content === "")
+      return;
     anchorRef.current = anchor;
     openedByRef.current = by;
     clear();
@@ -53,13 +60,19 @@ export function LazyTooltip({
     const onScroll = (event: Event) => {
       if (openedByRef.current !== "hover") return;
       const target = event.target;
-      const scroller = target instanceof Document ? target.documentElement : target;
-      if (!(scroller instanceof Node) || !scroller.contains(anchorRef.current)) return;
+      const scroller =
+        target instanceof Document ? target.documentElement : target;
+      if (!(scroller instanceof Node) || !scroller.contains(anchorRef.current))
+        return;
       clear();
       setOpen(false);
     };
-    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    return () => window.removeEventListener("scroll", onScroll, { capture: true });
+    window.addEventListener("scroll", onScroll, {
+      capture: true,
+      passive: true,
+    });
+    return () =>
+      window.removeEventListener("scroll", onScroll, { capture: true });
   }, [open]);
   return (
     <span

@@ -43,7 +43,11 @@ interface Memory {
 function byRecency(places: ReadonlyArray<Place>): Place[] {
   return places
     .map((place, index) => ({ place, index }))
-    .toSorted((a, b) => (b.place.touchedAt ?? 0) - (a.place.touchedAt ?? 0) || b.index - a.index)
+    .toSorted(
+      (a, b) =>
+        (b.place.touchedAt ?? 0) - (a.place.touchedAt ?? 0) ||
+        b.index - a.index,
+    )
     .map(({ place }) => place);
 }
 
@@ -64,13 +68,16 @@ export function placeLine(place: Place): string {
 
 export function MemorySettings() {
   return (
-    <DoCodeSettingsPage scope="workspace" yours="Your own memory is yours to change, below.">
+    <DoCodeSettingsPage
+      scope="workspace"
+      yours="Your own memory is yours to change, below."
+    >
       {(state) => (
         <>
           <SettingsNote>
-            What agents here remember from one thread to the next. Agents write it themselves as
-            they learn; you can correct it. Everyone's threads read the workspace's; yours goes with
-            the threads you start.
+            What agents here remember from one thread to the next. Agents write
+            it themselves as they learn; you can correct it. Everyone's threads
+            read the workspace's; yours goes with the threads you start.
           </SettingsNote>
           <MemoryPart state={state} scope="workspace" />
           <MemoryPart state={state} scope="person" />
@@ -89,7 +96,13 @@ const whose = (scope: Whose): ApiQuery => (scope === "person" ? { scope } : {});
  * One memory's notes and places: the workspace's, which only the owner changes, or the person's
  * own (`scope: "person"`), which are hers whoever she is.
  */
-function MemoryPart({ state, scope }: { readonly state: DoCodeMe; readonly scope: Whose }) {
+function MemoryPart({
+  state,
+  scope,
+}: {
+  readonly state: DoCodeMe;
+  readonly scope: Whose;
+}) {
   const memory = useApiQuery(`memory:${scope}`, (signal) =>
     api.get<Memory>("/memory", { query: whose(scope), signal }),
   );
@@ -129,7 +142,10 @@ function MemoryPart({ state, scope }: { readonly state: DoCodeMe; readonly scope
   return (
     <>
       <SettingsSection title={titles.notes}>
-        <div className="flex flex-col gap-2 px-3 py-3 sm:px-4" data-docode-memory={scope}>
+        <div
+          className="flex flex-col gap-2 px-3 py-3 sm:px-4"
+          data-docode-memory={scope}
+        >
           <TextArea
             label={titles.notes}
             isLabelHidden
@@ -140,7 +156,10 @@ function MemoryPart({ state, scope }: { readonly state: DoCodeMe; readonly scope
             placeholder="Nothing remembered yet."
           />
           <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-muted-foreground" data-docode-memory-used>
+            <span
+              className="text-xs text-muted-foreground"
+              data-docode-memory-used
+            >
               {notes.length}/{value.limits.notes} characters
             </span>
             <DisabledReason reason={reason}>
@@ -148,9 +167,19 @@ function MemoryPart({ state, scope }: { readonly state: DoCodeMe; readonly scope
                 size="sm"
                 variant="primary"
                 label={scope === "workspace" ? "Save notes" : "Save your notes"}
-                isDisabled={saving || draft === null || draft === value.notes || reason !== null}
+                isDisabled={
+                  saving ||
+                  draft === null ||
+                  draft === value.notes ||
+                  reason !== null
+                }
                 onClick={() =>
-                  void change(() => api.put<Memory>("/memory/notes", { ...whose(scope), notes }))
+                  void change(() =>
+                    api.put<Memory>("/memory/notes", {
+                      ...whose(scope),
+                      notes,
+                    }),
+                  )
                 }
               >
                 Save notes
@@ -179,9 +208,12 @@ function MemoryPart({ state, scope }: { readonly state: DoCodeMe; readonly scope
                       isDisabled={saving || reason !== null}
                       onClick={() =>
                         void change(() =>
-                          api.delete<Memory>(`/memory/places/${encodeURIComponent(place.name)}`, {
-                            query: whose(scope),
-                          }),
+                          api.delete<Memory>(
+                            `/memory/places/${encodeURIComponent(place.name)}`,
+                            {
+                              query: whose(scope),
+                            },
+                          ),
                         )
                       }
                     >

@@ -88,7 +88,9 @@ const Rule = Type.Union([
   Type.Literal("deny"),
   Type.Literal("off"),
 ]);
-const Scope = Type.Optional(Type.Union([Type.Literal("workspace"), Type.Literal("personal")]));
+const Scope = Type.Optional(
+  Type.Union([Type.Literal("workspace"), Type.Literal("personal")]),
+);
 const State = Type.Unsafe<RulesState>(Type.Any());
 
 export const approvals = contract("approvals", {
@@ -128,12 +130,21 @@ export const approvals = contract("approvals", {
     input: Type.Object({
       threadId: Type.String(),
       requestId: Type.String(),
-      action: Type.Union([Type.Literal("once"), Type.Literal("always"), Type.Literal("deny")]),
+      action: Type.Union([
+        Type.Literal("once"),
+        Type.Literal("always"),
+        Type.Literal("deny"),
+      ]),
     }),
     output: Type.Object({ ok: Type.Literal(true) }),
     description:
       "Answer something the agent asked to do. Only the thread's creator may. Others who can see it see the answer.",
-    doors: { http: { method: "POST", path: "/approvals/:threadId/requests/:requestId" } },
+    doors: {
+      http: {
+        method: "POST",
+        path: "/approvals/:threadId/requests/:requestId",
+      },
+    },
   }),
   /** A person's own rules, as kept in their own store: for the threads they own. */
   held: op({
@@ -166,7 +177,8 @@ export const tools = contract("tools", {
     thread: "read",
     input: Type.Object({ threadId: Type.String() }),
     output: Type.Unsafe<ToolsList>(Type.Any()),
-    description: "Every tool a thread's agent has, with the rules and modes that hold in it",
+    description:
+      "Every tool a thread's agent has, with the rules and modes that hold in it",
     doors: { http: { method: "GET", path: "/threads/:threadId/tools" } },
   }),
 });

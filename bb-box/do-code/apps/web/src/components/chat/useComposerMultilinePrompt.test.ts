@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { measureComposerMultilinePrompt } from "./useComposerMultilinePrompt";
 
-function measure(input: { width: number; height: number; resting?: boolean; hidden?: boolean }) {
+function measure(input: {
+  width: number;
+  height: number;
+  resting?: boolean;
+  hidden?: boolean;
+}) {
   const editor = { clientWidth: input.hidden ? 0 : input.resting ? 400 : 500 };
   const body = { clientWidth: 532, querySelector: () => editor };
   vi.stubGlobal("getComputedStyle", (element: unknown) =>
@@ -13,7 +18,10 @@ function measure(input: { width: number; height: number; resting?: boolean; hidd
   vi.stubGlobal("document", {
     createRange: () => ({
       selectNodeContents() {},
-      getBoundingClientRect: () => ({ width: input.width, height: input.height }),
+      getBoundingClientRect: () => ({
+        width: input.width,
+        height: input.height,
+      }),
     }),
   });
   return measureComposerMultilinePrompt(body as unknown as HTMLElement);

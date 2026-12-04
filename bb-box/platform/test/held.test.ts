@@ -31,11 +31,16 @@ let ws: string;
 /** The start running now: its token and process id. */
 const current = (): { token: string; pid: number } => {
   const file = join(platform.dataDir, "apps", "life", "start.json");
-  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { token: "", pid: 0 };
+  return existsSync(file)
+    ? JSON.parse(readFileSync(file, "utf8"))
+    : { token: "", pid: 0 };
 };
 /** Waits for a start other than `before` to have begun (and published its "started"). */
 const nextStart = async (before: string) => {
-  await waitUntil(() => current().token !== "" && current().token !== before, 30_000);
+  await waitUntil(
+    () => current().token !== "" && current().token !== before,
+    30_000,
+  );
   return current();
 };
 
@@ -45,7 +50,10 @@ beforeAll(async () => {
     platform,
     ada,
     workspace: ws,
-  } = await withTwo({ apps: appsDir(fixture("apps", "life")), env: { LIFE_HOLD: hold } }));
+  } = await withTwo({
+    apps: appsDir(fixture("apps", "life")),
+    env: { LIFE_HOLD: hold },
+  }));
   await nextStart("");
 });
 afterAll(cleanUp);
@@ -53,7 +61,9 @@ afterAll(cleanUp);
 /** A publish as `token`, with the body written line by line as the test says. */
 const publishing = (token: string, ndjson = true) => {
   let settle!: (answer: { status: number; body: any }) => void;
-  const answered = new Promise<{ status: number; body: any }>((resolve) => (settle = resolve));
+  const answered = new Promise<{ status: number; body: any }>(
+    (resolve) => (settle = resolve),
+  );
   const request: ClientRequest = httpRequest(`${platform.url}/bb/publish`, {
     method: "POST",
     agent: false,
@@ -65,7 +75,9 @@ const publishing = (token: string, ndjson = true) => {
   request.on("response", (response) => {
     let text = "";
     response.on("data", (chunk) => (text += chunk));
-    response.on("end", () => settle({ status: response.statusCode!, body: JSON.parse(text) }));
+    response.on("end", () =>
+      settle({ status: response.statusCode!, body: JSON.parse(text) }),
+    );
   });
   request.on("error", () => settle({ status: 0, body: null }));
   request.flushHeaders();
@@ -91,7 +103,11 @@ const heard = () =>
     .map((message) => message["event"]["n"] ?? "started");
 
 test("a bad line after good ones refuses the request at once, and the good ones stay held", async () => {
-  const opened = await openEvents(platform.port, ws, await ada.frameToken("life"));
+  const opened = await openEvents(
+    platform.port,
+    ws,
+    await ada.frameToken("life"),
+  );
   if (!("connection" in opened)) throw new Error(JSON.stringify(opened));
   frame = opened;
   const subscribed = await frameCall(
@@ -128,7 +144,9 @@ test("two requests interleaved are published in the order their items arrived", 
   a.request.end();
   b.request.end();
   // Held: neither is answered before the start is routed.
-  expect(await settledWithin(Promise.race([a.answered, b.answered]), 300)).toBe(false);
+  expect(await settledWithin(Promise.race([a.answered, b.answered]), 300)).toBe(
+    false,
+  );
 
   rmSync(hold);
   expect((await a.answered).status).toBe(200);
@@ -142,7 +160,12 @@ test("a start that ends before it is routed answers what it held with BackendUna
   // A new start, held.
   writeFileSync(hold, "");
   const before = current().token;
-  await frameCall(platform.url, await ada.frameToken("life"), `/api/w/${ws}/${api}/exit`, {});
+  await frameCall(
+    platform.url,
+    await ada.frameToken("life"),
+    `/api/w/${ws}/${api}/exit`,
+    {},
+  );
   const { token, pid } = await nextStart(before);
 
   const one = publishing(token, false);
@@ -152,7 +175,9 @@ test("a start that ends before it is routed answers what it held with BackendUna
   const answer = await one.answered;
   expect(answer.status).toBe(502);
   expect(answer.body.error.name).toBe("BackendUnavailable");
-  expect(answer.body.error.message).toMatch(/ended before the platform routed calls to it/);
+  expect(answer.body.error.message).toMatch(
+    /ended before the platform routed calls to it/,
+  );
   await nextStart(token);
 });
 
@@ -229,5 +254,6 @@ test("requests waiting are bounded, and one that closes gives its place back", a
 
   rmSync(hold);
   expect((await after.answered).status).toBe(200);
-  for (const one of waiting.slice(10)) expect((await one.answered).status).toBe(200);
+  for (const one of waiting.slice(10))
+    expect((await one.answered).status).toBe(200);
 });

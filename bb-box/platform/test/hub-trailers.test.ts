@@ -11,7 +11,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Hub, trailersMs } from "../src/live/hub.ts";
 
 const warnings: string[] = [];
-const onWarning = (warning: Error) => warnings.push(`${warning.name}: ${warning.message}`);
+const onWarning = (warning: Error) =>
+  warnings.push(`${warning.name}: ${warning.message}`);
 beforeEach(() => {
   warnings.length = 0;
   process.on("warning", onWarning);
@@ -49,7 +50,8 @@ test("a trailer whose timer runs late goes out, and so do the rest, with no nega
           {},
         );
         hub.subscribe(connection, "api/x");
-        const trailers = () => written.filter((text) => text === ":\n\n").length;
+        const trailers = () =>
+          written.filter((text) => text === ":\n\n").length;
         const allOut = new Promise<void>((resolve) => {
           wrote = () => {
             if (trailers() === trailersMs.length) resolve();
@@ -60,7 +62,9 @@ test("a trailer whose timer runs late goes out, and so do the rest, with no nega
         // mark (100) and the third (500).
         vi.setSystemTime(Date.now() + 567);
         await allOut;
-        expect(written.slice(-trailersMs.length)).toEqual(trailersMs.map(() => ":\n\n"));
+        expect(written.slice(-trailersMs.length)).toEqual(
+          trailersMs.map(() => ":\n\n"),
+        );
         expect(warnings).toEqual([]);
         connection.close();
       });

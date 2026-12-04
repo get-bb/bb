@@ -36,7 +36,9 @@ describe("SecretRequestCard", () => {
     setThreadCommandsForTests({
       answerSecret: async (input: unknown) => void answered.push(input),
     } as unknown as ThreadCommands);
-    await using screen = await render(<SecretRequestCard item={item} visibility="local" />);
+    await using screen = await render(
+      <SecretRequestCard item={item} visibility="local" />,
+    );
     const text = screen.container.textContent ?? "";
     expect(text).toContain("The agent asks for a secret");
     expect(text).not.toMatch(/sandbox/i);
@@ -45,7 +47,10 @@ describe("SecretRequestCard", () => {
 
     const field = screen.container.querySelector<HTMLInputElement>("input")!;
     await act(async () => {
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      const set = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
       set.call(field, "sk-123");
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });

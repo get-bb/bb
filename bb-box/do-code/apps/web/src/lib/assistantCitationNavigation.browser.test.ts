@@ -1,4 +1,8 @@
-import { MessageId, ThreadId, type AssistantCitation } from "@do-code/shared/types";
+import {
+  MessageId,
+  ThreadId,
+  type AssistantCitation,
+} from "@do-code/shared/types";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -27,7 +31,10 @@ const citation: AssistantCitation = {
 // without one takes itself for a server's, whose navigations do nothing.
 function createCitationRouter(initialEntry = "/environment-one/thread-one") {
   const root = createRootRoute();
-  const thread = createRoute({ getParentRoute: () => root, path: "/$threadId" });
+  const thread = createRoute({
+    getParentRoute: () => root,
+    path: "/$threadId",
+  });
   return createRouter({
     routeTree: root.addChildren([thread]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
@@ -39,7 +46,9 @@ describe("assistant citation navigation", () => {
     const router = createCitationRouter();
     await router.navigate(assistantCitationNavigation(citation));
 
-    expect(assistantCitationFromLocation(router.state.location.href)).toEqual(citation);
+    expect(assistantCitationFromLocation(router.state.location.href)).toEqual(
+      citation,
+    );
     let href = router.history.location.href;
     for (let reload = 0; reload < 3; reload++) {
       const reloaded = createCitationRouter(href);
@@ -66,17 +75,27 @@ describe("assistant citation navigation", () => {
       previous.state.assistantCitationActivation,
     );
     expect(router.history.length).toBe(3);
-    expect(assistantCitationFromLocation(router.state.location.href)).toEqual(citation);
+    expect(assistantCitationFromLocation(router.state.location.href)).toEqual(
+      citation,
+    );
   });
 
   it("ignores non-citation fragments and missing fragments", () => {
-    expect(assistantCitationFromLocation("/environment-one/thread-one")).toBeNull();
     expect(
-      assistantCitationFromLocation("/environment-one/thread-one#ordinary-heading"),
+      assistantCitationFromLocation("/environment-one/thread-one"),
     ).toBeNull();
-    expect(assistantCitationFromLocation("/a/b#assistant-citation=%invalid")).toBeNull();
     expect(
-      assistantCitationFromLocation(`/a/b#assistant-citation=${"a".repeat(140_000)}`),
+      assistantCitationFromLocation(
+        "/environment-one/thread-one#ordinary-heading",
+      ),
+    ).toBeNull();
+    expect(
+      assistantCitationFromLocation("/a/b#assistant-citation=%invalid"),
+    ).toBeNull();
+    expect(
+      assistantCitationFromLocation(
+        `/a/b#assistant-citation=${"a".repeat(140_000)}`,
+      ),
     ).toBeNull();
   });
 });

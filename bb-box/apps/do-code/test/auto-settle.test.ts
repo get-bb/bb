@@ -4,8 +4,20 @@
  * stays as it is until it is let settle again. The other member's list is told each time.
  */
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { cleanUp, type Person, type Running, withTwo } from "../../../platform/test/platform.ts";
-import { Client, doCodeApps, echoEnv, requestId, settled, Told } from "./helpers.ts";
+import {
+  cleanUp,
+  type Person,
+  type Running,
+  withTwo,
+} from "../../../platform/test/platform.ts";
+import {
+  Client,
+  doCodeApps,
+  echoEnv,
+  requestId,
+  settled,
+  Told,
+} from "./helpers.ts";
 import type { MemberEvent, ThreadSummary } from "@do-code/protocol";
 
 let platform: Running;
@@ -61,7 +73,10 @@ test("a thread settles by itself; one set not to stays until it is let", async (
 
   await hers.next(0, settledByItself(other));
   // The one before it, due no later, has not settled.
-  expect(((await ada.ok("threads.get", { threadId: kept })) as ThreadSummary).settledAt).toBeNull();
+  expect(
+    ((await ada.ok("threads.get", { threadId: kept })) as ThreadSummary)
+      .settledAt,
+  ).toBeNull();
   expect(hers.all().some(settledByItself(kept))).toBe(false);
 
   const on = (await ada.ok("threads.setAutoSettle", {

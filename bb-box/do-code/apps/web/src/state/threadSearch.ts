@@ -40,10 +40,12 @@ const searchFamily = Atom.family((query: string) =>
     Effect.tryPromise({
       try: async () => {
         const search = await threadSearch();
-        if (search === undefined) throw new Error("You are signed out. Sign in again.");
+        if (search === undefined)
+          throw new Error("You are signed out. Sign in again.");
         return search.search(query);
       },
-      catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+      catch: (error) =>
+        error instanceof Error ? error : new Error(String(error)),
     }),
   ).pipe(
     Atom.swr({ staleTime: 30_000, revalidateOnMount: true }),

@@ -1,6 +1,10 @@
 import * as Schema from "effect/Schema";
 
-import { ForwardCompatibleArray, NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  ForwardCompatibleArray,
+  NonNegativeInt,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 
 /**
  * Bumped whenever the shape of {@link UsageSummary} changes incompatibly.
@@ -22,12 +26,16 @@ export type UsageProviderKind = typeof UsageProviderKind.Type;
 
 const USAGE_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-export const UsageDay = TrimmedNonEmptyString.check(Schema.isPattern(USAGE_DAY_PATTERN)).pipe(
-  Schema.brand("UsageDay"),
-);
+export const UsageDay = TrimmedNonEmptyString.check(
+  Schema.isPattern(USAGE_DAY_PATTERN),
+).pipe(Schema.brand("UsageDay"));
 export type UsageDay = typeof UsageDay.Type;
 
-const UsageCostSource = Schema.Literals(["providerReported", "modelPriced", "unpriced"]);
+const UsageCostSource = Schema.Literals([
+  "providerReported",
+  "modelPriced",
+  "unpriced",
+]);
 type UsageCostSource = typeof UsageCostSource.Type;
 
 /**
@@ -87,7 +95,12 @@ const UsageSourceFingerprint = Schema.Struct({
 });
 type UsageSourceFingerprint = typeof UsageSourceFingerprint.Type;
 
-const UsageSourceStatus = Schema.Literals(["ok", "missing", "partial", "failed"]);
+const UsageSourceStatus = Schema.Literals([
+  "ok",
+  "missing",
+  "partial",
+  "failed",
+]);
 type UsageSourceStatus = typeof UsageSourceStatus.Type;
 
 const UsageSource = Schema.Struct({

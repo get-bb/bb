@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { type ChatMessage, describeChatError, foldFailures } from "../src/index.ts";
+import {
+  type ChatMessage,
+  describeChatError,
+  foldFailures,
+} from "../src/index.ts";
 
 const OVERLOADED = `503: {"message":"Provider returned error","code":503,"metadata":{"raw":"{\\"error\\":{\\"code\\":\\"service_overloaded\\",\\"message\\":\\"The backend is temporarily overloaded. Please retry.\\",\\"param\\":null,\\"type\\":\\"server_error\\"}}","provider_name":"Meta","is_byok":false,"provider_error_code":"service_overloaded","retry_after_seconds":60,"retry_after_seconds_raw":60,"headers":{"Retry-After":"60"}}} {"error":{"code":"service_overloaded","message":"The backend is temporarily overloaded. Please retry.","param":null,"type":"server_error"}}`;
 const INTERNAL = `502: {"message":"Provider returned error","code":502,"metadata":{"raw":"{\\"error\\":{\\"code\\":null,\\"message\\":\\"internal server error\\",\\"param\\":null,\\"type\\":\\"server_error\\"}}","provider_name":"Meta","is_byok":false}} {"error":{"code":null,"message":"internal server error","param":null,"type":"server_error"}}`;
@@ -42,8 +46,14 @@ describe("describeChatError", () => {
       "credit",
     ],
     ['402: {"error":{"message":"Insufficient credits"}}', "credit"],
-    ['401: {"error":{"message":"No auth credentials found","code":401}}', "key"],
-    ['404: {"error":{"message":"No endpoints found for acme/gone","code":404}}', "modelGone"],
+    [
+      '401: {"error":{"message":"No auth credentials found","code":401}}',
+      "key",
+    ],
+    [
+      '404: {"error":{"message":"No endpoints found for acme/gone","code":404}}',
+      "modelGone",
+    ],
     [
       '400: {"error":{"message":"This endpoint\'s maximum context length is 128000 tokens."}}',
       "tooLong",
@@ -112,8 +122,16 @@ describe("foldFailures", () => {
   });
 
   it("says failures in a row once, as the last of them", () => {
-    const folded = foldFailures([user("u1"), failed("a"), failed("b"), failed("c"), user("u2")]);
-    expect(folded.map(({ message, failures }) => [message.id, failures])).toEqual([
+    const folded = foldFailures([
+      user("u1"),
+      failed("a"),
+      failed("b"),
+      failed("c"),
+      user("u2"),
+    ]);
+    expect(
+      folded.map(({ message, failures }) => [message.id, failures]),
+    ).toEqual([
       ["u1", 0],
       ["c", 3],
       ["u2", 0],
@@ -121,8 +139,14 @@ describe("foldFailures", () => {
   });
 
   it("leaves alone a reply that said something before it failed", () => {
-    const folded = foldFailures([failed("a"), failed("b", "Here is the first half"), failed("c")]);
-    expect(folded.map(({ message, failures }) => [message.id, failures])).toEqual([
+    const folded = foldFailures([
+      failed("a"),
+      failed("b", "Here is the first half"),
+      failed("c"),
+    ]);
+    expect(
+      folded.map(({ message, failures }) => [message.id, failures]),
+    ).toEqual([
       ["a", 1],
       ["b", 1],
       ["c", 1],
@@ -137,8 +161,16 @@ describe("foldFailures", () => {
   });
 
   it("leaves out a failure that was tried again and got its reply", () => {
-    const folded = foldFailures([user("u1"), failed("a"), failed("b"), said("c"), failed("d")]);
-    expect(folded.map(({ message, failures }) => [message.id, failures])).toEqual([
+    const folded = foldFailures([
+      user("u1"),
+      failed("a"),
+      failed("b"),
+      said("c"),
+      failed("d"),
+    ]);
+    expect(
+      folded.map(({ message, failures }) => [message.id, failures]),
+    ).toEqual([
       ["u1", 0],
       ["c", 0],
       ["d", 1],
@@ -147,11 +179,11 @@ describe("foldFailures", () => {
 
   it("leaves out a failure that is being tried again", () => {
     const messages = [user("u1"), said("a"), failed("b")];
-    expect(foldFailures(messages, true).map(({ message }) => message.id)).toEqual(["u1", "a"]);
-    expect(foldFailures(messages, false).map(({ message }) => message.id)).toEqual([
-      "u1",
-      "a",
-      "b",
-    ]);
+    expect(
+      foldFailures(messages, true).map(({ message }) => message.id),
+    ).toEqual(["u1", "a"]);
+    expect(
+      foldFailures(messages, false).map(({ message }) => message.id),
+    ).toEqual(["u1", "a", "b"]);
   });
 });

@@ -29,7 +29,9 @@ export function normalizeHttpBaseUrl(rawValue: string): string {
   }
 
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error(`Endpoint must use HTTP or HTTPS. Received ${url.protocol}`);
+    throw new Error(
+      `Endpoint must use HTTP or HTTPS. Received ${url.protocol}`,
+    );
   }
 
   url.pathname = "/";

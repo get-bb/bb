@@ -5,7 +5,9 @@ export function dispatchSnapShotComposerFocus(): void {
   window.dispatchEvent(new Event(SNAP_SHOT_FOCUS_EVENT));
 }
 
-export function subscribeSnapShotComposerFocus(listener: () => void): () => void {
+export function subscribeSnapShotComposerFocus(
+  listener: () => void,
+): () => void {
   if (typeof window === "undefined") return () => {};
   window.addEventListener(SNAP_SHOT_FOCUS_EVENT, listener);
   return () => window.removeEventListener(SNAP_SHOT_FOCUS_EVENT, listener);

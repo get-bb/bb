@@ -40,7 +40,10 @@ describe("KeybindingsSettings.logic", () => {
   });
   it("finds the editable shortcut for sending the first queued message", () => {
     expect(
-      filterKeybindingRows(buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS), "first queued"),
+      filterKeybindingRows(
+        buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS),
+        "first queued",
+      ),
     ).toContainEqual(
       expect.objectContaining({
         command: "thread.steerQueuedMessage",
@@ -59,14 +62,22 @@ describe("KeybindingsSettings.logic", () => {
   it.each(["pu", "pull request", "copy link", "thread id"])(
     "finds the copy link shortcut with %s",
     (query) => {
-      const rows = filterKeybindingRows(buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS), query);
+      const rows = filterKeybindingRows(
+        buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS),
+        query,
+      );
       expect(rows).toContainEqual(
-        expect.objectContaining({ command: "thread.copyReference", key: "mod+shift+c" }),
+        expect.objectContaining({
+          command: "thread.copyReference",
+          key: "mod+shift+c",
+        }),
       );
     },
   );
   it("groups rows by command area in page order and drops empty groups", () => {
-    const groups = groupKeybindingRows(buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS));
+    const groups = groupKeybindingRows(
+      buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS),
+    );
     expect(groups.map((group) => group.title)).toEqual([
       "Navigation",
       "Threads",
@@ -82,7 +93,10 @@ describe("KeybindingsSettings.logic", () => {
     );
     expect(
       groupKeybindingRows(
-        filterKeybindingRows(buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS), "split"),
+        filterKeybindingRows(
+          buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS),
+          "split",
+        ),
       ),
     ).toEqual([expect.objectContaining({ id: "terminal" })]);
   });
@@ -102,10 +116,14 @@ describe("KeybindingsSettings.logic", () => {
       DEFAULT_RESOLVED_KEYBINDINGS.toReversed(),
     ]) {
       expect(
-        filterKeybindingRows(buildKeybindingRows(bindings), "usage").map((row) => row.command),
+        filterKeybindingRows(buildKeybindingRows(bindings), "usage").map(
+          (row) => row.command,
+        ),
       ).toEqual(expected);
       expect(
-        buildKeybindingCommandOptions(bindings).filter((command) => command.startsWith("usage.")),
+        buildKeybindingCommandOptions(bindings).filter((command) =>
+          command.startsWith("usage."),
+        ),
       ).toEqual(expected);
     }
   });
@@ -119,11 +137,19 @@ describe("KeybindingsSettings.logic", () => {
     const before = buildKeybindingRows(bindings);
     const after = buildKeybindingRows([
       ...bindings.slice(1),
-      ...compileResolvedKeybindingsConfig([{ command: "chat.new", key: "mod+shift+n" }]),
+      ...compileResolvedKeybindingsConfig([
+        { command: "chat.new", key: "mod+shift+n" },
+      ]),
     ]);
 
-    expect(after.filter((row) => row.command === "terminal.toggle").map((row) => row.id)).toEqual(
-      before.filter((row) => row.command === "terminal.toggle").map((row) => row.id),
+    expect(
+      after
+        .filter((row) => row.command === "terminal.toggle")
+        .map((row) => row.id),
+    ).toEqual(
+      before
+        .filter((row) => row.command === "terminal.toggle")
+        .map((row) => row.id),
     );
     expect(after.find((row) => row.command === "chat.new")?.id).not.toBe(
       before.find((row) => row.command === "chat.new")?.id,
@@ -133,20 +159,28 @@ describe("KeybindingsSettings.logic", () => {
   it("shares a stable editor for resolved duplicates but separates commands, shortcuts, and conditions", () => {
     const bindings = compileResolvedKeybindingsConfig([
       { command: "terminal.toggle", key: "mod+esc", when: "terminalFocus" },
-      { command: "terminal.toggle", key: "mod+escape", when: "(terminalFocus)" },
+      {
+        command: "terminal.toggle",
+        key: "mod+escape",
+        when: "(terminalFocus)",
+      },
       { command: "terminal.toggle", key: "mod+esc", when: "!terminalFocus" },
       { command: "terminal.toggle", key: "mod+j", when: "terminalFocus" },
       { command: "chat.new", key: "mod+esc", when: "terminalFocus" },
     ]);
     const rows = buildKeybindingRows(bindings);
-    expect(rows.map(({ command, key, when }) => ({ command, key, when }))).toEqual([
+    expect(
+      rows.map(({ command, key, when }) => ({ command, key, when })),
+    ).toEqual([
       { command: "chat.new", key: "mod+esc", when: "terminalFocus" },
       { command: "terminal.toggle", key: "mod+esc", when: "terminalFocus" },
       { command: "terminal.toggle", key: "mod+esc", when: "!terminalFocus" },
       { command: "terminal.toggle", key: "mod+j", when: "terminalFocus" },
     ]);
     expect(new Set(rows.map((row) => row.id)).size).toBe(4);
-    expect(rows.find((row) => row.command === "chat.new")?.conflicts).toEqual(["Terminal: Toggle"]);
+    expect(rows.find((row) => row.command === "chat.new")?.conflicts).toEqual([
+      "Terminal: Toggle",
+    ]);
     expect(buildKeybindingRows(bindings.slice(1)).map((row) => row.id)).toEqual(
       rows.map((row) => row.id),
     );
@@ -187,7 +221,9 @@ describe("KeybindingsSettings.logic", () => {
   });
 
   it("formats static and project script command labels", () => {
-    expect(commandLabel("commandPalette.toggle")).toBe("Command Palette: Toggle");
+    expect(commandLabel("commandPalette.toggle")).toBe(
+      "Command Palette: Toggle",
+    );
     expect(commandLabel("themeEditor.toggle")).toBe("Theme Editor: Toggle");
     expect(commandLabel("view.reopenClosed")).toBe("Reopen Closed Tab");
     expect(commandLabel("preview.focusUrl")).toBe("Preview: Focus URL");
@@ -221,9 +257,11 @@ describe("KeybindingsSettings.logic", () => {
       ]),
     );
     for (const command of ["thread.stop", "composer.cycleHost"]) {
-      expect(DEFAULT_RESOLVED_KEYBINDINGS.some((binding) => binding.command === command)).toBe(
-        false,
-      );
+      expect(
+        DEFAULT_RESOLVED_KEYBINDINGS.some(
+          (binding) => binding.command === command,
+        ),
+      ).toBe(false);
     }
   });
 

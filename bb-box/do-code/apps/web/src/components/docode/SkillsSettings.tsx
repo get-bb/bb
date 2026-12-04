@@ -9,7 +9,10 @@ import { PluginsSkills } from "./PluginsSkills";
 
 export function SkillsSettings() {
   return (
-    <DoCodeSettingsPage scope="workspace" yours="Your own skills are yours to change, below.">
+    <DoCodeSettingsPage
+      scope="workspace"
+      yours="Your own skills are yours to change, below."
+    >
       {(state) => (
         <>
           <PluginsSkills state={state} scope="workspace" />

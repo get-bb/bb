@@ -1,4 +1,9 @@
-import { thinkingLabel, thinkingLevelsOf, type ModelCatalog, type ModelChoice } from "../models";
+import {
+  thinkingLabel,
+  thinkingLevelsOf,
+  type ModelCatalog,
+  type ModelChoice,
+} from "../models";
 import { formatModelSlugName } from "@do-code/shared/model";
 import type { EnvironmentThreadShell } from "~/model/state/shell";
 import {
@@ -14,7 +19,10 @@ import {
 import * as DateTime from "effect/DateTime";
 import { resolveAssetUrl } from "../assets/resolveAssetUrl";
 import type { PageLink } from "../state/pages";
-import { squashAtomCommandFailure, type AtomCommandResult } from "~/model/state/atomCommand";
+import {
+  squashAtomCommandFailure,
+  type AtomCommandResult,
+} from "~/model/state/atomCommand";
 import { videoMimeType } from "@do-code/shared/video";
 import {
   appendCodexArtifactTemplateUsePrompt,
@@ -29,16 +37,23 @@ import {
   type Thread,
   type TurnDiffSummary,
 } from "../types";
-import { type ComposerImageAttachment, type DraftThreadState } from "../composerDraftStore";
+import {
+  type ComposerImageAttachment,
+  type DraftThreadState,
+} from "../composerDraftStore";
 import * as Schema from "effect/Schema";
-import { filterTerminalContextsWithText, type TerminalContextDraft } from "../lib/terminalContext";
+import {
+  filterTerminalContextsWithText,
+  type TerminalContextDraft,
+} from "../lib/terminalContext";
 import { stripInlineContextReferences } from "~/lib/composerContextReferences";
 import type { DraftThreadEnvMode } from "../composerDraftStore";
 import type { ComposerSubmissionIntent } from "../composer-logic";
 import { derivePhase, type TimelineEntry } from "../session-logic";
 import type { RightPanelSurface } from "../rightPanelStore";
 
-export const LAST_INVOKED_SCRIPT_BY_PROJECT_KEY = "do-code:last-invoked-script-by-project";
+export const LAST_INVOKED_SCRIPT_BY_PROJECT_KEY =
+  "do-code:last-invoked-script-by-project";
 export const MAX_HIDDEN_MOUNTED_TERMINAL_THREADS = 10;
 
 export const ENVIRONMENT_RECONNECT_WARNING_GRACE_MS = 2_000;
@@ -60,18 +75,27 @@ interface ProactivePanelObservation {
 
 export function observeProactivePanelUserChoice(
   previous: ProactivePanelObservation | null,
-  input: { threadKey: string; runningTurnId: RunId | null; userActionRevision: number },
+  input: {
+    threadKey: string;
+    runningTurnId: RunId | null;
+    userActionRevision: number;
+  },
 ): ProactivePanelObservation {
   const sameThread = previous?.threadKey === input.threadKey;
   const newTurn =
-    sameThread && input.runningTurnId !== null && input.runningTurnId !== previous.userActionTurnId;
+    sameThread &&
+    input.runningTurnId !== null &&
+    input.runningTurnId !== previous.userActionTurnId;
   return {
     threadKey: input.threadKey,
     runningTurnId: sameThread ? previous.runningTurnId : undefined,
     targetKey: sameThread ? previous.targetKey : undefined,
-    userActionTurnId: input.runningTurnId ?? (sameThread ? previous.userActionTurnId : null),
+    userActionTurnId:
+      input.runningTurnId ?? (sameThread ? previous.userActionTurnId : null),
     userActionRevision:
-      !sameThread || newTurn ? input.userActionRevision : previous.userActionRevision,
+      !sameThread || newTurn
+        ? input.userActionRevision
+        : previous.userActionRevision,
   };
 }
 
@@ -94,7 +118,8 @@ export function resolveProactiveTurnDiffAction(input: {
   checkpoint: Pick<TurnDiffSummary, "status" | "files"> | undefined;
   isGitRepo: boolean | undefined;
 }): "defer" | "ignore" | "open" {
-  if (input.checkpoint === undefined || input.checkpoint.status === "missing") return "defer";
+  if (input.checkpoint === undefined || input.checkpoint.status === "missing")
+    return "defer";
   if (input.isGitRepo === undefined) return "defer";
   if (
     !input.isGitRepo ||
@@ -107,7 +132,9 @@ export function resolveProactiveTurnDiffAction(input: {
     (total, file) => total + file.additions + file.deletions,
     0,
   );
-  return input.checkpoint.files.length >= 3 || changedLines >= 50 ? "open" : "ignore";
+  return input.checkpoint.files.length >= 3 || changedLines >= 50
+    ? "open"
+    : "ignore";
 }
 
 /**
@@ -121,19 +148,25 @@ export function resolveExplicitDiffOpenOnActivate(input: {
   readonly diffOpen: boolean;
   readonly activeThreadRef: ScopedThreadRef;
 }): ScopedThreadRef | null {
-  return input.surfaceKind === "diff" && !input.diffOpen ? input.activeThreadRef : null;
+  return input.surfaceKind === "diff" && !input.diffOpen
+    ? input.activeThreadRef
+    : null;
 }
 
 export function codexArtifactTemplatePromptToAppend(
   currentDraft: string,
   template: CodexArtifactTemplate,
 ): string | null {
-  return appendCodexArtifactTemplateUsePrompt(currentDraft, template) === currentDraft
+  return appendCodexArtifactTemplateUsePrompt(currentDraft, template) ===
+    currentDraft
     ? null
     : codexArtifactTemplateUsePrompt(template);
 }
 
-export const LastInvokedScriptByProjectSchema = Schema.Record(ProjectId, Schema.String);
+export const LastInvokedScriptByProjectSchema = Schema.Record(
+  ProjectId,
+  Schema.String,
+);
 
 export function shouldDockDraftHeroForSubmission(input: {
   isDraftHeroState: boolean;
@@ -153,12 +186,19 @@ export function shouldReleaseTimelineAnchorForToolActivity(input: {
   runningTurnId: RunId | null;
   timelineEntries: ReadonlyArray<TimelineEntry>;
 }): boolean {
-  if (input.anchorMessageId === null || !input.liveFollowEnabled || input.runningTurnId === null) {
+  if (
+    input.anchorMessageId === null ||
+    !input.liveFollowEnabled ||
+    input.runningTurnId === null
+  ) {
     return false;
   }
 
   return input.timelineEntries.some((timelineEntry) => {
-    if (timelineEntry.kind !== "work" || timelineEntry.entry.runId !== input.runningTurnId) {
+    if (
+      timelineEntry.kind !== "work" ||
+      timelineEntry.entry.runId !== input.runningTurnId
+    ) {
       return false;
     }
 
@@ -208,11 +248,16 @@ export type HeldThreadTimeline<T extends readonly unknown[]> = {
 
 const MAX_REMEMBERED_THREAD_TIMELINES = 16;
 
-let rememberedThreadTimelines = new Map<string, HeldThreadTimeline<readonly unknown[]>>();
+let rememberedThreadTimelines = new Map<
+  string,
+  HeldThreadTimeline<readonly unknown[]>
+>();
 let rememberedThreadTimelineOrder: string[] = [];
 let lastReadyThreadKey: string | null = null;
 
-function rememberThreadTimelineEntries(held: HeldThreadTimeline<readonly unknown[]>): void {
+function rememberThreadTimelineEntries(
+  held: HeldThreadTimeline<readonly unknown[]>,
+): void {
   if (held.threadKey === null) {
     return;
   }
@@ -221,7 +266,9 @@ function rememberThreadTimelineEntries(held: HeldThreadTimeline<readonly unknown
     ...rememberedThreadTimelineOrder.filter((key) => key !== held.threadKey),
     held.threadKey,
   ];
-  while (rememberedThreadTimelineOrder.length > MAX_REMEMBERED_THREAD_TIMELINES) {
+  while (
+    rememberedThreadTimelineOrder.length > MAX_REMEMBERED_THREAD_TIMELINES
+  ) {
     const evicted = rememberedThreadTimelineOrder.shift();
     if (evicted !== undefined) {
       rememberedThreadTimelines.delete(evicted);
@@ -245,7 +292,9 @@ export function peekRememberedThreadTimeline<T extends readonly unknown[]>(
   if (threadKey === null) {
     return null;
   }
-  return (rememberedThreadTimelines.get(threadKey)?.entries as T | undefined) ?? null;
+  return (
+    (rememberedThreadTimelines.get(threadKey)?.entries as T | undefined) ?? null
+  );
 }
 
 export function peekHeldThreadTimeline<
@@ -272,11 +321,15 @@ export function isPaintOnlyThreadTimeline(
   activeThreadKey: string | null,
 ): boolean {
   return (
-    displayThreadKey !== null && activeThreadKey !== null && displayThreadKey !== activeThreadKey
+    displayThreadKey !== null &&
+    activeThreadKey !== null &&
+    displayThreadKey !== activeThreadKey
   );
 }
 
-export function resolveThreadSwitchTimeline<T extends readonly unknown[]>(input: {
+export function resolveThreadSwitchTimeline<
+  T extends readonly unknown[],
+>(input: {
   loading: boolean;
   activeThreadKey: string | null;
   nextEntries: T;
@@ -284,21 +337,38 @@ export function resolveThreadSwitchTimeline<T extends readonly unknown[]>(input:
   lastReady?: HeldThreadTimeline<T> | null;
 }): { entries: T; displayThreadKey: string | null } {
   if (input.nextEntries.length > 0) {
-    return { entries: input.nextEntries, displayThreadKey: input.activeThreadKey };
+    return {
+      entries: input.nextEntries,
+      displayThreadKey: input.activeThreadKey,
+    };
   }
 
   const rememberedForActive =
-    input.rememberedForActive ?? peekRememberedThreadTimeline<T>(input.activeThreadKey);
-  if (input.loading && rememberedForActive !== null && rememberedForActive.length > 0) {
-    return { entries: rememberedForActive, displayThreadKey: input.activeThreadKey };
+    input.rememberedForActive ??
+    peekRememberedThreadTimeline<T>(input.activeThreadKey);
+  if (
+    input.loading &&
+    rememberedForActive !== null &&
+    rememberedForActive.length > 0
+  ) {
+    return {
+      entries: rememberedForActive,
+      displayThreadKey: input.activeThreadKey,
+    };
   }
 
-  return { entries: input.nextEntries, displayThreadKey: input.activeThreadKey };
+  return {
+    entries: input.nextEntries,
+    displayThreadKey: input.activeThreadKey,
+  };
 }
 
 export function resolveDraftPromotionNavigationTarget(input: {
   serverThreadRef: ScopedThreadRef | null;
-  serverThread: Pick<Thread, "latestRun" | "latestUserMessageAt"> | null | undefined;
+  serverThread:
+    | Pick<Thread, "latestRun" | "latestUserMessageAt">
+    | null
+    | undefined;
   backgroundSubmissionPending: boolean;
 }): ScopedThreadRef | null {
   if (input.backgroundSubmissionPending) {
@@ -311,11 +381,18 @@ export function resolveDraftPromotionNavigationTarget(input: {
     latestRun?.status === "interrupted" ||
     latestRun?.status === "cancelled";
   const messagePersisted = input.serverThread?.latestUserMessageAt != null;
-  return runStarted || startupStopped || messagePersisted ? input.serverThreadRef : null;
+  return runStarted || startupStopped || messagePersisted
+    ? input.serverThreadRef
+    : null;
 }
 
-export function scheduleEnvironmentReconnectWarning(showWarning: () => void): () => void {
-  const timeoutId = globalThis.setTimeout(showWarning, ENVIRONMENT_RECONNECT_WARNING_GRACE_MS);
+export function scheduleEnvironmentReconnectWarning(
+  showWarning: () => void,
+): () => void {
+  const timeoutId = globalThis.setTimeout(
+    showWarning,
+    ENVIRONMENT_RECONNECT_WARNING_GRACE_MS,
+  );
   return () => globalThis.clearTimeout(timeoutId);
 }
 
@@ -369,7 +446,8 @@ export function reconcileMountedTerminalThreadIds(input: {
 }): string[] {
   const openThreadIdSet = new Set(input.openThreadIds);
   const hiddenThreadIds = input.currentThreadIds.filter(
-    (threadId) => threadId !== input.activeThreadId && openThreadIdSet.has(threadId),
+    (threadId) =>
+      threadId !== input.activeThreadId && openThreadIdSet.has(threadId),
   );
   const maxHiddenThreadCount = Math.max(
     0,
@@ -403,7 +481,11 @@ export function resolveTerminalWorktreePath(input: {
 }
 
 export function revokeBlobPreviewUrl(previewUrl: string | undefined): void {
-  if (!previewUrl || typeof URL === "undefined" || !previewUrl.startsWith("blob:")) {
+  if (
+    !previewUrl ||
+    typeof URL === "undefined" ||
+    !previewUrl.startsWith("blob:")
+  ) {
     return;
   }
   URL.revokeObjectURL(previewUrl);
@@ -427,7 +509,8 @@ export async function resolveFileAttachmentUrl(input: {
   });
   if (result._tag === "Failure") throw squashAtomCommandFailure(result);
   const url = resolveAssetUrl(input.httpBaseUrl, result.value.url);
-  if (url === null) throw new Error("The environment returned an invalid attachment URL.");
+  if (url === null)
+    throw new Error("The environment returned an invalid attachment URL.");
   return url;
 }
 
@@ -444,7 +527,9 @@ export function revokeUserMessagePreviewUrls(message: ChatMessage): void {
 }
 
 export function timelineHasEphemeralPreviewUrls(
-  entries: ReadonlyArray<Pick<TimelineEntry, "kind"> & { message?: ChatMessage }>,
+  entries: ReadonlyArray<
+    Pick<TimelineEntry, "kind"> & { message?: ChatMessage }
+  >,
 ): boolean {
   return entries.some(
     (entry) =>
@@ -454,14 +539,17 @@ export function timelineHasEphemeralPreviewUrls(
   );
 }
 
-export function collectUserMessageBlobPreviewUrls(message: ChatMessage): string[] {
+export function collectUserMessageBlobPreviewUrls(
+  message: ChatMessage,
+): string[] {
   if (message.role !== "user" || !message.attachments) {
     return [];
   }
   const previewUrls: string[] = [];
   for (const attachment of message.attachments) {
     if (!isImageAttachment(attachment)) continue;
-    if (!attachment.previewUrl || !attachment.previewUrl.startsWith("blob:")) continue;
+    if (!attachment.previewUrl || !attachment.previewUrl.startsWith("blob:"))
+      continue;
     previewUrls.push(attachment.previewUrl);
   }
   return previewUrls;
@@ -522,7 +610,9 @@ export function deriveComposerSendState(options: {
   hasSendableContent: boolean;
 } {
   const trimmedPrompt = stripInlineContextReferences(options.prompt).trim();
-  const sendableTerminalContexts = filterTerminalContextsWithText(options.terminalContexts);
+  const sendableTerminalContexts = filterTerminalContextsWithText(
+    options.terminalContexts,
+  );
   const expiredTerminalContextCount =
     options.terminalContexts.length - sendableTerminalContexts.length;
   const elementContextCount = options.elementContextCount ?? 0;
@@ -543,7 +633,8 @@ export function buildExpiredTerminalContextToastCopy(
   variant: "omitted" | "empty",
 ): { title: string; description: string } {
   const count = Math.max(1, Math.floor(expiredTerminalContextCount));
-  const noun = count === 1 ? "Expired terminal context" : "Expired terminal contexts";
+  const noun =
+    count === 1 ? "Expired terminal context" : "Expired terminal contexts";
   if (variant === "empty") {
     return {
       title: `${noun} won't be sent`,
@@ -572,7 +663,9 @@ export function dismissBranchMismatchForSession(key: string): void {
   sessionDismissedBranchMismatchKeys.add(key);
 }
 
-export function isBranchMismatchDismissedForSession(key: string | null): boolean {
+export function isBranchMismatchDismissedForSession(
+  key: string | null,
+): boolean {
   return key !== null && sessionDismissedBranchMismatchKeys.has(key);
 }
 
@@ -590,22 +683,32 @@ export function rememberCheckoutIsRepo(cwd: string, isRepo: boolean): void {
 }
 
 export function recallCheckoutIsRepo(cwd: string | null): boolean | undefined {
-  return cwd === null ? undefined : sessionCheckoutIsRepo.get(checkoutIsRepoKey(cwd));
+  return cwd === null
+    ? undefined
+    : sessionCheckoutIsRepo.get(checkoutIsRepoKey(cwd));
 }
 
 export function threadHasStarted(thread: Thread | null | undefined): boolean {
-  return Boolean(thread && (thread.latestRun !== null || thread.itemCount > 0 || thread.runtime));
+  return Boolean(
+    thread &&
+    (thread.latestRun !== null || thread.itemCount > 0 || thread.runtime),
+  );
 }
 
 export function threadShellHasStarted(
   shell:
-    | Pick<EnvironmentThreadShell, "latestRun" | "latestUserMessageAt" | "runtime">
+    | Pick<
+        EnvironmentThreadShell,
+        "latestRun" | "latestUserMessageAt" | "runtime"
+      >
     | null
     | undefined,
 ): boolean {
   return Boolean(
     shell &&
-    (shell.latestRun !== null || shell.latestUserMessageAt !== null || shell.runtime !== null),
+    (shell.latestRun !== null ||
+      shell.latestUserMessageAt !== null ||
+      shell.runtime !== null),
   );
 }
 
@@ -665,12 +768,16 @@ export function sendStartOfActiveRun(input: {
     NonNullable<Thread["latestRun"]>,
     "runId" | "requestedAt" | "startedAt" | "completedAt"
   > | null;
-  runs: ReadonlyArray<{ readonly id: string; readonly userMessageId: string | null }>;
+  runs: ReadonlyArray<{
+    readonly id: string;
+    readonly userMessageId: string | null;
+  }>;
 }): string | null {
   const { dispatch, activeRun } = input;
   const sent = dispatch?.sentMessageId ?? null;
   if (dispatch === null || sent === null || activeRun === null) return null;
-  if (activeRun.completedAt !== null || activeRun.startedAt === null) return null;
+  if (activeRun.completedAt !== null || activeRun.startedAt === null)
+    return null;
   if (activeRun.requestedAt !== activeRun.startedAt) return null;
   const run = input.runs.find((one) => one.id === activeRun.runId);
   return run?.userMessageId === sent ? dispatch.startedAt : null;
@@ -707,22 +814,32 @@ export function hasServerAcknowledgedLocalDispatch(input: {
   if (!input.localDispatch) {
     return false;
   }
-  if (input.hasPendingApproval || input.hasPendingUserInput || Boolean(input.threadError)) {
+  if (
+    input.hasPendingApproval ||
+    input.hasPendingUserInput ||
+    Boolean(input.threadError)
+  ) {
     return true;
   }
-  if (input.phase === "connecting" || derivePhase(input.runtime ?? null) === "connecting") {
+  if (
+    input.phase === "connecting" ||
+    derivePhase(input.runtime ?? null) === "connecting"
+  ) {
     return false;
   }
 
   const latestRun = input.latestRun ?? null;
   const runtime = input.runtime ?? null;
   const latestUserMessageChanged =
-    input.localDispatch.latestUserMessageId !== (input.latestUserMessageId ?? null);
+    input.localDispatch.latestUserMessageId !==
+    (input.latestUserMessageId ?? null);
   const latestRunChanged =
     input.localDispatch.latestRunId !== (latestRun?.runId ?? null) ||
-    input.localDispatch.latestRunRequestedAt !== (latestRun?.requestedAt ?? null) ||
+    input.localDispatch.latestRunRequestedAt !==
+      (latestRun?.requestedAt ?? null) ||
     input.localDispatch.latestRunStartedAt !== (latestRun?.startedAt ?? null) ||
-    input.localDispatch.latestRunCompletedAt !== (latestRun?.completedAt ?? null);
+    input.localDispatch.latestRunCompletedAt !==
+      (latestRun?.completedAt ?? null);
 
   if (input.phase === "running") {
     if (latestUserMessageChanged) {
@@ -770,7 +887,9 @@ export function hasServerAcknowledgedLocalDispatch(input: {
  */
 export function shouldRefocusComposerOnWindowFocus(
   activeElement:
-    | (Pick<Element, "tagName" | "closest" | "getAttribute"> & { isContentEditable?: boolean })
+    | (Pick<Element, "tagName" | "closest" | "getAttribute"> & {
+        isContentEditable?: boolean;
+      })
     | null,
   heldBefore?: unknown,
 ): boolean {
@@ -823,7 +942,9 @@ export function subagentBarModelLabel(
     catalog === null || id === ""
       ? undefined
       : (catalog.models.find((candidate) => candidate.id === id) ??
-        catalog.models.find((candidate) => candidate.name.toLowerCase() === id.toLowerCase()));
+        catalog.models.find(
+          (candidate) => candidate.name.toLowerCase() === id.toLowerCase(),
+        ));
   return known ? known.name : formatModelSlugName(model?.model ?? "");
 }
 

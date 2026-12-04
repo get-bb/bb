@@ -11,9 +11,16 @@ import {
   prepareImageForAttachment,
 } from "../../lib/imageCompression";
 
-type AttachmentImageProps = ComponentProps<"img"> & { name: string; mimeType?: string | undefined };
+type AttachmentImageProps = ComponentProps<"img"> & {
+  name: string;
+  mimeType?: string | undefined;
+};
 
-export function AttachmentImage({ name, mimeType, ...props }: AttachmentImageProps) {
+export function AttachmentImage({
+  name,
+  mimeType,
+  ...props
+}: AttachmentImageProps) {
   return isHeicImageFile({ name, type: mimeType ?? "" }) ? (
     <HeicImage key={props.src} {...props} name={name} />
   ) : (
@@ -21,11 +28,19 @@ export function AttachmentImage({ name, mimeType, ...props }: AttachmentImagePro
   );
 }
 
-function HeicImage({ name, src, onError, ...props }: Omit<AttachmentImageProps, "mimeType">) {
-  const [decodeError, setDecodeError] = useState<SyntheticEvent<HTMLImageElement> | null>(null);
+function HeicImage({
+  name,
+  src,
+  onError,
+  ...props
+}: Omit<AttachmentImageProps, "mimeType">) {
+  const [decodeError, setDecodeError] =
+    useState<SyntheticEvent<HTMLImageElement> | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>();
 
-  const reportError = useEffectEvent((event: SyntheticEvent<HTMLImageElement>) => onError?.(event));
+  const reportError = useEffectEvent(
+    (event: SyntheticEvent<HTMLImageElement>) => onError?.(event),
+  );
 
   useEffect(() => {
     if (!decodeError || !src) return;
@@ -57,6 +72,10 @@ function HeicImage({ name, src, onError, ...props }: Omit<AttachmentImageProps, 
   }, [decodeError, name, src]);
 
   return (
-    <img {...props} src={previewUrl ?? src} onError={decodeError ? onError : setDecodeError} />
+    <img
+      {...props}
+      src={previewUrl ?? src}
+      onError={decodeError ? onError : setDecodeError}
+    />
   );
 }

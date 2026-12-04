@@ -7,7 +7,14 @@
  * is taken over. So is one whose process id now belongs to something else (after a restart of
  * the computer, say): nothing answers on its port, and it was written more than a minute ago.
  */
-import { linkSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createConnection } from "node:net";
 import { join } from "node:path";
 import { CannotStart } from "./errors.ts";
@@ -25,7 +32,9 @@ export interface Holder {
 const read = (file: string): Holder | undefined => {
   try {
     const holder = JSON.parse(readFileSync(file, "utf8"));
-    return Number.isInteger(holder?.pid) && Number.isInteger(holder?.port) ? holder : undefined;
+    return Number.isInteger(holder?.pid) && Number.isInteger(holder?.port)
+      ? holder
+      : undefined;
   } catch {
     return undefined;
   }
@@ -76,7 +85,9 @@ export const claimDataDir = async (
   // of it, and of two at once only one can link.
   const mine = join(dataDir, `${lockName}.${process.pid}`);
   try {
-    writeFileSync(mine, JSON.stringify({ pid: process.pid, port }), { mode: 0o600 });
+    writeFileSync(mine, JSON.stringify({ pid: process.pid, port }), {
+      mode: 0o600,
+    });
   } catch (error) {
     throw new CannotStart(
       `${dataDir} cannot be written to (${(error as NodeJS.ErrnoException).code}). Make it ` +

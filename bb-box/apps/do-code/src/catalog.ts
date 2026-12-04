@@ -17,7 +17,11 @@
  *   must match exactly once;
  * - an intersection of objects is one object with all their properties; any other is anything.
  */
-import { MAX_APP_SETTINGS_BYTES, MAX_KEPT_VALUE_BYTES, type Op } from "@do-code/plugin";
+import {
+  MAX_APP_SETTINGS_BYTES,
+  MAX_KEPT_VALUE_BYTES,
+  type Op,
+} from "@do-code/plugin";
 
 type Json = Record<string, unknown>;
 
@@ -25,7 +29,10 @@ type Json = Record<string, unknown>;
 export const PERMISSIONS = {
   read: { title: "Read and follow threads", grantedTo: "member" },
   write: { title: "Start threads and work in them", grantedTo: "member" },
-  admin: { title: "Owner only: change what everyone shares", grantedTo: "owner" },
+  admin: {
+    title: "Owner only: change what everyone shares",
+    grantedTo: "owner",
+  },
 } as const;
 
 /**
@@ -65,11 +72,15 @@ const isObject = (value: unknown): value is Json =>
 /** The JSON types a lowered schema can match, or undefined when it may match anything. */
 const typesOf = (schema: Json): Set<string> | undefined => {
   if ("const" in schema) return new Set([jsonType(schema["const"])]);
-  if (Array.isArray(schema["enum"])) return new Set(schema["enum"].map(jsonType));
+  if (Array.isArray(schema["enum"]))
+    return new Set(schema["enum"].map(jsonType));
   const type = schema["type"];
-  if (typeof type === "string") return new Set(type === "integer" ? ["number"] : [type]);
+  if (typeof type === "string")
+    return new Set(type === "integer" ? ["number"] : [type]);
   if (Array.isArray(type)) {
-    return new Set(type.map((one) => (one === "integer" ? "number" : String(one))));
+    return new Set(
+      type.map((one) => (one === "integer" ? "number" : String(one))),
+    );
   }
   if (Array.isArray(schema["oneOf"])) {
     const all = new Set<string>();
@@ -99,19 +110,27 @@ const jsonType = (value: unknown): string =>
  * constant of its own in each. Undefined when there is none.
  */
 const discriminator = (branches: readonly Json[]): string | undefined => {
-  if (!branches.every((branch) => branch["type"] === "object" && isObject(branch["properties"]))) {
+  if (
+    !branches.every(
+      (branch) => branch["type"] === "object" && isObject(branch["properties"]),
+    )
+  ) {
     return undefined;
   }
   const first = branches[0]!;
   for (const name of Object.keys(first["properties"] as Json)) {
     const values = branches.map((branch) => {
       const property = (branch["properties"] as Json)[name];
-      const required = Array.isArray(branch["required"]) && branch["required"].includes(name);
+      const required =
+        Array.isArray(branch["required"]) && branch["required"].includes(name);
       return required && isObject(property) && "const" in property
         ? JSON.stringify(property["const"])
         : undefined;
     });
-    if (values.every((value) => value !== undefined) && new Set(values).size === values.length) {
+    if (
+      values.every((value) => value !== undefined) &&
+      new Set(values).size === values.length
+    ) {
       return name;
     }
   }
@@ -146,25 +165,38 @@ const lowerUnion = (branches: readonly Json[]): Json => {
 /** One TypeBox schema, as JSON, in the platform's schema language. */
 export const lower = (schema: unknown): Json => {
   if (!isObject(schema)) return {};
-  if (Array.isArray(schema["anyOf"])) return lowerUnion(schema["anyOf"].map(lower));
-  if (Array.isArray(schema["oneOf"])) return lowerUnion(schema["oneOf"].map(lower));
+  if (Array.isArray(schema["anyOf"]))
+    return lowerUnion(schema["anyOf"].map(lower));
+  if (Array.isArray(schema["oneOf"]))
+    return lowerUnion(schema["oneOf"].map(lower));
   if (Array.isArray(schema["allOf"])) {
     const parts = schema["allOf"].map(lower);
     if (!parts.every((part) => part["type"] === "object")) return {};
     return {
       type: "object",
-      properties: Object.assign({}, ...parts.map((part) => part["properties"] ?? {})),
-      required: [...new Set(parts.flatMap((part) => (part["required"] as string[]) ?? []))],
+      properties: Object.assign(
+        {},
+        ...parts.map((part) => part["properties"] ?? {}),
+      ),
+      required: [
+        ...new Set(
+          parts.flatMap((part) => (part["required"] as string[]) ?? []),
+        ),
+      ],
     };
   }
   const out: Json = {};
   if ("const" in schema) return { const: schema["const"] };
-  if (Array.isArray(schema["enum"]) && schema["enum"].length > 0) out["enum"] = schema["enum"];
+  if (Array.isArray(schema["enum"]) && schema["enum"].length > 0)
+    out["enum"] = schema["enum"];
   const type = schema["type"];
   if (typeof type === "string" || Array.isArray(type)) out["type"] = type;
   if (isObject(schema["properties"])) {
     out["properties"] = Object.fromEntries(
-      Object.entries(schema["properties"]).map(([name, sub]) => [name, lower(sub)]),
+      Object.entries(schema["properties"]).map(([name, sub]) => [
+        name,
+        lower(sub),
+      ]),
     );
     if (Array.isArray(schema["required"]) && schema["required"].length > 0) {
       out["required"] = schema["required"];
@@ -178,7 +210,10 @@ export const lower = (schema: unknown): Json => {
 };
 
 /** The parts of an operation the catalog needs. */
-export type CatalogOp = Pick<Op, "name" | "kind" | "allow" | "input" | "output">;
+export type CatalogOp = Pick<
+  Op,
+  "name" | "kind" | "allow" | "input" | "output"
+>;
 
 /**
  * The topics a page follows, and the types of their events. A thread's are numbered by the
@@ -255,11 +290,18 @@ export const catalogOf = (name: string, ops: readonly CatalogOp[]) => ({
           // Shaped for this one page, which is served from the same app: an API only grows, and
           // these are not one to keep.
           visibility: "private",
-          permission: op.allow === "owner" ? "admin" : op.kind === "write" ? "write" : "read",
+          permission:
+            op.allow === "owner"
+              ? "admin"
+              : op.kind === "write"
+                ? "write"
+                : "read",
           input: lower(JSON.parse(JSON.stringify(op.input))),
           output: lower(JSON.parse(JSON.stringify(op.output))),
           errors: ERROR_NAMES,
-          ...(LARGE_INPUTS[op.name] === undefined ? {} : { maxInputBytes: LARGE_INPUTS[op.name] }),
+          ...(LARGE_INPUTS[op.name] === undefined
+            ? {}
+            : { maxInputBytes: LARGE_INPUTS[op.name] }),
         },
       ]),
   ),

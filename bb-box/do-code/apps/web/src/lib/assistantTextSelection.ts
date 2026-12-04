@@ -1,4 +1,7 @@
-import { ASSISTANT_CITATION_CONTEXT_LENGTH, type AssistantCitation } from "@do-code/shared/types";
+import {
+  ASSISTANT_CITATION_CONTEXT_LENGTH,
+  type AssistantCitation,
+} from "@do-code/shared/types";
 
 import { mathWrapperOf } from "../markdown-clipboard";
 
@@ -21,19 +24,24 @@ export function findAssistantCitationSourceAnchor(
   citation: AssistantCitation,
 ): AssistantCitationSourceAnchor | null {
   const source = [
-    ...document.querySelectorAll<HTMLElement>("[data-assistant-citation-source]"),
+    ...document.querySelectorAll<HTMLElement>(
+      "[data-assistant-citation-source]",
+    ),
   ].find(
     (element) =>
       element.dataset.assistantCitationSource === citation.messageId &&
       element.dataset.assistantCitationThread === citation.threadId,
   );
-  const viewport = source?.closest<HTMLElement>("[data-assistant-citation-viewport]");
+  const viewport = source?.closest<HTMLElement>(
+    "[data-assistant-citation-viewport]",
+  );
   if (!source || !viewport) return null;
   const range = resolveAssistantCitationRange(source, citation);
   return range ? { source, range, viewport } : null;
 }
 
-const CONTROL_SELECTOR = "button, input, textarea, select, [role=button], [contenteditable]";
+const CONTROL_SELECTOR =
+  "button, input, textarea, select, [role=button], [contenteditable]";
 const EXCLUDED_SELECTOR = `${CONTROL_SELECTOR}, [hidden], [aria-hidden=true], script, style, template, noscript, svg`;
 const BLOCK_SELECTOR =
   "address, article, aside, blockquote, dd, div, dl, dt, figcaption, figure, footer, h1, h2, h3, h4, h5, h6, header, hr, li, main, nav, ol, p, pre, section, table, td, th, tr, ul";
@@ -45,7 +53,9 @@ function normalizeWhitespace(text: string): string {
 function splitsSurrogatePair(text: string, offset: number): boolean {
   const before = text.charCodeAt(offset - 1);
   const after = text.charCodeAt(offset);
-  return before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
+  return (
+    before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff
+  );
 }
 
 export function createAssistantTextSelector(
@@ -58,12 +68,19 @@ export function createAssistantTextSelector(
 
   const normalized = normalizeWhitespace(text);
   let start = normalizeWhitespace(text.slice(0, rawStart)).length;
-  if (rawStart > 0 && /\s/.test(text[rawStart - 1]!) && /\s/.test(text[rawStart]!)) {
+  if (
+    rawStart > 0 &&
+    /\s/.test(text[rawStart - 1]!) &&
+    /\s/.test(text[rawStart]!)
+  ) {
     start -= 1;
   }
   const end = normalizeWhitespace(text.slice(0, rawEnd)).length;
   let prefixStart = Math.max(0, start - ASSISTANT_CITATION_CONTEXT_LENGTH);
-  let suffixEnd = Math.min(normalized.length, end + ASSISTANT_CITATION_CONTEXT_LENGTH);
+  let suffixEnd = Math.min(
+    normalized.length,
+    end + ASSISTANT_CITATION_CONTEXT_LENGTH,
+  );
   // A split pair becomes a replacement character when the context enters a URL.
   if (splitsSurrogatePair(normalized, prefixStart)) prefixStart += 1;
   if (splitsSurrogatePair(normalized, suffixEnd)) suffixEnd -= 1;
@@ -189,10 +206,16 @@ function isUsableRange(root: HTMLElement, range: Range): boolean {
 function isUnselectable(text: Text): boolean {
   const element = mathWrapperOf(text.parentElement) ?? text.parentElement;
   const view = element?.ownerDocument?.defaultView;
-  return !!element && !!view && view.getComputedStyle(element).userSelect === "none";
+  return (
+    !!element && !!view && view.getComputedStyle(element).userSelect === "none"
+  );
 }
 
-function selectedTextBoundary(range: Range, node: Node, last: boolean): Text | null {
+function selectedTextBoundary(
+  range: Range,
+  node: Node,
+  last: boolean,
+): Text | null {
   if (!range.intersectsNode(node)) return null;
   if (node.nodeType === 3) {
     const text = node as Text;
@@ -216,13 +239,24 @@ function selectedTextBoundary(range: Range, node: Node, last: boolean): Text | n
 export function captureAssistantTextSelection(
   viewport: HTMLElement,
   selection: Selection | null,
-): { source: HTMLElement; selector: AssistantTextSelector; range: Range } | null {
-  if (selection === null || selection.isCollapsed || selection.rangeCount !== 1) return null;
+): {
+  source: HTMLElement;
+  selector: AssistantTextSelector;
+  range: Range;
+} | null {
+  if (selection === null || selection.isCollapsed || selection.rangeCount !== 1)
+    return null;
   const range = selection.getRangeAt(0).cloneRange();
-  const first = selectedTextBoundary(range, range.commonAncestorContainer, false);
+  const first = selectedTextBoundary(
+    range,
+    range.commonAncestorContainer,
+    false,
+  );
   const last = selectedTextBoundary(range, range.commonAncestorContainer, true);
   if (first === null || last === null) return null;
-  const source = first.parentElement?.closest<HTMLElement>("[data-assistant-citation-source]");
+  const source = first.parentElement?.closest<HTMLElement>(
+    "[data-assistant-citation-source]",
+  );
   if (!source || !viewport.contains(source)) return null;
 
   // Paragraph selection can end at the next block's offset 0 or a parent
@@ -231,9 +265,17 @@ export function captureAssistantTextSelection(
   const startFormula = mathWrapperOf(first.parentElement);
   const endFormula = mathWrapperOf(last.parentElement);
   if (startFormula) range.setStartBefore(startFormula);
-  else range.setStart(first, first === range.startContainer ? range.startOffset : 0);
+  else
+    range.setStart(
+      first,
+      first === range.startContainer ? range.startOffset : 0,
+    );
   if (endFormula) range.setEndAfter(endFormula);
-  else range.setEnd(last, last === range.endContainer ? range.endOffset : last.length);
+  else
+    range.setEnd(
+      last,
+      last === range.endContainer ? range.endOffset : last.length,
+    );
   if (!isUsableRange(source, range)) return null;
 
   const stream = readAssistantText(source);
@@ -242,7 +284,10 @@ export function captureAssistantTextSelection(
   for (const chunk of stream.chunks) {
     if (!range.intersectsNode(chunk.node)) continue;
     const start = range.startContainer === chunk.node ? range.startOffset : 0;
-    const end = range.endContainer === chunk.node ? range.endOffset : chunk.end - chunk.start;
+    const end =
+      range.endContainer === chunk.node
+        ? range.endOffset
+        : chunk.end - chunk.start;
     if (start === end) continue;
     rawStart ??= chunk.start + start;
     rawEnd = chunk.start + end;
@@ -260,7 +305,9 @@ function rawTextOffset(text: string, normalizedOffset: number): number {
     if (normalizedOffset <= offset + length) {
       return (
         match.index +
-        (whitespace && normalizedOffset > offset ? match[0].length : normalizedOffset - offset)
+        (whitespace && normalizedOffset > offset
+          ? match[0].length
+          : normalizedOffset - offset)
       );
     }
     offset += length;
@@ -285,9 +332,11 @@ export function resolveAssistantCitationRange(
 
   const range = root.ownerDocument.createRange();
   // A match that touches a formula covers the formula as rendered.
-  if (isText(first.node)) range.setStart(first.node, Math.max(0, start - first.start));
+  if (isText(first.node))
+    range.setStart(first.node, Math.max(0, start - first.start));
   else range.setStartBefore(first.node);
-  if (isText(last.node)) range.setEnd(last.node, Math.min(last.node.length, end - last.start));
+  if (isText(last.node))
+    range.setEnd(last.node, Math.min(last.node.length, end - last.start));
   else range.setEndAfter(last.node);
   return isUsableRange(root, range) ? range : null;
 }

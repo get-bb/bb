@@ -12,7 +12,10 @@ function NewThreadLinkRoute() {
   if (!parsed.ok) {
     return (
       <ShellMain className="items-center justify-center px-6">
-        <EmptyState title="Could not open the link" description={parsed.error} />
+        <EmptyState
+          title="Could not open the link"
+          description={parsed.error}
+        />
       </ShellMain>
     );
   }
