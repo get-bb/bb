@@ -83,7 +83,7 @@ Agreed as later work, in rough order of value.
   work; there is no tool that blocks until a child reports.
 - **Mobile and desktop apps, macOS and Windows.** Only the web app on Linux has been looked at.
 - **The last piece of a command's live output.** It can arrive only with the result: the row's final output is always whole, but the live deltas before it may stop one piece short.
-- **Windows machines.** The tests that run a shell command on a machine use POSIX commands and are skipped on Windows (`command-store.test.ts`, and the command tests of `bb-harness-machines`, `bb-harness-code-mode` and `bb-harness-code-mode-restart`), so `bash` on a Windows machine is unproven. The sign-in files are not owner-only there: Windows has no file mode to set.
+- **Windows machines.** The tests that run a shell command on a machine use POSIX commands and are skipped on Windows (`command-store.test.ts`, and the command tests of `bb-harness-machines`, `bb-harness-code-mode`, `bb-harness-code-mode-restart`, `bb-harness-thread-environments` and `bb-harness-thread-made`), so `bash` on a Windows machine is unproven. The sign-in files are not owner-only there: Windows has no file mode to set.
 - **Deleting a conversation.** pi-durable cannot, so a deleted thread's rows stay in the
   harness file.
 

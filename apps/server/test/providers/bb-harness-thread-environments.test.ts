@@ -95,71 +95,79 @@ describe("a bb harness thread that makes its own machines", () => {
     return JSON.parse(output) as T;
   }
 
-  it("L1: a script makes a machine from a provider without naming an owner, runs a command on it, and the machine is recorded as this thread's and as ephemeral", async () => {
-    const code = [
-      `const me = await tools.bb({ method: "self" });`,
-      `const providers = await tools.bb({ method: "hosts.experimental_listProviders", args: {} });`,
-      `const host = await tools.bb({ method: "hosts.experimental_create", args: { machineProviderId: providers[0].id, inputs: null } });`,
-      `const ran = await tools.bash({ machine: host.id, command: "echo made-here" });`,
-      `const mine = await tools.bb({ method: "hosts.list", args: { ownerThreadId: me.threadId } });`,
-      `return { host: { id: host.id, name: host.name, type: host.type, status: host.status }, ran, mine: mine.map((machine) => machine.id) };`,
-    ].join("\n");
-    const threadId = await run(scriptLine(code));
+  it.skipIf(process.platform === "win32")(
+    "L1: a script makes a machine from a provider without naming an owner, runs a command on it, and the machine is recorded as this thread's and as ephemeral",
+    async () => {
+      const code = [
+        `const me = await tools.bb({ method: "self" });`,
+        `const providers = await tools.bb({ method: "hosts.experimental_listProviders", args: {} });`,
+        `const host = await tools.bb({ method: "hosts.experimental_create", args: { machineProviderId: providers[0].id, inputs: null } });`,
+        `const ran = await tools.bash({ machine: host.id, command: "echo made-here" });`,
+        `const mine = await tools.bb({ method: "hosts.list", args: { ownerThreadId: me.threadId } });`,
+        `return { host: { id: host.id, name: host.name, type: host.type, status: host.status }, ran, mine: mine.map((machine) => machine.id) };`,
+      ].join("\n");
+      const threadId = await run(scriptLine(code));
 
-    const result = returned<{
-      host: { id: string; name: string; type: string; status: string };
-      ran: { exitCode: number; output: string };
-      mine: string[];
-    }>(threadId);
-    expect(result.host).toEqual({
-      id: result.host.id,
-      name: "sandbox-1",
-      type: "ephemeral",
-      status: "connected",
-    });
-    expect(result.ran).toMatchObject({ exitCode: 0, output: "made-here\n" });
-    expect(result.mine).toEqual([result.host.id]);
-    expect(getHost(harness.db, result.host.id)?.ownerThreadId).toBe(threadId);
-    expect(sandboxes.map((sandbox) => sandbox.methods[0])).toEqual([
-      "commandStart",
-    ]);
-  }, 60_000);
+      const result = returned<{
+        host: { id: string; name: string; type: string; status: string };
+        ran: { exitCode: number; output: string };
+        mine: string[];
+      }>(threadId);
+      expect(result.host).toEqual({
+        id: result.host.id,
+        name: "sandbox-1",
+        type: "ephemeral",
+        status: "connected",
+      });
+      expect(result.ran).toMatchObject({ exitCode: 0, output: "made-here\n" });
+      expect(result.mine).toEqual([result.host.id]);
+      expect(getHost(harness.db, result.host.id)?.ownerThreadId).toBe(threadId);
+      expect(sandboxes.map((sandbox) => sandbox.methods[0])).toEqual([
+        "commandStart",
+      ]);
+    },
+    60_000,
+  );
 
-  it("L2: in a later turn the thread asks bb which machines it made and uses the one it finds; another thread is told it has none", async () => {
-    const made = await run(
-      scriptLine(
-        `const host = await tools.bb({ method: "hosts.experimental_create", args: { machineProviderId: "test-sandbox", inputs: null } }); return host.id;`,
-      ),
-    );
-    const hostId = String(
-      tools(made)
-        .find((item) => item.tool === "codemode")
-        ?.result?.toString()
-        .split("Output:\n")[1],
-    );
-    const again = [
-      `const me = await tools.bb({ method: "self" });`,
-      `const mine = await tools.bb({ method: "hosts.list", args: { ownerThreadId: me.threadId } });`,
-      `const ran = await tools.bash({ machine: mine[0].id, command: "echo found-again" });`,
-      `return { mine: mine.map((machine) => machine.id), output: ran.output };`,
-    ].join("\n");
-    await send(harness, made, scriptLine(again));
-    await waitFor("the second turn", async () =>
-      completedTurns(harness, made).length === 2 ? true : null,
-    );
+  it.skipIf(process.platform === "win32")(
+    "L2: in a later turn the thread asks bb which machines it made and uses the one it finds; another thread is told it has none",
+    async () => {
+      const made = await run(
+        scriptLine(
+          `const host = await tools.bb({ method: "hosts.experimental_create", args: { machineProviderId: "test-sandbox", inputs: null } }); return host.id;`,
+        ),
+      );
+      const hostId = String(
+        tools(made)
+          .find((item) => item.tool === "codemode")
+          ?.result?.toString()
+          .split("Output:\n")[1],
+      );
+      const again = [
+        `const me = await tools.bb({ method: "self" });`,
+        `const mine = await tools.bb({ method: "hosts.list", args: { ownerThreadId: me.threadId } });`,
+        `const ran = await tools.bash({ machine: mine[0].id, command: "echo found-again" });`,
+        `return { mine: mine.map((machine) => machine.id), output: ran.output };`,
+      ].join("\n");
+      await send(harness, made, scriptLine(again));
+      await waitFor("the second turn", async () =>
+        completedTurns(harness, made).length === 2 ? true : null,
+      );
 
-    const scripts = tools(made).filter((item) => item.tool === "codemode");
-    expect(String(scripts[1]?.result)).toContain(
-      JSON.stringify({ mine: [hostId], output: "found-again\n" }),
-    );
+      const scripts = tools(made).filter((item) => item.tool === "codemode");
+      expect(String(scripts[1]?.result)).toContain(
+        JSON.stringify({ mine: [hostId], output: "found-again\n" }),
+      );
 
-    const other = await run(
-      scriptLine(
-        `const me = await tools.bb({ method: "self" }); return await tools.bb({ method: "hosts.list", args: { ownerThreadId: me.threadId } });`,
-      ),
-    );
-    expect(returned<unknown[]>(other)).toEqual([]);
-  }, 90_000);
+      const other = await run(
+        scriptLine(
+          `const me = await tools.bb({ method: "self" }); return await tools.bb({ method: "hosts.list", args: { ownerThreadId: me.threadId } });`,
+        ),
+      );
+      expect(returned<unknown[]>(other)).toEqual([]);
+    },
+    90_000,
+  );
 
   it("L3: the machine stays while its thread is live and is removed through its provider once the thread is archived; a machine made without an owner stays", async () => {
     const threadId = await run(

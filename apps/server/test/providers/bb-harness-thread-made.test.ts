@@ -334,48 +334,52 @@ describe("a bb harness thread that makes its own environments", () => {
       .replace("HOST", devbox.hostId);
   }
 
-  it("M1: a script makes a worktree of a project on a machine, runs a command in it, and a later turn finds it again", async () => {
-    const code = [
-      `const env = ${worktreeCall(`, name: "tests"`)};`,
-      `const ran = await tools.bash({ machine: env.hostId, cwd: env.path, command: "git rev-parse --show-toplevel && git branch --show-current" });`,
-      `return { id: env.id, status: env.status, path: env.path, heldBy: env.heldBy, output: ran.output };`,
-    ].join("\n");
-    const threadId = await run(scriptLine(code));
-    const made = returned<{
-      id: string;
-      status: string;
-      path: string;
-      heldBy: string;
-      output: string;
-    }>(threadId);
+  it.skipIf(process.platform === "win32")(
+    "M1: a script makes a worktree of a project on a machine, runs a command in it, and a later turn finds it again",
+    async () => {
+      const code = [
+        `const env = ${worktreeCall(`, name: "tests"`)};`,
+        `const ran = await tools.bash({ machine: env.hostId, cwd: env.path, command: "git rev-parse --show-toplevel && git branch --show-current" });`,
+        `return { id: env.id, status: env.status, path: env.path, heldBy: env.heldBy, output: ran.output };`,
+      ].join("\n");
+      const threadId = await run(scriptLine(code));
+      const made = returned<{
+        id: string;
+        status: string;
+        path: string;
+        heldBy: string;
+        output: string;
+      }>(threadId);
 
-    expect(made.status).toBe("ready");
-    expect(made.heldBy).toBe(`thread:${threadId}`);
-    expect(made.path.startsWith(join(scratch, "worktrees"))).toBe(true);
-    expect(made.output.split("\n")[0]).toBe(made.path);
-    expect(made.output.split("\n")[1]).toMatch(/^made\//u);
-    expect(harness.db.select().from(hosts).all()).toHaveLength(1);
+      expect(made.status).toBe("ready");
+      expect(made.heldBy).toBe(`thread:${threadId}`);
+      expect(made.path.startsWith(join(scratch, "worktrees"))).toBe(true);
+      expect(made.output.split("\n")[0]).toBe(made.path);
+      expect(made.output.split("\n")[1]).toMatch(/^made\//u);
+      expect(harness.db.select().from(hosts).all()).toHaveLength(1);
 
-    await again(
-      threadId,
-      scriptLine(
-        [
-          `const me = await tools.bb({ method: "self" });`,
-          `const mine = await tools.bb({ method: "environments.list", args: { heldBy: "thread:" + me.threadId, limit: 10 } });`,
-          `const ran = await tools.bash({ machine: mine[0].hostId, cwd: mine[0].path, command: "pwd" });`,
-          `return { ids: mine.map((env) => env.id), pwd: ran.output.trim() };`,
-        ].join("\n"),
-      ),
-    );
-    expect(returned(threadId, 1)).toEqual({ ids: [made.id], pwd: made.path });
+      await again(
+        threadId,
+        scriptLine(
+          [
+            `const me = await tools.bb({ method: "self" });`,
+            `const mine = await tools.bb({ method: "environments.list", args: { heldBy: "thread:" + me.threadId, limit: 10 } });`,
+            `const ran = await tools.bash({ machine: mine[0].hostId, cwd: mine[0].path, command: "pwd" });`,
+            `return { ids: mine.map((env) => env.id), pwd: ran.output.trim() };`,
+          ].join("\n"),
+        ),
+      );
+      expect(returned(threadId, 1)).toEqual({ ids: [made.id], pwd: made.path });
 
-    const other = await run(
-      scriptLine(
-        `const me = await tools.bb({ method: "self" }); return await tools.bb({ method: "environments.list", args: { heldBy: "thread:" + me.threadId, limit: 10 } });`,
-      ),
-    );
-    expect(returned<unknown[]>(other)).toEqual([]);
-  }, 120_000);
+      const other = await run(
+        scriptLine(
+          `const me = await tools.bb({ method: "self" }); return await tools.bb({ method: "environments.list", args: { heldBy: "thread:" + me.threadId, limit: 10 } });`,
+        ),
+      );
+      expect(returned<unknown[]>(other)).toEqual([]);
+    },
+    120_000,
+  );
 
   it("M2: one call makes a new machine and a clone of the project on it, by the picker's composition id or by naming the machine provider, and both belong to the thread", async () => {
     const code = [
@@ -755,29 +759,33 @@ describe("a bb harness thread that makes its own environments", () => {
     expect(returned<Listed>(other)).toEqual({ machines: [], environments: [] });
   }, 120_000);
 
-  it("M8: a thread with no project of its own gets a workspace folder on a machine by naming only the machine", async () => {
-    const code = [
-      `const env = await tools.bb({ method: "environments.experimental_create", args: { hostId: ${JSON.stringify("HOST")} } });`,
-      `const ran = await tools.bash({ machine: env.hostId, cwd: env.path, command: "pwd" });`,
-      `return { provider: env.environmentProviderId, heldBy: env.heldBy, path: env.path, pwd: ran.output.trim() };`,
-    ]
-      .join("\n")
-      .replace("HOST", devbox.hostId);
-    const threadId = await run(scriptLine(code));
-    const made = returned<{
-      provider: string;
-      heldBy: string;
-      path: string;
-      pwd: string;
-    }>(threadId);
-    expect(made).toEqual({
-      provider: DEFAULT_ENVIRONMENT_PROVIDER_ID.personalWorkspace,
-      heldBy: `thread:${threadId}`,
-      path: made.path,
-      pwd: made.path,
-    });
-    expect(made.path.startsWith(join(scratch, "personal"))).toBe(true);
-  }, 60_000);
+  it.skipIf(process.platform === "win32")(
+    "M8: a thread with no project of its own gets a workspace folder on a machine by naming only the machine",
+    async () => {
+      const code = [
+        `const env = await tools.bb({ method: "environments.experimental_create", args: { hostId: ${JSON.stringify("HOST")} } });`,
+        `const ran = await tools.bash({ machine: env.hostId, cwd: env.path, command: "pwd" });`,
+        `return { provider: env.environmentProviderId, heldBy: env.heldBy, path: env.path, pwd: ran.output.trim() };`,
+      ]
+        .join("\n")
+        .replace("HOST", devbox.hostId);
+      const threadId = await run(scriptLine(code));
+      const made = returned<{
+        provider: string;
+        heldBy: string;
+        path: string;
+        pwd: string;
+      }>(threadId);
+      expect(made).toEqual({
+        provider: DEFAULT_ENVIRONMENT_PROVIDER_ID.personalWorkspace,
+        heldBy: `thread:${threadId}`,
+        path: made.path,
+        pwd: made.path,
+      });
+      expect(made.path.startsWith(join(scratch, "personal"))).toBe(true);
+    },
+    60_000,
+  );
 
   it("M7: an environment cannot be held by a thread that is archived or does not exist", async () => {
     const threadId = await run("hello");
