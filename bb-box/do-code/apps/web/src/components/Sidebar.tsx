@@ -210,16 +210,9 @@ import {
 import { resolveSnoozePresets, snoozeWakeLabel, type SnoozePreset } from "./Sidebar.snooze";
 import { parseDoCodePlace } from "../doCodePlace"; // do-code
 import { RepositoryTile } from "./docode/RepositoryTile"; // do-code
+import { LaptopIcon, LayoutListIcon, LoadingIcon, Rows3Icon, TriangleAlertIcon } from "~/lib/icons"; // do-code
 import {
-  CloudIcon,
-  LaptopIcon,
-  LayoutListIcon,
-  LoadingIcon,
-  Rows3Icon,
-  TriangleAlertIcon,
-} from "~/lib/icons"; // do-code
-import {
-  isSandboxName,
+  sidebarLineEnd,
   SIDEBAR_LINE_GROUP_LABEL,
   sidebarLineItems,
   type SidebarLineGroup,
@@ -1501,6 +1494,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   // do-code: where the thread works: the machine, for the end of a single line, and the
   // repository, for a card's second line.
   const place = parseDoCodePlace(thread.worktreePath);
+  const lineEnd = sidebarLineEnd(status, place?.machine ?? null);
   const repository = thread.doCodeRepository ?? null;
 
   const detailsTooltip = (
@@ -1929,38 +1923,29 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
                     </Tooltip>
                   ) : props.lines && variantAction === "settle" ? (
                     // do-code: at the end of a line, what the thread waits on a person for, or
-                    // that it failed; else where it works, a sandbox or somebody's computer.
-                    status === "approval" || status === "input" ? (
+                    // that it failed; else the computer it works on (`sidebarLineEnd`).
+                    lineEnd === "approval" || lineEnd === "input" ? (
                       <TriangleAlertIcon
                         role="img"
-                        aria-label={status === "approval" ? "Needs approval" : "Needs input"}
+                        aria-label={lineEnd === "approval" ? "Needs approval" : "Needs input"}
                         data-thread-line-mark="needs-input"
                         className="size-4 text-warning-foreground"
                       />
-                    ) : status === "failed" || status === "limited" ? (
+                    ) : lineEnd === "failed" ? (
                       <CircleAlertIcon
                         role="img"
                         aria-label="Failed"
                         data-thread-line-mark="failed"
                         className="size-4 text-destructive"
                       />
-                    ) : place === null ||
-                      status === "working" ||
-                      status === "waiting" ? null : isSandboxName(place.machine) ? (
-                      <CloudIcon
-                        role="img"
-                        aria-label={`On ${place.machine}`}
-                        data-thread-line-mark="sandbox"
-                        className="size-4 text-muted-foreground"
-                      />
-                    ) : (
+                    ) : lineEnd === "computer" ? (
                       <LaptopIcon
                         role="img"
-                        aria-label={`On ${place.machine}`}
+                        aria-label={`On ${place?.machine}`}
                         data-thread-line-mark="computer"
                         className="size-4 text-muted-foreground"
                       />
-                    )
+                    ) : null
                   ) : (
                     <span className="text-xs">
                       <RelativeTimeLabel
