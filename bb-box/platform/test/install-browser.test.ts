@@ -106,4 +106,79 @@ describe.runIf(engines.includes("chromium"))("an open shell", () => {
       await page.evaluate(() => (window as unknown as { mark?: number }).mark),
     ).toBe(1);
   });
+
+  test("a hidden tab holds no wait of the shell's, and sees what changed as soon as it is shown", async () => {
+    const { platform, ada } = await withTwo({
+      apps: appsDir(fixture("apps", "drawn")),
+    });
+    browser ??= await chromium.launch();
+    const context = await browser.newContext();
+    await context.addCookies(
+      [...ada.cookies].map(([name, value]) => ({
+        name,
+        value,
+        url: platform.url,
+      })),
+    );
+    const page = await context.newPage();
+    // The shell's held waits on their way: the list of apps, and in Settings the members.
+    const waits = new Set<string>();
+    const held = (url: string) =>
+      new URL(url).pathname.startsWith("/shell/") &&
+      new URL(url).searchParams.has("wait");
+    page.on("request", (request) => {
+      if (held(request.url())) waits.add(request.url());
+    });
+    const ended = (request: { url: () => string }) =>
+      waits.delete(request.url());
+    page.on("requestfinished", ended);
+    page.on("requestfailed", ended);
+    const waiting = (paths: string[]) =>
+      expect
+        .poll(() => [...waits].map((url) => new URL(url).pathname).sort())
+        .toEqual(paths);
+    /** What the browser says when the tab goes to the background, or comes back. */
+    const shown = (visible: boolean) =>
+      page.evaluate((visible) => {
+        const state = visible ? "visible" : "hidden";
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          get: () => state,
+        });
+        Object.defineProperty(document, "hidden", {
+          configurable: true,
+          get: () => !visible,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, visible);
+
+    await page.goto(`${platform.url}/settings`);
+    await rail(page).getByRole("link", { name: "Drawn" }).waitFor();
+    await waiting(["/shell/apps", "/shell/members"]);
+
+    // Hidden: both waits are called off, and none is asked again.
+    await shown(false);
+    await waiting([]);
+    // Changed by another session while hidden: the page is not told, as it holds no wait.
+    expect((await ada.call("POST", "/shell/apps", notes("1"))).status).toBe(
+      200,
+    );
+    await page.waitForTimeout(1500);
+    expect(waits.size).toBe(0);
+    expect(
+      await rail(page)
+        .getByRole("link", { name: "Notes", exact: true })
+        .count(),
+    ).toBe(0);
+
+    // Shown: asked again at once, and answered at once with the change, long before 25 s.
+    const at = Date.now();
+    await shown(true);
+    await rail(page)
+      .getByRole("link", { name: "Notes", exact: true })
+      .waitFor({ timeout: 5000 });
+    expect(Date.now() - at).toBeLessThan(5000);
+    await waiting(["/shell/apps", "/shell/members"]);
+    await context.close();
+  });
 });

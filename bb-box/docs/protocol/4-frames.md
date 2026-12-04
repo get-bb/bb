@@ -261,3 +261,13 @@ The shell is signed in by the platform's session cookie and gets frame tokens fr
 `POST /shell/token` with `{ "app": "<app-id>" }`. That route answers only to the shell's own
 origin and only for an app that is installed. The cookie never reaches a frame: a sandboxed
 document's requests do not carry it.
+
+The shell follows two lists with a held wait: the apps (`GET /shell/apps?after=&wait=25`, for the
+rail, the open frames and Settings' Apps) and, while Settings is open, the members
+(`GET /shell/members?after=&wait=25`). Each is answered once its list is another than the
+version `after` names, or after 25 seconds, and asked again at once. A browser keeps about six
+connections to one host over plain HTTP/1.1, shared by all its tabs, and bb box's own address is
+plain `http://`; each tab already holds a frame's event stream. So **a tab holds its waits only
+while it is shown** (the Page Visibility API): the wait on its way is called off when the tab is
+hidden, and asked again at once when it is shown, with the version last seen, so a change made
+meanwhile is answered at once. A tab in the background holds no wait of the shell's.

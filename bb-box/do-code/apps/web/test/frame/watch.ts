@@ -40,10 +40,20 @@ const isAppFrame = (url: string) => {
 /** Every request of `page`, and which are on their way. */
 export function watchRequests(page: Page) {
   const asked: Asked[] = [];
-  /** On their way, but for an event stream (the platform's `events`), which stays open. */
+  /**
+   * On their way, but for those that stay open by design: an event stream (the platform's
+   * `events`), and a held wait of the shell's own (`/shell/...?wait=`: the list of apps, the
+   * members), which is answered only when its list changes or after 25 seconds, and is asked
+   * again at once while the tab is shown (docs/protocol/4-frames.md, "The shell and the
+   * platform").
+   */
   const open = new Set<Request>();
   /** The event streams open, said when a wait fails: a browser keeps few connections a host. */
   const streams = new Set<Request>();
+  /** The shell's held waits on their way, said when a wait fails, for the same reason. */
+  const waits = new Set<Request>();
+  const isHeldWait = (url: URL) =>
+    url.pathname.startsWith("/shell/") && url.searchParams.has("wait");
   let last = Date.now();
   const frameOf = (request: Request) => {
     try {
@@ -57,7 +67,10 @@ export function watchRequests(page: Page) {
   // Answered: what Firefox and WebKit report when a page is left is a request with no answer
   // yet. (Chromium sometimes never says that a small answer's body ended: two `unsubscribe`s
   // answered 200 with `content-length: 2` were never finished in a run.)
-  page.on("response", (response) => open.delete(response.request()));
+  page.on("response", (response) => {
+    open.delete(response.request());
+    waits.delete(response.request());
+  });
   page.on("request", (request) => {
     sent.set(request, Date.now());
     asked.push({
@@ -66,14 +79,16 @@ export function watchRequests(page: Page) {
       frame: frameOf(request),
       method: request.method(),
     });
-    if (new URL(request.url()).pathname.endsWith("/events"))
-      streams.add(request);
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/events")) streams.add(request);
+    else if (isHeldWait(url)) waits.add(request);
     else open.add(request);
     last = Date.now();
   });
   const done = (request: Request) => {
     open.delete(request);
     streams.delete(request);
+    waits.delete(request);
     last = Date.now();
   };
   page.on("requestfinished", done);
@@ -89,7 +104,12 @@ export function watchRequests(page: Page) {
         const age = Math.round((Date.now() - (sent.get(one) ?? 0)) / 1000);
         return `${one.method()} ${one.url()} (${age} s ago, ${frame})`;
       })
-      .join(", ")}; event streams open: ${streams.size}`;
+      .join(", ")}; event streams open: ${streams.size}; ` +
+    `the shell's held waits open: ${waits.size}${
+      waits.size === 0
+        ? ""
+        : ` (${[...waits].map((one) => new URL(one.url()).pathname).join(", ")})`
+    }`;
   return {
     asked,
     /**

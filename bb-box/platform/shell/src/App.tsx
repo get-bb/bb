@@ -39,6 +39,7 @@ import {
   type SignUp,
 } from "./api.ts";
 import { AppFrame, tellFramesSignedOut } from "./AppFrame.tsx";
+import { whileShown } from "./held.ts";
 import { PhoneBar, Rail, usePhone } from "./Rail.tsx";
 
 /**
@@ -334,7 +335,15 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
       let first = true;
       while (!stop.signal.aborted) {
         try {
-          const page = await api.apps(version, stop.signal);
+          // Held only while the tab is shown (held.ts): a tab in the background holds no
+          // connection, and is told what changed meanwhile as soon as it is shown.
+          const page =
+            version === undefined
+              ? await api.apps(undefined, stop.signal)
+              : await whileShown(stop.signal, (signal) =>
+                  api.apps(version, signal),
+                );
+          if (page === undefined) continue;
           if (first) opened(page.apps);
           else if (page.version !== version) setApps(page.apps);
           first = false;
@@ -516,7 +525,14 @@ function MembersSection({
       let version: string | undefined;
       while (!stop.signal.aborted) {
         try {
-          const page = await api.members(version, stop.signal);
+          // Held only while the tab is shown (held.ts).
+          const page =
+            version === undefined
+              ? await api.members(undefined, stop.signal)
+              : await whileShown(stop.signal, (signal) =>
+                  api.members(version, signal),
+                );
+          if (page === undefined) continue;
           // An idle answer (the wait ran out) is the same list: nothing to draw again.
           if (page.version !== version) {
             setMembers(page.members);
