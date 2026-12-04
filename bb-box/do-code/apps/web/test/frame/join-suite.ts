@@ -1667,10 +1667,16 @@ export function joinSuite(engine: Engine, lane?: Lane) {
       }
       await composer(ada).press("Enter");
       await idle(ada);
-      // Sent, Ada's draft is kept empty a moment later (a draft waits for the next keystroke).
-      // Her page is left next: left sooner, the next one brings back the draft as it was kept
-      // while the file was on its way, its file one to attach again, which holds a later send.
-      await expect.poll(keptDraftFiles, { timeout: 30_000 }).toEqual([]);
+      // Sent, Ada's emptied draft is written at once (a keystroke's change waits for the next).
+      // Her page, left as soon as nothing is on its way, comes back with the composer empty: not
+      // the sent words, and the file as one to attach again, which held a later send (K22, K24).
+      await beforeLeaving(ada);
+      await ada.page.reload();
+      await app(ada).getByText("A large file.").first().waitFor({ timeout: 30_000 });
+      expect((await composer(ada).innerText()).trim()).toBe("");
+      expect(await app(ada).locator("[data-slot='context-chip']").count()).toBe(0);
+      // What the backend keeps of her drafts holds no file: read once, nothing waited for.
+      expect(await keptDraftFiles()).toEqual([]);
       await beforeLeaving(bea);
       await bea.page.goto(pictureAddress);
       await app(bea)

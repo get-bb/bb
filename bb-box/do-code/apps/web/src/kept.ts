@@ -15,6 +15,10 @@ const WRITE_DELAY_MS = 50;
 
 type KeptLive = { key: string; revision: number };
 
+/** How long a change of `key` waits for the next before it is written. */
+export const keptWriteDelay = (key: string) =>
+  key.startsWith(COMPOSER_DRAFT_KEY_PREFIX) ? DRAFT_WRITE_DELAY_MS : WRITE_DELAY_MS;
+
 /** Keep what the page keeps with the backend, where it serves it. */
 export async function keepWhatThePageKeeps(): Promise<void> {
   const page = thisPage();
@@ -40,8 +44,7 @@ export async function keepWhatThePageKeeps(): Promise<void> {
         }),
     },
     {
-      delayOf: (key) =>
-        key.startsWith(COMPOSER_DRAFT_KEY_PREFIX) ? DRAFT_WRITE_DELAY_MS : WRITE_DELAY_MS,
+      delayOf: keptWriteDelay,
       unreached: (error) => error instanceof Unreached || error instanceof GivenUp,
       // The backend's own words (a value too large, too many kept), once for the key.
       refused: (_key, error) =>
