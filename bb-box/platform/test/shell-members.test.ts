@@ -120,3 +120,58 @@ test.runIf(engines.includes("chromium"))(
     }
   },
 );
+
+test.runIf(engines.includes("chromium"))(
+  "Settings asks about its link again only when the members change, not on each idle answer",
+  async () => {
+    const platform = await startPlatform();
+    const browser = await launch("chromium");
+    try {
+      const ada = await (await browser.newContext()).newPage();
+      // A held read is answered, as an idle one is after 25 s, with the list as it is; three
+      // of them once the link is shown, then the platform's own waits.
+      let shown!: () => void;
+      const linkShown = new Promise<void>((resolve) => (shown = resolve));
+      let idle = 0;
+      await ada.route(/\/shell\/members\?after=/, async (route) => {
+        await linkShown;
+        if (idle === 3) return route.continue();
+        const response = await route.fetch({ url: `${platform.url}/shell/members` });
+        idle++;
+        await route.fulfill({ response });
+      });
+      const checks: string[] = [];
+      ada.on("request", (request) => {
+        if (request.url().includes("/shell/sign-up?invitation=")) checks.push(request.url());
+      });
+
+      await ada.goto(`${platform.url}/setup/${platform.setupToken}`);
+      await ada.getByLabel("Name").fill("Ada");
+      await ada.getByLabel("Email").fill("ada@example.com");
+      await ada.getByLabel("Password").fill("correct horse");
+      await ada.getByRole("button", { name: "Create account" }).click();
+      await ada
+        .getByRole("navigation", { name: "Apps" })
+        .getByRole("link", { name: "Settings", exact: true })
+        .click();
+      await ada.getByRole("button", { name: "Create an invitation link" }).click();
+      const link = await ada.getByLabel("Invitation link").inputValue();
+      shown();
+      await expect.poll(() => idle, { timeout: 10_000 }).toBe(3);
+
+      // Bea joins: one more check, which finds the link used. Every answer before hers has
+      // been drawn by then.
+      const bea = await (await browser.newContext()).newPage();
+      await bea.goto(link);
+      await bea.getByLabel("Name").fill("Bea");
+      await bea.getByLabel("Email").fill("bea@example.com");
+      await bea.getByLabel("Password").fill("correct horse");
+      await bea.getByRole("button", { name: "Create account" }).click();
+      await ada.getByText("This link has been used.", { exact: false }).waitFor();
+      // One when the link was made, one when Bea joined.
+      expect(checks).toHaveLength(2);
+    } finally {
+      await browser.close();
+    }
+  },
+);
