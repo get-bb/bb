@@ -78,17 +78,30 @@ function WorktreesPage({ state }: { readonly state: DoCodeMe }) {
       return next;
     });
 
+  // A remove can take a while (a computer slow to answer): the dialog closes at once, the page's
+  // button says "Removing…" and takes no second press, and on the answer the removed rows go
+  // from the list then, before it is read again. What was kept stays, said in the outcome.
   const remove = async (worktrees: Worktree[]) => {
     setBusy(true);
     setError(null);
+    setOutcome(null);
+    setAsking(null);
     try {
       const { results } = await worktreesApi.remove(
         worktrees.map(({ machineId, path }) => ({ machineId, path })),
       );
       setOutcome(results);
       setSelected(new Set());
-      setAsking(null);
-      await list.reload();
+      const gone = new Set(
+        results.filter((one) => one.outcome === "removed").map((one) => keyOf(one)),
+      );
+      if (list.data !== undefined && gone.size > 0) {
+        list.setData({
+          ...list.data,
+          worktrees: list.data.worktrees.filter((one) => !gone.has(keyOf(one))),
+        });
+      }
+      void list.reload();
     } catch (cause) {
       setError(errorMessage(cause));
     }
@@ -112,19 +125,21 @@ function WorktreesPage({ state }: { readonly state: DoCodeMe }) {
         <Button
           size="sm"
           label="Remove merged and orphaned"
-          isDisabled={bulk.length === 0}
+          isDisabled={busy || bulk.length === 0}
           onClick={() => setAsking(bulk)}
         />
         <Button
           size="sm"
           variant="destructive"
-          label={`Remove${picked.length > 0 ? ` ${picked.length}` : ""}`}
-          isDisabled={picked.length === 0}
+          // Said in words, not a spinner alone: a spinner on its own does not say what is going on.
+          label={busy ? "Removing…" : `Remove${picked.length > 0 ? ` ${picked.length}` : ""}`}
+          isDisabled={busy || picked.length === 0}
           onClick={() => setAsking(picked)}
         />
       </div>
       <SettingsSection title="Worktrees" hideTitle>
         {list.error !== null ? <SettingsError>{list.error.message}</SettingsError> : null}
+        {error !== null ? <SettingsError>{error}</SettingsError> : null}
         {outcome !== null ? <OutcomeLines results={outcome} /> : null}
         {list.data === undefined ? (
           list.error === null ? (
@@ -171,7 +186,7 @@ function WorktreesPage({ state }: { readonly state: DoCodeMe }) {
         }
         confirmLabel="Remove"
         busy={busy}
-        error={error}
+        error={null}
         onConfirm={() => void remove(asking ?? [])}
         onClose={() => setAsking(null)}
       />
