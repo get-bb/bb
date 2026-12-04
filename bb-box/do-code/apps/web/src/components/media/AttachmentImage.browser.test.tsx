@@ -11,6 +11,10 @@ vi.mock("../../lib/imageCompression", async (importOriginal) => ({
 const fetchImage = vi.fn();
 const revokeUrl = vi.fn();
 const jpeg = new File(["jpeg"], "photo.jpg", { type: "image/jpeg" });
+// A source the browser can show, so the only decode error is the one the test dispatches. (An
+// address it cannot load fails by itself, sometimes before the test has looked: under load the
+// fetch was already made when "not fetched yet" was asserted.)
+const shown = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 
 function setup() {
   fetchImage.mockReset().mockResolvedValue(new Response(new Blob(["heic"])));
@@ -50,7 +54,7 @@ it.each([
     using _createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:jpeg");
     using _revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(revokeUrl);
     await using screen = await render(
-      <AttachmentImage src="https://environment.test/photo" name={name} mimeType={mimeType} />,
+      <AttachmentImage src={shown} name={name} mimeType={mimeType} />,
     );
     expect(fetchImage).not.toHaveBeenCalled();
     await failDecode(screen);
