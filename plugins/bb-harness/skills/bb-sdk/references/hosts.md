@@ -58,6 +58,7 @@ Returns: `{ directory: string; parent: string | null; entries: { kind: "file" | 
   inputs: unknown;
   key?: string;
   machineProviderId: string;
+  ownerThreadId?: string;
   wait?: boolean;
 }
 ```
@@ -257,6 +258,7 @@ Returns: `({ type: "started"; provider: string; command: string; } | { type: "ou
 ```ts
 {
   includeCreating?: boolean;
+  ownerThreadId?: string;
   type?: "ephemeral" | "persistent";
 }
 ```
@@ -385,6 +387,7 @@ Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: 
 ```ts
 {
   includeCreating?: boolean;
+  ownerThreadId?: string;
   type?: "ephemeral" | "persistent";
 }
 ```
@@ -485,6 +488,7 @@ Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: 
   inputs: unknown;
   key?: string;
   machineProviderId: string;
+  ownerThreadId?: string;
   wait?: boolean;
 }
 ```

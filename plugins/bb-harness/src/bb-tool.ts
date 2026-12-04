@@ -103,6 +103,14 @@ function supplied(
   ) {
     extra.senderThreadId = ownThreadId;
   }
+  if (
+    method.name === "hosts.experimental_create" &&
+    ownThreadId !== undefined &&
+    isRecord(first) &&
+    first.ownerThreadId === undefined
+  ) {
+    extra.ownerThreadId = ownThreadId;
+  }
   if (Object.keys(extra).length === 0) {
     return args;
   }
