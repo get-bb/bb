@@ -89,11 +89,13 @@ exit code 1. The same code, built, is in the npm package
 | `/api/w/<workspace>/events`, `.../subscribe`, `.../unsubscribe`         | A frame's one event connection and its subscriptions (page 3)                                   |
 | `/api/w/<workspace>/raw/<app-id>/<prefix>/...`                          | A raw route: HTTP or a WebSocket, passed through (page 3)                                       |
 | `/mcp`                                                                  | The box's MCP server: three tools over every API a token that acts as a person reaches (page 2) |
+| `/git/<app-id>.git/...`                                                 | An app's git repository: clone it, push to `main` to install (page 2, `src/git.ts`)             |
 | `/open/<app-id>/<prefix>/...`                                           | An open route: anyone, passed to the backend with no caller, sandboxed (page 3)                 |
 | `/bb/publish`                                                           | A backend publishes, on `127.0.0.1:<port>` only, with its `BB_APP_TOKEN`                        |
 | `/bb/revoke`                                                            | A backend ends members' subscriptions to a key, the same way                                    |
 | `/bb/members`, `/bb/members/removed`                                    | A backend lists the members, and learns of removals from a cursor, the same way (page 2)        |
 | `/bb/token`, `/bb/token/revoke`                                         | A backend asks for a token that acts as a member, and ends those it gave by label, the same way |
+| `/bb/git/hook`                                                          | A push's git hook hands its refs to the platform, on `127.0.0.1:<port>` only                    |
 | `/.well-known/jwks.json`                                                | The public key backends verify caller tokens with                                               |
 
 ## Code
@@ -117,6 +119,10 @@ exit code 1. The same code, built, is in the npm package
 - `src/box/` the platform's own API, `app.bb.box`: its catalog (`api.ts`), its operations, the
   install route, the starter and the guide (`box.ts`); `src/installs.ts` installing and
   removing apps.
+- `src/git.ts` push to publish: each app's git repository over git's smart HTTP protocol (the
+  machine's own `git http-backend`, 2.11 or later; without it the door says so and nothing else
+  changes), and the pre-receive hook that installs a push to `main` before it is accepted;
+  `src/repos.ts` the repositories in `<data>/git`.
 - `src/live/hub.ts` publish and subscribe, positions and the window of recent events;
   `src/live/front.ts` the routes that hold a connection open or pass bytes through (publish, the
   event connection, raw HTTP and WebSockets), served on Node's own events.

@@ -26,10 +26,15 @@ const done = s.object(
 
 const version = s.object({
   n: s.integer({ description: "The version's number, from 1, never reused." }),
-  source: s.enum(["bb-box", "upload"], {
+  source: s.enum(["bb-box", "upload", "git"], {
     description:
-      '"bb-box": it came with bb box and runs from its files. "upload": the owner installed it.',
+      '"bb-box": it came with bb box and runs from its files. "upload": the owner installed it as a .tgz. "git": the owner pushed it to main of the app\'s repository.',
   }),
+  commit: s.optional(
+    s.string({
+      description: "For a version that was pushed: the commit's full hash.",
+    }),
+  ),
   installedBy: s.oneOf(s.string(), s.null()),
   installedAt: s.integer({ description: "When, in milliseconds since 1970." }),
   state: s.enum(["ready", "refused", "gone"], {
@@ -66,6 +71,10 @@ const app = s.object({
       "The apps removed with it: those that use its API, and those that use theirs.",
   }),
   versions: s.array(version, { description: "Newest first." }),
+  repository: s.boolean({
+    description:
+      "Whether it has a git repository here with a main (/git): kept when it is removed; apps.installAgain installs its tip when no version came with bb box.",
+  }),
 });
 
 export const boxApi = defineApi({
@@ -130,7 +139,7 @@ export const boxApi = defineApi({
     }),
     "apps.installAgain": mutation({
       description:
-        "Makes the version that came with bb box live again, after the app was removed or replaced.",
+        "Makes the version that came with bb box live again, after the app was removed or replaced. For an app that did not come with bb box and has a repository here, installs the tip of its main, as a push of it would.",
       permission: "install",
       input: s.object({ app: s.string({ description: "The app's id." }) }),
       output: done,
@@ -154,6 +163,11 @@ export const boxApi = defineApi({
       description:
         "GET the starter: a small working app (a list of notes, no build step, app-kit inside), as a .tgz to unpack, rename and change.",
       permission: "read",
+    },
+    "/git": {
+      description:
+        "Git's smart HTTP protocol: each app's repository, for git clone and git push. The short address is <box>/git/<app id>.git; this route serves the same at .../raw/box/git/<app id>.git. The token goes as Authorization: Bearer <token> (git -c http.extraHeader=...), or as the password with any user name. A push to main installs the pushed commit's files as an upload of them would, and is accepted only if that version goes live: the box's sentence, and what the app printed when it did not start, come back as the push's remote: lines. A first push makes the repository; app.json's id must be the repository's name. Other branches and tags are kept, and nothing is installed from them. A clone gives the source back.",
+      permission: "install",
     },
     "/guide.md": {
       description:

@@ -50,6 +50,8 @@ Decided with the owner of the project on 2026-12-04.
 <data>/versions/<id>/<n>/         version n of an app the owner installed
 <data>/apps/<id>/                 the app's own data, as today
 <data>/platform.sqlite            which apps there are, their versions, which is live
+<data>/git/<id>.git/              an app's git repository, once something was pushed to it
+<data>/git-hooks/                 the hook every push runs, written by the platform at start
 ```
 
 An app that comes with bb box is **run in place**, not copied. It has one
@@ -153,8 +155,9 @@ back, and says so.
 ## Removing
 
 Removing an app stops its backend, takes it out of the rail and the router,
-and deletes its versions' files. **Its data folder is kept**: installing the
-app again finds it. Deleting the data is a separate act, named as such.
+and deletes its versions' files. **Its data folder is kept**, and so is its
+git repository: installing the app again, or a push to it, finds them. Deleting
+the data is a separate act, named as such, and deletes the repository too.
 
 **Dependents go with it.** An app depends on another when it `uses` an API
 the other serves. Removing Machines removes Do Code, and whatever uses Do
@@ -428,10 +431,63 @@ Decided as they were built:
   It is masked in what commands print, but a command that encodes it gets
   past the mask.
 
+**Built: piece 11** (`platform/src/git.ts` the door and the hook,
+`platform/src/repos.ts` the repositories; protocol page 2, "An app's git
+repository", has the contract). `<box>/git/<id>.git`, git's smart HTTP
+protocol served by the machine's own `git http-backend`, taking a token that
+acts as a person as a bearer token or as the password. A push to `main` is
+installed through the installer as an upload of the commit's files, as the
+pusher, from its pre-receive hook, and is accepted only if that version went
+live; the sentence comes back as `remote:` lines. The version's record says
+`source` `git` and the commit. The guide teaches it first, the `.tgz` raw route
+second. The Apps page says "Version 3, pushed by you on ..., commit abc1234",
+lists a removed app's kept repository, installs it again from it, and its
+Delete data dialog says the repository goes too.
+
+Decided as it was built:
+
+- **The door is also `app.bb.box`'s raw route `/git`**
+  (`/api/w/<ws>/raw/box/git/<id>.git`), served by the same code with the same
+  checks, so that discovery (`apis`) names a path that works. Its permission
+  is `install`, so `holds` says who may push.
+- **The pre-receive hook calls the platform back** on the loopback address
+  (`POST /bb/git/hook`) with a secret made for that push, which only the git
+  process it started has. The hook is plain JavaScript run by the platform's
+  own Node, written into the data folder at every start rather than shipped,
+  so that no executable bit can be lost in a package.
+- **A push's objects arrive at once; its install waits its turn.** Two
+  pushes to one repository: the second's hook waits until the first's git has
+  ended, then sees `main` where the first left it, and is refused ("main moved
+  since you fetched it") if it was based on the old `main`, as git would.
+  This is checked before installing, not left to git's own check after it.
+- **Dependencies with no `node_modules`** are refused before anything is
+  started, for a push and an upload alike (the same files get the same
+  answer): a version with a backend whose `package.json` names
+  `dependencies` and has no `node_modules`. What only a page's build needs
+  belongs in `devDependencies`.
+- **Install again** of a removed app with no version that came with bb box
+  installs the tip of `main` of its repository, as a push of it would (a new
+  version, `source` `git`).
+- **The least git is 2.11** (a pre-receive hook is given where the pushed
+  objects wait). Tested with 2.53 and 2.56 only. Without a usable git, the
+  door answers 503 with a sentence and everything else is as before.
+- **Removing records the app removed before it leaves the rail,** so a page
+  that reads the list of apps as soon as the rail changes finds it removed.
+  It found it still live before (found by the Apps page test of a removal
+  made elsewhere).
+
+**Accepted knowingly:**
+
+- If git fails to move `main` after the version went live (a full disk, say),
+  the version stays live and `main` stays where it was.
+- A git request is checked when it begins; revoking the token does not cut a
+  clone in flight. A push is checked again just before it installs.
+
 ### Step 3: source in, and a command
 
 - **Builds:** what a push to the box's repository needs next, since a
-  repository does not carry `node_modules`. The manifest gains build commands. A folder that has them is
+  repository does not carry `node_modules` (today such a push is refused,
+  with a sentence, before anything starts). The manifest gains build commands. A folder that has them is
   built on the server before it is checked, with the output kept and shown.
   The server then needs Node and a package manager, as box did.
 - **A command on the server's own machine:** `bb-box install <folder>` (and

@@ -27,8 +27,13 @@ export interface AppInfo {
 /** One version of an app, as the owner's list of apps shows it (`GET /shell/apps/installed`). */
 export interface VersionInfo {
   n: number;
-  /** `bb-box`: came with bb box. `upload`: an archive the owner (or an agent of theirs) installed. */
-  source: "bb-box" | "upload";
+  /**
+   * `bb-box`: came with bb box. `upload`: an archive the owner (or an agent of theirs) installed.
+   * `git`: a commit they pushed to `main` of the app's repository.
+   */
+  source: "bb-box" | "upload" | "git";
+  /** For a version that was pushed: the commit's full hash. */
+  commit?: string;
   /** The member who installed it, by id; null for one that came with bb box. */
   installedBy: string | null;
   installedAt: number;
@@ -53,6 +58,8 @@ export interface InstalledApp {
   dataKept?: boolean;
   /** Whether it may use every public API in the workspace (`"uses": ["*"]`). */
   usesEveryApi: boolean;
+  /** Whether it has a git repository with a main (kept after a removal, and installed from). */
+  repository?: boolean;
 }
 /** What a change to the apps did, in the platform's sentence. */
 export interface Done {

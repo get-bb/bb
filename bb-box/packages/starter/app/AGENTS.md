@@ -78,4 +78,4 @@ not allowed.
 ## Before deploying
 
 `node --check server.js && node --check public/app.js`, and that the JSON files parse. The guide
-says how to pack the folder and hand it to the box, and what each answer means.
+says how to push the folder to the box with git, and what each answer means.

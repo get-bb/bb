@@ -26,9 +26,12 @@ settle first.
    removes an app with its dependents, through the shell's routes, and open
    pages follow. Apps in Settings is built (step 2, piece 10): the owner sees
    the apps and their versions, uploads, goes back, removes, installs again
-   and deletes a removed app's data. Not built: the platform's own API for it
-   and an agent in Do Code that deploys (the rest of step 2), builds on the server
-   and a command (step 3), previews and git hosting (step 4). This is what
+   and deletes a removed app's data. Push to publish is built (step 2, piece
+   11): each app's git repository on the box, a push to `main` installed and
+   accepted only if it went live, a clone giving the source back. Not built:
+   the rest of step 2 (an agent in Do Code that deploys), builds on the server
+   and a command (step 3), previews, a repository for an uploaded app, and who
+   but the owner may clone (step 4). This is what
    makes it a platform and not one product. The plan, and what of it is built,
    is in [installing-apps.md](installing-apps.md).
 2. **Callers that are not a browser.** No command line and no webhooks in. A

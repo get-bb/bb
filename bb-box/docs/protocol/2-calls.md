@@ -623,6 +623,64 @@ Its raw routes, at `/api/w/<workspace>/raw/box/<prefix>`:
   seconds. Nothing was installed.", and nothing of it is kept).
 - `GET /starter.tgz`: the starter (`application/gzip`), what an app is begun from.
 - `GET /guide.md`: the guide (`text/markdown`), as the operation `guide` gives it.
+- `/git`: each app's git repository (below), the same door as `<box>/git/`.
+
+## An app's git repository
+
+Every app may have a git repository on the box, served with git's smart HTTP protocol (the
+machine's own `git http-backend`, run by the platform for each request):
+
+```
+<box>/git/<app id>.git                                  for git clone, git fetch and git push
+<box>/api/w/<workspace>/raw/box/git/<app id>.git        the same, as app.bb.box's raw route /git
+```
+
+Only `info/refs` (with `service` `git-upload-pack` or `git-receive-pack`), `git-upload-pack` and
+`git-receive-pack` under that address are served. Bodies are streamed both ways with no limit
+of size; a request's body is cut off only when nothing of it arrives for 30 seconds.
+
+**Who may.** A token that acts as a person (above), as `Authorization: Bearer <token>` (`git -c
+http.extraHeader="Authorization: Bearer <token>"`), or as the password of HTTP basic
+authentication with any user name. It is checked as a call to `app.bb.box`'s raw route `/git`
+is, with the same functions: the token's app must reach `app.bb.box`, and the member must hold
+`install`. Only the owner pushes and clones. Never a cookie or a frame's token. Refusals are
+plain text, one sentence, which git prints as `remote:` lines:
+
+| Status | When                                                                                                                                                                              |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `401`  | No token, or one that has ended (with `WWW-Authenticate: Basic realm="bb box"`, so that git asks)                                                                                 |
+| `403`  | A frame's token; a member who is not the owner (`Only the owner has "Install and remove apps", ...`)                                                                              |
+| `404`  | Not one of the three addresses above; a name that is not an app id; a clone of an app with no repository ("Jot has no repository here: it was uploaded or came with bb box, ...") |
+| `503`  | The machine has no git 2.11 or later with `git http-backend`; nothing else of the platform changes                                                                                |
+
+**What a push does.** The repository is `<data>/git/<id>.git`, bare, made by the first push to
+an id an app may have (not `box`). A push that moves `main` is installed before it is accepted:
+the pushed commit's files (`git archive`, read from where git keeps a push's objects until it
+is accepted) go to the installer exactly as an upload of the same files would, as the pusher,
+one change at a time, and the push is accepted only if that version went live. What the
+platform says comes back in the push's output, on `remote:` lines:
+
+- `Jot version 2 is live.`: accepted; `main` is the commit. The version's `source` is `git`, its
+  `commit` the commit's hash. With the same files as the live version: `Jot version 1 is
+already live with these files.`, accepted, and nothing else changes.
+- Any refusal of an install, the same sentence (`NotLive`'s with what the backend printed after
+  "It printed:"): the push is rejected and `main` does not move. Also refused: `app.json`'s
+  `id` that is not the repository's name (both are named), a backend whose `package.json` names
+  `dependencies` with no `node_modules`, deleting `main`, and a push whose `main` moved since
+  the pusher fetched (`main moved since you fetched it: ...`).
+- Other branches and tags are kept, and nothing is installed from them: `Only main is installed:
+try, v2 are kept, and nothing is installed from them.` A forced push to `main` is a push like
+  another.
+
+Two pushes to one repository take their turn: the second's hook waits until the first has
+ended. Making another version live does not move `main`. Removing an app keeps its repository,
+and a later push installs it again; deleting a removed app's data deletes its repository too.
+A clone gives back `main` and every branch and tag pushed.
+
+For it, `apps.list` gives each version its `source` (`bb-box`, `upload` or `git`) and a pushed
+one's `commit`, and each app `repository` (whether it has one with a `main`); and
+`apps.installAgain`, for an app with no version that came with bb box, installs the tip of its
+repository's `main` as a push of it would. The raw route `/git` takes `install`.
 
 ## The platform's own routes
 

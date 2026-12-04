@@ -23,13 +23,14 @@ import { McpRoutes } from "./http/mcp.ts";
 import { ShellRoutes } from "./http/shell.ts";
 import { Installs } from "./installs.ts";
 import { Keys } from "./keys.ts";
+import { GitDoor } from "./git.ts";
 import { FrontDoor } from "./live/front.ts";
 import { Hub } from "./live/hub.ts";
 import { Members } from "./members.ts";
 import { Settings } from "./settings.ts";
 import { AgentTokens } from "./tokens.ts";
 
-export const Services = Calls.layer.pipe(
+export const Services = Layer.mergeAll(Calls.layer, GitDoor.layer).pipe(
   Layer.provideMerge(Box.layer),
   Layer.provideMerge(Installs.layer),
   Layer.provideMerge(FrontDoor.layer),

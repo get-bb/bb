@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { afterAll, describe, expect, test } from "vitest";
 import { appArchive } from "./archives.ts";
+import { agentToken, checkoutStarter, gitClient, starterApp } from "./git.ts";
 import { engines } from "./engines.ts";
 import { appsDir, cleanUp, fixture, type Person, withTwo } from "./platform.ts";
 
@@ -257,5 +258,68 @@ describe.runIf(engines.includes("chromium"))("Apps in Settings", () => {
     const refused = await bea.call("DELETE", "/shell/apps/board/data");
     expect(refused.status).toBe(403);
     expect(existsSync(join(platform.dataDir, "apps/board"))).toBe(true);
+  });
+
+  test("a pushed version says so, with its commit; a removed app installs again from its repository, and deleting its data says the repository goes too", async () => {
+    const { platform, ada, workspace } = await withTwo({
+      apps: appsDir(fixture("apps", "everywhere")),
+    });
+    await platform.waitFor(/\[everywhere\] ready on/);
+    const token = await agentToken(platform, ada, workspace);
+    const git = gitClient();
+    const dir = starterApp(checkoutStarter, "jot", "Jot");
+    await git.ok(dir, ["init", "-q"]);
+    await git.ok(dir, ["add", "-A"]);
+    await git.ok(dir, ["commit", "-q", "-m", "Jot"]);
+    await git.ok(dir, [
+      ...git.auth(token),
+      "push",
+      `${platform.url}/git/jot.git`,
+      "HEAD:main",
+    ]);
+    const commit = (
+      await git.ok(dir, ["rev-parse", "--short=7", "HEAD"])
+    ).trim();
+
+    const page = await pageOf(ada, platform.url);
+    await page.goto(`${platform.url}/settings`);
+    const apps = page.getByRole("region", { name: "Apps" });
+    const row = (id: string) => apps.locator(`[data-app-row="${id}"]`);
+    const removed = apps.getByRole("region", { name: "Removed" });
+    await row("jot")
+      .getByText(/^Version 1, pushed by you on .+, commit [0-9a-f]{7}$/)
+      .waitFor();
+    expect(await row("jot").textContent()).toContain(`commit ${commit}`);
+
+    // Removed: its repository is kept, and Install installs the tip of main.
+    expect(
+      (await ada.call("DELETE", "/shell/apps/jot", { with: [] })).status,
+    ).toBe(200);
+    await removed
+      .locator('[data-app-row="jot"]')
+      .getByText("Its repository is kept.", { exact: false })
+      .waitFor();
+    await row("jot").getByRole("button", { name: "Install Jot again" }).click();
+    await row("jot")
+      .getByText(/^Version 2, pushed by you on .+, commit [0-9a-f]{7}$/)
+      .waitFor();
+
+    // Removed again, its data deleted: the dialog says the repository goes with it.
+    expect(
+      (await ada.call("DELETE", "/shell/apps/jot", { with: [] })).status,
+    ).toBe(200);
+    await row("jot")
+      .getByRole("button", { name: "Delete the data of Jot" })
+      .click();
+    const dialog = page.getByRole("alertdialog");
+    await dialog
+      .getByText("and its repository with every commit pushed to it", {
+        exact: false,
+      })
+      .waitFor();
+    await dialog.getByRole("button", { name: "Delete data" }).click();
+    await dialog.waitFor({ state: "detached" });
+    await row("jot").waitFor({ state: "detached" });
+    expect(existsSync(join(platform.dataDir, "git/jot.git"))).toBe(false);
   });
 });

@@ -95,3 +95,21 @@ test("the commands they give work on the starter as it is", async () => {
   });
   expect(said.trim()).toBe('{"ok":true}');
 });
+
+test("deploying is a push to the app's repository on the box; the raw route is said second, for a computer without git", () => {
+  const deploying = /## Deploying\n([\s\S]*?)\n## /.exec(guide())![1]!;
+  const push = 'git push "{{BOX_URL}}/git/notes.git" HEAD:main';
+  expect(deploying).toContain("git init");
+  expect(deploying).toContain(push);
+  expect(deploying).toContain(
+    'git -c http.extraHeader="Authorization: Bearer $BB_BOX_TOKEN" push "{{BOX_URL}}/git/notes.git" HEAD:main',
+  );
+  expect(deploying).toContain('clone "{{BOX_URL}}/git/notes.git"');
+  expect(deploying.indexOf(push)).toBeLessThan(
+    deploying.indexOf("/raw/box/install"),
+  );
+  // The id in the address is the starter's own.
+  expect(JSON.parse(readFileSync(built("starter/app.json"), "utf8")).id).toBe(
+    "notes",
+  );
+});

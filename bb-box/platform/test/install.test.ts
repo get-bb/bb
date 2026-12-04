@@ -489,6 +489,7 @@ describe("after a restart", () => {
           },
         ],
         dataKept: false,
+        repository: false,
       },
       {
         id: "loose",
@@ -499,6 +500,7 @@ describe("after a restart", () => {
         dependents: [],
         versions: [expect.objectContaining({ n: 1, source: "bb-box" })],
         dataKept: false,
+        repository: false,
       },
     ]);
     expect((await install(ada, notes("1"))).status).toBe(200);
@@ -570,7 +572,9 @@ describe("after a restart", () => {
     );
     expect(
       (await ada3.call("POST", "/shell/apps/loose/again")).body.error.message,
-    ).toBe("loose does not come with this bb box.");
+    ).toBe(
+      "loose does not come with this bb box, and has no repository here with a main.",
+    );
   });
 });
 
