@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { environments, hosts } from "@bb/db";
+import { deliverDetachedToolResult } from "../../src/services/plugins/detached-tool-result-delivery.js";
 import { queueParentSystemMessage } from "../../src/services/threads/parent-system-messages.js";
 import { textInput } from "../helpers/prompt-input.js";
 import {
@@ -349,5 +350,42 @@ describe("the server agent: a message sent while it works", () => {
       text: "notice while idle",
       turnRequest: { kind: "message", status: "accepted" },
     });
+  });
+
+  it("H1: the result of a plugin tool that answered later joins the turn of a working thread, by the same path as core's other steers", async () => {
+    const threadId = await working("direct", toolLine("wait", { seconds: 3 }));
+    await deliverDetachedToolResult(harness.deps, {
+      threadId,
+      toolName: "AskUserQuestion",
+      presentation: null,
+      response: {
+        success: true,
+        contentItems: [{ type: "inputText", text: "the person chose tea" }],
+      },
+      wakeIdleThread: true,
+      dispatch: "now",
+    });
+    await waitForStatus(harness, threadId, "idle", SLOW);
+
+    const rows = storedRows(harness, threadId);
+    const request = requestOf(rows, "the person chose tea");
+    const turnId = rows.find((row) => row.type === "turn/started")?.turnId;
+    expect(request.data).toMatchObject({
+      initiator: "system",
+      systemMessageKind: "tool-result-delivered",
+      systemMessageSubject: { kind: "tool-call", toolName: "AskUserQuestion" },
+      target: { kind: "auto", expectedTurnId: turnId },
+    });
+    const accepted = acceptedAt(rows, request.data.requestId);
+    expect(accepted).toHaveLength(1);
+    expect(rows[accepted[0]!]?.turnId).toBe(turnId);
+    expect(completedAt(rows, (item) => item.tool === "wait")).toBeLessThan(
+      accepted[0]!,
+    );
+    expect(completedTurns(harness, threadId)).toEqual(["completed"]);
+    expect(lastAnswer(harness, threadId)).toBe(
+      "echo: Your earlier AskUserQuestion tool call has finished. Its result:\n\nthe person chose tea",
+    );
+    expect(await queued(harness, threadId)).toEqual([]);
   });
 });

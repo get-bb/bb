@@ -98,6 +98,14 @@ function promptText(input: TurnStartParams["input"]): string {
   return input.map((item) => (item.type === "text" ? item.text : "")).join("");
 }
 
+function piInputFor(params: TurnStartParams) {
+  return {
+    type: "input" as const,
+    content: promptText(params.input),
+    requestId: params.clientRequestId,
+  };
+}
+
 function toRunView(view: ConversationView): RunView {
   const live = (view.docs["pi.live"] ?? {}) as RunView["live"];
   const usage = view.docs["pi.usage"] as
@@ -431,9 +439,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       try {
         await conversation.submit(
           {
-            type: "input",
-            content: promptText(params.input),
-            requestId: params.clientRequestId,
+            ...piInputFor(params),
             whenBusy: "steer",
             whenIdle: "reject",
             onAbort: "keep",
@@ -501,9 +507,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       );
       const submission = await conversation.submit(
         {
-          type: "input",
-          content: promptText(params.input),
-          requestId: params.clientRequestId,
+          ...piInputFor(params),
           whenBusy: "reject",
         },
         PI_CONTEXT,

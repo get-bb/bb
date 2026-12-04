@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { environments, hosts, readThreadRunState } from "@bb/db";
-import { runStartupRecoverySweep } from "../../src/services/system/periodic-sweeps.js";
+import {
+  environments,
+  hosts,
+  listQueuedThreadMessages,
+  readThreadRunState,
+} from "@bb/db";
+import { deliverDetachedToolResult } from "../../src/services/plugins/detached-tool-result-delivery.js";
+import {
+  runPeriodicSweeps,
+  runStartupRecoverySweep,
+} from "../../src/services/system/periodic-sweeps.js";
 import {
   completedItems,
   installServerAgent,
@@ -321,6 +330,116 @@ describe("the server agent: a message sent while it works, across a server resta
       turnRequest: { kind: "steer", status: "rejected" },
     });
     expect(readThreadRunState(harness.db, threadId).requests).toEqual([]);
+  });
+
+  async function noticeQueuedAtShutdown(): Promise<string> {
+    await installServerAgent(harness, "direct");
+    const thread = await createServerPlacedThread(
+      harness,
+      SERVER_AGENT_PROVIDER_ID,
+      "hello",
+    );
+    await waitForStatus(harness, thread.id, "idle", SLOW);
+    await deliverDetachedToolResult(harness.deps, {
+      threadId: thread.id,
+      toolName: "AskUserQuestion",
+      presentation: null,
+      response: {
+        success: false,
+        contentItems: [{ type: "inputText", text: "bb restarted" }],
+      },
+      wakeIdleThread: true,
+      dispatch: "after-restart",
+    });
+    expect(waitsOf(thread.id)).toEqual([null]);
+    expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
+    setSeam({});
+    await harness.shutdown();
+    return thread.id;
+  }
+
+  const waitsOf = (threadId: string) =>
+    listQueuedThreadMessages(harness.db, threadId).map((row) => row.waitingOn);
+
+  const sweep = () =>
+    runPeriodicSweeps({
+      ...harness.deps,
+      pluginSchedules: harness.pluginService,
+      plugins: harness.pluginService,
+    });
+
+  async function expectNoticeTurn(threadId: string): Promise<void> {
+    const told =
+      "echo: Your earlier AskUserQuestion tool call failed:\n\nbb restarted";
+    await waitFor(
+      "the notice to be answered",
+      () => lastAnswer(harness, threadId) === told,
+      SLOW,
+    );
+    await waitForStatus(harness, threadId, "idle", SLOW);
+    expect(completedTurns(harness, threadId)).toEqual([
+      "completed",
+      "completed",
+    ]);
+    expect(listQueuedThreadMessages(harness.db, threadId)).toEqual([]);
+    expect(
+      requestOf(storedRows(harness, threadId), "bb restarted").data,
+    ).toMatchObject({
+      initiator: "system",
+      systemMessageKind: "tool-result-delivered",
+      target: { kind: "new-turn" },
+    });
+  }
+
+  it("H2: a notice put in the queue of an idle thread while the server shut down starts a turn at the first sweep after the restart", async () => {
+    const threadId = await noticeQueuedAtShutdown();
+    const first = harness;
+    harness = await createTestAppHarness({
+      seedFirstPartyProviders: false,
+      restartOn: { dataDir: first.config.dataDir, db: first.db },
+    });
+    await runStartupRecoverySweep(harness.deps);
+    await harness.pluginService.reload();
+    expect(waitsOf(threadId)).toEqual([null]);
+    expect(completedTurns(harness, threadId)).toEqual(["completed"]);
+
+    await sweep();
+    await expectNoticeTurn(threadId);
+  });
+
+  it("H2: a sweep that runs while plugins are still loading waits for the thread's provider, and the notice then starts a turn", async () => {
+    const threadId = await noticeQueuedAtShutdown();
+    const first = harness;
+    harness = await createTestAppHarness({
+      seedFirstPartyProviders: false,
+      restartOn: { dataDir: first.config.dataDir, db: first.db },
+      deferProviderRegistrations: true,
+    });
+    await runStartupRecoverySweep(harness.deps);
+    const early = sweep();
+    await new Promise((done) => setTimeout(done, 300));
+    expect(waitsOf(threadId)).toEqual([]);
+    expect(completedTurns(harness, threadId)).toEqual(["completed"]);
+    await harness.pluginService.reload();
+    harness.deps.providerRegistry.markRegistrationsSettled();
+    await early;
+    await expectNoticeTurn(threadId);
+  });
+
+  it("H2: a notice core set aside while the thread's provider was not there is sent when the provider comes back", async () => {
+    const threadId = await noticeQueuedAtShutdown();
+    const first = harness;
+    harness = await createTestAppHarness({
+      seedFirstPartyProviders: false,
+      restartOn: { dataDir: first.config.dataDir, db: first.db },
+    });
+    await runStartupRecoverySweep(harness.deps);
+    await sweep();
+    expect(waitsOf(threadId)).toEqual(['{"kind":"provisioning"}']);
+    expect(completedTurns(harness, threadId)).toEqual(["completed"]);
+
+    await harness.pluginService.reload();
+    await expectNoticeTurn(threadId);
   });
 
   it("H2: stopping a thread with a steer the model had not read shows the steer in the stopped turn, and the next message starts a new turn", async () => {

@@ -454,6 +454,7 @@ async function runDispatchAttempt(
   const respectManualStopPause =
     args.source.kind === "drain" && args.source.respectManualStopPause;
   const attempt = resolveDispatchAttemptKind(thread, payload.mode);
+  await deps.providerRegistry.whenProviderRegistered(thread.providerId);
   const serverPlaced = isServerPlacedProvider(deps, thread.providerId);
   const heldUntilTurnEnds =
     serverPlaced && !isServerPlacedProviderSteerable(deps, thread.providerId);
