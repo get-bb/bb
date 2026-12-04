@@ -117,7 +117,10 @@ async function submitServerPlacedTurn(
   const submittedAt = Date.now();
   let answer: TurnRequestAnswer;
   try {
-    const config = resolveServerPlacedRuntimeConfig(deps, thread);
+    const config = await resolveServerPlacedRuntimeConfig(deps, {
+      model: args.execution.model,
+      thread,
+    });
     const result = await args.bridge.submitTurn({
       clientRequestId: args.requestId,
       dynamicTools: config.dynamicTools,

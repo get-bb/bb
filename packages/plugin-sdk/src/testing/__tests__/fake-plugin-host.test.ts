@@ -1631,7 +1631,7 @@ describe("agent tools", () => {
     const contexts: PluginAgentConfigurationContext[] = [];
     bb.agents.configure((context) => {
       contexts.push(context);
-      const alpha = context.host.id === "host-test";
+      const alpha = context.host?.id === "host-test";
       return {
         tools: [alpha ? "alpha_tool" : "beta_tool"],
         skills: [alpha ? "alpha-skill" : "beta-skill"],

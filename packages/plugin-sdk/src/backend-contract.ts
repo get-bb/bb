@@ -1347,6 +1347,11 @@ export interface PluginAgentConfigurationContext {
     name: string;
     gitRemoteUrl: string | null;
   };
+  /**
+   * `null` for a thread of a provider whose agent runs in the bb server
+   * (`experimental_placement: "server"`): such a thread has no environment.
+   * Experimental: `null` appears only with those providers.
+   */
   environment: {
     id: string;
     name: string | null;
@@ -1354,11 +1359,15 @@ export interface PluginAgentConfigurationContext {
     branchName: string | null;
     /** @deprecated Use environment provider identity and capabilities instead. */
     workspaceProvisionType: WorkspaceProvisionType | null;
-  };
+  } | null;
+  /**
+   * `null` for a thread of a provider whose agent runs in the bb server: it
+   * runs on no host. Experimental, as for `environment`.
+   */
   host: {
     id: string;
     name: string;
-  };
+  } | null;
   provider: {
     id: string;
     model: string;

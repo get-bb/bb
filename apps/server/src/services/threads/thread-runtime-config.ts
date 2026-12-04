@@ -149,16 +149,57 @@ async function findReposInsideWorkspaceFolders(
   }
 }
 
-export function resolveServerPlacedRuntimeConfig(
-  deps: Pick<LoggedWorkSessionDeps, "config" | "logger">,
-  thread: Pick<Thread, "id" | "projectId">,
-): Pick<
-  ResolvedThreadRuntimeCommandConfig,
-  "dynamicTools" | "instructionMode" | "instructions"
+export async function resolveServerPlacedRuntimeConfig(
+  deps: LoggedWorkSessionDeps,
+  args: { model: string; thread: Thread },
+): Promise<
+  Pick<
+    ResolvedThreadRuntimeCommandConfig,
+    "dynamicTools" | "instructionMode" | "instructions"
+  >
 > {
-  const pluginTools = listPluginAgentTools();
+  const { thread } = args;
+  const project = getProject(deps.db, thread.projectId);
+  if (!project) {
+    throw new ApiError(404, "project_not_found", "Project not found");
+  }
+  const configuration = await resolvePluginAgentConfiguration({
+    context: {
+      thread: {
+        id: thread.id,
+        title: thread.title,
+        parentThreadId: thread.parentThreadId,
+        sourceThreadId: thread.sourceThreadId,
+      },
+      project: {
+        id: project.id,
+        kind: project.kind,
+        name: project.name,
+        gitRemoteUrl: project.gitRemoteUrl,
+      },
+      environment: null,
+      host: null,
+      provider: {
+        id: thread.providerId,
+        model: args.model,
+        capabilities: {
+          supportsNativeUserQuestion:
+            deps.providerRegistry.get(thread.providerId)?.info.capabilities
+              .supportsNativeUserQuestion ?? false,
+        },
+      },
+      origin: {
+        kind: thread.originKind,
+        pluginId: thread.originPluginId,
+      },
+    },
+    skillIdsByPlugin: await discoverPluginSkillIds(deps.logger, {
+      pluginSkillRoots: getPluginSkillRootContributions(),
+      skillTreeRegistry: deps.skillTreeRegistry,
+    }),
+  });
   const instructionSections: string[] = [];
-  for (const contribution of pluginTools) {
+  for (const contribution of configuration.tools) {
     if (!contribution.instructions) continue;
     instructionSections.push(
       `The following instructions come from the BB plugin "${contribution.pluginId}" for its tool "${contribution.tool.name}":`,
@@ -176,6 +217,12 @@ export function resolveServerPlacedRuntimeConfig(
       sliceUtf16Head(text, PLUGIN_DYNAMIC_INSTRUCTIONS_MAX_CHARS),
     );
   }
+  for (const contribution of configuration.dynamicInstructions) {
+    instructionSections.push(
+      `The following dynamic instructions come from the BB plugin "${contribution.pluginId}":`,
+      contribution.text,
+    );
+  }
   const dataDirAgentInstructions = readDataDirAgentInstructions(
     deps.logger,
     deps.config.dataDir,
@@ -187,7 +234,7 @@ export function resolveServerPlacedRuntimeConfig(
     );
   }
   return {
-    dynamicTools: pluginTools.map((contribution) => contribution.tool),
+    dynamicTools: configuration.tools.map((contribution) => contribution.tool),
     instructionMode: "append",
     instructions: instructionSections.join("\n\n"),
   };
