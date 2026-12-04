@@ -78,7 +78,6 @@ export interface PiBridgeArgs {
 export interface TurnAgentInput {
   pluginToolExtensions: readonly Extension[];
   instructions: string;
-  threadId: string;
 }
 
 export interface AgentChoices {
@@ -540,7 +539,6 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
             pluginToolExtensions:
               args.pluginTools?.use(conversation.id, params.dynamicTools) ?? [],
             instructions: params.options.instructions ?? "",
-            threadId: params.threadId,
           })),
         },
         PI_CONTEXT,

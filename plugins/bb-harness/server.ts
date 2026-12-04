@@ -24,10 +24,6 @@ import { machineHostContract } from "./src/machine-contract.js";
 import { createMachineTools, createStopLedger } from "./src/machine-tools.js";
 import { createMachines } from "./src/machines.js";
 import {
-  describeThreadMade,
-  type ThreadMadeSource,
-} from "./src/thread-made.js";
-import {
   codeModeSettings,
   createCodeMode,
   createScriptLedger,
@@ -89,6 +85,14 @@ export default function plugin(bb: BbPluginApi): void {
     machines,
     stops,
     threadOf: (conversationId) => threadOf(conversationId),
+    environments: {
+      madeBy: (threadId) =>
+        bb.sdk.environments.list({
+          heldBy: `thread:${threadId}`,
+          limit: 100,
+        }),
+      all: (limit) => bb.sdk.environments.list({ status: "ready", limit }),
+    },
     log: (message, detail) => {
       log(message, detail);
     },
@@ -98,14 +102,6 @@ export default function plugin(bb: BbPluginApi): void {
       return parent !== undefined && scripts.hasEnded(parent);
     },
   });
-  const madeSource: ThreadMadeSource = {
-    machines: (threadId) =>
-      bb.sdk.hosts.list({ ownerThreadId: threadId, includeCreating: true }),
-    environments: (threadId) =>
-      bb.sdk.environments.list({ heldBy: `thread:${threadId}`, limit: 100 }),
-    machineName: async (hostId) =>
-      (await bb.sdk.hosts.get({ hostId }).catch(() => null))?.name ?? hostId,
-  };
   const harnesses = new Set<ServerHarness>();
   const threadOf = async (
     conversationId: ConversationId,
@@ -212,18 +208,8 @@ export default function plugin(bb: BbPluginApi): void {
           ]),
           log,
         }),
-        agentChange: async ({
-          pluginToolExtensions,
-          instructions,
-          threadId,
-        }) => {
+        agentChange: async ({ pluginToolExtensions, instructions }) => {
           const mode = toCodeMode((await settings.get()).toolMode);
-          const made = await describeThreadMade(madeSource, threadId).catch(
-            (error: unknown) => {
-              log("what the thread made could not be listed", error);
-              return "";
-            },
-          );
           return {
             ...codeMode.agentChange(mode, [
               toolsExtension,
@@ -231,9 +217,7 @@ export default function plugin(bb: BbPluginApi): void {
             ]),
             instructions: systemPromptFor(mode, {
               pluginTools: pluginToolExtensions.length > 0,
-              more: [made, instructions]
-                .filter((part) => part.trim().length > 0)
-                .join("\n\n"),
+              more: instructions,
             }),
           };
         },

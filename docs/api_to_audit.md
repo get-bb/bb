@@ -5770,8 +5770,8 @@ lists what a thread holds.
 
 Core callers: the bundled bb harness plugin passes the calling thread as
 `ownerThreadId` and as the `thread` holder when a script names neither, fills
-`projectId` with the thread's project, lists what the thread made in each
-turn's instructions, and marks those machines in its `machines` tool. The
+`projectId` with the thread's project, and lists what the thread made (its
+machines and its environments) in its `machines` tool. The
 bundled Modal sandbox plugin counts an owner thread's running turn as use of
 its machine before pausing it.
 

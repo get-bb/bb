@@ -54,9 +54,9 @@ Agreed as later work, in rough order of value.
   (`hosts.experimental_create`) and make an environment of a project on a machine
   (`environments.experimental_create`, also on a new machine in the same call). The `bb` tool
   makes the calling thread their owner, bb removes them after the thread is archived or
-  deleted as it does for a thread's own environment, the `machines` tool marks the ones the
-  thread made, and each turn's instructions list them
-  (`bb-harness-thread-environments.test.ts`, with a stand-in machine provider). Not done: a
+  deleted as it does for a thread's own environment, and the `machines` tool lists
+  what the thread made: its machines, and its environments with their machine and path
+  (`bb-harness-thread-made.test.ts`, with stand-in providers). Not done: a
   first run against a real machine provider, binding one of these environments to the thread
   (the item above), showing them in the app, asking for a machine, previewing a port.
 - **Timers and schedules.** None, and a timer waking a thread after a restart is unproven.

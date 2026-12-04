@@ -17,6 +17,13 @@ import {
 } from "@earendil-works/pi-schema";
 import type { ExperimentalHostClient } from "@get-bb/plugin-sdk";
 import {
+  ALL_ENVIRONMENTS_LIMIT,
+  describeEnvironment,
+  listEnvironments,
+  MADE_BY_THREAD_NOTE,
+  type EnvironmentSource,
+} from "./environment-list.js";
+import {
   SAVE_ATTACHMENT_TOOL,
   sizeText,
   type ConversationAttachments,
@@ -76,6 +83,7 @@ export interface MachineToolsArgs {
   callerEnded?(callId: string): boolean;
   attachments?: ConversationAttachments;
   threadOf?(conversationId: ConversationId): Promise<string | undefined>;
+  environments?: EnvironmentSource;
 }
 
 export interface MachineTools {
@@ -517,11 +525,17 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
     }
   }
 
-  const listParameters = obj({});
+  const listParameters = obj({
+    all: opt(
+      bool({
+        description: `List every environment on this bb server, at most ${ALL_ENVIRONMENTS_LIMIT}, not only the ones this thread made.`,
+      }),
+    ),
+  });
   const list = defineTool<typeof listParameters>({
     name: "machines",
     description:
-      "List the machines this agent can reach: name, id, whether each is online, where its home directory is, and whether this thread made it. Call it before the first use of bash, read, write or edit.",
+      "List where this agent can work. The machines it can reach: name, id, whether each is online, where its home directory is, and whether this thread made it. And the environments this thread made: working copies of projects on those machines, each with its machine and path. Call it before the first use of bash, read, write or edit, and whenever you need to know what this thread has made.",
     parameters: listParameters,
     replay: "safe",
     structuredOutputSchema: obj({
@@ -536,10 +550,36 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
           madeByThisThread: bool(),
         }),
       ),
+      environments: arr(
+        obj({
+          id: str(),
+          name: nullable(str()),
+          provider: nullable(str()),
+          machine: str(),
+          machineId: str(),
+          path: nullable(str()),
+          status: str(),
+          madeByThisThread: bool(),
+        }),
+      ),
     }),
-    execute: async (_input, api, context) => {
+    execute: async (input, api, context) => {
       const found = await machines.list();
       const ownThreadId = await args.threadOf?.(api.conversationId);
+      const all = input.all === true;
+      const listing =
+        args.environments === undefined
+          ? { environments: [], more: false }
+          : await listEnvironments({
+              source: args.environments,
+              threadId: ownThreadId,
+              all,
+              machineName: (hostId) =>
+                found.find((machine) => machine.id === hostId)?.name ?? hostId,
+            }).catch((error: unknown) => {
+              args.log("the environments could not be listed", error);
+              return { environments: [], more: false };
+            });
       const described = await Promise.all(
         found.map(async (machine: Machine) => {
           const about = machine.online
@@ -568,19 +608,42 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
           };
         }),
       );
+      const madeSomething =
+        described.some((machine) => machine.madeByThisThread) ||
+        listing.environments.some(
+          (environment) => environment.madeByThisThread,
+        );
+      const parts = [
+        described.length === 0
+          ? NO_MACHINES_TEXT
+          : described
+              .map(
+                (machine) =>
+                  `${machine.name} (id ${machine.id}): ${machine.online ? "online" : "offline"}, ${machine.access}${machine.platform === null ? "" : `, ${machine.platform}`}${machine.homeDirectory === null ? "" : `, home ${machine.homeDirectory}`}${machine.madeByThisThread ? ", made by this thread" : ""}`,
+              )
+              .join("\n"),
+        listing.environments.length === 0
+          ? null
+          : [
+              all ? "Environments" : "Environments this thread made",
+              ...listing.environments.map(
+                (environment) => `- ${describeEnvironment(environment)}`,
+              ),
+              ...(listing.more
+                ? [
+                    `Only the first ${ALL_ENVIRONMENTS_LIMIT} are listed: environments.list pages through the rest.`,
+                  ]
+                : []),
+            ].join("\n"),
+        madeSomething ? MADE_BY_THREAD_NOTE : null,
+      ];
       return {
-        output: text(
-          described.length === 0
-            ? NO_MACHINES_TEXT
-            : described
-                .map(
-                  (machine) =>
-                    `${machine.name} (id ${machine.id}): ${machine.online ? "online" : "offline"}, ${machine.access}${machine.platform === null ? "" : `, ${machine.platform}`}${machine.homeDirectory === null ? "" : `, home ${machine.homeDirectory}`}${machine.madeByThisThread ? ", made by this thread" : ""}`,
-                )
-                .join("\n"),
-        ),
-        structuredOutput: { machines: described },
-        details: { machines: described },
+        output: text(parts.filter((part) => part !== null).join("\n\n")),
+        structuredOutput: {
+          machines: described,
+          environments: listing.environments,
+        },
+        details: { machines: described, environments: listing.environments },
       };
     },
   });

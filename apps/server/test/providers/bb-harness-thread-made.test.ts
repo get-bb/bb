@@ -697,10 +697,27 @@ describe("a bb harness thread that makes its own environments", () => {
     expect(removedEnvironments).toEqual([]);
   }, 120_000);
 
-  it("M6: each turn's instructions name the machines and environments the thread has made, and say nothing when it has made none", async () => {
-    const threadId = await run("/instructions What this thread made");
-    expect(await timelineText(harness, threadId)).toContain(
-      "instructions: (nothing)",
+  it("M6: the machines tool tells a later turn which machines and environments the thread has made, and nothing of the kind when it has made none", async () => {
+    interface Listed {
+      machines: { id: string; madeByThisThread: boolean }[];
+      environments: {
+        id: string;
+        name: string | null;
+        provider: string | null;
+        machine: string;
+        path: string | null;
+        status: string;
+        madeByThisThread: boolean;
+      }[];
+    }
+    const threadId = await run(scriptLine("return await tools.machines({});"));
+    const before = returned<Listed>(threadId);
+    expect(before.environments).toEqual([]);
+    expect(before.machines.some((machine) => machine.madeByThisThread)).toBe(
+      false,
+    );
+    expect(String(scripts(threadId)[0]?.result)).not.toContain(
+      "made by this thread",
     );
 
     await again(
@@ -717,22 +734,40 @@ describe("a bb harness thread that makes its own environments", () => {
       machineId: string;
       environmentId: string;
       path: string;
-    }>(threadId);
-    await again(threadId, "/instructions What this thread made");
+    }>(threadId, 1);
+    await again(threadId, scriptLine("return await tools.machines({});"));
 
-    const after = JSON.parse(await timelineText(harness, threadId)) as {
-      rows: { role?: string; text?: string }[];
-    };
-    const said = after.rows
-      .filter((row) => row.role === "assistant")
-      .at(-1)?.text;
-    expect(said).toContain("instructions: What this thread made");
-    expect(said).toContain(
-      `- machine sandbox-1 (id ${made.machineId}): online`,
+    const after = returned<Listed>(threadId, 2);
+    expect(
+      after.machines
+        .filter((machine) => machine.madeByThisThread)
+        .map((machine) => machine.id),
+    ).toEqual([made.machineId]);
+    expect(after.environments).toEqual([
+      {
+        id: made.environmentId,
+        name: "tests",
+        provider: "test-worktree",
+        machine: "devbox",
+        machineId: devbox.hostId,
+        path: made.path,
+        status: "ready",
+        madeByThisThread: true,
+      },
+    ]);
+
+    const other = await run(
+      scriptLine("return await tools.machines({ all: true });"),
     );
-    expect(said).toContain(
-      `- test-worktree "tests" (id ${made.environmentId}) on machine devbox: ready, at ${made.path}`,
-    );
+    const everything = returned<Listed>(other);
+    expect(
+      everything.environments
+        .filter((environment) => environment.id === made.environmentId)
+        .map((environment) => environment.madeByThisThread),
+    ).toEqual([false]);
+    expect(
+      everything.machines.some((machine) => machine.madeByThisThread),
+    ).toBe(false);
   }, 120_000);
 
   it("M8: a thread with no project of its own gets a workspace folder on a machine by naming only the machine", async () => {
