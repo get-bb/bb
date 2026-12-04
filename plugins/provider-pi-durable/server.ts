@@ -3,7 +3,7 @@ import { ApprovalSignal, createApprovalGate } from "./src/approvals.js";
 import { createPiBridge, reportProblem, type PiBridge } from "./src/bridge.js";
 import { providerDeclaration } from "./src/declaration.js";
 import { createEchoModels } from "./src/echo-model.js";
-import { createThreadHarnesses, PI_CONTEXT } from "./src/harness.js";
+import { createServerHarness, PI_CONTEXT } from "./src/harness.js";
 import {
   machineHostContract,
   machineHostSignals,
@@ -36,6 +36,19 @@ export default function plugin(bb: BbPluginApi): void {
         : `${message}: ${detail instanceof Error ? detail.message : String(detail)}`,
     );
   };
+  const bridges = new Set<PiBridge>();
+  bb.events.on("thread.deleted", async ({ thread }) => {
+    if (thread.providerId !== providerDeclaration.id) {
+      return;
+    }
+    await Promise.all(
+      [...bridges].map((bridge) =>
+        bridge.threadDeleted(thread.id).catch((error: unknown) => {
+          log(`the deletion of thread ${thread.id} was not carried out`, error);
+        }),
+      ),
+    );
+  });
   const registered = bb.providers.register({
     ...providerDeclaration,
     experimental_placement: "server",
@@ -43,6 +56,7 @@ export default function plugin(bb: BbPluginApi): void {
       const permissionModes = new Map<string, PermissionMode>();
       const approvals = createApprovalGate({
         machines,
+        threadOf: (conversationId) => server.threadOf(conversationId),
         permissionModeOf: (threadId) => permissionModes.get(threadId),
         abandoned: () => bridge.disposed(),
         log,
@@ -67,25 +81,34 @@ export default function plugin(bb: BbPluginApi): void {
           });
           return "decision" in resolution && resolution.decision !== "deny";
         },
-        answer: async (threadId, taskId, callId, allow) => {
-          await bridge
-            .opened(threadId)
-            ?.harness.signal(
-              taskId,
-              ApprovalSignal,
-              callId,
-              { allow },
-              PI_CONTEXT,
-            );
+        answer: async (_threadId, taskId, callId, allow) => {
+          const harness = await server.current();
+          await harness.signal(
+            taskId,
+            ApprovalSignal,
+            callId,
+            { allow },
+            PI_CONTEXT,
+          );
         },
       });
+      const server = createServerHarness({
+        directory: bb.storage.experimental_directory(),
+        extensions: [toolsExtension, approvals],
+        resolveModels: () => echo.models,
+        onReport: reportProblem(log),
+        onReopenedLate: () => {
+          void bridge.reconcileAfterLateReopen().catch((error: unknown) => {
+            log(
+              "leftover work was not stopped after the storage came back",
+              error,
+            );
+          });
+        },
+        log,
+      });
       const bridge: PiBridge = createPiBridge({
-        harnesses: createThreadHarnesses({
-          directory: bb.storage.experimental_directory(),
-          extensions: (threadId) => [toolsExtension, approvals(threadId)],
-          resolveModels: () => echo.models,
-          onReport: reportProblem(log),
-        }),
+        harness: server,
         host,
         log,
         permissionModes,
@@ -93,7 +116,14 @@ export default function plugin(bb: BbPluginApi): void {
           tools.map((entry) => [entry.tool.name, entry.presenter]),
         ),
       });
-      return bridge;
+      bridges.add(bridge);
+      return {
+        ...bridge,
+        dispose: async () => {
+          bridges.delete(bridge);
+          await bridge.dispose?.();
+        },
+      };
     },
   });
   bb.onDispose(() => {

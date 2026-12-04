@@ -477,9 +477,6 @@ export function createServerBridgeRuntime(
             }),
         });
       }
-      if (candidates.size === 0) {
-        return new Set();
-      }
       let inFlight: Set<string>;
       try {
         const result = await recover({

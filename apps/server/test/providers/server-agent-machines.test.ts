@@ -550,7 +550,9 @@ describe("the server agent's tools on machines", () => {
 type RestartKind = "a clean stop" | "a crash";
 
 function setCrashOnClose(crash: boolean): void {
-  (globalThis as Record<string, unknown>).__bbPiDurableCrashOnClose = crash;
+  (globalThis as Record<string, unknown>).__bbPiDurableTestSeam = {
+    crashOnClose: crash,
+  };
 }
 
 async function listen(harness: TestAppHarness): Promise<() => Promise<void>> {

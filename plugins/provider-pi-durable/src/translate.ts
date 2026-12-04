@@ -154,6 +154,7 @@ interface ToolItem {
   call: ToolCallView;
   presenter: ToolPresenter;
   output: string;
+  progress: Set<string>;
   closed: boolean;
 }
 
@@ -513,6 +514,7 @@ export class RunTranslator {
       call,
       presenter,
       output: "",
+      progress: new Set(),
       closed: false,
     });
     out.push({
@@ -542,11 +544,15 @@ export class RunTranslator {
       return;
     }
     if (item.presenter.liveOutput === "progress") {
-      const lines = output.trimEnd().split("\n");
+      const message = output.trimEnd().split("\n").at(-1) ?? "";
+      if (item.progress.has(message)) {
+        return;
+      }
+      item.progress.add(message);
       out.push({
         kind: "item.progress",
         key: { providerItemId: key },
-        message: lines.at(-1) ?? "",
+        message,
       });
     }
   }

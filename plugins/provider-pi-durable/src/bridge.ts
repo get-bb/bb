@@ -1,9 +1,12 @@
 import type {
+  Conversation,
+  ConversationId,
   ConversationView,
+  Harness,
   ModelRef,
   Report,
   SettledSubmissionRecord,
-  Submission,
+  SubmissionId,
 } from "@earendil-works/pi-durable";
 import type {
   experimental_PluginServerBridge,
@@ -14,11 +17,7 @@ import {
   ECHO_MODEL_ID,
   ECHO_PROVIDER,
 } from "./echo-model.js";
-import {
-  PI_CONTEXT,
-  type ThreadHarness,
-  type ThreadHarnesses,
-} from "./harness.js";
+import { PI_CONTEXT, type ServerHarness } from "./harness.js";
 import type { PermissionMode } from "./machines.js";
 import {
   DEFAULT_TOOL_PRESENTER,
@@ -34,29 +33,35 @@ type TurnStartParams = Parameters<
   experimental_PluginServerBridge["turnStart"]
 >[0];
 
-interface Run {
-  submission: Submission;
+interface RunStart {
+  conversationId: ConversationId;
+  submissionId: SubmissionId;
   translator: RunTranslator;
-  done: Promise<void>;
   startEntryId: number;
+}
+
+interface Run extends RunStart {
+  done: Promise<void>;
+  lastView: RunView | null;
 }
 
 export interface PiBridge extends experimental_PluginServerBridge {
   syncNow(threadId: string): Promise<void>;
-  opened(threadId: string): ThreadHarness | undefined;
+  threadDeleted(threadId: string): Promise<void>;
+  reconcileAfterLateReopen(): Promise<void>;
   disposed(): boolean;
 }
 
 export interface PiBridgeArgs {
-  harnesses: ThreadHarnesses;
+  harness: ServerHarness;
   host: experimental_PluginServerBridgeHost;
   log: (message: string, detail?: unknown) => void;
   permissionModes: Map<string, PermissionMode>;
   presenters: ReadonlyMap<string, ToolPresenter>;
 }
 
-export function providerThreadIdFor(threadId: string): string {
-  return `pi-durable:${threadId}`;
+export function providerThreadIdFor(conversationId: ConversationId): string {
+  return `pi-conversation:${conversationId}`;
 }
 
 export function modelRefFor(model: string | null | undefined): ModelRef {
@@ -108,9 +113,9 @@ function outcomeOf(
 
 function windowFrom(startEntryId: number) {
   return {
-    from: startEntryId as Parameters<
-      ThreadHarness["conversation"]["watch"]
-    >[1] extends { from?: infer From } | undefined
+    from: startEntryId as Parameters<Conversation["watch"]>[1] extends
+      | { from?: infer From }
+      | undefined
       ? From
       : never,
     min: WHOLE_WINDOW,
@@ -118,8 +123,15 @@ function windowFrom(startEntryId: number) {
   };
 }
 
+const EMPTY_VIEW: RunView = { entries: [], live: {}, usageByModel: {} };
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export function createPiBridge(args: PiBridgeArgs): PiBridge {
-  const { harnesses, host } = args;
+  const { host } = args;
+  const server = args.harness;
   const runs = new Map<string, Run>();
   let disposed = false;
 
@@ -127,49 +139,96 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     return args.presenters.get(toolName) ?? DEFAULT_TOOL_PRESENTER;
   }
 
-  async function follow(
+  async function followOnce(
+    harness: Harness,
     threadId: string,
-    thread: ThreadHarness,
-    run: Omit<Run, "done">,
-  ): Promise<void> {
+    run: Run,
+  ): Promise<"settled" | "lost"> {
     const window = windowFrom(run.startEntryId);
-    const watch = await thread.conversation.watch(PI_CONTEXT, window);
-    const emit = (view: ConversationView): void => {
-      if (disposed) {
-        return;
-      }
-      const deltas = run.translator.sync(toRunView(view));
-      if (deltas.length > 0) {
-        host.emit(threadId, deltas);
-      }
-    };
-    emit(watch.value);
-    watch.start(async (call) => {
-      if (call.kind === "value") {
-        emit(call.value);
-      }
-    });
-    let settled: SettledSubmissionRecord;
     try {
-      settled = await run.submission.wait(PI_CONTEXT);
-    } finally {
-      await watch.stop().catch(() => undefined);
+      const conversation = await harness.conversation(
+        run.conversationId,
+        PI_CONTEXT,
+      );
+      const submission = await harness.submission(run.submissionId, PI_CONTEXT);
+      if (conversation === undefined || submission === undefined) {
+        throw new Error("the run is no longer in the agent's storage");
+      }
+      const watch = await conversation.watch(PI_CONTEXT, window);
+      const emit = (view: ConversationView): void => {
+        if (disposed) {
+          return;
+        }
+        run.lastView = toRunView(view);
+        const deltas = run.translator.sync(run.lastView);
+        if (deltas.length > 0) {
+          host.emit(threadId, deltas);
+        }
+      };
+      emit(watch.value);
+      watch.start(async (call) => {
+        if (call.kind === "value") {
+          emit(call.value);
+        }
+      });
+      let settled: SettledSubmissionRecord;
+      try {
+        settled = await submission.wait(PI_CONTEXT);
+      } finally {
+        await watch.stop().catch(() => undefined);
+      }
+      if (disposed) {
+        return "settled";
+      }
+      const last = await conversation.watch(PI_CONTEXT, window);
+      const view = toRunView(last.value);
+      await last.stop().catch(() => undefined);
+      host.emit(
+        threadId,
+        run.translator.finish(view, outcomeOf(settled, view)),
+      );
+      return "settled";
+    } catch (error) {
+      if (disposed) {
+        return "settled";
+      }
+      if ((await server.ended(harness)) === "failed") {
+        return "lost";
+      }
+      throw error;
     }
-    if (disposed) {
-      return;
-    }
-    const last = await thread.conversation.watch(PI_CONTEXT, window);
-    const view = toRunView(last.value);
-    await last.stop().catch(() => undefined);
-    host.emit(threadId, run.translator.finish(view, outcomeOf(settled, view)));
   }
 
-  function track(
-    threadId: string,
-    thread: ThreadHarness,
-    run: Omit<Run, "done">,
-  ): Run {
-    const done = follow(threadId, thread, run)
+  async function drive(threadId: string, run: Run): Promise<void> {
+    for (;;) {
+      let harness: Harness;
+      try {
+        harness = await server.current();
+      } catch (error) {
+        if (!disposed) {
+          host.emit(
+            threadId,
+            run.translator.finish(run.lastView ?? EMPTY_VIEW, {
+              status: "failed",
+              message: `The agent's storage failed and could not be reopened: ${messageOf(error)}`,
+            }),
+          );
+        }
+        return;
+      }
+      if ((await followOnce(harness, threadId, run)) === "settled") {
+        return;
+      }
+    }
+  }
+
+  function track(threadId: string, start: RunStart): Run {
+    const tracked: Run = {
+      ...start,
+      lastView: null,
+      done: Promise.resolve(),
+    };
+    tracked.done = drive(threadId, tracked)
       .catch((error: unknown) => {
         if (!disposed) {
           args.log(`run of thread ${threadId} could not be followed`, error);
@@ -180,20 +239,22 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
           runs.delete(threadId);
         }
       });
-    const tracked: Run = { ...run, done };
     runs.set(threadId, tracked);
     return tracked;
   }
 
   async function recover(
+    harness: Harness,
     threadId: string,
     clientRequestId: string | null,
   ): Promise<boolean> {
-    if (!harnesses.exists(threadId)) {
+    if (runs.has(threadId)) {
+      return true;
+    }
+    const conversation = await server.conversationOf(threadId);
+    if (conversation === undefined) {
       return false;
     }
-    const thread = await harnesses.open(threadId, null);
-    const { conversation, harness } = thread;
     const record =
       clientRequestId === null
         ? (await harness.inspect(PI_CONTEXT)).submissions.findLast(
@@ -212,13 +273,10 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     ) {
       return false;
     }
-    const submission = await harness.submission(record.id, PI_CONTEXT);
-    if (submission === undefined) {
-      return false;
-    }
     const agent = await conversation.agent(PI_CONTEXT);
-    track(threadId, thread, {
-      submission,
+    track(threadId, {
+      conversationId: conversation.id,
+      submissionId: record.id,
       translator: new RunTranslator({
         clientRequestId: record.requestId ?? clientRequestId,
         contextWindow:
@@ -228,32 +286,66 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       }),
       startEntryId: record.entry,
     });
-    harness.resume();
     return true;
+  }
+
+  async function abortUnfollowedWork(harness: Harness): Promise<void> {
+    const inspection = await harness.inspect(PI_CONTEXT);
+    const working = new Set<ConversationId>([
+      ...inspection.submissions.map((submission) => submission.conversationId),
+      ...inspection.tasks.map((task) => task.record.conversationId),
+    ]);
+    for (const conversationId of working) {
+      const threadId = await server.threadOf(conversationId);
+      if (threadId === undefined || runs.has(threadId)) {
+        continue;
+      }
+      args.log(
+        `thread ${threadId} had work in the agent's storage that bb no longer waits for; it is being stopped`,
+      );
+      const conversation = await harness.conversation(
+        conversationId,
+        PI_CONTEXT,
+      );
+      void conversation?.abort(PI_CONTEXT).catch((error: unknown) => {
+        args.log(
+          `the leftover work of thread ${threadId} was not stopped`,
+          error,
+        );
+      });
+    }
   }
 
   return {
     async threadStart(params) {
-      await harnesses.open(params.threadId, modelRefFor(params.options.model));
-      return { providerThreadId: providerThreadIdFor(params.threadId) };
+      const conversation = await server.ensureConversation(
+        params.threadId,
+        modelRefFor(params.options.model),
+      );
+      return { providerThreadId: providerThreadIdFor(conversation.id) };
     },
 
     async threadResume(params) {
-      if (!harnesses.exists(params.threadId)) {
+      const conversation = await server.conversationOf(params.threadId);
+      if (conversation === undefined) {
         throw new Error(
           `The conversation of thread ${params.threadId} is not in this server's storage`,
         );
       }
-      await harnesses.open(params.threadId, null);
-      return { providerThreadId: providerThreadIdFor(params.threadId) };
+      return { providerThreadId: providerThreadIdFor(conversation.id) };
     },
 
     async turnStart(params) {
       args.permissionModes.set(params.threadId, params.options.permissionMode);
-      const thread = await harnesses.open(params.threadId, null);
+      const conversation = await server.conversationOf(params.threadId);
+      if (conversation === undefined) {
+        throw new Error(
+          `The conversation of thread ${params.threadId} is not in this server's storage`,
+        );
+      }
       const model = modelRefFor(params.options.model);
-      await thread.conversation.configure({ model }, PI_CONTEXT);
-      const submission = await thread.conversation.submit(
+      await conversation.configure({ model }, PI_CONTEXT);
+      const submission = await conversation.submit(
         {
           type: "input",
           content: promptText(params.input),
@@ -268,8 +360,9 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
           `The message was not placed in the conversation (${record.status})`,
         );
       }
-      track(params.threadId, thread, {
-        submission,
+      track(params.threadId, {
+        conversationId: conversation.id,
+        submissionId: record.id,
         translator: new RunTranslator({
           clientRequestId: params.clientRequestId,
           contextWindow: contextWindowFor(model),
@@ -281,10 +374,17 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     },
 
     async recoverThreads(params) {
+      const harness = await server.current();
       const inFlight: string[] = [];
       for (const candidate of params.threads) {
         try {
-          if (await recover(candidate.threadId, candidate.clientRequestId)) {
+          if (
+            await recover(
+              harness,
+              candidate.threadId,
+              candidate.clientRequestId,
+            )
+          ) {
             inFlight.push(candidate.threadId);
           }
         } catch (error) {
@@ -294,15 +394,17 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
           );
         }
       }
+      await abortUnfollowedWork(harness);
+      harness.resume();
       return { inFlight };
     },
 
     async threadStop(params) {
-      const thread = harnesses.opened(params.threadId);
-      if (thread === undefined) {
+      const conversation = await server.conversationOf(params.threadId);
+      if (conversation === undefined) {
         return {};
       }
-      await thread.conversation.abort(PI_CONTEXT);
+      await conversation.abort(PI_CONTEXT);
       await runs.get(params.threadId)?.done;
       return {};
     },
@@ -310,16 +412,23 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     async dispose() {
       disposed = true;
       runs.clear();
-      await harnesses.closeAll();
+      await server.close();
     },
 
     async syncNow(threadId) {
       const run = runs.get(threadId);
-      const thread = harnesses.opened(threadId);
-      if (disposed || run === undefined || thread === undefined) {
+      if (disposed || run === undefined) {
         return;
       }
-      const watch = await thread.conversation.watch(
+      const harness = await server.current();
+      const conversation = await harness.conversation(
+        run.conversationId,
+        PI_CONTEXT,
+      );
+      if (conversation === undefined) {
+        return;
+      }
+      const watch = await conversation.watch(
         PI_CONTEXT,
         windowFrom(run.startEntryId),
       );
@@ -330,8 +439,20 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       }
     },
 
-    opened(threadId) {
-      return harnesses.opened(threadId);
+    async threadDeleted(threadId) {
+      const forgotten = await server.forget(threadId);
+      if (forgotten === undefined) {
+        return;
+      }
+      await runs.get(threadId)?.done;
+      args.log(
+        `thread ${threadId} was deleted: its work was stopped and its conversation ${forgotten.conversationId} is no longer mapped; pi-durable cannot delete a conversation, so its rows stay in ${server.storagePath}`,
+      );
+    },
+
+    async reconcileAfterLateReopen() {
+      const harness = await server.current();
+      await abortUnfollowedWork(harness);
     },
 
     disposed() {
@@ -342,10 +463,10 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
 
 export function reportProblem(
   log: (message: string, detail?: unknown) => void,
-): (threadId: string, report: Report) => void {
-  return (threadId, report) => {
+): (report: Report, threadId: string | undefined) => void {
+  return (report, threadId) => {
     log(
-      `pi-durable reported ${report.kind} for thread ${threadId}`,
+      `pi-durable reported ${report.kind}${threadId === undefined ? "" : ` for thread ${threadId}`}`,
       report.error,
     );
   };

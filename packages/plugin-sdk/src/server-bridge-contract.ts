@@ -134,10 +134,12 @@ export interface PluginServerBridge {
   ): Promise<{ providerCheckpointId?: string }>;
   /**
    * Called once when the bridge registers, with the threads core still holds
-   * as working from before the server restarted. A bridge that keeps its work
-   * durable carries each one on and names it in `inFlight`; core ends the rest
-   * as interrupted by the restart. A bridge without this call has nothing to
-   * recover.
+   * as working from before the server restarted; the list is empty when there
+   * are none. A bridge that keeps its work durable carries each one on and
+   * names it in `inFlight`; core ends the rest as interrupted by the restart.
+   * Whatever else the bridge still has in flight, core no longer waits for,
+   * so this call is also where a bridge stops such leftovers. A bridge without
+   * this call has nothing to recover.
    *
    * For a thread in `inFlight` the bridge emits the open turn again from its
    * start, through its end, with the `providerItemId`s it used before the

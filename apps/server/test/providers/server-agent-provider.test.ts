@@ -273,7 +273,9 @@ const FLIGHT_CASES: FlightCase[] = [
 ];
 
 function setCrashOnClose(crash: boolean): void {
-  (globalThis as Record<string, unknown>).__bbPiDurableCrashOnClose = crash;
+  (globalThis as Record<string, unknown>).__bbPiDurableTestSeam = {
+    crashOnClose: crash,
+  };
 }
 
 function itemEventCounts(
@@ -429,12 +431,9 @@ describe("the server agent across a server restart", () => {
       "plugins",
       "provider-pi-durable",
       "files",
-      "threads",
     );
     for (const suffix of ["", "-wal", "-shm"]) {
-      await rm(join(storage, `${thread.id}.sqlite${suffix}`), {
-        force: true,
-      });
+      await rm(join(storage, `harness.sqlite${suffix}`), { force: true });
     }
     await restart("a clean stop");
 
