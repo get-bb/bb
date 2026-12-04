@@ -64,6 +64,8 @@ export interface AppView {
   readonly dependents: ReadonlyArray<string>;
   /** Newest first. */
   readonly versions: ReadonlyArray<VersionView>;
+  /** Whether its own data folder (`<data>/apps/<id>`) is there: kept after a removal. */
+  readonly dataKept: boolean;
 }
 
 /** What an operation that worked did, in a sentence. */
@@ -110,6 +112,8 @@ export interface InstallsShape {
     id: string,
     by: Asker,
   ) => Effect.Effect<Done, Refused>;
+  /** Deletes a removed app's own data folder, for good. Refused while the app is installed. */
+  readonly deleteData: (id: string, by: Asker) => Effect.Effect<Done, Refused>;
 }
 
 /** How many versions of an app the owner installed are kept besides the live one. */
@@ -173,6 +177,8 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
       const versionsDir = join(settings.dataDir, "versions");
       const versionDir = (id: string, n: number) =>
         join(versionsDir, id, String(n));
+      /** An app's own data, as its backend is given it (backends.ts): kept when it is removed. */
+      const dataDirOf = (id: string) => join(settings.dataDir, "apps", id);
       const bundledFrom = resolve(settings.appsDir, "..");
 
       const appRow = (id: string) =>
@@ -747,6 +753,33 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
           return yield* makeLive(id, row.n, by);
         });
 
+      const deleteData = (id: string, by: Asker) =>
+        Effect.gen(function* () {
+          yield* ownerOnly(by);
+          const name = apps.byId(id)?.name ?? bundled.get(id)?.name ?? id;
+          if (
+            apps.byId(id) !== undefined ||
+            (appRow(id)?.live ?? null) !== null
+          ) {
+            return yield* new Refused({
+              status: 409,
+              name: "Conflict",
+              message: `${name} is installed: remove it first, then delete its data.`,
+            });
+          }
+          // An id as app.json has it, so the folder is always one inside `<data>/apps`.
+          const dir = dataDirOf(id);
+          if (!/^[a-z0-9-]+$/.test(id) || !existsSync(dir)) {
+            return yield* notFound(`There is no data of ${name} kept here.`);
+          }
+          rmSync(dir, { recursive: true, force: true });
+          return {
+            app: id,
+            version: null,
+            message: `The data of ${name} is deleted.`,
+          };
+        });
+
       const list = (): AppView[] =>
         db
           .all<{ id: string; live: number | null }>(
@@ -755,8 +788,11 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
           .flatMap((row) => {
             const versions = versionRows(row.id);
             const app = apps.byId(row.id);
+            const dataKept = existsSync(dataDirOf(row.id));
+            // A removed app is listed while there is a version to make live, or its data.
             if (
               row.live === null &&
+              !dataKept &&
               !versions.some((version) => version.state === "ready")
             )
               return [];
@@ -780,6 +816,7 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
                   state: version.state,
                   ...(version.output === "" ? {} : { output: version.output }),
                 })),
+                dataKept,
               },
             ];
           });
@@ -794,6 +831,8 @@ export class Installs extends Context.Service<Installs, InstallsShape>()(
           lock.withPermit(Effect.uninterruptible(remove(id, along, by))),
         installAgain: (id, by) =>
           lock.withPermit(Effect.uninterruptible(installAgain(id, by))),
+        deleteData: (id, by) =>
+          lock.withPermit(Effect.uninterruptible(deleteData(id, by))),
       });
     }),
   );

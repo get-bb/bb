@@ -487,6 +487,7 @@ describe("after a restart", () => {
             state: "ready",
           },
         ],
+        dataKept: false,
       },
       {
         id: "loose",
@@ -495,6 +496,7 @@ describe("after a restart", () => {
         comesWithBbBox: true,
         dependents: [],
         versions: [expect.objectContaining({ n: 1, source: "bb-box" })],
+        dataKept: false,
       },
     ]);
     expect((await install(ada, notes("1"))).status).toBe(200);
