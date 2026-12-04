@@ -486,6 +486,9 @@ export async function readMeta(
  * one after the other, on the one database. Run side by side, one that had read an older version
  * could run a migration that does not fail twice (an UPDATE) and write that older version back,
  * and the migrations after it then ran again and failed.
+ *
+ * Separate processes on one database still race; for them a migration that fails because
+ * another ran it meanwhile is passed over, and the version only ever moves forward.
  */
 export function migrateAppDatabase(
   db: AppDatabase,
@@ -513,7 +516,9 @@ async function migrateNow(db: AppDatabase, upTo: number): Promise<void> {
       await db.batch([
         ...MIGRATIONS[current]!.map((sql) => ({ sql })),
         {
-          sql: "INSERT INTO docode_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+          sql: `INSERT INTO docode_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE
+                SET value = excluded.value
+                WHERE CAST(docode_meta.value AS INTEGER) < CAST(excluded.value AS INTEGER)`,
           params: [VERSION_KEY, String(current + 1)],
         },
       ]);
