@@ -10,6 +10,7 @@ import type {
   TimelineToolWorkRow,
   TimelineSystemRow,
 } from "@bb/server-contract";
+import { buildTimelineRowTitle } from "../src/timeline-row-title.js";
 import {
   buildTimelineWorkSummaryLabel,
   buildTimelineViewRows,
@@ -181,6 +182,7 @@ interface ToolRowOverrides extends WorkRowOverrides {
   callId?: string;
   durationMs?: number | null;
   output?: string;
+  presentation?: TimelineToolWorkRow["presentation"];
   toolArgs?: TimelineToolWorkRow["toolArgs"];
   toolName?: string;
 }
@@ -193,10 +195,12 @@ function toolRow({
   status = "completed",
   toolArgs = { query: "select:TodoWrite" },
   toolName = "LookupTool",
+  presentation,
   ...baseOverrides
 }: ToolRowOverrides = {}): TimelineToolWorkRow {
   return {
     ...baseRow(id, baseOverrides),
+    ...(presentation === undefined ? {} : { presentation }),
     kind: "work",
     workKind: "tool",
     status,
@@ -833,5 +837,107 @@ describe("reasoning within activity groups", () => {
       "work",
     ]);
     expect(rows[1]?.id).toBe("warning");
+  });
+});
+
+describe("rolling up the open step of a running turn", () => {
+  const presented = (label: string) => ({
+    label: { pending: label, completed: label },
+    icon: { glyph: "Code" },
+  });
+  const ROWS = [
+    assistantRow({ id: "said", text: "Looking", sourceSeqStart: 1 }),
+    toolRow({
+      id: "script-1",
+      sourceSeqStart: 2,
+      presentation: presented("Reading the config files"),
+    }),
+    commandRow({ id: "command-1", sourceSeqStart: 3 }),
+    fileChangeRow({ id: "edit-1", sourceSeqStart: 4 }),
+    toolRow({
+      id: "script-2",
+      sourceSeqStart: 5,
+      status: "pending",
+      durationMs: null,
+      presentation: presented("Changing the port"),
+    }),
+  ];
+  const titleOf = (row: ThreadTimelineViewRow | undefined) =>
+    row === undefined
+      ? []
+      : buildTimelineRowTitle(row, {
+          summaryStyle: "bundle",
+          workStyle: "default",
+          isActiveLatestBundle: true,
+        }).segments.map((segment) => segment.text);
+
+  it("folds every kind of work since the agent last spoke into one row titled with the row in progress", () => {
+    const rows = buildTimelineViewRows(ROWS, { rollUpOpenStep: true });
+    expect(rows.map((row) => row.kind)).toEqual([
+      "conversation",
+      "bundle-summary",
+    ]);
+    const rollUp = expectBundleSummaryRow(rows[1]);
+    expect(rollUp.rollUp).toBe(true);
+    expect(rollUp.children.map((child) => child.id)).toEqual([
+      "script-1",
+      "command-1",
+      "edit-1",
+      "script-2",
+    ]);
+    expect(titleOf(rollUp)).toEqual(["Changing the port"]);
+  });
+
+  it("keeps the same row as the agent moves on, and titles it with the newest row once nothing runs", () => {
+    const first = expectBundleSummaryRow(
+      buildTimelineViewRows(ROWS.slice(0, 2), { rollUpOpenStep: true })[1],
+    );
+    const later = expectBundleSummaryRow(
+      buildTimelineViewRows(ROWS, { rollUpOpenStep: true })[1],
+    );
+    expect(later.id).toBe(first.id);
+    expect(titleOf(first)).toEqual(["Reading the config files"]);
+    const settled = expectBundleSummaryRow(
+      buildTimelineViewRows(ROWS.slice(0, 4), { rollUpOpenStep: true })[1],
+    );
+    expect(titleOf(settled)[0]).toMatch(/^Edited/u);
+  });
+
+  it("rolls up a single row too, and leaves thoughts alone and steps the agent closed by speaking", () => {
+    const rows = buildTimelineViewRows(
+      [
+        toolRow({ id: "before", sourceSeqStart: 1 }),
+        assistantRow({ id: "said", sourceSeqStart: 2 }),
+        toolRow({ id: "only", sourceSeqStart: 3, status: "pending" }),
+      ],
+      { rollUpOpenStep: true },
+    );
+    expect(rows.map((row) => row.kind)).toEqual([
+      "work",
+      "conversation",
+      "bundle-summary",
+    ]);
+    expect(expectBundleSummaryRow(rows[2]).children.map((c) => c.id)).toEqual([
+      "only",
+    ]);
+  });
+
+  it("does nothing without the option, and nothing to a closed scope", () => {
+    const plain = buildTimelineViewRows(ROWS);
+    expect(plain.map((row) => row.kind)).toEqual([
+      "conversation",
+      "work",
+      "work",
+      "work",
+      "work",
+    ]);
+    const closed = buildTimelineViewRows(ROWS, {
+      rollUpOpenStep: true,
+      closedScope: true,
+    });
+    expect(closed.map((row) => row.kind)).toEqual([
+      "conversation",
+      "step-summary",
+    ]);
   });
 });

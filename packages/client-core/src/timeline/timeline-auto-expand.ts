@@ -107,7 +107,7 @@ function shouldAutoExpandLiveFrontierRow(row: ThreadTimelineViewRow): boolean {
     case "system":
       return row.status === "pending";
     case "bundle-summary":
-      return true;
+      return row.rollUp !== true;
     case "work":
       return (
         row.workKind === "delegation" ||
