@@ -1223,6 +1223,28 @@ describe("workspace open targets", () => {
     }
   });
 
+  it("discovers Rex from its bundle id", async () => {
+    const targets = await listWorkspaceOpenTargetsWithRuntime(
+      createRuntime({
+        execFile: createAvailableExecFile({
+          availableBundleIdSubstrings: ["com.superlogical.rex"],
+        }),
+      }),
+    );
+
+    expect(targets.find((target) => target.id === "rex")).toMatchObject({
+      capabilities: {
+        openDirectory: true,
+        openFile: true,
+        openFileAtColumn: false,
+        openFileAtLine: false,
+      },
+      icon: { kind: "builtin", name: "rex" },
+      kind: "terminal",
+      label: "Rex",
+    });
+  });
+
   it("discovers Antigravity with the current bundle id", async () => {
     const execFile = createAvailableExecFile({
       availableBundleIdSubstrings: ["com.google.antigravity"],
@@ -2196,6 +2218,32 @@ describe("workspace open targets", () => {
       expected: ({ workspacePath }) => ({
         file: "open",
         args: ["-a", "Warp", workspacePath],
+      }),
+    },
+    {
+      name: "a directory in Rex",
+      targetId: "rex",
+      file: null,
+      location: null,
+      bundleIds: ["com.superlogical.rex"],
+      executables: [],
+      warpInstalled: false,
+      expected: ({ workspacePath }) => ({
+        file: "open",
+        args: ["-a", "Rex", workspacePath],
+      }),
+    },
+    {
+      name: "a file in Rex at the containing directory",
+      targetId: "rex",
+      file: "README.md",
+      location: { lineNumber: 22, columnNumber: 4 },
+      bundleIds: ["com.superlogical.rex"],
+      executables: [],
+      warpInstalled: false,
+      expected: ({ workspacePath }) => ({
+        file: "open",
+        args: ["-a", "Rex", workspacePath],
       }),
     },
     {

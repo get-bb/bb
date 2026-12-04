@@ -683,6 +683,31 @@ export const LAUNCH_ADAPTERS: LaunchAdapter[] = [
   },
   {
     capabilities: BASIC_FILE_OPEN_CAPABILITIES,
+    icon: { kind: "builtin", name: "rex" },
+    id: "rex",
+    kind: "terminal",
+    label: "Rex",
+    fileOpenBehavior: "containing-directory",
+    macos: {
+      openMode: "application",
+      appName: "Rex",
+      bundleIds: ["com.superlogical.rex"],
+      builtIn: false,
+      localTerminalOpenCommand: {
+        executable: "open",
+        toArgs: (args) =>
+          buildMacTerminalAppLocalOpenArgs({
+            appName: "Rex",
+            columnNumber: args.columnNumber,
+            lineNumber: args.lineNumber,
+            path: args.path,
+            pathType: args.pathType,
+          }),
+      },
+    },
+  },
+  {
+    capabilities: BASIC_FILE_OPEN_CAPABILITIES,
     icon: { kind: "symbol", name: "default-app" },
     id: "default-app",
     kind: "default-app",

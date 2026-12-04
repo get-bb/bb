@@ -16,6 +16,7 @@ import intellijIcon from "@/assets/workspace-open-target-icons/intellij.png";
 import iterm2Icon from "@/assets/workspace-open-target-icons/iterm2.png";
 import phpstormIcon from "@/assets/workspace-open-target-icons/phpstorm.png";
 import pycharmIcon from "@/assets/workspace-open-target-icons/pycharm.png";
+import rexIcon from "@/assets/workspace-open-target-icons/rex.png";
 import riderIcon from "@/assets/workspace-open-target-icons/rider.png";
 import rustroverIcon from "@/assets/workspace-open-target-icons/rustrover.png";
 import sublimeTextIcon from "@/assets/workspace-open-target-icons/sublime-text.png";
@@ -47,6 +48,7 @@ const WORKSPACE_OPEN_TARGET_ICONS: Record<string, string | undefined> = {
   iterm2: iterm2Icon,
   phpstorm: phpstormIcon,
   pycharm: pycharmIcon,
+  rex: rexIcon,
   rider: riderIcon,
   rustrover: rustroverIcon,
   "sublime-text": sublimeTextIcon,
