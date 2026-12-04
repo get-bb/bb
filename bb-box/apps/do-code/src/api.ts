@@ -42,6 +42,13 @@ export const API_NAME = "app.bb.docode";
  * owner's to set), sub-threads, the search of what was said, stored credentials, GitHub,
  * schedules, and the answers to what the agent asks.
  *
+ * Connectors (`connectors.*`): the server's remote MCP servers, whose tools every thread's agent
+ * has. Listed for every member, added, signed in to, turned off and removed by the owner (the
+ * operations refuse a member in words). A sign-in at a service comes back to the open route
+ * `/connectors` (`main.ts`), which sends the browser on to the page; the page finishes it with
+ * `connectors.authorize`, as the person who started it. Not served: an MCP App's page and its
+ * calls (`connectors.appResource`, `connectors.appCallTool`), which no page here shows.
+ *
  * A thread is single player: only the person who created it writes in it or makes it act, and
  * it acts as them (their model sign-in, stored credentials, GitHub, memory and skills). A shared
  * thread is read by every member, live; a private one is its creator's alone. A reader's own
@@ -185,6 +192,13 @@ export const SERVED: readonly string[] = [
   "schedules.remove",
   "schedules.run",
   "schedules.tryCheck",
+  "connectors.list",
+  "connectors.add",
+  "connectors.connect",
+  "connectors.authorize",
+  "connectors.setEnabled",
+  "connectors.remove",
+  "connectors.answer",
   "ask.answer",
   "secrets.answer",
   "keepGoing.spent",

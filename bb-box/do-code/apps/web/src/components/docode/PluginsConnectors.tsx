@@ -1,14 +1,19 @@
 /**
  * Do Code's own: the workspace's connectors (`plugins/connectors/contract.ts`): remote MCP
  * servers whose tools become the agent's. One is added by its address, with a token for a
- * service that issues one; the token is written and never read back.
+ * service that issues one; the token is written and never read back. One whose service signs
+ * people in gives a link to its sign-in page, opened in a tab of its own; the service sends that
+ * tab back to Do Code's open route, which sends it on here with the service's code and state
+ * (`connector_code`, `connector_state`, or `connector_error`), and this page finishes the
+ * sign-in as the person who started it, once, then takes them out of the address.
  */
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Switch } from "@astryxdesign/core/Switch";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useState } from "react";
+import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { NOT_AVAILABLE_YET } from "@do-code/client/page";
 
 import { servesDoor } from "~/served";
@@ -38,6 +43,21 @@ interface ConnectorOutcome {
   readonly connector: Connector;
   /** Where to send the person when the service wants a sign-in. */
   readonly authorizationUrl?: string;
+}
+
+/** The returns already taken to the backend, by their state: each is finished once. */
+const returnsTaken = new Set<string>();
+
+/** What a service sent the person back with, from the page's address; null when nothing. */
+function returnOf(
+  search: string,
+): { code: string; state: string } | { error: string } | null {
+  const params = new URLSearchParams(search);
+  const code = params.get("connector_code");
+  const state = params.get("connector_state");
+  if (code !== null && state !== null) return { code, state };
+  const error = params.get("connector_error");
+  return error === null ? null : { error };
 }
 
 function statusLine(connector: Connector): string {
@@ -81,13 +101,25 @@ function Connectors({ state }: { readonly state: DoCodeMe }) {
     null,
   );
   const [removing, setRemoving] = useState<Connector | null>(null);
+  const [signedIn, setSignedIn] = useState<string | null>(null);
   const list = connectors.data?.connectors ?? [];
+  const navigate = useNavigate();
+  const location = useLocation({
+    select: (current) => ({
+      pathname: current.pathname,
+      search: current.searchStr,
+    }),
+    structuralSharing: true,
+  });
 
-  const took = async (work: Promise<ConnectorOutcome>) => {
+  /** Make a change; the outcome, or null when it was refused (and the page says why). */
+  const took = async (
+    work: Promise<ConnectorOutcome>,
+  ): Promise<ConnectorOutcome | null> => {
     setBusy(true);
     setError(null);
     setSignIn(null);
-    let took = false;
+    let took: ConnectorOutcome | null = null;
     try {
       const outcome = await work;
       if (outcome.authorizationUrl !== undefined) {
@@ -97,7 +129,7 @@ function Connectors({ state }: { readonly state: DoCodeMe }) {
         });
       }
       await connectors.reload();
-      took = true;
+      took = outcome;
     } catch (cause) {
       setError(errorMessage(cause));
     }
@@ -106,6 +138,7 @@ function Connectors({ state }: { readonly state: DoCodeMe }) {
   };
 
   const add = async () => {
+    setSignedIn(null);
     const added = await took(
       api.post<ConnectorOutcome>("/connectors", {
         name: name.trim(),
@@ -113,12 +146,36 @@ function Connectors({ state }: { readonly state: DoCodeMe }) {
         ...(token.trim() === "" ? {} : { token: token.trim() }),
       }),
     );
-    if (added) {
+    if (added !== null) {
       setName("");
       setUrl("");
       setToken("");
     }
   };
+
+  // Back from a service's sign-in: finish it, say how it went, and leave the address clean.
+  useEffect(() => {
+    const returned = returnOf(location.search);
+    if (returned === null) return;
+    void navigate({ href: location.pathname, replace: true });
+    if ("error" in returned) {
+      setError(
+        `The sign-in at the service was not finished (${returned.error}). Nothing was changed.`,
+      );
+      return;
+    }
+    if (returnsTaken.has(returned.state)) return;
+    returnsTaken.add(returned.state);
+    setSignedIn(null);
+    void took(
+      api.post<ConnectorOutcome>("/connectors/authorize", returned),
+    ).then((outcome) => {
+      if (outcome !== null)
+        setSignedIn(`Signed in to ${outcome.connector.name}.`);
+    });
+    // `took` is left out: it is made anew each render, and what it touches is state and the
+    // list's reload, which a later render's would touch the same way.
+  }, [location, navigate]);
 
   return (
     <SettingsSection title="Connectors (MCP servers)">
@@ -270,6 +327,14 @@ function Connectors({ state }: { readonly state: DoCodeMe }) {
           <Link href={signIn.url} target="_blank" rel="noreferrer noopener">
             Sign in to {signIn.name}
           </Link>
+        </p>
+      )}
+      {signedIn === null ? null : (
+        <p
+          data-connector-signed-in
+          className="px-3 pb-3 text-sm text-muted-foreground sm:px-4"
+        >
+          {signedIn}
         </p>
       )}
       <SettingsError>{error}</SettingsError>

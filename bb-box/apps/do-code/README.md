@@ -4,9 +4,10 @@ Do Code's backend (`../../do-code/`) as a bb box app. The platform starts it, si
 and calls it with a caller token; Do Code decides the rest as it always has.
 
 - `app.json`: the backend's start command, the settings it is given (`DOCODE_*`, the model keys),
-  ten seconds to drain when it is stopped, and two open routes,
+  ten seconds to drain when it is stopped, and three open routes:
   `/pages` and `/uploads`, both read across origins, `/uploads` taking a message's file of up to
-  25 MB (see "Links").
+  25 MB (see "Links"), and `/connectors`, where a service sends a person back after they sign in
+  to it for a connector (see "Connectors").
 - `api.json`: the catalog (`app.bb.docode`), made from Do Code's contracts by `pnpm build`
   (`scripts/catalog.ts`, `src/catalog.ts`). Every operation is private: they are shaped for Do
   Code's own page, which this app serves. `src/api.ts` lists which of Do Code's operations are
@@ -84,6 +85,25 @@ What is served runs in no origin of the platform's: the platform puts a sandbox
 on a file is `default-src 'none'; sandbox`. Only pictures, video and sound are shown inline; any
 other file, SVG and HTML included, is a download.
 
+## Connectors
+
+A connector is a remote MCP server whose tools every thread's agent has (the carried plugin,
+`do-code/plugins/connectors/`). They are the server's (`stores/server.sqlite`): every member
+sees them in Settings, Skills and connectors, and every thread uses them, as whoever signed in
+or with the token that was given; only the owner adds, connects again, turns off and removes
+one, by hand or by her agent (a member's agent says so and changes nothing). A token, or the
+grant a sign-in gives, is kept in the server's store and never shown to anyone or to the agent.
+An address on a private network (loopback, a LAN, a tailnet) is refused unless the server is
+started with `DOCODE_ALLOW_PRIVATE_HOSTS=1`.
+
+A service that signs people in is given the address `<BB_OPEN_URL>/connectors/callback` to send
+them back to. That open route checks nobody and finishes nothing: with the service's `code` and
+`state` it answers `303` to `/a/do-code/settings/skills?connector_code=&connector_state=`, and
+the page, now as the person signed in to bb box, finishes the sign-in with
+`connectors.authorize`. The store takes it only from the person who started that sign-in, only
+with the state it is waiting for, and only once. A service that answers with an error is sent on
+with its name (`connector_error`); anything else is `400`.
+
 ## Tests
 
 `pnpm test` here starts a real platform (the platform's own test helpers) with this app in it:
@@ -101,7 +121,9 @@ panel), a picture and a file of a message read by their links, until the reader 
 thread or the workspace, or the link runs out; a person's own memory and skills and the
 server's, the agent asking for a skill only the owner may make everyone's, usage (a member's own
 threads, the owner's all of it) and the limits only the owner sets, sub-threads listed and
-stopped, the search of what was said, stored credentials and GitHub, schedules and one that
+stopped, the search of what was said, stored credentials and GitHub, connectors (one with a
+token, one that signs in through the open route, a member refused, a restart, a removal, against
+a stand-in MCP server), schedules and one that
 comes due while the backend is down, the answers to the agent's questions and requests for
 secrets, and what keep-going has spent. Do Code's own tests are `pnpm check:do-code` at the top; the page on this backend, in
 three browsers, is `do-code/apps/web/test/frame/join.test.ts`, run by `pnpm check:do-code-web`.

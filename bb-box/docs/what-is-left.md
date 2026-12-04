@@ -75,7 +75,9 @@ settle first.
 
 **Do Code, left out of the port**
 
-- Remote MCP connectors, Do Code's own MCP server, API tokens and webhooks.
+- Do Code's own MCP server, API tokens and webhooks.
+- A connector's MCP App (a page of the service's own for a tool's result): the backend keeps
+  it, no page shows it.
 - Profile pictures. Push notifications.
 - The credentials pages wait on a decision: they matter mostly for sandboxes.
 
