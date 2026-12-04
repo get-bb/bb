@@ -11,8 +11,15 @@ export type Uploads = {
   /**
    * A place for an upload of `sizeBytes` (said as at most a message's file may be), signed
    * for `contentType` and `name` where they are said: the upload is saved under that name.
+   * `brief`: made only to be saved by its link, so the server lets it go after an hour rather
+   * than the week a draft's file waits.
    */
-  place(sizeBytes: number, contentType?: string, name?: string): Promise<UploadPlace>;
+  place(
+    sizeBytes: number,
+    contentType?: string,
+    name?: string,
+    options?: { brief?: boolean },
+  ): Promise<UploadPlace>;
   /** Let go of an upload of the person's; anything else, or a failure, is left alone. */
   remove(id: string): Promise<void>;
 };
@@ -22,11 +29,12 @@ export function createUploads(options: {
   call: (op: string, input: Record<string, unknown>) => Promise<unknown>;
 }): Uploads {
   return {
-    async place(sizeBytes, contentType, name) {
+    async place(sizeBytes, contentType, name, placeOptions) {
       const place = (await options.call("uploads.place", {
         size: Math.min(sizeBytes, MAX_MESSAGE_FILE_BYTES),
         ...(contentType === undefined || contentType === "" ? {} : { contentType }),
         ...(name === undefined || name.trim() === "" ? {} : { name }),
+        ...(placeOptions?.brief === true ? { brief: true } : {}),
       })) as UploadPlace;
       return { id: place.id, url: place.url, expiresAt: place.expiresAt };
     },

@@ -40,15 +40,23 @@ describe("worktrees", () => {
     ]);
   });
 
-  it("groups by machine, in order", () => {
+  it("groups by computer, in order, two computers of one name apart", () => {
     const groups = byMachine([
-      worktree({ machine: "omarchy", path: "/z" }),
-      worktree({ machine: "bee", path: "/b" }),
-      worktree({ machine: "bee", path: "/a" }),
+      worktree({ machineId: "m2", machine: "omarchy", path: "/z" }),
+      worktree({ machineId: "m1", machine: "bee", path: "/b" }),
+      worktree({ machineId: "m1", machine: "bee", path: "/a" }),
+      worktree({ machineId: "m3", machine: "bee", path: "/c" }),
     ]);
-    expect(groups.map(([machine, list]) => [machine, list.map((one) => one.path)])).toEqual([
-      ["bee", ["/a", "/b"]],
-      ["omarchy", ["/z"]],
+    expect(
+      groups.map((group) => [
+        group.machineId,
+        group.machine,
+        group.worktrees.map((one) => one.path),
+      ]),
+    ).toEqual([
+      ["m1", "bee", ["/a", "/b"]],
+      ["m3", "bee", ["/c"]],
+      ["m2", "omarchy", ["/z"]],
     ]);
   });
 

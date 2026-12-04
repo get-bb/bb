@@ -1,8 +1,9 @@
 /**
- * Do Code's own: the worktrees the workspace's threads made, on every machine, and when they are
- * cleaned up. A worktree is only ever removed where nothing in it would be lost: the server
- * keeps one with uncommitted changes or something running in it, and keeps a branch with
- * commits. Removing one no thread stands behind is asked about first.
+ * Do Code's own: the worktrees the person's threads made, on every computer, and, for the owner,
+ * when the server cleans them up. Each person sees and removes only her own; the rules are the
+ * owner's. A worktree is only ever removed where nothing in it would be lost: the server keeps
+ * one with uncommitted changes or something running in it, and keeps a branch with commits.
+ * Removing one no thread stands behind is asked about first.
  */
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -49,7 +50,9 @@ import type { DoCodeMe } from "./me";
 
 export function WorktreesSettings() {
   return (
-    <DoCodeSettingsPage scope="workspace" width="wide">
+    // Each person's own worktrees, which she removes herself: not a page only the owner changes
+    // (the rules on it are the owner's alone, and shown to nobody else).
+    <DoCodeSettingsPage scope="you" width="wide">
       {(state) => <WorktreesPage state={state} />}
     </DoCodeSettingsPage>
   );
@@ -107,23 +110,19 @@ function WorktreesPage({ state }: { readonly state: DoCodeMe }) {
               isDisabled={sizes}
               onClick={() => setSizes(true)}
             />
-            <DisabledReason reason={state.ownerOnlyReason}>
-              <Button
-                size="sm"
-                label="Remove merged and orphaned"
-                isDisabled={!state.isOwner || bulk.length === 0}
-                onClick={() => setAsking(bulk)}
-              />
-            </DisabledReason>
-            <DisabledReason reason={state.ownerOnlyReason}>
-              <Button
-                size="sm"
-                variant="destructive"
-                label={`Remove${picked.length > 0 ? ` ${picked.length}` : ""}`}
-                isDisabled={!state.isOwner || picked.length === 0}
-                onClick={() => setAsking(picked)}
-              />
-            </DisabledReason>
+            <Button
+              size="sm"
+              label="Remove merged and orphaned"
+              isDisabled={bulk.length === 0}
+              onClick={() => setAsking(bulk)}
+            />
+            <Button
+              size="sm"
+              variant="destructive"
+              label={`Remove${picked.length > 0 ? ` ${picked.length}` : ""}`}
+              isDisabled={picked.length === 0}
+              onClick={() => setAsking(picked)}
+            />
           </div>
         }
       >
@@ -136,9 +135,9 @@ function WorktreesPage({ state }: { readonly state: DoCodeMe }) {
         ) : all.length === 0 ? (
           <SettingsEmptyRow>No worktrees.</SettingsEmptyRow>
         ) : (
-          byMachine(all).map(([machine, worktrees]) => (
+          byMachine(all).map(({ machineId, machine, worktrees }) => (
             <MachineTable
-              key={machine}
+              key={machineId}
               machine={machine}
               worktrees={worktrees}
               selected={selected}
@@ -147,13 +146,14 @@ function WorktreesPage({ state }: { readonly state: DoCodeMe }) {
           ))
         )}
         {(list.data?.unreachable ?? []).map((one) => (
-          <SettingsEmptyRow key={one.machine}>
+          <SettingsEmptyRow key={one.machineId}>
             {one.machine}: {one.reason}
           </SettingsEmptyRow>
         ))}
       </SettingsSection>
 
-      {list.data !== undefined ? (
+      {/* The rules are the owner's: a member is not shown them. */}
+      {list.data !== undefined && state.isOwner ? (
         <RulesSection
           state={state}
           rules={list.data.rules}
@@ -463,9 +463,9 @@ function RunLines({ results }: { readonly results: ReadonlyArray<WorktreeOutcome
         >
           <span className="w-14 shrink-0 text-foreground">{one.outcome}</span>
           <span className="truncate">
-            {one.machine} · {one.path.split("/").slice(-2).join("/")}
-            {one.reason !== "" ? ` · ${one.reason}` : ""}
-            {one.bytes !== undefined ? ` · ${formatBytes(one.bytes)}` : ""}
+            {one.machine}: {one.path.split("/").slice(-2).join("/")}
+            {one.reason !== "" ? `, ${one.reason}` : ""}
+            {one.bytes !== undefined ? `, ${formatBytes(one.bytes)}` : ""}
           </span>
         </li>
       ))}

@@ -237,10 +237,15 @@ export function ThreadSourceControl(props: {
   const pullRequests = thread?.pullRequests ?? [];
   // As the diff tab counts them: everything the thread changed against its base.
   const changes = status?.repository === true ? status : null;
+  // Its computer is no longer the thread's to use: said in the backend's words, beside what was
+  // last seen of it.
+  const unavailable = status?.unavailable ?? null;
   const folded = props.density === "essential";
 
   if (thread?.worktreePath == null) return null;
-  if (branch === null && pullRequests.length === 0 && changes === null) return null;
+  if (branch === null && pullRequests.length === 0 && changes === null && unavailable === null) {
+    return null;
+  }
   return (
     <ThreadDetailsSection
       headingId="thread-details-source-control-heading"
@@ -285,6 +290,14 @@ export function ThreadSourceControl(props: {
               <span className="text-destructive">-{formatCardCount(changes.removed)}</span>
             </span>
           </ThreadDetailsControl>
+        ) : null}
+        {unavailable !== null ? (
+          <p
+            className="px-1.5 py-1 text-xs leading-snug text-muted-foreground"
+            data-thread-detail="unavailable"
+          >
+            {unavailable}
+          </p>
         ) : null}
       </div>
     </ThreadDetailsSection>

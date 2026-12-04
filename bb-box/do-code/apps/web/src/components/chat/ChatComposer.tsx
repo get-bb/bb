@@ -259,7 +259,7 @@ import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { ComposerPendingApprovalPanel } from "./ComposerPendingApprovalPanel";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { ComposerPlanFollowUpBanner } from "./ComposerPlanFollowUpBanner";
-import { ComposerControl, ComposerControlSeparator } from "./ComposerControl";
+import { ComposerControl, ComposerControlIcon, ComposerControlSeparator } from "./ComposerControl";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
 import {
@@ -987,8 +987,10 @@ function ComposerCommandMenuLayer(props: { anchor: HTMLElement | null; children:
 }
 import { toastManager } from "~/toasts";
 import {
+  BotIcon,
   CircleAlertIcon,
   CornerDownLeftIcon,
+  ListTodoIcon,
   PlayIcon,
   PlusIcon,
   ShieldIcon,
@@ -1459,6 +1461,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     respondingRequestIds,
     showPlanFollowUpPrompt,
     activeProposedPlan,
+    interactionMode,
     modelPickerOpensOnAll,
     catalog,
     modelsKnown,
@@ -1496,6 +1499,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onPreviousActivePendingUserInputQuestion,
     onChangeActivePendingUserInputCustomAnswer,
     onProviderModelSelect,
+    toggleInteractionMode,
+    handleInteractionModeChange,
     focusComposer,
     scheduleComposerFocus,
     setThreadError,
@@ -1755,7 +1760,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     externalSendDisabledReason ??
     (activePendingProgress ? attachmentBlockReason : (attachmentBlockReason ?? null));
   const isSendDisabled = sendDisabledReason !== null;
-  const interactionMode: ProviderInteractionMode = "default";
+  // do-code: plan mode is the thread's; whoever has the composer writes in the thread, and can
+  // switch it while there is a model to plan with.
+  const planModeEnabled = !noProviderAvailable;
 
   const reserveContextWindowMeter = shouldReserveContextWindowMeter({
     meterEnabled: settings.contextWindowMeterEnabled,
@@ -1917,6 +1924,24 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           label: "/model",
           description: "Switch response model for this thread",
         },
+        ...(planModeEnabled
+          ? ([
+              {
+                id: "slash:plan",
+                type: "slash-command",
+                command: "plan",
+                label: "/plan",
+                description: "Switch this thread into plan mode",
+              },
+              {
+                id: "slash:default",
+                type: "slash-command",
+                command: "default",
+                label: "/default",
+                description: "Switch this thread back to build mode",
+              },
+            ] as const)
+          : []),
       ] satisfies ReadonlyArray<Extract<ComposerCommandItem, { type: "slash-command" }>>;
       const query = composerTrigger.query.trim().toLowerCase();
       const slashCommandItems = slashCommandItemsForPromptPosition(
@@ -2856,6 +2881,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
         return;
       }
+      if (!planModeEnabled) return;
+      handleInteractionModeChange(item.command === "plan" ? "plan" : "default");
+      const applied = applyPromptReplacement(trigger.rangeStart, trigger.rangeEnd, "", {
+        expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd),
+      });
+      if (applied) {
+        setComposerHighlightedItemId(null);
+      }
       return;
     }
     if (item.type === "provider-slash-command") {
@@ -3178,7 +3211,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       prompt: promptRef.current,
     });
     if (key === "Tab" && event.shiftKey && submissionIntent === null) {
-      return false;
+      if (!planModeEnabled) return false;
+      toggleInteractionMode();
+      return true;
     }
     const { trigger } = resolveActiveComposerTrigger();
     const menuIsActive = composerMenuOpenRef.current || trigger !== null;
@@ -4105,6 +4140,37 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       />
     );
   const restingBlockDefs = [
+    // do-code: Plan or Build, the thread's mode; switching it tells the thread at once.
+    ...(planModeEnabled
+      ? [
+          {
+            id: "mode",
+            content: (
+              <ComposerControl
+                size={composerControlsCollapsed ? "xs" : "sm"}
+                className="shrink-0 whitespace-nowrap"
+                aria-pressed={interactionMode === "plan"}
+                aria-label="Plan mode"
+                title={
+                  interactionMode === "plan"
+                    ? "Plan mode: the agent proposes a plan before it changes anything"
+                    : "Build mode: the agent does the work"
+                }
+                data-interaction-mode={interactionMode}
+                onClick={toggleInteractionMode}
+              >
+                <ComposerControlIcon
+                  icon={interactionMode === "plan" ? ListTodoIcon : BotIcon}
+                  size={composerControlsCollapsed ? "xs" : "sm"}
+                />
+                <span data-composer-control-label className="sr-only sm:not-sr-only">
+                  {interactionMode === "plan" ? "Plan" : "Build"}
+                </span>
+              </ComposerControl>
+            ),
+          },
+        ]
+      : []),
     // do-code: which of the person's accounts with the model's provider the thread runs on,
     // where they have more than one.
     ...(activeThreadId !== null
@@ -5128,7 +5194,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         model: composerModel.choice,
         modelsOffered: !noProviderAvailable,
         interactionMode,
-        interactionModeEnabled: false,
+        interactionModeEnabled: planModeEnabled,
       }),
       validateProviderInput: (providerInput: string) => {
         const validationMessage = getComposerSubmissionValidationMessage({
@@ -5179,7 +5245,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       noProviderAvailable,
       null,
       interactionMode,
-      false,
+      planModeEnabled,
       restoreAfterTimelineReachedEnd,
       getTimelineScrollableNode,
       isTimelineAtLogicalEnd,

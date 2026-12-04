@@ -24,6 +24,11 @@ export type RepositoryStatus = {
   files: { path: string; added: number; removed: number }[];
   added: number;
   removed: number;
+  /**
+   * Why the place cannot be looked at now, in the backend's words, where its computer said it is
+   * not this thread's to use (removed, or no longer shared): what was last seen stands beside it.
+   */
+  unavailable?: string;
 };
 
 /**
@@ -79,6 +84,11 @@ class PlaceNotHeld extends Error {
 }
 
 const sentence = (error: unknown) => (error instanceof Error ? error.message : String(error));
+/** A look the backend refused as unavailable: the thread cannot use the computer now. */
+const unavailableIn = (error: unknown): string | undefined => {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === "Unavailable" || code === "unavailable" ? sentence(error) : undefined;
+};
 const same = (a: RepositoryStatus, b: RepositoryStatus) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Wait this long, or until the signal is aborted, whichever is first. */
@@ -248,13 +258,21 @@ export function createRepository(options: { call: Call; places: Places; looks: L
             stopped = false;
           }
           let missing = false;
+          let unavailable: string | undefined;
           status = await lookAt(key, threadId).catch((error) => {
             if (error instanceof PlaceNotHeld) missing = true;
             else if (/\bis stopped\b/.test(sentence(error))) stopped = true;
+            else unavailable = unavailableIn(error);
             return undefined;
           });
           if (ended.aborted) return;
           notHeld = missing ? notHeld + 1 : 0;
+          // Said beside what was last seen, which stands.
+          if (unavailable !== undefined) {
+            const { unavailable: _before, ...shown } =
+              last ?? storedAt(key, threadId) ?? NOT_REPOSITORY;
+            status = { ...shown, unavailable };
+          }
         }
         // What another look on this place has just seen; what is held is only for a first look
         // that could not be made.

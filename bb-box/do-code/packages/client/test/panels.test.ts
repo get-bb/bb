@@ -58,7 +58,7 @@ function world(
   const woken = new Map<string, number>();
   /** Whether each look said it may start the machine. */
   const wakes: Array<boolean | undefined> = [];
-  const machine = { stopped: false };
+  const machine = { stopped: false, gone: null as string | null };
   const files = [{ path: "a.txt", status: "modified" as const, letter: "M", added: 1, removed: 0 }];
   const typed: string[] = [];
   const standing = options.standing ?? { machine: "sandbox", home: "/home/daytona" };
@@ -93,6 +93,9 @@ function world(
         asked.gitStatus++;
         wakes.push(input.wake as boolean | undefined);
         if (machine.stopped) throw new Error("sandbox is stopped");
+        if (machine.gone !== null) {
+          throw Object.assign(new Error(machine.gone), { code: "Unavailable" });
+        }
         return {
           state: { missing: false, branch: "main", base: "main", dirty: true },
           files: [...files],
@@ -280,6 +283,27 @@ describe("the open thread's repository", () => {
       expect(woken.size).toBe(0);
       for (const follower of followers) follower.stop();
     }
+  });
+
+  it("says in the backend's words when the thread can no longer use its computer, beside what was last seen, until it can again", async () => {
+    const { machine, panels, follow } = world();
+    const open = follow(REPOSITORY, "thread");
+    await vi.advanceTimersByTimeAsync(100);
+    const words =
+      'This thread can no longer use "sandbox": it was removed, or is no longer shared.';
+    machine.gone = words;
+    panels.looks.tell("t1", "work");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(open.seen.map((status) => [status.files.length, status.unavailable])).toEqual([
+      [1, undefined],
+      [1, words],
+    ]);
+    machine.gone = null;
+    panels.looks.tell("t1", "work");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(open.seen.at(-1)?.unavailable).toBeUndefined();
+    expect(open.seen.at(-1)?.repository).toBe(true);
+    open.stop();
   });
 
   it("is read from what the page holds of an open thread: the thread is not asked what it works on", async () => {

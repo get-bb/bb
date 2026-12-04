@@ -55,7 +55,8 @@ export interface WorktreeReport {
 
 export interface WorktreeList {
   readonly worktrees: ReadonlyArray<Worktree>;
-  readonly unreachable: ReadonlyArray<{ machine: string; reason: string }>;
+  /** Computers that could not be asked, with why: their worktrees are listed as last known. */
+  readonly unreachable: ReadonlyArray<{ machineId: string; machine: string; reason: string }>;
   readonly rules: WorktreeRules;
   readonly lastRun: WorktreeReport | null;
 }
@@ -87,13 +88,24 @@ export const mergedOrOrphaned = (worktrees: ReadonlyArray<Worktree>): Worktree[]
     (one) => (one.pr?.state === "merged" || isOrphaned(one)) && one.dirty === 0 && !one.inUse,
   );
 
-/** The worktrees by machine, machines and worktrees in a steady order. */
-export function byMachine(worktrees: ReadonlyArray<Worktree>): [string, Worktree[]][] {
+/**
+ * The worktrees by computer, computers and worktrees in a steady order. A computer is its id (two
+ * people's can have one name); its name, kept current, is for showing.
+ */
+export function byMachine(
+  worktrees: ReadonlyArray<Worktree>,
+): { machineId: string; machine: string; worktrees: Worktree[] }[] {
   const groups = new Map<string, Worktree[]>();
-  for (const one of worktrees) groups.set(one.machine, [...(groups.get(one.machine) ?? []), one]);
+  for (const one of worktrees) {
+    groups.set(one.machineId, [...(groups.get(one.machineId) ?? []), one]);
+  }
   return [...groups]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([machine, list]) => [machine, list.sort((a, b) => a.path.localeCompare(b.path))]);
+    .map(([machineId, list]) => ({
+      machineId,
+      machine: list[0]!.machine,
+      worktrees: list.sort((a, b) => a.path.localeCompare(b.path)),
+    }))
+    .sort((a, b) => a.machine.localeCompare(b.machine) || a.machineId.localeCompare(b.machineId));
 }
 
 /** The repository's name: the last part of its path. */

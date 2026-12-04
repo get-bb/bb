@@ -33,6 +33,8 @@ export interface UploadRequest {
   readonly name: string;
   readonly mimeType: string;
   readonly sizeBytes: number;
+  /** Made only to be saved by its link (`saveMade`): the server lets it go after an hour. */
+  readonly brief?: boolean;
 }
 
 const nonBlank = (value: string, max: number) => value.trim().length > 0 && value.length <= max;
@@ -59,7 +61,12 @@ export async function placeUpload(upload: UploadRequest): Promise<UploadPlace> {
   if (!uploadAllowed(upload)) throw new Error("That file cannot be attached.");
   const made = await uploads();
   if (made === undefined) throw new Error("You are signed out. Sign in again.");
-  return made.place(upload.sizeBytes, upload.mimeType, upload.name);
+  return made.place(
+    upload.sizeBytes,
+    upload.mimeType,
+    upload.name,
+    upload.brief === true ? { brief: true } : undefined,
+  );
 }
 
 /** Let go of an upload of the person's (one taken off a draft, or not wanted after all). */

@@ -3,7 +3,8 @@
 // Code did. In the frame that save never reaches the disk in Firefox or WebKit: they load a
 // `blob:` address as a frame, which the shell refuses (`frame-src 'self'`). There the bytes go up
 // as one of the person's uploads, are saved by its link like any other file (`saveByLink`), and
-// the upload is let go once the save has had time to begin.
+// the upload is let go once the save has had time to begin. It is placed as `brief`, so one
+// this page could not let go of (closed before the minute) is swept within the hour.
 import { inFrame, SAVE_FRAME_KEPT_MS, saveByLink } from "../frame";
 import { linkOf } from "../state/pages";
 import { deleteUpload, placeUpload } from "../state/uploads";
@@ -28,6 +29,7 @@ export async function saveMade(name: string, contentType: string, contents: stri
     name,
     mimeType: contentType,
     sizeBytes: file.size,
+    brief: true,
   });
   try {
     await uploadBytes({ url: place.url, file, mimeType: contentType, onProgress: () => {} }).done;

@@ -104,7 +104,6 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "~/model/state/atomCommand";
-import { AsyncResult } from "effect/reactivity";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { useActiveThreadRef } from "../hooks/useActiveThreadRef";
 import {
@@ -1350,7 +1349,25 @@ export default function ChatView(props: ChatViewProps) {
     }
     return items;
   })() as ComposerBannerStackItem[];
-  const interactionMode: ProviderInteractionMode = "default";
+  // do-code: plan mode is the thread's own (its `interactionMode`), switched by its creator; a
+  // draft holds the mode its thread is made with. A switch shows at once, until the thread says.
+  const [switchedMode, setSwitchedMode] = useState<{
+    threadKey: string;
+    mode: ProviderInteractionMode;
+    from: ProviderInteractionMode;
+  } | null>(null);
+  const threadInteractionMode: ProviderInteractionMode = activeThread?.interactionMode ?? "default";
+  const interactionMode: ProviderInteractionMode =
+    switchedMode !== null &&
+    switchedMode.threadKey === routeThreadKey &&
+    switchedMode.from === threadInteractionMode
+      ? switchedMode.mode
+      : threadInteractionMode;
+  // Once the thread says the mode it was switched to, it is the thread's to say from then on (the
+  // backend puts it back to building when a plan is carried out).
+  useEffect(() => {
+    if (switchedMode !== null && switchedMode.mode === threadInteractionMode) setSwitchedMode(null);
+  }, [switchedMode, threadInteractionMode]);
   const phase = derivePhase(activeRuntime);
   const serverThreadId = serverThread?.id;
   const setThreadError = makeThreadErrorSetter({
@@ -2190,21 +2207,31 @@ export default function ChatView(props: ChatViewProps) {
   const runShellCommandStable = useStableCallback(runShellCommand);
 
   const handleInteractionModeChange = (mode: ProviderInteractionMode) => {
-    if (mode === "plan") return;
-    if (mode === interactionMode) return;
-    setComposerDraftInteractionMode(composerDraftTarget, mode);
+    if (!canOperateThread || mode === interactionMode) return;
     if (isLocalDraftThread) {
+      setComposerDraftInteractionMode(composerDraftTarget, mode);
       setDraftThreadContext(composerDraftTarget, { interactionMode: mode });
-    }
-    // do-code: Plan or Build is the thread's at once, not only with the next message.
-    if (serverThread !== null) {
-      void configureThread({ threadId: serverThread.id, interactionMode: mode });
+    } else if (serverThread) {
+      // do-code: Plan or Build is the thread's at once, told when it is switched and only then; a
+      // message says nothing of it.
+      const switchedThreadId = serverThread.id;
+      setSwitchedMode({ threadKey: routeThreadKey, mode, from: threadInteractionMode });
+      void configureThread({ threadId: switchedThreadId, interactionMode: mode }).then((result) => {
+        if (result._tag !== "Failure") return;
+        setSwitchedMode(null);
+        if (isAtomCommandInterrupted(result)) return;
+        const error = squashAtomCommandFailure(result);
+        setThreadError(
+          switchedThreadId,
+          error instanceof Error ? error.message : "Plan mode could not be switched.",
+        );
+      });
     }
     scheduleComposerFocus();
   };
   const handleInteractionModeChangeStable = useStableCallback(handleInteractionModeChange);
   const toggleInteractionMode = () => {
-    return;
+    handleInteractionModeChange(interactionMode === "plan" ? "default" : "plan");
   };
   const toggleInteractionModeStable = useStableCallback(toggleInteractionMode);
   const addDiffSurface = () => {
@@ -2457,16 +2484,6 @@ export default function ChatView(props: ChatViewProps) {
     );
   };
   const copyRightPanelFilePathStable = useStableCallback(copyRightPanelFilePath);
-  /** The thread's mode, made the composer's before a message goes. */
-  const persistThreadSettingsForNextTurn = async (input: {
-    threadId: ThreadId;
-    interactionMode: ProviderInteractionMode;
-  }): Promise<AtomCommandResult<void, unknown>> => {
-    if (!serverThread || input.interactionMode === serverThread.interactionMode) {
-      return AsyncResult.success(undefined);
-    }
-    return configureThread({ threadId: input.threadId, interactionMode: input.interactionMode });
-  };
 
   // Debounce *showing* the scroll-to-bottom pill so it doesn't flash during
   // thread switches. LegendList fires scroll events with isAtEnd=false while
@@ -3814,11 +3831,6 @@ export default function ChatView(props: ChatViewProps) {
       if (resumableRunId === null) {
         return resumeThreadQueue({ threadId });
       }
-      const settingsResult = await persistThreadSettingsForNextTurn({
-        threadId,
-        interactionMode,
-      });
-      if (settingsResult._tag === "Failure") return settingsResult;
       const model = composerRef.current?.getSendContext().model;
       const turnResult = await sendToThread({
         threadId,
@@ -4258,16 +4270,6 @@ export default function ChatView(props: ChatViewProps) {
 
     let failure: AtomCommandResult<unknown, unknown> | null = null;
 
-    if (failure === null && isServerThread) {
-      const settingsResult = await persistThreadSettingsForNextTurn({
-        threadId: threadIdForSend,
-        interactionMode: sendInteractionMode,
-      });
-      if (settingsResult._tag === "Failure") {
-        failure = settingsResult;
-      }
-    }
-
     const turnAttachmentsResult = await settlePromise(async () => {
       const turnAttachments = await turnAttachmentsPromise;
       const liveFileBlockReason = readLiveAttachmentCapabilities().fileBlockReason;
@@ -4540,30 +4542,21 @@ export default function ChatView(props: ChatViewProps) {
       },
     ]);
 
-    const settingsResult = await persistThreadSettingsForNextTurn({
+    // The thread's mode is not sent: "Implement" carries out the plan, and the thread leaves plan
+    // mode with it; a refinement stays in plan mode.
+    const startResult = await sendToThread({
       threadId: threadIdForSend,
-      interactionMode: nextInteractionMode,
+      messageId: messageIdForSend,
+      text: outgoingMessageText,
+      attachments: [],
+      delivery: "auto",
+      model: ctxModel,
+      ...(nextInteractionMode === "default" && activeProposedPlan
+        ? { planId: activeProposedPlan.id }
+        : {}),
     });
-    let failure: AtomCommandResult<unknown, unknown> | null =
-      settingsResult._tag === "Failure" ? settingsResult : null;
-
-    if (failure === null) {
-      setComposerDraftInteractionMode(scopeThreadRef(threadIdForSend), nextInteractionMode);
-
-      const startResult = await sendToThread({
-        threadId: threadIdForSend,
-        messageId: messageIdForSend,
-        text: outgoingMessageText,
-        attachments: [],
-        delivery: "auto",
-        model: ctxModel,
-        // "Implement": the message carries out the plan, which leaves plan mode with it.
-        ...(nextInteractionMode === "default" && activeProposedPlan
-          ? { planId: activeProposedPlan.id }
-          : {}),
-      });
-      failure = startResult._tag === "Failure" ? startResult : null;
-    }
+    const failure: AtomCommandResult<unknown, unknown> | null =
+      startResult._tag === "Failure" ? startResult : null;
 
     if (failure === null) {
       sendInFlightRef.current = false;

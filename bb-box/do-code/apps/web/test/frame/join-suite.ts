@@ -22,6 +22,7 @@ import type {
   Frame,
   Locator,
   Page,
+  Request,
   Response,
 } from "playwright-core";
 import { afterAll, afterEach, describe, expect, test } from "vite-plus/test";
@@ -1855,6 +1856,51 @@ export function joinSuite(engine: Engine) {
       await quiet(ada);
     });
 
+    test("Settings, Worktrees: Ada's own, under their computer, with the rules she sets; Bea, a member, sees hers alone and no rules", async () => {
+      // A thread of Ada's makes a worktree of the repository on the server's computer.
+      const listed = (await asAda("machines.list", {})).body as { machines: { name: string }[] };
+      const computer = listed.machines[0]!;
+      const created = await asAda("threads.create", { requestId: `r-wt-${engine}` });
+      expect(created.status).toBe(200);
+      const threadId = created.body.id as string;
+      const branch = `frame-wt-${engine}`;
+      const sent = await asAda("threads.send", {
+        threadId,
+        text: `/tool worktree ${JSON.stringify({ repository: join(home, "proj"), branch, machine: computer.name })}`,
+        requestId: `r-wt-${engine}-1`,
+      });
+      expect(sent.status).toBe(200);
+      await expect
+        .poll(
+          async () => {
+            const state = (await asAda("threads.state", { threadId })).body as {
+              resources?: { kind: string }[];
+            };
+            return (state.resources ?? []).some((one) => one.kind === "worktree");
+          },
+          { timeout: 60_000 },
+        )
+        .toBe(true);
+      // Ada's page lists it under its computer, and the rules, which are hers to set.
+      await quiet(ada);
+      await ada.page.goto(`${platform.url}/a/do-code/settings/worktrees`);
+      const adas = app(ada).getByRole("table", { name: `Worktrees on ${computer.name}` });
+      await adas.waitFor({ timeout: 30_000 });
+      await expect.poll(async () => (await adas.textContent()) ?? "").toContain(branch);
+      await app(ada).getByText("Clean up automatically").waitFor({ timeout: 30_000 });
+      await shot(ada, "/tmp/bbx-c2-worktrees-ada.png");
+      // Bea's lists none of Ada's, and has no rules: they are the owner's.
+      await quiet(bea);
+      await bea.page.goto(`${platform.url}/a/do-code/settings/worktrees`);
+      await app(bea).getByText("No worktrees.").waitFor({ timeout: 30_000 });
+      expect(await app(bea).getByText("Clean up automatically").count()).toBe(0);
+      expect(await shown(bea, "only the owner can change these")).toBe(0);
+      expect(await app(bea).getByText(branch).count()).toBe(0);
+      await shot(bea, "/tmp/bbx-c2-worktrees-bea.png");
+      await quiet(ada);
+      await quiet(bea);
+    });
+
     test("every page of Settings opens without an error, and says which are not served yet", async () => {
       const pages = [
         "general",
@@ -1936,9 +1982,14 @@ export function joinSuite(engine: Engine) {
       const placed = () =>
         ada.requests.asked.filter((one) => one.url.endsWith("/uploads.place")).length;
       const placedBefore = placed();
-      // A plan, in plan mode, as the agent proposes one. Nothing a person does here turns plan
-      // mode on (the page has no switch for it, and sends a thread's mode as "default" with each
-      // message), so it is set, and the plan asked for, through the API.
+      const briefs: boolean[] = [];
+      const noteBrief = (request: Request) => {
+        if (request.url().endsWith("/uploads.place"))
+          briefs.push((request.postData() ?? "").includes('"brief":true'));
+      };
+      ada.page.on("request", noteBrief);
+      // A plan, in plan mode, as the agent proposes one. Ada switches the thread to plan mode in
+      // the composer, which tells the thread then and only then; her messages say nothing of it.
       await quiet(ada);
       await ada.page.goto(`${platform.url}/a/do-code`);
       await app(ada).getByTestId("sidebar-new-thread").click();
@@ -1949,23 +2000,56 @@ export function joinSuite(engine: Engine) {
         .toMatch(/^\/a\/do-code\/[0-9a-f-]{36}$/);
       await idle(ada);
       const threadId = idOf(ada.page.url());
-      const configured = await asAda("threads.configure", { threadId, interactionMode: "plan" });
-      expect(configured.status).toBe(200);
+      const address = ada.page.url();
+      const configures = () =>
+        ada.requests.asked.filter((one) => one.url.endsWith("/threads.configure")).length;
+      expect(configures()).toBe(0);
+      /** The thread's mode, as its row says it. */
+      const modeOfThread = async () => {
+        const listed = (await asAda("threads.list", {})).body as {
+          threads: { id: string; interactionMode?: string }[];
+        };
+        return listed.threads.find((one) => one.id === threadId)?.interactionMode;
+      };
+      const modeSwitch = app(ada).getByRole("button", { name: "Plan mode" });
+      // Which way it stands first: a press then turns it on, not off.
+      await expect.poll(() => modeSwitch.getAttribute("aria-pressed")).toBe("false");
+      await modeSwitch.click();
+      await expect.poll(() => modeSwitch.getAttribute("aria-pressed")).toBe("true");
+      await expect.poll(configures).toBe(1);
+      await expect.poll(modeOfThread).toBe("plan");
       const markdown = "# Cache the pricing client\n\n1. Add an LRU map.\n2. Read through it.";
-      const asked = await asAda("threads.send", {
-        threadId,
-        text: `/tool plan ${JSON.stringify({ title: "Cache the pricing client", markdown })}`,
-        requestId: `r-plan-${engine}`,
-      });
-      expect(asked.status).toBe(200);
+      await sendUntilSent(
+        ada,
+        `/tool plan ${JSON.stringify({ title: "Cache the pricing client", markdown })}`,
+      );
       await app(ada).getByRole("button", { name: "Plan actions" }).waitFor({ timeout: 30_000 });
       await idle(ada);
+      // A message sent in plan mode changed nothing of it.
+      expect(configures()).toBe(1);
+      expect(await modeSwitch.getAttribute("aria-pressed")).toBe("true");
+      // Bea reads the thread: the plan, and nothing to switch or carry out.
+      await quiet(bea);
+      await bea.page.goto(address);
+      await app(bea).getByRole("button", { name: "Plan actions" }).waitFor({ timeout: 30_000 });
+      expect(await app(bea).getByRole("button", { name: "Plan mode" }).count()).toBe(0);
+      expect(await app(bea).getByRole("button", { name: "Implement" }).count()).toBe(0);
+      await shot(bea, "/tmp/bbx-c2-plan-bea.png");
       const plan = await saving(ada, async () => {
         await app(ada).getByRole("button", { name: "Plan actions" }).click();
         await app(ada).getByRole("menuitem", { name: "Download as markdown" }).click();
       });
       expect(plan.name).toBe("cache-the-pricing-client.md");
       expect(plan.bytes.toString("utf8")).toBe(`${markdown}\n`);
+      // Ada carries it out: the plan is done, and the thread is back to building, for Bea too.
+      await shot(ada, "/tmp/bbx-c2-plan-ada.png");
+      await app(ada).getByRole("button", { name: "Implement" }).click();
+      await expect
+        .poll(() => modeSwitch.getAttribute("aria-pressed"), { timeout: 30_000 })
+        .toBe("false");
+      expect(configures()).toBe(1);
+      await idle(ada);
+      await expect.poll(modeOfThread).toBe("default");
       // A theme of her own, made from Do Code's, exported.
       await quiet(ada);
       await ada.page.goto(`${platform.url}/a/do-code/settings/appearance`);
@@ -1985,8 +2069,11 @@ export function joinSuite(engine: Engine) {
         id: "do-code-copy",
         name: "Do Code copy",
       });
-      // Each went up as an upload of hers to be saved by its link, and is let go after.
+      // Each went up as an upload of hers to be saved by its link, and is let go after; each
+      // placed as brief, which the server lets go of within the hour if the page does not.
       expect(placed() - placedBefore).toBe(2);
+      expect(briefs).toEqual([true, true]);
+      ada.page.off("request", noteBrief);
       // Back to the theme she had, with her own taken away.
       await app(ada).getByRole("button", { name: "Remove Do Code copy" }).click();
       await app(ada).getByRole("button", { name: "Remove theme" }).click();

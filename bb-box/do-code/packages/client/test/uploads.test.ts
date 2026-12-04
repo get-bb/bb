@@ -43,6 +43,16 @@ describe("createUploads", () => {
     ]);
   });
 
+  it("says when the upload is only to be saved by its link, which the server keeps briefly", async () => {
+    const { calls, uploads } = world();
+    await uploads.place(3, "text/markdown", "plan.md", { brief: true });
+    await uploads.place(3, "text/markdown", "plan.md");
+    expect(calls).toEqual([
+      ["uploads.place", { size: 3, contentType: "text/markdown", name: "plan.md", brief: true }],
+      ["uploads.place", { size: 3, contentType: "text/markdown", name: "plan.md" }],
+    ]);
+  });
+
   it("says the name the upload is saved under, where there is one", async () => {
     const { calls, uploads } = world();
     await uploads.place(3, "application/pdf", "Report Q4.pdf");
