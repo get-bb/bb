@@ -49,6 +49,12 @@ export default function plugin(bb: BbPluginApi): void {
     tools: tools.map((entry) => entry.tool),
   };
   const bridges = new Set<PiBridge>();
+  const pickers = new Set<() => void>();
+  signIns.store.onChange(() => {
+    for (const refresh of pickers) {
+      refresh();
+    }
+  });
   bb.events.on("thread.deleted", async ({ thread }) => {
     if (thread.providerId !== providerDeclaration.id) {
       return;
@@ -98,10 +104,13 @@ export default function plugin(bb: BbPluginApi): void {
         },
       });
       bridges.add(bridge);
+      const refreshPickers = (): void => host.modelsChanged();
+      pickers.add(refreshPickers);
       return {
         ...bridge,
         listModels: async () => ({ models: agentModels.list() }),
         dispose: async () => {
+          pickers.delete(refreshPickers);
           bridges.delete(bridge);
           await bridge.dispose?.();
         },

@@ -84,6 +84,7 @@ export const SIGN_INS_TAG = "sign-ins";
 
 export const signInsRpcContract = defineRpcContract({
   "signIns.list": {
+    tags: () => [SIGN_INS_TAG],
     input: z.null(),
     output: signInsListSchema,
   },

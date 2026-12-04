@@ -831,4 +831,30 @@ describe("the server agent: signing in to model providers", () => {
     expect(timeline).toContain("stand-in after the fallback: carry on");
     expect(timeline).not.toContain("unsupported mid-output model fallback");
   }, 60_000);
+
+  it("D3: signing in and signing out tell every open model picker to ask again", async () => {
+    const told: string[] = [];
+    const stop = harness.deps.hub.onChangedMessage((message) => {
+      if (message.entity === "system") {
+        told.push(...message.changes);
+      }
+    });
+    try {
+      expect(await offeredModels()).toEqual([]);
+      await signInByKey("standin-key-for-the-pickers");
+      expect(told).toEqual(["provider-registrations-changed"]);
+      expect((await offeredModels()).map((model) => model.model)).toEqual([
+        LARGE,
+        SMALL,
+      ]);
+      await rpc("signIns.signOut", { provider: "stand-in" });
+      expect(told).toEqual([
+        "provider-registrations-changed",
+        "provider-registrations-changed",
+      ]);
+      expect(await offeredModels()).toEqual([]);
+    } finally {
+      stop();
+    }
+  }, 60_000);
 });

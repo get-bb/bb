@@ -391,6 +391,11 @@ export function createServerBridgeRuntime(
     },
     requestInteraction,
     callTool,
+    modelsChanged(): void {
+      if (!disposed) {
+        deps.hub.notifySystem(["provider-registrations-changed"]);
+      }
+    },
   });
 
   function resetAssembly(threadId: string): void {

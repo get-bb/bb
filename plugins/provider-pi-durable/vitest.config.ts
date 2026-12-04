@@ -5,7 +5,7 @@ export default defineConfig({
     globalSetup: ["@get-bb/plugin-sdk/testing/vitest-global-setup"],
     silent: "passed-only",
     name: "bb-plugin-provider-pi-durable",
-    include: ["*.test.ts", "src/**/*.test.ts"],
+    include: ["*.test.{ts,tsx}", "src/**/*.test.ts"],
     exclude: ["node_modules/**"],
   },
 });

@@ -112,6 +112,9 @@ export interface PluginServerBridgeHost {
   callTool(
     request: PluginServerBridgeToolCallRequest,
   ): Promise<ToolCallResponse>;
+  /** Say that what `listModels` answers has changed, so that open model
+   * pickers ask again. */
+  modelsChanged(): void;
 }
 
 /**

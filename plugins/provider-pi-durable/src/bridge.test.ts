@@ -64,6 +64,7 @@ function startServer(directory: string): Server {
       },
       requestInteraction: () => Promise.reject(new Error("not asked here")),
       callTool: () => Promise.reject(new Error("not called here")),
+      modelsChanged: () => {},
     },
     log,
     presenters: new Map([[waitTool.tool.name, DEFAULT_TOOL_PRESENTER]]),

@@ -3,7 +3,7 @@ export const PROVIDER_ID = "server-agent";
 export const providerDeclaration = {
   id: PROVIDER_ID,
   displayName: "Server agent",
-  icon: "Server",
+  icon: "ComputerCloud",
   strings: {
     signInHint:
       "Sign in to a model provider under Settings, Plugins, Server agent.",
