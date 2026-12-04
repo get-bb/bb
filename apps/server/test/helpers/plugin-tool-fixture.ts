@@ -18,6 +18,7 @@ export interface ToolFixtureOptions {
   log: string;
   description?: string;
   withExtraWhenTitled?: string;
+  loadDelayMs?: number;
 }
 
 function source(options: ToolFixtureOptions): string {
@@ -25,7 +26,8 @@ function source(options: ToolFixtureOptions): string {
     import { appendFileSync } from "node:fs";
     const LOG = ${JSON.stringify(options.log)};
     const say = (line: string) => appendFileSync(LOG, line + "\\n");
-    export default function plugin(bb: any) {
+    export default async function plugin(bb: any) {
+      await new Promise((resolve) => setTimeout(resolve, ${options.loadDelayMs ?? 0}));
       bb.agents.registerTool({
         name: "${FIXTURE_TOOLS.note}",
         description: ${JSON.stringify(options.description ?? "Keep a note in the fixture's notebook and say it back.")},

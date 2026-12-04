@@ -447,6 +447,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     deps.serviceRestartBaseMs ?? DEFAULT_SERVICE_RESTART_BASE_MS;
 
   const loaded = new Map<string, LoadedPlugin>();
+  let serverBridgesHeldForLoadPass: string[] | null = null;
   const initializedSourceBuiltinIds = new Set<string>();
   deps.pendingInteractions?.setPluginDirectory({
     isLoaded: (pluginId) => loaded.has(pluginId),
@@ -1803,7 +1804,11 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       installRank: providerInstallRank(args.row),
     });
     if (serverBridge !== null) {
-      deps.serverBridges?.registered(providerId);
+      if (serverBridgesHeldForLoadPass !== null) {
+        serverBridgesHeldForLoadPass.push(providerId);
+      } else {
+        deps.serverBridges?.registered(providerId);
+      }
     }
     return {
       dispose() {
@@ -2515,9 +2520,25 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     const rows = listInstalledPlugins(deps.db).sort((a, b) =>
       a.id.localeCompare(b.id),
     );
-    for (const row of rows) {
-      if (loaded.has(row.id)) continue;
-      await withLifecycleLock(row.id, () => loadOne(row));
+    await withServerBridgesHeld(async () => {
+      for (const row of rows) {
+        if (loaded.has(row.id)) continue;
+        await withLifecycleLock(row.id, () => loadOne(row));
+      }
+    });
+  }
+
+  async function withServerBridgesHeld<T>(pass: () => Promise<T>): Promise<T> {
+    if (serverBridgesHeldForLoadPass !== null) return pass();
+    const held: string[] = [];
+    serverBridgesHeldForLoadPass = held;
+    try {
+      return await pass();
+    } finally {
+      serverBridgesHeldForLoadPass = null;
+      for (const providerId of held) {
+        deps.serverBridges?.registered(providerId);
+      }
     }
   }
 
@@ -2581,6 +2602,7 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     isPackagedBuiltinEntry,
     abortLoad,
     loadAll,
+    withServerBridgesHeld,
     loaded,
     loadOne,
     brandingAssets,

@@ -91,6 +91,13 @@ describe("the server agent's system prompt", () => {
         [],
       );
       expect(prompt.split("inside the bb server")).toHaveLength(2);
+      for (const told of [
+        "they take no `machine`",
+        "the answer comes later in a message of its own",
+        "it was not called again",
+      ]) {
+        expect(prompt, `${mode}: ${told}`).toContain(told);
+      }
     }
     expect(
       systemPromptFor("direct", { pluginTools: true, more: "x" }),

@@ -85,7 +85,11 @@ describe("the server agent: tools that other plugins register", () => {
   });
 
   async function installFixture(
-    options: { description?: string; withExtraWhenTitled?: string } = {},
+    options: {
+      description?: string;
+      withExtraWhenTitled?: string;
+      loadDelayMs?: number;
+    } = {},
   ): Promise<string> {
     const root = await writeToolFixture(directory, { log, ...options });
     const entry = await harness.pluginService.installPath(root);
@@ -670,6 +674,35 @@ describe("the server agent: tools that other plugins register", () => {
       ).toMatchObject({ status: "failed" });
     }, 120_000);
   }
+
+  it("G3: a turn cut off by a restart is taken up again only when every plugin has loaded, so a tool of a plugin that loads later is there", async () => {
+    await installFixture({ loadDelayMs: 2500 });
+    await installServerAgent(harness, "code-only");
+    const code = [
+      `let second;`,
+      `try { second = await tools.${FIXTURE_TOOLS.slow}({ ms: 600000, tag: "late" }); } catch (error) { second = "caught: " + error.message; }`,
+      `const third = await tools.${FIXTURE_TOOLS.note}({ text: "from a plugin that loads late" });`,
+      `return { second, third };`,
+    ].join("\n");
+    const thread = await createServerPlacedThread(
+      harness,
+      SERVER_AGENT_PROVIDER_ID,
+      scriptLine(code),
+    );
+    await waitFor(
+      "the slow tool to start",
+      () => said().includes("slow-started late"),
+      SLOW,
+    );
+    await stopServer("a crash");
+    await startServerAgain();
+    await waitForStatus(harness, thread.id, "idle", SLOW);
+    const reply = lastAnswer(harness, thread.id);
+    expect(reply).not.toContain("Unsupported tool");
+    expect(reply).toContain('"third":"noted: from a plugin that loads late"');
+    expect(reply).toMatch(RESTARTED);
+    expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
+  }, 120_000);
 
   for (const mode of ["direct", "code-only"] as const) {
     it(`G3 (${mode}): stopping the thread aborts a plugin's tool call in flight`, async () => {

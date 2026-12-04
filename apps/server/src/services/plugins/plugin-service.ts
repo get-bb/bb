@@ -748,6 +748,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     loadAll,
     loaded,
     loadOne,
+    withServerBridgesHeld,
     brandingAssets,
     safeModeActivationRefusal,
     setDevBuildProblem,
@@ -2026,16 +2027,18 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         (row) => id === undefined || row.id === id,
       );
       const failures: string[] = [];
-      for (const row of rows.sort((a, b) => a.id.localeCompare(b.id))) {
-        const problem = await withLifecycleLock(row.id, () => loadOne(row));
-        if (problem !== null) {
-          failures.push(`plugin "${row.id}" reload failed: ${problem}`);
-        } else if (isSuppressedBySafeMode(row)) {
-          failures.push(
-            `plugin "${row.id}" was not reloaded: plugin safe mode is on`,
-          );
+      await withServerBridgesHeld(async () => {
+        for (const row of rows.sort((a, b) => a.id.localeCompare(b.id))) {
+          const problem = await withLifecycleLock(row.id, () => loadOne(row));
+          if (problem !== null) {
+            failures.push(`plugin "${row.id}" reload failed: ${problem}`);
+          } else if (isSuppressedBySafeMode(row)) {
+            failures.push(
+              `plugin "${row.id}" was not reloaded: plugin safe mode is on`,
+            );
+          }
         }
-      }
+      });
       await syncCliSkill();
       notifyPluginsChanged();
       const plugins = list();

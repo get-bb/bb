@@ -36,7 +36,7 @@ const SKILLS = `Skills
 A skill is a set of instructions for one kind of task: read it before doing that task. \`skill\` with no arguments lists the skills and where the files of each are; with \`name\` it returns one's text, and with \`name\` and \`file\` another of its files. Files marked "${INSTRUCTIONS_ONLY}" are on no machine you can reach: use the text, and do not try to run them. A project's own skills live in .bb/skills of its checkout: pass \`machine\` and \`directory\` to see them.`;
 
 const PLUGIN_TOOLS = `Plugin tools
-Some of your tools are added by bb's plugins. They act in bb, not on a machine, so they take no \`machine\`. If one fails saying a restart of bb interrupted it, it may or may not have taken effect and it was not called again: find out what it did before you call it again.`;
+Some of your tools are added by bb's plugins. They act in bb, not on a machine, so they take no \`machine\`. One that asks the person something returns at once, saying the request is shown: the answer comes later in a message of its own, so do not treat what the call returned as the answer. If one fails saying a restart of bb interrupted it, it may or may not have taken effect and it was not called again: find out what it did before you call it again.`;
 
 const HOW = `Work the way a careful engineer would: look before you change something, make the smallest change that does the job, and check it worked. When you are done, say plainly what you did and what you found, and what you could not do.`;
 
