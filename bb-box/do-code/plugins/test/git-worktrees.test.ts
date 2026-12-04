@@ -1,9 +1,16 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { definePlugin } from "@do-code/plugin";
 import type { Resource } from "@do-code/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { ListedWorktree, WorktreeOutcome, WorktreeReport } from "../git/contract.ts";
+import {
+  git,
+  type ListedWorktree,
+  type WorktreeOutcome,
+  type WorktreeReport,
+} from "../git/contract.ts";
 import { gitPlugin } from "../git/server.ts";
 import { type Bb, callTool, deployment, newThread } from "./helpers.ts";
 
@@ -125,5 +132,98 @@ describe("the server's worktrees", () => {
     expect(existsSync(dirname(dirname(made.path)))).toBe(true);
     // Its thread's list no longer has it.
     expect((await listed(bb, thread.id)).some((one) => one.kind === "worktree")).toBe(false);
+  });
+});
+
+/** Says when an ask to clean up now has been handed to the git plugin, which then has it. */
+let handedOn = () => {};
+const askWatcher = definePlugin({
+  manifest: {
+    id: "sweep-ask-test",
+    name: "Sweep ask",
+    description: "Watches cleanups, for tests.",
+  },
+  server(bb) {
+    bb.on(git.sweepWorktrees, (input, next) => {
+      const answer = next(input);
+      handedOn();
+      return answer;
+    });
+  },
+});
+
+describe("cleaning up now while the hourly sweep runs", () => {
+  let bb: Bb;
+  const machinesDir = mkdtempSync(join(tmpdir(), "docode-worktrees-"));
+  const gate = mkdtempSync(join(tmpdir(), "docode-sweep-gate-"));
+  beforeAll(async () => {
+    bb = await deployment({ DOCODE_SANDBOX: "stand-in", DOCODE_LOCAL_MACHINES: machinesDir }, [
+      gitPlugin,
+      askWatcher,
+    ]);
+  });
+  afterAll(async () => {
+    await bb.close();
+    rmSync(machinesDir, { recursive: true, force: true });
+    rmSync(gate, { recursive: true, force: true });
+  });
+
+  const worktreeOf = async (threadId: string, repository: string) =>
+    (
+      JSON.parse(
+        String((await callTool(bb, threadId, "worktree", { repository })).call.output),
+      ) as {
+        path: string;
+      }
+    ).path;
+
+  it("is answered by a sweep of its own that sees what was just changed, not by the one already running", async () => {
+    const stays = await newThread(bb);
+    await makeRepository(bb, stays.id, "repo-held");
+    const stayingPath = await worktreeOf(stays.id, "repo-held");
+    const archived = await newThread(bb);
+    const archivedPath = await worktreeOf(archived.id, "repo-held");
+
+    // The hourly sweep is held where it looks at the worktrees on the computer: git status there
+    // asks this hook, which waits until the test opens the gate.
+    const hook = join(gate, "hook.sh");
+    writeFileSync(
+      hook,
+      `#!/bin/sh\ntouch ${gate}/reached\nwhile [ ! -e ${gate}/open ]; do sleep 0.05; done\nexit 1\n`,
+      { mode: 0o755 },
+    );
+    execFileSync("git", ["-C", stayingPath, "config", "core.fsmonitor", hook]);
+
+    // The first rules: nothing has been swept yet, so the sweep starts at once, and is held.
+    await bb.api("sawyer", "PUT", "/api/v1/worktrees/rules", {
+      rules: {
+        threadDeleted: false,
+        archivedDays: 0,
+        prMerged: false,
+        idleDays: 365,
+        keepAtMost: null,
+      },
+    });
+    for (const deadline = Date.now() + 30_000; !existsSync(join(gate, "reached"));) {
+      if (Date.now() > deadline) throw new Error("The hourly sweep never looked at the worktrees");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+
+    // While it is held, a thread is archived and the owner cleans up now; once the git plugin
+    // has that ask, the gate opens.
+    await bb.api("sawyer", "POST", `/api/v1/threads/${archived.id}/archive`, {});
+    const arrived = new Promise<void>((resolve) => {
+      handedOn = resolve;
+    });
+    const asked = bb.api<WorktreeReport>("sawyer", "POST", "/api/v1/worktrees/sweep", {});
+    await arrived;
+    writeFileSync(join(gate, "open"), "");
+
+    expect(await asked).toMatchObject({
+      by: "now",
+      results: [{ path: archivedPath, outcome: "removed", reason: "archived" }],
+    });
+    expect(existsSync(archivedPath)).toBe(false);
+    expect(existsSync(stayingPath)).toBe(true);
   });
 });

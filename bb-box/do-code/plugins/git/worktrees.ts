@@ -650,21 +650,36 @@ export function implementWorktreeIndex(bb: ServerApi): void {
     return report;
   };
 
+  // One sweep at a time. A person who asks is never answered by one that began before they
+  // asked, which may not have seen what they just changed: they wait for it to end, then their
+  // own runs, shared by everyone who asked meanwhile.
   let sweeping: Promise<IndexState["lastRun"]> | null = null;
-  const once = (by: WorktreeReport["by"]) =>
-    (sweeping ??= sweep(by).finally(() => {
+  let asked: Promise<IndexState["lastRun"]> | null = null;
+  const start = (by: WorktreeReport["by"]) =>
+    (sweeping = sweep(by).finally(() => {
       sweeping = null;
     }));
+  const sweepNow = () => {
+    if (asked !== null) return asked;
+    if (sweeping === null) return start("now");
+    asked = sweeping
+      .catch(() => undefined)
+      .then(() => {
+        asked = null;
+        return start("now");
+      });
+    return asked;
+  };
 
   bb.implement(git.sweepWorktrees, async (_input, { caller }) =>
-    toldTo(await once("now"), caller.user)!,
+    toldTo(await sweepNow(), caller.user)!,
   );
 
   bb.wake({
     tick: async () => {
       const state = await index.get();
       if (!anyRule(state.rules) || bb.now() < state.sweptAt + HOUR) return;
-      await once("sweep").catch((error) =>
+      await (asked ?? sweeping ?? start("sweep")).catch((error) =>
         bb.log.warn("git: the worktree sweep failed", { reason: String(error) }),
       );
     },
