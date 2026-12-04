@@ -12,7 +12,6 @@ import {
   ProjectId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   ThreadId,
-  type PreviewAnnotationPayload,
 } from "@do-code/shared/types";
 import {
   collectAssistantCitations,
@@ -51,7 +50,6 @@ import {
   type TerminalContextDraft,
 } from "./lib/terminalContext";
 import { createDeferredStorage } from "./lib/storage";
-import { applyPreviewServerSnapshot, resetPreviewStateForTests } from "./previewStateStore";
 
 function makeImage(input: {
   id: string;
@@ -977,18 +975,6 @@ describe("composerDraftStore terminal contexts", () => {
 
 describe("composerDraftStore context persistence", () => {
   const threadRef = scopeThreadRef(ThreadId.make("context-persistence"));
-  const annotation: PreviewAnnotationPayload = {
-    id: "retry-note",
-    pageUrl: "http://localhost:3000/checkout",
-    pageTitle: "Checkout",
-    comment: "Keep the cart after a failed payment",
-    elements: [],
-    regions: [{ id: "error-region", rect: { x: 10, y: 20, width: 100, height: 50 } }],
-    strokes: [],
-    styleChanges: [],
-    screenshot: null,
-    createdAt: "2026-09-06T10:00:00.000Z",
-  };
 
   beforeEach(resetComposerDraftStore);
 
@@ -999,9 +985,8 @@ describe("composerDraftStore context persistence", () => {
     };
     const store = useComposerDraftStore.getState();
     store.addTerminalContext(threadRef, terminal);
-    store.addPreviewAnnotation(threadRef, annotation);
     const terminalLink = formatTerminalContextReference(terminal);
-    const prompt = `Inspect ${terminalLink}. Apply [Retry note](do-code-context://v1/preview-annotation/preview-annotation_retry-note). Compare ${terminalLink} again.`;
+    const prompt = `Inspect ${terminalLink}. Compare ${terminalLink} again.`;
     store.setPrompt(threadRef, prompt);
     let state = useComposerDraftStore.getState();
     const merge = useComposerDraftStore.persist.getOptions().merge!;
@@ -1014,29 +999,7 @@ describe("composerDraftStore context persistence", () => {
       const draft = state.draftsByThreadKey[scopedThreadKey(threadRef)];
       expect(draft?.prompt).toBe(prompt);
       expect(draft?.terminalContexts).toEqual([terminal]);
-      expect(draft?.previewAnnotations).toEqual([annotation]);
     }
-  });
-
-  it("retains annotation-only drafts and filters malformed annotations", () => {
-    const merge = useComposerDraftStore.persist.getOptions().merge!;
-    const state = merge(
-      {
-        draftsByThreadKey: {
-          [scopedThreadKey(threadRef)]: {
-            prompt: "",
-            attachments: [],
-            previewAnnotations: [annotation, { id: "invalid" }, null],
-          },
-        },
-      },
-      useComposerDraftStore.getInitialState(),
-    );
-    const draft = state.draftsByThreadKey[scopedThreadKey(threadRef)];
-    expect(draft?.previewAnnotations).toEqual([annotation]);
-    expect(draft?.prompt).toContain(
-      "do-code-context://v1/preview-annotation/preview-annotation_retry-note",
-    );
   });
 });
 
@@ -1311,28 +1274,6 @@ describe("composerDraftStore project draft thread mapping", () => {
     expect(useComposerDraftStore.getState().getLandingDraftSession()?.threadId).toBe(otherThreadId);
     expect(useComposerDraftStore.getState().getDraftThread(draftId)).toBeNull();
     expect(draftByKey(draftId)).toBeUndefined();
-  });
-
-  it("keeps a draft with an open page when remapping a project to a new draft thread", () => {
-    const store = useComposerDraftStore.getState();
-    store.setLandingDraftThreadId(draftId, { threadId });
-    applyPreviewServerSnapshot(scopeThreadRef(threadId), {
-      threadId,
-      tabId: "tab-link",
-      navStatus: { _tag: "Success", url: "https://example.com/", title: "Example" },
-      canGoBack: false,
-      canGoForward: false,
-      updatedAt: "2026-10-09T00:00:00.000Z",
-    });
-    try {
-      store.setLandingDraftThreadId(otherDraftId, { threadId: otherThreadId });
-
-      expect(useComposerDraftStore.getState().getDraftThread(draftId)?.threadId).toBe(threadId);
-      const persisted = partializeComposerDraftStoreState(useComposerDraftStore.getState());
-      expect(persisted.draftThreadsByThreadKey[draftId]?.threadId).toBe(threadId);
-    } finally {
-      resetPreviewStateForTests();
-    }
   });
 
   it("keeps invested composer drafts alive unmapped when remapping a project to a new draft thread", () => {
@@ -2153,20 +2094,6 @@ describe("composerDraftStore inline context references", () => {
     diff: "const x = 1;",
   };
   const reviewLink = "[b.ts L4](do-code-context://v1/review-comment/review-comment_rc-1)";
-  const annotation = {
-    id: "ann-1",
-    pageUrl: "http://localhost:3000/",
-    pageTitle: "Home",
-    comment: "Bigger",
-    elements: [],
-    regions: [],
-    strokes: [],
-    styleChanges: [],
-    screenshot: null,
-    createdAt: "2026-01-01T00:00:00.000Z",
-  };
-  const annotationLink =
-    "[Bigger](do-code-context://v1/preview-annotation/preview-annotation_ann-1)";
 
   beforeEach(() => {
     resetComposerDraftStore();
@@ -2259,71 +2186,13 @@ describe("composerDraftStore inline context references", () => {
     store.setContextInsertionHandler(threadRef, null);
   });
 
-  it("appends a link when a preview annotation is added and strips it on removal", () => {
-    const store = useComposerDraftStore.getState();
-    store.addPreviewAnnotation(threadRef, annotation);
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe(`${annotationLink} `);
-    store.removePreviewAnnotation(threadRef, "ann-1");
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toBeUndefined();
-  });
-
-  it("keeps bulk-set preview annotations and their inline references in sync", () => {
-    const store = useComposerDraftStore.getState();
-    store.setPrompt(threadRef, "Explain this preview.");
-    store.setPreviewAnnotations(threadRef, [annotation]);
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe(
-      `Explain this preview. ${annotationLink} `,
-    );
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.previewAnnotations).toEqual([annotation]);
-
-    const edited = { ...annotation, comment: "Updated comment" };
-    store.setPreviewAnnotations(threadRef, [edited]);
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe(
-      `Explain this preview. ${annotationLink} `,
-    );
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.previewAnnotations).toEqual([edited]);
-
-    store.setPreviewAnnotations(threadRef, []);
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe("Explain this preview.");
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.previewAnnotations).toEqual([]);
-  });
-
-  it("removes an annotation-only draft when bulk-cleared", () => {
-    const store = useComposerDraftStore.getState();
-    store.setPreviewAnnotations(threadRef, [annotation]);
-    store.setPreviewAnnotations(threadRef, []);
-    expect(draftFor(threadId, TEST_ENVIRONMENT_ID)).toBeUndefined();
-  });
-
   it("keeps links for retained context when clearing text and attachments", () => {
     const store = useComposerDraftStore.getState();
     store.addReviewComment(threadRef, reviewComment);
-    store.addPreviewAnnotation(threadRef, annotation);
     store.clearComposerPromptAndImages(threadRef);
     const draft = draftFor(threadId, TEST_ENVIRONMENT_ID);
     expect(draft?.prompt).toContain(reviewLink);
-    expect(draft?.prompt).toContain(annotationLink);
     expect(draft?.reviewComments).toEqual([reviewComment]);
-    expect(draft?.previewAnnotations).toEqual([annotation]);
-  });
-
-  it("rehydrates annotation-only drafts with their references", () => {
-    const merged = useComposerDraftStore.persist.getOptions().merge!(
-      {
-        draftsByThreadKey: {
-          [threadKeyFor(threadId)]: {
-            prompt: "",
-            attachments: [],
-            previewAnnotations: [annotation],
-          },
-        },
-      },
-      useComposerDraftStore.getInitialState(),
-    );
-    expect(merged.draftsByThreadKey[threadKeyFor(threadId)]?.previewAnnotations).toEqual([
-      annotation,
-    ]);
-    expect(merged.draftsByThreadKey[threadKeyFor(threadId)]?.prompt).toContain(annotationLink);
   });
 
   it("adds links for persisted review comments that predate references", () => {
@@ -2487,42 +2356,6 @@ describe("composerDraftStore attachment references", () => {
       expect(draftFor(threadId, TEST_ENVIRONMENT_ID)?.prompt).toBe("before after");
     },
   );
-
-  it.each(["", "Fix this"])("migrates saved element context with prompt %j", (prompt) => {
-    const element = {
-      id: "old-element",
-      threadId,
-      pickedAt: "2026-01-01T00:00:00Z",
-      pageUrl: "https://example.com",
-      pageTitle: "Example",
-      tagName: "button",
-      selector: "#save",
-      htmlPreview: "<button>Save</button>",
-      componentName: "SaveButton",
-      source: null,
-      styles: "color: red;",
-    };
-    const merged = useComposerDraftStore.persist.getOptions().merge!(
-      {
-        draftsByThreadKey: {
-          [threadKeyFor(threadId, TEST_ENVIRONMENT_ID)]: {
-            prompt,
-            attachments: [],
-            elementContexts: [element],
-          },
-        },
-      },
-      useComposerDraftStore.getInitialState(),
-    );
-    const draft = merged.draftsByThreadKey[threadKeyFor(threadId, TEST_ENVIRONMENT_ID)]!;
-    expect(draft.previewAnnotations[0]?.elements[0]?.element).toMatchObject({
-      htmlPreview: element.htmlPreview,
-      styles: element.styles,
-      selector: element.selector,
-    });
-    expect(draft.prompt).toContain("do-code-context://v1/preview-annotation/");
-    expect(draft.prompt).toContain(prompt);
-  });
 
   it("appends chips for persisted files that predate references", () => {
     const persistApi = useComposerDraftStore.persist as unknown as {

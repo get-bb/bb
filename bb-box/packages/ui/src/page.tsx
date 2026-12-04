@@ -131,7 +131,8 @@ export function Row({
 
 /**
  * One thing in a list (a person, a computer): its name with its marks, its lines below (those
- * that are null are left out), and on the right its actions, then its menu.
+ * that are null are left out), and on the right its actions, then its menu. `data-*` attributes
+ * go on the row's element, for a page's tests to find it by.
  */
 export function ListRow({
   start,
@@ -140,6 +141,7 @@ export function ListRow({
   lines = [],
   end,
   menu,
+  ...data
 }: {
   readonly start?: ReactNode;
   readonly name: string;
@@ -148,10 +150,12 @@ export function ListRow({
   readonly end?: ReactNode;
   /** The menu's items, as Astryx's `MoreMenu` takes them; its label is "More actions for <name>". */
   readonly menu?: MoreMenuProps["items"];
+  readonly [data: `data-${string}`]: string | undefined;
 }) {
   const shown = lines.filter((line) => line !== null && line !== undefined && line !== false);
   return (
     <ListItem
+      {...data}
       // Several lines: the name and the actions stay at the top.
       {...(shown.length > 1 ? { align: "start" as const } : {})}
       startContent={start}

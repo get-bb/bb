@@ -28,9 +28,7 @@ export function planNextReopen(
     const alreadyOpen =
       entry.kind === "panel-tab"
         ? owner.panel.isOpen && owner.panel.surfaces.some((s) => s.id === entry.surface.id)
-        : owner.panel.surfaces.some(
-            (s) => s.kind === "preview" && s.resourceId === entry.snapshot.tabId,
-          );
+        : false;
     if (alreadyOpen) {
       drop.push(entry);
       continue;
@@ -49,8 +47,6 @@ export async function reopenClosedView(
   const panels = useRightPanelStore.getState();
   const ref = view.threadRef;
 
-  // A browser tab was a session of an in-app browser, which is not here.
-  if (view.kind === "browser") return false;
   const surface = view.surface;
   if (
     !options.workspaceAvailable &&
@@ -58,10 +54,6 @@ export async function reopenClosedView(
   )
     return false;
   switch (surface.kind) {
-    case "preview":
-      if (surface.resourceId !== null) return false;
-      panels.openBrowser(ref, null);
-      break;
     case "file":
       if (surface.attachment) panels.openAttachment(ref, surface.attachment);
       else panels.openFile(ref, surface.relativePath, surface.revealLine ?? undefined);

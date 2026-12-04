@@ -1,12 +1,9 @@
 import { AuthTerminalOperateScope, type ScopedThreadRef } from "@do-code/shared/types";
 import { getTerminalLabel } from "@do-code/shared/terminalLabels";
-import { agentControlledBrowserCloseConfirmation } from "../components/ChatView.logic";
 import { useThreadTerminalActions } from "../components/terminal/useThreadTerminalActions";
 import { confirmTerminalClose } from "../lib/terminalCloseConfirm";
 import { readLocalApi } from "../localApi";
-import { setActivePreviewTab, useThreadPreviewState } from "../previewStateStore";
 import {
-  selectActiveRightPanelSurface,
   selectThreadRightPanelState,
   useRightPanelStore,
   type RightPanelSurface,
@@ -24,7 +21,6 @@ export function useRightPanelSurfaceClose(input: {
   readonly terminalLabelsById: ReadonlyMap<string, string>;
 }) {
   const { threadRef, terminalLabelsById } = input;
-  const previewState = useThreadPreviewState(threadRef);
   const terminalActions = useThreadTerminalActions(threadRef);
   const storeCloseTerminal = useTerminalUiStateStore((state) => state.closeTerminal);
   const surfaces = useRightPanelStore(
@@ -43,7 +39,7 @@ export function useRightPanelSurfaceClose(input: {
     toClose: readonly RightPanelSurface[],
     closeSurfaces: () => void,
   ) => {
-    const message = agentControlledBrowserCloseConfirmation(toClose, previewState.desktopByTabId);
+    const message = null;
     if (!message) {
       closeSurfaces();
       return;
@@ -69,13 +65,6 @@ export function useRightPanelSurfaceClose(input: {
       releaseSurfaceResources(threadRef, surface);
       store.closeSurface(threadRef, surface.id);
     }
-    const nextActiveSurface = selectActiveRightPanelSurface(
-      useRightPanelStore.getState().byThreadKey,
-      threadRef,
-    );
-    if (nextActiveSurface?.kind === "preview" && nextActiveSurface.resourceId) {
-      setActivePreviewTab(threadRef, nextActiveSurface.resourceId);
-    }
   };
   const labelFor = (terminalId: string) =>
     terminalLabelsById.get(terminalId) ?? getTerminalLabel(terminalId);
@@ -86,10 +75,6 @@ export function useRightPanelSurfaceClose(input: {
 
   const closeSurface = useStableCallback((surface: RightPanelSurface) => {
     if (!threadRef) return;
-    if (surface.kind === "preview") {
-      closeSurfaces([surface]);
-      return;
-    }
     if (surface.kind !== "terminal" || !readEnvironmentScope(AuthTerminalOperateScope)) {
       finishClose([surface]);
       return;

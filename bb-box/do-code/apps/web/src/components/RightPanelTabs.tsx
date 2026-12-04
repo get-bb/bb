@@ -1,8 +1,4 @@
-import type {
-  ContextMenuItem,
-  PreviewSessionSnapshot,
-  ResolvedKeybindingsConfig,
-} from "@do-code/shared/types";
+import type { ContextMenuItem, ResolvedKeybindingsConfig } from "@do-code/shared/types";
 import { getTerminalLabel } from "@do-code/shared/terminalLabels";
 import {
   closestCenter,
@@ -15,16 +11,7 @@ import {
 import { restrictToFirstScrollableAncestor, restrictToHorizontalAxis } from "@dnd-kit/modifiers";
 import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  FileDiff,
-  Files,
-  Globe2,
-  Plus,
-  TerminalSquare,
-} from "~/lib/icons";
+import { ChevronLeft, ChevronRight, FileDiff, Files, Plus, TerminalSquare } from "~/lib/icons";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -36,7 +23,6 @@ import {
   useState,
 } from "react";
 
-import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import type { RightPanelSurface } from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
 import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
@@ -47,15 +33,12 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { Kbd } from "@astryxdesign/core/Kbd";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { LazyTooltip } from "./common/LazyTooltip";
-import { useBrowserDefaults } from "~/browser/browserDefaults";
 import { PanelTabCloseButton } from "~/components/common/PanelTabCloseButton";
-import { faviconUrlForOrigin } from "~/lib/favicon";
 import { useTheme } from "~/hooks/useTheme";
 import type { PreviewPanelInlineSize } from "~/hooks/usePreviewPanelInlineSize";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 
 import { PreviewPanelShell, type PreviewPanelMode } from "./preview/PreviewPanelShell";
-import { FaviconImage } from "./preview/PreviewFaviconIcon";
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
@@ -73,13 +56,6 @@ interface RightPanelTabsProps {
   surfaces: readonly RightPanelSurface[];
   activeSurfaceId: string | null;
   pendingSurfaceIds: ReadonlySet<string>;
-  previewSessions: Readonly<Record<string, PreviewSessionSnapshot>>;
-  desktopByTabId: Readonly<Record<string, DesktopPreviewOverlay>>;
-  /**
-   * Maps a server session tab id to the desktop runtime tab id the Electron
-   * preview manager is keyed by. Session ids are only unique within one server
-   * process, so desktop operations must not be addressed with them.
-   */
   terminalLabelsById: ReadonlyMap<string, string>;
   onActivate: (surface: RightPanelSurface) => void;
   onCloseSurface: (surface: RightPanelSurface) => void;
@@ -88,18 +64,10 @@ interface RightPanelTabsProps {
   onCloseAllSurfaces: () => void;
   onMoveSurface?: (surfaceId: string, toIndex: number) => void;
   onCopyFilePath: (relativePath: string) => void;
-  onAddBrowser: () => void;
-  /**
-   * Separate from `onAddBrowser` on purpose: that one is passed directly as a
-   * DOM click handler, and a `(profileId?: string)` signature would silently
-   * accept the MouseEvent as a profile id.
-   */
-  onAddBrowserInProfile: (profileId: string) => void;
   onAddTerminal: () => void;
   onAddDiff: () => void;
   onAddFiles: () => void;
   onAddPullRequests: () => void;
-  browserAvailable: boolean;
   terminalAvailable: boolean;
   diffAvailable: boolean;
   filesAvailable: boolean;
@@ -125,7 +93,6 @@ export function shouldOpenDefaultBrowserProfileFromMenuClick(
 }
 
 const SURFACE_DISABLED_REASONS = {
-  browser: "Browser previews are only available in the desktop app.",
   terminal: "Terminal surfaces are only available from a project thread.",
   files: "Files are only available when a project is open.",
   diff: "Diff is only available for server threads in Git repositories.",
@@ -140,7 +107,6 @@ const LAUNCHER_SHORTCUT_BLOCKING_LAYERS = [
 ].join(",");
 
 const SURFACE_UNAVAILABLE_HINTS = {
-  browser: "Only available in the desktop app.",
   terminal: "Available when a project is open.",
   files: "Available when a project is open.",
   diff: "Available for Git repositories.",
@@ -197,14 +163,10 @@ function DisabledReasonTooltip(props: { reason: string; children: ReactElement }
 }
 
 function RightPanelEmptyState(props: {
-  onAddBrowser: () => void;
-  onAddBrowserInProfile: (profileId: string) => void;
-  browserProfiles: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   onAddTerminal: () => void;
   onAddDiff: () => void;
   onAddFiles: () => void;
   onAddPullRequests: () => void;
-  browserAvailable: boolean;
   terminalAvailable: boolean;
   diffAvailable: boolean;
   filesAvailable: boolean;
@@ -214,14 +176,6 @@ function RightPanelEmptyState(props: {
   const [highlight, setHighlight] = useState(-1);
 
   const everyAction = [
-    {
-      label: "Browser",
-      icon: Globe2,
-      shortcut: "B",
-      available: props.browserAvailable,
-      disabledReason: SURFACE_UNAVAILABLE_HINTS.browser,
-      onClick: props.onAddBrowser,
-    },
     {
       label: "Terminal",
       icon: TerminalSquare,
@@ -355,40 +309,9 @@ function RightPanelEmptyState(props: {
                   )}
                 >
                   {actionIcon(action, "size-4")}
-                  <span
-                    className={cn(
-                      "min-w-0 flex-1 truncate",
-                      action.label === "Browser" && props.browserProfiles.length > 1 && "pr-7",
-                    )}
-                  >
-                    {action.label}
-                  </span>
+                  <span className={cn("min-w-0 flex-1 truncate")}>{action.label}</span>
                   <Kbd keys={action.shortcut} />
                 </button>
-                {action.label === "Browser" && props.browserProfiles.length > 1 ? (
-                  <span className="absolute top-1/2 right-8 -translate-y-1/2">
-                    <DropdownMenu
-                      presentation="adaptive"
-                      placement="below"
-                      alignment="end"
-                      menuWidth={224}
-                      renderTrigger={(trigger) => (
-                        <IconButton
-                          {...trigger}
-                          label="Open browser in a profile"
-                          variant="ghost"
-                          size="sm"
-                          icon={<ChevronDown className="size-3.5" />}
-                        />
-                      )}
-                      items={props.browserProfiles.map((profile) => ({
-                        id: profile.id,
-                        label: profile.name,
-                        onClick: () => props.onAddBrowserInProfile(profile.id),
-                      }))}
-                    />
-                  </span>
-                ) : null}
               </div>
             ) : (
               <DisabledReasonTooltip key={action.label} reason={action.disabledReason}>
@@ -424,7 +347,6 @@ function RightPanelEmptyState(props: {
 
 function surfaceTitle(
   surface: RightPanelSurface,
-  sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
   terminalLabelsById: ReadonlyMap<string, string>,
 ): string {
   switch (surface.kind) {
@@ -443,65 +365,11 @@ function surfaceTitle(
       );
     case "pull-requests":
       return "Pull requests";
-    case "preview": {
-      const snapshot = surface.resourceId ? sessions[surface.resourceId] : null;
-      if (!snapshot || snapshot.navStatus._tag === "Idle") return "Browser";
-      if (snapshot.navStatus.title.trim().length > 0) return snapshot.navStatus.title;
-      try {
-        return new URL(snapshot.navStatus.url).host || "Browser";
-      } catch {
-        return "Browser";
-      }
-    }
   }
 }
 
-function PreviewFavicon({ capturedUrl, url }: { capturedUrl: string | null; url: string | null }) {
-  const publicProviderUrl = faviconUrlForOrigin(url, 32);
-  return (
-    <FaviconImage
-      sources={[capturedUrl, publicProviderUrl]}
-      fallback={<Globe2 className="size-3 shrink-0" />}
-      className="size-3 shrink-0 rounded-sm object-contain"
-    />
-  );
-}
-
-function sameOrigin(left: string, right: string): boolean {
-  try {
-    return new URL(left).origin === new URL(right).origin;
-  } catch {
-    return false;
-  }
-}
-
-function previewFaviconOf(
-  surface: RightPanelSurface,
-  sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
-  desktopByTabId: Readonly<Record<string, DesktopPreviewOverlay>>,
-): { url: string | null; capturedUrl: string | null } {
-  const snapshot =
-    surface.kind === "preview" && surface.resourceId ? sessions[surface.resourceId] : null;
-  const url = !snapshot || snapshot.navStatus._tag === "Idle" ? null : snapshot.navStatus.url;
-  const favicon = snapshot ? (desktopByTabId[snapshot.tabId]?.favicon ?? null) : null;
-  const capturedUrl = favicon && url && sameOrigin(favicon.pageUrl, url) ? favicon.dataUrl : null;
-  return { url, capturedUrl };
-}
-
-function SurfaceIcon({
-  surface,
-  previewUrl,
-  previewCapturedUrl,
-  theme,
-}: {
-  surface: RightPanelSurface;
-  previewUrl: string | null;
-  previewCapturedUrl: string | null;
-  theme: "light" | "dark";
-}) {
+function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "light" | "dark" }) {
   switch (surface.kind) {
-    case "preview":
-      return <PreviewFavicon capturedUrl={previewCapturedUrl} url={previewUrl} />;
     case "diff":
       return <FileDiff className="size-3 shrink-0" />;
     case "files":
@@ -578,8 +446,6 @@ function RightPanelTab(
     active: boolean;
     pending: boolean;
     title: string;
-    previewUrl: string | null;
-    previewCapturedUrl: string | null;
     theme: "light" | "dark";
   },
 ) {
@@ -591,12 +457,7 @@ function RightPanelTab(
   const content = (
     <>
       <PanelTabCloseButton label={`Close ${title}`} onClick={() => onClose(surface)}>
-        <SurfaceIcon
-          surface={surface}
-          previewUrl={props.previewUrl}
-          previewCapturedUrl={props.previewCapturedUrl}
-          theme={props.theme}
-        />
+        <SurfaceIcon surface={surface} theme={props.theme} />
         {props.pending ? (
           <span
             className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full bg-current"
@@ -641,7 +502,6 @@ function RightPanelTab(
 }
 
 export function RightPanelTabs(props: RightPanelTabsProps) {
-  const browserProfiles = useBrowserDefaults().profiles;
   const { resolvedTheme } = useTheme();
   const tabListRef = useRef<HTMLDivElement>(null);
   const addSurfaceTriggerRef = useRef<HTMLButtonElement>(null);
@@ -708,14 +568,6 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
   };
 
   const everyAddSurfaceAction = [
-    {
-      label: "Browser",
-      icon: Globe2,
-      shortcut: "B",
-      available: props.browserAvailable,
-      disabledReason: SURFACE_DISABLED_REASONS.browser,
-      onClick: props.onAddBrowser,
-    },
     {
       label: "Terminal",
       icon: TerminalSquare,
@@ -916,11 +768,6 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
           <div className="flex h-full w-max min-w-full items-center gap-1">
             <SortableTabList surfaces={props.surfaces} onMove={props.onMoveSurface}>
               {props.surfaces.map((surface) => {
-                const favicon = previewFaviconOf(
-                  surface,
-                  props.previewSessions,
-                  props.desktopByTabId,
-                );
                 return (
                   <RightPanelTab
                     key={surface.id}
@@ -928,9 +775,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                     dragDisabled={!props.onMoveSurface}
                     active={surface.id === props.activeSurfaceId}
                     pending={props.pendingSurfaceIds.has(surface.id)}
-                    title={surfaceTitle(surface, props.previewSessions, props.terminalLabelsById)}
-                    previewUrl={favicon.url}
-                    previewCapturedUrl={favicon.capturedUrl}
+                    title={surfaceTitle(surface, props.terminalLabelsById)}
                     theme={resolvedTheme}
                     onActivate={onActivateTab}
                     onClose={onCloseTab}
@@ -973,24 +818,13 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                 ? [
                     ...addSurfaceActions.map((action) => {
                       const Icon = action.icon;
-                      return action.label === "Browser" && browserProfiles.length > 1
-                        ? {
-                            id: action.label,
-                            icon: <Icon className="size-4" />,
-                            label: action.label,
-                            items: browserProfiles.map((profile) => ({
-                              id: profile.id,
-                              label: profile.name,
-                              onClick: () => props.onAddBrowserInProfile(profile.id),
-                            })),
-                          }
-                        : {
-                            id: action.label,
-                            icon: <Icon className="size-4" />,
-                            label: action.label,
-                            endContent: <Kbd keys={action.shortcut} />,
-                            onClick: action.onClick,
-                          };
+                      return {
+                        id: action.label,
+                        icon: <Icon className="size-4" />,
+                        label: action.label,
+                        endContent: <Kbd keys={action.shortcut} />,
+                        onClick: action.onClick,
+                      };
                     }),
                     // do-code: the thread's closed pages, under the app's own surfaces.
                     ...(props.extraSurfaceActions ?? []).map((action) => ({
@@ -1035,14 +869,10 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       <div className="flex min-h-0 flex-1 flex-col" data-right-panel-surface-content>
         {props.activeSurfaceId === null ? (
           <RightPanelEmptyState
-            onAddBrowser={props.onAddBrowser}
-            onAddBrowserInProfile={props.onAddBrowserInProfile}
-            browserProfiles={browserProfiles}
             onAddTerminal={props.onAddTerminal}
             onAddDiff={props.onAddDiff}
             onAddFiles={props.onAddFiles}
             onAddPullRequests={props.onAddPullRequests}
-            browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}
             diffAvailable={props.diffAvailable}
             filesAvailable={props.filesAvailable}

@@ -227,7 +227,8 @@ describe("VS Code theme import", () => {
         "editorWidget.background": "#346bf1",
       },
     });
-    expect(asHex(theme.colors.focus)).toBe("#ffffff");
+    // do-code: the default focus is ink, which already clears both surfaces.
+    expect(asHex(theme.colors.focus)).toBe("#f5f5f5");
     expect(contrastRatio(theme.colors.focus, theme.colors.canvas)).toBeGreaterThanOrEqual(1.1);
     expect(contrastRatio(theme.colors.focus, theme.colors.surfaceRaised)).toBeGreaterThanOrEqual(
       1.1,

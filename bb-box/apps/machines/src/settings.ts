@@ -17,8 +17,8 @@ export interface SettingsShape {
   readonly localOpenUrl: string;
   /**
    * The page a person opens to confirm a computer's pairing code, with `?code=` after it: the
-   * address the daemon prints. Machines has no page; Do Code's draws this one
-   * (`BB_MACHINES_PAIR_PAGE`, a path under `BB_PUBLIC_URL`, default `/a/do-code/pair`).
+   * address the daemon prints (`BB_MACHINES_PAIR_PAGE`, a path under `BB_PUBLIC_URL`; by default
+   * Machines' own, `/a/machines/pair`).
    */
   readonly pairPage: string;
   /** The daemon's bundle: beside the app where it was packaged, else as `@do-code/daemon`'s build made it. */
@@ -51,7 +51,7 @@ export const readSettings = (): SettingsShape => ({
   app: env("BB_APP"),
   openUrl: env("BB_OPEN_URL").replace(/\/+$/, ""),
   localOpenUrl: `${env("BB_PLATFORM_URL").replace(/\/+$/, "")}/open/${env("BB_APP")}`,
-  pairPage: `${env("BB_PUBLIC_URL").replace(/\/+$/, "")}${process.env["BB_MACHINES_PAIR_PAGE"] || "/a/do-code/pair"}`,
+  pairPage: `${env("BB_PUBLIC_URL").replace(/\/+$/, "")}${process.env["BB_MACHINES_PAIR_PAGE"] || "/a/machines/pair"}`,
   daemonBundle: daemonBundle(),
   serverDaemon: process.env["BB_MACHINES_SERVER_DAEMON"] || daemonBundle(),
 });

@@ -11,7 +11,6 @@ import { Dialog } from "@astryxdesign/core/Dialog";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { importPastedComposerText, readPastedComposerContext } from "../composerInlineTokenPaste";
-import { elementContextToPreviewAnnotation } from "../../lib/elementContext";
 import { RefreshIcon } from "~/components/common/RefreshIcon";
 import {
   questionAttachmentDraftId,
@@ -26,7 +25,6 @@ import type {
   ChatFileAttachment,
   EnvironmentId,
   ProjectId,
-  PreviewAnnotationPayload,
   ProviderApprovalDecision,
   ThreadContextRecord,
   ProviderInteractionMode,
@@ -220,9 +218,6 @@ import {
   uploadedAttachmentContextRecord,
   fileContextReference,
   imageContextReference,
-  previewAnnotationContextId,
-  previewAnnotationContextRecord,
-  previewAnnotationFromRecord,
   reviewCommentContextId,
   reviewCommentContextReference,
   reviewCommentContextRecord,
@@ -1247,7 +1242,6 @@ export interface ChatComposerHandle {
     images: ComposerImageAttachment[];
     files: ComposerFileAttachment[];
     terminalContexts: TerminalContextDraft[];
-    previewAnnotations: PreviewAnnotationPayload[];
     reviewComments: ReviewCommentContext[];
     threadContexts: ThreadContextRecord[];
     /** The model and thinking the message goes with. */
@@ -1405,7 +1399,6 @@ export interface ChatComposerProps {
 function useComposerImageGroups(
   composerDraftTarget: ScopedThreadRef | DraftId,
   composerImages: ReadonlyArray<ComposerImageAttachment>,
-  composerPreviewAnnotations: ReadonlyArray<{ readonly id: string }>,
 ) {
   const pendingSnapShotAnimations = useSyncExternalStore(
     subscribeToPendingSnapShotAnimations,
@@ -1416,9 +1409,6 @@ function useComposerImageGroups(
     pendingSnapShotAnimations,
     composerDraftTarget,
   );
-  const previewAnnotationIds = new Set(
-    composerPreviewAnnotations.map((annotation) => annotation.id),
-  );
   return {
     pendingSnapShotAnimations,
     pendingSnapShotIds,
@@ -1426,7 +1416,7 @@ function useComposerImageGroups(
     uncommittedSnapShotIds: pendingSnapShotIds.filter(
       (id) => !composerImages.some((image) => image.id === id),
     ),
-    standaloneComposerImages: composerImages.filter((image) => !previewAnnotationIds.has(image.id)),
+    standaloneComposerImages: composerImages,
   };
 }
 
@@ -1583,7 +1573,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerVideos = composerFiles.filter((file) => isPreviewableComposerVideo(file));
   const composerOtherFiles = composerOtherFilesForPresentation(composerFiles, inlineFileIdSet);
   const composerTerminalContexts = composerDraft.terminalContexts;
-  const composerPreviewAnnotations = composerDraft.previewAnnotations;
   const composerReviewComments = composerDraft.reviewComments;
   const composerThreadContexts = attachmentDraft.threadContexts;
   const {
@@ -1592,7 +1581,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     pendingSnapShotIdSet,
     uncommittedSnapShotIds,
     standaloneComposerImages,
-  } = useComposerImageGroups(attachmentDraftTarget, composerImages, composerPreviewAnnotations);
+  } = useComposerImageGroups(attachmentDraftTarget, composerImages);
   const nonPersistedComposerImageIds = attachmentDraft.nonPersistedImageIds;
   const uploadsByImageId = useAttachmentUploadStore((state) => state.uploadsByImageId);
   const openPrLink = useOpenPrLink(routeThreadRef);
@@ -1633,7 +1622,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerContextRecords = composerContextRecordsFromDraft({
     terminalContexts: composerTerminalContexts,
     reviewComments: composerReviewComments,
-    previewAnnotations: composerPreviewAnnotations,
     threadContexts: composerThreadContexts,
     images: composerImages,
     files: composerFiles,
@@ -1673,9 +1661,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   );
   const setComposerDraftTerminalContexts = useComposerDraftStore(
     (store) => store.setTerminalContexts,
-  );
-  const removeComposerDraftPreviewAnnotation = useComposerDraftStore(
-    (store) => store.removePreviewAnnotation,
   );
   const removeComposerDraftReviewComment = useComposerDraftStore(
     (store) => store.removeReviewComment,
@@ -1892,7 +1877,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     prompt,
     imageCount: composerImages.length + composerFiles.length,
     terminalContexts: composerTerminalContexts,
-    elementContextCount: composerPreviewAnnotations.length + composerReviewComments.length,
+    elementContextCount: composerReviewComments.length,
   });
   const composerTriggerKind = composerTrigger?.kind ?? null;
   const pathTriggerQuery = composerTrigger?.kind === "path" ? composerTrigger.query : "";
@@ -2107,22 +2092,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     (store) => store.addTerminalContexts,
   );
   const addComposerDraftReviewComment = useComposerDraftStore((store) => store.addReviewComment);
-  const addComposerDraftPreviewAnnotation = useComposerDraftStore(
-    (store) => store.addPreviewAnnotation,
-  );
   const addComposerDraftThreadContexts = useComposerDraftStore((store) => store.addThreadContexts);
   const setComposerDraftThreadContexts = useComposerDraftStore((store) => store.setThreadContexts);
   const buildContextClipboardFragment = (contextIds: ReadonlyArray<string>): string | null => {
     const wanted = new Set(contextIds);
     const copiedFiles = new Map<string, File>();
-    for (const annotation of composerPreviewAnnotations) {
-      if (
-        wanted.has(previewAnnotationContextId(annotation.id)) &&
-        composerImages.some((image) => image.id === annotation.id)
-      ) {
-        wanted.add(toKindScopedComposerContextId("image", annotation.id));
-      }
-    }
     const records: ComposerContextRecord[] = [
       ...composerTerminalContexts
         .filter((c) => wanted.has(terminalContextReference(c).contextId))
@@ -2131,15 +2105,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ...composerReviewComments
         .filter((c) => wanted.has(reviewCommentContextId(c.id)))
         .map(reviewCommentContextRecord),
-      ...composerPreviewAnnotations
-        .filter((a) => wanted.has(previewAnnotationContextId(a.id)))
-        .map((annotation) =>
-          previewAnnotationContextRecord(annotation, {
-            screenshotContextId: composerImages.some((image) => image.id === annotation.id)
-              ? annotation.id
-              : undefined,
-          }),
-        ),
       ...[...composerImages, ...composerFiles]
         .filter((attachment) =>
           wanted.has(toKindScopedComposerContextId(attachment.type, attachment.id)),
@@ -2263,10 +2228,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           },
         ],
         {
-          allowDuplicates:
-            getComposerDraft(composerDraftTarget)?.previewAnnotations.some(
-              (annotation) => annotation.id === localId,
-            ) ?? false,
+          allowDuplicates: false,
         },
       );
       if (!accepted.includes(localId))
@@ -2306,10 +2268,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     threadDraftTarget = attachmentDraftTarget,
   ): ReadonlyMap<string, string> => {
     const rewritten = new Map<string, string>();
-    const dependentAttachmentLocalIds = new Map<string, string>();
     const skippedDependentAttachmentIds = new Set<string>();
-    // Resolve annotations before their dependent screenshot records even if a foreign
-    // clipboard producer emitted the records in a different order.
+    // Annotations come before the screenshot records they own, whatever order a foreign
+    // clipboard producer emitted them in, so a crop is skipped with its annotation.
     const orderedRecords = records.toSorted((left, right) =>
       left.kind === "preview-annotation" && right.kind !== "preview-annotation"
         ? -1
@@ -2323,13 +2284,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       // re-minted under a fresh id so both survive the paste.
       const record = asKnownContextRecord(candidate);
       if (!record) continue;
-      // A reminted annotation needs its screenshot under the new annotation id.
-      const existing = dependentAttachmentLocalIds.has(record.contextId)
-        ? undefined
-        : composerContextImportLookupIds(record).flatMap((contextId) => {
-            const found = composerContextRecords.get(contextId);
-            return found ? [found] : [];
-          })[0];
+      const existing = composerContextImportLookupIds(record).flatMap((contextId) => {
+        const found = composerContextRecords.get(contextId);
+        return found ? [found] : [];
+      })[0];
       // Upload completion can change the server id since copy; the local bytes still match.
       if (
         sourceEnvironmentId !== null &&
@@ -2344,27 +2302,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           ? terminalContextRecord(existing.record)
           : existing?.kind === "review-comment"
             ? reviewCommentContextRecord(existing.record)
-            : existing?.kind === "preview-annotation"
-              ? previewAnnotationContextRecord(existing.record, {
-                  screenshotContextId: composerImages.some(
-                    (image) => image.id === existing.record.id,
-                  )
-                    ? existing.record.id
-                    : undefined,
-                })
-              : existing?.kind === "thread"
-                ? existing.record
-                : existing
-                  ? (uploadedContextRecordFromDraft(existing) ?? undefined)
-                  : undefined;
+            : existing?.kind === "thread"
+              ? existing.record
+              : existing
+                ? (uploadedContextRecordFromDraft(existing) ?? undefined)
+                : undefined;
       if (
         existingRecord &&
         isSameComposerContextPayload(existingRecord, record) &&
         (record.kind !== "thread" || threadDraftTarget === attachmentDraftTarget)
       ) {
-        if (record.kind === "preview-annotation" && record.screenshotContextId) {
-          skippedDependentAttachmentIds.add(record.screenshotContextId);
-        }
         continue;
       }
       const conflicts = existing !== undefined;
@@ -2391,18 +2338,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
         case "element":
         case "preview-annotation": {
-          const imported =
-            record.kind === "element"
-              ? elementContextToPreviewAnnotation(record, randomUUID(), new Date().toISOString())
-              : previewAnnotationFromRecord(record);
-          const annotation = conflicts ? { ...imported, id: randomUUID() } : imported;
+          // do-code: annotations were made in the in-app preview, which there is not here. A
+          // pasted one is not taken, nor the crop that went with it.
           if (record.kind === "preview-annotation" && record.screenshotContextId) {
-            dependentAttachmentLocalIds.set(record.screenshotContextId, annotation.id);
+            skippedDependentAttachmentIds.add(record.screenshotContextId);
           }
-          addComposerDraftPreviewAnnotation(composerDraftTarget, annotation, {
-            appendReference: false,
-          });
-          rewritten.set(record.contextId, previewAnnotationContextId(annotation.id));
           break;
         }
         case "thread": {
@@ -2420,7 +2360,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             break;
           }
           if (sourceEnvironmentId === null) break;
-          const localId = dependentAttachmentLocalIds.get(record.contextId) ?? randomUUID();
+          const localId = randomUUID();
           rewritten.set(record.contextId, toKindScopedComposerContextId(record.kind, localId));
           void importAttachmentRecord(record, localId, sourceEnvironmentId);
           break;
@@ -2455,7 +2395,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   }
 
   const providerInputInputs = [
-    composerPreviewAnnotations,
     composerReviewComments,
     composerTerminalContexts,
     prompt,
@@ -2763,19 +2702,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const attachmentChanges = reconcileAttachmentContextReferences({
       referencedContextIds: referenced,
       files: composerFiles,
-      images: composerImages,
-      previewAnnotations: composerPreviewAnnotations,
       retained: retainedContextPayloads,
     });
-    for (const annotationId of attachmentChanges.annotationIdsToRemove) {
-      removeComposerDraftPreviewAnnotation(composerDraftTarget, annotationId);
-    }
-    for (const restored of attachmentChanges.annotationsToRestore) {
-      if (restored.image) addComposerDraftImages(attachmentDraftTarget, [restored.image]);
-      addComposerDraftPreviewAnnotation(composerDraftTarget, restored.annotation, {
-        appendReference: false,
-      });
-    }
     for (const fileId of attachmentChanges.filesToRemove) {
       removeComposerDraftFile(attachmentDraftTarget, fileId);
     }
@@ -3212,7 +3140,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerImagesRef.current.length > 0 ||
       composerFilesRef.current.length > 0 ||
       composerTerminalContextsRef.current.length > 0 ||
-      composerPreviewAnnotations.length > 0 ||
       composerReviewComments.length > 0
     ) {
       return false;
@@ -3395,7 +3322,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         ? formatInlineContextReference({
             ...reference,
             contextId,
-            kind: reference.kind === "element" ? "preview-annotation" : reference.kind,
           })
         : reference.source;
     });
@@ -3642,13 +3568,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ...composerThreadContexts,
       ...composerTerminalContextsRef.current.map(terminalContextRecord),
       ...composerReviewComments.map(reviewCommentContextRecord),
-      ...composerPreviewAnnotations.map((annotation) =>
-        previewAnnotationContextRecord(annotation, {
-          screenshotContextId: images.some((image) => image.id === annotation.id)
-            ? annotation.id
-            : undefined,
-        }),
-      ),
     ];
     if (prompt.length === 0 && images.length === 0 && files.length === 0) {
       const entries = usePromptStashStore.getState().entries;
@@ -3747,10 +3666,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       setComposerDraftThreadContexts(stashTarget, []);
       for (const comment of composerReviewComments) {
         removeComposerDraftReviewComment(stashTarget, comment.id);
-      }
-      for (const annotation of composerPreviewAnnotations) {
-        releaseAttachmentUpload(annotation.id);
-        removeComposerDraftPreviewAnnotation(stashTarget, annotation.id);
       }
       setComposerDraftPrompt(stashTarget, "");
       for (const image of images) {
@@ -3883,7 +3798,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerImages.length > 0 ||
     composerFiles.length > 0 ||
     composerTerminalContexts.length > 0 ||
-    composerPreviewAnnotations.length > 0 ||
     composerReviewComments.length > 0 ||
     composerThreadContexts.length > 0 ||
     (editingQueuedAttachments?.length ?? 0) > 0;
@@ -5209,7 +5123,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         images: composerImagesRef.current,
         files: composerFilesRef.current,
         terminalContexts: composerTerminalContextsRef.current,
-        previewAnnotations: composerPreviewAnnotations,
         reviewComments: composerReviewComments,
         threadContexts: composerThreadContexts,
         model: composerModel.choice,
@@ -5247,7 +5160,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerImagesRef,
       composerFilesRef,
       composerTerminalContextsRef,
-      composerPreviewAnnotations,
       composerReviewComments,
       focusComposer,
       serverKnown,

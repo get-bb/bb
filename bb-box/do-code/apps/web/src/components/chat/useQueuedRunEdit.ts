@@ -2,7 +2,6 @@ import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   type ChatAttachment,
   type MessageId,
-  type PreviewAnnotationPayload,
   type RunId,
   type ScopedThreadRef,
   type ThreadContextRecord,
@@ -54,7 +53,6 @@ export interface QueuedRunEditContent {
   readonly files: ReadonlyArray<ComposerFileAttachment>;
   readonly terminalContexts: ReadonlyArray<TerminalContextDraft>;
   readonly reviewComments: ReadonlyArray<ReviewCommentContext>;
-  readonly previewAnnotations: ReadonlyArray<PreviewAnnotationPayload>;
   readonly threadContexts: ReadonlyArray<ThreadContextRecord>;
 }
 

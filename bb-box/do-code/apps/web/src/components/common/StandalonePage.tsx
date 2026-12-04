@@ -4,11 +4,11 @@ import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 
 /** What the page is about; it names the page for styling and tests, not a colour wash. */
-export type StandalonePageTone = "pairing" | "error" | "brand";
+export type StandalonePageTone = "error";
 
 /**
- * The frame of a page outside the app (sign-in, an invitation, pairing a computer, a fatal
- * error): one Astryx card centered on the body wash.
+ * The frame of a page outside the app (a fatal error): one Astryx card centered on the body
+ * wash.
  */
 export function StandalonePage({
   tone,

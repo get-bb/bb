@@ -60,18 +60,6 @@ function RootRouteNotFoundView() {
 function RootRouteView() {
   const pathname = useLocation({ select: (location) => location.pathname });
 
-  // do-code: a computer's pairing is drawn with no app shell. Who is signed in is the
-  // platform's to say: the app is only ever shown to a signed-in member.
-  if (pathname === "/pair") {
-    return (
-      <>
-        <DocumentTitleSync />
-        <BrowserChromeThemeSync key={pathname} />
-        <Outlet />
-      </>
-    );
-  }
-
   return (
     <ToastHost>
       <DocumentTitleSync />

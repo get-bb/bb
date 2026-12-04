@@ -11,10 +11,8 @@ import { useLocation } from "@tanstack/react-router";
 import { getSwipeRightPanel, listenForSwipes, resolveSwipeAction } from "../doCodeSwipe"; // do-code
 import { isRichTextBoldShortcut, resolveShortcutCommand } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
-import { isPreviewFocused } from "../lib/previewFocus";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
-import { selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { keybindingsAtom } from "../state/server";
 import {
@@ -148,11 +146,8 @@ function NavigationHistoryShortcuts() {
                 routeThreadRef,
               ).terminalOpen
             : false,
-          previewFocus: isPreviewFocused(),
-          previewOpen: routeThreadRef
-            ? selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, routeThreadRef) ===
-              "preview"
-            : false,
+          previewFocus: false,
+          previewOpen: false,
           editableFocus: isEditableFocused(event.target),
           modelPickerOpen: isModelPickerOpen(),
         },

@@ -1,13 +1,8 @@
-import {
-  DEFAULT_CLIENT_SETTINGS,
-  type PreviewSessionSnapshot,
-  type ScopedThreadRef,
-} from "@do-code/shared/types";
+import { DEFAULT_CLIENT_SETTINGS, type ScopedThreadRef } from "@do-code/shared/types";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { type ClosedViewEntry, useClosedViewStore } from "./closedViewStore";
 import { __setClientSettingsForTests } from "./hooks/useSettings";
-import { resetPreviewStateForTests } from "./previewStateStore";
 import { planNextReopen, type ReopenOwnerState, reopenClosedView } from "./reopenClosedView";
 import {
   selectThreadRightPanelState,
@@ -18,20 +13,8 @@ import {
 const threadRef = {
   threadId: "thread-1" as ScopedThreadRef["threadId"],
 };
-const snapshot: PreviewSessionSnapshot = {
-  threadId: threadRef.threadId,
-  tabId: "old-tab",
-  navStatus: { _tag: "Success", url: "https://example.com", title: "Example" },
-  canGoBack: false,
-  canGoForward: false,
-  viewport: { _tag: "freeform", width: 1200, height: 800 },
-  profileId: "work",
-  updatedAt: "2026-09-22T12:00:00.000Z",
-};
-
 beforeEach(() => {
   __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
-  resetPreviewStateForTests();
   useClosedViewStore.setState({ entries: [] });
   useRightPanelStore.setState({ byThreadKey: {}, userActionRevisionByThreadKey: {} });
 });
@@ -76,17 +59,6 @@ describe("reopenClosedView", () => {
         false,
       );
     }
-    expect(
-      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces,
-    ).toEqual([]);
-  });
-
-  it("does not reopen a browser tab, which was the desktop browser's", async () => {
-    const result = await reopenClosedView(
-      { kind: "browser", threadRef, snapshot },
-      { workspaceAvailable: false },
-    );
-    expect(result).toBe(false);
     expect(
       selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces,
     ).toEqual([]);

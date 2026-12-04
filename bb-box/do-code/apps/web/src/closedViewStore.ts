@@ -1,11 +1,6 @@
 import { frameStorage } from "@do-code/client/frameStorage";
 import { scopedThreadKey } from "~/model/environment";
-import {
-  ChatFileAttachment,
-  INCOGNITO_BROWSER_PROFILE_ID,
-  PreviewSessionSnapshot,
-  ScopedThreadRef,
-} from "@do-code/shared/types";
+import { ChatFileAttachment, ScopedThreadRef } from "@do-code/shared/types";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -14,13 +9,11 @@ import { resolveStorage } from "./lib/storage";
 import { randomUUID } from "./lib/utils";
 import { type RightPanelSurface } from "./rightPanelStore";
 
-export type ClosedView =
-  | {
-      kind: "panel-tab";
-      threadRef: ScopedThreadRef;
-      surface: Exclude<RightPanelSurface, { kind: "terminal" }>;
-    }
-  | { kind: "browser"; threadRef: ScopedThreadRef; snapshot: PreviewSessionSnapshot };
+export type ClosedView = {
+  kind: "panel-tab";
+  threadRef: ScopedThreadRef;
+  surface: Exclude<RightPanelSurface, { kind: "terminal" }>;
+};
 
 export type ClosedViewEntry = ClosedView & { id: string };
 
@@ -38,25 +31,15 @@ const sameTarget = (entry: ClosedViewEntry, view: ClosedView): boolean => {
   ) {
     return false;
   }
-  switch (entry.kind) {
-    case "panel-tab":
-      return view.kind === "panel-tab" && entry.surface.id === view.surface.id;
-    case "browser":
-      return view.kind === "browser" && entry.snapshot.tabId === view.snapshot.tabId;
-  }
+  return entry.surface.id === view.surface.id;
 };
 
-const isPersistentView = (entry: ClosedViewEntry) =>
-  entry.kind !== "browser" || entry.snapshot.profileId !== INCOGNITO_BROWSER_PROFILE_ID;
-
 const isThreadRef = Schema.is(ScopedThreadRef);
-const isSnapshot = Schema.is(PreviewSessionSnapshot);
 const isAttachment = Schema.is(ChatFileAttachment);
 
 const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
   const view = entry as ClosedViewEntry | null;
   if (!view || typeof view.id !== "string" || !isThreadRef(view.threadRef)) return false;
-  if (view.kind === "browser") return isSnapshot(view.snapshot);
   if (view.kind !== "panel-tab") return false;
   const surface = view.surface;
   if (!surface || typeof surface.id !== "string") return false;
@@ -65,8 +48,6 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
     case "files":
     case "pull-requests":
       return surface.id === surface.kind;
-    case "preview":
-      return surface.resourceId === null || typeof surface.resourceId === "string";
     case "file":
       return (
         typeof surface.relativePath === "string" &&
@@ -111,12 +92,10 @@ export const useClosedViewStore = create<ClosedViewStoreState>()(
         const entries = (persisted as Partial<Pick<ClosedViewStoreState, "entries">> | null)
           ?.entries;
         return {
-          entries: Array.isArray(entries)
-            ? entries.filter(isClosedViewEntry).filter(isPersistentView)
-            : [],
+          entries: Array.isArray(entries) ? entries.filter(isClosedViewEntry) : [],
         };
       },
-      partialize: ({ entries }) => ({ entries: entries.filter(isPersistentView) }),
+      partialize: ({ entries }) => ({ entries }),
     },
   ),
 );

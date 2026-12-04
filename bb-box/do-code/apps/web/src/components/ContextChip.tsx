@@ -25,8 +25,12 @@ const CHIP_ACCENTS = {
 
 type ContextChipKind = "neutral" | keyof typeof CHIP_ACCENTS;
 
-/** do-code: no blue anywhere in Do Code: the kinds whose hue is blue are drawn as neutral. */
+/**
+ * do-code: no blue anywhere in Do Code: the kinds whose hue is blue are drawn as neutral, and so
+ * is a picture, which would otherwise take on its own colours.
+ */
 const DRAWN_NEUTRAL: ReadonlySet<ContextChipKind> = new Set([
+  "image",
   "file",
   "mention",
   "citation",

@@ -10,7 +10,7 @@
     "preview": "vp preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p test/frame/tsconfig.json",
     "test": "vp test run --passWithNoTests --project unit --project unit-shared --project browser",
-    "test:frame": "pnpm --filter @bb-box/platform build && pnpm --filter @bb-box/do-code build && vp test run --config test/frame/vite.config.ts"
+    "test:frame": "pnpm --filter @bb-box/platform build && pnpm --filter @bb-box/do-code build && pnpm --filter @bb-box/machines build:page && vp test run --config test/frame/vite.config.ts"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.17",

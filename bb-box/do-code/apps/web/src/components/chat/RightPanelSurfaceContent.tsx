@@ -55,9 +55,6 @@ export function RightPanelSurfaceContent(props: {
   const { surface, threadRef, visible } = props;
   if (surface === null) return null;
   switch (surface.kind) {
-    case "preview":
-      // do-code: no browser previews; a machine's ports are not reached here.
-      return null;
     case "terminal":
       return (
         <PersistentThreadTerminalPanel

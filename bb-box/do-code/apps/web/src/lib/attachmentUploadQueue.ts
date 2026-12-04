@@ -149,7 +149,8 @@ function deletePendingUpload(attachmentId: string): void {
   deleteUpload(attachmentId);
 }
 
-function uploadBytes(input: {
+/** Post an upload's bytes to its place; a 429 is held and posted again, a refusal said in words. */
+export function uploadBytes(input: {
   readonly url: string;
   readonly file: File;
   readonly mimeType: string;

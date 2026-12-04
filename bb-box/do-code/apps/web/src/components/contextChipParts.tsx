@@ -4,9 +4,7 @@ import { usePopover } from "@astryxdesign/core/Popover";
 import { useTooltip } from "@astryxdesign/core/Tooltip";
 import {
   cloneElement,
-  useState,
   type ComponentProps,
-  type CSSProperties,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
@@ -154,32 +152,6 @@ export function PullRequestChip(props: {
   );
 }
 
-function averageImageColor(image: HTMLImageElement): string | undefined {
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 16;
-    const context = canvas.getContext("2d");
-    if (!context) return;
-    context.drawImage(image, 0, 0, 16, 16);
-    const { data } = context.getImageData(0, 0, 16, 16);
-    let red = 0;
-    let green = 0;
-    let blue = 0;
-    let alpha = 0;
-    for (let index = 0; index < data.length; index += 4) {
-      const weight = data[index + 3]!;
-      red += data[index]! * weight;
-      green += data[index + 1]! * weight;
-      blue += data[index + 2]! * weight;
-      alpha += weight;
-    }
-    if (alpha === 0) return;
-    return `rgb(${Math.round(red / alpha)} ${Math.round(green / alpha)} ${Math.round(blue / alpha)})`;
-  } catch {
-    return;
-  }
-}
-
 export function ImageChipButton({
   name,
   previewUrl,
@@ -193,28 +165,20 @@ export function ImageChipButton({
   size: string;
   suffix?: string | null;
 }) {
-  const [sample, setSample] = useState<{ url: string; color: string | undefined }>();
-  const [corsFailedUrl, setCorsFailedUrl] = useState<string>();
-  const accent = sample?.url === previewUrl ? sample?.color : undefined;
   return (
     <ContextChip
       kind="image"
       render={<button type="button" />}
       aria-label={`Image attachment, ${name}, ${size}`}
-      style={{ ...style, ...(accent ? { "--context-chip-accent": accent } : {}) } as CSSProperties}
+      style={style}
       {...props}
     >
       {previewUrl ? (
         <img
           key={previewUrl}
-          crossOrigin={corsFailedUrl === previewUrl ? undefined : "anonymous"}
           src={previewUrl}
           alt=""
           className="size-[1.17em] shrink-0 rounded-sm object-cover"
-          onError={() => setCorsFailedUrl(previewUrl)}
-          onLoad={(event) =>
-            setSample({ url: previewUrl, color: averageImageColor(event.currentTarget) })
-          }
         />
       ) : (
         <ImageIcon />

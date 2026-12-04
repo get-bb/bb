@@ -39,6 +39,13 @@ function pages(): Promise<Pages | undefined> {
   return pagesStore;
 }
 
+/** The link to what `resource` names, asked for now (for a link used once, not shown). */
+export async function linkOf(resource: PageResource): Promise<PageLink> {
+  const made = await pages();
+  if (made === undefined) throw new Error("You are signed out. Sign in again.");
+  return made.link(resource);
+}
+
 /** Whether a link was refused because what it names is not there for this person. */
 export const isPageMissing = (error: unknown): boolean => error instanceof PageMissingError;
 
@@ -47,9 +54,7 @@ const linkFamily = Atom.family((key: string) => {
   return Atom.make(
     Effect.tryPromise({
       try: async () => {
-        const made = await pages();
-        if (made === undefined) throw new Error("You are signed out. Sign in again.");
-        return made.link(resource);
+        return linkOf(resource);
       },
       catch: (error) => (error instanceof Error ? error : new Error(String(error))),
     }),
