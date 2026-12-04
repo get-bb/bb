@@ -3,6 +3,7 @@ import { GenerationTask, hook, section, ToolTask } from "@do-code/plugin/agent";
 import type { Json, Resource } from "@do-code/protocol";
 import { commands } from "../commands/contract.ts";
 import { machines } from "../machines/contract.ts";
+import { savedAgain, savedIn } from "../machines/saved.ts";
 import { memory } from "../memory/contract.ts";
 import { resources } from "../resources/contract.ts";
 import { github } from "../github/contract.ts";
@@ -96,30 +97,23 @@ export const gitPlugin = definePlugin({
 
     /** Whether a resource's work is on this computer: by its id, or by its name in one without. */
     const isOn = (data: GitData, machine: { id: string; name: string }) =>
-      data.machineId === undefined ? data.machine === machine.name : data.machineId === machine.id;
+      savedIn([machine], { id: data.machineId, name: data.machine }) !== undefined;
     const detailOf = (kind: string, data: GitData) =>
       `${kind === "worktree" ? (data.branch ?? data.path) : data.path} on ${data.machine}`;
 
     /**
-     * A resource's work as it is now: on the computer with its id, which a rename leaves alone,
-     * under the name that computer has now, written back where it changed. One written before
-     * ids were kept is found by its name, once, and written again with the id. A computer the
-     * thread can no longer use is said so.
+     * A resource's work as it is now: on the computer with its id, under the name that computer
+     * has now, saved again where that changed (`machines.find`, as everything saved about a
+     * computer is). A computer the thread can no longer use fails `unavailable`, in words.
      */
     const located = async (
       resource: Resource,
       data: GitData,
       context = { threadId },
     ): Promise<GitData> => {
-      const { machines: usable } = await bb.call(machines.usable, context);
-      const machine = usable.find((one) => isOn(data, one));
-      if (machine === undefined) {
-        return fail(
-          "unavailable",
-          `This thread can no longer use "${data.machine}", the computer ${data.path} is on: it was removed, or is no longer shared.`,
-        );
-      }
-      if (data.machineId === machine.id && data.machine === machine.name) return data;
+      const saved = { id: data.machineId, name: data.machine };
+      const machine = await bb.call(machines.find, { ...context, computer: saved });
+      if (!savedAgain(saved, machine)) return data;
       const now = { ...data, machineId: machine.id, machine: machine.name };
       await bb.call(resources.update, {
         ...context,
@@ -322,7 +316,7 @@ export const gitPlugin = definePlugin({
      * deployment without memory, or one that cannot be read just now, has no setup to add.
      */
     const usePlaces = async (
-      machine: string,
+      machine: { id: string; name: string },
       repository: string,
       given: string,
     ): Promise<string | undefined> => {
@@ -339,15 +333,30 @@ export const gitPlugin = definePlugin({
         for (const scope of scopes) {
           try {
             const { places } = await bb.call(memory.read, { scope });
-            const matching = places.filter(
-              (one) =>
-                (one.machine === undefined || one.machine === machine) &&
+            // A place's machine is matched by its id (by its name in one saved without).
+            const on = (one: (typeof places)[number]) =>
+              one.machine === undefined ? null : { id: one.machineId, name: one.machine };
+            const matching = places.filter((one) => {
+              const saved = on(one);
+              return (
+                (saved === null || savedIn([machine], saved) !== undefined) &&
                 ((one.path !== undefined && same(one.path) === same(repository)) ||
-                  (one.clone !== undefined && same(one.clone) === same(given))),
-            );
+                  (one.clone !== undefined && same(one.clone) === same(given)))
+              );
+            });
             setup ??= matching.find((one) => one.setup !== undefined)?.setup;
             if (info.private && scope === "workspace") continue;
             for (const one of matching) {
+              const saved = on(one);
+              // Saved again with the id, and the name it has now, where either was not so.
+              if (saved !== null && savedAgain(saved, machine)) {
+                await bb.call(memory.setPlace, {
+                  scope,
+                  name: one.name,
+                  machine: machine.name,
+                  machineId: machine.id,
+                });
+              }
               await bb.call(memory.usePlace, { scope, name: one.name });
             }
           } catch {
@@ -642,7 +651,7 @@ export const gitPlugin = definePlugin({
       // this call, shows it on the thread's list and tells the agent when and how it ended.
       // What the call says, or else what memory says of the place this repository is: an
       // agent that forgets to pass a place's setup along still gets a copy that was set up.
-      const remembered = await usePlaces(machine, repository, given);
+      const remembered = await usePlaces({ id: machineId, name: machine }, repository, given);
       const command = input.setup ?? remembered;
       let setup: { exitCode: number; output: string } | undefined;
       let setupJob: string | undefined;

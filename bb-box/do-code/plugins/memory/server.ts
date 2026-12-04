@@ -1,5 +1,6 @@
 import { definePlugin, doc, fail, type FailureCode, type ServerApi } from "@do-code/plugin";
 import { defineTool, section, Type } from "@do-code/plugin/agent";
+import { machines } from "../machines/contract.ts";
 import {
   type KeptPlace,
   type Memory,
@@ -104,6 +105,12 @@ function setPlace(state: MemoryDoc, input: Place, at: number): Outcome {
     // An empty field is how one is cleared.
     if (value === "") delete place[key];
     else place[key] = value;
+  }
+  // An id goes with the name it was found by, and a name given without one has none yet.
+  if (input.machine !== undefined) {
+    if (input.machineId !== undefined && place.machine !== undefined) {
+      place.machineId = input.machineId;
+    } else delete place.machineId;
   }
   if (place.path === undefined && place.clone === undefined) {
     return problem(
@@ -464,7 +471,20 @@ export const memoryPlugin = definePlugin({
                 );
               }
               const { action: _action, scope: _scope, query: _query, name, ...fields } = args;
-              const now = keep(await bb.call(memory.setPlace, { scope, name, ...fields }));
+              // The machine is saved by its id beside its name, as everything saved about a
+              // computer is; one this thread cannot use is saved by its name alone.
+              const machine =
+                fields.machine === undefined || fields.machine.trim() === ""
+                  ? {}
+                  : await bb
+                      .call(machines.find, { threadId: thread.id, computer: fields.machine })
+                      .then(
+                        (found) => ({ machine: found.name, machineId: found.id }),
+                        () => ({}),
+                      );
+              const now = keep(
+                await bb.call(memory.setPlace, { scope, name, ...fields, ...machine }),
+              );
               const place = now.places.find(sameName(name!));
               return text(
                 `Saved to ${to.label} (${now.places.length} ${now.places.length === 1 ? "place" : "places"}):\n${

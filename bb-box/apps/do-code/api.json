@@ -2014,6 +2014,10 @@
                   "type": "string",
                   "maxLength": 60
                 },
+                "machineId": {
+                  "type": "string",
+                  "maxLength": 200
+                },
                 "path": {
                   "type": "string",
                   "maxLength": 300
@@ -2111,6 +2115,10 @@
                 "machine": {
                   "type": "string",
                   "maxLength": 60
+                },
+                "machineId": {
+                  "type": "string",
+                  "maxLength": 200
                 },
                 "path": {
                   "type": "string",
@@ -2217,6 +2225,10 @@
                   "type": "string",
                   "maxLength": 60
                 },
+                "machineId": {
+                  "type": "string",
+                  "maxLength": 200
+                },
                 "path": {
                   "type": "string",
                   "maxLength": 300
@@ -2321,6 +2333,10 @@
                   "type": "string",
                   "maxLength": 60
                 },
+                "machineId": {
+                  "type": "string",
+                  "maxLength": 200
+                },
                 "path": {
                   "type": "string",
                   "maxLength": 300
@@ -2400,6 +2416,10 @@
             "type": "string",
             "maxLength": 60
           },
+          "machineId": {
+            "type": "string",
+            "maxLength": 200
+          },
           "path": {
             "type": "string",
             "maxLength": 300
@@ -2450,6 +2470,10 @@
                 "machine": {
                   "type": "string",
                   "maxLength": 60
+                },
+                "machineId": {
+                  "type": "string",
+                  "maxLength": 200
                 },
                 "path": {
                   "type": "string",

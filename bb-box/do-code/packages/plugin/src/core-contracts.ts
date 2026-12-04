@@ -910,18 +910,8 @@ export type PanelRow = ThreadPanel & {
   expiresAt: number;
 };
 
-/** A preview a thread tracked, with the address a browser loads it at, or why there is none. */
-export type PreviewRow = {
-  id: string;
-  title: string;
-  port: number;
-  machine: string;
-  url: string | null;
-  problem: string | null;
-};
-
 /**
- * What an app frames: the panels beside a thread, and a thread's previews. Each page comes with a link signed for the caller, which serves it with no
+ * What an app frames: the panels beside a thread. Each page comes with a link signed for the caller, which serves it with no
  * cookie at `GET /api/v1/pages/<kind>/<thread>/<id>?u=&e=&s=` for fifteen minutes,
  * read again as the caller each time (see docs/plugin-api.md, "Pages under a link").
  */
@@ -934,15 +924,6 @@ export const pages = contract("pages", {
     output: shaped<{ panels: PanelRow[] }>(),
     description: "The pages pinned beside a thread, each with a link to its page",
     doors: { http: { method: "GET", path: "/pages/panels/:threadId" } },
-  }),
-  /** Each preview the thread tracked, opened (or the one open used again) so it can be loaded. */
-  previews: op({
-    scope: "app",
-    audit: false,
-    input: ThreadId,
-    output: shaped<{ previews: PreviewRow[] }>(),
-    description: "The previews a thread tracked, each with an address a browser can load",
-    doors: { http: { method: "GET", path: "/pages/previews/:threadId" } },
   }),
   /**
    * A link signed for the caller to one thing of a thread's that the app shows: a message's

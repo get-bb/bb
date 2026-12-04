@@ -85,13 +85,14 @@ export function implementWorktreeIndex(bb: ServerApi): void {
    * or why that thread cannot run anything there, which is said and not thrown away.
    */
   const reachOn = async (via: string, machineId: string, known: string) => {
-    const { machines: usable } = await asPlugin(() => bb.call(machines.usable, { threadId: via }));
-    const machine = usable.find((one) => one.id === machineId);
-    if (machine === undefined) {
+    const machine = await asPlugin(() =>
+      bb.call(machines.find, { threadId: via, computer: { id: machineId, name: known } }),
+    ).catch((error: unknown) => {
+      if (!(error instanceof OpError) || error.code !== "unavailable") throw error;
       throw new Error(
         `whoever made it can no longer use "${known}": it was removed, or is no longer shared with them`,
       );
-    }
+    });
     if (machine.readOnly) {
       throw new Error(`"${machine.name}" is read-only, so nothing on it is looked at or removed`);
     }

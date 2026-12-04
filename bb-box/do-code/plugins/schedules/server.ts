@@ -10,6 +10,7 @@ import {
 } from "@do-code/plugin";
 import { defineTool, Type } from "@do-code/plugin/agent";
 import { machines } from "../machines/contract.ts";
+import { savedAgain } from "../machines/saved.ts";
 import {
   type CheckResult,
   clip,
@@ -163,7 +164,9 @@ export function checkOf(
   if (wake !== "output" && wake !== "change") fail("invalid", '`wake_on` is "output" or "change".');
   const computer =
     input.computer === undefined ? (existing?.computer ?? null) : input.computer.trim() || null;
-  return { command, computer, wake };
+  // Another computer named is found by its name when the check is saved.
+  const computerId = input.computer === undefined ? existing?.computerId : undefined;
+  return { command, computer, ...(computerId === undefined ? {} : { computerId }), wake };
 }
 
 /** When a schedule that has just fired runs next: null for one that is spent. */
@@ -307,17 +310,48 @@ function scheduler(bb: ServerApi) {
     }
   }
 
+  /**
+   * A check with its computer saved as everything saved about a computer is: by its id, with
+   * the name it has for the thread's creator. Unchanged where it names none or already has one.
+   */
+  async function saveComputer(threadId: string, check: ScheduleCheck | null | undefined) {
+    if (check == null || check.computer === null || check.computerId !== undefined) return check;
+    const found = await bb.call(machines.find, { threadId, computer: check.computer });
+    return { ...check, computer: found.name, computerId: found.id };
+  }
+
   /** Run a check in the thread that asked, and say what it came to instead of throwing. */
-  async function runCheck(record: ScheduleRecord, check: ScheduleCheck): Promise<CheckResult> {
+  async function runCheck(
+    id: string,
+    record: ScheduleRecord,
+    check: ScheduleCheck,
+  ): Promise<CheckResult> {
     // It runs on the thread's computer, as the thread's creator: only while they may.
     const reason = await unable(record);
     if (reason !== null) return { ok: false, error: reason };
     try {
+      let machine: string | undefined;
+      if (check.computer !== null) {
+        // Found by its id, as the creator may use it now; saved again where that changed.
+        const saved = { id: check.computerId, name: check.computer };
+        const found = await bb.call(machines.find, {
+          threadId: record.threadId,
+          computer: saved,
+        });
+        if (savedAgain(saved, found)) {
+          await change(id, (stored) => {
+            if (stored.check?.computer !== check.computer) return;
+            stored.check.computer = found.name;
+            stored.check.computerId = found.id;
+          });
+        }
+        machine = found.name;
+      }
       const result = await bb.call(machines.exec, {
         threadId: record.threadId,
         command: check.command,
         timeoutMs: CHECK_TIMEOUT_MS,
-        ...(check.computer === null ? {} : { machine: check.computer }),
+        ...(machine === undefined ? {} : { machine }),
       });
       if (result.timedOut) {
         return { ok: false, error: `It ran for more than ${CHECK_TIMEOUT_MS / 1000} seconds.` };
@@ -356,7 +390,7 @@ function scheduler(bb: ServerApi) {
     const verdict: Verdict =
       check === undefined
         ? { failed: false, context: "" }
-        : await weigh(check, await runCheck(record, check), record);
+        : await weigh(check, await runCheck(id, record, check), record);
     await change(id, (stored) => {
       if (!waiting(stored)) return;
       // What an old check found says nothing about the one that has taken its place.
@@ -607,7 +641,7 @@ function scheduler(bb: ServerApi) {
     } catch (error) {
       fail("invalid", messageOf(error));
     }
-    const check = checkOf(input, undefined);
+    const check = await saveComputer(input.threadId, checkOf(input, undefined));
     const id = crypto.randomUUID().slice(0, 8);
     const record: ScheduleRecord = {
       title: (input.title?.trim() || titleOf(prompt)).slice(0, MAX_TITLE_CHARS),
@@ -637,7 +671,7 @@ function scheduler(bb: ServerApi) {
   bb.implement(schedules.update, async ({ id, ...input }, { caller }) => {
     const now = bb.now();
     const reached = await control(id, caller);
-    const check = checkOf(input, reached.check);
+    const check = await saveComputer(reached.threadId, checkOf(input, reached.check));
     await list.update((state) => {
       const record = own(state.schedules, id);
       if (record === undefined) fail("not_found", `There is no schedule "${id}".`);
@@ -719,7 +753,7 @@ function scheduler(bb: ServerApi) {
       fail("invalid", "That task has no check: you are started every time it runs.");
     }
     // Run as the plugin, as a scheduled run's check is: whoever asks, it finds the same.
-    const result = await asPlugin(() => runCheck(record, check));
+    const result = await asPlugin(() => runCheck(id, record, check));
     if (!result.ok) {
       return {
         text: `The check could not be run, which a scheduled run counts as a failure:\n\n${fenced(clip(result.error, MAX_CHECK_OUTPUT_CHARS))}\n\nA check has to end with exit code 0 whether or not it found anything. Fix it with action "update".`,

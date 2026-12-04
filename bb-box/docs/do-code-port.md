@@ -66,6 +66,11 @@ the backend and of the web app; their numbers are the ones below.
    rename leaves alone; the name is for showing. A computer that whoever made the worktree can
    no longer use (removed, no longer shared, read-only) leaves it listed as last known, with
    why.
+   What is saved about a computer, anywhere, is its id, with its name for showing: a thread's
+   worktrees and repositories, a scheduled check's computer, a background command, a secret
+   request's file, an access request, a memory place. It is found by the id when it is used,
+   through one helper (`machines.find`, `machines.target`, `plugins/machines/saved.ts`), as the
+   person it is for; one saved before ids were kept is found by its name once and saved again.
 5. **Do Code stands beside Agents until it runs**, then replaces Agents and its UI in the
    package. Done: Agents and its UI were deleted on 2026-12-03.
 6. Do Code's admins become the owner. The ported backend stays without Effect. It starts with

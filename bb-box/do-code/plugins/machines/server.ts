@@ -41,6 +41,7 @@ import {
 } from "./connector.ts";
 import { type ListedMachine, type Machine, type MachineKind, machines } from "./contract.ts";
 import { withCredentials } from "./credentialed.ts";
+import { noLonger, type SavedComputer, savedIn } from "./saved.ts";
 import { MachineEnv, type MachineTarget } from "./env.ts";
 import { readPreparedImage } from "./images.ts";
 import { capText, cutFromRead, OUTPUT_CAP_CHARS } from "./output-cap.ts";
@@ -156,7 +157,11 @@ const CredentialFilesDoc = doc<{ written: Record<string, Record<string, string>>
 
 /** The threads asking to use somebody's machine, until its owner answers. */
 const RequestsDoc = doc<{
-  requests: Record<string, { id: string; machine: string; reason: string; createdAt: number }>;
+  requests: Record<
+    string,
+    // `machineId`: the computer asked for, by its id (absent in one asked before ids were kept).
+    { id: string; machineId?: string; machine: string; reason: string; createdAt: number }
+  >;
 }>("machines.requests", () => ({ requests: {} }));
 
 function randomId(prefix: string): string {
@@ -765,6 +770,7 @@ export const machinesPlugin = definePlugin({
           }),
         );
         const listed = async (machine: UsableMachine, may: boolean): Promise<ListedMachine> => ({
+          id: machine.id,
           name: machine.name,
           connector: connectorOf(machine.connector)?.label ?? machine.connector,
           traits: rules.inWords(machine.traits),
@@ -781,13 +787,12 @@ export const machinesPlugin = definePlugin({
         };
       });
 
-      bb.implement(machines.grant, async ({ threadId, machine: name, by, allow }) => {
+      bb.implement(machines.grant, async ({ threadId, computer, by, allow }) => {
         const found = await reach(threadId);
-        const machine = [...(found?.askable ?? []), ...(found?.usable ?? [])].find(
-          (one) => one.name.toLowerCase() === name.toLowerCase(),
-        );
+        const machine = savedIn([...(found?.askable ?? []), ...(found?.usable ?? [])], computer);
+        if (machine === undefined) return { ok: false, gone: true };
         // Only the person a machine belongs to says who else works on it.
-        if (machine === undefined || !rules.hasAPersonToAsk(machine) || machine.ownerId !== by) {
+        if (!rules.hasAPersonToAsk(machine) || machine.ownerId !== by) {
           return { ok: false };
         }
         if (allow) {
@@ -895,16 +900,20 @@ export const machinesPlugin = definePlugin({
      * deployment starts sandboxes, the thread is given one of its own.
      */
     const resolve = async (
-      name: string | undefined,
+      asked: string | SavedComputer | undefined,
       start = false,
       took?: (step: "list" | "own") => void,
     ): Promise<Target | string> => {
-      const wanted = name?.trim().toLowerCase() ?? "";
+      // Something saved is found by its id; a name, by the name.
+      const saved = typeof asked === "object" ? asked : undefined;
+      const name = typeof asked === "object" ? asked.name : asked;
+      const named = saved !== undefined || (name !== undefined && name.trim() !== "");
+      const sought: SavedComputer = saved ?? { name: name ?? "" };
       const told = known;
       let list = await usable();
       // A machine named that was not there a moment ago may have been paired or shared since:
       // look again before saying there is none.
-      if (wanted !== "" && !list.some((one) => one.name.toLowerCase() === wanted)) {
+      if (named && savedIn(list, sought) === undefined) {
         list = await usable(true);
       }
       took?.("list");
@@ -912,15 +921,15 @@ export const machinesPlugin = definePlugin({
       let fresh = known !== told;
       const settled = await current.get();
       let machine: UsableMachine | undefined;
-      const named = name !== undefined && name.trim() !== "";
       took?.("own");
       if (list.length === 0 && !named) {
         return "This thread has no machine to work on. The person who started it can pair a computer of their own, or have one shared with them.";
       }
       const settledNow = named ? settled : await current.get();
-      if (name !== undefined && name.trim() !== "") {
-        machine = list.find((one) => one.name.toLowerCase() === name.trim().toLowerCase());
+      if (named) {
+        machine = savedIn(list, sought);
         if (machine === undefined) {
+          if (saved !== undefined) return noLonger(saved.name);
           return list.length === 0
             ? `There is no machine called "${name}" that this thread may use, and it has no other.`
             : `There is no machine called "${name}". The machines you can use: ${list.map((one) => one.name).join(", ")}.`;
@@ -943,9 +952,7 @@ export const machinesPlugin = definePlugin({
         // every few seconds: when its owner stops sharing it, that holds from the next call.
         const id = machine.id;
         machine = (await usable(true)).find((one) => one.id === id);
-        if (machine === undefined) {
-          return `This thread can no longer use "${name ?? "that computer"}": it was removed, or is no longer shared.`;
-        }
+        if (machine === undefined) return noLonger(name ?? "that computer");
       }
       const sandbox = reached(machine);
       if (sandbox === undefined) {
@@ -966,6 +973,12 @@ export const machinesPlugin = definePlugin({
       const target = await unlessStopped(resolve(name, true), signal);
       await panels?.written();
       return target;
+    });
+    bb.implement(machines.find, async ({ computer }) => {
+      const target = await resolve(computer, false);
+      if (typeof target === "string") return fail("unavailable", target);
+      const { id, name, readOnly } = target.machine;
+      return { id, name, readOnly };
     });
 
     bb.add(threadHost.environment, async ({ cwd }) => {
@@ -1312,10 +1325,13 @@ export const machinesPlugin = definePlugin({
         const id = randomId("mrq");
         await requests.update((state) => {
           for (const [key, asked] of Object.entries(state.requests)) {
-            if (asked.machine === machine.name) delete state.requests[key];
+            if (savedIn([machine], { id: asked.machineId, name: asked.machine }) !== undefined) {
+              delete state.requests[key];
+            }
           }
           state.requests[id] = {
             id,
+            machineId: machine.id,
             machine: machine.name,
             reason: typeof why === "string" ? why.slice(0, 500) : "",
             createdAt: bb.now(),
@@ -1351,15 +1367,21 @@ export const machinesPlugin = definePlugin({
       const asked = (await requests.get()).requests[requestId];
       if (asked === undefined) return fail("not_found", "That request was already answered");
       const allowed = action === "allow";
-      const { ok } =
+      const { ok, gone } =
         caller.user === null
-          ? { ok: false }
+          ? { ok: false, gone: false }
           : await bb.call(machines.grant, {
               threadId,
-              machine: asked.machine,
+              computer: { id: asked.machineId, name: asked.machine },
               by: caller.user,
               allow: allowed,
             });
+      if (gone === true) {
+        await requests.update((state) => {
+          delete state.requests[requestId];
+        });
+        return fail("unavailable", noLonger(asked.machine));
+      }
       if (!ok) throw new OpError("forbidden", `Only the owner of ${asked.machine} can answer this`);
       await requests.update((state) => {
         delete state.requests[requestId];

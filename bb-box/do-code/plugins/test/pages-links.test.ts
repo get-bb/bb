@@ -1,5 +1,5 @@
 // What an app frames, read from a deployment with the built-in plugins: the `pages` operations
-// (panels, previews, each with a link) and what a link serves, with no cookie,
+// (panels, each with a link) and what a link serves, with no cookie,
 // at `/api/v1/pages/...` and at the paths these had before they moved under /api/v1.
 import type { ThreadState } from "@do-code/protocol";
 import {
@@ -156,14 +156,5 @@ describe("a large file under its link", () => {
     // HEAD says what it is, as a player asks first.
     const head = await open(url, { method: "HEAD" });
     expect(head.headers.get("content-length")).toBe(String(size));
-  });
-});
-
-describe("a thread's previews", () => {
-  it("are none where it tracked none, and nobody else's to ask for", async () => {
-    expect(await bb.api("sawyer", "GET", `/api/v1/pages/previews/${threadId}`)).toEqual({
-      previews: [],
-    });
-    expect((await bb.request("eve", "GET", `/api/v1/pages/previews/${threadId}`)).status).toBe(404);
   });
 });
