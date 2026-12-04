@@ -431,6 +431,41 @@ Decided as they were built:
   It is masked in what commands print, but a command that encodes it gets
   past the mask.
 
+**Built: pieces 6 and 7** (Do Code's half; `apps/do-code/src/box.ts`, its
+README's "The bb box from a thread"):
+
+- **Do Code's manifest** has `"uses": ["*", "app.bb.docode", "app.bb.machines"]`:
+  the two it named stay dependencies. A thread's token reaches every public
+  API, never Do Code's own operations, which are all private.
+- **Every command the agent runs on a computer** (the bash tool, a command
+  left running, whatever another plugin runs there) is given `BB_BOX_URL`
+  (the box's public address) and `BB_BOX_WORKSPACE`; on a computer of the
+  thread's person's own (the server's computer is the owner's), also
+  `BB_BOX_TOKEN`, a token that acts as that person, and git's configuration
+  from the environment (`GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`,
+  `GIT_CONFIG_VALUE_<n>`) with `http.<BB_BOX_URL>/git/.extraHeader` set to
+  `Authorization: Bearer <token>`, so a plain `git clone` or `git push` there
+  carries it and nothing else does. A command's own git entries are kept as
+  they are and these are added after them. Through the credentials plugin's
+  `credentials.source`, so the token is masked in what commands print and in
+  every tool result, as `‹BB_BOX_TOKEN›`.
+- **The person is the thread's creator,** the one it acts as, never whoever
+  looks at it. On a computer someone else shared with them there is no token.
+- **One token per thread,** labelled `thread <id>`, asked for at the first
+  command that needs it and given again while more than half its hour is
+  left, then a new one. Every token of a thread is revoked by its label when
+  the thread is deleted or archived; one brought back from the archive asks
+  anew. A thread never changes hands in Do Code, so nothing is revoked for
+  that.
+- **The skill `bb-box`,** shipped with Do Code through `skills.source`,
+  offered in every thread whose computer runs real programs: the three
+  variables, the list of what may be called, calling an operation, and that
+  the guide says how to write and deploy an app (git push, or the raw route
+  on a computer without git) and must be read first. What a thread without
+  the token tells its person. It never asks for a token.
+- **The guide's last gap** says which commands are given the variables.
+- **The end-to-end test** is `apps/do-code/test/deploy.test.ts`.
+
 **Built: piece 11** (`platform/src/git.ts` the door and the hook,
 `platform/src/repos.ts` the repositories; protocol page 2, "An app's git
 repository", has the contract). `<box>/git/<id>.git`, git's smart HTTP

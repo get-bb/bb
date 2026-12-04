@@ -14,5 +14,5 @@
   },
   "frontend": { "dir": "dist" },
   "api": "api.json",
-  "uses": ["app.bb.docode", "app.bb.machines"]
+  "uses": ["*", "app.bb.docode", "app.bb.machines"]
 }

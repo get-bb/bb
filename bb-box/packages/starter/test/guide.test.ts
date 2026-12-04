@@ -20,9 +20,7 @@ const guide = () => readFileSync(built("guide.md"), "utf8");
  * and `{{WORKSPACE}}` as it serves the guide, and leaves such a line out
  * (platform/test/box.test.ts sees the guide as served).
  */
-const waitingFor = [
-  "the variables a command in Do Code is given (BB_BOX_URL, BB_BOX_WORKSPACE, BB_BOX_TOKEN), and which threads have them",
-];
+const waitingFor: string[] = [];
 
 test("the guide's placeholders are the box's addresses and the known list of what it waits for", () => {
   const placeholders = [...guide().matchAll(/\{\{([^}]*)\}\}/g)].map(

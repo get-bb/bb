@@ -154,7 +154,12 @@ git init -q && git add -A && git commit -q -m "Notes"
 git push "{{BOX_URL}}/git/notes.git" HEAD:main
 ```
 
-{{TODO: the variables a command in Do Code is given (BB_BOX_URL, BB_BOX_WORKSPACE, BB_BOX_TOKEN), and which threads have them}}
+Where `$BB_BOX_TOKEN` comes from: in a Do Code thread on this box, every command the agent runs
+is given `BB_BOX_URL` (this box's address) and `BB_BOX_WORKSPACE` (`{{WORKSPACE}}`), and, on a
+computer of the thread's person's own (the server's computer is the owner's), `BB_BOX_TOKEN`: a
+token that acts as that person, with at least half an hour left on it. git there sends it to
+`$BB_BOX_URL/git/` by itself. On a computer someone else shared with them there is no token:
+install from a computer of their own.
 
 In a Do Code thread, git is given the token by itself. Anywhere else, give it with the one flag
 (or type the token as the password when git asks, with any user name):

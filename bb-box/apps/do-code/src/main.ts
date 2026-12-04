@@ -48,6 +48,7 @@ import { injectHtmlRenderBootstrap } from "@do-code/shared/htmlRender";
 import { servedNames } from "./api.ts";
 import { machinesApi } from "../../machines/src/api.ts";
 import { machinesAppPlugin } from "./machines.ts";
+import { boxPlugin } from "./box.ts";
 import { ERRORS } from "./catalog.ts";
 
 const env = (name: string) => {
@@ -136,8 +137,9 @@ const builtin =
             : plugin,
         );
       })();
-// Threads work on a computer in the Machines app (machines.ts).
-const plugins = [...builtin, machinesAppPlugin];
+// Threads work on a computer in the Machines app (machines.ts), and reach the box itself from
+// their commands, with the skill that says how (box.ts).
+const plugins = [...builtin, machinesAppPlugin, boxPlugin];
 
 const deployment = createNodeDeployment({
   dataDir: env("BB_DATA_DIR"),
