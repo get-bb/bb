@@ -16,7 +16,9 @@ import { formatFilePathForClipboard } from "~/model/mediaActions";
 import { resolvePathLinkTarget } from "@do-code/shared/fileLinks";
 import { ChatCanvas } from "./chat/ChatCanvas";
 import { usageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
-import { flag, sendLine, wordsGivenBack, type Flag, type Pressed } from "./chat/sendWhenFree";
+import { flag, sendLine, type Flag, type Pressed } from "./chat/sendWhenFree";
+import { giveBackToComposer, type GivenBack } from "./chat/giveBack"; // do-code
+import { howToResume, resumeThread } from "./chat/resumeThread"; // do-code
 import { modeSwitchOf, type ModeSwitch } from "./chat/modeSwitch";
 import {
   isThreadWokeUnseen,
@@ -24,7 +26,6 @@ import {
   resolveDraftHeroState,
   shouldDockDraftHeroForSubmission,
 } from "./ChatView.logic";
-import { restorePlanFollowUpComposer } from "./ChatView.logic";
 import { useQueuedRunEdit } from "./chat/useQueuedRunEdit";
 import {
   isPaintOnlyThreadTimeline,
@@ -204,7 +205,6 @@ import {
   finalizePromotedDraftThreadByRef,
   markPromotedDraftThreadByRef,
   restoreFailedDraftThread,
-  composerDraftHasUserContent,
   type ComposerFileAttachment,
   type ComposerImageAttachment,
   type DraftThreadEnvMode,
@@ -502,6 +502,8 @@ const draftSendStateByRouteKey = new Map<
     readonly sendInFlight: Flag;
     /** do-code: as the page was last drawn, a send of its own is not yet acknowledged. */
     readonly sendBusy: Flag;
+    /** do-code: as the page was last drawn, the thread's messages are still loading. */
+    readonly loading: Flag;
     readonly uncertainSubmissions: { current: Map<string, ThreadId> };
   }
 >();
@@ -511,6 +513,7 @@ function draftSendState(routeKey: string) {
     state = {
       sendInFlight: flag(),
       sendBusy: flag(),
+      loading: flag(),
       uncertainSubmissions: { current: new Map() },
     };
     draftSendStateByRouteKey.set(routeKey, state);
@@ -831,13 +834,6 @@ export default function ChatView(props: ChatViewProps) {
     return (draft?.images.length ?? 0) > 0 || (draft?.files.length ?? 0) > 0;
   });
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
-  const addComposerDraftImages = useComposerDraftStore((store) => store.addImages);
-  const addComposerDraftFiles = useComposerDraftStore((store) => store.addFiles);
-  const setComposerDraftTerminalContexts = useComposerDraftStore(
-    (store) => store.setTerminalContexts,
-  );
-  const setComposerDraftReviewComments = useComposerDraftStore((store) => store.setReviewComments);
-  const setComposerDraftThreadContexts = useComposerDraftStore((store) => store.setThreadContexts);
   const setComposerDraftModel = useComposerDraftStore((store) => store.setModel);
   const setComposerDraftInteractionMode = useComposerDraftStore(
     (store) => store.setInteractionMode,
@@ -846,49 +842,46 @@ export default function ChatView(props: ChatViewProps) {
   // do-code: sends pressed while the page could not take one, waiting as pressed (sendWhenFree).
   const [heldSends] = useState(() => sendLine<HeldSend>());
   const heldSendsWaiting = useSyncExternalStore(heldSends.subscribe, heldSends.waiting);
-  // Messages that waited and will not be sent, back in the composer they were taken from: their
-  // words first, in the order pressed, then whatever was written since.
-  const giveBackHeldSends = (all: ReadonlyArray<HeldSend>) => {
-    // A press alone left its words in the composer.
-    const held = all.filter((one): one is TakenSend => one.kind === "taken");
-    const first = held[0];
-    if (first === undefined) return;
-    const target = first.target;
-    const now = useComposerDraftStore.getState().getComposerDraft(target);
-    const prompt = wordsGivenBack(
-      held.map((one) => one.prompt),
-      now?.prompt ?? "",
-    );
-    setComposerDraftPrompt(target, prompt);
-    addComposerDraftImages(
-      target,
-      held.flatMap((one) => one.context.images),
-    );
-    addComposerDraftFiles(
-      target,
-      held.flatMap((one) => one.context.files),
-    );
-    setComposerDraftTerminalContexts(target, [
-      ...held.flatMap((one) => one.context.terminalContexts),
-      ...(now?.terminalContexts ?? []),
-    ]);
-    setComposerDraftReviewComments(target, [
-      ...held.flatMap((one) => one.context.reviewComments),
-      ...(now?.reviewComments ?? []),
-    ]);
-    setComposerDraftThreadContexts(target, [
-      ...held.flatMap((one) => one.context.threadContexts),
-      ...(now?.threadContexts ?? []),
-    ]);
+  // Messages that were not sent, back in the composer they were taken from: theirs first, then
+  // whatever was written since (giveBack.ts). Shown at once if that composer is the one in view.
+  const giveBack = (target: ScopedThreadRef | DraftId, given: ReadonlyArray<GivenBack>) => {
+    if (given.length === 0) return;
+    const prompt = giveBackToComposer(target, given);
     const shown = composerDraftTarget;
     if (
       typeof target === "string" || typeof shown === "string"
-        ? target === shown
-        : scopedThreadKey(target) === scopedThreadKey(shown)
-    ) {
-      promptRef.current = prompt;
-      composerRef.current?.resetCursorState({ cursor: prompt.length, prompt });
-    }
+        ? target !== shown
+        : scopedThreadKey(target) !== scopedThreadKey(shown)
+    )
+      return;
+    const draft = useComposerDraftStore.getState().getComposerDraft(target);
+    promptRef.current = prompt;
+    composerImagesRef.current = draft?.images ?? [];
+    composerFilesRef.current = draft?.files ?? [];
+    composerTerminalContextsRef.current = draft?.terminalContexts ?? [];
+    composerRef.current?.resetCursorState({
+      cursor: collapseExpandedComposerCursor(prompt, prompt.length),
+      prompt,
+      detectTrigger: true,
+    });
+  };
+  const giveBackStable = useStableCallback(giveBack);
+  // Messages that waited and will not be sent. A press alone left its words in the composer.
+  const giveBackHeldSends = (all: ReadonlyArray<HeldSend>) => {
+    const held = all.filter((one): one is TakenSend => one.kind === "taken");
+    const first = held[0];
+    if (first === undefined) return;
+    giveBack(
+      first.target,
+      held.map(({ prompt, context }) => ({
+        prompt,
+        images: context.images,
+        files: context.files,
+        terminalContexts: context.terminalContexts,
+        reviewComments: context.reviewComments,
+        threadContexts: context.threadContexts,
+      })),
+    );
   };
   const giveBackHeldSendsStable = useStableCallback(giveBackHeldSends);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
@@ -1000,7 +993,11 @@ export default function ChatView(props: ChatViewProps) {
   const [timelineOverflows, setTimelineOverflows] = useState(false);
   const attachmentPreviewHandoffByMessageIdRef = useRef<Record<string, string[]>>({});
   const attachmentPreviewPromotionInFlightByMessageIdRef = useRef<Record<string, true>>({});
-  const { sendInFlight: sendInFlightRef, sendBusy: sendBusyRef } = draftSendState(routeThreadKey);
+  const {
+    sendInFlight: sendInFlightRef,
+    sendBusy: sendBusyRef,
+    loading: threadLoadingRef,
+  } = draftSendState(routeThreadKey);
   const [resumingThreadKeys, setResumingThreadKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -3958,9 +3955,10 @@ export default function ChatView(props: ChatViewProps) {
   }, [activeThreadId, composerRef]);
 
   const onResume = async () => {
+    const how = howToResume({ resumableRunId, hasHeldQueuedRuns });
     if (
       !activeThread ||
-      (resumableRunId === null && !hasHeldQueuedRuns) ||
+      how === null ||
       isSendBusy ||
       isResuming ||
       isConnecting ||
@@ -3974,24 +3972,22 @@ export default function ChatView(props: ChatViewProps) {
     sendInFlightRef.current = true;
     setResumingThreadKeys((current) => new Set(current).add(routeThreadKey));
     setThreadError(threadId, null);
-    // Commands settle into a result, so this always runs.
-    const resume = async () => {
-      if (resumableRunId === null) {
-        return resumeThreadQueue({ threadId });
-      }
-      const model = composerRef.current?.getSendContext().model;
-      const turnResult = await sendToThread({
-        threadId,
-        messageId: newMessageId(),
-        text: "Continue where you left off.",
-        attachments: [],
-        delivery: "auto",
-        ...(model ? { model } : {}),
-      });
-      if (turnResult._tag === "Failure" || !hasHeldQueuedRuns) return turnResult;
-      return resumeThreadQueue({ threadId });
-    };
-    const result = await resume();
+    // Commands settle into a result, so this always runs. A held queue is let go and nothing
+    // more: its first message starts the run (resumeThread).
+    const result = await resumeThread(how, {
+      letQueueGo: () => resumeThreadQueue({ threadId }),
+      continueRun: (text) => {
+        const model = composerRef.current?.getSendContext().model;
+        return sendToThread({
+          threadId,
+          messageId: newMessageId(),
+          text,
+          attachments: [],
+          delivery: "auto",
+          ...(model ? { model } : {}),
+        });
+      },
+    });
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
@@ -4020,6 +4016,10 @@ export default function ChatView(props: ChatViewProps) {
     pressed?: Pressed<TakenSend>,
   ) => {
     e?.preventDefault();
+    // do-code: where a new thread is to work, as the composer shows it at the press. It goes with
+    // the message that starts a thread and with no other, and is read before the send waits for
+    // anything: a choice changed meanwhile, here or in another tab, is not what this one sends.
+    const doCodeWhere = isLocalDraftThread ? readWhereHint() : null;
     const takeComposer = () => {
       if (pressed) {
         pressed.taken = true;
@@ -4123,6 +4123,8 @@ export default function ChatView(props: ChatViewProps) {
       const followUpThreadContexts = [...composerThreadContexts];
       takeComposer();
       const followUpSent = await onSubmitPlanFollowUp({
+        // do-code: a send that waited goes with the id it was shown with while it waited.
+        ...(pressed ? { messageId: pressed.message.messageId } : {}),
         text: followUp.text,
         context: buildMessageContext({
           terminalContexts: sendableComposerTerminalContexts,
@@ -4132,24 +4134,17 @@ export default function ChatView(props: ChatViewProps) {
         interactionMode: followUp.interactionMode,
       });
       if (!followUpSent) {
-        promptRef.current = followUpPromptSnapshot;
-        composerTerminalContextsRef.current = [...followUpTerminalContexts];
-        restorePlanFollowUpComposer({
-          snapshot: {
+        // do-code: refused, it comes back before whatever was written since (giveBack.ts).
+        giveBackStable(pressed ? pressed.message.target : composerDraftTarget, [
+          {
             prompt: followUpPromptSnapshot,
+            images: [],
+            files: [],
             terminalContexts: followUpTerminalContexts,
             reviewComments: followUpReviewComments,
             threadContexts: followUpThreadContexts,
           },
-          writePrompt: (prompt) => setComposerDraftPrompt(composerDraftTarget, prompt),
-          writeTerminalContexts: (contexts) =>
-            setComposerDraftTerminalContexts(composerDraftTarget, [...contexts]),
-          writeReviewComments: (comments) =>
-            setComposerDraftReviewComments(composerDraftTarget, [...comments]),
-          writeThreadContexts: (records) =>
-            setComposerDraftThreadContexts(composerDraftTarget, [...records]),
-          resetCursor: (options) => composerRef.current?.resetCursorState(options),
-        });
+        ]);
       } else if (
         submissionIntent === "background" &&
         currentRouteThreadKeyRef.current === routeThreadKey
@@ -4383,9 +4378,6 @@ export default function ChatView(props: ChatViewProps) {
         messageId: messageIdForSend,
       });
     }
-    // do-code: the choice as it stands at the send, which is what the composer shows. It goes
-    // with the message that starts a thread and with no other.
-    const doCodeWhere = isLocalDraftThread ? readWhereHint() : null;
     setOptimisticUserMessages((existing) => [
       ...existing,
       {
@@ -4562,38 +4554,26 @@ export default function ChatView(props: ChatViewProps) {
         );
         clearBackgroundDraftSubmissionByRef(scopeThreadRef(threadIdForSend));
       }
-      if (
-        !composerDraftHasUserContent(
-          useComposerDraftStore.getState().getComposerDraft(composerDraftTarget),
-        )
-      ) {
-        setOptimisticUserMessages((existing) => {
-          const removed = existing.filter((message) => message.id === messageIdForSend);
-          for (const message of removed) {
-            revokeUserMessagePreviewUrls(message);
-          }
-          const next = existing.filter((message) => message.id !== messageIdForSend);
-          return next.length === existing.length ? existing : next;
-        });
-        const retryComposerImages = composerImagesSnapshot.map(cloneComposerImageForRetry);
-        setComposerDraftPrompt(composerDraftTarget, messageTextForSend);
-        addComposerDraftImages(composerDraftTarget, retryComposerImages);
-        addComposerDraftFiles(composerDraftTarget, composerFilesSnapshot);
-        setComposerDraftTerminalContexts(composerDraftTarget, composerTerminalContextsSnapshot);
-        setComposerDraftReviewComments(composerDraftTarget, composerReviewCommentsSnapshot);
-        setComposerDraftThreadContexts(composerDraftTarget, composerThreadContextsSnapshot);
-        if (currentRouteThreadKeyRef.current === routeThreadKey) {
-          promptRef.current = messageTextForSend;
-          composerImagesRef.current = retryComposerImages;
-          composerFilesRef.current = composerFilesSnapshot;
-          composerTerminalContextsRef.current = composerTerminalContextsSnapshot;
-          composerRef.current?.resetCursorState({
-            cursor: collapseExpandedComposerCursor(messageTextForSend, messageTextForSend.length),
-            prompt: messageTextForSend,
-            detectTrigger: true,
-          });
+      // do-code: a send that was not made comes back to the composer it was taken from, always,
+      // before whatever was written since (giveBack.ts); its row goes.
+      setOptimisticUserMessages((existing) => {
+        const removed = existing.filter((message) => message.id === messageIdForSend);
+        for (const message of removed) {
+          revokeUserMessagePreviewUrls(message);
         }
-      }
+        const next = existing.filter((message) => message.id !== messageIdForSend);
+        return next.length === existing.length ? existing : next;
+      });
+      giveBackStable(pressed ? pressed.message.target : composerDraftTarget, [
+        {
+          prompt: messageTextForSend,
+          images: composerImagesSnapshot.map(cloneComposerImageForRetry),
+          files: composerFilesSnapshot,
+          terminalContexts: composerTerminalContextsSnapshot,
+          reviewComments: composerReviewCommentsSnapshot,
+          threadContexts: composerThreadContextsSnapshot,
+        },
+      ]);
       if (!isAtomCommandInterrupted(failure)) {
         const error = squashAtomCommandFailure(failure);
         setThreadError(
@@ -4634,10 +4614,12 @@ export default function ChatView(props: ChatViewProps) {
   };
 
   async function onSubmitPlanFollowUp({
+    messageId,
     text,
     context,
     interactionMode: nextInteractionMode,
   }: {
+    messageId?: MessageId;
     text: string;
     context?: ReturnType<typeof buildMessageContext>;
     interactionMode: "default" | "plan";
@@ -4665,7 +4647,7 @@ export default function ChatView(props: ChatViewProps) {
     const { model: ctxModel } = sendCtx;
 
     const threadIdForSend = activeThread.id;
-    const messageIdForSend = newMessageId();
+    const messageIdForSend = messageId ?? newMessageId();
     const messageCreatedAt = new Date().toISOString();
     const outgoingMessageText = trimmed.trim();
 
@@ -4883,15 +4865,18 @@ export default function ChatView(props: ChatViewProps) {
 
   const onComposerSendStable = useStableCallback(onSend);
   // do-code: what the composer sends with. A send pressed while the last one is unanswered or
-  // not yet acknowledged is not dropped by `onSend`: its message is taken from the composer as it
-  // is at the press and waits, shown as queued, in the order pressed (sendWhenFree.ts). Whether
-  // the last one is acknowledged is said as the page is drawn. Stop, leaving the thread, or the
-  // thread going away gives what waits back to the composer.
+  // not yet acknowledged, or while the thread's messages are still loading (a thread just opened,
+  // on a slow connection), is not dropped by `onSend`: its message is taken from the composer as
+  // it is at the press and waits, shown as queued, in the order pressed (sendWhenFree.ts). Whether
+  // the last one is acknowledged, and whether the messages are in, is said as the page is drawn.
+  // Stop, leaving the thread, or the thread going away gives what waits back to the composer.
   const sendHeld = isSendBusy && !sendQueuesBehindSetup;
   useLayoutEffect(() => {
     sendBusyRef.current = sendHeld;
+    threadLoadingRef.current = threadDetailLoading;
     return () => {
       sendBusyRef.current = false;
+      threadLoadingRef.current = false;
     };
   });
   const onComposerSendWhenFree = useStableCallback(
@@ -4899,6 +4884,7 @@ export default function ChatView(props: ChatViewProps) {
       const holds: ReadonlyArray<Flag> = [
         sendInFlightRef,
         sendBusyRef,
+        threadLoadingRef,
         ...(modeWriter ? [modeWriter.unanswered] : []),
       ];
       const context = composerRef.current?.getSendContext();
@@ -5501,11 +5487,11 @@ export default function ChatView(props: ChatViewProps) {
                                   ? "This connection cannot change threads."
                                   : isEnvironmentChanging
                                     ? "Preparing machine"
-                                    : threadDetailLoading
-                                      ? "Messages loading"
-                                      : worktreeSetupBlocksSend
-                                        ? "Preparing worktree"
-                                        : null
+                                    : // do-code: not while the messages load: a send pressed
+                                      // then waits for them (onComposerSendWhenFree).
+                                      worktreeSetupBlocksSend
+                                      ? "Preparing worktree"
+                                      : null
                               }
                               isPreparingWorktree={isPreparingWorktree && !sendQueuesBehindSetup}
                               queuedRunsControl={queuedRunsControl}

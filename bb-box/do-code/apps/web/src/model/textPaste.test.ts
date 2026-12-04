@@ -4,9 +4,25 @@ import {
   nextPastedTextFileName,
   PASTED_TEXT_ATTACHMENT_THRESHOLD_BYTES,
   isPasteAsTextShortcut,
+  largePasteAttachedToast,
   pastedTextDisposition,
   wouldTextPasteExceedLimit,
 } from "./textPaste.ts";
+
+describe("largePasteAttachedToast", () => {
+  it("names the file and its size, and the shortcut that keeps a paste inline, without a dot", () => {
+    expect(
+      largePasteAttachedToast({ name: "pasted-text.txt", size: "48 KB", macPlatform: true }),
+    ).toEqual({
+      title: "Large paste attached as pasted-text.txt (48 KB)",
+      description: "Use ⌘⇧V to keep a large paste inline.",
+    });
+    expect(
+      largePasteAttachedToast({ name: "pasted-text.txt", size: "1.2 MB", macPlatform: false })
+        .description,
+    ).toBe("Use Ctrl+Shift+V to keep a large paste inline.");
+  });
+});
 
 describe("pasted text disposition", () => {
   it("keeps ordinary text inline and folds at the 32 KiB boundary", () => {
