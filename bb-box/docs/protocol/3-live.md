@@ -120,10 +120,12 @@ data: {"topic":"app.bb.docode/thread/th_123","position":"e3:42","event":{"type":
 ```
 
 - A line starting with `:` is a comment, and a reader skips it. `: ping` is a keep-alive, sent
-  every 10 seconds. A bare `:` follows each burst of events, once nothing more has been written
-  for 10 milliseconds: some readers (Playwright's WebKit) hand the page only the start of what
-  arrives and hold the rest until more bytes come, so without it the last event of a burst
-  would wait for the next keep-alive. It must arrive on its own, after the event, to do that.
+  every 10 seconds. A bare `:` follows each burst of events once nothing more has been written
+  for 10 milliseconds, and again at 100 and at 500: some readers (Playwright's WebKit) hand the
+  page nothing of a read until another read brings more bytes, so without it the last event of
+  a burst would wait for the next keep-alive. It must arrive in a read of its own, after the
+  event, to do that; a reader slow to read takes the first `:` with the event, and a later one
+  pushes both through.
 - A connection whose unsent events pass 512 KB (a reader that does not keep up) is closed, with
   no `closed` event: the frame opens a new one and subscribes again from the last position it
   saw. The platform never holds more than that for one connection.
