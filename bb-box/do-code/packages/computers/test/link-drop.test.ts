@@ -37,7 +37,7 @@ function line(home: string, options: { reconnectMs?: number; fileOpTimeoutMs?: n
   const make = (
     io: DaemonIO = nodeDaemonIO({
       home,
-      dir: join(home, ".do-code"),
+      dir: join(home, ".bb-box/daemon/here"),
       audit: () => {},
       shell: "sh",
     }),
@@ -117,7 +117,7 @@ describe("a job asked about while the connection drops", () => {
     // The daemon answers into a connection that takes it and delivers nothing.
     wire.dying();
     await expect
-      .poll(() => existsSync(join(home, ".do-code/jobs/agent-1/build/answered")))
+      .poll(() => existsSync(join(home, ".bb-box/daemon/here/jobs/agent-1/build/answered")))
       .toBe(true);
     expect(wire.daemon.outboxSize).toBe(0);
     wire.drop();
@@ -131,7 +131,9 @@ describe("a job asked about while the connection drops", () => {
     const wire = line(home);
     const began = Date.now();
     const asked = start(wire.link, "serve", "echo up; sleep 30", 300);
-    await expect.poll(() => existsSync(join(home, ".do-code/jobs/agent-1/serve/pid"))).toBe(true);
+    await expect
+      .poll(() => existsSync(join(home, ".bb-box/daemon/here/jobs/agent-1/serve/pid")))
+      .toBe(true);
     wire.drop();
     await sleep(400);
     wire.back(true);
@@ -145,7 +147,9 @@ describe("a job asked about while the connection drops", () => {
     const home = mkdtempSync(join(tmpdir(), "docode-drop-"));
     const wire = line(home);
     const asked = start(wire.link, "build", "sleep 0.2; echo built", 10_000);
-    await expect.poll(() => existsSync(join(home, ".do-code/jobs/agent-1/build/pid"))).toBe(true);
+    await expect
+      .poll(() => existsSync(join(home, ".bb-box/daemon/here/jobs/agent-1/build/pid")))
+      .toBe(true);
     // The daemon restarted and connected again, the server never told the old one was gone.
     wire.replace(true);
     expect(await asked).toMatchObject({ state: "exited", output: "built\n" });
@@ -170,7 +174,9 @@ describe("a job asked about while the connection drops", () => {
     const wire = line(home, { reconnectMs: 300 });
     const began = Date.now();
     const asked = start(wire.link, "build", "sleep 5", 60_000);
-    await expect.poll(() => existsSync(join(home, ".do-code/jobs/agent-1/build/pid"))).toBe(true);
+    await expect
+      .poll(() => existsSync(join(home, ".bb-box/daemon/here/jobs/agent-1/build/pid")))
+      .toBe(true);
     wire.drop();
     await expect(asked).rejects.toMatchObject({
       code: "disconnected",
@@ -188,7 +194,12 @@ describe("a job asked about while the connection drops", () => {
     // A daemon slow to answer, and a link that would give it a minute.
     const slow = new DaemonCore(
       {
-        ...nodeDaemonIO({ home, dir: join(home, ".do-code"), audit: () => {}, shell: "sh" }),
+        ...nodeDaemonIO({
+          home,
+          dir: join(home, ".bb-box/daemon/here"),
+          audit: () => {},
+          shell: "sh",
+        }),
         stat: () => new Promise(() => {}),
       },
       () => true,

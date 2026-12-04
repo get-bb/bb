@@ -172,7 +172,7 @@ describe("ending access ends the work", () => {
     await gone(7201, 7202, 7203);
     await waitUntil(() => daemon.child.exitCode !== null, 15_000);
     expect(daemon.output()).toMatch(/removed/);
-    expect(existsSync(join(daemon.home, ".do-code", "daemon.json"))).toBe(false);
+    expect(existsSync(join(daemon.folder, "daemon.json"))).toBe(false);
     // A thread that follows its command is told what happened.
     expect(
       await viaAda.call("exec.follow", { machine: box.id, run: "r7202", waitMs: 0 }),
@@ -390,8 +390,8 @@ describe("ending access ends the work", () => {
   });
 
   test("stopping bb box stops the server's computer's own jobs at once, and nothing else of the user's that runs from the same home", async () => {
-    // The user who runs bb box has run another daemon from the same home: its jobs are in
-    // ~/.do-code/jobs too, thousands of them over time, and one runs now.
+    // The user who runs bb box runs Do Code's own daemon from the same home: its jobs are in
+    // ~/.do-code/jobs, thousands of them over time, and one runs now.
     const home = realpathSync(mkdtempSync(join(tmpdir(), "bb-box-test-home-")));
     const theirs = join(home, ".do-code", "jobs", "their-scope");
     for (let i = 0; i < 5000; i++) {

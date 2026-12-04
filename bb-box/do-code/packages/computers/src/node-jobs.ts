@@ -7,8 +7,13 @@ import type { JobFollowed, JobState, SandboxJobs } from "@do-code/sandbox";
 import { RUN_FROM_FD3, startFailure, workingDirectoryProblem } from "@do-code/sandbox/node-shell";
 
 export type NodeJobsOptions = {
-  /** Where the folders of jobs are kept, under `.do-code/jobs`. */
+  /** Where a job runs when it is not told where. */
   readonly home: string;
+  /**
+   * Where the folders of jobs are kept: in the daemon's own folder (`<its folder>/jobs`), never
+   * a folder another program keeps its own in.
+   */
+  readonly root: string;
   /** The shell commands run in. Default `bash`. */
   readonly shell?: string;
   /** Where a path that does not start at the root starts. */
@@ -17,8 +22,7 @@ export type NodeJobsOptions = {
   readonly logCapBytes?: number;
   /**
    * The file this daemon writes the folder of each job it starts to, one a line: `stopAll` stops
-   * those and no others. The daemon's own, in its own folder: another daemon run from the same
-   * home keeps its jobs in the same `.do-code/jobs`, and they are not this one's to stop.
+   * those and no others, even if another daemon was given the same `root`.
    */
   readonly record: string;
 };
@@ -337,9 +341,9 @@ export function nodeJobs(options: NodeJobsOptions): NodeJobs {
     return { ...stands, output: note + bytes.toString("utf8"), next: size, kept };
   };
 
-  const root = path.join(options.home, ".do-code", "jobs");
-  // Only what this daemon started, by its record: never every folder under `.do-code/jobs`,
-  // which another daemon of the same home shares, and which can hold tens of thousands.
+  const root = options.root;
+  // Only what this daemon started, by its record: never every folder under its jobs folder,
+  // which can hold tens of thousands.
   const stopAll = async (why: string) => {
     // Outside the record's queue: a job being started waits there to be recorded.
     await Promise.all(starting.values());

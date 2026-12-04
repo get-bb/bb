@@ -113,6 +113,16 @@
                     }
                   ]
                 },
+                "jobsDir": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "online": {
                   "type": "boolean"
                 },
@@ -148,6 +158,7 @@
                 "hostname",
                 "daemon",
                 "home",
+                "jobsDir",
                 "online",
                 "capabilities",
                 "createdAt"
@@ -265,6 +276,16 @@
               }
             ]
           },
+          "jobsDir": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "online": {
             "type": "boolean"
           },
@@ -300,6 +321,7 @@
           "hostname",
           "daemon",
           "home",
+          "jobsDir",
           "online",
           "capabilities",
           "createdAt"
@@ -421,6 +443,16 @@
                   }
                 ]
               },
+              "jobsDir": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "online": {
                 "type": "boolean"
               },
@@ -456,6 +488,7 @@
               "hostname",
               "daemon",
               "home",
+              "jobsDir",
               "online",
               "capabilities",
               "createdAt"
@@ -670,6 +703,16 @@
               }
             ]
           },
+          "jobsDir": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "online": {
             "type": "boolean"
           },
@@ -705,6 +748,7 @@
           "hostname",
           "daemon",
           "home",
+          "jobsDir",
           "online",
           "capabilities",
           "createdAt"
@@ -860,6 +904,16 @@
               }
             ]
           },
+          "jobsDir": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "online": {
             "type": "boolean"
           },
@@ -895,6 +949,7 @@
           "hostname",
           "daemon",
           "home",
+          "jobsDir",
           "online",
           "capabilities",
           "createdAt"
@@ -1020,6 +1075,16 @@
               }
             ]
           },
+          "jobsDir": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "online": {
             "type": "boolean"
           },
@@ -1055,6 +1120,7 @@
           "hostname",
           "daemon",
           "home",
+          "jobsDir",
           "online",
           "capabilities",
           "createdAt"

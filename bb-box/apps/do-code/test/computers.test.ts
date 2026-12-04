@@ -199,8 +199,8 @@ describe("a member's own computer", () => {
       ["jobs.start", { scope: "ro", id: "ro", command: "true", lifeMs: 60_000, waitMs: 0 }],
       ["files.write", { path: at("ro.txt"), data: "" }],
       ["files.mkdir", { path: at("ro"), recursive: true }],
-      ["files.remove", { path: at(".do-code"), recursive: true, force: true }],
-      ["files.rename", { path: at(".do-code"), to: at("moved") }],
+      ["files.remove", { path: at(".bb-box"), recursive: true, force: true }],
+      ["files.rename", { path: at(".bb-box"), to: at("moved") }],
       ["files.stage", { path: at("ro.txt"), size: 1 }],
     ];
     for (const [op, input] of writing) {

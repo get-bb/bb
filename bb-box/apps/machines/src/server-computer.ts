@@ -13,8 +13,9 @@
  * once has her command run here. After that it is answered at once, the computer offline if it
  * is, as any other.
  *
- * The daemon keeps what it is told in `server-daemon/` in Machines' data folder (not `~/.do-code`,
- * where a daemon its owner runs for something else keeps its own), and writes its log there. It
+ * The daemon keeps everything of its own in `server-daemon/` in Machines' data folder (its config,
+ * jobs, log and audit; `BB_BOX_DAEMON_DIR`), nothing under the user's home: not `~/.do-code`, where
+ * Do Code's own daemon may live, nor `~/.bb-box`, where one paired with another bb box may. It
  * runs as the user who started bb box, so every command run on this machine does.
  *
  * **A stop of bb box leaves nothing of it running.** The daemon is a process group of its own,
@@ -24,9 +25,9 @@
  * stopped.]" and its end is written down, which the app that watched it is told at the next
  * start. It waits for that at most `STOP_ALL_MS`, then kills the daemon, whose worker ends with
  * it. The daemon stops the jobs it started (its record, `jobs-started` in its folder), not every
- * folder under the user's `~/.do-code/jobs`, where another daemon of the same user keeps its own:
- * so it is done in a moment, and leaves theirs running. A Machines that ended without stopping (killed) ends the daemon it left at its next start,
- * by its process id (`SIGTERM`): its commands and terminals end, its jobs carry on.
+ * folder of its jobs: so it is done in a moment. A Machines that ended without stopping (killed)
+ * ends the daemon it left at its next start, by its process id (`SIGTERM`): its commands and
+ * terminals end, its jobs carry on.
  */
 import { followJoins, members } from "@bb-box/app-kit";
 import { type ChildProcess, spawn } from "node:child_process";
@@ -133,10 +134,10 @@ export class ServerComputer extends Context.Service<ServerComputer, ServerComput
         );
         const env: Record<string, string | undefined> = {
           ...Object.fromEntries(own),
-          DOCODE_DAEMON_DIR: folder,
-          DOCODE_SERVER: settings.localOpenUrl,
-          DOCODE_DAEMON_STOP_ALL_WHY: "Stopped when the server stopped.",
-          ...(carryOn ? {} : { DOCODE_ENROLL_TOKEN: links.enrollToken(id) }),
+          BB_BOX_DAEMON_DIR: folder,
+          BB_BOX_SERVER: settings.localOpenUrl,
+          BB_BOX_DAEMON_STOP_ALL_WHY: "Stopped when the server stopped.",
+          ...(carryOn ? {} : { BB_BOX_ENROLL_TOKEN: links.enrollToken(id) }),
         };
         const log = openSync(join(folder, "daemon.log"), "a", 0o600);
         let started: ChildProcess;

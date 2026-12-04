@@ -20,11 +20,11 @@ function shell(body: string): { path: string; asked: string } {
 
 describe("pathBetweenMarks", () => {
   it("finds the PATH among whatever else a shell printed", () => {
-    expect(pathBetweenMarks("motd\n__DOCODE_PATH__/usr/bin:/home/ada/bin__DOCODE_PATH__\n")).toBe(
+    expect(pathBetweenMarks("motd\n__BB_BOX_PATH__/usr/bin:/home/ada/bin__BB_BOX_PATH__\n")).toBe(
       "/usr/bin:/home/ada/bin",
     );
     expect(pathBetweenMarks("nothing useful")).toBeUndefined();
-    expect(pathBetweenMarks("__DOCODE_PATH____DOCODE_PATH__")).toBeUndefined();
+    expect(pathBetweenMarks("__BB_BOX_PATH____BB_BOX_PATH__")).toBeUndefined();
   });
 });
 

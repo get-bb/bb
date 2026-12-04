@@ -125,6 +125,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
               hostname?: string;
               version?: string;
               updates?: boolean;
+              jobsDir?: string;
             });
       const readOnly = (row: MachineRow) => row.read_only === 1 || hello(row).readOnly === true;
       const sharedWith = (id: string) =>
@@ -158,6 +159,7 @@ export class Operations extends Context.Service<Operations, Handlers<MachinesApi
           hostname: said.hostname ?? null,
           daemon: daemonOf(row),
           home: row.home,
+          jobsDir: typeof said.jobsDir === "string" ? said.jobsDir : null,
           online: links.online(row.id),
           capabilities: { jobs: said.jobs === true, terminals: said.terminals === true },
           createdAt: row.created_at,

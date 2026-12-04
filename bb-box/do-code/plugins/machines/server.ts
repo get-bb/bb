@@ -1284,7 +1284,7 @@ export const machinesPlugin = definePlugin({
             // Described to the model only once it loads it (`load_tools`).
             deferred: true,
             description:
-              "Put a file a person attached to a message onto a machine, so that you can open it there. `id` is the file's id, as the note with the message gives it. It is written to the machine you are working on, under the machine's home in `.do-code/attachments/<id>/` with its own name, unless `path` says where; the answer is the path it was written to. " +
+              "Put a file a person attached to a message onto a machine, so that you can open it there. `id` is the file's id, as the note with the message gives it. It is written to the machine you are working on, under the machine's home in `.bb-box/attachments/<id>/` with its own name, unless `path` says where; the answer is the path it was written to. " +
               "You cannot look at a file such as a video, a PDF or an archive directly: save it, then read it with the programs the machine has (ffmpeg or ffprobe for a video's frames and details, pdftotext, unzip and so on).",
             parameters: Type.Object({
               id: Type.String({ description: "The attached file's id" }),
@@ -1329,7 +1329,7 @@ export const machinesPlugin = definePlugin({
               const asked = typeof input.path === "string" ? input.path.trim() : "";
               const path =
                 asked === ""
-                  ? `${target.sandbox.home.replace(/\/$/, "")}/.do-code/attachments/${id}/${attachmentFileName(name)}`
+                  ? `${target.sandbox.home.replace(/\/$/, "")}/.bb-box/attachments/${id}/${attachmentFileName(name)}`
                   : within(target, asked);
               const directory = path.slice(0, path.lastIndexOf("/"));
               try {
