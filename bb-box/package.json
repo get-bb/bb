@@ -14,6 +14,7 @@
     "test": "pnpm -r --if-present --filter '!./do-code/**' test",
     "check:do-code": "node do-code/check.ts",
     "check:do-code-web": "node do-code/check-web.ts",
+    "check:do-code-web:all": "node do-code/check-web.ts --all-engines",
     "check:all": "node check-all.ts"
   },
   "devDependencies": {

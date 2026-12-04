@@ -8,10 +8,12 @@
 import { defineConfig } from "vite-plus";
 import "vite-plus/test/config";
 
+import { engines } from "../../../../../platform/test/engines.ts";
+
 export default defineConfig({
   test: {
     root: import.meta.dirname,
-    include: ["*.test.ts"],
+    include: ["inbox.test.ts", ...engines.map((engine) => `join-${engine}.test.ts`)],
     environment: "node",
     testTimeout: 180_000,
     hookTimeout: 180_000,
