@@ -113,7 +113,10 @@ function echoAnswer(context: ScriptContext): AssistantMessage {
   }
   const titled = /^You create concise titles[\s\S]*?\nTask:\n(.+)/u.exec(said);
   if (titled?.[1] !== undefined) {
-    return fauxAssistantMessage(`Echo title: ${titled[1].trim()}`);
+    const later = /\nLater messages from the user[^\n]*\n- (.+)/u.exec(said);
+    return fauxAssistantMessage(
+      `Echo title: ${(later?.[1] ?? titled[1]).trim()}`,
+    );
   }
   if (/^\/content\b/mu.test(said)) {
     return fauxAssistantMessage(contentOf(context));

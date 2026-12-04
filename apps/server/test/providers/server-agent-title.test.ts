@@ -9,8 +9,10 @@ import {
 import {
   api,
   createServerPlacedThread,
+  send,
   waitFor,
   waitForStatus,
+  waitForTimeline,
 } from "../helpers/server-placed.js";
 import {
   createTestAppHarness,
@@ -84,6 +86,22 @@ describe("a generated title for a thread of the server agent", () => {
     );
     expect(named.titleFallback).toBe(TASK);
     await waitForStatus(harness, thread.id, "idle", SLOW);
+    await send(harness, thread.id, "now chart the regional split as well");
+    await waitForTimeline(
+      harness,
+      thread.id,
+      "now chart the regional split as well",
+      SLOW,
+    );
+    await waitForStatus(harness, thread.id, "idle", SLOW);
+    const renamed = await api<TitledThread>(
+      harness,
+      "POST",
+      `/threads/${thread.id}/title/regenerate`,
+    );
+    expect(renamed.title).toBe(
+      "Echo title: now chart the regional split as well",
+    );
     expect(harness.db.select().from(hosts).all()).toEqual([]);
   }, 60_000);
 
