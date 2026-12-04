@@ -473,6 +473,33 @@ README's "The bb box from a thread"):
 - **The guide's last gap** says which commands are given the variables.
 - **The end-to-end test** is `apps/do-code/test/deploy.test.ts`.
 
+**Built: piece 9** (`apps/do-code/src/box-tools.ts`, owned by the plugin in
+`box.ts`; its README's "The box's own tools"; the test
+`apps/do-code/test/connect.test.ts`). Every thread has the MCP server's three
+tools from its first turn, as the thread's person, with the same token as its
+commands. Decided as it was built:
+
+- **Named `box_list_apis`, `box_describe_api`, `box_call_operation`**, which
+  no connector's tool can be (theirs are `<connector>__<tool>`) and no tool of
+  Do Code's is. Their descriptions and the server's instructions (the prompt
+  section `bb-box`) are the server's, with the names changed to these.
+- **On every computer or none,** a member's thread on a shared computer
+  included: the token stays in Do Code's process, in no tool's arguments and
+  no result.
+- **Reached on the loopback address** (`BB_PLATFORM_URL + "/mcp"`) with
+  pi-mcp's client, not through the connectors' guarded fetch. The token is
+  asked for at each request; a `401` forgets it and the request goes once more
+  with a new one.
+- **Asked once per process:** the instructions and the tools, by the first
+  thread that has a message. Once per thread: a client, at its first call.
+  Each call: one `tools/call`.
+- **Rules as for a connector's tools:** allowed unless a rule in Tools
+  settings says otherwise, a rule per tool. Listing and describing are not
+  made easier than calling, nor calling harder: the owner can make
+  `box_call_operation` ask first alone.
+- **The work log names a call by app and operation** ("Call Jot: add"), from the
+  app's name a listing gave, kept in the call's details.
+
 **Built: piece 11** (`platform/src/git.ts` the door and the hook,
 `platform/src/repos.ts` the repositories; protocol page 2, "An app's git
 repository", has the contract). `<box>/git/<id>.git`, git's smart HTTP

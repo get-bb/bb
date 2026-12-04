@@ -269,6 +269,11 @@ API, or one operation of it, with its input and output schemas, and `call_operat
 operation with its input. A refusal comes back as a tool error that names it and says why. An app
 needs no tools of its own: its API is there as soon as its install has answered.
 
+In a Do Code thread on this box the three are already there, as `box_list_apis`,
+`box_describe_api` and `box_call_operation`, acting as the thread's person, on any computer or
+none: use them to find an app's operations and call them. The commands' variables are for what
+the tools do not carry: a file's bytes, a raw route, `git push` and the install route.
+
 ## Not available yet
 
 - Building on the box: deploy what runs as it is (no `npm install`, no build command).

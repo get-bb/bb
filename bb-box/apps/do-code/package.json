@@ -15,7 +15,8 @@
     "@do-code/protocol": "workspace:*",
     "@do-code/sandbox": "workspace:*",
     "@do-code/server": "workspace:*",
-    "@do-code/shared": "workspace:*"
+    "@do-code/shared": "workspace:*",
+    "@earendil-works/pi-mcp": "catalog:backend"
   },
   "devDependencies": {
     "@earendil-works/pi-ai": "catalog:backend",

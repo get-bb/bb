@@ -136,6 +136,30 @@ that runs real programs: the three variables, what may be called (`apis`), how t
 operation, and the guide the box serves, which says how to write and deploy an app and is to be
 read first. It says what to tell the person when there is no token, and never asks for one.
 
+### The box's own tools
+
+The same plugin connects every thread to the box's MCP server (`src/box-tools.ts`), so the
+agent has the box's three tools from its first turn, as `box_list_apis`, `box_describe_api` and
+`box_call_operation`, with the server's own descriptions and its instructions as the prompt
+section `bb-box` (the tools' names in them changed to these). It is not a connector: nobody adds,
+signs in to or removes it, and Settings' connectors do not list it.
+
+Do Code's backend reaches it on the platform's loopback address (`BB_PLATFORM_URL + "/mcp"`),
+not through the connectors' guarded fetch, with `Authorization: Bearer` and the thread's token
+above, asked for at each request: a renewed token is the one the next request sends, and a
+request refused `401` (an ended token) forgets it and is sent once more with a new one. The
+token never leaves this process, so every thread has the tools, on any computer or none, a
+member's on a computer shared with her included. The server's instructions and tools are asked
+for once per process (by the first thread that has a message, with its token); each thread
+opens its own client at its first call; each call is one `tools/call`. A refusal is the tool's
+result marked as an error, with the platform's text as it is (`Forbidden: Only the owner has
+...`). The work log names a call by the app and the operation (`Call Jot: add`), from the app's name
+the listing gave (the call's `details.app`).
+
+The tools answer to the workspace's tool rules as a connector's tools do: allowed unless a rule
+says otherwise, and a rule set on one by name (`tool:box_call_operation`, say) holds for it alone,
+so calling can ask first while listing and describing do not.
+
 ## Tests
 
 `pnpm test` here starts a real platform (the platform's own test helpers) with this app in it:
@@ -159,5 +183,6 @@ a stand-in MCP server), schedules and one that
 comes due while the backend is down, the answers to the agent's questions and requests for
 secrets, and what keep-going has spent. A thread deploys the starter, renamed, with nothing but
 the variables its commands are given, a member's thread is refused, and its token ends with it
-(`deploy.test.ts`); git sends the token to the box's repositories only (`box-env.test.ts`). Do Code's own tests are `pnpm check:do-code` at the top; the page on this backend, in
+(`deploy.test.ts`); git sends the token to the box's repositories only (`box-env.test.ts`); every
+thread has the box's own tools, on any computer or none, as its person (`connect.test.ts`). Do Code's own tests are `pnpm check:do-code` at the top; the page on this backend, in
 three browsers, is `do-code/apps/web/test/frame/join.test.ts`, run by `pnpm check:do-code-web`.

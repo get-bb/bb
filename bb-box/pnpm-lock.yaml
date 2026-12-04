@@ -190,6 +190,9 @@ importers:
       '@do-code/shared':
         specifier: workspace:*
         version: link:../../do-code/packages/shared
+      '@earendil-works/pi-mcp':
+        specifier: catalog:backend
+        version: 1.7.0
     devDependencies:
       '@earendil-works/pi-ai':
         specifier: catalog:backend
