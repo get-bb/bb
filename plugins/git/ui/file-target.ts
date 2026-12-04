@@ -1,83 +1,79 @@
 import { getRelativeHostPath, joinHostPath } from "@bb/domain";
 import type { ExperimentalLiveFileTarget } from "@get-bb/plugin-sdk/app";
 import { locateGitDiffRepoPath, type GitDiffRepo } from "../contract.js";
+import type { GitEnvironmentDetails } from "./queries.js";
 
 type GitRepoLocation = Pick<GitDiffRepo, "label" | "rootPath">;
+
+interface GitFileTargetArgs {
+  environmentId: string;
+  path: string;
+  repos: readonly GitRepoLocation[];
+  environment: GitEnvironmentDetails | null;
+}
+
+type GitFileLocation =
+  | { kind: "workspace"; path: string }
+  | { kind: "host"; hostId: string; path: string };
+
+function locateGitFile({
+  path,
+  repos,
+  environment,
+}: Omit<GitFileTargetArgs, "environmentId">): GitFileLocation {
+  const located = locateGitDiffRepoPath(repos, path);
+  if (located === null || environment === null) {
+    return { kind: "workspace", path };
+  }
+  const absolutePath = joinHostPath({
+    rootPath: located.repo.rootPath,
+    relativePath: located.relativePath,
+  });
+  if (absolutePath === null) return { kind: "workspace", path };
+  const workspacePath = getRelativeHostPath({
+    rootPath: environment.path,
+    candidatePath: absolutePath,
+  });
+  if (workspacePath !== null && workspacePath.length > 0) {
+    return { kind: "workspace", path: workspacePath };
+  }
+  return { kind: "host", hostId: environment.hostId, path: absolutePath };
+}
 
 export function resolveGitFilePathRoot(args: {
   path: string;
   repos: readonly GitRepoLocation[];
   workspacePath: string | null;
 }): string | null {
-  if (args.repos.length > 0) {
-    const located = locateGitDiffRepoPath(args.repos, args.path);
-    if (located !== null && located.repo.label.length === 0) {
-      return located.repo.rootPath;
-    }
+  const located = locateGitDiffRepoPath(args.repos, args.path);
+  if (located !== null && located.repo.label.length === 0) {
+    return located.repo.rootPath;
   }
   return args.workspacePath;
 }
 
-export function resolveGitFileTarget(args: {
-  environmentId: string;
-  path: string;
-  repos: readonly GitRepoLocation[];
-  workspacePath: string | null;
-  hostId: string | null;
-  experimental_ref?: string;
-}): ExperimentalLiveFileTarget {
-  const {
-    environmentId,
-    path,
-    repos,
-    workspacePath,
-    hostId,
-    experimental_ref,
-  } = args;
-  const refFields = experimental_ref === undefined ? {} : { experimental_ref };
-
-  if (repos.length > 0) {
-    const located = locateGitDiffRepoPath(repos, path);
-    if (located !== null) {
-      const absolutePath = joinHostPath({
-        rootPath: located.repo.rootPath,
-        relativePath: located.relativePath,
-      });
-      if (absolutePath !== null) {
-        const relativeToWorkspace =
-          workspacePath === null
-            ? null
-            : getRelativeHostPath({
-                rootPath: workspacePath,
-                candidatePath: absolutePath,
-              });
-        if (relativeToWorkspace !== null && relativeToWorkspace.length > 0) {
-          return {
-            kind: "workspace",
-            environmentId,
-            path: relativeToWorkspace,
-            ...refFields,
-          };
-        }
-        if (
-          hostId !== null &&
-          hostId.length > 0 &&
-          experimental_ref === undefined
-        ) {
-          return {
-            kind: "host",
-            hostId,
-            path: absolutePath,
-          };
-        }
+export function resolveGitFileTarget(
+  args: GitFileTargetArgs,
+): ExperimentalLiveFileTarget {
+  const location = locateGitFile(args);
+  return location.kind === "workspace"
+    ? {
+        kind: "workspace",
+        environmentId: args.environmentId,
+        path: location.path,
       }
-    }
-  }
+    : location;
+}
 
+export function resolveGitFileTargetAtRef(
+  args: GitFileTargetArgs & { ref: string },
+): ExperimentalLiveFileTarget | null {
+  const location = locateGitFile(args);
+  if (location.kind === "host") return null;
   return {
     kind: "workspace",
-    environmentId,
-    path,
-    ...refFields,
+    environmentId: args.environmentId,
+    path: location.path,
+    experimental_ref: args.ref,
   };
 }

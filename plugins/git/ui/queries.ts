@@ -35,11 +35,11 @@ export function useShowCommitButton(): boolean {
 }
 
 export interface GitEnvironmentDetails {
-  path: string | null;
-  hostId: string | null;
+  path: string;
+  hostId: string;
 }
 
-const environmentDetailsCache = new Map<string, GitEnvironmentDetails>();
+const environmentDetailsCache = new Map<string, GitEnvironmentDetails | null>();
 
 export function useEnvironmentDetails(
   environmentId: string,
@@ -57,11 +57,10 @@ export function useEnvironmentDetails(
     let cancelled = false;
     sdk.environments.get({ environmentId }).then(
       (environment) => {
-        const details: GitEnvironmentDetails = {
-          path: environment.path,
-          hostId:
-            typeof environment.hostId === "string" ? environment.hostId : null,
-        };
+        const details =
+          environment.path === null
+            ? null
+            : { path: environment.path, hostId: environment.hostId };
         environmentDetailsCache.set(environmentId, details);
         if (!cancelled) setLoaded({ environmentId, details });
       },
@@ -74,10 +73,6 @@ export function useEnvironmentDetails(
   return loaded.environmentId === environmentId
     ? loaded.details
     : (environmentDetailsCache.get(environmentId) ?? null);
-}
-
-export function useWorkspacePath(environmentId: string): string | null {
-  return useEnvironmentDetails(environmentId)?.path ?? null;
 }
 
 export function useGitRepos(environmentId: string | null, enabled = true) {

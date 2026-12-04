@@ -90,6 +90,10 @@ vi.mock("./DiffFileCard.js", () => ({
 }));
 
 const ENVIRONMENT_ID = "env-1";
+
+function resolveWorkspaceFileTarget(path: string) {
+  return { kind: "workspace" as const, environmentId: ENVIRONMENT_ID, path };
+}
 const TARGET: WorkspaceDiffTarget = { type: "uncommitted" };
 
 type Handlers = Partial<PluginRpcTestHandlers<typeof gitRpcContract>>;
@@ -114,6 +118,7 @@ function renderPanel(
       <DiffFilesPanel
         environmentId={ENVIRONMENT_ID}
         target={TARGET}
+        resolveFileTarget={resolveWorkspaceFileTarget}
         diffIdentity="env-1:uncommitted"
         files={next.files}
         repos={next.repos ?? []}
@@ -437,6 +442,7 @@ it("requests an edited file and a newly added file in one batch", async () => {
       <DiffFilesPanel
         environmentId={ENVIRONMENT_ID}
         target={TARGET}
+        resolveFileTarget={resolveWorkspaceFileTarget}
         diffIdentity="env-1:uncommitted"
         files={current}
         repos={[]}

@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { resolveGitFilePathRoot, resolveGitFileTarget } from "./file-target.js";
+import {
+  resolveGitFilePathRoot,
+  resolveGitFileTarget,
+  resolveGitFileTargetAtRef,
+} from "./file-target.js";
 
 describe("resolveGitFileTarget", () => {
   const subdirRepo = [{ label: "", rootPath: "/code/app" }];
+  const subdirEnvironment = { path: "/code/app/frontend", hostId: "host-1" };
 
   it("strips the subdirectory prefix for files inside the workspace", () => {
     expect(
@@ -10,8 +15,7 @@ describe("resolveGitFileTarget", () => {
         environmentId: "env-1",
         path: "frontend/src/App.vue",
         repos: subdirRepo,
-        workspacePath: "/code/app/frontend",
-        hostId: "host-1",
+        environment: subdirEnvironment,
       }),
     ).toEqual({
       kind: "workspace",
@@ -26,8 +30,7 @@ describe("resolveGitFileTarget", () => {
         environmentId: "env-1",
         path: "backend/api.py",
         repos: subdirRepo,
-        workspacePath: "/code/app/frontend",
-        hostId: "host-1",
+        environment: subdirEnvironment,
       }),
     ).toEqual({
       kind: "host",
@@ -36,33 +39,15 @@ describe("resolveGitFileTarget", () => {
     });
   });
 
-  it("preserves experimental_ref for workspace files", () => {
-    expect(
-      resolveGitFileTarget({
-        environmentId: "env-1",
-        path: "frontend/src/Removed.vue",
-        repos: subdirRepo,
-        workspacePath: "/code/app/frontend",
-        hostId: "host-1",
-        experimental_ref: "HEAD",
-      }),
-    ).toEqual({
-      kind: "workspace",
-      environmentId: "env-1",
-      path: "src/Removed.vue",
-      experimental_ref: "HEAD",
-    });
-  });
-
   it("handles Windows subdirectory paths", () => {
     const windowsRepos = [{ label: "", rootPath: "C:\\code\\app" }];
+    const environment = { path: "C:\\code\\app\\frontend", hostId: "host-win" };
     expect(
       resolveGitFileTarget({
         environmentId: "env-win",
         path: "frontend/src/App.vue",
         repos: windowsRepos,
-        workspacePath: "C:\\code\\app\\frontend",
-        hostId: "host-win",
+        environment,
       }),
     ).toEqual({
       kind: "workspace",
@@ -74,8 +59,7 @@ describe("resolveGitFileTarget", () => {
         environmentId: "env-win",
         path: "backend/api.py",
         repos: windowsRepos,
-        workspacePath: "C:\\code\\app\\frontend",
-        hostId: "host-win",
+        environment,
       }),
     ).toEqual({
       kind: "host",
@@ -93,14 +77,47 @@ describe("resolveGitFileTarget", () => {
           { label: "", rootPath: "/work/app" },
           { label: "../shared", rootPath: "/work/shared" },
         ],
-        workspacePath: "/work/app",
-        hostId: "host-1",
+        environment: { path: "/work/app", hostId: "host-1" },
       }),
     ).toEqual({
       kind: "host",
       hostId: "host-1",
       path: "/work/shared/notes.md",
     });
+  });
+});
+
+describe("resolveGitFileTargetAtRef", () => {
+  const subdirRepo = [{ label: "", rootPath: "/code/app" }];
+  const subdirEnvironment = { path: "/code/app/frontend", hostId: "host-1" };
+
+  it("reads workspace files at the ref by their workspace path", () => {
+    expect(
+      resolveGitFileTargetAtRef({
+        environmentId: "env-1",
+        path: "frontend/src/Removed.vue",
+        repos: subdirRepo,
+        environment: subdirEnvironment,
+        ref: "HEAD",
+      }),
+    ).toEqual({
+      kind: "workspace",
+      environmentId: "env-1",
+      path: "src/Removed.vue",
+      experimental_ref: "HEAD",
+    });
+  });
+
+  it("has no target for files outside the workspace", () => {
+    expect(
+      resolveGitFileTargetAtRef({
+        environmentId: "env-1",
+        path: "backend/removed.py",
+        repos: subdirRepo,
+        environment: subdirEnvironment,
+        ref: "HEAD",
+      }),
+    ).toBeNull();
   });
 });
 

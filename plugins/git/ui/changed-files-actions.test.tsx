@@ -18,6 +18,18 @@ function Harness({ environmentId }: { environmentId: string }) {
   const actions = useChangedFileActions(environmentId);
   const files: WorkspaceFileStatus[] = [
     {
+      path: "frontend/src/Old.vue",
+      status: "D",
+      insertions: 0,
+      deletions: 1,
+    },
+    {
+      path: "backend/old.py",
+      status: "D",
+      insertions: 0,
+      deletions: 1,
+    },
+    {
       path: "frontend/src/New.vue",
       status: "A",
       insertions: 1,
@@ -38,9 +50,9 @@ function Harness({ environmentId }: { environmentId: string }) {
     stats: {
       files,
       insertions: 2,
-      deletions: 0,
+      deletions: 2,
       lineStatsComplete: true,
-      fileCount: 2,
+      fileCount: 4,
     },
   };
   return (
@@ -51,7 +63,7 @@ function Harness({ environmentId }: { environmentId: string }) {
 }
 
 describe("useChangedFileActions in a git subdirectory", () => {
-  it("opens added files using workspace-relative or host targets", async () => {
+  it("opens files using workspace-relative, host, or diff targets", async () => {
     const rpc: Partial<PluginRpcTestHandlers<typeof gitRpcContract>> = {
       repos: () => ({
         repos: [{ label: "", rootPath: "/code/app", source: "main" }],
@@ -83,6 +95,8 @@ describe("useChangedFileActions in a git subdirectory", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /New\.vue/ }));
     fireEvent.click(screen.getByRole("button", { name: /api\.py/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Old\.vue/ }));
+    fireEvent.click(screen.getByRole("button", { name: /old\.py/ }));
 
     expect(rendered.navigateCalls).toEqual([
       {
@@ -106,6 +120,26 @@ describe("useChangedFileActions in a git subdirectory", () => {
           },
           location: null,
         },
+      },
+      {
+        method: "experimental_openFilePreview",
+        options: {
+          target: {
+            kind: "workspace",
+            environmentId: "env-changed-sub",
+            path: "src/Old.vue",
+            experimental_ref: "HEAD",
+          },
+          location: null,
+        },
+      },
+    ]);
+    expect(rendered.experimental_panelCalls).toEqual([
+      {
+        method: "openTab",
+        options: expect.objectContaining({
+          target: { kind: "file", path: "backend/old.py" },
+        }),
       },
     ]);
   });

@@ -143,9 +143,8 @@ function EnvironmentDiffTab({
   const navigate = useBbNavigate();
   const status = useGitStatus(environmentId);
   const isLive = useTabVisible();
-  const environmentDetails = useEnvironmentDetails(environmentId);
-  const workspacePath = environmentDetails?.path ?? null;
-  const hostId = environmentDetails?.hostId ?? null;
+  const environment = useEnvironmentDetails(environmentId);
+  const workspacePath = environment?.path ?? null;
   const mergeBase = useMergeBase(environmentId, status.workspace, {
     loadOptions: isLive,
   });
@@ -195,35 +194,33 @@ function EnvironmentDiffTab({
       diffFilesResponse?.outcome === "available" ? diffFilesResponse.repos : [],
     [diffFilesResponse],
   );
+  const resolveFileTarget = useCallback(
+    (path: string) =>
+      resolveGitFileTarget({
+        environmentId,
+        path,
+        repos: diffRepos,
+        environment,
+      }),
+    [diffRepos, environment, environmentId],
+  );
   const openFileInEditor = useCallback(
     (path: string) => {
       navigate.experimental_openFileExternally({
-        target: resolveGitFileTarget({
-          environmentId,
-          path,
-          repos: diffRepos,
-          workspacePath,
-          hostId,
-        }),
+        target: resolveFileTarget(path),
         location: null,
       });
     },
-    [diffRepos, environmentId, hostId, navigate, workspacePath],
+    [navigate, resolveFileTarget],
   );
   const openFilePreview = useCallback(
     (path: string) => {
       navigate.experimental_openFilePreview({
-        target: resolveGitFileTarget({
-          environmentId,
-          path,
-          repos: diffRepos,
-          workspacePath,
-          hostId,
-        }),
+        target: resolveFileTarget(path),
         location: null,
       });
     },
-    [diffRepos, environmentId, hostId, navigate, workspacePath],
+    [navigate, resolveFileTarget],
   );
   const isPendingPathSettled =
     pendingScrollPath !== null &&
@@ -382,7 +379,7 @@ function EnvironmentDiffTab({
           onOpenFilePreview={openFilePreview}
           pendingGitDiffScrollPath={pendingScrollPath}
           workspaceRootPath={workspacePath}
-          hostId={hostId}
+          resolveFileTarget={resolveFileTarget}
         />
       </div>
     </div>
