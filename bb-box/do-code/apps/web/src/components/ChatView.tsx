@@ -12,6 +12,7 @@ import { resolvePathLinkTarget } from "@do-code/shared/fileLinks";
 import { ChatCanvas } from "./chat/ChatCanvas";
 import { usageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
 import { flag, sendLine, wordsGivenBack, type Flag, type Pressed } from "./chat/sendWhenFree";
+import { modeSwitchOf, type ModeSwitch } from "./chat/modeSwitch";
 import {
   isThreadWokeUnseen,
   resolveBackgroundDraftWorkspaceOptions,
@@ -447,6 +448,9 @@ type HeldSend = {
   /** The composer it was taken from, and is given back to. */
   readonly target: ScopedThreadRef | DraftId;
 };
+
+const noModeWriterSubscribe = () => () => {};
+const noModeWriterShown = () => null;
 
 /** do-code: the queued rows with the sends that wait (sendWhenFree) after them, each shown once. */
 function withHeldSends(
@@ -1431,24 +1435,19 @@ export default function ChatView(props: ChatViewProps) {
     return items;
   })() as ComposerBannerStackItem[];
   // do-code: plan mode is the thread's own (its `interactionMode`), switched by its creator; a
-  // draft holds the mode its thread is made with. A switch shows at once, until the thread says.
-  const [switchedMode, setSwitchedMode] = useState<{
-    threadKey: string;
-    mode: ProviderInteractionMode;
-    from: ProviderInteractionMode;
-  } | null>(null);
+  // draft holds the mode its thread is made with. A thread's switches go through its one writer
+  // (modeSwitch.ts): in order, the last one pressed shown until the thread says it.
   const threadInteractionMode: ProviderInteractionMode = activeThread?.interactionMode ?? "default";
-  const interactionMode: ProviderInteractionMode =
-    switchedMode !== null &&
-    switchedMode.threadKey === routeThreadKey &&
-    switchedMode.from === threadInteractionMode
-      ? switchedMode.mode
-      : threadInteractionMode;
-  // Once the thread says the mode it was switched to, it is the thread's to say from then on (the
-  // backend puts it back to building when a plan is carried out).
+  const modeWriter: ModeSwitch<ProviderInteractionMode> | null =
+    serverThread !== null && !isLocalDraftThread ? modeSwitchOf(serverThread.id) : null;
+  const switchedMode = useSyncExternalStore(
+    modeWriter?.subscribe ?? noModeWriterSubscribe,
+    modeWriter?.shown ?? noModeWriterShown,
+  );
+  const interactionMode: ProviderInteractionMode = switchedMode ?? threadInteractionMode;
   useEffect(() => {
-    if (switchedMode !== null && switchedMode.mode === threadInteractionMode) setSwitchedMode(null);
-  }, [switchedMode, threadInteractionMode]);
+    modeWriter?.observe(threadInteractionMode);
+  }, [modeWriter, threadInteractionMode]);
   const phase = derivePhase(activeRuntime);
   const serverThreadId = serverThread?.id;
   const setThreadError = makeThreadErrorSetter({
@@ -2294,21 +2293,34 @@ export default function ChatView(props: ChatViewProps) {
     if (isLocalDraftThread) {
       setComposerDraftInteractionMode(composerDraftTarget, mode);
       setDraftThreadContext(composerDraftTarget, { interactionMode: mode });
-    } else if (serverThread) {
-      // do-code: Plan or Build is the thread's at once, told when it is switched and only then; a
-      // message says nothing of it.
+    } else if (serverThread && modeWriter) {
+      // do-code: Plan or Build is the thread's, told when it is switched and only then; a message
+      // says nothing of it, and one sent meanwhile waits for the switch (modeSwitch.ts).
       const switchedThreadId = serverThread.id;
-      setSwitchedMode({ threadKey: routeThreadKey, mode, from: threadInteractionMode });
-      void configureThread({ threadId: switchedThreadId, interactionMode: mode }).then((result) => {
-        if (result._tag !== "Failure") return;
-        setSwitchedMode(null);
-        if (isAtomCommandInterrupted(result)) return;
-        const error = squashAtomCommandFailure(result);
-        setThreadError(
-          switchedThreadId,
-          error instanceof Error ? error.message : "Plan mode could not be switched.",
-        );
-      });
+      modeWriter.switchTo(
+        mode,
+        async (switched) => {
+          const result = await configureThread({
+            threadId: switchedThreadId,
+            interactionMode: switched,
+          });
+          if (result._tag !== "Failure") return { ok: true };
+          return {
+            ok: false,
+            error: squashAtomCommandFailure(result),
+            quiet: isAtomCommandInterrupted(result),
+          };
+        },
+        (answer) => {
+          if (answer.quiet) return;
+          setThreadError(
+            switchedThreadId,
+            answer.error instanceof Error
+              ? answer.error.message
+              : "Plan mode could not be switched.",
+          );
+        },
+      );
     }
     scheduleComposerFocus();
   };
@@ -4829,7 +4841,11 @@ export default function ChatView(props: ChatViewProps) {
   });
   const onComposerSendWhenFree = useStableCallback(
     async (...[event, dispatchMode, submissionIntent]: Parameters<typeof onSend>) => {
-      const holds: ReadonlyArray<Flag> = [sendInFlightRef, sendBusyRef];
+      const holds: ReadonlyArray<Flag> = [
+        sendInFlightRef,
+        sendBusyRef,
+        ...(modeWriter ? [modeWriter.unanswered] : []),
+      ];
       const context = composerRef.current?.getSendContext();
       if (
         !heldSends.mustWait(holds) ||
