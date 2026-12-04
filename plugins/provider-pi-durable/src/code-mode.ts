@@ -82,18 +82,30 @@ export function sandboxAssets(directory: string): SandboxAssets {
   return { workerUrl: pathToFileURL(worker), wasm: loadQuickJSWasm(wasm) };
 }
 
+export function scriptTimeoutMs(
+  startedAt: number,
+  requestedMs: number | undefined,
+  now: number,
+): number {
+  const elapsed = Math.max(0, now - startedAt);
+  const left =
+    requestedMs === undefined
+      ? SCRIPT_TIMEOUT_MS - elapsed
+      : Math.min(requestedMs, SCRIPT_TIMEOUT_MAX_MS - elapsed);
+  return Math.max(1, left);
+}
+
 class LimitedSandbox extends CodemodeSandbox {
   override start(
     ...[code, options]: Parameters<CodemodeSandbox["start"]>
   ): ReturnType<CodemodeSandbox["start"]> {
-    const elapsed = Math.max(0, Date.now() - options.startedAt);
-    const timeoutMs =
-      options.timeoutMs === undefined
-        ? SCRIPT_TIMEOUT_MS - elapsed
-        : Math.min(options.timeoutMs, SCRIPT_TIMEOUT_MAX_MS - elapsed);
     return super.start(code, {
       ...options,
-      timeoutMs: Math.max(1, timeoutMs),
+      timeoutMs: scriptTimeoutMs(
+        options.startedAt,
+        options.timeoutMs,
+        Date.now(),
+      ),
     });
   }
 }
