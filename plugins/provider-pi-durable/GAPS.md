@@ -4,19 +4,17 @@ The server agent is the provider this plugin registers: an agent that runs insid
 needs no project or machine to start, and reaches machines only through tool calls. This file is
 the inventory of what it still lacks, measured against Do Code's agent, which it is modelled on.
 
-Last updated 2026-12-04. Keep it current: move an item when its state changes, and delete it
-when it ships.
+Last updated 2026-12-04 (run H). Keep it current: move an item when its state changes, and delete
+it when it ships.
 
 ## Required before this merges
 
-| Item | State |
-| --- | --- |
-| A message sent while the agent is working: steer the running turn, or queue for after it | in progress |
-| Pictures and files attached to a message | in progress |
-| A generated thread title, from bb's own title generation | in progress |
-| Sub-threads: the agent is told how to start a child thread, and is woken when it finishes | in progress |
-| Tools other plugins register with `bb.agents.registerTool`, ask-user-question included | in progress |
-| A first run against a real model provider (sign-in, a request, token renewal) | not done; every proof so far used a stand-in |
+| Item                                                                                   | State                                        |
+| -------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Pictures and files attached to a message                                               | in progress                                  |
+| A generated thread title, from bb's own title generation                               | in progress                                  |
+| Tools other plugins register with `bb.agents.registerTool`, ask-user-question included | in progress                                  |
+| A first run against a real model provider (sign-in, a request, token renewal)          | not done; every proof so far used a stand-in |
 
 ## Follow-ups
 
@@ -52,8 +50,20 @@ Agreed as later work, in rough order of value.
 - **Pages drawn in the conversation.** bb's inline-vis plugin is expected to be enough; nobody
   has tried it with this agent.
 - **Search tools.** Only `bash` and `read`; no `find`, `grep`, `glob` or `ls` of their own.
-- **Remaining restart cases.** A thread in `starting`, and a pending question, when the server
-  goes down.
+- **Remaining restart cases.** A thread in `starting` when the server goes down. A question open
+  at a restart is closed and the agent is told at the first sweep after the restart; that is
+  proven with a stand-in for the notice, not yet with the real ask-user-question plugin.
+- **A steer in the middle of a script.** In code mode one script is one model round, so a message
+  sent while a script runs is read when the whole script has ended, however long it is. Nothing
+  interrupts a script for a steer, and the model cannot check for one from inside a script.
+- **A picture or file in a steer.** A steer is sent to the model as text only until this is
+  joined with the attachments work; `piInputFor` in `src/bridge.ts` is the one place both a
+  fresh message and a steer are built.
+- **Sub-threads from direct tools.** In the mode with direct tools only there is no `bb` tool, so
+  the agent cannot start a thread and is told nothing about it. A thread started for it by
+  something else still reports to it.
+- **Waiting for a child inside a turn.** The agent is told to end its turn or go on with other
+  work; there is no tool that blocks until a child reports.
 - **Mobile and desktop apps, macOS and Windows.** Only the web app on Linux has been looked at.
 - **Deleting a conversation.** pi-durable cannot, so a deleted thread's rows stay in the
   harness file.
@@ -73,5 +83,9 @@ Agreed as later work, in rough order of value.
 - Whether API keys are checked when saved, and whether sign-out revokes at the provider.
 - Which project skill folders are read: `.bb/skills` only, as built, or also `.claude/skills`
   and `.agents/skills`.
+- A steer that the model had not read when the thread was stopped: kept and given to the model
+  with the next message, as built, or dropped.
+- Whether a message sent with "steer" in code mode should say on its bubble that it waits for the
+  script.
 - The machine shown as a prefix on a command row (`bee$ command`), and missing from a file
   change row.
