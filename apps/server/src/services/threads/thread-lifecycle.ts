@@ -1,3 +1,4 @@
+import { SERVER_PLACEMENT_HOST_ID } from "../providers/server-bridge-runtime.js";
 import {
   advanceEnvironmentProvisioning,
   providerEnvironmentHasPendingWork,
@@ -723,8 +724,9 @@ export function turnStartDeadlineSweep(
         candidate.hostId,
       );
       if (
-        daemonConnectedAt === null ||
-        now - daemonConnectedAt < TURN_START_DEADLINE_RECONNECT_GRACE_MS
+        candidate.hostId !== SERVER_PLACEMENT_HOST_ID &&
+        (daemonConnectedAt === null ||
+          now - daemonConnectedAt < TURN_START_DEADLINE_RECONNECT_GRACE_MS)
       ) {
         return;
       }
@@ -833,7 +835,11 @@ function requestThreadStopInTransaction(
       environmentId: environment.id,
       threadId: thread.id,
     });
-  if (discarded && environment.environmentProviderId !== null && selection !== null) {
+  if (
+    discarded &&
+    environment.environmentProviderId !== null &&
+    selection !== null
+  ) {
     updateThread(deps.db, deps.hub, thread.id, { environmentId: null });
     context.request.environmentIntent = {
       type: "provider",
@@ -1260,12 +1266,12 @@ export async function reconcileDaemonReportedThreads(
     hostId: args.hostId,
     statuses: ["active", "starting", "stopping", "idle", "error"],
   }).filter(
-      (thread) =>
-        running.has(thread.id) ||
-        thread.status === "active" ||
-        thread.status === "starting" ||
-        thread.status === "stopping",
-    );
+    (thread) =>
+      running.has(thread.id) ||
+      thread.status === "active" ||
+      thread.status === "starting" ||
+      thread.status === "stopping",
+  );
   const threadIds = new Set([
     ...candidates.map((thread) => thread.id),
     ...listThreadIdsWithTurnRequestsForHost(deps.db, { hostId: args.hostId }),

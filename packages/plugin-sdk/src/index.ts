@@ -9,6 +9,19 @@
  */
 export * from "./app-contract.js";
 export * from "./backend-contract.js";
+export type {
+  PluginProviderPlacement as experimental_PluginProviderPlacement,
+  PluginServerBridge as experimental_PluginServerBridge,
+  PluginServerBridgeFactory as experimental_PluginServerBridgeFactory,
+  PluginServerBridgeHost as experimental_PluginServerBridgeHost,
+  PluginServerBridgeInteractionRequest as experimental_PluginServerBridgeInteractionRequest,
+  PluginServerBridgeThreadIdentity as experimental_PluginServerBridgeThreadIdentity,
+  PluginServerBridgeThreadResumeParams as experimental_PluginServerBridgeThreadResumeParams,
+  PluginServerBridgeThreadStartParams as experimental_PluginServerBridgeThreadStartParams,
+  PluginServerBridgeThreadStopParams as experimental_PluginServerBridgeThreadStopParams,
+  PluginServerBridgeToolCallRequest as experimental_PluginServerBridgeToolCallRequest,
+  PluginServerBridgeTurnStartParams as experimental_PluginServerBridgeTurnStartParams,
+} from "./server-bridge-contract.js";
 export * from "./cli-spec.js";
 export * from "./host-contract.js";
 export type * from "./json-value.js";

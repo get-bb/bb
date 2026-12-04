@@ -197,6 +197,8 @@ export function minimalProviderRegistration(args: {
     bridgeOptions: {},
     extensionKinds: {},
     visibility: "always",
+    placement: "host",
+    serverBridge: null,
     fallbackModels: [],
     envPassthrough: [],
     nativeSkillRoots: EMPTY_PROVIDER_NATIVE_ROOTS,

@@ -63,6 +63,7 @@ import {
   type ThreadCreateServiceRequest,
 } from "./thread-create-request.js";
 import { resolveDispatchAuthor } from "./dispatch-author.js";
+import { isServerPlacedProvider } from "./server-placed-thread.js";
 import { getActiveTurnId } from "./thread-events.js";
 import {
   resolveTelemetryInitiator,
@@ -452,6 +453,138 @@ export function discardInterruptedForkHistoryCopies(
   return discarded;
 }
 
+interface CreateServerPlacedThreadArgs {
+  defaultModel: string | null;
+  hierarchyParentThreadId: string | undefined;
+  parentThread: Thread | null;
+  pluginMetadata: ThreadCreateServiceRequest["pluginMetadata"];
+  providerId: string;
+  requestInput: ThreadCreateServiceRequestInput;
+  requestRest: Omit<
+    ThreadCreateServiceRequestInput,
+    "originKind" | "parentThreadId" | "pluginMetadata" | "sourceThreadId"
+  >;
+}
+
+async function createServerPlacedThread(
+  deps: ThreadCreateDeps,
+  args: CreateServerPlacedThreadArgs,
+) {
+  const { requestInput } = args;
+  if (requestInput.environment.type !== "project-default") {
+    throw new ApiError(
+      400,
+      "invalid_request",
+      `Provider "${args.providerId}" runs in the bb server and takes no environment`,
+    );
+  }
+  if (
+    requestInput.originKind != null ||
+    requestInput.sourceThreadId !== undefined
+  ) {
+    throw new ApiError(
+      400,
+      "invalid_request",
+      `Provider "${args.providerId}" runs in the bb server and cannot fork or hand off a thread`,
+    );
+  }
+  if (args.defaultModel === null) {
+    throw new ApiError(
+      400,
+      "model_required",
+      `Pick a model: provider "${args.providerId}" declares no fallback model`,
+    );
+  }
+  assertProviderAcceptsPromptActions(deps.providerRegistry, {
+    input: requestInput.input,
+    providerId: args.providerId,
+  });
+  const input = await resolvePromptAttachmentReferences({
+    db: deps.db,
+    dataDir: deps.config.dataDir,
+    input: requestInput.input,
+    projectId: requestInput.projectId,
+    hostId: null,
+  });
+  const request: ThreadCreateServiceRequest = {
+    ...args.requestRest,
+    ...(args.hierarchyParentThreadId
+      ? { parentThreadId: args.hierarchyParentThreadId }
+      : {}),
+    environment: null,
+    input,
+    originKind: null,
+    parentNotifications: requestInput.parentNotifications ?? "auto",
+    pluginMetadata: args.pluginMetadata,
+    providerId: args.providerId,
+    titleFallback: deriveTitleFallback(
+      await readTitleInput(deps, {
+        input,
+        projectId: requestInput.projectId,
+      }),
+    ),
+    visibility: resolveCreateThreadVisibility({
+      parentThread: args.parentThread,
+      requestedVisibility: requestInput.visibility,
+    }),
+  };
+  const thread = createThreadRecord(deps, { request, environmentId: null });
+  let execution: Awaited<ReturnType<typeof buildExecutionOptions>>;
+  try {
+    seedThreadSessionOptionSelections(deps, {
+      thread,
+      selections: request.sessionOptions ?? {},
+    });
+    const executionDefaults = {
+      defaultModel: args.defaultModel,
+      threadId: thread.id,
+    };
+    execution = await buildExecutionOptions(deps, request, executionDefaults);
+    await attemptDispatch(deps, {
+      thread,
+      payload: {
+        input: request.input,
+        mode: "start",
+        model: execution.model,
+        reasoningLevel: execution.reasoningLevel,
+        serviceTier: execution.serviceTier,
+        permissionMode: execution.permissionMode,
+        ...(request.executionInputSources !== undefined
+          ? { executionInputSources: request.executionInputSources }
+          : {}),
+        ...(request.sendAt !== undefined ? { sendAt: request.sendAt } : {}),
+      },
+      source: { kind: "inline" },
+      queuePayload: { kind: "inline" },
+      pluginSubmission: request.pluginSubmission ?? null,
+      systemNotice: null,
+      executionDefaults,
+      origin: request.origin,
+      originPluginId: request.originPluginId ?? null,
+      startedOnBehalfOf: request.startedOnBehalfOf,
+      trigger: "user",
+    });
+  } catch (error) {
+    discardUnstartedThread(deps, thread);
+    throw error;
+  }
+  rememberProjectExecutionDefaultsForCreate(deps, { execution, request });
+  deps.telemetry.count({
+    name: "thread_created",
+    provider: request.providerId,
+    ...initiatorTelemetryProperty(
+      deps.config.featureFlags,
+      resolveTelemetryInitiator({
+        origin: request.origin,
+        originPluginId: request.originPluginId ?? null,
+        initiator: "user",
+      }),
+    ),
+    isChildThread: args.parentThread !== null,
+  });
+  return getThreadSafe(deps, thread.id);
+}
+
 async function createPendingThreadAndAttemptFirstDispatch(
   deps: ThreadCreateDeps,
   args: CreateProvisioningThreadArgs & {
@@ -728,6 +861,21 @@ export async function createThreadFromRequest(
     sourceThreadId: _requestedSourceThreadId,
     ...requestRest
   } = requestInput;
+  if (isServerPlacedProvider(deps, providerId)) {
+    return createServerPlacedThread(deps, {
+      defaultModel:
+        inheritedDefaultModel ??
+        requestedModel ??
+        deps.providerRegistry.get(providerId)?.fallbackModels[0]?.model ??
+        null,
+      hierarchyParentThreadId,
+      parentThread,
+      pluginMetadata,
+      providerId,
+      requestInput,
+      requestRest,
+    });
+  }
   const inspectGitCheckout = createGitCheckoutInspector(deps);
   const requestedEnvironment = await resolveCreateThreadEnvironment(deps, {
     inspectGitCheckout,
@@ -788,9 +936,9 @@ export async function createThreadFromRequest(
   const childHostId =
     resolvedEnvironment !== null
       ? childHostIdForResolvedEnvironment(resolvedEnvironment)
-      : request.environment.type === "provider"
-        ? request.environment.machine?.type === "existing"
-          ? request.environment.machine.hostId
+      : requestedEnvironment.type === "provider"
+        ? requestedEnvironment.machine?.type === "existing"
+          ? requestedEnvironment.machine.hostId
           : null
         : null;
   assertForkSourceHost(deps, {
@@ -804,12 +952,12 @@ export async function createThreadFromRequest(
   const modelCatalogCwd =
     resolvedEnvironment !== null
       ? modelCatalogCwdForResolvedEnvironment(resolvedEnvironment)
-      : request.environment.type === "provider" &&
-          request.environment.machine?.type === "existing"
+      : requestedEnvironment.type === "provider" &&
+          requestedEnvironment.machine?.type === "existing"
         ? projectCheckoutPathOnHost(
             deps,
             request.projectId,
-            request.environment.machine.hostId,
+            requestedEnvironment.machine.hostId,
           )
         : undefined;
   const catalogDefault = await resolveCatalogDefaultModel(deps, {
@@ -839,7 +987,7 @@ export async function createThreadFromRequest(
   const { environmentId, environmentIntent } =
     await resolveThreadEnvironmentPlacement(deps, {
       projectId: request.projectId,
-      requestedEnvironment: request.environment,
+      requestedEnvironment,
       inspectGitCheckout,
     });
   request.input = await resolvePromptAttachmentReferences({

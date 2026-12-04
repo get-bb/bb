@@ -87,11 +87,7 @@ interface ResolvePostableEventBatchEntriesArgs {
   events: HostDaemonEventEnvelope[];
 }
 
-interface PostableEventBatchEntry {
-  envelope: HostDaemonEventEnvelope;
-  environmentId: string | null;
-  eventIndex: number;
-}
+type PostableEventBatchEntry = ThreadEventIntakeEntry;
 
 interface ResolvePostableEventBatchEntriesResult {
   entries: PostableEventBatchEntry[];
@@ -323,7 +319,7 @@ function notifyInsertedEventThreads(
 async function applyEventEffects(
   deps: LoggedPendingInteractionWorkSessionDeps,
   events: HostDaemonEventEnvelope[],
-  hostId: string,
+  hostId: string | null,
 ): Promise<TurnEndFollowUp[]> {
   const followUps: TurnEndFollowUp[] = [];
   const failedParentNotificationThreadIds = new Set<string>();
@@ -468,14 +464,16 @@ async function applyEventEffects(
           continue;
         }
         if (event.code === "provider_process_exited") {
-          deps.providerRegistry.get(thread.providerId)?.reportBridgeFailure({
-            hostId,
-            operation: `session for thread ${thread.id}`,
-            message:
-              event.detail === undefined
-                ? event.message
-                : `${event.message}\n${event.detail}`,
-          });
+          if (hostId !== null) {
+            deps.providerRegistry.get(thread.providerId)?.reportBridgeFailure({
+              hostId,
+              operation: `session for thread ${thread.id}`,
+              message:
+                event.detail === undefined
+                  ? event.message
+                  : `${event.message}\n${event.detail}`,
+            });
+          }
           deps.pendingInteractions.interruptPendingInteractionsForThreadIds({
             threadIds: [entry.threadId],
             reason:
@@ -800,6 +798,115 @@ function dropInteractionLifecycleEvents(entries: PostableEventBatchEntry[]): {
   return { entries: kept, droppedLifecycleEvents };
 }
 
+export interface ThreadEventIntakeEntry {
+  envelope: HostDaemonEventEnvelope;
+  environmentId: string | null;
+  eventIndex: number;
+}
+
+interface IngestThreadEventsArgs {
+  entries: ThreadEventIntakeEntry[];
+  logFields: Record<string, string>;
+  receivedAt: number;
+  sourceHostId: string | null;
+}
+
+export async function ingestThreadEvents(
+  deps: LoggedPendingInteractionWorkSessionDeps,
+  args: IngestThreadEventsArgs,
+): Promise<AppendDaemonEventsResult> {
+  const validatedEnvelopes = validatePresentationIcons(
+    deps,
+    await validateExtensionPayloads(
+      deps,
+      args.entries.map((entry) => entry.envelope),
+    ),
+  );
+  const labelledEntries = args.entries
+    .map((entry, index) => {
+      const validated = validatedEnvelopes[index];
+      if (validated === undefined) {
+        throw new Error("Missing validated envelope for daemon event entry");
+      }
+      return {
+        ...entry,
+        envelope: validated,
+      };
+    })
+    .map((entry) => preserveTerminalProvisioningStatus(deps, entry));
+  const eventInputs = labelledEntries.map((entry) => {
+    return toStoredEvent({
+      envelope: entry.envelope,
+      environmentId: entry.environmentId,
+    });
+  });
+  const postableEvents = labelledEntries.map((entry) => entry.envelope);
+  let appendResult: AppendDaemonEventsResult;
+  try {
+    appendResult = deps.db.transaction(
+      (tx) => appendDaemonEventsInTransaction(tx, eventInputs),
+      { behavior: "immediate" },
+    );
+  } catch (error) {
+    if (error instanceof MissingStoredTurnStartedError) {
+      deps.logger.warn(
+        {
+          ...error.details,
+          ...args.logFields,
+          ...runtimeErrorLogFields(deps.config, error),
+        },
+        "Rejected daemon event before turn/started",
+      );
+      throw new ApiError(409, "invalid_request", error.message);
+    }
+    throw error;
+  }
+  for (const index of appendResult.skippedTurnUnstartedInputIndexes) {
+    const skipped = eventInputs[index];
+    deps.logger.warn(
+      {
+        eventType: skipped?.type,
+        threadId: skipped?.threadId,
+        ...args.logFields,
+      },
+      "Dropped orphan thread-state snapshot with no stored turn/started",
+    );
+  }
+  const committedAt = performance.now();
+  notifyInsertedEventThreads(deps, {
+    eventInputs,
+    insertedInputIndexes: appendResult.insertedInputIndexes,
+  });
+  const turnTraceBatch = {
+    committedAt,
+    events: postableEvents,
+    notifiedAt: performance.now(),
+    receivedAt: args.receivedAt,
+  };
+  observeTurnTraceEventBatch(turnTraceBatch);
+  observeStreamTraceEventBatch(deps, turnTraceBatch);
+
+  const followUps = await applyEventEffects(
+    deps,
+    resolveEventsToApply({
+      db: deps.db,
+      events: postableEvents,
+      insertedEventIndexes: appendResult.insertedInputIndexes,
+    }),
+    args.sourceHostId,
+  );
+  for (const candidate of resolveActivePruneCandidates({
+    acceptedEvents: appendResult.acceptedEvents,
+    events: postableEvents,
+    insertedEventIndexes: appendResult.insertedInputIndexes,
+  })) {
+    maybePruneActiveThreadEventHistory(deps, candidate);
+  }
+
+  deferEventFollowUpBatch(deps, followUps);
+  return appendResult;
+}
+
 export function registerInternalEventRoutes(app: Hono, deps: AppDeps): void {
   const { post } = typedRoutes<HostDaemonInternalSchema>(app, {
     onValidationError: (msg) => new ApiError(400, "invalid_request", msg),
@@ -861,97 +968,12 @@ export function registerInternalEventRoutes(app: Hono, deps: AppDeps): void {
           "Rejected daemon events for threads outside the session host",
         );
       }
-      const validatedEnvelopes = validatePresentationIcons(
-        deps,
-        await validateExtensionPayloads(
-          deps,
-          entries.map((entry) => entry.envelope),
-        ),
-      );
-      const labelledEntries = entries
-        .map((entry, index) => {
-          const validated = validatedEnvelopes[index];
-          if (validated === undefined) {
-            throw new Error(
-              "Missing validated envelope for daemon event entry",
-            );
-          }
-          return {
-            ...entry,
-            envelope: validated,
-          };
-        })
-        .map((entry) => preserveTerminalProvisioningStatus(deps, entry));
-      const eventInputs = labelledEntries.map((entry) => {
-        return toStoredEvent({
-          envelope: entry.envelope,
-          environmentId: entry.environmentId,
-        });
-      });
-      const postableEvents = labelledEntries.map((entry) => entry.envelope);
-      let appendResult: AppendDaemonEventsResult;
-      try {
-        appendResult = deps.db.transaction(
-          (tx) => appendDaemonEventsInTransaction(tx, eventInputs),
-          { behavior: "immediate" },
-        );
-      } catch (error) {
-        if (error instanceof MissingStoredTurnStartedError) {
-          deps.logger.warn(
-            {
-              ...error.details,
-              sessionId: session.id,
-              ...runtimeErrorLogFields(deps.config, error),
-            },
-            "Rejected daemon event before turn/started",
-          );
-          throw new ApiError(409, "invalid_request", error.message);
-        }
-        throw error;
-      }
-      for (const index of appendResult.skippedTurnUnstartedInputIndexes) {
-        const skipped = eventInputs[index];
-        deps.logger.warn(
-          {
-            eventType: skipped?.type,
-            threadId: skipped?.threadId,
-            sessionId: session.id,
-          },
-          "Dropped orphan thread-state snapshot with no stored turn/started",
-        );
-      }
-      const committedAt = performance.now();
-      notifyInsertedEventThreads(deps, {
-        eventInputs,
-        insertedInputIndexes: appendResult.insertedInputIndexes,
-      });
-      const turnTraceBatch = {
-        committedAt,
-        events: postableEvents,
-        notifiedAt: performance.now(),
+      const appendResult = await ingestThreadEvents(deps, {
+        entries,
+        logFields: { sessionId: session.id },
         receivedAt,
-      };
-      observeTurnTraceEventBatch(turnTraceBatch);
-      observeStreamTraceEventBatch(deps, turnTraceBatch);
-
-      const followUps = await applyEventEffects(
-        deps,
-        resolveEventsToApply({
-          db: deps.db,
-          events: postableEvents,
-          insertedEventIndexes: appendResult.insertedInputIndexes,
-        }),
-        session.hostId,
-      );
-      for (const candidate of resolveActivePruneCandidates({
-        acceptedEvents: appendResult.acceptedEvents,
-        events: postableEvents,
-        insertedEventIndexes: appendResult.insertedInputIndexes,
-      })) {
-        maybePruneActiveThreadEventHistory(deps, candidate);
-      }
-
-      deferEventFollowUpBatch(deps, followUps);
+        sourceHostId: session.hostId,
+      });
       const response: HostDaemonEventBatchResponse = {
         acceptedEvents: appendResult.acceptedEvents.map(
           (acceptedEvent, acceptedIndex) => {

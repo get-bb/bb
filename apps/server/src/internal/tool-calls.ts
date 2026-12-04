@@ -9,11 +9,9 @@ import type { AppDeps } from "../types.js";
 import { ApiError } from "../errors.js";
 import { requireThreadEnvironment } from "../services/lib/entity-lookup.js";
 import {
-  findPluginAgentTool,
-  invokePluginAgentTool,
-} from "../services/plugins/plugin-agent-contributions.js";
-import { deliverDetachedToolResult } from "../services/plugins/detached-tool-result-delivery.js";
-import { requirePluginToolCallRegistry } from "../services/plugins/plugin-tool-calls.js";
+  runThreadPluginToolCall,
+  unsupportedToolCallResponse,
+} from "../services/plugins/thread-tool-call.js";
 import {
   handleUpdateEnvironmentDirectoryToolCall,
   UPDATE_ENVIRONMENT_DIRECTORY_TOOL_NAME,
@@ -89,46 +87,19 @@ export function registerInternalToolCallRoutes(app: Hono, deps: AppDeps): void {
         );
       }
 
-      const pluginTool = findPluginAgentTool(payload.tool);
-      if (pluginTool) {
-        const roundTrip = new AbortController();
-        const response = requirePluginToolCallRegistry().run({
-          pluginId: pluginTool.pluginId,
-          threadId: thread.id,
-          callId: payload.callId,
-          toolName: payload.tool,
-          roundTrip: AbortSignal.any([
-            context.req.raw.signal,
-            roundTrip.signal,
-          ]),
-          invoke: (signal) =>
-            invokePluginAgentTool(pluginTool, {
-              input: payload.arguments,
-              ctx: {
-                threadId: thread.id,
-                projectId: thread.projectId,
-                signal,
-              },
-            }),
-          onDetachedResult: ({ response, wakeIdleThread, dispatch }) =>
-            deliverDetachedToolResult(deps, {
-              threadId: thread.id,
-              toolName: payload.tool,
-              presentation: pluginTool.record.presentation,
-              response,
-              wakeIdleThread,
-              dispatch,
-            }),
-        });
+      const roundTrip = new AbortController();
+      const response = runThreadPluginToolCall(deps, {
+        arguments: payload.arguments,
+        callId: payload.callId,
+        roundTrip: AbortSignal.any([context.req.raw.signal, roundTrip.signal]),
+        thread,
+        tool: payload.tool,
+      });
+      if (response !== null) {
         return streamToolCallResponse(response, roundTrip);
       }
 
-      return context.json({
-        success: false,
-        contentItems: [
-          { type: "inputText", text: `Unsupported tool: ${payload.tool}` },
-        ],
-      });
+      return context.json(unsupportedToolCallResponse(payload.tool));
     },
   );
 }

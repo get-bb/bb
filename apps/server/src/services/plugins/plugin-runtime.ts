@@ -1745,8 +1745,25 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
         }),
     });
     let registered = true;
+    const serverBridgeFactory = args.declaration.experimental_serverBridge;
+    const serverBridge =
+      args.available &&
+      serverBridgeFactory !== undefined &&
+      deps.serverBridges !== undefined
+        ? deps.serverBridges.create({
+            factory: serverBridgeFactory,
+            providerId,
+            reportProblem: (message) => {
+              pluginLog.warn(
+                pluginId,
+                `provider "${providerId}" server bridge ${message}`,
+              );
+            },
+          })
+        : null;
     const registry = deps.providerRegistry.register({
       ...registration,
+      serverBridge,
       reportBridgeFailure: (failure) => {
         if (!registered) return;
         pluginLog.warn(
@@ -1785,10 +1802,22 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
       iconNames: new Set(args.brandingAssets.icons.keys()),
       installRank: providerInstallRank(args.row),
     });
+    if (serverBridge !== null) {
+      deps.serverBridges?.registered(providerId);
+    }
     return {
       dispose() {
         registered = false;
         registry.dispose();
+        if (serverBridge !== null) {
+          void serverBridge.dispose().catch((error: unknown) => {
+            pluginLog.warn(
+              pluginId,
+              `provider "${providerId}" server bridge failed to dispose`,
+              error,
+            );
+          });
+        }
       },
     };
   }

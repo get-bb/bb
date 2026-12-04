@@ -1,3 +1,4 @@
+import type { ServerBridgeRuntime } from "../providers/server-bridge-runtime.js";
 import {
   createPendingInteraction,
   getActivePendingInteractionForThread,
@@ -1018,6 +1019,14 @@ export class PendingInteractionLifecycle {
     args: QueueInteractionResolutionCommandArgs,
   ): PendingInteractionRow | null {
     const thread = getThread(this.deps.db, args.interaction.threadId);
+    const serverBridge =
+      thread !== null && thread.environmentId === null
+        ? (this.deps.providerRegistry.get(thread.providerId)?.serverBridge ??
+          null)
+        : null;
+    if (serverBridge !== null) {
+      return this.resolveServerPlacedInteraction(serverBridge, args);
+    }
     if (!thread?.environmentId) {
       throwThreadEnvironmentUnavailable(
         threadEnvironmentUnavailableDetails("never_attached", null),
@@ -1050,6 +1059,38 @@ export class PendingInteractionLifecycle {
     }
 
     return updated;
+  }
+
+  private resolveServerPlacedInteraction(
+    serverBridge: ServerBridgeRuntime,
+    args: QueueInteractionResolutionCommandArgs,
+  ): PendingInteractionRow | null {
+    const { origin } = args.interaction;
+    if (origin?.kind !== "provider") {
+      return null;
+    }
+    const { providerRequestId } = origin;
+    const updated = this.deps.db.transaction((tx) =>
+      setPendingInteractionResolving(tx, {
+        id: args.interaction.id,
+        resolution: JSON.stringify(args.resolution),
+      }),
+    );
+    if (!updated) {
+      return null;
+    }
+    const delivered = serverBridge.resolveInteraction({
+      providerRequestId,
+      resolution: args.resolution,
+    });
+    if (!delivered) {
+      this.deps.logger.warn(
+        { interactionId: args.interaction.id },
+        "Server-placed provider no longer waits for this interaction",
+      );
+    }
+    this.completeResolvingInteractionWithoutAck(args.interaction.id);
+    return getPendingInteraction(this.deps.db, args.interaction.id) ?? updated;
   }
 
   private startInteractiveResolveCommand(

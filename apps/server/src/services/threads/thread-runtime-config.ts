@@ -149,6 +149,50 @@ async function findReposInsideWorkspaceFolders(
   }
 }
 
+export function resolveServerPlacedRuntimeConfig(
+  deps: Pick<LoggedWorkSessionDeps, "config" | "logger">,
+  thread: Pick<Thread, "id" | "projectId">,
+): Pick<
+  ResolvedThreadRuntimeCommandConfig,
+  "dynamicTools" | "instructionMode" | "instructions"
+> {
+  const pluginTools = listPluginAgentTools();
+  const instructionSections: string[] = [];
+  for (const contribution of pluginTools) {
+    if (!contribution.instructions) continue;
+    instructionSections.push(
+      `The following instructions come from the BB plugin "${contribution.pluginId}" for its tool "${contribution.tool.name}":`,
+      contribution.instructions,
+    );
+  }
+  for (const contribution of listPluginInstructionContributions()) {
+    const text = contribution.provider({
+      threadId: thread.id,
+      projectId: thread.projectId,
+    });
+    if (text === null || text.trim().length === 0) continue;
+    instructionSections.push(
+      `The following instructions come from the BB plugin "${contribution.pluginId}":`,
+      sliceUtf16Head(text, PLUGIN_DYNAMIC_INSTRUCTIONS_MAX_CHARS),
+    );
+  }
+  const dataDirAgentInstructions = readDataDirAgentInstructions(
+    deps.logger,
+    deps.config.dataDir,
+  );
+  if (dataDirAgentInstructions) {
+    instructionSections.push(
+      `The following user instructions come from <dataDir>/${DATA_DIR_AGENT_INSTRUCTIONS_RELATIVE_PATH}:`,
+      dataDirAgentInstructions,
+    );
+  }
+  return {
+    dynamicTools: pluginTools.map((contribution) => contribution.tool),
+    instructionMode: "append",
+    instructions: instructionSections.join("\n\n"),
+  };
+}
+
 export async function resolveThreadRuntimeCommandConfig(
   deps: LoggedWorkSessionDeps,
   args: ResolveThreadRuntimeCommandConfigArgs,

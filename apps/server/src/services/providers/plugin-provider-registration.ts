@@ -229,6 +229,8 @@ export function buildPluginProviderRegistration(args: {
     bridgeOptions: declaration.experimental_bridgeOptions ?? {},
     extensionKinds: declaration.extensionKinds ?? {},
     visibility: declaration.experimental_visibility ?? "always",
+    placement: declaration.experimental_placement,
+    serverBridge: null,
     fallbackModels: projectFallbackModels(declaration),
     envPassthrough: declaration.env?.passthrough ?? [],
     nativeSkillRoots:

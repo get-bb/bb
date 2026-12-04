@@ -170,6 +170,8 @@ import {
 } from "./services/server-move/coordinator.js";
 import { createDefaultServerMoveEnvironment } from "./services/server-move/environment.js";
 import { readServerMoveHealth } from "./services/server-move/health.js";
+import { createServerBridgeRuntime } from "./services/providers/server-bridge-runtime.js";
+import { reconcileServerPlacedThreads } from "./services/threads/server-placed-thread.js";
 import type { RestoredServerMoveRun } from "./services/server-move/reconcile.js";
 import {
   serverMoveFreezeMiddleware,
@@ -819,6 +821,19 @@ export function createApp(
     },
     sharedPorts: deps.sharedPorts,
     providerRegistry: deps.providerRegistry,
+    serverBridges: {
+      create: (args) => createServerBridgeRuntime(deps, args),
+      registered: (providerId) => {
+        void reconcileServerPlacedThreads(deps, providerId).catch(
+          (error: unknown) => {
+            deps.logger.error(
+              { err: error, providerId },
+              "Failed to reconcile server-placed threads",
+            );
+          },
+        );
+      },
+    },
     pluginHostArtifacts: deps.pluginHostArtifacts,
     aiServices: deps.aiServices,
     ensureSharedPortTunnel: (hostId) =>

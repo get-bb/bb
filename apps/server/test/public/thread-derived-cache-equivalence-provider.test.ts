@@ -71,6 +71,13 @@ const DECLARATION_CHANGES: {
   capabilities: {
     excluded: "each capability has its own row below",
   },
+  experimental_placement: {
+    excluded:
+      "placement decides where the agent runs, not how its stored events read",
+  },
+  experimental_serverBridge: {
+    excluded: "the bridge is the agent itself, not a display input",
+  },
 };
 
 type ValueCapability = Exclude<keyof Capabilities, BooleanKey<Capabilities>>;

@@ -66,6 +66,10 @@ import {
   type QueuedDispatchMessage,
 } from "./queue-waits.js";
 import { runThreadLifecycleInTransaction } from "./lifecycle/run.js";
+import {
+  isServerPlacedProvider,
+  sendServerPlacedThreadMessage,
+} from "./server-placed-thread.js";
 import { buildExecutionOptions } from "./thread-commands.js";
 import {
   getActiveTurnId,
@@ -449,6 +453,7 @@ async function runDispatchAttempt(
   const respectManualStopPause =
     args.source.kind === "drain" && args.source.respectManualStopPause;
   const attempt = resolveDispatchAttemptKind(thread, payload.mode);
+  const serverPlaced = isServerPlacedProvider(deps, thread.providerId);
 
   const execution = await buildExecutionOptions(
     deps,
@@ -561,7 +566,11 @@ async function runDispatchAttempt(
       return;
     }
 
-    if (systemNotice !== null && thread.environmentId === null) {
+    if (
+      systemNotice !== null &&
+      thread.environmentId === null &&
+      !serverPlaced
+    ) {
       continued.outcome = waitOn({ kind: "provisioning" });
       return;
     }
@@ -591,7 +600,8 @@ async function runDispatchAttempt(
 
     if (
       thread.status === "active" &&
-      (attempt === "start-turn" ||
+      (serverPlaced ||
+        attempt === "start-turn" ||
         (run.deliveryMode === "queue" &&
           !isActiveTurnMainRunIdle(deps, currentThread)))
     ) {
@@ -660,7 +670,7 @@ async function runDispatchAttempt(
       return;
     }
 
-    if (firstDispatch) {
+    if (firstDispatch && !serverPlaced) {
       admitted.value = await admitPendingThread(deps, {
         author,
         claimed,
@@ -749,6 +759,55 @@ async function runDispatchAttempt(
   }
 
   // --- 2. dispatch --------------------------------------------------------
+
+  if (serverPlaced) {
+    const input =
+      senderThreadId === null
+        ? resolvedPayload.input
+        : formatAgentThreadInput({
+            input: resolvedPayload.input,
+            senderThreadId,
+          });
+    let messageSequence: number;
+    try {
+      messageSequence = sendServerPlacedThreadMessage(deps, {
+        author,
+        beforeAppendInTransaction: ({ tx }) => {
+          if (getThread(tx, thread.id)?.status !== thread.status) {
+            throw new DispatchThreadStatusChangedError();
+          }
+          if (claimed !== null) {
+            consumeClaimedRows(
+              claimed,
+              thread.id,
+              respectManualStopPause,
+            )({ tx });
+          }
+        },
+        execution,
+        input,
+        originPluginId: args.originPluginId,
+        ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
+        systemNotice,
+        thread,
+      });
+    } catch (error) {
+      if (!(error instanceof DispatchThreadStatusChangedError)) {
+        throw error;
+      }
+      return reattemptDispatchForThreadChange(
+        deps,
+        args,
+        getThread(deps.db, thread.id),
+        run,
+        waitOn,
+      );
+    }
+    if (claimed !== null) {
+      settleQueueRowDispatched({ rows: claimed });
+    }
+    return { kind: "dispatched", messageSequence };
+  }
 
   if (firstDispatch) {
     const admission = admitted.value;

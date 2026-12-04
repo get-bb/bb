@@ -971,9 +971,12 @@ export function createPluginApi(options: {
       if (refusal !== null) {
         throw new Error(refusal);
       }
+      if (normalized.experimental_placement !== "server") {
+        assertProviderRegistrable(normalized.id);
+      }
       return normalized;
     },
-    bind: assertProviderRegistrable,
+    bind: () => undefined,
     isTaken: isProviderIdTaken,
     registerLive: registerProvider,
     alreadyRegisteredMessage: providerAlreadyRegisteredMessage,

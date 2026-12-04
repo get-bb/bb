@@ -39,6 +39,10 @@ import type {
 } from "@bb/server-contract";
 import type { JsonValue, ReadonlyJsonValue } from "./json-value.js";
 import type {
+  PluginProviderPlacement,
+  PluginServerBridgeFactory,
+} from "./server-bridge-contract.js";
+import type {
   ExperimentalPluginRpcHandlersWithContext,
   PluginRpcContract,
   StandardSchemaV1,
@@ -1679,6 +1683,23 @@ export interface PluginProviderDeclaration {
    * bridge reports it installed. Defaults to `"always"`.
    */
   experimental_visibility?: "always" | "installed";
+  /**
+   * Where the provider's agent runs. `"host"` (the default) is the plugin's
+   * `bb.host` provider bridge on the machine of the thread's environment.
+   * `"server"` runs `experimental_serverBridge` in the bb server process: a
+   * thread on the provider is created with no environment, needs no machine
+   * to start, and keeps working with no daemon connected. A server-placed
+   * provider needs no `bb.host` entry.
+   */
+  experimental_placement?: PluginProviderPlacement;
+  /**
+   * The in-process bridge of a `"server"`-placed provider. Core calls the
+   * factory once per registration with the host object the bridge emits
+   * `thread/delta` batches through, and routes the provider's thread
+   * commands to the returned handlers. Required when
+   * `experimental_placement` is `"server"`, refused otherwise.
+   */
+  experimental_serverBridge?: PluginServerBridgeFactory;
   /**
    * The sessionless maintenance requests the provider's bridge implements
    * (docs/provider-plugin-api.md §1). Each defaults to false when omitted.

@@ -81,6 +81,7 @@ export interface TestAppHarness {
   pluginCatalogService: ReturnType<typeof createApp>["pluginCatalogService"];
   serverMove: ReturnType<typeof createApp>["serverMove"];
   cleanup(): Promise<void>;
+  shutdown(): Promise<void>;
 }
 
 export interface RunningTestServer extends TestAppHarness {
@@ -112,6 +113,7 @@ export type TestAppHarnessConfigOverrides = Partial<ServerRuntimeConfig> & {
   skillIndexClock?: () => number;
   liveCommandsClock?: () => number;
   seedFirstPartyProviders?: boolean;
+  restartOn?: { dataDir: string; db: DbConnection };
   extraProviders?: readonly {
     declaration: PluginProviderDeclaration;
     pluginId: string;
@@ -177,11 +179,13 @@ export async function createTestAppHarness(
     skillIndexClock,
     liveCommandsClock,
     seedFirstPartyProviders = true,
+    restartOn,
     ...configOverrides
   } = overrides;
   const logger = createTestLogger();
-  const dataDir = await mkdtemp(join(tmpdir(), "bb-server-test-"));
-  const db = createTestDb();
+  const dataDir =
+    restartOn?.dataDir ?? (await mkdtemp(join(tmpdir(), "bb-server-test-")));
+  const db = restartOn?.db ?? createTestDb();
   setAppSettings(db, {
     ...getAppSettings(db),
     machineGitCredentialsEnabled: false,
@@ -393,6 +397,12 @@ export async function createTestAppHarness(
   const { app, pluginCatalogService, pluginService, serverMove } =
     createApp(deps);
   installDefaultEnvironmentProviders();
+  const shutdown = async (): Promise<void> => {
+    clearAllThreadProvisionSchedules();
+    setPluginEnvironmentProviderBridge(undefined);
+    await pluginService.stop();
+    await walCheckpointer.stop();
+  };
 
   return {
     app,
@@ -403,11 +413,9 @@ export async function createTestAppHarness(
     pluginService,
     pluginCatalogService,
     serverMove,
+    shutdown,
     async cleanup(): Promise<void> {
-      clearAllThreadProvisionSchedules();
-      setPluginEnvironmentProviderBridge(undefined);
-      await pluginService.stop();
-      await walCheckpointer.stop();
+      await shutdown();
       await rm(dataDir, {
         recursive: true,
         force: true,
