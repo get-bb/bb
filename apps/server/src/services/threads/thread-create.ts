@@ -64,6 +64,7 @@ import {
 } from "./thread-create-request.js";
 import { resolveDispatchAuthor } from "./dispatch-author.js";
 import { isServerPlacedProvider } from "./server-placed-thread.js";
+import { startThreadTitleGeneration } from "./thread-metadata-inference.js";
 import { getActiveTurnId } from "./thread-events.js";
 import {
   resolveTelemetryInitiator,
@@ -572,6 +573,12 @@ async function createServerPlacedThread(
     throw error;
   }
   rememberProjectExecutionDefaultsForCreate(deps, { execution, request });
+  if (!request.title)
+    startThreadTitleGeneration(deps, {
+      input: request.input,
+      projectId: request.projectId,
+      threadId: thread.id,
+    });
   deps.telemetry.count({
     name: "thread_created",
     provider: request.providerId,

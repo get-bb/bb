@@ -204,6 +204,7 @@ describe("the server agent: signing in to model providers", () => {
 
   function thread(prompt: string, model: string | undefined, extra = {}) {
     return createServerPlacedThread(harness, PROVIDER_ID, prompt, {
+      title: "Stand-in requests are turns only",
       ...(model === undefined ? {} : { model }),
       ...extra,
     });

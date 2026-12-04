@@ -1,5 +1,6 @@
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { aiServiceDeclaration } from "./src/ai-service.js";
 import { createAttachments } from "./src/attachments.js";
 import { createPiBridge, reportProblem, type PiBridge } from "./src/bridge.js";
 import { providerDeclaration } from "./src/declaration.js";
@@ -51,6 +52,7 @@ export default function plugin(bb: BbPluginApi): void {
     providers: signIns.providers,
     store: signIns.store,
   });
+  bb.experimental_aiServices.register(aiServiceDeclaration(agentModels));
   const stops = createStopLedger();
   const settings = bb.settings.define(codeModeSettings);
   const scripts = createScriptLedger();
