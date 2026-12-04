@@ -9,7 +9,7 @@
 // - a link's `href` is the shell's address for the place, so a modified click (a new tab, a
 //   copied link) has a real one, while a plain click stays in the app's router;
 // - the first place is the shell's, from `init`, query and fragment included.
-import { createMemoryHistory, type RouterHistory } from "@tanstack/react-router";
+import { createMemoryHistory, type AnyRouter, type RouterHistory } from "@tanstack/react-router";
 import type { Session } from "@bb-box/app-kit/frontend";
 
 export function frameHistory(
@@ -39,4 +39,20 @@ export function frameHistory(
     }
   });
   return history;
+}
+
+/**
+ * The router's first load, before `RouterProvider` is drawn. A redirect while it loads (`/settings`
+ * opens General) is a navigation the router leaves to its history's listeners to load, unless the
+ * history has none; this history has one of its own (the shell's, above) before the router's own
+ * comes with `RouterProvider`, so until then the router's load listens too, or the first load
+ * waits for ever.
+ */
+export async function loadFirstPlace(router: AnyRouter): Promise<void> {
+  const unsubscribe = router.history.subscribe(router.load);
+  try {
+    await router.load();
+  } finally {
+    unsubscribe();
+  }
 }

@@ -33,7 +33,6 @@ import { Route as SettingsWorkspaceCredentialsRouteImport } from './routes/setti
 import { Route as SettingsWorkspaceModelsRouteImport } from './routes/settings.workspace-models'
 import { Route as SettingsWorkspaceToolsRouteImport } from './routes/settings.workspace-tools'
 import { Route as SettingsWorktreesRouteImport } from './routes/settings.worktrees'
-import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
 import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draftId'
 
 const ChatRoute = ChatRouteImport.update({
@@ -157,12 +156,6 @@ const SettingsWorktreesRoute = SettingsWorktreesRouteImport.update({
   path: '/worktrees',
   getParentRoute: () => SettingsRoute,
 } as any)
-const ChatEnvironmentIdThreadIdRoute =
-  ChatEnvironmentIdThreadIdRouteImport.update({
-    id: '/$environmentId/$threadId',
-    path: '/$environmentId/$threadId',
-    getParentRoute: () => ChatRoute,
-  } as any)
 const ChatDraftDraftIdRoute = ChatDraftDraftIdRouteImport.update({
   id: '/draft/$draftId',
   path: '/draft/$draftId',
@@ -193,7 +186,6 @@ export interface FileRoutesByFullPath {
   '/settings/workspace-models': typeof SettingsWorkspaceModelsRoute
   '/settings/workspace-tools': typeof SettingsWorkspaceToolsRoute
   '/settings/worktrees': typeof SettingsWorktreesRoute
-  '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
 }
 export interface FileRoutesByTo {
@@ -220,7 +212,6 @@ export interface FileRoutesByTo {
   '/settings/workspace-tools': typeof SettingsWorkspaceToolsRoute
   '/settings/worktrees': typeof SettingsWorktreesRoute
   '/': typeof ChatIndexRoute
-  '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
 }
 export interface FileRoutesById {
@@ -249,7 +240,6 @@ export interface FileRoutesById {
   '/settings/workspace-tools': typeof SettingsWorkspaceToolsRoute
   '/settings/worktrees': typeof SettingsWorktreesRoute
   '/_chat/': typeof ChatIndexRoute
-  '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/_chat/draft/$draftId': typeof ChatDraftDraftIdRoute
 }
 export interface FileRouteTypes {
@@ -278,7 +268,6 @@ export interface FileRouteTypes {
     | '/settings/workspace-models'
     | '/settings/workspace-tools'
     | '/settings/worktrees'
-    | '/$environmentId/$threadId'
     | '/draft/$draftId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -305,7 +294,6 @@ export interface FileRouteTypes {
     | '/settings/workspace-tools'
     | '/settings/worktrees'
     | '/'
-    | '/$environmentId/$threadId'
     | '/draft/$draftId'
   id:
     | '__root__'
@@ -333,7 +321,6 @@ export interface FileRouteTypes {
     | '/settings/workspace-tools'
     | '/settings/worktrees'
     | '/_chat/'
-    | '/_chat/$environmentId/$threadId'
     | '/_chat/draft/$draftId'
   fileRoutesById: FileRoutesById
 }
@@ -512,13 +499,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsWorktreesRouteImport
       parentRoute: typeof SettingsRoute
     }
-    '/_chat/$environmentId/$threadId': {
-      id: '/_chat/$environmentId/$threadId'
-      path: '/$environmentId/$threadId'
-      fullPath: '/$environmentId/$threadId'
-      preLoaderRoute: typeof ChatEnvironmentIdThreadIdRouteImport
-      parentRoute: typeof ChatRoute
-    }
     '/_chat/draft/$draftId': {
       id: '/_chat/draft/$draftId'
       path: '/draft/$draftId'
@@ -533,7 +513,6 @@ interface ChatRouteChildren {
   ChatThreadIdRoute: typeof ChatThreadIdRoute
   ChatNewRoute: typeof ChatNewRoute
   ChatIndexRoute: typeof ChatIndexRoute
-  ChatEnvironmentIdThreadIdRoute: typeof ChatEnvironmentIdThreadIdRoute
   ChatDraftDraftIdRoute: typeof ChatDraftDraftIdRoute
 }
 
@@ -541,7 +520,6 @@ const ChatRouteChildren: ChatRouteChildren = {
   ChatThreadIdRoute: ChatThreadIdRoute,
   ChatNewRoute: ChatNewRoute,
   ChatIndexRoute: ChatIndexRoute,
-  ChatEnvironmentIdThreadIdRoute: ChatEnvironmentIdThreadIdRoute,
   ChatDraftDraftIdRoute: ChatDraftDraftIdRoute,
 }
 
