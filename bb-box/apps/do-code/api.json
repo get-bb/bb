@@ -558,6 +558,9 @@
             "items": {
               "type": "object",
               "properties": {
+                "machineId": {
+                  "type": "string"
+                },
                 "machine": {
                   "type": "string"
                 },
@@ -566,6 +569,7 @@
                 }
               },
               "required": [
+                "machineId",
                 "machine",
                 "reason"
               ]

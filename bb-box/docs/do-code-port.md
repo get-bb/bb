@@ -62,7 +62,10 @@ the backend and of the web app; their numbers are the ones below.
    included. The rules by which the server sweeps them every hour are the owner's to set. A
    worktree is only reached through a thread of whoever made it, as them (its own, or another
    of theirs where it was deleted), so the machines they may use decide; nothing is run on a
-   computer with no thread behind it.
+   computer with no thread behind it. The index keeps a worktree by its computer's id, which a
+   rename leaves alone; the name is for showing. A computer that whoever made the worktree can
+   no longer use (removed, no longer shared, read-only) leaves it listed as last known, with
+   why.
 5. **Do Code stands beside Agents until it runs**, then replaces Agents and its UI in the
    package. Done: Agents and its UI were deleted on 2026-12-03.
 6. Do Code's admins become the owner. The ported backend stays without Effect. It starts with

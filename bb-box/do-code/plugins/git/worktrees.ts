@@ -80,7 +80,24 @@ export function implementWorktreeIndex(bb: ServerApi): void {
   const asPlugin = <T>(work: () => Promise<T>): Promise<T> =>
     new Promise<T>((resolve, reject) => bb.background(() => work().then(resolve, reject)));
 
-  /** A command on a machine, run by thread `via` as whoever made it. */
+  /**
+   * The name thread `via` knows a computer by now, found by its id, which a rename leaves alone;
+   * or why that thread cannot run anything there, which is said and not thrown away.
+   */
+  const reachOn = async (via: string, machineId: string, known: string) => {
+    const { machines: usable } = await asPlugin(() => bb.call(machines.usable, { threadId: via }));
+    const machine = usable.find((one) => one.id === machineId);
+    if (machine === undefined) {
+      throw new Error(
+        `whoever made it can no longer use "${known}": it was removed, or is no longer shared with them`,
+      );
+    }
+    if (machine.readOnly) {
+      throw new Error(`"${machine.name}" is read-only, so nothing on it is looked at or removed`);
+    }
+    return machine.name;
+  };
+  /** A command on a computer, by its name now, run by thread `via` as whoever made it. */
   const run = (via: string, machine: string, command: string, timeoutMs: number) =>
     asPlugin(() =>
       bb.call(machines.exec, { threadId: via, machine, command, cwd: "/", timeoutMs }),
@@ -197,16 +214,22 @@ export function implementWorktreeIndex(bb: ServerApi): void {
     return undefined;
   };
 
-  /** Look at worktrees machine by machine; a machine that cannot be asked says why. */
+  /**
+   * Look at worktrees machine by machine; a machine that cannot be asked says why. `names` is
+   * what each computer that answered is called now.
+   */
   const survey = async (groups: readonly Group[], sizes: boolean) => {
     const found = new Map<string, Survey[]>();
     const unreachable = new Map<string, string>();
+    const names = new Map<string, string>();
     await Promise.all(
       groups.map(async ({ via, machineId, machine, given }) => {
         try {
+          const name = await reachOn(via, machineId, machine);
+          names.set(machineId, name);
           const outcome = await run(
             via,
-            machine,
+            name,
             surveyScript(given, { sizes }),
             sizes ? SIZES_MS : SURVEY_MS,
           );
@@ -217,7 +240,7 @@ export function implementWorktreeIndex(bb: ServerApi): void {
         }
       }),
     );
-    return { found, unreachable };
+    return { found, unreachable, names };
   };
 
   /** Take a removed worktree off its thread's list, and step the thread out of it. */
@@ -232,7 +255,8 @@ export function implementWorktreeIndex(bb: ServerApi): void {
       }
       const current = await asPlugin(() => bb.call(machines.current, { threadId }));
       if (current.machine?.id === entry.machineId && current.cwd?.startsWith(entry.path)) {
-        await asPlugin(() => bb.call(machines.setCurrent, { threadId, machine: entry.machine }));
+        const machine = current.machine.name;
+        await asPlugin(() => bb.call(machines.setCurrent, { threadId, machine }));
       }
     } catch (error) {
       bb.log.warn("git: a removed worktree stayed on its thread's list", { reason: String(error) });
@@ -254,10 +278,11 @@ export function implementWorktreeIndex(bb: ServerApi): void {
       outcome: WorktreeOutcome["outcome"],
       reason: string,
       bytes?: number,
+      machine = entry.machine,
     ) =>
       results.push({
         machineId: entry.machineId,
-        machine: entry.machine,
+        machine,
         path: entry.path,
         branch: entry.branch,
         outcome,
@@ -273,15 +298,23 @@ export function implementWorktreeIndex(bb: ServerApi): void {
     );
     for (const entry of stranded) told(entry, "failed", NO_WAY);
     await Promise.all(
-      groups.map(async ({ via, machine, given }) => {
+      groups.map(async ({ via, machineId, machine, given }) => {
+        let name: string;
+        try {
+          name = await reachOn(via, machineId, machine);
+        } catch (error) {
+          const why = error instanceof Error ? error.message : String(error);
+          for (const entry of given) told(entry, "failed", why);
+          return;
+        }
         for (const entry of given) {
           const look = entry.threadId === null ? null : (looks.get(entry.threadId) ?? null);
           if (atWork(look)) {
-            told(entry, "kept", "its thread is at work");
+            told(entry, "kept", "its thread is at work", undefined, name);
             continue;
           }
           try {
-            const outcome = await run(via, machine, removeScript(entry, true), REMOVE_MS);
+            const outcome = await run(via, name, removeScript(entry, true), REMOVE_MS);
             const removal = outcome.timedOut
               ? { outcome: "failed" as const, reason: "it took too long", branchKept: true }
               : parseRemoval(outcome.output);
@@ -291,10 +324,12 @@ export function implementWorktreeIndex(bb: ServerApi): void {
               removal.outcome,
               removed ? whyOf.get(entry)! : removal.reason,
               removal.bytes,
+              name,
             );
             if (removed) await untrack(entry, look);
           } catch (error) {
-            told(entry, "failed", error instanceof Error ? error.message : String(error));
+            const why = error instanceof Error ? error.message : String(error);
+            told(entry, "failed", why, undefined, name);
           }
         }
       }),
@@ -345,15 +380,16 @@ export function implementWorktreeIndex(bb: ServerApi): void {
     return { ok: true as const };
   });
 
-  bb.implement(git.forgetWorktree, async ({ machine, path, threadId, tracked }) => {
+  bb.implement(git.forgetWorktree, async ({ threadId, path, tracked }) => {
     const now = bb.now();
     await index.update((state) => {
-      if (machine !== undefined && path !== undefined) {
+      if (path !== undefined) {
+        // The thread knows its worktree by its path; which computer it is on, the index does.
         state.worktrees = state.worktrees.filter(
-          (one) => one.machine !== machine || one.path !== path,
+          (one) => one.threadId !== threadId || one.path !== path,
         );
+        return;
       }
-      if (threadId === undefined) return;
       for (const one of state.worktrees) {
         if (one.threadId !== threadId) continue;
         one.threadGoneAt ??= now;
@@ -375,7 +411,7 @@ export function implementWorktreeIndex(bb: ServerApi): void {
     const state = await index.get();
     const { mine, looks, spares } = await madeBy(caller.user, state.worktrees);
     const { groups, stranded } = groupsOf(mine, looks, spares);
-    const { found, unreachable } = await survey(groups, sizes === true);
+    const { found, unreachable, names } = await survey(groups, sizes === true);
     const seenOf = (entry: IndexedWorktree) =>
       found.get(entry.machineId)?.find((one) => one.path === entry.path);
 
@@ -403,6 +439,8 @@ export function implementWorktreeIndex(bb: ServerApi): void {
             : pullRequestOf(prs.get(entry.threadId) ?? [], entry.branch);
         const updated: IndexedWorktree = {
           ...next.worktrees[at]!,
+          // A computer renamed since is shown by its name now.
+          machine: names.get(entry.machineId) ?? next.worktrees[at]!.machine,
           createdBy: caller.user,
           ...(pr === undefined ? {} : { pr }),
         };
@@ -459,16 +497,18 @@ export function implementWorktreeIndex(bb: ServerApi): void {
         },
       ];
     });
-    const names = new Map(mine.map((one) => [one.machineId, one.machine]));
+    const shown = new Map(after.worktrees.map((one) => [one.machineId, one.machine]));
     return {
       worktrees,
       unreachable: [
         ...[...unreachable].map(([machineId, reason]) => ({
-          machine: names.get(machineId) ?? machineId,
+          machineId,
+          machine: shown.get(machineId) ?? machineId,
           reason,
         })),
-        ...[...new Set(stranded.map((one) => one.machine))].map((machine) => ({
-          machine,
+        ...[...new Set(stranded.map((one) => one.machineId))].map((machineId) => ({
+          machineId,
+          machine: shown.get(machineId) ?? machineId,
           reason: NO_WAY,
         })),
       ],

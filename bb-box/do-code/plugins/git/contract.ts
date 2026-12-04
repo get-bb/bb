@@ -46,7 +46,9 @@ export const NO_RULES: WorktreeRules = {
 
 /** What the server knows of a worktree a thread made, kept after the thread is gone. */
 export type IndexedWorktree = {
+  /** The computer's id, which a rename leaves alone: what the index keeps it by. */
   machineId: string;
+  /** The computer's name, for showing: as it was when the worktree was last reached. */
   machine: string;
   path: string;
   repository: string | null;
@@ -292,8 +294,10 @@ export const git = contract("git", {
     }),
     output: Type.Object({
       worktrees: Type.Array(Type.Unsafe<ListedWorktree>(Type.Any())),
-      /** Machines that could not be asked, with why. */
-      unreachable: Type.Array(Type.Object({ machine: Type.String(), reason: Type.String() })),
+      /** Machines that could not be asked, with why: their worktrees are listed as last known. */
+      unreachable: Type.Array(
+        Type.Object({ machineId: Type.String(), machine: Type.String(), reason: Type.String() }),
+      ),
       rules: Type.Unsafe<WorktreeRules>(Type.Any()),
       lastRun: Type.Union([Type.Unsafe<WorktreeReport>(Type.Any()), Type.Null()]),
     }),
@@ -358,8 +362,9 @@ export const git = contract("git", {
     output: Type.Object({ ok: Type.Literal(true) }),
   }),
   /**
-   * A worktree is gone (`path`), or a thread is (`threadId`, with the paths still on its list):
-   * the others it made were taken off its list, which is a person keeping them.
+   * A worktree the thread made is gone (`path`), or the thread is (no `path`, with the paths
+   * still on its list in `tracked`): the others it made were taken off its list, which is a
+   * person keeping them.
    */
   forgetWorktree: op({
     scope: "store",
@@ -367,10 +372,8 @@ export const git = contract("git", {
     internal: true,
     audit: false,
     input: Type.Object({
-      /** The machine, by name, as the thread knows it. */
-      machine: Type.Optional(Type.String()),
+      threadId: Type.String(),
       path: Type.Optional(Type.String()),
-      threadId: Type.Optional(Type.String()),
       tracked: Type.Optional(Type.Array(Type.String())),
     }),
     output: Type.Object({ ok: Type.Literal(true) }),

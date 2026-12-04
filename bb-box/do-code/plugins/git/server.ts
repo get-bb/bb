@@ -178,10 +178,7 @@ export const gitPlugin = definePlugin({
     const forget = async (data: GitData) => {
       if (thread === null) return;
       await bb
-        .call(git.forgetWorktree, {
-          machine: data.machine,
-          path: data.path,
-        })
+        .call(git.forgetWorktree, { threadId, path: data.path })
         .catch((error) => bb.log.warn("git: the index was not told", { reason: String(error) }));
     };
 
