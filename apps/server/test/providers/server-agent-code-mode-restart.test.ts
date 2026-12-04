@@ -263,6 +263,47 @@ describe("a script of the server agent across a server restart", () => {
     }, 120_000);
   }
 
+  it("E3: a crash after a script's call of the bb SDK: the call is not made again, so the thread it started exists once, and the script goes on with what the call returned", async () => {
+    const code = [
+      `const me = await tools.bb({ method: "self" });`,
+      `const child = await tools.bb({ method: "threads.spawn", args: { projectId: me.projectId, providerId: "${SERVER_AGENT_PROVIDER_ID}", prompt: "hello child", environment: { type: "project-default" }, parentThreadId: me.threadId } });`,
+      `let spun = 0;`,
+      `for (let i = 0; i < 60000000; i++) { spun += i % 7; }`,
+      `const children = await tools.bb({ method: "threads.list", args: { parentThreadId: me.threadId, limit: 50 } });`,
+      `return { child: child.id, children: children.map((thread) => thread.id) };`,
+    ].join("\n");
+    const thread = await createServerPlacedThread(
+      harness,
+      SERVER_AGENT_PROVIDER_ID,
+      scriptLine(code),
+    );
+    await waitFor(
+      "the thread to be started by the script",
+      () => tools(thread.id).filter((item) => item.tool === "bb").length === 2,
+      SLOW,
+    );
+    expect(completedTurns(harness, thread.id)).toEqual([]);
+
+    await stopServer("a crash");
+    await startServerAgain();
+    await waitForStatus(harness, thread.id, "idle", SLOW);
+
+    expectEveryRowOnce(thread.id);
+    const closed = tools(thread.id);
+    expect(closed.map((item) => [item.tool, item.status])).toEqual([
+      ["bb", "completed"],
+      ["bb", "completed"],
+      ["bb", "completed"],
+      ["codemode", "completed"],
+    ]);
+    const value = JSON.parse(
+      String(closed[3]?.result).split("Output:\n")[1] ?? "{}",
+    ) as { child: string; children: string[] };
+    expect(value.children).toEqual([value.child]);
+    expect(String(closed[1]?.result)).toContain(value.child);
+    expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
+  }, 120_000);
+
   it("E2: a command that finished while no server ran is collected after the restart, and the script goes on from it", async () => {
     const command = `echo begun | tee -a ${log}; sleep 2; echo ended | tee -a ${log}`;
     const thread = await createServerPlacedThread(

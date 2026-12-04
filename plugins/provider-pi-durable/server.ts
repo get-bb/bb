@@ -2,7 +2,12 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { createPiBridge, reportProblem, type PiBridge } from "./src/bridge.js";
 import { providerDeclaration } from "./src/declaration.js";
 import { createEchoModels } from "./src/echo-model.js";
-import { createServerHarness, testSeam } from "./src/harness.js";
+import { createBbTool } from "./src/bb-tool.js";
+import {
+  createServerHarness,
+  testSeam,
+  type ServerHarness,
+} from "./src/harness.js";
 import { machineHostContract } from "./src/machine-contract.js";
 import { createMachineTools, createStopLedger } from "./src/machine-tools.js";
 import { createMachines } from "./src/machines.js";
@@ -43,7 +48,20 @@ export default function plugin(bb: BbPluginApi): void {
       return parent !== undefined && scripts.hasEnded(parent);
     },
   });
-  const tools: AgentTool[] = [waitTool, ...machineTools.tools];
+  const harnesses = new Set<ServerHarness>();
+  const bbTool = createBbTool({
+    sdk: () => bb.sdk,
+    threadOf: async (conversationId) => {
+      for (const harness of harnesses) {
+        const threadId = await harness.threadOf(conversationId);
+        if (threadId !== undefined) {
+          return threadId;
+        }
+      }
+      return undefined;
+    },
+  });
+  const tools: AgentTool[] = [waitTool, ...machineTools.tools, bbTool];
   const toolsExtension = {
     name: "bb.tools",
     tools: tools.map((entry) => entry.tool),
@@ -80,6 +98,7 @@ export default function plugin(bb: BbPluginApi): void {
         },
         log,
       });
+      harnesses.add(server);
       const bridge: PiBridge = createPiBridge({
         harness: server,
         host,
@@ -100,6 +119,7 @@ export default function plugin(bb: BbPluginApi): void {
         ...bridge,
         dispose: async () => {
           bridges.delete(bridge);
+          harnesses.delete(server);
           await bridge.dispose?.();
         },
       };
