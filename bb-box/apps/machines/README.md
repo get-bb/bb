@@ -23,7 +23,14 @@ members, apps and computers, and nothing of what an app does with them.
   Machines' own page, or `BB_MACHINES_PAIR_PAGE` in place of `/a/machines/pair`), and waits. A member signed in confirms the code on a page, by her own press
   (`pairing.get`, then `pairing.confirm`, which no app's backend may call for her); the daemon's next poll collects its token,
   once, and it connects. A code lasts ten minutes and works once; a member has at most 20
-  computers. Started `--read-only`, it stays read-only whatever anyone says here.
+  computers. Started `--read-only`, it stays read-only whatever anyone says here. Anyone may ask
+  to pair, so it is bounded by who connected (the platform's `BB-Remote-Address`, counted by
+  `addressKey` from `@bb-box/app-kit/address`): one address has at most 5 computers waiting and
+  asks at most 20 times an hour, then is refused with 429 `TooMany` ("This address has asked to
+  pair too many computers just now. Pair the ones waiting, or try again in an hour."); at most
+  200 wait in all. **Behind a proxy on this machine** (`tailscale serve`, nginx), every caller
+  is `127.0.0.1`, so the bound is one for everyone, unless the platform runs with
+  `BB_BOX_TRUST_PROXY=1`.
 - **Another computer is enrolled** with a token from `enroll`: `node daemon.cjs <server> --enroll
   <token>` there, where `<server>` is what `enroll` answers (`BB_OPEN_URL`) and the daemon is at
   `<server>/daemon.js`. The token works once, within an hour. Asked by a member, the computer is
