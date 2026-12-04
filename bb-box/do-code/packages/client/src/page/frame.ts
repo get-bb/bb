@@ -4,10 +4,10 @@
 // platform, as `modelAccess.list`: `catalogOperationName`), its two topics as app-kit subscriptions (subscribe first, then read; read again on
 // `gone`), and the frame's link to the platform from `onState`. Reconnecting the event
 // connection and renewing the frame's token are app-kit's.
-import { BbError, type Session } from "@bb-box/app-kit/frontend";
+import { BbError, type CallOptions, type Session } from "@bb-box/app-kit/frontend";
 import type { Api } from "@bb-box/app-kit";
 import { catalogOperationName } from "@do-code/protocol";
-import { CallError, NotServed, Unreached, sentenceOf } from "./calls.ts";
+import { CallError, GivenUp, NotServed, Unreached, sentenceOf } from "./calls.ts";
 import type { PageHost } from "./host.ts";
 
 /** The name of Do Code's API, as its backend declares it in its catalog. */
@@ -78,19 +78,24 @@ export function frameHost(bb: Session, api: string = DO_CODE_API): PageHost {
     me: { id: bb.me.id, name: bb.me.name, email: bb.me.email, image: null },
     serves: (op) => offered.has(catalogOperationName(op)),
     installed: served !== undefined,
-    async call(op, input) {
+    async call(op, input, options = {}) {
       if (served === undefined) throw notThere(op);
       const named = catalogOperationName(op);
       if (!offered.has(named)) {
         notServedTap()?.(op);
         throw notYet(op);
       }
+      const { signal, keepalive } = options;
       try {
-        return await (client.call as (op: string, input: unknown) => Promise<unknown>)(
-          named,
-          input,
-        );
+        return await (
+          client.call as (op: string, input: unknown, options: CallOptions) => Promise<unknown>
+        )(named, input, {
+          ...(signal === undefined ? {} : { signal }),
+          ...(keepalive === undefined ? {} : { keepalive }),
+        });
       } catch (error) {
+        // Called off by what made it: given up, not "cannot be reached".
+        if (signal?.aborted === true) throw new GivenUp(op);
         throw failure(op, error);
       }
     },

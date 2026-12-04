@@ -28,8 +28,8 @@ export type {
   ThreadCommands,
   ThreadInput,
 } from "./threadCommands.ts";
-import type { PageHost, SessionUser } from "./host.ts";
-export type { PageHost, SessionUser, TopicHandlers } from "./host.ts";
+import type { CallOptions, PageHost, SessionUser } from "./host.ts";
+export type { CallOptions, PageHost, SessionUser, TopicHandlers } from "./host.ts";
 export { DO_CODE_API, frameHost, NOT_AVAILABLE_YET } from "./frame.ts";
 export { CallError, GivenUp, isNotServed, NotServed, Unreached } from "./calls.ts";
 export type { Viewer } from "./viewer.ts";
@@ -54,7 +54,7 @@ export type Page = {
    * An operation of Do Code's API, by name, as the person: for the parts of the web app that
    * call one by themselves (settings pages, panels). Rejects as `PageHost.call` does.
    */
-  call(op: string, input: unknown): Promise<unknown>;
+  call(op: string, input: unknown, options?: CallOptions): Promise<unknown>;
   /**
    * Whether Do Code's backend serves `op` here (`PageHost.serves`): what the web app offers a
    * person is what is served, so an action whose operation is not is not drawn.
@@ -313,6 +313,8 @@ export function createPage(
       follow: (handlers) => follow(viewer, handlers),
       unreachable: drop,
       everyThread: true,
+      // A thread being deleted is not read ahead (the sidebar's hover).
+      deleting: (threadId) => threadsFor(viewer).deleting(threadId),
     });
     kept = { userId: viewer.user.id, rows };
     return rows;
@@ -324,7 +326,7 @@ export function createPage(
     if (threadsKept?.userId === viewer.user.id) return threadsKept.threads;
     threadsKept?.threads.close();
     const threads = createThreads({
-      call: (op, input) => runCall(viewer, { op, input }),
+      call: (op, input, callOptions) => runCall(viewer, { op, input }, callOptions),
       statusOf: (error) => (error instanceof CallError ? error.status : undefined),
       events: (threadId, signal) => threadEvents(viewer, threadId, signal),
       // The person may no longer read it: its row goes, and what the web app holds of it.
@@ -392,8 +394,8 @@ export function createPage(
     signedIn: async () => (await session.viewer())?.user,
     serves: (op) => given.serves?.(op) ?? true,
     installed: given.installed ?? true,
-    call: (op, input) =>
-      host.call(op, input).catch((error: unknown) => {
+    call: (op, input, callOptions) =>
+      host.call(op, input, callOptions).catch((error: unknown) => {
         if (error instanceof Unreached) drop();
         throw error;
       }),

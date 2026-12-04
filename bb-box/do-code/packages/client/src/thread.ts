@@ -58,8 +58,15 @@ export type ThreadStorage = {
 };
 
 export type ThreadsOptions = {
-  /** Call an operation of the gateway as the person (`POST /api/v1/ops/<op>`). */
-  call(op: string, input: Record<string, unknown>): Promise<unknown>;
+  /**
+   * Call an operation of the gateway as the person (`POST /api/v1/ops/<op>`); one called off by
+   * its `signal` rejects.
+   */
+  call(
+    op: string,
+    input: Record<string, unknown>,
+    options?: { signal?: AbortSignal },
+  ): Promise<unknown>;
   /** The status a refused call was answered with; undefined for one that got no answer at all. */
   statusOf(error: unknown): number | undefined;
   events: ThreadEvents;
@@ -187,6 +194,10 @@ export function createThreads(options: ThreadsOptions) {
     leaving.delete(threadId);
     for (const listener of listeners ?? []) listener();
   };
+  /** Reads made ahead (`prefetch`) on their way, by thread, to be called off at a delete. */
+  const ahead = new Map<string, Set<AbortController>>();
+  /** Threads whose delete is on its way: nothing is read of them ahead meanwhile. */
+  const deleting = new Map<string, number>();
   const keepMs = options.keepMs ?? KEEP_MS;
   const retryMin = options.retryMinMs ?? RETRY_MIN_MS;
   const retryMax = options.retryMaxMs ?? RETRY_MAX_MS;
@@ -410,6 +421,7 @@ export function createThreads(options: ThreadsOptions) {
      * shown at once. Nothing is read for a thread held already.
      */
     async prefetch(threadId: string): Promise<"kept" | "skipped" | "failed"> {
+      if (deleting.has(threadId)) return "skipped";
       const entry = entryOf(threadId);
       if (entry.view.state !== undefined || entry.abort !== undefined) return "skipped";
       if (entry.listeners.size === 0) {
@@ -420,15 +432,45 @@ export function createThreads(options: ThreadsOptions) {
         }, keepMs);
       }
       const lostCount = entry.lostCount;
+      const callOff = new AbortController();
+      const calls = ahead.get(threadId) ?? new Set();
+      ahead.set(threadId, calls.add(callOff));
       try {
-        const state = (await options.call("threads.state", { threadId })) as ThreadState;
+        const state = (await options.call(
+          "threads.state",
+          { threadId },
+          { signal: callOff.signal },
+        )) as ThreadState;
         if (entry.view.state !== undefined || entry.abort !== undefined) return "skipped";
         if (entry.lostCount !== lostCount) return "skipped";
         setView(entry, { state, status: "cached" });
         return "kept";
       } catch {
-        return "failed";
+        // Called off for a delete: nothing to read again.
+        return callOff.signal.aborted ? "skipped" : "failed";
+      } finally {
+        calls.delete(callOff);
+        if (calls.size === 0 && ahead.get(threadId) === calls) ahead.delete(threadId);
       }
+    },
+
+    /**
+     * The thread is being deleted (here, at the press, before the delete is sent), or was
+     * (heard from elsewhere): a read of it made ahead and on its way is called off, so that the
+     * backend's "no such thread" to it is not taken (nor logged by the browser), and none is
+     * made until what is returned is called (the delete is done or failed).
+     */
+    deleting(threadId: string): () => void {
+      deleting.set(threadId, (deleting.get(threadId) ?? 0) + 1);
+      for (const callOff of ahead.get(threadId) ?? []) callOff.abort();
+      let held = true;
+      return () => {
+        if (!held) return;
+        held = false;
+        const left = (deleting.get(threadId) ?? 1) - 1;
+        if (left === 0) deleting.delete(threadId);
+        else deleting.set(threadId, left);
+      };
     },
 
     /**

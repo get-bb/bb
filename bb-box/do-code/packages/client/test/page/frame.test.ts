@@ -3,7 +3,7 @@
 // theirs" (404, 403) is told apart from "try again".
 import { describe, expect, it } from "vitest";
 import { BbError, type Session } from "@bb-box/app-kit/frontend";
-import { CallError, isNotServed, NotServed, Unreached } from "../../src/page/calls.ts";
+import { CallError, GivenUp, isNotServed, NotServed, Unreached } from "../../src/page/calls.ts";
 import { frameHost, NOT_AVAILABLE_YET } from "../../src/page/frame.ts";
 
 const sessionRefusing = (error: unknown) =>
@@ -90,6 +90,33 @@ describe("the frame's host", () => {
     await host.call("model-access.list", { scope: "personal" });
     await host.call("threads.state", { threadId: "t1" });
     expect(asked).toEqual(["modelAccess.list", "threads.state"]);
+  });
+
+  it("passes a call's signal and keepalive to app-kit, and gives up one called off", async () => {
+    const asked: unknown[] = [];
+    const host = frameHost({
+      ...sessionRefusing(undefined),
+      api: () => ({
+        call: (_op: string, _input: unknown, options: { signal?: AbortSignal }) => {
+          asked.push(options);
+          return new Promise((_, reject) =>
+            options.signal?.addEventListener("abort", () => reject(options.signal?.reason)),
+          );
+        },
+      }),
+    } as unknown as Session);
+    // A command the person made: sent so that it still leaves if the page goes now.
+    void host.call("threads.state", { threadId: "t1" }, { keepalive: true });
+    expect(asked).toEqual([{ keepalive: true }]);
+    // Called off on its way: given up, which is not "cannot be reached" (the page's connection
+    // is not dropped for it).
+    const callOff = new AbortController();
+    const read = host
+      .call("threads.state", { threadId: "t1" }, { signal: callOff.signal })
+      .catch((error: unknown) => error);
+    expect(asked[1]).toEqual({ signal: callOff.signal });
+    callOff.abort();
+    expect(await read).toBeInstanceOf(GivenUp);
   });
 
   it("keeps the platform's own refusals as the platform gave them", async () => {

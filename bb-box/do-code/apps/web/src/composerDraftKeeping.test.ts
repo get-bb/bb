@@ -20,7 +20,12 @@ const value = {
   version: 10,
 };
 
-afterEach(() => frameStorage.clear());
+// Taken out by the store's own `removeItem`, which forgets what it read and wrote too: a draft
+// it wrote is not written again unchanged (K25).
+afterEach(() => {
+  composerDraftStorage.removeItem(NAME);
+  frameStorage.clear();
+});
 
 describe("composerDraftStorage", () => {
   it("keeps each draft's words under a key of its own, and the rest without them", () => {
