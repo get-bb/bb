@@ -198,7 +198,7 @@ async function resolveThreadOpenFileRequest(args: {
     };
   }
 
-  return { source: "host", path: absoluteInputPath };
+  return { source: "host", path: inputPath };
 }
 
 async function resolveThreadWorkspaceRoot(
