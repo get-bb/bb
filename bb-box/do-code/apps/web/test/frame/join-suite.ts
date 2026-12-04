@@ -58,11 +58,16 @@ const TOOL = '/tool bash {"command":"echo hi"}';
 /** What the echo model writes after every answer. */
 const TRAILER = "(No OPENROUTER_API_KEY is configured";
 
+/** A call of the platform's API the backend refused, with its error's name and the test it came in. */
+type Refused = { url: string; status: number; name: string; during: string };
+
 /** One person's browser: their page, and what it said and asked for. */
 type Someone = {
   context: BrowserContext;
   page: Page;
   errors: string[];
+  /** Each refused call of the API, read from its answer (a browser logs only its status). */
+  refused: Promise<Refused>[];
   requests: ReturnType<typeof watchRequests>;
   storage: Awaited<ReturnType<typeof watchStorage>>;
   notServed: Awaited<ReturnType<typeof watchNotServed>>;
@@ -549,6 +554,7 @@ export function joinSuite(engine: Engine, lane?: Lane) {
         context,
         page,
         errors: [],
+        refused: [],
         requests: watchRequests(page),
         storage,
         notServed,
@@ -560,6 +566,27 @@ export function joinSuite(engine: Engine, lane?: Lane) {
           one.errors.push(`console: ${message.text()} (${message.location().url}) in ${during()}`);
       });
       page.on("pageerror", (error) => one.errors.push(`uncaught: ${error.message} in ${during()}`));
+      page.on("response", (response) => {
+        if (response.status() < 400 || !new URL(response.url()).pathname.startsWith("/api/w/"))
+          return;
+        const said = { url: response.url(), status: response.status(), during: during() };
+        // An answer whose body never comes (or is gone with its document) has no name.
+        const unread = new Promise<Refused>((resolve) =>
+          setTimeout(() => resolve({ ...said, name: "" }), 10_000),
+        );
+        one.refused.push(
+          Promise.race([
+            response.json().then(
+              (body: { error?: { name?: unknown } }) => ({
+                ...said,
+                name: typeof body?.error?.name === "string" ? body.error.name : "",
+              }),
+              () => ({ ...said, name: "" }),
+            ),
+            unread,
+          ]),
+        );
+      });
       return one;
     };
     /**
@@ -2368,13 +2395,39 @@ export function joinSuite(engine: Engine, lane?: Lane) {
         // page's; let through in WebKit alone, by its exact words.
         // What the tests asked for themselves (an empty title, a delete by Bea, a file too
         // large, a pairing code nothing asked with), which a browser logs as a request that
-        // failed: let through by operation, status and test.
-        const refusal = (op: string, test: string, status = 422, api = "app\\.bb\\.docode") =>
-          new RegExp(
-            `^console: Failed to load resource: the server responded with a status of ${status} .*/${api}/${op}\\) in ${test}`,
+        // failed: let through by operation, status and test, and, where `name` is given, only
+        // if every such refusal in that test was of that name (read from its answer).
+        const refused = await Promise.all(one.refused);
+        const refusal = (
+          op: string,
+          test: string,
+          status = 422,
+          api = "app\\.bb\\.docode",
+          name?: string,
+        ) => {
+          const line = new RegExp(
+            `^console: Failed to load resource: the server responded with a status of ${status} .*\\((\\S+/${api}/${op})\\) in ${test}`,
           );
+          return {
+            test(error: string) {
+              const url = line.exec(error)?.[1];
+              if (url === undefined) return false;
+              if (name === undefined) return true;
+              const these = refused.filter(
+                (answer) =>
+                  answer.url === url &&
+                  answer.status === status &&
+                  new RegExp(`^${test}`).test(answer.during),
+              );
+              return these.length > 0 && these.every((answer) => answer.name === name);
+            },
+          };
+        };
         const ASKED = [
           refusal("threads\\.(update|delete)", "Ada renames her thread"),
+          // The sidebar's hover prefetch of the row Ada deletes can be overtaken by the delete:
+          // the backend rightly answers that there is no such thread (NotFound), and nothing shows.
+          refusal("threads\\.(get|state)", "Ada renames her thread", 422, undefined, "NotFound"),
           refusal("pairing\\.get", "a computer pairs by its code", 422, "app\\.bb\\.machines"),
           // Bea's page, opened on the address of a thread made private: a page opened there
           // asks for the thread and its state together (`threadRows.open`), and cannot know
