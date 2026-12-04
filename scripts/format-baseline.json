@@ -125,7 +125,6 @@
   "packages/plugin-sdk/tsconfig.json",
   "packages/process-utils/src/vcs-process-scheduler.ts",
   "packages/provider-bridge-acp/src/tool-classification.ts",
-  "packages/sdk/src/areas/hosts.ts",
   "packages/server-contract/src/api/files.ts",
   "packages/shared-ui/src/components/git-diff/git-diff-parsing.test.ts",
   "packages/shared-ui/src/components/ui/popover.tsx",

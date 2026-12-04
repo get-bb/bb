@@ -20,6 +20,7 @@ import {
   deleteProjectSource,
   getHost,
   getNonDestroyedHostByLaunchKey,
+  getThread,
   listEnvironments,
   listProjectSourcesByHost,
   listProviderMachines,
@@ -490,6 +491,7 @@ export function askMachineLaunch(
   args: {
     key: string;
     lifetime: "thread" | "standalone";
+    ownerThreadId?: string;
     record: PluginMachineProviderRecord;
     inputs: JsonValue | null;
   },
@@ -499,6 +501,7 @@ export function askMachineLaunch(
   if (
     row !== null &&
     (row.machineProviderId !== args.record.provider.id ||
+      row.ownerThreadId !== (args.ownerThreadId ?? null) ||
       (row.phase === "creating" &&
         JSON.stringify(row.inputs) !== JSON.stringify(args.inputs)))
   ) {
@@ -547,6 +550,7 @@ export function askMachineLaunch(
       machineProviderId: args.record.provider.id,
       machineOperationId: operationId,
       launchKey: args.key,
+      ownerThreadId: args.ownerThreadId ?? null,
       inputs: args.inputs,
       attempt,
       phase: "creating",
@@ -590,13 +594,26 @@ export async function submitMachine(
     key?: string;
     machineProviderId: string;
     inputs: JsonValue | null;
+    ownerThreadId?: string;
   },
 ): Promise<Host> {
   const key = args.key ?? `machine-${randomUUID()}`;
+  if (args.ownerThreadId !== undefined) {
+    const owner = getThread(deps.db, args.ownerThreadId);
+    if (owner === null || owner.archivedAt !== null || owner.deletedAt !== null)
+      throw new ApiError(
+        409,
+        "machine_provider_rejected",
+        `Thread ${args.ownerThreadId} cannot own a machine: it does not exist, or it is archived or deleted`,
+      );
+  }
   const prepared = await prepareMachineProviderSelection(args);
   const decision = askMachineLaunch(deps, {
     key,
-    lifetime: "standalone",
+    lifetime: args.ownerThreadId === undefined ? "standalone" : "thread",
+    ...(args.ownerThreadId === undefined
+      ? {}
+      : { ownerThreadId: args.ownerThreadId }),
     record: prepared.record,
     inputs: prepared.inputs,
   });

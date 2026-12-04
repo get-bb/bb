@@ -215,7 +215,11 @@ export function listHosts(db: DbConnection) {
 
 export function listPublicHosts(
   db: DbConnection,
-  options?: { includeCreating?: boolean; type?: HostType },
+  options?: {
+    includeCreating?: boolean;
+    ownerThreadId?: string;
+    type?: HostType;
+  },
 ) {
   return db
     .select()
@@ -224,6 +228,9 @@ export function listPublicHosts(
       and(
         isNull(hosts.destroyedAt),
         ...(options?.includeCreating ? [] : [ne(hosts.phase, "creating")]),
+        ...(options?.ownerThreadId
+          ? [eq(hosts.ownerThreadId, options.ownerThreadId)]
+          : []),
         ...(options?.type ? [eq(hosts.type, options.type)] : []),
       ),
     )

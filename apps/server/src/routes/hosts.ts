@@ -182,6 +182,7 @@ export function registerHostRoutes(
     context.json(
       listPublicHostsWithStatus(deps, {
         includeCreating: query.includeCreating === "true",
+        ownerThreadId: query.ownerThreadId,
         type: query.type,
       }),
     ),

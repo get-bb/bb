@@ -26,6 +26,7 @@ import {
   dropProjectFolderSchema,
   dropThreadSearchOrderIndex,
   rewindThreadFailureKindColumn,
+  rewindHostOwnerThreadColumn,
   rewindThreadPurgeStartedColumn,
   dropQueuedMessageSourcesAndCompactFirstColumns,
   dropThreadRunStateTables,
@@ -148,6 +149,7 @@ it.each([false, true])(
       dropEnvironmentHoldColumns(db);
       dropThreadSearchOrderIndex(db);
       rewindThreadFailureKindColumn(db);
+      rewindHostOwnerThreadColumn(db);
       rewindThreadPurgeStartedColumn(db);
       dropQueuedMessageSourcesAndCompactFirstColumns(db);
       migrate(db);

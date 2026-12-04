@@ -143,6 +143,7 @@ export const hosts = sqliteTable(
     connectMachineId: text("connect_machine_id"),
     machineProviderId: text("machine_provider_id"),
     launchKey: text("launch_key"),
+    ownerThreadId: text("owner_thread_id"),
     inputs: text("machine_inputs", { mode: "json" }).$type<JsonValue>(),
     attempt: integer("machine_attempt").notNull().default(0),
     pendingLog: text("pending_log").notNull().default(""),
@@ -190,6 +191,9 @@ export const hosts = sqliteTable(
     uniqueIndex("hosts_live_launch_key_idx")
       .on(table.launchKey)
       .where(sql`${table.destroyedAt} is null`),
+    index("hosts_owner_thread_idx")
+      .on(table.ownerThreadId)
+      .where(sql`${table.ownerThreadId} IS NOT NULL`),
   ],
 );
 

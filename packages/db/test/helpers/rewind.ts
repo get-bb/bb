@@ -201,6 +201,7 @@ export function rewindQueuedMessageRecheckAtMigration(db: DbConnection): void {
     .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
     .run(QUEUED_MESSAGE_RECHECK_AT_MIGRATION_TIMESTAMP);
   rewindThreadFailureKindColumn(db);
+  rewindHostOwnerThreadColumn(db);
   rewindThreadPurgeStartedColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
   dropThreadSearchOrderIndex(db);
@@ -261,6 +262,16 @@ export function dropQueuedMessageSourcesAndCompactFirstColumns(
   for (const name of ["execution_input_sources", "compact_first"])
     if (columns.some((existing) => existing.name === name))
       db.$client.exec(`ALTER TABLE queued_thread_messages DROP COLUMN ${name}`);
+}
+
+export function rewindHostOwnerThreadColumn(db: DbConnection): void {
+  const columns = db.$client
+    .prepare<[], { name: string }>("PRAGMA table_info(hosts)")
+    .all();
+  if (columns.some((existing) => existing.name === "owner_thread_id")) {
+    db.$client.exec("DROP INDEX IF EXISTS hosts_owner_thread_idx");
+    db.$client.exec("ALTER TABLE hosts DROP COLUMN owner_thread_id");
+  }
 }
 
 export function rewindThreadFailureKindColumn(db: DbConnection): void {

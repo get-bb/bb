@@ -131,7 +131,11 @@ function isStandardProject(project: ProjectRow): project is StandardProject {
 
 export function listPublicHostsWithStatus(
   deps: HostLookupDeps,
-  options?: { includeCreating?: boolean; type?: HostType },
+  options?: {
+    includeCreating?: boolean;
+    ownerThreadId?: string;
+    type?: HostType;
+  },
 ): Host[] {
   return listPublicHosts(deps.db, options).map((row) =>
     toHostWithStatus(deps, row),

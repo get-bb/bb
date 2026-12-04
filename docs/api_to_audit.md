@@ -5743,8 +5743,21 @@ re-enroll an existing machine.
 
 Docs: `backend-machines.md`, `backend-sdk.md`.
 
+`experimental_create({ machineProviderId, inputs, ownerThreadId })` makes the
+machine for a thread: core records the thread on the machine, marks it
+ephemeral when its provider is, keeps it while that thread is neither archived
+nor deleted, and removes it through the provider at the next machine sweep
+after that. It refuses a thread that does not exist or is archived or deleted.
+`hosts.list({ ownerThreadId })` returns only the machines made for that thread.
+
+Core caller: the bundled bb harness plugin passes the calling thread as
+`ownerThreadId` when a script calls `hosts.experimental_create` without one.
+
 Before stabilizing, verify creation cancellation through host removal,
 same-host restoration, serialized removal, plugin callers and UI/CLI parity.
+For `ownerThreadId`: put it on `Host`, cancel a creating machine when its
+thread is archived, decide what unarchive restores, cap machines per thread,
+and settle whether machine credentials may create one for their own thread.
 The enrollment command requires expiry/removal, credential authorization and
 transcript-redaction coverage.
 

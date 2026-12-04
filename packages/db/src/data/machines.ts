@@ -40,7 +40,13 @@ function machineHasThreadLaunchWhere(
     db
       .select({ id: threads.id })
       .from(hosts)
-      .innerJoin(threads, eq(hosts.launchKey, threads.id))
+      .innerJoin(
+        threads,
+        or(
+          eq(hosts.launchKey, threads.id),
+          eq(hosts.ownerThreadId, threads.id),
+        ),
+      )
       .where(
         and(eq(hosts.id, hostId), isNull(hosts.destroyedAt), threadCondition),
       )
