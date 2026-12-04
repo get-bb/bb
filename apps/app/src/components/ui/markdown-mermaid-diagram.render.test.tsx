@@ -93,6 +93,51 @@ afterEach(() => {
 });
 
 describe("MarkdownMermaidDiagram render gating", () => {
+  it("restores contrast for flowchart node and subgraph fills without overriding explicit label colors", async () => {
+    mermaidRender.mockResolvedValueOnce({
+      svg: `<svg aria-roledescription="flowchart-v2">
+        <g class="cluster">
+          <rect style="fill:rgb(255, 243, 205) !important" />
+          <g class="cluster-label"><foreignObject><span class="nodeLabel">Subgraph</span></foreignObject></g>
+        </g>
+        <g class="node">
+          <rect class="label-container" style="fill:rgb(252, 228, 236)" />
+          <g class="label"><foreignObject><span class="nodeLabel">Inherited</span></foreignObject></g>
+        </g>
+        <g class="node">
+          <rect class="label-container" style="fill:rgb(229, 234, 255)" />
+          <g class="label"><foreignObject><span class="nodeLabel" style="color:rgb(241, 242, 243)">Explicit</span></foreignObject></g>
+        </g>
+        <g class="node">
+          <rect class="label-container" />
+          <g class="label"><foreignObject><span class="nodeLabel">Default</span></foreignObject></g>
+        </g>
+      </svg>`,
+      bindFunctions: undefined,
+    });
+    const view = render(
+      <MarkdownMermaidDiagram preferredTheme="dark" source="flowchart LR; A" />,
+    );
+    view.container.style.color = "rgb(193, 193, 193)";
+    act(() => {
+      enterViewport(diagramContainer(view.container));
+    });
+    await flushRenders();
+
+    expect(getComputedStyle(view.getByText("Inherited")).color).toBe(
+      "rgb(0, 0, 0)",
+    );
+    expect(getComputedStyle(view.getByText("Subgraph")).color).toBe(
+      "rgb(0, 0, 0)",
+    );
+    expect(getComputedStyle(view.getByText("Explicit")).color).toBe(
+      "rgb(241, 242, 243)",
+    );
+    expect(getComputedStyle(view.getByText("Default")).color).toBe(
+      "rgb(193, 193, 193)",
+    );
+  });
+
   it("does not render until the diagram nears the viewport and shares one observer across diagrams", async () => {
     const first = render(
       <MarkdownMermaidDiagram

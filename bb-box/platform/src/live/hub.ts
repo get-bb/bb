@@ -141,6 +141,11 @@ export interface HubShape {
     to: (connection: EventConnection) => boolean,
     event: Record<string, unknown>,
   ) => void;
+  /** Closes each connection `which` picks, its last event `closed` with `reason`. */
+  readonly closeWhere: (
+    which: (connection: EventConnection) => boolean,
+    reason: { name: string; message: string },
+  ) => void;
   readonly subscribe: (
     connection: EventConnection,
     address: string,
@@ -456,6 +461,11 @@ export class Hub extends Context.Service<Hub, HubShape>()("bb-box/Hub") {
           const frame = sse(event);
           for (const live of connections.values())
             if (to(live)) live.send(frame);
+        },
+        closeWhere: (which, reason) => {
+          // A copy: closing one takes it out of the map.
+          for (const live of Array.from(connections.values()))
+            if (which(live)) live.close(reason);
         },
         subscribe,
         unsubscribe: (connection, address) => {

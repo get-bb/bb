@@ -1,0 +1,157 @@
+{
+  "name": "app.local.notes",
+  "description": "Short notes that everyone in the workspace reads and writes. Each person edits their own; the owner may delete any.",
+  "permissions": {
+    "use": {
+      "title": "Read and write notes",
+      "grantedTo": "member",
+      "description": "Everyone in the workspace reads notes, adds them, and edits and deletes their own."
+    }
+  },
+  "operations": {
+    "list": {
+      "kind": "query",
+      "description": "Every note, newest first.",
+      "visibility": "public",
+      "permission": "use",
+      "input": { "type": "object", "properties": {} },
+      "output": {
+        "type": "object",
+        "properties": {
+          "notes": { "type": "array", "items": { "$ref": "#/$defs/note" } }
+        },
+        "required": ["notes"]
+      },
+      "errors": []
+    },
+    "add": {
+      "kind": "mutation",
+      "description": "Adds a note, written by the caller.",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "text": { "$ref": "#/$defs/text" }
+        },
+        "required": ["text"]
+      },
+      "output": {
+        "type": "object",
+        "properties": { "note": { "$ref": "#/$defs/note" } },
+        "required": ["note"]
+      },
+      "errors": ["Blank"]
+    },
+    "edit": {
+      "kind": "mutation",
+      "description": "Changes the words of a note the caller wrote.",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "The note's id." },
+          "text": { "$ref": "#/$defs/text" }
+        },
+        "required": ["id", "text"]
+      },
+      "output": {
+        "type": "object",
+        "properties": { "note": { "$ref": "#/$defs/note" } },
+        "required": ["note"]
+      },
+      "errors": ["Blank", "NotYours", "Gone"]
+    },
+    "delete": {
+      "kind": "mutation",
+      "description": "Deletes a note, for everyone. The caller must have written it, or be the workspace's owner.",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "The note's id." }
+        },
+        "required": ["id"]
+      },
+      "output": {
+        "type": "object",
+        "properties": { "id": { "type": "string" } },
+        "required": ["id"]
+      },
+      "errors": ["NotYours", "Gone"]
+    }
+  },
+  "topics": {
+    "changes": {
+      "description": "Each note added, edited or deleted, as it happens, so that an open page shows it without reading the list again.",
+      "visibility": "public",
+      "permission": "use",
+      "keyed": false,
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A note was added.",
+            "properties": {
+              "type": { "const": "added" },
+              "note": { "$ref": "#/$defs/note" }
+            },
+            "required": ["type", "note"]
+          },
+          {
+            "type": "object",
+            "description": "A note's words changed.",
+            "properties": {
+              "type": { "const": "edited" },
+              "note": { "$ref": "#/$defs/note" }
+            },
+            "required": ["type", "note"]
+          },
+          {
+            "type": "object",
+            "description": "A note was deleted.",
+            "properties": {
+              "type": { "const": "deleted" },
+              "id": { "type": "string" }
+            },
+            "required": ["type", "id"]
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "maxLength": 10000,
+      "description": "The note's words, of one line or several. Blank is refused."
+    },
+    "note": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "text": { "type": "string" },
+        "author": {
+          "type": "object",
+          "description": "Who wrote it: their member id, and their name when they wrote it.",
+          "properties": {
+            "id": { "type": "string" },
+            "name": { "type": "string" }
+          },
+          "required": ["id", "name"]
+        },
+        "createdAt": {
+          "type": "integer",
+          "description": "When it was written, in milliseconds since 1970."
+        },
+        "editedAt": {
+          "type": "integer",
+          "description": "When its words last changed; left out if they never did."
+        }
+      },
+      "required": ["id", "text", "author", "createdAt"]
+    }
+  }
+}

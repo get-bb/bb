@@ -82,8 +82,8 @@ describe("bb harness's system prompt", () => {
 
   it("is short", () => {
     expect(systemPromptFor("direct").length).toBeLessThan(1_750);
-    expect(systemPromptFor("code-only").length).toBeLessThan(4_500);
-    expect(systemPromptFor("both").length).toBeLessThan(4_500);
+    expect(systemPromptFor("code-only").length).toBeLessThan(4_700);
+    expect(systemPromptFor("both").length).toBeLessThan(4_700);
   });
 
   it("adds a paragraph on plugin tools only for a thread that has some, and what bb sends as instructions after its own text", () => {

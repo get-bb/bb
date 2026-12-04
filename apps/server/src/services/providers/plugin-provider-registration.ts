@@ -213,6 +213,7 @@ export function buildPluginProviderRegistration(args: {
     },
     composerActions,
     completedTurnDisplay: declaration.completedTurnDisplay,
+    activeTurnDisplay: declaration.experimental_activeTurnDisplay,
     ...(strings === undefined
       ? {}
       : {

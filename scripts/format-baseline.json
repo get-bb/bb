@@ -182,7 +182,6 @@
   "plugins/git/ui/status-state.test.tsx",
   "plugins/git/ui/workspace-change-summary.tsx",
   "plugins/monaco-editor/README.md",
-  "plugins/monaco-editor/app.test.tsx",
   "plugins/monaco-editor/lib/editor-commands.ts",
   "plugins/plugin-api-docs/src/anatomy-manifest.json",
   "plugins/plugin-api-docs/src/surface-card.tsx",

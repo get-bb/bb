@@ -8,6 +8,8 @@ export class Refused extends Data.TaggedError("Refused")<{
   readonly status: number;
   readonly name: string;
   readonly message: string;
+  /** More for the caller, beside the name and the sentence (the apps a removal takes, say). */
+  readonly details?: Record<string, unknown>;
 }> {}
 
 /**

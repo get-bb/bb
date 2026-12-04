@@ -15,6 +15,10 @@ import {
 } from "@bb/domain/plugin-interaction-limits";
 import { PROVIDER_FORK_VALUES } from "@bb/domain/provider-fork";
 import {
+  ACTIVE_TURN_DISPLAY_VALUES,
+  DEFAULT_ACTIVE_TURN_DISPLAY,
+} from "@bb/domain/active-turn-display";
+import {
   COMPLETED_TURN_DISPLAY_VALUES,
   DEFAULT_COMPLETED_TURN_DISPLAY,
 } from "@bb/domain/completed-turn-display";
@@ -47,6 +51,7 @@ import type {
   ServerAccessProviderDeclaration,
   PluginProviderCapabilities,
   PluginProviderComposerAction,
+  PluginProviderActiveTurnDisplay,
   PluginProviderCompletedTurnDisplay,
   PluginProviderDeclaration,
   ExperimentalPluginProviderEnvEntry,
@@ -1007,6 +1012,27 @@ function validateProviderModelCatalogScope(
   return value as PluginProviderModelCatalogScope;
 }
 
+const PROVIDER_ACTIVE_TURN_DISPLAYS =
+  ACTIVE_TURN_DISPLAY_VALUES satisfies readonly PluginProviderActiveTurnDisplay[];
+
+function validateProviderActiveTurnDisplay(
+  providerId: string,
+  value: unknown,
+): PluginProviderActiveTurnDisplay {
+  if (value === undefined) {
+    return DEFAULT_ACTIVE_TURN_DISPLAY;
+  }
+  if (
+    typeof value !== "string" ||
+    !(PROVIDER_ACTIVE_TURN_DISPLAYS as readonly string[]).includes(value)
+  ) {
+    throw new Error(
+      `provider "${providerId}" experimental_activeTurnDisplay must be one of ${PROVIDER_ACTIVE_TURN_DISPLAYS.join(", ")}`,
+    );
+  }
+  return value as PluginProviderActiveTurnDisplay;
+}
+
 const PROVIDER_COMPLETED_TURN_DISPLAYS =
   COMPLETED_TURN_DISPLAY_VALUES satisfies readonly PluginProviderCompletedTurnDisplay[];
 
@@ -1289,6 +1315,7 @@ export type NormalizedPluginProviderDeclaration = Omit<
   readonly experimental_resolvesNativeRoots: boolean;
   readonly internal_DO_NOT_USE_guidedSignIn: boolean;
   readonly completedTurnDisplay: PluginProviderCompletedTurnDisplay;
+  readonly experimental_activeTurnDisplay: PluginProviderActiveTurnDisplay;
   readonly maintenance: {
     readonly health: boolean;
     readonly usage: boolean;
@@ -1336,6 +1363,7 @@ const READ_EXPERIMENTAL_PROVIDER_DECLARATION_FIELDS: ReadonlySet<string> =
     "experimental_bridgeOptions",
     "experimental_visibility",
     "experimental_placement",
+    "experimental_activeTurnDisplay",
     "experimental_serverBridge",
     "experimental_nativeSkillRoots",
     "experimental_nativeCommandRoots",
@@ -1535,6 +1563,10 @@ export function validatePluginProviderDeclaration(
     id,
     declaration.completedTurnDisplay,
   );
+  const activeTurnDisplay = validateProviderActiveTurnDisplay(
+    id,
+    declaration.experimental_activeTurnDisplay,
+  );
   const bridgeOptions =
     declaration.experimental_bridgeOptions === undefined
       ? undefined
@@ -1667,6 +1699,7 @@ export function validatePluginProviderDeclaration(
     capabilities: normalizedCapabilities,
     composerActions,
     completedTurnDisplay,
+    experimental_activeTurnDisplay: activeTurnDisplay,
     ...(strings === undefined ? {} : { strings: strings }),
     ...(serviceTiers === undefined ? {} : { serviceTiers: serviceTiers }),
     ...(reasoningLevels === undefined

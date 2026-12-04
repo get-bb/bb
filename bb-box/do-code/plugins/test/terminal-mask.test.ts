@@ -11,7 +11,13 @@ const encoder = new TextEncoder();
 function terminal() {
   let bytes = new Uint8Array(0);
   let waiting: (() => void)[] = [];
+  /** Closed: a read waiting is answered with its end, and it is not there for the next. */
+  let closed: "now" | "gone" | null = null;
   return {
+    close() {
+      closed = "now";
+      for (const wake of waiting.splice(0)) wake();
+    },
     print(text: string | Uint8Array) {
       const more = typeof text === "string" ? encoder.encode(text) : text;
       const all = new Uint8Array(bytes.length + more.length);
@@ -21,18 +27,21 @@ function terminal() {
       for (const wake of waiting.splice(0)) wake();
     },
     raw: async (from: number, waitMs: number): Promise<TerminalOutput> => {
-      if (from >= bytes.length && waitMs > 0) {
+      if (closed === "gone") throw new Error("There is no such terminal");
+      if (from >= bytes.length && waitMs > 0 && closed === null) {
         await new Promise<void>((resolve) => {
           waiting.push(resolve);
           setTimeout(resolve, waitMs);
         });
       }
+      const ended = closed !== null;
+      if (ended) closed = "gone";
       const offset = Math.min(from, bytes.length);
       return {
         offset,
         data: Buffer.from(bytes.subarray(offset)).toString("base64"),
         next: bytes.length,
-        exit: null,
+        exit: ended ? { code: null, signal: "SIGHUP" } : null,
         cols: 80,
         rows: 24,
       };
@@ -93,6 +102,18 @@ describe("a terminal's output, masked by offset", () => {
     const read = await readMasked(other.raw, mask, 0, 30);
     expect(textOf(read)).toBe("hunt");
     expect(read.next).toBe(4);
+  });
+
+  it("says a terminal closed while a read waited has ended, as the machine said it", async () => {
+    const term = terminal();
+    term.print("$ ");
+    setTimeout(() => term.close(), 5);
+    const read = await readMasked(term.raw, mask, 2, 15_000);
+    expect(read).toMatchObject({
+      data: "",
+      next: 2,
+      exit: { code: null, signal: "SIGHUP" },
+    });
   });
 
   it("shows a typed character that begins a value soon, not when the next key is pressed", async () => {

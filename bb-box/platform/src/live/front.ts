@@ -6,9 +6,16 @@
  *   POST /bb/publish                                 a backend publishes (loopback only)
  *   POST /bb/revoke                                  a backend ends subscriptions (loopback only)
  *   GET  /bb/members, /bb/members/removed            a backend learns the members (loopback only)
+ *   POST /bb/token, /bb/token/revoke                 a backend asks for a token that acts as a
+ *                                                    member, and ends them (loopback only)
  *   POST /api/w/<ws>/events                          a frame's one event connection
  *   ANY  /api/w/<ws>/raw/<app-id>/<prefix>/<rest>    a raw route: HTTP, or a WebSocket upgrade
+ *                                                    (`box`'s, the platform's own, served here:
+ *                                                    box/box.ts)
  *   ANY  /open/<app-id>/<prefix>/<rest>             an open route: no caller, HTTP or WebSocket
+ *   ANY  /git/<id>.git/...                           an app's git repository (git.ts), also at
+ *                                                    /api/w/<ws>/raw/box/git/<id>.git/...
+ *   POST /bb/git/hook                                a push's git hook (loopback only, git.ts)
  *
  * Why not in Effect's router: its upgrade hands over a parsed WebSocket, and a raw route here
  * passes the upgraded connection's bytes through without reading a frame; and these
@@ -24,7 +31,7 @@
  * end of the body), except an ndjson publish, which has an idle limit instead.
  */
 import { remoteAddressHeader } from "@bb-box/app-kit/address";
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Exit, Layer } from "effect";
 import type {
   IncomingHttpHeaders,
   IncomingMessage,
@@ -40,9 +47,19 @@ import {
   Apps,
   defaultOpenBodyBytes,
   type RawRoute,
+  usableServers,
 } from "../apps.ts";
 import { Backends } from "../backends.ts";
-import { bearer, callerOf, Callers, type FrameCaller } from "../callers.ts";
+import { boxAppId } from "../box/api.ts";
+import type { BoxShape } from "../box/box.ts";
+import type { GitDoorShape } from "../git.ts";
+import {
+  bearer,
+  callerOf,
+  Callers,
+  type MemberCaller,
+  reachOf,
+} from "../callers.ts";
 import {
   backendFailed,
   backendUnavailable,
@@ -51,6 +68,7 @@ import {
   platformStopping,
   Refused,
   unauthenticated,
+  unknownMember,
   unknownOperation,
 } from "../errors.ts";
 import { sandboxPolicy } from "../frame.ts";
@@ -61,6 +79,7 @@ import { Members } from "../members.ts";
 import { remoteAddress } from "../remote.ts";
 import { type EventConnection, Hub } from "./hub.ts";
 import { openLimits } from "./limits.ts";
+import { AgentTokens, labelProblem } from "../tokens.ts";
 
 export interface FrontDoorShape {
   /** Serves these routes on `server`, and closes what they hold when the server closes. */
@@ -71,6 +90,16 @@ export interface FrontDoorShape {
    * The function it returns forgets `end`.
    */
   readonly untilStop: (end: () => void) => () => void;
+  /**
+   * Who serves the raw routes of the platform's own API (`/raw/box/...`, box/box.ts): set once,
+   * at start, before the server listens.
+   */
+  readonly serveOwn: (raw: BoxShape["raw"]) => void;
+  /**
+   * Who serves apps' git repositories (`/git/...`, the raw route `/raw/box/git/...` and the hook's
+   * `/bb/git/hook`, git.ts): set once, at start, before the server listens.
+   */
+  readonly serveGit: (door: GitDoorShape) => void;
 }
 
 /** One published event (a JSON body, or one line of ndjson) may be at most this many bytes. */
@@ -601,6 +630,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
       const access = yield* Access;
       const members = yield* Members;
       const keys = yield* Keys;
+      const tokens = yield* AgentTokens;
       /** Requests waiting for a change (`/bb/members/removed` with `wait`, say), ended at the stop. */
       const waiting = new Set<() => void>();
       let closed = false;
@@ -662,14 +692,14 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
 
       // ---- A backend's life, told to frames (page 3, "A backend's state") ----------------
 
-      /** The APIs an app's frames may call: those it uses, and its own. */
+      /** The APIs an app's frames may call: those it uses (every API, with `*`), and its own. */
       const usedApis = (appId: string) => {
-        const app = apps.byId(appId);
+        // A person's own token comes through `box`, and reaches every API (callers.ts).
+        const app = reachOf(appId, apps.byId);
         if (app === undefined) return new Set<string>();
-        return new Set([
-          ...app.uses,
-          ...(app.api === undefined ? [] : [app.api.name]),
-        ]);
+        return new Set(
+          usableServers(app, apps.all).map((server) => server.api!.name),
+        );
       };
       /** What a frame is told of the backend that serves one API. */
       const backendEvent = (server: App) => ({
@@ -677,9 +707,11 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         api: server.api!.name,
         ...backends.state(server.id),
       });
-      const servers = apps.all.filter(
-        (app) => app.api !== undefined && app.backend !== undefined,
-      );
+      /** The apps whose backend serves an API, as the set is now. */
+      const servers = () =>
+        apps.all.filter(
+          (app) => app.api !== undefined && app.backend !== undefined,
+        );
       /** Event connections backends hold, following topics as themselves, by app. */
       const appConnections = new Map<string, Set<EventConnection>>();
       /** Ends those of a start of the backend that is over. */
@@ -701,7 +733,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
       );
       const unlisten = backends.onChange((appId) => {
         endAppConnections(appId);
-        const server = servers.find((app) => app.id === appId);
+        const server = servers().find((app) => app.id === appId);
         if (server === undefined) return;
         hub.tell(
           (connection) => usedApis(connection.appId).has(server.api!.name),
@@ -709,6 +741,21 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         );
       });
       yield* Effect.addFinalizer(() => Effect.sync(unlisten));
+      // An app removed: what its frames hold open ends (the shell closes them too), and so do
+      // its backend's own connections. Its frame tokens are refused from now on (callers.ts).
+      const unlistenApps = apps.onChange((change) => {
+        if (change.kind !== "removed") return;
+        const reason = {
+          name: "NotFound",
+          message: `${change.app.name} was removed from this workspace.`,
+        };
+        hub.closeWhere(
+          (connection) => connection.appId === change.app.id,
+          reason,
+        );
+        endAppConnections(change.app.id, true);
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(unlistenApps));
       // Every start's end, routed or not: its event connections end with it.
       const unlistenEnded = backends.onEnded((appId) =>
         endAppConnections(appId),
@@ -720,9 +767,15 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         const path = (request.url ?? "").split("?")[0]!;
         if (path === "/bb/publish") return { kind: "publish" as const };
         if (path === "/bb/revoke") return { kind: "revoke" as const };
+        if (path === "/bb/token") return { kind: "token" as const };
+        if (path === "/bb/token/revoke")
+          return { kind: "tokenRevoke" as const };
         if (path === "/bb/members") return { kind: "members" as const };
         if (path === "/bb/members/removed") return { kind: "removed" as const };
         if (path === "/bb/members/joined") return { kind: "joined" as const };
+        if (path === "/bb/git/hook") return { kind: "gitHook" as const };
+        const git = /^\/git(\/.*)$/.exec(path);
+        if (git !== null) return { kind: "git" as const, rest: git[1]! };
         const open = /^\/open(\/.*)$/.exec(path);
         if (open !== null) return { kind: "open" as const, rest: open[1]! };
         const match = /^\/api\/w\/([^/]+)\/(events|raw)(\/.*)?$/.exec(path);
@@ -747,7 +800,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
        * removal runs in, either it sees this or this sees it (access.ts).
        */
       const register = (
-        caller: FrameCaller,
+        caller: MemberCaller,
         kind: "events" | "raw",
         close: (why: "ended" | "stopping") => void,
       ) => {
@@ -760,7 +813,11 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         if (callers.sessionAlive(caller.sessionId, caller.member.id))
           return forget;
         forget();
-        return unauthenticated("The sign-in this token came from has ended.");
+        return unauthenticated(
+          caller.via !== "browser"
+            ? "This token has ended."
+            : "The sign-in this token came from has ended.",
+        );
       };
 
       /**
@@ -772,13 +829,31 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         request: IncomingMessage,
         response: ServerResponse,
         safe: ReturnType<typeof shield>,
-        large = false,
+        large: boolean | "idle" = false,
       ) => {
         if (request.complete) return;
         const cut = safe(() => {
           if (request.complete || request.socket.destroyed) return;
           if (response.headersSent) {
             response.destroy();
+            request.destroy();
+            return;
+          }
+          if (large === "idle") {
+            // An app's archive (http/shell.ts, or the platform's own `/raw/box/install`): the
+            // sentence, and the install it was for cleans
+            // up what it had unpacked once its body ends here.
+            const body = JSON.stringify({
+              error: {
+                name: "TimedOut",
+                message: `Nothing more of the archive arrived for ${bodyMs / 1000} seconds. Nothing was installed.`,
+                from: "platform",
+              },
+            });
+            request.socket.end(
+              `HTTP/1.1 408 Request Timeout\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`,
+            );
+            request.socket.destroySoon();
             request.destroy();
             return;
           }
@@ -801,11 +876,36 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
           request.socket.destroySoon();
         });
         // The whole body within `bodyMs`; a large one, a byte every `bodyMs` and all of it
-        // within `largeBodyMs`.
-        const timer = setTimeout(cut, large ? settings.largeBodyMs : bodyMs);
-        timer.unref();
+        // within `largeBodyMs`; an app's archive, a byte every `bodyMs` however long it takes
+        // (an install has no limit of size, docs/installing-apps.md).
+        const timer =
+          large === "idle"
+            ? undefined
+            : setTimeout(cut, large ? settings.largeBodyMs : bodyMs);
+        timer?.unref();
         let idle: NodeJS.Timeout | undefined;
-        if (large) {
+        let watch: NodeJS.Timeout | undefined;
+        if (large === "idle") {
+          // Its route reads the body only once it has checked who asks: a `data` listener here
+          // would let what arrives meanwhile go by unread. The connection's own count of bytes
+          // says whether anything still arrives.
+          let seen = request.socket.bytesRead;
+          let quietSince = Date.now();
+          watch = setInterval(
+            () => {
+              const now = request.socket.bytesRead;
+              if (now !== seen) {
+                seen = now;
+                quietSince = Date.now();
+              } else if (Date.now() - quietSince >= bodyMs) {
+                clearInterval(watch);
+                cut();
+              }
+            },
+            Math.min(1000, bodyMs / 4),
+          );
+          watch.unref();
+        } else if (large) {
           const quiet = () => {
             clearTimeout(idle);
             idle = setTimeout(cut, bodyMs);
@@ -817,6 +917,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         const done = () => {
           clearTimeout(timer);
           clearTimeout(idle);
+          clearInterval(watch);
         };
         request.once("end", done);
         request.once("close", done);
@@ -890,6 +991,57 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
             then(body as Record<string, unknown>);
           }),
         );
+      };
+
+      // ---- Tokens that act as a person, for backends (tokens.ts) ------------------------------
+
+      /**
+       * `POST /bb/token` `{ member, label }`: a token for that member, through the calling app,
+       * answered `{ token, expiresAt }`. `POST /bb/token/revoke` `{ label }`: every token the
+       * calling app gave with that label ends, answered `{ revoked }` (how many still held).
+       */
+      const agentToken = (
+        request: IncomingMessage,
+        response: ServerResponse,
+        proceed: () => void,
+        safe: ReturnType<typeof shield>,
+        kind: "token" | "tokenRevoke",
+      ) => {
+        const app = backendCaller(
+          request,
+          "POST",
+          kind === "token" ? "Ask for a token" : "Revoke tokens",
+        );
+        if (app instanceof Refused)
+          return refuseAndDrain(request, response, app);
+        proceed();
+        smallJson(request, safe, (body) => {
+          if (body instanceof Refused) return refuse(response, body);
+          const label = labelProblem(body["label"]);
+          if (label !== undefined) return refuse(response, invalidInput(label));
+          if (kind === "tokenRevoke") {
+            return send(response, 200, {
+              revoked: tokens.revoke(app.id, body["label"] as string),
+            });
+          }
+          const id = body["member"];
+          if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(id))
+            return refuse(
+              response,
+              invalidInput("member must be a member's id."),
+            );
+          if (access.revoking(id) || members.byId(id) === undefined) {
+            return refuse(
+              response,
+              unknownMember(`There is no member ${id} in this workspace.`),
+            );
+          }
+          send(
+            response,
+            200,
+            tokens.issue(app.id, id, body["label"] as string),
+          );
+        });
       };
 
       // ---- The members, for backends --------------------------------------------------------
@@ -1372,7 +1524,7 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         // Where each backend this caller may call stands, after `open`; then each change.
         const used = usedApis(caller.appId);
         const opened = connection.id;
-        for (const server of servers) {
+        for (const server of servers()) {
           if (used.has(server.api!.name))
             hub.tell((other) => other.id === opened, backendEvent(server));
         }
@@ -1410,14 +1562,17 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
           `${server.id} raw ${found.prefix}`,
         );
         if (allowed instanceof Refused) return allowed;
-        const port = backends.port(server.id);
-        if (port === undefined)
-          return backendUnavailable(`${server.name} is not running right now.`);
         if (access.count(caller.sessionId, "raw") >= maxRawConnections) {
           return tooManyConnections("raw connections");
         }
+        // The platform's own API: served here, in process (box/box.ts).
+        if (server.id === boxAppId) return { caller, own: found.prefix };
+        const port = backends.port(server.id);
+        if (port === undefined)
+          return backendUnavailable(`${server.name} is not running right now.`);
         return {
           caller,
+          own: undefined,
           port,
           path: `/bb/raw${found.prefix}${path.slice(found.prefix.length)}`,
           token: callers.callerToken(server, caller, `raw:${found.prefix}`),
@@ -1446,6 +1601,92 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
           ? `?${(request.url ?? "").split("?").slice(1).join("?")}`
           : "";
 
+      /** Who serves the platform's own raw routes (box/box.ts), once it has said. */
+      let own: BoxShape["raw"] | undefined;
+      /** Who serves apps' git repositories (git.ts), once it has said. */
+      let gitDoor: GitDoorShape | undefined;
+
+      /**
+       * A raw route of the platform's own API, served here: the caller was checked as for any
+       * raw route, and what it holds open counts and ends as any raw response does. The body is
+       * handed over as it arrives (an app's archive has no limit of size), and the work is called
+       * off if the caller goes away before the answer.
+       */
+      const ownRaw = (
+        request: IncomingMessage,
+        response: ServerResponse,
+        caller: MemberCaller,
+        prefix: string,
+        proceed: () => void,
+      ) => {
+        const stop = new AbortController();
+        const close = () => {
+          stop.abort();
+          response.destroy();
+        };
+        const forget = register(caller, "raw", close);
+        if (forget instanceof Refused) {
+          request.resume();
+          return refuse(response, forget);
+        }
+        response.on("close", () => {
+          forget();
+          if (!response.writableFinished) stop.abort();
+        });
+        if (own === undefined) {
+          request.resume();
+          return refuse(
+            response,
+            backendUnavailable("bb box's own API is not ready yet."),
+          );
+        }
+        proceed();
+        // Only an install reads a body; anything sent to another is read and dropped.
+        if (prefix !== "/install") request.resume();
+        void Effect.runPromiseExit(
+          own(
+            prefix,
+            request.method ?? "GET",
+            request as AsyncIterable<Uint8Array>,
+            caller,
+          ),
+          { signal: stop.signal },
+        ).then((exit) => {
+          if (response.headersSent || response.destroyed) return;
+          if (Exit.isSuccess(exit)) {
+            const { status, type, body } = exit.value;
+            response.writeHead(status, {
+              ...cors,
+              "content-type": type,
+              "content-length": String(Buffer.byteLength(body)),
+            });
+            response.end(request.method === "HEAD" ? undefined : body);
+            return;
+          }
+          const failed = exit.cause.reasons.find(
+            (reason) => reason._tag === "Fail",
+          );
+          const error =
+            failed !== undefined && failed.error instanceof Refused
+              ? failed.error
+              : new Refused({
+                  status: 500,
+                  name: "Failed",
+                  message: "bb box could not do this.",
+                });
+          if (failed === undefined && !stop.signal.aborted)
+            console.error("bb box's own raw route failed:", exit.cause);
+          send(response, error.status, {
+            error: {
+              ...error.details,
+              name: error.name,
+              message: error.message,
+              from: "platform",
+            },
+          });
+        });
+      };
+
       // Each request a raw or an open route passes to a backend goes on a connection of its
       // own, closed once answered, never one kept from an earlier request. A backend may close
       // a connection just after answering on it (one refusing an upload does, so the rest is
@@ -1460,6 +1701,10 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         proceed: () => void,
         safe: ReturnType<typeof shield>,
       ) => {
+        // app.bb.box's raw route /git: the git door, which makes the same checks itself.
+        const git = /^\/box\/git(\/.*)?$/.exec(rest);
+        if (git !== null && gitDoor !== undefined)
+          return gitDoor.serve(request, response, git[1] ?? "", ws, proceed);
         const target = rawTarget(
           bearer(one(request.headers.authorization)),
           ws,
@@ -1469,6 +1714,8 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
           request.resume();
           return refuse(response, target);
         }
+        if (target.own !== undefined)
+          return ownRaw(request, response, target.caller, target.own, proceed);
         let upstream: ReturnType<typeof httpRequest> | undefined;
         const close = () => {
           upstream?.destroy();
@@ -1560,6 +1807,12 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
           ?.slice("bb.token.".length);
         const target = rawTarget(token, ws, rest);
         if (target instanceof Refused) return refuseUpgrade(socket, target);
+        if (target.own !== undefined) {
+          return refuseUpgrade(
+            socket,
+            invalidInput("bb box's own raw routes take no WebSocket."),
+          );
+        }
         let backend: Socket | undefined;
         const close = () => {
           backend?.destroy();
@@ -2088,11 +2341,19 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
               (request.headers["content-type"] ?? "").startsWith(
                 "application/x-ndjson",
               );
-            // An open route that takes more than 1 MB is given longer for its body.
+            // An open route that takes more than 1 MB is given longer for its body; an app's
+            // archive (the shell's upload, http/shell.ts, and the platform's own raw route
+            // /raw/box/install), as long as it keeps arriving.
             const large =
-              target?.kind === "open" &&
-              (openRouteFor(target.rest)?.maxBodyBytes ?? 0) >
-                defaultOpenBodyBytes;
+              request.method === "POST" &&
+              ((request.url ?? "").split("?")[0] === "/shell/apps" ||
+                target?.kind === "git" ||
+                (target?.kind === "raw" &&
+                  /^\/box\/(install|git)(\/|$)/.test(target.rest)))
+                ? ("idle" as const)
+                : target?.kind === "open" &&
+                  (openRouteFor(target.rest)?.maxBodyBytes ?? 0) >
+                    defaultOpenBodyBytes;
             if (!ndjsonPublish) deadline(request, response, safe, large);
             // Preflights under /api/ are answered by the router (http/api.ts); an open route's go
             // to its backend like any request, unless it says `crossOrigin` (openHttp).
@@ -2114,12 +2375,39 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
               revoke(request, response, proceed, safe);
               return true;
             }
+            if (target.kind === "token" || target.kind === "tokenRevoke") {
+              agentToken(request, response, proceed, safe, target.kind);
+              return true;
+            }
             if (target.kind === "members") {
               membersList(request, response);
               return true;
             }
             if (target.kind === "removed" || target.kind === "joined") {
               memberChanges(request, response, safe, target.kind);
+              return true;
+            }
+            if (target.kind === "gitHook" || target.kind === "git") {
+              const refused =
+                target.kind === "git" ? guard(request) : undefined;
+              if (gitDoor === undefined || refused !== undefined) {
+                request.resume();
+                refuse(
+                  response,
+                  refused ??
+                    backendUnavailable("bb box's git is not ready yet."),
+                );
+              } else if (target.kind === "gitHook") {
+                gitDoor.hook(request, response);
+              } else {
+                gitDoor.serve(
+                  request,
+                  response,
+                  target.rest,
+                  undefined,
+                  proceed,
+                );
+              }
               return true;
             }
             const refused = guard(request);
@@ -2203,7 +2491,16 @@ export class FrontDoor extends Context.Service<FrontDoor, FrontDoorShape>()(
         return () => void waiting.delete(end);
       };
 
-      return FrontDoor.of({ install, untilStop });
+      return FrontDoor.of({
+        install,
+        untilStop,
+        serveOwn: (raw) => {
+          own = raw;
+        },
+        serveGit: (door) => {
+          gitDoor = door;
+        },
+      });
     }),
   );
 }

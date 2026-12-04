@@ -27,7 +27,9 @@ Environment:
   BB_BOX_DATA        where the data is kept (default ~/.bb-box)
   BB_BOX_URL         the address people open, if not http://127.0.0.1:<port>
   BB_BOX_HOSTS       more host names to answer to, comma-separated
-  BB_BOX_APPS        a folder of apps to run instead of the bundled ones, Do Code and Machines
+  BB_BOX_APPS        a folder of apps to come installed in place of Do Code and Machines;
+                     each is installed the first time it is seen, and the owner can replace or
+                     remove it like any other app
   BB_BOX_TRUST_PROXY 1 when a proxy on this machine is in front and puts the caller's address
                      last in X-Forwarded-For (tailscale serve does)
   BB_BOX_OPEN_PER_ADDRESS  how many open-route requests and WebSockets one address may hold

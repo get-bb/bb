@@ -1,6 +1,7 @@
 /**
  * The whole platform as one Layer. Read bottom to top for start-up order; shutdown is the
- * reverse: the HTTP server stops, the backends are stopped, then the databases close.
+ * reverse: the HTTP server stops, the backends are stopped, then the databases close. The apps
+ * are put in place last (installs.ts), once everything that follows them is listening.
  */
 import { NodeHttpServer } from "@effect/platform-node";
 import { Effect, Layer } from "effect";
@@ -10,22 +11,33 @@ import { Access } from "./access.ts";
 import { Apps } from "./apps.ts";
 import { Auth } from "./auth.ts";
 import { Backends } from "./backends.ts";
+import { Box } from "./box/box.ts";
+import { Calls } from "./calls.ts";
 import { Callers } from "./callers.ts";
 import { Db } from "./db.ts";
 import { ApiRoutes } from "./http/api.ts";
 import { AuthRoutes } from "./http/auth.ts";
 import { AppFiles, ShellPage } from "./http/files.ts";
 import { Guard } from "./http/guard.ts";
+import { McpRoutes } from "./http/mcp.ts";
 import { ShellRoutes } from "./http/shell.ts";
+import { Installs } from "./installs.ts";
 import { Keys } from "./keys.ts";
+import { GitDoor } from "./git.ts";
 import { FrontDoor } from "./live/front.ts";
 import { Hub } from "./live/hub.ts";
 import { Members } from "./members.ts";
+import { PersonalTokens } from "./personal-tokens.ts";
 import { Settings } from "./settings.ts";
+import { AgentTokens } from "./tokens.ts";
 
-export const Services = FrontDoor.layer.pipe(
+export const Services = Layer.mergeAll(Calls.layer, GitDoor.layer).pipe(
+  Layer.provideMerge(Box.layer),
+  Layer.provideMerge(Installs.layer),
+  Layer.provideMerge(FrontDoor.layer),
   Layer.provideMerge(Layer.mergeAll(Backends.layer, Hub.layer)),
   Layer.provideMerge(Callers.layer),
+  Layer.provideMerge(Layer.mergeAll(AgentTokens.layer, PersonalTokens.layer)),
   Layer.provideMerge(Members.layer),
   Layer.provideMerge(Access.layer),
   Layer.provideMerge(Auth.layer),
@@ -56,6 +68,7 @@ const Routes = Layer.mergeAll(
   AuthRoutes,
   ShellRoutes,
   ApiRoutes,
+  McpRoutes,
   AppFiles,
   ShellPage,
   Guard,

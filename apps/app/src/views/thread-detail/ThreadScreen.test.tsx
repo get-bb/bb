@@ -50,6 +50,7 @@ vi.mock("@/hooks/queries/child-thread-pending-interactions", () => ({
 
 vi.mock("@/hooks/queries/system-queries", () => ({
   useSystemConfig: () => ({ data: undefined }),
+  useProviderDirectory: () => ({ data: undefined }),
 }));
 
 vi.mock("@/hooks/mutations/thread-runtime-mutations", () => {

@@ -50,6 +50,7 @@ import {
 } from "./timeline-path-display.js";
 import {
   buildTimelineWorkSummaryLabelParts,
+  currentRollUpChild,
   type ThreadTimelineViewRow,
   type TimelineWorkSummaryRow,
   type TimelineViewDelegationWorkRow,
@@ -1508,6 +1509,13 @@ function mapWorkSummaryTitle(
 ): TimelineTitle {
   const isActive =
     row.kind === "bundle-summary" && options.isActiveLatestBundle === true;
+  const current =
+    isActive && row.kind === "bundle-summary" && row.rollUp === true
+      ? currentRollUpChild(row)
+      : null;
+  if (current !== null) {
+    return mapWorkTitle(current, { ...options, workStyle: "default" });
+  }
   const { verb, rest } = buildTimelineWorkSummaryLabelParts(row, {
     active: isActive,
   });

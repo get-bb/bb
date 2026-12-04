@@ -21,6 +21,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type FormEvent,
   type InputHTMLAttributes,
@@ -38,6 +39,9 @@ import {
   type SignUp,
 } from "./api.ts";
 import { AppFrame, tellFramesSignedOut } from "./AppFrame.tsx";
+import { AppsSection } from "./Apps.tsx";
+import { whileShown } from "./held.ts";
+import { TokensSection } from "./Tokens.tsx";
 import { PhoneBar, Rail, usePhone } from "./Rail.tsx";
 
 /**
@@ -302,10 +306,14 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
 
 function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const [apps, setApps] = useState<AppInfo[]>([]);
+  /** The list's version as last read: it changes each time an app is installed, replaced or removed. */
+  const [appsVersion, setAppsVersion] = useState<string | undefined>(undefined);
   const [location_, setLocation] = useState(here);
   /** Whether the shell is at `/`, the workspace's first page, which opens once the apps are known. */
   const [atFirst, setAtFirst] = useState(() => location.pathname === "/");
   const phone = usePhone();
+  /** The apps of the list as it was last drawn: a removed one is told from one that never was. */
+  const known = useRef<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
     // The workspace's first page is its first app with a frontend, or Settings when there is
@@ -321,13 +329,44 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
       setLocation(path);
       setAtFirst(false);
     };
-    api.apps().then(
-      ({ apps }) => opened(apps),
-      () => opened([]),
-    );
+    // The list follows the apps as they are installed, replaced and removed: each read after
+    // the first waits until the list is another than the one drawn.
+    const stop = new AbortController();
+    void (async () => {
+      let version: string | undefined;
+      let first = true;
+      while (!stop.signal.aborted) {
+        try {
+          // Held only while the tab is shown (held.ts): a tab in the background holds no
+          // connection, and is told what changed meanwhile as soon as it is shown.
+          const page =
+            version === undefined
+              ? await api.apps(undefined, stop.signal)
+              : await whileShown(stop.signal, (signal) =>
+                  api.apps(version, signal),
+                );
+          if (page === undefined) continue;
+          if (first) opened(page.apps);
+          else if (page.version !== version) setApps(page.apps);
+          first = false;
+          version = page.version;
+          setAppsVersion(page.version);
+        } catch (failure) {
+          if (stop.signal.aborted) return;
+          if (first) opened([]);
+          first = false;
+          // Signed out: the frames and the next page say so; the list is not followed.
+          if (failure instanceof CallFailed && failure.status === 401) return;
+          await new Promise((resolve) => setTimeout(resolve, 5000));
+        }
+      }
+    })();
     const onPop = () => setLocation(here());
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    return () => {
+      stop.abort();
+      window.removeEventListener("popstate", onPop);
+    };
   }, []);
 
   // One navigation state for the whole shell: the rail, the frame's own navigate (push or
@@ -338,6 +377,21 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
     setLocation(path);
   }, []);
   const go = (path: string) => navigate(path);
+
+  // The app shown was removed: its frame is closed, and the workspace's first page shown.
+  useEffect(() => {
+    const ids = new Set(apps.map((app) => app.id));
+    const shownNow = appInPath(here());
+    if (
+      shownNow !== undefined &&
+      known.current.has(shownNow.id) &&
+      !ids.has(shownNow.id)
+    ) {
+      const first = apps[0];
+      navigate(first === undefined ? settingsPath : `/a/${first.id}/`, true);
+    }
+    known.current = ids;
+  }, [apps, navigate]);
   // A frame asks to open an app at its own address: only one this workspace runs.
   const openApp = useCallback(
     (id: string, address: string) => {
@@ -368,7 +422,12 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
       <main className="sheet">
         {atFirst ? null : shown === undefined ? (
           <Sheet>
-            <SettingsPage me={me} onSignedOut={onSignedOut} />
+            <SettingsPage
+              me={me}
+              apps={apps}
+              appsVersion={appsVersion}
+              onSignedOut={onSignedOut}
+            />
           </Sheet>
         ) : app === undefined ? (
           apps.length > 0 && (
@@ -384,8 +443,11 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
           )
         ) : (
           <AppFrame
-            key={app.id}
+            // Another live version is other files and another backend: its frame is loaded
+            // again, where it was (docs/installing-apps.md, "What open pages see").
+            key={`${app.id}:${app.version}`}
             app={app}
+            appsVersion={appsVersion}
             me={me}
             path={shown.path}
             onNavigate={navigate}
@@ -401,18 +463,31 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
 
 /**
  * bb box's own settings: one page of sections, each a component of its own with its heading.
- * Members is the only one today; another is one more line here.
+ * Members and Tokens for everyone; Apps for the owner only.
  */
 function SettingsPage({
   me,
+  apps,
+  appsVersion,
   onSignedOut,
 }: {
   me: Me;
+  apps: AppInfo[];
+  appsVersion: string | undefined;
   onSignedOut: () => void;
 }) {
   return (
     <Page title="Settings" description={me.workspace.name}>
       <MembersSection me={me} onSignedOut={onSignedOut} />
+      {me.me.role === "owner" && (
+        <AppsSection
+          me={me}
+          rail={apps}
+          appsVersion={appsVersion}
+          onSignedOut={onSignedOut}
+        />
+      )}
+      <TokensSection me={me} onSignedOut={onSignedOut} />
     </Page>
   );
 }
@@ -470,7 +545,14 @@ function MembersSection({
       let version: string | undefined;
       while (!stop.signal.aborted) {
         try {
-          const page = await api.members(version, stop.signal);
+          // Held only while the tab is shown (held.ts).
+          const page =
+            version === undefined
+              ? await api.members(undefined, stop.signal)
+              : await whileShown(stop.signal, (signal) =>
+                  api.members(version, signal),
+                );
+          if (page === undefined) continue;
           // An idle answer (the wait ran out) is the same list: nothing to draw again.
           if (page.version !== version) {
             setMembers(page.members);

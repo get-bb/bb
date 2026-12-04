@@ -915,6 +915,24 @@ test("the shell's light or dark: from init, then each change it tells, once", as
   expect(bb.theme).toBe("light");
 });
 
+test("the workspace's APIs: from init, then each apis message the shell sends", async () => {
+  const bb = await connect();
+  expect(bb.workspaces).toEqual([]);
+  const told: unknown[] = [];
+  bb.onApis((workspaces) => told.push(workspaces));
+  const now = [
+    {
+      id: "ws",
+      name: "Ada's workspace",
+      apis: { "app.bb.notes": { operations: ["hello"], topics: [] } },
+    },
+  ];
+  shell.postMessage({ bb: 1, type: "apis", workspaces: now });
+  await settle();
+  expect(told).toEqual([now]);
+  expect(bb.workspaces).toEqual(now);
+});
+
 test("open asks the shell for an app at an address, and settles with its answer", async () => {
   const bb = await connect();
   await bb.open("hello", "/live?x=1");

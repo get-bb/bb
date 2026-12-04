@@ -35,6 +35,7 @@ import {
   type StoredItem,
 } from "./contract.ts";
 import { newSalt, open, type StoreKey, seal, storeKey } from "./crypto.ts";
+import { layEnv } from "./env.ts";
 import {
   auditMasker,
   fileSecrets,
@@ -633,7 +634,7 @@ export const credentialsPlugin = definePlugin({
       for (const source of bb.read(credentials.source)) {
         try {
           const more = await source.give(machine);
-          out.env = { ...more.env, ...out.env };
+          out.env = layEnv(more.env, out.env);
           const placed = new Set(out.files.map((file) => file.path));
           out.files.push(
             ...more.files.filter((file) => !placed.has(file.path)),

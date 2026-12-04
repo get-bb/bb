@@ -1,9 +1,15 @@
 /**
- * The installed apps: every folder under the apps directory with an `app.json`, checked against
- * docs/protocol/1-manifest.md at start. A folder that does not follow the page is refused with a
- * sentence naming the file and the problem, and the others load.
+ * The apps the workspace runs now, and how an app's folder is read: its `app.json` and catalog,
+ * checked against docs/protocol/1-manifest.md. A folder that does not follow the page is refused
+ * with a sentence naming the file and the problem.
+ *
+ * `Apps` is the live set: which version of each app is live, as the router, the shell and the
+ * backends see it. It starts with the platform's own API alone (`box`, served in process by
+ * box/box.ts); installs.ts fills it at start (the apps that come with bb box and those the owner
+ * installed) and changes it as apps are installed, replaced and removed.
  */
-import { Context, Effect, Layer } from "effect";
+import { Context, Layer } from "effect";
+import { randomBytes } from "node:crypto";
 import {
   existsSync,
   readdirSync,
@@ -11,13 +17,16 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { boxApiName, boxAppId, boxCatalog } from "./box/api.ts";
 import { appIdProblem, envProblem } from "./environment.ts";
 import { checkSchema, type JsonSchema, refCycle } from "./schema.ts";
-import { Settings } from "./settings.ts";
 
 export interface Operation {
   readonly kind: "query" | "mutation";
+  /** What it does, for whoever reads the catalog: a person, an agent. */
+  readonly description?: string;
   readonly visibility: "public" | "private";
   readonly permission: string;
   readonly input: JsonSchema;
@@ -28,6 +37,7 @@ export interface Operation {
 }
 
 export interface Topic {
+  readonly description?: string;
   readonly visibility: "public" | "private";
   readonly permission: string;
   readonly keyed: boolean;
@@ -41,16 +51,20 @@ export interface Topic {
 
 export interface RawRoute {
   readonly prefix: string;
+  readonly description?: string;
   readonly visibility: "public" | "private";
   readonly permission: string;
 }
 
 export interface Catalog {
   readonly name: string;
+  /** What the API is for, for whoever reads the catalog. */
+  readonly description?: string;
   readonly permissions: Record<
     string,
     {
       readonly title: string;
+      readonly description?: string;
       readonly grantedTo: "member" | "owner";
       /** Held by a backend calling with no member too (docs/protocol/2-calls.md). */
       readonly apps?: boolean;
@@ -64,7 +78,8 @@ export interface Catalog {
   readonly json: unknown;
 }
 
-export interface App {
+/** An app's folder, read and checked: one version of the app. */
+export interface AppFolder {
   readonly id: string;
   readonly name: string;
   readonly dir: string;
@@ -76,7 +91,20 @@ export interface App {
   /** The absolute path of the app's icon, an SVG file in its folder, drawn in the shell's rail. */
   readonly icon: string | undefined;
   readonly api: Catalog | undefined;
+  /** The catalog's file, when there is one. */
+  readonly apiFile: string | undefined;
   readonly uses: ReadonlyArray<string>;
+  /**
+   * How the box builds a version before it is checked and started (docs/protocol/1-manifest.md,
+   * `build`): command lines run in turn in the version's folder. Empty when there is nothing to
+   * build.
+   */
+  readonly build: ReadonlyArray<string>;
+}
+
+/** An app as the workspace runs it: the folder of its live version, and that version's number. */
+export interface App extends AppFolder {
+  readonly version: number;
 }
 
 /** One open route (docs/protocol/1-manifest.md, `backend.open`). */
@@ -104,31 +132,106 @@ export interface Backend {
   readonly stopSeconds: number;
 }
 
+/** What changed in the live set: an app put in (installed, or another version live), or taken out. */
+export type AppsChange =
+  | {
+      readonly kind: "live";
+      readonly app: App;
+      readonly before: App | undefined;
+    }
+  | { readonly kind: "removed"; readonly app: App };
+
 export interface AppsShape {
+  /** Every app with a live version, in the order of their ids. */
   readonly all: ReadonlyArray<App>;
   readonly byId: (id: string) => App | undefined;
   /** The app serving this API. */
   readonly serving: (apiName: string) => App | undefined;
+  /** Names the set as it is now: another value after every change. */
+  readonly version: () => string;
+  /** Runs `listener` after each change. Returns a function that stops it. */
+  readonly onChange: (listener: (change: AppsChange) => void) => () => void;
+  /** Makes `app` the live version of its id (installs.ts only). */
+  readonly put: (app: App) => void;
+  /** Takes the app out of the set (installs.ts only). */
+  readonly drop: (id: string) => void;
 }
 
 export class Apps extends Context.Service<Apps, AppsShape>()("bb-box/Apps") {
-  static readonly layer = Layer.effect(
-    Apps,
-    Effect.gen(function* () {
-      const settings = yield* Settings;
-      const { apps, refused } = loadApps(settings.appsDir);
-      for (const sentence of refused)
-        yield* Effect.logWarning(`refused ${sentence}`);
-      return Apps.of({
-        all: apps,
-        byId: (id) => apps.find((app) => app.id === id),
-        serving: (name) => apps.find((app) => app.api?.name === name),
-      });
-    }),
-  );
+  static readonly layer = Layer.sync(Apps, () => {
+    const live = new Map<string, App>([[platformApp.id, platformApp]]);
+    let sorted: ReadonlyArray<App> = [platformApp];
+    const epoch = randomBytes(4).toString("hex");
+    let changes = 0;
+    const listeners = new Set<(change: AppsChange) => void>();
+    const changed = (change: AppsChange) => {
+      sorted = [...live.values()].sort((a, b) =>
+        a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+      );
+      changes++;
+      for (const listener of listeners) {
+        try {
+          listener(change);
+        } catch (error) {
+          process.stderr.write(
+            `A change of the apps was not passed on: ${String(error)}\n`,
+          );
+        }
+      }
+    };
+    return Apps.of({
+      get all() {
+        return sorted;
+      },
+      byId: (id) => live.get(id),
+      serving: (name) => sorted.find((app) => app.api?.name === name),
+      version: () => `${epoch}.${changes}`,
+      onChange: (listener) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+      put: (app) => {
+        const before = live.get(app.id);
+        live.set(app.id, app);
+        changed({ kind: "live", app, before });
+      },
+      drop: (id) => {
+        const app = live.get(id);
+        if (app === undefined) return;
+        live.delete(id);
+        changed({ kind: "removed", app });
+      },
+    });
+  });
 }
 
 class Bad extends Error {}
+
+/**
+ * In `uses`, every public API in the workspace, now and later (docs/protocol/1-manifest.md):
+ * never counted as a dependency, so it neither keeps an app from installing nor goes with
+ * another's removal.
+ */
+export const everyApi = "*";
+
+/**
+ * Whether `app`'s frame, backend and tokens may use the API `name` at all: it serves it, lists
+ * it in `uses`, or uses every API. Which of its items they may use is callers.ts's (`mayUse`):
+ * a private one only the app that serves it, and never with a token.
+ */
+export const mayUseApi = (app: AppFolder, name: string) =>
+  app.api?.name === name ||
+  app.uses.includes(name) ||
+  app.uses.includes(everyApi);
+
+/** The apps serving an API `app` may use (`mayUseApi`), among `all`. */
+export const usableServers = (app: AppFolder, all: ReadonlyArray<App>) =>
+  all.filter(
+    (server) => server.api !== undefined && mayUseApi(app, server.api.name),
+  );
+
+/** The most command lines a manifest's `build` may have. */
+export const maxBuildCommands = 20;
 
 /** The largest input an operation may declare (`maxInputBytes`). */
 export const maxInputCap = 2 * 1024 * 1024;
@@ -147,63 +250,113 @@ const topicName = operationName;
 
 /** Every app under `appsDir`, and a sentence for each folder that was refused. */
 export const loadApps = (appsDir: string) => {
-  const apps: App[] = [];
+  const apps: AppFolder[] = [];
   const refused: string[] = [];
-  const shown = (file: string) => relative(resolve(appsDir, ".."), file);
+  const from = resolve(appsDir, "..");
   const entries = existsSync(appsDir) ? readdirSync(appsDir).sort() : [];
   for (const name of entries) {
     const dir = join(appsDir, name);
-    let file = join(dir, "app.json");
-    try {
-      // A broken link or an unreadable folder refuses this app only.
-      let realDir: string;
-      try {
-        if (!statSync(dir).isDirectory()) continue;
-        realDir = realpathSync(dir);
-      } catch {
-        throw new Bad(
-          `${shown(dir)}: the folder cannot be read (a broken link?).`,
-        );
-      }
-      if (!existsSync(file)) continue;
-      const manifest = readJson(realDir, file, shown);
-      const app = checkManifest(
-        manifest,
-        dir,
-        realDir,
-        (problem) => new Bad(`${shown(file)}: ${problem}`),
-      );
-      let api: Catalog | undefined;
-      if (typeof manifest["api"] === "string") {
-        file = resolve(dir, manifest["api"]);
-        if (!isInside(dir, file))
-          throw new Bad(
-            `${shown(join(dir, "app.json"))}: api must be a file inside the app's folder.`,
-          );
-        api = checkCatalog(
-          readJson(realDir, file, shown),
-          (problem) => new Bad(`${shown(file)}: ${problem}`),
-        );
-      }
-      const clash =
-        apps.find((other) => other.id === app.id) ??
-        (api === undefined
-          ? undefined
-          : apps.find((other) => other.api?.name === api.name));
-      if (clash !== undefined) {
-        throw new Bad(
-          clash.id === app.id
-            ? `${shown(file)}: the id "${app.id}" is already taken by ${shown(clash.dir)}.`
-            : `${shown(file)}: ${clash.id} already serves the API "${api!.name}".`,
-        );
-      }
-      apps.push({ ...app, api });
-    } catch (error) {
-      if (!(error instanceof Bad)) throw error;
-      refused.push(error.message);
+    const loaded = loadApp(dir, from);
+    if (loaded === undefined) continue;
+    if (typeof loaded === "string") {
+      refused.push(loaded);
+      continue;
     }
+    const shown = (file: string) => relative(from, file);
+    const clash =
+      apps.find((other) => other.id === loaded.id) ??
+      (loaded.api === undefined
+        ? undefined
+        : apps.find((other) => other.api?.name === loaded.api!.name));
+    if (clash !== undefined) {
+      const file =
+        clash.id === loaded.id ? join(dir, "app.json") : loaded.apiFile!;
+      refused.push(
+        clash.id === loaded.id
+          ? `${shown(file)}: the id "${loaded.id}" is already taken by ${shown(clash.dir)}.`
+          : `${shown(file)}: ${clash.id} already serves the API "${loaded.api!.name}".`,
+      );
+      continue;
+    }
+    apps.push(loaded);
   }
   return { apps, refused };
+};
+
+/** What of an app's `app.json` is read before its build: enough to know which app it is and how. */
+export interface ManifestHead {
+  readonly id: string;
+  readonly name: string;
+  readonly build: ReadonlyArray<string>;
+}
+
+/**
+ * An app's `app.json`, read and checked before its build (docs/installing-apps.md, "Builds"):
+ * every rule of the manifest but those that look at files the build may make (the frontend's
+ * `index.html`, the icon, the catalog's file). The sentence that refuses it, or undefined for a
+ * folder with no `app.json`.
+ */
+export const readManifest = (
+  dir: string,
+  from: string,
+): ManifestHead | string | undefined => {
+  const loaded = loadApp(dir, from, false);
+  return typeof loaded === "object"
+    ? { id: loaded.id, name: loaded.name, build: loaded.build }
+    : loaded;
+};
+
+/**
+ * One app's folder, read and checked; or the sentence that refuses it, naming the file as a path
+ * from `from`; or undefined for a folder with no `app.json` (not an app). With `files` false,
+ * what the build may make is not looked at (`readManifest`), and the answer has no catalog.
+ */
+export const loadApp = (
+  dir: string,
+  from: string,
+  files = true,
+): AppFolder | string | undefined => {
+  const shown = (file: string) => relative(from, file) || ".";
+  let file = join(dir, "app.json");
+  try {
+    // A broken link or an unreadable folder refuses this app only.
+    let realDir: string;
+    try {
+      if (!statSync(dir).isDirectory()) return undefined;
+      realDir = realpathSync(dir);
+    } catch {
+      throw new Bad(
+        `${shown(dir)}: the folder cannot be read (a broken link?).`,
+      );
+    }
+    if (!existsSync(file)) return undefined;
+    const manifest = readJson(realDir, file, shown);
+    const app = checkManifest(
+      manifest,
+      dir,
+      realDir,
+      (problem) => new Bad(`${shown(file)}: ${problem}`),
+      files,
+    );
+    let api: Catalog | undefined;
+    let apiFile: string | undefined;
+    if (typeof manifest["api"] === "string") {
+      file = apiFile = resolve(dir, manifest["api"]);
+      if (!isInside(dir, file))
+        throw new Bad(
+          `${shown(join(dir, "app.json"))}: api must be a file inside the app's folder.`,
+        );
+      if (!files) return { ...app, api: undefined, apiFile };
+      api = checkCatalog(
+        readJson(realDir, file, shown),
+        (problem) => new Bad(`${shown(file)}: ${problem}`),
+      );
+    }
+    return { ...app, api, apiFile };
+  } catch (error) {
+    if (!(error instanceof Bad)) throw error;
+    return error.message;
+  }
 };
 
 /** A path prefix of a raw or open route: `/<part>...`, no `.` or `..`, no trailing `/`. */
@@ -284,6 +437,7 @@ const checkManifest = (
   dir: string,
   realDir: string,
   bad: (p: string) => Bad,
+  files: boolean,
 ) => {
   if (typeof m["id"] !== "string" || !appId.test(m["id"])) {
     throw bad(`"id" must be lowercase letters, digits and "-".`);
@@ -339,9 +493,12 @@ const checkManifest = (
     if (!isInside(dir, frontend))
       throw bad(`"frontend.dir" must be a folder inside the app's folder.`);
     const index = join(frontend, "index.html");
-    if (!existsSync(index) || !isInside(realDir, realpathSync(index))) {
+    if (
+      files &&
+      (!existsSync(index) || !isInside(realDir, realpathSync(index)))
+    ) {
       throw bad(
-        `"frontend.dir" (${m["frontend"]["dir"]}) has no index.html. Build the frontend first.`,
+        `"frontend.dir" (${m["frontend"]["dir"]}) has no index.html. Build the frontend first, or have the box build it ("build").`,
       );
     }
   }
@@ -363,7 +520,13 @@ const checkManifest = (
   };
   let icon: string | undefined;
   if (m["icon"] !== undefined) {
-    icon = svgFile(m["icon"]);
+    icon = files
+      ? svgFile(m["icon"])
+      : typeof m["icon"] === "string" &&
+          m["icon"].toLowerCase().endsWith(".svg") &&
+          isInside(dir, resolve(dir, m["icon"]))
+        ? resolve(dir, m["icon"])
+        : undefined;
     if (icon === undefined) {
       throw bad(
         `"icon" must be the path of an SVG file inside the app's folder.`,
@@ -379,9 +542,28 @@ const checkManifest = (
   const uses = m["uses"] ?? [];
   if (
     !Array.isArray(uses) ||
-    !uses.every((u) => typeof u === "string" && apiName.test(u))
+    !uses.every(
+      (u) => typeof u === "string" && (u === everyApi || apiName.test(u)),
+    )
   ) {
-    throw bad(`"uses" must be a list of API names like "app.bb.hello".`);
+    throw bad(
+      `"uses" must be a list of API names like "app.bb.hello", or "*" for every public API in the workspace.`,
+    );
+  }
+  const build = m["build"] ?? [];
+  if (
+    !Array.isArray(build) ||
+    build.length > maxBuildCommands ||
+    !build.every(
+      (command) =>
+        typeof command === "string" &&
+        command.trim() !== "" &&
+        !command.includes("\n"),
+    )
+  ) {
+    throw bad(
+      `"build" must be a list of command lines, at most ${maxBuildCommands}, each run in turn in the app's folder: ["npm ci", "npm run build"].`,
+    );
   }
   return {
     id: m["id"],
@@ -392,18 +574,24 @@ const checkManifest = (
     frontend,
     icon,
     uses: uses as string[],
+    build: build as string[],
   };
 };
 
 const checkCatalog = (
   c: Record<string, unknown>,
   bad: (p: string) => Bad,
+  platform = false,
 ): Catalog => {
   if (typeof c["name"] !== "string" || !apiName.test(c["name"])) {
     throw bad(
       `"name" must be at least three parts of lowercase letters and digits, separated by dots.`,
     );
   }
+  if (c["name"] === boxApiName && !platform) {
+    throw bad(`"name": ${boxApiName} is bb box's own API.`);
+  }
+  checkDescription(c, "the API", bad);
   const defs = c["$defs"] ?? {};
   if (!isObject(defs)) throw bad(`"$defs" must be an object of schemas.`);
   for (const [key, schema] of Object.entries(defs)) {
@@ -430,6 +618,7 @@ const checkCatalog = (
         `permissions.${key} must be { "title": "...", "grantedTo": "member" or "owner" }, with "apps": true or false if it says.`,
       );
     }
+    checkDescription(p, `permissions.${key}`, bad);
   }
   const operations = c["operations"] ?? {};
   if (!isObject(operations)) throw bad(`"operations" must be an object.`);
@@ -443,6 +632,7 @@ const checkCatalog = (
     if (op["kind"] !== "query" && op["kind"] !== "mutation")
       throw bad(`${at}.kind must be "query" or "mutation".`);
     checkAccess(op, at, permissions, bad);
+    checkDescription(op, at, bad);
     for (const part of ["input", "output"] as const) {
       const problem = checkSchema(op[part], `${at}.${part}`, defs);
       if (problem !== undefined) throw bad(problem);
@@ -478,6 +668,7 @@ const checkCatalog = (
       );
     if (!isObject(topic)) throw bad(`${at} must be an object.`);
     checkAccess(topic, at, permissions, bad);
+    checkDescription(topic, at, bad);
     if (typeof topic["keyed"] !== "boolean")
       throw bad(`${at}.keyed must be true or false.`);
     // Left out, it is "any"; given, it must be one of the three, and only on a keyed topic.
@@ -526,9 +717,13 @@ const checkCatalog = (
       throw bad(`${at}.prefix "${route["prefix"]}" is declared twice.`);
     prefixes.add(route["prefix"]);
     checkAccess(route, at, permissions, bad);
+    checkDescription(route, at, bad);
   }
   return {
     name: c["name"],
+    ...(c["description"] === undefined
+      ? {}
+      : { description: c["description"] as string }),
     permissions: permissions as Catalog["permissions"],
     operations: operations as unknown as Catalog["operations"],
     topics: topics as unknown as Catalog["topics"],
@@ -536,6 +731,22 @@ const checkCatalog = (
     $defs: defs,
     json: c,
   };
+};
+
+/** An optional `description`: words for whoever reads the catalog, a person or an agent. */
+const checkDescription = (
+  item: Record<string, unknown>,
+  at: string,
+  bad: (p: string) => Bad,
+) => {
+  if (
+    item["description"] !== undefined &&
+    typeof item["description"] !== "string"
+  ) {
+    throw bad(
+      `${at === "the API" ? '"description"' : `${at}.description`} must be a string.`,
+    );
+  }
 };
 
 const checkAccess = (
@@ -554,3 +765,38 @@ const checkAccess = (
     throw bad(`${at}.permission must name one of the catalog's permissions.`);
   }
 };
+
+/**
+ * The platform's own API as an app of the live set (docs/installing-apps.md, step 2): the id
+ * `box`, which no app may take, with no folder of files, no backend and no page. The router and
+ * the raw routes serve it in process (box/box.ts); it is never installed, replaced or removed.
+ */
+export const platformApp: App = (() => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  let api: Catalog;
+  try {
+    api = checkCatalog(
+      boxCatalog as unknown as Record<string, unknown>,
+      (problem) => new Bad(problem),
+      true,
+    );
+  } catch (error) {
+    throw new Error(
+      `The platform's own catalog is wrong: ${(error as Error).message}`,
+    );
+  }
+  return {
+    id: boxAppId,
+    name: "bb box",
+    dir: here,
+    realDir: here,
+    backend: undefined,
+    frontend: undefined,
+    icon: undefined,
+    api,
+    apiFile: undefined,
+    uses: [],
+    build: [],
+    version: 1,
+  };
+})();

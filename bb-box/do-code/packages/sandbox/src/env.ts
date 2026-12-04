@@ -318,6 +318,17 @@ export class SandboxEnv implements ExecutionEnv {
     return this.#file(path, () => this.#sandbox.flush());
   }
 
+  /** A sandbox flushes as a whole: a directory's names go with everything else. */
+  flushDir(path: string): Promise<Result<void, FileError>> {
+    return this.#file(path, async (absolute) => {
+      const { stat } = await this.#entry(absolute);
+      if (stat.kind !== "directory") {
+        throw new SandboxError("not_directory", `Not a directory: ${absolute}`);
+      }
+      await this.#sandbox.flush();
+    });
+  }
+
   async renameFile(
     source: string,
     destination: string,

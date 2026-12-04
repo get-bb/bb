@@ -104,6 +104,8 @@ export async function fakeMcp(options: FakeMcpOptions = {}) {
   const calls: { tool: string; args: unknown; authorization: string | null }[] =
     [];
   const requests: string[] = [];
+  /** Where the sign-in page sent each person back to. */
+  const authorized: string[] = [];
   let down = false;
 
   const json = (
@@ -157,6 +159,20 @@ export async function fakeMcp(options: FakeMcpOptions = {}) {
           { ...metadata, client_id: "client-1", client_id_issued_at: 1 },
           201,
         );
+      }
+      // The service's sign-in page, where the person has signed in at once: their browser is sent
+      // back to the address the app registered, with the code and the state it was sent with.
+      if (url.pathname === "/authorize" && method === "GET" && options.oauth) {
+        const back = url.searchParams.get("redirect_uri");
+        if (back === null) return json({ error: "invalid_request" }, 400);
+        const to = new URL(back);
+        to.searchParams.set("code", GOOD_CODE);
+        to.searchParams.set("state", url.searchParams.get("state") ?? "");
+        authorized.push(to.toString());
+        return new Response(null, {
+          status: 302,
+          headers: { location: to.toString() },
+        });
       }
       if (url.pathname === "/token" && method === "POST") {
         const form = new URLSearchParams(init.body);
@@ -323,6 +339,7 @@ export async function fakeMcp(options: FakeMcpOptions = {}) {
       }),
     calls,
     requests,
+    authorized,
     /** Make every request fail as if the service were down, or restore it. */
     setDown: (value: boolean) => void (down = value),
   };

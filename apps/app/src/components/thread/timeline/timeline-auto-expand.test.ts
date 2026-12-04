@@ -125,6 +125,26 @@ describe("collectTimelineAutoExpansionRowIds", () => {
     }
   });
 
+  it("leaves a rolled-up open step closed, so a running turn reads as one line", () => {
+    const rows = buildTimelineViewRows(
+      [
+        commandRow({
+          id: "command-done",
+          command: "pnpm test",
+          sourceSeqStart: 1,
+        }),
+        delegationRow({
+          id: "script-running",
+          sourceSeqStart: 2,
+          status: "pending",
+        }),
+      ],
+      { rollUpOpenStep: true },
+    );
+    expect(rows.map((row) => row.kind)).toEqual(["bundle-summary"]);
+    expect(collectAutoExpandedIds({ rows, scopeActive: true }).size).toBe(0);
+  });
+
   it("auto-expands a trailing pending system row with detail in an active scope", () => {
     const rows = buildTimelineViewRows([
       systemRow({

@@ -34,7 +34,8 @@ settings (Models), or start bb box with `OPENROUTER_API_KEY` set.
 ## The data folder
 
 Everything is kept in `~/.bb-box`, or the folder `BB_BOX_DATA` names: the accounts, the key that
-signs sign-ins, and each app's own data in `apps/<app>/`. Back up that folder to back up the
+signs sign-ins, which apps are installed and which version of each is live, each app's own data
+in `apps/<app>/`, and the versions of apps the owner installed in `versions/<app>/<n>/`. Back up that folder to back up the
 workspace. One bb box runs per folder: a second start on the same folder is refused, and names
 the port of the one running.
 

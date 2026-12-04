@@ -103,9 +103,10 @@ function echoAnswer(context: ScriptContext): AssistantMessage {
   const tools = toolLines(said);
   const nextTool = tools[results.length];
   if (nextTool !== undefined) {
+    const quiet = /^\/quiet\s*$/mu.test(said);
     return fauxAssistantMessage(
       [
-        fauxText(`Calling ${nextTool.name}.`),
+        ...(quiet ? [] : [fauxText(`Calling ${nextTool.name}.`)]),
         fauxToolCall(nextTool.name, nextTool.arguments),
       ],
       { stopReason: "toolUse" },

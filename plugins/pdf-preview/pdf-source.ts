@@ -24,6 +24,9 @@ export function resolvePdfUrl(
       }
       return null;
     case "host":
+      if (source.experimental_hostId) {
+        return `/api/v1/hosts/${encodeURIComponent(source.experimental_hostId)}/files/${filePath}`;
+      }
       return source.threadId === null
         ? null
         : `/api/v1/threads/${encodeURIComponent(source.threadId)}/host-files/${filePath}`;

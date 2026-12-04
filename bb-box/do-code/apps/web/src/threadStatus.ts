@@ -250,7 +250,7 @@ function backgroundTasksOf(
           ? `Read ${path ?? "a file"}`
           : part.name === "ls"
             ? `List ${path ?? "a folder"}`
-            : toolTitle(part.name);
+            : toolTitle(part.name, part.args, part.details);
       const description = named(title) ?? named(part.name);
       tasks.set(taskId, {
         taskId,

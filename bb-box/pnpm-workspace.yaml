@@ -48,10 +48,10 @@ catalogs:
     typescript: 7.0.2
     vitest: 5.1.2
     "@types/node": ^24
-    "@earendil-works/pi-durable": 1.7.0
-    "@earendil-works/pi-ai": 1.7.0
-    "@earendil-works/chord": 1.7.0
-    "@earendil-works/pi-mcp": 1.7.0
+    "@earendil-works/pi-durable": 1.8.0
+    "@earendil-works/pi-ai": 1.8.0
+    "@earendil-works/chord": 1.8.0
+    "@earendil-works/pi-mcp": 1.8.0
     typebox: ^1.4.7
   # Do Code's web app (do-code/apps/web, packages/shared): its own versions, as Do Code had them
   # in its default catalog at f3861796.
@@ -128,8 +128,8 @@ minimumReleaseAgeExclude:
 
 patchedDependencies:
   # A model fallback that Anthropic's API makes after output has started is continued on the
-  # same stream (pi-ai 1.7.0 still fails the reply: "unsupported mid-output model fallback").
-  "@earendil-works/pi-ai@1.7.0": do-code/patches/@earendil-works__pi-ai@1.7.0.patch
+  # same stream (pi-ai 1.8.0 still fails the reply: "unsupported mid-output model fallback").
+  "@earendil-works/pi-ai@1.8.0": do-code/patches/@earendil-works__pi-ai@1.8.0.patch
   # The web app's, as Do Code has them.
   mdast-util-math@3.0.0: do-code/patches/mdast-util-math@3.0.0.patch
   micromark-extension-llm-math@3.1.1-20250610: do-code/patches/micromark-extension-llm-math@3.1.1-20250610.patch

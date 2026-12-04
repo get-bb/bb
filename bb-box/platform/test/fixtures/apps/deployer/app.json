@@ -1,0 +1,6 @@
+{
+  "id": "deployer",
+  "name": "Deployer",
+  "frontend": { "dir": "public" },
+  "uses": ["app.bb.box"]
+}

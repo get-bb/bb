@@ -2966,6 +2966,28 @@ Before stabilization, audit:
   (bitcomplete/bb-plugins, brsbl/bb-plugins, IMPOSTOR15/bb-plugin-omp-subagents
   among them), so the rename is a breaking change.
 
+## `PluginProviderDeclaration.experimental_activeTurnDisplay`
+
+**Added experimental (2026-12-04).** How the timeline shows a provider's turn
+while it runs. `"rows"` (the default) is what every provider had before: each
+piece of work as it happens, consecutive work of one kind bundled into a row
+the timeline opens. `"rollup"` folds the work since the agent last spoke into
+one closed row titled with the row the agent is working on now. Only bb
+harness (`plugins/bb-harness/src/declaration.ts`) declares it. The server
+carries it on `ProviderInfo.activeTurnDisplay`; the app reads it from the
+provider list and passes `rollUpOpenStep` to `buildTimelineViewRows` while
+the thread runs.
+
+**Audit before stabilizing.**
+
+1. **A user choice.** `completedTurnDisplay` has a per-provider user setting
+   that wins over the declaration; this has none yet. Decide whether it
+   should, or whether `"rollup"` should become every provider's default.
+2. **The agent's own words.** An assistant message still closes the step, so
+   a model that writes a line before each tool call shows that line and one
+   rolled-up row per call. Decide whether short interim messages should fold
+   into the roll-up too.
+
 ## `bb.providers.register` (`experimental_bridgeOptions`, `experimental_visibility`, and the `experimental_providerBridge` artifact export)
 
 **Kept experimental (2026-08-22).** `bb.providers.register` and the

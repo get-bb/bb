@@ -80,6 +80,7 @@ export interface TimelineBundleSummaryRow extends TimelineRowBase {
   kind: "bundle-summary";
   status: TimelineRowStatus;
   children: TimelineWorkSummaryChild[];
+  rollUp?: true;
 }
 
 export type TimelineWorkSummaryRow =
@@ -927,6 +928,26 @@ function flushOpenStepAsBundles(
   return out;
 }
 
+function rollUpOpenStep(
+  work: TimelineWorkSummaryChild[],
+): ThreadTimelineViewRow[] {
+  if (!work.some((row) => row.kind === "work")) return work;
+  return [{ ...buildBundleSummaryRow(work), rollUp: true }];
+}
+
+export function currentRollUpChild(
+  row: TimelineBundleSummaryRow,
+): TimelineViewWorkRow | null {
+  let last: TimelineViewWorkRow | null = null;
+  let pending: TimelineViewWorkRow | null = null;
+  for (const child of row.children) {
+    if (child.kind !== "work") continue;
+    last = child;
+    if (child.status === "pending") pending = child;
+  }
+  return pending ?? last;
+}
+
 type TimelineViewRowsCache = WeakMap<
   readonly TimelineRow[],
   ThreadTimelineViewRow[]
@@ -982,6 +1003,7 @@ function toTimelineViewRow(
 export interface BuildTimelineViewRowsOptions {
   closedScope?: boolean;
   cache?: TimelineViewRowsCache;
+  rollUpOpenStep?: boolean;
 }
 
 export function buildTimelineViewRows(
@@ -1015,6 +1037,8 @@ export function buildTimelineViewRows(
   }
   if (options.closedScope) {
     result.push(...closeOpenStepAtBoundary(openStep));
+  } else if (options.rollUpOpenStep === true) {
+    result.push(...rollUpOpenStep(openStep));
   } else {
     result.push(...flushOpenStepAsBundles(openStep));
   }

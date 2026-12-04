@@ -7,6 +7,7 @@ import type {
 } from "@do-code/sandbox";
 import type { Given } from "../credentials/contract.ts";
 import { digest } from "../credentials/crypto.ts";
+import { layEnv } from "../credentials/env.ts";
 import { type Masker, streamMasker } from "../credentials/mask.ts";
 import { DeadlineError, within } from "@do-code/runtime";
 import { stopIfAborted } from "./stopping.ts";
@@ -209,7 +210,7 @@ export function withCredentials(
     };
     return {
       start: async (job, follow) => {
-        const env = { ...(await ready()), ...job.env };
+        const env = layEnv(await ready(), job.env);
         const { env: _env, ...rest } = job;
         return followed(follow, (options) => {
           // Placing what is stored took a moment, and the call may have been stopped in it.
@@ -242,7 +243,7 @@ export function withCredentials(
     capabilities: sandbox.capabilities,
     fs,
     exec: async (command, given = {}) => {
-      const env = { ...(await ready()), ...given.env };
+      const env = layEnv(await ready(), given.env);
       const mask = await masker();
       const { onOutput, end } = streamed(mask, given.onOutput);
       const { env: _env, onOutput: _plain, ...rest } = given;

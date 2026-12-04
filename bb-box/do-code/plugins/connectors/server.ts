@@ -58,6 +58,12 @@ const CLIENT = { name: "do-code", version: "0.1.0" };
 /** Where a service sends a person's browser back to after they sign in, under the app's origin. */
 const CALLBACK_PATH = "/api/v1/connectors/callback";
 /**
+ * The same, where the server's links are served on routes of their own (`DOCODE_LINKS_URL`, bb
+ * box's open routes): the route `/connectors`, which sends the person on into the app's page to
+ * finish (`apps/do-code/src/main.ts`).
+ */
+const LINKS_CALLBACK_PATH = "/connectors/callback";
+/**
  * How long a thread trusts the list it read while it renders its prompt, which happens before
  * every model request. A message sent to the thread always reads it anew.
  */
@@ -277,9 +283,11 @@ export const connectorsPlugin = definePlugin({
       const clients = new Map<string, Promise<McpClient>>();
       /** Where the service sends a person back to. */
       const redirectUrl = () =>
-        config.baseUrl === undefined
-          ? undefined
-          : new URL(CALLBACK_PATH, config.baseUrl).toString();
+        config.linksUrl !== undefined
+          ? `${config.linksUrl}${LINKS_CALLBACK_PATH}`
+          : config.baseUrl === undefined
+            ? undefined
+            : new URL(CALLBACK_PATH, config.baseUrl).toString();
 
       let ready: Promise<void> | undefined;
       const prepare = () =>
