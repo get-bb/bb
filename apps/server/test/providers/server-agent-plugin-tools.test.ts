@@ -365,7 +365,7 @@ describe("the server agent: tools that other plugins register", () => {
       harness,
       SERVER_AGENT_PROVIDER_ID,
       toolLine("bash", { machine: "nowhere", command: "true" }),
-      { model: "stand-in/standin-small" },
+      { model: "stand-in/standin-small", title: "Turns only" },
     );
     await waitForStatus(harness, first.id, "idle", SLOW);
     await send(harness, first.id, "a second turn");
@@ -378,7 +378,7 @@ describe("the server agent: tools that other plugins register", () => {
       harness,
       SERVER_AGENT_PROVIDER_ID,
       "another thread",
-      { model: "stand-in/standin-small" },
+      { model: "stand-in/standin-small", title: "Turns only" },
     );
     await waitForStatus(harness, second.id, "idle", SLOW);
     expect(model.requests.length).toBeGreaterThanOrEqual(4);
@@ -416,7 +416,7 @@ describe("the server agent: tools that other plugins register", () => {
         harness,
         SERVER_AGENT_PROVIDER_ID,
         `hello in ${mode}`,
-        { model: "stand-in/standin-small" },
+        { model: "stand-in/standin-small", title: "Turns only" },
       );
       await waitForStatus(harness, thread.id, "idle", SLOW);
       seen[mode] = told(before);
@@ -631,7 +631,7 @@ describe("the server agent: tools that other plugins register", () => {
       harness,
       SERVER_AGENT_PROVIDER_ID,
       "hello with the real plugins",
-      { model: "stand-in/standin-small" },
+      { model: "stand-in/standin-small", title: "Turns only" },
     );
     await waitForStatus(harness, thread.id, "idle", SLOW);
     const seen = told(0);

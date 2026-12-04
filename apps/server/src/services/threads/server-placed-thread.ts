@@ -134,6 +134,32 @@ function refusedAnswer(
   };
 }
 
+const submissionsInOrder = new WeakMap<
+  ServerBridgeRuntime,
+  Map<string, Promise<void>>
+>();
+
+function submitServerPlacedTurnInOrder(
+  deps: ServerPlacedDeps,
+  args: SubmitServerPlacedTurnArgs,
+): Promise<void> {
+  const ofBridge =
+    submissionsInOrder.get(args.bridge) ?? new Map<string, Promise<void>>();
+  submissionsInOrder.set(args.bridge, ofBridge);
+  const threadId = args.thread.id;
+  const submitted = (ofBridge.get(threadId) ?? Promise.resolve()).then(() =>
+    submitServerPlacedTurn(deps, args),
+  );
+  const settled = submitted.catch(() => undefined);
+  ofBridge.set(threadId, settled);
+  void settled.then(() => {
+    if (ofBridge.get(threadId) === settled) {
+      ofBridge.delete(threadId);
+    }
+  });
+  return submitted;
+}
+
 async function submitServerPlacedTurn(
   deps: ServerPlacedDeps,
   args: SubmitServerPlacedTurnArgs,
@@ -281,7 +307,7 @@ export function sendServerPlacedThreadMessage(
     statusChanged:
       queued.lifecycle.statusChanged || thread.status === "pending",
   });
-  void submitServerPlacedTurn(deps, {
+  void submitServerPlacedTurnInOrder(deps, {
     bridge,
     execution: args.execution,
     initiator: args.author.initiator,

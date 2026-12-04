@@ -37,8 +37,10 @@ import {
   completedAt,
   queued,
   requestOf,
+  sendAs,
   timeline,
   toolRunning,
+  userTexts,
   type SendResult,
 } from "../helpers/steer.js";
 import {
@@ -248,6 +250,33 @@ describe("the server agent: plugin tools, steers, pictures and sub-threads toget
       expect((await timeline(harness, threadId)).pendingSteers).toEqual([]);
     }, 90_000);
   }
+
+  it("J1: messages sent one straight after the other while the agent works reach it in the order they were sent", async () => {
+    const threadId = await working("direct", WORK.direct);
+    const sentTexts = ["one", "two", "three", "four", "five", "six"].map(
+      (word) => `steer ${word}`,
+    );
+    for (const words of sentTexts) {
+      await expect(
+        sendAs(harness, threadId, "steer", words),
+      ).resolves.toMatchObject({ delivery: "sent" });
+    }
+    await waitForStatus(harness, threadId, "idle", SLOW);
+    const rows = storedRows(harness, threadId);
+    const acceptedInOrder = sentTexts.map(
+      (words) => acceptedAt(rows, requestOf(rows, words).data.requestId)[0],
+    );
+    expect(acceptedInOrder.every((at) => at !== undefined)).toBe(true);
+    expect([...acceptedInOrder].sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual(
+      acceptedInOrder,
+    );
+    expect(userTexts(await timeline(harness, threadId))).toEqual([
+      WORK.direct,
+      ...sentTexts,
+    ]);
+    expect(completedTurns(harness, threadId)).toEqual(["completed"]);
+    expect(lastAnswer(harness, threadId)).toBe("echo: steer six");
+  }, 90_000);
 
   it("J1: a queued message with a picture and a file starts the next turn, and the model sees the picture byte for byte and the file's text", async () => {
     const threadId = await working("direct", WORK.direct);
