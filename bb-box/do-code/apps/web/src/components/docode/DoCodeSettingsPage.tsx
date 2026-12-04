@@ -5,7 +5,6 @@
  * "Workspace" page, for a member, that only the owner changes it.
  */
 import { Banner } from "@astryxdesign/core/Banner";
-import { Heading } from "@astryxdesign/core/Heading";
 import { List } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
@@ -19,41 +18,49 @@ import { WorkspacePageContainer, type WorkspacePageWidth } from "../WorkspacePag
 import { DO_CODE_SETTINGS_LABELS, isDoCodeSettingsPath } from "./settingsNav";
 import { useDoCodeMe, type DoCodeMe } from "./me";
 
+import { SettingsPageHeader } from "../settings/settingsLayout";
+
 export { SettingsRow, SettingsSection } from "../settings/settingsLayout";
 
-/** On the "Workspace" pages, for a member: only the owner changes these. */
-function MemberNotice({ state }: { readonly state: DoCodeMe }) {
+/**
+ * On the "Workspace" pages, for a member: only the owner changes these, and what of the kind is
+ * her own to change (`yours`), where the page has some.
+ */
+function MemberNotice({ state, yours }: { readonly state: DoCodeMe; readonly yours: ReactNode }) {
   if (state.isOwner) return null;
   return (
-    <Text type="supporting" color="secondary" className="px-3 sm:px-4" data-docode-member-notice>
+    <Text type="supporting" color="secondary" data-docode-member-notice>
       You are a member here: only the owner can change these.
+      {yours === undefined ? null : <> {yours}</>}
     </Text>
   );
 }
 
-/** The page's own heading: what the settings list calls it. */
+/**
+ * The page's own heading: what the settings list calls it, drawn as the app's other settings
+ * pages draw theirs (General's), in line with the sections under it.
+ */
 function PageHeading() {
   const pathname = useLocation({ select: (location) => location.pathname.replace(/\/+$/, "") });
   if (!isDoCodeSettingsPath(pathname)) return null;
-  return (
-    <Heading level={1} className="px-3 sm:px-4" data-docode-settings-heading>
-      {DO_CODE_SETTINGS_LABELS[pathname]}
-    </Heading>
-  );
+  return <SettingsPageHeader title={DO_CODE_SETTINGS_LABELS[pathname]} />;
 }
 
 /**
  * The page frame. `scope="workspace"` says whether the person may change what everyone shares
- * (the owner does); `children` are handed who is signed in, and are not drawn until that is
- * known.
+ * (the owner does); `yours` says, to a member, what of it is hers to change all the same ("Your
+ * own skills are yours to change, below."). `children` are handed who is signed in, and are not
+ * drawn until that is known.
  */
 export function DoCodeSettingsPage({
   scope = "you",
+  yours,
   width = "readable",
   className,
   children,
 }: {
   readonly scope?: "you" | "workspace";
+  readonly yours?: ReactNode;
   readonly width?: WorkspacePageWidth;
   readonly className?: string;
   readonly children: ReactNode | ((state: DoCodeMe) => ReactNode);
@@ -69,12 +76,12 @@ export function DoCodeSettingsPage({
       <WorkspacePageContainer width={width} className={cn("gap-8", className)}>
         <div className="flex flex-col gap-3">
           <PageHeading />
-          {ready && scope === "workspace" ? <MemberNotice state={state} /> : null}
+          {ready && scope === "workspace" ? <MemberNotice state={state} yours={yours} /> : null}
         </div>
         {state.status === "error" ? (
           <SettingsError>{state.error}</SettingsError>
         ) : !ready ? (
-          <div className="flex items-center gap-2 px-3 sm:px-4">
+          <div className="flex items-center gap-2">
             <Spinner size="sm" aria-label="Loading" />
             <Text type="supporting" color="secondary">
               Loading
@@ -90,7 +97,11 @@ export function DoCodeSettingsPage({
   );
 }
 
-/** One muted line under a page's picker or a section: what the page is for, where things go. */
+/**
+ * One muted line under a page's heading or between its sections: what the page is for, where
+ * things go. In line with the page's heading; one inside a section's card is given the card's
+ * inset (`className="px-3 sm:px-4"`).
+ */
 export function SettingsNote({
   children,
   className,
@@ -99,12 +110,7 @@ export function SettingsNote({
   readonly className?: string;
 }) {
   return (
-    <p
-      className={cn(
-        "max-w-2xl px-3 text-sm leading-relaxed text-muted-foreground sm:px-4",
-        className,
-      )}
-    >
+    <p className={cn("max-w-2xl text-sm leading-relaxed text-muted-foreground", className)}>
       {children}
     </p>
   );
@@ -117,7 +123,7 @@ export function SettingsNote({
 export function SettingsError({ children }: { readonly children: ReactNode }) {
   if (children === null || children === undefined || children === "") return null;
   if (children === NOT_AVAILABLE_YET) {
-    return <SettingsNote className="py-3">{children}</SettingsNote>;
+    return <SettingsNote className="px-3 py-3 sm:px-4">{children}</SettingsNote>;
   }
   return <Banner status="error" role="alert" title={children} collapsible={false} />;
 }

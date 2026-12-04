@@ -532,7 +532,7 @@ export default function DiffPanel({
 
   const headerRow = (
     <Toolbar
-      label="Diff"
+      label="Changes"
       size="sm"
       className="w-full min-w-0"
       startContent={
@@ -543,11 +543,11 @@ export default function DiffPanel({
               size: "sm",
               // do-code: a quiet label with a chevron; filled, it outweighed the thread's title.
               variant: "ghost",
-              "aria-label": `Diff scope: ${selectedScopeLabel}`,
+              "aria-label": `Which changes: ${selectedScopeLabel}`,
             }}
           >
             <DropdownMenuRadioGroup
-              label="Diff scope"
+              label="Which changes"
               value={selectedScopeValue}
               onChange={selectScopeValue}
             >

@@ -878,7 +878,10 @@ describe("deriveMessagesTimelineRows", () => {
       // activity kind, stays visible, and is no failure.
       expect(notice.entry.sourceActivityKind).toBeUndefined();
       expect(notice.entry.tone).toBe("info");
-      expect(workEntryDisplayLabel(notice.entry, undefined)).toBe(message);
+      // do-code: closed, it shows its first line; the rest is what it shows opened.
+      expect(workEntryDisplayLabel(notice.entry, undefined)).toBe(
+        "Claude changed its safety mode.",
+      );
       expect(workEntryDisplayIndicatesToolFailure(notice.entry)).toBe(false);
       const rows = deriveMessagesTimelineRows({
         timelineEntries: [

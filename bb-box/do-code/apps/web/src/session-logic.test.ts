@@ -37,6 +37,7 @@ import {
   workEntryIndicatesToolSuccess,
 } from "./session-logic";
 import { makeStreamingTimelineFixture, makeThreadProjectionFixture } from "./test-fixtures";
+import { rowNotice } from "./threadTimeline";
 import type { ChatMessage } from "./types";
 
 describe("V2 session presentation", () => {
@@ -322,6 +323,50 @@ describe("V2 session presentation", () => {
     if (threadCreatedEntry?.kind === "work") {
       expect(threadCreatedEntry.entry.projectedItem?.item.type).toBe("thread_created");
     }
+  });
+
+  // do-code: a plugin's row (threadTimeline's `rowNotice`) shows its first line closed, its
+  // fields when opened, and no "·" between them.
+  it("shows a notice's first line while it is closed", () => {
+    const now = DateTime.makeUnsafe("2026-06-20T00:00:00.000Z");
+    const threadId = ThreadId.make("thread-notice");
+    const item = {
+      id: TurnItemId.make("item-notice"),
+      threadId,
+      runId: RunId.make("run-notice"),
+      nodeId: null,
+      providerThreadId: null,
+      providerTurnId: null,
+      nativeItemRef: null,
+      parentItemId: null,
+      ordinal: 0,
+      status: "completed" as const,
+      title: "Working in repo on server, in a new worktree",
+      startedAt: now,
+      completedAt: now,
+      updatedAt: now,
+      type: "system_notice" as const,
+      message: rowNotice({
+        title: "Working in repo on server, in a new worktree",
+        detail: "ada-feature",
+        fields: [
+          { label: "Branch", value: "ada-feature" },
+          { label: "Base", value: "main" },
+        ],
+      }),
+    } satisfies OrchestrationV2TurnItem;
+    const [entry] = deriveTimelineEntriesFromVisibleTurnItems({
+      visibleTurnItems: [
+        { position: 0, visibility: "local", sourceThreadId: threadId, sourceItemId: item.id, item },
+      ],
+      optimisticMessages: [],
+    });
+    expect(item.message).toBe(
+      "Working in repo on server, in a new worktree: ada-feature\nBranch: ada-feature\nBase: main",
+    );
+    expect(entry?.kind === "work" ? entry.entry.label : undefined).toBe(
+      "Working in repo on server, in a new worktree: ada-feature",
+    );
   });
 
   it("keeps failed tool items tool-toned so groups still summarize", () => {

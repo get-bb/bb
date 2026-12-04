@@ -32,7 +32,7 @@ function shortcutEvent(
 describe("surface shortcuts", () => {
   const actions = [
     { shortcut: "B", available: true, label: "Browser" },
-    { shortcut: "D", available: false, label: "Diff" },
+    { shortcut: "D", available: false, label: "Changes" },
   ] as const;
 
   it("matches available surface shortcuts case-insensitively", () => {

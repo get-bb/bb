@@ -128,7 +128,7 @@ export function formatAgo(at: number, now: number = Date.now()): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
-/** "3 removed, 1.2 GB · 1 kept": what a run or a removal came to, in a line. */
+/** "3 removed (1.2 GB), 1 kept": what a run or a removal came to, in a line. */
 export function summarize(results: ReadonlyArray<WorktreeOutcome>): string {
   if (results.length === 0) return "Nothing to remove";
   const removed = results.filter((one) => one.outcome === "removed");
@@ -137,11 +137,11 @@ export function summarize(results: ReadonlyArray<WorktreeOutcome>): string {
   const bytes = removed.reduce((sum, one) => sum + (one.bytes ?? 0), 0);
   return [
     removed.length > 0
-      ? `${removed.length} removed${bytes > 0 ? `, ${formatBytes(bytes)}` : ""}`
+      ? `${removed.length} removed${bytes > 0 ? ` (${formatBytes(bytes)})` : ""}`
       : null,
     kept > 0 ? `${kept} kept` : null,
     failed > 0 ? `${failed} failed` : null,
   ]
     .filter((part) => part !== null)
-    .join(" · ");
+    .join(", ");
 }

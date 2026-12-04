@@ -305,7 +305,7 @@ describe("right panel tab middle click", () => {
       ],
     });
     // The launcher's letters are the surfaces' alone: "f" is Files, not the entry that begins so.
-    const launcher = screen.container.querySelector('[aria-label="Open a surface"]');
+    const launcher = screen.container.querySelector('[aria-label="Open in this panel"]');
     expect(launcher?.getAttribute("data-surface-launcher-keys")).toBe("F");
     expect(launcher?.textContent).toMatch(/Files.*Field notes/);
     await press("f");

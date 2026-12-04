@@ -45,7 +45,7 @@ export function ThreadReadOnlyBar({ threadId }: { threadId: string }) {
             <span className="text-foreground">{owner}'s thread.</span> Only {owner} can write in it.
           </>
         )}
-        {watching ? " You are watching: it is in your inbox." : null}
+        {watching ? " You are watching: you are told when it finishes." : null}
       </p>
       {thread === undefined || gone || !serves("threads.watch") ? null : (
         <Button

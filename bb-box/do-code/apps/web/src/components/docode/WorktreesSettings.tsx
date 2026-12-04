@@ -98,34 +98,32 @@ function WorktreesPage({ state }: { readonly state: DoCodeMe }) {
   const orphans = asking?.filter(isOrphaned).length ?? 0;
   return (
     <>
-      <SettingsSection
-        title="Worktrees"
-        headerAction={
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="ghost"
-              label="Sizes"
-              isLoading={sizes && list.loading}
-              isDisabled={sizes}
-              onClick={() => setSizes(true)}
-            />
-            <Button
-              size="sm"
-              label="Remove merged and orphaned"
-              isDisabled={bulk.length === 0}
-              onClick={() => setAsking(bulk)}
-            />
-            <Button
-              size="sm"
-              variant="destructive"
-              label={`Remove${picked.length > 0 ? ` ${picked.length}` : ""}`}
-              isDisabled={picked.length === 0}
-              onClick={() => setAsking(picked)}
-            />
-          </div>
-        }
-      >
+      {/* The page's own buttons, over its list: they wrap on a narrow screen. The list's
+          section has the page's name, so it is not said twice. */}
+      <div className="-mb-6 flex flex-wrap items-center justify-end gap-2" data-worktrees-actions>
+        <Button
+          size="sm"
+          variant="ghost"
+          label="Sizes"
+          isLoading={sizes && list.loading}
+          isDisabled={sizes}
+          onClick={() => setSizes(true)}
+        />
+        <Button
+          size="sm"
+          label="Remove merged and orphaned"
+          isDisabled={bulk.length === 0}
+          onClick={() => setAsking(bulk)}
+        />
+        <Button
+          size="sm"
+          variant="destructive"
+          label={`Remove${picked.length > 0 ? ` ${picked.length}` : ""}`}
+          isDisabled={picked.length === 0}
+          onClick={() => setAsking(picked)}
+        />
+      </div>
+      <SettingsSection title="Worktrees" hideTitle>
         {list.error !== null ? <SettingsError>{list.error.message}</SettingsError> : null}
         {outcome !== null ? <OutcomeLines results={outcome} /> : null}
         {list.data === undefined ? (
@@ -301,7 +299,7 @@ function Changes({ worktree }: { readonly worktree: Worktree }) {
           key={part.text}
           className={part.strong ? "text-warning-foreground" : "text-muted-foreground"}
         >
-          {index > 0 ? " · " : ""}
+          {index > 0 ? ", " : ""}
           {part.text}
         </span>
       ))}
@@ -441,7 +439,7 @@ function RulesSection({
       )}
       <SettingsError>{error}</SettingsError>
       {lastRun !== null && lastRunAt !== null ? (
-        <SettingsNote className="py-3">
+        <SettingsNote className="px-3 py-3 sm:px-4">
           Last run {formatAgo(lastRunAt) === "now" ? "just now" : `${formatAgo(lastRunAt)} ago`}:{" "}
           {summarize(lastRun)}
         </SettingsNote>

@@ -230,7 +230,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "follow-up-behavior",
-    title: "Follow-up behavior",
+    title: "Follow-up behaviour",
     to: "/settings/general",
     searchTerms: ["queue steer running turn send default behavior composer"],
   },

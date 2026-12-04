@@ -771,6 +771,8 @@ export function MarkdownCodeBlockFrame({
   // named after a file, or with a control for a title (the composer's language picker),
   // keeps a slim header row.
   const cornerLabel = title === undefined && !fenceTitle;
+  // A block fenced with no language is "text" to the highlighter, which is no news to a reader.
+  const label = language === "text" ? "" : language;
   return (
     <Wrapper
       className="chat-markdown-codeblock group/codeblock relative my-[0.65rem] overflow-hidden rounded-(--radius-element) border border-(--border-seam) bg-(--codeblock-background) leading-snug"
@@ -778,9 +780,7 @@ export function MarkdownCodeBlockFrame({
       data-wrap={wrapped ? "true" : "false"}
       data-corner-label={cornerLabel ? "true" : undefined}
       style={
-        cornerLabel
-          ? ({ "--codeblock-label-ch": language.length } as React.CSSProperties)
-          : undefined
+        cornerLabel ? ({ "--codeblock-label-ch": label.length } as React.CSSProperties) : undefined
       }
     >
       <div
@@ -797,11 +797,7 @@ export function MarkdownCodeBlockFrame({
       >
         {title ?? (
           <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-2xs">
-            <MarkdownCodeBlockTitleContent
-              fenceTitle={fenceTitle}
-              language={language}
-              theme={theme}
-            />
+            <MarkdownCodeBlockTitleContent fenceTitle={fenceTitle} language={label} theme={theme} />
           </span>
         )}
         {/* do-code: the block's actions show where the pointer is, as a message's do. */}
@@ -834,7 +830,7 @@ function MarkdownCodeBlockTitleContent({
 
   // do-code: a code block says its language in words, quietly; the file-type badge was the
   // loudest thing in a reply.
-  return <span className="truncate lowercase">{language}</span>;
+  return language === "" ? null : <span className="truncate lowercase">{language}</span>;
 }
 
 function MarkdownCodeBlock({

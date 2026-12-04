@@ -9,15 +9,20 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Switch } from "@astryxdesign/core/Switch";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
+import { NOT_AVAILABLE_YET } from "@do-code/client/page";
 
+import { servesDoor } from "~/served";
 import { api, errorMessage, useApiQuery } from "./api";
 import {
+  DisabledReason,
   SettingsEmptyRow,
   SettingsError,
   SettingsList,
+  SettingsNote,
   SettingsSection,
 } from "./DoCodeSettingsPage";
 import { ConfirmDialog } from "./PluginsConfirmDialog";
+import type { DoCodeMe } from "./me";
 
 interface Connector {
   readonly id: string;
@@ -44,7 +49,23 @@ function statusLine(connector: Connector): string {
   return `Not connected: ${connector.error ?? "the service did not answer"}`;
 }
 
-export function PluginsConnectors() {
+/**
+ * Where the backend does not serve connectors, the section says so and offers nothing to fill
+ * in; a member's controls are disabled, the workspace's connectors being the owner's.
+ */
+export function PluginsConnectors({ state }: { readonly state: DoCodeMe }) {
+  if (!servesDoor("GET", "/connectors")) {
+    return (
+      <SettingsSection title="Connectors (MCP servers)">
+        <SettingsNote className="px-3 py-3 sm:px-4">{NOT_AVAILABLE_YET}</SettingsNote>
+      </SettingsSection>
+    );
+  }
+  return <Connectors state={state} />;
+}
+
+function Connectors({ state }: { readonly state: DoCodeMe }) {
+  const reason = state.ownerOnlyReason;
   const connectors = useApiQuery("connectors", (signal) =>
     api.get<{ connectors: Connector[] }>("/connectors", { signal }),
   );
@@ -126,41 +147,49 @@ export function PluginsConnectors() {
               endContent={
                 <span className="flex items-center gap-1">
                   {connector.status === "connected" ? null : (
+                    <DisabledReason reason={reason}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        label={`Connect again ${connector.name}`}
+                        isDisabled={busy || reason !== null}
+                        onClick={() =>
+                          void took(
+                            api.post<ConnectorOutcome>(`/connectors/${connector.id}/connect`, {}),
+                          )
+                        }
+                      >
+                        Connect again
+                      </Button>
+                    </DisabledReason>
+                  )}
+                  <DisabledReason reason={reason}>
                     <Button
                       size="sm"
                       variant="ghost"
-                      label={`Connect again ${connector.name}`}
-                      isDisabled={busy}
-                      onClick={() =>
-                        void took(
-                          api.post<ConnectorOutcome>(`/connectors/${connector.id}/connect`, {}),
-                        )
-                      }
+                      label={`Remove ${connector.name}`}
+                      isDisabled={reason !== null}
+                      onClick={() => setRemoving(connector)}
                     >
-                      Connect again
+                      Remove
                     </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    label={`Remove ${connector.name}`}
-                    onClick={() => setRemoving(connector)}
-                  >
-                    Remove
-                  </Button>
-                  <Switch
-                    size="sm"
-                    label={`${connector.name} on for the workspace's threads`}
-                    isLabelHidden
-                    value={connector.enabled}
-                    onChange={(enabled) => {
-                      setError(null);
-                      api.patch(`/connectors/${connector.id}`, { enabled }).then(
-                        () => connectors.reload(),
-                        (cause: unknown) => setError(errorMessage(cause)),
-                      );
-                    }}
-                  />
+                  </DisabledReason>
+                  <DisabledReason reason={reason}>
+                    <Switch
+                      size="sm"
+                      label={`${connector.name} on for the workspace's threads`}
+                      isLabelHidden
+                      value={connector.enabled}
+                      isDisabled={reason !== null}
+                      onChange={(enabled) => {
+                        setError(null);
+                        api.patch(`/connectors/${connector.id}`, { enabled }).then(
+                          () => connectors.reload(),
+                          (cause: unknown) => setError(errorMessage(cause)),
+                        );
+                      }}
+                    />
+                  </DisabledReason>
                 </span>
               }
             />
@@ -171,7 +200,7 @@ export function PluginsConnectors() {
         className="grid gap-3 px-3 py-3 sm:px-4"
         onSubmit={(event) => {
           event.preventDefault();
-          if (name.trim() && url.trim() && !busy) void add();
+          if (name.trim() && url.trim() && !busy && reason === null) void add();
         }}
       >
         <div className="grid gap-3 sm:grid-cols-[10rem_1fr_12rem]">
@@ -180,6 +209,7 @@ export function PluginsConnectors() {
             label="Name"
             autoComplete="off"
             placeholder="Linear"
+            isDisabled={reason !== null}
             value={name}
             onChange={setName}
           />
@@ -188,6 +218,7 @@ export function PluginsConnectors() {
             label="MCP server address"
             autoComplete="off"
             placeholder="https://mcp.example.com/mcp"
+            isDisabled={reason !== null}
             value={url}
             onChange={setUrl}
           />
@@ -198,6 +229,7 @@ export function PluginsConnectors() {
             autoComplete="off"
             hasSpellCheck={false}
             placeholder="Optional"
+            isDisabled={reason !== null}
             value={token}
             onChange={setToken}
           />
@@ -212,8 +244,9 @@ export function PluginsConnectors() {
             size="sm"
             variant="primary"
             label="Add connector"
+            {...(reason === null ? {} : { tooltip: reason })}
             isLoading={busy}
-            isDisabled={!name.trim() || !url.trim()}
+            isDisabled={!name.trim() || !url.trim() || reason !== null}
           />
         </div>
       </form>

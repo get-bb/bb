@@ -5,7 +5,7 @@ import "@fontsource-variable/inter";
 import "./index.css";
 
 import { connectFrame } from "./frame";
-import { frameHistory } from "./frameHistory";
+import { frameHistory, loadFirstPlace } from "./frameHistory";
 import { keepWhatThePageKeeps } from "./kept";
 
 // do-code: the shell says who is signed in and where the app starts (its `init`) before anything
@@ -21,7 +21,7 @@ const router = getRouter(frameHistory(session));
 // not answered with a reload: in a frame nothing survives one to say it was tried already, so
 // a lasting failure would reload for ever. It surfaces through the route's error boundary,
 // whose Reload is the person's to press.
-export const startup = router.load().then(() => {
+export const startup = loadFirstPlace(router).then(() => {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
       <AppRoot router={router} />

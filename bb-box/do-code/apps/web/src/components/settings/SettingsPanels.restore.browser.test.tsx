@@ -63,7 +63,7 @@ function setup() {
 describe("restoring V2 settings", () => {
   it.each([
     ["persistComposerContextStrip", true, "Composer context"],
-    ["followUp", "queue", "Follow-up behavior"],
+    ["followUp", "queue", "Follow-up behaviour"],
     ["responseStreaming", "turn", "Response streaming"],
   ] as const)("restores %s when it is the only changed setting", async (key, value, label) => {
     setup();

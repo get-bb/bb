@@ -311,16 +311,10 @@ function failure(message: string | undefined, errorClass: string | undefined) {
 }
 
 /**
- * Between a plugin row's title and its detail in the one string a notice row is. The timeline
- * shows that string on one line while the row is closed, where a line break is only a space.
- */
-const ROW_DETAIL_SEPARATOR = " \u00b7 ";
-
-/**
  * A plugin's row with no card of its own, as the one string a notice row is: its title and
- * detail, then a line for each of its fields, each beginning with the mark between the title and
- * the detail, so that the row reads "Door check · Scheduled task · Report: ..." closed and as a
- * list of its fields opened.
+ * detail on the first line ("Door check: Scheduled task"), which is what the row shows closed,
+ * then a line for each of its fields ("Report: ..."), shown when it is opened. No mark between
+ * them (no "·" in bb box): a field is its own line.
  */
 export const rowNotice = (part: {
   title: string;
@@ -328,12 +322,10 @@ export const rowNotice = (part: {
   fields?: readonly { label: string; value: string }[];
 }) =>
   [
-    [part.title, part.detail]
-      .filter((line) => line !== undefined && line !== "")
-      .join(ROW_DETAIL_SEPARATOR),
+    [part.title, part.detail].filter((line) => line !== undefined && line !== "").join(": "),
     ...(part.fields ?? [])
       .filter((field) => field.value.trim() !== "")
-      .map((field) => `${ROW_DETAIL_SEPARATOR.trimStart()}${field.label}: ${field.value}`),
+      .map((field) => `${field.label}: ${field.value}`),
   ].join("\n");
 
 /** The names a secret may have. */

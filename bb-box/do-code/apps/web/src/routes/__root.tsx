@@ -23,8 +23,8 @@ import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut
 import { ThemeEditorHost } from "../components/settings/ThemeEditorHost";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { Button } from "@astryxdesign/core/Button";
-import { RouterAnchor } from "../components/shell/RouterAnchor";
 import { MorphIcon } from "~/components/MorphIcon";
+import { ShellMain } from "~/components/shell/ShellMain";
 import { StandalonePage, StandalonePageHeader } from "~/components/common/StandalonePage";
 import { ToastHost } from "../toasts";
 import { cn } from "../lib/utils";
@@ -43,17 +43,17 @@ export const Route = createRootRoute({
   }),
 });
 
+// do-code: an address with no page of the app's (a page's name mistyped, a removed one) says so
+// where the page would be, in the words a thread that is not there has, and the address stays as
+// it was typed.
 function RootRouteNotFoundView() {
   return (
-    <main className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6">
-      <div className="flex max-w-sm flex-col items-center gap-4 text-center">
-        <h1 className="text-lg font-medium text-foreground">Page not found</h1>
-        <p className="text-sm text-muted-foreground">
-          This link doesn't point to a page in {DO_CODE_APP_NAME}. Go home to start a thread.
-        </p>
-        <Button label="Go home" variant="primary" href="/" as={RouterAnchor} />
-      </div>
-    </main>
+    <ShellMain className="items-center justify-center gap-2 p-8 text-center" data-not-found="true">
+      <h1 className="font-medium text-base">This page is not here</h1>
+      <p className="max-w-sm text-muted-foreground text-sm">
+        There is no page at this address in {DO_CODE_APP_NAME}.
+      </p>
+    </ShellMain>
   );
 }
 

@@ -68,7 +68,7 @@ describe("worktrees", () => {
         { ...base, path: "/a", outcome: "removed", bytes: 2 * 1024 ** 3 },
         { ...base, path: "/b", outcome: "kept", reason: "uncommitted changes" },
       ]),
-    ).toBe("1 removed, 2.0 GB · 1 kept");
+    ).toBe("1 removed (2.0 GB), 1 kept");
     expect(formatBytes(5 * 1024 ** 2)).toBe("5 MB");
   });
 });

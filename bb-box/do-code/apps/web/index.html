@@ -404,9 +404,9 @@
         color: #f5f5f5;
       }
 
-      /* do-code: the page's shape, drawn in plain HTML until React mounts: the rail, the
-         threads list and the main view (AppSidebarLayout), with bones where their content
-         will be. The second inline script picks the view (data-boot-view) and the sidebar's
+      /* do-code: the page's shape, drawn in plain HTML until React mounts: the threads list and
+         the main view (AppSidebarLayout), with bones where their content will be; the rail
+         beside them is the shell's. The second inline script picks the view (data-boot-view) and the sidebar's
          width (--boot-sidebar-width). */
       #boot-shell {
         --boot-main: #ffffff;
@@ -460,7 +460,6 @@
         }
       }
 
-      #boot-rail,
       #boot-sidebar {
         display: none;
       }
@@ -563,22 +562,6 @@
       }
 
       @media (min-width: 768px) {
-        #boot-rail {
-          display: flex;
-          width: 52px;
-          flex-shrink: 0;
-          flex-direction: column;
-          align-items: center;
-          gap: 16px;
-          padding: 25px 0 22px;
-          box-sizing: border-box;
-          background: color-mix(in oklab, var(--boot-wash), black 3.5%);
-        }
-
-        html.dark #boot-rail {
-          background: color-mix(in oklab, var(--boot-wash), black 14%);
-        }
-
         #boot-sidebar {
           display: flex;
           width: var(--boot-sidebar-width, 272px);
@@ -650,13 +633,6 @@
       <div id="boot-shell">
         <!-- do-code: the app's shape until it mounts (see the styles above). -->
         <div id="boot-skeleton" role="status" aria-label="Loading Do Code">
-          <div id="boot-rail" aria-hidden="true">
-            <div class="bone" style="width: 20px; height: 20px"></div>
-            <div class="bone" style="width: 20px; height: 20px"></div>
-            <div style="flex: 1"></div>
-            <div class="bone" style="width: 20px; height: 20px"></div>
-            <div class="bone" style="width: 24px; height: 24px; border-radius: 50%"></div>
-          </div>
           <div id="boot-sidebar" aria-hidden="true">
             <div id="boot-sidebar-head">
               <div class="boot-row">
