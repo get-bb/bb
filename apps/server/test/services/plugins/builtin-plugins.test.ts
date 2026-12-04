@@ -19,6 +19,7 @@ import {
   listPluginSchedules,
   setPluginSettingsValues,
   upsertPluginSchedule,
+  upsertPluginSourceInstall,
   type DbConnection,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
@@ -627,6 +628,51 @@ describe("builtin plugin reconciliation", () => {
         enabled: true,
         status: "running",
         icon: "SideChat",
+      },
+    ]);
+  });
+
+  it("leaves plugins another source installed alone when only bb's built-ins reconcile", async () => {
+    const teamRoot = join(workDir, "bb-plugin-team-notes");
+    await mkdir(teamRoot, { recursive: true });
+    await writeFile(
+      join(teamRoot, "package.json"),
+      JSON.stringify({
+        name: "bb-plugin-team-notes",
+        version: "0.1.0",
+        bb: {
+          name: "Team notes",
+          description: "Installed by another source.",
+          branding: { icon: "Zap" },
+          server: "./server.ts",
+        },
+      }),
+    );
+    await writeFile(
+      join(teamRoot, "server.ts"),
+      "export default function plugin() {}",
+    );
+    service = createService({ db, dataDir: join(workDir, "data") });
+    await service.start();
+    await service.installPath(teamRoot);
+    upsertPluginSourceInstall(db, {
+      pluginId: "team-notes",
+      sourceId: "team",
+      sourceName: "Team",
+      installedBy: "source",
+      updatedAt: 1,
+    });
+    await service.stop();
+
+    service = createService({ db, dataDir: join(workDir, "data") });
+    await service.start();
+
+    expect(service.list()).toMatchObject([
+      { id: "builtin-fixture", offeredBy: { sourceId: "bb" } },
+      {
+        id: "team-notes",
+        status: "running",
+        offeredBy: { sourceId: "team", installedBy: "source" },
       },
     ]);
   });

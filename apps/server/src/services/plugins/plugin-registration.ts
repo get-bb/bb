@@ -750,8 +750,6 @@ export function createPluginRegistration(context: PluginRegistrationContext) {
         sourceId: BUILTIN_PLUGIN_SOURCE_ID,
         sourceName: BUILTIN_PLUGIN_SOURCE_NAME,
         installedBy: "user",
-        releaseIntegrity: null,
-        releaseCommit: null,
       },
       rootDir: bundled.rootDir,
       source: builtinPluginSource(parsed.name),

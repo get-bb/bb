@@ -189,8 +189,6 @@ describe("store-installed official plugins", () => {
         sourceId: "bb",
         sourceName: "bb",
         installedBy: "user",
-        releaseIntegrity: null,
-        releaseCommit: null,
         updatedAt: 1,
       });
       service = createService({

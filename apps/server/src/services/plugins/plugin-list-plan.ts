@@ -10,15 +10,9 @@ import { BUNDLED_MARKETPLACE_NAME } from "../plugin-catalog/marketplace-manifest
 
 export type PluginRelease =
   | { kind: "bundled"; name: string; rootDir: string; version: string }
-  | {
-      kind: "git";
-      url: string;
-      subdirectory: string | null;
-      commit: string;
-      version: string;
-      integrity: string;
-    }
   | { kind: "unavailable"; detail: string };
+
+export type BundledPluginRelease = Extract<PluginRelease, { kind: "bundled" }>;
 
 export interface PluginOffer {
   pluginId: string;
@@ -40,10 +34,10 @@ export interface PluginOfferSource {
   retirements: readonly PluginRetirement[];
 }
 
-export type AvailablePluginRelease = Exclude<
-  PluginRelease,
-  { kind: "unavailable" }
->;
+export interface PluginRetirementStep {
+  sourceId: string;
+  retirement: PluginRetirement;
+}
 
 export type PluginListStep =
   | {
@@ -52,7 +46,7 @@ export type PluginListStep =
       sourceName: string;
       pluginId: string;
       install: PluginOffer["install"];
-      release: AvailablePluginRelease;
+      release: BundledPluginRelease;
       enabled: boolean;
     }
   | {
@@ -62,7 +56,7 @@ export type PluginListStep =
       pluginId: string;
       install: PluginOffer["install"];
       installedBy: PluginInstalledBy;
-      release: AvailablePluginRelease;
+      release: BundledPluginRelease;
       enabled: boolean;
     }
   | {
@@ -71,13 +65,7 @@ export type PluginListStep =
       pluginId: string;
       enabled: boolean;
     }
-  | { kind: "retire"; sourceId: string; retirement: PluginRetirement }
-  | {
-      kind: "withdraw";
-      sourceId: string;
-      pluginId: string;
-      uninstall: boolean;
-    }
+  | { kind: "withdraw"; sourceId: string; pluginId: string }
   | {
       kind: "skip";
       sourceId: string;
@@ -86,8 +74,7 @@ export type PluginListStep =
         | "removed-by-you"
         | "installed-elsewhere"
         | "offered-by-another-source"
-        | "release-unavailable"
-        | "release-failed";
+        | "release-unavailable";
       detail: string;
     };
 
@@ -119,41 +106,27 @@ export function bundledReleaseProvenance(
 
 function releaseIsActive(
   row: InstalledPluginRow,
-  record: PluginSourceInstallRow,
   install: PluginOffer["install"],
-  release: AvailablePluginRelease,
+  release: BundledPluginRelease,
 ): boolean {
-  if (release.kind === "bundled") {
-    const provenance = bundledReleaseProvenance(release.name, install, row);
-    return (
-      row.provenance === provenance.kind &&
-      (provenance.kind !== "catalog" ||
-        (row.catalogMarketplaceName === provenance.marketplace &&
-          row.catalogEntryId === provenance.entryId)) &&
-      row.sourceKind === "builtin" &&
-      row.sourceBuiltinName === release.name &&
-      row.rootDir === release.rootDir &&
-      row.version === release.version
-    );
-  }
+  const provenance = bundledReleaseProvenance(release.name, install, row);
   return (
-    row.sourceKind === "git" &&
-    row.sourceGitUrl === release.url &&
-    row.sourceGitSubdirectory === release.subdirectory &&
-    record.releaseIntegrity === release.integrity &&
-    record.releaseCommit === row.gitResolvedCommit
+    row.provenance === provenance.kind &&
+    (provenance.kind !== "catalog" ||
+      (row.catalogMarketplaceName === provenance.marketplace &&
+        row.catalogEntryId === provenance.entryId)) &&
+    row.sourceKind === "builtin" &&
+    row.sourceBuiltinName === release.name &&
+    row.rootDir === release.rootDir &&
+    row.version === release.version
   );
-}
-
-function releaseRunsOnlyFromSource(row: InstalledPluginRow): boolean {
-  return row.sourceKind === "builtin";
 }
 
 export function planRetirements(
   sources: readonly PluginOfferSource[],
   state: PluginListState,
-): Extract<PluginListStep, { kind: "retire" }>[] {
-  const steps: Extract<PluginListStep, { kind: "retire" }>[] = [];
+): PluginRetirementStep[] {
+  const steps: PluginRetirementStep[] = [];
   for (const source of sources) {
     const offered = new Set(source.offers.map((offer) => offer.pluginId));
     for (const retirement of source.retirements) {
@@ -165,7 +138,7 @@ export function planRetirements(
       ) {
         continue;
       }
-      steps.push({ kind: "retire", sourceId: source.id, retirement });
+      steps.push({ sourceId: source.id, retirement });
     }
   }
   return steps;
@@ -245,17 +218,7 @@ export function planPluginList(
         record.installedBy === "source" && (choice?.enabled ?? null) === null
           ? offer.enabled
           : row.enabled;
-      if (!releaseIsActive(row, record, offer.install, release)) {
-        if (
-          release.kind === "git" &&
-          row.lastFailureVersion === release.commit
-        ) {
-          skip(
-            "release-failed",
-            `${release.version} (${release.commit.slice(0, 12)}) failed to start and was rolled back: ${row.lastFailureDetail ?? "unknown error"}`,
-          );
-          continue;
-        }
+      if (!releaseIsActive(row, offer.install, release)) {
         steps.push({
           kind: "change-release",
           sourceId: source.id,
@@ -279,16 +242,19 @@ export function planPluginList(
     }
   }
 
+  const givenSourceIds = new Set(sources.map((source) => source.id));
   for (const record of state.records.values()) {
-    if (handled.has(record.pluginId)) continue;
-    const row = state.installed.get(record.pluginId);
-    if (row === undefined) continue;
+    if (
+      handled.has(record.pluginId) ||
+      !givenSourceIds.has(record.sourceId) ||
+      !state.installed.has(record.pluginId)
+    ) {
+      continue;
+    }
     steps.push({
       kind: "withdraw",
       sourceId: record.sourceId,
       pluginId: record.pluginId,
-      uninstall:
-        record.installedBy === "source" || releaseRunsOnlyFromSource(row),
     });
   }
   return steps;

@@ -189,11 +189,7 @@ import {
   settledWithin,
 } from "./plugin-time-box.js";
 import { builtinPluginOfferSource } from "./builtin-plugin-source.js";
-import type { PluginOfferSource } from "./plugin-list-plan.js";
-import {
-  createPluginListReconciler,
-  type PluginListOutcome,
-} from "./plugin-list-reconciler.js";
+import { createPluginListReconciler } from "./plugin-list-reconciler.js";
 import {
   createPluginUpdates,
   parsePersistedUpdateEntry,
@@ -344,9 +340,6 @@ export interface PluginService {
     options?: PluginApplyUpdateOptions,
   ): Promise<PluginApplyUpdateOutcome>;
   remove(id: string): Promise<boolean>;
-  reconcilePluginList(
-    sources: readonly PluginOfferSource[],
-  ): Promise<PluginListOutcome[]>;
   pruneCache(args: { dryRun: boolean }): Promise<PluginCachePruneResponse>;
   setEnabled(
     id: string,
@@ -841,7 +834,6 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     activateManagedUpdate,
     recoverIncompletePluginRollbacks,
     runArtifactGc,
-    stopStabilizationWatches,
   } = createPluginActivation({
     deps,
     now,
@@ -853,8 +845,6 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     statusListeners,
     withArtifactLock,
     withLifecycleLock,
-    withRegistrationLock: (fn) =>
-      withPluginOperationLock(REGISTRATION_MUTATION_KEY, fn),
     disposeOne,
     loadOne,
     restoreRegistration,
@@ -1460,68 +1450,20 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     });
   }
 
-  async function applyEnabled(
-    pluginId: string,
-    nextEnabled: boolean,
-  ): Promise<{ problem: string | null } | null> {
-    const plugin = loaded.get(pluginId);
-    if (!nextEnabled && plugin !== undefined) {
-      setDisabledPluginProviderCatalog(
-        deps.db,
-        pluginId,
-        plugin.handle
-          .listProviderDeclarations()
-          .map(({ id, displayName }) => ({ id, displayName })),
-      );
-    }
-    if (!setInstalledPluginEnabled(deps.db, pluginId, nextEnabled)) {
-      return null;
-    }
-    let problem: string | null = null;
-    if (nextEnabled) {
-      const row = getInstalledPlugin(deps.db, pluginId);
-      if (row) {
-        problem = await withLifecycleLock(pluginId, () => loadOne(row));
-      }
-    } else {
-      await withLifecycleLock(pluginId, async () => {
-        await disposeOne(pluginId);
-        if ((hungServices.get(pluginId)?.size ?? 0) === 0) {
-          setStatus(pluginId, "disabled");
-        }
-      });
-      deps.onPluginUnregistered?.(pluginId);
-      forgetPluginRecommendation(deps.db, pluginId);
-    }
-    return { problem };
-  }
-
   const pluginListReconciler = createPluginListReconciler({
     deps,
-    withLifecycleLock,
-    disposeOne,
-    loadOne,
     emptyPluginUpdateState,
-    installGitSource,
-    stageGitCandidate: managedPluginArtifacts.stageGitCandidate,
-    applyEnabled: async (pluginId, enabled) => {
-      const applied = await applyEnabled(pluginId, enabled);
-      if (applied?.problem != null) throw new Error(applied.problem);
-    },
     removeInstalled,
     deleteRetiredPluginData: (row) => deleteRemovedPluginData(row, new Set()),
   });
 
   async function reconcileBuiltinPlugins(): Promise<void> {
-    await pluginListReconciler.reconcile(
-      [
-        await builtinPluginOfferSource({
-          bundledPlugins,
-          retiredPlugins: retiredBundledPlugins,
-        }),
-      ],
-      { live: false },
-    );
+    await pluginListReconciler.reconcileBeforeLoad([
+      await builtinPluginOfferSource({
+        bundledPlugins,
+        retiredPlugins: retiredBundledPlugins,
+      }),
+    ]);
   }
 
   return {
@@ -1845,7 +1787,6 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     async stop() {
-      stopStabilizationWatches();
       for (const watcher of builtinSourceWatchers.splice(0)) watcher.close();
       await disposeAll();
       await syncCliSkill();
@@ -1908,7 +1849,6 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
             marketplace: entry.marketplace,
             entryId: entry.entryId,
           },
-          offeredBy: null,
           expectedPluginId: entry.pluginId,
           ...(entry.npmRegistry === undefined
             ? {}
@@ -2000,9 +1940,45 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
 
     async setEnabled(id, enabled) {
       return withPluginOperationLock(REGISTRATION_MUTATION_KEY, async () => {
+        const applyEnabled = async (
+          pluginId: string,
+          nextEnabled: boolean,
+        ): Promise<{ problem: string | null } | null> => {
+          const plugin = loaded.get(pluginId);
+          if (!nextEnabled && plugin !== undefined) {
+            setDisabledPluginProviderCatalog(
+              deps.db,
+              pluginId,
+              plugin.handle
+                .listProviderDeclarations()
+                .map(({ id, displayName }) => ({ id, displayName })),
+            );
+          }
+          if (!setInstalledPluginEnabled(deps.db, pluginId, nextEnabled)) {
+            return null;
+          }
+          let problem: string | null = null;
+          if (nextEnabled) {
+            const row = getInstalledPlugin(deps.db, pluginId);
+            if (row) {
+              problem = await withLifecycleLock(pluginId, () => loadOne(row));
+            }
+          } else {
+            await withLifecycleLock(pluginId, async () => {
+              await disposeOne(pluginId);
+              if ((hungServices.get(pluginId)?.size ?? 0) === 0) {
+                setStatus(pluginId, "disabled");
+              }
+            });
+            deps.onPluginUnregistered?.(pluginId);
+          }
+          return { problem };
+        };
+
         if (getInstalledPlugin(deps.db, id) === undefined) return undefined;
         const applied = await applyEnabled(id, enabled);
         if (applied === null) return undefined;
+        if (!enabled) forgetPluginRecommendation(deps.db, id);
         if (getPluginSourceInstall(deps.db, id) !== undefined) {
           recordUserPluginEnabledChoice(deps.db, id, enabled, Date.now());
         }
@@ -2017,17 +1993,6 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
               error: `plugin "${id}" did not start: ${applied.problem}`,
               plugin,
             };
-      });
-    },
-
-    reconcilePluginList(sources) {
-      return withPluginOperationLock(REGISTRATION_MUTATION_KEY, async () => {
-        const outcomes = await pluginListReconciler.reconcile(sources, {
-          live: true,
-        });
-        await syncCliSkill();
-        notifyPluginsChanged();
-        return outcomes;
       });
     },
 

@@ -6,56 +6,86 @@ import type {
 } from "@bb/db";
 import {
   planPluginList,
+  planRetirements,
   type PluginOffer,
   type PluginOfferSource,
 } from "../../../src/services/plugins/plugin-list-plan.js";
 
-function gitOffer(
+function bundledOffer(
   pluginId: string,
-  integrity: string,
-  overrides: Partial<Pick<PluginOffer, "install" | "enabled">> = {},
+  overrides: Partial<Pick<PluginOffer, "install" | "enabled">> & {
+    version?: string;
+  } = {},
 ): PluginOffer {
   return {
     pluginId,
     install: overrides.install ?? "automatic",
     enabled: overrides.enabled ?? true,
     release: {
-      kind: "git",
-      url: "https://example.com/team.git",
-      subdirectory: `plugins/${pluginId}`,
-      commit: `commit-${integrity}`,
-      version: "1.0.0",
-      integrity,
+      kind: "bundled",
+      name: pluginId,
+      rootDir: `/bundled/${pluginId}`,
+      version: overrides.version ?? "1.0.0",
     },
   };
 }
 
-function source(id: string, offers: PluginOffer[]): PluginOfferSource {
-  return { id, displayName: id, offers, retirements: [] };
+function source(
+  id: string,
+  offers: PluginOffer[],
+  retirements: PluginOfferSource["retirements"] = [],
+): PluginOfferSource {
+  return { id, displayName: id, offers, retirements };
 }
 
-function gitRow(
+function bundledRow(
   id: string,
-  commit: string,
-  enabled = true,
+  args: { enabled?: boolean; version?: string } = {},
 ): InstalledPluginRow {
   return {
     id,
-    sourceKind: "git",
-    sourceGitUrl: "https://example.com/team.git",
-    sourceGitSubdirectory: `plugins/${id}`,
-    gitResolvedCommit: commit,
-    enabled,
+    source: `builtin:${id}`,
+    provenance: "builtin",
+    catalogEntryId: null,
+    catalogMarketplaceName: null,
+    sourceKind: "builtin",
+    sourcePath: null,
+    sourceBuiltinName: id,
+    sourceNpmPackage: null,
+    sourceNpmRegistry: null,
+    sourceNpmRequestedSpec: null,
+    sourceNpmSpecKind: null,
+    sourceGitUrl: null,
+    sourceGitSubdirectory: null,
+    sourceGitRequestedRef: null,
+    sourceGitRefKind: null,
+    sourceGitRange: null,
+    sourceGitTagPrefix: null,
+    sourceGitResolvedTag: null,
+    npmResolvedVersion: null,
+    npmIntegrity: null,
+    gitResolvedCommit: null,
+    lastUpdateCheckAt: null,
+    availableCompatibleVersion: null,
+    newestIncompatibleVersion: null,
+    updateStatusDetail: null,
     lastFailureVersion: null,
+    lastFailureAt: null,
     lastFailureDetail: null,
-    source: `git:https://example.com/team.git@${commit}`,
-  } as InstalledPluginRow;
+    lastFailureLabel: null,
+    activeArtifactId: null,
+    normalizationVersion: 1,
+    rootDir: `/bundled/${id}`,
+    version: args.version ?? "1.0.0",
+    enabled: args.enabled ?? true,
+    installedAt: 1,
+    updatedAt: 1,
+  };
 }
 
 function record(
   pluginId: string,
   sourceId: string,
-  integrity: string,
   installedBy: PluginSourceInstallRow["installedBy"] = "source",
 ): PluginSourceInstallRow {
   return {
@@ -63,8 +93,6 @@ function record(
     sourceId,
     sourceName: sourceId,
     installedBy,
-    releaseIntegrity: integrity,
-    releaseCommit: `commit-${integrity}`,
     updatedAt: 1,
   };
 }
@@ -82,10 +110,63 @@ function state(args: {
 }
 
 describe("planPluginList", () => {
+  it("touches nothing installed by a source it was not given", () => {
+    const installed = state({
+      installed: [
+        bundledRow("bb--git"),
+        bundledRow("inline-vis", { enabled: false }),
+        bundledRow("retired-builtin"),
+        bundledRow("notes", { version: "1.0.0" }),
+      ],
+      records: [
+        record("bb--git", "bb"),
+        record("inline-vis", "bb"),
+        record("retired-builtin", "bb"),
+        record("notes", "team"),
+      ],
+    });
+    const builtins = source(
+      "bb",
+      [bundledOffer("bb--git"), bundledOffer("inline-vis")],
+      [
+        {
+          pluginId: "retired-builtin",
+          successorPluginId: "bb--git",
+          carriedSettings: [],
+        },
+      ],
+    );
+    const team = source("team", [bundledOffer("notes", { version: "2.0.0" })]);
+
+    expect(planPluginList([team], installed)).toEqual([
+      expect.objectContaining({
+        kind: "change-release",
+        sourceId: "team",
+        pluginId: "notes",
+      }),
+    ]);
+    expect(planRetirements([team], installed)).toEqual([]);
+    expect(planPluginList([source("team", [])], installed)).toEqual([
+      { kind: "withdraw", sourceId: "team", pluginId: "notes" },
+    ]);
+
+    const builtinSteps = planPluginList([builtins], installed);
+    expect(builtinSteps.map((step) => step.pluginId)).not.toContain("notes");
+    expect(builtinSteps).toEqual([
+      {
+        kind: "set-enabled",
+        sourceId: "bb",
+        pluginId: "inline-vis",
+        enabled: true,
+      },
+      { kind: "withdraw", sourceId: "bb", pluginId: "retired-builtin" },
+    ]);
+  });
+
   it("lets the first source install a plugin two sources offer, and keeps an owner that still offers it", () => {
     const sources = [
-      source("first", [gitOffer("notes", "t1")]),
-      source("second", [gitOffer("notes", "t2")]),
+      source("first", [bundledOffer("notes")]),
+      source("second", [bundledOffer("notes", { version: "2.0.0" })]),
     ];
 
     expect(planPluginList(sources, state({}))).toMatchObject([
@@ -95,8 +176,8 @@ describe("planPluginList", () => {
       planPluginList(
         sources,
         state({
-          installed: [gitRow("notes", "commit-t1")],
-          records: [record("notes", "second", "t1")],
+          installed: [bundledRow("notes")],
+          records: [record("notes", "second")],
         }),
       ),
     ).toMatchObject([
@@ -106,27 +187,22 @@ describe("planPluginList", () => {
 
   it("follows the source's on/off default only for plugins it installed that the user never switched", () => {
     const sources = [
-      source("team", [
-        gitOffer("a", "t1", { enabled: false }),
-        gitOffer("b", "t1", { enabled: false }),
-        gitOffer("c", "t1", { enabled: false }),
+      source("bb", [
+        bundledOffer("a", { enabled: false }),
+        bundledOffer("b", { enabled: false }),
+        bundledOffer("c", { enabled: false }),
       ]),
-    ];
-    const installed = [
-      gitRow("a", "commit-t1"),
-      gitRow("b", "commit-t1"),
-      gitRow("c", "commit-t1"),
     ];
 
     expect(
       planPluginList(
         sources,
         state({
-          installed,
+          installed: [bundledRow("a"), bundledRow("b"), bundledRow("c")],
           records: [
-            record("a", "team", "t1"),
-            record("b", "team", "t1"),
-            record("c", "team", "t1", "user"),
+            record("a", "bb"),
+            record("b", "bb"),
+            record("c", "bb", "user"),
           ],
           choices: [
             { pluginId: "b", removedAt: null, enabled: true, updatedAt: 1 },
@@ -134,30 +210,7 @@ describe("planPluginList", () => {
         }),
       ),
     ).toEqual([
-      { kind: "set-enabled", sourceId: "team", pluginId: "a", enabled: false },
-    ]);
-  });
-
-  it("withdraws what a source stops offering: uninstalls its own installs and keeps the user's", () => {
-    expect(
-      planPluginList(
-        [source("team", [])],
-        state({
-          installed: [gitRow("auto", "commit-t1"), gitRow("mine", "commit-t1")],
-          records: [
-            record("auto", "team", "t1"),
-            record("mine", "team", "t1", "user"),
-          ],
-        }),
-      ),
-    ).toEqual([
-      { kind: "withdraw", sourceId: "team", pluginId: "auto", uninstall: true },
-      {
-        kind: "withdraw",
-        sourceId: "team",
-        pluginId: "mine",
-        uninstall: false,
-      },
+      { kind: "set-enabled", sourceId: "bb", pluginId: "a", enabled: false },
     ]);
   });
 });

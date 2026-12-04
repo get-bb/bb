@@ -35,20 +35,9 @@ export function upsertPluginSourceInstall(
         sourceId: row.sourceId,
         sourceName: row.sourceName,
         installedBy: row.installedBy,
-        releaseIntegrity: row.releaseIntegrity,
-        releaseCommit: row.releaseCommit,
         updatedAt: row.updatedAt,
       },
     })
-    .run();
-}
-
-export function deletePluginSourceInstall(
-  db: DbQueryConnection,
-  pluginId: string,
-): void {
-  db.delete(pluginSourceInstalls)
-    .where(eq(pluginSourceInstalls.pluginId, pluginId))
     .run();
 }
 

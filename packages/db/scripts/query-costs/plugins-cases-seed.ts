@@ -695,8 +695,6 @@ export function seedPluginsWorld(
         sourceId: "bb",
         sourceName: "bb",
         installedBy: spec.provenance.kind === "builtin" ? "source" : "user",
-        releaseIntegrity: null,
-        releaseCommit: null,
         updatedAt: seededAt,
       });
     }

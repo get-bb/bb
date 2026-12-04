@@ -405,8 +405,6 @@ export const pluginSourceInstalls = sqliteTable("plugin_source_installs", {
   sourceId: text("source_id").notNull(),
   sourceName: text("source_name").notNull(),
   installedBy: text("installed_by", { enum: ["source", "user"] }).notNull(),
-  releaseIntegrity: text("release_integrity"),
-  releaseCommit: text("release_commit"),
   updatedAt: integer("updated_at").notNull(),
 });
 

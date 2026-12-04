@@ -80,8 +80,6 @@ function insertRetiredBuiltin(
     sourceId: "bb",
     sourceName: "bb",
     installedBy: "source",
-    releaseIntegrity: null,
-    releaseCommit: null,
     updatedAt: 1,
   });
 }
