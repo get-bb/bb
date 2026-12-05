@@ -1,0 +1,55 @@
+{
+  "name": "bb-plugin-bb--skills",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browse agent skills from skills.sh and manage the skills available to your agents in bb.",
+  "engines": {
+    "bb": ">=0.0",
+    "bbPluginSdk": ">=0.6.231"
+  },
+  "bb": {
+    "name": "Skills",
+    "description": "Browse agent skills from skills.sh and manage the skills available to your agents in bb.",
+    "branding": {
+      "icon": "Zap"
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx"
+  },
+  "keywords": [
+    "bb-plugin"
+  ],
+  "scripts": {
+    "test": "vitest run --config vitest.config.ts",
+    "typecheck": "tsrs --noEmit",
+    "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json",
+    "lint": "oxlint --ignore-pattern node_modules --ignore-pattern dist .",
+    "prepare:bundled": "bb-plugin-build prepare-bundled"
+  },
+  "devDependencies": {
+    "@bb/plugin-build": "workspace:*",
+    "@bb/sdk": "workspace:*",
+    "@bb/test-helpers": "workspace:*",
+    "@get-bb/plugin-sdk": "workspace:*",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.20.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^29.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sonner": "^1.7.4",
+    "tsrs": "0.18.0-ts7.1.0-dev.20260929",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vitest": "^4.1.12"
+  },
+  "dependencies": {
+    "@bb/client-core": "workspace:*",
+    "@bb/domain": "workspace:*",
+    "@bb/server-contract": "workspace:*",
+    "@bb/shared-ui": "workspace:*",
+    "@tanstack/react-query": "^5.106.1"
+  }
+}
