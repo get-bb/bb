@@ -203,6 +203,7 @@ import { experimental_THREAD_ACTION_GROUPS } from "../thread-action-groups.js";
 import { experimental_MESSAGE_ACTION_GROUPS } from "../message-action-groups.js";
 import { experimental_resolveThreadStatus } from "../internal/thread-status.js";
 import { experimental_threadDisplayTitle } from "../thread-display-title.js";
+import { experimental_machineIconName } from "../machine-icon-name.js";
 import {
   parseMcpElicitation,
   validateMcpFormContent,
@@ -2380,6 +2381,7 @@ const testPluginSdkApp = {
   experimental_parseMcpElicitation: parseMcpElicitation,
   experimental_validateMcpFormContent: validateMcpFormContent,
   experimental_threadDisplayTitle,
+  experimental_machineIconName,
   experimental_ThreadRowMetadata: TestThreadRowMetadata,
   useEnvironmentProviders(): PluginEnvironmentProvidersState {
     return useSlotEnv("useEnvironmentProviders").environmentProviders;

@@ -204,9 +204,15 @@ describe("toPluginSidebarThread", () => {
   it("resolves the machine name for the thread's host", () => {
     const mapped = toPluginSidebarThread(
       makeThread({ environmentHostId: "host_1" }),
-      new Map([["host_1", "Sawyer's MacBook"]]),
+      new Map([
+        ["host_1", { name: "Sawyer's MacBook", icon: "machine:laptop:apple" }],
+      ]),
     );
-    expect(mapped.host).toEqual({ id: "host_1", name: "Sawyer's MacBook" });
+    expect(mapped.host).toEqual({
+      id: "host_1",
+      name: "Sawyer's MacBook",
+      experimental_icon: "machine:laptop:apple",
+    });
   });
 
   it("falls back to the host id when the machine is unknown", () => {
@@ -214,7 +220,11 @@ describe("toPluginSidebarThread", () => {
       makeThread({ environmentHostId: "host_gone" }),
       new Map(),
     );
-    expect(mapped.host).toEqual({ id: "host_gone", name: "host_gone" });
+    expect(mapped.host).toEqual({
+      id: "host_gone",
+      name: "host_gone",
+      experimental_icon: "machine:unknown",
+    });
   });
 
   it("reports no host when the thread has none", () => {

@@ -55,7 +55,7 @@ function threadOnMachine(
     href: "/projects/project-one/threads/thread-active",
     isHidden: false,
     environment: null,
-    host: { id: hostId, name: hostName },
+    host: { id: hostId, name: hostName, experimental_icon: "machine:unknown" },
     createdAt: 1,
     updatedAt: 1,
     lastReadAt: 1,

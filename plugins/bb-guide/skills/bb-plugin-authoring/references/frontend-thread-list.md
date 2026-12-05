@@ -78,7 +78,8 @@ await sdk.threads.update({ threadId: thread.id, sectionId });
 // isHidden (bb's list filters these out; the array keeps them),
 // environment { id, name, branchName, path, isWorktree, providerId,
 // workspaceDisplayKind }, where workspaceDisplayKind is deprecated
-// compatibility data; host { id, name }, createdAt, updatedAt, lastReadAt,
+// compatibility data; host { id, name, experimental_icon } (the machine's
+// kind-and-OS icon name for experimental_Icon), createdAt, updatedAt, lastReadAt,
 // latestAttentionAt, and `indicator` (bb's resolved status kind) +
 // `indicatorLabel` (its a11y string). Draw it with `experimental_ThreadStatusGlyph`
 // or your own glyph. Treat an unknown indicator, status, or runtimeStatus
@@ -139,8 +140,9 @@ plugin; see references/frontend-pull-requests.md.
 **Splits.** Rows can drag out to the split area:
 
 ```tsx
-const { splitProps, isAvailable, layout } =
-  experimental_useSidebarThreadSplit(thread.id);
+const { splitProps, isAvailable, layout } = experimental_useSidebarThreadSplit(
+  thread.id,
+);
 
 <a {...splitProps} onClick={openThread}>
   {title}

@@ -1231,7 +1231,18 @@ The published lede.
       desktopInfo: null,
       isDesktop: false,
     });
-    const host = makeHost({ id: "host_1", name: "workstation" });
+    const host = makeHost({
+      id: "host_1",
+      name: "workstation",
+      kind: "desktop",
+      os: {
+        family: "linux",
+        id: "ubuntu",
+        idLike: ["debian"],
+        name: "Ubuntu",
+        version: "24.04",
+      },
+    });
     const codexIssue = makeUpdateIssue({ provider: "codex" });
     useUpdateInventoryMock.mockReturnValue(
       makeInventory({
@@ -1248,7 +1259,9 @@ The published lede.
     );
     if (row === null) throw new Error("expected the machine row");
     expect(screen.getAllByText("workstation")).toHaveLength(1);
-    expect(row.querySelector('[data-icon="Laptop"]')).not.toBeNull();
+    expect(
+      row.querySelector('[data-icon="machine:desktop:ubuntu"]'),
+    ).not.toBeNull();
     expect(
       [...row.querySelectorAll("[data-provider-avatar]")].map((avatar) =>
         avatar.getAttribute("data-provider-avatar"),
@@ -1682,7 +1695,18 @@ The published lede.
       desktopInfo: null,
       isDesktop: false,
     });
-    const host = makeHost({ id: "host_1", name: "workstation" });
+    const host = makeHost({
+      id: "host_1",
+      name: "workstation",
+      kind: "desktop",
+      os: {
+        family: "linux",
+        id: "ubuntu",
+        idLike: ["debian"],
+        name: "Ubuntu",
+        version: "24.04",
+      },
+    });
     const codexIssue = makeUpdateIssue({ provider: "codex" });
     const claudeIssue = makeUpdateIssue({ provider: "claude-code" });
     useUpdateInventoryMock.mockReturnValue(

@@ -124,6 +124,11 @@
       "types": "./src/components/ui/icon.tsx",
       "default": "./src/components/ui/icon.tsx"
     },
+    "./machine-icon": {
+      "source": "./src/components/ui/machine-icon.tsx",
+      "types": "./src/components/ui/machine-icon.tsx",
+      "default": "./src/components/ui/machine-icon.tsx"
+    },
     "./icon-extended": {
       "source": "./src/components/ui/icon-extended.tsx",
       "types": "./src/components/ui/icon-extended.tsx",

@@ -6855,3 +6855,27 @@ roots retain their manual order. Other sort modes retain their existing behavior
 Before stabilizing, confirm that durable status transitions are the right
 activity boundary for sidebar consumers, whether background activity should be
 represented separately, and whether the legacy-zero sentinel should remain.
+
+## Machine icons (`experimental_machineIconName`, `PluginSidebarThread.host.experimental_icon`, `ExperimentalEnvironmentHost.icon`)
+
+`experimental_machineIconName({ kind, os })` (`@get-bb/plugin-sdk` and
+`@get-bb/plugin-sdk/app`) is a pure function that names a machine's icon as
+`machine:<kind|unknown>[:<mark>]`. The kind is the host's effective kind
+(laptop, desktop, server or cloud); the mark comes from the host's OS:
+`apple`, `windows`, a Linux distribution's own mark chosen by os-release
+`ID` then `ID_LIKE`, else Tux, and none for an unknown OS.
+`experimental_Icon` and every host icon field draw these names as the kind
+glyph with the brand mark in a cut-out corner. The sidebar DTO's
+`host.experimental_icon` and the environment hook's `host.icon` carry the
+resolved name so plugins need not look the host up.
+
+Docs: `frontend-components.md` (Shared app and provider icons),
+`frontend-thread-list.md`.
+
+Core caller: the bundled Thread list plugin draws the machine icon for
+environments with no environment provider.
+
+Before stabilization, decide whether the string name is the right contract
+or plugins want a component with `kind` and `mark` props, whether the set
+of marks is public (adding one changes names plugins may have stored), and
+whether `experimental_hosts` entries should carry the icon too.

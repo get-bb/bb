@@ -44,7 +44,11 @@ import {
   useUpdateThread,
 } from "@/hooks/mutations/thread-state-mutations";
 import { useRouteNavigate } from "@/components/ui/app-route-anchor";
-import { toPluginSidebarThread } from "./plugin-sidebar-threads";
+import {
+  toPluginSidebarThread,
+  type PluginSidebarThreadHostInfo,
+} from "./plugin-sidebar-threads";
+import { persistentHostIconName } from "./host-display";
 import {
   useSidebarThreadEntries,
   useSidebarThreadEntriesStore,
@@ -59,28 +63,37 @@ export { lookupCachedThread, resolveThread } from "./cached-thread.js";
 const EMPTY_THREADS: readonly PluginSidebarThread[] = [];
 const EMPTY_PROJECTS: readonly PluginSidebarProject[] = [];
 const EMPTY_SECTIONS: readonly PluginSidebarSection[] = [];
-const EMPTY_HOST_NAMES: ReadonlyMap<string, string> = new Map();
+const EMPTY_HOSTS: ReadonlyMap<string, PluginSidebarThreadHostInfo> = new Map();
 
-const hostNamesByHosts = new WeakMap<
+const hostInfoByHosts = new WeakMap<
   readonly Host[],
-  ReadonlyMap<string, string>
+  ReadonlyMap<string, PluginSidebarThreadHostInfo>
 >();
 
-function hostNamesFor(
+function hostInfoFor(
   hosts: readonly Host[] | undefined,
-): ReadonlyMap<string, string> {
-  if (hosts === undefined) return EMPTY_HOST_NAMES;
-  const cached = hostNamesByHosts.get(hosts);
+): ReadonlyMap<string, PluginSidebarThreadHostInfo> {
+  if (hosts === undefined) return EMPTY_HOSTS;
+  const cached = hostInfoByHosts.get(hosts);
   if (cached !== undefined) return cached;
-  const names = new Map(hosts.map((host) => [host.id, host.name] as const));
-  hostNamesByHosts.set(hosts, names);
-  return names;
+  const info = new Map(
+    hosts.map(
+      (host) =>
+        [
+          host.id,
+          { name: host.name, icon: persistentHostIconName(host) },
+        ] as const,
+    ),
+  );
+  hostInfoByHosts.set(hosts, info);
+  return info;
 }
 
 const pluginSidebarThreadByEntry = new WeakMap<
   ThreadListEntry,
   {
     hostName: string | null;
+    hostIcon: string | null;
     displayTitle: string;
     thread: PluginSidebarThread;
   }
@@ -88,13 +101,18 @@ const pluginSidebarThreadByEntry = new WeakMap<
 
 function toPluginSidebarThreadCached(
   entry: ThreadListEntry,
-  hostNamesById: ReadonlyMap<string, string>,
+  hostsById: ReadonlyMap<string, PluginSidebarThreadHostInfo>,
   titleResources: ThreadTitleMentionResources,
 ): PluginSidebarThread {
+  const host =
+    entry.environmentHostId === null
+      ? null
+      : (hostsById.get(entry.environmentHostId) ?? null);
   const hostName =
     entry.environmentHostId === null
       ? null
-      : (hostNamesById.get(entry.environmentHostId) ?? entry.environmentHostId);
+      : (host?.name ?? entry.environmentHostId);
+  const hostIcon = host?.icon ?? null;
   const displayTitle = resolveThreadTitleDisplayText(
     getThreadDisplayTitle(entry),
     titleResources,
@@ -103,12 +121,18 @@ function toPluginSidebarThreadCached(
   if (
     cached !== undefined &&
     cached.hostName === hostName &&
+    cached.hostIcon === hostIcon &&
     cached.displayTitle === displayTitle
   ) {
     return cached.thread;
   }
-  const thread = toPluginSidebarThread(entry, hostNamesById, titleResources);
-  pluginSidebarThreadByEntry.set(entry, { hostName, displayTitle, thread });
+  const thread = toPluginSidebarThread(entry, hostsById, titleResources);
+  pluginSidebarThreadByEntry.set(entry, {
+    hostName,
+    hostIcon,
+    displayTitle,
+    thread,
+  });
   return thread;
 }
 
@@ -154,7 +178,7 @@ export function useSidebarThreads(
   const query = useSidebarNavigation();
   const data = query.data;
   const { data: hosts } = useHosts();
-  const hostNamesById = hostNamesFor(hosts);
+  const hostsById = hostInfoFor(hosts);
   const titleResources = useThreadTitleMentionResources();
 
   return useMemo<PluginSidebarThreadsState>(() => {
@@ -186,7 +210,7 @@ export function useSidebarThreads(
       experimental_archived: archiveState,
       status: !active && archiveState !== null ? archiveState.status : "ready",
       threads: [...selected.values()].map((thread) =>
-        toPluginSidebarThreadCached(thread, hostNamesById, titleResources),
+        toPluginSidebarThreadCached(thread, hostsById, titleResources),
       ),
       experimental_hosts: hosts ?? [],
       projects: allProjects.map((project) => ({
@@ -200,7 +224,7 @@ export function useSidebarThreads(
     };
   }, [
     data,
-    hostNamesById,
+    hostsById,
     hosts,
     query.isError,
     titleResources,

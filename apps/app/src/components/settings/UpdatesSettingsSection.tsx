@@ -22,6 +22,7 @@ import {
 } from "@bb/domain/update-state";
 import { Button, type ButtonProps } from "@bb/shared-ui/button";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
+import { persistentHostIconName } from "@/lib/host-display";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
   Tooltip,
@@ -1447,7 +1448,7 @@ export function MachineUpdateRow({
           <span className="flex h-5 w-6 shrink-0 items-center justify-center">
             <Icon
               aria-hidden
-              name="Laptop"
+              name={persistentHostIconName(host)}
               className="size-4 text-muted-foreground"
             />
           </span>

@@ -61,7 +61,11 @@ function sidebarThread(id: string): PluginSidebarThread {
     href: `/projects/project-one/threads/${id}`,
     isHidden: false,
     environment: null,
-    host: { id: "host-one", name: "Laptop" },
+    host: {
+      id: "host-one",
+      name: "Laptop",
+      experimental_icon: "machine:unknown",
+    },
     createdAt: 1,
     updatedAt: 1,
     lastReadAt: 1,

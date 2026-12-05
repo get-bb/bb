@@ -27,6 +27,8 @@ function renderBanner(phase: "suspending" | "suspended" | "resuming") {
         name: "Modal sandbox ugxe6e",
         type: "ephemeral",
         machineProviderId: provider.id,
+        kind: null,
+        os: null,
       }}
       provider={provider}
       phase={phase}

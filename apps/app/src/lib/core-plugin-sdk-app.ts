@@ -17,6 +17,7 @@ export { ComposerMentionIcon as experimental_PromptMentionIcon } from "@/compone
 export { describePromptMention as experimental_describePromptMention } from "@/components/promptbox/mentions/prompt-mention-pill";
 export { ThreadInfo as experimental_ThreadInfo } from "@/components/secondary-panel/info/ThreadInfo";
 export { experimental_resolveThreadStatus } from "@get-bb/plugin-sdk/internal/thread-status";
+export { experimental_machineIconName } from "@get-bb/plugin-sdk";
 export { InfoList as experimental_InfoList } from "@/components/secondary-panel/info/info-list";
 export { SurfaceInfoSection as experimental_InfoSection } from "@/components/plugin/ThreadContextCardSection";
 export { PluginUrlLink as UrlLink } from "@/components/plugin/PluginUrlLink";
