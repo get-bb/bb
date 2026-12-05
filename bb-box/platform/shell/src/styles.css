@@ -520,3 +520,9 @@ body {
 .astryx-command-palette-input input:focus-visible {
   outline: none;
 }
+
+.members-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

@@ -969,38 +969,42 @@ function MembersSection({
             collapsible={false}
           />
         )}
-        <Card>
+        <ul className="bbx-card members-list" aria-label="People" role="list">
           {members.map((person) => (
-            <Row
-              strong
-              key={person.id}
-              start={<Avatar name={person.name} size="sm" tooltip={false} />}
-              title={
-                <>
-                  <span>{person.name}</span>{" "}
-                  {person.id === me.me.id && <Mark>You</Mark>}
-                </>
-              }
-              description={person.email}
-              end={
-                <>
-                  <span className="member-role">
-                    {person.role === "owner" ? "Owner" : "Member"}
-                  </span>
-                  {isOwner && person.role !== "owner" && (
-                    <MoreMenu
-                      size="sm"
-                      label={`More actions for ${person.name}`}
-                      items={[
-                        { label: "Remove", onClick: () => setRemoving(person) },
-                      ]}
-                    />
-                  )}
-                </>
-              }
-            />
+            <li key={person.id}>
+              <Row
+                strong
+                start={<Avatar name={person.name} size="sm" tooltip={false} />}
+                title={
+                  <>
+                    <span>{person.name}</span>{" "}
+                    {person.id === me.me.id && <Mark>You</Mark>}
+                  </>
+                }
+                description={person.email}
+                end={
+                  <>
+                    <span className="member-role">
+                      {person.role === "owner" ? "Owner" : "Member"}
+                    </span>
+                    {isOwner && person.role !== "owner" && (
+                      <MoreMenu
+                        size="sm"
+                        label={`More actions for ${person.name}`}
+                        items={[
+                          {
+                            label: "Remove",
+                            onClick: () => setRemoving(person),
+                          },
+                        ]}
+                      />
+                    )}
+                  </>
+                }
+              />
+            </li>
           ))}
-        </Card>
+        </ul>
       </Section>
       {isOwner && (
         <Section
