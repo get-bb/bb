@@ -13,6 +13,7 @@ afterEach(cleanup);
 
 describe("resource page title identity", () => {
   it.each([
+    { path: "/plugins", title: "Plugins", icon: "Plug02", leaf: "Browse" },
     {
       path: "/plugins?view=installed",
       title: "Plugins",

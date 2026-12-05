@@ -1,6 +1,9 @@
 import { PluginNameTag } from "@/components/plugin/management/PluginNameTag";
 import { splitPluginDisplayName } from "@bb/domain/plugin-display-name";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { PluginCardAuthorAvatar } from "@/components/plugin/management/PluginCard";
+import { CURATED_PLUGIN_MARKETPLACE_NAME } from "@bb/server-contract";
+import { useState, useSyncExternalStore } from "react";
+import { RadioGroup, RadioGroupItem } from "@bb/shared-ui/radio-group";
 import {
   ResourceActionButton,
   ResourceActivitySection,
@@ -21,9 +24,8 @@ import {
 } from "@bb/shared-ui/tooltip";
 import { formatHomePathForDisplay } from "@bb/shared-ui/lib/utils";
 import { Icon } from "@bb/shared-ui/icon";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
-  pluginRuntimeStatusPresentation,
   pluginHasUpdateSurfaces,
   reviewableRangeUpgrade,
 } from "@/components/plugin/management/plugin-status";
@@ -32,9 +34,32 @@ import {
   PluginDetailReleaseStatus,
 } from "@/components/plugin/management/PluginUpdatesCard";
 import {
+  CatalogEntryIconChip,
   formatAbsoluteDate,
   PluginLogo,
+  pluginInstallCountPresentation,
 } from "@/components/plugin/management/plugin-ui";
+import {
+  PluginDetailMetadata,
+  PluginDetailMetadataItem,
+  PluginMarketplaceByline,
+  PluginMarketplaceDetailMetadata,
+  PluginMarketplaceListingSections,
+  PluginMarketplaceOverview,
+  PluginMarketplaceSource,
+  PluginMoreFromAuthorSection,
+  PluginOverviewLead,
+} from "@/components/plugin/management/PluginMarketplaceListing";
+import { pluginRuntimeStatusPresentation } from "@/components/plugin/management/plugin-status";
+import { PluginCatalogInstallControl } from "@/components/plugin/management/PluginCatalogInstallControl";
+import {
+  useCancelPluginInstallJob,
+  useCatalogEntryInstallJob,
+} from "@/hooks/queries/plugin-install-job-queries";
+import {
+  catalogEntryDetailKey,
+  catalogEntryInstallBlocker,
+} from "@/components/plugin/management/installed-plugin-catalog";
 import {
   PluginHealthBanner,
   PluginIncludes,
@@ -42,8 +67,13 @@ import {
   PluginServices,
 } from "@/components/tools/PluginCapabilities";
 import {
+  PluginBannerBar,
+  PluginBannerOpenButton,
+} from "@/components/tools/plugin-detail-banner";
+import {
   usePluginSource,
   usePluginUpdateCheck,
+  type PluginCatalogSearchEntry,
 } from "@/hooks/queries/plugin-catalog-queries";
 import type { PluginListItem } from "@/hooks/queries/plugin-settings-queries";
 import {
@@ -52,8 +82,42 @@ import {
   type PluginFrontendDiagnostic,
 } from "@/lib/plugin-frontend";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
-import { useClipboardCopy } from "@/lib/clipboard";
+import { copyToClipboardWithToast, useClipboardCopy } from "@/lib/clipboard";
 import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import {
+  isOfficialPlugin,
+  OFFICIAL_PLUGIN_MARKETPLACE,
+} from "@/lib/official-plugins";
+
+function pluginMarketplaceUrl({
+  marketplace,
+  entryId,
+}: {
+  marketplace: string | null;
+  entryId: string | null;
+}): string | null {
+  if (marketplace !== CURATED_PLUGIN_MARKETPLACE_NAME || entryId === null) {
+    return null;
+  }
+  return `https://getbb.app/marketplace/${encodeURIComponent(entryId)}`;
+}
+
+function copyMarketplaceLinkItems(
+  url: string | null,
+): ResourceOverflowMenuItem[] {
+  if (url === null) return [];
+  return [
+    {
+      label: "Copy marketplace link",
+      icon: "Copy",
+      onSelect: () =>
+        void copyToClipboardWithToast(url, {
+          successMessage: "Marketplace link copied",
+          errorMessage: "Failed to copy marketplace link.",
+        }),
+    },
+  ];
+}
 
 export function pluginIsLocalSource(plugin: PluginListItem): boolean {
   return plugin.source.startsWith("path:");
@@ -139,6 +203,187 @@ function PluginLocalSource({
   );
 }
 
+function PluginListingPicker({
+  entry,
+  selectedMarketplace,
+  onSelect,
+}: {
+  entry: PluginCatalogSearchEntry;
+  selectedMarketplace: string;
+  onSelect: (marketplace: string) => void;
+}) {
+  return (
+    <ResourceDefinitionSection label="Install from">
+      <RadioGroup
+        value={selectedMarketplace}
+        onValueChange={onSelect}
+        aria-label={`Marketplace to install ${entry.displayName} from`}
+      >
+        {entry.listings.map((listing) => {
+          const id = `plugin-listing-${listing.marketplace}`;
+          return (
+            <label
+              key={listing.marketplace}
+              htmlFor={id}
+              className="flex min-w-0 cursor-pointer items-start gap-2.5"
+            >
+              <RadioGroupItem
+                id={id}
+                value={listing.marketplace}
+                className="mt-0.5 shrink-0"
+              />
+              <span className="min-w-0 space-y-0.5">
+                <span className="block text-sm text-foreground">
+                  {listing.marketplaceDisplayName}
+                </span>
+                <span className="block break-all font-mono text-2xs text-subtle-foreground">
+                  {listing.source}
+                </span>
+              </span>
+            </label>
+          );
+        })}
+      </RadioGroup>
+    </ResourceDefinitionSection>
+  );
+}
+
+function selectedListingEntry(
+  entry: PluginCatalogSearchEntry,
+  marketplace: string,
+): PluginCatalogSearchEntry {
+  const listing = entry.listings.find(
+    (candidate) => candidate.marketplace === marketplace,
+  );
+  if (listing === undefined || listing.marketplace === entry.marketplace) {
+    return entry;
+  }
+  return {
+    ...entry,
+    entryId: listing.entryId,
+    marketplace: listing.marketplace,
+    marketplaceDisplayName: listing.marketplaceDisplayName,
+    publisherLabel: listing.publisherLabel,
+    official: listing.official,
+    source: listing.source,
+  };
+}
+
+const OFFICIAL_BYLINE_ENTRY = {
+  author: null,
+  marketplace: OFFICIAL_PLUGIN_MARKETPLACE,
+  publisherLabel: "BB Official",
+} as const;
+
+export function CatalogPluginDetail({
+  entry,
+  onInstall,
+  catalogEntries,
+  onOpenPlugin,
+}: {
+  entry: PluginCatalogSearchEntry;
+  onInstall: (entry: PluginCatalogSearchEntry) => void;
+  catalogEntries: readonly PluginCatalogSearchEntry[];
+  onOpenPlugin: (pluginId: string) => void;
+}) {
+  const presentation = pluginInstallCountPresentation(entry);
+  const count = presentation?.tone === "count" ? presentation : undefined;
+  const installBlocker = catalogEntryInstallBlocker(entry);
+  const installJob = useCatalogEntryInstallJob(entry);
+  const { mutate: cancelInstall } = useCancelPluginInstallJob();
+  const [selectedMarketplace, setSelectedMarketplace] = useState(
+    entry.marketplace,
+  );
+  const overflowItems = copyMarketplaceLinkItems(pluginMarketplaceUrl(entry));
+  const entryTitle = splitPluginDisplayName(entry.displayName);
+  return (
+    <ResourceDetailPage
+      maxWidthClassName="max-w-5xl"
+      leading={<CatalogEntryIconChip entry={entry} compact />}
+      leadingClassName="size-6"
+      title={entryTitle.name}
+      titleMeta={
+        entryTitle.tag ? <PluginNameTag tag={entryTitle.tag} /> : undefined
+      }
+      metadataLeading={<PluginCardAuthorAvatar entry={entry} />}
+      metadata={<PluginMarketplaceByline entry={entry} />}
+      actions={
+        <PluginCatalogInstallControl
+          displayName={entry.displayName}
+          installed={false}
+          showLabel
+          disabled={installBlocker !== null}
+          unavailableReason={installBlocker}
+          count={count}
+          onInstall={() =>
+            onInstall(selectedListingEntry(entry, selectedMarketplace))
+          }
+          installJob={installJob}
+          onCancelInstall={cancelInstall}
+        />
+      }
+      overflowMenu={
+        overflowItems.length === 0 ? undefined : (
+          <ResourceOverflowMenu
+            label={`${entry.displayName} actions`}
+            items={overflowItems}
+          />
+        )
+      }
+    >
+      <ResourceDetailStack>
+        <PluginMarketplaceListingSections entry={entry} />
+        {entry.listings.length > 1 ? (
+          <PluginListingPicker
+            entry={entry}
+            selectedMarketplace={selectedMarketplace}
+            onSelect={setSelectedMarketplace}
+          />
+        ) : null}
+        <PluginMoreFromAuthorSection
+          entry={entry}
+          catalogEntries={catalogEntries}
+          onOpenPlugin={onOpenPlugin}
+        />
+      </ResourceDetailStack>
+    </ResourceDetailPage>
+  );
+}
+
+export function CatalogPluginDetailBanner({
+  entry,
+  onOpenPlugin,
+}: {
+  entry: PluginCatalogSearchEntry;
+  onOpenPlugin: (pluginId: string) => void;
+}) {
+  if (entry.incompatibleReason !== null) {
+    return (
+      <PluginBannerBar
+        tone="warning"
+        icon="AlertTriangle"
+        title="Update bb to install this plugin"
+        detail={entry.incompatibleReason}
+      />
+    );
+  }
+  if (entry.conflictingInstallSource === null) return null;
+  return (
+    <PluginBannerBar
+      tone="warning"
+      icon="AlertTriangle"
+      title="Another plugin uses this ID"
+      detail={`remove the installed “${entry.pluginId}” to install this one.`}
+      action={
+        <PluginBannerOpenButton
+          label="View installed plugin"
+          onClick={() => onOpenPlugin(entry.pluginId)}
+        />
+      }
+    />
+  );
+}
+
 function pluginHealthBannerState(
   plugin: PluginListItem,
   frontendDiagnostic: PluginFrontendDiagnostic | undefined,
@@ -167,9 +412,15 @@ export function pluginFrontendDiagnosticRequiresFailureBanner(
 export function PluginDetailBanners({
   plugin,
   configurationPath,
+  catalogEntry,
+  catalogEntries,
+  onOpenPlugin,
 }: {
   plugin: PluginListItem;
   configurationPath?: string;
+  catalogEntry: PluginCatalogSearchEntry | null;
+  catalogEntries: readonly PluginCatalogSearchEntry[];
+  onOpenPlugin: (pluginId: string) => void;
 }) {
   const frontendDiagnostics = useSyncExternalStore(
     subscribePluginFrontendDiagnostics,
@@ -178,27 +429,50 @@ export function PluginDetailBanners({
   );
   const frontendDiagnostic = frontendDiagnostics.get(plugin.id);
   const banner = pluginHealthBannerState(plugin, frontendDiagnostic);
-  return banner === null ? null : (
-    <PluginHealthBanner
-      plugin={banner.plugin}
-      configurationPath={configurationPath}
-      runtimeStatus={pluginRuntimeStatusPresentation(banner.plugin)}
-    />
+  const publishedListing = catalogEntries.find(
+    (entry) =>
+      entry.pluginId === plugin.id && entry.conflictingInstallSource !== null,
   );
-}
-
-function PluginDetailMetadataItem({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
+  const otherListings =
+    catalogEntry === null
+      ? []
+      : catalogEntry.listings.filter(
+          (listing) => listing.marketplace !== catalogEntry.marketplace,
+        );
   return (
-    <div className="min-w-0 space-y-1">
-      <dt className="text-2xs font-medium text-subtle-foreground">{label}</dt>
-      <dd className="min-w-0 text-xs text-foreground">{children}</dd>
-    </div>
+    <>
+      {banner === null ? null : (
+        <PluginHealthBanner
+          plugin={banner.plugin}
+          configurationPath={configurationPath}
+          runtimeStatus={pluginRuntimeStatusPresentation(banner.plugin)}
+        />
+      )}
+      {otherListings.length === 0 ? null : (
+        <PluginBannerBar
+          tone="muted"
+          icon="Info"
+          title={`Also listed in ${otherListings
+            .map((listing) => listing.marketplaceDisplayName)
+            .join(", ")}`}
+        />
+      )}
+      {publishedListing === undefined ? null : (
+        <PluginBannerBar
+          tone="muted"
+          icon="Info"
+          title={`Also published in ${publishedListing.marketplaceDisplayName}`}
+          action={
+            <PluginBannerOpenButton
+              label="View listing"
+              onClick={() =>
+                onOpenPlugin(catalogEntryDetailKey(publishedListing))
+              }
+            />
+          }
+        />
+      )}
+    </>
   );
 }
 
@@ -211,7 +485,9 @@ export function PluginDetail({
   onEdit,
   onOpenSource,
   onDelete,
-  marketplacePath,
+  catalogEntry,
+  catalogEntries,
+  onOpenPlugin,
   onConfigure,
   configurationPath,
 }: {
@@ -223,7 +499,9 @@ export function PluginDetail({
   onEdit: (plugin: PluginListItem) => void;
   onOpenSource: (plugin: PluginListItem) => void;
   onDelete: (plugin: PluginListItem) => void;
-  marketplacePath?: string;
+  catalogEntry?: PluginCatalogSearchEntry;
+  catalogEntries: readonly PluginCatalogSearchEntry[];
+  onOpenPlugin: (pluginId: string) => void;
   onConfigure?: () => void;
   configurationPath?: string;
 }) {
@@ -284,7 +562,14 @@ export function PluginDetail({
 
   const pluginName = plugin.name ?? plugin.id;
   const pluginTitle = splitPluginDisplayName(pluginName);
+  const marketplaceUrl = pluginMarketplaceUrl(
+    catalogEntry ?? {
+      marketplace: plugin.catalogMarketplaceName,
+      entryId: plugin.catalogEntryId,
+    },
+  );
   const overflowItems: ResourceOverflowMenuItem[] = [
+    ...copyMarketplaceLinkItems(marketplaceUrl),
     ...(canEditSource
       ? [
           {
@@ -307,6 +592,9 @@ export function PluginDetail({
       onSelect: () => onDelete(plugin),
     },
   ];
+  const bylineEntry =
+    catalogEntry ??
+    (isOfficialPlugin(plugin) ? OFFICIAL_BYLINE_ENTRY : undefined);
   return (
     <ResourceDetailPage
       maxWidthClassName="max-w-5xl"
@@ -315,15 +603,14 @@ export function PluginDetail({
       titleMeta={
         pluginTitle.tag ? <PluginNameTag tag={pluginTitle.tag} /> : undefined
       }
+      metadataLeading={
+        bylineEntry === undefined ? undefined : (
+          <PluginCardAuthorAvatar entry={bylineEntry} />
+        )
+      }
       metadata={
-        marketplacePath === undefined ? undefined : (
-          <Link
-            to={marketplacePath}
-            className="inline-flex items-center gap-1.5 rounded-sm text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            <Icon name="Puzzle" className="size-3.5" aria-hidden />
-            View in marketplace
-          </Link>
+        bylineEntry === undefined ? undefined : (
+          <PluginMarketplaceByline entry={bylineEntry} />
         )
       }
       actions={
@@ -358,17 +645,20 @@ export function PluginDetail({
       }
     >
       <ResourceDetailStack>
-        <section
-          className="max-w-prose"
-          data-resource-detail-section="overview"
-        >
-          <p
-            className="text-sm leading-relaxed text-foreground"
-            data-plugin-summary=""
+        {catalogEntry === undefined ? (
+          <section
+            className="max-w-prose"
+            data-resource-detail-section="overview"
           >
-            {plugin.description ?? "This plugin does not describe itself."}
-          </p>
-        </section>
+            <PluginOverviewLead
+              description={
+                plugin.description ?? "This plugin does not describe itself."
+              }
+            />
+          </section>
+        ) : (
+          <PluginMarketplaceOverview entry={catalogEntry} />
+        )}
         {canEditSource ? (
           <PluginLocalSource
             path={plugin.rootDir}
@@ -376,6 +666,8 @@ export function PluginDetail({
             openDisabled={pending || openSourceDisabled}
             onOpen={() => onOpenSource(plugin)}
           />
+        ) : catalogEntry !== undefined ? (
+          <PluginMarketplaceSource entry={catalogEntry} />
         ) : null}
         <ResourceDetailReleaseSection
           label="Details"
@@ -385,7 +677,10 @@ export function PluginDetail({
             ) : undefined
           }
         >
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
+          <PluginDetailMetadata>
+            {catalogEntry === undefined ? null : (
+              <PluginMarketplaceDetailMetadata entry={catalogEntry} />
+            )}
             <PluginDetailMetadataItem
               label={updatesWithBb ? "Delivery" : "Installed"}
             >
@@ -401,7 +696,7 @@ export function PluginDetail({
                   : `You, from ${plugin.offeredBy.sourceName}`}
               </PluginDetailMetadataItem>
             )}
-          </dl>
+          </PluginDetailMetadata>
           {hasReleaseUpdate ? (
             <div className="space-y-1">
               <p className="text-2xs font-medium text-subtle-foreground">
@@ -422,6 +717,13 @@ export function PluginDetail({
             <PluginSchedules plugin={plugin} />
           </ResourceActivitySection>
         ) : null}
+        {catalogEntry === undefined ? null : (
+          <PluginMoreFromAuthorSection
+            entry={catalogEntry}
+            catalogEntries={catalogEntries}
+            onOpenPlugin={onOpenPlugin}
+          />
+        )}
       </ResourceDetailStack>
     </ResourceDetailPage>
   );

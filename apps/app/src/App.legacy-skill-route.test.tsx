@@ -76,11 +76,19 @@ describe("legacy resource redirects", () => {
   );
 
   it.each([
-    ["/plugins", "/plugins/bb--marketplace/browse"],
+    ["/plugins/bb--marketplace/browse", "/plugins"],
+    [
+      "/plugins/bb--marketplace/browse?sort=name#catalog",
+      "/plugins?sort=name#catalog",
+    ],
     ["/plugins?view=installed", "/plugins?view=installed"],
     [
-      "/plugins?author=org%2Fteam&sort=name#top",
       "/plugins/bb--marketplace/browse/author/org%2Fteam?sort=name#top",
+      "/plugins?sort=name&author=org%2Fteam#top",
+    ],
+    [
+      "/plugins/bb--marketplace/browse/entry/github?listing=bb-official",
+      "/plugins/github?listing=bb-official",
     ],
     ["/skills", "/plugins/bb--skills/library"],
     ["/skills?view=library#top", "/plugins/bb--skills/library/my-skills#top"],
@@ -91,14 +99,14 @@ describe("legacy resource redirects", () => {
     ["/settings/usage", "/settings/plugins/bb--provider-usage"],
     ["/settings/plugins", "/settings/plugins"],
     ["/extensions?view=installed#catalog", "/plugins?view=installed#catalog"],
-    ["/extensions/plugins", "/plugins/bb--marketplace/browse"],
+    ["/extensions/plugins", "/plugins"],
     [
       "/extensions/plugins/browse?sort=name#catalog",
-      "/plugins/bb--marketplace/browse?sort=name#catalog",
+      "/plugins?sort=name#catalog",
     ],
     [
       "/extensions/plugins/browse/?sort=name#catalog",
-      "/plugins/bb--marketplace/browse?sort=name#catalog",
+      "/plugins?sort=name#catalog",
     ],
     [
       "/extensions/plugins/github?view=installed#configuration",
@@ -118,12 +126,9 @@ describe("legacy resource redirects", () => {
       "/extensions/skills/registry/moss-skills%2Fmoss-notes",
       "/plugins/bb--skills/library/registry/moss-skills%2Fmoss-notes",
     ],
-    ["/tools", "/plugins/bb--marketplace/browse"],
-    ["/tools/plugins/browse", "/plugins/bb--marketplace/browse"],
-    [
-      "/tools/plugins/browse/?sort=name#catalog",
-      "/plugins/bb--marketplace/browse?sort=name#catalog",
-    ],
+    ["/tools", "/plugins"],
+    ["/tools/plugins/browse", "/plugins"],
+    ["/tools/plugins/browse/?sort=name#catalog", "/plugins?sort=name#catalog"],
     [
       "/tools/plugins/github?view=installed#configuration",
       "/plugins/github?view=installed#configuration",

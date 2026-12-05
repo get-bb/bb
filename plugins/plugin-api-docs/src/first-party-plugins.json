@@ -100,11 +100,6 @@
     "icon": "Brain"
   },
   {
-    "id": "bb--marketplace",
-    "name": "Marketplace",
-    "icon": "Puzzle"
-  },
-  {
     "id": "bb--skills",
     "name": "Skills",
     "icon": "Zap"

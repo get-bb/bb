@@ -356,7 +356,12 @@ function Plugin({
     <div className="flex min-w-0 flex-col">
       {plugin === null ? null : (
         <div className="-mx-4 md:-mx-5">
-          <PluginDetailBanners plugin={plugin} />
+          <PluginDetailBanners
+            plugin={plugin}
+            catalogEntry={null}
+            catalogEntries={[]}
+            onOpenPlugin={noop}
+          />
         </div>
       )}
       <div className="pt-3 md:pt-4">
@@ -369,6 +374,8 @@ function Plugin({
           onEdit={noop}
           onOpenSource={noop}
           onDelete={noop}
+          catalogEntries={[]}
+          onOpenPlugin={noop}
         />
       </div>
     </div>

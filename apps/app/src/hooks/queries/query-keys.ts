@@ -80,6 +80,7 @@ const PLUGIN_CONTRIBUTIONS_QUERY_KEY = "plugin-contributions";
 const PLUGIN_SDK_SETTINGS_QUERY_KEY = "plugin-settings";
 const PLUGIN_SOURCE_QUERY_KEY = "plugin-source";
 const PLUGIN_CATALOG_SEARCH_QUERY_KEY = "plugin-catalog-search";
+const PLUGIN_CATALOG_INSTALL_PLAN_QUERY_KEY = "plugin-catalog-install-plan";
 const PLUGIN_MARKETPLACES_QUERY_KEY = "plugin-marketplaces";
 const PLUGIN_INSTALL_JOBS_QUERY_KEY = "plugin-install-jobs";
 export interface ThreadListQueryFilters {
@@ -1216,6 +1217,17 @@ export function pluginCatalogSearchQueryKey(query: string) {
 
 export function allPluginCatalogSearchQueryKeyPrefix() {
   return [PLUGIN_CATALOG_SEARCH_QUERY_KEY] as const;
+}
+
+export function pluginCatalogInstallPlanQueryKey(args: {
+  entryId: string;
+  marketplace?: string;
+}) {
+  return [
+    PLUGIN_CATALOG_INSTALL_PLAN_QUERY_KEY,
+    args.marketplace ?? "",
+    args.entryId,
+  ] as const;
 }
 
 export function pluginMarketplacesQueryKey() {

@@ -64,7 +64,9 @@ import {
   getRegistrySkillsRoutePath,
   getSkillDetailRoutePath,
   getRegistrySkillDetailRoutePath,
-  getMarketplaceRoutePath,
+  getPluginDetailRoutePath,
+  getPluginsRoutePath,
+  LEGACY_MARKETPLACE_ROUTE_PATH,
   SKILLS_ROUTE_PATH,
   TOOLS_PLUGIN_BROWSE_ROUTE_PATH,
   TOOLS_PLUGIN_DETAIL_ROUTE_PATH,
@@ -472,6 +474,10 @@ export function AppRoutes() {
           <Route path={PLUGINS_ROUTE_PATH} element={<PluginsRoute />} />
           <Route path={PLUGIN_DETAIL_ROUTE_PATH} element={<PluginsRoute />} />
           <Route
+            path={LEGACY_MARKETPLACE_ROUTE_PATH}
+            element={<LegacyMarketplaceRedirect />}
+          />
+          <Route
             path="*"
             element={
               <Suspense
@@ -497,23 +503,39 @@ export function AppRoutes() {
 
 function PluginsRoute() {
   const { pluginId } = useParams<{ pluginId?: string }>();
-  const { search, hash } = useLocation();
-  const params = new URLSearchParams(search);
-  if (pluginId !== undefined)
-    return (
-      <PluginsView detailKey={pluginDetailKeyFromRoute(pluginId, search)} />
-    );
-  if (params.get("view") === "installed") return <PluginsView />;
-  const author = params.get("author");
-  params.delete("author");
-  const target = author
-    ? `${getMarketplaceRoutePath()}/author/${encodeURIComponent(author)}`
-    : getMarketplaceRoutePath();
+  const { search } = useLocation();
   return (
-    <Navigate
-      to={{ pathname: target, search: params.toString(), hash }}
-      replace
+    <PluginsView
+      detailKey={
+        pluginId === undefined
+          ? undefined
+          : pluginDetailKeyFromRoute(pluginId, search)
+      }
     />
+  );
+}
+
+function LegacyMarketplaceRedirect() {
+  const location = useLocation();
+  const { search, hash } = location;
+  const params = new URLSearchParams(search);
+  const prefix = LEGACY_MARKETPLACE_ROUTE_PATH.replace(/\/\*$/u, "");
+  const rest = location.pathname.startsWith(prefix)
+    ? location.pathname.slice(prefix.length)
+    : "";
+  const [kind, ...segments] = rest.split("/").filter(Boolean);
+  let id = "";
+  try {
+    id = segments.map((segment) => decodeURIComponent(segment)).join("/");
+  } catch {}
+  let pathname = getPluginsRoutePath();
+  if (kind === "entry" && id) {
+    pathname = getPluginDetailRoutePath({ pluginId: id });
+  } else if (kind === "author" && id) {
+    params.set("author", id);
+  }
+  return (
+    <Navigate to={{ pathname, search: params.toString(), hash }} replace />
   );
 }
 

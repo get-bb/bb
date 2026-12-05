@@ -10,7 +10,8 @@ export const SETTINGS_MACHINE_ROUTE_PATH = "/settings/machines/:hostId";
 export const SETTINGS_PROJECT_ROUTE_PATH = "/settings/projects/:projectId";
 export const PLUGINS_ROUTE_PATH = "/plugins";
 export const PLUGIN_DETAIL_ROUTE_PATH = "/plugins/:pluginId";
-export const MARKETPLACE_PLUGIN_ID = "bb--marketplace";
+export const LEGACY_MARKETPLACE_ROUTE_PATH =
+  "/plugins/bb--marketplace/browse/*";
 export const SKILLS_PLUGIN_ID = "bb--skills";
 export const SKILLS_ROUTE_PATH = "/skills";
 export const LEGACY_SHORT_SKILL_DETAIL_ROUTE_PATH = "/skills/:skillId";
@@ -119,17 +120,6 @@ export function getRegistrySkillDetailRoutePath({
 
 export function getSkillsLibraryRoutePath(): string {
   return `${getSkillsRoutePath()}/my-skills`;
-}
-
-export function getMarketplaceRoutePath(): string {
-  return getPluginPanelRoutePath({
-    pluginId: MARKETPLACE_PLUGIN_ID,
-    path: "browse",
-  });
-}
-
-export function getMarketplaceEntryRoutePath(pluginId: string): string {
-  return `${getMarketplaceRoutePath()}/entry/${encodeURIComponent(pluginId)}`;
 }
 
 export function getInstalledPluginsRoutePath(): string {

@@ -4,7 +4,7 @@ import {
 } from "./plugin-provenance";
 import { useOpenNewThread } from "@/hooks/useOpenNewThread";
 import { usePluginCollectionParams } from "./management/usePluginCollectionParams";
-import { useMemo } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ResourceInfiniteScrollSentinel,
@@ -12,7 +12,6 @@ import {
   RESOURCE_GRID_PAGE_SIZE,
 } from "@bb/shared-ui/resource-pagination";
 import {
-  TOOLS_PAGE_BAND_CLASSES,
   ResourceCollectionPage,
   ResourceCollectionViewport,
   ResourceListState,
@@ -20,31 +19,46 @@ import {
 import { cn } from "@bb/shared-ui/lib/utils";
 import { PluginCreateButton } from "./PluginCreateButton";
 import { CREATE_PLUGIN_PROMPT } from "@bb/client-core";
-import { AddPluginDialog } from "@/components/plugin/management/AddPluginDialog";
+import { TOOLS_PAGE_BAND_CLASSES } from "@bb/shared-ui/resource-list";
+import {
+  AddPluginDialog,
+  type AddPluginInitial,
+} from "@/components/plugin/management/AddPluginDialog";
+import { BrowsePluginsTab } from "@/components/plugin/management/BrowsePluginsTab";
 import { PluginAttentionBanner } from "@/components/plugin/management/PluginAttentionBanner";
 import { InstalledPluginsTab } from "@/components/plugin/management/InstalledPluginsTab";
+import { PluginAuthorPage } from "@/components/plugin/management/PluginAuthorPage";
 import {
   usePluginCatalogSearch,
   usePluginUpdateCheck,
+  type PluginCatalogSearchEntry,
 } from "@/hooks/queries/plugin-catalog-queries";
+import {
+  usePluginRemoval,
+  PluginRemovalDialog,
+} from "./management/usePluginRemoval";
 import { installedPluginCatalogEntry } from "./management/installed-plugin-catalog";
 import { PluginCollectionToolbar } from "@bb/shared-ui/plugin-browse-controls";
 import {
   pluginCategoryFilterId,
   pluginCategoryFilterOptions,
   sortPluginEntries,
-} from "@bb/shared-ui/lib/plugin-browse";
+} from "./management/plugin-browse-discovery";
 import { PLUGINS_INSTALLED_DESCRIPTION } from "@/components/plugin/plugins-collection-copy";
 import { usePluginList } from "@/hooks/queries/plugin-settings-queries";
-import { openPluginManagement } from "@/lib/plugin-management-navigation";
+import { pluginDetailLocation } from "@/components/plugin/plugin-detail-key";
+import { getPluginDetailRoutePath } from "@/lib/route-paths";
 
 export function PluginsOverview({
   onOpenPlugin,
+  mode,
 }: {
+  mode?: "installed" | "browse";
   onOpenPlugin?: (pluginId: string, trigger: HTMLButtonElement) => void;
 } = {}) {
   const navigate = useNavigate();
   const openNewThread = useOpenNewThread();
+  const removal = usePluginRemoval();
   const {
     searchParams,
     query: installedQuery,
@@ -58,8 +72,13 @@ export function PluginsOverview({
     () => listQuery.data?.plugins ?? [],
     [listQuery.data?.plugins],
   );
-  usePluginUpdateCheck(null, { enabled: listQuery.isSuccess });
-  const catalogQuery = usePluginCatalogSearch("", { enabled: true });
+  const activeMode =
+    mode ?? (searchParams.get("view") === "installed" ? "installed" : "browse");
+  usePluginUpdateCheck(null, { enabled: activeMode === "installed" });
+  const authorKey = searchParams.get("author");
+  const catalogQuery = usePluginCatalogSearch("", {
+    enabled: activeMode === "installed",
+  });
   const installedEntries = useMemo(
     () =>
       plugins.map((plugin) => {
@@ -107,12 +126,10 @@ export function PluginsOverview({
     installedSortDirection,
     [...selectedCategories].sort().join(","),
   ].join("\u0000");
-  const addOpen = searchParams.get("add") === "source";
-  const setAddOpen = (open: boolean) =>
-    changeSearchParams((next) => {
-      if (open) next.set("add", "source");
-      else next.delete("add");
-    });
+  const [addDialog, setAddDialog] = useState<{
+    open: boolean;
+    initial: AddPluginInitial | null;
+  }>({ open: false, initial: null });
 
   const visiblePlugins = useMemo(() => {
     const filtered = installedEntries.filter((entry) => {
@@ -179,92 +196,138 @@ export function PluginsOverview({
     });
   };
 
+  const uninstallCatalogEntry = (entry: PluginCatalogSearchEntry) => {
+    const plugin = plugins.find(
+      (candidate) =>
+        installedPluginCatalogEntry(candidate, [entry]) !== undefined,
+    );
+    if (plugin !== undefined) removal.open(plugin);
+  };
+
   const installedActions = (
     <PluginCreateButton
       onCreate={startCreatePlugin}
-      onInstallFromSource={() => setAddOpen(true)}
+      onInstallFromSource={() => setAddDialog({ open: true, initial: null })}
     />
   );
 
   const openPlugin =
     onOpenPlugin ??
-    ((detailKey: string) => openPluginManagement(navigate, detailKey));
+    ((detailKey: string) =>
+      navigate(
+        activeMode === "installed"
+          ? getPluginDetailRoutePath({ pluginId: detailKey, view: "installed" })
+          : pluginDetailLocation(detailKey, ""),
+      ));
+  let content: ReactNode;
+  if (activeMode === "browse") {
+    content =
+      authorKey === null ? (
+        <BrowsePluginsTab
+          onInstall={(initial) => setAddDialog({ open: true, initial })}
+          onUninstall={uninstallCatalogEntry}
+          onOpenPlugin={openPlugin}
+          onInstallFromSource={() =>
+            setAddDialog({ open: true, initial: null })
+          }
+        />
+      ) : (
+        <PluginAuthorPage
+          authorKey={authorKey}
+          onInstall={(initial) => setAddDialog({ open: true, initial })}
+          onUninstall={uninstallCatalogEntry}
+          onOpenPlugin={openPlugin}
+        />
+      );
+  } else {
+    content = (
+      <ResourceCollectionViewport
+        scrollId="plugins-installed-results"
+        bandClassName={TOOLS_PAGE_BAND_CLASSES}
+        toolbar={
+          <PluginCollectionToolbar
+            query={installedQuery}
+            searchPlaceholder="Search installed plugins"
+            selectedCategories={selectedCategories}
+            categoryOptions={categoryOptions}
+            sort={installedSort}
+            sortDirection={installedSortDirection}
+            installsKnown={installsKnown}
+            changeSearchParams={changeSearchParams}
+            action={installedActions}
+            sourceFilter={{
+              options: sourceFilterOptions,
+              selectedValues: activeSourceFilters,
+              onChange: (values) =>
+                changeSearchParams((next) => {
+                  next.delete("source");
+                  for (const value of values) next.append("source", value);
+                }),
+            }}
+          />
+        }
+      >
+        <div className={cn("space-y-3", TOOLS_PAGE_BAND_CLASSES)}>
+          <PluginAttentionBanner plugins={plugins} onOpenPlugin={openPlugin} />
+          {listQuery.isError ? (
+            <ResourceListState
+              state="error"
+              message="Couldn't load plugins."
+              onRetry={() => void listQuery.refetch()}
+            />
+          ) : listQuery.isFetching && listQuery.data === undefined ? (
+            <ResourceListState state="loading" message="Loading plugins" />
+          ) : plugins.length > 0 && visiblePlugins.length === 0 ? (
+            <ResourceListState
+              state="empty"
+              message={
+                normalizedInstalledQuery === ""
+                  ? "No plugins match these filters."
+                  : selectedCategories.length > 0 ||
+                      activeSourceFilters.length > 0
+                    ? `No plugins match "${installedQuery}" with these filters.`
+                    : `No plugins match "${installedQuery}"`
+              }
+            />
+          ) : (
+            <>
+              <InstalledPluginsTab
+                plugins={installedList.items}
+                onOpenPlugin={openPlugin}
+              />
+              <ResourceInfiniteScrollSentinel
+                itemCount={installedList.items.length}
+                hasMore={installedList.hasMore}
+                onLoadMore={installedList.loadMore}
+              />
+            </>
+          )}
+        </div>
+      </ResourceCollectionViewport>
+    );
+  }
 
   return (
     <>
-      <ResourceCollectionPage
-        id="plugins-collection"
-        description={PLUGINS_INSTALLED_DESCRIPTION}
-        bandClassName={TOOLS_PAGE_BAND_CLASSES}
-      >
-        <ResourceCollectionViewport
-          scrollId="plugins-installed-results"
+      {activeMode === "browse" ? (
+        <div className="flex h-full min-h-0 flex-col">{content}</div>
+      ) : (
+        <ResourceCollectionPage
+          id="plugins-collection"
+          description={PLUGINS_INSTALLED_DESCRIPTION}
           bandClassName={TOOLS_PAGE_BAND_CLASSES}
-          toolbar={
-            <PluginCollectionToolbar
-              query={installedQuery}
-              searchPlaceholder="Search installed plugins"
-              selectedCategories={selectedCategories}
-              categoryOptions={categoryOptions}
-              sort={installedSort}
-              sortDirection={installedSortDirection}
-              installsKnown={installsKnown}
-              changeSearchParams={changeSearchParams}
-              action={installedActions}
-              sourceFilter={{
-                options: sourceFilterOptions,
-                selectedValues: activeSourceFilters,
-                onChange: (values) =>
-                  changeSearchParams((next) => {
-                    next.delete("source");
-                    for (const value of values) next.append("source", value);
-                  }),
-              }}
-            />
-          }
         >
-          <div className={cn("space-y-3", TOOLS_PAGE_BAND_CLASSES)}>
-            <PluginAttentionBanner
-              plugins={plugins}
-              onOpenPlugin={openPlugin}
-            />
-            {listQuery.isError ? (
-              <ResourceListState
-                state="error"
-                message="Couldn't load plugins."
-                onRetry={() => void listQuery.refetch()}
-              />
-            ) : listQuery.isFetching && listQuery.data === undefined ? (
-              <ResourceListState state="loading" message="Loading plugins" />
-            ) : plugins.length > 0 && visiblePlugins.length === 0 ? (
-              <ResourceListState
-                state="empty"
-                message={
-                  normalizedInstalledQuery === ""
-                    ? "No plugins match these filters."
-                    : selectedCategories.length > 0 ||
-                        activeSourceFilters.length > 0
-                      ? `No plugins match "${installedQuery}" with these filters.`
-                      : `No plugins match "${installedQuery}"`
-                }
-              />
-            ) : (
-              <>
-                <InstalledPluginsTab
-                  plugins={installedList.items}
-                  onOpenPlugin={openPlugin}
-                />
-                <ResourceInfiniteScrollSentinel
-                  itemCount={installedList.items.length}
-                  hasMore={installedList.hasMore}
-                  onLoadMore={installedList.loadMore}
-                />
-              </>
-            )}
-          </div>
-        </ResourceCollectionViewport>
-      </ResourceCollectionPage>
-      <AddPluginDialog open={addOpen} onOpenChange={setAddOpen} />
+          {content}
+        </ResourceCollectionPage>
+      )}
+      <PluginRemovalDialog removal={removal} />
+      <AddPluginDialog
+        open={addDialog.open}
+        initial={addDialog.initial}
+        onOpenChange={(open) =>
+          setAddDialog((current) => ({ ...current, open }))
+        }
+      />
     </>
   );
 }

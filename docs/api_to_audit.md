@@ -22,7 +22,7 @@ Navigation pushes by default, replaces on request and clears the query when
 omitted. The panel body and its page-title hook receive
 `PluginNavPanelProps.experimental_search` for that pane, with its leading `?` or undefined when absent. Panel
 identity and the percent-encoded `subPath` are independent of the query.
-Marketplace uses this for Browse filters and choosing a listing by source.
+No bundled plugin uses it now: Marketplace, its first user, moved back into core.
 
 Docs: `frontend-core-slots.md`, Plugin Guide → Full-page panels. Before
 stabilization, review query encoding, history and split focus restoration, and

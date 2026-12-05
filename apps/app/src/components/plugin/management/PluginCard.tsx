@@ -1,4 +1,3 @@
-import { PluginAuthorAvatar } from "./PluginAuthorAvatar";
 import type { ReactNode } from "react";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { PluginDisplayName } from "./PluginNameTag";
@@ -6,6 +5,12 @@ import {
   ResourceBrowseCard,
   ResourceBrowseGrid,
 } from "@bb/shared-ui/resource-list";
+import type { PluginCatalogSearchEntry } from "@/hooks/queries/plugin-catalog-queries";
+import { PluginAuthorAvatar } from "./PluginAuthorAvatar";
+import { PluginAuthorLink } from "./PluginAuthorLink";
+import { pluginAuthorGithub } from "./plugin-marketplace-author";
+import { isOfficialMarketplace } from "@/lib/official-plugins";
+
 export function PluginCardGrid({ children }: { children: ReactNode }) {
   return (
     <ResourceBrowseGrid className="w-full grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-2">
@@ -94,5 +99,55 @@ export function PluginAuthorByline({
       />
       <span className="min-w-0 truncate">{children}</span>
     </span>
+  );
+}
+
+interface PluginCardAuthorProps {
+  entry: Pick<
+    PluginCatalogSearchEntry,
+    "author" | "marketplace" | "publisherLabel"
+  >;
+}
+
+function pluginCardAuthorName(entry: PluginCardAuthorProps["entry"]): string {
+  return isOfficialMarketplace(entry.marketplace)
+    ? "BB Official"
+    : (entry.author?.name ?? entry.publisherLabel);
+}
+
+export function PluginCardAuthorAvatar({ entry }: PluginCardAuthorProps) {
+  return (
+    <PluginAuthorAvatar
+      name={pluginCardAuthorName(entry)}
+      github={pluginAuthorGithub(entry.author)}
+      official={isOfficialMarketplace(entry.marketplace)}
+      size="detail"
+    />
+  );
+}
+
+export function PluginCardAuthorName({ entry }: PluginCardAuthorProps) {
+  const name = pluginCardAuthorName(entry);
+  return entry.author === null ? (
+    name
+  ) : (
+    <PluginAuthorLink
+      entry={entry}
+      className="pointer-events-auto relative z-10 rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+    >
+      {name}
+    </PluginAuthorLink>
+  );
+}
+
+export function PluginCardAuthor({ entry }: PluginCardAuthorProps) {
+  return (
+    <PluginAuthorByline
+      name={pluginCardAuthorName(entry)}
+      github={pluginAuthorGithub(entry.author)}
+      official={isOfficialMarketplace(entry.marketplace)}
+    >
+      <PluginCardAuthorName entry={entry} />
+    </PluginAuthorByline>
   );
 }
