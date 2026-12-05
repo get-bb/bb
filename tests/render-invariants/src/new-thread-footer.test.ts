@@ -90,7 +90,7 @@ it("keeps new thread footer controls separate at phone widths", async () => {
       ),
     );
     const problems: string[] = [];
-    for (const width of [320, 375]) {
+    for (const width of [320, 375, 414]) {
       await page.setViewportSize({ width, height: 720 });
       const boxes = await footer.evaluate((element) => {
         const rect = (node: Element) => {
@@ -104,6 +104,9 @@ it("keeps new thread footer controls separate at phone widths", async () => {
         }));
       });
       expect(boxes).toHaveLength(5);
+      if (width === 414 && new Set(boxes.map((box) => box.top)).size > 1) {
+        problems.push(`${width}px: footer wraps although its controls fit`);
+      }
       for (const [index, box] of boxes.entries()) {
         if (box.left >= box.right || box.left < 0 || box.right > width) {
           problems.push(`${width}px: ${box.name} does not fit the viewport`);
