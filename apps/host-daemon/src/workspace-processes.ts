@@ -297,6 +297,7 @@ function runDarwinTool(
 interface DarwinProcess {
   pid: number;
   effectiveUid: number;
+  exiting: boolean;
 }
 
 async function listDarwinProcesses(
@@ -314,7 +315,13 @@ async function listDarwinProcesses(
     if (match === null || match[5]!.startsWith("Z")) return [];
     const uids = [match[2], match[3], match[4]].map(Number);
     if (!uids.includes(uid)) return [];
-    return [{ pid: Number(match[1]), effectiveUid: uids[0]! }];
+    return [
+      {
+        pid: Number(match[1]),
+        effectiveUid: uids[0]!,
+        exiting: match[5]!.slice(1).includes("E"),
+      },
+    ];
   });
 }
 
@@ -384,7 +391,9 @@ async function inspectDarwin(
     remaining === null
       ? uninspected
       : remaining
-          .filter((candidate) => candidate.effectiveUid === uid)
+          .filter(
+            (candidate) => candidate.effectiveUid === uid && !candidate.exiting,
+          )
           .map((candidate) => candidate.pid);
   return {
     supported: true,
