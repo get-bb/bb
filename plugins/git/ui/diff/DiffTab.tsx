@@ -46,6 +46,20 @@ import {
 import { DIFF_TOOLBAR_CHROME_CLASS } from "./panel-chrome.js";
 import { useGitDiffPanelState } from "./useGitDiffPanelState.js";
 import { useResponsiveGitDiffPanelDisplay } from "./useResponsiveGitDiffPanelDisplay.js";
+import {
+  DiffToolbarLeadingProvider,
+  DiffToolbarLeadingRow,
+  WorktreeSelector,
+} from "./WorktreeSelector.js";
+import {
+  pickWorktree,
+  resolveShownWorktree,
+  ResumeMachineButton,
+  ThreadWorktrees,
+  usePickedWorktree,
+  useWorktreeTallies,
+  type Worktree,
+} from "../worktrees.js";
 
 const EMPTY_DIFF_FILES: readonly DiffFileEntry[] = [];
 const REPOS_ONLY_TARGET = { type: "uncommitted" } as const;
@@ -59,8 +73,10 @@ function readBorderBoxWidth(element: HTMLElement): number {
 
 const diffFiltersByEnvironment = new Map<string, DiffFileFilters>();
 
-export function DiffTab({ environment }: ExperimentalThreadTabProps) {
-  if (environment === null) return null;
+export function DiffTab({ threadId, environment }: ExperimentalThreadTabProps) {
+  if (environment === null) {
+    return <WorktreesDiffTab key={threadId} threadId={threadId} />;
+  }
   return (
     <EnvironmentDiffTabGate
       key={environment.id}
@@ -69,7 +85,105 @@ export function DiffTab({ environment }: ExperimentalThreadTabProps) {
   );
 }
 
-function EnvironmentDiffTabGate({ environmentId }: { environmentId: string }) {
+function WorktreesDiffTab({ threadId }: { threadId: string }) {
+  return (
+    <ThreadWorktrees
+      threadId={threadId}
+      render={(worktrees, loading) => (
+        <WorktreesDiff
+          threadId={threadId}
+          worktrees={worktrees}
+          loading={loading}
+        />
+      )}
+    />
+  );
+}
+
+function WorktreesDiff({
+  threadId,
+  worktrees,
+  loading,
+}: {
+  threadId: string;
+  worktrees: readonly Worktree[];
+  loading: boolean;
+}) {
+  const tallies = useWorktreeTallies(worktrees);
+  const picked = usePickedWorktree(threadId);
+  const shown = resolveShownWorktree(worktrees, tallies, picked);
+  const shownId = shown?.id ?? null;
+  const settled =
+    !loading &&
+    worktrees.every(
+      (worktree) => worktree.unavailable !== null || tallies.has(worktree.id),
+    );
+  useEffect(() => {
+    if (picked === null && settled && shownId !== null) {
+      pickWorktree(threadId, shownId);
+    }
+  }, [picked, settled, shownId, threadId]);
+  const pick = useCallback(
+    (environmentId: string) => pickWorktree(threadId, environmentId),
+    [threadId],
+  );
+  if (shown === null) return loading ? <GitDiffLoadingSkeleton /> : null;
+  return (
+    <DiffToolbarLeadingProvider
+      value={
+        worktrees.length > 1 ? (
+          <WorktreeSelector
+            worktrees={worktrees}
+            tallies={tallies}
+            value={shown}
+            onChange={pick}
+          />
+        ) : null
+      }
+    >
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <WorktreeDiff key={shown.id} worktree={shown} />
+      </div>
+    </DiffToolbarLeadingProvider>
+  );
+}
+
+function WorktreeDiff({ worktree }: { worktree: Worktree }) {
+  if (worktree.unavailable === null) {
+    return <EnvironmentDiffTabGate environmentId={worktree.id} worktree />;
+  }
+  const paused = worktree.unavailable === "Paused" && worktree.host !== null;
+  return (
+    <>
+      <DiffToolbarLeadingRow />
+      <EmptyStatePanel className="m-4 rounded-lg" role="status">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <span>
+            {paused && worktree.host !== null
+              ? `${worktree.host.name} is paused`
+              : worktree.unavailable}
+          </span>
+          <span className="text-muted-foreground">
+            {paused
+              ? "bb reads this worktree's changes once the machine is resumed."
+              : "bb reads this worktree's changes once it is available."}
+          </span>
+          {paused && worktree.host !== null ? (
+            <ResumeMachineButton hostId={worktree.host.id} />
+          ) : null}
+        </div>
+      </EmptyStatePanel>
+    </>
+  );
+}
+
+function EnvironmentDiffTabGate({
+  environmentId,
+  worktree = false,
+}: {
+  environmentId: string;
+  worktree?: boolean;
+}) {
   const status = useGitStatus(environmentId);
   const notApplicable = status.result?.outcome === "not_applicable";
   const repoCount = useGitRepoCount(environmentId, notApplicable);
@@ -98,26 +212,51 @@ function EnvironmentDiffTabGate({ environmentId }: { environmentId: string }) {
     );
   }
   if (notApplicable) {
-    return repoCount === undefined ? <GitDiffLoadingSkeleton /> : null;
+    if (repoCount === undefined) {
+      return (
+        <>
+          <DiffToolbarLeadingRow />
+          <GitDiffLoadingSkeleton />
+        </>
+      );
+    }
+    return !worktree ? null : (
+      <>
+        <DiffToolbarLeadingRow />
+        <EmptyStatePanel className="m-4 rounded-lg" role="status">
+          No git repository in this worktree.
+        </EmptyStatePanel>
+      </>
+    );
   }
   const message =
     status.errorMessage ??
     (status.failure === undefined ? null : status.failure.message);
-  if (message === null) return <GitDiffLoadingSkeleton />;
+  if (message === null) {
+    return (
+      <>
+        <DiffToolbarLeadingRow />
+        <GitDiffLoadingSkeleton />
+      </>
+    );
+  }
   return (
-    <EmptyStatePanel className="m-4 rounded-lg" role="status">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <span>{message}</span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={status.retry}
-        >
-          Retry
-        </Button>
-      </div>
-    </EmptyStatePanel>
+    <>
+      <DiffToolbarLeadingRow />
+      <EmptyStatePanel className="m-4 rounded-lg" role="status">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <span>{message}</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={status.retry}
+          >
+            Retry
+          </Button>
+        </div>
+      </EmptyStatePanel>
+    </>
   );
 }
 

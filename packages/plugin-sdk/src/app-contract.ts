@@ -2081,8 +2081,17 @@ export interface ExperimentalThreadInfoProps {
  * `threads.get` when you need them. `runtime.failure` is `"provisioning"`
  * while the thread is in `error` because setting up its environment failed,
  * and null otherwise; the thread's next status change clears it.
+ *
+ * `workEnvironmentIds` names the environments the thread works in apart
+ * from the one it runs in (`environmentId`), because it made them or because
+ * they were attached to it: ready ones first, then the newest first. Several
+ * threads can name the same one. A thread whose agent runs on the bb server
+ * runs in no environment and works in these; read each with
+ * `experimental_useEnvironment`. Empty when the thread has none.
  */
-export type ExperimentalThread = ThreadWithRuntime;
+export type ExperimentalThread = ThreadWithRuntime & {
+  workEnvironmentIds: readonly string[];
+};
 
 /**
  * What {@link PluginSdkApp.experimental_useThread} knows about one thread.
@@ -2108,6 +2117,23 @@ export type ExperimentalEnvironment = Environment & {
    * have), or "Working locally"/"Working remotely".
    */
   label: string;
+  /**
+   * A short name that tells this working copy from others, the one bb uses
+   * where a thread has several: its folder and branch as `repo/branch`, with
+   * `machine:` in front when bb names the machine (`host.named`). Before the
+   * environment has a path it is the environment's name, or its id.
+   */
+  workspaceTag: string;
+  /**
+   * bb's word for why this working copy cannot be used right now, null when
+   * it is ready on a connected, running machine: "Setting up", "Failed" or
+   * "Removed" for the environment itself, else "Paused", "Pausing",
+   * "Resuming", "Removing", "Cleanup failed", "Machine removed" or "Offline"
+   * for its machine. bb runs nothing on a machine in one of those states and
+   * does not resume a paused one for a read, so a view can show this word
+   * instead of asking and reporting the refusal.
+   */
+  unavailableLabel: string | null;
   /** The machine the environment runs on; null when bb has no record of it. */
   host: ExperimentalEnvironmentHost | null;
 };

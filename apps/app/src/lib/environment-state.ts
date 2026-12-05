@@ -19,7 +19,9 @@ import {
   getEnvironmentWorkspaceInfoDisplay,
   isHostAmbiguous,
 } from "@/lib/environment-workspace-display";
+import { environmentUnavailableLabel } from "@/lib/environment-availability";
 import { BbHttpError, sdk } from "@/lib/sdk";
+import { formatWorkspaceTag } from "@/lib/workspace-tag";
 
 const LOADING: ExperimentalEnvironmentState = {
   status: "loading",
@@ -165,7 +167,19 @@ export function useEnvironmentState(
     });
     return {
       status: "ready",
-      environment: { ...environment, label, host },
+      environment: {
+        ...environment,
+        label,
+        workspaceTag: formatWorkspaceTag({
+          branchName: environment.branchName,
+          id: environment.id,
+          machineName: host?.named === true ? host.name : null,
+          name: environment.name,
+          path: environment.path,
+        }),
+        unavailableLabel: environmentUnavailableLabel(environment, listedHost),
+        host,
+      },
     };
   }, [
     environment,
