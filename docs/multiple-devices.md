@@ -329,7 +329,7 @@ After it connects:
    machine, and browse to its folder. To map an existing project there instead,
    add its path or clone source in project settings.
 2. Select the machine when creating a thread, or use `bb thread spawn --machine
-<id-or-name> ...`.
+   <id-or-name> ...`.
 3. Inspect enrolled machines with `bb machine list`.
 
 Machine names are conveniences and may be duplicated; CLI targeting by name

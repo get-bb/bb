@@ -455,7 +455,7 @@ manifest's word, below, and the platform's alone), `Service-Worker-Allowed`, `Li
 
 - `Content-Security-Policy: sandbox <the frame's flags>`, every flag of page 4 ("What a frame
   may do") and no other, as on the wire now: `sandbox allow-scripts allow-forms allow-downloads
-allow-modals allow-pointer-lock allow-popups allow-popups-to-escape-sandbox`. It is a header
+  allow-modals allow-pointer-lock allow-popups allow-popups-to-escape-sandbox`. It is a header
   of its own beside any the backend sent (a browser applies every policy it is given, so the
   backend can only make it stricter), unless the backend's `Connection` named its policy. Whatever renders from an open route, an HTML page, an
   SVG with a script, a page opened in a tab of its own, runs with an opaque origin: it cannot
@@ -487,7 +487,7 @@ answer, see an upload's progress, or send a type a form could not. A manifest en
 - Every final HTTP answer on the route, the backend's (a `HEAD`, a `304` included) and the
   platform's own refusals alike (`400` for a body too large, `404`, `408`, `429`, `502`),
   carries `Access-Control-Allow-Origin: *` and `Access-Control-Expose-Headers: Content-Length,
-Content-Range, Content-Disposition, Retry-After`. A WebSocket handshake, accepted or refused,
+  Content-Range, Content-Disposition, Retry-After`. A WebSocket handshake, accepted or refused,
   carries none: there is no CORS for WebSockets.
 - Never `Access-Control-Allow-Credentials`: a request with credentials is refused by the
   browser. The backend's own `Access-Control-*` are dropped here too: the declaration is the

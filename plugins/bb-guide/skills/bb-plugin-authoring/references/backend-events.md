@@ -487,7 +487,7 @@ bb.background.schedule("sync", "*/5 * * * *", async () => {
   in the schedule's `last_status`/`last_error` shown by `bb plugin list`.
 - `NeedsConfigurationError` is matched **by name**, so no runtime import is
   needed: `throw Object.assign(new Error(msg), { name:
-"NeedsConfigurationError" })`. Pair it with `bb.status.needsConfiguration`
+  "NeedsConfigurationError" })`. Pair it with `bb.status.needsConfiguration`
   in the factory so an unconfigured plugin reports itself instead of
   crash-looping:
 

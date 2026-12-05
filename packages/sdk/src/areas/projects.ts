@@ -193,7 +193,8 @@ export interface ProjectAttachmentReadResult {
 export type ProjectAttachmentUploadResult = UploadedPromptAttachment;
 export type ProjectCommandsResult = CommandListResponse;
 export type ProjectCreateResult = ProjectResponse;
-export type ProjectDefaultExecutionOptionsResult = ProjectExecutionDefaults | null;
+export type ProjectDefaultExecutionOptionsResult =
+  ProjectExecutionDefaults | null;
 export type ProjectDeleteResult = OperationResponse;
 export interface ProjectFileContentResult {
   content: string;

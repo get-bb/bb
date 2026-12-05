@@ -271,7 +271,7 @@ push key); nobody needs a local Xcode signing setup to ship.
   TestFlight; `autoIncrement` + `appVersionSource: remote` keep the build
   number on EAS, `version` in `app.json` is the marketing version).
 - **Push release check**: confirm the APNs key with `pnpm exec eas credentials
--p ios`. Use `development-device` for a physical iPhone. Keep the server
+  -p ios`. Use `development-device` for a physical iPhone. Keep the server
   `push-notifications` plugin enabled, and use an HTTPS or bb connect profile.
   Run `bb push-notifications list`. Confirm that it shows a token suffix, not
   a full token.
@@ -293,7 +293,7 @@ push key); nobody needs a local Xcode signing setup to ship.
   none, and adds it to the external group named by the `external_group`
   input (default `External testers`; empty skips the step). Run the script
   by hand with `node scripts/testflight-distribute.mjs --version X.Y.Z
---build N` from `apps/mobile` with the `.p8` in place.
+  --build N` from `apps/mobile` with the `.p8` in place.
   Run it alone from the Actions tab ("Mobile iOS (EAS)") or
   `gh workflow run mobile-ios-eas.yml -f profile=production -f submit=true`.
   The nightly `publish-bb-app.yml` calls the same workflow after the npm

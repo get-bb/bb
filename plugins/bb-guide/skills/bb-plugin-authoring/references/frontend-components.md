@@ -7,7 +7,7 @@ Host components:
   settings sections). This is the deliberate exception to the
   no-host-components rule: a stable product capability, not a UI kit. Props:
   `{ threadId, variant?, layout?, focusRequest?, permissionPolicy?,
-className?, leadingContent?, experimental_messageActions? }` —
+  className?, leadingContent?, experimental_messageActions? }` —
   `variant` is `"full"` (standard chat controls, default), `"compact"`
   (side-panel presentation), or `"timeline"` (transcript without a
   composer); `layout` is `"contained"` (fills and scrolls within the
@@ -26,13 +26,13 @@ className?, leadingContent?, experimental_messageActions? }` —
   rendering plugin's context. It replaces the retired `messageActions`
   prop: turn each old `{ id, title, icon?, roles?, run(message) }` entry into
   `{ id, title, icon?, experimental_item: ({ message }) => roles includes
-message.role ? { label: title, run: () => run(message) } : null }`. The host owns timeline loading, streaming, drafts, send/queue/steer/stop,
+  message.role ? { label: title, run: () => run(message) } : null }`. The host owns timeline loading, streaming, drafts, send/queue/steer/stop,
   attachments, execution controls, pending interactions, and read tracking —
   do not proxy thread data through your own RPC or rebuild the composer.
 - `experimental_ProviderModelPicker` — bb's controlled provider, model, and
   reasoning picker. Props:
   `{ value: { providerId, model, reasoningLevel, serviceTier? }, onChange,
-routing?, allowProviderChange?, align?, disabled?, mixed?, className? }`, where `routing` is
+  routing?, allowProviderChange?, align?, disabled?, mixed?, className? }`, where `routing` is
   `{ kind: "host", hostId }`, `{ kind: "environment", environmentId }`, or
   `{ kind: "project", projectId }`.
   It uses the same live catalog, defaults, capability
@@ -138,7 +138,7 @@ routing?, allowProviderChange?, align?, disabled?, mixed?, className? }`, where 
   visualizations `page` file opener (`plugins/inline-vis/app.tsx`).
 - `experimental_Diff` — bb's diff viewer. Props:
   `{ patch, path, view?, overflow?, showLineNumbers?, experimental_fullFileContents?,
-className? }` —
+  className? }` —
   `patch` is a unified patch for exactly ONE file and `view` is `"unified"`
   (default) or `"split"`. bb normalizes the patch, so a GitHub REST patch or
   a bare `@@` hunk works without synthesizing a `diff --git` header
@@ -184,7 +184,7 @@ className? }` —
 
 - `experimental_ThreadContextCardRow` — the thread context card's row, the one
   bb's own rows use: `{ icon?, leading?, label, trailing?, title?, disabled?,
-onClick?, action? }`. `icon` is any name `experimental_Icon` accepts and
+  onClick?, action? }`. `icon` is any name `experimental_Icon` accepts and
   `leading` draws any node in its place (an app or site icon), `trailing`
   draws at the row's end (a count or `+4 −1`), `onClick` makes the label a
   button, and `action` is a second control, such as a `…` that opens a menu,
@@ -270,9 +270,9 @@ onClick?, action? }`. `icon` is any name `experimental_Icon` accepts and
   provider's own inputs control, the reuse picker, and permission mode.
   Never hand-roll a textarea + "Start thread" button. Props:
   `{ onSubmit, defaultProjectId?, defaultProviderId?, defaultModel?,
-defaultReasoningLevel?, defaultServiceTier?, defaultPermissionMode?,
-defaultEnvironment?, initialPrompt?, placeholder?, layout?, focusRequest?,
-className?, draftKey? }` — the `default*` props are SEEDS, not controlled
+  defaultReasoningLevel?, defaultServiceTier?, defaultPermissionMode?,
+  defaultEnvironment?, initialPrompt?, placeholder?, layout?, focusRequest?,
+  className?, draftKey? }` — the `default*` props are SEEDS, not controlled
   values: the user can change every one, and each takes precedence over the
   project's remembered defaults when provided. They are value-compared each
   render; changing any of them after mount re-seeds every selection
@@ -341,7 +341,7 @@ className?, draftKey? }` — the `default*` props are SEEDS, not controlled
   submit it calls `onSubmit(request)` with a JSON-serializable
   `NewThreadRequest`
   `{ projectId, providerId, model, reasoningLevel, permissionMode,
-serviceTier?, sessionOptions?, executionInputSources, environment, input }`
+  serviceTier?, sessionOptions?, executionInputSources, environment, input }`
   (`sessionOptions` only when the user changed an agent option the provider
   declares), plus `sendAt` for a scheduled send and `pluginSubmission` when a
   plugin row such as Drafts' "Save draft" submitted with `experimental_data`;
@@ -384,12 +384,12 @@ serviceTier?, sessionOptions?, executionInputSources, environment, input }`
   threads that already exist (SDK 0.6.227): mentions, slash commands,
   attachments, voice, prompt history and other plugins' composer
   customizations, which see the scope `{ kind: "threads", threadIds,
-projectId, environmentId }`. Props: `{ threadIds, projectId, environmentId,
-providerId, onSubmit, draftKey?, placeholder?, submitLabel?, destination?,
-executionControls?, steerable?, autoFocus? }`. `destination` renders inside
+  projectId, environmentId }`. Props: `{ threadIds, projectId, environmentId,
+  providerId, onSubmit, draftKey?, placeholder?, submitLabel?, destination?,
+  executionControls?, steerable?, autoFocus? }`. `destination` renders inside
   the box above the editor (a recipients row); `executionControls` sits where
   bb puts its model picker. `onSubmit({ input, mode, sendAt?,
-pluginSubmission? })` gets fields `bb.sdk.threads.send` takes; send them to
+  pluginSubmission? })` gets fields `bb.sdk.threads.send` takes; send them to
   each thread yourself. `steerable` adds the steer action; Enter then queues
   or steers per the user's follow-up setting, as in a thread's composer. The
   box clears the draft on submit and restores it if `onSubmit` rejects. Bulk reply (`plugins/bulk-reply`) is the reference

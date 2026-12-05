@@ -430,12 +430,7 @@ export function implementPages(
   now: () => number = Date.now,
 ) {
   const secret = () => linkSecret(platform);
-  const link = (
-    caller: Caller,
-    kind: PageKind,
-    threadId: string,
-    id: string,
-  ) =>
+  const link = (caller: Caller, kind: PageKind, threadId: string, id: string) =>
     caller.user === null
       ? Promise.resolve(undefined)
       : pageLinkFor(

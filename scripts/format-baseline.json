@@ -44,7 +44,6 @@
   "apps/app/src/lib/plugin-frontend.test.ts",
   "apps/app/src/lib/plugin-sdk-hooks.test.ts",
   "apps/app/src/lib/relative-time.test.ts",
-  "apps/app/src/lib/save-file.test.ts",
   "apps/app/src/lib/sidebar-thread-entries.test.tsx",
   "apps/app/src/lib/stored-order.ts",
   "apps/app/src/lib/thread-row-metadata-store.ts",
@@ -133,7 +132,6 @@
   "plugins/bb-guide/skills/bb-plugin-authoring/references/frontend-registration.md",
   "plugins/bb-guide/skills/bb-plugin-authoring/references/frontend-thread-context-card.md",
   "plugins/bb-guide/skills/bb-plugin-authoring/references/frontend-thread-list.md",
-  "plugins/bb-guide/skills/bb-plugin-authoring/references/git-reads.md",
   "plugins/browser-automation/host.test.ts",
   "plugins/connect/sections.tsx",
   "plugins/docs/app.tsx",
@@ -202,7 +200,6 @@
   "plugins/thread-list/app/list/ProjectRow.tsx",
   "plugins/thread-list/app/model/machine-thread-groups.test.ts",
   "plugins/thread-list/app/model/stored-order.ts",
-  "qa/manual-runbook.md",
   "qa/provider-permission-mode-runbook.md",
   "scripts/provider-recordings/package-cells.mjs",
   "scripts/provider-recordings/redact.mjs"

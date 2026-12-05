@@ -30,7 +30,7 @@ any account state other than `signed-in` counts as signed out.
   running, when the account is signed out, or while the account's daily budget
   is used up. Each message says what to do.
 - The `overview` RPC reports the account, readiness, and usage; `bb ai
-status|usage` prints the same data, and `bb ai on|off` changes the setting.
+  status|usage` prints the same data, and `bb ai on|off` changes the setting.
   Every command takes `--json`.
 - The gateway picks the models (`AI_TRANSCRIBE_MODELS` in
   `apps/ai-gateway/wrangler.jsonc`: MAI-Transcribe 2, then Whisper Large V3

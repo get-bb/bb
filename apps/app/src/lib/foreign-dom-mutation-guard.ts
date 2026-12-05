@@ -488,9 +488,7 @@ export function installForeignDomMutationGuard(): void {
   }
 
   if (NativeMutationObserver !== null) {
-    window.MutationObserver = class IsolatedMutationObserver extends (
-      NativeMutationObserver
-    ) {
+    window.MutationObserver = class IsolatedMutationObserver extends NativeMutationObserver {
       constructor(callback: MutationCallback) {
         const label = isolationLabel;
         super(

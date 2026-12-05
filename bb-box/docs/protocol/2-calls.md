@@ -533,7 +533,7 @@ every catalog. A backend's call is as itself, or for the member `BB-Member` name
 
 - `apis` are those the calling app may use: its `uses`, its own, or every API with `"uses": ["*"]`
   (page 1), sorted by name. For a person's own token, `caller` is `{ "via": "personal", "app":
-"box", "member": ... }` and every API is listed. `member` is `null` for a backend calling as itself.
+  "box", "member": ... }` and every API is listed. `member` is `null` for a backend calling as itself.
 - An operation, topic or raw route is listed when it is public, or when it is private and the
   caller is the serving app's own frame or backend. A token that acts as a person never sees a
   private one, not even its own app's (it could never call it).
@@ -584,7 +584,7 @@ and a call is the router's own (checks 3 to 7, then Hop 2).
 - **Check 1, on every request:** a token that acts as a person (a backend's, or a person's own),
   or an access token an MCP client was given by signing in (below, "Signing in an MCP client"),
   and only that. No token, an ended one, a frame's token or a backend's own `BB_APP_TOKEN`: `401
-Unauthenticated` with the platform's body (a sentence that says which) and
+  Unauthenticated` with the platform's body (a sentence that says which) and
   `WWW-Authenticate: Bearer resource_metadata="<public address>/.well-known/oauth-protected-resource/mcp"`,
   where a client finds how to sign in (RFC 9728); when a token was sent, also
   `error="invalid_token"` and the same sentence as `error_description`. The workspace, the member
@@ -777,7 +777,7 @@ Its raw routes, at `/api/w/<workspace>/raw/box/<prefix>`:
 
 - `POST /install` with an app's folder packed as a `.tgz` as the body: installed as a new
   version (built first, if its `app.json` has `build`) and made live, answered `{ app, version,
-message }` once it is live, which a build can make minutes. The body is read as it arrives,
+  message }` once it is live, which a build can make minutes. The body is read as it arrives,
   straight into the unpacking, with **no limit of size**; the only deadline is that something of
   it arrives every 30 seconds (`408 TimedOut`, "Nothing more of the archive arrived for 30
   seconds. Nothing was installed.", and nothing of it is kept).
@@ -822,13 +822,13 @@ platform says comes back in the push's output, on `remote:` lines:
 
 - `Jot version 2 is live.`: accepted; `main` is the commit. The version's `source` is `git`, its
   `commit` the commit's hash. With the same files as the live version: `Jot version 1 is
-already live with these files.`, accepted, and nothing else changes.
+  already live with these files.`, accepted, and nothing else changes.
 - Any refusal of an install, the same sentence (`NotLive`'s with what the backend printed after
   "It printed:", `BuildFailed`'s with the end of what the build printed): the push is rejected
   and `main` does not move. Also refused: `app.json`'s `id` that is not the repository's name
   (both are named), a backend whose `package.json` names `dependencies` with no `node_modules`
   and no `build`, deleting `main`, and a push whose `main` moved since the pusher fetched (`main
-moved since you fetched it: ...`).
+  moved since you fetched it: ...`).
 - A version that is built (page 1, `build`) says so first (`Building Jot version 3.`), then each
   command (`$ npm ci`) and every line it prints, as it prints it, then `Jot version 3 is built.`,
   before the sentence above. While a build prints nothing, git sends a keepalive every 5 seconds
@@ -836,7 +836,7 @@ moved since you fetched it: ...`).
   goes away (Ctrl-C, a dropped connection) calls the build off: it is stopped with every process
   it started, and the version is recorded refused.
 - Other branches and tags are kept, and nothing is installed from them: `Only main is installed:
-try, v2 are kept, and nothing is installed from them.` A forced push to `main` is a push like
+  try, v2 are kept, and nothing is installed from them.` A forced push to `main` is a push like
   another.
 
 Two pushes to one repository take their turn: the second's hook waits until the first has

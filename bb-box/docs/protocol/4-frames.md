@@ -26,7 +26,7 @@ the shell by messages.
   `allow="<the permissions below>"`. Both come from one place in the code
   (`platform/src/frame.ts`), and so does the sandbox of an open route's answers (page 3).
 - The shell's own page carries `Content-Security-Policy: frame-src 'self'; frame-ancestors
-'none'`: a frame cannot be taken to another site, and the shell is not framed. And
+  'none'`: a frame cannot be taken to another site, and the shell is not framed. And
   `Cross-Origin-Opener-Policy: same-origin`: a tab a frame opens is opened with no `opener`
   (below).
 - A file is served only if it is inside the app's folder once links are resolved.

@@ -225,9 +225,11 @@ async function acquireGitRefFsLock(
         await fs.rm(lockPath, { recursive: true, force: true });
       };
     } catch (error) {
-      if (
-        !(error instanceof Error && "code" in error && error.code === "EEXIST")
-      ) {
+      if (!(
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "EEXIST"
+      )) {
         throw error;
       }
     }

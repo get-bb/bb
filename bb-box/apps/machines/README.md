@@ -34,7 +34,7 @@ members, apps and computers, and nothing of what an app does with them.
   caller who sees it: whoever signs up and sends at once has her command run there. After that
   it is answered at once, the computer offline if it is.
 - **A person pairs a computer of theirs** by running the line `install` answers there (`curl
--fsSL <BB_OPEN_URL>/install.sh | sh`). It puts the daemon in this server's own folder on that
+  -fsSL <BB_OPEN_URL>/install.sh | sh`). It puts the daemon in this server's own folder on that
   computer, `~/.bb-box/daemon/<host>-<port>/` (`daemonFolderName` from
   `@bb-box/agents-computers/folder`; `BB_BOX_DAEMON_DIR` in its place), where the daemon also keeps
   its config, jobs, log and audit: nothing of Agents' own daemon (`~/.agents`, its unit
@@ -57,7 +57,7 @@ members, apps and computers, and nothing of what an app does with them.
   is `127.0.0.1`, so the bound is one for everyone, unless the platform runs with
   `BB_BOX_TRUST_PROXY=1`.
 - **Another computer is enrolled** with a token from `enroll`: `node daemon.cjs <server> --enroll
-<token>` there, where `<server>` is what `enroll` answers (`BB_OPEN_URL`) and the daemon is at
+  <token>` there, where `<server>` is what `enroll` answers (`BB_OPEN_URL`) and the daemon is at
   `<server>/daemon.js`. The token works once, within an hour. Asked by a member, the computer is
   theirs; asked by an app as itself, it is that app's. No person confirms anything: this is for
   an app that starts the daemon itself (and for the server's own computer).

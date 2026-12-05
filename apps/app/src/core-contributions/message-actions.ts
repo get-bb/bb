@@ -187,13 +187,7 @@ export default definePluginApp((app) => {
     experimental_group: GROUPS.branch,
     experimental_order: 10,
     experimental_useData: useForkable,
-    experimental_item: ({
-      message,
-      composer,
-      data: forkable,
-      sdk,
-      navigate,
-    }) =>
+    experimental_item: ({ message, composer, data: forkable, sdk, navigate }) =>
       message.role !== "assistant" || composer === null || !forkable
         ? null
         : {
