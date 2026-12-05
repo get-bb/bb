@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { threadTimelineSubscriptionTargetSchema } from "@bb/domain";
 import type { ThreadTimelineReadResponse } from "./threads.js";
-export const panelFileSourceSchema = z.enum(["workspace", "thread-storage"]);
+export const panelFileSourceSchema = z.enum([
+  "workspace",
+  "thread-storage",
+  "host",
+]);
 
 export const threadOpenSplitSchema = z.enum([
   "right",

@@ -107,6 +107,43 @@ describe("public thread open", () => {
     });
   });
 
+  it("broadcasts an absolute host path and rejects a relative one", async () => {
+    await withTestHarness(async (harness) => {
+      const { host } = seedHostSession(harness.deps, {
+        id: "host-thread-open-host-path",
+      });
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+        path: "/tmp/thread-open-host-path-source",
+      });
+      const thread = seedThread(harness.deps, { projectId: project.id });
+      const socket = createMockHubSocket();
+      harness.deps.hub.registerClient(socket);
+
+      const response = await postOpen(harness, thread.id, {
+        file: {
+          source: "host",
+          path: "/Users/ada/notes/../notes/todo.md",
+          lineNumber: null,
+        },
+      });
+      expect(response.status).toBe(200);
+      expect(JSON.parse(socket.messages[0]!)).toMatchObject({
+        file: {
+          source: "host",
+          path: "/Users/ada/notes/todo.md",
+          lineNumber: null,
+        },
+      });
+
+      const relative = await postOpen(harness, thread.id, {
+        file: { source: "host", path: "notes/todo.md", lineNumber: null },
+      });
+      expect(relative.status).toBe(400);
+      expect(socket.messages).toHaveLength(1);
+    });
+  });
+
   it("returns 404 for an unknown thread", async () => {
     await withTestHarness(async (harness) => {
       const response = await postOpen(harness, "thr_missing", {
