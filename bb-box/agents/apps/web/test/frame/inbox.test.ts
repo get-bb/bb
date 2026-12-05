@@ -290,10 +290,21 @@ for (const engine of engines) {
         .getByRole("navigation", { name: "Threads" })
         .click({ position: { x: 5, y: 5 } });
       await page.keyboard.press("ControlOrMeta+k");
-      await page
-        .getByRole("combobox", { name: "Search apps, threads and computers" })
-        .waitFor();
+      const search = page.getByRole("combobox", {
+        name: "Search apps, threads and computers",
+      });
+      // The input can be laid out before the dialog opens and moves focus out of the frame.
+      await expect
+        .poll(() =>
+          search.evaluate(
+            (input) => input.ownerDocument.activeElement === input,
+          ),
+        )
+        .toBe(true);
       await page.keyboard.press("Escape");
+      await page
+        .getByRole("dialog", { name: "Search the workspace" })
+        .waitFor({ state: "hidden" });
       await app()
         .locator("[data-sidebar-footer] [data-sidebar-settings]")
         .click();
