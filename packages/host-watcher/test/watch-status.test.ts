@@ -366,7 +366,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe.sequential("watchWorkspaceStatus", () => {
+describe("watchWorkspaceStatus", () => {
   it("starts watching before git init and promotes the repository watch", async () => {
     const workspacePath = await fs.realpath(
       await makeTempDir("bb-workspace-plain-"),

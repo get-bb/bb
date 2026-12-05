@@ -41,7 +41,7 @@ function collectQuestionRows(
   return questionRows;
 }
 
-describe.sequential("fake provider user-question integration", () => {
+describe("fake provider user-question integration", () => {
   it("pauses for a user question and resumes with the answer", () =>
     withHarness(async (harness) => {
       const project = await createProjectFixture(

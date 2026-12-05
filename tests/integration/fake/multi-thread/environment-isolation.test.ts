@@ -39,7 +39,7 @@ import {
 const REBUILD_TIMEOUT_MS = scaleTimeoutMs(30_000);
 const REBUILD_TEST_TIMEOUT_MS = scaleTimeoutMs(120_000);
 
-describe.sequential("fake provider environment-isolation multi-thread integration", () => {
+describe("fake provider environment-isolation multi-thread integration", () => {
   it(
     "refuses sends to a destroyed worktree until the thread restores it",
     () =>

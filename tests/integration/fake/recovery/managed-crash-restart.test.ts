@@ -15,7 +15,7 @@ import {
   TURN_TIMEOUT_MS,
 } from "./shared.js";
 
-describe.sequential("fake provider managed crash recovery integration", () => {
+describe("fake provider managed crash recovery integration", () => {
   it(
     "survives a crash with a managed-worktree environment and resumes after restart",
     () =>

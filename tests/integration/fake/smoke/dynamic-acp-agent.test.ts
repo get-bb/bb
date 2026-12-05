@@ -51,7 +51,7 @@ async function registerDynamicAcpAgents(
   });
 }
 
-describe.sequential("dynamic ACP integration smoke", () => {
+describe("dynamic ACP integration smoke", () => {
   it(
     "spawns configured ACP agents for model list, start, submit, and lazy resume",
     () =>

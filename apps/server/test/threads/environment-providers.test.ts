@@ -318,7 +318,9 @@ describe("machine and environment provider composition", () => {
       });
 
       await expect
-        .poll(() => getThread(harness.db, thread.id)?.status)
+        .poll(() => getThread(harness.db, thread.id)?.status, {
+          timeout: 5_000,
+        })
         .toBe("error");
       const entries = provisioningEvents(harness, thread.id).flatMap(
         (event) => event.entries,

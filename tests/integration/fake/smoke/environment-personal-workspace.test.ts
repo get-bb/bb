@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { withHarness } from "../../helpers/harness.js";
 import { createReadyThread } from "./shared.js";
 
-describe.sequential("personal workspace plugin integration", () => {
+describe("personal workspace plugin integration", () => {
   it("gives every root personal thread its own workspace directory", () =>
     withHarness(
       { builtinPlugins: ["environment-personal-workspace"] },

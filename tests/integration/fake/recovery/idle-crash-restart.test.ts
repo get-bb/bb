@@ -15,7 +15,7 @@ import {
   TURN_TIMEOUT_MS,
 } from "./shared.js";
 
-describe.sequential("fake provider idle crash recovery integration", () => {
+describe("fake provider idle crash recovery integration", () => {
   it(
     "survives an ungraceful daemon crash and resumes idle work after restart",
     () =>

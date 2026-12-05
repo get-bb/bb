@@ -15,7 +15,7 @@ import {
   TURN_TIMEOUT_MS,
 } from "./shared.js";
 
-describe.sequential("fake provider dropped daemon connection", () => {
+describe("fake provider dropped daemon connection", () => {
   it(
     "resumes the same daemon session after its connection drops mid-turn, and the turn finishes",
     () =>
