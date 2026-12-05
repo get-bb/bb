@@ -420,8 +420,11 @@ export function createThreadViews(options: ThreadViewsOptions) {
     /** Stop the thread's run, or what it left running (`Threads.stop`). */
     stop: (threadId: string) => threads.stop(threadId),
 
-    /** Read a thread before it is opened, to show it at once when it is (`Threads.prefetch`). */
-    prefetch: (threadId: string) => threads.prefetch(threadId),
+    /** Read a sidebar thread before it is opened, if it still has a row when the read starts. */
+    prefetch: (threadId: string) =>
+      rows.get(threadId) === undefined
+        ? Promise.resolve("skipped" as const)
+        : threads.prefetch(threadId),
 
     close() {
       stopHearingRows();

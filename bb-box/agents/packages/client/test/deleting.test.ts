@@ -8,6 +8,7 @@ import type {
   ThreadSummary,
 } from "@bb-box/agents-protocol";
 import { describe, expect, it } from "vitest";
+import { createThreadViews } from "../src/page/threadViews.ts";
 import { createThreads } from "../src/thread.ts";
 import { createThreadRows } from "../src/threadRows.ts";
 
@@ -152,6 +153,25 @@ describe("a thread read ahead and then deleted", () => {
     event({ type: "thread.deleted", threadId: "a" });
     expect(await read).toBe("skipped");
     expect(said).toEqual(["threads.state a", "called off a"]);
+  });
+
+  it("does not read a thread whose row went away while its prefetch was queued", async () => {
+    const { threads, rows, said, answer } = page();
+    const views = createThreadViews({ threads, rows });
+    await rows.listed();
+    const slot = Promise.withResolvers<void>();
+    const read = slot.promise.then(() => views.prefetch("a"));
+
+    // The page finishes the delete before the speculative read has a free slot. There is
+    // nothing in flight to abort, and the temporary deletion guard has been released.
+    await rows.act("a", "threads.delete", {});
+    slot.resolve();
+    await Promise.resolve();
+    answer();
+
+    expect(await read).toBe("skipped");
+    expect(said).toEqual(["threads.delete a"]);
+    views.close();
   });
 
   it("is read as before where no delete came", async () => {
