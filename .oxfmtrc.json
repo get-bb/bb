@@ -31,6 +31,7 @@
     "apps/mobile/build-output/",
     "packages/templates/src/templates/",
     "bb-box/apps/*/api.json",
-    "bb-box/agents/apps/web/src/routeTree.gen.ts"
+    "bb-box/agents/apps/web/src/routeTree.gen.ts",
+    "bb-box/packages/ui/src/theme/built/"
   ]
 }

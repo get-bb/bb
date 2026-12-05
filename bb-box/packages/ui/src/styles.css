@@ -1,34 +1,19 @@
-/* bb box's look, for the shell and every app's page: Astryx (the component library) set up as Do
-   Code's web app has it (apps/web/src/index.css there): Astryx's reset, its component styles, the
-   neutral theme's tokens, each in its layer; then these rules, unlayered, which beat every
-   layer. Inter is the face, as there. */
+/* bb box's look, for the shell and every app's page: Astryx (the component library) with bb box's
+   theme. Astryx's reset, its component styles and the theme's tokens and component overrides
+   (theme/bbTheme.ts, built to theme/built/bb.css), each in its layer; then these rules,
+   unlayered, which beat every layer. Inter is the face, served with the page from bb box's own
+   origin, as everything is (docs/protocol/4-frames.md). */
 @layer reset, astryx-base, astryx-theme;
 
 @import "@fontsource-variable/inter";
 @import "@astryxdesign/core/reset.css";
 @import "@astryxdesign/core/astryx.css";
-@import "@astryxdesign/theme-neutral/theme.css";
+@import "./theme/built/bb.css";
 
-/* Agents' adjustments to the neutral theme, so that the shell and the apps in its frames read
-   as one product: Inter, its three dark grays (the chrome, the sheet in front of it, what is
-   raised over the sheet), its quieter shadows, and a neutral focus ring. The tokens are
-   light-dark() pairs: the page's color-scheme picks one (`UiProvider`'s mode). */
+/* The focus ring: ink at a little over half strength, plain on the canvas, the sidebar and a
+   card in both schemes without being the heaviest line beside what it rings (as Agents'). */
 :root,
 [data-astryx-theme] {
-  --font-sans:
-    "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    system-ui, sans-serif;
-  --font-family-body: var(--font-sans);
-  --font-family-heading: var(--font-sans);
-  --color-background-surface: light-dark(#ffffff, #242424);
-  --color-background-popover: light-dark(#ffffff, #303030);
-  --shadow-low:
-    0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 22%)),
-    0 4px 8px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 30%));
-  --shadow-med:
-    0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 20%)),
-    0 4px 12px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 0%)),
-    0 8px 24px light-dark(oklch(0 0 0 / 0%), oklch(0 0 0 / 36%));
   --focus-outline-color: color-mix(
     in oklab,
     var(--color-text-primary) 56%,

@@ -568,7 +568,8 @@ export const browserSuite = (engine: Engine) =>
       const background = await page.evaluate(
         () => getComputedStyle(document.documentElement).backgroundColor,
       );
-      expect(background).toBe("rgb(27, 27, 27)");
+      // BB's dark canvas, bb box's theme's (@bb-box/ui).
+      expect(background).toBe("oklch(0.195 0 0)");
       await signIn(page, "ada@example.com");
       const bar = page.getByRole("navigation", { name: "Apps" });
       await bar.waitFor();

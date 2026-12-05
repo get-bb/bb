@@ -3,10 +3,17 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./theme": {
+      "types": "./src/theme/built/bb.d.ts",
+      "default": "./src/theme/built/bb.js"
+    },
+    "./theme.css": "./src/theme/built/bb.css"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "build:theme": "astryx theme build src/theme/bbTheme.ts --out src/theme/built/bb.css",
+    "check:theme": "astryx theme build src/theme/bbTheme.ts --out src/theme/built/bb.css --check",
+    "typecheck": "tsc -p tsconfig.json && pnpm check:theme"
   },
   "dependencies": {
     "@fontsource-variable/inter": "catalog:",
@@ -14,6 +21,7 @@
     "@hugeicons/react": "catalog:"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "catalog:",
     "@astryxdesign/core": "catalog:",
     "@astryxdesign/theme-neutral": "catalog:",
     "@stylexjs/stylex": "catalog:",
