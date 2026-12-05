@@ -109,7 +109,9 @@ without asking in every permission mode when the agent's permission request
 names one of them in its tool `name` field (`mcp_bb-bridge_<tool>` or
 `mcp__bb-bridge__<tool>`) with no tool kind or kind `other`. A request that
 names the tool only in its title still asks, because titles can carry text
-the model chose.
+the model chose. When an ACP agent refuses a `bb-bridge` tool as not enabled or
+unknown (for example when an agent drops tools that exceed its MCP tool size
+budget), BB shows a provider warning in the thread naming the dropped tool.
 
 Approving a request "for session" is remembered by BB for that thread's ACP
 session: the agent is answered with its allow-once option, and later requests

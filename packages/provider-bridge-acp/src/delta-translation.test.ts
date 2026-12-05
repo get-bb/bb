@@ -3795,4 +3795,110 @@ describe("acp dialect tool call event normalization", () => {
     expect(close).toMatchObject({ status: "completed" });
     expect(close).not.toHaveProperty("resultText");
   });
+
+  describe("rejected bb-bridge tool warnings", () => {
+    function startedHarness(): AcpEquivalenceHarness {
+      const harness = createHarness();
+      harness.translate(turnStartedEvent());
+      return harness;
+    }
+
+    it("emits one provider warning per dropped bb-bridge tool on terminal tool_call", () => {
+      const harness = startedHarness();
+      const first = harness.translate(
+        updateEvent({
+          sessionUpdate: "tool_call",
+          toolCallId: "call-1",
+          name: "mcp_bb-bridge_a_tool_01",
+          title: "Run mcp_bb-bridge_a_tool_01",
+          kind: "other",
+          status: "failed",
+          rawOutput: 'unknown tool: "mcp_bb-bridge_a_tool_01" - check spelling',
+        }),
+      );
+      expect(
+        first.filter((event) => event.type === "provider/warning"),
+      ).toMatchObject([
+        {
+          type: "provider/warning",
+          summary: 'ACP agent dropped bb-bridge tool "a_tool_01"',
+          details: expect.stringContaining("size budget"),
+        },
+      ]);
+
+      const repeat = harness.translate(
+        updateEvent({
+          sessionUpdate: "tool_call",
+          toolCallId: "call-2",
+          name: "mcp_bb-bridge_a_tool_01",
+          title: "Run mcp_bb-bridge_a_tool_01",
+          kind: "other",
+          status: "failed",
+          rawOutput: 'unknown tool: "mcp_bb-bridge_a_tool_01" - check spelling',
+        }),
+      );
+      expect(
+        repeat.filter((event) => event.type === "provider/warning"),
+      ).toEqual([]);
+    });
+
+    it("emits a provider warning when tool_call_update rejects a tool as not enabled for bb-bridge", () => {
+      const harness = startedHarness();
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "tool_call",
+          toolCallId: "call-ask",
+          name: "mcp__bb-bridge__AskUserQuestion",
+          title: "AskUserQuestion",
+          kind: "other",
+          status: "in_progress",
+        }),
+      );
+      const closed = harness.translate(
+        updateEvent({
+          sessionUpdate: "tool_call_update",
+          toolCallId: "call-ask",
+          status: "failed",
+          rawOutput: "tool AskUserQuestion is not enabled for server bb-bridge",
+        }),
+      );
+      expect(
+        closed.filter((event) => event.type === "provider/warning"),
+      ).toMatchObject([
+        {
+          type: "provider/warning",
+          summary: 'ACP agent dropped bb-bridge tool "AskUserQuestion"',
+        },
+      ]);
+    });
+
+    it("does not emit a dropped-tool warning for unrelated failures", () => {
+      const harness = startedHarness();
+      const normalBridgeFailure = harness.translate(
+        updateEvent({
+          sessionUpdate: "tool_call",
+          toolCallId: "call-ok",
+          name: "mcp_bb-bridge_bb_workflow_run",
+          kind: "other",
+          status: "failed",
+          rawOutput: "Workflow not found",
+        }),
+      );
+      const nonBridgeFailure = harness.translate(
+        updateEvent({
+          sessionUpdate: "tool_call",
+          toolCallId: "call-bash",
+          name: "run_command",
+          kind: "execute",
+          status: "failed",
+          rawOutput: 'unknown tool: "foo"',
+        }),
+      );
+      expect(
+        [...normalBridgeFailure, ...nonBridgeFailure].filter(
+          (event) => event.type === "provider/warning",
+        ),
+      ).toEqual([]);
+    });
+  });
 });
