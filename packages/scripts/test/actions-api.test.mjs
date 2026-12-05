@@ -109,6 +109,7 @@ it("publishes incomplete diagnostics and fails the report when one job inventory
     } else {
       response.end(
         JSON.stringify({
+          total_count: 1,
           jobs: [
             {
               id: 10,
