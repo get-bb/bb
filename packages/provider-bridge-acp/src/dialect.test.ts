@@ -433,3 +433,72 @@ describe("grok session context _meta", () => {
     ).toBeUndefined();
   });
 });
+
+describe("ANTIGRAVITY_ACP_DIALECT.classifyStandaloneReply", () => {
+  const nowMs = 1_700_000_000_000;
+
+  it.each([
+    ["Individual quota reached. Resets in 3h.", 3 * 3_600_000],
+    [
+      "Individual quota reached for gemini-2.5-pro. Resets in 3h20m",
+      (3 * 60 + 20) * 60_000,
+    ],
+    [
+      "Individual quota reached \u2014 Resets in 2h 15m 30s",
+      ((2 * 60 + 15) * 60 + 30) * 1_000,
+    ],
+    ["Individual quota reached\nResets in 1d 2h", 26 * 3_600_000],
+    ["Individual quota reached, resets in 45m", 45 * 60_000],
+    ["Individual quota reached. Resets in 30s.", 30_000],
+    ["Individual quota reached. Resets in 1.5h.", 1.5 * 3_600_000],
+    [
+      "Individual quota reached. Resets in 3 hours, 10 minutes.",
+      (3 * 60 + 10) * 60_000,
+    ],
+  ])("parses %s", (reply, expectedOffsetMs) => {
+    const classified = ANTIGRAVITY_ACP_DIALECT.classifyStandaloneReply?.(
+      reply,
+      nowMs,
+    );
+    expect(classified).toEqual({
+      message: "Individual quota reached",
+      detail: reply,
+      errorInfo: {
+        category: "rate-limit",
+        providerCode: "individual_quota_reached",
+        httpStatusCode: null,
+      },
+      rateLimits: {
+        providerId: "antigravity",
+        status: "blocked",
+        kind: "subscription-window",
+        windows: [
+          {
+            providerKey: "individual_quota",
+            label: "Individual quota",
+            status: "blocked",
+            resetsAtMs: nowMs + expectedOffsetMs,
+          },
+        ],
+        reachedReason: "rate_limit_reached",
+        overageStatus: null,
+        overageReason: null,
+      },
+    });
+  });
+
+  it("ignores prose, quotes, code fences, and multi-paragraph replies", () => {
+    for (const reply of [
+      "",
+      "Individual quota reached means your quota is used up.",
+      'Antigravity returned "Individual quota reached. Resets in 3h."',
+      "> Individual quota reached. Resets in 3h.",
+      "```text\nIndividual quota reached. Resets in 3h.\n```",
+      "Individual quota reached. Resets in 3h.\n\nHere is what to do next.",
+    ]) {
+      expect(
+        ANTIGRAVITY_ACP_DIALECT.classifyStandaloneReply?.(reply, nowMs),
+      ).toBeUndefined();
+    }
+  });
+});
