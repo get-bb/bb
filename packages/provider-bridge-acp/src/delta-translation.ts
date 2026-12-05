@@ -1,5 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
-import { providerRawEventSchema, threadUsageCostSchema } from "@bb/domain";
+import {
+  providerErrorInfoSchema,
+  providerRawEventSchema,
+  threadUsageCostSchema,
+} from "@bb/domain";
 import type { ProviderRawEvent, ThreadUsageCost } from "@bb/domain";
 import {
   COMPACTION_PRESENTATION,
@@ -1081,12 +1085,16 @@ export function createAcpDeltaTranslator(
     if (errorEnvelope.success) {
       const closed = flushOpenTurnWork(context, "failed");
       clearThreadCalls(context);
+      const errorInfo = providerErrorInfoSchema.safeParse(
+        errorEnvelope.data.params?.["errorInfo"],
+      );
       return [
         ...closed,
         {
           kind: "provider.error",
           message: "Provider error",
           detail: errorEnvelope.data.params?.message ?? "unknown error",
+          ...(errorInfo.success ? { errorInfo: errorInfo.data } : {}),
           settlesTurn: true,
         },
       ];

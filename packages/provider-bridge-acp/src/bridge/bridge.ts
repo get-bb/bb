@@ -11,6 +11,7 @@ import type {
   ExtensionKind,
   JsonValue,
   PromptInput,
+  ProviderErrorInfo,
   ReasoningLevel,
   SessionOptionSelections,
   ThreadSessionOption,
@@ -451,12 +452,17 @@ function emitForSession(
   );
 }
 
-function emitSessionError(session: AcpThreadSession, message: string): void {
+function emitSessionError(
+  session: AcpThreadSession,
+  message: string,
+  errorInfo?: ProviderErrorInfo,
+): void {
   for (const controller of session.pendingToolCalls) controller.abort();
   if (session.activePromptKind !== null) {
     emitForSession(session, "error", {
       threadId: session.bbThreadId,
       message,
+      ...(errorInfo === undefined ? {} : { errorInfo }),
     });
   }
   sendNotification(BRIDGE_NOTIFICATION_METHODS.error, {
@@ -466,6 +472,21 @@ function emitSessionError(session: AcpThreadSession, message: string): void {
       : {}),
     message,
   });
+}
+
+function acpPromptErrorInfo(error: unknown): ProviderErrorInfo | undefined {
+  if (!(error instanceof AcpAgentResponseError) || !isJsonObject(error.data)) {
+    return undefined;
+  }
+  const errorKind = error.data["cognition.ai/errorKind"];
+  if (errorKind === "resource_exhausted") {
+    return {
+      category: "rate-limit",
+      providerCode: errorKind,
+      httpStatusCode: null,
+    };
+  }
+  return undefined;
 }
 
 function resolveBridgeProcessArgsForMcpServer(): string[] {
@@ -3541,7 +3562,7 @@ function runTurn(
           const message =
             error instanceof Error ? error.message : String(error);
           if (!session.connection.exited) {
-            emitSessionError(session, message);
+            emitSessionError(session, message, acpPromptErrorInfo(error));
           } else if (session.activePromptKind === "turn") {
             emitForSession(session, "error", {
               threadId: session.bbThreadId,
@@ -3767,7 +3788,7 @@ async function rebuildAgentSession(
         threadId: session.bbThreadId,
         message,
       });
-      emitSessionError(session, message);
+      emitSessionError(session, message, acpPromptErrorInfo(error));
     }
     throw error;
   }

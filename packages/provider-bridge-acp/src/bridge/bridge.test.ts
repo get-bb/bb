@@ -6402,6 +6402,51 @@ describe("acp bridge: busy agents, restored sessions and stop reasons", () => {
     expect(notifications("session/replaced")).toHaveLength(1);
   });
 
+  it("classifies a prompt error the agent reports as cognition.ai resource_exhausted", async () => {
+    const agent = lostSessionAgentEnv({
+      code: -32011,
+      message:
+        "Your weekly usage quota has been exhausted. Visit https://app.devin.ai/settings/usage to purchase on-demand usage or turn on auto-reload.",
+      data: {
+        "cognition.ai/errorKind": "resource_exhausted",
+        "cognition.ai/retryable": true,
+      },
+    });
+    const { providerThreadId } = await startThread({ envVars: agent.envVars });
+    const text = (value: string) => [
+      { type: "text", text: value, mentions: [] },
+    ];
+
+    expect(await turnStatus(providerThreadId, text("hello"))).toBe("failed");
+    expect(threadEventsOfType("provider/error")[0]).toMatchObject({
+      errorInfo: {
+        category: "rate-limit",
+        providerCode: "resource_exhausted",
+        httpStatusCode: null,
+      },
+    });
+  });
+
+  it("does not classify a prompt error with an unrelated cognition.ai errorKind", async () => {
+    const agent = lostSessionAgentEnv({
+      code: -32011,
+      message: "The model provider is unavailable.",
+      data: {
+        "cognition.ai/errorKind": "unavailable",
+        "cognition.ai/retryable": true,
+      },
+    });
+    const { providerThreadId } = await startThread({ envVars: agent.envVars });
+    const text = (value: string) => [
+      { type: "text", text: value, mentions: [] },
+    ];
+
+    expect(await turnStatus(providerThreadId, text("hello"))).toBe("failed");
+    expect(threadEventsOfType("provider/error")[0]).not.toHaveProperty(
+      "errorInfo",
+    );
+  });
+
   it("keeps the session when a prompt fails for another reason", async () => {
     const agent = lostSessionAgentEnv({
       code: -32603,

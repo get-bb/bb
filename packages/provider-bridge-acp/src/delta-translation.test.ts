@@ -1549,6 +1549,79 @@ describe("acp delta translation (moved from the legacy adapter suite)", () => {
     ]);
   });
 
+  it("carries validated errorInfo on bridge errors", () => {
+    const harness = startedHarness();
+    const turnId = harness.openTurnId();
+    expect(
+      harness.translate({
+        jsonrpc: "2.0",
+        method: "error",
+        params: {
+          threadId: THREAD_ID,
+          message: "Your weekly usage quota has been exhausted.",
+          errorInfo: {
+            category: "rate-limit",
+            providerCode: "resource_exhausted",
+            httpStatusCode: null,
+          },
+        },
+      }),
+    ).toEqual([
+      {
+        type: "provider/error",
+        threadId: "",
+        providerThreadId: "",
+        scope: turnScope(turnId),
+        message: "Provider error",
+        detail: "Your weekly usage quota has been exhausted.",
+        errorInfo: {
+          category: "rate-limit",
+          providerCode: "resource_exhausted",
+          httpStatusCode: null,
+        },
+      },
+      {
+        type: "turn/completed",
+        threadId: "",
+        providerThreadId: "",
+        scope: turnScope(turnId),
+        status: "failed",
+      },
+    ]);
+  });
+
+  it("drops malformed errorInfo on bridge errors", () => {
+    const harness = startedHarness();
+    const turnId = harness.openTurnId();
+    expect(
+      harness.translate({
+        jsonrpc: "2.0",
+        method: "error",
+        params: {
+          threadId: THREAD_ID,
+          message: "agent exploded",
+          errorInfo: { category: "not-a-category" },
+        },
+      }),
+    ).toEqual([
+      {
+        type: "provider/error",
+        threadId: "",
+        providerThreadId: "",
+        scope: turnScope(turnId),
+        message: "Provider error",
+        detail: "agent exploded",
+      },
+      {
+        type: "turn/completed",
+        threadId: "",
+        providerThreadId: "",
+        scope: turnScope(turnId),
+        status: "failed",
+      },
+    ]);
+  });
+
   it("marks cancelled turns interrupted and ends other stop reasons as completed with a notice", () => {
     const harness = startedHarness();
     const firstTurnId = harness.openTurnId();
