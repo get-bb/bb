@@ -3755,7 +3755,14 @@ server hands it to dispatch hooks as `experimental_submission`. The New thread
 screen submits the same `NewThreadRequest` type (`RootComposeView`), so core
 and plugins share one declared request. Conductor's `NewChatPage` forwards it
 to `spawn`; community embedders that rebuild the request field by field drop
-it and turn "Save draft" into an ordinary send.
+it and turn "Save draft" into an ordinary send. For a provider that runs in
+the bb server (`placement: "server"`) the request's `environment` is what
+the user picked in the environment picker, sent as a hint, or
+`project-default` when nothing is picked or the project picker says "Agent
+decides" (its no-project option, renamed for such a provider):
+`threads.spawn` makes or reuses nothing for it and tells the agent once, with
+the first message. An embedder that forwards `environment` as it does for any
+provider carries the hint with no change.
 
 **Core callers.** The New thread screen (`RootComposeView`) renders the same
 `apps/app/src/components/promptbox/NewThreadComposer.tsx`;

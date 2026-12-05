@@ -362,4 +362,44 @@ describe("ProjectSelector", () => {
     );
     expect(list.scrollTop).toBe(0);
   });
+
+  it("reads the no-project option and its trigger as the label it is given", () => {
+    function Picker() {
+      const [value, setValue] = useState<string | null>("proj_alpha");
+      return (
+        <ProjectSelector
+          projects={PROJECTS}
+          value={value}
+          onChange={setValue}
+          allowNoProject
+          noProjectLabel="Agent decides"
+          defaultOpen
+          modal={false}
+        />
+      );
+    }
+    render(<Picker />);
+
+    expect(
+      screen.queryByRole("option", { name: "Don't work in a project" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: "Agent decides" }));
+
+    const trigger = screen.getByRole("button", {
+      name: "Project: Agent decides",
+    });
+    expect(
+      ["full", "compact"].map(
+        (layout) =>
+          trigger.querySelector(`[data-promptbox-${layout}-label]`)
+            ?.textContent,
+      ),
+    ).toEqual(["Agent decides", "Agent decides"]);
+    fireEvent.click(trigger);
+    expect(
+      screen
+        .getByRole("option", { name: "Agent decides" })
+        .getAttribute("aria-current"),
+    ).toBe("true");
+  });
 });

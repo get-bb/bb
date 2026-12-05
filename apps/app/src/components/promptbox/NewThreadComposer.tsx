@@ -11,6 +11,7 @@ import { ProviderRequirementBanner } from "./banner/ProviderRequirementBanner";
 import {
   findServerPlacedProvider,
   resolveServerPlacedSignInPrompt,
+  SERVER_PLACED_NO_PROJECT_LABEL,
   SERVER_PLACED_THREAD_ENVIRONMENT,
 } from "./server-placed-provider";
 import { Button } from "@bb/shared-ui/button";
@@ -1904,14 +1905,18 @@ export function NewThreadComposer({
       supportsServiceTier,
     ],
   );
-  const submissionEnvironment =
-    serverPlacedProvider !== null
+  const pickedEnvironment = selectedProviderMachineUnavailable
+    ? null
+    : (selectedEnvironment ??
+      (selectionScope === "new-thread" ? seed?.environment : undefined) ??
+      null);
+  const environmentIsHint = serverPlacedProvider !== null;
+  const hintHidden = environmentIsHint && isProjectless;
+  const submissionEnvironment = !environmentIsHint
+    ? pickedEnvironment
+    : hintHidden
       ? SERVER_PLACED_THREAD_ENVIRONMENT
-      : selectedProviderMachineUnavailable
-        ? null
-        : (selectedEnvironment ??
-          (selectionScope === "new-thread" ? seed?.environment : undefined) ??
-          null);
+      : (pickedEnvironment ?? SERVER_PLACED_THREAD_ENVIRONMENT);
   const submissionBlocker = resolveNewThreadBlocker({
     environmentProviderInputsBlocker:
       serverPlacedProvider !== null
@@ -2224,7 +2229,7 @@ export function NewThreadComposer({
           promptActions={promptActions}
           modeConfig={{
             environment: {
-              hidden: serverPlacedProvider !== null,
+              hidden: hintHidden,
               value: effectiveEnvironmentValue,
               sources: projectSources,
               disabled: locks.environment,
@@ -2333,6 +2338,9 @@ export function NewThreadComposer({
             value: options.allowNoProject && isProjectless ? null : projectId,
             onChange: handleProjectChange,
             allowNoProject: options.allowNoProject,
+            ...(environmentIsHint
+              ? { noProjectLabel: SERVER_PLACED_NO_PROJECT_LABEL }
+              : {}),
             createProject: options.createProject,
             isLoading: !sidebarNavigationSettled,
             disabled:
@@ -2447,6 +2455,8 @@ export function NewThreadComposer({
       submissionBlockerReason,
       machineServerAccessReason,
       serverPlacedProvider,
+      environmentIsHint,
+      hintHidden,
       serverPlacedSignInPrompt,
       setupRequiredProvider,
       environmentSetupRequiredReason,

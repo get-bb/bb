@@ -30,6 +30,7 @@ export function parsePromptInput(
   localFilePaths: string[];
   localFileDetails: TimelineConversationAttachments["localFileDetails"];
   mentions: PromptTextMention[];
+  contextCaptions: string[];
 } | null {
   if (!Array.isArray(input) || input.length === 0) return null;
 
@@ -43,10 +44,14 @@ export function parsePromptInput(
   const localFileDetails: TimelineConversationAttachments["localFileDetails"] =
     [];
   const mentions: PromptTextMention[] = [];
+  const contextCaptions: string[] = [];
   let textOffset = 0;
 
   for (const part of input) {
     if (part.visibility === "agent-only") {
+      if (part.type === "text" && part.caption !== undefined) {
+        contextCaptions.push(part.caption);
+      }
       continue;
     }
 
@@ -112,6 +117,7 @@ export function parsePromptInput(
     localFilePaths,
     localFileDetails,
     mentions,
+    contextCaptions,
   };
 }
 
@@ -342,6 +348,9 @@ function buildClientUserMessage({
     text: parsedInput.text,
     mentions: parsedInput.mentions,
     attachments: buildAttachments(parsedInput),
+    ...(parsedInput.contextCaptions.length > 0
+      ? { contextCaptions: parsedInput.contextCaptions }
+      : {}),
   };
 }
 

@@ -105,6 +105,7 @@ export interface NewThreadProjectConfig {
   value: string | null;
   onChange: (projectId: string | null) => void;
   allowNoProject?: boolean;
+  noProjectLabel?: string;
   createProject?: ProjectSelectorCreateProjectConfig;
   disabled?: boolean;
   isLoading?: boolean;
@@ -336,6 +337,7 @@ const DefaultNewThreadComposer = memo(function DefaultNewThreadComposer({
               value={project.value}
               onChange={project.onChange}
               allowNoProject={project.allowNoProject ?? false}
+              noProjectLabel={project.noProjectLabel}
               createProject={project.createProject}
               disabled={project.disabled}
               isLoading={project.isLoading}

@@ -131,6 +131,54 @@ describe("ConversationMessageContent user images", () => {
     );
   });
 
+  it("says under the message what was sent with it for the agent alone", () => {
+    const message = (contextCaptions?: string[]) => (
+      <MemoryRouter>
+        <RouteNavigationProvider>
+          <ConversationMessageContent
+            role="user"
+            attachments={null}
+            contextCaptions={contextCaptions}
+            initiator="user"
+            mentions={[]}
+            senderThreadId={null}
+            senderThreadTitle={null}
+            senderIsPluginSideChat={false}
+            systemMessageKind="unlabeled"
+            systemMessageSubject={null}
+            text="Fix the build"
+            timestamp={0}
+            threadId="thr_hint"
+            turnRequest={{
+              isGrouped: false,
+              kind: "message",
+              status: "accepted",
+            }}
+          />
+        </RouteNavigationProvider>
+      </MemoryRouter>
+    );
+    const view = render(message(["Hint: bb on bee"]), {
+      wrapper: TestQueryClientProvider,
+    });
+
+    const captions = view.container.querySelector(
+      "[data-message-context-captions]",
+    );
+    expect(captions?.textContent).toBe("Hint: bb on bee");
+
+    expect(
+      view.container
+        .querySelector("[data-message-context-captions]")
+        ?.closest("[data-user-message-bubble]"),
+    ).toBeNull();
+
+    view.rerender(message());
+    expect(
+      view.container.querySelector("[data-message-context-captions]"),
+    ).toBeNull();
+  });
+
   it("uses the same local image routing as assistant messages", () => {
     render(
       <MemoryRouter>

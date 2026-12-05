@@ -169,6 +169,7 @@ Returns: `{ ok: true; progress: "complete" | "in-progress"; }`
   };
   expectedRequestSequence?: number;
   input: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";
@@ -335,6 +336,7 @@ Returns: `{ id: string; projectId: string; environmentId: string | null; provide
 ```ts
 {
   agentContextSeed?: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";
@@ -375,6 +377,7 @@ Returns: `{ id: string; projectId: string; environmentId: string | null; provide
     type: "provider";
   };
   input?: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";
@@ -667,6 +670,7 @@ Returns: `{ active: { total: number; totalCapped: boolean; results: { thread: { 
     serviceTier?: "client-preference" | "explicit";
   };
   input: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";
@@ -713,6 +717,8 @@ Returns: `{ ok: true; delivery: "sent"; messageSequence: number | null; } | { ok
 
 ## threads.spawn
 
+Start a thread with its first message. `environment` says where it works. A provider that runs in the bb server (`placement: "server"`, such as bb harness) has no environment, so for it `environment` is not made or reused: anything but `project-default` is a hint the agent is told once, with the first message, and `project-default` leaves the agent to decide.
+
 `args`:
 
 ```ts
@@ -740,6 +746,7 @@ Returns: `{ ok: true; delivery: "sent"; messageSequence: number | null; } | { ok
     serviceTier?: "client-preference" | "explicit";
   };
   input: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";

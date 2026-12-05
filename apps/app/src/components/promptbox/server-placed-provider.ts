@@ -4,6 +4,8 @@ export const SERVER_PLACED_THREAD_ENVIRONMENT = {
   type: "project-default",
 } as const;
 
+export const SERVER_PLACED_NO_PROJECT_LABEL = "Agent decides";
+
 export function findServerPlacedProvider(
   providers: readonly ProviderInfo[],
   providerId: string,

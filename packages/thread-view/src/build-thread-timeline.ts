@@ -550,6 +550,7 @@ function convertMessage(
           systemMessageKind: message.systemMessageKind,
           systemMessageSubject: message.systemMessageSubject,
           turnRequest: message.turnRequest,
+          ...contextCaptionsField(message),
         },
       ];
     case "assistant-text":
@@ -892,6 +893,15 @@ function convertMessage(
   }
 }
 
+function contextCaptionsField(
+  message: EventProjectionUserMessage,
+): Pick<TimelineUserConversationRow, "contextCaptions"> {
+  return message.contextCaptions !== undefined &&
+    message.contextCaptions.length > 0
+    ? { contextCaptions: message.contextCaptions }
+    : {};
+}
+
 function isSuppressedSystemMessage(
   message: EventProjectionUserMessage,
 ): boolean {
@@ -922,6 +932,7 @@ function convertSteerMessage(
     systemMessageKind: message.systemMessageKind,
     systemMessageSubject: message.systemMessageSubject,
     turnRequest: message.turnRequest,
+    ...contextCaptionsField(message),
   };
 }
 

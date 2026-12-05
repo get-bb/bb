@@ -43,6 +43,7 @@ interface ProjectSelectorProps {
   value: string | null;
   onChange: (projectId: string | null) => void;
   allowNoProject?: boolean;
+  noProjectLabel?: string;
   allProjectsValue?: string;
   variant?: "ghost" | "outline";
   createProject?: ProjectSelectorCreateProjectConfig;
@@ -59,6 +60,7 @@ export function ProjectSelector({
   value,
   onChange,
   allowNoProject = false,
+  noProjectLabel,
   allProjectsValue,
   variant = "ghost",
   createProject,
@@ -115,12 +117,18 @@ export function ProjectSelector({
     : (selected?.name ??
       fallback?.name ??
       (allProjectsSelected ? "All projects" : undefined) ??
-      (noProjectSelected ? "No project" : "Work in a project"));
+      (noProjectSelected
+        ? (noProjectLabel ?? "No project")
+        : "Work in a project"));
   const compactTriggerLabel = isLoading
     ? "Loading…"
     : (selected?.name ??
       fallback?.name ??
-      (allProjectsSelected ? "All projects" : "No project"));
+      (allProjectsSelected
+        ? "All projects"
+        : noProjectSelected && noProjectLabel !== undefined
+          ? noProjectLabel
+          : "No project"));
   const triggerIcon =
     isLoading || selected || fallback || allProjectsSelected
       ? "Folder"
@@ -332,7 +340,7 @@ export function ProjectSelector({
                         className="size-4 text-muted-foreground"
                         aria-hidden
                       />
-                      Don&apos;t work in a project
+                      {noProjectLabel ?? "Don't work in a project"}
                       <Icon
                         name="Check"
                         className={cn(

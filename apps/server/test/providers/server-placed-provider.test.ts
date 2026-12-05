@@ -449,7 +449,7 @@ describe("a provider placed in the bb server", () => {
     await waitForStatus(harness, thread.id, "idle");
   });
 
-  it("refuses an environment for a server-placed provider", async () => {
+  it("refuses an environment that does not exist, which it would only describe", async () => {
     await expect(
       api(harness, "POST", "/threads", {
         origin: "app",
@@ -458,6 +458,6 @@ describe("a provider placed in the bb server", () => {
         input: textInput("hello"),
         environment: { type: "reuse", environmentId: "env_missing" },
       }),
-    ).rejects.toThrow(/takes no environment/u);
+    ).rejects.toThrow(/names no environment bb has/u);
   });
 });

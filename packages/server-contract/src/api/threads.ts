@@ -147,6 +147,13 @@ export const createThreadRequestSchema = z
     sessionOptions: sessionOptionSelectionsSchema.optional(),
     permissionMode: permissionModeInputSchema.optional(),
     executionInputSources: createExecutionInputSourcesSchema.optional(),
+    /**
+     * Where the thread works. For a provider that runs in the bb server
+     * (`placement: "server"`) the thread has no environment, so this is not
+     * made or reused: anything but `project-default` is a hint the agent is
+     * told once, with the first message, and `project-default` leaves the
+     * agent to decide.
+     */
     environment: createThreadEnvironmentArgsSchema,
     parentThreadId: z.string().min(1).optional(),
     senderThreadId: z.string().min(1).optional(),
