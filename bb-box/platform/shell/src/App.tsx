@@ -13,6 +13,7 @@ import {
   ListRow,
   Mark,
   Page,
+  Refusal,
   Row,
   Section,
   Sheet,
@@ -37,10 +38,13 @@ import {
   type Me,
   type Person,
   type SignUp,
+  type WaysIn,
 } from "./api.ts";
+import { refusalOf } from "../../src/refusals.ts";
 import { AppFrame, tellFramesSignedOut } from "./AppFrame.tsx";
 import { AppsSection } from "./Apps.tsx";
 import { whileShown } from "./held.ts";
+import { GithubIcon } from "./icons.tsx";
 import { TokensSection } from "./Tokens.tsx";
 import { PhoneBar, Rail, usePhone } from "./Rail.tsx";
 
@@ -67,6 +71,20 @@ const linkInPath = (): Link | undefined => {
 };
 
 /**
+ * Why a trip to GitHub came back without signing in or connecting, when it did: the platform
+ * sends the browser back with `?github=<code>` (src/refusals.ts). Read once, as the page opens,
+ * and taken out of the address.
+ */
+const takeGitHubNotice = () => {
+  const url = new URL(location.href);
+  const code = url.searchParams.get("github");
+  if (code === null) return undefined;
+  url.searchParams.delete("github");
+  history.replaceState(null, "", url.pathname + url.search + url.hash);
+  return refusalOf(code);
+};
+
+/**
  * The app and its own address an address shows (`/a/<app-id>/<path>?<query>#<fragment>`: the
  * app's is `/<path>?<query>#<fragment>`), or undefined for the shell's own pages.
  */
@@ -89,15 +107,20 @@ const settingsPath = "/settings";
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [failure, setFailure] = useState<string | undefined>(undefined);
+  const [githubNotice] = useState(takeGitHubNotice);
 
   const load = useCallback(async () => {
     try {
-      setMe(await api.me());
+      const signedIn = await api.me();
+      // Signed in, and back from GitHub with something to say: Settings says it.
+      if (githubNotice !== undefined && location.pathname === "/")
+        history.replaceState(null, "", settingsPath);
+      setMe(signedIn);
     } catch (error) {
       if (error instanceof CallFailed && error.status === 401) setMe(null);
       else setFailure(messageOf(error));
     }
-  }, []);
+  }, [githubNotice]);
 
   useEffect(() => {
     void load();
@@ -110,8 +133,15 @@ export function App() {
 
   if (failure !== undefined) return <PageError message={failure} />;
   if (me === undefined) return null;
-  if (me === null) return <SignedOut onSignedIn={signedIn} />;
-  return <Workspace me={me} onSignedOut={() => setMe(null)} />;
+  if (me === null)
+    return <SignedOut onSignedIn={signedIn} githubNotice={githubNotice} />;
+  return (
+    <Workspace
+      me={me}
+      githubNotice={githubNotice}
+      onSignedOut={() => setMe(null)}
+    />
+  );
 }
 
 /** A page before the workspace: one small card on the body wash, as Do Code's sign-in. */
@@ -135,13 +165,22 @@ function PageError({ message }: { message: string }) {
   );
 }
 
-function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
+function SignedOut({
+  onSignedIn,
+  githubNotice,
+}: {
+  onSignedIn: () => Promise<void>;
+  /** Why the trip to GitHub this page came back from did not sign the person in. */
+  githubNotice: string | undefined;
+}) {
   const [link] = useState(linkInPath);
   const [notice] = useState(signedOutNotice);
   useEffect(clearSignedOutNotice, []);
   const [state, setState] = useState<SignUp | undefined>(undefined);
-  const [error, setError] = useState<string | undefined>(undefined);
+  const [error, setError] = useState<string | undefined>(githubNotice);
   const [busy, setBusy] = useState(false);
+  /** On the way to GitHub. */
+  const [leaving, setLeaving] = useState(false);
   const [values, setValues] = useState({ name: "", email: "", password: "" });
   const set = (field: keyof typeof values) => (value: string) =>
     setValues((current) => ({ ...current, [field]: value }));
@@ -187,6 +226,19 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
     }
   };
 
+  // To GitHub and back: signed in, or back here with a sentence (`githubNotice`).
+  const withGitHub = async () => {
+    setError(undefined);
+    setLeaving(true);
+    try {
+      const { url } = await api.github("sign-in", link);
+      location.assign(url);
+    } catch (failure) {
+      setError(messageOf(failure));
+      setLeaving(false);
+    }
+  };
+
   if (state.signUp === "needs-setup") {
     return (
       <CardPage>
@@ -204,6 +256,16 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
           Open the setup address printed where the platform was started. It
           makes the owner's account.
         </Text>
+        {error && (
+          <div className="notice">
+            <Banner
+              status="error"
+              role="alert"
+              title={error}
+              collapsible={false}
+            />
+          </div>
+        )}
       </CardPage>
     );
   }
@@ -300,11 +362,31 @@ function SignedOut({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
           isLoading={busy}
         />
       </form>
+      {state.github && (
+        <div className="stack alternate">
+          <Button
+            label="Continue with GitHub"
+            icon={<GithubIcon />}
+            variant="secondary"
+            width="100%"
+            isLoading={leaving}
+            onClick={() => void withGitHub()}
+          />
+        </div>
+      )}
     </CardPage>
   );
 }
 
-function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
+function Workspace({
+  me,
+  githubNotice,
+  onSignedOut,
+}: {
+  me: Me;
+  githubNotice: string | undefined;
+  onSignedOut: () => void;
+}) {
   const [apps, setApps] = useState<AppInfo[]>([]);
   /** The list's version as last read: it changes each time an app is installed, replaced or removed. */
   const [appsVersion, setAppsVersion] = useState<string | undefined>(undefined);
@@ -426,6 +508,7 @@ function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
               me={me}
               apps={apps}
               appsVersion={appsVersion}
+              githubNotice={githubNotice}
               onSignedOut={onSignedOut}
             />
           </Sheet>
@@ -469,11 +552,13 @@ function SettingsPage({
   me,
   apps,
   appsVersion,
+  githubNotice,
   onSignedOut,
 }: {
   me: Me;
   apps: AppInfo[];
   appsVersion: string | undefined;
+  githubNotice: string | undefined;
   onSignedOut: () => void;
 }) {
   return (
@@ -487,8 +572,128 @@ function SettingsPage({
           onSignedOut={onSignedOut}
         />
       )}
+      <SignInSection notice={githubNotice} onSignedOut={onSignedOut} />
       <TokensSection me={me} onSignedOut={onSignedOut} />
     </Page>
+  );
+}
+
+/**
+ * How the person signs in: their password, and GitHub, which they connect here (to GitHub and
+ * back) and disconnect while a password is left. Shown when this server offers GitHub, or when
+ * one is connected.
+ */
+function SignInSection({
+  notice,
+  onSignedOut,
+}: {
+  /** Why connecting GitHub did not work, from the trip this page came back from. */
+  notice: string | undefined;
+  onSignedOut: () => void;
+}) {
+  const [ways, setWays] = useState<WaysIn | undefined>(undefined);
+  const [error, setError] = useState<string | undefined>(notice);
+  const [leaving, setLeaving] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
+
+  const failed = useCallback(
+    (failure: unknown) => {
+      if (failure instanceof CallFailed && failure.status === 401)
+        return onSignedOut();
+      setError(messageOf(failure));
+    },
+    [onSignedOut],
+  );
+  useEffect(() => {
+    api.waysIn().then(setWays, failed);
+  }, [failed]);
+
+  if (ways === undefined || (!ways.githubOffered && ways.github === null))
+    return null;
+
+  const connect = async () => {
+    setError(undefined);
+    setLeaving(true);
+    try {
+      const { url } = await api.github("link");
+      location.assign(url);
+    } catch (failure) {
+      failed(failure);
+      setLeaving(false);
+    }
+  };
+
+  return (
+    <Section
+      title="Sign-in"
+      description="The ways you sign in to this workspace."
+    >
+      <Group title="Ways in">
+        <Row
+          title="Password"
+          description={
+            ways.password
+              ? "Your email and a password."
+              : "None: you sign in with GitHub."
+          }
+        />
+        <Row
+          title="GitHub"
+          description={
+            ways.github === null
+              ? "Not connected."
+              : ways.github.login === null
+                ? "Connected."
+                : `Connected as @${ways.github.login}.`
+          }
+          end={
+            ways.github !== null ? (
+              <Button
+                size="sm"
+                label="Disconnect"
+                isDisabled={!ways.password}
+                onClick={() => setDisconnecting(true)}
+              />
+            ) : (
+              <Button
+                size="sm"
+                label="Connect GitHub"
+                icon={<GithubIcon />}
+                isLoading={leaving}
+                onClick={() => void connect()}
+              />
+            )
+          }
+        />
+        {ways.github !== null && !ways.password && (
+          <UnderRow>
+            <Text as="p" type="body" color="secondary">
+              GitHub is your only way in, so it stays connected.
+            </Text>
+          </UnderRow>
+        )}
+      </Group>
+      <Refusal>{error}</Refusal>
+      <ConfirmDialog
+        open={disconnecting}
+        title="Disconnect GitHub?"
+        description="You will sign in with your email and password. You can connect GitHub again here."
+        action="Disconnect"
+        onConfirm={async () => {
+          try {
+            setWays({
+              ...(await api.disconnectGitHub()),
+              githubOffered: ways.githubOffered,
+            });
+          } catch (failure) {
+            if (failure instanceof CallFailed && failure.status === 401)
+              onSignedOut();
+            throw failure;
+          }
+        }}
+        onClose={() => setDisconnecting(false)}
+      />
+    </Section>
   );
 }
 
