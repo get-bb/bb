@@ -428,6 +428,13 @@ describe("plugin agent contributions reach thread runtime config", () => {
         source: { plugin: "env-second" },
         recordValue: true,
       },
+      {
+        name: "BB_THREAD_TOKEN",
+        value: harness.deps.threadTokens.issue(thread.id),
+        reason: "Proves bb CLI calls from this agent come from this thread",
+        source: { core: "thread-token" },
+        recordValue: false,
+      },
     ]);
   });
 });

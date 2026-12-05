@@ -56,7 +56,13 @@ export interface ResolvedThreadEnvironmentEntry {
   source:
     | "shell"
     | { plugin: string }
-    | { core: "machine-git" | "machine-environment" | "project-environment" };
+    | {
+        core:
+          | "machine-git"
+          | "machine-environment"
+          | "project-environment"
+          | "thread-token";
+      };
   value?: string;
   reason?: string;
 }

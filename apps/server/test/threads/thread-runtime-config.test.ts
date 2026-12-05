@@ -981,6 +981,20 @@ describe("thread runtime config", () => {
       expect(runtimeConfig.threadStoragePath).toBe(
         `/tmp/bb-host-data/${hostId}/thread-storage/${thread.id}`,
       );
+      const threadTokenEntries = runtimeConfig.contributedEnv.filter(
+        (entry) => entry.name === "BB_THREAD_TOKEN",
+      );
+      expect(threadTokenEntries).toEqual([
+        expect.objectContaining({ source: { core: "thread-token" } }),
+      ]);
+      const threadToken = threadTokenEntries[0]?.value;
+      expect(
+        typeof threadToken === "string" &&
+          harness.deps.threadTokens.verify({
+            threadId: thread.id,
+            token: threadToken,
+          }),
+      ).toBe(true);
       expect(runtimeConfig.dynamicTools).toEqual([
         expect.objectContaining({
           name: "update_environment_directory",
