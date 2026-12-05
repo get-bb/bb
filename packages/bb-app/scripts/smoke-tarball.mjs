@@ -363,7 +363,6 @@ async function waitForHttp({
       processRef.childProcess.exitCode !== null ||
       processRef.childProcess.signalCode !== null
     ) {
-      // The response body in the daemon's stderr can contain sensitive detail.
       const enrollmentStatus =
         /^Error: Failed to enroll daemon host: ([1-5]\d{2})\b/mu.exec(
           startupOutput,
