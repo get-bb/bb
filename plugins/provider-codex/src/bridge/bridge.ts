@@ -321,6 +321,7 @@ const CODEX_INITIALIZE_PARAMS = {
 const CHILD_REQUEST_TIMEOUT_MS = 60_000;
 const RATE_LIMIT_RECOVERY_TIMEOUT_MS = 5_000;
 const INTERRUPT_SETTLEMENT_TIMEOUT_MS = 5_000;
+const RECONNECT_WATCHDOG_TIMEOUT_MS = 90_000;
 const CODEX_ARCHIVED_SESSION_ERROR_PATTERN =
   /\b(?:session|thread)\s+\S+\s+is archived\b/i;
 const CODEX_ACTIVE_WRITER_ERROR_PATTERN =
@@ -501,6 +502,14 @@ interface CodexBridgeSession {
   goalStatus: CodexGoalStatus | null;
   stopsRequested: number;
   pendingChildRequests: Map<string | number, AbortController>;
+  reconnectWatchdog: {
+    timer: ReturnType<typeof setTimeout>;
+    detail: string | undefined;
+    errorInfo:
+      | Extract<ThreadDelta, { kind: "provider.error" }>["errorInfo"]
+      | undefined;
+  } | null;
+  stalledTurnIds: Set<string>;
 }
 
 const sessionsByBbThreadId = new Map<string, CodexBridgeSession>();
@@ -531,6 +540,7 @@ function releaseSession(session: CodexBridgeSession): Promise<void> {
     return session.releasePromise;
   }
   session.closing = true;
+  clearReconnectWatchdog(session);
   if (sessionsByBbThreadId.get(session.bbThreadId) === session) {
     sessionsByBbThreadId.delete(session.bbThreadId);
   }
@@ -612,6 +622,97 @@ function constructionSignature(
   });
 }
 
+function clearReconnectWatchdog(session: CodexBridgeSession): void {
+  if (session.reconnectWatchdog === null) {
+    return;
+  }
+  clearTimeout(session.reconnectWatchdog.timer);
+  session.reconnectWatchdog = null;
+}
+
+function armReconnectWatchdog(
+  session: CodexBridgeSession,
+  delta: Extract<ThreadDelta, { kind: "provider.error" }>,
+): void {
+  if (session.closing || session.openCodexTurnIds.size === 0) {
+    return;
+  }
+  clearReconnectWatchdog(session);
+  const bbThreadId = session.bbThreadId;
+  const serial = session.serial;
+  const timer = setTimeout(() => {
+    failStalledReconnectTurn(bbThreadId, serial);
+  }, RECONNECT_WATCHDOG_TIMEOUT_MS);
+  timer.unref?.();
+  session.reconnectWatchdog = {
+    timer,
+    detail: delta.detail,
+    errorInfo: delta.errorInfo,
+  };
+}
+
+function failStalledReconnectTurn(bbThreadId: string, serial: number): void {
+  const session = currentSession(bbThreadId, serial);
+  if (!session) {
+    return;
+  }
+  const watchdog = session.reconnectWatchdog;
+  session.reconnectWatchdog = null;
+  const openTurnIds = [...session.openCodexTurnIds];
+  if (openTurnIds.length === 0) {
+    return;
+  }
+  const timeoutSeconds = Math.round(RECONNECT_WATCHDOG_TIMEOUT_MS / 1_000);
+  const timeoutNote = `Codex reconnect stalled with no response for ${timeoutSeconds}s.`;
+  const detail = watchdog?.detail
+    ? `${watchdog.detail}\n${timeoutNote}`
+    : timeoutNote;
+  for (const codexTurnId of openTurnIds) {
+    session.stalledTurnIds.add(codexTurnId);
+    const terminalErrorDelta: Extract<ThreadDelta, { kind: "provider.error" }> =
+      {
+        kind: "provider.error",
+        message: "Provider error",
+        detail,
+        willRetry: false,
+        ...(watchdog?.errorInfo !== undefined
+          ? { errorInfo: watchdog.errorInfo }
+          : {}),
+        providerTurnId: codexTurnId,
+      };
+    sendThreadDeltas(session, [
+      terminalErrorDelta,
+      {
+        kind: "turn.boundary",
+        providerTurnId: codexTurnId,
+        status: "failed",
+        error: { message: detail },
+        providerCheckpointId: codexTurnId,
+      },
+    ]);
+    emitTerminalAccountErrorHint(session, terminalErrorDelta);
+    if (session.codexThreadId !== null) {
+      void requestCodexTurnInterrupt(
+        session,
+        session.codexThreadId,
+        codexTurnId,
+      );
+    }
+  }
+  if (session.codexThreadId !== null) {
+    sendThreadDeltas(
+      session,
+      session.translator.clearExitedChildThreadState({
+        providerThreadId: session.codexThreadId,
+      }),
+    );
+  }
+  if (session.rebuildBeforeNextTurnReason === null) {
+    session.rebuildBeforeNextTurnReason =
+      "codex session restarted after a stalled reconnect so a fresh connection can take effect.";
+  }
+}
+
 function sendThreadDeltas(
   session: CodexBridgeSession,
   deltas: readonly ThreadDelta[],
@@ -640,6 +741,7 @@ function sendThreadDeltas(
       }
     }
     if (delta.kind === "turn.open") {
+      clearReconnectWatchdog(session);
       session.translator.resetRateLimits();
       session.turnRateLimits = null;
       session.quotaRecoveryAttempted = false;
@@ -648,14 +750,35 @@ function sendThreadDeltas(
         session.openCodexTurnIds.add(delta.providerTurnId);
       }
     }
-    if (delta.kind === "turn.boundary" && delta.providerTurnId !== undefined) {
-      session.openCodexTurnIds.delete(delta.providerTurnId);
-      settleResponseOpenedTurn(session, delta.providerTurnId);
-      const waiters = session.turnSettledWaiters.get(delta.providerTurnId);
-      if (waiters !== undefined) {
-        session.turnSettledWaiters.delete(delta.providerTurnId);
-        for (const resolve of waiters) {
-          resolve();
+    if (
+      delta.kind === "item.open" ||
+      delta.kind === "item.close" ||
+      delta.kind === "item.outputDelta" ||
+      delta.kind === "item.progress" ||
+      delta.kind === "item.textDelta" ||
+      delta.kind === "turn.diff" ||
+      delta.kind === "context.compacted"
+    ) {
+      clearReconnectWatchdog(session);
+    }
+    if (delta.kind === "provider.error") {
+      if (delta.willRetry === true) {
+        armReconnectWatchdog(session, delta);
+      } else {
+        clearReconnectWatchdog(session);
+      }
+    }
+    if (delta.kind === "turn.boundary") {
+      clearReconnectWatchdog(session);
+      if (delta.providerTurnId !== undefined) {
+        session.openCodexTurnIds.delete(delta.providerTurnId);
+        settleResponseOpenedTurn(session, delta.providerTurnId);
+        const waiters = session.turnSettledWaiters.get(delta.providerTurnId);
+        if (waiters !== undefined) {
+          session.turnSettledWaiters.delete(delta.providerTurnId);
+          for (const resolve of waiters) {
+            resolve();
+          }
         }
       }
     }
@@ -748,13 +871,29 @@ async function handleChildNotification(
   }
   if (method === "turn/started") {
     const parsed = codexTurnNotificationPeekSchema.safeParse(params);
-    if (parsed.success && parsed.data.threadId === session.codexThreadId) {
+    if (
+      parsed.success &&
+      parsed.data.threadId === session.codexThreadId &&
+      !session.stalledTurnIds.has(parsed.data.turn.id)
+    ) {
       markResponseOpenedTurnNativelyStarted(session, parsed.data.turn.id);
     }
   }
-  const deltas = session.translator.translateEvent(
+  const translatedDeltas = session.translator.translateEvent(
     toProviderRuntimeEvent(method, params),
   );
+  const deltas =
+    session.stalledTurnIds.size === 0
+      ? translatedDeltas
+      : translatedDeltas.filter(
+          (delta) =>
+            !("providerTurnId" in delta) ||
+            delta.providerTurnId === undefined ||
+            !session.stalledTurnIds.has(delta.providerTurnId),
+        );
+  if (deltas.length === 0) {
+    return;
+  }
   const quotaFailure = deltas.some(
     (delta) =>
       delta.kind === "provider.error" &&
@@ -848,6 +987,7 @@ function handleChildRequest(
     );
     return;
   }
+  clearReconnectWatchdog(session);
 
   if (method === BRIDGE_INBOUND_REQUEST_METHODS.toolCall) {
     const parsed = codexChildToolCallParamsSchema.safeParse(params);
@@ -1063,6 +1203,7 @@ function handleChildExit(
   if (!session) {
     return;
   }
+  clearReconnectWatchdog(session);
   session.connection = null;
   withdrawChildRequests(session, session.pendingChildRequests.keys());
 
@@ -1417,6 +1558,8 @@ async function constructThreadSession(
     releasePromise: null,
     goalStatus: existing?.goalStatus ?? null,
     stopsRequested: 0,
+    reconnectWatchdog: null,
+    stalledTurnIds: new Set(),
   };
   sessionsByBbThreadId.set(args.threadId, session);
   if (existing) {
@@ -1688,6 +1831,8 @@ function registerResumableSession(session: CodexBridgeSession): void {
     releasePromise: null,
     goalStatus: session.goalStatus,
     stopsRequested: 0,
+    reconnectWatchdog: null,
+    stalledTurnIds: new Set(),
   });
 }
 
@@ -3063,6 +3208,7 @@ export const handleLine = createBridgeLineHandler({ handleParsedMessage });
 function killAllChildren(): void {
   for (const session of sessionsByBbThreadId.values()) {
     session.closing = true;
+    clearReconnectWatchdog(session);
     void session.connection?.kill();
     session.connection = null;
   }
