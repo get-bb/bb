@@ -644,6 +644,36 @@ function agentMessageTexts(): string[] {
   return order.map((id) => textsByItemId.get(id) ?? "");
 }
 
+function dynamicToolBridgeAddress() {
+  const configPrefix = "mcp-server-config:";
+  const configText = agentMessageTexts().find((text) =>
+    text.startsWith(configPrefix),
+  );
+  if (!configText) {
+    throw new Error("Fake ACP agent did not report MCP server config");
+  }
+  const servers = z
+    .array(
+      z.object({
+        name: z.string(),
+        env: z.array(z.object({ name: z.string(), value: z.string() })),
+      }),
+    )
+    .parse(JSON.parse(configText.slice(configPrefix.length)));
+  const bridge = servers.find(
+    ({ name }) => name === ACP_BRIDGE_MCP_SERVER_NAME,
+  );
+  const env = new Map(bridge?.env.map(({ name, value }) => [name, value]));
+  const host = env.get("BB_ACP_DYNAMIC_TOOL_HOST");
+  const port = Number(env.get("BB_ACP_DYNAMIC_TOOL_PORT"));
+  const threadId = env.get("BB_ACP_DYNAMIC_TOOL_THREAD_ID");
+  const token = env.get("BB_ACP_DYNAMIC_TOOL_TOKEN");
+  if (!host || !Number.isInteger(port) || !threadId || !token) {
+    throw new Error("MCP server config is missing dynamic tool bridge env");
+  }
+  return { host, port, threadId, token };
+}
+
 function callDynamicToolBridge(args: {
   callId: string;
   host: string;
@@ -3141,38 +3171,10 @@ describe("acp bridge", () => {
       await waitForResponse(turnId);
       await waitForTurnCompleted();
 
-      const configPrefix = "mcp-server-config:";
-      const configText = agentMessageTexts().find((text) =>
-        text.startsWith(configPrefix),
-      );
-      if (!configText) {
-        throw new Error("Fake ACP agent did not report MCP server config");
-      }
-      const [mcpServerConfig] = JSON.parse(
-        configText.slice(configPrefix.length),
-      ) as { env: { name: string; value: string }[]; name: string }[];
-      if (!mcpServerConfig) {
-        throw new Error("Fake ACP agent reported no MCP server config");
-      }
-      expect(mcpServerConfig?.name).toBe(ACP_BRIDGE_MCP_SERVER_NAME);
-      const env = new Map(
-        mcpServerConfig.env.map(({ name, value }) => [name, value]),
-      );
-      const host = env.get("BB_ACP_DYNAMIC_TOOL_HOST");
-      const port = Number(env.get("BB_ACP_DYNAMIC_TOOL_PORT"));
-      const threadId = env.get("BB_ACP_DYNAMIC_TOOL_THREAD_ID");
-      const token = env.get("BB_ACP_DYNAMIC_TOOL_TOKEN");
-      if (!host || !Number.isInteger(port) || !threadId || !token) {
-        throw new Error("MCP server config is missing dynamic tool bridge env");
-      }
-
       const controller = new AbortController();
       const bridgeCall = callDynamicToolBridge({
+        ...dynamicToolBridgeAddress(),
         callId: "cancelled-tool-call",
-        host,
-        port,
-        threadId,
-        token,
         tool: "update_environment_directory",
         toolArguments: {},
         signal: controller.signal,
@@ -5965,6 +5967,92 @@ describe("acp bridge: work the agent starts on its own", () => {
       vi.useRealTimers();
     }
   });
+
+  it.each(["tool response", "interrupt"])(
+    "keeps the agent turn open with a pending dynamic tool until %s",
+    async (outcome) => {
+      const tool = "lookup_status";
+      const { providerThreadId } = await startThread({
+        dynamicTools: [
+          {
+            name: tool,
+            description: "Look up the current status.",
+            inputSchema: { type: "object", properties: {} },
+          },
+        ],
+      });
+      await runPromptedTurn(providerThreadId, "echo-mcp-server-config");
+      const address = dynamicToolBridgeAddress();
+
+      vi.useFakeTimers({ toFake: [...FAKED_TIMERS] });
+      const controller = new AbortController();
+      try {
+        await runPromptedTurn(providerThreadId, "then-unprompted-stream");
+        await waitForTurnStartedCount(3);
+        await waitFor(
+          () => agentMessageTexts().find((text) => text === " unprompted two"),
+          "final unprompted output",
+        );
+        const bridgeCall = callDynamicToolBridge({
+          ...address,
+          callId: "lookup-status-call",
+          tool,
+          toolArguments: {},
+          signal: controller.signal,
+        }).catch((error) => error);
+        const forwarded = await waitFor(
+          () =>
+            output.messages.find(
+              (message) => message.method === "item/tool/call",
+            ),
+          "forwarded dynamic tool call",
+        );
+
+        if (outcome === "interrupt") {
+          await stopThread(providerThreadId);
+          await expect(bridgeCall).resolves.toMatchObject({ ok: false });
+          expect(output.messages).toContainEqual(
+            expect.objectContaining({
+              method: "notifications/cancelled",
+              params: { requestId: forwarded.id },
+            }),
+          );
+          expect(turnStatuses()).toEqual([
+            "completed",
+            "completed",
+            "interrupted",
+          ]);
+        } else {
+          await vi.advanceTimersByTimeAsync(10_000);
+          expect(turnStatuses()).toEqual(["completed", "completed"]);
+
+          handleLine(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: forwarded.id,
+              result: {
+                success: true,
+                contentItems: [{ type: "inputText", text: "ready" }],
+              },
+            }),
+          );
+          await expect(bridgeCall).resolves.toMatchObject({
+            ok: true,
+            content: "ready",
+          });
+          await vi.advanceTimersByTimeAsync(5_000);
+          expect(turnStatuses()).toEqual([
+            "completed",
+            "completed",
+            "completed",
+          ]);
+        }
+      } finally {
+        controller.abort();
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("opens a turn for a compaction the agent starts on its own and keeps it open until the compaction ends", async () => {
     const { providerThreadId } = await startThread();
