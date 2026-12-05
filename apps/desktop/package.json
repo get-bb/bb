@@ -39,7 +39,7 @@
     "bb-app": "workspace:*",
     "electron-updater": "^6.8.11",
     "semver": "^7.8.6",
-    "ws": "^8.22.1",
+    "ws": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
