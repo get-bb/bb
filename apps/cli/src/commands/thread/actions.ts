@@ -12,7 +12,11 @@ import { threadEnvironmentUnavailableApiErrorSchema } from "@bb/server-contract"
 import { action, CliExitError } from "../../action.js";
 import { createCliBbSdk } from "../../client.js";
 import { outputJson, reportOperation } from "../../command-result.js";
-import { requireTextInput, TEXT_FILE_HELP_SUFFIX } from "../../text-input.js";
+import {
+  requireTextInput,
+  resolveTextInput,
+  TEXT_FILE_HELP_SUFFIX,
+} from "../../text-input.js";
 import {
   BbHttpError,
   type ThreadRetryResult,
@@ -106,6 +110,13 @@ interface ThreadTellCommandOptions {
 interface ThreadActionOptions {
   self?: boolean;
   json?: boolean;
+}
+
+interface ThreadMcpSignInOptions extends ThreadActionOptions {
+  server: string;
+  scope?: string;
+  callbackUrlFile?: string;
+  status?: boolean;
 }
 
 interface ThreadRetryCommandOptions {
@@ -729,6 +740,112 @@ export function registerActionsCommands(
         }),
       );
   }
+
+  parent
+    .command("mcp-sign-in [id]")
+    .description(
+      "Sign in to an MCP server that the thread's agent says needs it",
+    )
+    .requiredOption(
+      "--server <name>",
+      "MCP server name, as the notice names it",
+    )
+    .option(
+      "--scope <id>",
+      "Registration scope from the notice, when the agent registers this server name in more than one scope",
+    )
+    .option(
+      "--callback-url-file <path>",
+      "Finish with the address the browser ended on, read from a file; use - to read stdin, so it stays out of shell history",
+    )
+    .option("--status", "Report whether the sign-in has finished")
+    .option("--self", "Target the current thread (from BB_THREAD_ID)")
+    .option("--json", "Print machine-readable JSON output")
+    .action(
+      action(async (id: string | undefined, opts: ThreadMcpSignInOptions) => {
+        const threadId = requireThreadIdOrSelf(id, opts);
+        const server = opts.server.trim();
+        const scope = opts.scope?.trim() || null;
+        const sdk = createCliBbSdk(getUrl());
+        const callbackUrl = await resolveTextInput({
+          file: opts.callbackUrlFile,
+          fileLabel: "--callback-url-file",
+          inline: undefined,
+          inlineLabel: "--callback-url-file",
+        });
+        if (callbackUrl !== undefined || opts.status === true) {
+          const result = await sdk.threads.experimental_mcpSignIn.complete({
+            threadId,
+            server,
+            scope,
+            ...(callbackUrl === undefined
+              ? {}
+              : { callbackUrl: callbackUrl.trim() }),
+          });
+          if (outputJson(opts, { ...result, threadId, server })) {
+            return;
+          }
+          console.log(
+            result.signedIn
+              ? `Signed in to ${server} on thread ${threadId}`
+              : `Not signed in to ${server} yet`,
+          );
+          return;
+        }
+        const result = await sdk.threads.experimental_mcpSignIn.start({
+          threadId,
+          server,
+          scope,
+        });
+        if (outputJson(opts, { ...result, threadId, server })) {
+          return;
+        }
+        if (result.authorizationUrl === null) {
+          console.log(`Already signed in to ${server} on thread ${threadId}`);
+          return;
+        }
+        console.log(result.authorizationUrl);
+        console.log(mcpSignInNextSteps({ threadId, server, scope }));
+      }),
+    );
+}
+
+const SAFE_SHELL_ARG = /^[\w@%+=:,./-]+$/u;
+
+function shellArg(value: string): string {
+  if (SAFE_SHELL_ARG.test(value)) return value;
+  return process.platform === "win32"
+    ? `'${value.replaceAll("'", "''")}'`
+    : `'${value.replaceAll("'", "'\\''")}'`;
+}
+
+function clipboardPasteCommand(): string {
+  if (process.platform === "darwin") return "pbpaste";
+  if (process.platform === "win32") return "Get-Clipboard";
+  return "wl-paste";
+}
+
+function mcpSignInNextSteps(args: {
+  threadId: string;
+  server: string;
+  scope: string | null;
+}): string {
+  const command = [
+    "bb thread mcp-sign-in",
+    shellArg(args.threadId),
+    "--server",
+    shellArg(args.server),
+    ...(args.scope === null ? [] : ["--scope", shellArg(args.scope)]),
+  ].join(" ");
+  return [
+    "Open the address above and approve access.",
+    `If the browser runs on the thread's machine, sign-in finishes on its own. Check with:`,
+    `  ${command} --status`,
+    "Otherwise copy the address the browser ended on (the page may not load), then either pipe it from the clipboard:",
+    `  ${clipboardPasteCommand()} | ${command} --callback-url-file -`,
+    "or save it to a file and run:",
+    `  ${command} --callback-url-file callback-url.txt`,
+  ].join("\n");
 }
 
 async function postThreadMessage(

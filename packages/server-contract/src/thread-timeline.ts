@@ -206,11 +206,19 @@ export type TimelineNonOperationSystemRow = z.infer<
   typeof timelineNonOperationSystemRowSchema
 >;
 
+export const timelineMcpSignInSchema = z.object({
+  server: z.string(),
+  scope: z.string().nullable(),
+  bbSignIn: z.boolean(),
+});
+export type TimelineMcpSignIn = z.infer<typeof timelineMcpSignInSchema>;
+
 export const timelineGenericOperationSystemRowSchema =
   timelineSystemRowBaseSchema.extend({
     systemKind: z.literal("operation"),
     operationKind: timelineGenericSystemOperationKindSchema,
     reasoningId: z.string().optional(),
+    mcpSignIn: timelineMcpSignInSchema.optional(),
     completedAt: z.number().nullable(),
     ...timelineContentDeferredField,
   });

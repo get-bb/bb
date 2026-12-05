@@ -55,7 +55,7 @@ answer `-32601`, unknown notifications are ignored, unknown capability fields
 pass through. Bridges version with their plugin, not with the daemon.
 
 Handshake capabilities are **session-behavior facts** (`sessionRestore`,
-`threadArchive`, `threadRename`, `threadGoalClear`, `fork`,
+`threadArchive`, `threadRename`, `threadGoalClear`, `mcpSignIn`, `fork`,
 `approvalEnforcedBy`, `grammarVersions`, `steerMode`, `skills`). They are
 reported by the code that implements them, so they cannot drift from
 behavior. The runtime never sends a capability-gated method to a bridge that
@@ -612,6 +612,38 @@ content.
    and settles the item through its normal notification (`taskStatus:
    "stopped"`); the request does not settle it. Omit the flag when the
    provider has no per-task stop, and core hides the Stop control.
+7. A bridge that advertises `mcpSignIn` runs MCP OAuth sign-in for a server
+   it reported with `provider.warning` `mcpSignIn: {server, scope?, bbSignIn?}`.
+   Set `bbSignIn: true` only when this session's provider can run the flow
+   end to end: correlate the outcome with the attempt, target the scope, and
+   report a live connected state. Without it, core shows the notice and its
+   details, with no Sign in control. Set `scope` only when the provider
+   registers the same server name in more than one scope (Codex's
+   `environmentId`); omit it for the default registration.
+   `thread/mcpSignIn/start {threadId, providerThreadId, server, scope}` starts the
+   provider's own flow and answers `{authorizationUrl}`, or
+   `{authorizationUrl: null}` when the server is already signed in. The
+   provider keeps its tokens; the redirect goes to the provider's loopback
+   listener on the bridge's machine.
+   `thread/mcpSignIn/complete {threadId, providerThreadId, server, scope,
+   callbackUrl?}` answers `{signedIn}`. `scope` is the notice's scope or null; a
+   bridge refuses a non-null scope it can't target or the provider doesn't
+   list. With `callbackUrl` (the address a
+   browser on another device ended on), the bridge validates it against the
+   started sign-in's redirect URI and state, loopback only, and delivers it.
+   Without it, the bridge only reports whether a sign-in finished, as when the
+   browser ran on the bridge's machine. Refusals are JSON-RPC errors whose
+   message the user sees; `-32602` means the address does not belong to this
+   sign-in. A bridge that can't learn the provider's outcome bounds the wait and
+   answers a status check with an error once it gives up, after checking the
+   provider's state once more. Never log or persist `callbackUrl`. The bridge
+   recorder decides by method, not by content: it records every
+   `thread/mcpSignIn/*` request and reply, Codex's `mcpServer/oauth/login`
+   and its reply and `mcpServer/oauthLogin/completed`, and Claude Code's
+   `mcp_authenticate` and `mcp_oauth_callback_url` control requests and
+   replies as a stub of the method or subtype, the id, ok or error, and a
+   numeric error code; a reply's stub names the request it answers. The payload is never recorded. Other lines are
+   recorded as sent.
 
 ## Ordering guarantees
 

@@ -24,6 +24,7 @@ describe("handshake", () => {
       threadArchive: false,
       threadRename: false,
       threadGoalClear: false,
+      mcpSignIn: false,
       fork: "none",
       approvalEnforcedBy: "runtime",
     });

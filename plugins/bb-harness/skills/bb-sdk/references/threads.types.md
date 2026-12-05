@@ -338,6 +338,27 @@
 }
 ```
 
+### ThreadMcpSignInCompleteArgs
+
+```ts
+{
+  callbackUrl?: string;
+  scope?: string | null;
+  server: string;
+  threadId: string;
+}
+```
+
+### ThreadMcpSignInStartArgs
+
+```ts
+{
+  scope?: string | null;
+  server: string;
+  threadId: string;
+}
+```
+
 ### ThreadMessageArgs
 
 ```ts

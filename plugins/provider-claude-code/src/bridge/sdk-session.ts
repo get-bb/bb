@@ -15,9 +15,11 @@ import {
   type SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
+  experimental_compareVersions as compareVersions,
   experimental_isProviderBridgeRecording,
   experimental_recordProviderChildIo,
 } from "@get-bb/plugin-sdk/provider-bridge";
+import { z } from "zod";
 import type { ClaudePermissionMode } from "../interactive-contract.js";
 import {
   isMissingClaudeCliMessage,
@@ -163,6 +165,46 @@ function buildSdkPermissionOptions(
   };
 }
 
+interface ClaudeMcpAuthControls {
+  mcpAuthenticate(serverName: string): Promise<unknown>;
+  mcpSubmitOAuthCallbackUrl(
+    serverName: string,
+    callbackUrl: string,
+  ): Promise<unknown>;
+}
+
+const claudeMcpAuthenticateReplySchema = z
+  .object({
+    authUrl: z.string().optional(),
+    requiresUserAction: z.boolean().optional(),
+  })
+  .passthrough();
+
+export const CLAUDE_CODE_MCP_SIGN_IN_MIN_VERSION = "2.1.63";
+
+function claudeCodeVersionSupportsMcpSignIn(version: string | null): boolean {
+  return (
+    version !== null &&
+    /^\d+\.\d+\.\d+/u.test(version) &&
+    compareVersions(version, CLAUDE_CODE_MCP_SIGN_IN_MIN_VERSION) >= 0
+  );
+}
+
+const claudeInitializeVersionSchema = z
+  .object({ claude_code_version: z.string().optional() })
+  .passthrough();
+
+function hasMcpAuthControls(
+  query: Query,
+): query is Query & ClaudeMcpAuthControls {
+  return (
+    "mcpAuthenticate" in query &&
+    typeof query.mcpAuthenticate === "function" &&
+    "mcpSubmitOAuthCallbackUrl" in query &&
+    typeof query.mcpSubmitOAuthCallbackUrl === "function"
+  );
+}
+
 export class SdkSession {
   private query: Query | undefined;
   private sessionId: string | undefined;
@@ -175,6 +217,7 @@ export class SdkSession {
   private readonly completion: Promise<void>;
   private complete: (() => void) | null = null;
   private stderrTail = "";
+  private claudeCodeVersion: string | null = null;
 
   constructor(
     private readonly options: SdkSessionOptions,
@@ -211,6 +254,75 @@ export class SdkSession {
 
   async mcpServerStatus(): Promise<McpServerStatus[]> {
     return this.query ? this.query.mcpServerStatus() : [];
+  }
+
+  supportsMcpSignIn(): boolean {
+    return (
+      this.query !== undefined &&
+      hasMcpAuthControls(this.query) &&
+      claudeCodeVersionSupportsMcpSignIn(this.claudeCodeVersion)
+    );
+  }
+
+  async resolveMcpSignInSupport(): Promise<
+    "supported" | "unsupported" | "version-unknown"
+  > {
+    const query = this.query;
+    if (query === undefined || !hasMcpAuthControls(query)) {
+      return "unsupported";
+    }
+    if (this.claudeCodeVersion === null) {
+      const initialized = claudeInitializeVersionSchema.safeParse(
+        await query.initializationResult().catch(() => null),
+      );
+      if (
+        initialized.success &&
+        initialized.data.claude_code_version !== undefined
+      ) {
+        this.claudeCodeVersion = initialized.data.claude_code_version;
+      }
+    }
+    if (this.claudeCodeVersion === null) return "version-unknown";
+    return claudeCodeVersionSupportsMcpSignIn(this.claudeCodeVersion)
+      ? "supported"
+      : "unsupported";
+  }
+
+  async authenticateMcpServer(
+    serverName: string,
+  ): Promise<{ authUrl: string | null }> {
+    const query = this.requireMcpAuthControls();
+    const reply = claudeMcpAuthenticateReplySchema.parse(
+      (await query.mcpAuthenticate(serverName)) ?? {},
+    );
+    return {
+      authUrl:
+        reply.requiresUserAction === true && reply.authUrl !== undefined
+          ? reply.authUrl
+          : null,
+    };
+  }
+
+  async submitMcpOAuthCallbackUrl(
+    serverName: string,
+    callbackUrl: string,
+  ): Promise<void> {
+    const query = this.requireMcpAuthControls();
+    await query.mcpSubmitOAuthCallbackUrl(serverName, callbackUrl);
+  }
+
+  async reconnectMcpServer(serverName: string): Promise<void> {
+    if (!this.query) {
+      throw new Error("Claude SDK session is not running");
+    }
+    await this.query.reconnectMcpServer(serverName);
+  }
+
+  private requireMcpAuthControls(): Query & ClaudeMcpAuthControls {
+    if (!this.query || !hasMcpAuthControls(this.query)) {
+      throw new Error("This Claude Agent SDK cannot sign in to MCP servers");
+    }
+    return this.query;
   }
 
   async stopTask(taskId: string): Promise<void> {
@@ -479,6 +591,7 @@ export class SdkSession {
       for await (const message of q) {
         if (message.type === "system" && message.subtype === "init") {
           sessionAnnounced = true;
+          this.claudeCodeVersion = message.claude_code_version ?? null;
         }
         if (sessionAnnounced) this.captureSessionId(message);
         this.onMessage(message);

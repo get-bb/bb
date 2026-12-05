@@ -7,6 +7,8 @@ import {
   runtimePermissionScopeValues,
   threadBackgroundTaskStopParamsSchema as canonicalThreadBackgroundTaskStopParamsSchema,
   threadDiscardParamsSchema as canonicalThreadDiscardParamsSchema,
+  threadMcpSignInCompleteParamsSchema as canonicalThreadMcpSignInCompleteParamsSchema,
+  threadMcpSignInStartParamsSchema as canonicalThreadMcpSignInStartParamsSchema,
   threadForkParamsSchema as canonicalThreadForkParamsSchema,
   threadResumeParamsSchema as canonicalThreadResumeParamsSchema,
   threadStartParamsSchema as canonicalThreadStartParamsSchema,
@@ -171,6 +173,14 @@ const claudeCodeCommandSchema = z.discriminatedUnion("method", [
     params: canonicalThreadBackgroundTaskStopParamsSchema,
   }),
   z.object({
+    method: z.literal("thread/mcpSignIn/start"),
+    params: canonicalThreadMcpSignInStartParamsSchema,
+  }),
+  z.object({
+    method: z.literal("thread/mcpSignIn/complete"),
+    params: canonicalThreadMcpSignInCompleteParamsSchema,
+  }),
+  z.object({
     method: z.literal("skills/configure"),
     params: skillsConfigureParamsSchema,
   }),
@@ -197,6 +207,14 @@ export type ThreadStopParams = z.infer<typeof canonicalThreadStopParamsSchema>;
 
 export type ThreadBackgroundTaskStopParams = z.infer<
   typeof canonicalThreadBackgroundTaskStopParamsSchema
+>;
+
+export type ThreadMcpSignInStartParams = z.infer<
+  typeof canonicalThreadMcpSignInStartParamsSchema
+>;
+
+export type ThreadMcpSignInCompleteParams = z.infer<
+  typeof canonicalThreadMcpSignInCompleteParamsSchema
 >;
 
 const claudeCodeCommandMethods = new Set<string>(

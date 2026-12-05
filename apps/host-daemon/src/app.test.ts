@@ -295,6 +295,12 @@ function createFakeRuntime(): AgentRuntime {
     async stopBackgroundTask() {
       return { stopped: true };
     },
+    async startMcpSignIn() {
+      return { authorizationUrl: null };
+    },
+    async completeMcpSignIn() {
+      return { signedIn: true };
+    },
     async renameThread() {},
     async archiveThread() {},
     async unarchiveThread() {},

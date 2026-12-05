@@ -89,6 +89,7 @@ interface CodexEventTranslationState {
   retryErrorsByTurnKey: Map<string, CodexRetryErrorContext>;
   runningCommandsByThreadId: Map<string, Map<string, CodexRunningCommand>>;
   mcpServersNeedingSignIn: Set<string>;
+  bbMcpSignIn: boolean;
 }
 
 export function createCodexEventTranslationState(): CodexEventTranslationState {
@@ -99,7 +100,15 @@ export function createCodexEventTranslationState(): CodexEventTranslationState {
     retryErrorsByTurnKey: new Map(),
     runningCommandsByThreadId: new Map(),
     mcpServersNeedingSignIn: new Set(),
+    bbMcpSignIn: false,
   };
+}
+
+export function setCodexBbMcpSignIn(
+  state: CodexEventTranslationState,
+  supported: boolean,
+): void {
+  state.bbMcpSignIn = supported;
 }
 
 export function beginCodexBackgroundCommandStop(
@@ -1669,26 +1678,45 @@ export function translateCodexEventToDeltas(
       ];
     case "mcpServer/startupStatus/updated": {
       const { name, status, error, failureReason } = handledEvent.params;
+      const scope = handledEvent.params.environmentId ?? null;
+      const registration = `${scope ?? ""}\u0000${name}`;
       if (status === "ready") {
-        state.mcpServersNeedingSignIn.delete(name);
+        state.mcpServersNeedingSignIn.delete(registration);
         return [];
       }
       if (
         status !== "failed" ||
         (failureReason !== "reauthenticationRequired" &&
           !(error ?? "").includes("mcp login")) ||
-        state.mcpServersNeedingSignIn.has(name)
+        state.mcpServersNeedingSignIn.has(registration)
       ) {
         return [];
       }
-      state.mcpServersNeedingSignIn.add(name);
+      state.mcpServersNeedingSignIn.add(registration);
+      if (!state.bbMcpSignIn) {
+        return [
+          {
+            kind: "provider.warning",
+            category: "general",
+            summary: `MCP server "${name}" needs you to sign in again`,
+            details: `Run codex mcp login ${name} on the machine running this thread, then send a message.`,
+            mcpSignIn: { server: name },
+          },
+        ];
+      }
       return [
         {
           kind: "provider.warning",
           category: "general",
-          summary: `MCP server "${name}" needs you to sign in again`,
-          details: `Run codex mcp login ${name} on the machine running this thread, then send a message.`,
-          mcpSignIn: { server: name },
+          summary:
+            scope === null
+              ? `MCP server "${name}" needs you to sign in again`
+              : `MCP server "${name}" in environment "${scope}" needs you to sign in again`,
+          details: `If Sign in doesn't work, run codex mcp login ${name} on the machine running this thread, then send a message.`,
+          mcpSignIn:
+            scope === null
+              ? { server: name, bbSignIn: true }
+              : { server: name, scope, bbSignIn: true },
         },
       ];
     }
