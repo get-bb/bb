@@ -242,6 +242,30 @@ export function getRelativeHostPath({
   return candidateSegments.slice(rootSegments.length).join("/");
 }
 
+export function rerootHostPath({
+  path,
+  fromRoot,
+  toRoot,
+}: {
+  path: string;
+  fromRoot: string;
+  toRoot: string;
+}): string | null {
+  const relativePath = getRelativeHostPath({
+    rootPath: fromRoot,
+    candidatePath: path,
+  });
+  if (
+    relativePath === null ||
+    (relativePath.includes("\\") && isWindowsHostPath(toRoot)) ||
+    (isHostPathWithin({ rootPath: fromRoot, candidatePath: toRoot }) &&
+      isHostPathWithin({ rootPath: toRoot, candidatePath: path }))
+  ) {
+    return null;
+  }
+  return joinHostPath({ rootPath: toRoot, relativePath });
+}
+
 export function getRelativeHostPathSegments(path: string): string[] | null {
   if (
     path.length === 0 ||

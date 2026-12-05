@@ -410,6 +410,10 @@ to another persistent machine, points every machine and app at it, and keeps the
 old computer running as a regular machine. Worktrees, thread storage, and
 checkouts stay on the machines that own them.
 
+When bb starts after a move or manual import, it updates stored plugin paths
+under the old data directory to use paths in the new data directory. This
+includes git plugin checkouts copied from Windows to Linux or macOS.
+
   bb server move --to <id-or-name>        Stop all work and move the server
     --check                               Print the checklist and stop
     --address <url>                       New server address (direct setups)

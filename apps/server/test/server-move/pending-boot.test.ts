@@ -3,10 +3,12 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  createPluginArtifact,
   getAppSettings,
+  getPluginArtifact,
   getHost,
   noopNotifier,
   setAppSettings,
@@ -145,6 +147,127 @@ function rootDirOf(db: DbConnection, pluginId: string): string | undefined {
 }
 
 describe("imported server boot", () => {
+  it("loads a git plugin after importing Windows server data", () =>
+    withTestHarness(async ({ config, db, pluginService }) => {
+      const sourceDataDir = "D:\\source\\bb-data";
+      const commit = "a".repeat(40);
+      const checkoutParts = [
+        "plugins",
+        "cache",
+        "git",
+        "example.test",
+        "fixture",
+        commit,
+      ];
+      const oldCheckout = win32.join(sourceDataDir, ...checkoutParts);
+      const oldRoot = win32.join(oldCheckout, "extension");
+      const newCheckout = join(config.dataDir, ...checkoutParts);
+      const newRoot = join(newCheckout, "extension");
+      await mkdir(join(newRoot, "dist"), { recursive: true });
+      await writeFile(
+        join(newRoot, "package.json"),
+        JSON.stringify({
+          name: "bb-plugin-fixture",
+          version: "1.0.0",
+          type: "module",
+          bb: {
+            name: "Fixture",
+            description: "Server move test plugin.",
+            branding: { icon: "Zap" },
+            server: "./dist/server.js",
+          },
+        }),
+      );
+      await writeFile(
+        join(newRoot, "dist", "server.js"),
+        "export default function () {}",
+      );
+      const url = "https://example.test/fixture.git";
+      createPluginArtifact(db, {
+        id: "fixture-artifact",
+        pluginId: "fixture",
+        sourceKind: "git",
+        npmResolvedVersion: null,
+        gitResolvedCommit: commit,
+        gitCheckoutRoot: oldCheckout,
+        path: oldRoot,
+        integrity: null,
+        contentHash: null,
+        validationResult: "valid",
+        validatedAt: 1,
+      });
+      upsertInstalledPlugin(db, {
+        id: "fixture",
+        source: `git:${url}`,
+        provenance: { kind: "direct" },
+        sourceIntent: {
+          kind: "git",
+          url,
+          subdirectory: "extension",
+          selector: { kind: "ref", ref: "main", refKind: "branch" },
+        },
+        exactResolution: { kind: "git", commit },
+        updateState: {
+          lastCheckAt: null,
+          availableCompatibleVersion: null,
+          newestIncompatibleVersion: null,
+          statusDetail: null,
+        },
+        activeArtifactId: "fixture-artifact",
+        rootDir: oldRoot,
+        version: "1.0.0",
+        enabled: true,
+      });
+      const registrationDir = join(
+        config.dataDir,
+        "plugins",
+        "snapshots",
+        "fixture",
+        "1",
+      );
+      await mkdir(registrationDir, { recursive: true });
+      const registrationPath = join(
+        registrationDir,
+        "previous-registration.json",
+      );
+      const sourcePath = win32.join(sourceDataDir, "plugins", "local");
+      await writeFile(
+        registrationPath,
+        JSON.stringify({ rootDir: oldRoot, sourcePath }),
+      );
+
+      await writeServerImportFile(
+        config.dataDir,
+        moveMarker({
+          sourceDataDir,
+          importedEntries: ["bb.db", "plugins/cache", "plugins/snapshots"],
+        }),
+      );
+      await applyServerImportAtBoot({
+        dataDir: config.dataDir,
+        db,
+        logger: testLogger,
+        now: 1,
+      });
+      await pluginService.reload("fixture");
+
+      expect.soft(pluginService.list()).toContainEqual(
+        expect.objectContaining({
+          id: "fixture",
+          status: "running",
+          rootDir: newRoot,
+        }),
+      );
+      expect.soft(getPluginArtifact(db, "fixture-artifact")).toMatchObject({
+        gitCheckoutRoot: newCheckout,
+        path: newRoot,
+      });
+      expect(JSON.parse(await readFile(registrationPath, "utf8"))).toEqual({
+        rootDir: newRoot,
+        sourcePath: join(config.dataDir, "plugins", "local"),
+      });
+    }));
+
   it("applies fixups once to a real migrated database and keeps a move pending", async ({
     skip,
   }) => {
@@ -295,13 +418,7 @@ describe("imported server boot", () => {
     }
   });
 
-  it("finishes a manual import at boot and removes the marker, even with the serverMove experiment off", async ({
-    skip,
-  }) => {
-    skip(
-      process.platform === "win32",
-      "server moves only target macOS and Linux",
-    );
+  it("finishes a manual import at boot and removes the marker, even with the serverMove experiment off", async () => {
     const { dataDir, db } = await openImportedDataDir();
     try {
       await writeFile(join(dataDir, "host-id"), "host-new\n");
@@ -321,7 +438,9 @@ describe("imported server boot", () => {
       });
 
       expect(existsSync(join(dataDir, SERVER_IMPORT_FILE_NAME))).toBe(false);
-      expect(rootDirOf(db, "tasks")).toBe(`${dataDir}/plugins/npm/tasks`);
+      expect(rootDirOf(db, "tasks")).toBe(
+        join(dataDir, "plugins", "npm", "tasks"),
+      );
       expect(getHost(db, "host-new")?.machineProviderId).toBeNull();
       expect(getHost(db, "host-old")?.machineProviderId).toBe("manual");
       expect(getAppSettings(db).machineServerUrl).toBeNull();
