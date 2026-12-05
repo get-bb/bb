@@ -281,7 +281,7 @@ export type NavigateCall =
   | {
       method: "toPluginPanel";
       path: string;
-      options?: { subPath?: string; replace?: boolean };
+      options?: Parameters<BbNavigate["toPluginPanel"]>[1];
     }
   | {
       method: "toCompose";

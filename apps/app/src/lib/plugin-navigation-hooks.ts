@@ -182,7 +182,13 @@ function createBbNavigate(
         ...(options?.subPath !== undefined ? { subPath: options.subPath } : {}),
       });
       onNavigate?.();
-      void navigate(route, options?.replace ? { replace: true } : undefined);
+      void navigate(
+        {
+          pathname: route,
+          search: new URLSearchParams(options?.experimental_search).toString(),
+        },
+        options?.replace ? { replace: true } : undefined,
+      );
     },
     toCompose(options) {
       const { isCompact, navigate, onNavigate, store } = latest();

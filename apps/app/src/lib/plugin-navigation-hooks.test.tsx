@@ -12,6 +12,7 @@ import { createStore, Provider as JotaiProvider } from "jotai";
 import {
   MemoryRouter,
   useLocation,
+  useNavigate,
   useNavigationType,
   type Location,
   type NavigationType,
@@ -83,13 +84,14 @@ function renderNavigate({
     );
   }
   function LocationProbe() {
+    const navigate = useNavigate();
     const location = useLocation();
     const navigationType = useNavigationType();
     if (locations.at(-1)?.key !== location.key) {
       locations.push(location);
       navigationTypes.push(navigationType);
     }
-    return null;
+    return <button onClick={() => void navigate(-1)}>Back</button>;
   }
   let composeProjectId: string | null = null;
   function ComposeProjectProbe() {
@@ -138,6 +140,51 @@ function renderNavigate({
 function href(location: Location): string {
   return `${location.pathname}${location.hash}`;
 }
+
+describe("toPluginPanel", () => {
+  it("keeps panel filters out of the pathname and walks push/replace history", () => {
+    const { navigate, locations, navigationTypes } = renderNavigate();
+    const filter = new URLSearchParams({ q: "A+B & C#?/%", source: "作者" });
+    act(() =>
+      navigate().toPluginPanel("browse", {
+        subPath: "entry/a?b",
+        experimental_search: filter.toString(),
+      }),
+    );
+    expect(locations.at(-1)).toMatchObject({
+      pathname: "/plugins/demo/browse/entry/a%3Fb",
+      search: `?${filter}`,
+      hash: "",
+    });
+    act(() =>
+      navigate().toPluginPanel("browse", {
+        subPath: "entry/a?b",
+        experimental_search: "?q=updated",
+        replace: true,
+      }),
+    );
+    act(() => navigate().toPluginPanel("browse"));
+    expect(locations.at(-1)).toMatchObject({
+      pathname: "/plugins/demo/browse",
+      search: "",
+    });
+    const back = screen.getByRole("button", { name: "Back" });
+    fireEvent.click(back);
+    expect(locations.at(-1)).toMatchObject({
+      pathname: "/plugins/demo/browse/entry/a%3Fb",
+      search: "?q=updated",
+    });
+    fireEvent.click(back);
+    expect(locations.at(-1)?.pathname).toBe("/plugins/demo/home");
+    expect(navigationTypes.slice(1)).toEqual([
+      "PUSH",
+      "REPLACE",
+      "PUSH",
+      "POP",
+      "POP",
+    ]);
+  });
+});
 
 describe("useBbNavigate thread and settings locations", () => {
   it("starts the destination detail and timeline on click before the thread view mounts", () => {

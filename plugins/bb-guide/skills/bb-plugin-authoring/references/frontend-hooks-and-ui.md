@@ -50,7 +50,7 @@ shortcuts, actionShortcuts, registerChoiceHandler, registerActionHandler }`
   option index, `submit`/`previous`/`next`/`cancel` action shortcuts (they also
   fire in text fields inside `data-question-form`), and handlers for both.
   bb's own and the registry's `question-form` use it.
-- `useBbNavigate()` → `{ toThread(id, options?), toProject(id), toPluginPanel(path, { subPath?, replace? }?),
+- `useBbNavigate()` → `{ toThread(id, options?), toProject(id), toPluginPanel(path, { subPath?, replace?, experimental_search? }?),
 toCompose({ initialPrompt?, focusPrompt?, split? }?), openUrl(url), experimental_openFilePreview(options),
 experimental_openFileExternally(options), experimental_openTerminal({ terminalId }), experimental_toSettings(target?),
 experimental_toPluginManagement(pluginId), experimental_threadHref(id, options?), experimental_settingsHref(target?) }`; see [frontend-navigation.md](frontend-navigation.md).
