@@ -3,6 +3,18 @@
 First-party plugin for ACP (Agent Client Protocol) agent providers: Grok Build,
 opencode, omp, Hermes Agent, Antigravity and fx.
 
+Antigravity usage appears for the selected machine when `agy` is installed and
+signed in (`agy acp --login`). BB runs the headless
+`agy -p /usage --output-format json` command, which creates no agent turn.
+It reports each model group's quota consumption and reset times through the
+Provider usage panel, `bb settings usage --json`, and
+`bb.sdk.system.usageLimits({ hostId, providerId: "acp-antigravity" })`.
+The CLI owns authentication; BB does not read Google credentials or call
+undocumented quota endpoints. A signed-out CLI shows as signed out. Other
+failures show the CLI's error and are never zero consumption. A custom entry
+opts in with `providerUsage: true`, and with `dialect: "antigravity"` when its
+command is not named `agy`. Its command must accept the headless usage flags.
+
 OpenCode Go usage appears under OpenCode in the Provider usage panel for the
 selected machine. It reads the official Go endpoint using the machine's OpenCode
 Console account or API credentials and reports the five-hour, weekly, and monthly
