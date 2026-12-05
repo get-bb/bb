@@ -153,9 +153,9 @@ describe("the result of reading a picture", () => {
     expect(result.details).toEqual({ machine: "bee", path: PICTURE.path });
     expect(result.structuredOutput).toMatchObject({
       picture: {
-        mimeType: "image/jpeg",
-        width: 1440,
-        height: 900,
+        mimeType: "image/png",
+        width: 2880,
+        height: 1800,
         bytes: 1_500_000,
         shown: true,
       },

@@ -136,9 +136,9 @@ export function pictureNote(
 
 export function pictureSummary(picture: ReadPicture): PictureSummary {
   return {
-    mimeType: picture.shown?.mimeType ?? picture.mimeType,
-    width: picture.shown?.width ?? picture.width,
-    height: picture.shown?.height ?? picture.height,
+    mimeType: picture.mimeType,
+    width: picture.width,
+    height: picture.height,
     bytes: picture.bytes,
     shown: picture.shown !== null,
   };

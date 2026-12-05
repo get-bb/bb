@@ -800,7 +800,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
   });
   const read = defineTool<typeof readParameters>({
     name: "read",
-    description: `Read a file on a machine. A text file gives its text. A picture (PNG, JPEG, GIF or WebP, told by its bytes) is shown to you as an image, made smaller on the machine to what you can see, with a note on how it was changed; in a script it is shown after the script's output, at most ${PICTURES_PER_MESSAGE} a script, and the script gets its \`picture\` description, not its bytes.`,
+    description: `Read a file on a machine. A text file gives its text. A picture (PNG, JPEG, GIF or WebP, told by its bytes) is shown to you as an image, made smaller on the machine to what you can see, with a note on how it was changed; in a script it is shown after the script's output, at most ${PICTURES_PER_MESSAGE} a script, and the script gets the note as \`content\` and the file's type, size and whether it was shown as \`picture\`, never its bytes.`,
     parameters: readParameters,
     replay: "safe",
     structuredOutputSchema: obj({
