@@ -1587,6 +1587,9 @@ export type PluginProviderModelCatalogScope = "host" | "workspace";
 /** See {@link PluginProviderDeclaration.completedTurnDisplay}. */
 export type PluginProviderCompletedTurnDisplay = "collapse" | "flat";
 
+/** See {@link PluginProviderDeclaration.experimental_activeTurnDisplay}. */
+export type PluginProviderActiveTurnDisplay = "rows" | "rollup";
+
 /**
  * One cold-cache fallback model. The provider's live `model/list` result is
  * the only real model source; this list stands in only while no probe has
@@ -1730,6 +1733,16 @@ export interface PluginProviderDeclaration {
    * `bb settings completed-turns`, and that choice wins.
    */
   completedTurnDisplay?: PluginProviderCompletedTurnDisplay;
+  /**
+   * How the thread timeline shows this provider's turn while it runs.
+   * `"rows"` (the default) shows each piece of work as it happens, with
+   * consecutive work of one kind bundled into a row the timeline opens.
+   * `"rollup"` folds the work since the agent last spoke into one closed
+   * row whose title is the row the agent is working on now, so it changes in
+   * place as the agent moves on; opening it shows the rows. A finished turn
+   * is shown as {@link completedTurnDisplay} says either way.
+   */
+  experimental_activeTurnDisplay?: PluginProviderActiveTurnDisplay;
   // -------------------------------------------------------------------------
   // Target-state declaration fields (docs/provider-plugin-api.md §1). Each is
   // validated and carried on the normalized declaration; WS2a projects them

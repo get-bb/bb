@@ -12,7 +12,11 @@ import {
 import type { ComponentProps, CSSProperties } from "react";
 import { useComposedRefs } from "@radix-ui/react-compose-refs";
 import { TimelineImageGallery } from "./TimelineImageGallery";
-import type { PromptInput, ThreadRuntimeDisplayStatus } from "@bb/domain";
+import type {
+  ActiveTurnDisplay,
+  PromptInput,
+  ThreadRuntimeDisplayStatus,
+} from "@bb/domain";
 import type {
   TimelineParentChange,
   TimelineRow,
@@ -166,6 +170,7 @@ import {
 } from "./TimelineWindowedItems.js";
 
 export interface ThreadTimelineRowsProps {
+  activeTurnDisplay?: ActiveTurnDisplay;
   initialExpanded?: ReadonlySet<string>;
   onEditMessage?: ThreadTimelineEditMessageHandler;
   inlineMessageEditor?: ThreadTimelineInlineMessageEditor;
@@ -543,12 +548,17 @@ function useTimelineSearchExpansionRowIds(
   }, [inheritedRowIds, rows, target, threadId]);
 }
 
-function useTimelineViewRowsCache(): GetTimelineViewRows {
-  const cacheRef = useRef(createTimelineViewRowsCache());
+function useTimelineViewRowsCache(
+  rollUpOpenStep: boolean,
+): GetTimelineViewRows {
+  const cache = useMemo(
+    () => ({ rollUpOpenStep, rows: createTimelineViewRowsCache() }),
+    [rollUpOpenStep],
+  );
   return useCallback<GetTimelineViewRows>(
     (rawRows, options) =>
-      buildTimelineViewRows(rawRows, { ...options, cache: cacheRef.current }),
-    [],
+      buildTimelineViewRows(rawRows, { ...options, cache: cache.rows }),
+    [cache],
   );
 }
 
@@ -2316,11 +2326,15 @@ function ThreadTimelineRowsComponent(props: ThreadTimelineRowsProps) {
 }
 
 function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
-  const getViewRows = useTimelineViewRowsCache();
+  const scopeActive = isRunningThreadRuntimeDisplayStatus(
+    props.threadRuntimeDisplayStatus,
+  );
+  const rollUpOpenStep = scopeActive && props.activeTurnDisplay === "rollup";
+  const getViewRows = useTimelineViewRowsCache(rollUpOpenStep);
   const [windowingMeasurements] = useState(() => new Map<string, number>());
   const rows = useMemo(
-    () => getViewRows(props.timelineRows),
-    [getViewRows, props.timelineRows],
+    () => getViewRows(props.timelineRows, { rollUpOpenStep }),
+    [getViewRows, props.timelineRows, rollUpOpenStep],
   );
   const latestActionableAssistantMessageId = useMemo(
     () => findLastActionableAssistantMessageId(rows),
@@ -2338,9 +2352,6 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
         hasMessageComposer || props.onEditMessage !== undefined,
       ),
     [hasMessageComposer, props.onEditMessage, rows],
-  );
-  const scopeActive = isRunningThreadRuntimeDisplayStatus(
-    props.threadRuntimeDisplayStatus,
   );
   const streamingAssistantMessageId = useMemo(
     () => (scopeActive ? findStreamingAssistantMessageId(rows) : null),

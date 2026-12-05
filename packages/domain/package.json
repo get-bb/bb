@@ -89,6 +89,11 @@
       "types": "./src/provider-fork.ts",
       "default": "./src/provider-fork.ts"
     },
+    "./active-turn-display": {
+      "source": "./src/active-turn-display.ts",
+      "types": "./src/active-turn-display.ts",
+      "default": "./src/active-turn-display.ts"
+    },
     "./completed-turn-display": {
       "source": "./src/completed-turn-display.ts",
       "types": "./src/completed-turn-display.ts",

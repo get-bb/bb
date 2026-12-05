@@ -110,6 +110,7 @@ const EXPECTED_BACKEND_ROOT_TYPE_EXPORTS = [
   "ExperimentalPluginMentionImage",
   "PluginProviderCapabilities",
   "PluginProviderComposerAction",
+  "PluginProviderActiveTurnDisplay",
   "PluginProviderCompletedTurnDisplay",
   "PluginProviderDeclaration",
   "ExperimentalPluginProviderEnvContext",

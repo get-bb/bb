@@ -15,6 +15,7 @@ import {
   CODEMODE_TOOL_NAME,
   createCodemodeExtension,
 } from "@earendil-works/pi-durable/codemode";
+import { obj, opt, str } from "@earendil-works/pi-schema";
 
 export const CODE_MODES = ["code-only", "both", "direct"] as const;
 export type CodeMode = (typeof CODE_MODES)[number];
@@ -152,13 +153,76 @@ export interface CodeModeParts {
 
 export const SCRIPT_TOOL_NAME = CODEMODE_TOOL_NAME;
 
+export const SCRIPT_DESCRIPTION_ARGUMENT = "description";
+export const SCRIPT_DESCRIPTION_MAX_CHARS = 80;
+const SCRIPT_LABEL = { pending: "Running script", completed: "Ran script" };
+const OPTIONS_LINE = "// @options:";
+
+function shortLine(text: string): string | undefined {
+  const line = text.replace(/\s+/gu, " ").trim();
+  if (line.length === 0) {
+    return undefined;
+  }
+  return line.length > SCRIPT_DESCRIPTION_MAX_CHARS
+    ? `${line.slice(0, SCRIPT_DESCRIPTION_MAX_CHARS - 1).trimEnd()}…`
+    : line;
+}
+
+function firstComment(code: string): string | undefined {
+  const lines = code.split("\n").map((line) => line.trim());
+  const start = lines[0]?.startsWith(OPTIONS_LINE) === true ? 1 : 0;
+  const line = lines.slice(start).find((candidate) => candidate.length > 0);
+  if (line === undefined || !line.startsWith("//") || line.startsWith("// @")) {
+    return undefined;
+  }
+  return shortLine(line.slice(2));
+}
+
+export function scriptDescription(
+  args: Record<string, unknown>,
+): string | undefined {
+  const given = args[SCRIPT_DESCRIPTION_ARGUMENT];
+  const said = typeof given === "string" ? shortLine(given) : undefined;
+  if (said !== undefined) {
+    return said;
+  }
+  return typeof args.code === "string" ? firstComment(args.code) : undefined;
+}
+
 export const SCRIPT_PRESENTER: ToolPresenter = {
   ...DEFAULT_TOOL_PRESENTER,
-  presentation: () => ({
-    label: { pending: "Running script", completed: "Ran script" },
-    icon: { glyph: "Code" },
-  }),
+  presentation: (call) => {
+    const description = scriptDescription(call.arguments);
+    return {
+      label:
+        description === undefined
+          ? SCRIPT_LABEL
+          : { pending: description, completed: description },
+      icon: { glyph: "Code" },
+    };
+  },
 };
+
+const scriptParameters = obj(
+  {
+    code: str({ description: "Raw JavaScript source." }),
+    [SCRIPT_DESCRIPTION_ARGUMENT]: opt(
+      str({
+        description: `What this script does, in a few plain words starting with a present participle, like "Reading the config files". At most ${SCRIPT_DESCRIPTION_MAX_CHARS} characters. Shown to the person as the script's title.`,
+      }),
+    ),
+  },
+  { open: true },
+);
+
+function withoutDescription(input: unknown): unknown {
+  if (typeof input !== "object" || input === null) {
+    return input;
+  }
+  const rest: Record<string, unknown> = { ...input };
+  delete rest[SCRIPT_DESCRIPTION_ARGUMENT];
+  return rest;
+}
 
 export function createCodeMode(args: CodeModeArgs): CodeModeParts {
   const sandbox = new LimitedSandbox({
@@ -173,8 +237,13 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
     }
     const limited: ToolRegistration = {
       ...tool,
+      parameters: scriptParameters,
       execute: async (input, api, context) => {
-        const result = await tool.execute(input, api, context);
+        const result = await tool.execute(
+          withoutDescription(input),
+          api,
+          context,
+        );
         args.scripts.ended(api.callId);
         return "kind" in result && result.kind !== undefined
           ? result
