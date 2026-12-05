@@ -4,7 +4,6 @@ import {
 } from "@earendil-works/chord/context";
 import type {
   AssistantMessage,
-  CacheRetention,
   Message,
   Model,
   ModelThinkingLevel,
@@ -31,22 +30,19 @@ import {
   type TaskInspection,
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
+import { CACHE_RETENTION, cacheLifetimeOf } from "./cache-lifetimes.js";
 
 export const IDLE_AFTER_MS = 10 * 60_000;
 export const IDLE_TOKENS = 250_000;
 export const IDLE_SHARE = 0.7;
 export const CACHE_MARGIN_MS = 10 * 60_000;
 export const BACKOFF_MS = 60 * 60_000;
-export const CACHE_RETENTION: CacheRetention = "long";
 export const SUMMARY_ASK = "Write a checkpoint that you will continue from";
 
-const MIN_CACHE_MS = 60 * 60_000;
 const LOOK_AGAIN_MS = 2 * 60_000;
 const RECORDS_KEPT = 20;
 const SUMMARY_ROOM = 16_384;
 const PI_AI_MARGIN = 4_096;
-const HOUR_MS = 60 * 60_000;
-const DAY_MS = 24 * HOUR_MS;
 const MEMO = "bb.cached-summary";
 const CONTEXT = BACKGROUND_CONTEXT;
 
@@ -55,7 +51,7 @@ export const idleCompactionSettings = {
     type: "number" as const,
     label: "Compact a resting thread above this many tokens",
     description:
-      "A thread whose last request was at least this large is summarized about ten minutes after its last answer, while the provider still has it in its cache, so that its next message starts from a small context. On a model with a smaller window the size is at most 70% of the window. 0 turns this off, and with it the hour-long cache the summary is read from. A change applies from the next answer of a thread.",
+      "A thread whose last request was at least this large is summarized about ten minutes after its last answer, while the provider still has it in its cache, so that its next message starts from a small context. Only with a model whose cache is kept long enough for that. On a model with a smaller window the size is at most 70% of the window. 0 turns this off; nothing else changes with it. A change applies from the next answer of a thread.",
     experimental_schema: z.number().int().min(0),
     default: IDLE_TOKENS,
   },
@@ -71,48 +67,19 @@ export function idleTokensOf(value: unknown): number {
     : IDLE_TOKENS;
 }
 
-function extendedOpenAi(id: string): boolean {
-  const name = id.replace(/^openai\//u, "");
-  return name.startsWith("gpt-5") || name.startsWith("gpt-4.1");
+export function cacheLifetimeMs(model: Model<string>): number | undefined {
+  return cacheLifetimeOf(model)?.ttlMs;
 }
 
-const cacheCompatSchema = z
-  .object({
-    supportsLongCacheRetention: z.boolean().optional(),
-    supportsExplicitPromptCacheMode: z.boolean().optional(),
-  })
-  .optional()
-  .catch(undefined);
+export function coldAfterMs(lifetimeMs: number): number {
+  return lifetimeMs - CACHE_MARGIN_MS;
+}
 
-export function cacheLifetimeMs(model: Model<string>): number | undefined {
-  const compat = cacheCompatSchema.parse(model.compat);
-  if (compat?.supportsLongCacheRetention === false) {
-    return undefined;
-  }
-  const openRouter =
-    model.provider === "openrouter" || model.baseUrl.includes("openrouter.ai");
-  if (
-    model.provider === "anthropic" ||
-    model.baseUrl.includes("api.anthropic.com")
-  ) {
-    return HOUR_MS;
-  }
-  if (openRouter && model.id.startsWith("anthropic/")) {
-    return HOUR_MS;
-  }
-  if (model.provider === "openai" || model.baseUrl.includes("api.openai.com")) {
-    return compat?.supportsExplicitPromptCacheMode !== true &&
-      extendedOpenAi(model.id)
-      ? DAY_MS
-      : undefined;
-  }
-  if (openRouter && model.id.startsWith("openai/")) {
-    return extendedOpenAi(model.id) ? DAY_MS : undefined;
-  }
-  const stated = model.promptCache?.long;
-  return stated !== undefined && stated * 1000 >= MIN_CACHE_MS
-    ? stated * 1000
-    : undefined;
+export function restsWithinCache(
+  lifetimeMs: number | undefined,
+  afterMs: number,
+): lifetimeMs is number {
+  return lifetimeMs !== undefined && coldAfterMs(lifetimeMs) > afterMs;
 }
 
 export type Rest = "resting" | "busy" | "archived";
@@ -122,6 +89,7 @@ export interface CacheFacts {
   sameModel: boolean;
   threshold: number;
   cacheLifetimeMs: number | undefined;
+  afterMs: number;
   now: number;
 }
 
@@ -132,6 +100,7 @@ export type IdleDecision =
   | "nothing"
   | "small"
   | "uncached"
+  | "short"
   | "cold"
   | "backoff";
 
@@ -147,7 +116,10 @@ export function cacheDecision(
   if (!facts.sameModel || facts.cacheLifetimeMs === undefined) {
     return "uncached";
   }
-  if (facts.now - facts.last.at >= facts.cacheLifetimeMs - CACHE_MARGIN_MS) {
+  if (!restsWithinCache(facts.cacheLifetimeMs, facts.afterMs)) {
+    return "short";
+  }
+  if (facts.now - facts.last.at >= coldAfterMs(facts.cacheLifetimeMs)) {
     return "cold";
   }
   return "compact";
@@ -652,6 +624,7 @@ export function createIdleCompaction(args: IdleCompactionArgs): IdleCompaction {
             )
           : Number.POSITIVE_INFINITY,
       cacheLifetimeMs: model === undefined ? undefined : cacheLifetimeMs(model),
+      afterMs: afterMs(),
       now: now(),
     };
   }
@@ -712,7 +685,7 @@ export function createIdleCompaction(args: IdleCompactionArgs): IdleCompaction {
       if (
         tokens <= 0 ||
         model === undefined ||
-        lifetime === undefined ||
+        !restsWithinCache(lifetime, afterMs()) ||
         inputTokens(message.usage) < idleThreshold(tokens, model.contextWindow)
       ) {
         await disarm(api.conversationId);
@@ -720,7 +693,7 @@ export function createIdleCompaction(args: IdleCompactionArgs): IdleCompaction {
       }
       await arm(api.conversationId, {
         due: now() + afterMs(),
-        coldAt: message.timestamp + lifetime - CACHE_MARGIN_MS,
+        coldAt: message.timestamp + coldAfterMs(lifetime),
       });
     } catch (error) {
       report(
@@ -1048,8 +1021,7 @@ export function createIdleCompaction(args: IdleCompactionArgs): IdleCompaction {
         : api.models.getModel(ref.provider, ref.modelId);
     if (
       model === undefined ||
-      (kind !== "idle" &&
-        (cacheLifetimeMs(model) === undefined || (await args.tokens()) <= 0))
+      (kind !== "idle" && cacheLifetimeMs(model) === undefined)
     ) {
       return undefined;
     }
@@ -1070,7 +1042,7 @@ export function createIdleCompaction(args: IdleCompactionArgs): IdleCompaction {
         facts.last !== undefined &&
         facts.sameModel &&
         facts.cacheLifetimeMs !== undefined &&
-        facts.now - facts.last.at < facts.cacheLifetimeMs - CACHE_MARGIN_MS;
+        facts.now - facts.last.at < coldAfterMs(facts.cacheLifetimeMs);
       const room =
         model.contextWindow -
         estimateRequest(view.messages) -

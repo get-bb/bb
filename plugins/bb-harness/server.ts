@@ -10,11 +10,10 @@ import {
   SDK_SKILL,
 } from "./src/declaration.js";
 import { largeWindowOverrides } from "./src/compact-at.js";
+import { CACHE_RETENTION } from "./src/cache-lifetimes.js";
 import {
-  CACHE_RETENTION,
   createIdleCompaction,
   IDLE_AFTER_MS,
-  IDLE_TOKENS,
   idleCompactionSettings,
   idleTokensOf,
   type Rest,
@@ -82,12 +81,8 @@ export default function plugin(bb: BbPluginApi): void {
     ...codeModeSettings,
     ...idleCompactionSettings,
   });
-  let idleTokens = IDLE_TOKENS;
-  const readIdleTokens = async (): Promise<number> => {
-    idleTokens = idleTokensOf((await settings.get()).idleCompactTokens);
-    return idleTokens;
-  };
-  void readIdleTokens().catch(() => undefined);
+  const readIdleTokens = async (): Promise<number> =>
+    idleTokensOf((await settings.get()).idleCompactTokens);
   const restOf = async (threadId: string): Promise<Rest> => {
     const thread = await bb.sdk.threads.get({ threadId });
     if (thread.archivedAt !== null) {
@@ -233,8 +228,7 @@ export default function plugin(bb: BbPluginApi): void {
             ? {}
             : { keepRecentTokens: testSeam().keepRecentTokens }),
         },
-        stream: () =>
-          idleTokens > 0 ? { cacheRetention: CACHE_RETENTION } : undefined,
+        stream: { cacheRetention: CACHE_RETENTION },
         onReport: reportProblem(log),
         onReopenedLate: () => {
           void bridge.reconcileAfterLateReopen().catch((error: unknown) => {
@@ -278,9 +272,7 @@ export default function plugin(bb: BbPluginApi): void {
           log,
         }),
         agentChange: async ({ pluginToolExtensions, instructions }) => {
-          const values = await settings.get();
-          idleTokens = idleTokensOf(values.idleCompactTokens);
-          const mode = toCodeMode(values.toolMode);
+          const mode = toCodeMode((await settings.get()).toolMode);
           return {
             ...codeMode.agentChange(mode, [ownTools, ...pluginToolExtensions]),
             instructions: systemPromptFor(mode, {

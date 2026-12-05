@@ -78,12 +78,12 @@ the older messages; the newest stay as they are. There are three occasions:
 - At rest. About ten minutes after a thread's last answer, if that answer's
   request was at least as large as the plugin setting "Compact a resting
   thread above this many tokens" (250,000 by default, and never more than 70%
-  of the model's window), the thread is summarized while the provider still
-  has it in its cache. The summary is asked for the way the thread's own
-  requests are made (the same messages, session and cache retention, with one
-  more message at the end), so everything before that message is read from the
-  cache instead of being paid for in full. The next message then starts from a
-  small context.
+  of the model's window), and the model's cache lasts long enough (below),
+  the thread is summarized while the provider still has it in its cache. The
+  summary is asked for the way the thread's own requests are made (the same
+  messages, session and cache retention, with one more message at the end),
+  so everything before that message is read from the cache instead of being
+  paid for in full. The next message then starts from a small context.
 - On request. `/compact` in the composer, `bb thread compact`,
   `bb thread tell --compact-first`, and the SDK's `threads.compact` and
   `compactFirst` all reach it through bb's own compaction: a turn of its own
@@ -92,19 +92,16 @@ the older messages; the newest stay as they are. There are three occasions:
 
 At rest means: the thread is idle, has no message waiting to be sent, no
 question or approval open, and no background task running. A thread that is
-not at rest is looked at again every two minutes until its cache is about to
-run out, and then left to the next answer. An archived thread is left alone.
+not at rest is looked at again every two minutes until ten minutes before its
+model's cache runs out (the table below), and then left to the next answer.
+An archived thread is left alone.
 The time a thread is to be looked at is kept in `harness.sqlite`, so a server
 restart in between changes nothing, and a compaction the restart cut off is
 carried on.
 
-It is done only where the model keeps a long cache: an hour for Claude from
-Anthropic or through OpenRouter, a day for GPT-5 and GPT-4.1 from OpenAI or
-through OpenRouter, and what any other model states if that is at least an
-hour. While the setting is above 0, every request of every thread asks for
-that long cache. With such a model and a cache still warm, the compaction near
-the window and the one on request are summarized from the cache the same way;
-otherwise pi-durable's own summarizer writes them.
+While the cache has more than ten minutes left, the compaction near the window
+and the one on request are summarized from the cache the same way; otherwise
+pi-durable's own summarizer writes them.
 
 When the cached summary fails (the provider fails, or what comes back is not a
 summary), a thread at rest is left as it is and is not asked again for an
@@ -114,9 +111,79 @@ A compaction shows in the timeline as bb's "Context compacted" notice, as with
 other providers. One at rest is attached to the thread's last turn: the thread
 is not shown as working and is not marked unread.
 
-Setting the number to 0 turns compaction at rest off, and with it the long
-cache and the summaries from the cache; pi-durable's own compaction near the
-window stays.
+Setting the number to 0 turns compaction at rest off and nothing else: the
+long cache is still asked for, and the other two compactions are still
+summarized from it.
+
+### How long a thread stays in the cache
+
+Every request of a bb harness thread asks for the longest cache its provider
+offers, whatever the setting and whatever the thread's size
+(`cacheRetention: "long"` in pi-ai, and one field bb harness raises itself).
+`src/cache-lifetimes.ts` holds what that is for each provider and model, and
+compaction at rest takes its times from it. The lifetime is counted from the
+start of the thread's last request, since a provider restarts it whenever the
+cache is read.
+
+| Signed in to                              | Models                                                                               | The request asks for                                                                  | Counted on                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Anthropic, API key or Claude subscription | all                                                                                  | `cache_control: { type: "ephemeral", ttl: "1h" }` at every breakpoint                 | 1 hour                                         |
+| OpenRouter                                | Claude                                                                               | the same                                                                              | 1 hour                                         |
+| OpenAI, API key                           | GPT-5.6 and later                                                                    | `prompt_cache_options: { ttl: "12h" }` (pi-ai asks for `"30m"`; bb harness raises it) | 12 hours                                       |
+| OpenAI, API key                           | GPT-5.5, 5.5 Pro, 5.4, 5.2, the 5.1 family, GPT-5, GPT-5 Codex, GPT-4.1              | `prompt_cache_retention: "24h"`                                                       | 24 hours, which OpenAI calls the most it keeps |
+| OpenAI, API key                           | other earlier models                                                                 | the same field, which OpenAI lists no longer cache for                                | 5 minutes                                      |
+| ChatGPT subscription                      | GPT-5.6 and later                                                                    | nothing but `prompt_cache_key`: the endpoint takes no lifetime                        | 30 minutes, assumed                            |
+| OpenRouter                                | OpenAI's GPT-5.6 and later                                                           | `prompt_cache_retention: "24h"`, which OpenRouter does not say it passes on           | 30 minutes, assumed                            |
+| OpenRouter                                | OpenAI's earlier models                                                              | the same                                                                              | 5 minutes                                      |
+| another provider                          | where pi-ai's catalog states a long lifetime (Claude through GitHub Copilot: 1 hour) | what pi-ai sends for `"long"`                                                         | what the catalog states                        |
+| another provider                          | the rest                                                                             | what pi-ai sends for `"long"`                                                         | not known                                      |
+
+From that:
+
+- A thread is looked at ten minutes after its last answer and never later
+  than ten minutes before the lifetime ends: up to 50 minutes after the last
+  request on a one-hour cache, 20 minutes on a half-hour one.
+- A model whose cache lasts 20 minutes or less is never compacted at rest.
+  Ten minutes is what "at rest" means here: sooner than that, the person is
+  often still reading or writing the next message, and a summary then throws
+  away detail they are about to use, at the cost of a request over the whole
+  thread. On a five-minute cache there is no moment that is both at rest and
+  still cached.
+- A model with no known lifetime is never compacted at rest either.
+
+Where the numbers come from (read on 2026-12-05):
+
+- Anthropic: five minutes by default and one hour with `ttl: "1h"`; reading
+  the cache restarts its lifetime, also for a request that asks for an hour
+  but reads an entry written for five minutes; a longer lifetime must come
+  before a shorter one in a request, which is why every breakpoint asks for
+  the hour. Writing costs 1.25 times the input price for five minutes and 2
+  times for an hour; reading costs 0.1 times, less on some models.
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-caching>,
+  <https://platform.claude.com/docs/en/about-claude/pricing>
+- Claude subscription: Claude Code gives its main conversation the one-hour
+  cache within the plan's limits and chooses five minutes itself once the
+  plan draws on usage credits, so the hour is taken on both; bb harness
+  always asks for the hour. <https://code.claude.com/docs/en/prompt-caching>
+- OpenAI: from GPT-5.6 on, `prompt_cache_options.ttl` is `"30m"` (the
+  default) or `"12h"`, a minimum the cache is kept; writing costs 1.25
+  times the input price for 30 minutes and 2.5 times for 12 hours. Earlier
+  models take `prompt_cache_retention`: `"24h"` on the models listed, and
+  otherwise a cache kept in memory for 5 to 10 minutes without use, an hour at
+  most. <https://developers.openai.com/api/docs/guides/prompt-caching>
+- OpenRouter: Claude takes `ttl: "1h"` (five minutes by default). OpenAI's
+  models are cached "automatically"; a lifetime is documented only for
+  OpenRouter's own explicit breakpoints on GPT-5.6 and later, 30 minutes by
+  default. <https://openrouter.ai/docs/guides/best-practices/prompt-caching>
+
+Two rows are assumptions. OpenAI documents no lifetime for the ChatGPT
+subscription's endpoint, and pi-ai can send it none; an OpenAI engineer has
+said publicly that it keeps a signed-in thread's cache without limit. bb
+harness counts on the 30 minutes OpenAI gives the same models by default
+through its API. OpenRouter documents none for OpenAI's models reached
+without breakpoints, and is counted the same way. Each summary's record says
+how much of its request was read from the cache, which is how to check
+either.
 
 ## What lives here
 
@@ -135,8 +202,9 @@ window stays.
 - `src/system-prompt.ts`: what the agent is told, one text per tool mode.
 - `src/translate.ts`: pi-durable's conversation entries become bb's thread
   deltas.
-- `src/idle-compaction.ts`, `src/compact-at.ts`: compaction at rest and from
-  the cache, and the size at which a large window is compacted.
+- `src/idle-compaction.ts`, `src/cache-lifetimes.ts`, `src/compact-at.ts`:
+  compaction at rest and from the cache, how long each provider keeps a
+  thread in its cache, and the size at which a large window is compacted.
 - `src/plugin-tools.ts`, `src/attachments.ts`, `src/code-mode.ts`,
   `src/bb-tool.ts`, `src/skill-tool.ts`: other plugins' tools, pictures and
   files, scripts, the bb SDK tool and skills.

@@ -15,6 +15,8 @@ when it ships.
 | A real model reading a picture, searching the web, describing a script        | not done                                     |
 | A thread making a machine with a real machine provider                        | not done; proven with stand-in providers     |
 | A compaction at rest reading its thread from a real provider's cache          | not done; proven with the stand-in's cache   |
+| OpenAI taking `prompt_cache_options.ttl: "12h"` as bb harness sends it        | not done; the payload is tested, not the API |
+| How long a ChatGPT subscription and OpenRouter keep an OpenAI model's cache   | not measured; 30 minutes is assumed          |
 
 ## Follow-ups
 
@@ -43,9 +45,7 @@ Agreed as later work, in rough order of value.
   request are built (`src/idle-compaction.ts`, README "Compaction"). Not built:
   - A compaction asked for that a server restart cuts off is stopped and its turn is reported
     lost; it is not carried on. One at rest is carried on.
-  - Do Code also waits while someone has the thread open, and leaves a thread its owner put
-    away. bb harness waits on neither: it leaves an archived thread, and looks only at whether
-    the thread is at rest.
+  - Do Code also leaves a thread its owner put away. bb harness leaves an archived thread.
   - bb's timeline shows one compaction notice a turn. A thread compacted at rest after a turn
     that already showed one (its own threshold compaction) stores the second
     `thread/compacted` and shows nothing new.
@@ -56,7 +56,15 @@ Agreed as later work, in rough order of value.
     request read) is kept in the harness file, twenty a thread, and logged; nothing in bb
     shows it.
   - bb's offer to compact a thread whose cache has run out is not made for these threads: the
-    provider does not report how long its cache lasts (`promptCacheTtlMs`).
+    bridge does not put a cache lifetime on its token usage (`promptCacheTtlMs`).
+    `src/cache-lifetimes.ts` now has the number for each model.
+  - The lifetimes in `src/cache-lifetimes.ts` are a table kept by hand from the providers'
+    documentation, with sources in the README. Two are assumptions, and the earlier OpenAI
+    models that keep a day are listed by name, so a new model starts at five minutes until it
+    is added.
+  - A model whose cache lasts 20 minutes or less is never compacted at rest. Near the window
+    and on request a summary is read from the cache only while it has more than ten minutes
+    left, so never on a five-minute cache: pi-durable's summarizer writes those, uncached.
 - **Web search: what is left.** `web_search` is built (`src/web-search.ts`). Not built: reading
   one page the agent names (a fetch tool); searching with an API key sign-in to OpenAI or
   Anthropic (only their subscriptions, as in Do Code; it would take a route per provider for its
@@ -146,17 +154,21 @@ Agreed as later work, in rough order of value.
 ## Decided against
 
 - **A watchdog for a stuck run.** Not needed for now.
+- **Waiting to compact a thread at rest while someone has it open**, as Do Code does. A thread
+  is compacted when it is at rest, open or not.
+- **A setting for the cache.** Every request asks for the longest cache its provider offers;
+  the compaction setting does not change that.
 - **Sign-ins per person.** One set per server is right: bb has no real multi-user mode.
 
 ## Open decisions
 
 - Whether Exa's free search is the last resort by default, as built: it sends the query to a
   third party with no account.
-- Compaction at rest is on by default at Do Code's 250,000 tokens, and while it is on every
-  request asks the provider for its long cache (an hour at Anthropic, where writing to it costs
-  more than to the five-minute one). Setting it to 0 turns both off. Whether on is the right
-  default.
-- Whether a thread someone has open should wait to be compacted at rest, as in Do Code.
+- OpenAI's 12-hour cache costs 2.5 times the input price to write, against 1.25 times for the
+  30 minutes pi-ai asks for by itself. As built, 12 hours, as the longest on offer.
+- A ChatGPT subscription's cache is counted on for 30 minutes, the documented default of the
+  same models through the API, though it is said to be kept much longer. Whether to count on
+  more.
 - Whether a search may use an API key sign-in to OpenAI or Anthropic (see web search above).
 - Whether a script's SDK calls, and the threads an agent starts, are attributed to the thread
   and not to the plugin (a generic caller-thread header, about 30 core lines).

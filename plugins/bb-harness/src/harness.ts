@@ -86,7 +86,7 @@ export interface ServerHarnessArgs {
   extensions: readonly Extension[];
   resolveModels: () => Models;
   compaction?: CompactionSettings;
-  stream?: () => ConversationStreamOptions | undefined;
+  stream?: ConversationStreamOptions;
   onReport: (report: Report, threadId: string | undefined) => void;
   onReopenedLate: () => void;
   log: (message: string, detail?: unknown) => void;
@@ -145,9 +145,7 @@ export function createServerHarness(args: ServerHarnessArgs): ServerHarness {
           ...(args.compaction === undefined
             ? {}
             : { compaction: args.compaction }),
-          get stream() {
-            return args.stream?.();
-          },
+          ...(args.stream === undefined ? {} : { stream: args.stream }),
         },
         onReport: (report) => {
           const conversationId =

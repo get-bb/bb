@@ -1,7 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Model } from "@earendil-works/pi-ai";
 import type {
   CompactionSettings,
   ConversationId,
@@ -9,6 +8,7 @@ import type {
 import type { ThreadDelta } from "@get-bb/plugin-sdk/provider-bridge";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAttachments } from "./attachments.js";
+import { CACHE_RETENTION } from "./cache-lifetimes.js";
 import { createPiBridge, reportProblem, type PiBridge } from "./bridge.js";
 import { createEchoModels } from "./echo-model.js";
 import {
@@ -22,8 +22,7 @@ import {
 import {
   BACKOFF_MS,
   CACHE_MARGIN_MS,
-  CACHE_RETENTION,
-  cacheLifetimeMs,
+  coldAfterMs,
   createIdleCompaction,
   decide,
   failedLately,
@@ -32,6 +31,7 @@ import {
   idleThreshold,
   idleTokensOf,
   isSummary,
+  restsWithinCache,
   SUMMARY_ASK,
   summaryRequest,
   type CacheFacts,
@@ -43,106 +43,9 @@ import { COMPACTION_ENTRY_KIND } from "./translate.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
-const HOUR = 60 * 60_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 const OWN_ASK = "Create a structured context checkpoint summary";
-
-function model(fields: Partial<Model<string>>): Model<string> {
-  return {
-    id: "some-model",
-    name: "Some model",
-    api: "openai-completions",
-    provider: "somewhere",
-    baseUrl: "https://example.test/v1",
-    reasoning: false,
-    input: ["text"],
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: 200_000,
-    maxTokens: 8_000,
-    ...fields,
-  } as Model<string>;
-}
-
-describe("how long a model's long cache lasts", () => {
-  it("is an hour for Claude, from Anthropic or through OpenRouter", () => {
-    expect(
-      cacheLifetimeMs(
-        model({ provider: "anthropic", baseUrl: "https://api.anthropic.com" }),
-      ),
-    ).toBe(HOUR);
-    expect(
-      cacheLifetimeMs(
-        model({
-          provider: "openrouter",
-          baseUrl: "https://openrouter.ai/api/v1",
-          id: "anthropic/claude-sonnet-4.5",
-        }),
-      ),
-    ).toBe(HOUR);
-  });
-
-  it("is a day for OpenAI's GPT-5 and GPT-4.1, from OpenAI or through OpenRouter", () => {
-    for (const id of ["gpt-5.2", "gpt-4.1-mini"]) {
-      expect(
-        cacheLifetimeMs(
-          model({
-            provider: "openai",
-            baseUrl: "https://api.openai.com/v1",
-            id,
-          }),
-        ),
-      ).toBe(24 * HOUR);
-      expect(
-        cacheLifetimeMs(
-          model({
-            provider: "openrouter",
-            baseUrl: "https://openrouter.ai/api/v1",
-            id: `openai/${id}`,
-          }),
-        ),
-      ).toBe(24 * HOUR);
-    }
-  });
-
-  it("is not known for OpenAI's other models or for other providers behind the same interfaces", () => {
-    expect(
-      cacheLifetimeMs(
-        model({
-          provider: "openai",
-          baseUrl: "https://api.openai.com/v1",
-          id: "gpt-4o",
-        }),
-      ),
-    ).toBeUndefined();
-    expect(
-      cacheLifetimeMs(
-        model({
-          provider: "openrouter",
-          baseUrl: "https://openrouter.ai/api/v1",
-          id: "google/gemini-3-pro",
-        }),
-      ),
-    ).toBeUndefined();
-    expect(cacheLifetimeMs(model({}))).toBeUndefined();
-  });
-
-  it("is not long enough where the cache is kept for minutes, and is what the model says otherwise", () => {
-    expect(
-      cacheLifetimeMs(model({ promptCache: { short: 300, long: 300 } })),
-    ).toBeUndefined();
-    expect(cacheLifetimeMs(model({ promptCache: { long: 7200 } }))).toBe(
-      2 * HOUR,
-    );
-    expect(
-      cacheLifetimeMs(
-        model({
-          provider: "anthropic",
-          baseUrl: "https://api.anthropic.com",
-          compat: { supportsLongCacheRetention: false } as never,
-        }),
-      ),
-    ).toBeUndefined();
-  });
-});
 
 describe("the size at which a thread at rest is compacted", () => {
   it("is the setting's number of tokens on a 1M window, and 70% of a smaller one", () => {
@@ -201,7 +104,8 @@ describe("whether a quiet thread is compacted", () => {
     sameModel: true,
     threshold: 250_000,
     cacheLifetimeMs: HOUR,
-    now: 10 * 60_000,
+    afterMs: 10 * MINUTE,
+    now: 10 * MINUTE,
   };
 
   it("is so when everything holds", () => {
@@ -222,11 +126,37 @@ describe("whether a quiet thread is compacted", () => {
     expect(decide({ ...holds, sameModel: false })).toBe("uncached");
   });
 
-  it("is not so once the cache is about to run out", () => {
+  it("is not so once the cache is about to run out, which is ten minutes before the model's own lifetime ends", () => {
     expect(decide({ ...holds, now: HOUR - CACHE_MARGIN_MS - 1 })).toBe(
       "compact",
     );
     expect(decide({ ...holds, now: HOUR - CACHE_MARGIN_MS })).toBe("cold");
+
+    const halfHour = { ...holds, cacheLifetimeMs: 30 * MINUTE };
+    expect(decide(halfHour)).toBe("compact");
+    expect(decide({ ...halfHour, now: 20 * MINUTE - 1 })).toBe("compact");
+    expect(decide({ ...halfHour, now: 20 * MINUTE })).toBe("cold");
+
+    const halfDay = { ...holds, cacheLifetimeMs: 12 * HOUR };
+    expect(decide({ ...halfDay, now: 11 * HOUR })).toBe("compact");
+    expect(decide({ ...halfDay, now: 12 * HOUR - CACHE_MARGIN_MS })).toBe(
+      "cold",
+    );
+  });
+
+  it("is never so where the cache would not last until the thread has rested, however soon it is looked at", () => {
+    for (const lifetime of [5 * MINUTE, 10 * MINUTE, 20 * MINUTE]) {
+      expect(decide({ ...holds, cacheLifetimeMs: lifetime, now: MINUTE })).toBe(
+        "short",
+      );
+    }
+    expect(
+      decide({ ...holds, cacheLifetimeMs: 20 * MINUTE + 1, now: MINUTE }),
+    ).toBe("compact");
+    expect(restsWithinCache(5 * MINUTE, 10 * MINUTE)).toBe(false);
+    expect(restsWithinCache(30 * MINUTE, 10 * MINUTE)).toBe(true);
+    expect(restsWithinCache(undefined, 10 * MINUTE)).toBe(false);
+    expect(coldAfterMs(30 * MINUTE)).toBe(20 * MINUTE);
   });
 });
 
@@ -360,8 +290,7 @@ function startServer(
     ],
     resolveModels: () => echo.models,
     compaction,
-    stream: () =>
-      world.tokens > 0 ? { cacheRetention: CACHE_RETENTION } : undefined,
+    stream: { cacheRetention: CACHE_RETENTION },
     onReport: reportProblem(log),
     onReopenedLate: () => {},
     log,
@@ -687,11 +616,12 @@ describe("compacting a thread at rest while its cache is warm", () => {
     }
   });
 
-  it("leaves a thread under the size, every thread where the setting is 0, and a model that keeps its cache for minutes", async () => {
+  it("leaves a thread under the size, every thread where the setting is 0, and a model whose cache would not last, and asks for the long cache all the same", async () => {
     const cases: { tokens: number; longCacheSeconds?: number }[] = [
       { tokens: 1_000_000, longCacheSeconds: 3600 },
       { tokens: 0, longCacheSeconds: 3600 },
       { tokens: 100, longCacheSeconds: 300 },
+      { tokens: 100, longCacheSeconds: 600 },
       { tokens: 100 },
     ];
     for (const entry of cases) {
@@ -714,9 +644,9 @@ describe("compacting a thread at rest while its cache is warm", () => {
       expect(asked("own-summary")).toEqual([]);
       expect(await compactions(server)).toBe(0);
       expect(server.idle.dueAt(await conversationId(server))).toBeUndefined();
-      expect(asked("answer").at(-1)?.options?.cacheRetention).toBe(
-        entry.tokens > 0 ? "long" : undefined,
-      );
+      expect(
+        asked("answer").map((call) => call.options?.cacheRetention),
+      ).toEqual(["long", "long", "long"]);
       await server.bridge.dispose?.();
       servers = [];
     }
@@ -786,6 +716,41 @@ describe("compacting a thread at rest while its cache is warm", () => {
     await pause(200);
     expect(asked("summary")).toEqual([]);
     expect(await compactions(server)).toBe(0);
+  });
+
+  it("takes the time after which it no longer waits from the model's cache: twenty minutes for one kept half an hour", async () => {
+    setSeam({ echo: echoSeam(world, { longCacheSeconds: 1800 }) });
+    world.rest = "busy";
+    const server = await started();
+    await talk(server);
+    const answeredAt = Date.now();
+    const id = await conversationId(server);
+    expect(server.idle.dueAt(id)).toBeDefined();
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      shouldAdvanceTime: true,
+      now: answeredAt + 15 * MINUTE,
+    });
+    await pause(300);
+    expect(server.idle.dueAt(id)).toBeDefined();
+    vi.setSystemTime(answeredAt + 20 * MINUTE);
+    await until(
+      "the check to be dropped",
+      () => server.idle.dueAt(id) === undefined,
+    );
+    world.rest = "resting";
+    await pause(200);
+    expect(asked("summary")).toEqual([]);
+    expect(await compactions(server)).toBe(0);
+  });
+
+  it("compacts a thread whose model keeps its cache half an hour, as long as it comes to rest in time", async () => {
+    setSeam({ echo: echoSeam(world, { longCacheSeconds: 1800 }) });
+    const server = await started();
+    await talk(server);
+    await until("the notice", () => count(server, "context.compacted") === 1);
+    expect(asked("summary")).toHaveLength(1);
+    expect(await compactions(server)).toBe(1);
   });
 
   it("leaves an archived thread alone", async () => {
@@ -1113,6 +1078,25 @@ describe("compacting a thread on request", () => {
     expect(
       await server.idle.records(await conversationId(server)),
     ).toMatchObject([{ reason: "requested", summarized: true }]);
+  });
+
+  it("is summarized from the cache also where compacting at rest is turned off", async () => {
+    world.tokens = 0;
+    const server = await talked({ longCacheSeconds: 3600 }, 3);
+    expect(
+      world.calls
+        .filter((call) => call.kind === "answer")
+        .map((call) => call.options?.cacheRetention),
+    ).toEqual(["long", "long", "long"]);
+    await compact(server);
+    await until("the turn to end", () => count(server, "turn.boundary") === 1);
+    expect(await compactions(server)).toBe(1);
+    expect(world.calls.filter((call) => call.kind === "summary")).toHaveLength(
+      1,
+    );
+    expect(world.calls.filter((call) => call.kind === "own-summary")).toEqual(
+      [],
+    );
   });
 
   it("is summarized by pi-durable's own summarizer where the model keeps no long cache, or the cached summary fails", async () => {
