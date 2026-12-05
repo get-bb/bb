@@ -69,7 +69,7 @@ Open http://127.0.0.1:4500/setup/<token> to make the owner's account.
 ## Work on it
 
 This folder is a pnpm workspace of its own, apart from the repository's root workspace, with its
-own lockfile. It needs Node 24 and pnpm 11. Run pnpm only from inside this folder.
+own lockfile. It needs Node 24 and pnpm 12. Run pnpm only from inside this folder.
 
 ```
 pnpm install

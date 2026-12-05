@@ -1,6 +1,6 @@
 name: bb box
 
-# bb-box/ is a pnpm workspace of its own (Node 24, pnpm 11), apart from the root one. This
+# bb-box/ is a pnpm workspace of its own (Node 24, pnpm 12), apart from the root one. This
 # workflow runs only when that folder changes, so it adds nothing to any other pull request,
 # and scripts/plan-ci.mjs selects none of ci.yml's jobs for a change to that folder alone.
 # Every job should end within about two minutes: split one that grows past that.
@@ -95,9 +95,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.store.outputs.path }}
-          key: bb-box-pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bb-box/pnpm-lock.yaml') }}
+          key: bb-box-pnpm12-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bb-box/pnpm-lock.yaml') }}
           restore-keys: |
-            bb-box-pnpm-${{ runner.os }}-${{ runner.arch }}-
+            bb-box-pnpm12-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install dependencies
         timeout-minutes: 5
@@ -175,9 +175,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.store.outputs.path }}
-          key: bb-box-pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bb-box/pnpm-lock.yaml') }}
+          key: bb-box-pnpm12-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bb-box/pnpm-lock.yaml') }}
           restore-keys: |
-            bb-box-pnpm-${{ runner.os }}-${{ runner.arch }}-
+            bb-box-pnpm12-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install dependencies
         timeout-minutes: 5
