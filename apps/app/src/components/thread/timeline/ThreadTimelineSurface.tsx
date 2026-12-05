@@ -5,7 +5,11 @@ import type {
   ThreadRuntimeDisplayStatus,
 } from "@bb/domain";
 import type { TimelineRow } from "@bb/server-contract";
-import type { PromptMentionLinkResolver } from "@bb/client-core";
+import { endsInRollUpStep } from "@bb/thread-view";
+import {
+  isRunningThreadRuntimeDisplayStatus,
+  type PromptMentionLinkResolver,
+} from "@bb/client-core";
 import { Button } from "@bb/shared-ui/button";
 import { ConversationTimeline } from "@/components/ui/conversation.js";
 import { HeightTransition } from "@/components/ui/height-transition.js";
@@ -23,7 +27,10 @@ import type { PluginMessageActionSlot } from "@/lib/plugin-slots";
 import { TimelineStatusIndicator } from "./TimelineStatusIndicator.js";
 import type { TimelineTitleActionResolver } from "./TimelineTitleView.js";
 import { TimelineReasoningExpansionProvider } from "./TimelineReasoningExpansion.js";
-import { TimelineWorkingIndicator } from "./TimelineWorkingIndicator.js";
+import {
+  TimelineWorkingIndicator,
+  workingIndicatorLabel,
+} from "./TimelineWorkingIndicator.js";
 import type {
   ThreadTimelineEditMessageHandler,
   ThreadTimelineInlineMessageEditor,
@@ -182,8 +189,17 @@ export function ThreadTimelineSurface({
     showOngoingIndicator,
     SHORT_LIVED_STATUS_DELAY_MS,
   );
+  const workingLineInRollUp =
+    activeTurnDisplay === "rollup" &&
+    isRunningThreadRuntimeDisplayStatus(threadRuntimeDisplayStatus) &&
+    endsInRollUpStep(timelineRowsWithPendingStop);
+  const ongoingIndicatorText = workingIndicatorLabel({
+    label: ongoingIndicatorLabel,
+    isThinking: showActiveThinking,
+  });
   const isOngoingIndicatorVisible =
     showOngoingIndicator &&
+    !workingLineInRollUp &&
     (timelineRowsWithPendingStop.length > 0 || isOngoingIndicatorSustained);
   const showLoadOlderRows =
     hasOlderTimelineRows &&
@@ -224,6 +240,9 @@ export function ThreadTimelineSurface({
             isCatchingUpTimeline={isCatchingUpTimeline}
             isLoadingOlderTimelineRows={isLoadingOlderTimelineRows}
             onLoadOlderRows={onLoadOlderRows}
+            rollUpIdleLabel={
+              showOngoingIndicator ? ongoingIndicatorText : undefined
+            }
             timelineRows={timelineRowsWithPendingStop}
             threadId={threadId}
             threadRuntimeDisplayStatus={threadRuntimeDisplayStatus}

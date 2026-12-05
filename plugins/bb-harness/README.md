@@ -42,10 +42,15 @@ mode, as the plugins' `bb.agents.configure` selects them.
 
 While a turn runs, the timeline shows its work as one line that names what the
 agent is doing now (the provider declares `experimental_activeTurnDisplay:
-"rollup"`); opening the line shows every row. A script's row is titled with
-the `description` the model gives the `codemode` tool, a few plain words like
-"Reading the config files" (at most 80 characters shown). A script without
-one is titled from a leading `//` comment, else "Running script".
+"rollup"`); opening the line shows every row. Between calls the line reads
+"Thinking…" or "Working...", and the timeline shows no second working line
+under it. A message sent while the turn runs waits below the line until the
+agent takes it, without opening the line into its rows.
+
+A script's row is titled with the `description` the model gives the
+`codemode` tool, a few plain words like "Reading the config files" (at most
+80 characters shown). A script without one is titled from a leading `//`
+comment, else "Running script".
 
 ## What lives here
 

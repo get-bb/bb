@@ -6,7 +6,7 @@ import type { ComponentProps } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BottomAnchorContext } from "@/components/ui/bottom-anchored-scroll-body.js";
-import { conversationRow } from "@/test/fixtures/thread-timeline-rows";
+import { conversationRow, toolRow } from "@/test/fixtures/thread-timeline-rows";
 import { ThreadTimelineSurface } from "./ThreadTimelineSurface";
 import { createInertScrollPositionKeeper } from "@/test/scroll-position-keeper";
 
@@ -285,5 +285,90 @@ describe("ThreadTimelineSurface working indicator", () => {
     const wrapper = indicatorHeightWrapper();
     expect(wrapper.style.height).toBe(`${INDICATOR_HEIGHT_PX}px`);
     expect(grewFromCollapsed(styleChanges.takeRecords(), wrapper)).toBe(true);
+  });
+});
+
+describe("ThreadTimelineSurface with a rolled-up turn", () => {
+  const presented = (label: string) => ({
+    label: { pending: label, completed: label },
+    icon: { glyph: "Code" },
+  });
+  const request = conversationRow({
+    id: "request",
+    role: "user",
+    seq: 1,
+    text: "Go",
+  });
+  const script = (status: "pending" | "completed") =>
+    toolRow({
+      id: "script",
+      seq: 2,
+      status,
+      durationMs: status === "pending" ? null : 200,
+      presentation: presented("Reading the config files"),
+    });
+
+  type SurfaceProps = ComponentProps<typeof ThreadTimelineSurface>;
+  const shown = (text: string) =>
+    screen
+      .queryAllByText(text)
+      .filter((element) => element.closest('[style*="opacity: 0"]') === null);
+  const queryClient = new QueryClient();
+  const surface = (
+    timelineRows: SurfaceProps["timelineRows"],
+    activeThinking: SurfaceProps["activeThinking"] = null,
+  ) => (
+    <MemoryRouter>
+      <QueryClientProvider client={queryClient}>
+        <ThreadTimelineSurface
+          activeThinking={activeThinking}
+          activeTurnDisplay="rollup"
+          contextBoundarySeq={null}
+          isThreadTimelinePending={false}
+          showOngoingIndicator
+          threadId="rolled-up"
+          threadRuntimeDisplayStatus="active"
+          timelineError={false}
+          timelineRows={timelineRows}
+        />
+      </QueryClientProvider>
+    </MemoryRouter>
+  );
+
+  function renderRolledUp(timelineRows: SurfaceProps["timelineRows"]) {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {}
+      },
+    );
+    return render(surface(timelineRows));
+  }
+
+  it("shows only the running call while a call runs", () => {
+    renderRolledUp([request, script("pending")]);
+    expect(shown("Reading the config files")).toHaveLength(1);
+    expect(shown("Working...")).toHaveLength(0);
+    expect(shown("Thinking…")).toHaveLength(0);
+  });
+
+  it("turns the same line into Working or Thinking between calls", () => {
+    const rows = [request, script("completed")];
+    const view = renderRolledUp(rows);
+    expect(shown("Working...")).toHaveLength(1);
+    expect(shown("Reading the config files")).toHaveLength(0);
+
+    view.rerender(
+      surface(rows, { id: "thought", text: "", startedAt: 3, updatedAt: 3 }),
+    );
+    expect(shown("Thinking…")).toHaveLength(1);
+    expect(shown("Working...")).toHaveLength(0);
+  });
+
+  it("keeps the working line before the turn has any calls", () => {
+    renderRolledUp([request]);
+    expect(shown("Working...")).toHaveLength(1);
   });
 });
