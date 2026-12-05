@@ -7,4 +7,4 @@ const { join } = require("node:path");
 const held = join(homedir(), "held");
 const cell = new Int32Array(new SharedArrayBuffer(4));
 while (existsSync(held)) Atomics.wait(cell, 0, 0, 50);
-require("../../../../do-code/apps/daemon/dist/daemon.cjs");
+require("../../../../agents/apps/daemon/dist/daemon.cjs");

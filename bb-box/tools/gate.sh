@@ -11,30 +11,30 @@ set -uo pipefail
 HOST=${BBX_OMARCHY_HOST:-omarchy}
 SSH=(ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=6 "$HOST")
 
-usage() { echo "usage: $0 <worktree> <rev> <tag> [steps: check package docode web]" >&2; exit 2; }
+usage() { echo "usage: $0 <worktree> <rev> <tag> [steps: check package agents web]" >&2; exit 2; }
 [ $# -ge 3 ] || usage
 wt=$1 rev=$2 tag=$3
 shift 3
 pair=${BBX_GATE_PAIR:-0}; extended=${BBX_POST_MERGE:-0}
 [[ $pair =~ ^[01]$ && $extended =~ ^[01]$ ]] || usage
-steps=$(echo "${*:-check package docode web}" | tr ',' ' ' | xargs)
+steps=$(echo "${*:-check package agents web}" | tr ',' ' ' | xargs)
 [[ $tag =~ ^[A-Za-z0-9._-]+$ ]] || { echo "tag: letters, digits, . _ - only" >&2; exit 2; }
-for s in $steps; do case $s in check | package | docode | web) ;; *) echo "unknown step: $s" >&2; usage ;; esac; done
+for s in $steps; do case $s in check | package | agents | web) ;; *) echo "unknown step: $s" >&2; usage ;; esac; done
 [[ $rev =~ ^[A-Za-z0-9._-]+$ ]] || { echo "use a revision without path separators" >&2; exit 2; }
 commit=$(git -C "$wt" rev-parse --verify --quiet "$rev^{commit}") || { echo "no commit $rev in $wt" >&2; exit 2; }
 git -C "$wt" cat-file -e "$commit:bb-box" 2>/dev/null || { echo "$rev has no bb-box/" >&2; exit 2; }
 
 if [[ $extended == 1 || $pair == 1 ]]; then
-  steps="check package docode web"
+  steps="check package agents web"
 elif [[ $# == 0 ]]; then
   if base=$(git -C "$wt" rev-parse --verify origin/bb-box) && git -C "$wt" merge-base --is-ancestor "$base" "$commit"; then
     # Read the mapping from the candidate, not an engineer's edited working tree. Missing or
     # broken mapping: run everything. Include both sides of a move with --no-renames.
-    if mapper=$(git -C "$wt" show "$commit:bb-box/tools/gate-map.sh") && mapped=$(git -C "$wt" diff --no-renames --name-only -z "$base" "$commit" | bash -c "$mapper") && [[ $mapped =~ ^(check|package|docode|web)(\ (check|package|docode|web))*$ ]]; then steps=$mapped; fi
+    if mapper=$(git -C "$wt" show "$commit:bb-box/tools/gate-map.sh") && mapped=$(git -C "$wt" diff --no-renames --name-only -z "$base" "$commit" | bash -c "$mapper") && [[ $mapped =~ ^(check|package|agents|web)(\ (check|package|agents|web))*$ ]]; then steps=$mapped; fi
   fi
 fi
 L=/tmp/bbx-omarchy-$tag
-TARBALLS=$HOME/.do-code/bbv2/tarballs
+TARBALLS=$HOME/.agents/bbv2/tarballs
 mkdir -p "$TARBALLS"
 # Two runs with one tag would write the same logs: the second waits for the first.
 exec 9>"/tmp/bbx-omarchy-$tag.lock"
@@ -118,11 +118,11 @@ cat >"$W/steps.sh" <<'STEPS'
 set -u
 W=$1 steps=$2 base=$3 id=$4 extended=$5
 . "$HOME/.cache/bb-box-runner/env.sh"
-export BBX_MACHINES_PORT=$((base + 160)) BBX_DOCODE_APP_PORT=$((base + 230))
-export BB_BOX_TEST_PORT=$base DO_CODE_FRAME_PORT=$((base + 100)) DO_CODE_JOIN_PORT=$((base + 110))
-export DOCODE_PREVIEW_TEST_PORT=$((base + 97)) DOCODE_PANEL_TEST_PORT=$((base + 98))
+export BBX_MACHINES_PORT=$((base + 160)) BBX_AGENTS_APP_PORT=$((base + 230))
+export BB_BOX_TEST_PORT=$base AGENTS_FRAME_PORT=$((base + 100)) AGENTS_JOIN_PORT=$((base + 110))
+export AGENTS_PREVIEW_TEST_PORT=$((base + 97)) AGENTS_PANEL_TEST_PORT=$((base + 98))
 export TMPDIR=$W/tmp NODE_COMPILE_CACHE=$W/node-cache
-export BB_BOX_EXTENDED=$extended BB_BOX_ENGINES=chromium DOCODE_BROWSER_TEST_PORT=$((base+96))
+export BB_BOX_EXTENDED=$extended BB_BOX_ENGINES=chromium AGENTS_BROWSER_TEST_PORT=$((base+96))
 [[ $extended == 0 ]] || export BB_BOX_ENGINES=chromium,firefox,webkit
 mkdir -p "$TMPDIR"
 O=$W/out

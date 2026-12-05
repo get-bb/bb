@@ -1,6 +1,6 @@
 /**
  * A backend for the tests of open routes (docs/protocol/3-live.md, "Open routes"), using one each
- * way Do Code will:
+ * way Agents will:
  *
  * - `/pictures/<name>?exp=&sig=`: things it serves to `<img>` and nested frames by a link it signed
  *   with a key of its own (`links`). `echo` answers what arrived, and asks for headers the

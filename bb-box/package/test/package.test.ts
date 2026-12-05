@@ -37,8 +37,8 @@ const installed = packageDir;
 /** These tests' own platform port; startPlatform's random blocks are below it. */
 const port = portBase + 24;
 const echo = { OPENROUTER_API_KEY: "", ANTHROPIC_API_KEY: "" };
-/** Do Code on the echo model, with a home of its own (it keeps nothing in this machine's). */
-const doCode = () => ({ ...echo, HOME: tempDir("home") });
+/** Agents on the echo model, with a home of its own (it keeps nothing in this machine's). */
+const agents = () => ({ ...echo, HOME: tempDir("home") });
 
 afterAll(cleanUp);
 
@@ -95,7 +95,7 @@ describe("the install", () => {
     };
     walk(modules);
     expect(packages).toEqual([`${packageName}/package.json`]);
-    // WebAssembly a page loads in the browser (Do Code's terminal) is the page's, not Node's.
+    // WebAssembly a page loads in the browser (Agents' terminal) is the page's, not Node's.
     const page = new RegExp(`^${packageName}/apps/[^/]+/dist/`);
     expect(
       files.filter(
@@ -125,7 +125,7 @@ describe("the install", () => {
       "BB_BOX_TRUST_PROXY",
     ])
       expect(readme).toContain(words);
-    expect(readme).toContain("Do Code");
+    expect(readme).toContain("Agents");
     expect(readme).toContain("Machines");
   });
 });
@@ -137,7 +137,7 @@ describe("the command", () => {
     expect(help.out).toContain(`Usage: ${packageName} [--port <n>]`);
     expect(help.out).toContain("BB_BOX_DATA");
     // Both bundled apps, by name.
-    expect(help.out).toContain("Do Code and Machines");
+    expect(help.out).toContain("Agents and Machines");
     const version = run(["--version"]);
     expect(version.code).toBe(0);
     const manifest = JSON.parse(
@@ -271,8 +271,8 @@ describe("the command", () => {
 
   test("one data folder, one platform: a second is refused while the first runs", async () => {
     const data = tempDir("twice");
-    const first = await startPlatform({ dataDir: data, port, env: doCode() });
-    await first.waitFor(/\[do-code\] ready/, 60_000);
+    const first = await startPlatform({ dataDir: data, port, env: agents() });
+    await first.waitFor(/\[agents\] ready/, 60_000);
     const lock = JSON.parse(readFileSync(join(data, "platform.lock"), "utf8"));
     expect(tree(first.child.pid!)).toContain(lock.pid);
     expect(lock.port).toBe(port);
@@ -300,7 +300,7 @@ describe("the command", () => {
     // Freed when it stops; then the folder is anyone's.
     await first.stop("SIGINT");
     expect(existsSync(join(data, "platform.lock"))).toBe(false);
-    const again = await startPlatform({ dataDir: data, port, env: doCode() });
+    const again = await startPlatform({ dataDir: data, port, env: agents() });
     await again.stop("SIGINT");
   });
 
@@ -316,7 +316,7 @@ describe("the command", () => {
       const platform = await startPlatform({
         dataDir: data,
         port,
-        env: doCode(),
+        env: agents(),
       });
       expect(JSON.parse(readFileSync(lock, "utf8")).pid).not.toBe(pid);
       await platform.stop("SIGINT");
@@ -340,7 +340,7 @@ describe("stopping", () => {
       });
       const backendPort = Number(
         (
-          await first.waitFor(/\[do-code\] ready on 127\.0\.0\.1:(\d+)/, 60_000)
+          await first.waitFor(/\[agents\] ready on 127\.0\.0\.1:(\d+)/, 60_000)
         )[1],
       );
       expect(first.setupToken).toBeDefined();
@@ -366,7 +366,7 @@ describe("stopping", () => {
         port,
         env: { ...echo, HOME: home },
       });
-      await again.waitFor(/\[do-code\] ready/, 60_000);
+      await again.waitFor(/\[agents\] ready/, 60_000);
       expect(again.setupToken).toBeUndefined();
       expect(again.output()).not.toContain("/setup/");
       const back = new Person(again.url);

@@ -8,14 +8,14 @@
  * read-only and removed by the same rules. Removed, it is not made again.
  *
  * While its daemon starts, a list asked with `settle` (what an app asks before it decides that
- * a person has no computer, as Do Code does for a thread) is answered once the computer is
+ * a person has no computer, as Agents does for a thread) is answered once the computer is
  * online, at most `STARTING_MS` from the daemon's first start: a person who signs up and sends at
  * once has her command run here. After that it is answered at once, the computer offline if it
  * is, as any other.
  *
  * The daemon keeps everything of its own in `server-daemon/` in Machines' data folder (its config,
- * jobs, log and audit; `BB_BOX_DAEMON_DIR`), nothing under the user's home: not `~/.do-code`, where
- * Do Code's own daemon may live, nor `~/.bb-box`, where one paired with another bb box may. It
+ * jobs, log and audit; `BB_BOX_DAEMON_DIR`), nothing under the user's home: not `~/.agents`, where
+ * Agents' own daemon may live, nor `~/.bb-box`, where one paired with another bb box may. It
  * runs as the user who started bb box, so every command run on this machine does.
  *
  * **A stop of bb box leaves nothing of it running.** The daemon is a process group of its own,
@@ -44,7 +44,7 @@
  * stop. Its owner may still rename, share or remove it.
  */
 import { followJoins, members } from "@bb-box/app-kit";
-import { nodeJobs } from "@do-code/computers/jobs";
+import { nodeJobs } from "@bb-box/agents-computers/jobs";
 import { type ChildProcess, spawn } from "node:child_process";
 import {
   existsSync,

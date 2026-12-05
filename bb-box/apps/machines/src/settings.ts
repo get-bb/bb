@@ -23,7 +23,7 @@ export interface SettingsShape {
    * Machines' own, `/a/machines/pair`).
    */
   readonly pairPage: string;
-  /** The daemon's bundle: beside the app where it was packaged, else as `@do-code/daemon`'s build made it. */
+  /** The daemon's bundle: beside the app where it was packaged, else as `@bb-box/agents-daemon`'s build made it. */
   readonly daemonBundle: string;
   /**
    * What the server's own computer runs as its daemon, a script run with Node: the daemon bundle,
@@ -50,7 +50,9 @@ const daemonBundle = () =>
     ? join(process.cwd(), "daemon.cjs")
     : join(
         dirname(
-          fileURLToPath(import.meta.resolve("@do-code/daemon/package.json")),
+          fileURLToPath(
+            import.meta.resolve("@bb-box/agents-daemon/package.json"),
+          ),
         ),
         "dist",
         "daemon.cjs",

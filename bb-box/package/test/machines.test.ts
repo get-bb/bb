@@ -29,15 +29,15 @@ const installed = packageDir;
 
 afterAll(cleanUp);
 
-/** Do Code's API, as a person's frame calls it. */
-const doCode = (platform: Running, person: Person, workspace: string) => {
+/** Agents' API, as a person's frame calls it. */
+const agents = (platform: Running, person: Person, workspace: string) => {
   let token: string | undefined;
   return async (op: string, input: unknown) => {
-    token ??= await person.frameToken("do-code");
+    token ??= await person.frameToken("agents");
     return frameCall(
       platform.url,
       token,
-      `/api/w/${workspace}/app.bb.docode/${op}`,
+      `/api/w/${workspace}/app.bb.agents/${op}`,
       input,
     );
   };
@@ -65,9 +65,9 @@ test("the server's computer is the owner's, and her thread runs a command there 
     env: { OPENROUTER_API_KEY: "", ANTHROPIC_API_KEY: "", HOME: home },
   });
   try {
-    await platform.waitFor(/\[do-code\] ready/, 60_000);
-    const asAda = doCode(platform, ada, workspace);
-    const asBea = doCode(platform, bea, workspace);
+    await platform.waitFor(/\[agents\] ready/, 60_000);
+    const asAda = agents(platform, ada, workspace);
+    const asBea = agents(platform, bea, workspace);
 
     // Enrolled at the first start once there is an owner, and online once its daemon dialled in.
     let server: Listed | undefined;
@@ -126,8 +126,8 @@ test("started with BB_MACHINES_SERVER_COMPUTER=0, the server's computer is not o
     },
   });
   try {
-    await platform.waitFor(/\[do-code\] ready/, 60_000);
-    const asAda = doCode(platform, ada, workspace);
+    await platform.waitFor(/\[agents\] ready/, 60_000);
+    const asAda = agents(platform, ada, workspace);
     // The owner has signed up: on, her computer would be made now.
     await new Promise((resolve) => setTimeout(resolve, 3_000));
     const listed = await asAda("machines.list", {});

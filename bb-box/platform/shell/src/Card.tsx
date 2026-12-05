@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 /**
  * A page before the workspace, or beside it (sign-in, approving an MCP client): one small card on
- * the body wash, as Do Code's sign-in.
+ * the body wash, as Agents' sign-in.
  */
 export function CardPage({
   children,

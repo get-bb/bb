@@ -9,7 +9,7 @@
 @import "@astryxdesign/core/astryx.css";
 @import "@astryxdesign/theme-neutral/theme.css";
 
-/* Do Code's adjustments to the neutral theme, so that the shell and the apps in its frames read
+/* Agents' adjustments to the neutral theme, so that the shell and the apps in its frames read
    as one product: Inter, its three dark grays (the chrome, the sheet in front of it, what is
    raised over the sheet), its quieter shadows, and a neutral focus ring. The tokens are
    light-dark() pairs: the page's color-scheme picks one (`UiProvider`'s mode). */
@@ -68,7 +68,7 @@ body {
   overflow: hidden;
 }
 
-/* A page: its title over its sections, in one readable column, as Do Code's settings pages. */
+/* A page: its title over its sections, in one readable column, as Agents' settings pages. */
 .bbx-page {
   height: 100%;
   overflow-y: auto;

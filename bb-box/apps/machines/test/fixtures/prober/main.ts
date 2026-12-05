@@ -4,9 +4,9 @@
  * Code's own adapter and masker against a computer.
  */
 import { BbError, call, serve } from "@bb-box/app-kit";
-import { withCredentials } from "../../../../../do-code/plugins/machines/credentialed.ts";
-import { masker } from "../../../../../do-code/plugins/credentials/mask.ts";
-import { machineSandbox } from "../../../../do-code/src/machines.ts";
+import { withCredentials } from "../../../../../agents/plugins/machines/credentialed.ts";
+import { masker } from "../../../../../agents/plugins/credentials/mask.ts";
+import { machineSandbox } from "../../../../agents/src/machines.ts";
 import { machinesApi } from "../../../src/api.ts";
 import { proberApi } from "./api.ts";
 
@@ -126,7 +126,7 @@ serve(api, {
       );
     }
     await Promise.all(holding);
-    // Through Do Code's adapter: a tool's `read` (stat, then read), `write`, and `exec`.
+    // Through Agents' adapter: a tool's `read` (stat, then read), `write`, and `exec`.
     const sandbox = machineSandbox({
       machine,
       home: home!,

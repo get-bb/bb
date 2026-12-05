@@ -1,6 +1,6 @@
 /**
- * How Machines' page says a computer to a person: the words Do Code's Computers page had
- * (do-code/apps/web, MachinesModel.ts there), on Machines' own shape of a computer.
+ * How Machines' page says a computer to a person: the words Agents' Computers page had
+ * (agents/apps/web, MachinesModel.ts there), on Machines' own shape of a computer.
  */
 import type { OutputOf } from "@bb-box/app-kit";
 import type { MachinesApi } from "../api.ts";

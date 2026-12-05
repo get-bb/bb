@@ -15,7 +15,7 @@ taken from it, what is not, and in which order.
 
 Decided with the owner of the project on 2026-12-04.
 
-- **Do Code and Machines are ordinary apps that come installed.** Nothing in
+- **Agents and Machines are ordinary apps that come installed.** Nothing in
   the platform names them. They can be replaced, rolled back and removed like
   any other app.
 - **Removing an app removes every app that depends on it**, after a warning
@@ -23,7 +23,7 @@ Decided with the owner of the project on 2026-12-04.
 - **The server builds from source.** An app may arrive as source with build
   commands in its manifest; the server runs them before the version can go
   live (step 3).
-- **An agent in Do Code can deploy an app to the bb box it runs on.** That is
+- **An agent in Agents can deploy an app to the bb box it runs on.** That is
   the goal of steps 1 and 2.
 - **A public API reached with a token, and an MCP server made from the
   catalog.** Both, with discovery. Installing is one API among the others.
@@ -57,7 +57,7 @@ Decided with the owner of the project on 2026-12-04.
 An app that comes with bb box is **run in place**, not copied. It has one
 version whose files are the package's, and updating bb box updates it. In a
 checkout its folder holds source and links to the workspace's packages, which
-a copy would break; in the package, Do Code is about 40 MB, which a copy per
+a copy would break; in the package, Agents is about 40 MB, which a copy per
 start of a fresh data folder would make slow.
 
 What the owner installs is copied into the data folder, one folder per
@@ -79,7 +79,7 @@ For each folder of apps that come with bb box:
 `BB_BOX_APPS` keeps its meaning under a new name: the folder of apps that
 come with this bb box. The platform's tests use it as before.
 
-A fresh data folder therefore starts with Do Code and Machines installed, by
+A fresh data folder therefore starts with Agents and Machines installed, by
 the same code that installs anything else.
 
 ## Installing and replacing
@@ -118,7 +118,7 @@ the file and the problem, and nothing changes. Its folder is removed.
 
 Box started the new process beside the old one and switched over, so no
 request was dropped. bb box does not, because both would hold the same data
-folder at once: Do Code's durable agents and its database have one owner
+folder at once: Agents' durable agents and its database have one owner
 (the platform itself refuses a second copy on its own data folder for the
 same reason).
 
@@ -162,7 +162,7 @@ git repository: installing the app again, or a push to it, finds them. Deleting
 the data is a separate act, named as such, and deletes the repository too.
 
 **Dependents go with it.** An app depends on another when it `uses` an API
-the other serves. Removing Machines removes Do Code, and whatever uses Do
+the other serves. Removing Machines removes Agents, and whatever uses Do
 Code's API. The page warns with the full list before it asks.
 
 A caller that is not the page must name the list: the request carries the ids
@@ -269,7 +269,7 @@ Decided as it was built:
 
 ### Step 2: the public API, tokens and MCP, and an agent that deploys
 
-The goal: in a Do Code thread, the owner asks the agent to build an app and
+The goal: in an Agents thread, the owner asks the agent to build an app and
 deploy it to the bb box the thread runs on. It appears in the rail, and the
 agent calls it to see that it works.
 
@@ -296,8 +296,8 @@ The survey behind this is kept outside the repository
   `createdAt` and `editedAt`; the list is newest first; an empty note is
   refused by the backend (`Blank`) rather than by the schema's `minLength`,
   so that one sentence says it for "" and for spaces alike.
-- **Remote MCP connectors back in Do Code:** tools from outside MCP servers,
-  added in Do Code's settings.
+- **Remote MCP connectors back in Agents:** tools from outside MCP servers,
+  added in Agents' settings.
 
 **The pieces, in order:**
 
@@ -318,8 +318,8 @@ The survey behind this is kept outside the repository
 4. **Reach.** A token reaches the public operations of the APIs its app
    `uses`. An app may ask to use every public API in the workspace
    (`"uses": ["*"]`), which is never counted as a dependency and is shown to
-   the owner when the app is installed. Do Code asks for it, so that an agent
-   can call an app it has just deployed. Do Code's own operations are
+   the owner when the app is installed. Agents asks for it, so that an agent
+   can call an app it has just deployed. Agents' own operations are
    private and stay out of reach.
 5. **Discovery over HTTP:** a route that lists the APIs a caller may use,
    with their descriptions and, for each operation, whether the caller holds
@@ -350,7 +350,7 @@ The survey behind this is kept outside the repository
    result marked as an error, with HTTP's body and a text that names it,
    never a protocol error. Describing an API the token's app does not use is
    allowed, as reading its catalog is, and says it is not held and why.
-9. **Every Do Code thread connected to it,** with the thread's token.
+9. **Every Agents thread connected to it,** with the thread's token.
 10. **Apps in Settings:** the list, versions, go back, remove with the
     warning, install again, delete data. The owner sees and undoes what an
     agent did. **Built** (`platform/shell/src/Apps.tsx`): a section of
@@ -432,7 +432,7 @@ Decided as they were built:
 - **Calls in flight are capped per token** (2,000, as for one start of a
   backend), and its raw and event connections count as a sign-in's do.
 - **Private items are never a token's,** not even its own app's: an agent
-  reaches what any app could, as the person. Do Code's own operations stay
+  reaches what any app could, as the person. Agents' own operations stay
   out of reach of its threads.
 - **The catalog route leaves out what a caller could never call:** private
   items, for anyone but the serving app's own frame and backend. Any caller
@@ -441,24 +441,24 @@ Decided as they were built:
   the call would get), not only that it does not.
 - **The list of apps says `usesEveryApi`**, for the Apps page to show.
 - **The guide as served drops a line that is only a `{{TODO: ...}}`,** so the
-  gap Do Code still has to fill (a thread's variables) is never shown.
+  gap Agents still has to fill (a thread's variables) is never shown.
 
 **Accepted knowingly:**
 
 - An owner's thread can install code that runs as the platform's user, and
   nothing asks the owner first. The Apps page is how it is undone. Over
-  plain HTTP, Do Code's tool rules see a shell command, not "install".
+  plain HTTP, Agents' tool rules see a shell command, not "install".
 - The token works from any address until it ends.
 - The token is in the environment of commands on the person's own computer.
   It is masked in what commands print, but a command that encodes it gets
   past the mask.
 
-**Built: pieces 6 and 7** (Do Code's half; `apps/do-code/src/box.ts`, its
+**Built: pieces 6 and 7** (Agents' half; `apps/agents/src/box.ts`, its
 README's "The bb box from a thread"):
 
-- **Do Code's manifest** has `"uses": ["*", "app.bb.docode", "app.bb.machines"]`:
+- **Agents' manifest** has `"uses": ["*", "app.bb.agents", "app.bb.machines"]`:
   the two it named stay dependencies. A thread's token reaches every public
-  API, never Do Code's own operations, which are all private.
+  API, never Agents' own operations, which are all private.
 - **Every command the agent runs on a computer** (the bash tool, a command
   left running, whatever another plugin runs there) is given `BB_BOX_URL`
   (the box's public address) and `BB_BOX_WORKSPACE`; on a computer of the
@@ -477,29 +477,29 @@ README's "The bb box from a thread"):
   command that needs it and given again while more than half its hour is
   left, then a new one. Every token of a thread is revoked by its label when
   the thread is deleted or archived; one brought back from the archive asks
-  anew. A thread never changes hands in Do Code, so nothing is revoked for
+  anew. A thread never changes hands in Agents, so nothing is revoked for
   that.
-- **The skill `bb-box`,** shipped with Do Code through `skills.source`,
+- **The skill `bb-box`,** shipped with Agents through `skills.source`,
   offered in every thread whose computer runs real programs: the three
   variables, the list of what may be called, calling an operation, and that
   the guide says how to write and deploy an app (git push, or the raw route
   on a computer without git) and must be read first. What a thread without
   the token tells its person. It never asks for a token.
 - **The guide's last gap** says which commands are given the variables.
-- **The end-to-end test** is `apps/do-code/test/deploy.test.ts`.
+- **The end-to-end test** is `apps/agents/test/deploy.test.ts`.
 
-**Built: piece 9** (`apps/do-code/src/box-tools.ts`, owned by the plugin in
+**Built: piece 9** (`apps/agents/src/box-tools.ts`, owned by the plugin in
 `box.ts`; its README's "The box's own tools"; the test
-`apps/do-code/test/connect.test.ts`). Every thread has the MCP server's three
+`apps/agents/test/connect.test.ts`). Every thread has the MCP server's three
 tools from its first turn, as the thread's person, with the same token as its
 commands. Decided as it was built:
 
 - **Named `box_list_apis`, `box_describe_api`, `box_call_operation`**, which
   no connector's tool can be (theirs are `<connector>__<tool>`) and no tool of
-  Do Code's is. Their descriptions and the server's instructions (the prompt
+  Agents' is. Their descriptions and the server's instructions (the prompt
   section `bb-box`) are the server's, with the names changed to these.
 - **On every computer or none,** a member's thread on a shared computer
-  included: the token stays in Do Code's process, in no tool's arguments and
+  included: the token stays in Agents' process, in no tool's arguments and
   no result.
 - **Reached on the loopback address** (`BB_PLATFORM_URL + "/mcp"`) with
   pi-mcp's client, not through the connectors' guarded fetch. The token is
@@ -747,7 +747,7 @@ installed; the network to the registry the builds use (another is set in
 ## Open
 
 - Whether the frame in view is reloaded at once when its app's version
-  changes, or the shell asks first. Step 1 reloads at once; Do Code keeps
+  changes, or the shell asks first. Step 1 reloads at once; Agents keeps
   drafts in its backend.
 - Required and optional dependencies (design.md, "Worth borrowing"). Today
   every API in `uses` is required.

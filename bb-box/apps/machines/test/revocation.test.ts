@@ -523,10 +523,10 @@ describe("ending access ends the work", () => {
   });
 
   test("stopping bb box stops the server's computer's own jobs at once, and nothing else of the user's that runs from the same home", async () => {
-    // The user who runs bb box runs Do Code's own daemon from the same home: its jobs are in
-    // ~/.do-code/jobs, thousands of them over time, and one runs now.
+    // The user who runs bb box runs Agents' own daemon from the same home: its jobs are in
+    // ~/.agents/jobs, thousands of them over time, and one runs now.
     const home = realpathSync(mkdtempSync(join(tmpdir(), "bb-box-test-home-")));
-    const theirs = join(home, ".do-code", "jobs", "their-scope");
+    const theirs = join(home, ".agents", "jobs", "their-scope");
     for (let i = 0; i < 5000; i++) {
       const dir = join(theirs, `old${i}`);
       mkdirSync(dir, { recursive: true });
