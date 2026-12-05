@@ -305,6 +305,7 @@ describe("the web_search tool", () => {
     const sent = here.sent[0]!;
     expect(sent.headers.authorization).toBe("Bearer codex-token");
     expect(sent.headers["chatgpt-account-id"]).toBe("acct-1");
+    expect(sent.headers.originator).toBe("pi");
     expect(sent.body).toMatchObject({
       model: "gpt-6-luna",
       tools: [{ type: "web_search" }],

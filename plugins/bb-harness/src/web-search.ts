@@ -19,6 +19,7 @@ export const SEARCH_TIMEOUT_MS = 60_000;
 export const CODEX_SEARCH_MODEL = "gpt-6-luna";
 export const CLAUDE_SEARCH_MODEL = "claude-haiku-5-5";
 export const OPENROUTER_SEARCH_MODEL = "anthropic/claude-haiku-5.5";
+const CODEX_ORIGINATOR = `pi`;
 const CLAUDE_CODE_VERSION = "2.1.321";
 const CLAUDE_CODE_IDENTITY =
   "You are Claude Code, Anthropic's official CLI for Claude.";
@@ -135,7 +136,7 @@ function codexRoute(send: Send, credential: OAuthCredential): Route {
           authorization: `Bearer ${credential.access}`,
           "content-type": "application/json",
           "OpenAI-Beta": "responses=experimental",
-          originator: "pi",
+          originator: CODEX_ORIGINATOR,
           ...(account === undefined ? {} : { "chatgpt-account-id": account }),
         },
         body: JSON.stringify({
