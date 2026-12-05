@@ -1,6 +1,7 @@
 export type ServerArchiveErrorCode =
   | "corrupt"
   | "digest_mismatch"
+  | "overlapping_data_dirs"
   | "server_data_exists"
   | "unsafe_entry"
   | "unsupported_version";
