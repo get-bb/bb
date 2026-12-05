@@ -24,6 +24,7 @@ import {
   readLastServerMoveFile,
   readServerImportFile,
   readServerImportJournalStatus,
+  serverDataDirsOverlap,
   SERVER_IMPORT_FILE_NAME,
   writeLastServerMoveFile,
   writeServerImportFile,
@@ -271,9 +272,15 @@ export async function applyServerImportFixups(
   const fromRoot =
     normalizeHostPath(args.marker.sourceDataDir) ??
     resolve(args.marker.sourceDataDir);
+  const toRoot = resolve(args.dataDir);
+  if (serverDataDirsOverlap(fromRoot, toRoot)) {
+    throw new Error(
+      `Cannot finish server import. ${toRoot} overlaps the source data directory ${fromRoot}. Import the archive into a separate data directory.`,
+    );
+  }
   const reroot = createHostPathRerooter({
     fromRoot,
-    toRoot: resolve(args.dataDir),
+    toRoot,
     copiedPaths: args.marker.importedEntries,
   });
   const rerooted = rerootServerOwnedPluginPaths(args.db, { fromRoot, reroot });

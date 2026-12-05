@@ -480,8 +480,11 @@ private. `bb server import` works offline: it refuses a data directory that has
 `bb.db` or a running bb, a data directory inside the exported server's data
 directory or one that contains it, and an export made by a newer bb or with the
 `serverMove` experiment off. Rerunning an interrupted import rolls it back
-first (`--json` reports `rolledBackInterruptedImport: true`). An imported
-server starts with bb connect and bb account off so it can't take the original
+first (`--json` reports `rolledBackInterruptedImport: true`). If an older bb
+staged an import with overlapping data directories, bb refuses to finish it
+at startup. Import the archive into a separate data directory.
+
+An imported server starts with bb connect and bb account off so it can't take the original
 server's tunnel or account; stop the original server, then run
 `bb server allow-connect` to turn them on at the next start.
 

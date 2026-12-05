@@ -153,6 +153,41 @@ function rootDirOf(db: DbConnection, pluginId: string): string | undefined {
 }
 
 describe("imported server boot", () => {
+  it("refuses a staged overlapping import on each boot without rewriting paths", async () => {
+    const { dataDir, db, registrationPath } = await openImportedDataDir();
+    try {
+      const sourceDataDir = join(dataDir, "plugins");
+      const rootDir = join(sourceDataDir, "plugins", "cache", "tasks");
+      db.$client
+        .prepare("UPDATE plugins SET root_dir = ? WHERE id = 'tasks'")
+        .run(rootDir);
+      await writeFile(
+        registrationPath,
+        JSON.stringify({ id: "tasks", rootDir }),
+      );
+      await writeServerImportFile(dataDir, moveMarker({ sourceDataDir }));
+
+      for (const now of [1, 2]) {
+        await expect
+          .soft(
+            applyServerImportAtBoot({ dataDir, db, logger: testLogger, now }),
+          )
+          .rejects.toThrow("overlaps");
+      }
+
+      expect(rootDirOf(db, "tasks")).toBe(rootDir);
+      expect(JSON.parse(await readFile(registrationPath, "utf8"))).toEqual({
+        id: "tasks",
+        rootDir,
+      });
+      expect(await readServerImportFile(dataDir)).toMatchObject({
+        fixupsAppliedAt: null,
+      });
+    } finally {
+      db.$client.close();
+    }
+  });
+
   it("rolls back a Windows git plugin to its copied checkout after import", async () => {
     const dataDir = await makeDataDir();
     const db = initDb(join(dataDir, "bb.db"));
