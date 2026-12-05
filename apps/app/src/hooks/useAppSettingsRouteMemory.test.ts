@@ -4,6 +4,7 @@ import {
   classifyAppSettingsRoute,
   createAppSettingsRouteMemory,
   resolveAppSettingsRouteMemory,
+  trackAppSettingsRoute,
 } from "./useAppSettingsRouteMemory";
 
 const BOT_STUDIO = "/plugins/studio/bots/triage";
@@ -79,18 +80,27 @@ describe("app/settings route memory", () => {
     ).toBe(BOT_STUDIO);
   });
 
-  it("never returns a plugin page to itself when its sidebar registers after the first visit", () => {
-    const url = new URL(BOT_STUDIO, "https://bb.test");
-    const before = classifyAppSettingsRoute(url, false);
-    const after = classifyAppSettingsRoute(url, true);
-    const state = advanceAppSettingsRouteMemory(
-      createAppSettingsRouteMemory(before),
-      before,
-    );
-    expect(
-      resolveAppSettingsRouteMemory(state, after).sectionBackRoutePath,
-    ).toBe("/");
-  });
+  it.each([null, THREAD])(
+    "preserves the destination %s through late sidebar registration and subpage navigation",
+    (from) => {
+      const classify = (path: string, sidebar: boolean) =>
+        classifyAppSettingsRoute(new URL(path, "https://bb.test"), sidebar);
+      const start =
+        from === null
+          ? null
+          : trackAppSettingsRoute(null, classify(from, false));
+      const pending = trackAppSettingsRoute(start, classify(BOT_STUDIO, false));
+      const loaded = trackAppSettingsRoute(pending, classify(BOT_STUDIO, true));
+      const next = trackAppSettingsRoute(
+        loaded,
+        classify(BOT_STUDIO + "/detail", true),
+      );
+      expect(
+        resolveAppSettingsRouteMemory(next.memory, next.route)
+          .sectionBackRoutePath,
+      ).toBe(from ?? "/");
+    },
+  );
 
   it("remembers installed plugin management as Settings and preserves the app destination", () => {
     const thread = "/projects/proj_one/threads/thr_one";

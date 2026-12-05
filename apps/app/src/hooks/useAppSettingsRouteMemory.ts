@@ -111,26 +111,42 @@ export function resolveAppSettingsRouteMemory(
   };
 }
 
+interface TrackedRoute {
+  route: AppSettingsRoute;
+  previous: AppSettingsRouteMemoryState | null;
+  memory: AppSettingsRouteMemoryState;
+}
+
+export function trackAppSettingsRoute(
+  tracked: TrackedRoute | null,
+  route: AppSettingsRoute,
+): TrackedRoute {
+  const samePath = tracked?.route.routePath === route.routePath;
+  if (
+    samePath &&
+    tracked.route.isSettingsRoute === route.isSettingsRoute &&
+    tracked.route.isSectionRoute === route.isSectionRoute
+  )
+    return tracked;
+  const previous = samePath ? tracked.previous : (tracked?.memory ?? null);
+  return {
+    route,
+    previous,
+    memory:
+      previous === null
+        ? createAppSettingsRouteMemory(route)
+        : advanceAppSettingsRouteMemory(previous, route),
+  };
+}
+
 export function useAppSettingsRouteMemory(
   routeOwnsSidebar: boolean,
 ): AppSettingsRouteMemory {
   const route = classifyAppSettingsRoute(useLocation(), routeOwnsSidebar);
-  const [tracked, setTracked] = useState(() => ({
-    route,
-    memory: advanceAppSettingsRouteMemory(
-      createAppSettingsRouteMemory(route),
-      route,
-    ),
-  }));
-  let memory = tracked.memory;
-  if (
-    tracked.route.routePath !== route.routePath ||
-    tracked.route.isSettingsRoute !== route.isSettingsRoute ||
-    tracked.route.isSectionRoute !== route.isSectionRoute
-  ) {
-    memory = advanceAppSettingsRouteMemory(tracked.memory, route);
-    setTracked({ route, memory });
-  }
-
-  return resolveAppSettingsRouteMemory(memory, route);
+  const [tracked, setTracked] = useState(() =>
+    trackAppSettingsRoute(null, route),
+  );
+  const next = trackAppSettingsRoute(tracked, route);
+  if (next !== tracked) setTracked(next);
+  return resolveAppSettingsRouteMemory(next.memory, route);
 }

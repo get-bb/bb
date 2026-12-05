@@ -172,7 +172,7 @@ export function CatalogPluginDetailView({
   const entryTitle = splitPluginDisplayName(entry.displayName);
   return (
     <ResourceDetailPage
-      maxWidthClassName="max-w-5xl"
+      maxWidthClassName="max-w-prose"
       leading={<CatalogEntryIconChip entry={entry} compact />}
       leadingClassName="size-6"
       title={entryTitle.name}

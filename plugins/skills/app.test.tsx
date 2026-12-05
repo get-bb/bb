@@ -24,6 +24,8 @@ const skill: SkillSummary = {
 afterEach(cleanup);
 
 it.each([
+  ["", "Browse skills"],
+  ["my-skills", "My skills"],
   ["registry/o%2Fr%2Fname", "Browse skills"],
   ["skill/my-skills", "My skills"],
 ])("marks the correct collection active at %s", (subPath, label) => {

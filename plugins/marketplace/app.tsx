@@ -1,5 +1,6 @@
 import { definePluginApp, experimental_lazy } from "@get-bb/plugin-sdk/app";
 
+import { MarketplaceSidebar } from "./MarketplaceSidebar";
 import { useMarketplacePageTitle } from "./page-title";
 
 const MarketplacePanel = experimental_lazy(() =>
@@ -15,6 +16,7 @@ export default definePluginApp((app) => {
     title: "Marketplace",
     icon: "Puzzle",
     component: MarketplacePanel,
+    experimental_sidebar: MarketplaceSidebar,
     experimental_usePageTitle: useMarketplacePageTitle,
   });
 });
