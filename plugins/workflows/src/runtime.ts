@@ -34,7 +34,62 @@ const LIMIT_MAXIMUMS: WorkflowRuntimeLimits = {
   maxConcurrentAgents: 64,
 };
 
-const quickJsModule = newQuickJSWASMModuleFromVariant(SINGLEFILE_RELEASE_SYNC);
+type HeapViewKind = new (
+  buffer: ArrayBufferLike,
+  byteOffset: number,
+  length: number,
+) => ArrayBufferView;
+
+interface QuickJSModuleMemory {
+  module: { HEAPU8: Uint8Array };
+  newTypedArray(
+    kind: HeapViewKind,
+    length: number,
+  ): { value: { typedArray: unknown; ptr: number } };
+}
+
+function moduleMemoryPrototype(runtime: QuickJSRuntime): QuickJSModuleMemory {
+  const memory: unknown = Reflect.get(runtime, "memory");
+  const prototype: unknown =
+    typeof memory === "object" && memory !== null
+      ? Object.getPrototypeOf(memory)
+      : null;
+  if (
+    typeof prototype !== "object" ||
+    prototype === null ||
+    typeof Reflect.get(prototype, "newTypedArray") !== "function"
+  ) {
+    throw new Error("QuickJS ModuleMemory.newTypedArray is unavailable");
+  }
+  return prototype as QuickJSModuleMemory;
+}
+
+function readHeapViewsFromCurrentMemory(runtime: QuickJSRuntime): void {
+  const prototype = moduleMemoryPrototype(runtime);
+  const newTypedArray = prototype.newTypedArray;
+  prototype.newTypedArray = function (kind, length) {
+    const lifetime = newTypedArray.call(this, kind, length);
+    const { value } = lifetime;
+    if (ArrayBuffer.isView(value.typedArray)) {
+      Object.defineProperty(value, "typedArray", {
+        get: () => new kind(this.module.HEAPU8.buffer, value.ptr, length),
+      });
+    }
+    return lifetime;
+  };
+}
+
+const quickJsModule = newQuickJSWASMModuleFromVariant(
+  SINGLEFILE_RELEASE_SYNC,
+).then((module) => {
+  const runtime = module.newRuntime();
+  try {
+    readHeapViewsFromCurrentMemory(runtime);
+  } finally {
+    runtime.dispose();
+  }
+  return module;
+});
 
 function errorMessage(value: unknown): string {
   return value instanceof Error ? value.message : String(value);
