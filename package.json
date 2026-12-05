@@ -89,7 +89,6 @@
       "dompurify@^3": "^3.5.1",
       "miniflare>undici": "7.30.2",
       "miniflare>sharp": "0.35.6",
-      "@earendil-works/pi-coding-agent>undici": "8.12.4",
       "eas-cli>diff": "^8.0.4",
       "@expo/rudder-sdk-node>uuid": "^11.1.1",
       "@expo/bunyan>uuid": "^11.1.1",
