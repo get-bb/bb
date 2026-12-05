@@ -11,12 +11,9 @@ import {
   ArrowLeftIcon,
   LinkIcon,
   MessageSquareIcon,
-  MonitorIcon,
-  MoonIcon,
   PaletteIcon,
   SettingsIcon,
   SquarePenIcon,
-  SunIcon,
 } from "~/lib/icons";
 import {
   useDeferredValue,
@@ -128,12 +125,6 @@ function overlayModeForCommand(
     : null;
 }
 
-const APPEARANCE_OPTIONS = [
-  { mode: "system", label: "System", icon: MonitorIcon },
-  { mode: "light", label: "Light", icon: SunIcon },
-  { mode: "dark", label: "Dark", icon: MoonIcon },
-] as const;
-
 function notifyThemeSaveFailure(): void {
   toastManager.add(
     stackedThreadToast({
@@ -205,13 +196,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     dispatch({ _tag: "ToggleMode", mode });
   const clearOpenIntent = () => dispatch({ _tag: "ClearOpenIntent" });
   const keybindings = useAtomValue(keybindingsAtom);
-  const {
-    theme,
-    themeHalves,
-    resolvedTheme,
-    appearanceMode,
-    setAppearanceMode,
-  } = useTheme();
+  const { theme, themeHalves, resolvedTheme } = useTheme();
   const composerHandleRef = useRef<ChatComposerHandle | null>(null);
   const routeTarget = useThreadRouteTarget();
   const routeThreadRef =
@@ -250,27 +235,6 @@ export function CommandPalette({ children }: { children: ReactNode }) {
             composerHandleRef.current?.isModelPickerOpen() ?? false,
         },
       });
-      if (command === "appearance.cycle") {
-        event.preventDefault();
-        event.stopPropagation();
-        if (event.repeat) return;
-        const nextMode =
-          appearanceMode === "system"
-            ? "light"
-            : appearanceMode === "light"
-              ? "dark"
-              : "system";
-        if (!setAppearanceMode(nextMode)) {
-          notifyThemeSaveFailure();
-        } else {
-          toastManager.add({
-            id: "appearance-cycle",
-            title: `Appearance: ${APPEARANCE_OPTIONS.find((option) => option.mode === nextMode)?.label}`,
-            timeout: 1500,
-          });
-        }
-        return;
-      }
       if (command === "theme.select") {
         event.preventDefault();
         event.stopPropagation();
@@ -299,11 +263,9 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
-    appearanceMode,
     keybindings,
     navigate,
     resolvedTheme,
-    setAppearanceMode,
     setOpen,
     terminalOpen,
     theme,
@@ -438,7 +400,6 @@ function OpenCommandPaletteDialog(props: {
     themeHalves,
     resolvedTheme,
     appearanceMode,
-    setAppearanceMode,
     setTheme,
     setThemeHalf,
   } = useTheme();
@@ -668,44 +629,6 @@ function OpenCommandPaletteDialog(props: {
   };
   actionItems.push(changeThemeItem);
 
-  const changeAppearanceItem: CommandPaletteSubmenuItem = {
-    kind: "submenu",
-    value: "action:change-appearance",
-    searchTerms: [
-      "change appearance",
-      "light",
-      "dark",
-      "system",
-      "mode",
-      "toggle",
-    ],
-    title: "Change appearance",
-    icon: <MonitorIcon className={ITEM_ICON_CLASS} />,
-    addonIcon: <MonitorIcon className={ADDON_ICON_CLASS} />,
-    shortcutCommand: "appearance.cycle",
-    groups: [
-      {
-        value: "appearance",
-        label: "Change appearance",
-        items: APPEARANCE_OPTIONS.map(({ mode, label, icon: Icon }) => ({
-          kind: "action",
-          value: `appearance:${mode}`,
-          title: label,
-          searchTerms: [label, "appearance", "mode"],
-          icon: <Icon className={ITEM_ICON_CLASS} />,
-          titleTrailingContent:
-            appearanceMode === mode ? (
-              <span className="text-xs text-muted-foreground">Current</span>
-            ) : undefined,
-          run: async () => {
-            if (!setAppearanceMode(mode)) notifyThemeSaveFailure();
-          },
-        })),
-      },
-    ],
-  };
-  actionItems.push(changeAppearanceItem);
-
   // The parent pushes an intent into this mounted dialog; applying it clears the
   // parent's intent and may navigate, so it runs after commit but before paint.
   const applyOpenIntent = useEffectEvent((intent: CommandPaletteOpenIntent) => {
@@ -787,9 +710,7 @@ function OpenCommandPaletteDialog(props: {
   const activeGroups =
     currentView?.groups[0]?.value === "themes"
       ? changeThemeItem.groups
-      : currentView?.groups[0]?.value === "appearance"
-        ? changeAppearanceItem.groups
-        : (currentView?.groups ?? rootGroups);
+      : (currentView?.groups ?? rootGroups);
 
   const filteredGroups = filterCommandPaletteGroups({
     activeGroups,

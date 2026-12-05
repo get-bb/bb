@@ -43,13 +43,11 @@ import { useThemeEditorStore } from "./themeEditorStore";
 import {
   STANDARD_THEME_CARDS,
   getThemeCardDefinition,
-  previewColorsOf,
   ThemePreviewCircles,
   ThemePreviewCircle,
   type ThemeCardDefinition,
   type ThemeMode,
 } from "./ThemePreviewCircles";
-import { ThemeWireframe } from "./ThemeWireframe";
 
 const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
   ORCHID_THEME,
@@ -488,7 +486,6 @@ export function ThemeLibrary({
   theme,
   setTheme,
   appearanceMode,
-  setAppearanceMode,
   customThemes,
   initialAppearance,
   refreshTheme,
@@ -500,7 +497,6 @@ export function ThemeLibrary({
   theme: string;
   setTheme: (theme: string) => boolean;
   appearanceMode: ThemeMode;
-  setAppearanceMode: (mode: ThemeMode) => boolean;
   customThemes: ReadonlyArray<ThemeDefinition>;
   initialAppearance: ThemeAppearance;
   refreshTheme: () => void;
@@ -633,23 +629,6 @@ export function ThemeLibrary({
       (initialAppearance === "light" ? lightOwner : darkOwner) ?? "",
     ) ?? null;
 
-  const cardDefById = (id: string | null): ThemeCardDefinition => {
-    if (id === null) return STANDARD_THEME_CARDS[0]!;
-    const definition = getThemeDefinition(id);
-    return definition
-      ? getThemeCardDefinition(definition)
-      : STANDARD_THEME_CARDS[0]!;
-  };
-
-  const pickColors = (id: string | null, appearance: ThemeAppearance) => {
-    const card = cardDefById(id);
-    return previewColorsOf(card, appearance) ?? card.previews[0]!.colors;
-  };
-
-  const setMode = (mode: ThemeMode) => {
-    if (!setAppearanceMode(mode)) notifyThemeSaveFailure();
-  };
-
   const handlePairPick = (cardId: string | null) => (mode: ThemeMode) => {
     if (mode === "system") return;
     assignHalf(mode, cardId);
@@ -661,66 +640,6 @@ export function ThemeLibrary({
     if (darkOwner === cardId) rings.push("dark");
     return rings;
   };
-
-  const wireframeColors = (appearance: ThemeAppearance) =>
-    pickColors(appearance === "light" ? lightOwner : darkOwner, appearance);
-
-  const renderWireframe = (mode: ThemeMode) => (
-    <ThemeWireframe
-      className="h-[8.75rem]"
-      panes={
-        mode === "system"
-          ? [
-              { clip: "left", colors: wireframeColors("light") },
-              { clip: "right", colors: wireframeColors("dark") },
-            ]
-          : [{ colors: wireframeColors(mode === "dark" ? "dark" : "light") }]
-      }
-    />
-  );
-
-  const renderModeTiles = () => (
-    <div
-      aria-label="Appearance mode"
-      className="grid w-full grid-cols-3 gap-3"
-      role="group"
-    >
-      {(["system", "light", "dark"] as const).map((mode) => {
-        const isActive = appearanceMode === mode;
-        return (
-          <button
-            aria-label={
-              mode === "system"
-                ? "Follow the system appearance"
-                : `Use ${mode} mode`
-            }
-            aria-pressed={isActive}
-            className={cn(
-              "flex cursor-pointer flex-col items-stretch gap-1.5 rounded-xl border bg-card p-2 outline-none transition-colors focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-(--focus-outline-color)",
-              isActive ? "border-foreground" : "border-border hover:bg-accent",
-            )}
-            key={mode}
-            onClick={() => setMode(mode)}
-            type="button"
-          >
-            {renderWireframe(mode)}
-            <span
-              className={cn(
-                "flex items-center justify-center text-xs font-medium",
-                isActive ? "text-foreground" : "text-muted-foreground",
-              )}
-            >
-              {mode === "system"
-                ? "System"
-                : mode === "light"
-                  ? "Light"
-                  : "Dark"}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
 
   const customThemeCollections = [
     ...customThemes
@@ -870,11 +789,13 @@ export function ThemeLibrary({
 
   return (
     <div className="flex flex-col gap-3">
-      <OutlineHeading level={2} look={4}>
-        {searchableSetting("color-scheme").title}
-      </OutlineHeading>
-      {renderModeTiles()}
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-3 pt-5">
+      {/* agents: light or dark is bb box's Appearance (src/shellTheme.ts); here, the theme drawn
+          in each. */}
+      <p className="text-sm text-muted-foreground">
+        Light or dark is chosen for all of bb box, in its Settings under
+        Appearance. Pick the theme Agents draws in each.
+      </p>
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-3">
         <OutlineHeading level={2} look={4}>
           {searchableSetting("theme").title}
         </OutlineHeading>

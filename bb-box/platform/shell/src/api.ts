@@ -1,4 +1,5 @@
 // The platform's shell calls. Same origin, so the session cookie goes with every request.
+import type { Appearance } from "./appearance.ts";
 
 export type Role = "owner" | "member";
 export interface Person {
@@ -10,6 +11,8 @@ export interface Person {
 export interface Me {
   me: Person;
   workspace: { id: string; name: string };
+  /** How the person chose bb box to be drawn (appearance.ts). */
+  appearance: Appearance;
 }
 export type SignUp = (
   | { signUp: "setup" }
@@ -281,6 +284,10 @@ export const api = {
     call<Omit<WaysIn, "githubOffered">>("DELETE", "/shell/ways-in/github"),
   signOut: () => call("POST", "/shell/auth/sign-out", {}),
   me: () => call<Me>("GET", "/shell/me"),
+  setAppearance: (appearance: Appearance) =>
+    call<{ appearance: Appearance }>("POST", "/shell/appearance", {
+      appearance,
+    }),
   /**
    * Everyone in the workspace. Given `after` (the version an earlier answer named), the answer
    * waits up to 25 seconds for the list to be another than that one.

@@ -3,6 +3,7 @@
 // in, the workspace, and where the app starts. main.tsx connects before anything else is made;
 // everything after reads the session here.
 import { connect, type Session } from "@bb-box/app-kit/frontend";
+import { followShellTheme } from "./shellTheme";
 
 let session: Session | undefined;
 
@@ -10,7 +11,10 @@ let session: Session | undefined;
 export async function connectFrame(): Promise<Session> {
   // app-kit's `connect` also makes `window.frameElement` null without asking the browser
   // (WebKit's security error at every read, from Astryx's Dialog).
-  session ??= await connect();
+  if (session === undefined) {
+    session = await connect();
+    followShellTheme(session);
+  }
   return session;
 }
 

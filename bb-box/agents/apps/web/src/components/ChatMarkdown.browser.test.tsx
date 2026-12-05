@@ -70,6 +70,7 @@ vi.mock(import("../hooks/useSettings"), async (original) => {
 });
 
 import ChatMarkdown from "./ChatMarkdown";
+import { setShellThemeForTests } from "../shellTheme";
 import { loadRawHtmlSupport } from "../lib/rawHtmlMarkdown";
 
 // Raw HTML renders once its parser has loaded (ChatMarkdown.rawHtml.browser.test.tsx); these
@@ -143,9 +144,15 @@ describe("ChatMarkdown theme drafts", () => {
         },
       };
       const { container } = screen;
+      // Light or dark is the shell's (shellTheme.ts).
+      using _shell = {
+        [Symbol.dispose]() {
+          setShellThemeForTests(undefined);
+        },
+      };
       await act(async () => {
         selection.setTheme(savedAppearance);
-        selection.setAppearanceMode(savedAppearance);
+        setShellThemeForTests(savedAppearance);
       });
       const keywordColor = () =>
         container.querySelector<HTMLElement>(".chat-markdown-shiki .line span")
@@ -171,7 +178,7 @@ describe("ChatMarkdown theme drafts", () => {
       expect(selection!).toMatchObject({
         theme: savedAppearance,
         resolvedTheme: savedAppearance,
-        appearanceMode: savedAppearance,
+        appearanceMode: "system",
       });
       expect(Object.fromEntries(Object.entries(localStorage))).toEqual(
         savedStorage,

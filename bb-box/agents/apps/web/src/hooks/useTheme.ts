@@ -3,20 +3,18 @@ import { safeErrorLogAttributes } from "~/model/errors";
 import * as Schema from "effect/Schema";
 import { useEffect, useSyncExternalStore } from "react";
 import { resolveCssColor } from "../lib/resolveCssColor";
+import { onShellTheme, shellIsDark } from "../shellTheme";
 import {
   applyThemePalette,
   CUSTOM_THEMES_STORAGE_KEY,
   invalidateCustomThemes,
   isKnownThemePreference,
-  getThemePreferenceMode,
   getThemePreviewAppearance,
   parseThemeHalves,
   resolveThemeAppearance,
   resolveThemeHalf,
   subscribeToThemePreview,
   THEME_PREVIEW_ID,
-  THEME_APPEARANCE_MODE_STORAGE_KEY,
-  THEME_FOLLOW_SYSTEM_STORAGE_KEY,
   THEME_HALVES_STORAGE_KEY,
   ThemePreference,
   type ThemeAppearance,
@@ -35,7 +33,6 @@ type ThemeSnapshot = {
 };
 
 const STORAGE_KEY = "agents:theme";
-const MEDIA_QUERY = "(prefers-color-scheme: dark)";
 const DEFAULT_THEME_SNAPSHOT: ThemeSnapshot = {
   theme: "system",
   resolvedTheme: "light",
@@ -136,59 +133,20 @@ function emitChange() {
   for (const listener of listeners) listener();
 }
 
+/**
+ * agents: whether the shell draws itself dark. Light or dark is bb box's Appearance, chosen in
+ * the shell's Settings and told to the frame (../shellTheme.ts); Agents' own Appearance picks the
+ * colour themes for each, not the mode. "system" below is that: as the shell is.
+ */
 function getSystemDark() {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia(MEDIA_QUERY).matches
-  );
+  return shellIsDark();
 }
 
-function readStoredFollowSystem(theme: Theme): boolean {
-  if (typeof window === "undefined") return theme === "system";
-
-  try {
-    const raw = frameStorage.getItem(THEME_FOLLOW_SYSTEM_STORAGE_KEY);
-    if (raw === "true") return true;
-    if (raw === "false") return false;
-  } catch {}
-
-  return theme === "system";
-}
-
-function isThemePreferenceMode(
-  value: string | null,
-): value is ThemePreferenceMode {
-  return value === "light" || value === "dark" || value === "system";
-}
-
+/** agents: the mode always follows the shell; Agents keeps none of its own. */
 export function readAppearanceModePreference(
-  theme: Theme,
+  _theme: Theme,
 ): ThemePreferenceMode {
-  if (typeof window !== "undefined") {
-    try {
-      const raw = frameStorage.getItem(THEME_APPEARANCE_MODE_STORAGE_KEY);
-      if (isThemePreferenceMode(raw)) return raw;
-    } catch {}
-  }
-
-  if (readStoredFollowSystem(theme)) return "system";
-  return getThemePreferenceMode(theme) ?? "light";
-}
-
-function writeAppearanceModePreference(
-  appearanceMode: ThemePreferenceMode,
-): void {
-  if (typeof window === "undefined") return;
-  try {
-    frameStorage.setItem(THEME_APPEARANCE_MODE_STORAGE_KEY, appearanceMode);
-  } catch (cause) {
-    throw new ThemeStorageError({
-      operation: "write",
-      storageKey: THEME_APPEARANCE_MODE_STORAGE_KEY,
-      cause,
-    });
-  }
+  return "system";
 }
 
 export function readThemePreference(): Theme {
@@ -449,13 +407,7 @@ function handleStorageChange(e: StorageEvent) {
     themeStorageReadFailure = null;
     applyTheme(getStored(), { suppressTransitions: true });
     emitChange();
-  } else if (e.key === THEME_FOLLOW_SYSTEM_STORAGE_KEY) {
-    applyTheme(getStored(), { suppressTransitions: true });
-    emitChange();
-  } else if (
-    e.key === THEME_APPEARANCE_MODE_STORAGE_KEY ||
-    e.key === THEME_HALVES_STORAGE_KEY
-  ) {
+  } else if (e.key === THEME_HALVES_STORAGE_KEY) {
     applyTheme(getStored(), { suppressTransitions: true });
     emitChange();
   } else if (e.key === CUSTOM_THEMES_STORAGE_KEY || e.key === null) {
@@ -474,14 +426,10 @@ function subscribe(listener: () => void): () => void {
   listeners.push(listener);
 
   if (!removeWindowListeners) {
-    const mq =
-      typeof window.matchMedia === "function"
-        ? window.matchMedia(MEDIA_QUERY)
-        : null;
-    mq?.addEventListener("change", handleSystemAppearanceChange);
+    const stopShell = onShellTheme(handleSystemAppearanceChange);
     window.addEventListener("storage", handleStorageChange);
     removeWindowListeners = () => {
-      mq?.removeEventListener("change", handleSystemAppearanceChange);
+      stopShell();
       window.removeEventListener("storage", handleStorageChange);
     };
   }
@@ -512,10 +460,6 @@ export function useRenderedAppearance() {
 function setTheme(next: Theme): boolean {
   if (typeof window === "undefined") return false;
   try {
-    // Preserve the current mode before replacing an inferred theme
-    // preference. Otherwise a fresh System preference is re-inferred from
-    // the new theme's base appearance, which can switch a dark UI to light.
-    writeAppearanceModePreference(readAppearanceModePreference(getStored()));
     // Choosing a whole theme replaces any automatic-mode mix. The mix is
     // captured first so a failed preference write can put it back instead
     // of erasing it or leaving it attached to the new theme.
@@ -549,31 +493,6 @@ function setTheme(next: Theme): boolean {
     return false;
   }
   applyTheme(next, { suppressTransitions: true });
-  emitChange();
-  return true;
-}
-
-function setAppearanceMode(nextAppearanceMode: ThemePreferenceMode): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    writeAppearanceModePreference(nextAppearanceMode);
-  } catch (cause) {
-    const error = isThemeStorageError(cause)
-      ? cause
-      : new ThemeStorageError({
-          operation: "write",
-          storageKey: THEME_APPEARANCE_MODE_STORAGE_KEY,
-          cause,
-        });
-    console.error(error.message, {
-      operation: error.operation,
-      storageKey: error.storageKey,
-      ...safeErrorLogAttributes(error),
-    });
-    return false;
-  }
-  themeStorageReadFailure = null;
-  applyTheme(getStored(), { suppressTransitions: true });
   emitChange();
   return true;
 }
@@ -648,16 +567,6 @@ export function useTheme() {
   );
   const { theme, resolvedTheme } = snapshot;
 
-  const setFollowSystem = (nextFollowSystem: boolean): boolean => {
-    const currentMode = readAppearanceModePreference(theme);
-    const nextMode = nextFollowSystem
-      ? "system"
-      : currentMode === "system"
-        ? (getThemePreferenceMode(theme) ?? "light")
-        : currentMode;
-    return setAppearanceMode(nextMode);
-  };
-
   // applyTheme reads the appearance mode and halves from storage, so it keys on the
   // whole snapshot; getSnapshot keeps one object until one of those changes.
   useEffect(() => {
@@ -667,8 +576,6 @@ export function useTheme() {
   return {
     theme,
     setTheme,
-    setAppearanceMode,
-    setFollowSystem,
     setThemeHalf,
     clearThemeHalves,
     refreshTheme,

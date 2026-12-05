@@ -172,7 +172,8 @@ can reach nothing of the box's. So:
   `bb.navigate("/path")`; follow `bb.onNavigate` for back and forward. Never
   `history.pushState`.
 - Draw light or dark as the shell does: `bb.onTheme`. `bb-box.css` follows `data-theme` on
-  `<html>`, as the starter sets it.
+  `<html>`, as the starter sets it: first in a script in `index.html`'s `<head>`, from the
+  `bb-theme` the shell puts on the frame's address, so the first paint is already right; keep it.
 - `bb.open("other-app", "/path")` shows another app; `bb.members()` lists the workspace.
 
 ### Live changes

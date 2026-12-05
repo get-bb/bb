@@ -6,13 +6,13 @@ the shell by messages.
 
 ## Addresses
 
-| Address                 | What it is                                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| `/`                     | The shell. Sign-in if nobody is signed in.                                                             |
-| `/a/<app-id>/<path>`    | The shell, showing that app at that path. This is the address people see and share.                    |
-| `/apps/<app-id>/<path>` | The app's own files, loaded only inside the shell's frame.                                             |
-| `/icons/<app-id>`       | The app's icon (page 1), a file of the app's served as the others are, drawn by the shell as an image. |
-| `/api/...`              | Calls (pages 2 and 3).                                                                                 |
+| Address                 | What it is                                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- |
+| `/`                     | The shell. Sign-in if nobody is signed in.                                                              |
+| `/a/<app-id>/<path>`    | The shell, showing that app at that path. This is the address people see and share.                     |
+| `/apps/<app-id>/<path>` | The app's own files, loaded only inside the shell's frame, with `?bb-theme=` (below, "Light and dark"). |
+| `/icons/<app-id>`       | The app's icon (page 1), a file of the app's served as the others are, drawn by the shell as an image.  |
+| `/api/...`              | Calls (pages 2 and 3).                                                                                  |
 
 ## How an app's files are served
 
@@ -196,17 +196,31 @@ again as it is. A bare `?` or `#` is kept.
 
 ### Light and dark
 
-The shell draws itself light or dark (today as the system is), and a page in its frame draws
-itself the same: the frame is told in `init` (`theme`), and with a `theme` message each time the
-shell changes. A frame does not go by its own `prefers-color-scheme`, which can differ from the
-shell's once the shell has a choice of its own. app-kit: `bb.theme` and `bb.onTheme(listener)`;
-@bb-box/ui's provider takes it (docs/app-page.md).
+Light or dark is the person's Appearance, one choice for all of bb box: `light`, `dark` or
+`system` (as their device is), chosen in Settings, Appearance, and kept by the platform for
+them, the same on every device they sign in from (`GET /shell/me`'s `appearance`, `POST
+/shell/appearance`; platform/src/appearance.ts). The shell is served drawn as they chose:
+`data-theme` on its `<html>` and the page's `color-scheme`, so its first paint, before its
+script runs, is already light or dark as it will stay.
 
-Before `init`, before its script has even run, a page has only the system's choice to go by, and
-today that is the shell's too: bb box's pages draw their first paint with it (`<meta
-name="color-scheme" content="light dark">` and the theme's attribute on `<html>`, so the colors
-are bb box's from the first byte), and `init` then confirms it. A choice a page keeps with its
-own backend (Agents' Appearance) is known only once that is read, after `init`.
+A page in a frame draws itself as the shell does, which the shell tells it three ways, each time
+as `light` or `dark` (`system` made one or the other by the shell):
+
+- **on the frame's address**, for the page's first paint: the shell loads the frame at
+  `/apps/<app-id>/<path>?bb-theme=dark` (or `light`), as it draws itself when it loads it. A
+  page reads it in a script in its `<head>`, before anything is drawn: it sets `data-theme` on
+  `<html>`, which bb box's styles follow (Machines' `index.html`, the starter's, Agents' boot
+  script). The query is the shell's alone: the files are found by path, and the app's own
+  address, query and fragment included, is `init`'s `path`. app-kit: `addressTheme()`, and
+  `bb.theme` starts as it says;
+- **in `init`** (`theme`);
+- **with a `theme` message** each time it changes (the person chose another, or, as the system
+  is, the device changed): the page is not loaded again.
+
+A frame does not go by its own `prefers-color-scheme`, which differs from the shell's whenever the
+person chose light or dark. app-kit: `bb.theme` and `bb.onTheme(listener)`; @bb-box/ui's
+provider takes it (docs/app-page.md). An app keeps no light or dark of its own: Agents'
+Appearance picks the colour themes it draws in each, not which is drawn.
 
 ### Opening another app
 

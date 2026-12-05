@@ -8,16 +8,20 @@
  * not a file is the app's `index.html`; and a request for an app's page that is not from a frame
  * is sent to `/a/<app-id>/<path>`, where the shell can hand the app a token.
  */
-import { Effect, Layer } from "effect";
+import { Effect, Exit, Layer } from "effect";
 import {
   HttpRouter,
+  type HttpServerRequest,
   HttpServerRespondable,
   HttpServerResponse,
   HttpStaticServer,
 } from "effect/http";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { extname, isAbsolute, join, relative } from "node:path";
+import { appearanceOf, shellPageAs } from "../appearance.ts";
 import { Apps } from "../apps.ts";
+import { Auth } from "../auth.ts";
+import { Db } from "../db.ts";
 import { notFound } from "../errors.ts";
 import { sandboxPolicy } from "../frame.ts";
 import { Settings } from "../settings.ts";
@@ -146,37 +150,50 @@ const shellHeaders = {
 export const ShellPage = Layer.unwrap(
   Effect.gen(function* () {
     const settings = yield* Settings;
+    const auth = yield* Auth;
+    const db = yield* Db;
     return HttpRouter.use((router) =>
       Effect.gen(function* () {
         const serve = (yield* HttpStaticServer.make({
           root: settings.shellDir,
           spa: true,
         })).pipe(Effect.catch(HttpServerRespondable.toResponse));
-        const withPolicy = (response: HttpServerResponse.HttpServerResponse) =>
-          String(response.headers["content-type"] ?? "").startsWith("text/html")
-            ? HttpServerResponse.setHeaders(response, shellHeaders)
-            : response;
-        // Every address of an app in the shell is the shell's page, whatever it looks like.
+        const isPage = (response: HttpServerResponse.HttpServerResponse) =>
+          String(response.headers["content-type"] ?? "").startsWith(
+            "text/html",
+          );
         const index = join(settings.shellDir, "index.html");
-        yield* router.add("GET", "/a/*", () =>
-          Effect.sync(() =>
-            existsSync(index)
-              ? withPolicy(
-                  HttpServerResponse.uint8Array(readFileSync(index), {
-                    contentType: "text/html; charset=utf-8",
-                    headers: { "cache-control": "no-cache" },
-                  }),
-                )
-              : refusal(notFound("The shell is not built.")),
-          ),
-        );
-        yield* router.add("GET", "/*", () =>
-          Effect.map(serve, (response) =>
-            String(response.headers["content-type"] ?? "").startsWith(
-              "text/html",
-            )
-              ? HttpServerResponse.setHeaders(response, shellHeaders)
-              : response,
+        /**
+         * The shell's page, drawn from its first paint as the person signed in chose
+         * (appearance.ts); as the system is for anyone else. Not kept by the browser.
+         */
+        const page = (request: HttpServerRequest.HttpServerRequest) =>
+          Effect.gen(function* () {
+            if (!existsSync(index))
+              return refusal(notFound("The shell is not built."));
+            const session = yield* Effect.exit(
+              auth.session(header(request, "cookie")),
+            );
+            const member = Exit.isSuccess(session)
+              ? session.value.signedIn?.userId
+              : undefined;
+            const html = shellPageAs(
+              readFileSync(index, "utf8"),
+              member === undefined ? "system" : appearanceOf(db, member),
+            );
+            return HttpServerResponse.uint8Array(
+              new TextEncoder().encode(html),
+              {
+                contentType: "text/html; charset=utf-8",
+                headers: { "cache-control": "no-cache", ...shellHeaders },
+              },
+            );
+          });
+        // Every address of an app in the shell is the shell's page, whatever it looks like.
+        yield* router.add("GET", "/a/*", page);
+        yield* router.add("GET", "/*", (request) =>
+          Effect.flatMap(serve, (response) =>
+            isPage(response) ? page(request) : Effect.succeed(response),
           ),
         );
       }),

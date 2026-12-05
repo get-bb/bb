@@ -46,6 +46,8 @@ function runBootScript(options: {
   storage?: Record<string, string>;
   storageThrows?: boolean;
   prefersDark: boolean;
+  /** The frame's address's query: the shell's theme (`?bb-theme=`). */
+  search?: string;
 }): BootResult {
   const classes = new Set<string>();
   const bootVariables: Record<string, string> = {};
@@ -91,6 +93,7 @@ function runBootScript(options: {
       },
     },
     matchMedia: () => ({ matches: options.prefersDark }),
+    location: { search: options.search ?? "" },
   };
   const fakeCss = {
     supports: (property: string, value: string) =>
@@ -125,27 +128,9 @@ function runtimeResolvedAppearance(
   try {
     const raw = storage[THEME_STORAGE_KEY] ?? null;
     const theme = raw !== null && isKnownThemePreference(raw) ? raw : "system";
-    const followRaw = storage[THEME_FOLLOW_SYSTEM_STORAGE_KEY] ?? null;
-    const appearanceRaw = storage[THEME_APPEARANCE_MODE_STORAGE_KEY] ?? null;
-    const appearanceMode =
-      appearanceRaw === "light" ||
-      appearanceRaw === "dark" ||
-      appearanceRaw === "system"
-        ? appearanceRaw
-        : followRaw === "true"
-          ? "system"
-          : followRaw === "false"
-            ? null
-            : theme === "system"
-              ? "system"
-              : null;
-    const followSystem = appearanceMode === "system";
-    return resolveThemeAppearance(
-      theme,
-      prefersDark,
-      followSystem,
-      appearanceMode ?? undefined,
-    );
+    // agents: the runtime keeps no mode of its own: it follows the shell (shellTheme.ts), here
+    // the OS, whatever mode a page kept before (useTheme.ts, readAppearanceModePreference).
+    return resolveThemeAppearance(theme, prefersDark, true, "system");
   } finally {
     vi.unstubAllGlobals();
     invalidateCustomThemes();
@@ -186,7 +171,7 @@ describe("index.html boot script", () => {
       prefersDark: true,
     },
     {
-      name: "an explicit global dark mode applies to Orchid",
+      name: "a kept global dark mode no longer applies to Orchid",
       storage: {
         [THEME_STORAGE_KEY]: "orchid",
         [THEME_APPEARANCE_MODE_STORAGE_KEY]: "dark",
@@ -266,7 +251,7 @@ describe("index.html boot script", () => {
       prefersDark: true,
     },
     {
-      name: "follow-system off keeps an explicit light preference on a dark OS",
+      name: "a kept follow-system off no longer keeps light on a dark OS",
       storage: {
         [THEME_STORAGE_KEY]: "light",
         [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "false",
@@ -274,12 +259,12 @@ describe("index.html boot script", () => {
       prefersDark: true,
     },
     {
-      name: "a bare dark preference stays dark on a light OS",
+      name: "a bare dark preference follows a light OS",
       storage: { [THEME_STORAGE_KEY]: "dark" },
       prefersDark: false,
     },
     {
-      name: "follow-system off keeps a bare dark preference on a light OS",
+      name: "a kept follow-system off no longer keeps dark on a light OS",
       storage: {
         [THEME_STORAGE_KEY]: "dark",
         [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "false",
@@ -541,6 +526,24 @@ describe("index.html boot script", () => {
     expect(boot.themeId).toBeUndefined();
     expect(boot.themeSelected).toBeUndefined();
     expect(boot.isDark).toBe(true);
+  });
+
+  it("draws the shell's light or dark from the frame's address, whatever the OS", () => {
+    for (const prefersDark of [false, true]) {
+      expect(
+        runBootScript({ prefersDark, search: "?bb-theme=dark" }).isDark,
+      ).toBe(true);
+      expect(
+        runBootScript({ prefersDark, search: "?bb-theme=light" }).isDark,
+      ).toBe(false);
+      expect(
+        runBootScript({
+          prefersDark,
+          search: "?bb-theme=dark",
+          storageThrows: true,
+        }).isDark,
+      ).toBe(true);
+    }
   });
 
   it("follows the OS appearance when storage is unavailable", () => {

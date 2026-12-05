@@ -3,6 +3,10 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@astryxdesign/core/SegmentedControl";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -46,6 +50,11 @@ import {
 } from "./api.ts";
 import { refusalOf } from "../../src/refusals.ts";
 import { AppFrame, tellFramesSignedOut } from "./AppFrame.tsx";
+import {
+  type Appearance,
+  showAppearance,
+  useAppearance,
+} from "./appearance.ts";
 import { AppsSection } from "./Apps.tsx";
 import { ApprovePage, approveInPath } from "./Approve.tsx";
 import { CardPage } from "./Card.tsx";
@@ -53,6 +62,7 @@ import { ClientsSection } from "./Clients.tsx";
 import { whileShown } from "./held.ts";
 import { Home, WorkspaceSearch, useDirectory } from "./Home.tsx";
 import {
+  AppearanceIcon,
   GithubIcon,
   SearchIcon,
   MembersIcon,
@@ -181,6 +191,7 @@ export function App() {
     try {
       const apps = api.apps().then(withIcons, () => undefined);
       const signedIn = await api.me();
+      showAppearance(signedIn.appearance);
       setFirstApps(await apps);
       // Signed in, and back from GitHub with something to say: Settings says it.
       if (githubNotice !== undefined && location.pathname === "/")
@@ -764,6 +775,7 @@ function SettingsPage({
     ...(me.me.role === "owner"
       ? [{ id: "apps", label: "Apps", Icon: AppsIcon }]
       : []),
+    { id: "appearance", label: "Appearance", Icon: AppearanceIcon },
     { id: "sign-in", label: "Sign-in", Icon: GithubIcon },
     { id: "tokens", label: "Tokens", Icon: KeyIcon },
     { id: "mcp-clients", label: "MCP clients", Icon: McpIcon },
@@ -847,6 +859,9 @@ function SettingsPage({
             onSignedOut={onSignedOut}
           />
         )}
+        {page === "appearance" && (
+          <AppearanceSection onSignedOut={onSignedOut} />
+        )}
         {page === "sign-in" && (
           <SignInSection notice={githubNotice} onSignedOut={onSignedOut} />
         )}
@@ -861,6 +876,55 @@ function SettingsPage({
         )}
       </Page>
     </SidebarLayout>
+  );
+}
+
+/**
+ * How bb box is drawn for the person: light, dark, or as their device is. Kept by the platform
+ * (platform/src/appearance.ts), so it holds on every device they sign in from, and shown at once:
+ * the shell, and every app's frame, which the shell tells.
+ */
+function AppearanceSection({ onSignedOut }: { onSignedOut: () => void }) {
+  const appearance = useAppearance();
+  const [error, setError] = useState<string | undefined>(undefined);
+  const choose = async (next: Appearance) => {
+    const before = appearance;
+    setError(undefined);
+    showAppearance(next);
+    try {
+      await api.setAppearance(next);
+    } catch (failure) {
+      showAppearance(before);
+      if (failure instanceof CallFailed && failure.status === 401)
+        return onSignedOut();
+      setError(messageOf(failure));
+    }
+  };
+  return (
+    <Section
+      title="Appearance"
+      description="How bb box looks to you, its pages and every app's, on every device you sign in from."
+    >
+      <Group title="Theme">
+        <Row
+          title="Light or dark"
+          description="System follows your device's setting."
+          end={
+            <SegmentedControl
+              label="Appearance"
+              size="sm"
+              value={appearance}
+              onChange={(value) => void choose(value as Appearance)}
+            >
+              <SegmentedControlItem value="light" label="Light" />
+              <SegmentedControlItem value="dark" label="Dark" />
+              <SegmentedControlItem value="system" label="System" />
+            </SegmentedControl>
+          }
+        />
+      </Group>
+      <Refusal>{error}</Refusal>
+    </Section>
   );
 }
 
