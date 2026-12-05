@@ -611,7 +611,7 @@ export function createServerClient(
               {
                 attempt: context.attemptNumber,
                 retriesLeft: context.retriesLeft,
-                ...runtimeErrorLogFields(context),
+                ...runtimeErrorLogFields(context.error),
               },
               "interactive request registration failed, retrying",
             );
