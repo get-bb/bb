@@ -985,8 +985,8 @@ importers:
         specifier: ^5.2.14
         version: 5.2.14(@types/react@19.3.3)(react-native-gesture-handler@3.3.0(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(react-native-reanimated@4.7.1(react-native-worklets@0.13.0(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
       '@hugeicons/core-free-icons':
-        specifier: ~4.3.4
-        version: 4.3.5
+        specifier: ~4.4.0
+        version: 4.4.0
       '@hugeicons/react-native':
         specifier: ^1.0.17
         version: 1.0.17(react-native-svg@15.16.0(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
@@ -1386,8 +1386,8 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@hugeicons/core-free-icons':
-        specifier: ~4.3.4
-        version: 4.3.5
+        specifier: ~4.4.0
+        version: 4.4.0
       '@hugeicons/react':
         specifier: ^1.1.10
         version: 1.1.10(react@19.3.1)
@@ -3117,8 +3117,8 @@ importers:
         specifier: workspace:*
         version: link:../plugin-sdk
       '@hugeicons/core-free-icons':
-        specifier: ~4.3.4
-        version: 4.3.5
+        specifier: ~4.4.0
+        version: 4.4.0
       '@hugeicons/react':
         specifier: ^1.1.10
         version: 1.1.10(react@19.3.1)
@@ -4432,8 +4432,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared-ui
       '@hugeicons/core-free-icons':
-        specifier: ~4.3.4
-        version: 4.3.5
+        specifier: ~4.4.0
+        version: 4.4.0
       '@hugeicons/react':
         specifier: ^1.1.10
         version: 1.1.10(react@19.3.1)
@@ -5573,8 +5573,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared-ui
       '@hugeicons/core-free-icons':
-        specifier: ~4.3.4
-        version: 4.3.5
+        specifier: ~4.4.0
+        version: 4.4.0
       '@hugeicons/react':
         specifier: ^1.1.10
         version: 1.1.10(react@19.3.1)
@@ -6240,8 +6240,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared-ui
       '@hugeicons/core-free-icons':
-        specifier: ~4.3.4
-        version: 4.3.5
+        specifier: ~4.4.0
+        version: 4.4.0
       '@hugeicons/react':
         specifier: ^1.1.10
         version: 1.1.10(react@19.3.1)
@@ -6582,8 +6582,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared-ui
       '@hugeicons/core-free-icons':
-        specifier: ~4.3.4
-        version: 4.3.5
+        specifier: ~4.4.0
+        version: 4.4.0
       '@hugeicons/react':
         specifier: ^1.1.10
         version: 1.1.10(react@19.3.1)
@@ -6697,8 +6697,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared-ui
       '@hugeicons/core-free-icons':
-        specifier: ~4.3.4
-        version: 4.3.5
+        specifier: ~4.4.0
+        version: 4.4.0
       '@hugeicons/react':
         specifier: ^1.1.10
         version: 1.1.10(react@19.3.1)
@@ -9041,8 +9041,8 @@ packages:
       '@hono/node-server': ^2.1.6
       hono: ^4.6.0
 
-  '@hugeicons/core-free-icons@4.3.5':
-    resolution: {integrity: sha512-Sv+NjHRPnQk+yZsGCMcGznCHdTfJR9PMMOEKcJYAQU4gy90dmlc9PwdtvYOImBZIjiheMsTLL5eMn2DmHxUiUg==}
+  '@hugeicons/core-free-icons@4.4.0':
+    resolution: {integrity: sha512-7Mz8bmGoY6tZ6l3C2TXwNMLVSr0I8HPwjjFIERAuJFj3rWwLxdF2ZLkDqdrVuEE1dx5b/VXyIsP4WoSU6Q40KQ==}
 
   '@hugeicons/react-native@1.0.17':
     resolution: {integrity: sha512-pFKCHYpNmxH4GdbHJ+8uSEY9M7LgTh6l2wA/2WvkFqbuzewKLWaeUPX6JWXFbnD3ZhU2L59jwpAkdU1uDlb+dA==}
@@ -21323,7 +21323,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@hugeicons/core-free-icons@4.3.5': {}
+  '@hugeicons/core-free-icons@4.4.0': {}
 
   '@hugeicons/react-native@1.0.17(react-native-svg@15.16.0(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.3)(react@19.3.1))(react@19.3.1))(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)':
     dependencies:

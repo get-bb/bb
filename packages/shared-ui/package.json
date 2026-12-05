@@ -623,6 +623,11 @@
       "source": "./src/lib/plugin-browse.ts",
       "types": "./src/lib/plugin-browse.ts",
       "default": "./src/lib/plugin-browse.ts"
+    },
+    "./archive-icon": {
+      "source": "./src/components/ui/archive-icon.ts",
+      "types": "./src/components/ui/archive-icon.ts",
+      "default": "./src/components/ui/archive-icon.ts"
     }
   },
   "scripts": {
@@ -642,7 +647,7 @@
     "@bb/fuzzy-match": "workspace:*",
     "@bb/thread-view": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
-    "@hugeicons/core-free-icons": "~4.3.4",
+    "@hugeicons/core-free-icons": "~4.4.0",
     "@hugeicons/react": "^1.1.10",
     "@pierre/diffs": "~1.2.12",
     "class-variance-authority": "^0.7.1",
