@@ -93,7 +93,7 @@ export async function seedDemo(platform: Running) {
     authorizeUrl(platform, clientId, "http://127.0.0.1:50001/callback").url,
   );
   const token = await ada.frameToken("machines");
-  for (const name of ["ada-mac-mini", "grace-desktop", "build-worker"]) {
+  const enroll = async (name: string) => {
     ok(
       await frameCall(
         platform.url,
@@ -102,7 +102,9 @@ export async function seedDemo(platform: Running) {
         { name, requestId: randomUUID() },
       ),
     );
-  }
+  };
+  await enroll("ada-mac-mini");
+  await enroll("build-worker");
   let last = "";
   for (const [i, title] of [
     "Draft the API docs",
@@ -113,6 +115,7 @@ export async function seedDemo(platform: Running) {
     "Fix the flaky checkout test",
     "Restyle the shell like BB",
   ].entries()) {
+    if (i === 5) await enroll("grace-desktop");
     const author = i % 2 ? teammate : agents;
     const text =
       i === 6
