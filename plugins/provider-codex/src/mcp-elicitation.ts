@@ -81,12 +81,13 @@ const toolApprovalMetadataSchema = z.object({
 });
 const computerUseMetadataSchema = z.object({
   codex_approval_kind: z.literal("mcp_tool_call"),
+  codex_request_type: z.unknown().optional(),
   connector_id: z.literal("computer-use"),
   connector_name: z.literal("Computer Use"),
   persist: scopesSchema,
   riskLevel: z.enum(["low", "high"]),
   subtitle: z.string().trim().min(1).optional(),
-  tool_name: z.string().min(1),
+  tool_name: z.string().min(1).optional(),
   tool_call_id: z.string().min(1).optional(),
   tool_params: z.strictObject({ app: z.string().trim().min(1) }),
   tool_params_display: z.tuple([
@@ -101,6 +102,20 @@ const emptyFormSchema = z.strictObject({
   type: z.literal("object"),
   properties: z.strictObject({}),
 });
+const computerUseRequestSchema = z
+  .object({
+    message: z.string(),
+    requestedSchema: emptyFormSchema,
+    _meta: computerUseMetadataSchema,
+  })
+  .refine(({ message, _meta: metadata }) => {
+    if (metadata.tool_name !== undefined) return true;
+    const appName = metadata.tool_params_display[0].value;
+    return (
+      metadata.codex_request_type === undefined &&
+      message === `Allow Codex to use ${appName}?`
+    );
+  });
 
 function displayToolParamValue(value: unknown): string {
   const text =
@@ -190,8 +205,7 @@ export function normalizeCodexMcpElicitation(input: unknown): {
       return result(normalizeToolApproval(base, params._meta));
     if (params.mode !== "form")
       throw new Error("Computer Use requires its native form mode.");
-    emptyFormSchema.parse(params.requestedSchema);
-    const metadata = computerUseMetadataSchema.parse(params._meta);
+    const { _meta: metadata } = computerUseRequestSchema.parse(params);
     return result({
       ...base,
       kind: "computer_use",

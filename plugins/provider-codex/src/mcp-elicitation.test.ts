@@ -8,6 +8,7 @@ import {
 } from "@get-bb/plugin-sdk/provider-bridge";
 import computerUseElicitation from "./fixtures/computer-use-elicitation.json";
 import computerUseActiveTurnElicitation from "./fixtures/computer-use-active-turn-elicitation.json";
+import computerUseWindowsElicitation from "./fixtures/computer-use-windows-elicitation.json";
 import mcpToolApprovalElicitation from "./fixtures/mcp-tool-approval-elicitation.json";
 import spoofedComputerUseElicitation from "./fixtures/spoofed-computer-use-elicitation.json";
 import {
@@ -26,6 +27,7 @@ import {
 import { codexMcpElicitationTitle } from "./mcp-elicitation-title.js";
 
 const capturedParams = computerUseElicitation.params;
+const windowsParams = computerUseWindowsElicitation.params;
 const permission: CodexComputerUsePermission = {
   kind: "computer_use",
   serverName: "cua_repl",
@@ -68,6 +70,39 @@ function outcome(
 }
 
 describe("Computer Use elicitation decoding", () => {
+  it("recognizes the Windows app-access form and respects its offered scope", () => {
+    const request = decodeCodexInteractiveRequest(
+      computerUseWindowsElicitation,
+    );
+    const { elicitation } = normalizeCodexMcpElicitation(windowsParams);
+    expect(request?.payload).toMatchObject({
+      kind: CODEX_MCP_ELICITATION_KIND,
+      title: "Allow Codex to use Sample App?",
+      data: {
+        kind: "computer_use",
+        app: { id: "sample.exe", name: "Sample App", iconDataUrl: null },
+        scopes: ["session"],
+        warning: null,
+        riskLevel: "low",
+      },
+    });
+    expect(
+      buildCodexMcpElicitationResponse(elicitation, { action: "decline" }),
+    ).toEqual({ action: "decline", content: null, _meta: null });
+    expect(
+      buildCodexMcpElicitationResponse(elicitation, {
+        action: "accept",
+        persist: "session",
+      }),
+    ).toEqual({ action: "accept", content: {}, _meta: { persist: "session" } });
+    expect(() =>
+      buildCodexMcpElicitationResponse(elicitation, {
+        action: "accept",
+        persist: "always",
+      }),
+    ).toThrow(/did not offer/);
+  });
+
   it("decodes captured active-turn metadata without passing it to the permission UI", () => {
     expect(
       decodeCodexInteractiveRequest(computerUseActiveTurnElicitation),
@@ -202,6 +237,24 @@ describe("Computer Use elicitation decoding", () => {
           codex_approval_kind: "sensitive_action",
         },
       },
+    ],
+    [
+      "an unnamed Windows request with an unrelated prompt",
+      { ...windowsParams, message: "Allow Codex to record audio?" },
+    ],
+    [
+      "an unnamed request with an explicit request type",
+      {
+        ...windowsParams,
+        _meta: {
+          ...windowsParams._meta,
+          codex_request_type: "approval_request",
+        },
+      },
+    ],
+    [
+      "a malformed tool name on the Windows form",
+      { ...windowsParams, _meta: { ...windowsParams._meta, tool_name: null } },
     ],
   ])(
     "keeps %s unsupported instead of allowing generic form acceptance",
