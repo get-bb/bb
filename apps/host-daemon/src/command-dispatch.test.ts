@@ -2477,6 +2477,7 @@ describe("dispatchCommand", () => {
               value: "/opt/pi/bin/pi",
               source: { plugin: "managed-pi" },
               reason: "plugin ships Pi",
+              recordValue: false,
             },
           ],
         },
@@ -2506,6 +2507,7 @@ describe("dispatchCommand", () => {
           value: "/opt/pi/bin/pi",
           source: { plugin: "managed-pi" },
           reason: "plugin ships Pi",
+          recordValue: false,
         },
       ],
     });

@@ -13,12 +13,14 @@ it("makes machine settings available to arbitrary child commands and removes sta
       value: "configured",
       source: { core: "machine-environment" },
       reason: "test",
+      recordValue: false,
     },
     {
       name: "MACHINE_NEW",
       value: "first",
       source: { core: "machine-environment" },
       reason: "test",
+      recordValue: false,
     },
   ] as const;
   expect(environment.replace(firstEntries)).toBe(true);
@@ -44,6 +46,7 @@ it("makes machine settings available to arbitrary child commands and removes sta
         value: "second",
         source: { core: "machine-environment" },
         reason: "test",
+        recordValue: false,
       },
     ]),
   ).toBe(true);
@@ -71,12 +74,14 @@ it("resolves server-relative entries and preserves explicitly empty values", () 
       value: "",
       source: { core: "machine-environment" },
       reason: "test",
+      recordValue: false,
     },
     {
       name: "MACHINE_URL",
       value: { serverPath: "/api/proxy" },
       source: { plugin: "test" },
       reason: "test",
+      recordValue: false,
     },
   ]);
   expect(environment.shellEnvironment({})).toEqual({

@@ -2645,7 +2645,13 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
             continue;
           }
           ownerByName.set(entry.name, pluginId);
-          entries.push({ ...entry, source: { plugin: pluginId } });
+          entries.push({
+            name: entry.name,
+            value: entry.value,
+            source: { plugin: pluginId },
+            reason: entry.reason,
+            recordValue: entry.recordValue ?? false,
+          });
         }
       }
       return { entries };

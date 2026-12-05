@@ -241,12 +241,14 @@ describe("PluginHostManager", () => {
         value,
         reason: "Gate",
         source: { core: "machine-environment" as const },
+        recordValue: false,
       },
       {
         name: "GH_TOKEN",
         value: 'worker-secret\nwith"quotes',
         reason: "Git",
         source: { core: "machine-git" as const },
+        recordValue: false,
       },
     ];
     const [first, rotated] = [
@@ -329,6 +331,7 @@ describe("PluginHostManager", () => {
               value,
               reason: "test",
               source: { core: "machine-environment" },
+              recordValue: false,
             },
           ],
         });
@@ -569,6 +572,7 @@ describe("PluginHostManager", () => {
             value: secret,
             reason: "Probe",
             source: { core: "machine-environment" },
+            recordValue: false,
           },
         ],
       });
@@ -609,6 +613,7 @@ describe("PluginHostManager", () => {
           value: secret,
           reason: "Probe",
           source: { core: "machine-environment" },
+          recordValue: false,
         },
       ],
     });

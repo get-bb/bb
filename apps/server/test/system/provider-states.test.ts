@@ -173,6 +173,7 @@ describe("getProviderStates", () => {
                       value: "/opt/plugin/claude",
                       source: { plugin: "claude-bundle" },
                       reason: "plugin ships Claude Code",
+                      recordValue: false,
                     },
                   ]
                 : [],

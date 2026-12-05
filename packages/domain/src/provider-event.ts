@@ -683,10 +683,7 @@ const providerEventOptions = [
               })
               .strict(),
           ]),
-          value: z.union([
-            z.string(),
-            z.object({ masked: z.literal(true) }).strict(),
-          ]),
+          value: z.string().optional(),
           reason: z.string().optional(),
         })
         .strict(),

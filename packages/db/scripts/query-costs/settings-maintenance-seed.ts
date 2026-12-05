@@ -66,6 +66,8 @@ const LEGACY_TURN_REQUESTS = 10_000;
 const LEGACY_COMMANDS = 20_000;
 const LEGACY_OPERATIONS = 2_000;
 const LEGACY_IMAGE_TURN_INTERVAL = 100;
+const LEGACY_PROVIDER_ENV_TURN_INTERVAL = 10;
+const LEGACY_PROVIDER_ENV_SHELL_ENTRIES = 40;
 const LEGACY_COMMAND_OUTPUTS = 200;
 const LEGACY_HISTORY_FRACTION = 0.9;
 
@@ -275,6 +277,37 @@ function legacyImageGenerationEvent(
   };
 }
 
+function legacyProviderEnvEvent(
+  threadId: string,
+  providerThreadId: string,
+): AppendStoredThreadEventArgs {
+  return {
+    threadId,
+    providerThreadId,
+    scope: threadScope(),
+    type: "provider.env-resolved",
+    data: {
+      providerThreadId,
+      entries: [
+        ...Array.from(
+          { length: LEGACY_PROVIDER_ENV_SHELL_ENTRIES },
+          (_, index) => ({
+            name: `SHELL_VARIABLE_${index}`,
+            source: "shell" as const,
+            value: `/usr/local/shell-value-${index}`,
+          }),
+        ),
+        {
+          name: "ANTHROPIC_AUTH_TOKEN",
+          source: { plugin: "account-pool" },
+          value: "query-costs-hub-token",
+          reason: "Routed through the Account Pooler hub",
+        },
+      ],
+    },
+  };
+}
+
 function seedRateLimitThread(
   db: DbConnection,
   fixture: HistoryFixture,
@@ -328,6 +361,9 @@ function seedRateLimitThread(
         rows.push(
           legacyImageGenerationEvent(thread.id, providerThreadId, index),
         );
+      }
+      if (index % LEGACY_PROVIDER_ENV_TURN_INTERVAL === 0) {
+        rows.push(legacyProviderEnvEvent(thread.id, providerThreadId));
       }
     }
     latestSequence = appendTransaction(db, rows).at(-1) ?? latestSequence;
