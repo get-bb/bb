@@ -39,7 +39,7 @@
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "jsdom": "^29.1.1",
+    "jsdom": "^31.0.1",
     "oxlint": "^1.96.0",
     "oxlint-tsgolint": "7.0.2009",
     "react": "^19.3.1",
