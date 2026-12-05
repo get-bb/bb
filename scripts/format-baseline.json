@@ -186,7 +186,6 @@
   "plugins/provider-pi/app.test.tsx",
   "plugins/provider-pi/src/bridge/bridge.turn-options.test.ts",
   "plugins/provider-pi/src/delta-translation.errors.test.ts",
-  "plugins/provider-pi/src/delta-translation.ts",
   "plugins/push-notifications/subscriptions.ts",
   "plugins/scheduled-send/tsconfig.json",
   "plugins/storage-retention/app.test.tsx",
