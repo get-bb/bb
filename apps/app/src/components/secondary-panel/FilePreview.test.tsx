@@ -180,10 +180,20 @@ function renderWithWorkerPool(ui: ReactElement) {
 }
 
 const CSV_TEST_ROW_HEIGHT_PX = 29;
+const CSV_TEST_VIEWPORT_HEIGHT_PX = 400;
 function mockCsvTableLayout() {
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
     function (this: HTMLElement) {
-      return this.tagName === "TR" ? CSV_TEST_ROW_HEIGHT_PX : 400;
+      return this.tagName === "TR"
+        ? CSV_TEST_ROW_HEIGHT_PX
+        : CSV_TEST_VIEWPORT_HEIGHT_PX;
+    },
+  );
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(
+    function (this: Element) {
+      return this.tagName === "TR"
+        ? CSV_TEST_ROW_HEIGHT_PX
+        : CSV_TEST_VIEWPORT_HEIGHT_PX;
     },
   );
 }

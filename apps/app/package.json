@@ -55,7 +55,7 @@
     "@radix-ui/react-slot": "^1.5.1",
     "@radix-ui/react-tooltip": "^1.4.2",
     "@tanstack/react-query": "^5.108.4",
-    "@tanstack/react-virtual": "3.14.20",
+    "@tanstack/react-virtual": "3.14.32",
     "@xterm/addon-fit": "0.12.0-beta.292",
     "@xterm/addon-search": "0.17.0-beta.292",
     "@xterm/addon-unicode11": "^0.9.0",

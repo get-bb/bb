@@ -41,10 +41,20 @@ function listing(path: string, entries: string[]): HostDirectoryListing {
 }
 
 const ENTRY_TEST_ROW_HEIGHT_PX = 28;
+const ENTRY_TEST_VIEWPORT_HEIGHT_PX = 224;
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
     function (this: HTMLElement) {
-      return this.tagName === "LI" ? ENTRY_TEST_ROW_HEIGHT_PX : 224;
+      return this.tagName === "LI"
+        ? ENTRY_TEST_ROW_HEIGHT_PX
+        : ENTRY_TEST_VIEWPORT_HEIGHT_PX;
+    },
+  );
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(
+    function (this: Element) {
+      return this.tagName === "LI"
+        ? ENTRY_TEST_ROW_HEIGHT_PX
+        : ENTRY_TEST_VIEWPORT_HEIGHT_PX;
     },
   );
 });
