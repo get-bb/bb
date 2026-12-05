@@ -36,6 +36,7 @@ import { initDb } from "../../src/db.js";
 import { createApp } from "../../src/server.js";
 import { createAiServiceRegistry } from "../../src/services/ai/ai-service-registry.js";
 import { createPluginService } from "../../src/services/plugins/plugin-service.js";
+import { readPluginSnapshotRegistration } from "../../src/services/plugins/plugin-state-snapshot.js";
 import { createNoopTelemetryService } from "../../src/services/system/telemetry.js";
 import {
   applyServerImportAtBoot,
@@ -306,6 +307,76 @@ describe("imported server boot", () => {
       });
     } finally {
       await pluginService.stop();
+      db.$client.close();
+    }
+  });
+
+  it("reroots the path source of a copied plugin and its rollback registration", async () => {
+    const { dataDir, db } = await openImportedDataDir();
+    try {
+      const oldPath = `${SOURCE_DATA_DIR}/plugins/local/local`;
+      upsertInstalledPlugin(db, {
+        id: "local",
+        source: `path:${oldPath}`,
+        provenance: { kind: "direct" },
+        sourceIntent: { kind: "path", canonicalPath: oldPath },
+        exactResolution: { kind: "path" },
+        updateState: {
+          lastCheckAt: null,
+          availableCompatibleVersion: null,
+          newestIncompatibleVersion: null,
+          statusDetail: null,
+        },
+        activeArtifactId: null,
+        rootDir: oldPath,
+        version: "1.0.0",
+        enabled: true,
+      });
+      const snapshotDir = join(dataDir, "plugins", "snapshots", "local", "1");
+      await mkdir(snapshotDir, { recursive: true });
+      await writeFile(
+        join(snapshotDir, "previous-registration.json"),
+        JSON.stringify(getInstalledPlugin(db, "local")),
+      );
+      createPluginStateSnapshot(db, {
+        id: "local-snapshot",
+        pluginId: "local",
+        fromArtifactId: null,
+        toArtifactId: "local-update",
+        snapshotPath: `${SOURCE_DATA_DIR}/plugins/snapshots/local/1`,
+        statePath: `${SOURCE_DATA_DIR}/plugins/snapshots/local/1/host-state.json`,
+        databasePath: null,
+        secretsPath: null,
+        registrationPath: `${SOURCE_DATA_DIR}/plugins/snapshots/local/1/previous-registration.json`,
+        status: "ready",
+        rollbackCandidateVersion: null,
+        rollbackCandidateLabel: null,
+        rollbackSourceFingerprint: null,
+        rollbackBbVersion: null,
+        rollbackSdkVersion: null,
+        rollbackDetail: null,
+        createdAt: 1,
+        retainedUntil: 2,
+        updatedAt: 1,
+      });
+
+      await applyServerImportFixups({ dataDir, db, marker: manualMarker() });
+
+      const newPath = join(dataDir, "plugins", "local", "local");
+      const rerooted = {
+        source: `path:${newPath}`,
+        sourcePath: newPath,
+        rootDir: newPath,
+      };
+      expect.soft(getInstalledPlugin(db, "local")).toMatchObject(rerooted);
+      expect.soft(getInstalledPlugin(db, "tasks")).toMatchObject({
+        source: "npm:bb-plugin-tasks",
+        rootDir: join(dataDir, "plugins", "npm", "tasks"),
+      });
+      await expect(
+        readPluginSnapshotRegistration({ db, snapshotId: "local-snapshot" }),
+      ).resolves.toMatchObject(rerooted);
+    } finally {
       db.$client.close();
     }
   });

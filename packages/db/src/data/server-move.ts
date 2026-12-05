@@ -44,15 +44,21 @@ interface PathColumn {
   table: SQLiteTable;
   key: SQLiteColumn;
   column: SQLiteColumn;
+  label: string;
   where?: SQL;
 }
 
-function pathColumnCandidates(column: SQLiteColumn, fromRoot: string): SQL {
+function pathColumnCandidates(
+  column: SQLiteColumn,
+  label: string,
+  fromRoot: string,
+): SQL {
   if (isWindowsHostPath(fromRoot)) {
     return isNotNull(column);
   }
-  const prefix = fromRoot.endsWith("/") ? fromRoot : `${fromRoot}/`;
-  return sql`(${column} = ${fromRoot} or instr(${column}, ${prefix}) = 1)`;
+  const root = `${label}${fromRoot}`;
+  const prefix = root.endsWith("/") ? root : `${root}/`;
+  return sql`(${column} = ${root} or instr(${column}, ${prefix}) = 1)`;
 }
 
 function rerootPathColumns(
@@ -62,16 +68,19 @@ function rerootPathColumns(
   reroot: (path: string) => string | null,
 ): number {
   let changes = 0;
-  for (const { table, key, column, where } of columns) {
+  for (const { table, key, column, label, where } of columns) {
     const rows = transaction
-      .select({ key, path: column })
+      .select({ key, value: column })
       .from(table)
-      .where(and(pathColumnCandidates(column, fromRoot), where))
+      .where(and(pathColumnCandidates(column, label, fromRoot), where))
       .all();
     for (const row of rows) {
-      const rerooted =
-        typeof row.path === "string" ? reroot(row.path) : null;
-      if (rerooted === null || rerooted === row.path) {
+      if (typeof row.value !== "string" || !row.value.startsWith(label)) {
+        continue;
+      }
+      const path = reroot(row.value.slice(label.length));
+      const rerooted = path === null ? null : `${label}${path}`;
+      if (rerooted === null || rerooted === row.value) {
         continue;
       }
       changes += transaction.run(
@@ -86,9 +95,13 @@ export function rerootServerOwnedPluginPaths(
   db: DbConnection,
   args: RerootServerOwnedPathsArgs,
 ): RerootServerOwnedPathsResult {
-  const plugin = { table: installedPlugins, key: installedPlugins.id };
-  const artifact = { table: pluginArtifacts, key: pluginArtifacts.id };
-  const snapshot = { table: pluginStateSnapshots, key: pluginStateSnapshots.id };
+  const plugin = { table: installedPlugins, key: installedPlugins.id, label: "" };
+  const artifact = { table: pluginArtifacts, key: pluginArtifacts.id, label: "" };
+  const snapshot = {
+    table: pluginStateSnapshots,
+    key: pluginStateSnapshots.id,
+    label: "",
+  };
   return db.transaction((transaction) => {
     const rerootColumns = (columns: readonly PathColumn[]) =>
       rerootPathColumns(transaction, columns, args.fromRoot, args.reroot);
@@ -96,6 +109,7 @@ export function rerootServerOwnedPluginPaths(
       plugins: rerootColumns([
         { ...plugin, column: installedPlugins.rootDir },
         { ...plugin, column: installedPlugins.sourcePath },
+        { ...plugin, column: installedPlugins.source, label: "path:" },
       ]),
       pluginArtifacts: rerootColumns([
         { ...artifact, column: pluginArtifacts.path },
@@ -113,6 +127,7 @@ export function rerootServerOwnedPluginPaths(
           table: pluginMarketplaces,
           key: pluginMarketplaces.name,
           column: pluginMarketplaces.manifestUrl,
+          label: "",
           where: eq(pluginMarketplaces.sourceKind, "path"),
         },
       ]),
