@@ -285,6 +285,22 @@ export function createServerBridgeRuntime(
     }
   }
 
+  function adoptStoredLastTurn(threadId: string): void {
+    if (
+      assembler.getOpenTurnId(threadId) !== undefined ||
+      assembler.getLastTurnId(threadId) !== undefined
+    ) {
+      return;
+    }
+    const started = findLastRootStoredTurnStarted(deps.db, { threadId });
+    if (
+      started !== null &&
+      hasStoredTurnCompleted(deps.db, { threadId, turnId: started.turnId })
+    ) {
+      assembler.adoptLastTurn(threadId, started.turnId);
+    }
+  }
+
   function resolveTurnId(
     threadId: string,
     providerTurnId: string | null,
@@ -419,6 +435,7 @@ export function createServerBridgeRuntime(
         );
         return;
       }
+      adoptStoredLastTurn(threadId);
       acceptEvents(
         threadId,
         assembler.assemble({ threadId, deltas: parsed.data }),

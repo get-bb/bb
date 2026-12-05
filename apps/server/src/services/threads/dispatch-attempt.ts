@@ -1168,6 +1168,28 @@ export async function compactThreadContext(
   thread: Thread,
 ): Promise<void> {
   assertThreadCanCompact(deps, thread);
+  if (isServerPlacedProvider(deps, thread.providerId)) {
+    const input = createStandaloneBuiltinCompactCommandInput();
+    sendServerPlacedThreadMessage(deps, {
+      author: { initiator: "user", senderThreadId: null },
+      beforeAppendInTransaction: ({ tx }) => {
+        if (getThread(tx, thread.id)?.status !== thread.status) {
+          throw new ApiError(
+            409,
+            "invalid_request",
+            "Context can only be compacted while the thread is idle or errored",
+          );
+        }
+      },
+      execution: await buildExecutionOptions(deps, {}, { threadId: thread.id }),
+      input,
+      originPluginId: null,
+      steer: null,
+      systemNotice: null,
+      thread,
+    });
+    return;
+  }
   const environment = await requireThreadCommandEnvironment(deps, { thread });
   await attemptDispatch(deps, {
     thread,

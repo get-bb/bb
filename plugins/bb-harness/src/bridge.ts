@@ -1,6 +1,7 @@
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type {
   AgentChange,
+  CompactionResult,
   Conversation,
   ConversationId,
   ConversationView,
@@ -11,11 +12,16 @@ import type {
   SettledSubmissionRecord,
   Submission,
   SubmissionId,
+  TaskId,
 } from "@earendil-works/pi-durable";
 import type {
   experimental_PluginServerBridge,
   experimental_PluginServerBridgeHost,
 } from "@get-bb/plugin-sdk";
+import {
+  isStandaloneBuiltinCompactCommand,
+  type ThreadDelta,
+} from "@get-bb/plugin-sdk/provider-bridge";
 import {
   ECHO_CONTEXT_WINDOW,
   ECHO_MODEL_ID,
@@ -23,10 +29,19 @@ import {
 } from "./echo-model.js";
 import type { MessageOf } from "./attachments.js";
 import { PI_CONTEXT, type ServerHarness } from "./harness.js";
+import {
+  estimateTokens,
+  isIdleCompaction,
+  REQUESTED_INSTRUCTIONS,
+  type IdleCompaction,
+} from "./idle-compaction.js";
 import type { StopLedger } from "./machine-tools.js";
 import type { NestedCalls } from "./nested-calls.js";
 import type { PluginTools } from "./plugin-tools.js";
 import {
+  COMPACTION_ENTRY_KIND,
+  compactionClosed,
+  compactionOpened,
   DEFAULT_TOOL_PRESENTER,
   RunTranslator,
   STEER_ENTRY_KIND,
@@ -57,6 +72,8 @@ interface Run extends RunStart {
 
 export interface PiBridge extends experimental_PluginServerBridge {
   threadDeleted(threadId: string): Promise<void>;
+  working(threadId: string): boolean;
+  compactedAtRest(threadId: string, entryId: number): Promise<void>;
   reconcileAfterLateReopen(): Promise<void>;
   disposed(): boolean;
 }
@@ -73,6 +90,7 @@ export interface PiBridgeArgs {
   pluginTools?: PluginTools;
   agentChange?(turn: TurnAgentInput): Promise<AgentChange>;
   messageFor?(params: TurnStartParams, model: ModelRef): Promise<MessageOf>;
+  idle?: Pick<IdleCompaction, "start" | "forget" | "dispose">;
 }
 
 export interface TurnAgentInput {
@@ -181,6 +199,8 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
   const { host } = args;
   const server = args.harness;
   const runs = new Map<string, Run>();
+  const compactions = new Map<string, Promise<void>>();
+  const shownCompactions = new Map<string, number>();
   const settingsFor =
     args.agent?.settingsFor ??
     ((options: TurnStartParams["options"]) => ({
@@ -188,6 +208,102 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     }));
   const windowOf = args.agent?.contextWindowOf ?? contextWindowFor;
   let disposed = false;
+
+  function workOf(threadId: string): Promise<void> | undefined {
+    return runs.get(threadId)?.done ?? compactions.get(threadId);
+  }
+
+  function noteCompactionsShown(threadId: string, run: Run): void {
+    for (const entry of run.lastView?.entries ?? []) {
+      if (
+        entry.kind === COMPACTION_ENTRY_KIND &&
+        entry.id > run.startEntryId &&
+        entry.id > (shownCompactions.get(threadId) ?? -1)
+      ) {
+        shownCompactions.set(threadId, entry.id);
+      }
+    }
+  }
+
+  async function contextAfterCompaction(
+    conversation: Conversation,
+    attach: "open" | "currentOrLast",
+  ): Promise<ThreadDelta[]> {
+    try {
+      const [view, agent] = await Promise.all([
+        conversation.context(PI_CONTEXT),
+        conversation.agent(PI_CONTEXT),
+      ]);
+      return [
+        {
+          kind: "contextWindow",
+          used: estimateTokens(view.messages),
+          size: agent.model === undefined ? null : windowOf(agent.model),
+          estimated: true,
+          attach,
+        },
+      ];
+    } catch {
+      return [];
+    }
+  }
+
+  async function requestedEnd(
+    harness: Harness,
+    threadId: string,
+    conversation: Conversation,
+    taskId: TaskId<CompactionResult>,
+  ): Promise<ThreadDelta[]> {
+    const settled = await harness.waitForTask(taskId, PI_CONTEXT);
+    const { outcome } = settled.state;
+    if (outcome.status === "aborted") {
+      return [
+        compactionClosed("interrupted"),
+        { kind: "turn.boundary", status: "interrupted" },
+      ];
+    }
+    if (outcome.status !== "completed") {
+      const message =
+        outcome.status === "orphaned" ? outcome.reason : outcome.error.message;
+      return [
+        compactionClosed("failed"),
+        { kind: "turn.boundary", status: "failed", error: { message } },
+      ];
+    }
+    const skipped = (details: string): ThreadDelta[] => [
+      compactionClosed("completed"),
+      {
+        kind: "provider.warning",
+        category: "compaction-skipped",
+        summary: "Context compaction skipped",
+        details,
+        vouchedTurn: true,
+      },
+      { kind: "turn.boundary", status: "completed" },
+    ];
+    const { submissionId } = outcome.result;
+    if (submissionId === undefined) {
+      return skipped(
+        "There is nothing to compact yet: the conversation is no longer than what a compaction keeps as it is",
+      );
+    }
+    const submission = await harness.submission(submissionId, PI_CONTEXT);
+    const placed = await submission?.wait(PI_CONTEXT);
+    if (placed?.status !== "done" || placed.entry === undefined) {
+      return skipped(
+        "The conversation changed before the summary could take its place, so it was left as it is",
+      );
+    }
+    if (placed.entry > (shownCompactions.get(threadId) ?? -1)) {
+      shownCompactions.set(threadId, placed.entry);
+    }
+    return [
+      compactionClosed("completed"),
+      { kind: "context.compacted" },
+      ...(await contextAfterCompaction(conversation, "open")),
+      { kind: "turn.boundary", status: "completed" },
+    ];
+  }
 
   async function piInputFor(params: TurnStartParams, model: ModelRef) {
     const message = await args.messageFor?.(params, model);
@@ -280,6 +396,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         }
         run.lastView = toRunView(view);
         const deltas = run.translator.sync(run.lastView);
+        noteCompactionsShown(threadId, run);
         if (deltas.length > 0) {
           host.emit(threadId, deltas);
         }
@@ -304,10 +421,13 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       if (disposed || ended === undefined) {
         return "settled";
       }
-      host.emit(
-        threadId,
-        run.translator.finish(ended.view, outcomeOf(ended.settled, ended.view)),
+      run.lastView = ended.view;
+      const deltas = run.translator.finish(
+        ended.view,
+        outcomeOf(ended.settled, ended.view),
       );
+      noteCompactionsShown(threadId, run);
+      host.emit(threadId, deltas);
       return "settled";
     } catch (error) {
       if (disposed) {
@@ -418,11 +538,13 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       ...inspection.submissions
         .filter((submission) => submission.status !== "queued")
         .map((submission) => submission.conversationId),
-      ...inspection.tasks.map((task) => task.record.conversationId),
+      ...inspection.tasks
+        .filter((task) => !isIdleCompaction(task))
+        .map((task) => task.record.conversationId),
     ]);
     for (const conversationId of working) {
       const threadId = await server.threadOf(conversationId);
-      if (threadId === undefined || runs.has(threadId)) {
+      if (threadId === undefined || workOf(threadId) !== undefined) {
         continue;
       }
       args.log(
@@ -498,7 +620,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
           throw error;
         }
       }
-      await runs.get(params.threadId)?.done;
+      await workOf(params.threadId);
       try {
         await started.turnStart(params);
         return;
@@ -511,6 +633,59 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     throw new Error(
       `The message for thread ${params.threadId} could be given neither to the running turn nor to a new one`,
     );
+  }
+
+  async function compactOnRequest(params: TurnStartParams): Promise<void> {
+    const { threadId } = params;
+    const run = runs.get(threadId);
+    if (
+      (run !== undefined && !run.translator.finished) ||
+      compactions.has(threadId)
+    ) {
+      throw new Error(
+        "The context can only be compacted while the thread is idle",
+      );
+    }
+    await run?.done;
+    const conversation = await server.conversationOf(threadId);
+    if (conversation === undefined) {
+      throw new Error(
+        `The conversation of thread ${threadId} is not in this server's storage`,
+      );
+    }
+    args.stops?.clear(conversation.id);
+    const harness = await server.current();
+    const taskId = await conversation.compact(
+      REQUESTED_INSTRUCTIONS,
+      PI_CONTEXT,
+    );
+    host.emit(threadId, [
+      { kind: "input.accepted", clientRequestId: params.clientRequestId },
+      { kind: "turn.open" },
+      compactionOpened(),
+    ]);
+    const done = requestedEnd(harness, threadId, conversation, taskId)
+      .catch((error: unknown): ThreadDelta[] => [
+        compactionClosed("failed"),
+        {
+          kind: "turn.boundary",
+          status: "failed",
+          error: {
+            message: `The compaction could not be followed to its end: ${messageOf(error)}`,
+          },
+        },
+      ])
+      .then((deltas) => {
+        if (!disposed) {
+          host.emit(threadId, deltas);
+        }
+      })
+      .finally(() => {
+        if (compactions.get(threadId) === done) {
+          compactions.delete(threadId);
+        }
+      });
+    compactions.set(threadId, done);
   }
 
   const started: PiBridge = {
@@ -607,6 +782,9 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       }
       await abortUnfollowedWork(harness);
       harness.resume();
+      void args.idle?.start().catch((error: unknown) => {
+        args.log("the threads to compact at rest were not read", error);
+      });
       return { inFlight };
     },
 
@@ -617,13 +795,15 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       }
       args.stops?.request(conversation.id);
       await conversation.abort(PI_CONTEXT);
-      await runs.get(params.threadId)?.done;
+      await workOf(params.threadId);
       return {};
     },
 
     async dispose() {
       disposed = true;
+      args.idle?.dispose();
       runs.clear();
+      compactions.clear();
       await server.close();
     },
 
@@ -631,12 +811,14 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       const conversation = await server.conversationOf(threadId);
       if (conversation !== undefined) {
         args.stops?.request(conversation.id);
+        await args.idle?.forget(conversation.id).catch(() => undefined);
       }
+      shownCompactions.delete(threadId);
       const forgotten = await server.forget(threadId);
       if (forgotten === undefined) {
         return;
       }
-      await runs.get(threadId)?.done;
+      await workOf(threadId);
       args.log(
         `thread ${threadId} was deleted: its work was stopped and its conversation ${forgotten.conversationId} is no longer mapped; pi-durable cannot delete a conversation, so its rows stay in ${server.storagePath}`,
       );
@@ -650,13 +832,45 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     disposed() {
       return disposed;
     },
+
+    working(threadId) {
+      return workOf(threadId) !== undefined;
+    },
+
+    async compactedAtRest(threadId, entryId) {
+      const run = runs.get(threadId);
+      if (run !== undefined && entryId > run.startEntryId) {
+        await run.done;
+      }
+      if (disposed || entryId <= (shownCompactions.get(threadId) ?? -1)) {
+        return;
+      }
+      shownCompactions.set(threadId, entryId);
+      const conversation = await server.conversationOf(threadId);
+      const size =
+        conversation === undefined || runs.has(threadId)
+          ? []
+          : await contextAfterCompaction(conversation, "currentOrLast");
+      if (!disposed) {
+        host.emit(threadId, [{ kind: "context.compacted" }, ...size]);
+      }
+    },
   };
 
   return {
     ...started,
-    turnStart: (params) =>
-      runs.has(params.threadId) ? steer(params) : started.turnStart(params),
-    turnSteer: steer,
+    turnStart: (params) => {
+      if (isStandaloneBuiltinCompactCommand(params.input)) {
+        return compactOnRequest(params);
+      }
+      return runs.has(params.threadId)
+        ? steer(params)
+        : started.turnStart(params);
+    },
+    turnSteer: (params) =>
+      isStandaloneBuiltinCompactCommand(params.input)
+        ? compactOnRequest(params)
+        : steer(params),
   };
 }
 

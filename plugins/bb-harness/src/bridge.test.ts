@@ -100,7 +100,7 @@ async function say(
   await server.bridge.turnStart({
     threadId,
     providerThreadId: "",
-    input: [{ type: "text", text }],
+    input: [{ type: "text", text, mentions: [] }],
     clientRequestId,
     options: OPTIONS,
   } as never);

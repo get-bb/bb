@@ -89,6 +89,32 @@ describe("delta assembler", () => {
     expect(assembler.getOpenTurnId(THREAD_ID)).toBeUndefined();
   });
 
+  it("attaches what comes between turns to the last turn, also one adopted from before a restart", () => {
+    const assembler = createAssembler();
+    expect(assembler.getLastTurnId(THREAD_ID)).toBeUndefined();
+    expect(assemble(assembler, { kind: "context.compacted" })).toEqual([]);
+
+    assembler.adoptLastTurn(THREAD_ID, "turn-before-restart");
+    expect(assembler.getLastTurnId(THREAD_ID)).toBe("turn-before-restart");
+    expect(assembler.getOpenTurnId(THREAD_ID)).toBeUndefined();
+    const between = assemble(assembler, { kind: "context.compacted" });
+    expect(between.map((event) => [event.type, event.scope])).toEqual([
+      ["thread/compacted", turnScope("turn-before-restart")],
+    ]);
+
+    const next = assemble(
+      assembler,
+      { kind: "turn.open" },
+      { kind: "turn.boundary", status: "completed" },
+    );
+    expect(next.map((event) => event.type)).toEqual([
+      "turn/started",
+      "turn/completed",
+    ]);
+    expect(assembler.getLastTurnId(THREAD_ID)).not.toBe("turn-before-restart");
+    expect(assembler.getLastTurnId(THREAD_ID)).toBeDefined();
+  });
+
   it("queues accepted input and drains it right after turn/started", () => {
     const assembler = createAssembler();
     expect(

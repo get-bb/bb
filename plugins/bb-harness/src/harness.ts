@@ -11,6 +11,7 @@ import {
   type CompactionSettings,
   type Conversation,
   type ConversationId,
+  type ConversationStreamOptions,
   type Extension,
   type ModelRef,
   type Report,
@@ -30,6 +31,27 @@ interface TestSeam {
   opening?: () => void;
   opened?: (harness: { fail(error: unknown): void }) => void;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
+  idleAfterMs?: number;
+  keepRecentTokens?: number;
+  echo?: EchoSeam;
+}
+
+export interface EchoSeam {
+  contextWindow?: number;
+  longCacheSeconds?: number;
+  answer?: (asked: EchoAsked) => EchoReply | undefined;
+}
+
+export interface EchoAsked {
+  model: string;
+  messages: readonly { role: string; content: unknown }[];
+  options: { cacheRetention?: string; sessionId?: string } | undefined;
+}
+
+export interface EchoReply {
+  text?: string;
+  error?: string;
+  toolCall?: { name: string; arguments: Record<string, unknown> };
 }
 
 export function testSeam(): TestSeam {
@@ -64,6 +86,7 @@ export interface ServerHarnessArgs {
   extensions: readonly Extension[];
   resolveModels: () => Models;
   compaction?: CompactionSettings;
+  stream?: ConversationStreamOptions;
   onReport: (report: Report, threadId: string | undefined) => void;
   onReopenedLate: () => void;
   log: (message: string, detail?: unknown) => void;
@@ -122,6 +145,7 @@ export function createServerHarness(args: ServerHarnessArgs): ServerHarness {
           ...(args.compaction === undefined
             ? {}
             : { compaction: args.compaction }),
+          ...(args.stream === undefined ? {} : { stream: args.stream }),
         },
         onReport: (report) => {
           const conversationId =
