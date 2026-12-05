@@ -1,43 +1,21 @@
-import { getHTMLFromFragment, type Editor } from "@tiptap/core";
+import { getHTMLFromFragment, type Editor, type Storage } from "@tiptap/core";
+import Image from "@tiptap/extension-image";
 import Link from "@tiptap/extension-link";
-import Table from "@tiptap/extension-table";
-import TaskList from "@tiptap/extension-task-list";
-import { defaultMarkdownSerializer } from "@tiptap/pm/markdown";
+import { Table, TableCell, TableHeader } from "@tiptap/extension-table";
+import { TaskList } from "@tiptap/extension-list";
 import {
   Fragment,
   type Mark,
   type Node as ProseMirrorNode,
 } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
+import { defaultMarkdownSerializer } from "prosemirror-markdown";
 import type { MarkdownMarkSpec, MarkdownNodeSpec } from "tiptap-markdown";
 
-interface MarkdownParserInstance {
-  linkify: {
-    match(
-      text: string,
-    ): { index: number; lastIndex: number; url: string }[] | null;
-  };
-  parseInline(
-    src: string,
-    env: Record<string, unknown>,
-  ): {
-    children:
-      | {
-          type: string;
-          content: string;
-          attrs: [string, string][] | null;
-        }[]
-      | null;
-  }[];
-  utils: {
-    unescapeAll(text: string): string;
-  };
-}
+type MarkdownParserInstance = Storage["markdown"]["parser"]["md"];
 
 function markdownIt(editor: Editor): MarkdownParserInstance | null {
-  const storage = editor.storage as {
-    markdown?: { parser?: { md?: MarkdownParserInstance } };
-  };
+  const storage: Partial<Storage> = editor.storage;
   return storage.markdown?.parser?.md ?? null;
 }
 
@@ -171,7 +149,13 @@ const hardBreakMarkdown: MarkdownNodeSpec = {
   },
 };
 
-export const MarkdownStarterKit = StarterKit.configure({}).extend({
+export const MarkdownStarterKit = StarterKit.configure({
+  codeBlock: { exitOnArrowUp: false },
+  link: false,
+  listKeymap: false,
+  trailingNode: false,
+  underline: false,
+}).extend({
   addExtensions() {
     return this.parent!().map((extension) => {
       const markdown =
@@ -187,7 +171,36 @@ export const MarkdownStarterKit = StarterKit.configure({}).extend({
   },
 });
 
+export const MarkdownImage = Image.extend({
+  addAttributes() {
+    const {
+      width: _width,
+      height: _height,
+      ...attributes
+    } = this.parent?.() ?? {};
+    return attributes;
+  },
+});
+
+export const MarkdownTableCell = TableCell.extend({
+  addAttributes() {
+    const { align: _align, ...attributes } = this.parent?.() ?? {};
+    return attributes;
+  },
+});
+
+export const MarkdownTableHeader = TableHeader.extend({
+  addAttributes() {
+    const { align: _align, ...attributes } = this.parent?.() ?? {};
+    return attributes;
+  },
+});
+
 export const MarkdownLink = Link.extend({
+  addAttributes() {
+    const { title: _title, ...attributes } = this.parent?.() ?? {};
+    return attributes;
+  },
   addStorage() {
     const link = defaultMarkdownSerializer.marks.link!;
     return {

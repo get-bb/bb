@@ -58,16 +58,16 @@ import {
   Node,
   mergeAttributes,
 } from "@tiptap/core";
-import Image from "@tiptap/extension-image";
-import TaskItem from "@tiptap/extension-task-item";
-import Placeholder from "@tiptap/extension-placeholder";
-import TableCell from "@tiptap/extension-table-cell";
-import TableHeader from "@tiptap/extension-table-header";
-import TableRow from "@tiptap/extension-table-row";
+import { TaskItem } from "@tiptap/extension-list";
+import { Placeholder } from "@tiptap/extensions";
+import { TableRow } from "@tiptap/extension-table";
 import { Markdown } from "tiptap-markdown";
 import {
+  MarkdownImage,
   MarkdownLink,
   MarkdownStarterKit,
+  MarkdownTableCell,
+  MarkdownTableHeader,
   MarkdownTable,
   TightTaskList,
 } from "./editor-extensions.js";
@@ -552,7 +552,7 @@ function TiptapEditor(props: {
           isAllowedUri: (href, { defaultValidate }) =>
             isAllowedEditorLink(href, defaultValidate),
         }),
-        Image.configure({ allowBase64: false }),
+        MarkdownImage.configure({ allowBase64: false }),
         TightTaskList,
         TaskItem.configure({ nested: true }),
         MarkdownTable.configure({
@@ -560,8 +560,8 @@ function TiptapEditor(props: {
           lastColumnResizable: false,
         }),
         TableRow,
-        TableHeader,
-        TableCell,
+        MarkdownTableHeader,
+        MarkdownTableCell,
         MarkdownTaskInput,
         HtmlBlock,
         HtmlSource,

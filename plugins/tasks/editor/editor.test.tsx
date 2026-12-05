@@ -276,6 +276,58 @@ describe("markdown save and reopen", () => {
   });
 });
 
+describe("editor extensions", () => {
+  it("keeps StarterKit to the marks and nodes the Markdown format supports", () => {
+    const editor = new Editor({ extensions: createEditorExtensions() });
+    try {
+      const names = editor.extensionManager.extensions.map(
+        (extension) => extension.name,
+      );
+      expect(names.filter((name) => name === "link")).toHaveLength(1);
+      expect(names).not.toContain("underline");
+      expect(names).not.toContain("listKeymap");
+      expect(names).not.toContain("trailingNode");
+      expect(editor.schema.marks.underline).toBeUndefined();
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  it("does not keep image sizes the Markdown cannot save", () => {
+    const editor = new Editor({
+      extensions: createEditorExtensions(),
+      content: '<img src="https://example.com/a.png" width="40" height="30">',
+    });
+    try {
+      const html = editor.getHTML();
+      expect(html).toContain('src="https://example.com/a.png"');
+      expect(html).not.toContain("width");
+      expect(html).not.toContain("height");
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  it("does not align table cells the Markdown cannot save", () => {
+    const editor = new Editor({
+      extensions: createEditorExtensions(),
+      content: "| a | b |\n| :-: | --: |\n| c | d |",
+    });
+    try {
+      expect(editor.getHTML()).toContain("<td");
+      expect(editor.getHTML()).not.toContain("text-align");
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  it("drops link titles like the Markdown it saves", () => {
+    expect(roundTrip('[docs](https://example.com "Docs title")')).toBe(
+      "[docs](https://example.com)",
+    );
+  });
+});
+
 describe("links", () => {
   it.each([
     "[run](javascript:alert(1))",
@@ -616,6 +668,34 @@ describe("TasksEditor component", () => {
     screen.rerender(<TasksEditor value={"replaced"} onChange={onChange} />);
     await screen.findByText("replaced");
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("shows the formatting toolbar for a text selection and applies it", async () => {
+    const onChange = vi.fn();
+    let editor: Editor | null = null;
+    const screen = renderEditor(
+      <TasksEditor
+        value={"hello world"}
+        onChange={onChange}
+        onEditorReady={(ready) => (editor = ready)}
+      />,
+    );
+    const toolbar = screen.getByRole("toolbar", { hidden: true });
+    expect(toolbar.style.position).toBe("absolute");
+    expect(toolbar.style.visibility).toBe("hidden");
+
+    editor!.commands.setTextSelection({ from: 1, to: 6 });
+    await waitFor(() => expect(toolbar.style.visibility).toBe("visible"));
+    expect(toolbar.parentElement).toBe(
+      screen.container.querySelector(".bb-tasks-editor"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith("**hello** world"),
+    );
+
+    editor!.commands.setTextSelection(3);
+    await waitFor(() => expect(toolbar.isConnected).toBe(false));
   });
 
   it("stays editable when the description is only a single image", async () => {

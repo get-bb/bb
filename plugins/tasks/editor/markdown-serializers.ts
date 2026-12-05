@@ -1,8 +1,8 @@
 import type { Editor } from "@tiptap/core";
 import Link from "@tiptap/extension-link";
-import { defaultMarkdownSerializer } from "@tiptap/pm/markdown";
 import type { Mark, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
+import { defaultMarkdownSerializer } from "prosemirror-markdown";
 import type { MarkdownMarkSpec, MarkdownNodeSpec } from "tiptap-markdown";
 
 interface MarkdownParserInstance {
@@ -165,7 +165,13 @@ const hardBreakMarkdown: MarkdownNodeSpec = {
   },
 };
 
-export const MarkdownStarterKit = StarterKit.configure({}).extend({
+export const MarkdownStarterKit = StarterKit.configure({
+  codeBlock: { exitOnArrowUp: false },
+  link: false,
+  listKeymap: false,
+  trailingNode: false,
+  underline: false,
+}).extend({
   addExtensions() {
     return this.parent!().map((extension) => {
       const markdown =
@@ -182,6 +188,10 @@ export const MarkdownStarterKit = StarterKit.configure({}).extend({
 });
 
 export const MarkdownLink = Link.extend({
+  addAttributes() {
+    const { title: _title, ...attributes } = this.parent?.() ?? {};
+    return attributes;
+  },
   addStorage() {
     const link = defaultMarkdownSerializer.marks.link!;
     return {
