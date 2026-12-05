@@ -180,6 +180,32 @@ describe("host-path", () => {
     expect(sameRoot("/home/me/.bb-other/plugins")).toBeNull();
   });
 
+  it.each([
+    {
+      fromRoot: "D:\\Source\\bb",
+      storedPath: "D:\\Source\\bb\\plugins\\cache\\git\\extension\\Tool",
+    },
+    {
+      fromRoot: "/source/bb",
+      storedPath: "/source/bb/plugins/cache/git/extension/Tool",
+    },
+  ])(
+    "keeps the stored parent when copied directories differ only by case ($fromRoot)",
+    ({ fromRoot, storedPath }) => {
+      const reroot = createHostPathRerooter({
+        fromRoot,
+        toRoot: "/target/bb",
+        copiedPaths: [
+          "plugins/cache/git/Extension/Tool/package.json",
+          "plugins/cache/git/extension/Other/package.json",
+        ],
+      });
+      expect(reroot(storedPath)).toBe(
+        "/target/bb/plugins/cache/git/extension/Tool",
+      );
+    },
+  );
+
   it("splits directory and base names", () => {
     expect(getHostPathDirname("C:\\src\\repo\\a.ts")).toBe("C:\\src\\repo");
     expect(getHostPathDirname("C:\\src")).toBe("C:\\");
