@@ -152,23 +152,6 @@ function SkillsPanelRedirect() {
   );
 }
 
-function PluginsCollectionRoute() {
-  const { search, hash } = useLocation();
-  const params = new URLSearchParams(search);
-  if (params.get("view") === "installed") return <PluginsView />;
-  const author = params.get("author");
-  params.delete("author");
-  const target = author
-    ? `${getMarketplaceRoutePath()}/author/${encodeURIComponent(author)}`
-    : getMarketplaceRoutePath();
-  return (
-    <Navigate
-      to={{ pathname: target, search: params.toString(), hash }}
-      replace
-    />
-  );
-}
-
 function LegacyProjectSettingsRedirect() {
   const { projectId } = useParams<{ projectId: string }>();
   return (
@@ -486,10 +469,7 @@ export function AppRoutes() {
             path={LEGACY_SHORT_SKILL_DETAIL_ROUTE_PATH}
             element={<SkillsPanelRedirect />}
           />
-          <Route
-            path={PLUGINS_ROUTE_PATH}
-            element={<PluginsCollectionRoute />}
-          />
+          <Route path={PLUGINS_ROUTE_PATH} element={<PluginsRoute />} />
           <Route path={PLUGIN_DETAIL_ROUTE_PATH} element={<PluginsRoute />} />
           <Route
             path="*"
@@ -517,14 +497,22 @@ export function AppRoutes() {
 
 function PluginsRoute() {
   const { pluginId } = useParams<{ pluginId?: string }>();
-  const { search } = useLocation();
+  const { search, hash } = useLocation();
+  const params = new URLSearchParams(search);
+  if (pluginId !== undefined)
+    return (
+      <PluginsView detailKey={pluginDetailKeyFromRoute(pluginId, search)} />
+    );
+  if (params.get("view") === "installed") return <PluginsView />;
+  const author = params.get("author");
+  params.delete("author");
+  const target = author
+    ? `${getMarketplaceRoutePath()}/author/${encodeURIComponent(author)}`
+    : getMarketplaceRoutePath();
   return (
-    <PluginsView
-      detailKey={
-        pluginId === undefined
-          ? undefined
-          : pluginDetailKeyFromRoute(pluginId, search)
-      }
+    <Navigate
+      to={{ pathname: target, search: params.toString(), hash }}
+      replace
     />
   );
 }
