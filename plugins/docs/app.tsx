@@ -684,7 +684,8 @@ function TiptapEditor(props: {
     editorRef.current?.setEditable(!disabled, false);
   }, [disabled]);
   useEffect(() => {
-    if (active && !inline) editorRef.current?.commands.focus("end");
+    if (active && !inline)
+      editorRef.current?.commands.focus("end", { scrollIntoView: false });
   }, [active, inline]);
 
   const focusFromWhitespace = (event: ReactMouseEvent<HTMLDivElement>) => {
