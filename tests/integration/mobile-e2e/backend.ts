@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { rename, writeFile } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -300,6 +301,11 @@ async function main(): Promise<void> {
       rows: rowsThread.id,
     },
   };
+  const readyFile = process.env.BB_MOBILE_E2E_READY_FILE;
+  if (readyFile) {
+    await writeFile(`${readyFile}.tmp`, JSON.stringify(details));
+    await rename(`${readyFile}.tmp`, readyFile);
+  }
   process.stdout.write(`${JSON.stringify(details)}\n`);
   process.stderr.write(
     `mobile-e2e backend ready at ${harness.serverUrl} (Ctrl-C to stop)\n`,
