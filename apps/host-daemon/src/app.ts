@@ -65,6 +65,11 @@ import {
   type HostWatcher,
 } from "@bb/host-watcher";
 import { PluginHostManager } from "./plugin-host-manager.js";
+import {
+  createMachineFactsReader,
+  type MachineFactsReader,
+} from "./machine-facts.js";
+import { resolveHostPlatform } from "./host-platform.js";
 import type { SkillTreeTransport } from "./skill-trees.js";
 import { writeMachineSuspensionMarker } from "./suspension-marker.js";
 import {
@@ -159,6 +164,7 @@ interface CreateHostDaemonAppOptions {
   >;
   nowMs?: () => number;
   hostWatcher?: HostWatcher;
+  machineFacts?: MachineFactsReader;
   fetchFn?: FetchFn;
   createWebSocket?: CreateReconnectingWebSocket;
   closeMachineAuthProxy?: () => Promise<void>;
@@ -333,10 +339,17 @@ export async function createHostDaemonApp(
 
   const routes = options.routes;
   const serverUrl = routes.anchorUrl;
+  const machineFacts =
+    options.machineFacts ??
+    createMachineFactsReader({
+      platform: resolveHostPlatform(),
+      logger: options.logger,
+    });
   const serverClient = createServerClient({
     target: () => routes.active(),
     guardedDownloadTarget: () => routes.guardedDownloadTarget(),
     hasMachineCredential: () => routes.connectGate() !== null,
+    machineFacts: () => machineFacts.read(),
     hostKey: options.hostKey,
     logger: options.logger,
     getSessionId: () => {

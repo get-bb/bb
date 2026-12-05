@@ -22,6 +22,9 @@ const hosts: Host[] = [
     status: "connected",
     machineProviderId: null,
     ownerThreadId: null,
+    kind: null,
+    os: null,
+    model: null,
     lifecycle: {
       phase: "active",
       suspendedAt: null,
@@ -43,6 +46,9 @@ const hosts: Host[] = [
     status: "disconnected",
     machineProviderId: null,
     ownerThreadId: null,
+    kind: null,
+    os: null,
+    model: null,
     lifecycle: {
       phase: "active",
       suspendedAt: null,

@@ -22,6 +22,7 @@ import {
   dropThreadSearchOrderIndex,
   rewindThreadFailureKindColumn,
   rewindHostOwnerThreadColumn,
+  rewindHostMachineKindColumns,
   rewindThreadPurgeStartedColumn,
   dropQueuedMessageSourcesAndCompactFirstColumns,
   dropThreadRunStateTables,
@@ -91,6 +92,7 @@ function rewoundDatabase(): { db: DbConnection; threadId: string } {
   dropThreadSearchOrderIndex(db);
   rewindThreadFailureKindColumn(db);
   rewindHostOwnerThreadColumn(db);
+  rewindHostMachineKindColumns(db);
   rewindThreadPurgeStartedColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
   return { db, threadId: thread.id };

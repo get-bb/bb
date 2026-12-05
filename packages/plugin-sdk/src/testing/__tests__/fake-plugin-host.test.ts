@@ -27,6 +27,9 @@ describe("fixtures", () => {
       type: "persistent",
       status: "connected",
       machineProviderId: null,
+      kind: null,
+      os: null,
+      model: null,
       ownerThreadId: null,
       lifecycle: {
         phase: "active",

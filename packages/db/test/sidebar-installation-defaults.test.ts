@@ -27,6 +27,7 @@ import {
   dropThreadSearchOrderIndex,
   rewindThreadFailureKindColumn,
   rewindHostOwnerThreadColumn,
+  rewindHostMachineKindColumns,
   rewindThreadPurgeStartedColumn,
   dropQueuedMessageSourcesAndCompactFirstColumns,
   dropThreadRunStateTables,
@@ -126,6 +127,7 @@ describe.each(["project", "thread", "preference"] as const)(
           dropThreadSearchOrderIndex(db);
           rewindThreadFailureKindColumn(db);
           rewindHostOwnerThreadColumn(db);
+          rewindHostMachineKindColumns(db);
           rewindThreadPurgeStartedColumn(db);
           dropQueuedMessageSourcesAndCompactFirstColumns(db);
           db.$client

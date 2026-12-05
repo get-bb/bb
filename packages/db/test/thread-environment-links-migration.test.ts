@@ -9,7 +9,10 @@ import {
   noopNotifier,
   upsertHost,
 } from "../src/index.js";
-import { dropThreadEnvironmentLinksTable } from "./helpers/rewind.js";
+import {
+  dropThreadEnvironmentLinksTable,
+  rewindHostMachineKindColumns,
+} from "./helpers/rewind.js";
 
 const THREAD_ENVIRONMENT_LINKS_MIGRATION_TIMESTAMP = 1796490493748;
 
@@ -43,6 +46,7 @@ it("links every environment a thread holds to that thread as one it made, and le
     db.$client
       .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
       .run(THREAD_ENVIRONMENT_LINKS_MIGRATION_TIMESTAMP);
+    rewindHostMachineKindColumns(db);
     dropThreadEnvironmentLinksTable(db);
     const hold = db.$client.prepare(
       "UPDATE environments SET held_by = ?, created_at = ? WHERE id = ?",

@@ -17,6 +17,7 @@ import {
 } from "./server-move.js";
 import {
   discoveredWorkspacePropertiesSchema,
+  hostMachineFactsSchema,
   idleProviderSessionTimeoutMinutesSchema,
   ENVIRONMENT_CHANGE_KINDS,
   jsonValueSchema,
@@ -156,6 +157,7 @@ export const hostDaemonSessionOpenRequestSchema = z
     hostName: z.string().min(1),
     hasMachineCredential: z.boolean(),
     platform: hostPlatformSchema,
+    machine: hostMachineFactsSchema.nullable().default(null),
     dataDir: z.string().min(1),
     localApiPort: z.number().int().min(1).max(65_535).nullable().default(null),
     protocolVersion: z.number().int().positive(),
