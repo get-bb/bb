@@ -4,8 +4,9 @@ import { cn } from "../lib/utils";
 
 export type WorkspacePageWidth = "readable" | "wide" | "expanded";
 
+// agents: "readable" is BB's settings column: 640px of content between its gutters.
 const WIDTH_CLASS: Record<WorkspacePageWidth, string> = {
-  readable: "max-w-4xl",
+  readable: "max-w-[43rem]",
   wide: "max-w-5xl",
   expanded: "max-w-6xl",
 };

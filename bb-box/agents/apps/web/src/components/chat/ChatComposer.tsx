@@ -6687,9 +6687,10 @@ export const ChatComposer = memo(function ChatComposer(
                         importContextFragment={importContextFragmentStable}
                         skills={NO_SKILLS}
                         className={cn(
-                          "min-h-12",
+                          // agents: BB's message box has room for a few lines before it grows.
+                          "min-h-12 sm:min-h-20",
                           showMobilePendingAnswerActions && "max-sm:pb-12",
-                          isComposerApprovalState && "min-h-10",
+                          isComposerApprovalState && "min-h-10 sm:min-h-10",
                         )}
                         placeholderClassName={cn()}
                         onChange={onPromptChangeStable}

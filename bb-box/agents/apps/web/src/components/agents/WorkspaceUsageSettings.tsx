@@ -227,7 +227,10 @@ function LimitRow({
           <span className="flex items-center">
             <TextInput
               startIcon={
-                <span aria-hidden className="text-sm text-muted-foreground">
+                <span
+                  aria-hidden
+                  className="text-(length:--text-body-size) text-muted-foreground"
+                >
                   $
                 </span>
               }
@@ -311,7 +314,7 @@ function UsageBody({ state }: { readonly state: AgentsMe }) {
           description={`${tokens(summary.total)}. This is what counts against the limits below.`}
           control={
             <span
-              className="text-sm tabular-nums text-foreground"
+              className="text-(length:--text-body-size) tabular-nums text-foreground"
               data-usage-total
             >
               {formatUsd(summary.total.cost)}
@@ -323,7 +326,7 @@ function UsageBody({ state }: { readonly state: AgentsMe }) {
           description={`${tokens(signIns.personal)}. Subscriptions and keys people signed in with themselves. A subscription has no price by the token, so it shows as $0.00. Counts against no limit.`}
           control={
             <span
-              className="text-sm tabular-nums text-foreground"
+              className="text-(length:--text-body-size) tabular-nums text-foreground"
               data-usage-personal
             >
               {formatUsd(signIns.personal.cost)}
@@ -335,7 +338,7 @@ function UsageBody({ state }: { readonly state: AgentsMe }) {
           description={`${tokens(signIns.workspace)}. Subscriptions and keys shared with the workspace. Counts against no limit.`}
           control={
             <span
-              className="text-sm tabular-nums text-foreground"
+              className="text-(length:--text-body-size) tabular-nums text-foreground"
               data-usage-workspace
             >
               {formatUsd(signIns.workspace.cost)}

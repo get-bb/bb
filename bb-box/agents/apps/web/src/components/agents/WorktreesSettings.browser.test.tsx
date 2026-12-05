@@ -48,16 +48,11 @@ vi.mock(import("./WorktreesModel"), async (original) => {
 import { WorktreesSettings } from "./WorktreesSettings";
 
 const box = (element: Element) => element.getBoundingClientRect();
-/** Where an element's words begin on the page (its padding left out). */
-const textLeft = (element: Element) => {
-  const range = document.createRange();
-  range.selectNodeContents(element);
-  return range.getBoundingClientRect().left;
-};
 
-// agents: Settings, Worktrees, as the owner sees it, on a phone (390 px) and on a desktop: one
-// "Worktrees" (the page's), its title in line with what is under it, and the buttons over the
-// list neither on the heading nor past the page's right edge.
+// agents: Settings, Worktrees, as the owner sees it, on a phone (390 px) and on a desktop. The
+// header above the page names it, as BB's settings do (SettingsBreadcrumb): the page's own h1
+// is for whoever reads by headings, and nothing on the page says "Worktrees" again. The
+// buttons over the list are not past the page's right edge.
 describe("Worktrees settings", () => {
   it.each([390, 1200])("at %i px", async (width) => {
     useMeStore.setState({
@@ -79,16 +74,13 @@ describe("Worktrees settings", () => {
       .filter((heading) => box(heading).width > 1)
       .map((heading) => heading.textContent?.trim());
     expect(visibleHeadings.filter((text) => text === "Worktrees")).toHaveLength(
-      1,
+      0,
     );
-
-    const title = [...container.querySelectorAll("h1")].find(
-      (heading) => heading.textContent === "Worktrees",
-    )!;
-    const rules = [...container.querySelectorAll("h2")].find(
-      (heading) => heading.textContent?.trim() === "Clean up automatically",
-    )!;
-    expect(textLeft(title)).toBe(textLeft(rules));
+    expect(
+      [...container.querySelectorAll("h1")].some(
+        (heading) => heading.textContent === "Worktrees",
+      ),
+    ).toBe(true);
 
     const page = box(container);
     for (const label of ["Sizes", "Remove merged and orphaned", "Remove"]) {
@@ -98,7 +90,6 @@ describe("Worktrees settings", () => {
           (one) => one.textContent === label,
         )!;
       expect(box(button).right, label).toBeLessThanOrEqual(page.right);
-      expect(box(button).top, label).toBeGreaterThanOrEqual(box(title).bottom);
     }
     expect(screen.container.textContent).not.toContain("·");
   });

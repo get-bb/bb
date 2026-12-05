@@ -322,7 +322,7 @@ function ThemeLibraryCard({
               <button
                 aria-label={`Use ${variantNavigation ? `${variantNavigation.collectionLabel}, ${theme.label} variant` : `${theme.label} theme`}${isActive ? ", currently active" : ""}`}
                 aria-pressed={isActive}
-                className="min-w-0 cursor-pointer truncate rounded-sm text-left text-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-(--focus-outline-color)"
+                className="min-w-0 cursor-pointer truncate rounded-sm text-left text-(length:--text-body-size) font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-(--focus-outline-color)"
                 type="button"
                 onClick={(event) => {
                   event.stopPropagation();

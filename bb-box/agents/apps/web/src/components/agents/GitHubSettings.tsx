@@ -101,7 +101,7 @@ function ConnectedAccount({
           <Avatar connection={connection} />
           <div className="min-w-0 space-y-0.5">
             <div className="flex min-h-5 flex-wrap items-center gap-2">
-              <h3 className="truncate text-sm font-medium text-foreground">
+              <h3 className="truncate text-(length:--text-body-size) font-medium text-foreground">
                 {connectionTitle(connection)}
               </h3>
               <Mark variant="success">Connected</Mark>
@@ -276,7 +276,7 @@ function DeviceCodeRow({
     >
       {code !== null ? (
         <div
-          className="mt-3 grid gap-2 pb-2 text-sm"
+          className="mt-3 grid gap-2 pb-2 text-(length:--text-body-size)"
           data-agents-github="connecting"
         >
           <p className="text-muted-foreground">
@@ -452,7 +452,10 @@ function GitHubSections() {
               className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4"
               data-agents-github="unread"
             >
-              <p role="alert" className="text-sm text-destructive-foreground">
+              <p
+                role="alert"
+                className="text-(length:--text-body-size) text-destructive-foreground"
+              >
                 {query.error.message}
               </p>
               <Button
@@ -481,7 +484,7 @@ function GitHubSections() {
           />
         ) : (
           <div className="px-3 py-3 sm:px-4" data-agents-github="not-connected">
-            <h3 className="text-sm font-medium text-foreground">
+            <h3 className="text-(length:--text-body-size) font-medium text-foreground">
               Not connected
             </h3>
             <p className="mt-1 text-xs leading-normal text-muted-foreground">

@@ -525,9 +525,13 @@ export function SettingsPageHeader({
   return (
     <header className="flex items-start justify-between gap-4">
       <div className="flex min-w-0 flex-col gap-1">
-        <OutlineHeading level={1} look={2}>
-          {title}
-        </OutlineHeading>
+        {/* agents: the header above names the page, as BB's settings do: its heading is
+            still the page's first, for whoever reads it by headings. */}
+        <div className="sr-only">
+          <OutlineHeading level={1} look={2}>
+            {title}
+          </OutlineHeading>
+        </div>
         {description ? (
           <Text as="p" color="secondary">
             {description}

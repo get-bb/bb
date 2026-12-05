@@ -14,13 +14,12 @@ import {
 } from "~/lib/icons";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 
-import { SideNavItem } from "@astryxdesign/core/SideNav";
 import { Text } from "@astryxdesign/core/Text";
+import { SidebarLink } from "@bb-box/ui";
 import { TextInput } from "@astryxdesign/core/TextInput";
 
 import { cn } from "../../lib/utils";
 import { useAppSidebar } from "../shell/appSidebar";
-import { SidebarUtilityMenu } from "../sidebar/SidebarChrome";
 import { scrollToSettingsTarget } from "./settingsLayout";
 import {
   searchSettings,
@@ -30,7 +29,7 @@ import {
 } from "./settingsSearch";
 import { useAvailableSettingsSearchItems } from "./useAvailableSettingsSearchItems";
 // agents: Agents' own pages, listed under "You" and "Workspace" below the general sections.
-import { AgentsSettingsNav } from "../agents/settingsNav";
+import { AgentsModelsNavItem, AgentsSettingsNav } from "../agents/settingsNav";
 
 const SETTINGS_SECTION_ICONS: Readonly<
   Record<SettingsPath, ComponentType<{ className?: string }>>
@@ -63,6 +62,8 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const { isMobile, setOpenMobile, open, setOpen } = useAppSidebar();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
+  // agents: the search field is shown by its shortcut (/ or Mod+F), as BB's sidebar has none.
+  const [searchOpen, setSearchOpen] = useState(false);
   const [activeResultIndex, setActiveResultIndex] = useState(0);
   const searchableItems = useAvailableSettingsSearchItems();
   const results = searchSettings(query, searchableItems);
@@ -114,6 +115,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
       } else if (!open) {
         setOpen(true);
       }
+      setSearchOpen(true);
       requestAnimationFrame(() => {
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
@@ -138,6 +140,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const clearSearch = () => {
     setQuery("");
     setActiveResultIndex(0);
+    setSearchOpen(false);
   };
   const handleSearchResultClick = (item: SettingsSearchItem) => {
     clearSearch();
@@ -189,38 +192,41 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
     <>
       <div
         data-slot="sidebar-content"
-        // The list fades out above Back (and has that much room after its last entry), so an
-        // entry scrolled there is not cut in half by a rule.
-        className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2 overflow-y-auto overflow-x-hidden px-2 pt-1 pb-6 [mask-image:linear-gradient(to_bottom,#000_calc(100%-1.75rem),transparent)]"
+        className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden px-2 pt-1 pb-2"
       >
-        <TextInput
-          ref={searchInputRef}
-          type="search"
-          size="sm"
-          label="Search settings"
-          isLabelHidden
-          startIcon={SearchIcon}
-          hasClear
-          width="100%"
-          value={query}
-          onChange={(next) => {
-            setQuery(next);
-            setActiveResultIndex(0);
-          }}
-          onKeyDown={handleSearchKeyDown}
-          placeholder="Search"
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={isSearching && hasResults}
-          aria-controls={
-            isSearching && hasResults ? "settings-search-results" : undefined
-          }
-          aria-activedescendant={
-            isSearching && results[activeResultIndex]
-              ? `settings-search-result-${results[activeResultIndex].id}`
-              : undefined
-          }
-        />
+        {searchOpen || isSearching ? (
+          <TextInput
+            ref={searchInputRef}
+            type="search"
+            size="sm"
+            label="Search settings"
+            isLabelHidden
+            startIcon={SearchIcon}
+            hasClear
+            width="100%"
+            value={query}
+            onChange={(next) => {
+              setQuery(next);
+              setActiveResultIndex(0);
+            }}
+            onKeyDown={handleSearchKeyDown}
+            onBlur={() => {
+              if (query.trim().length === 0) setSearchOpen(false);
+            }}
+            placeholder="Search"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={isSearching && hasResults}
+            aria-controls={
+              isSearching && hasResults ? "settings-search-results" : undefined
+            }
+            aria-activedescendant={
+              isSearching && results[activeResultIndex]
+                ? `settings-search-result-${results[activeResultIndex].id}`
+                : undefined
+            }
+          />
+        ) : null}
         {isSearching && results.length === 0 ? (
           <div role="status" className="px-2 py-6 text-center">
             <Text type="supporting">No settings found</Text>
@@ -263,6 +269,19 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
           ) : null
         ) : (
           <ul data-slot="sidebar-menu" className="flex flex-col gap-0.5">
+            {/* agents: Agents' models and sign-ins first, as BB's Settings opens on its own. */}
+            <AgentsModelsNavItem
+              pathname={pathname}
+              onNavigate={(to) => {
+                if (isMobile) setOpenMobile(false);
+                void navigate({
+                  to,
+                  hash: "",
+                  replace: true,
+                  hashScrollIntoView: false,
+                });
+              }}
+            />
             {navItems.map((item) => {
               const isGeneralDetailPage =
                 item.to === "/settings/general" &&
@@ -273,10 +292,10 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                 pathname.startsWith(`${item.to}/`);
               return (
                 <li key={item.to}>
-                  <SideNavItem
+                  <SidebarLink
                     label={item.label}
-                    icon={<item.icon className="size-4" />}
-                    isSelected={isActive}
+                    icon={<item.icon aria-hidden className="bbx-icon size-4" />}
+                    current={isActive}
                     onClick={() => handleSectionClick(item.to)}
                   />
                 </li>
@@ -299,13 +318,6 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
             }}
           />
         )}
-      </div>
-      {/* agents: the way back to the threads. */}
-      <div
-        data-slot="sidebar-footer"
-        className="mx-2 flex shrink-0 flex-col gap-2 pt-1 pb-2"
-      >
-        <SidebarUtilityMenu />
       </div>
     </>
   );

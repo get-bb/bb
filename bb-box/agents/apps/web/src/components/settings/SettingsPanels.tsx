@@ -100,6 +100,7 @@ import {
   useSettingsSearchTargetId,
 } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
+import { useSidebarLines } from "../../hooks/useSidebarLines"; // agents
 import { PanelAnimationsPreview } from "./PanelAnimationsPreview";
 
 const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreaming, string> = {
@@ -1276,6 +1277,7 @@ export function GeneralSettingsPanel() {
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const navigate = useNavigate();
+  const [sidebarLines, setSidebarLines] = useSidebarLines();
 
   return (
     <SettingsPageContainer
@@ -1284,6 +1286,20 @@ export function GeneralSettingsPanel() {
     >
       <ProjectDefaultsSettings />
       <SettingsSection id="organization" title="Threads">
+        {/* agents: the sidebar lists a thread on one line, by day, as BB's; or as a card. */}
+        <SettingsRow
+          {...searchableSetting("sidebar-thread-cards")}
+          description="Show each thread on two lines, with where it works, in sections you can drag it between. Off, the sidebar lists one line a thread, by day."
+          control={
+            <Switch
+              size="sm"
+              isLabelHidden
+              value={!sidebarLines}
+              onChange={(checked) => setSidebarLines(!checked)}
+              label="Threads as cards in the sidebar"
+            />
+          }
+        />
         <SettingsRow
           serverScoped
           settingKeys={["compactIdleThreads"]}

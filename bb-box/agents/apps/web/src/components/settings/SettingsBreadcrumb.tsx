@@ -26,12 +26,22 @@ export function SettingsBreadcrumb({ pathname }: { pathname: string }) {
     <WorkspaceBreadcrumb ariaLabel="Settings breadcrumb">
       {sectionLabel ? (
         <>
-          <WorkspaceBreadcrumbItem>Settings</WorkspaceBreadcrumbItem>
+          {/* agents: as BB's: the app's settings, strong, then the page, quiet. */}
+          <WorkspaceBreadcrumbItem className="text-[13px] font-semibold text-foreground">
+            Agents settings
+          </WorkspaceBreadcrumbItem>
           <WorkspaceBreadcrumbSeparator />
         </>
       ) : null}
-      <WorkspaceBreadcrumbItem current className="truncate">
-        {sectionLabel ?? "Settings"}
+      <WorkspaceBreadcrumbItem
+        current
+        className={
+          sectionLabel
+            ? "truncate text-[13px] font-normal text-muted-foreground"
+            : "truncate text-[13px] font-semibold"
+        }
+      >
+        {sectionLabel ?? "Agents settings"}
       </WorkspaceBreadcrumbItem>
     </WorkspaceBreadcrumb>
   );

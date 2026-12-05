@@ -18,7 +18,7 @@ import {
 } from "~/lib/icons";
 import type { ComponentType } from "react";
 
-import { SideNavItem } from "@astryxdesign/core/SideNav";
+import { SidebarLink } from "@bb-box/ui";
 
 export type AgentsSettingsPath =
   | "/settings/models"
@@ -49,7 +49,6 @@ export const AGENTS_SETTINGS_NAV: ReadonlyArray<{
   {
     heading: "You",
     items: [
-      { to: "/settings/models", label: "Models", icon: SparklesIcon },
       { to: "/settings/credentials", label: "Credentials", icon: KeyRoundIcon },
       { to: "/settings/github", label: "GitHub", icon: GithubOutlineIcon },
       { to: "/settings/tools", label: "Tools", icon: WrenchIcon },
@@ -94,7 +93,7 @@ export const AGENTS_SETTINGS_NAV: ReadonlyArray<{
 export const AGENTS_SETTINGS_LABELS: Readonly<
   Record<AgentsSettingsPath, string>
 > = {
-  "/settings/models": "Your models",
+  "/settings/models": "Models and sign-ins",
   "/settings/credentials": "Your credentials",
   "/settings/github": "GitHub",
   "/settings/tools": "Your tools",
@@ -116,6 +115,26 @@ export const isAgentsSettingsPath = (
 ): pathname is AgentsSettingsPath =>
   Object.hasOwn(AGENTS_SETTINGS_LABELS, pathname.replace(/\/+$/, ""));
 
+/** The first page of Agents' settings: the person's models and sign-ins, at the list's head. */
+export function AgentsModelsNavItem({
+  pathname,
+  onNavigate,
+}: {
+  readonly pathname: string;
+  readonly onNavigate: (to: AgentsSettingsPath) => void;
+}) {
+  return (
+    <li>
+      <SidebarLink
+        label={AGENTS_SETTINGS_LABELS["/settings/models"]}
+        icon={<KeyRoundIcon aria-hidden className="bbx-icon size-4" />}
+        current={pathname === "/settings/models"}
+        onClick={() => onNavigate("/settings/models")}
+      />
+    </li>
+  );
+}
+
 export function AgentsSettingsNav({
   pathname,
   onNavigate,
@@ -128,12 +147,10 @@ export function AgentsSettingsNav({
       {AGENTS_SETTINGS_NAV.map((group) => (
         <div
           key={group.heading}
-          className="mt-4 flex flex-col gap-1"
+          className="mt-3 flex flex-col gap-0.5"
           data-agents-nav-group
         >
-          <h3 className="px-2 font-medium text-muted-foreground text-xs">
-            {group.heading}
-          </h3>
+          <h3 className="bbx-sidebar-label">{group.heading}</h3>
           <ul
             aria-label={`${group.heading} settings`}
             data-slot="sidebar-menu"
@@ -143,10 +160,10 @@ export function AgentsSettingsNav({
               const Icon = item.icon;
               return (
                 <li key={item.to}>
-                  <SideNavItem
+                  <SidebarLink
                     label={item.label}
-                    icon={<Icon className="size-4" />}
-                    isSelected={pathname === item.to}
+                    icon={<Icon aria-hidden className="bbx-icon size-4" />}
+                    current={pathname === item.to}
                     onClick={() => onNavigate(item.to)}
                   />
                 </li>

@@ -160,6 +160,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     requiresThreadAutoSettlement: true,
   },
   {
+    id: "sidebar-thread-cards",
+    title: "Threads as cards in the sidebar",
+    to: "/settings/general",
+    searchTerms: ["sidebar list lines rows two lines drag sections inbox"],
+  },
+  {
     id: "compact-idle-threads",
     title: "Compact idle Claude threads (beta)",
     to: "/settings/general",

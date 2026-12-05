@@ -856,14 +856,15 @@ export function MarkdownCodeBlockFrame({
   headerProps?: React.HTMLAttributes<HTMLDivElement>;
   children: React.ReactNode;
 }) {
-  // agents: a plain fenced block says its language in its top corner, beside the first line
-  // of code, with its actions (index.css keeps that line clear of the corner). The label on a
-  // line of its own read as the first line of code, with a blank line after it. A block
-  // named after a file, or with a control for a title (the composer's language picker),
-  // keeps a slim header row.
-  const cornerLabel = title === undefined && !fenceTitle;
+  // agents: a block with no language keeps its actions in its top corner, beside the first
+  // line of code (index.css keeps that line clear of the corner). Any other has a slim header
+  // row: its language (or its file, or a control: the composer's language picker), then its
+  // actions.
   // A block fenced with no language is "text" to the highlighter, which is no news to a reader.
   const label = language === "text" ? "" : language;
+  // agents: as BB's, a block with a language names it in a header row of its own, its copy at
+  // the row's end; a block with none keeps its actions in the corner.
+  const cornerLabel = title === undefined && !fenceTitle && label === "";
   return (
     <Wrapper
       className="chat-markdown-codeblock group/codeblock relative my-[0.65rem] overflow-hidden rounded-(--radius-element) border border-(--border-seam) bg-(--codeblock-background) leading-snug"
@@ -889,7 +890,14 @@ export function MarkdownCodeBlockFrame({
         )}
       >
         {title ?? (
-          <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-2xs">
+          <span
+            className={cn(
+              "inline-flex min-w-0 items-center gap-1.5 text-2xs",
+              fenceTitle
+                ? "font-mono"
+                : "font-sans font-medium tracking-[0.04em] text-muted-foreground",
+            )}
+          >
             <MarkdownCodeBlockTitleContent
               fenceTitle={fenceTitle}
               language={label}
@@ -898,7 +906,13 @@ export function MarkdownCodeBlockFrame({
           </span>
         )}
         {/* agents: the block's actions show where the pointer is, as a message's do. */}
-        <span className="flex items-center opacity-0 transition-opacity duration-150 group-hover/codeblock:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+        <span
+          className={cn(
+            "flex items-center transition-opacity duration-150",
+            cornerLabel &&
+              "opacity-0 group-hover/codeblock:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100",
+          )}
+        >
           {actions}
         </span>
       </div>
@@ -933,7 +947,7 @@ function MarkdownCodeBlockTitleContent({
   // agents: a code block says its language in words, quietly; the file-type badge was the
   // loudest thing in a reply.
   return language === "" ? null : (
-    <span className="truncate lowercase">{language}</span>
+    <span className="truncate uppercase">{language}</span>
   );
 }
 

@@ -125,7 +125,8 @@ export function SettingsNote({
   return (
     <p
       className={cn(
-        "max-w-2xl text-sm leading-relaxed text-muted-foreground",
+        // agents: BB's body text, as a row's title is, in the quiet colour.
+        "max-w-2xl text-(length:--text-body-size) leading-(--text-body-leading) text-muted-foreground",
         className,
       )}
     >
@@ -178,7 +179,7 @@ export function SettingsEmptyRow({
   readonly children: ReactNode;
 }) {
   return (
-    <div className="px-3 py-3 text-sm text-muted-foreground sm:px-4">
+    <div className="px-3 py-3 text-(length:--text-body-size) leading-(--text-body-leading) text-muted-foreground sm:px-4">
       {children}
     </div>
   );

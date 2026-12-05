@@ -11,7 +11,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "~/model/state/atomCommand";
-import { ChevronDownIcon } from "~/lib/icons";
+import { MoreHorizontalIcon } from "~/lib/icons";
 import {
   memo,
   useEffect,
@@ -47,6 +47,8 @@ interface ChatHeaderProps {
   parentThreadLink: { threadId: ThreadId; title: string } | null;
   onOpenThread: (threadId: ThreadId) => void;
   rightPanelOpen: boolean;
+  /** agents: how many panel toggles sit over the header's end, so its own end clears them. */
+  endControlCount?: number;
   onNewThreadInProject: () => void;
   /** agents: a session on a place's thread: its own buttons, in place of its people. */
   end?: ReactNode;
@@ -70,6 +72,7 @@ export const ChatHeader = memo(function ChatHeader({
   parentThreadLink,
   onOpenThread,
   rightPanelOpen,
+  endControlCount = 3,
   onNewThreadInProject,
   end,
 }: ChatHeaderProps) {
@@ -232,10 +235,15 @@ export const ChatHeader = memo(function ChatHeader({
       ref={breadcrumbContainerRef}
       className={cn(
         "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
-        // agents: the gutter keeps clear of the panel toggles; a new thread has none, so its
-        // "Shared" or "Private" sits in the top right corner.
-        !isServerThread ? "pr-0" : rightPanelOpen ? "pr-10" : "pr-24",
+        // agents: the gutter keeps clear of the panel toggles, 28px and a 4px gap each; a new
+        // thread has none, so its "Shared" or "Private" sits in the top right corner.
+        !isServerThread ? "pr-0" : rightPanelOpen ? "pr-10" : null,
       )}
+      style={
+        isServerThread && !rightPanelOpen
+          ? { paddingRight: endControlCount * 32 }
+          : undefined
+      }
       onContextMenu={handleHeaderContextMenu}
     >
       <WorkspaceBreadcrumb
@@ -307,20 +315,22 @@ export const ChatHeader = memo(function ChatHeader({
               className="group/thread-title inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <h2 className="min-w-0">
+                {/* agents: BB's header title: 13px, regular, the "..." of its menu after it. */}
                 <Text
                   maxLines={1}
                   hasTruncateTooltip="below"
-                  className="block py-1.5 text-[15px] font-semibold"
+                  className="block py-1.5 text-[13px] font-normal leading-[18px]"
                 >
                   {activeThreadTitle}
                 </Text>
               </h2>
-              <ChevronDownIcon
+              <span
                 aria-hidden
                 data-thread-title-chevron
-                // agents: no room of its own until it shows, so the place sits by the title.
-                className="h-3.5 w-0 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/thread-title:w-3.5 group-hover/thread-title:opacity-100 group-focus-visible/thread-title:w-3.5 group-focus-visible/thread-title:opacity-100"
-              />
+                className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground group-hover/thread-title:bg-(--color-overlay-hover) group-hover/thread-title:text-foreground"
+              >
+                <MoreHorizontalIcon className="size-4" />
+              </span>
             </button>
           ) : (
             // agents: a thread that has not begun has no title to show: "New thread" here

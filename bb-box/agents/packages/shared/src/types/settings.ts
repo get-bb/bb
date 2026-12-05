@@ -287,8 +287,9 @@ export const ClientSettingsSchema = Schema.Struct({
   chatWidth: ChatWidth.pipe(
     Schema.withDecodingDefault(Effect.succeed("comfortable" as const)),
   ),
+  // agents: BB's canvas is flat; a backdrop is a choice in Appearance.
   chatBackdrop: ChatBackdrop.pipe(
-    Schema.withDecodingDefault(Effect.succeed("threads" as const)),
+    Schema.withDecodingDefault(Effect.succeed("none" as const)),
   ),
   loadBalancingEnabled: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),

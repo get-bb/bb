@@ -7,10 +7,13 @@ import {
 } from "./settingsNav";
 
 describe("Agents' settings pages", () => {
-  it("lists every named page once, under You or Workspace", () => {
-    const listed = AGENTS_SETTINGS_NAV.flatMap((group) =>
-      group.items.map((item) => item.to),
-    );
+  it("lists every named page once: Models and sign-ins first, the rest under You or Workspace", () => {
+    const listed = [
+      "/settings/models",
+      ...AGENTS_SETTINGS_NAV.flatMap((group) =>
+        group.items.map((item) => item.to),
+      ),
+    ];
     expect(AGENTS_SETTINGS_NAV.map((group) => group.heading)).toEqual([
       "You",
       "Workspace",

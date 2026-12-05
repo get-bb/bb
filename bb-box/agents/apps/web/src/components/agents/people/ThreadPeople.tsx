@@ -126,7 +126,7 @@ export function ThreadPeople({ threadId }: { threadId: string }) {
           />
         </span>
       )}
-      {thread.private ? (
+      {thread.private && !offersShare ? (
         <LockIcon
           className="size-3.5 text-muted-foreground"
           aria-label="Private"
@@ -139,7 +139,23 @@ export function ThreadPeople({ threadId }: { threadId: string }) {
           width={288}
           content={<SharePanel thread={thread} />}
         >
-          <Button size="sm" label="Share" data-people-share="true" />
+          {/* agents: as BB's header: what it is now, ghost, its icon before it; the
+              accessible name stays the action's. */}
+          <Button
+            size="sm"
+            variant="ghost"
+            label="Share"
+            icon={
+              thread.private ? (
+                <LockIcon className="size-3.5" />
+              ) : (
+                <UsersIcon className="size-3.5" />
+              )
+            }
+            data-people-share="true"
+          >
+            {thread.private ? "Private" : "Shared"}
+          </Button>
         </Popover>
       ) : null}
     </div>

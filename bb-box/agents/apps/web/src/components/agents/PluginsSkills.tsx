@@ -82,7 +82,7 @@ function SkillDialog({
         <SettingsError>{detail.error.message}</SettingsError>
       ) : null}
       {detail.loading && detail.data === undefined ? (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <p className="flex items-center gap-2 text-(length:--text-body-size) text-muted-foreground">
           <Spinner size="sm" /> Loading
         </p>
       ) : null}

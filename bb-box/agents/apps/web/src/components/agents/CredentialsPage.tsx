@@ -224,7 +224,10 @@ function AddCredentialDialog({
         onChange={setInject}
       />
       {error ? (
-        <p role="alert" className="text-sm text-destructive-foreground">
+        <p
+          role="alert"
+          className="text-(length:--text-body-size) text-destructive-foreground"
+        >
           {error}
         </p>
       ) : null}

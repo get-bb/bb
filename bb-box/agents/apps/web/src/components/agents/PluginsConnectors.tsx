@@ -322,7 +322,7 @@ function Connectors({ state }: { readonly state: AgentsMe }) {
         </div>
       </form>
       {signIn === null ? null : (
-        <p className="px-3 pb-3 text-sm text-muted-foreground sm:px-4">
+        <p className="px-3 pb-3 text-(length:--text-body-size) text-muted-foreground sm:px-4">
           {signIn.name} wants you to sign in.{" "}
           <Link href={signIn.url} target="_blank" rel="noreferrer noopener">
             Sign in to {signIn.name}
@@ -332,7 +332,7 @@ function Connectors({ state }: { readonly state: AgentsMe }) {
       {signedIn === null ? null : (
         <p
           data-connector-signed-in
-          className="px-3 pb-3 text-sm text-muted-foreground sm:px-4"
+          className="px-3 pb-3 text-(length:--text-body-size) text-muted-foreground sm:px-4"
         >
           {signedIn}
         </p>

@@ -2,6 +2,7 @@ import { readWhereHint } from "../agentsWhere"; // agents
 import { serves } from "~/served";
 import { inFrame, saveByLink } from "~/frame"; // agents
 import { WhereHintChin } from "./agents/WhereHintControl"; // agents
+import { ThreadPlaceChin } from "./agents/ThreadPlaceDetails"; // agents
 import { peoplePlaceName, usePeopleThreadAccess } from "./agents/people/hooks"; // agents
 import { ThreadReadOnlyBar } from "./agents/people/ReadOnlyBar"; // agents
 import {
@@ -2375,6 +2376,9 @@ export default function ChatView(props: ChatViewProps) {
   // would work (WhereHintControl.tsx), since a new thread has no project for a context strip.
   const showAgentsWhereChin =
     routeKind === "draft" && !mountComposerContextStrip;
+  // agents: a thread's message box says, under it, where the thread works (as BB's).
+  const showAgentsPlaceChin =
+    routeKind === "server" && !mountComposerContextStrip && composerMounted;
   const terminalShortcutLabelOptions = {
     context: {
       terminalFocus: true,
@@ -5659,6 +5663,7 @@ export default function ChatView(props: ChatViewProps) {
         <ChatBackdrop quiet={!isDraftHeroState} />
         <header
           data-chat-header
+          data-bare={isServerThread ? undefined : ""}
           className={cn(
             "relative [[data-panel-animations=true]_&]:motion-safe:transition-[padding-left] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out",
             "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center pl-(--workspace-gutter-start) pr-(--workspace-gutter-end)",
@@ -5677,6 +5682,11 @@ export default function ChatView(props: ChatViewProps) {
             parentThreadLink={parentThreadLink}
             onOpenThread={onOpenRelatedThreadStable}
             rightPanelOpen={inlineRightPanelOwnsTitleBar}
+            endControlCount={
+              (showThreadPanelToggle ? 1 : 0) +
+              (panelToggleControlProps.terminalAvailable ? 1 : 0) +
+              (panelToggleControlProps.rightPanelAvailable ? 1 : 0)
+            }
             onNewThreadInProject={handleNewThreadInActiveProjectStable}
           />
         </header>
@@ -5934,7 +5944,9 @@ export default function ChatView(props: ChatViewProps) {
                   >
                     <ComposerSurface.Shell
                       contextStrip={
-                        showComposerContextStrip || showAgentsWhereChin
+                        showComposerContextStrip ||
+                        showAgentsWhereChin ||
+                        showAgentsPlaceChin
                       }
                     >
                       <ComposerSurface.Host
@@ -6195,6 +6207,9 @@ export default function ChatView(props: ChatViewProps) {
                             </div>
                           )}
                           {showAgentsWhereChin ? <WhereHintChin /> : null}
+                          {showAgentsPlaceChin ? (
+                            <ThreadPlaceChin threadId={activeThread.id} />
+                          ) : null}
                         </div>
                       </div>
                     </ComposerSurface.Shell>

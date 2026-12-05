@@ -146,8 +146,8 @@ describe("ClientSettings diff colors", () => {
 });
 
 describe("ClientSettings chat backdrop", () => {
-  it("defaults to threads", () => {
-    expect(decodeClientSettings({}).chatBackdrop).toBe("threads");
+  it("defaults to none, BB's flat canvas", () => {
+    expect(decodeClientSettings({}).chatBackdrop).toBe("none");
   });
 
   it.each(["threads", "mesh", "aurora", "smoke", "contours", "none"])(

@@ -111,7 +111,7 @@ function SettingsRouteLayout() {
 export const Route = createFileRoute("/settings")({
   beforeLoad: async ({ location }) => {
     if (location.pathname === "/settings") {
-      throw redirect({ to: "/settings/general", replace: true });
+      throw redirect({ to: "/settings/models", replace: true });
     }
   },
   component: SettingsRouteLayout,

@@ -1,96 +1,79 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type {
-  SidebarSection,
-  SidebarThreadStatus,
-} from "./components/Sidebar.logic";
-import {
-  sidebarLineEnd,
-  sidebarLineGroup,
-  sidebarLineItems,
-} from "./agentsSidebarLines";
+import type { SidebarSection } from "./components/Sidebar.logic";
+import { sidebarLineGroup, sidebarLineItems } from "./agentsSidebarLines";
+
+// Noon on a Wednesday, in the machine's own time zone.
+const now = new Date(2026, 11, 9, 12, 0, 0).getTime();
+const hours = (count: number) => now - count * 60 * 60 * 1000;
 
 describe("sidebarLineGroup", () => {
-  it("lists what waits on a person first, then what is at work, then the rest", () => {
-    expect(sidebarLineGroup("approval")).toBe("needs-input");
-    expect(sidebarLineGroup("input")).toBe("needs-input");
-    expect(sidebarLineGroup("working")).toBe("working");
-    expect(sidebarLineGroup("waiting")).toBe("working");
-    expect(sidebarLineGroup("ready")).toBe("completed");
-    expect(sidebarLineGroup("failed")).toBe("completed");
-    expect(sidebarLineGroup("limited")).toBe("completed");
+  it("puts a thread under the day it last changed, by the person's calendar", () => {
+    expect(sidebarLineGroup("active", hours(1), now)).toBe("today");
+    expect(sidebarLineGroup("active", hours(12), now)).toBe("today");
+    expect(sidebarLineGroup("active", hours(13), now)).toBe("yesterday");
+    expect(sidebarLineGroup("active", hours(36), now)).toBe("yesterday");
+    expect(sidebarLineGroup("active", hours(37), now)).toBe("earlier");
+  });
+
+  it("lists the pinned on their own, and a time it cannot read, or ahead of the clock, as today", () => {
+    expect(sidebarLineGroup("pinned", hours(100), now)).toBe("pinned");
+    expect(sidebarLineGroup("active", Number.NaN, now)).toBe("today");
+    expect(sidebarLineGroup("working", hours(-2), now)).toBe("today");
   });
 });
 
 describe("sidebarLineItems", () => {
   const thread = (
     id: string,
-    status: SidebarThreadStatus,
+    hoursAgo: number,
     section: SidebarSection = "active",
   ) => ({
-    thread: { id, status },
+    thread: { id, at: hours(hoursAgo) },
     section,
   });
   const items = (threads: ReturnType<typeof thread>[]) =>
     sidebarLineItems({
       threads,
       keyOf: (one) => one.id,
-      statusOf: (one) => one.status,
+      changedAtOf: (one) => one.at,
+      now,
     }).map((item) =>
       item.kind === "marker"
         ? `[${item.marker}]`
         : `${item.key}:${item.section}`,
     );
 
-  it("groups the threads under a heading each, in the order they came in", () => {
+  it("groups the threads by day under a label each, the latest change first", () => {
     expect(
       items([
-        thread("pinned-done", "ready", "pinned"),
-        thread("a", "working"),
-        thread("b", "ready"),
-        thread("c", "input"),
-        thread("d", "waiting", "working"),
-        thread("e", "failed"),
-        thread("f", "approval"),
+        thread("pinned-old", 200, "pinned"),
+        thread("pinned-new", 1, "pinned"),
+        thread("a", 3),
+        thread("b", 30),
+        thread("c", 1),
+        thread("d", 2, "working"),
+        thread("e", 90),
+        thread("f", 20),
       ]),
     ).toEqual([
-      "[lines-needs-input]",
+      "[lines-pinned]",
+      "pinned-old:pinned",
+      "pinned-new:pinned",
+      "[lines-today]",
       "c:active",
-      "f:active",
-      "[lines-working]",
-      "a:active",
       "d:working",
-      "[lines-completed]",
-      "pinned-done:pinned",
+      "a:active",
+      "[lines-yesterday]",
+      "f:active",
       "b:active",
+      "[lines-earlier]",
       "e:active",
     ]);
   });
 
-  it("has no heading for a group with nothing in it, and nothing for no threads", () => {
-    expect(items([thread("a", "ready")])).toEqual([
-      "[lines-completed]",
-      "a:active",
-    ]);
+  it("has no label for a group with nothing in it, and nothing for no threads", () => {
+    expect(items([thread("a", 50)])).toEqual(["[lines-earlier]", "a:active"]);
     expect(items([])).toEqual([]);
-  });
-});
-
-describe("sidebarLineEnd", () => {
-  it("ends a line at rest with the computer it works on, whatever the computer is called", () => {
-    expect(sidebarLineEnd("ready", "bee")).toBe("computer");
-    // bb box starts no sandboxes: a computer a person called "sandbox" is a computer.
-    expect(sidebarLineEnd("ready", "sandbox")).toBe("computer");
-    expect(sidebarLineEnd("ready", "Sandbox-7f3a")).toBe("computer");
-    expect(sidebarLineEnd("ready", null)).toBeNull();
-  });
-
-  it("says what the thread waits on a person for, or that it failed, before where it works", () => {
-    expect(sidebarLineEnd("approval", "bee")).toBe("approval");
-    expect(sidebarLineEnd("input", null)).toBe("input");
-    expect(sidebarLineEnd("failed", "bee")).toBe("failed");
-    expect(sidebarLineEnd("limited", "bee")).toBe("failed");
-    expect(sidebarLineEnd("working", "bee")).toBeNull();
-    expect(sidebarLineEnd("waiting", "bee")).toBeNull();
   });
 });

@@ -3,22 +3,20 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
-  type ReactNode,
   type RefObject,
   useState,
 } from "react";
 
-import { SearchIcon, SquarePenIcon, XIcon } from "~/lib/icons";
-import { cn } from "~/lib/utils";
+import {
+  BackIcon,
+  ForwardIcon,
+  NewThreadIcon,
+  SearchIcon,
+  XIcon,
+} from "~/lib/icons";
 
 export interface SidebarThreadHeaderProps {
   searchFieldRef?: RefObject<HTMLDivElement | null>;
-  /**
-   * agents: the list's own controls (the workspace filter, cards or single lines), drawn
-   * before New session while the pointer is over the header, while one of them is open or set,
-   * and always where there is no hover.
-   */
-  controls?: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
   newThreadDisabled: boolean;
   newThreadShortcutLabel: string | null | undefined;
@@ -33,12 +31,11 @@ export interface SidebarThreadHeaderProps {
 }
 
 /**
- * agents: the head of the inbox: its name, and New session at its end. Its Search button turns
- * the row into the search field until the search is cleared.
+ * agents: the sidebar's top row, as BB's: New thread, then back and forward through what was
+ * open. Searching (its shortcut) turns the row into the search field until it is cleared.
  */
 export function SidebarThreadHeader({
   searchFieldRef,
-  controls,
   onNewThread,
   newThreadDisabled,
   newThreadShortcutLabel,
@@ -120,35 +117,36 @@ export function SidebarThreadHeader({
     );
   }
 
-  const newThreadTooltip = newThreadShortcutLabel
-    ? `New session (${newThreadShortcutLabel})`
-    : "New session";
   return (
-    <div className="group/sidebar-head flex min-w-0 flex-1 items-center gap-0.5 pl-2">
-      <h2 className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight text-foreground">
-        Inbox
-      </h2>
-      {controls ? (
-        <div
-          data-sidebar-head-controls=""
-          className={cn(
-            "flex items-center gap-0.5 opacity-0 transition-opacity",
-            "group-hover/sidebar-head:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100",
-            "has-[[aria-expanded=true]]:opacity-100 has-[[data-filter-active]]:opacity-100",
-          )}
-        >
-          {controls}
-        </div>
-      ) : null}
-      <IconButton
-        label="New session"
-        tooltip={newThreadTooltip}
-        variant="ghost"
-        size="sm"
-        icon={<SquarePenIcon className="size-4" />}
-        isDisabled={newThreadDisabled}
+    <div className="flex min-w-0 flex-1 items-center gap-0.5">
+      <button
+        type="button"
+        className="bbx-nav-row min-w-0 flex-1 disabled:cursor-default disabled:opacity-50"
+        title={
+          newThreadShortcutLabel
+            ? `New thread (${newThreadShortcutLabel})`
+            : undefined
+        }
+        disabled={newThreadDisabled}
         data-testid="sidebar-new-thread"
         onClick={onNewThread}
+      >
+        <NewThreadIcon aria-hidden className="bbx-icon size-4" />
+        <span className="bbx-nav-text">New thread</span>
+      </button>
+      <IconButton
+        label="Back"
+        variant="ghost"
+        size="sm"
+        icon={<BackIcon className="size-4" />}
+        onClick={() => window.history.back()}
+      />
+      <IconButton
+        label="Forward"
+        variant="ghost"
+        size="sm"
+        icon={<ForwardIcon className="size-4" />}
+        onClick={() => window.history.forward()}
       />
     </div>
   );

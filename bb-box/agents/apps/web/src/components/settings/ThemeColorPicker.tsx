@@ -340,7 +340,7 @@ export const ThemeColorField = memo(function ThemeColorField({
         <button
           aria-label={`${selected ? "Hide" : "Show"} ${label} usage`}
           aria-pressed={selected}
-          className="flex min-w-0 flex-1 cursor-pointer items-center rounded-md text-left text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--focus-outline-color)"
+          className="flex min-w-0 flex-1 cursor-pointer items-center rounded-md text-left text-(length:--text-body-size) text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--focus-outline-color)"
           onClick={() => onToggleSelected?.(role)}
           type="button"
         >

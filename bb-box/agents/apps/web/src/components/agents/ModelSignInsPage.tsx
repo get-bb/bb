@@ -12,7 +12,11 @@ import { useState } from "react";
 
 import { toastManager } from "~/toasts";
 import { refreshAppSettings } from "../../state/appSettings";
-import { DefaultModelRow, type AccountModelOption } from "./DefaultModelRow";
+import {
+  DefaultModelRow,
+  DefaultReasoningRow,
+  type AccountModelOption,
+} from "./DefaultModelRow";
 import { api, errorMessage, useApiQuery } from "./api";
 import {
   DisabledReason,
@@ -529,7 +533,10 @@ function RenameAccountDialog({
         onChange={(value) => setLabel(value.slice(0, 60))}
       />
       {error ? (
-        <p role="alert" className="text-sm text-destructive-foreground">
+        <p
+          role="alert"
+          className="text-(length:--text-body-size) text-destructive-foreground"
+        >
           {error}
         </p>
       ) : null}
@@ -552,6 +559,7 @@ export function ModelSignInsPage({
           {scope === "personal" && state.me !== null ? (
             <SettingsSection title="New threads">
               <DefaultModelRow me={state.me} reload={state.reload} />
+              <DefaultReasoningRow me={state.me} reload={state.reload} />
             </SettingsSection>
           ) : null}
           <SignIns key={scope} scope={scope} state={state} />

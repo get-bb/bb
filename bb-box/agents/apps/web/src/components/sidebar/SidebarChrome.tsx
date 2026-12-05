@@ -1,17 +1,23 @@
 import { Badge } from "@astryxdesign/core/Badge";
-import { Button } from "@astryxdesign/core/Button";
-import { Link, useLocation } from "@tanstack/react-router";
+import { Shelf, SidebarLink, WorkspaceFoot } from "@bb-box/ui";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import * as Schema from "effect/Schema";
 import type { ReactNode } from "react";
 import { memo } from "react";
 
-import { ArrowLeftIcon, SettingsIcon } from "~/lib/icons";
+import { ArrowLeftIcon } from "~/lib/icons";
 import { observeResize } from "~/lib/observeResize";
+import { frame, inFrame } from "../../frame";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
+import { useArchivedThreads } from "../../lib/archivedThreadsState";
+import {
+  resolveSettledThreadTimestamp,
+  type SettledThreadTimestampInput,
+} from "../../model/state/threadSort";
 // agents: the brand is the text "Agents", so AgentsMark is not imported here.
 import { AGENTS_APP_NAME } from "../../agents";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useAppSidebar } from "../shell/appSidebar";
-import { RouterAnchor } from "../shell/RouterAnchor";
-import { SidebarToggleButton } from "../shell/SidebarToggleButton";
 import {
   resolveEnvironmentIdentificationPillLabel,
   useEnvironmentStageLabel,
@@ -36,9 +42,9 @@ function EnvironmentStageBadge() {
 }
 
 /**
- * The sidebar's top row. With children (the threads list's New thread and search row) they take
- * the brand's place; the sidebar toggle stays at its start (the platform's rail, which took the
- * place of the app's own, has none).
+ * The sidebar's top row, 48px as BB's: its children (the threads list's New thread, back and
+ * forward; Settings' Back to threads). The sidebar is shown and hidden by its shortcut, and
+ * while it is hidden by the toggle at the top left of the view.
  */
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   children,
@@ -47,9 +53,6 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
 }) {
   return (
     <div className="flex h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 px-2">
-      <div className="flex shrink-0 items-center">
-        <SidebarToggleButton size="sm" />
-      </div>
       {children ? (
         <div className="flex min-w-0 flex-1 items-center gap-1">
           {children}
@@ -110,64 +113,175 @@ function SidebarBrandMark() {
   );
 }
 
+/** The name of the workspace Agents was opened in, for its row at the sidebar's foot. */
+function useWorkspaceName(): string {
+  if (!inFrame()) return "Workspace";
+  const session = frame();
+  return (
+    session.workspaces.find((workspace) => workspace.id === session.home)
+      ?.name ?? "Workspace"
+  );
+}
+
 /**
- * agents: the foot of the sidebar, on a wide screen and in the phone's drawer: Agents' own
- * Settings, as a gear and the word, which tells it from the rail's gear (the workspace's
- * settings); on a settings page, the way back to the threads. Who is signed in is the rail's.
- * Search is the Inbox's own, in its head.
+ * agents: the workspace's row at the very foot of the sidebar, as BB's (@bb-box/ui's
+ * WorkspaceFoot): the workspace's mark and name, the app, a gear. It leads to Agents' own
+ * settings, and is lit while they are open; the workspace's settings are the rail's gear.
  */
-export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
-  const navigateToMainApp = useNavigateToMainApp();
+export const AgentsWorkspaceFoot = memo(function AgentsWorkspaceFoot() {
+  const navigate = useNavigate();
   const { isMobile, setOpenMobile } = useAppSidebar();
   const pathname = useLocation({ select: (location) => location.pathname });
-  const isOnUtilityPage = isSidebarUtilityPage(pathname);
-  const closeMobileSidebar = () => {
+  const workspace = useWorkspaceName();
+  return (
+    <WorkspaceFoot
+      workspace={workspace}
+      app={AGENTS_APP_NAME}
+      current={isSidebarUtilityPage(pathname)}
+      data-sidebar-settings=""
+      onClick={() => {
+        if (isMobile) setOpenMobile(false);
+        void navigate({ to: "/settings" });
+      }}
+    />
+  );
+});
+
+/** How many archived threads the shelf lists before All archived threads. */
+const ARCHIVED_SHELF_ROWS = 6;
+const ARCHIVED_SHELF_OPEN_KEY = "agents:sidebar:archived-open";
+
+const shortDate = (at: string): string => {
+  const date = new Date(at);
+  return Number.isNaN(date.getTime())
+    ? ""
+    : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+};
+
+/** A settled thread, as Archived lists it. */
+export type SettledShelfThread = SettledThreadTimestampInput & {
+  readonly id: string;
+  readonly title: string;
+};
+
+/**
+ * agents: Archived, pinned under the threads that scroll (@bb-box/ui's Shelf): its name, its
+ * count and a chevron. Opened, it unfolds upward with the latest archived threads and their
+ * dates, then All archived threads, which is Settings' Archive. The settled are put away here
+ * too, counted with the archived and said to be settled at their end: each stays settled as it
+ * was (it comes back to the list when something new happens in it), only where it shows moved.
+ */
+export function ArchivedShelf({
+  settled = [],
+}: {
+  readonly settled?: readonly SettledShelfThread[] | undefined;
+}) {
+  const navigate = useNavigate();
+  const { isMobile, setOpenMobile } = useAppSidebar();
+  const [open, setOpen] = useLocalStorage(
+    ARCHIVED_SHELF_OPEN_KEY,
+    false,
+    Schema.Boolean,
+  );
+  const { threads } = useArchivedThreads();
+  const rows = [
+    ...threads.map((thread) => ({
+      id: thread.id,
+      title: thread.title,
+      at: thread.archivedAt ?? thread.createdAt,
+      settled: false,
+    })),
+    ...settled.map((thread) => ({
+      id: thread.id,
+      title: thread.title,
+      at: resolveSettledThreadTimestamp(thread) ?? "",
+      settled: true,
+    })),
+  ].toSorted(
+    (left, right) =>
+      Date.parse(right.at || "0") - Date.parse(left.at || "0") ||
+      right.id.localeCompare(left.id),
+  );
+  const go = (to: () => Promise<void>) => {
     if (isMobile) setOpenMobile(false);
+    void to();
   };
-
-  if (isOnUtilityPage) {
-    return (
-      <div className="flex items-center">
-        <Button
-          label="Back"
-          variant="ghost"
-          size="sm"
-          icon={<ArrowLeftIcon className="size-4" />}
-          onClick={() => {
-            closeMobileSidebar();
-            void navigateToMainApp();
-          }}
-        />
-      </div>
-    );
-  }
-
   return (
-    <div className="flex items-center">
-      <Button
-        label="Settings"
-        variant="ghost"
-        size="sm"
-        icon={<SettingsIcon className="size-4" />}
-        href="/settings"
-        as={RouterAnchor}
-        data-sidebar-settings=""
-        onClick={closeMobileSidebar}
-      />
-    </div>
-  );
-});
-
-export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
-  return (
-    <div
-      className="flex shrink-0 flex-col gap-2 px-2 pt-1 pb-2"
-      data-sidebar-footer=""
+    <Shelf
+      label="Archived"
+      count={rows.length}
+      open={open}
+      onOpenChange={setOpen}
+      data-sidebar-archived=""
     >
-      <SidebarThreadUndoNotice />
-      <div className="flex flex-wrap items-center gap-3 empty:hidden">
-        <SidebarUtilityMenu />
+      {rows.slice(0, ARCHIVED_SHELF_ROWS).map((thread) => (
+        <SidebarLink
+          key={thread.id}
+          label={thread.title}
+          meta={thread.settled ? "Settled" : shortDate(thread.at)}
+          data-archived-thread={thread.settled ? undefined : thread.id}
+          data-settled-thread={thread.settled ? thread.id : undefined}
+          onClick={() =>
+            go(() =>
+              navigate({ to: "/$threadId", params: { threadId: thread.id } }),
+            )
+          }
+        />
+      ))}
+      <SidebarLink
+        label="All archived threads"
+        meta={threads.length}
+        quiet
+        onClick={() => go(() => navigate({ to: "/settings/archived" }))}
+      />
+    </Shelf>
+  );
+}
+
+/**
+ * agents: the foot of the sidebar, on a wide screen and in the phone's drawer: a thread's undo,
+ * Archived pinned over the foot (the threads' sidebar only), then the workspace's row.
+ */
+export const SidebarChromeFooter = memo(function SidebarChromeFooter({
+  archived = true,
+  settled,
+}: {
+  /** Whether Archived is pinned over the foot: on the threads' sidebar, not Settings'. */
+  readonly archived?: boolean;
+  /** The settled threads Archived lists with the archived (the one-line list's). */
+  readonly settled?: readonly SettledShelfThread[] | undefined;
+}) {
+  return (
+    <div className="contents" data-sidebar-footer="">
+      <div className="shrink-0 px-2 empty:hidden">
+        <SidebarThreadUndoNotice />
       </div>
+      {archived ? (
+        <div className="bbx-sidebar-pinned">
+          <ArchivedShelf settled={settled ?? []} />
+        </div>
+      ) : null}
+      <AgentsWorkspaceFoot />
     </div>
   );
 });
+
+/** agents: the top row of Settings' sidebar, as BB's: Back to threads, where they were. */
+export function BackToThreads() {
+  const navigateToMainApp = useNavigateToMainApp();
+  const { isMobile, setOpenMobile } = useAppSidebar();
+  return (
+    <button
+      type="button"
+      className="bbx-nav-row"
+      data-settings-back=""
+      onClick={() => {
+        if (isMobile) setOpenMobile(false);
+        void navigateToMainApp();
+      }}
+    >
+      <ArrowLeftIcon aria-hidden className="bbx-icon size-4" />
+      <span className="bbx-nav-text">Back to threads</span>
+    </button>
+  );
+}
