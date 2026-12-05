@@ -713,7 +713,7 @@
     "react-day-picker": "^10.0.2",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.92.0",
-    "react-resizable-panels": "^2.1.9",
+    "react-resizable-panels": "^4.27.1",
     "recharts": "^3.11.3",
     "sonner": "^2.0.8",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",

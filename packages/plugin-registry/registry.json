@@ -103,6 +103,7 @@
     "workflow-progress"
   ],
   "dependencyRanges": {
+    "react-resizable-panels": "^4",
     "recharts": "^3"
   },
   "pluginFlavors": {

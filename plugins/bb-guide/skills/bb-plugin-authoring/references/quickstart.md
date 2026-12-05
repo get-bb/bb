@@ -195,6 +195,14 @@ storage, settings, and CLI commands.
   (`bb plugin new` writes all of them; `bb plugin types` repins them). Never
   put one in `dependencies` — that bundles a second copy beside the host's.
   Host entries have one exception for the SDK itself; see backend-foundation.md.
+- Registry components pin the majors they are written for: `@bb/chart`
+  installs `recharts@^3` and `@bb/resizable` `react-resizable-panels@^4`.
+  Re-vendoring `@bb/resizable` over a copy written for v2:
+  `ResizablePanelGroup` takes `orientation` instead of `direction`, a number
+  size (`defaultSize`, `minSize`, `maxSize`) now means pixels, so write
+  percentages as strings (`"30%"` or `"30"`), `autoSaveId` is replaced by
+  the library's `useDefaultLayout` hook, and panels clip their content unless
+  you pass `style={{ overflow: "auto" }}`.
 - Building yourself (CI, or verifying a build without a running bb): add
   `bb-app` to `devDependencies` and set `"build": "bb plugin build"`.
   `bb plugin build` needs no running server, but the manifest still needs
