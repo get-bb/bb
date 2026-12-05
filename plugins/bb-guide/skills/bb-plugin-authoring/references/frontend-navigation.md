@@ -1,4 +1,4 @@
-# Opening and linking threads, messages, the New thread screen and settings
+# Opening threads, messages, the New thread screen, settings and installed plugins
 
 `useBbNavigate()` in components and `context.navigate` in callbacks have the
 same members. Never push history state, dispatch `popstate`, or build
@@ -48,6 +48,20 @@ navigate.experimental_toSettings({ section: "appearance" }); // a bb section
 `section` is an `ExperimentalSettingsSection`; an unknown one throws
 `RangeError`. Settings replaces the whole window, split panes included, and
 Back returns to them.
+
+## Installed plugin management
+
+```ts
+navigate.experimental_toPluginManagement(installedPlugin.id);
+```
+
+This opens the same page as selecting a plugin in the installed list, where
+the user can inspect its status and manage the installation. Pass the installed
+plugin's `id` (for example, from `useSdk().plugins.list()`), not its package
+name or a marketplace listing key. A malformed id throws before navigation.
+The call does not install, enable or configure anything. Use
+`experimental_toSettings()` for the calling plugin's settings form instead;
+use `toPluginPanel(path, { subPath })` to move within your own panel.
 
 ## Hrefs
 

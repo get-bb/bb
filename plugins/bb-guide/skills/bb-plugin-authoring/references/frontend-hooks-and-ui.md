@@ -53,7 +53,7 @@ shortcuts, actionShortcuts, registerChoiceHandler, registerActionHandler }`
 - `useBbNavigate()` → `{ toThread(id, options?), toProject(id), toPluginPanel(path, { subPath?, replace? }?),
 toCompose({ initialPrompt?, focusPrompt?, split? }?), openUrl(url), experimental_openFilePreview(options),
 experimental_openFileExternally(options), experimental_openTerminal({ terminalId }), experimental_toSettings(target?),
-experimental_threadHref(id, options?), experimental_settingsHref(target?) }`; see [frontend-navigation.md](frontend-navigation.md).
+experimental_toPluginManagement(pluginId), experimental_threadHref(id, options?), experimental_settingsHref(target?) }`; see [frontend-navigation.md](frontend-navigation.md).
   `toCompose` opens the root compose screen; pass `initialPrompt` (a string or `ComposerInsertPart[]`, as `insert()` takes)
   to seed an empty draft (`experimental_replacePrompt: true` replaces one with text), `focusPrompt: true` to focus it, and `split: true` to open it beside the caller.
   Open side-panel tabs with the [panel controller](#panel-controller).

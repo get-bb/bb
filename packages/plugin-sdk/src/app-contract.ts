@@ -6491,6 +6491,12 @@ export interface BbNavigate {
    */
   experimental_toSettings(target?: ExperimentalSettingsTarget): void;
   /**
+   * Open an installed plugin's management page, like selecting it in the
+   * installed list. Pass its installed id, not a marketplace listing key.
+   * Experimental: see docs/api_to_audit.md.
+   */
+  experimental_toPluginManagement(pluginId: string): void;
+  /**
    * The app-relative href of the location `toThread(threadId, options)`
    * opens: the thread, or its message at `messageSeq`. When bb
    * has not loaded the thread's project, the href is `/threads/<id>`, which bb

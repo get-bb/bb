@@ -1121,6 +1121,18 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Workflows",
         ],
       },
+      {
+        id: "plugin-management",
+        title: "Installed plugin management",
+        summary:
+          "Use bb's management page for an installed plugin. With this, a plugin can:",
+        bullets: [
+          "Open the selected installation from a catalog entry or command",
+          "Let people inspect its status and manage it with the same controls as the installed list",
+        ],
+        apiSymbols: ["BbNavigate.experimental_toPluginManagement"],
+        experimental: true,
+      },
     ],
   },
   {

@@ -333,6 +333,19 @@ describe("useBbNavigate thread and settings locations", () => {
     ]);
   });
 
+  it("opens management for the selected installed plugin, not settings for the caller", () => {
+    const { navigate, locations } = renderNavigate();
+    expect(() =>
+      navigate().experimental_toPluginManagement("marketplace/listing"),
+    ).toThrow();
+    expect(locations).toHaveLength(1);
+    act(() => navigate().experimental_toPluginManagement("bb--skills"));
+    expect(locations.at(-1)).toMatchObject({
+      pathname: "/settings/plugins/bb--skills",
+      search: "?view=installed",
+    });
+  });
+
   it("rejects a settings section bb does not have", () => {
     const { navigate } = renderNavigate();
     const target = JSON.parse('{"section":"billing"}') as {

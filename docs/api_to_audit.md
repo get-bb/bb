@@ -2487,6 +2487,17 @@ Docs: `frontend-hooks-and-ui.md`.
 4. Decide whether a nav panel should also declare a default terminal scope so
    the native "+ Terminal" button follows the page's worktree.
 
+## Installed plugin management (`BbNavigate.experimental_toPluginManagement`)
+
+`experimental_toPluginManagement(pluginId)` opens the host's management page
+for the given installed plugin, not the calling plugin's settings form or a
+marketplace listing. It takes an installed id, rejects malformed ids, and
+does not query the installed list or change plugin state. The SDK bridge and
+core's installed list share `openPluginManagement`, which uses the installed
+detail route builder. Docs: `frontend-navigation.md`. Before stabilizing,
+check whether callers need an href for ordinary anchor behavior or a result
+when an installation disappears between rendering and clicking.
+
 ## Thread, message and settings locations (`BbNavigate.experimental_toSettings`, `BbNavigate.experimental_threadHref`, `BbNavigate.experimental_settingsHref`, and `ExperimentalMessageMetadataContext.messageSeq`)
 
 `toThread(threadId, { messageSeq })` opens the thread's message link,

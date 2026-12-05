@@ -1774,7 +1774,7 @@ describe("renderSlot", () => {
     ]);
   });
 
-  it("rejects the message seqs and settings sections bb rejects, and records only valid opens", () => {
+  it("records only valid message, plugin management and settings opens", () => {
     let navigate: ReturnType<typeof useBbNavigate> | null = null;
     const slot = renderSlot(
       {
@@ -1802,12 +1802,17 @@ describe("renderSlot", () => {
     expect(() => nav().experimental_settingsHref({ section })).toThrow(
       RangeError,
     );
+    expect(() =>
+      nav().experimental_toPluginManagement("marketplace/listing"),
+    ).toThrow();
+    nav().experimental_toPluginManagement("bb--skills");
     nav().toThread("thr_1", { messageSeq: 3 });
     nav().experimental_toSettings({ section: "appearance" });
     expect(nav().experimental_threadHref("thr_1", { messageSeq: 3 })).toBe(
       "/threads/thr_1#msg=3",
     );
     expect(slot.inspection.navigateCalls).toEqual([
+      { method: "experimental_toPluginManagement", pluginId: "bb--skills" },
       {
         method: "toThread",
         threadId: "thr_1",

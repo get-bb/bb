@@ -49,6 +49,7 @@ import {
 import { getActiveComposerHandle } from "@/lib/active-composer";
 import { initialPromptSeedFromComposer } from "@/lib/initial-prompt-seed";
 import { bindThreadRequests } from "@/lib/thread-requests";
+import { openPluginManagement } from "@/lib/plugin-management-navigation";
 
 export function useSdk(): PluginBrowserBbSdk {
   const pluginId = usePluginId();
@@ -235,6 +236,10 @@ function createBbNavigate(
     experimental_openFileExternally(options) {
       const normalized = normalizeExperimentalFileOpenOptions(options);
       return normalized !== null && host().openFileExternally(normalized);
+    },
+    experimental_toPluginManagement(targetPluginId) {
+      const { navigate, onNavigate } = latest();
+      openPluginManagement(navigate, targetPluginId, onNavigate);
     },
     experimental_toSettings(target) {
       const { navigate, onNavigate } = latest();
