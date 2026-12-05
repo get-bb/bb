@@ -101,7 +101,6 @@ jobs:
 
   windows-dependency-cache:
     name: Warm Windows dependencies
-    if: ${{ github.event_name != 'pull_request' }}
     runs-on: blacksmith-4vcpu-windows-2025
     timeout-minutes: 10
     continue-on-error: true

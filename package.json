@@ -1,6 +1,7 @@
 {
   "name": "bb",
   "private": true,
+  "description": "bb monorepo (CI timing control for the pnpm 12 trial; not for merge)",
   "license": "MIT",
   "type": "module",
   "engines": {
