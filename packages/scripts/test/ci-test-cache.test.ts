@@ -43,8 +43,6 @@ function testHashes(
 }
 
 it("shares every test cache key across worker limits but not app test keys across shards", () => {
-  // Other Turbo tasks can create files between dry runs in the live workspace.
-  // Only package discovery and task configuration matter for this comparison.
   const workspace = mkdtempSync(join(tmpdir(), "bb-test-hashes-"));
   onTestFinished(() => rmSync(workspace, { recursive: true, force: true }));
   const files = execFileSync(
