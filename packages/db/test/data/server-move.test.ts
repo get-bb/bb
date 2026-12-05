@@ -1,3 +1,5 @@
+import { posix, win32 } from "node:path";
+import { createHostPathRerooter } from "@bb/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   countAppliedMigrations,
@@ -50,22 +52,24 @@ function pathPlugin(
   };
 }
 
-function seedPluginPaths(db: DbConnection): void {
+function seedPluginPaths(
+  db: DbConnection,
+  sourceRoot = SOURCE_ROOT,
+  sourcePath = posix,
+): void {
+  const from = (path: string) => sourcePath.join(sourceRoot, path);
+  const siblingPath = sourcePath.join(`${sourceRoot}-other`, "plugin");
   upsertInstalledPlugin(
     db,
     pathPlugin(
       "server-owned",
-      `${SOURCE_ROOT}/plugins/local-copy`,
-      `${SOURCE_ROOT}/plugins/local-copy`,
+      from("plugins/local-copy"),
+      from("plugins/local-copy"),
     ),
   );
   upsertInstalledPlugin(
     db,
-    pathPlugin(
-      "sibling-prefix",
-      "/home/me/.bb-machines/other/plugin",
-      "/home/me/.bb-machines/other/plugin",
-    ),
+    pathPlugin("sibling-prefix", siblingPath, siblingPath),
   );
   upsertInstalledPlugin(
     db,
@@ -77,8 +81,8 @@ function seedPluginPaths(db: DbConnection): void {
     sourceKind: "git",
     npmResolvedVersion: null,
     gitResolvedCommit: "abc123",
-    gitCheckoutRoot: `${SOURCE_ROOT}/plugins/cache/git/abc123`,
-    path: `${SOURCE_ROOT}/plugins/cache/git/abc123/plugin`,
+    gitCheckoutRoot: from("plugins/cache/git/abc123"),
+    path: from("plugins/cache/git/abc123/plugin"),
     integrity: null,
     contentHash: null,
     validationResult: "valid",
@@ -102,11 +106,13 @@ function seedPluginPaths(db: DbConnection): void {
     pluginId: "server-owned",
     fromArtifactId: null,
     toArtifactId: "artifact-git",
-    snapshotPath: `${SOURCE_ROOT}/plugins/snapshots/server-owned/1`,
-    databasePath: `${SOURCE_ROOT}/plugins/snapshots/server-owned/1/data.db`,
-    statePath: `${SOURCE_ROOT}/plugins/snapshots/server-owned/1/host-state.json`,
-    secretsPath: null,
-    registrationPath: `${SOURCE_ROOT}/plugins/snapshots/server-owned/1/previous-registration.json`,
+    snapshotPath: from("plugins/snapshots/server-owned/1"),
+    databasePath: from("plugins/snapshots/server-owned/1/data.db"),
+    statePath: from("plugins/snapshots/server-owned/1/host-state.json"),
+    secretsPath: from("plugins/snapshots/server-owned/1/secrets"),
+    registrationPath: from(
+      "plugins/snapshots/server-owned/1/previous-registration.json",
+    ),
     status: "ready",
     rollbackCandidateVersion: null,
     rollbackCandidateLabel: null,
@@ -119,8 +125,8 @@ function seedPluginPaths(db: DbConnection): void {
     updatedAt: 1,
   });
   for (const [name, sourceKind, manifestUrl] of [
-    ["local-path", "path", `${SOURCE_ROOT}/marketplaces/local`],
-    ["https-lookalike", "https", `${SOURCE_ROOT}/marketplaces/not-a-path`],
+    ["local-path", "path", from("marketplaces/local")],
+    ["https-lookalike", "https", from("marketplaces/not-a-path")],
     ["bundled", "path", "/opt/bb-app/plugins"],
   ] as const) {
     upsertPluginMarketplace(db, {
@@ -145,6 +151,7 @@ function pluginPaths(db: DbConnection) {
   return db
     .select({
       id: installedPlugins.id,
+      source: installedPlugins.source,
       rootDir: installedPlugins.rootDir,
       sourcePath: installedPlugins.sourcePath,
     })
@@ -162,109 +169,110 @@ describe("server move data helpers", () => {
 
   afterEach(() => db.$client.close());
 
-  it("re-roots only server-owned plugin paths under the source data dir", () => {
-    seedPluginPaths(db);
-
-    const result = rerootServerOwnedPluginPaths(db, {
+  it.each([
+    {
       fromRoot: SOURCE_ROOT,
       toRoot: TARGET_ROOT,
-    });
-
-    expect(result).toEqual({
-      plugins: 2,
-      pluginArtifacts: 2,
-      pluginStateSnapshots: 4,
-      pluginMarketplaces: 1,
-    });
-    expect(pluginPaths(db)).toEqual([
-      {
-        id: "outside",
-        rootDir: "/home/me/code/plugin",
-        sourcePath: "/home/me/code/plugin",
-      },
-      {
-        id: "server-owned",
-        rootDir: `${TARGET_ROOT}/plugins/local-copy`,
-        sourcePath: `${TARGET_ROOT}/plugins/local-copy`,
-      },
-      {
-        id: "sibling-prefix",
-        rootDir: "/home/me/.bb-machines/other/plugin",
-        sourcePath: "/home/me/.bb-machines/other/plugin",
-      },
-    ]);
-    expect(
-      listPluginArtifacts(db, "server-owned").map((artifact) => ({
-        path: artifact.path,
-        gitCheckoutRoot: artifact.gitCheckoutRoot,
-      })),
-    ).toEqual([
-      {
-        path: `${TARGET_ROOT}/plugins/cache/git/abc123/plugin`,
-        gitCheckoutRoot: `${TARGET_ROOT}/plugins/cache/git/abc123`,
-      },
-    ]);
-    expect(listPluginArtifacts(db, "outside")[0]?.path).toBe(
-      "/var/cache/bb/artifact.tgz",
-    );
-    expect(listPluginStateSnapshots(db, "server-owned")[0]).toMatchObject({
-      snapshotPath: `${TARGET_ROOT}/plugins/snapshots/server-owned/1`,
-      databasePath: `${TARGET_ROOT}/plugins/snapshots/server-owned/1/data.db`,
-      statePath: `${TARGET_ROOT}/plugins/snapshots/server-owned/1/host-state.json`,
-      secretsPath: null,
-      registrationPath: `${TARGET_ROOT}/plugins/snapshots/server-owned/1/previous-registration.json`,
-    });
-    expect(
-      Object.fromEntries(
-        listPluginMarketplaces(db).map((row) => [row.name, row.manifestUrl]),
-      ),
-    ).toMatchObject({
-      "local-path": `${TARGET_ROOT}/marketplaces/local`,
-      "https-lookalike": `${SOURCE_ROOT}/marketplaces/not-a-path`,
-      bundled: "/opt/bb-app/plugins",
-    });
-
-    expect(
-      rerootServerOwnedPluginPaths(db, {
-        fromRoot: SOURCE_ROOT,
-        toRoot: TARGET_ROOT,
-      }),
-    ).toEqual({
-      plugins: 0,
-      pluginArtifacts: 0,
-      pluginStateSnapshots: 0,
-      pluginMarketplaces: 0,
-    });
-  });
-
-  it("stays idempotent when the target root is nested inside the source root", () => {
-    const nestedTarget = `${SOURCE_ROOT}/imported`;
-    upsertInstalledPlugin(
-      db,
-      pathPlugin(
-        "server-owned",
-        `${SOURCE_ROOT}/plugins/local-copy`,
-        `${SOURCE_ROOT}/plugins/local-copy`,
-      ),
-    );
-
-    rerootServerOwnedPluginPaths(db, {
+      sourcePath: posix,
+      targetPath: posix,
+    },
+    {
+      fromRoot: "d:/Source/bb",
+      toRoot: TARGET_ROOT,
+      sourcePath: win32,
+      targetPath: posix,
+    },
+    {
       fromRoot: SOURCE_ROOT,
-      toRoot: nestedTarget,
-    });
-    rerootServerOwnedPluginPaths(db, {
-      fromRoot: SOURCE_ROOT,
-      toRoot: nestedTarget,
-    });
+      toRoot: "E:\\server\\bb",
+      sourcePath: posix,
+      targetPath: win32,
+    },
+  ])(
+    "re-roots server-owned plugin paths from $fromRoot to $toRoot",
+    ({ fromRoot, toRoot, sourcePath, targetPath }) => {
+      const sourceRoot =
+        sourcePath === win32 ? fromRoot.toUpperCase() : fromRoot;
+      seedPluginPaths(db, sourceRoot, sourcePath);
+      const from = (path: string) => sourcePath.join(sourceRoot, path);
+      const to = (path: string) => targetPath.join(toRoot, path);
+      const siblingPath = sourcePath.join(`${sourceRoot}-other`, "plugin");
 
-    expect(pluginPaths(db)).toEqual([
-      {
-        id: "server-owned",
-        rootDir: `${nestedTarget}/plugins/local-copy`,
-        sourcePath: `${nestedTarget}/plugins/local-copy`,
-      },
-    ]);
-  });
+      const args = {
+        fromRoot,
+        reroot: createHostPathRerooter({ fromRoot, toRoot, copiedPaths: [] }),
+      };
+      const result = rerootServerOwnedPluginPaths(db, args);
+
+      expect(result).toEqual({
+        plugins: 3,
+        pluginArtifacts: 2,
+        pluginStateSnapshots: 5,
+        pluginMarketplaces: 1,
+      });
+      expect(pluginPaths(db)).toEqual([
+        {
+          id: "outside",
+          source: "path:/home/me/code/plugin",
+          rootDir: "/home/me/code/plugin",
+          sourcePath: "/home/me/code/plugin",
+        },
+        {
+          id: "server-owned",
+          source: `path:${to("plugins/local-copy")}`,
+          rootDir: to("plugins/local-copy"),
+          sourcePath: to("plugins/local-copy"),
+        },
+        {
+          id: "sibling-prefix",
+          source: `path:${siblingPath}`,
+          rootDir: siblingPath,
+          sourcePath: siblingPath,
+        },
+      ]);
+      expect(
+        listPluginArtifacts(db, "server-owned").map((artifact) => ({
+          path: artifact.path,
+          gitCheckoutRoot: artifact.gitCheckoutRoot,
+        })),
+      ).toEqual([
+        {
+          path: to("plugins/cache/git/abc123/plugin"),
+          gitCheckoutRoot: to("plugins/cache/git/abc123"),
+        },
+      ]);
+      expect(listPluginArtifacts(db, "outside")[0]?.path).toBe(
+        "/var/cache/bb/artifact.tgz",
+      );
+      expect(listPluginStateSnapshots(db, "server-owned")[0]).toMatchObject({
+        snapshotPath: to("plugins/snapshots/server-owned/1"),
+        databasePath: to("plugins/snapshots/server-owned/1/data.db"),
+        statePath: to("plugins/snapshots/server-owned/1/host-state.json"),
+        secretsPath: to("plugins/snapshots/server-owned/1/secrets"),
+        registrationPath: to(
+          "plugins/snapshots/server-owned/1/previous-registration.json",
+        ),
+      });
+      expect(
+        Object.fromEntries(
+          listPluginMarketplaces(db).map((row) => [row.name, row.manifestUrl]),
+        ),
+      ).toMatchObject({
+        "local-path": to("marketplaces/local"),
+        "https-lookalike": from("marketplaces/not-a-path"),
+        bundled: "/opt/bb-app/plugins",
+      });
+
+      expect(
+        rerootServerOwnedPluginPaths(db, args),
+      ).toEqual({
+        plugins: 0,
+        pluginArtifacts: 0,
+        pluginStateSnapshots: 0,
+        pluginMarketplaces: 0,
+      });
+    },
+  );
 
   it("swaps host roles once and leaves provider-managed targets alone", () => {
     const now = 5_000;

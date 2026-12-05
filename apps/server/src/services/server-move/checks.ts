@@ -15,6 +15,7 @@ import type { ServerMoveInspectResult } from "@bb/host-daemon-contract";
 import {
   listServerOwnedEntries,
   readLastServerMoveFile,
+  serverDataDirsOverlap,
   type ServerOwnedInventory,
 } from "@bb/server-archive";
 import type {
@@ -351,6 +352,14 @@ function appendTargetInspectItems(args: {
       severity: "blocker",
       title: `${targetName} can't run the bb server`,
       detail: "The server runs on macOS and Linux.",
+    });
+  }
+  if (serverDataDirsOverlap(environment.deps.config.dataDir, inspect.dataDir)) {
+    items.push({
+      id: "overlapping-data-dirs",
+      severity: "blocker",
+      title: `${targetName}'s data directory overlaps this server's`,
+      detail: `${inspect.dataDir} on ${targetName} and ${environment.deps.config.dataDir} on this server overlap. Run bb on ${targetName} with another BB_DATA_DIR, then check again.`,
     });
   }
   if (inspect.dataDirHasServerData) {

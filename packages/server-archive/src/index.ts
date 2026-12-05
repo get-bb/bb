@@ -10,6 +10,7 @@ export {
   removeImportedServerFiles,
   rollBackServerImport,
   SERVER_IMPORT_BACKUP_DIR_NAME,
+  serverDataDirsOverlap,
 } from "./import.js";
 export {
   listServerOwnedEntries,

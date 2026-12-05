@@ -63,10 +63,15 @@ async function writeDataFile(
   return path;
 }
 
-async function buildArchive(
+async function buildArchive({
   bbVersion = "0.50.0",
   serverMoveExperiment = true,
-): Promise<string> {
+  manifestSourceDataDir = "/home/old/.bb",
+}: {
+  bbVersion?: string;
+  serverMoveExperiment?: boolean;
+  manifestSourceDataDir?: string;
+} = {}): Promise<string> {
   const sourceDataDir = await makeTempDir("bb-cli-server-source-");
   const files = [
     { archivePath: "bb.db", body: "sqlite database" },
@@ -100,7 +105,7 @@ async function buildArchive(
       bbVersion,
       protocolVersion: 209,
       migrationCount: 150,
-      sourceDataDir: "/home/old/.bb",
+      sourceDataDir: manifestSourceDataDir,
       sourceServerHostId: "host-old-server",
       serverMoveExperiment,
     },
@@ -406,7 +411,7 @@ describe("bb server import", () => {
   });
 
   it("refuses an export made by a newer bb and leaves nothing behind", async () => {
-    const newerArchive = await buildArchive("0.51.0");
+    const newerArchive = await buildArchive({ bbVersion: "0.51.0" });
     const parent = await makeDataDirParent();
     const dataDir = join(parent, "bb-data");
 
@@ -424,7 +429,7 @@ describe("bb server import", () => {
   });
 
   it("refuses an export from a server with the serverMove experiment off before installing anything", async () => {
-    const offArchive = await buildArchive("0.50.0", false);
+    const offArchive = await buildArchive({ serverMoveExperiment: false });
     const parent = await makeDataDirParent();
     const dataDir = join(parent, "bb-data");
 
@@ -605,6 +610,26 @@ describe("bb server import", () => {
       `Error: Refusing to import ${hostileArchive}: Archive entry "host-id" is not a server-owned path. Nothing was imported.`,
     ]);
     expect(await readdir(parent)).toEqual([]);
+  });
+
+  it("refuses a data directory inside the exported server's data directory", async () => {
+    const sourceDataDir = await makeDataDirParent();
+    const archive = await buildArchive({
+      manifestSourceDataDir: sourceDataDir,
+    });
+    const dataDir = join(sourceDataDir, "imported");
+
+    await expect(
+      runCommand(
+        ["server", "import", archive, "--data-dir", dataDir, "--yes"],
+        register,
+      ),
+    ).rejects.toThrow("process.exit:1");
+
+    expect(collectLogPayloads(vi.mocked(console.error))).toEqual([
+      `Error: Refusing to import ${archive}: ${dataDir} overlaps the exported server's data directory ${sourceDataDir}; use a data directory that is not inside it and does not contain it. Nothing was imported.`,
+    ]);
+    expect(await readdir(sourceDataDir)).toEqual([]);
   });
 });
 

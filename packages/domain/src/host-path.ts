@@ -242,6 +242,78 @@ export function getRelativeHostPath({
   return candidateSegments.slice(rootSegments.length).join("/");
 }
 
+export interface HostPathRerooterArgs {
+  fromRoot: string;
+  toRoot: string;
+  copiedPaths: readonly string[];
+}
+
+function copiedPathSpellings(
+  copiedPaths: readonly string[],
+): Map<string, string | null> {
+  const spellings = new Map<string, string | null>();
+  for (const copiedPath of copiedPaths) {
+    for (
+      let end = copiedPath.length;
+      end > 0;
+      end = copiedPath.lastIndexOf("/", end - 1)
+    ) {
+      const spelling = copiedPath.slice(0, end);
+      const key = spelling.toLowerCase();
+      const known = spellings.get(key);
+      if (known === spelling) {
+        break;
+      }
+      spellings.set(key, known === undefined ? spelling : null);
+    }
+  }
+  return spellings;
+}
+
+function copiedSpelling(
+  spellings: ReadonlyMap<string, string | null>,
+  relativePath: string,
+): string {
+  let match: string | undefined;
+  for (
+    let end = relativePath.length;
+    end > 0;
+    end = relativePath.lastIndexOf("/", end - 1)
+  ) {
+    const spelling = spellings.get(relativePath.slice(0, end).toLowerCase());
+    if (spelling === null) {
+      match = undefined;
+    } else if (spelling !== undefined && match === undefined) {
+      match = `${spelling}${relativePath.slice(end)}`;
+    }
+  }
+  return match ?? relativePath;
+}
+
+export function createHostPathRerooter({
+  fromRoot,
+  toRoot,
+  copiedPaths,
+}: HostPathRerooterArgs): (path: string) => string | null {
+  const spellings = copiedPathSpellings(copiedPaths);
+  return (path) => {
+    const relativePath = getRelativeHostPath({
+      rootPath: fromRoot,
+      candidatePath: path,
+    });
+    if (
+      relativePath === null ||
+      (relativePath.includes("\\") && isWindowsHostPath(toRoot))
+    ) {
+      return null;
+    }
+    return joinHostPath({
+      rootPath: toRoot,
+      relativePath: copiedSpelling(spellings, relativePath),
+    });
+  };
+}
+
 export function getRelativeHostPathSegments(path: string): string[] | null {
   if (
     path.length === 0 ||

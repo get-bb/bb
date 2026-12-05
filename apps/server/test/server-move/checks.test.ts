@@ -257,6 +257,37 @@ describe("server move checks", () => {
       );
     }));
 
+  it("blocks a target data directory inside this server's data directory", () =>
+    withTestHarness(async (harness) => {
+      seedHost(harness.deps, { id: OLD, name: "Laptop" });
+      seedPrimaryHost(harness.deps, OLD);
+      seedHost(harness.deps, { id: NEW, name: "Desktop" });
+      registerInspectingDaemon(harness, OLD, inspectResult());
+      const targetDataDir = join(harness.config.dataDir, "plugins");
+      registerInspectingDaemon(
+        harness,
+        NEW,
+        inspectResult({ dataDir: targetDataDir }),
+      );
+
+      const result = await runServerMoveCheck(checkEnvironment(harness), {
+        moveInProgress: false,
+        request: request(),
+      });
+
+      expect(result.response.canMove).toBe(false);
+      expect(
+        result.response.items.find(
+          (item) => item.id === "overlapping-data-dirs",
+        ),
+      ).toEqual({
+        id: "overlapping-data-dirs",
+        severity: "blocker",
+        title: "Desktop's data directory overlaps this server's",
+        detail: `${targetDataDir} on Desktop and ${harness.config.dataDir} on this server overlap. Run bb on Desktop with another BB_DATA_DIR, then check again.`,
+      });
+    }));
+
   it("names the old server copy when moving back to the machine the server left", () =>
     withTestHarness(async (harness) => {
       seedHost(harness.deps, { id: OLD, name: "Laptop" });

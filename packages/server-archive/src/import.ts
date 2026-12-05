@@ -16,6 +16,7 @@ import {
   parseBbAppManagedConfig,
 } from "@bb/config/bb-app-managed-config";
 import { mutateManagedJsonFile } from "@bb/config/managed-json-file";
+import { areHostPathsEqual, isHostPathWithin } from "@bb/domain";
 import { hasErrorCode, ServerArchiveError } from "./errors.js";
 import { lstatOrNull, moveFile } from "./fs-utils.js";
 import { parseJsonText, readJsonFileText } from "./json-file.js";
@@ -311,10 +312,27 @@ async function journalPlannedEntries(
   });
 }
 
+export function serverDataDirsOverlap(
+  sourceDataDir: string,
+  dataDir: string,
+): boolean {
+  return (
+    !areHostPathsEqual(sourceDataDir, dataDir) &&
+    (isHostPathWithin({ rootPath: sourceDataDir, candidatePath: dataDir }) ||
+      isHostPathWithin({ rootPath: dataDir, candidatePath: sourceDataDir }))
+  );
+}
+
 export async function installImportedServerFiles(
   args: InstallImportedServerFilesArgs,
 ): Promise<InstallImportedServerFilesResult> {
   const dataDir = resolve(args.dataDir);
+  if (serverDataDirsOverlap(args.manifest.sourceDataDir, dataDir)) {
+    throw new ServerArchiveError(
+      "overlapping_data_dirs",
+      `${dataDir} overlaps the exported server's data directory ${args.manifest.sourceDataDir}; use a data directory that is not inside it and does not contain it`,
+    );
+  }
   const filesDir = join(
     resolve(args.stagingDir),
     SERVER_ARCHIVE_FILES_DIR_NAME,
