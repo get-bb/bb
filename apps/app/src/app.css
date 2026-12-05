@@ -385,7 +385,7 @@
 
     /*
      * Shorten the project name before the footer wraps. The context group
-     * keeps an 11rem minimum, just over its buttons' minimums, so the agent
+     * keeps an 11.5rem minimum, just over its buttons' minimums, so the agent
      * controls move to their own line only when the context buttons cannot
      * fit beside them. No footer button may shrink narrower than its icon
      * and chevron.
@@ -396,7 +396,7 @@
 
     [data-new-thread-footer] [data-promptbox-project-control] {
       flex-shrink: 1 !important;
-      min-inline-size: 4.5rem !important;
+      min-inline-size: 5rem !important;
     }
   }
 }
