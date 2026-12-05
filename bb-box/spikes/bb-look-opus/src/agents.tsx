@@ -15,7 +15,7 @@ import {
 import { Selector } from "@astryxdesign/core/Selector";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Fragment, type ReactNode } from "react";
-import { archivedCount, threadGroups } from "./data.ts";
+import { archived, archivedCount, threadGroups } from "./data.ts";
 import { Icons } from "./icons.tsx";
 import {
   BackForward,
@@ -23,6 +23,7 @@ import {
   Main,
   Section,
   Setting,
+  Shelf,
   Sidebar,
   SidebarLabel,
   SidebarRow,
@@ -34,7 +35,13 @@ import {
  * Agents' sidebar: everyone's threads by when they changed, which scroll; Archived pinned under
  * them; then the workspace's row, the way to Agents' own settings.
  */
-function AgentsSidebar({ open }: { readonly open: string | undefined }) {
+function AgentsSidebar({
+  open,
+  archivedOpen = false,
+}: {
+  readonly open: string | undefined;
+  readonly archivedOpen?: boolean;
+}) {
   return (
     <Sidebar
       top={
@@ -48,11 +55,21 @@ function AgentsSidebar({ open }: { readonly open: string | undefined }) {
         </>
       }
       pinned={
-        <SidebarRow
-          icon={<Icons.archive />}
+        <Shelf
           label="Archived"
-          meta={archivedCount}
-        />
+          count={archivedCount}
+          isOpenAtFirst={archivedOpen}
+        >
+          {archived.map((thread) => (
+            <SidebarRow
+              key={thread.title}
+              label={thread.title}
+              href="#/agents/thread"
+              meta={thread.when}
+            />
+          ))}
+          <SidebarRow label="All archived threads" meta={archivedCount} />
+        </Shelf>
       }
       foot={<WorkspaceFoot app="Agents" href="#/agents/settings" />}
     >
@@ -163,11 +180,21 @@ const themeCode = `export const bbTheme = defineTheme({
   tokens: { "--color-background-body": bb.canvas },
 });`;
 
-/** A thread: two people's messages, the agent's tool calls and reply, the composer. */
-export function AgentsThread() {
+/**
+ * A thread: two people's messages, the agent's tool calls and reply, the composer.
+ * `archivedOpen`: with the Archived shelf open.
+ */
+export function AgentsThread({
+  archivedOpen = false,
+}: {
+  readonly archivedOpen?: boolean;
+}) {
   return (
     <Workspace open="agents">
-      <AgentsSidebar open="Restyle the shell like BB" />
+      <AgentsSidebar
+        open="Restyle the shell like BB"
+        archivedOpen={archivedOpen}
+      />
       <Main
         title="Restyle the shell like BB"
         titleEnd={

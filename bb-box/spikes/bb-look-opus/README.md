@@ -86,6 +86,16 @@ BB's: a thread (`/projects/<id>/threads/<id>`).
 | ![Agents: a thread, light](shots/mock-agents-thread-light.png) | ![BB, light](shots/bb-agents-thread-light.png) |
 | ![Agents: a thread, dark](shots/mock-agents-thread-dark.png)   | ![BB, dark](shots/bb-agents-thread-dark.png)   |
 
+### Agents: the Archived shelf open
+
+The same thread with the Archived shelf at the foot of the sidebar opened (closed in the shot
+above). BB's sidebar has no such shelf; Do Code's Settled shelf is the model.
+
+| Mockup                                                                | BB                                             |
+| --------------------------------------------------------------------- | ---------------------------------------------- |
+| ![Agents: Archived open, light](shots/mock-agents-archived-light.png) | ![BB, light](shots/bb-agents-thread-light.png) |
+| ![Agents: Archived open, dark](shots/mock-agents-archived-dark.png)   | ![BB, dark](shots/bb-agents-thread-dark.png)   |
+
 ### Agents: its settings
 
 New in the second round: what the workspace's row at the foot of Agents' sidebar opens. BB's:
@@ -173,7 +183,10 @@ BB's: the first-run guide.
   with the words typed marked as BB marks them. Empty, it shows the apps and the latest threads.
   The one change it needs from the theme is no ring on its field (`bb-look.css`), as BB's.
 - **Agents' sidebar:** the threads by when they changed (Today, Yesterday, Earlier), which scroll;
-  under them, pinned, Archived with its count; then the workspace's row.
+  under them Archived, a shelf pinned to the foot as Do Code's Settled shelf is today: a quiet
+  divider row of its name, its count and a chevron. Opened, it unfolds upward from the foot (the
+  latest archived threads with their dates, then All archived threads), the threads above giving
+  way, and past half the sidebar it scrolls on its own. Then the workspace's row.
 - **The workspace's row** (the Astra set's `.side-foot`) sits at the foot of every sidebar: the
   workspace's mark and name, the app it is in, and a gear. It is the way to the settings of where
   you are: in Agents it opens Agents' settings (lit while they are open), in Settings it is lit.
@@ -260,7 +273,7 @@ than BB's:
   728px column; `Section`, `Group`, `Row` and `ListRow` keep their APIs and take BB's section
   heads and bordered cards;
 - new: `Sidebar` with `SidebarRow` and `SidebarLabel` (28px rows, the open one filled; rows that
-  scroll, a pinned part under them, a foot), `WorkspaceFoot` (the workspace's row), `ViewHeader`,
+  scroll, a pinned part under them, a foot), `Shelf` (a divider row that unfolds upward), `WorkspaceFoot` (the workspace's row), `ViewHeader`,
   `Note` (BB's tinted note), `MetaLine` (a status dot and facts), `CardGrid` and `AppCard`.
   Astryx's `SideNav` was not used: its rows, sections and collapse are a different design from
   BB's flat list, and theming it into BB's would fight it;
@@ -291,7 +304,8 @@ the shell's too; the search is Astryx's `CommandPalette` and `Kbd` as they are.
   front of the chrome (flatten it), the open row as a white chip (BB's `--sidebar-accent` fill), a
   message bubble's surface, the composer's raised hairline and shadow, the header, the 712px
   column, the "What should we work on?" heading on a new thread (BB has none). Its sidebar takes
-  Archived as a pinned row and the workspace's row at its foot; its settings become a page of its
+  Archived as a shelf pinned to the foot (its Settled shelf's look and motion, moved out of the
+  list's flow) and the workspace's row at its foot; its settings become a page of its
   own behind that row, on the new `@bb-box/ui` pieces; it answers the search with its threads. Its appearance and contrast tests
   (`appearanceContrast.test.ts`) will need their expectations moved to the new values.
 - **Machines** (`apps/machines`): built from `@bb-box/ui`'s pieces already, so it mostly follows;

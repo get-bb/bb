@@ -6,7 +6,7 @@
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Icons } from "./icons.tsx";
 import { WorkspaceSearch } from "./search.tsx";
 
@@ -133,6 +133,43 @@ export function WorkspaceFoot({
       <span className="bbl-pill">{app}</span>
       <Icons.settings size={14} />
     </a>
+  );
+}
+
+/**
+ * A shelf pinned to the foot of a sidebar, as Do Code's Settled is today: a quiet divider row of
+ * its name, its count and a chevron. Opened, it grows upward from the foot, its rows under the
+ * divider and the rows above giving way; it scrolls on its own past half the sidebar.
+ */
+export function Shelf({
+  label,
+  count,
+  isOpenAtFirst = false,
+  children,
+}: {
+  readonly label: string;
+  readonly count: number;
+  readonly isOpenAtFirst?: boolean;
+  readonly children: ReactNode;
+}) {
+  const [isOpen, setOpen] = useState(isOpenAtFirst);
+  return (
+    <div className="bbl-shelf" data-open={isOpen ? "" : undefined}>
+      <button
+        type="button"
+        className="bbl-shelf-head"
+        aria-expanded={isOpen}
+        onClick={() => setOpen((was) => !was)}
+      >
+        <span>{label}</span>
+        <span className="bbl-shelf-count">{count}</span>
+        <span className="bbl-grow" />
+        <Icons.forward size={12} />
+      </button>
+      <div className="bbl-shelf-body" inert={!isOpen}>
+        <div className="bbl-shelf-rows">{children}</div>
+      </div>
+    </div>
   );
 }
 

@@ -17,7 +17,14 @@ export const screens: Record<string, { title: string; page: () => ReactNode }> =
   {
     home: { title: "Home", page: () => <HomePage /> },
     "home/search": { title: "Home: search, open", page: HomeSearch },
-    "agents/thread": { title: "Agents: a thread", page: AgentsThread },
+    "agents/thread": {
+      title: "Agents: a thread",
+      page: () => <AgentsThread />,
+    },
+    "agents/archived": {
+      title: "Agents: the Archived shelf open",
+      page: () => <AgentsThread archivedOpen />,
+    },
     "agents/new": { title: "Agents: a new thread", page: AgentsHome },
     "agents/settings": { title: "Agents: its settings", page: AgentsSettings },
     machines: { title: "Machines", page: MachinesPage },

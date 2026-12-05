@@ -11,6 +11,7 @@ const screens = [
   "home",
   "home/search",
   "agents/thread",
+  "agents/archived",
   "agents/new",
   "agents/settings",
   "machines",

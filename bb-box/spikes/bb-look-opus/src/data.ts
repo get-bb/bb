@@ -100,6 +100,19 @@ export const threadGroups: readonly {
 
 export const archivedCount = 24;
 
+/** The latest of them, newest first: what the Archived shelf shows when it opens. */
+export const archived: readonly {
+  readonly title: string;
+  readonly when: string;
+}[] = [
+  { title: "Echo model for tests", when: "Nov 28" },
+  { title: "Try the Astra look", when: "Nov 27" },
+  { title: "Old setup wizard", when: "Nov 24" },
+  { title: "Spike: a tray app", when: "Nov 20" },
+  { title: "Rename the server", when: "Nov 18" },
+  { title: "Fix the pairing race", when: "Nov 15" },
+];
+
 export const computers: readonly {
   readonly name: string;
   readonly meta: string;

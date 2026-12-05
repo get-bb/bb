@@ -131,13 +131,85 @@ body {
 .bbl-sidebar-body > * {
   flex-shrink: 0;
 }
-/* Pinned under the rows that scroll: Archived. */
+/* Pinned under the rows that scroll: the Archived shelf, behind a seam. */
 .bbl-sidebar-pinned {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 6px 8px;
+  max-height: 50%;
+  min-height: 0;
+  padding: 4px 8px;
   border-top: 1px solid var(--bb-border-seam);
+}
+/* A shelf: a quiet divider row (its name, count and a chevron, down while open), and its rows,
+   which unfold upward from the foot. */
+.bbl-shelf {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.bbl-shelf-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  text-align: start;
+  cursor: pointer;
+}
+.bbl-shelf-head:hover {
+  background: var(--color-overlay-hover);
+  color: var(--color-text-primary);
+}
+.bbl-shelf-head > .bbl-grow {
+  flex: 1;
+}
+.bbl-shelf-count {
+  color: var(--bb-muted-foreground);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+.bbl-shelf-head .bbl-icon {
+  color: var(--bb-muted-foreground);
+  transition: transform 160ms ease;
+}
+.bbl-shelf[data-open] .bbl-shelf-head .bbl-icon {
+  transform: rotate(90deg);
+}
+.bbl-shelf-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  min-height: 0;
+  transition: grid-template-rows 200ms ease;
+}
+.bbl-shelf[data-open] .bbl-shelf-body {
+  grid-template-rows: 1fr;
+}
+.bbl-shelf-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.bbl-shelf-rows > * {
+  flex-shrink: 0;
+}
+.bbl-shelf-rows > :last-child {
+  color: var(--color-text-secondary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bbl-shelf-body,
+  .bbl-shelf-head .bbl-icon {
+    transition: none;
+  }
 }
 /* The workspace's row at the very foot: its mark, its name, the app it is in, and the way to
    that app's own settings. */
