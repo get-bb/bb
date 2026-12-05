@@ -89,6 +89,46 @@ describe("Machines' page", () => {
     await ada.setViewportSize({ width: 1440, height: 900 });
   });
 
+  test("the app fills its frame without a sidebar, with a 48px header and a 728px column", async () => {
+    await ada.goto(`${platform.url}/a/machines/`);
+    const page = frame(ada);
+    const header = page.locator("header");
+    const column = page.locator(".bbx-column");
+    const box = await header.boundingBox();
+    const panel = await column.boundingBox();
+    const iframe = await ada.locator("iframe.app-frame").boundingBox();
+    expect(
+      await header.getByRole("heading", { name: "Machines" }).count(),
+    ).toBe(1);
+    expect(box?.height).toBe(48);
+    expect(box?.width).toBe(iframe?.width);
+    expect(panel?.width).toBe(728);
+    expect(panel!.x - iframe!.x).toBe((iframe!.width - 728) / 2);
+    expect(await page.getByRole("complementary").count()).toBe(0);
+  });
+
+  test("Add a computer opens the install and code controls, and accepts a code", async () => {
+    await bea.goto(`${platform.url}/a/machines/`);
+    const page = frame(bea);
+    const add = page.getByRole("button", { name: "Add a computer" });
+    await add.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText("Add a computer", { exact: true }).waitFor();
+    const command = dialog.getByLabel("Command to connect a computer");
+    expect(await command.inputValue()).toMatch(/^curl -fsSL /);
+    await dialog
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click();
+    await dialog.waitFor({ state: "hidden" });
+    await add.click();
+    await dialog
+      .getByRole("textbox", { name: "Pairing code" })
+      .fill("ABCD-1234");
+    await dialog.getByRole("button", { name: "Continue" }).click();
+    await page.getByText("This code is not valid", { exact: true }).waitFor();
+  });
+
   test("an empty list is a quiet line with a row's room round it, not a squashed pill", async () => {
     // Bea has none: one quiet line in the box, with a row's room round it, not a squashed pill.
     await bea.goto(`${platform.url}/a/machines/`);
@@ -99,7 +139,9 @@ describe("Machines' page", () => {
       const range = document.createRange();
       range.selectNodeContents(element);
       const words = range.getBoundingClientRect();
-      const round = element.closest(".bbx-group-box")!.getBoundingClientRect();
+      const round = element
+        .closest("[data-computers-empty]")!
+        .getBoundingClientRect();
       return {
         line: { x: words.x, y: words.y, height: words.height },
         box: { x: round.x, y: round.y, height: round.height },
@@ -120,7 +162,9 @@ describe("Machines' page", () => {
       .poll(async () => (await server.textContent()) ?? "")
       .toContain("home ");
     expect(await server.textContent()).not.toContain("Paired on");
-    expect(await server.textContent()).toContain("The computer bb box runs on");
+    expect(
+      await server.getByTitle("The computer bb box runs on").textContent(),
+    ).toBe("this one");
   });
 
   test("the Share dialog says what sharing lets others do in a person's words, without daemon", async () => {
@@ -134,6 +178,56 @@ describe("Machines' page", () => {
     expect(said).toContain("as the user its program was started by");
     expect(said).not.toMatch(/daemon/i);
     await dialog.getByRole("button", { name: "Done" }).click();
+  });
+
+  test("a computer shared with everyone keeps its Share controls in its row menu", async () => {
+    await ada.goto(`${platform.url}/a/machines/`);
+    const page = frame(ada);
+    const server = page.locator('[data-machine-row="server"]');
+    await server.getByRole("button", { name: "Share server" }).click();
+    const dialog = page.getByRole("dialog");
+    const everyone = dialog.getByRole("switch", { name: "Everyone here" });
+    await everyone.click();
+    await server.getByText("Shared with everyone", { exact: true }).waitFor();
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await server
+      .getByRole("button", { name: "More actions for server" })
+      .click();
+    await page.getByRole("menuitem", { name: "Share", exact: true }).click();
+    expect(await everyone.isChecked()).toBe(true);
+    await everyone.click();
+    await server.getByText("Only you", { exact: true }).waitFor();
+    await dialog.getByRole("button", { name: "Done" }).click();
+  });
+
+  test("a paired computer can be renamed and removed from its row menu", async () => {
+    const laptop = await pairDaemon(
+      `${platform.url}/open/machines`,
+      "--name",
+      "work-laptop",
+    );
+    await ada.goto(laptop.verifyUrl);
+    const page = frame(ada);
+    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+    await page.getByRole("button", { name: "Go to Computers" }).click();
+    await page
+      .getByRole("button", { name: "More actions for work-laptop" })
+      .click();
+    await page.getByRole("menuitem", { name: "Rename" }).click();
+    const rename = page.getByRole("dialog");
+    await rename.getByRole("textbox", { name: "Name" }).fill("studio-laptop");
+    await rename.getByRole("button", { name: "Rename", exact: true }).click();
+    await page
+      .getByRole("button", { name: "More actions for studio-laptop" })
+      .click();
+    await page.getByRole("menuitem", { name: "Remove" }).click();
+    const remove = page.getByRole("alertdialog", {
+      name: "Remove studio-laptop?",
+    });
+    await remove.getByRole("button", { name: "Remove", exact: true }).click();
+    await page
+      .locator('[data-machine-row="studio-laptop"]')
+      .waitFor({ state: "detached" });
   });
 
   test("Cancel on the confirm page refuses the computer asking: its program hears it and stops", async () => {

@@ -18,6 +18,7 @@ import { Computers } from "./page/Computers.tsx";
 import { Pair } from "./page/Pair.tsx";
 import { pairingCode } from "./code.ts";
 import { pairingCodeOf } from "./page/words.ts";
+import "./page/machines.css";
 
 const bb = await connect();
 const machines = bb.api<MachinesApi>("app.bb.machines");
@@ -40,7 +41,7 @@ function Machines() {
   // name is then said as "Someone no longer here".
   const members = useMembers().data ?? [];
   const page = pageOf(address);
-  const title = page === "computers" ? "Computers" : "Connect a computer";
+  const title = page === "computers" ? "Machines" : "Connect a computer";
   useEffect(() => session.setTitle(title), [session, title]);
   return (
     <UiProvider mode={useTheme()}>

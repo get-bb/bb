@@ -29,43 +29,6 @@ export function platformLabel(platform: string): string {
   return platform;
 }
 
-/** Where a computer is: its system and its home folder; null before it has connected once. */
-export const whereInWords = (machine: Machine): string | null =>
-  machine.platform === null || machine.home === null
-    ? null
-    : `${platformLabel(machine.platform)}, home ${machine.home}`;
-
-/** The day it was paired, as a person reads a date. */
-export const addedOn = (createdAt: number): string =>
-  new Date(createdAt).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-
-/**
- * How a computer came to be here: the day it was paired, or for the server's own, which nobody
- * paired (Machines enrolls it as bb box starts), what it is.
- */
-export const cameInWords = (
-  machine: Pick<Machine, "server" | "createdAt">,
-): string =>
-  machine.server
-    ? "The computer bb box runs on"
-    : `Paired on ${addedOn(machine.createdAt)}`;
-
-/** What its daemon said it can do, as one line; null before it has connected once. */
-export function capabilitiesInWords(machine: Machine): string | null {
-  if (machine.home === null) return null;
-  const has = [
-    machine.capabilities.jobs ? "real programs" : null,
-    machine.capabilities.terminals ? "a terminal" : null,
-  ].filter((item) => item !== null);
-  return has.length === 0
-    ? "It reported no programs or terminal."
-    : `Has ${has.join(" and ")}.`;
-}
-
 /** A member's name, or what is said of one who has left. */
 export const nameOf = (
   members: ReadonlyArray<Member>,
