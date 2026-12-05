@@ -24,6 +24,7 @@ jobs:
       contents: read
     outputs:
       selection: ${{ steps.select.outputs.selection }}
+      query-functions: ${{ github.event_name == 'pull_request' && fromJSON(steps.select.outputs.selection).queryFunctions }}
       base: ${{ steps.comparison.outputs.base }}
       dependencies: ${{ steps.dependencies.outputs.required }}
     steps:
@@ -774,13 +775,13 @@ jobs:
         run: xvfb-run -a pnpm exec turbo run smoke:browser-address --filter=@bb/desktop --output-logs=new-only
 
       - name: List query functions
-        if: ${{ contains(matrix.filter, '--filter=@bb/db') }}
+        if: ${{ needs.plan.outputs.query-functions == 'true' && contains(matrix.filter, '--filter=@bb/db') }}
         run: |
           mkdir -p packages/db/.query-plan
           pnpm --filter @bb/db --silent list:query-functions > packages/db/.query-plan/query-functions.json
 
       - name: Upload executed query functions
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.plan.outputs.query-functions == 'true' }}
         continue-on-error: true
         timeout-minutes: 1
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -879,7 +880,7 @@ jobs:
   query-functions:
     name: Query functions run in tests
     needs: [plan, tests]
-    if: ${{ github.event_name == 'pull_request' && needs.tests.result == 'success' && fromJSON(needs.plan.outputs.selection).queryFunctions }}
+    if: ${{ needs.plan.outputs.query-functions == 'true' && needs.tests.result == 'success' }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
