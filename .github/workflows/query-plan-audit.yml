@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 env:
   PRIMARY_NODE_VERSION: "22.x"
-  PNPM_VERSION: "9.15.9"
+  PNPM_VERSION: "10.34.9"
 jobs:
   audit:
     name: Query plan audit (ubuntu-latest, Node 22.x)
