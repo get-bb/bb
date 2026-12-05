@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 const binaryExtensions = new Set([
   ".png",
   ".jpg",
+  ".gif",
   ".webp",
   ".icns",
   ".mp4",

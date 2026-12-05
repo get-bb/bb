@@ -110,17 +110,29 @@ body {
   padding: 0.625rem 0.75rem 0.25rem;
 }
 
-/* An app's frame fills the sheet. Until its page has loaded, or while the platform cannot be
-   reached, a word over it says so. */
-.app-frame {
+/* An app's frame fills the sheet. A frame is clear until its page draws, so what is beneath it
+   shows until then: the app shown before (leaving, until this one's page has loaded), or a word
+   that it is opening, each covered by the page's own first paint rather than drawn over it.
+   Only that the platform cannot be reached is said over the frame. */
+.app-frame,
+.app-frame-leaving {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
   border: 0;
 }
+.app-frame-leaving {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
 .frame-state {
   position: absolute;
   inset: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -129,6 +141,7 @@ body {
   pointer-events: none;
 }
 .frame-state[data-quiet] {
+  z-index: 0;
   /* A frame loads quickly most of the time: the word only shows if it takes a moment. */
   animation: frame-state-in 0.2s ease 0.4s both;
 }
