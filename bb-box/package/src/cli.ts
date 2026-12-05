@@ -34,6 +34,9 @@ Environment:
                      last in X-Forwarded-For (tailscale serve does)
   BB_BOX_OPEN_PER_ADDRESS  how many open-route requests and WebSockets one address may hold
                      open at once, 1 to 256 (default 50)
+  BB_BOX_GITHUB_CLIENT_ID, BB_BOX_GITHUB_CLIENT_SECRET  a GitHub OAuth app's, both or neither:
+                     people may also sign in with GitHub; its callback address is
+                     <BB_BOX_URL>/shell/auth/callback/github
   OPENROUTER_API_KEY  Do Code's models through OpenRouter; without it, or a model signed in to
                       in Do Code's settings, an echo model answers
 `;

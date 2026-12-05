@@ -567,9 +567,8 @@ describe("after a restart", () => {
     const ada3 = new Person(third.url);
     await ada3.signIn("ada@example.com");
     expect(await shown(ada3)).toEqual(["drawn Drawn 1", "notes Notes 1"]);
-    expect(third.output()).toContain(
-      "removed loose: the apps folder no longer has loose.",
-    );
+    // The line can reach this test after the page already shows the app gone.
+    await third.waitFor(/removed loose: the apps folder no longer has loose\./);
     expect(
       (await ada3.call("POST", "/shell/apps/loose/again")).body.error.message,
     ).toBe(

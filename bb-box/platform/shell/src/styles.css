@@ -45,6 +45,9 @@ body {
 .card-page .notice {
   margin-top: 1.25rem;
 }
+.card-page .alternate {
+  margin-top: 0.5rem;
+}
 
 /* The workspace: the rail at the far left, a step darker than the window's own background, as
    Do Code's own rail is beside its sidebar; beside it an app's frame, edge to edge, so that an app
