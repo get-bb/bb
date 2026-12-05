@@ -1,15 +1,11 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { SkillProvider } from "@bb/server-contract";
 import {
-  ResourceInstallControl,
   ResourceListState,
   ResourceOverflowMenu,
 } from "@bb/shared-ui/resource-list";
 import { Switch } from "@bb/shared-ui/switch";
-import { AddPluginDialog } from "@/components/plugin/management/AddPluginDialog";
 import { PluginDetailReleaseControl } from "@/components/plugin/management/PluginUpdatesCard";
-import type { PluginCatalogSearchEntry } from "@/hooks/queries/plugin-catalog-queries";
 import { pluginSourceQueryKey } from "@/hooks/queries/query-keys";
 import {
   EMPTY_PLUGIN_UPDATE_STATE,
@@ -20,25 +16,16 @@ import {
   setPluginSlotRegistrations,
 } from "@/lib/plugin-slots";
 import {
-  CatalogPluginDetail,
-  CatalogPluginDetailBanner,
   PluginDetail,
   PluginDetailBanners,
 } from "@/components/tools/PluginDetail";
-import {
-  ProviderLogo,
-  SkillProvenanceTooltip,
-} from "@/components/tools/SkillsCollection";
-import { BbLogo } from "@/components/ui/bb-logo";
-import { ProvenancePill } from "@/components/tools/ProvenancePill";
-import { SkillDetailView } from "@/components/tools/SkillDetailView";
 import {
   makePluginListItem,
   makePluginRegistrationSet,
 } from "@/test/fixtures/plugins";
 
 export default {
-  title: "Plugins and Skills/Detail states",
+  title: "Plugins/Detail states",
 };
 
 const noop = () => {};
@@ -151,195 +138,6 @@ function State({
       </div>
       <div className="min-w-0 px-5 py-5">{children}</div>
     </section>
-  );
-}
-
-const SKILL_PATH = "/Users/you/.bb/skills/writing-voice/SKILL.md";
-
-function SkillLeading({ provider }: { provider: SkillProvider | null }) {
-  if (provider === null) {
-    return <BbLogo />;
-  }
-  return <ProviderLogo providerId={provider} className="size-4" />;
-}
-
-function Skill({
-  files = [SKILL_PATH],
-  contentState = {
-    kind: "ready" as const,
-    content:
-      "# writing-voice\n\nLead with the answer. Cut hedging. Prefer short sentences.",
-  },
-  titleBadge,
-  headerActions,
-  provider = null,
-}: {
-  files?: readonly string[];
-  contentState?: Parameters<typeof SkillDetailView>[0]["contentState"];
-  titleBadge?: Parameters<typeof SkillDetailView>[0]["titleBadge"];
-  headerActions?: Parameters<typeof SkillDetailView>[0]["headerActions"];
-  provider?: SkillProvider | null;
-}) {
-  return (
-    <SkillDetailView
-      leading={<SkillLeading provider={provider} />}
-      title="writing-voice"
-      path={SKILL_PATH}
-      files={files}
-      selectedPath={files[0] ?? SKILL_PATH}
-      onSelectFile={noop}
-      contentState={contentState}
-      titleBadge={titleBadge}
-      headerActions={headerActions}
-    />
-  );
-}
-
-export function SkillDetailStates() {
-  return (
-    <Story
-      title="Skill detail states"
-      description="A skill page is Files (only when there is more than one) then Definition. Everything else is a state of those two sections or of the route around them."
-    >
-      <State
-        name="Single file"
-        note="The common case: one SKILL.md, so no Files section is rendered."
-      >
-        <Skill />
-      </State>
-
-      <State
-        name="Multiple files"
-        note="Files appears above Definition and never below it."
-      >
-        <Skill
-          files={[SKILL_PATH, "/Users/you/.bb/skills/writing-voice/tone.md"]}
-        />
-      </State>
-
-      <State
-        name="Provider-owned"
-        note="A skill discovered under Claude Code or Codex carries that provider's logo where a bb-owned skill carries the bb mark."
-      >
-        <Skill provider="claude-code" />
-      </State>
-
-      <State
-        name="Content loading"
-        note="The selected file is still being read. The page keeps its shape."
-      >
-        <Skill contentState={{ kind: "loading" }} />
-      </State>
-
-      <State
-        name="Content failed"
-        note="Explains what failed and offers a specific retry inside the affected section. The copy stays neutral; the red icon carries failure severity."
-      >
-        <Skill
-          contentState={{
-            kind: "error",
-            message: "Couldn't read SKILL.md.",
-            onRetry: noop,
-          }}
-        />
-      </State>
-
-      <State
-        name="BB Official"
-        note="A skill that ships with bb uses the same publisher badge as a BB Official plugin. Its read-only behavior remains a separate permission fact."
-      >
-        <Skill
-          titleBadge={{
-            label: "BB Official",
-            tooltip: "Ships with bb",
-          }}
-        />
-      </State>
-
-      <State
-        name="Included"
-        note="A skill supplied by another plugin names that dependency without implying that the skill was acquired separately."
-      >
-        <Skill
-          titleBadge={{
-            label: "Included",
-            tooltip: (
-              <SkillProvenanceTooltip
-                prefix="Included with"
-                providerId={null}
-                name="GitHub plugin"
-              />
-            ),
-          }}
-        />
-      </State>
-
-      <State
-        name="Imported"
-        note="Ownership is passive: a skill bb cannot write shows its origin as a status, with no edit or acquisition control."
-      >
-        <Skill
-          provider="claude-code"
-          titleBadge={{
-            label: "Imported",
-            tooltip: (
-              <SkillProvenanceTooltip
-                prefix="Discovered from"
-                providerId="claude-code"
-                name="Claude Code"
-              />
-            ),
-          }}
-        />
-      </State>
-
-      <State
-        name="Before ownership"
-        note="A registry skill has no ownership badge. Fork is the acquisition action at the trailing edge of the detail header."
-      >
-        <Skill
-          headerActions={
-            <ResourceInstallControl
-              accessibleLabel="Fork writing-voice into a new bb skill"
-              label="Fork"
-              icon="Fork"
-              onAction={noop}
-            />
-          }
-        />
-      </State>
-
-      <State
-        name="Route loading"
-        note="Before the skill itself resolves. Shares one treatment with plugins and automations."
-      >
-        <ResourceListState
-          state="loading"
-          message="Loading skill"
-          layout="detail"
-        />
-      </State>
-
-      <State name="Route not found" note="The skill does not exist locally.">
-        <ResourceListState
-          state="empty"
-          message="Skill not found."
-          layout="detail"
-        />
-      </State>
-
-      <State
-        name="Source unavailable"
-        note="Deliberately distinct from not-found: the skill exists, its external source does not."
-      >
-        <ResourceListState
-          state="error"
-          message="This registry skill is no longer available from its source."
-          layout="detail"
-          onRetry={noop}
-        />
-      </State>
-    </Story>
   );
 }
 
@@ -488,46 +286,6 @@ const BUNDLED_PLUGIN: PluginListItem = {
   capabilities: STATIC_CAPABILITIES,
 };
 
-const UNINSTALLED_CATALOG_PLUGIN = {
-  entryId: "github",
-  marketplace: "bb-official",
-  pluginId: "github",
-  displayName: "GitHub",
-  description: "Browse GitHub issues and pull requests without leaving bb.",
-  icon: "Github",
-  iconUrl: null,
-  iconTinted: false,
-  categoryId: "code-and-reviews",
-  category: "Code & Reviews",
-  overview: `Review pull requests and triage issues from the thread you are working in.
-
-## What you get
-
-- A pull request panel with checks, reviews, and the diff for the current branch.
-- Issue search that attaches an issue to the thread as context.
-- A \`bb github\` command for agents to open, update, and comment on pull requests.
-
-## How it works
-
-Sign in once with \`gh auth login\`. The plugin reuses your GitHub CLI session and never stores a token of its own.`,
-  screenshots: [],
-  collections: [],
-  source: "builtin:github",
-  repositoryUrl: null,
-  marketplaceDisplayName: "BB Official",
-  publisherKey: "bb-official",
-  publisherLabel: "BB Official",
-  official: true,
-  listings: [],
-  author: null,
-  installed: false,
-  conflictingInstallSource: null,
-  installedByDefault: false,
-  installs: null,
-  compatible: true,
-  incompatibleReason: null,
-} satisfies PluginCatalogSearchEntry;
-
 const COMPATIBILITY_BLOCKED_PLUGIN: PluginListItem = {
   ...PLUGIN,
   id: "github-compatibility-blocked",
@@ -598,12 +356,7 @@ function Plugin({
     <div className="flex min-w-0 flex-col">
       {plugin === null ? null : (
         <div className="-mx-4 md:-mx-5">
-          <PluginDetailBanners
-            plugin={plugin}
-            catalogEntry={null}
-            catalogEntries={[]}
-            onOpenPlugin={noop}
-          />
+          <PluginDetailBanners plugin={plugin} />
         </div>
       )}
       <div className="pt-3 md:pt-4">
@@ -616,49 +369,9 @@ function Plugin({
           onEdit={noop}
           onOpenSource={noop}
           onDelete={noop}
-          catalogEntries={[]}
-          onOpenPlugin={noop}
         />
       </div>
     </div>
-  );
-}
-
-function CatalogPlugin({
-  entry = UNINSTALLED_CATALOG_PLUGIN,
-}: {
-  entry?: PluginCatalogSearchEntry;
-}) {
-  const [installOpen, setInstallOpen] = useState(false);
-  return (
-    <>
-      <div className="-mx-4 md:-mx-5">
-        <CatalogPluginDetailBanner entry={entry} onOpenPlugin={noop} />
-      </div>
-      <div className="pt-3 md:pt-4">
-        <CatalogPluginDetail
-          entry={entry}
-          onInstall={() => setInstallOpen(true)}
-          catalogEntries={[entry]}
-          onOpenPlugin={noop}
-        />
-      </div>
-      <AddPluginDialog
-        open={installOpen}
-        initial={{
-          entryId: entry.entryId,
-          pluginId: entry.pluginId,
-          marketplace: "bb-official",
-          publisherLabel: "BB Official",
-          displayName: entry.displayName,
-          icon: entry.icon,
-          iconUrl: entry.iconUrl,
-          iconTinted: entry.iconTinted,
-          source: entry.source,
-        }}
-        onOpenChange={setInstallOpen}
-      />
-    </>
   );
 }
 
@@ -698,28 +411,8 @@ export function PluginDetailStates() {
     <PluginStoryQueryBoundary>
       <Story
         title="Plugin detail states"
-        description="An uninstalled BB Official plugin shows the catalog facts bb can verify and offers Install. Once installed, the page adds runtime capabilities, settings, services, and schedules when they apply."
+        description="Installed plugin management shows runtime capabilities, settings, services, and schedules when they apply."
       >
-        <State
-          name="Before ownership"
-          note="An uninstalled BB Official plugin opens as a real detail page. Install is the primary header action; the full-trust confirmation is the commit step."
-        >
-          <CatalogPlugin />
-        </State>
-
-        <State
-          name="Before ownership · incompatible"
-          note="The same page keeps Install visible but disabled. Its acquisition blocker uses the same full-width notice alignment as installed-plugin conditions, while the copy keeps the taxonomy clear."
-        >
-          <CatalogPlugin
-            entry={{
-              ...UNINSTALLED_CATALOG_PLUGIN,
-              compatible: false,
-              incompatibleReason: "Requires bb 0.20 or newer.",
-            }}
-          />
-        </State>
-
         <State
           name="Full"
           note="Capabilities names what the plugin adds. Background services use a conventional Status/Service table; scheduled jobs use a separate table for next-run and failure detail."
@@ -783,14 +476,14 @@ export function PluginDetailStates() {
 
         <State
           name="BB Official · catalog"
-          note="Installed from bb's catalog. It shares the BB Official badge with built-in plugins, while its install date and ownership menu preserve the lifecycle difference."
+          note="A catalog installation has the same runtime controls as a direct installation."
         >
           <Plugin plugin={CATALOG_PLUGIN} />
         </State>
 
         <State
           name="BB Official · built-in"
-          note="Ships with bb. The badge matches catalog-installed official plugins; the missing install date and ownership menu show that it cannot be uninstalled separately."
+          note="Ships and updates with bb. It can be disabled but not uninstalled separately."
         >
           <Plugin plugin={BUNDLED_PLUGIN} />
         </State>
@@ -1087,18 +780,6 @@ const pluginLocalItems = [
   },
 ];
 
-const skillLocalItems = [
-  { label: "Edit", icon: "Edit" as const, onSelect: noop },
-  { label: "Open source", icon: "ExternalLink" as const, onSelect: noop },
-  { kind: "separator" as const },
-  {
-    label: "Delete",
-    icon: "Trash2" as const,
-    tone: "destructive" as const,
-    onSelect: noop,
-  },
-];
-
 export function ResourceControlStates() {
   return (
     <PluginStoryQueryBoundary>
@@ -1108,113 +789,15 @@ export function ResourceControlStates() {
             Resource badge and button states
           </h1>
           <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">
-            The real controls used by Plugins and Skills, grouped by the meaning
-            they carry. Cells are deliberately left-aligned so shape, weight,
-            and vocabulary can be compared directly.
+            The controls used to manage installed plugins, grouped by the
+            meaning they carry. Cells are deliberately left-aligned so shape,
+            weight, and vocabulary can be compared directly.
           </p>
         </header>
 
         <ControlTable
-          title="Before ownership"
-          description="Install and Fork are sibling acquisition actions. They share one control shape; their verbs describe what ownership means for each resource."
-        >
-          <ControlRow
-            state="Plugin · Install"
-            control={
-              <ResourceInstallControl
-                accessibleLabel="Install example plugin"
-                onAction={noop}
-              />
-            }
-            meaning="Canonical BB Official plugin acquisition action on both Browse and the pre-ownership detail page."
-          />
-          <ControlRow
-            state="Plugin · installing"
-            control={
-              <ResourceInstallControl
-                accessibleLabel="Install example plugin"
-                pending
-                onAction={noop}
-              />
-            }
-            meaning="The same acquisition action while installation is in flight."
-          />
-          <ControlRow
-            state="Skill · Fork"
-            control={
-              <ResourceInstallControl
-                accessibleLabel="Fork example skill into a new bb skill"
-                label="Fork"
-                icon="Fork"
-                onAction={noop}
-              />
-            }
-            meaning="Creates a new bb-owned skill from a registry source on the skill detail page."
-          />
-          <ControlRow
-            state="Skill · forking"
-            control={
-              <ResourceInstallControl
-                accessibleLabel="Fork example skill into a new bb skill"
-                label="Fork"
-                icon="Fork"
-                pending
-                pendingLabel="Forking"
-                onAction={noop}
-              />
-            }
-            meaning="The sibling skill acquisition action while the fork is in flight."
-          />
-        </ControlTable>
-
-        <ControlTable
-          title="Owned detail-page badges"
-          description="Badges appear only when provenance changes how the resource should be understood. Ordinary owned resources stay unlabelled in their detail-page stories."
-        >
-          <ControlRow
-            state="Skill · BB Official"
-            control={
-              <ProvenancePill label="BB Official" tooltip="Ships with bb" />
-            }
-            meaning="A skill that ships with bb."
-          />
-          <ControlRow
-            state="Skill · Included"
-            control={
-              <ProvenancePill
-                label="Included"
-                tooltip={
-                  <SkillProvenanceTooltip
-                    prefix="Included with"
-                    providerId="claude-code"
-                    name="GitHub plugin"
-                  />
-                }
-              />
-            }
-            meaning="A skill bundled inside another plugin."
-          />
-          <ControlRow
-            state="Skill · Imported"
-            control={
-              <ProvenancePill
-                label="Imported"
-                tooltip={
-                  <SkillProvenanceTooltip
-                    prefix="Discovered from"
-                    providerId="claude-code"
-                    name="Claude Code"
-                  />
-                }
-              />
-            }
-            meaning="A skill discovered from another provider."
-          />
-        </ControlTable>
-
-        <ControlTable
           title="Plugin lifecycle and ownership actions"
-          description="The provenance badge never doubles as a control. Runtime lifecycle and destructive ownership actions remain separate."
+          description="Runtime controls and destructive ownership actions remain separate."
         >
           <ControlRow
             state="Enabled"
@@ -1258,7 +841,7 @@ export function ResourceControlStates() {
                 items={pluginUninstallItems}
               />
             }
-            meaning="Direct installs can be submitted to the marketplace or uninstalled."
+            meaning="Direct installs can be uninstalled."
           />
           <ControlRow
             state="Catalog installed actions"
@@ -1278,7 +861,7 @@ export function ResourceControlStates() {
                 items={pluginLocalItems}
               />
             }
-            meaning="Local sources can be edited, opened, submitted to the marketplace, or removed from bb without deleting the source directory."
+            meaning="Local sources can be edited, opened, or removed from bb without deleting the source directory."
           />
           <ControlRow
             state="BB Official built-in actions"
@@ -1304,41 +887,6 @@ export function ResourceControlStates() {
               <PluginDetailReleaseControl plugin={UPDATE_FAILED_PLUGIN} />
             }
             meaning="The last attempt rolled back; the compatible update remains available to retry."
-          />
-        </ControlTable>
-
-        <ControlTable
-          title="Skill ownership actions"
-          description="Only mutable local skills expose ownership actions; provenance badges remain passive."
-        >
-          <ControlRow
-            state="Fork · browse card"
-            control={
-              <ResourceInstallControl
-                accessibleLabel="Fork example skill into a new bb skill"
-                label="Fork"
-                icon="Fork"
-                presentation="icon"
-                tooltip="Fork example skill"
-                onAction={noop}
-              />
-            }
-            meaning="The same action in the compact card-header presentation."
-          />
-          <ControlRow
-            state="Local actions"
-            control={
-              <ResourceOverflowMenu
-                label="Local skill actions"
-                items={skillLocalItems}
-              />
-            }
-            meaning="A bb-owned skill can be edited, opened, or deleted."
-          />
-          <ControlRow
-            state="Read-only actions"
-            control={<NoControl>No ownership menu</NoControl>}
-            meaning="BB Official, Included, and Imported skills expose provenance without pretending they are mutable."
           />
         </ControlTable>
       </main>

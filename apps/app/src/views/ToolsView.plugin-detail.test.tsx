@@ -37,8 +37,6 @@ import { pluginDetailKeyFromRoute } from "@/components/plugin/plugin-detail-key"
 import { PluginDetailPaneView, PluginsView } from "./ToolsView";
 import { AppRoutes } from "../App";
 import {
-  CatalogPluginDetail,
-  CatalogPluginDetailBanner,
   PluginDetail,
   PluginDetailBanners,
   pluginFrontendDiagnosticRequiresFailureBanner,
@@ -170,7 +168,7 @@ function RoutedPluginsView() {
           pluginId ? (
             <PluginDetailPaneView pluginId={pluginId} />
           ) : (
-            <PluginsOverview mode="installed" />
+            <PluginsOverview />
           )
         ) : (
           <PluginsView detailKey={detailKey} />
@@ -204,14 +202,7 @@ function renderPluginDetail(
   const result = render(
     <MemoryRouter>
       <QueryClientWrapper>
-        {options.withBanners ? (
-          <PluginDetailBanners
-            plugin={plugin}
-            catalogEntry={null}
-            catalogEntries={[]}
-            onOpenPlugin={vi.fn()}
-          />
-        ) : null}
+        {options.withBanners ? <PluginDetailBanners plugin={plugin} /> : null}
         <PluginDetail
           isLoading={false}
           plugin={plugin}
@@ -221,8 +212,6 @@ function renderPluginDetail(
           onEdit={() => {}}
           onOpenSource={() => {}}
           onDelete={() => {}}
-          catalogEntries={[]}
-          onOpenPlugin={() => undefined}
           {...overrides}
         />
       </QueryClientWrapper>
@@ -254,7 +243,7 @@ function ClosePluginCommand({
   );
 }
 
-describe("Plugins catalog close arbitration", () => {
+describe("Installed plugins close arbitration", () => {
   it.each([
     ["desktop", false],
     ["command", false],
@@ -294,7 +283,15 @@ describe("Plugins catalog close arbitration", () => {
         vi.fn(async (input: RequestInfo | URL) => {
           const url = String(input);
           if (url === "/api/v1/plugins") {
-            return Response.json({ enabled: true, plugins: [] });
+            return Response.json({
+              enabled: true,
+              plugins: entries.map((entry) =>
+                makeInstalledPlugin({
+                  id: entry.pluginId,
+                  name: entry.displayName,
+                }),
+              ),
+            });
           }
           if (url.startsWith("/api/v1/plugin-catalog/search")) {
             return Response.json({ results: entries, collections: [] });
@@ -353,7 +350,9 @@ describe("Plugins catalog close arbitration", () => {
       );
       expect(requestClose()).toBe(true);
       expect(browseTabs()).toEqual({ tabs: [], activePluginId: null });
-      expect(screen.getByTestId("location").textContent).toBe("/plugins");
+      expect(screen.getByTestId("location").textContent).toBe(
+        "/plugins?view=installed",
+      );
       expect(requestClose()).toBe(false);
       view.unmount();
       expect(handlers.size).toBe(0);
@@ -361,152 +360,14 @@ describe("Plugins catalog close arbitration", () => {
   );
 });
 
-describe("PluginDetail official catalog lifecycle", () => {
-  it("offers Install from an unowned BB Official plugin detail page", () => {
-    const onInstall = vi.fn();
-    const { container } = renderWithQueryClient(
-      <CatalogPluginDetail
-        entry={GITHUB_CATALOG_ENTRY}
-        onInstall={onInstall}
-        catalogEntries={[GITHUB_CATALOG_ENTRY]}
-        onOpenPlugin={() => undefined}
-      />,
-    );
-
-    expect(screen.getByRole("heading", { name: "GitHub" })).toBeTruthy();
-    expect(screen.getAllByText("BB Official").length).toBeGreaterThan(0);
-    expect(screen.queryByText("Developer tools")).toBeNull();
-    expect(
-      screen.getByText("Browse GitHub issues and pull requests in BB."),
-    ).toBeTruthy();
-    expect(screen.queryByText("Capabilities")).toBeNull();
-    expect(container.querySelector('[data-icon="Github"]')).not.toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Install GitHub" }));
-    expect(onInstall).toHaveBeenCalledWith(GITHUB_CATALOG_ENTRY);
-  });
-
-  it("links the catalog entry's repository from the metadata line", () => {
-    renderWithQueryClient(
-      <CatalogPluginDetail
-        entry={{
-          ...GITHUB_CATALOG_ENTRY,
-          repositoryUrl: "https://github.com/acme/bb-github",
-        }}
-        onInstall={() => {}}
-        catalogEntries={[]}
-        onOpenPlugin={() => undefined}
-      />,
-    );
-
-    const link = screen.getByRole("link", {
-      name: /github\.com\/acme\/bb-github/u,
-    });
-    expect(link.getAttribute("href")).toBe("https://github.com/acme/bb-github");
-    expect(link.getAttribute("target")).toBe("_blank");
-  });
-
-  it("loads remote screenshots only in detail and shows the listed date", () => {
-    const { container } = renderWithQueryClient(
-      <CatalogPluginDetail
-        entry={{
-          ...GITHUB_CATALOG_ENTRY,
-          screenshots: ["https://images.example/plugin.png"],
-          publishedAt: "2026-08-20T00:00:00Z",
-        }}
-        onInstall={() => undefined}
-        catalogEntries={[]}
-        onOpenPlugin={() => undefined}
-      />,
-    );
-
-    const screenshot = screen.getByRole("img", {
-      name: "GitHub screenshot 1",
-    });
-    expect(screenshot.getAttribute("src")).toBe(
-      "https://images.example/plugin.png",
-    );
-    expect(screenshot.getAttribute("referrerpolicy")).toBe("no-referrer");
-    expect(screenshot.getAttribute("loading")).toBe("lazy");
-    expect(screen.getByText("Listed")).toBeTruthy();
-    expect(container.textContent).not.toContain("Last updated");
-  });
-
-  it("links the category from the byline and drops the duplicate official marketplace", () => {
-    renderWithQueryClient(
-      <MemoryRouter>
-        <CatalogPluginDetail
-          entry={{
-            ...GITHUB_CATALOG_ENTRY,
-            categoryId: "code-and-reviews",
-            category: "Code & Reviews",
-          }}
-          onInstall={() => undefined}
-          catalogEntries={[]}
-          onOpenPlugin={() => undefined}
-        />
-      </MemoryRouter>,
-    );
-
-    const link = screen.getByRole("link", {
-      name: "Browse Code & Reviews plugins",
-    });
-    expect(link.getAttribute("href")).toBe(
-      "/plugins?shelf=category%3Acode-and-reviews",
-    );
-    expect(screen.queryByText("Marketplace")).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Details" })).toBeNull();
-  });
-
-  it("explains why an incompatible official plugin cannot be installed", () => {
-    const incompatibleEntry = {
-      ...GITHUB_CATALOG_ENTRY,
-      compatible: false,
-      incompatibleReason: "Requires bb 0.20 or newer.",
-    };
-    renderWithQueryClient(
-      <>
-        <CatalogPluginDetailBanner
-          entry={incompatibleEntry}
-          onOpenPlugin={vi.fn()}
-        />
-        <CatalogPluginDetail
-          entry={incompatibleEntry}
-          onInstall={() => {}}
-          catalogEntries={[incompatibleEntry]}
-          onOpenPlugin={() => undefined}
-        />
-      </>,
-    );
-
-    expect(screen.queryByRole("alert")).toBeNull();
-    const compatibilityStatus = screen
-      .getByText("Update bb to install this plugin")
-      .closest("div[class*='bg-surface-recessed']");
-    expect(compatibilityStatus).not.toBeNull();
-    if (compatibilityStatus === null) return;
-    expect(compatibilityStatus.textContent).toContain(
-      "Update bb to install this plugin",
-    );
-    expect(compatibilityStatus.textContent).toContain(
-      "Requires bb 0.20 or newer.",
-    );
-    expect(
-      screen
-        .getByRole("button", { name: "Install GitHub" })
-        .getAttribute("aria-disabled"),
-    ).toBe("true");
-  });
-
-  it("keeps catalog provenance and release management in the unified detail taxonomy", async () => {
+describe("Installed plugin lifecycle", () => {
+  it("keeps release management in Details without showing a marketplace byline", async () => {
     const onDelete = vi.fn();
     const { container } = renderPluginDetail(GITHUB_PLUGIN, {
       onDelete,
-      catalogEntry: GITHUB_CATALOG_ENTRY,
-      catalogEntries: [GITHUB_CATALOG_ENTRY],
     });
 
-    expect(screen.getAllByText("BB Official").length).toBeGreaterThan(0);
+    expect(screen.queryByText("BB Official")).toBeNull();
     expect(screen.queryByText("Developer tools")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Uninstall GitHub" }),
@@ -728,7 +589,7 @@ describe("PluginDetail official catalog lifecycle", () => {
     };
     renderPluginDetail(builtinPlugin, { onDelete });
 
-    expect(screen.getAllByText("BB Official").length).toBeGreaterThan(0);
+    expect(screen.queryByText("BB Official")).toBeNull();
     expect(
       screen.getByRole("switch", { name: "Disable Automations" }),
     ).toBeTruthy();
@@ -749,132 +610,9 @@ describe("PluginDetail official catalog lifecycle", () => {
       ),
     ).not.toHaveLength(0);
   });
-
-  it("installs a plugin listed by two marketplaces from the one the user picks", () => {
-    const onInstall = vi.fn();
-    const listing = {
-      entryId: "acme-github",
-      source: "git:https://github.com/acme/bb-github.git@^1.0.0",
-    };
-    const entry = {
-      ...GITHUB_CATALOG_ENTRY,
-      ...listing,
-      pluginId: "acme-github",
-      marketplace: "bb-community",
-      marketplaceDisplayName: "BB Community",
-      publisherLabel: "BB Community",
-      official: true,
-      listings: [
-        {
-          ...listing,
-          marketplace: "bb-community",
-          marketplaceDisplayName: "BB Community",
-          publisherLabel: "BB Community",
-          official: true,
-        },
-        {
-          ...listing,
-          marketplace: "acme",
-          marketplaceDisplayName: "Acme Plugins",
-          publisherLabel: "Acme Plugins",
-          official: false,
-        },
-      ],
-    } satisfies PluginCatalogSearchEntry;
-    renderWithQueryClient(
-      <CatalogPluginDetail
-        entry={entry}
-        onInstall={onInstall}
-        catalogEntries={[entry]}
-        onOpenPlugin={() => undefined}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("radio", { name: /Acme Plugins/u }));
-    fireEvent.click(screen.getByRole("button", { name: /^Install/u }));
-
-    expect(onInstall).toHaveBeenCalledWith(
-      expect.objectContaining({
-        marketplace: "acme",
-        publisherLabel: "Acme Plugins",
-        official: false,
-      }),
-    );
-  });
-
-  it("copies the public marketplace link for a BB Community catalog entry", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, { clipboard: { writeText } });
-    const entry = {
-      ...GITHUB_CATALOG_ENTRY,
-      entryId: "acme github",
-      pluginId: "acme-github",
-      marketplace: "bb-community",
-      marketplaceDisplayName: "BB Community",
-      official: false,
-    } satisfies PluginCatalogSearchEntry;
-    renderWithQueryClient(
-      <CatalogPluginDetail
-        entry={entry}
-        onInstall={() => {}}
-        catalogEntries={[entry]}
-        onOpenPlugin={() => undefined}
-      />,
-    );
-
-    fireEvent.pointerDown(
-      screen.getByRole("button", { name: "GitHub actions" }),
-    );
-    fireEvent.click(
-      await screen.findByRole("menuitem", { name: "Copy marketplace link" }),
-    );
-    await waitFor(() =>
-      expect(writeText).toHaveBeenCalledWith(
-        "https://getbb.app/marketplace/acme%20github",
-      ),
-    );
-  });
-
-  it("copies the marketplace link for an installed BB Community plugin without a loaded catalog entry", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, { clipboard: { writeText } });
-    renderPluginDetail({
-      ...GITHUB_PLUGIN,
-      source: "github:acme/bb-github",
-      catalogEntryId: "acme-github",
-      catalogMarketplaceName: "bb-community",
-    });
-
-    fireEvent.pointerDown(
-      screen.getByRole("button", { name: "GitHub actions" }),
-    );
-    fireEvent.click(
-      await screen.findByRole("menuitem", { name: "Copy marketplace link" }),
-    );
-    await waitFor(() =>
-      expect(writeText).toHaveBeenCalledWith(
-        "https://getbb.app/marketplace/acme-github",
-      ),
-    );
-  });
-
-  it("offers no marketplace link for plugins outside BB Community", async () => {
-    renderPluginDetail(GITHUB_PLUGIN, {
-      catalogEntry: GITHUB_CATALOG_ENTRY,
-      catalogEntries: [GITHUB_CATALOG_ENTRY],
-    });
-
-    fireEvent.pointerDown(
-      screen.getByRole("button", { name: "GitHub actions" }),
-    );
-    await screen.findByRole("menuitem", { name: "Uninstall" });
-    expect(
-      screen.queryByRole("menuitem", { name: "Copy marketplace link" }),
-    ).toBeNull();
-  });
 });
 
-describe("BB Official plugin detail routing", () => {
+describe("Plugin management detail routing", () => {
   it.each([
     {
       action: "Close other tabs",
@@ -921,7 +659,15 @@ describe("BB Official plugin detail routing", () => {
         vi.fn(async (input: RequestInfo | URL) => {
           const url = String(input);
           if (url === "/api/v1/plugins") {
-            return Response.json({ enabled: true, plugins: [] });
+            return Response.json({
+              enabled: true,
+              plugins: entries.map((entry) =>
+                makeInstalledPlugin({
+                  id: entry.pluginId,
+                  name: entry.displayName,
+                }),
+              ),
+            });
           }
           if (url.startsWith("/api/v1/plugin-catalog/search")) {
             return Response.json({ results: entries, collections: [] });
@@ -969,357 +715,6 @@ describe("BB Official plugin detail routing", () => {
       }
     },
   );
-
-  it.each([false, true])(
-    "keeps official attribution and tabs through collection navigation (compact: %s)",
-    async (compact) => {
-      const author = {
-        name: "BB",
-        github: "get-bb",
-        url: "https://github.com/get-bb",
-      };
-      const entries = [
-        { ...GITHUB_CATALOG_ENTRY, author, installed: true },
-        {
-          ...GITHUB_CATALOG_ENTRY,
-          author,
-          entryId: "automations",
-          pluginId: "automations",
-          source: "builtin:automations",
-          displayName: "Automations",
-        },
-      ];
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async (input: RequestInfo | URL) => {
-          const url = String(input);
-          if (url === "/api/v1/plugins")
-            return new Response(
-              JSON.stringify({
-                enabled: true,
-                plugins: [
-                  makeInstalledPlugin({
-                    id: "github",
-                    name: "GitHub",
-                    source: "builtin:github",
-                    provenance: "builtin",
-                    publisherLabel: "BB Official",
-                  }),
-                ],
-              }),
-              { headers: { "content-type": "application/json" } },
-            );
-          if (url.startsWith("/api/v1/plugin-catalog/search"))
-            return new Response(
-              JSON.stringify({ results: entries, collections: [] }),
-              { headers: { "content-type": "application/json" } },
-            );
-          return new Response(JSON.stringify({ error: "not found" }), {
-            status: 404,
-            headers: { "content-type": "application/json" },
-          });
-        }),
-      );
-      const { wrapper } = createQueryClientTestHarness();
-      render(
-        <CompactViewportOverrideProvider isCompactViewport={compact}>
-          <MemoryRouter initialEntries={["/plugins/github?view=installed"]}>
-            <RoutedPluginsView />
-          </MemoryRouter>
-        </CompactViewportOverrideProvider>,
-        { wrapper },
-      );
-      const title = await screen.findByRole("heading", {
-        name: "GitHub",
-        level: 1,
-      });
-      const header = title.parentElement?.parentElement;
-      expect(header).not.toBeNull();
-      if (!header) throw new Error("Plugin header missing");
-      const authorLink = await within(header).findByRole("link", {
-        name: "BB Official",
-      });
-      expect(within(header).queryByText(/^By/u)).toBeNull();
-      expect(within(header).getAllByText("BB Official")).toHaveLength(1);
-      expect(
-        within(header).getByRole("img", {
-          name: "BB Official's GitHub avatar",
-        }),
-      ).toBeTruthy();
-      fireEvent.click(authorLink);
-      expect(
-        await screen.findByRole("heading", { name: /^BB Official/u, level: 1 }),
-      ).toBeTruthy();
-      if (compact) {
-        await waitFor(() =>
-          expect(
-            screen.queryByRole("heading", { name: "GitHub", level: 1 }),
-          ).toBeNull(),
-        );
-        expect(browseTabs().tabs).toContain("github");
-        fireEvent.click(
-          (
-            await screen.findAllByRole("button", {
-              name: "Open Automations details",
-            })
-          )[0]!,
-        );
-        expect(
-          await screen.findByRole("button", { name: "Close Automations" }),
-        ).toBeTruthy();
-        expect(
-          screen.queryByRole("button", { name: "Close GitHub" }),
-        ).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Previous tab" }));
-        expect(
-          await screen.findByRole("heading", { name: "GitHub", level: 1 }),
-        ).toBeTruthy();
-        expect(
-          screen.getByRole("button", { name: "Close GitHub" }),
-        ).toBeTruthy();
-        expect(
-          screen.queryByRole("button", { name: "Close Automations" }),
-        ).toBeNull();
-        return;
-      }
-      expect(screen.getByRole("button", { name: "Close GitHub" })).toBeTruthy();
-      expect(screen.getByRole("heading", { name: "GitHub", level: 1 })).toBe(
-        title,
-      );
-      fireEvent.click(
-        (
-          await screen.findAllByRole("button", {
-            name: "Open Automations details",
-          })
-        )[0]!,
-      );
-      expect(
-        await screen.findByRole("button", { name: "Close Automations" }),
-      ).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Close GitHub" })).toBeTruthy();
-      fireEvent.click(screen.getByRole("link", { name: "Browse plugins" }));
-      await waitFor(() =>
-        expect(screen.getByTestId("location").textContent).toBe("/plugins"),
-      );
-      expect(
-        screen.getByRole("button", { name: "Close Automations" }),
-      ).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Close GitHub" })).toBeTruthy();
-      fireEvent.click(
-        screen.getByRole("button", { name: "Close Automations" }),
-      );
-      expect(
-        await screen.findByRole("heading", { name: "GitHub", level: 1 }),
-      ).toBeTruthy();
-      expect(
-        screen.queryByRole("button", { name: "Close Automations" }),
-      ).toBeNull();
-    },
-  );
-
-  it("opens a marketplace entry instead of a local plugin that shares its id", async () => {
-    const marketplaceCanvas = {
-      ...GITHUB_CATALOG_ENTRY,
-      entryId: "canvas",
-      pluginId: "canvas",
-      displayName: "Canvas",
-      description: "Draw diagrams on a shared tldraw canvas.",
-      source: "git:https://github.com/example/canvas.git@main",
-      marketplace: "bb-community",
-      marketplaceDisplayName: "BB Community",
-      publisherKey: "bb-community",
-      publisherLabel: "BB Community",
-      official: false,
-      conflictingInstallSource: "path:/Users/you/git/canvas",
-    } satisfies PluginCatalogSearchEntry;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url === "/api/v1/plugins") {
-          return new Response(
-            JSON.stringify({
-              enabled: true,
-              plugins: [
-                makeInstalledPlugin({
-                  id: "canvas",
-                  name: "Canvas",
-                  description: "Edit .mdx files beside the chat.",
-                  source: "path:/Users/you/git/canvas",
-                  rootDir: "/Users/you/git/canvas",
-                  provenance: "direct",
-                }),
-              ],
-            }),
-            { headers: { "content-type": "application/json" } },
-          );
-        }
-        if (url.startsWith("/api/v1/plugin-catalog/search")) {
-          return new Response(
-            JSON.stringify({ results: [marketplaceCanvas], collections: [] }),
-            { headers: { "content-type": "application/json" } },
-          );
-        }
-        return new Response(JSON.stringify({ error: "not found" }), {
-          status: 404,
-          headers: { "content-type": "application/json" },
-        });
-      }),
-    );
-
-    const { wrapper: QueryClientWrapper } = createQueryClientTestHarness();
-    render(
-      <MemoryRouter initialEntries={["/plugins?q=canvas"]}>
-        <Routes>
-          <Route path="/plugins/*" element={<RoutedPluginsView />} />
-        </Routes>
-      </MemoryRouter>,
-      { wrapper: QueryClientWrapper },
-    );
-
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Open Canvas details" }),
-    );
-
-    await waitFor(() => {
-      expect(screen.getByTestId("location").textContent).toBe(
-        "/plugins/canvas?q=canvas&listing=bb-community",
-      );
-    });
-    await waitFor(() => {
-      expect(document.querySelector("[data-plugin-summary]")?.textContent).toBe(
-        "Draw diagrams on a shared tldraw canvas.",
-      );
-    });
-    expect(screen.getByText("Another plugin uses this ID")).toBeTruthy();
-    const installButtons = screen.getAllByRole("button", { name: /Install/u });
-    expect(installButtons).toHaveLength(2);
-    for (const button of installButtons) {
-      expect(button.getAttribute("aria-disabled")).toBe("true");
-    }
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "View installed plugin" }),
-    );
-    await waitFor(() => {
-      expect(screen.getByTestId("location").textContent).toBe(
-        "/plugins/canvas?q=canvas",
-      );
-    });
-    await waitFor(() => {
-      expect(document.querySelector("[data-plugin-summary]")?.textContent).toBe(
-        "Edit .mdx files beside the chat.",
-      );
-    });
-    expect(screen.getByText("Also published in BB Community")).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "View listing" }));
-    await waitFor(() => {
-      expect(screen.getByTestId("location").textContent).toBe(
-        "/plugins/canvas?q=canvas&listing=bb-community",
-      );
-    });
-  });
-
-  it("uses the installed catalog identity when plugin ids collide", async () => {
-    const firstCatalogEntry = {
-      ...GITHUB_CATALOG_ENTRY,
-      marketplace: "bb-community",
-      marketplaceDisplayName: "BB Community",
-      publisherKey: "bb-community:example",
-      publisherLabel: "BB Community",
-      description: "Description from the first catalog.",
-      repositoryUrl: "https://github.com/example/first-catalog-plugin",
-      author: {
-        name: "First publisher",
-        github: "first-publisher",
-        url: "https://github.com/first-publisher",
-      },
-    };
-    const installedCatalogEntry = {
-      ...GITHUB_CATALOG_ENTRY,
-      marketplace: "partner-catalog",
-      marketplaceDisplayName: "Partner Catalog",
-      publisherKey: "partner-catalog:example",
-      publisherLabel: "Partner Catalog",
-      description: "Description from the installed catalog.",
-      repositoryUrl: "https://github.com/example/installed-catalog-plugin",
-      author: {
-        name: "Installed publisher",
-        github: "installed-publisher",
-        url: "https://github.com/installed-publisher",
-      },
-      installed: true,
-    };
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url === "/api/v1/plugins") {
-          return new Response(
-            JSON.stringify({
-              enabled: true,
-              plugins: [
-                {
-                  ...GITHUB_PLUGIN,
-                  catalogMarketplaceName: "partner-catalog",
-                  publisherLabel: "Partner Catalog",
-                  iconUrl: null,
-                  screenshots: [],
-                  collections: [],
-                  providerIds: [],
-                  icons: {},
-                  updateState: {},
-                },
-              ],
-            }),
-            { headers: { "content-type": "application/json" } },
-          );
-        }
-        if (url.startsWith("/api/v1/plugin-catalog/search")) {
-          return new Response(
-            JSON.stringify({
-              results: [firstCatalogEntry, installedCatalogEntry],
-              collections: [],
-            }),
-            { headers: { "content-type": "application/json" } },
-          );
-        }
-        return new Response(JSON.stringify({ error: "not found" }), {
-          status: 404,
-          headers: { "content-type": "application/json" },
-        });
-      }),
-    );
-
-    const { wrapper: QueryClientWrapper } = createQueryClientTestHarness();
-    render(
-      <MemoryRouter initialEntries={["/settings/plugins/github"]}>
-        <Routes>
-          <Route path="/settings/plugins/*" element={<RoutedPluginsView />} />
-        </Routes>
-      </MemoryRouter>,
-      { wrapper: QueryClientWrapper },
-    );
-
-    await waitFor(() => {
-      expect(document.querySelector("[data-plugin-summary]")?.textContent).toBe(
-        "Description from the installed catalog.",
-      );
-    });
-    const title = screen.getByRole("heading", { name: "GitHub", level: 1 });
-    const header = title.parentElement?.parentElement;
-    if (!header) throw new Error("Plugin header missing");
-    expect(within(header).queryByText("Partner Catalog")).toBeNull();
-    const source = screen.getByRole("link", {
-      name: /github.com\/example\/installed-catalog-plugin/u,
-    });
-    expect(source.querySelector('[data-icon="GithubLogo"]')).not.toBeNull();
-    expect(
-      within(header).getByRole("link", { name: "Installed publisher" }),
-    ).toBeTruthy();
-    expect(screen.getByText("Partner Catalog")).toBeTruthy();
-  });
 
   it("uses installed metadata when its catalog entry is unavailable", async () => {
     const unrelatedCatalogEntry = {
@@ -1395,21 +790,147 @@ describe("BB Official plugin detail routing", () => {
     });
   });
 
-  it("resolves an uninstalled catalog plugin and opens its install confirmation", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => {
-        if (url === "/api/v1/plugins") {
-          return new Response(JSON.stringify({ enabled: true, plugins: [] }), {
-            headers: { "content-type": "application/json" },
-          });
-        }
-        if (url === "/api/v1/plugin-catalog/search?q=") {
-          return new Response(
-            JSON.stringify({
+  it.each([
+    { enabled: true, listed: true, linked: true },
+    { enabled: true, listed: false, linked: false },
+    { enabled: false, listed: true, linked: false },
+  ])(
+    "keeps management independent of Marketplace (enabled=$enabled, listed=$listed)",
+    async ({ enabled, listed, linked }) => {
+      const localPlugin = makeInstalledPlugin({
+        id: "github",
+        name: "Local GitHub",
+        description: "Installed description",
+      });
+      const entry = {
+        ...GITHUB_CATALOG_ENTRY,
+        conflictingInstallSource: localPlugin.source,
+      };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url === "/api/v1/plugins")
+            return Response.json({
+              plugins: [
+                localPlugin,
+                makeInstalledPlugin({ id: "bb--marketplace", enabled }),
+              ],
+            });
+          if (url.startsWith("/api/v1/plugin-catalog/search"))
+            return Response.json({
+              results: listed ? [entry] : [],
+              collections: [],
+            });
+          return Response.json({ error: "not found" }, { status: 404 });
+        }),
+      );
+      renderWithQueryClient(
+        <MemoryRouter initialEntries={["/settings/plugins/github"]}>
+          <PluginDetailPaneView pluginId="github" />
+        </MemoryRouter>,
+      );
+      expect(
+        await screen.findByRole("heading", { name: "Local GitHub" }),
+      ).toBeTruthy();
+      expect(screen.getByText("Installed description")).toBeTruthy();
+      expect(screen.queryByText(entry.description)).toBeNull();
+      if (linked) {
+        const link = await screen.findByRole("link", {
+          name: "View in marketplace",
+        });
+        expect(link.getAttribute("href")).toBe(
+          "/plugins/bb--marketplace/browse/entry/github?listing=bb-official",
+        );
+      } else {
+        expect(
+          screen.queryByRole("link", { name: "View in marketplace" }),
+        ).toBeNull();
+      }
+    },
+  );
+
+  it.each([true, false])(
+    "hands noninstalled listing details to the Marketplace only when enabled (%s)",
+    async (enabled) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url === "/api/v1/plugins")
+            return Response.json({
+              enabled: true,
+              plugins: [
+                makeInstalledPlugin({ id: "bb--marketplace", enabled }),
+              ],
+            });
+          if (url.startsWith("/api/v1/plugin-catalog/search"))
+            return Response.json({
               results: [GITHUB_CATALOG_ENTRY],
               collections: [],
+            });
+          return Response.json({});
+        }),
+      );
+      renderWithQueryClient(
+        <MemoryRouter initialEntries={["/plugins/github"]}>
+          <Routes>
+            <Route
+              path="/plugins/:pluginId"
+              element={<PluginDetailPaneView pluginId="github" />}
+            />
+            <Route
+              path="/plugins/bb--marketplace/browse/entry/:pluginId"
+              element={<h1>Marketplace listing</h1>}
+            />
+          </Routes>
+          <LocationProbe />
+        </MemoryRouter>,
+      );
+      if (enabled) {
+        expect(
+          await screen.findByRole("heading", { name: "Marketplace listing" }),
+        ).toBeTruthy();
+        expect(screen.getByTestId("location").textContent).toBe(
+          "/plugins/bb--marketplace/browse/entry/github",
+        );
+      } else {
+        expect(
+          await screen.findByText(/Enable Marketplace in Settings/u),
+        ).toBeTruthy();
+        expect(
+          screen.queryByRole("link", { name: "View in marketplace" }),
+        ).toBeNull();
+        expect(screen.getByTestId("location").textContent).toBe(
+          "/plugins/github",
+        );
+      }
+    },
+  );
+
+  it("preserves Installed and restores card focus across the real app routes", async () => {
+    const pluginName = "Local GitHub";
+    const searchLabel = "Search installed plugins";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/plugins") {
+          return new Response(
+            JSON.stringify({
+              enabled: true,
+              plugins: [
+                makeInstalledPlugin({ id: "github", name: pluginName }),
+              ],
             }),
+            {
+              headers: { "content-type": "application/json" },
+            },
+          );
+        }
+        if (url.startsWith("/api/v1/plugin-catalog/search")) {
+          return new Response(
+            JSON.stringify({ results: [], collections: [] }),
             { headers: { "content-type": "application/json" } },
           );
         }
@@ -1422,151 +943,64 @@ describe("BB Official plugin detail routing", () => {
 
     const { wrapper: QueryClientWrapper } = createQueryClientTestHarness();
     render(
-      <MemoryRouter initialEntries={["/plugins/github"]}>
-        <Routes>
-          <Route
-            path="/plugins/:pluginId"
-            element={
-              <TooltipProvider>
-                <PluginsView detailKey="github" />
-              </TooltipProvider>
-            }
-          />
-        </Routes>
+      <MemoryRouter initialEntries={["/plugins?view=installed"]}>
+        <TooltipProvider>
+          <AppRoutes />
+        </TooltipProvider>
+        <LocationProbe />
+        <HistoryBackButton />
       </MemoryRouter>,
       { wrapper: QueryClientWrapper },
     );
 
-    expect(await screen.findByRole("heading", { name: "GitHub" })).toBeTruthy();
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Install GitHub" }).at(-1)!,
-    );
+    const card = await screen.findByRole("button", {
+      name: `${pluginName} plugin details`,
+    });
+    const panels = Array.from(document.querySelectorAll("[data-panel]"));
+    expect(panels).toHaveLength(2);
+    expect(panels[0]?.getAttribute("data-panel-size")).toBe("100.0");
+    expect(panels[1]?.getAttribute("data-panel-size")).toBe("0.0");
+    const search = screen.getByRole("textbox", { name: searchLabel });
+    fireEvent.change(search, { target: { value: "Local GitHub" } });
+    card.focus();
+    fireEvent.click(card);
     expect(
-      await screen.findByRole("heading", { name: "Install GitHub?" }),
+      await screen.findByRole("button", { name: `Close ${pluginName}` }),
     ).toBeTruthy();
-    expect(screen.getByTestId("full-trust-warning")).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: searchLabel })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^Close /u })).toHaveLength(1);
+    expect(Array.from(document.querySelectorAll("[data-panel]"))).toEqual(
+      panels,
+    );
+    expect(screen.getByRole("textbox", { name: searchLabel })).toBe(search);
+
+    const detailLocation = "/plugins/github?view=installed&query=Local+GitHub";
+    await waitFor(() => {
+      expect(screen.getByTestId("location").textContent).toBe(detailLocation);
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: `Close ${pluginName}` }),
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("location").textContent).toBe(
+        "/plugins?view=installed&query=Local+GitHub",
+      );
+      expect(document.activeElement).toBe(card);
+      expect(search).toHaveProperty("value", "Local GitHub");
+    });
+    expect(Array.from(document.querySelectorAll("[data-panel]"))).toEqual(
+      panels,
+    );
+    expect(panels[0]?.getAttribute("data-panel-size")).toBe("100.0");
+    expect(panels[1]?.getAttribute("data-panel-size")).toBe("0.0");
+    expect(screen.getByRole("textbox", { name: searchLabel })).toBe(search);
+
+    fireEvent.click(screen.getByRole("button", { name: "Browser back" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("location").textContent).toBe(detailLocation);
+    });
   });
-
-  it.each(["browse", "installed"] as const)(
-    "preserves %s and restores card focus across the real app routes",
-    async (mode) => {
-      const installed = mode === "installed";
-      const pluginName = installed ? "Local GitHub" : "GitHub";
-      const searchLabel = installed
-        ? "Search installed plugins"
-        : "Search plugins";
-      const catalogEntry = {
-        ...GITHUB_CATALOG_ENTRY,
-        installed,
-        categoryId: "code-and-reviews",
-        category: "Code & Reviews",
-        author: {
-          name: "BB",
-          github: "get-bb",
-          url: "https://github.com/get-bb",
-        },
-      };
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async (input: RequestInfo | URL) => {
-          const url = String(input);
-          if (url === "/api/v1/plugins") {
-            return new Response(
-              JSON.stringify({
-                enabled: true,
-                plugins: installed
-                  ? [makeInstalledPlugin({ id: "github", name: pluginName })]
-                  : [],
-              }),
-              {
-                headers: { "content-type": "application/json" },
-              },
-            );
-          }
-          if (url.startsWith("/api/v1/plugin-catalog/search")) {
-            return new Response(
-              JSON.stringify({ results: [catalogEntry], collections: [] }),
-              { headers: { "content-type": "application/json" } },
-            );
-          }
-          return new Response(JSON.stringify({ error: "not found" }), {
-            status: 404,
-            headers: { "content-type": "application/json" },
-          });
-        }),
-      );
-
-      const { wrapper: QueryClientWrapper } = createQueryClientTestHarness();
-      render(
-        <MemoryRouter
-          initialEntries={[installed ? "/plugins?view=installed" : "/plugins"]}
-        >
-          <TooltipProvider>
-            <AppRoutes />
-          </TooltipProvider>
-          <LocationProbe />
-          <HistoryBackButton />
-        </MemoryRouter>,
-        { wrapper: QueryClientWrapper },
-      );
-
-      const card = await screen.findByRole("button", {
-        name: installed
-          ? `${pluginName} plugin details`
-          : "Open GitHub details",
-      });
-      const panels = Array.from(document.querySelectorAll("[data-panel]"));
-      expect(panels).toHaveLength(2);
-      expect(panels[0]?.getAttribute("data-panel-size")).toBe("100.0");
-      expect(panels[1]?.getAttribute("data-panel-size")).toBe("0.0");
-      const search = screen.getByRole("textbox", { name: searchLabel });
-      if (installed) {
-        fireEvent.change(search, { target: { value: "Local GitHub" } });
-      }
-      card.focus();
-      fireEvent.click(card);
-      expect(
-        await screen.findByRole("button", { name: `Close ${pluginName}` }),
-      ).toBeTruthy();
-      expect(screen.getByRole("textbox", { name: searchLabel })).toBeTruthy();
-      expect(screen.getAllByRole("button", { name: /^Close /u })).toHaveLength(
-        1,
-      );
-      expect(Array.from(document.querySelectorAll("[data-panel]"))).toEqual(
-        panels,
-      );
-      expect(screen.getByRole("textbox", { name: searchLabel })).toBe(search);
-
-      const detailLocation = installed
-        ? "/plugins/github?view=installed&query=Local+GitHub"
-        : "/plugins/github";
-      await waitFor(() => {
-        expect(screen.getByTestId("location").textContent).toBe(detailLocation);
-      });
-
-      fireEvent.click(
-        screen.getByRole("button", { name: `Close ${pluginName}` }),
-      );
-      await waitFor(() => {
-        expect(screen.getByTestId("location").textContent).toBe(
-          installed ? "/plugins?view=installed&query=Local+GitHub" : "/plugins",
-        );
-        expect(document.activeElement).toBe(card);
-        if (installed) expect(search).toHaveProperty("value", "Local GitHub");
-      });
-      expect(Array.from(document.querySelectorAll("[data-panel]"))).toEqual(
-        panels,
-      );
-      expect(panels[0]?.getAttribute("data-panel-size")).toBe("100.0");
-      expect(panels[1]?.getAttribute("data-panel-size")).toBe("0.0");
-      expect(screen.getByRole("textbox", { name: searchLabel })).toBe(search);
-
-      fireEvent.click(screen.getByRole("button", { name: "Browser back" }));
-      await waitFor(() => {
-        expect(screen.getByTestId("location").textContent).toBe(detailLocation);
-      });
-    },
-  );
 
   it.each([
     "/settings/plugins/github?view=installed",
@@ -1651,171 +1085,12 @@ describe("BB Official plugin detail routing", () => {
       fireEvent.click(pluginButton);
     }
 
-    const relatedPluginButton = await screen.findByRole("button", {
-      name: "Open Automations details",
-    });
-    expect(screen.getAllByText("GitHub", { selector: "h1" })).toHaveLength(1);
-    fireEvent.click(relatedPluginButton);
-    await waitFor(() => {
-      expect(screen.getByTestId("location").textContent).toBe(
-        "/plugins/automations?view=installed",
-      );
-    });
     expect(
-      await screen.findByRole("button", { name: "Close Automations" }),
+      await screen.findByRole("heading", { name: "GitHub", level: 1 }),
     ).toBeTruthy();
-  });
-
-  it("opens an author from a card and returns to the prior Browse filters", async () => {
-    const author = {
-      name: "BB",
-      github: "get-bb",
-      url: "https://github.com/get-bb",
-    };
-    const catalogEntries = [
-      {
-        ...GITHUB_CATALOG_ENTRY,
-        categoryId: "code-and-reviews",
-        category: "Code & Reviews",
-        author,
-      },
-      {
-        ...GITHUB_CATALOG_ENTRY,
-        entryId: "automations",
-        pluginId: "automations",
-        displayName: "Automations",
-        categoryId: "tasks-and-workflows",
-        category: "Tasks & Workflows",
-        author,
-      },
-    ];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url === "/api/v1/plugins") {
-          return new Response(JSON.stringify({ enabled: true, plugins: [] }), {
-            headers: { "content-type": "application/json" },
-          });
-        }
-        if (url.startsWith("/api/v1/plugin-catalog/search")) {
-          return new Response(
-            JSON.stringify({ results: catalogEntries, collections: [] }),
-            { headers: { "content-type": "application/json" } },
-          );
-        }
-        return new Response(JSON.stringify({ error: "not found" }), {
-          status: 404,
-          headers: { "content-type": "application/json" },
-        });
-      }),
-    );
-
-    const { wrapper: QueryClientWrapper } = createQueryClientTestHarness();
-    render(
-      <MemoryRouter
-        initialEntries={[
-          "/plugins?category=code-and-reviews&sort=recently-added",
-        ]}
-      >
-        <Routes>
-          <Route path="/plugins/*" element={<RoutedPluginsView />} />
-        </Routes>
-        <HistoryBackButton />
-      </MemoryRouter>,
-      { wrapper: QueryClientWrapper },
-    );
-
-    fireEvent.click(
-      (await screen.findAllByRole("link", { name: "BB Official" }))[0]!,
-    );
-    expect(await screen.findByRole("heading", { name: /^BB/u })).toBeTruthy();
-    expect(screen.getByTestId("location").textContent).toBe(
-      "/plugins?category=code-and-reviews&sort=recently-added&author=11%3Abb-official%3Agithub%3Aget-bb",
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Browser back" }));
-    await waitFor(() => {
-      expect(screen.queryByRole("heading", { name: /^BB/u })).toBeNull();
-    });
-    expect(screen.getByTestId("location").textContent).toBe(
-      "/plugins?category=code-and-reviews&sort=recently-added",
-    );
-
-    fireEvent.click(
-      (await screen.findAllByRole("link", { name: "BB Official" }))[0]!,
-    );
-    const card = await screen.findByRole("button", {
-      name: "Open GitHub details",
-    });
-    card.focus();
-    fireEvent.click(card);
     expect(
-      await screen.findByRole("heading", { name: "More from this author" }),
-    ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Close GitHub" }));
-    await waitFor(() => expect(document.activeElement).toBe(card));
-  });
-
-  it("routes the detail author link to the restored author page", async () => {
-    const author = {
-      name: "BB",
-      github: "get-bb",
-      url: "https://github.com/get-bb",
-    };
-    const catalogEntries = [
-      { ...GITHUB_CATALOG_ENTRY, author },
-      {
-        ...GITHUB_CATALOG_ENTRY,
-        entryId: "automations",
-        pluginId: "automations",
-        displayName: "Automations",
-        author,
-      },
-    ];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url === "/api/v1/plugins") {
-          return new Response(JSON.stringify({ enabled: true, plugins: [] }), {
-            headers: { "content-type": "application/json" },
-          });
-        }
-        if (url.startsWith("/api/v1/plugin-catalog/search")) {
-          return new Response(
-            JSON.stringify({ results: catalogEntries, collections: [] }),
-            { headers: { "content-type": "application/json" } },
-          );
-        }
-        return new Response(JSON.stringify({ error: "not found" }), {
-          status: 404,
-          headers: { "content-type": "application/json" },
-        });
-      }),
-    );
-
-    const { wrapper: QueryClientWrapper } = createQueryClientTestHarness();
-    render(
-      <MemoryRouter initialEntries={["/plugins/github"]}>
-        <Routes>
-          <Route path="/plugins/*" element={<RoutedPluginsView />} />
-        </Routes>
-      </MemoryRouter>,
-      { wrapper: QueryClientWrapper },
-    );
-
-    expect(
-      await screen.findByRole("heading", { name: "More from this author" }),
-    ).toBeTruthy();
-    const authorLinks = screen.getAllByRole("link", { name: "BB Official" });
-    fireEvent.click(authorLinks.at(-1)!);
-    await waitFor(() => {
-      expect(screen.getByTestId("location").textContent).toBe(
-        "/plugins?author=11%3Abb-official%3Agithub%3Aget-bb",
-      );
-    });
-    expect(await screen.findByRole("heading", { name: /^BB/u })).toBeTruthy();
+      screen.queryByRole("button", { name: "Open Automations details" }),
+    ).toBeNull();
   });
 });
 
@@ -1935,15 +1210,7 @@ describe("PluginDetail banner precedence", () => {
 
   it("renders only current health and keeps diagnostics out of user copy", () => {
     const { wrapper } = createQueryClientTestHarness();
-    render(
-      <PluginDetailBanners
-        plugin={collision}
-        catalogEntry={null}
-        catalogEntries={[]}
-        onOpenPlugin={vi.fn()}
-      />,
-      { wrapper },
-    );
+    render(<PluginDetailBanners plugin={collision} />, { wrapper });
 
     const alerts = screen.getAllByRole("alert");
     expect(alerts).toHaveLength(1);
@@ -1957,50 +1224,6 @@ describe("PluginDetail banner precedence", () => {
     expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
   });
 
-  it("names the other marketplaces that list an installed plugin's source", () => {
-    const listing = {
-      entryId: "acme-github",
-      source: "git:https://github.com/acme/bb-github.git@^1.0.0",
-      official: false,
-    };
-    const entry = {
-      ...GITHUB_CATALOG_ENTRY,
-      ...listing,
-      pluginId: managedPlugin.id,
-      marketplace: "acme",
-      marketplaceDisplayName: "Acme Plugins",
-      installed: true,
-      listings: [
-        {
-          ...listing,
-          marketplace: "bb-community",
-          marketplaceDisplayName: "BB Community",
-          publisherLabel: "BB Community",
-          official: true,
-        },
-        {
-          ...listing,
-          marketplace: "acme",
-          marketplaceDisplayName: "Acme Plugins",
-          publisherLabel: "Acme Plugins",
-        },
-      ],
-    } satisfies PluginCatalogSearchEntry;
-    const { wrapper } = createQueryClientTestHarness();
-    render(
-      <PluginDetailBanners
-        plugin={managedPlugin}
-        catalogEntry={entry}
-        catalogEntries={[entry]}
-        onOpenPlugin={vi.fn()}
-      />,
-      { wrapper },
-    );
-
-    expect(screen.getByText("Also listed in BB Community")).toBeTruthy();
-    expect(screen.queryByText(/Acme Plugins/u)).toBeNull();
-  });
-
   it("does not promote cumulative handler diagnostics into a page banner", () => {
     const { wrapper } = createQueryClientTestHarness();
     render(
@@ -2009,9 +1232,6 @@ describe("PluginDetail banner precedence", () => {
           ...managedPlugin,
           handlerStats: { ...managedPlugin.handlerStats, errorCount: 3 },
         }}
-        catalogEntry={null}
-        catalogEntries={[]}
-        onOpenPlugin={vi.fn()}
       />,
       { wrapper },
     );
