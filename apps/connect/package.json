@@ -20,13 +20,13 @@
   "devDependencies": {
     "@bb/tsconfig": "workspace:*",
     "@better-auth/drizzle-adapter": "^1.7.29",
-    "@cloudflare/workers-types": "^5.20261104.1",
+    "@cloudflare/workers-types": "^5.20261203.1",
     "@types/node": "^22.20.5",
     "better-auth": "^1.7.29",
     "esbuild": "^0.28.2",
     "miniflare": "^4.20260730.0",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "wrangler": "^4.158.0"
+    "wrangler": "^4.171.0"
   }
 }
