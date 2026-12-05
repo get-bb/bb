@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { Bar, BarChart, XAxis } from "recharts";
+import { Bar, BarChart, XAxis, YAxis } from "recharts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ChartContainer,
@@ -102,5 +102,60 @@ describe("ChartContainer", () => {
     expect(
       container.querySelector("style")?.textContent?.replace(/\s+/g, " "),
     ).toContain("--color-desktop: #2563eb;");
+  });
+
+  it("gives axis tick labels the muted foreground colour", async () => {
+    const { container } = render(
+      <ChartContainer config={config} className="h-[240px] w-[480px]">
+        <BarChart accessibilityLayer data={data}>
+          <XAxis dataKey="month" />
+          <YAxis />
+          <Bar dataKey="desktop" fill="var(--color-desktop)" />
+        </BarChart>
+      </ChartContainer>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("February")).toBeDefined();
+    });
+    const chart = container.querySelector<HTMLElement>("[data-chart]");
+    expect(chart).not.toBeNull();
+    if (chart === null) return;
+    const mutedSelectors = [...chart.classList].flatMap((className) => {
+      const match = /^\[&_(.+)\]:fill-muted-foreground$/u.exec(className);
+      return match?.[1] === undefined ? [] : [match[1].replaceAll("_", " ")];
+    });
+    const muted = new Set(
+      mutedSelectors.flatMap((selector) => [
+        ...chart.querySelectorAll(selector),
+      ]),
+    );
+    const tickLabels = [
+      ...chart.querySelectorAll(".recharts-cartesian-axis-tick-labels text"),
+    ];
+    expect(tickLabels.map((label) => label.textContent)).toContain("February");
+    for (const label of tickLabels) {
+      expect(muted.has(label)).toBe(true);
+    }
+  });
+
+  it("lists legend items in the order the chart draws them", async () => {
+    render(
+      <ChartContainer config={config} className="h-[240px] w-[480px]">
+        <BarChart accessibilityLayer data={data}>
+          <XAxis dataKey="month" />
+          <Bar dataKey="mobile" fill="var(--color-mobile)" />
+          <Bar dataKey="desktop" fill="var(--color-desktop)" />
+          <ChartLegend content={<ChartLegendContent />} />
+        </BarChart>
+      </ChartContainer>,
+    );
+
+    const mobile = await screen.findByText("Mobile visits");
+    const desktop = screen.getByText("Desktop visits");
+    expect(
+      mobile.compareDocumentPosition(desktop) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });
