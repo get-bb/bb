@@ -1,6 +1,5 @@
 import { NodeRuntime } from "@effect/platform-node";
 import { Cause, Context, Effect, Exit, Layer } from "effect";
-import { createServer } from "node:net";
 import { Auth, githubCallback } from "./auth.ts";
 import { CannotStart } from "./errors.ts";
 import { stopNow } from "./backends.ts";
@@ -19,16 +18,6 @@ const refuse = (sentence: string): never => {
 
 /** Start the real platform with parsed settings (the deadline tests supply their own). */
 export async function boot(settings: SettingsShape) {
-  /** Whether the platform could listen there now: the error's code if not. */
-  const tryListen = (host: string, port: number) =>
-    new Promise<string | undefined>((resolve) => {
-      const server = createServer();
-      server.once("error", (error: NodeJS.ErrnoException) =>
-        resolve(error.code ?? error.message),
-      );
-      server.listen(port, host, () => server.close(() => resolve(undefined)));
-    });
-
   // One platform per data folder (lock.ts), claimed before anything is opened in it.
   const holder = await claimDataDir(
     settings.dataDir,
@@ -36,18 +25,6 @@ export async function boot(settings: SettingsShape) {
     settings.port,
   ).catch((error: Error) => refuse(error.message));
   if (holder !== undefined) refuse(inUse(settings.dataDir, holder));
-
-  const taken = await tryListen(settings.host, settings.port);
-  if (taken === "EADDRINUSE") {
-    refuse(
-      `Port ${settings.port} is in use by another program. ` +
-        `Start with --port <n> (or PORT=<n>) to use another.`,
-    );
-  } else if (taken !== undefined) {
-    refuse(
-      `Port ${settings.port} on ${settings.host} cannot be used (${taken}).`,
-    );
-  }
 
   const program = Effect.gen(function* () {
     const context = yield* Layer.build(Platform);
