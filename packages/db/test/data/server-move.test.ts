@@ -151,6 +151,7 @@ function pluginPaths(db: DbConnection) {
   return db
     .select({
       id: installedPlugins.id,
+      source: installedPlugins.source,
       rootDir: installedPlugins.rootDir,
       sourcePath: installedPlugins.sourcePath,
     })
@@ -204,7 +205,7 @@ describe("server move data helpers", () => {
       const result = rerootServerOwnedPluginPaths(db, args);
 
       expect(result).toEqual({
-        plugins: 2,
+        plugins: 3,
         pluginArtifacts: 2,
         pluginStateSnapshots: 5,
         pluginMarketplaces: 1,
@@ -212,16 +213,19 @@ describe("server move data helpers", () => {
       expect(pluginPaths(db)).toEqual([
         {
           id: "outside",
+          source: "path:/home/me/code/plugin",
           rootDir: "/home/me/code/plugin",
           sourcePath: "/home/me/code/plugin",
         },
         {
           id: "server-owned",
+          source: `path:${to("plugins/local-copy")}`,
           rootDir: to("plugins/local-copy"),
           sourcePath: to("plugins/local-copy"),
         },
         {
           id: "sibling-prefix",
+          source: `path:${siblingPath}`,
           rootDir: siblingPath,
           sourcePath: siblingPath,
         },

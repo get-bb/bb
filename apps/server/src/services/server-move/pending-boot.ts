@@ -45,7 +45,11 @@ const PLUGIN_SNAPSHOTS_RELATIVE_PATH = [
   CORE_PLUGIN_DIRECTORIES.stateSnapshots,
 ] as const;
 const PREVIOUS_REGISTRATION_FILE_NAME = "previous-registration.json";
-const REGISTRATION_PATH_KEYS = ["rootDir", "sourcePath"] as const;
+const REGISTRATION_PATH_FIELDS = [
+  { key: "rootDir", label: "" },
+  { key: "sourcePath", label: "" },
+  { key: "source", label: "path:" },
+] as const;
 const CONNECT_CREDENTIAL_KEY = "credential";
 const CONNECT_CREDENTIAL_PLUGIN_IDS = ["bb-account", "connect"] as const;
 
@@ -146,14 +150,14 @@ async function rerootRegistrationFile(
   }
   const registration = { ...parsed.data };
   let changed = false;
-  for (const key of REGISTRATION_PATH_KEYS) {
+  for (const { key, label } of REGISTRATION_PATH_FIELDS) {
     const value = registration[key];
-    if (typeof value !== "string") {
+    if (typeof value !== "string" || !value.startsWith(label)) {
       continue;
     }
-    const rerooted = reroot(value);
-    if (rerooted !== null && rerooted !== value) {
-      registration[key] = rerooted;
+    const rerooted = reroot(value.slice(label.length));
+    if (rerooted !== null && `${label}${rerooted}` !== value) {
+      registration[key] = `${label}${rerooted}`;
       changed = true;
     }
   }
