@@ -149,7 +149,6 @@
   "plugins/browser-automation/host.test.ts",
   "plugins/connect/sections.tsx",
   "plugins/docs/app.tsx",
-  "plugins/docs/markdown-blocks.test.ts",
   "plugins/environment-git-worktree/host.test.ts",
   "plugins/environment-modal-sandbox/providers/modal/backend.ts",
   "plugins/environment-personal-workspace/host.test.ts",

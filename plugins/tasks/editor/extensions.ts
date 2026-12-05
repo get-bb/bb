@@ -5,8 +5,6 @@ import {
   Node,
   type Extensions,
 } from "@tiptap/core";
-import StarterKit from "@tiptap/starter-kit";
-import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
@@ -26,6 +24,7 @@ import { Suggestion, type SuggestionProps } from "@tiptap/suggestion";
 import type { IconSvgElement } from "@hugeicons/react";
 import BubbleChatIcon from "@hugeicons/core-free-icons/BubbleChatIcon";
 import { isAllowedEditorLink } from "./links.js";
+import { MarkdownLink, MarkdownStarterKit } from "./markdown-serializers.js";
 
 export type MentionItem =
   | { type: "task"; id: string; key: string; title: string }
@@ -368,8 +367,8 @@ export function createEditorExtensions(options?: {
   mentionHandle?: MentionSuggestionHandle;
 }): Extensions {
   return [
-    StarterKit,
-    Link.configure({
+    MarkdownStarterKit,
+    MarkdownLink.configure({
       openOnClick: false,
       autolink: true,
       isAllowedUri: (href, { defaultValidate }) =>
