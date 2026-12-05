@@ -4,14 +4,16 @@ bb harness is the provider this plugin registers: an agent that runs inside the 
 needs no project or machine to start, and reaches machines only through tool calls. This file is
 the inventory of what it still lacks, measured against Do Code's agent, which it is modelled on.
 
-Last updated 2026-12-04 (run J, the join of runs G, H and I). Keep it current: move an item when
-its state changes, and delete it when it ships.
+Last updated 2026-12-05. Keep it current: move an item when its state changes, and delete it
+when it ships.
 
-## Required before this merges
+## Not yet proven
 
 | Item                                                                          | State                                        |
 | ----------------------------------------------------------------------------- | -------------------------------------------- |
 | A first run against a real model provider (sign-in, a request, token renewal) | not done; every proof so far used a stand-in |
+| A real model reading a picture, searching the web, describing a script        | not done                                     |
+| A thread making a machine with a real machine provider                        | not done; proven with stand-in providers     |
 
 ## Follow-ups
 
@@ -51,7 +53,10 @@ Agreed as later work, in rough order of value.
   plugins that register a CLI: 22 never read the working directory, 5 use it only to resolve a
   relative file path, and 9 read the calling thread or project. A tool that takes an argv and
   sends the thread and project itself would cover most of them. The file-taking commands read
-  on the calling thread's host, which a server thread does not have.
+  on the calling thread's host, which a server thread does not have. Until then the agent can
+  run such a command with `bash` on a connected machine that has the `bb` CLI, which is how
+  bb's tasks, memory, automations, secrets and browser plugins are reached; nobody has tried
+  that with this agent, and the command is not told which thread called it.
 - **Secrets.** `bb secret request` needs the calling thread to have a host and a working
   directory. No design yet for a thread with neither.
 - **Attaching an environment to a thread.** A server thread has no diff, terminal or files
@@ -66,8 +71,11 @@ Agreed as later work, in rough order of value.
   path (`bb-harness-thread-made.test.ts`, with stand-in providers). Not done: a
   first run against a real machine provider, binding one of these environments to the thread
   (the item above), showing them in the app, asking for a machine, previewing a port.
-- **Timers and schedules.** None, and a timer waking a thread after a restart is unproven.
-- **A to-do list** the person can see.
+- **Timers and schedules.** None of its own. bb's automations plugin has them, reached through
+  its CLI (the item above) and perhaps its RPC through `plugins.callRpc`; neither is tried, and
+  a timer waking a thread after a restart is unproven.
+- **A to-do list** the person can see. bb's tasks plugin has one, reached through its CLI (the
+  item above); untried.
 - **Approvals.** Full access only. `bash`, `write` and `edit` are refused on a machine capped
   below full access; the plugin enforces that cap itself, where core should.
 - **Fork** of a thread.
@@ -80,9 +88,9 @@ Agreed as later work, in rough order of value.
 - **A steer in the middle of a script.** In code mode one script is one model round, so a message
   sent while a script runs is read when the whole script has ended, however long it is. Nothing
   interrupts a script for a steer, and the model cannot check for one from inside a script.
-- **A picture or file in a steer.** A steer is sent to the model as text only until this is
-  joined with the attachments work; `piInputFor` in `src/bridge.ts` is the one place both a
-  fresh message and a steer are built.
+- **What a closed stretch of scripts says.** While a turn runs the rolled-up line reads the
+  current script's description; once closed, several scripts read "Ran N tools" and the
+  descriptions are seen only by opening it.
 - **Sub-threads from direct tools.** In the mode with direct tools only there is no `bb` tool, so
   the agent cannot start a thread and is told nothing about it. A thread started for it by
   something else still reports to it.
