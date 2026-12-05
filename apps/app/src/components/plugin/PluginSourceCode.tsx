@@ -16,6 +16,7 @@ export function PluginSourceCode({
       path={path}
       overflow={overflow}
       highlightedLines={highlightedLines ?? null}
+      scrollToHighlightedLines={highlightedLines != null}
       className={className}
       onSelectionAddToChat={onSelectionAddToChat}
     />

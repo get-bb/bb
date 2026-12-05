@@ -765,7 +765,9 @@ export interface SourceCodeProps {
   overflow?: CodeOverflowMode;
   /**
    * Lines to highlight and scroll into view (1-based, inclusive). Defaults to
-   * `null` — nothing highlighted.
+   * `null` — nothing highlighted. To scroll with the built-in renderer, place
+   * the viewer in a height-constrained flex column so its internal viewport
+   * scrolls. An outer scrolling wrapper is not scrolled automatically.
    */
   highlightedLines?: SourceCodeLineRange | null;
   /** Applied to the renderer's root element. */
