@@ -295,9 +295,6 @@ export function createHostPathRerooter({
   copiedPaths,
 }: HostPathRerooterArgs): (path: string) => string | null {
   const spellings = copiedPathSpellings(copiedPaths);
-  const nestedTarget =
-    !areHostPathsEqual(fromRoot, toRoot) &&
-    isHostPathWithin({ rootPath: fromRoot, candidatePath: toRoot });
   return (path) => {
     const relativePath = getRelativeHostPath({
       rootPath: fromRoot,
@@ -305,9 +302,7 @@ export function createHostPathRerooter({
     });
     if (
       relativePath === null ||
-      (relativePath.includes("\\") && isWindowsHostPath(toRoot)) ||
-      (nestedTarget &&
-        isHostPathWithin({ rootPath: toRoot, candidatePath: path }))
+      (relativePath.includes("\\") && isWindowsHostPath(toRoot))
     ) {
       return null;
     }

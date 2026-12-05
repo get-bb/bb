@@ -271,26 +271,6 @@ describe("server move data helpers", () => {
     },
   );
 
-  it.each([
-    { fromRoot: SOURCE_ROOT, path: posix },
-    { fromRoot: "D:\\source\\bb", path: win32 },
-  ])(
-    "stays idempotent when the target root is nested inside $fromRoot",
-    ({ fromRoot, path }) => {
-      const toRoot = path.join(fromRoot, "imported");
-      const oldPath = path.join(fromRoot, "plugins", "local-copy");
-      const newPath = path.join(toRoot, "plugins", "local-copy");
-      upsertInstalledPlugin(db, pathPlugin("server-owned", oldPath, oldPath));
-
-      rerootServerOwnedPluginPaths(db, { fromRoot, toRoot, copiedPaths: [] });
-      rerootServerOwnedPluginPaths(db, { fromRoot, toRoot, copiedPaths: [] });
-
-      expect(pluginPaths(db)).toEqual([
-        { id: "server-owned", rootDir: newPath, sourcePath: newPath },
-      ]);
-    },
-  );
-
   it("swaps host roles once and leaves provider-managed targets alone", () => {
     const now = 5_000;
     upsertHost(db, noopNotifier, { id: "old-server", name: "Laptop" });

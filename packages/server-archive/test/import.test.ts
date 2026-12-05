@@ -212,6 +212,30 @@ describe("mergeImportedManagedConfig", () => {
 });
 
 describe("installImportedServerFiles and removeImportedServerFiles", () => {
+  it.each(["source contains target", "target contains source"])(
+    "refuses overlapping data directories before copying when %s",
+    async (layout) => {
+      const { stagingDir, manifest } = await stageImport();
+      const parent = path.join(await makeTempDir(), "parent");
+      const child = path.join(parent, "child");
+      const [sourceDataDir, dataDir] =
+        layout === "source contains target" ? [parent, child] : [child, parent];
+
+      await expect(
+        installImportedServerFiles({
+          stagingDir,
+          dataDir,
+          manifest: { ...manifest, sourceDataDir },
+          localServerUrl: null,
+        }),
+      ).rejects.toMatchObject({
+        code: "overlapping_data_dirs",
+        message: `${dataDir} overlaps the exported server's data directory ${sourceDataDir}; use a data directory that is not inside it and does not contain it`,
+      });
+      await expect(stat(dataDir)).rejects.toMatchObject({ code: "ENOENT" });
+    },
+  );
+
   it("installs server files, merges managed config, and restores the target on removal", async () => {
     const { stagingDir, manifest } = await stageImport();
     const dataDir = await createTargetDataDir();

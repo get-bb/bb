@@ -241,8 +241,11 @@ async function assertArchiveFile(archivePath: string): Promise<void> {
   if (!stats.isFile()) throw new Error(`${archivePath} is not a file.`);
 }
 
-function describeUnsafeImport(archivePath: string, error: unknown): unknown {
-  if (error instanceof ServerArchiveError && error.code === "unsafe_entry") {
+function describeRefusedImport(archivePath: string, error: unknown): unknown {
+  if (
+    error instanceof ServerArchiveError &&
+    (error.code === "unsafe_entry" || error.code === "overlapping_data_dirs")
+  ) {
     return new Error(
       `Refusing to import ${archivePath}: ${error.message}. Nothing was imported.`,
     );
@@ -294,7 +297,7 @@ export async function importServerArchive(
       archivePath,
       destinationDir: stagingDir,
     }).catch((error: unknown) => {
-      throw describeUnsafeImport(archivePath, error);
+      throw describeRefusedImport(archivePath, error);
     });
     if (!manifest.serverMoveExperiment) {
       throw new Error(
@@ -312,7 +315,7 @@ export async function importServerArchive(
       manifest,
       localServerUrl: null,
     }).catch((error: unknown) => {
-      throw describeUnsafeImport(archivePath, error);
+      throw describeRefusedImport(archivePath, error);
     });
     try {
       await writeServerConnectHoldFile(dataDir, {
