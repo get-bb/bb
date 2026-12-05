@@ -246,6 +246,26 @@ function readExtensionCompaction(
   };
 }
 
+export function readAcpParentToolUseId(update: unknown): string | undefined {
+  if (!isJsonObject(update)) {
+    return undefined;
+  }
+  const meta = update["_meta"];
+  if (!isJsonObject(meta)) {
+    return undefined;
+  }
+  const claudeCode = meta["claudeCode"];
+  if (!isJsonObject(claudeCode)) {
+    return undefined;
+  }
+  const parentToolUseId = claudeCode["parentToolUseId"];
+  return typeof parentToolUseId === "string" &&
+    parentToolUseId.length > 0 &&
+    !parentToolUseId.includes("\u001f")
+    ? parentToolUseId
+    : undefined;
+}
+
 export function readAcpMetaCompaction(
   update: AcpSessionUpdate,
 ): AcpExtensionCompaction | undefined {
