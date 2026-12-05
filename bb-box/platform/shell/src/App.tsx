@@ -642,9 +642,7 @@ function SignInSection({
           description={
             ways.github === null
               ? "Not connected."
-              : ways.github.login === null
-                ? "Connected."
-                : `Connected as @${ways.github.login}.`
+              : `Connected${ways.github.login === null ? "" : ` as @${ways.github.login}`}.${ways.password ? "" : " It is your only way in, so it stays connected."}`
           }
           end={
             ways.github !== null ? (
@@ -665,13 +663,6 @@ function SignInSection({
             )
           }
         />
-        {ways.github !== null && !ways.password && (
-          <UnderRow>
-            <Text as="p" type="body" color="secondary">
-              GitHub is your only way in, so it stays connected.
-            </Text>
-          </UnderRow>
-        )}
       </Group>
       <Refusal>{error}</Refusal>
       <ConfirmDialog

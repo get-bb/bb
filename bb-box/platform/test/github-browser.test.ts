@@ -92,11 +92,12 @@ describe.runIf(engines.includes("chromium"))("Sign in with GitHub", () => {
     await throughGitHub(ada, "octo-ada");
     // In, on Settings (no apps here), signed in as the owner by GitHub alone.
     const signIn = ada.getByRole("region", { name: "Sign-in" });
-    await signIn.getByText("Connected as @octo-ada.").waitFor();
-    await signIn.getByText("None: you sign in with GitHub.").waitFor();
     await signIn
-      .getByText("GitHub is your only way in, so it stays connected.")
+      .getByText(
+        "Connected as @octo-ada. It is your only way in, so it stays connected.",
+      )
       .waitFor();
+    await signIn.getByText("None: you sign in with GitHub.").waitFor();
     expect(
       await signIn.getByRole("button", { name: "Disconnect" }).isDisabled(),
     ).toBe(true);
@@ -118,7 +119,7 @@ describe.runIf(engines.includes("chromium"))("Sign in with GitHub", () => {
     await throughGitHub(bea, "bea-gh");
     await bea
       .getByRole("region", { name: "Sign-in" })
-      .getByText("Connected as @bea-gh.")
+      .getByText("Connected as @bea-gh.", { exact: false })
       .waitFor();
     // Ada's page sees her join, and that the link was used.
     await members.getByText("Bea Bird", { exact: true }).waitFor();
