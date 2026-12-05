@@ -5,6 +5,7 @@ See the GitHub pull request for each thread's branch where you already work: a b
 - A badge under each sidebar thread's title with the pull request's number in its state's color, followed by a red cross when it needs action (failing checks, changes requested, conflicts, behind its base or blocked by rules) or else a yellow dot while checks run; hover it for the title and check counts. Turn on Organize → Rows → Metadata.
 - One rolled-up status per pull request: checks, review, conflicts, merge queue and auto-merge.
 - Ready for review, Convert to draft and Merge (merge, squash or rebase).
+- For a thread that runs on the bb server and works in several worktrees: one segment above the composer for all their pull requests (`2 PRs · 1 failing`, red when any fails). It opens a list, and each pull request in it opens on GitHub. The thread's card and Info tab list each one. Mark ready and Merge are offered when there is exactly one. A worktree counts for one pull request at most: the one of the branch checked out at its own path, as for any environment. Pull requests of other git repositories inside it (a project's extra folders, or repositories found in a plain folder) are not read, and a worktree that is a plain folder of repositories has none.
 - Live updates while you watch: pending checks are re-checked every 30 seconds and other open or draft PRs every 5 minutes, in one batched GitHub request per machine, and views refresh only when something changed.
 
 ## How it works

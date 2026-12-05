@@ -5,9 +5,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { BranchPicker } from "@bb/shared-ui/branch-picker";
 import { Icon } from "@bb/shared-ui/icon";
-import {
-  getMergeBaseBranchCandidateGroups,
-} from "../merge-base-branch-candidates";
+import { getMergeBaseBranchCandidateGroups } from "../merge-base-branch-candidates";
 import { BannerActionSlot } from "@bb/shared-ui/prompt-banner-actions";
 import {
   AnimatedDisclosureBody,
@@ -24,20 +22,70 @@ import {
 import { WorkspaceChangesList } from "../workspace-changes-list.js";
 import { useChangedFileActions } from "../changed-files.js";
 import { useMergeBase, type MergeBaseState } from "../merge-base.js";
-import { useGitStatus, useShowGitChanges } from "../queries.js";
-import type { WorkspaceFileStatus, WorkspaceStatus } from "../../contract.js";
+import {
+  useGitStatus,
+  useGitWorkspaces,
+  useShowGitChanges,
+} from "../queries.js";
+import {
+  pickWorktree,
+  sumWorktreeChanges,
+  ThreadWorktrees,
+  useOpenWorktreeDiff,
+  useThreadWorktreeIds,
+  useWorktreeTallies,
+  WorktreeIcon,
+  WorktreeLabel,
+  WorktreeState,
+  worktreeTitle,
+  type Worktree,
+  type WorktreeTallies,
+} from "../worktrees.js";
+import {
+  type WorkspaceFileStatus,
+  type WorkspaceStatus,
+} from "../../contract.js";
 
 const TOGGLE_ID = "thread-prompt-banner-git-toggle";
 const BODY_ID = "thread-prompt-banner-git-body";
 
 type SegmentPart = "summary" | "action" | "details";
 
+interface WorktreeChanges {
+  environmentId: string;
+  section: WorkspaceChangedFilesSection<WorkspaceFileStatus>;
+}
+
+function useWorktreeChanges(
+  threadId: string,
+  enabled: boolean,
+): readonly WorktreeChanges[] {
+  const environmentIds = useThreadWorktreeIds(threadId, enabled);
+  const workspaces = useGitWorkspaces(environmentIds);
+  return useMemo(
+    () =>
+      environmentIds.flatMap((environmentId) => {
+        const section = selectWorkspaceChangedFilesSection(
+          workspaces.get(environmentId),
+        );
+        return section === null ? [] : [{ environmentId, section }];
+      }),
+    [environmentIds, workspaces],
+  );
+}
+
 export function useChangedFilesSegmentVisible({
+  threadId,
   environment,
 }: ExperimentalThreadContextSegmentInput): boolean {
   const show = useShowGitChanges();
   const environmentId = show ? (environment?.id ?? null) : null;
   const { workspace } = useGitStatus(environmentId);
+  const worktreeChanges = useWorktreeChanges(
+    threadId,
+    show && environment === null,
+  );
+  if (environment === null) return worktreeChanges.length > 0;
   return (
     environmentId !== null &&
     selectWorkspaceChangedFilesSection(workspace) !== null
@@ -171,10 +219,12 @@ export function ChangedFilesSegmentView({
 
 function SegmentContent({
   environmentId,
+  onOpen,
   ...props
 }: ExperimentalThreadContextSegmentProps & {
   environmentId: string;
   part: SegmentPart;
+  onOpen?: () => void;
 }) {
   const { workspace } = useGitStatus(environmentId);
   const actions = useChangedFileActions(environmentId);
@@ -186,10 +236,155 @@ function SegmentContent({
       section={section}
       action={
         props.part === "action" ? (
-          <MergeBaseAction environmentId={environmentId} workspace={workspace} />
+          <MergeBaseAction
+            environmentId={environmentId}
+            workspace={workspace}
+          />
         ) : null
       }
-      onFileClick={(file) => actions.onChangedFileClick({ file, section })}
+      onFileClick={(file) => {
+        onOpen?.();
+        actions.onChangedFileClick({ file, section });
+      }}
+    />
+  );
+}
+
+export function summarizeWorktreeChanges(
+  worktrees: readonly Worktree[],
+  tallies: WorktreeTallies,
+) {
+  const changed = worktrees.filter(
+    (worktree) => (tallies.get(worktree.id)?.filesCount ?? 0) > 0,
+  );
+  const paused = worktrees.filter(
+    (worktree) => worktree.unavailable === "Paused",
+  );
+  const total = sumWorktreeChanges(
+    changed.flatMap((worktree) => {
+      const tally = tallies.get(worktree.id);
+      return tally === undefined ? [] : [{ worktree, tally }];
+    }),
+  );
+  const count = `${changed.length} ${changed.length === 1 ? "worktree" : "worktrees"}`;
+  const pausedSuffix = paused.length === 0 ? "" : ` · ${paused.length} paused`;
+  return { changed, paused, total, count, pausedSuffix };
+}
+
+function WorktreesSegmentView({
+  part,
+  worktrees,
+  ...props
+}: ExperimentalThreadContextSegmentProps & {
+  part: SegmentPart;
+  worktrees: readonly Worktree[];
+}) {
+  const { threadId } = props;
+  const tallies = useWorktreeTallies(worktrees);
+  const openDiff = useOpenWorktreeDiff(threadId);
+  const { changed, paused, total, count, pausedSuffix } =
+    summarizeWorktreeChanges(worktrees, tallies);
+  const [only] = changed;
+  if (only === undefined) return null;
+  if (changed.length === 1 && paused.length === 0 && only.otherRepos === null) {
+    return (
+      <SegmentContent
+        {...props}
+        part={part}
+        environmentId={only.id}
+        onOpen={() => pickWorktree(threadId, only.id)}
+      />
+    );
+  }
+  if (part === "action") return null;
+  if (part === "summary") {
+    return (
+      <SectionToggleButton
+        buttonRef={props.toggleRef}
+        fillRow
+        id={TOGGLE_ID}
+        controlsId={BODY_ID}
+        icon={
+          <Icon
+            name="FileDiff"
+            className="size-3.5 shrink-0"
+            aria-hidden="true"
+          />
+        }
+        label={
+          <>
+            {count} · {renderChangeSummary(total)}
+            {pausedSuffix}
+          </>
+        }
+        compactLabel={renderChangeSummary(total)}
+        hideLabelInCompact={props.segments.length > 2}
+        ariaLabel={`Changed files: ${count}, ${formatChangeSummary(total)}${
+          paused.length === 0 ? "" : `, ${paused.length} paused`
+        }`}
+        isExpanded={props.isExpanded}
+        onToggle={props.onToggle}
+      />
+    );
+  }
+  return (
+    <AnimatedDisclosureBody
+      collapsedBorder="reserve"
+      id={BODY_ID}
+      labelledBy={TOGGLE_ID}
+      isExpanded={props.isExpanded}
+      collapseLabel="Collapse changed files"
+      collapseRef={props.collapseRef}
+      onCollapse={props.onToggle}
+    >
+      <p className="px-4 pt-2 text-2xs text-muted-foreground">
+        Changes by worktree · a row opens the Diff tab on it
+      </p>
+      <ul className="max-h-36 overflow-y-auto px-3 pb-2 pt-1">
+        {[...changed, ...paused].map((worktree) => (
+          <li key={worktree.id}>
+            <button
+              type="button"
+              data-worktree-changes={worktree.id}
+              title={worktreeTitle(worktree)}
+              className="flex w-full min-w-0 items-center gap-2 rounded px-1 py-0.5 text-left text-xs transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              onClick={() => openDiff(worktree.id)}
+            >
+              <WorktreeIcon worktree={worktree} />
+              <span className="flex min-w-0 flex-1">
+                <WorktreeLabel worktree={worktree} />
+              </span>
+              <WorktreeState
+                worktree={worktree}
+                tally={tallies.get(worktree.id)}
+                showFiles
+              />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {paused.length === 0 ? null : (
+        <p className="px-4 pb-2 text-2xs text-muted-foreground">
+          The total counts the worktrees bb can read now. A paused machine is
+          listed, not counted.
+        </p>
+      )}
+    </AnimatedDisclosureBody>
+  );
+}
+
+function WorktreesSegmentContent({
+  part,
+  ...props
+}: ExperimentalThreadContextSegmentProps & { part: SegmentPart }) {
+  const show = useShowGitChanges();
+  return (
+    <ThreadWorktrees
+      threadId={props.threadId}
+      enabled={show}
+      render={(worktrees) => (
+        <WorktreesSegmentView {...props} part={part} worktrees={worktrees} />
+      )}
     />
   );
 }
@@ -198,7 +393,9 @@ export function changedFilesSegmentPart(part: SegmentPart) {
   return function ChangedFilesSegmentPart(
     props: ExperimentalThreadContextSegmentProps,
   ) {
-    return props.environment === null ? null : (
+    return props.environment === null ? (
+      <WorktreesSegmentContent {...props} part={part} />
+    ) : (
       <SegmentContent
         {...props}
         part={part}

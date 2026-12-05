@@ -74,11 +74,14 @@ Agreed as later work, in rough order of value.
   card and, grouped by machine, in the Info tab, each with its uncommitted lines or the state
   that stops bb reading it (a paused machine gets a Resume button and is never resumed
   otherwise), and the Diff tab shows the changes of one, picked in a selector beside the
-  changes selector when there are several. Not done: the changed-files
-  line and pull request row above the composer, and a terminal or file search from the app,
-  do not cover them yet; nothing attaches an environment by itself, so the project's
-  own checkout a thread ran commands in is listed only once it is attached; one pull request
-  per environment, no stacks.
+  changes selector when there are several. Above the composer, the changed-files line adds
+  the worktrees up and lists them, each opening the Diff tab on itself, and the pull request
+  segment adds their pull requests up ("2 PRs · 1 failing") and lists them; the card's
+  Changes and pull request rows are the same totals. Not done: a terminal or file search
+  from the app does not cover them yet; the sidebar's pull request badge does not either;
+  nothing attaches an environment by itself, so the project's own checkout a thread ran
+  commands in is listed only once it is attached; one pull request per environment, no
+  stacks.
 - **Machines and environments of its own.** A script can start a machine
   (`hosts.experimental_create`) and make an environment of a project on a machine
   (`environments.experimental_create`, also on a new machine in the same call). The `bb` tool

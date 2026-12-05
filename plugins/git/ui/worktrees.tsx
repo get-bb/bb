@@ -119,7 +119,7 @@ function toWorktree(
   };
 }
 
-const NO_CHANGES: ChangeTally = {
+export const NO_CHANGES: ChangeTally = {
   filesCount: 0,
   insertions: 0,
   deletions: 0,
@@ -261,6 +261,31 @@ export function sumRepoChanges(
     (total, repo) => addTallies(total, repo.tally),
     NO_CHANGES,
   );
+}
+
+export function sumWorktreeChanges(
+  entries: readonly { worktree: Worktree; tally: ChangeTally }[],
+): ChangeTally {
+  const counted = new Set<string>();
+  let total = NO_CHANGES;
+  for (const { worktree, tally } of entries) {
+    total = addTallies(total, tally);
+    for (const repo of worktree.otherRepos ?? []) {
+      const key = `${worktree.host?.id ?? ""}
+${repo.rootPath}`;
+      if (!counted.has(key)) {
+        counted.add(key);
+        continue;
+      }
+      total = {
+        ...total,
+        filesCount: total.filesCount - repo.tally.filesCount,
+        insertions: total.insertions - repo.tally.insertions,
+        deletions: total.deletions - repo.tally.deletions,
+      };
+    }
+  }
+  return total;
 }
 
 export function useWorktreeTallies(

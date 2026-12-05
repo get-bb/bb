@@ -1,0 +1,473 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type {
+  ExperimentalEnvironmentState,
+  ExperimentalThreadContextSegmentProps,
+  ExperimentalThreadState,
+} from "@get-bb/plugin-sdk/app";
+import {
+  renderSlot,
+  type PluginRpcTestHandlers,
+} from "@get-bb/plugin-sdk/testing/app";
+import {
+  makeEnvironment,
+  makeThreadWithRuntime,
+} from "@bb/test-helpers/domain-fixtures";
+import {
+  GIT_SHOW_CHANGES_SETTING,
+  type DiffFileEntry,
+  type GitDiffRepo,
+  type GitStatusRow,
+} from "../../contract.js";
+import { gitRpcContract } from "../../rpc-contract.js";
+import {
+  makeWorkspaceStatus,
+  makeWorkspaceWorkingTree,
+} from "../../testing.js";
+import { GitChangesContextCardRow } from "../context-card/GitChangesContextCardRow.js";
+import { DiffTab } from "../diff/DiffTab.js";
+import {
+  changedFilesSegmentPart,
+  useChangedFilesSegmentVisible,
+} from "./ChangedFilesSegment.js";
+
+afterEach(cleanup);
+
+let threadCount = 0;
+let THREAD_ID = "thr-segment-0";
+
+beforeEach(() => {
+  threadCount += 1;
+  THREAD_ID = `thr-segment-${threadCount}`;
+});
+
+function dirty(files: number, insertions: number, deletions: number) {
+  return makeWorkspaceStatus({
+    workingTree: makeWorkspaceWorkingTree({
+      hasUncommittedChanges: true,
+      state: "dirty_uncommitted",
+      insertions,
+      deletions,
+      files: Array.from({ length: files }, (_, index) => ({
+        path: `src/file-${index}.ts`,
+        status: "M" as const,
+        insertions: 1,
+        deletions: 0,
+      })),
+    }),
+  });
+}
+
+const STATUS: Readonly<Record<string, GitStatusRow>> = {
+  "env-a": { outcome: "available", workspace: dirty(5, 50, 9) },
+  "env-b": { outcome: "available", workspace: dirty(2, 10, 1) },
+  "env-clean": { outcome: "available", workspace: makeWorkspaceStatus() },
+  "env-paused": { outcome: "failed", message: "Host is suspended" },
+  "env-multi": { outcome: "available", workspace: dirty(2, 10, 1) },
+  "env-multi-2": { outcome: "available", workspace: dirty(1, 2, 0) },
+};
+
+const MULTI_REPOS: readonly GitDiffRepo[] = [
+  { label: "", rootPath: "/work/env-multi/app", source: "main", error: null },
+  {
+    label: "../shared",
+    rootPath: "/work/shared",
+    source: "folder",
+    error: null,
+  },
+];
+
+function changed(path: string, additions: number, deletions: number) {
+  return {
+    path,
+    previousPath: null,
+    changeKind: "modified" as const,
+    additions,
+    deletions,
+    binary: false,
+    origin: "tracked" as const,
+    loadMode: "auto" as const,
+    revision: `rev-${path}`,
+  } satisfies DiffFileEntry;
+}
+
+const SHARED_UNCOMMITTED: readonly DiffFileEntry[] = [
+  changed("../shared/lib.ts", 5, 2),
+  changed("../shared/new.ts", 7, 0),
+];
+
+const MULTI_UNCOMMITTED: Readonly<Record<string, readonly DiffFileEntry[]>> = {
+  "env-multi": [
+    changed("src/file-0.ts", 6, 1),
+    changed("src/file-1.ts", 4, 0),
+    ...SHARED_UNCOMMITTED,
+  ],
+  "env-multi-2": [changed("src/file-0.ts", 2, 0), ...SHARED_UNCOMMITTED],
+};
+
+function thread(
+  workEnvironmentIds: readonly string[],
+): Record<string, ExperimentalThreadState> {
+  return {
+    [THREAD_ID]: {
+      status: "ready",
+      thread: {
+        ...makeThreadWithRuntime({ id: THREAD_ID, environmentId: null }),
+        workEnvironmentIds,
+      },
+    },
+  };
+}
+
+function environments(): Record<string, ExperimentalEnvironmentState> {
+  return Object.fromEntries(
+    Object.keys(STATUS).map((id): [string, ExperimentalEnvironmentState] => [
+      id,
+      {
+        status: "ready",
+        environment: {
+          ...makeEnvironment({ id, path: `/work/${id}/app` }),
+          label: "Worktree",
+          workspaceTag: `app/bb/${id}`,
+          unavailableLabel: id === "env-paused" ? "Paused" : null,
+          host: null,
+        },
+      },
+    ]),
+  );
+}
+
+function options(workEnvironmentIds: readonly string[]) {
+  const rpc: Partial<PluginRpcTestHandlers<typeof gitRpcContract>> = {
+    status: ({ keys }) =>
+      Object.fromEntries(
+        keys.map((key): [string, GitStatusRow] => [
+          key,
+          STATUS[key] ?? { outcome: "failed", message: "unknown" },
+        ]),
+      ),
+    repos: ({ environmentId }) => ({
+      repos:
+        environmentId in MULTI_UNCOMMITTED
+          ? MULTI_REPOS.map(({ label, rootPath, source }) => ({
+              label,
+              rootPath,
+              source,
+            }))
+          : [],
+    }),
+    files: ({ environmentId }) => ({
+      outcome: "available",
+      files: [...(MULTI_UNCOMMITTED[environmentId] ?? [])],
+      truncated: false,
+      shortstat: "",
+      mergeBaseRef: null,
+      initialPatches: [],
+      repos: environmentId in MULTI_UNCOMMITTED ? [...MULTI_REPOS] : [],
+    }),
+    viewed: () => ({ files: [] }),
+    branches: () => ({
+      branches: [],
+      branchesTruncated: false,
+      remoteBranches: [],
+      remoteBranchesTruncated: false,
+      selectedBranch: null,
+    }),
+  };
+  return {
+    rpc: rpc as PluginRpcTestHandlers<typeof gitRpcContract>,
+    experimental_rpcContract: gitRpcContract,
+    pluginId: "bb--git",
+    settings: { [GIT_SHOW_CHANGES_SETTING]: true },
+    sdk: {
+      environments: { get: async () => ({ path: "/work/app" }) },
+    } as never,
+    threads: thread(workEnvironmentIds),
+    environments: environments(),
+  };
+}
+
+const Summary = changedFilesSegmentPart("summary");
+const Details = changedFilesSegmentPart("details");
+const Action = changedFilesSegmentPart("action");
+
+function Segment({ expanded }: { expanded: boolean }) {
+  const props: ExperimentalThreadContextSegmentProps = {
+    threadId: THREAD_ID,
+    projectId: "proj-1",
+    environment: null,
+    segments: [{ key: "bb--git/changed-files", pluginId: "bb--git" }],
+    isExpanded: expanded,
+    onToggle: () => {},
+    toggleRef: () => {},
+    collapseRef: () => {},
+  };
+  const visible = useChangedFilesSegmentVisible(props);
+  return (
+    <>
+      <output>{String(visible)}</output>
+      <Summary {...props} />
+      <Action {...props} />
+      <Details {...props} />
+      <DiffTab threadId={THREAD_ID} environment={null} />
+    </>
+  );
+}
+
+function renderSegment(workEnvironmentIds: readonly string[], expanded = true) {
+  return renderSlot(
+    { component: () => <Segment expanded={expanded} /> },
+    {},
+    options(workEnvironmentIds),
+  );
+}
+
+describe("the changed-files line of a thread that runs in an environment", () => {
+  it("reads that environment alone, as before, and draws the usual line and card row, whatever worktrees the thread also made", async () => {
+    const props: ExperimentalThreadContextSegmentProps = {
+      threadId: THREAD_ID,
+      projectId: "proj-1",
+      environment: { id: "env-b" },
+      segments: [{ key: "bb--git/changed-files", pluginId: "bb--git" }],
+      isExpanded: false,
+      onToggle: () => {},
+      toggleRef: () => {},
+      collapseRef: () => {},
+    };
+    function Bound() {
+      const visible = useChangedFilesSegmentVisible(props);
+      return (
+        <>
+          <output>{String(visible)}</output>
+          <Summary {...props} />
+          <GitChangesContextCardRow
+            threadId={THREAD_ID}
+            projectId="proj-1"
+            environment={{ id: "env-b" }}
+          />
+        </>
+      );
+    }
+    const rendered = renderSlot(
+      { component: Bound },
+      {},
+      options(["env-a", "env-multi"]),
+    );
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Changed files: Uncommitted, 2 files, +10 -1",
+      }),
+    ).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByRole("status").textContent).toBe("true");
+    expect(rendered.container.textContent).not.toContain("worktree");
+    expect(
+      rendered.rpcCalls
+        .map((call) => [call.method, JSON.stringify(call.input)].join(" "))
+        .sort(),
+    ).toEqual(['repos {"environmentId":"env-b"}', 'status {"keys":["env-b"]}']);
+  });
+});
+
+describe("the changed-files line of a thread that runs in no environment", () => {
+  it("adds up the worktrees that have changes, and opens the Diff tab on the one picked", async () => {
+    const rendered = renderSegment(["env-a", "env-clean", "env-b"]);
+
+    const summary = await screen.findByRole("button", {
+      name: "Changed files: 2 worktrees, 7 files, +60 -10",
+    });
+    expect(summary.textContent).toContain("2 worktrees");
+    expect(screen.getByRole("status").textContent).toBe("true");
+    const rows = [
+      ...rendered.container.querySelectorAll("[data-worktree-changes]"),
+    ];
+    expect(
+      rows.map((row) => row.getAttribute("data-worktree-changes")),
+    ).toEqual(["env-a", "env-b"]);
+    expect(rows[1]?.textContent).toContain("app/bb/env-b");
+    expect(rows[1]?.textContent).toContain("2 files");
+    expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
+      "app/bb/env-a",
+    );
+
+    fireEvent.click(rows[1] as Element);
+
+    expect(rendered.experimental_panelCalls).toEqual([
+      {
+        method: "openTab",
+        options: {
+          tab: {
+            id: "diff",
+            context: { kind: "thread" },
+            availability: "fixed",
+          },
+        },
+      },
+    ]);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
+        "app/bb/env-b",
+      ),
+    );
+  });
+
+  it("is the usual line, with its files, when only one worktree has changes", async () => {
+    const rendered = renderSegment(["env-clean", "env-b"]);
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Changed files: Uncommitted, 2 files, +10 -1",
+      }),
+    ).toBeTruthy();
+    expect(
+      rendered.container.querySelectorAll("[data-worktree-changes]"),
+    ).toHaveLength(0);
+    fireEvent.keyDown(await screen.findByRole("button", { name: "Worktree" }), {
+      key: "Enter",
+    });
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "app/bb/env-clean" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
+        "app/bb/env-clean",
+      ),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /file-1\.ts/u }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
+        "app/bb/env-b",
+      ),
+    );
+    expect(rendered.experimental_panelCalls).toHaveLength(1);
+  });
+
+  it("names a paused worktree without counting it, lists it with its state, and is hidden when nothing changed", async () => {
+    const paused = renderSegment(["env-paused", "env-a"]);
+    const summary = await screen.findByRole("button", {
+      name: "Changed files: 1 worktree, 5 files, +50 -9, 1 paused",
+    });
+    expect(summary.textContent).toContain("1 worktree · ");
+    expect(summary.textContent).toContain(" · 1 paused");
+    expect(
+      [...paused.container.querySelectorAll("[data-worktree-changes]")].map(
+        (row) => row.textContent,
+      ),
+    ).toEqual(["app/bb/env-a5 files +50 -9", "app/bb/env-pausedPaused"]);
+    expect(
+      paused.rpcCalls.filter(
+        (call) =>
+          call.method !== "status" &&
+          JSON.stringify(call.input).includes("env-paused"),
+      ),
+    ).toEqual([]);
+    paused.unmount();
+
+    renderSegment(["env-clean", "env-paused"]);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.getByRole("status").textContent).toBe("false");
+    expect(screen.queryByRole("button", { name: /Changed files/u })).toBeNull();
+  });
+});
+
+describe("worktrees whose environments hold several git repositories", () => {
+  it("counts every repository of each worktree in the line, its rows and the card", async () => {
+    const rendered = renderSlot(
+      {
+        component: () => (
+          <>
+            <Segment expanded />
+            <GitChangesContextCardRow
+              threadId={THREAD_ID}
+              projectId="proj-1"
+              environment={null}
+            />
+          </>
+        ),
+      },
+      {},
+      options(["env-a", "env-multi"]),
+    );
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Changed files: 2 worktrees, 9 files, +72 -12",
+      }),
+    ).toBeTruthy();
+    expect(
+      [...rendered.container.querySelectorAll("[data-worktree-changes]")].map(
+        (row) => row.textContent,
+      ),
+    ).toEqual(["app/bb/env-a5 files +50 -9", "app/bb/env-multi4 files +22 -3"]);
+    expect(
+      await screen.findByTitle("All changes in 2 worktrees: 9 files, +72 -12"),
+    ).toBeTruthy();
+  });
+
+  it("counts a folder that two worktrees share once in the total, and in each worktree's own row", async () => {
+    const rendered = renderSegment(["env-multi", "env-multi-2"]);
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Changed files: 2 worktrees, 5 files, +24 -3",
+      }),
+    ).toBeTruthy();
+    expect(
+      [...rendered.container.querySelectorAll("[data-worktree-changes]")].map(
+        (row) => row.textContent,
+      ),
+    ).toEqual([
+      "app/bb/env-multi4 files +22 -3",
+      "app/bb/env-multi-23 files +14 -2",
+    ]);
+  });
+
+  it("keeps the worktree total when the only changed worktree has other repositories, so their files are not dropped", async () => {
+    renderSegment(["env-clean", "env-multi"]);
+    expect(
+      await screen.findByRole("button", {
+        name: "Changed files: 1 worktree, 4 files, +22 -3",
+      }),
+    ).toBeTruthy();
+  });
+});
+
+describe("the Changes row of the thread context card", () => {
+  it("adds up every worktree's changes, says how many worktrees, and opens the Diff tab without moving it", async () => {
+    const rendered = renderSlot(
+      {
+        component: () => (
+          <>
+            <GitChangesContextCardRow
+              threadId={THREAD_ID}
+              projectId="proj-1"
+              environment={null}
+            />
+            <DiffTab threadId={THREAD_ID} environment={null} />
+          </>
+        ),
+      },
+      {},
+      options(["env-clean", "env-b", "env-a"]),
+    );
+
+    const row = await screen.findByTitle(
+      "All changes in 2 worktrees: 7 files, +60 -10",
+    );
+    expect(row.textContent).toContain("Changes · 2 worktrees");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
+        "app/bb/env-b",
+      ),
+    );
+    fireEvent.click(row);
+
+    expect(rendered.experimental_panelCalls).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
+      "app/bb/env-b",
+    );
+  });
+});

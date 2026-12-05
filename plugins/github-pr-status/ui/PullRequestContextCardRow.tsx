@@ -28,13 +28,18 @@ import {
 import {
   describePullRequestStatus,
   getPullRequestGithubCheckStatus,
+  summarizePullRequests,
 } from "./display";
 import { GithubFaviconIcon } from "./GithubFaviconIcon";
 import {
   MERGE_ACTIONS,
   PullRequestSummaryLabel,
 } from "./PullRequestContextSegment";
-import { useEnvironmentPullRequest, usePullRequestActions } from "./queries";
+import {
+  usePullRequestActions,
+  useThreadPullRequests,
+  type EnvironmentPullRequestEntry,
+} from "./queries";
 
 export interface PullRequestRowHandlers {
   isPending: boolean;
@@ -201,14 +206,116 @@ function PullRequestRow({
   );
 }
 
+function PullRequestsTotalMenu({
+  entries,
+}: {
+  entries: readonly EnvironmentPullRequestEntry[];
+}) {
+  const navigate = useBbNavigate();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [offsets, setOffsets] = useState<ThreadContextCardMenuOffsets>({
+    sideOffset: 0,
+    alignOffset: 0,
+  });
+  return (
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (open && triggerRef.current !== null) {
+          setOffsets(getThreadContextCardMenuOffsets(triggerRef.current));
+        }
+      }}
+    >
+      <DropdownMenuTrigger asChild>
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-label="Pull requests"
+          className={THREAD_CONTEXT_CARD_MENU_TRIGGER_CLASS}
+        >
+          <Icon name="MoreHorizontal" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        alignOffset={offsets.alignOffset}
+        sideOffset={offsets.sideOffset}
+        className={THREAD_CONTEXT_CARD_MENU_CONTENT_CLASS}
+        mobileTitle="Pull requests"
+      >
+        {entries.map(({ pullRequest }) => (
+          <DropdownMenuItem
+            key={pullRequest.url}
+            textValue={`#${pullRequest.number} ${pullRequest.title}`}
+            onSelect={() => {
+              if (!navigate.openUrl(pullRequest.url)) {
+                window.open(pullRequest.url, "_blank", "noopener,noreferrer");
+              }
+            }}
+            className="flex max-w-80 items-center gap-2"
+          >
+            <GithubFaviconIcon
+              status={getPullRequestGithubCheckStatus(pullRequest)}
+              className="size-3.5"
+            />
+            <span className="shrink-0 text-muted-foreground">
+              #{pullRequest.number}
+            </span>
+            <span className="min-w-0 truncate">{pullRequest.title}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function PullRequestsTotalRow({
+  entries,
+}: {
+  entries: readonly EnvironmentPullRequestEntry[];
+}) {
+  const pullRequests = entries.map((entry) => entry.pullRequest);
+  const summary = summarizePullRequests(pullRequests);
+  return (
+    <ThreadContextCardRow
+      leading={
+        <GithubFaviconIcon status={summary.checkStatus} className="size-3.5" />
+      }
+      label={
+        <span className="min-w-0 truncate" data-pull-requests-total="">
+          {summary.count} PRs
+          {summary.failingCount > 0 ? (
+            <>
+              {" · "}
+              <span className="text-destructive-text">
+                {summary.failingCount} failing
+              </span>
+            </>
+          ) : null}
+        </span>
+      }
+      title={pullRequests
+        .map(
+          (pullRequest) =>
+            `#${pullRequest.number} ${pullRequest.title} (${describePullRequestStatus(pullRequest)})`,
+        )
+        .join("\n")}
+      action={<PullRequestsTotalMenu entries={entries} />}
+    />
+  );
+}
+
 export function PullRequestContextCardRow({
+  threadId,
   environment,
 }: ExperimentalThreadContextCardProps) {
-  const show = useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
-  const environmentId = show ? (environment?.id ?? null) : null;
-  const { pullRequest } = useEnvironmentPullRequest(environmentId);
-  if (environmentId === null || pullRequest === null) return null;
-  return (
-    <PullRequestRow environmentId={environmentId} pullRequest={pullRequest} />
-  );
+  const enabled = useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
+  const entries = useThreadPullRequests({ threadId, environment }, { enabled });
+  if (entries.length > 1) return <PullRequestsTotalRow entries={entries} />;
+  return entries.map(({ environmentId, pullRequest }) => (
+    <PullRequestRow
+      key={environmentId}
+      environmentId={environmentId}
+      pullRequest={pullRequest}
+    />
+  ));
 }

@@ -183,6 +183,37 @@ export function getPullRequestGithubCheckStatus(
   }
 }
 
+export interface PullRequestsSummary {
+  count: number;
+  failingCount: number;
+  checkStatus: GithubCheckStatus | null;
+  label: string;
+}
+
+export function summarizePullRequests(
+  pullRequests: readonly PullRequest[],
+): PullRequestsSummary {
+  const statuses = pullRequests.map(getPullRequestGithubCheckStatus);
+  const failingCount = statuses.filter((status) => status === "failure").length;
+  const count = pullRequests.length;
+  return {
+    count,
+    failingCount,
+    checkStatus:
+      failingCount > 0
+        ? "failure"
+        : statuses.includes("pending")
+          ? "pending"
+          : statuses.includes("success")
+            ? "success"
+            : null,
+    label:
+      failingCount > 0
+        ? `${count} PRs · ${failingCount} failing`
+        : `${count} PRs`,
+  };
+}
+
 export function getPullRequestStateDisplay(
   pullRequest: PullRequest,
 ): PullRequestStateDisplay {

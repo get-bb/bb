@@ -8,8 +8,10 @@ import {
   screen,
 } from "@testing-library/react";
 import type { ExperimentalThreadContextSegmentReference } from "@get-bb/plugin-sdk/app";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EnvironmentPullRequest, PullRequest } from "../contract";
+import { PullRequestContextCardRow } from "./PullRequestContextCardRow";
 import {
   PullRequestSegmentAction,
   PullRequestSegmentSummary,
@@ -19,23 +21,48 @@ import {
 const sdk = vi.hoisted(() => ({
   rows: {} as Record<string, EnvironmentPullRequest>,
   settings: { showPullRequest: true } as Record<string, boolean> | undefined,
+  workEnvironmentIds: [] as string[],
+  readKeys: [] as string[][],
+  openUrl: vi.fn((_url: string) => true),
   mutate: vi.fn(async () => ({ message: "Merged" })),
   isPending: false,
 }));
 
 vi.mock("@get-bb/plugin-sdk/app", () => {
   return {
-    experimental_useRpcKeyedQuery: () => ({
-      data: sdk.rows,
-      error: null,
-      refetch: async () => {},
-    }),
+    experimental_useRpcKeyedQuery: (query: {
+      keys: string[];
+      enabled?: boolean;
+    }) => {
+      if (query.enabled !== false) sdk.readKeys.push(query.keys);
+      return { data: sdk.rows, error: null, refetch: async () => {} };
+    },
     experimental_useRpcMutation: () => ({
       mutate: sdk.mutate,
       isPending: sdk.isPending,
     }),
-    useBbNavigate: () => ({ openUrl: () => false }),
+    experimental_useThread: (threadId: string) =>
+      threadId === ""
+        ? { status: "notFound", thread: null }
+        : {
+            status: "ready",
+            thread: { workEnvironmentIds: sdk.workEnvironmentIds },
+          },
+    useBbNavigate: () => ({ openUrl: sdk.openUrl }),
     useSettings: () => ({ values: sdk.settings, isLoading: false }),
+    experimental_copyToClipboard: async () => true,
+    experimental_ThreadContextCardRow: ({
+      label,
+      action,
+    }: {
+      label: ReactNode;
+      action?: ReactNode;
+    }) => (
+      <div data-card-row="">
+        {label}
+        {action}
+      </div>
+    ),
   };
 });
 
@@ -88,13 +115,14 @@ const PARTS = {
 function renderPart(
   part: keyof typeof PARTS,
   segments: readonly ExperimentalThreadContextSegmentReference[] = [SELF],
+  environment: { id: string } | null = { id: "env_1" },
 ) {
   const Part = PARTS[part];
   return render(
     <Part
       threadId="thr_1"
       projectId="proj_1"
-      environment={{ id: "env_1" }}
+      environment={environment}
       segments={segments}
       isExpanded={false}
       onToggle={() => {}}
@@ -110,8 +138,124 @@ afterEach(() => {
   sdk.rows = {};
   sdk.settings = { showPullRequest: true };
   sdk.isPending = false;
+  sdk.workEnvironmentIds = [];
+  sdk.readKeys = [];
+  sdk.openUrl.mockClear();
   sdk.mutate.mockClear();
   window.localStorage.clear();
+});
+
+describe("pull request context segment of a thread that runs in no environment", () => {
+  const FAILING: PullRequest = {
+    ...PULL_REQUEST,
+    number: 129,
+    title: "Second layer",
+    url: "https://github.com/acme/bb/pull/129",
+    checks: {
+      state: "failing",
+      totalCount: 2,
+      passedCount: 1,
+      failedCount: 1,
+      pendingCount: 0,
+    },
+    attention: "checks_failed",
+  };
+  const input = { threadId: "thr_1", projectId: "proj_1", environment: null };
+
+  it("adds up the pull requests of its worktrees, says how many fail, and opens the one picked", async () => {
+    sdk.workEnvironmentIds = ["env_a", "env_b", "env_c"];
+    sdk.rows = {
+      env_a: { outcome: "available", pullRequest: PULL_REQUEST },
+      env_b: { outcome: "available", pullRequest: FAILING },
+      env_c: { outcome: "absent" },
+    };
+
+    expect(
+      renderHook(() => usePullRequestSegmentVisible(input)).result.current,
+    ).toBe(true);
+    const { container } = renderPart("summary", [SELF], null);
+    const trigger = screen.getByRole("button", {
+      name: "2 pull requests, 1 failing",
+    });
+    expect(trigger.textContent).toBe("2 PRs · 1 failing");
+    expect(container.querySelector(".fill-destructive")).not.toBeNull();
+    expect(renderPart("action", [SELF], null).container.textContent).toBe("");
+
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "#128Show pull request status in the prompt context banner",
+      "#129Second layer",
+    ]);
+    fireEvent.click(items[1] as HTMLElement);
+    expect(sdk.openUrl).toHaveBeenCalledWith(FAILING.url);
+  });
+
+  it("draws one total row in the thread context card for several pull requests, and the usual row for one", async () => {
+    sdk.workEnvironmentIds = ["env_a", "env_b"];
+    sdk.rows = {
+      env_a: { outcome: "available", pullRequest: PULL_REQUEST },
+      env_b: { outcome: "available", pullRequest: FAILING },
+    };
+    const several = render(<PullRequestContextCardRow {...input} />);
+    const rows = several.container.querySelectorAll("[data-card-row]");
+    expect(rows).toHaveLength(1);
+    expect(
+      several.container.querySelector("[data-pull-requests-total]")
+        ?.textContent,
+    ).toBe("2 PRs · 1 failing");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Pull requests" }), {
+      key: "Enter",
+    });
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "#128Show pull request status in the prompt context banner",
+      "#129Second layer",
+    ]);
+    fireEvent.click(items[0] as HTMLElement);
+    expect(sdk.openUrl).toHaveBeenCalledWith(PULL_REQUEST.url);
+    several.unmount();
+
+    sdk.rows = { env_a: { outcome: "available", pullRequest: PULL_REQUEST } };
+    const one = render(<PullRequestContextCardRow {...input} />);
+    expect(one.container.querySelectorAll("[data-card-row]")).toHaveLength(1);
+    expect(
+      one.container.querySelector("[data-pull-requests-total]"),
+    ).toBeNull();
+    expect(one.container.textContent).toContain("#128");
+  });
+
+  it("is the usual link, with its actions, when its worktrees have one pull request between them", () => {
+    sdk.workEnvironmentIds = ["env_a", "env_b"];
+    sdk.rows = {
+      env_a: { outcome: "available", pullRequest: PULL_REQUEST },
+      env_b: { outcome: "available", pullRequest: PULL_REQUEST },
+    };
+
+    const { container } = renderPart("summary", [SELF], null);
+    expect(container.textContent).toContain("PR #128");
+    expect(container.textContent).not.toContain("PRs");
+    renderPart("action", [SELF], null);
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    expect(sdk.mutate).toHaveBeenCalledWith({
+      environmentId: "env_a",
+      method: "merge",
+    });
+  });
+
+  it("is hidden when no worktree has a pull request, and when the setting is off", () => {
+    sdk.workEnvironmentIds = ["env_a"];
+    sdk.rows = { env_a: { outcome: "absent" } };
+    expect(
+      renderHook(() => usePullRequestSegmentVisible(input)).result.current,
+    ).toBe(false);
+
+    sdk.rows = { env_a: { outcome: "available", pullRequest: PULL_REQUEST } };
+    sdk.settings = { showPullRequest: false };
+    expect(
+      renderHook(() => usePullRequestSegmentVisible(input)).result.current,
+    ).toBe(false);
+  });
 });
 
 describe("pull request context segment", () => {
@@ -140,6 +284,39 @@ describe("pull request context segment", () => {
     rerender();
     expect(result.current).toBe(true);
     expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("reads the pull request of the thread's environment alone, whatever worktrees the thread also made", () => {
+    sdk.workEnvironmentIds = ["env_a", "env_b"];
+    sdk.rows = {
+      env_1: { outcome: "available", pullRequest: PULL_REQUEST },
+      env_a: { outcome: "available", pullRequest: PULL_REQUEST },
+      env_b: {
+        outcome: "available",
+        pullRequest: {
+          ...PULL_REQUEST,
+          number: 129,
+          url: "https://github.com/acme/bb/pull/129",
+        },
+      },
+    };
+
+    const { container } = renderPart("summary");
+    renderPart("action");
+    render(
+      <PullRequestContextCardRow
+        threadId="thr_1"
+        projectId="proj_1"
+        environment={{ id: "env_1" }}
+      />,
+    );
+
+    expect(container.textContent).toContain("PR #128");
+    expect(document.body.textContent).not.toContain("PRs");
+    expect(screen.getByRole("button", { name: "Merge" })).toBeTruthy();
+    expect(new Set(sdk.readKeys.map((keys) => keys.join(",")))).toEqual(
+      new Set(["env_1"]),
+    );
   });
 
   it("shows only when the thread's environment has a pull request", () => {

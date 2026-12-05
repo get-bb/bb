@@ -38,10 +38,16 @@ import {
   getPullRequestNextStep,
   isPullRequestAutoMergeOn,
   PULL_REQUEST_STATE_DISPLAY,
+  summarizePullRequests,
 } from "./display";
+import { GithubFaviconIcon } from "./GithubFaviconIcon";
 import { PullRequestNextStepLabel } from "./PullRequestNextStepLabel";
 import { PullRequestStatusPill } from "./PullRequestStatusPill";
-import { useEnvironmentPullRequest, usePullRequestActions } from "./queries";
+import {
+  usePullRequestActions,
+  useThreadPullRequests,
+  type EnvironmentPullRequestEntry,
+} from "./queries";
 
 const CHANGED_FILES_SEGMENT_KEY = "bb--git/changed-files";
 
@@ -58,17 +64,11 @@ export function useOpenUrlClick(
   };
 }
 
-function useThreadPullRequest(
-  environment: ExperimentalThreadContextSegmentInput["environment"],
-): PullRequest | null {
-  return useEnvironmentPullRequest(environment?.id ?? null).pullRequest;
-}
-
 export function usePullRequestSegmentVisible(
   input: ExperimentalThreadContextSegmentInput,
 ): boolean {
   const enabled = useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
-  return useThreadPullRequest(enabled ? input.environment : null) !== null;
+  return useThreadPullRequests(input, { enabled }).length > 0;
 }
 
 function shouldShowAttentionLabel(pullRequest: PullRequest): boolean {
@@ -329,24 +329,99 @@ function PullRequestAction({
   );
 }
 
-export function PullRequestSegmentSummary({
-  environment,
+export function PullRequestsMenu({
+  entries,
   segments,
-}: ExperimentalThreadContextSegmentProps) {
-  const pullRequest = useThreadPullRequest(environment);
-  if (pullRequest === null) return null;
-  return <PullRequestLink pullRequest={pullRequest} segments={segments} />;
+}: {
+  entries: readonly EnvironmentPullRequestEntry[];
+  segments: readonly ExperimentalThreadContextSegmentReference[];
+}) {
+  const navigate = useBbNavigate();
+  const summary = summarizePullRequests(
+    entries.map((entry) => entry.pullRequest),
+  );
+  const showLabel =
+    segments.length === 1 ||
+    (segments.length === 2 && segments.some(isChangedFilesSegment));
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`${summary.count} pull requests${summary.failingCount > 0 ? `, ${summary.failingCount} failing` : ""}`}
+          className={cn(
+            "flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring data-[state=open]:bg-state-active data-[state=open]:text-foreground",
+            CONTEXT_CARD_SEGMENT_CLASS,
+            "min-w-8 overflow-hidden",
+          )}
+        >
+          <GithubFaviconIcon status={summary.checkStatus} />
+          {showLabel ? (
+            <span className="min-w-0 truncate">
+              {summary.count} PRs
+              {summary.failingCount > 0 ? (
+                <>
+                  {" · "}
+                  <span className="text-destructive-text">
+                    {summary.failingCount} failing
+                  </span>
+                </>
+              ) : null}
+            </span>
+          ) : null}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        sideOffset={2}
+        mobileTitle="Pull requests"
+      >
+        {entries.map(({ pullRequest }) => (
+          <DropdownMenuItem
+            key={pullRequest.url}
+            textValue={`#${pullRequest.number} ${pullRequest.title}`}
+            onSelect={() => {
+              if (!navigate.openUrl(pullRequest.url)) {
+                window.open(pullRequest.url, "_blank", "noopener,noreferrer");
+              }
+            }}
+            className="flex max-w-80 items-center gap-2"
+          >
+            <PullRequestStatusPill pullRequest={pullRequest} className="h-4" />
+            <span className="shrink-0 text-muted-foreground">
+              #{pullRequest.number}
+            </span>
+            <span className="min-w-0 truncate">{pullRequest.title}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
-export function PullRequestSegmentAction({
-  environment,
-}: ExperimentalThreadContextSegmentProps) {
-  const pullRequest = useThreadPullRequest(environment);
-  if (environment === null || pullRequest === null) return null;
+export function PullRequestSegmentSummary(
+  props: ExperimentalThreadContextSegmentProps,
+) {
+  const entries = useThreadPullRequests(props);
+  const [only] = entries;
+  if (only === undefined) return null;
+  return entries.length === 1 ? (
+    <PullRequestLink pullRequest={only.pullRequest} segments={props.segments} />
+  ) : (
+    <PullRequestsMenu entries={entries} segments={props.segments} />
+  );
+}
+
+export function PullRequestSegmentAction(
+  props: ExperimentalThreadContextSegmentProps,
+) {
+  const entries = useThreadPullRequests(props);
+  const [only] = entries;
+  if (only === undefined || entries.length > 1) return null;
   return (
     <PullRequestAction
-      environmentId={environment.id}
-      pullRequest={pullRequest}
+      environmentId={only.environmentId}
+      pullRequest={only.pullRequest}
     />
   );
 }
