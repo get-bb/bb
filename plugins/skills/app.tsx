@@ -60,6 +60,23 @@ export default definePluginApp((app) => {
     title: "Skills",
     icon: "Zap",
     component: SkillsPanel,
+    experimental_usePageTitle({ subPath }) {
+      const page = parseSkillsPage(subPath);
+      if (page.kind === "not-found") return null;
+      const library = page.kind === "skill" || page.kind === "library";
+      const collection = library ? "My skills" : "Browse";
+      if (!("id" in page))
+        return { title: collection, windowTitle: collection + " · Skills" };
+      const label = page.id.split("/").at(-1) || page.id;
+      const root = "/plugins/bb--skills/" + PANEL_PATH;
+      return {
+        breadcrumbs: [
+          { label: collection, to: library ? root + "/" + MY_SKILLS : root },
+          { label },
+        ],
+        windowTitle: label + " · Skills",
+      };
+    },
     experimental_sidebar: SkillsSidebar,
   });
 });

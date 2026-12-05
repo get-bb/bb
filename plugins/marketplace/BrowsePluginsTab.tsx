@@ -1,3 +1,4 @@
+import { UrlLink } from "@get-bb/plugin-sdk/app";
 import {
   pluginBrowseShelves,
   type PluginBrowseShelf,
@@ -209,13 +210,13 @@ export function BrowsePluginsTab({
       <div className={cn("space-y-7 pb-8", TOOLS_PAGE_BAND_CLASSES)}>
         {shelfKey !== null ? (
           <div className="w-full space-y-2">
-            <a
+            <UrlLink
               href={marketplaceHref("", browseSearch)}
               className="-ml-1 inline-flex items-center gap-1 rounded-sm px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
               <Icon name="ChevronLeft" className="size-3" aria-hidden />
               Browse plugins
-            </a>
+            </UrlLink>
             {selectedShelf === undefined ? null : (
               <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold text-foreground">
                 <span className="inline-flex min-w-0 items-center gap-2">
@@ -376,12 +377,12 @@ function BrowseShelf({
                 "@min-[40rem]/resource-shelf:hidden",
             )}
           >
-            <a
+            <UrlLink
               href={marketplaceHref("", shelfParams.toString())}
               aria-label={`View all ${shelf.label}`}
             >
               View all
-            </a>
+            </UrlLink>
           </ResourceShelfAction>
         ) : undefined
       }

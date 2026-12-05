@@ -1,3 +1,4 @@
+import { UrlLink } from "@get-bb/plugin-sdk/app";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@bb/shared-ui/icon";
@@ -21,7 +22,7 @@ const PLUGIN_GUIDE_PATH = `/plugins/${PLUGIN_GUIDE_ID}/plugin-api`;
 export function OpenPluginGuideButton() {
   const queryClient = useQueryClient();
   const { plugins: client } = useSdk();
-  const guideLink = useRef<HTMLAnchorElement>(null);
+  const guideLink = useRef<HTMLSpanElement>(null);
   const [installTarget, setInstallTarget] =
     useState<CatalogInstallTarget | null>(null);
   const [installJobId, setInstallJobId] = useState<string | null>(null);
@@ -73,9 +74,9 @@ export function OpenPluginGuideButton() {
 
   return (
     <>
-      <a ref={guideLink} hidden href={PLUGIN_GUIDE_PATH}>
-        Plugin Guide
-      </a>
+      <UrlLink hidden href={PLUGIN_GUIDE_PATH}>
+        <span ref={guideLink}>Plugin Guide</span>
+      </UrlLink>
       <Button
         type="button"
         variant="link"

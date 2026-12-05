@@ -1,3 +1,4 @@
+import { UrlLink } from "@get-bb/plugin-sdk/app";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Carousel,
@@ -54,7 +55,7 @@ export function PluginMarketplaceByline({
             categoryId={entry.categoryId}
             className="size-3"
           />
-          <a
+          <UrlLink
             href={marketplaceHref(
               "",
               new URLSearchParams({
@@ -65,7 +66,7 @@ export function PluginMarketplaceByline({
             className="min-w-0 truncate rounded-sm underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-current focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             {entry.category}
-          </a>
+          </UrlLink>
         </span>
       )}
     </span>

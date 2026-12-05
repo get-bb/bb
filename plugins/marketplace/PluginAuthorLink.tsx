@@ -1,3 +1,4 @@
+import { UrlLink } from "@get-bb/plugin-sdk/app";
 import { useContext, type ReactNode } from "react";
 import type { PluginCatalogSearchEntry } from "./data";
 import { marketplaceHref, PanelLocation } from "./navigation";
@@ -20,7 +21,7 @@ export function PluginAuthorLink({
   const authorKey = pluginMarketplaceAuthorKey(entry);
   if (authorKey === null) return <>{children}</>;
   return (
-    <a
+    <UrlLink
       href={marketplaceHref(
         "author/" + encodeURIComponent(authorKey),
         search.toString(),
@@ -28,6 +29,6 @@ export function PluginAuthorLink({
       className={className}
     >
       {children}
-    </a>
+    </UrlLink>
   );
 }

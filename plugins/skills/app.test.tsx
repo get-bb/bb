@@ -105,3 +105,15 @@ it("edits via a seeded compose draft and returns to My skills after a confirmed 
     environmentId: null,
   });
 });
+
+it("keeps an encoded registry detail linked to its Browse ancestor", () => {
+  expect(
+    panel.experimental_usePageTitle?.({ subPath: "registry/a%2Fb%2Fc" }),
+  ).toEqual({
+    breadcrumbs: [
+      { label: "Browse", to: "/plugins/bb--skills/library" },
+      { label: "c" },
+    ],
+    windowTitle: "c · Skills",
+  });
+});

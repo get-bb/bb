@@ -15,6 +15,7 @@ import { TooltipProvider } from "@bb/shared-ui/tooltip";
 const openComposer = vi.fn<(seed: string | undefined) => void>();
 
 vi.mock("@get-bb/plugin-sdk/app", () => ({
+  UrlLink: "a",
   useBbNavigate: () => ({}),
   useSdk: () => ({}),
   experimental_NewThreadComposer: ({

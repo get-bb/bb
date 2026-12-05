@@ -1,3 +1,4 @@
+import { UrlLink } from "@get-bb/plugin-sdk/app";
 import { usePluginCollectionParams } from "./usePluginCollectionParams";
 import { useMemo } from "react";
 import { Icon } from "@bb/shared-ui/icon";
@@ -133,13 +134,13 @@ export function PluginAuthorPage({
     >
       <div className={cn("space-y-6 pb-8", TOOLS_PAGE_BAND_CLASSES)}>
         <div className="w-full space-y-2">
-          <a
+          <UrlLink
             href={marketplaceHref("", browseSearch)}
             className="-ml-1 inline-flex items-center gap-1 rounded-sm px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <Icon name="ChevronLeft" className="size-3" aria-hidden />
             Browse plugins
-          </a>
+          </UrlLink>
           {author === null ? null : (
             <div className="flex items-center gap-3">
               <PluginAuthorAvatar

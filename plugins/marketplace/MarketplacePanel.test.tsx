@@ -34,6 +34,7 @@ const sdk = {
   },
 };
 vi.mock("@get-bb/plugin-sdk/app", () => ({
+  UrlLink: "a",
   useSdk: () => sdk,
   useBbNavigate: () => navigate,
 }));

@@ -8,6 +8,7 @@ import {
 import { useNavigate } from "react-router-dom";
 
 vi.mock("@get-bb/plugin-sdk/app", () => ({
+  UrlLink: "a",
   useSdk: () =>
     createBrowserBbSdk({ fetch: (input, init) => fetch(input, init) }),
   useBbNavigate: () => {

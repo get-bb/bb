@@ -1,3 +1,4 @@
+import { UrlLink } from "@get-bb/plugin-sdk/app";
 import { useState, useRef } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -53,7 +54,7 @@ function MarketplacePage({
   const plugins = usePluginList({ enabled: true });
   useInstallJobMonitor();
   const removal = usePluginRemoval();
-  const sourceLink = useRef<HTMLAnchorElement>(null);
+  const sourceLink = useRef<HTMLSpanElement>(null);
   const [install, setInstall] = useState<CatalogInstallTarget | null>(null);
   const uninstall = (entry: PluginCatalogSearchEntry) => {
     const match = plugins.data?.find(
@@ -132,9 +133,9 @@ function MarketplacePage({
   return (
     <div className="flex h-full min-h-0 flex-col">
       {page}
-      <a href="/plugins?view=installed&add=source" ref={sourceLink} hidden>
-        Install from source
-      </a>
+      <UrlLink href="/plugins?view=installed&add=source" hidden>
+        <span ref={sourceLink}>Install from source</span>
+      </UrlLink>
       <PluginRemovalDialog removal={removal} />
       <CatalogInstallDialog
         open={install !== null}
