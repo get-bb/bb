@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { matchPath, useLocation } from "react-router-dom";
 import { AppPageHeader } from "@/components/layout/AppPageHeader";
 import { SettingsSidebarContent } from "@/components/settings/SettingsSidebar";
+import type { PluginSettingsEntry } from "@/components/settings/plugin-settings-entries";
 import type { SettingsSearchCondition } from "@/components/settings/settings-search";
 import {
   SETTINGS_NAV_SECTIONS,
@@ -51,6 +52,33 @@ const STORY_SEARCH_CONDITIONS: ReadonlySet<SettingsSearchCondition> = new Set([
   "performanceDiagnostics",
 ]);
 
+const STORY_PLUGIN_ENTRIES: readonly PluginSettingsEntry[] = [
+  {
+    hasSettingsForm: true,
+    icon: "Layers",
+    id: "account-pool",
+    label: "Account Pooler [Experimental]",
+  },
+  {
+    hasSettingsForm: true,
+    icon: "GitPullRequest",
+    id: "github-pr-status",
+    label: "GitHub PR Status",
+  },
+  {
+    hasSettingsForm: true,
+    icon: "Cloud",
+    id: "environment-modal-sandbox",
+    label: "Modal Sandbox [Experimental]",
+  },
+  {
+    hasSettingsForm: true,
+    icon: "ArchiveRestore",
+    id: "storage-retention",
+    label: "Storage & retention [Experimental]",
+  },
+];
+
 export function SettingsStoryChrome({
   activeSection,
   children,
@@ -81,7 +109,7 @@ export function SettingsStoryChrome({
           navigation={{
             activePluginId: null,
             activeSection: resolvedActiveSection,
-            pluginEntries: [],
+            pluginEntries: STORY_PLUGIN_ENTRIES,
             sections: SETTINGS_NAV_SECTIONS,
           }}
           onResizeMouseDown={() => {}}
