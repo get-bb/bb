@@ -118,7 +118,7 @@ export const browserSuite = (engine: Engine) =>
         .waitFor();
       await ada.goto(`${platform.url}/setup/${platform.setupToken}`);
       await ada
-        .getByRole("heading", { name: "Create the owner account" })
+        .getByRole("heading", { name: "Set up this workspace" })
         .waitFor();
       await fillAndSubmit(ada, "Ada", "ada@example.com");
       await signedInAs(ada, "Ada (owner)");
@@ -127,6 +127,10 @@ export const browserSuite = (engine: Engine) =>
       expect(new URL(ada.url()).pathname).toBe("/a/hello/");
       const frame = ada.frameLocator("iframe.app-frame");
       await frame.getByText("You are Ada (owner).").waitFor();
+      await frame.getByLabel("New greeting").press("Control+k");
+      await ada.getByRole("combobox").fill("Hello");
+      await ada.getByRole("option").first().waitFor();
+      await ada.keyboard.press("Escape");
       expect(await frame.locator("#greeting").textContent()).toBe("Hello");
 
       await frame.getByLabel("New greeting").fill("Good morning");
@@ -422,6 +426,7 @@ export const browserSuite = (engine: Engine) =>
         .locator("#greeting")
         .waitFor();
       expect(await entries(page)).toEqual([
+        { name: "Home", open: false },
         ...appNames.map((name) => ({ name, open: name === "Hello" })),
         { name: "Settings", open: false },
         { name: "Ada (owner)", open: false },
@@ -440,18 +445,19 @@ export const browserSuite = (engine: Engine) =>
       // Settings: bb box's own, with Members in it.
       await rail(page, "Settings").click();
       await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
-      await page.getByRole("heading", { name: "Members", level: 2 }).waitFor();
-      expect(new URL(page.url()).pathname).toBe("/settings");
+      await page.getByRole("heading", { name: "People", level: 2 }).waitFor();
+      expect(new URL(page.url()).pathname).toBe("/settings/members");
       expect((await entries(page)).filter((entry) => entry.open)).toEqual([
         { name: "Settings", open: true },
       ]);
-      // The workspace's first page is its first app on the rail, its query and fragment kept.
+      // The workspace opens on Home, its query and fragment kept.
       await page.goto(`${platform.url}/?x=1#y`);
-      await expect.poll(() => new URL(page.url()).pathname).toBe("/a/door/");
+      await rail(page, "Home").waitFor();
+      expect(new URL(page.url()).pathname).toBe("/");
       expect(new URL(page.url()).search).toBe("?x=1");
       expect(new URL(page.url()).hash).toBe("#y");
       expect((await entries(page)).filter((entry) => entry.open)).toEqual([
-        { name: "Door", open: true },
+        { name: "Home", open: true },
       ]);
       // No counts and no badges: an entry is its icon and nothing else.
       const nav_ = page.getByRole("navigation", { name: "Apps" });
@@ -507,7 +513,7 @@ export const browserSuite = (engine: Engine) =>
     test("the rail by keyboard: Tab reaches each entry with its focus shown, Enter opens it", async () => {
       const page = await ada.context().newPage();
       await page.goto(`${platform.url}/settings`);
-      await page.getByRole("heading", { name: "Members" }).waitFor();
+      await page.getByRole("heading", { name: "People" }).waitFor();
       await rail(page, appNames.at(-1)!).waitFor();
       const focused = () =>
         page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
@@ -543,7 +549,7 @@ export const browserSuite = (engine: Engine) =>
       await page.keyboard.press("Enter");
       await expect
         .poll(() => new URL(page.url()).pathname, { timeout: 60_000 })
-        .toBe("/settings");
+        .toBe("/settings/members");
       await tabTo("Ada (owner)");
       expect(await ringed()).toBe(true);
       await page.keyboard.press("Enter");
@@ -577,6 +583,7 @@ export const browserSuite = (engine: Engine) =>
       await rail(page, appNames.at(-1)!).waitFor();
       // The same entries, in a row across the foot of the screen, under the page.
       expect((await entries(page)).map((entry) => entry.name)).toEqual([
+        "Home",
         ...appNames,
         "Settings",
         "Ada (owner)",
@@ -605,13 +612,15 @@ export const browserSuite = (engine: Engine) =>
       bea.on("console", (message) => said.push(message.text()));
       await bea.frameLocator("iframe.app-frame").locator("#count").waitFor();
       await rail(ada, "Settings").click();
-      await ada.getByRole("button", { name: "Remove Bea" }).click();
+      await ada.getByRole("button", { name: "More actions for Bea" }).click();
+      await ada.getByRole("menuitem", { name: "Remove" }).click();
       // Asked first; Cancel leaves her in, Remove takes her out.
       const asked = ada.getByRole("alertdialog", { name: "Remove Bea?" });
       await asked.getByRole("button", { name: "Cancel" }).click();
       await asked.waitFor({ state: "hidden" });
       expect(said).not.toContain("hello: connection signed-out");
-      await ada.getByRole("button", { name: "Remove Bea" }).click();
+      await ada.getByRole("button", { name: "More actions for Bea" }).click();
+      await ada.getByRole("menuitem", { name: "Remove" }).click();
       await asked.getByRole("button", { name: "Remove" }).click();
       await bea
         .getByRole("heading", { name: "Sign in" })

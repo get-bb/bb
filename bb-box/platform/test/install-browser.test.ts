@@ -91,11 +91,8 @@ describe.runIf(engines.includes("chromium"))("an open shell", () => {
       with: ["watcher"],
     });
     expect(removed.status).toBe(200);
-    await page.waitForURL((url) => url.pathname === "/a/drawn/");
-    await page
-      .frameLocator("iframe.app-frame")
-      .getByRole("heading", { name: "Drawn again 2" })
-      .waitFor();
+    await page.waitForURL((url) => url.pathname === "/");
+    await page.getByRole("heading", { name: "Recent" }).waitFor();
     await rail(page)
       .getByRole("link", { name: "Notes", exact: true })
       .waitFor({ state: "detached" });

@@ -23,6 +23,8 @@ import {
   type Op,
 } from "@bb-box/agents-plugin";
 
+import { workspaceItems } from "@bb-box/app-kit";
+
 type Json = Record<string, unknown>;
 
 /** The bundles a grant refers to: reading and writing are any member's, `admin` the owner's. */
@@ -279,32 +281,43 @@ const eventOf = (events: readonly string[], marked: boolean) => ({
 /** The catalog of `name`, from these operations. */
 export const catalogOf = (name: string, ops: readonly CatalogOp[]) => ({
   name,
+  description: "A coding agent on the server. Work in threads with your team.",
   permissions: PERMISSIONS,
-  operations: Object.fromEntries(
-    [...ops]
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((op) => [
-        op.name,
-        {
-          kind: op.kind === "write" ? "mutation" : "query",
-          // Shaped for this one page, which is served from the same app: an API only grows, and
-          // these are not one to keep.
-          visibility: "private",
-          permission:
-            op.allow === "owner"
-              ? "admin"
-              : op.kind === "write"
-                ? "write"
-                : "read",
-          input: lower(JSON.parse(JSON.stringify(op.input))),
-          output: lower(JSON.parse(JSON.stringify(op.output))),
-          errors: ERROR_NAMES,
-          ...(LARGE_INPUTS[op.name] === undefined
-            ? {}
-            : { maxInputBytes: LARGE_INPUTS[op.name] }),
-        },
-      ]),
-  ),
+  operations: {
+    "items.list": {
+      kind: "query",
+      visibility: "public",
+      permission: "read",
+      input: { type: "object", properties: {} },
+      output: workspaceItems.json,
+      errors: ERROR_NAMES,
+    },
+    ...Object.fromEntries(
+      [...ops]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((op) => [
+          op.name,
+          {
+            kind: op.kind === "write" ? "mutation" : "query",
+            // Shaped for this one page, which is served from the same app: an API only grows, and
+            // these are not one to keep.
+            visibility: "private",
+            permission:
+              op.allow === "owner"
+                ? "admin"
+                : op.kind === "write"
+                  ? "write"
+                  : "read",
+            input: lower(JSON.parse(JSON.stringify(op.input))),
+            output: lower(JSON.parse(JSON.stringify(op.output))),
+            errors: ERROR_NAMES,
+            ...(LARGE_INPUTS[op.name] === undefined
+              ? {}
+              : { maxInputBytes: LARGE_INPUTS[op.name] }),
+          },
+        ]),
+    ),
+  },
   topics: Object.fromEntries(
     Object.entries(TOPICS).map(([topic, { keys, marked, events }]) => [
       topic,

@@ -17,6 +17,7 @@ and push it to the box with git. Only the workspace's owner can install an app.
 
 ```
 app.json        the manifest: id, name, how the backend starts, where the page is
+icon.svg        the app's icon in the workspace rail, Home and search
 api.json        the API the backend serves: operations, their schemas, permissions, errors
 server.js       the backend, run by the box with Node 24
 public/         the page: static files with an index.html
@@ -28,6 +29,7 @@ public/         the page: static files with an index.html
 {
   "id": "notes",
   "name": "Notes",
+  "icon": "icon.svg",
   "backend": { "start": "node server.js" },
   "frontend": { "dir": "public" },
   "api": "api.json",

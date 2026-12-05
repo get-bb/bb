@@ -119,6 +119,7 @@ export interface MachineRow {
   readonly token_hash: string | null;
   readonly home: string | null;
   readonly hello: string | null;
+  readonly changed_at: number | null;
   readonly created_at: number;
 }
 
@@ -162,6 +163,13 @@ export class Store extends Context.Service<Store, StoreShape>()(
           const db = new DatabaseSync(file, { timeout: 5000 });
           db.exec("pragma journal_mode = wal;");
           db.exec(schema);
+          if (
+            !db
+              .prepare("pragma table_info(machine)")
+              .all()
+              .some((c) => c.name === "changed_at")
+          )
+            db.exec("alter table machine add column changed_at integer");
           // A pairing table from before `address`: its rows count under no address.
           const columns = db
             .prepare("pragma table_info(pairing)")

@@ -17,6 +17,7 @@ export function CardGrid({ children }: { readonly children: ReactNode }) {
 export function AppCard({
   icon,
   name,
+  headEnd,
   description,
   foot,
   href,
@@ -26,6 +27,8 @@ export function AppCard({
 }: {
   readonly icon: ReactNode;
   readonly name: string;
+  /** An action after the name, on a non-link card. */
+  readonly headEnd?: ReactNode;
   readonly description?: ReactNode;
   readonly foot?: ReactNode;
   readonly href?: string;
@@ -39,6 +42,7 @@ export function AppCard({
           {icon}
         </span>
         <span className="bbx-app-name">{name}</span>
+        {headEnd}
       </div>
       {description !== undefined && (
         <div className="bbx-app-text">{description}</div>

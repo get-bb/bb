@@ -2,6 +2,7 @@ import { Avatar } from "@astryxdesign/core/Avatar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -9,7 +10,12 @@ import {
   ConfirmDialog,
   CopyLine,
   Group,
-  ListRow,
+  Card,
+  Sidebar,
+  SidebarLayout,
+  SidebarLink,
+  SidebarSection,
+  WorkspaceFoot,
   Mark,
   Page,
   Refusal,
@@ -45,7 +51,17 @@ import { ApprovePage, approveInPath } from "./Approve.tsx";
 import { CardPage } from "./Card.tsx";
 import { ClientsSection } from "./Clients.tsx";
 import { whileShown } from "./held.ts";
-import { GithubIcon } from "./icons.tsx";
+import { Home, WorkspaceSearch, useDirectory } from "./Home.tsx";
+import {
+  GithubIcon,
+  SearchIcon,
+  MembersIcon,
+  AppsIcon,
+  KeyIcon,
+  McpIcon,
+  BackIcon,
+  ForwardIcon,
+} from "./icons.tsx";
 import { TokensSection } from "./Tokens.tsx";
 import { PhoneBar, Rail, usePhone } from "./Rail.tsx";
 
@@ -103,7 +119,7 @@ export const appInPath = (address: string) => {
 const here = () => location.href.slice(location.origin.length);
 
 /** bb box's own settings, at their own address. */
-const settingsPath = "/settings";
+const settingsPath = "/settings/sign-in";
 
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -282,16 +298,19 @@ function SignedOut({
 
   const title =
     state.signUp === "setup"
-      ? "Create the owner account"
+      ? "Set up this workspace"
       : state.signUp === "invitation"
         ? `Join ${state.workspace}`
         : "Sign in";
 
   return (
-    <CardPage>
-      <Heading level={1} justify="center">
-        {title}
-      </Heading>
+    <CardPage setup={state.signUp === "setup"}>
+      <h1>{title}</h1>
+      {state.signUp === "closed" && back === undefined && (
+        <p className="entry-lead">
+          With your email and password{state.github ? ", or with GitHub" : ""}.
+        </p>
+      )}
       {back !== undefined && state.signUp === "closed" && (
         <Text
           as="p"
@@ -313,7 +332,7 @@ function SignedOut({
           justify="center"
           className="lead"
         >
-          You will own this workspace.
+          Make the owner’s account. You can invite the others next.
         </Text>
       )}
       {notice !== undefined && (
@@ -330,11 +349,10 @@ function SignedOut({
           />
         </div>
       )}
-      <form onSubmit={submit}>
+      <form id="account-form" onSubmit={submit}>
         {signingUp && (
           <TextInput
             label="Name"
-            isLabelHidden
             placeholder="Name"
             htmlName="name"
             autoComplete="name"
@@ -345,8 +363,7 @@ function SignedOut({
         )}
         <TextInput
           label="Email"
-          isLabelHidden
-          placeholder="Email"
+          placeholder="you@example.com"
           htmlName="email"
           type="email"
           autoComplete="email"
@@ -359,8 +376,7 @@ function SignedOut({
         />
         <TextInput
           label="Password"
-          isLabelHidden
-          placeholder="Password"
+          description={signingUp ? "At least 8 characters." : undefined}
           htmlName="password"
           type="password"
           autoComplete={signingUp ? "new-password" : "current-password"}
@@ -376,16 +392,28 @@ function SignedOut({
             collapsible={false}
           />
         )}
+        {state.signUp !== "setup" && (
+          <Button
+            label={signingUp ? "Create account" : "Sign in"}
+            type="submit"
+            variant="primary"
+            width="100%"
+            isLoading={busy}
+          />
+        )}
+      </form>
+      {state.signUp === "setup" && (
         <Button
-          label={signingUp ? "Create account" : "Sign in"}
-          type="submit"
+          label="Create account"
           variant="primary"
-          width="100%"
+          type="submit"
+          form="account-form"
           isLoading={busy}
         />
-      </form>
+      )}
       {state.github && (
         <div className="stack alternate">
+          <span className="or">or</span>
           <Button
             label="Continue with GitHub"
             icon={<GithubIcon />}
@@ -413,26 +441,34 @@ function Workspace({
   /** The list's version as last read: it changes each time an app is installed, replaced or removed. */
   const [appsVersion, setAppsVersion] = useState<string | undefined>(undefined);
   const [location_, setLocation] = useState(here);
-  /** Whether the shell is at `/`, the workspace's first page, which opens once the apps are known. */
-  const [atFirst, setAtFirst] = useState(() => location.pathname === "/");
+  const [search, setSearch] = useState(false);
+  const openSearch = useCallback(() => setSearch(true), []);
+  const home = location.pathname === "/";
+  const directory = useDirectory(
+    apps,
+    search ? "search" : home ? "home" : undefined,
+    onSignedOut,
+  );
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === "k"
+      ) {
+        e.preventDefault();
+        setSearch((was) => !was);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   const phone = usePhone();
   /** The apps of the list as it was last drawn: a removed one is told from one that never was. */
   const known = useRef<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
-    // The workspace's first page is its first app with a frontend, or Settings when there is
-    // none; its query and fragment as written, a bare `?` or `#` included, as `here()` reads them.
-    const opened = (apps: AppInfo[]) => {
-      setApps(apps);
-      if (location.pathname !== "/") return setAtFirst(false);
-      const first = apps[0];
-      const path =
-        (first === undefined ? settingsPath : `/a/${first.id}/`) +
-        location.href.slice(location.origin.length + location.pathname.length);
-      history.replaceState(null, "", path);
-      setLocation(path);
-      setAtFirst(false);
-    };
     // The list follows the apps as they are installed, replaced and removed: each read after
     // the first waits until the list is another than the one drawn.
     const stop = new AbortController();
@@ -450,14 +486,12 @@ function Workspace({
                   api.apps(version, signal),
                 );
           if (page === undefined) continue;
-          if (first) opened(page.apps);
-          else if (page.version !== version) setApps(page.apps);
+          if (first || page.version !== version) setApps(page.apps);
           first = false;
           version = page.version;
           setAppsVersion(page.version);
         } catch (failure) {
           if (stop.signal.aborted) return;
-          if (first) opened([]);
           first = false;
           // Signed out: the frames and the next page say so; the list is not followed.
           if (failure instanceof CallFailed && failure.status === 401) return;
@@ -491,8 +525,7 @@ function Workspace({
       known.current.has(shownNow.id) &&
       !ids.has(shownNow.id)
     ) {
-      const first = apps[0];
-      navigate(first === undefined ? settingsPath : `/a/${first.id}/`, true);
+      navigate("/", true);
     }
     known.current = ids;
   }, [apps, navigate]);
@@ -524,9 +557,23 @@ function Workspace({
     <div className="shell" data-phone={phone ? "" : undefined}>
       {!phone && <Rail {...rail} />}
       <main className="sheet">
-        {atFirst ? null : shown === undefined ? (
+        {home ? (
+          <Home
+            me={me}
+            apps={apps}
+            directory={directory}
+            go={go}
+            search={openSearch}
+          />
+        ) : shown === undefined ? (
           <Sheet>
             <SettingsPage
+              go={go}
+              search={openSearch}
+              page={
+                new URL(location_, "http://shell").pathname.split("/")[2] ??
+                "members"
+              }
               me={me}
               apps={apps}
               appsVersion={appsVersion}
@@ -556,48 +603,149 @@ function Workspace({
             me={me}
             path={shown.path}
             onNavigate={navigate}
+            onSearch={openSearch}
             onOpen={openApp}
             onSignedOut={onSignedOut}
           />
         )}
       </main>
+      <WorkspaceSearch
+        apps={apps}
+        directory={directory}
+        go={go}
+        open={search}
+        setOpen={setSearch}
+      />
       {phone && <PhoneBar {...rail} />}
     </div>
   );
 }
 
 /**
- * bb box's own settings: one page of sections, each a component of its own with its heading.
+ * bb box's own settings, each page reached by its sidebar link.
  * Members, Tokens and MCP clients for everyone; Apps for the owner only.
  */
 function SettingsPage({
   me,
   apps,
   appsVersion,
+  go,
+  search,
+  page,
   githubNotice,
   onSignedOut,
 }: {
   me: Me;
   apps: AppInfo[];
+  go: (path: string) => void;
+  search: () => void;
+  page: string;
   appsVersion: string | undefined;
   githubNotice: string | undefined;
   onSignedOut: () => void;
 }) {
+  const pages = [
+    { id: "members", label: "Members", Icon: MembersIcon },
+    ...(me.me.role === "owner"
+      ? [{ id: "apps", label: "Apps", Icon: AppsIcon }]
+      : []),
+    { id: "sign-in", label: "Sign-in", Icon: GithubIcon },
+    { id: "tokens", label: "Tokens", Icon: KeyIcon },
+    { id: "mcp-clients", label: "MCP clients", Icon: McpIcon },
+  ];
+  const links = pages.map(({ id, label, Icon }) => (
+    <SidebarLink
+      key={id}
+      href={`/settings/${id}`}
+      current={id === page}
+      label={label}
+      icon={<Icon />}
+      onClick={(e) => {
+        e.preventDefault();
+        go(`/settings/${id}`);
+      }}
+    />
+  ));
   return (
-    <Page title="Settings" description={me.workspace.name}>
-      <MembersSection me={me} onSignedOut={onSignedOut} />
-      {me.me.role === "owner" && (
-        <AppsSection
-          me={me}
-          rail={apps}
-          appsVersion={appsVersion}
-          onSignedOut={onSignedOut}
-        />
-      )}
-      <SignInSection notice={githubNotice} onSignedOut={onSignedOut} />
-      <TokensSection me={me} onSignedOut={onSignedOut} />
-      <ClientsSection me={me} onSignedOut={onSignedOut} />
-    </Page>
+    <SidebarLayout
+      sidebar={
+        <Sidebar
+          label="Settings pages"
+          top={
+            <>
+              <SidebarLink
+                label="Search"
+                icon={<SearchIcon />}
+                onClick={search}
+                quiet
+              />
+              <button
+                className="history"
+                aria-label="Back"
+                onClick={() => history.back()}
+              >
+                <BackIcon />
+              </button>
+              <button
+                className="history"
+                aria-label="Forward"
+                onClick={() => history.forward()}
+              >
+                <ForwardIcon />
+              </button>
+            </>
+          }
+          foot={
+            <WorkspaceFoot
+              workspace={me.workspace.name}
+              app="Settings"
+              href="/settings/members"
+              current
+            />
+          }
+        >
+          <SidebarSection>{links}</SidebarSection>
+        </Sidebar>
+      }
+    >
+      <Page title="Settings" wide={page === "apps"}>
+        <select
+          className="settings-mobile"
+          aria-label="Settings page"
+          value={page}
+          onChange={(e) => go("/settings/" + e.target.value)}
+        >
+          {pages.map((p) => (
+            <option value={p.id} key={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+        {page === "members" && (
+          <MembersSection me={me} onSignedOut={onSignedOut} />
+        )}
+        {page === "apps" && me.me.role === "owner" && (
+          <AppsSection
+            me={me}
+            rail={apps}
+            appsVersion={appsVersion}
+            onSignedOut={onSignedOut}
+          />
+        )}
+        {page === "sign-in" && (
+          <SignInSection notice={githubNotice} onSignedOut={onSignedOut} />
+        )}
+        {page === "tokens" && (
+          <TokensSection me={me} onSignedOut={onSignedOut} />
+        )}
+        {page === "mcp-clients" && (
+          <ClientsSection me={me} onSignedOut={onSignedOut} />
+        )}
+        {!pages.some((p) => p.id === page) && (
+          <p>This settings page is not available.</p>
+        )}
+      </Page>
+    </SidebarLayout>
   );
 }
 
@@ -631,8 +779,7 @@ function SignInSection({
     api.waysIn().then(setWays, failed);
   }, [failed]);
 
-  if (ways === undefined || (!ways.githubOffered && ways.github === null))
-    return null;
+  if (ways === undefined) return <Refusal>{error}</Refusal>;
 
   const connect = async () => {
     setError(undefined);
@@ -660,32 +807,34 @@ function SignInSection({
               : "None: you sign in with GitHub."
           }
         />
-        <Row
-          title="GitHub"
-          description={
-            ways.github === null
-              ? "Not connected."
-              : `Connected${ways.github.login === null ? "" : ` as @${ways.github.login}`}.${ways.password ? "" : " It is your only way in, so it stays connected."}`
-          }
-          end={
-            ways.github !== null ? (
-              <Button
-                size="sm"
-                label="Disconnect"
-                isDisabled={!ways.password}
-                onClick={() => setDisconnecting(true)}
-              />
-            ) : (
-              <Button
-                size="sm"
-                label="Connect GitHub"
-                icon={<GithubIcon />}
-                isLoading={leaving}
-                onClick={() => void connect()}
-              />
-            )
-          }
-        />
+        {(ways.githubOffered || ways.github) && (
+          <Row
+            title="GitHub"
+            description={
+              ways.github === null
+                ? "Not connected."
+                : `Connected${ways.github.login === null ? "" : ` as @${ways.github.login}`}.${ways.password ? "" : " It is your only way in, so it stays connected."}`
+            }
+            end={
+              ways.github !== null ? (
+                <Button
+                  size="sm"
+                  label="Disconnect"
+                  isDisabled={!ways.password}
+                  onClick={() => setDisconnecting(true)}
+                />
+              ) : (
+                <Button
+                  size="sm"
+                  label="Connect GitHub"
+                  icon={<GithubIcon />}
+                  isLoading={leaving}
+                  onClick={() => void connect()}
+                />
+              )
+            }
+          />
+        )}
       </Group>
       <Refusal>{error}</Refusal>
       <ConfirmDialog
@@ -807,81 +956,98 @@ function MembersSection({
   }, [version, link]);
 
   return (
-    <Section title="Members" description="Everyone in this workspace.">
-      {(error ?? unfollowed) && (
-        <Banner
-          status="error"
-          role="alert"
-          title={error ?? unfollowed}
-          collapsible={false}
-        />
-      )}
-      <Group title="People" list>
-        {members.map((person) => (
-          <ListRow
-            key={person.id}
-            start={<Avatar name={person.name} size="sm" tooltip={false} />}
-            name={person.name}
-            lines={[person.email]}
-            end={
-              <>
-                <Mark>{person.role === "owner" ? "Owner" : "Member"}</Mark>
-                {isOwner && person.role === "owner" && (
-                  <span className="remove-gap" />
-                )}
-                {isOwner && person.role !== "owner" && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    width={84}
-                    label={`Remove ${person.name}`}
-                    onClick={() => setRemoving(person)}
-                  >
-                    Remove
-                  </Button>
-                )}
-              </>
-            }
+    <>
+      <Section
+        title="People"
+        description={`Everyone in ${me.workspace.name}. Removing someone ends everything they have open.`}
+      >
+        {(error ?? unfollowed) && (
+          <Banner
+            status="error"
+            role="alert"
+            title={error ?? unfollowed}
+            collapsible={false}
           />
-        ))}
-      </Group>
-      {isOwner && (
-        <Group title="Invite">
-          <Row
-            title="Invitation link"
-            description="Whoever opens it can make an account here. It works once."
-            end={
-              <Button
-                size="sm"
-                label="Create an invitation link"
-                // Not a clickAction: a busy button is named by an aria-label, which a
-                // search for the invitation link's field by its label would also find.
-                onClick={() =>
-                  act(async () => {
-                    const { token, path } = await api.invite();
-                    setLink({
-                      url: location.origin + path,
-                      token,
-                      used: false,
-                    });
-                  })
+        )}
+        <ul className="bbx-card members-list" aria-label="People" role="list">
+          {members.map((person) => (
+            <li key={person.id}>
+              <Row
+                strong
+                start={<Avatar name={person.name} size="sm" tooltip={false} />}
+                title={
+                  <>
+                    <span>{person.name}</span>{" "}
+                    {person.id === me.me.id && <Mark>You</Mark>}
+                  </>
+                }
+                description={person.email}
+                end={
+                  <>
+                    <span className="member-role">
+                      {person.role === "owner" ? "Owner" : "Member"}
+                    </span>
+                    {isOwner && person.role !== "owner" && (
+                      <MoreMenu
+                        size="sm"
+                        label={`More actions for ${person.name}`}
+                        items={[
+                          {
+                            label: "Remove",
+                            onClick: () => setRemoving(person),
+                          },
+                        ]}
+                      />
+                    )}
+                  </>
                 }
               />
-            }
-          />
-          {link && !link.used && (
-            <UnderRow>
-              <CopyLine label="Invitation link" value={link.url} />
-            </UnderRow>
-          )}
-          {link?.used && (
-            <UnderRow>
-              <Text as="p" type="body" color="secondary">
-                This link has been used. Create another to invite someone else.
-              </Text>
-            </UnderRow>
-          )}
-        </Group>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      {isOwner && (
+        <Section
+          title="Invite"
+          end={
+            <Button
+              size="sm"
+              label="Create an invitation link"
+              // Not a clickAction: a busy button is named by an aria-label, which a
+              // search for the invitation link's field by its label would also find.
+              onClick={() =>
+                act(async () => {
+                  const { token, path } = await api.invite();
+                  setLink({
+                    url: location.origin + path,
+                    token,
+                    used: false,
+                  });
+                })
+              }
+            />
+          }
+        >
+          <Card>
+            <Row
+              title="Invitation link"
+              description="Whoever opens it can make an account here. It works once."
+            />
+            {link && !link.used && (
+              <UnderRow>
+                <CopyLine label="Invitation link" value={link.url} />
+              </UnderRow>
+            )}
+            {link?.used && (
+              <UnderRow>
+                <Text as="p" type="body" color="secondary">
+                  This link has been used. Create another to invite someone
+                  else.
+                </Text>
+              </UnderRow>
+            )}
+          </Card>
+        </Section>
       )}
       <ConfirmDialog
         open={removing !== undefined}
@@ -900,6 +1066,6 @@ function MembersSection({
         }}
         onClose={() => setRemoving(undefined)}
       />
-    </Section>
+    </>
   );
 }

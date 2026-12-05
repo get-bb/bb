@@ -44,7 +44,7 @@ try {
       })),
     );
     const page = await context.newPage();
-    await page.goto(`${platform.url}/settings`);
+    await page.goto(`${platform.url}/settings/apps`);
     await page.locator('[data-app-row="shouter"]').waitFor();
     await page
       .getByRole("heading", { name: "Apps", exact: true })

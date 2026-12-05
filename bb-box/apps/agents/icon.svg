@@ -1,12 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <!-- Agents in the shell's rail: its mark's "AG" (agents/apps/web/public/mark.svg), drawn in
-       ink without the square, light and dark. -->
-  <style>
-    * { stroke: #1b1b1b; }
-    @media (prefers-color-scheme: dark) { * { stroke: #f1f1f1; } }
-  </style>
-  <g stroke-width="1.3" transform="translate(12 12) scale(1.5) translate(-12.05 -12)">
-    <path d="m5.5 15.75 2.75-7.5L11 15.75M6.5 13h3.5" />
-    <path d="M18.5 9.5a3 3.75 0 1 0 0 5v-2H16" />
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <!-- Hugeicons: BubbleChatIcon. Served as a standalone image by the manifest. -->
+  <style>svg { color: #1b1b1b } @media (prefers-color-scheme: dark) { svg { color: #f1f1f1 } }</style>
+  <path d="M12 21.5C17.2467 21.5 21.5 17.2467 21.5 12C21.5 6.75329 17.2467 2.5 12 2.5C6.75329 2.5 2.5 6.75329 2.5 12C2.5 13.3377 2.66372 14.5604 3.1189 15.6954C3.81756 17.4374 3.68195 18.9241 2.5 20.5C3.86146 21.1644 5.86811 21.1419 7 20.0725C8.45323 20.9748 10.1636 21.5 12 21.5Z" stroke="currentColor" stroke-linecap="square" stroke-linejoin="round" stroke-width="1.5" />
+  <path d="M12.2 12.0002H12M7.69961 11.9999H7.49961M16.6996 11.9999H16.4996M12.4 12.0002C12.4 12.2212 12.2209 12.4002 12 12.4002C11.7791 12.4002 11.6 12.2212 11.6 12.0002C11.6 11.7793 11.7791 11.6002 12 11.6002C12.2209 11.6002 12.4 11.7793 12.4 12.0002ZM7.89961 11.9999C7.89961 12.2208 7.72052 12.3999 7.49961 12.3999C7.2787 12.3999 7.09961 12.2208 7.09961 11.9999C7.09961 11.7789 7.2787 11.5999 7.49961 11.5999C7.72052 11.5999 7.89961 11.7789 7.89961 11.9999ZM16.8996 11.9999C16.8996 12.2208 16.7205 12.3999 16.4996 12.3999C16.2787 12.3999 16.0996 12.2208 16.0996 11.9999C16.0996 11.7789 16.2787 11.5999 16.4996 11.5999C16.7205 11.5999 16.8996 11.7789 16.8996 11.9999Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" />
 </svg>

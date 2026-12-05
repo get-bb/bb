@@ -139,25 +139,25 @@ try {
     await shot(page, `card-refused-${name}`);
     await page.context().close();
 
-    page = await open(options, ada, "/settings");
+    page = await open(options, ada, "/settings/sign-in");
     await page.getByText("Connected as @ada.", { exact: false }).waitFor();
     await toSignIn(page);
     await shot(page, `settings-github-only-${name}`);
     await page.context().close();
 
-    page = await open(options, bea, "/settings");
+    page = await open(options, bea, "/settings/sign-in");
     await page.getByText("Not connected.").waitFor();
     await toSignIn(page);
     await shot(page, `settings-password-${name}`);
     await page.context().close();
 
-    page = await open(options, bea, "/settings?github=github_taken");
+    page = await open(options, bea, "/settings/sign-in?github=github_taken");
     await page.getByText("Not connected.").waitFor();
     await toSignIn(page);
     await shot(page, `settings-refused-${name}`);
     await page.context().close();
 
-    page = await open(options, cleo, "/settings");
+    page = await open(options, cleo, "/settings/sign-in");
     await page.getByText("Connected as @cleo.").waitFor();
     await toSignIn(page);
     await shot(page, `settings-both-${name}`);

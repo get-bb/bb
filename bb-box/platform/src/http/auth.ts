@@ -245,7 +245,7 @@ export const AuthRoutes = HttpRouter.use((router) =>
             : undefined;
         const back = `${settings.publicUrl}${
           kind === "link"
-            ? "/settings"
+            ? "/settings/sign-in"
             : typeof asked === "string" && approvePage.test(asked)
               ? asked
               : "/"
@@ -313,7 +313,7 @@ export const AuthRoutes = HttpRouter.use((router) =>
       }
       const page =
         url.origin === settings.publicUrl &&
-        (url.pathname === "/settings" || approvePage.test(url.pathname))
+        (url.pathname === "/settings/sign-in" || approvePage.test(url.pathname))
           ? url.pathname
           : "/";
       const error = url.searchParams.get("error");

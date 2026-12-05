@@ -20,7 +20,7 @@ import {
 afterAll(cleanUp);
 
 describe("a workspace with no app to open", () => {
-  test("its first page is Settings", async () => {
+  test("its first page is Home", async () => {
     // The servant has a backend and no frontend: nothing for the rail.
     const { platform, ada } = await withTwo({
       apps: appsDir(fixture("apps", "servant")),
@@ -37,8 +37,10 @@ describe("a workspace with no app to open", () => {
       );
       const page = await context.newPage();
       await page.goto(`${platform.url}/`);
-      await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
-      expect(new URL(page.url()).pathname).toBe("/settings");
+      await page
+        .getByRole("heading", { name: "Ada's workspace", level: 1 })
+        .waitFor();
+      expect(new URL(page.url()).pathname).toBe("/");
     } finally {
       await browser.close();
       await platform.stop();

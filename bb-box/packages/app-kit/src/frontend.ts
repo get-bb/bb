@@ -246,6 +246,23 @@ export const connect = (): Promise<Session> =>
     const shell = channel.port1;
     const post = (message: Record<string, unknown>) =>
       shell.postMessage({ bb: 1, ...message });
+    // Keys inside an opaque frame never bubble to its shell. Use the document's own port.
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (
+          (event.ctrlKey || event.metaKey) &&
+          !event.altKey &&
+          !event.shiftKey &&
+          event.key.toLowerCase() === "k"
+        ) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          post({ type: "search" });
+        }
+      },
+      true,
+    );
     const navigateListeners = new Set<(path: string) => void>();
     let theme: Theme = "light";
     const themeListeners = new Set<(theme: Theme) => void>();

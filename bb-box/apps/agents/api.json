@@ -1,5 +1,6 @@
 {
   "name": "app.bb.agents",
+  "description": "A coding agent on the server. Work in threads with your team.",
   "permissions": {
     "read": {
       "title": "Read and follow threads",
@@ -15,6 +16,76 @@
     }
   },
   "operations": {
+    "items.list": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "none",
+                    "unread-error",
+                    "waiting-for-input",
+                    "working-draft",
+                    "plan-mode",
+                    "runtime",
+                    "workflow",
+                    "queued-failed",
+                    "unread-success",
+                    "background-agent",
+                    "background-command",
+                    "queued-waiting",
+                    "draft"
+                  ]
+                },
+                "path": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "label",
+                "path",
+                "updatedAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Conflict",
+        "Invalid",
+        "Unavailable",
+        "Denied",
+        "Unimplemented"
+      ]
+    },
     "approvals.answer": {
       "kind": "mutation",
       "visibility": "private",

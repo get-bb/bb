@@ -62,7 +62,7 @@ try {
       })),
     );
     const page = await context.newPage();
-    await page.goto(`${platform.url}/settings`);
+    await page.goto(`${platform.url}/settings/tokens`);
     await page.locator("[data-token-row]").first().waitFor();
     await page.waitForTimeout(400);
     await page
@@ -121,7 +121,7 @@ try {
     })),
   );
   const member = await context.newPage();
-  await member.goto(`${platform.url}/settings`);
+  await member.goto(`${platform.url}/settings/tokens`);
   await member.locator("[data-token-row]").first().waitFor();
   await member.waitForTimeout(400);
   await shot(member, "tokens-member");

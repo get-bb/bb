@@ -70,35 +70,6 @@ body {
   display: flex;
   height: 100%;
 }
-.rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.25rem;
-  flex-shrink: 0;
-  width: var(--rail-width);
-  height: 100%;
-  box-sizing: border-box;
-  padding: 0.5rem 0;
-  overflow-y: auto;
-  scrollbar-width: none;
-  background: var(--bb-rail);
-}
-/* The open entry is filled, as BB's, not outlined as a secondary button is. */
-.rail [data-rail-entry][aria-current="page"] {
-  background: var(--bb-state-active);
-  box-shadow: none;
-}
-.rail-apps,
-.rail-foot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.25rem;
-}
-.rail-apps {
-  flex: 1;
-}
 /* Beside the rail: an app's frame, edge to edge, or a page of the shell's on a sheet of its own
    (@bb-box/ui's Sheet). */
 .sheet {
@@ -180,8 +151,9 @@ body {
   padding: 1.25rem;
 }
 /* The owner's own row keeps the role in line with the others', which have Remove beside it (84px). */
-.remove-gap {
-  width: 84px;
+.member-role {
+  color: var(--color-text-secondary);
+  font-size: 12px;
 }
 
 /* Apps in Settings: an app's icon beside its name, the size of a person's avatar there; its
@@ -290,4 +262,267 @@ body {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+}
+
+[data-home] .bbx-column {
+  gap: 32px;
+  padding-top: 56px;
+}
+.home-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.home-mark {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 18px;
+  font-weight: 600;
+}
+.home-title {
+  margin: 0 0 2px;
+  color: var(--color-text-primary);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 30px;
+  letter-spacing: -0.01em;
+}
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 10px 0 14px;
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: 12px;
+  background: var(--color-background-surface);
+  box-shadow: var(--bb-shadow-composer, 0 1px 2px oklch(0 0 0 / 0.04));
+  color: var(--bb-muted-foreground);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: text;
+}
+.search-field:hover {
+  border-color: var(--color-text-secondary);
+}
+.search-placeholder {
+  flex: 1;
+}
+.quiet-link {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  text-decoration: none;
+}
+.quiet-link:hover {
+  color: var(--color-text-primary);
+}
+.recent {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+.recent:hover {
+  background: var(--color-overlay-hover);
+}
+.recent:first-child {
+  border-radius: 8px 8px 0 0;
+}
+.recent:last-child {
+  border-radius: 0 0 8px 8px;
+}
+.recent .bbx-row {
+  min-height: 52px;
+  padding: 10px 16px;
+}
+.recent .icon {
+  color: var(--bb-muted-foreground);
+}
+
+.hit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+}
+.hit-icon {
+  display: flex;
+  color: var(--bb-muted-foreground);
+}
+.hit-label {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hit-meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mark {
+  border-radius: 2px;
+  background: var(--color-warning-muted, oklch(0.93 0.06 90));
+  color: inherit;
+}
+
+[data-home] {
+  flex: 1;
+}
+.history {
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  color: var(--color-text-secondary);
+  padding: 4px;
+  cursor: pointer;
+}
+.settings-mobile {
+  display: none;
+}
+@media (max-width: 767px) {
+  .shell .bbx-sidebar {
+    display: none;
+  }
+  .settings-mobile {
+    display: block;
+    width: 100%;
+    padding: 6px;
+    background: var(--color-background-surface);
+    color: inherit;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+  }
+}
+.entry-card {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-background-surface);
+}
+.entry-card h1 {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  margin: 0;
+}
+.entry-lead {
+  margin: 4px 0 0;
+  color: var(--color-text-secondary);
+}
+.entry-card form,
+.setup form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.entry-card form {
+  margin: 16px 0;
+}
+.or {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.or:before,
+.or:after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--color-border);
+}
+.setup {
+  height: 100%;
+  overflow: auto;
+}
+.setup header {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.setup-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 36px 16px;
+  gap: 24px;
+}
+.setup h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+}
+.setup .lead {
+  margin: -18px 0 0;
+}
+.setup form {
+  width: 100%;
+  max-width: 520px;
+  padding: 20px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.app-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.app-toolbar > :first-child {
+  min-width: 0;
+  flex: 1;
+}
+.app-upload:not(:last-child) {
+  margin-bottom: 4px;
+}
+.recent + .recent {
+  border-top: 1px solid var(--color-border);
+}
+.bbx-app-foot {
+  flex-wrap: wrap;
+}
+.bbx-app-icon .apps-icon {
+  border: 0;
+  box-shadow: none;
+}
+
+@media (min-width: 1100px) {
+  .bbx-page .bbx-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.astryx-command-palette-input input:focus-visible {
+  outline: none;
+}
+
+.members-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }

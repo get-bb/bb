@@ -29,8 +29,11 @@ import {
 import { watchRequests, watchStorage } from "./watch.ts";
 
 const dist = fileURLToPath(new URL("../../dist", import.meta.url));
-/** One port of this checkout's (20290 to 20299 are this work's). */
-const port = Number(process.env["AGENTS_FRAME_PORT"] ?? 20290);
+/**
+ * One port of this checkout's (20294 to 20299 are this work's): join-suite.ts's lanes take 20270
+ * to 20293, the settings lane's apps the five above its 20288.
+ */
+const port = Number(process.env["AGENTS_FRAME_PORT"] ?? 20294);
 const shots = process.env["BB_BOX_WEB_SHOTS"] === "1";
 
 /** The app as the platform installs it: its manifest, and a copy of the build beside it. */
@@ -269,16 +272,22 @@ for (const engine of engines) {
       await settled();
     });
 
-    test("opens its settings from the palette, and walks Back and Forward without a reload", async () => {
+    test("opens workspace search from the frame, and walks Back and Forward without a reload", async () => {
       const frameDocument = await appFrame().evaluate(
         () => performance.timeOrigin,
       );
-      // Agents' own settings are reached from its palette (and by their addresses).
+      // Ctrl K belongs to the workspace, including while this frame has focus.
       await app()
         .getByRole("navigation", { name: "Inbox" })
         .click({ position: { x: 5, y: 5 } });
       await page.keyboard.press("ControlOrMeta+k");
-      await app().getByText("Open settings", { exact: true }).click();
+      await page
+        .getByRole("combobox", { name: "Search apps, threads and computers" })
+        .waitFor();
+      await page.keyboard.press("Escape");
+      await app()
+        .locator("[data-sidebar-footer] a[data-sidebar-settings]")
+        .click();
       await expect
         .poll(() => new URL(page.url()).pathname)
         .toBe("/a/agents/settings/general");

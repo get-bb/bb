@@ -30,7 +30,7 @@ describe.runIf(engines.includes("chromium"))("builds on the Apps page", () => {
   test("an upload says it builds and shows the build's last lines; a version's build output is under Versions; a failed build shows the end of its output", async () => {
     const { platform, ada } = await withTwo();
     const page = await pageOf(ada, platform.url);
-    await page.goto(`${platform.url}/settings`);
+    await page.goto(`${platform.url}/settings/apps`);
     const apps = page.getByRole("region", { name: "Apps" });
     const upload = (archive: Uint8Array, name: string) =>
       apps.getByLabel("App archive").setInputFiles({
@@ -58,7 +58,8 @@ describe.runIf(engines.includes("chromium"))("builds on the Apps page", () => {
 
     // Under Versions: what its build printed, behind a disclosure.
     const row = apps.locator('[data-app-row="shouter"]');
-    await row.getByRole("button", { name: "Versions of Shouter" }).click();
+    await row.getByRole("button", { name: "More actions for Shouter" }).click();
+    await page.getByRole("menuitem", { name: "Versions" }).click();
     const versions = page.locator('[data-app-versions="shouter"]');
     const version = (n: number) =>
       versions.locator(`[data-version-row="${n}"]`);
@@ -94,7 +95,8 @@ describe.runIf(engines.includes("chromium"))("builds on the Apps page", () => {
     expect(await end.textContent()).not.toContain("line 10\n");
 
     // Listed refused among the versions, with what its build printed.
-    await row.getByRole("button", { name: "Versions of Shouter" }).click();
+    await row.getByRole("button", { name: "More actions for Shouter" }).click();
+    await page.getByRole("menuitem", { name: "Versions" }).click();
     await version(2).getByText("Refused", { exact: true }).waitFor();
     await version(2)
       .getByText(

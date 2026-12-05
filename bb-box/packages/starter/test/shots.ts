@@ -247,7 +247,7 @@ try {
       })),
     );
     const shell = await settings.newPage();
-    await shell.goto(`${platform.url}/settings`);
+    await shell.goto(`${platform.url}/settings/tokens`);
     await shell.getByRole("button", { name: "New token" }).waitFor();
     await shell.waitForTimeout(400);
     await shot(shell, `settings-${look}`);

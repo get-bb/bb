@@ -44,9 +44,9 @@ By the owner, on the spike:
 - **No sidebar for an app with nothing to list beside its page**, such as Machines.
 - **The rail's top mark leads Home.**
 
-Still the owner's to decide (the spike's "For the owner to decide"): what an app gives the
-search (its name only, or rows of its own through a search route) and whether Home's Recent
-comes from the same rows; and whether bb box opens on Home or on the app last open.
+Home opens at `/`. Each app may list items through a declared public query, called as
+the signed-in person from the shell. Search and Recent use the same rows
+([protocol page 1](protocol/1-manifest.md#home-itemquery)).
 
 ## What holds
 

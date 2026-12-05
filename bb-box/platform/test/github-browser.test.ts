@@ -86,11 +86,10 @@ describe.runIf(engines.includes("chromium"))("Sign in with GitHub", () => {
     const adaContext = await context();
     const ada = await adaContext.newPage();
     await ada.goto(`${platform.url}/setup/${platform.setupToken}`);
-    await ada
-      .getByRole("heading", { name: "Create the owner account" })
-      .waitFor();
+    await ada.getByRole("heading", { name: "Set up this workspace" }).waitFor();
     await throughGitHub(ada, "octo-ada");
     // In, on Settings (no apps here), signed in as the owner by GitHub alone.
+    await ada.goto(`${platform.url}/settings/sign-in`);
     const signIn = ada.getByRole("region", { name: "Sign-in" });
     await signIn
       .getByText(
@@ -101,8 +100,9 @@ describe.runIf(engines.includes("chromium"))("Sign in with GitHub", () => {
     expect(
       await signIn.getByRole("button", { name: "Disconnect" }).isDisabled(),
     ).toBe(true);
-    expect(new URL(ada.url()).pathname).toBe("/settings");
-    const members = ada.getByRole("region", { name: "Members" });
+    expect(new URL(ada.url()).pathname).toBe("/settings/sign-in");
+    await ada.goto(`${platform.url}/settings/members`);
+    const members = ada.getByRole("region", { name: "People" });
     await members.getByText("Ada Lovelace", { exact: true }).waitFor();
 
     // An invitation, made on the page, used through GitHub.
@@ -117,6 +117,7 @@ describe.runIf(engines.includes("chromium"))("Sign in with GitHub", () => {
       .getByRole("heading", { name: "Join Ada Lovelace's workspace" })
       .waitFor();
     await throughGitHub(bea, "bea-gh");
+    await bea.goto(`${platform.url}/settings/sign-in`);
     await bea
       .getByRole("region", { name: "Sign-in" })
       .getByText("Connected as @bea-gh.", { exact: false })
@@ -157,12 +158,12 @@ describe.runIf(engines.includes("chromium"))("Sign in with GitHub", () => {
       })),
     );
     const cleo = await cleoContext.newPage();
-    await cleo.goto(`${platform.url}/settings`);
+    await cleo.goto(`${platform.url}/settings/sign-in`);
     const cleoSignIn = cleo.getByRole("region", { name: "Sign-in" });
     await cleoSignIn.getByText("Not connected.").waitFor();
     await throughGitHub(cleo, "cleo-gh", "Connect GitHub");
     await cleoSignIn.getByText("Connected as @cleo-gh.").waitFor();
-    expect(new URL(cleo.url()).pathname).toBe("/settings");
+    expect(new URL(cleo.url()).pathname).toBe("/settings/sign-in");
 
     await cleoSignIn.getByRole("button", { name: "Disconnect" }).click();
     const question = cleo.getByRole("alertdialog");

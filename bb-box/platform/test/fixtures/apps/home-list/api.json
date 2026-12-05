@@ -1,0 +1,23 @@
+{
+  "name": "test.bb.items",
+  "permissions": {
+    "read": {
+      "title": "List owner items",
+      "grantedTo": "owner"
+    }
+  },
+  "operations": {
+    "list": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object"
+      },
+      "output": {
+        "type": "object"
+      },
+      "errors": []
+    }
+  }
+}

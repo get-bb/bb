@@ -10,6 +10,7 @@
   "frontend": {
     "dir": "dist"
   },
+  "itemQuery": "items.list",
   "api": "api.json",
   "uses": ["app.bb.machines"]
 }

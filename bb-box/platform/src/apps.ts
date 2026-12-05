@@ -89,6 +89,7 @@ export interface AppFolder {
   /** The absolute folder of the frontend's files. */
   readonly frontend: string | undefined;
   /** The absolute path of the app's icon, an SVG file in its folder, drawn in the shell's rail. */
+  readonly itemQuery?: string;
   readonly icon: string | undefined;
   readonly api: Catalog | undefined;
   /** The catalog's file, when there is one. */
@@ -352,6 +353,13 @@ export const loadApp = (
         (problem) => new Bad(`${shown(file)}: ${problem}`),
       );
     }
+    if (app.itemQuery !== undefined) {
+      const op = api?.operations[app.itemQuery];
+      if (op?.kind !== "query" || op.visibility !== "public")
+        throw new Bad(
+          `${shown(file)}: itemQuery must name a public query in this app's catalog.`,
+        );
+    }
     return { ...app, api, apiFile };
   } catch (error) {
     if (!(error instanceof Bad)) throw error;
@@ -539,6 +547,17 @@ const checkManifest = (
   ) {
     throw bad(`"api" must be the path of a catalog, and needs a backend.`);
   }
+  const itemQuery = m["itemQuery"];
+  if (
+    itemQuery !== undefined &&
+    (typeof itemQuery !== "string" ||
+      !operationName.test(itemQuery) ||
+      frontend === undefined ||
+      m["api"] === undefined)
+  )
+    throw bad(
+      '"itemQuery" must name an operation of an app with an API and a frontend.',
+    );
   const uses = m["uses"] ?? [];
   if (
     !Array.isArray(uses) ||
@@ -573,6 +592,7 @@ const checkManifest = (
     backend,
     frontend,
     icon,
+    ...(itemQuery === undefined ? {} : { itemQuery }),
     uses: uses as string[],
     build: build as string[],
   };

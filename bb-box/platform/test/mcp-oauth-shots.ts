@@ -142,7 +142,7 @@ try {
     await page.getByRole("alert").waitFor();
     await shot(page, `refused-${look}`);
 
-    await page.goto(`${platform.url}/settings`);
+    await page.goto(`${platform.url}/settings/mcp-clients`);
     const section = page.getByRole("region", { name: "MCP clients" });
     await section.locator("[data-client-row]").first().waitFor();
     await section.evaluate((element) =>

@@ -247,6 +247,13 @@ describe("threads as Agents has them", () => {
     expect((await bea.subscribe(theirs.events, `thread/${id}`)).status).toBe(
       403,
     );
+    // Home uses the same readable directory, even though its caller is box, not Agents.
+    expect(
+      (await ada.person.call("POST", "/shell/items/agents")).body.items,
+    ).toContainEqual(expect.objectContaining({ path: `/${id}` }));
+    expect(
+      (await bea.person.call("POST", "/shell/items/agents")).body.items,
+    ).not.toContainEqual(expect.objectContaining({ path: `/${id}` }));
     // What is said in it now is Ada's alone.
     const mine = await ada.follow(id);
     await ada.ok("threads.send", {
@@ -406,6 +413,17 @@ describe("threads as Agents has them", () => {
     await view.until(
       (state) => state.busy && state.messages.at(-1)?.role === "assistant",
     );
+    // Home derives both the status and its summary from the same readable directory.
+    await expect
+      .poll(
+        async () => (await ada.person.call("POST", "/shell/items/agents")).body,
+      )
+      .toMatchObject({
+        summary: "1 working, 0 need you",
+        items: expect.arrayContaining([
+          expect.objectContaining({ path: `/${threadId}`, status: "runtime" }),
+        ]),
+      });
     const queue = async (text: string) => {
       const sent = (await ada.ok("threads.send", {
         threadId,

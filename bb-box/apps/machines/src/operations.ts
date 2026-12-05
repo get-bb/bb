@@ -543,7 +543,23 @@ export class Operations extends Context.Service<
         return bytes;
       };
 
+      const visible = (who: Who) =>
+        store
+          .all<MachineRow>("select * from machine order by created_at")
+          .filter((row) => sees(row, who));
       return Operations.of({
+        "items.list": (_, who) => {
+          const items = visible(who).map((row) => ({
+            label: row.name,
+            path: "/",
+            detail: links.online(row.id) ? "Online" : "Offline",
+            updatedAt: row.changed_at ?? row.created_at,
+          }));
+          return {
+            items,
+            summary: `${items.filter((item) => item.detail === "Online").length} of ${items.length} online`,
+          };
+        },
         list: async ({ settle }, who) => {
           if (settle === true) {
             await serverComputer.settle((id) => {
@@ -552,10 +568,7 @@ export class Operations extends Context.Service<
             });
           }
           return {
-            machines: store
-              .all<MachineRow>("select * from machine order by created_at")
-              .filter((row) => sees(row, who))
-              .map((row) => view(row, who)),
+            machines: visible(who).map((row) => view(row, who)),
           };
         },
         get: ({ machine }, who) => view(seen(machine, who), who),
