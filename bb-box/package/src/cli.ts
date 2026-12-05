@@ -34,6 +34,9 @@ Environment:
                      last in X-Forwarded-For (tailscale serve does)
   BB_BOX_OPEN_PER_ADDRESS  how many open-route requests and WebSockets one address may hold
                      open at once, 1 to 256 (default 50)
+  BB_MACHINES_SERVER_COMPUTER  0 so that this computer is not one of the machines: no
+                     thread runs commands here, and each person pairs a computer of their own
+                     in Machines (default 1: the owner's threads run commands here)
   OPENROUTER_API_KEY  Do Code's models through OpenRouter; without it, or a model signed in to
                       in Do Code's settings, an echo model answers
 `;

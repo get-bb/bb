@@ -154,9 +154,21 @@ The owner's threads run real commands on the server's own computer, which Machin
 soon as she has signed up (a thread sent in the moment it takes to come online waits for it, at
 most 20 s): as the user the server runs as, with that user's home, so they can read and
 change whatever that user can, bb box's own data folder included. Start bb box as a user of its
-own where that is too much. A member has no computer until one is shared with her (by its owner,
+own where that is too much, or, where no agent's command should run on the server at all (one
+that also runs something else), with `BB_MACHINES_SERVER_COMPUTER=0`: Machines then enrolls
+nothing for it and starts no daemon there, and the owner has no computer until she pairs one,
+like any member. On a server that had its computer, the record is kept, listed as turned off and
+saying why, and nothing runs there: what a start before left running there (its daemon, its
+jobs) is stopped as Machines starts, and every call about it is refused in those words. Started
+again without the setting, it is the same computer, back where it was. The setting reaches
+Machines as any of its own does (`BB_MACHINES_...`, docs/protocol/2-calls.md), in the packaged
+install too, and a value other than 1 or 0 keeps Machines from starting, with a sentence that
+says so. A member has no computer until one is shared with her (by its owner,
 in Machines) or she pairs one of her own; until then her threads have no machine, and the agent
-answers in words. Do Code has no shell and no sandboxes of its own. A new thread is given one
+answers in words: a command asked for anyway does not run, and says to pair a computer in the
+Machines app, as the thread's card and the new thread's "where" control (No computer, Connect a
+computer) do. Once she has one, the same thread works on it. The server's computer turned off is
+never the one a new thread is given; a thread that worked there says why nothing runs. Do Code has no shell and no sandboxes of its own. A new thread is given one
 of the person's computers by its id, and a folder on it, with its first message
 (`threads.send`'s `where.machineId` and `where.path`): it starts there. Otherwise the agent
 decides. The computer is bound only by the first message that is taken (one refused, or sent
