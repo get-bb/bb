@@ -1786,9 +1786,10 @@ export function joinSuite(engine: Engine, lane?: Lane) {
         await ada.page.reload();
         await archiving(ada).waitFor({ timeout: 30_000 });
         expect(await archiving(ada).isChecked()).toBe(true);
-        // And Appearance's: dark, in both, and after a reload.
+        // And Appearance's: a theme (light or dark is bb box's, chosen in its Settings), in
+        // both, and after a reload.
         const dark = (one: Someone) =>
-          app(one).getByRole("button", { name: "Use dark mode" });
+          app(one).getByRole("button", { name: /^Use Grove theme/ });
         for (const one of [ada, other]) {
           await beforeLeaving(one);
           await one.page.goto(`${platform.url}/a/agents/settings/appearance`);
@@ -1806,7 +1807,7 @@ export function joinSuite(engine: Engine, lane?: Lane) {
         expect(await dark(ada).getAttribute("aria-pressed")).toBe("true");
         // Back as they were, from the other tab.
         await app(other)
-          .getByRole("button", { name: "Follow the system appearance" })
+          .getByRole("button", { name: /^Use Agents theme/ })
           .click();
         await expect
           .poll(() => dark(ada).getAttribute("aria-pressed"), {

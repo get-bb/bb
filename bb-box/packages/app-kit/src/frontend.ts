@@ -145,6 +145,19 @@ export interface Raw {
 /** How the shell draws itself now, and so how a page in its frame should. */
 export type Theme = "light" | "dark";
 
+/**
+ * The theme the shell put on the frame's address (`?bb-theme=`, docs/protocol/4-frames.md,
+ * "Light and dark"): how the shell drew itself when it loaded the frame, for a page to be drawn
+ * in before `connect` has answered. Undefined outside a frame. A page's first paint wants it
+ * before any module has run: the starter's `index.html` reads it in a script of its own.
+ */
+export const addressTheme = (): Theme | undefined => {
+  const theme = new URLSearchParams(globalThis.location?.search ?? "").get(
+    "bb-theme",
+  );
+  return theme === "light" || theme === "dark" ? theme : undefined;
+};
+
 export interface Session {
   readonly me: Me;
   readonly app: { readonly id: string; readonly name: string };
@@ -264,7 +277,8 @@ export const connect = (): Promise<Session> =>
       true,
     );
     const navigateListeners = new Set<(path: string) => void>();
-    let theme: Theme = "light";
+    // Until `init`: the theme the shell put on the frame's address (addressTheme).
+    let theme: Theme = addressTheme() ?? "light";
     const themeListeners = new Set<(theme: Theme) => void>();
     let workspaces: ReadonlyArray<Workspace> = [];
     const apisListeners = new Set<

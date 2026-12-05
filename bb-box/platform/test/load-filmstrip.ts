@@ -7,7 +7,11 @@
  *
  *   node --experimental-transform-types test/load-filmstrip.ts <url> <out> [--slow]
  *     [--email ada@example.com] [--thread <id>] [--only <scene>,...] [--schemes light,dark]
- *     [--seconds 8]
+ *     [--appearance light|dark] [--seconds 8]
+ *
+ * --appearance records as someone who chose light or dark: their Appearance in bb box's Settings
+ * (`POST /shell/appearance`), or, on a bb box from before the shell had one, Agents' own
+ * Appearance mode, kept with Agents' backend. Put back to "system" at the end.
  *
  * --slow throttles the CPU four times and the network (40 ms, 20 Mbit/s), so that a short flash
  * lasts long enough to be seen; sandboxed frames then share the page's process, so the throttling
@@ -16,14 +20,21 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
-import { Person } from "./platform.ts";
+import { frameCall, Person } from "./platform.ts";
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
   const at = args.indexOf(name);
   return at < 0 ? undefined : args[at + 1];
 };
-const valued = ["--email", "--only", "--seconds", "--thread", "--schemes"];
+const valued = [
+  "--email",
+  "--only",
+  "--seconds",
+  "--thread",
+  "--schemes",
+  "--appearance",
+];
 const [base, out] = args.filter(
   (arg, i) => !arg.startsWith("--") && !valued.includes(args[i - 1] ?? ""),
 ) as [string, string];
@@ -32,6 +43,7 @@ const seconds = Number(flag("--seconds") ?? (slow ? 9 : 5));
 const email = flag("--email");
 const only = flag("--only")?.split(",");
 const thread = flag("--thread");
+const appearance = flag("--appearance");
 
 type Scheme = "light" | "dark";
 interface Scene {
@@ -40,8 +52,6 @@ interface Scene {
   signedIn: boolean;
   /** Done after the first load, and recorded from: a reload, a click. */
   after?: (page: Page) => Promise<void>;
-  /** Kept in Agents' store before the load: its own Appearance setting. */
-  agentsTheme?: Scheme;
 }
 const rail = (from: string, to: string) => async (page: Page) => {
   await page.locator(`a[href="${to}"]`).first().click();
@@ -116,6 +126,26 @@ if (email !== undefined) {
     value,
     url: base,
   }));
+  if (appearance !== undefined) await choose(person, appearance);
+}
+
+/** The person's light or dark, as --appearance says (above). */
+async function choose(person: Person, choice: string) {
+  const chosen = await person.call("POST", "/shell/appearance", {
+    appearance: choice,
+  });
+  if (chosen.status === 200) return;
+  const ws = (await person.call("GET", "/shell/me")).body.workspace.id;
+  const kept = await frameCall(
+    base,
+    await person.frameToken("agents"),
+    `/api/w/${ws}/app.bb.agents/users.keep`,
+    {
+      key: "agents:theme-appearance-mode",
+      value: choice === "system" ? null : choice,
+    },
+  );
+  if (kept.status !== 200) throw new Error(JSON.stringify(kept.body));
 }
 
 const shiftsScript = () => {
@@ -165,6 +195,11 @@ for (const scheme of schemes) {
   }
 }
 await browser.close();
+if (appearance !== undefined && email !== undefined) {
+  const person = new Person(base);
+  await person.signIn(email);
+  await choose(person, "system");
+}
 
 async function record(scene: Scene, scheme: Scheme) {
   {
@@ -181,22 +216,6 @@ async function record(scene: Scene, scheme: Scheme) {
     await context.addInitScript(shiftsScript);
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);
-    if (scene.agentsTheme !== undefined) {
-      // Agents keeps its Appearance setting with its backend, for the person.
-      await page.goto(base + "/a/agents/");
-      const frame = page.frameLocator("iframe.app-frame");
-      await frame.locator("body").waitFor();
-      await page.waitForTimeout(4000);
-      const agents = page.frames().find((f) => f !== page.mainFrame());
-      await agents!.evaluate(async (theme) => {
-        // Through the page's own store, as the settings page writes it.
-        const kept = (await import("/apps/agents/" as string).catch(
-          () => null,
-        )) as unknown;
-        void kept;
-        (window as any).__setTheme?.(theme);
-      }, scene.agentsTheme);
-    }
     if (slow) {
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
       await cdp.send("Network.enable");

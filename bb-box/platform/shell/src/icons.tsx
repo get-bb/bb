@@ -12,6 +12,7 @@ import {
   GithubIcon as GithubGlyph,
   LogOutIcon as LogOutGlyph,
   SettingsIcon as SettingsGlyph,
+  PaintBoardIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 
@@ -29,6 +30,7 @@ export const SearchIcon = icon(Search01Icon);
 export const MembersIcon = icon(UserMultipleIcon);
 export const AppsIcon = icon(DashboardSquare01Icon);
 export const KeyIcon = icon(Key01Icon);
+export const AppearanceIcon = icon(PaintBoardIcon);
 export const McpIcon = icon(PlugSocketIcon);
 export const BackIcon = icon(ArrowLeft01Icon);
 export const ForwardIcon = icon(ArrowRight01Icon);

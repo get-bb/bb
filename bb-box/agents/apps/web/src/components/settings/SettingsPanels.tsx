@@ -48,7 +48,6 @@ import {
 import * as Schema from "effect/Schema";
 import { useCustomThemes } from "../../hooks/useCustomThemes";
 import {
-  readAppearanceModePreference,
   readThemeHalves,
   readThemePreference,
   useTheme,
@@ -162,21 +161,13 @@ function DiffSchemeSwatch({ scheme }: { scheme: "red-green" | "blue-orange" }) {
 }
 
 export function useSettingsRestore(onRestored?: () => void) {
-  const {
-    theme,
-    setTheme,
-    followSystem,
-    setFollowSystem,
-    setThemeHalf,
-    clearThemeHalves,
-    themeHalves,
-  } = useTheme();
+  const { theme, setTheme, setThemeHalf, clearThemeHalves, themeHalves } =
+    useTheme();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
 
   const changedSettingLabels = [
     ...(theme !== "system" ? ["Theme"] : []),
-    ...(!followSystem ? ["Follow system"] : []),
     ...(themeHalves !== null ? ["Theme mix"] : []),
     ...(settings.appearanceContrast !==
     DEFAULT_UNIFIED_SETTINGS.appearanceContrast
@@ -316,8 +307,6 @@ export function useSettingsRestore(onRestored?: () => void) {
     const liveHalves = readThemeHalves();
     const needsThemeReset = previousTheme !== "system";
     const needsMixReset = liveHalves !== null;
-    const needsFollowSystemReset =
-      readAppearanceModePreference(previousTheme) !== "system";
     const notifyThemeRestoreFailure = () => {
       toastManager.add(
         stackedThreadToast({
@@ -341,11 +330,6 @@ export function useSettingsRestore(onRestored?: () => void) {
       return;
     }
     if (needsMixReset && !clearThemeHalves()) {
-      rollbackThemeState();
-      notifyThemeRestoreFailure();
-      return;
-    }
-    if (needsFollowSystemReset && !setFollowSystem(true)) {
       rollbackThemeState();
       notifyThemeRestoreFailure();
       return;
@@ -430,7 +414,6 @@ export function AppearanceSettingsPanel() {
     appearanceMode,
     refreshTheme,
     resolvedTheme,
-    setAppearanceMode,
     setTheme,
     setThemeHalf,
     theme,
@@ -459,7 +442,6 @@ export function AppearanceSettingsPanel() {
             initialAppearance={resolvedTheme}
             refreshTheme={refreshTheme}
             isImportOpen={isImportThemeOpen}
-            setAppearanceMode={setAppearanceMode}
             setTheme={setTheme}
             setThemeHalf={setThemeHalf}
             theme={theme}

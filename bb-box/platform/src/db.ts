@@ -188,6 +188,16 @@ export const schema = `
     used_at integer
   );
   create index if not exists oauth_tokens_grant on oauth_tokens (grant_id);
+  -- A person's Appearance (appearance.ts): 'light' or 'dark'; no row is as their system is.
+  -- Deleted with the person's row, whichever connection deletes it.
+  create table if not exists appearance (
+    member text primary key,
+    choice text not null check (choice in ('light', 'dark'))
+  );
+  create trigger if not exists appearance_of_removed after delete on "user"
+  begin
+    delete from appearance where member = old.id;
+  end;
 `;
 
 export const open = (file: string) => {
