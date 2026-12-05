@@ -94,6 +94,11 @@ settle first.
   platform.
 - Cloud sandboxes (Daytona, Modal) and port previews are not carried over from
   Do Code.
+- Nothing confines a thread's commands on a computer: they run as the user its
+  daemon runs as. On the server's own computer that is the platform's user,
+  unless bb box is started with `BB_MACHINES_SERVER_COMPUTER=0`, which leaves
+  that computer out ([do-code-port.md](do-code-port.md), "Whoever hosts a
+  server").
 
 **Upkeep**
 

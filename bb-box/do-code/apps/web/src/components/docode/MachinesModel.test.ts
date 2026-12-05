@@ -53,6 +53,26 @@ describe("the computer a thread's card names", async () => {
     });
   });
 
+  it("says the server's own computer, turned off on this server, runs nothing, and where to connect one", () => {
+    expect(
+      threadComputerOf({
+        reads: false,
+        tracked: null,
+        current: {
+          ...server,
+          online: false,
+          off: "server is the computer bb box runs on, and this server is set to run no commands there (BB_MACHINES_SERVER_COMPUTER=0).",
+        },
+        me: "ada",
+        members,
+      }),
+    ).toEqual({
+      name: "server",
+      detail:
+        "Your computer. Turned off on this server: nothing runs there. Connect a computer of your own in Machines.",
+    });
+  });
+
   it("says an offline computer is offline, and that nothing runs there until it is back", () => {
     expect(
       threadComputerOf({

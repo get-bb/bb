@@ -274,7 +274,7 @@ test("a member with no computer and none shared has a thread with no machine", a
   const told = await answer(bea, view, "/prompt machines");
   expect(told).toContain("You have no machine to work on");
   expect(told).toContain(
-    "pair a computer of their own, or have one shared with them",
+    "pair a computer of their own in the Machines app, or have one shared with them",
   );
   expect(await answer(bea, view, "hello")).toContain("hello");
   expect(toolsOf(view.state!)).toEqual([]);

@@ -13,6 +13,22 @@ members, apps and computers, and nothing of what an app does with them.
   commands run as the user who started bb box, with that user's home. Removed by the owner, it
   is not made again. `BB_MACHINES_SERVER_DAEMON` names another script for it to run with Node
   (a test's, which holds the daemon back).
+- **Turned off**, `BB_MACHINES_SERVER_COMPUTER=0` (default 1), for a server where no agent's
+  command should run at all: nothing is enrolled for the server's computer and no daemon is
+  started; its owner pairs her own computers, as any member. On a server that had it, the
+  record is kept (its name, sharing, and the threads that worked there), offline, with `off`
+  saying why in words that start with its name; every command, file, job and terminal there is
+  refused (`Unavailable`) with those words, and its page row says "Turned off". Its token
+  connects nothing and an enroll token made for it enrolls nothing. What a start before left
+  running there is stopped as Machines starts: the daemon left over is told to stop everything
+  (`SIGUSR2`, each job's log ending "[Stopped when the server stopped.]") and killed after 6 s,
+  then any job still running from its record (its daemon killed outright) is stopped by
+  Machines, its log ending "[Stopped: this server is set to run no commands on its own
+  computer.]". Its folder and the token its daemon kept stay: started again with it on, it is
+  the same computer, and the ends of jobs watched there are told then. Its owner may still
+  rename, share or remove it. Another value is refused in a sentence, and Machines does not
+  start. The platform gives Machines every `BB_MACHINES_...` variable of its environment, in
+  the packaged install too.
 - **While it starts**, `list` with `settle` (what Do Code asks before it decides a thread has no
   computer) is answered once it is online, at most 20 s from the daemon's first start, for a
   caller who sees it: whoever signs up and sends at once has her command run there. After that
@@ -122,14 +138,14 @@ members, apps and computers, and nothing of what an app does with them.
   its owner's and carries on through any of this.
 - **Do Code** (`apps/do-code/src/machines.ts`) gives a thread a computer of its starter's: their
   own first, oldest first (for the owner, the server's computer), else one shared with them,
-  else none. Only a thread's creator makes it act, so each call is for them; a member who
+  else none; never the server's computer while it is turned off. Only a thread's creator makes it act, so each call is for them; a member who
   reads someone else's thread does not reach its computer (its terminal, files and repository
   are refused in words), shared with her or not: sharing is for threads of her own.
 
 **Whoever hosts a server**: the owner's threads in Do Code run real commands on the server's
 computer, as the user the server runs as, with that user's home, and can read and change
 whatever that user can, bb box's own data folder included; start bb box as a user of its own
-where that is too much. A member has no computer until one is shared with her or she pairs her
+where that is too much, or with `BB_MACHINES_SERVER_COMPUTER=0` where nothing should run there. A member has no computer until one is shared with her or she pairs her
 own, and until then her threads have no machine. Do Code has no shell and no sandboxes of its
 own: every computer a thread works on is one here.
 
@@ -173,11 +189,15 @@ printed; what a daemon, a page or a member cannot do (frames that do not fit, a 
 connection, an app's own computer, a staged write, the limits); and ending access (whose work
 is whose, a computer removed, unshared, made read-only, a member removed while its daemon is
 away, Machines stopping, a daemon killed outright, a job id, a daemon enrolled `--read-only`),
-each watched in `/proc`; the topic `computers`; and what a page manages itself. Do Code on a computer here is `apps/do-code/test/machines-app.test.ts`; a computer a
+each watched in `/proc`; the topic `computers`; what a page manages itself; and the server's
+computer turned off (`test/server-off.test.ts`: none made on a fresh server, a value refused,
+the record kept and refused in words, a daemon and a job left running stopped, and the same
+computer back once it is on). Do Code on a computer here is `apps/do-code/test/machines-app.test.ts`; a computer a
 member pairs by its code, shares, makes read-only and loses with her membership, through Do
 Code's catalog, is `apps/do-code/test/computers.test.ts`; a thread's terminal, worktree diff and
 files, a command's end said on the topic, and a daemon followed again after Machines restarts,
-is `apps/do-code/test/panels.test.ts`. Its `pnpm build`
+is `apps/do-code/test/panels.test.ts`; Do Code with the server's computer turned off is
+`apps/do-code/test/server-off.test.ts`. Its `pnpm build`
 builds the daemon it serves and runs.
 
 `test/page.test.ts` is Machines' page in Chromium, as a person sees it: its layout in a narrow

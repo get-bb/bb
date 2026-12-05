@@ -8,6 +8,8 @@ two apps:
 - **Machines**, the computers Do Code's threads run commands on. The server's own computer is
   one of them from the start: the owner's threads run commands there, as the user who started
   bb box, in that user's home. A member pairs a computer of their own from Machines' page.
+  Started with `BB_MACHINES_SERVER_COMPUTER=0`, the server's computer is not one of them (see
+  below).
 
 ## Start it
 
@@ -79,6 +81,17 @@ has a password account here, with the same email as their GitHub account, signs 
 password and connects GitHub in Settings: accounts are never joined because their emails match.
 A GitHub account with no verified email cannot make an account here, but can be connected to
 one.
+
+## Running no commands on this computer
+
+Where agents' commands should not run on the computer bb box runs on (a server that also runs
+something else), start bb box with `BB_MACHINES_SERVER_COMPUTER=0`. Machines then makes no
+computer of it and starts no program here; everyone, the owner included, pairs a computer of
+their own from Machines' page, and until they have one Do Code's threads answer in words and say
+so. On a bb box that already had this computer, it stays listed, turned off: nothing runs there,
+and what was left running there is stopped as bb box starts. Started again without the setting
+(or with `1`), it is the same computer as before. Any other value is refused, and Machines does
+not start until it is fixed.
 
 ## Running it as a service
 

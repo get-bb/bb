@@ -508,7 +508,10 @@ export const gitPlugin = definePlugin({
         home = cwd = null;
       }
       if (machine === null)
-        fail("unavailable", "This thread has no machine to work on.");
+        fail(
+          "unavailable",
+          "This thread has no machine to work on: the person who started it has no computer here. They can pair one of their own in the Machines app, or have one shared with them; this thread then works on it.",
+        );
       if (!machine!.realPrograms) fail("unavailable", noGit(machine!.name));
       // A machine the thread is not standing on runs a command in its home.
       home ??= await must(

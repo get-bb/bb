@@ -126,6 +126,16 @@
                 "online": {
                   "type": "boolean"
                 },
+                "off": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "capabilities": {
                   "type": "object",
                   "properties": {
@@ -160,6 +170,7 @@
                 "home",
                 "jobsDir",
                 "online",
+                "off",
                 "capabilities",
                 "createdAt"
               ]
@@ -289,6 +300,16 @@
           "online": {
             "type": "boolean"
           },
+          "off": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "capabilities": {
             "type": "object",
             "properties": {
@@ -323,6 +344,7 @@
           "home",
           "jobsDir",
           "online",
+          "off",
           "capabilities",
           "createdAt"
         ]
@@ -456,6 +478,16 @@
               "online": {
                 "type": "boolean"
               },
+              "off": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "capabilities": {
                 "type": "object",
                 "properties": {
@@ -490,6 +522,7 @@
               "home",
               "jobsDir",
               "online",
+              "off",
               "capabilities",
               "createdAt"
             ]
@@ -716,6 +749,16 @@
           "online": {
             "type": "boolean"
           },
+          "off": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "capabilities": {
             "type": "object",
             "properties": {
@@ -750,6 +793,7 @@
           "home",
           "jobsDir",
           "online",
+          "off",
           "capabilities",
           "createdAt"
         ]
@@ -917,6 +961,16 @@
           "online": {
             "type": "boolean"
           },
+          "off": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "capabilities": {
             "type": "object",
             "properties": {
@@ -951,6 +1005,7 @@
           "home",
           "jobsDir",
           "online",
+          "off",
           "capabilities",
           "createdAt"
         ]
@@ -1088,6 +1143,16 @@
           "online": {
             "type": "boolean"
           },
+          "off": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "capabilities": {
             "type": "object",
             "properties": {
@@ -1122,6 +1187,7 @@
           "home",
           "jobsDir",
           "online",
+          "off",
           "capabilities",
           "createdAt"
         ]

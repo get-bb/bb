@@ -459,6 +459,7 @@ const heldOf = (one: Listed): HeldComputer => ({
   sharing: one.sharing,
   readOnly: one.readOnly,
   online: one.online,
+  ...(one.off === null ? {} : { off: one.off }),
   platform: one.platform,
   arch: one.arch,
   hostname: one.hostname,
@@ -483,7 +484,8 @@ const held: HeldComputers = {
 /**
  * The connector `machines`: the computers in Machines a thread's starter may use, theirs first
  * (oldest first: for the workspace's owner that is the server's own computer, made when Machines
- * first started), then those shared with them; none where there are none. The first is the one
+ * first started), then those shared with them, then the server's own where it is off
+ * (`BB_MACHINES_SERVER_COMPUTER=0`), which is never given; none where there are none. The first is the one
  * the thread is given. Each is a person's own computer to Do Code, as a computer paired with it
  * is, the server's no different. Each call is for the thread's creator, the only one who makes
  * it act; Machines says whether they may use the computer. A computer shared with a member is
@@ -528,10 +530,14 @@ export const machinesAppPlugin = definePlugin({
         const known = listed.filter(
           (one) => one.home !== null && one.owner !== undefined,
         );
-        // Theirs, then those shared with them: with everyone, or with them by name.
+        // Theirs, then those shared with them: with everyone, or with them by name. One that is
+        // off (the server's own, on a server set to run no commands there) comes last, and is
+        // never the one a thread is given.
+        const on = known.filter((one) => one.off === null);
         return [
-          ...known.filter((one) => one.owner === starter),
-          ...known.filter((one) => one.owner !== starter),
+          ...on.filter((one) => one.owner === starter),
+          ...on.filter((one) => one.owner !== starter),
+          ...known.filter((one) => one.off !== null),
         ].map((one) => ({
           key: one.id,
           name: one.name,
@@ -540,6 +546,7 @@ export const machinesAppPlugin = definePlugin({
           shared: one.shared,
           readOnly: one.readOnly,
           online: one.online,
+          ...(one.off === null ? {} : { off: one.off }),
         }));
       },
     });

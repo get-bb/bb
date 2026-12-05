@@ -33,6 +33,7 @@ import { browserPage, followFresh } from "./follow.ts";
 import {
   cameInWords,
   capabilitiesInWords,
+  TURNED_OFF,
   NAME_HINT,
   nameOf,
   RUNS_AS,
@@ -196,9 +197,11 @@ export function Computers({
                 lines={[
                   whereInWords(machine),
                   cameInWords(machine),
-                  machine.readOnly
-                    ? "Threads can read files here but not change them or run commands."
-                    : capabilitiesInWords(machine),
+                  machine.off !== null
+                    ? TURNED_OFF
+                    : machine.readOnly
+                      ? "Threads can read files here but not change them or run commands."
+                      : capabilitiesInWords(machine),
                   updating
                     ? "Updating the program on this computer. It restarts as soon as no thread is waiting on it."
                     : machine.daemon === "outdated"
@@ -275,9 +278,11 @@ export function Computers({
               lines={[
                 `${nameOf(members, machine.owner)}'s computer`,
                 whereInWords(machine),
-                machine.readOnly
-                  ? "Your threads can read files here but not change them or run commands."
-                  : "Your threads run commands here as the user its program was started by.",
+                machine.off !== null
+                  ? TURNED_OFF
+                  : machine.readOnly
+                    ? "Your threads can read files here but not change them or run commands."
+                    : "Your threads run commands here as the user its program was started by.",
               ]}
             />
           ))}
@@ -323,8 +328,18 @@ export function Computers({
   );
 }
 
-/** Whether its program is connected now: a well mark while it is, a quiet one while not. */
+/**
+ * Whether its program is connected now: a well mark while it is, a quiet one while not. The
+ * server's own computer, turned off on this server, is said so: it is not waiting for its program.
+ */
 function Online({ machine }: { readonly machine: Machine }) {
+  if (machine.off !== null) {
+    return (
+      <span data-machine-status="turned-off">
+        <Mark tone="neutral">Turned off</Mark>
+      </span>
+    );
+  }
   return (
     <span data-machine-status={machine.online ? "on" : "off"}>
       <Mark tone={machine.online ? "success" : "neutral"}>

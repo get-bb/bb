@@ -185,9 +185,20 @@ const refused = (text: string): ToolExecutionResult => ({
  * what its app said of it when the call looked it up.
  */
 const offline = (machine: Machine): string | undefined =>
-  machine.online === false
-    ? `Nothing ran: ${machine.name} is offline. Nothing runs there until its program is running again.`
-    : undefined;
+  machine.off !== undefined
+    ? `Nothing ran: ${machine.off}`
+    : machine.online === false
+      ? `Nothing ran: ${machine.name} is offline. Nothing runs there until its program is running again.`
+      : undefined;
+/**
+ * What a thread with no machine is answered, and the agent told: where a computer comes from. In
+ * bb box that is the Machines app, which pairs and shares them.
+ */
+const NO_MACHINE =
+  "This thread has no machine to work on: the person who started it has no computer here. They can pair one of their own in the Machines app, or have one shared with them; this thread then works on it.";
+/** The machines a thread may be given or work on by default: none that is off. */
+const workable = (list: UsableMachine[]) =>
+  list.filter((one) => one.off === undefined);
 
 /** `read` as pi-durable describes it, with what is sent of a long file as it is here. */
 const READ_DESCRIPTION = `Read the contents of a file. Supports text files and images (jpg, png, gif, webp). Images are sent as attachments. Text is read up to 2000 lines or 50KB, and of that you are sent at most ${OUTPUT_CAP_CHARS / 1000}k characters: the start and the end, with the lines left out named between them. Use offset/limit to read a part of a large file, and search it (grep) to find the part you need.`;
@@ -519,6 +530,7 @@ export const machinesPlugin = definePlugin({
         readOnly: one.readOnly,
         shared: one.shared,
         online: one.online,
+        ...(one.off === undefined ? {} : { off: one.off }),
         ...(one.platform === null || one.home === null
           ? {}
           : {
@@ -772,9 +784,11 @@ export const machinesPlugin = definePlugin({
               : await fallback
                   .startersMachines(thread.created_by)
                   .catch(() => []);
+          // The first that is not off is where its starter works by default.
+          const given = theirs.find((one) => one.off === undefined);
           return {
             machines: [
-              ...theirs.map((one, at): UsableMachine => ({
+              ...theirs.map((one): UsableMachine => ({
                 id: `${fallback.id}:${one.key}`,
                 name: one.name,
                 connector: fallback.id,
@@ -790,11 +804,12 @@ export const machinesPlugin = definePlugin({
                 readOnly: one.readOnly,
                 shared: one.shared,
                 online: one.online,
+                ...(one.off === undefined ? {} : { off: one.off }),
                 createdAt: 0,
                 machineKey: one.key,
                 home: one.home,
-                // The first is where its starter works by default, and so this thread.
-                ...(at === 0 ? { given: true } : {}),
+                // Where its starter works by default, and so this thread.
+                ...(one === given ? { given: true } : {}),
               })),
               ...found.usable,
             ],
@@ -1141,8 +1156,14 @@ export const machinesPlugin = definePlugin({
       }
       let machine: UsableMachine | undefined;
       took?.("own");
-      if (list.length === 0 && !named) {
-        return "This thread has no machine to work on. The person who started it can pair a computer of their own, or have one shared with them.";
+      // None, or only one that is off, which is never meant by default. One paired or shared a
+      // moment ago is looked for before saying so.
+      if (!named && settled.machineId === null && workable(list).length === 0) {
+        if (!fresh) {
+          list = await usable(true);
+          fresh = true;
+        }
+        if (workable(list).length === 0) return NO_MACHINE;
       }
       const settledNow = named ? settled : await current.get();
       if (named) {
@@ -1350,10 +1371,14 @@ export const machinesPlugin = definePlugin({
             const PICTURES =
               "To show people a picture that is a file on the machine you are working on (a screenshot, a chart you saved), write it in your reply as a Markdown image with its absolute path, on a line of its own: `![what it shows](/path/to/shot.png)`. PNG, JPEG, GIF and WebP files up to 10 MB are drawn in the conversation. The picture is kept with the thread as it is when you reply, so make it before you name it, and give a later version a new file name.";
             if (list.length === 0 && gone !== null) return `${LOST}${TOOL}`;
-            if (list.length === 0) {
-              return `You have no machine to work on, so the file and shell tools are not offered. Answer in words, and say so if a task needs one: the person who started this thread can pair a computer of their own, or have one shared with them, and start a thread there. ${TOOL}`;
-            }
             const settled = await current.get();
+            if (settled.machineId === null && workable(list).length === 0) {
+              // Off ones are said, so that the agent can say why nothing runs there.
+              const off = list.flatMap((one) =>
+                one.off === undefined ? [] : [one.off],
+              );
+              return `You have no machine to work on, so the file and shell tools are not offered. Answer in words, and say so if a task needs one: the person who started this thread can pair a computer of their own in the Machines app, or have one shared with them, and this thread then works on it.${off.map((words) => ` ${words}`).join("")} ${TOOL}`;
+            }
             const working = workingOf(list, settled.machineId);
             const lines = list.map((machine) => {
               const sandbox = sandboxOf(machine);
@@ -1372,6 +1397,9 @@ export const machinesPlugin = definePlugin({
                   ? "has real programs"
                   : "a lightweight shell: the usual text tools work (ls, cat, grep, sed, awk, jq, find, curl), but there are no real programs such as git, package managers or compilers. If a task needs one of those, say so instead of working around it",
                 ...(machine.readOnly ? ["read-only"] : []),
+                ...(machine.off === undefined
+                  ? []
+                  : [`nothing runs there: ${machine.off.replace(/\.$/, "")}`]),
                 ...(sandbox === undefined ? [] : [`home ${sandbox.home}`]),
               ];
               return `- ${machine.name}: ${notes.join("; ")}.`;

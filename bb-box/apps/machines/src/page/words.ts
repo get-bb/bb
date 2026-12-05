@@ -14,6 +14,10 @@ export type Member = { readonly id: string; readonly name: string };
 export const RUNS_AS =
   "A thread runs commands on a computer as the user its program was started by, and can read and change whatever that user can. Sharing a computer shares what is on it.";
 
+/** Said of the server's own computer where this server is set to run no commands there. */
+export const TURNED_OFF =
+  "This server is set to run no commands on its own computer (BB_MACHINES_SERVER_COMPUTER=0), so nothing runs here.";
+
 /** What a name becomes in Machines: lowercase letters, digits and hyphens. */
 export const NAME_HINT = "Lowercase letters, digits and hyphens, 40 at most.";
 
