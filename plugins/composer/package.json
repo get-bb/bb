@@ -41,7 +41,7 @@
     "@tiptap/pm": "^3.35.1",
     "@tiptap/react": "^3.35.1",
     "@tiptap/suggestion": "^3.35.1",
-    "nanoid": "^5.1.16",
+    "nanoid": "^6.0.2",
     "remark-parse": "^11.0.0",
     "unified": "^11.0.5",
     "zod": "^4.6.7"
