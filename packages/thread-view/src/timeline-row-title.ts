@@ -130,6 +130,7 @@ export interface BuildTimelineRowTitleOptions {
   summaryStyle: "bundle" | "background";
   workStyle: "default" | "summary";
   isActiveLatestBundle?: boolean;
+  rollUpIdleLabel?: string;
 }
 
 export interface TimelineActivityIntentTitle {
@@ -1513,6 +1514,17 @@ function mapWorkSummaryTitle(
     isActive && row.kind === "bundle-summary" && row.rollUp === true
       ? currentRollUpChild(row)
       : null;
+  if (
+    current !== null &&
+    current.status !== "pending" &&
+    options.rollUpIdleLabel !== undefined
+  ) {
+    return makeTitle({
+      segments: [
+        segment(options.rollUpIdleLabel, { shimmer: true, truncate: true }),
+      ],
+    });
+  }
   if (current !== null) {
     return mapWorkTitle(current, { ...options, workStyle: "default" });
   }

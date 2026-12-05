@@ -738,6 +738,12 @@ function summarizeRange(
 function isSummarizableActivityRow(
   row: ThreadTimelineViewRow,
 ): row is TimelineWorkSummaryChild {
+  return isSummarizableActivity(row);
+}
+
+function isSummarizableActivity(
+  row: TimelineRow | ThreadTimelineViewRow,
+): boolean {
   if (
     row.kind === "system" &&
     row.systemKind === "operation" &&
@@ -757,10 +763,37 @@ function isSummarizableActivityRow(
 
 function isTimelineStepBoundary(row: ThreadTimelineViewRow): boolean {
   if (row.kind !== "conversation") return false;
-  if (row.role === "user" && row.turnRequest.status === "pending") {
-    return false;
+  return !isPendingUserRow(row);
+}
+
+function isPendingUserRow(row: TimelineRow | ThreadTimelineViewRow): boolean {
+  return (
+    row.kind === "conversation" &&
+    row.role === "user" &&
+    row.turnRequest.status === "pending"
+  );
+}
+
+function countTrailingPendingUserRows(
+  rows: readonly (TimelineRow | ThreadTimelineViewRow)[],
+): number {
+  let count = 0;
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const row = rows[i];
+    if (row === undefined || !isPendingUserRow(row)) break;
+    count += 1;
   }
-  return true;
+  return count;
+}
+
+export function endsInRollUpStep(rows: readonly TimelineRow[]): boolean {
+  const end = rows.length - countTrailingPendingUserRows(rows);
+  for (let i = end - 1; i >= 0; i -= 1) {
+    const row = rows[i];
+    if (row === undefined || !isSummarizableActivity(row)) return false;
+    if (row.kind === "work") return true;
+  }
+  return false;
 }
 
 function rowConcept(row: TimelineViewWorkRow): TimelineWorkSummaryCategory {
@@ -1019,8 +1052,13 @@ export function buildTimelineViewRows(
   const viewRows = rows.map((row) => toTimelineViewRow(row, childCache));
   const result: ThreadTimelineViewRow[] = [];
   let openStep: TimelineWorkSummaryChild[] = [];
+  const rollsUp =
+    options.closedScope !== true && options.rollUpOpenStep === true;
+  const stepEnd = rollsUp
+    ? viewRows.length - countTrailingPendingUserRows(viewRows)
+    : viewRows.length;
 
-  for (const row of viewRows) {
+  for (const row of viewRows.slice(0, stepEnd)) {
     if (isSummarizableActivityRow(row)) {
       openStep.push(row);
       continue;
@@ -1037,8 +1075,9 @@ export function buildTimelineViewRows(
   }
   if (options.closedScope) {
     result.push(...closeOpenStepAtBoundary(openStep));
-  } else if (options.rollUpOpenStep === true) {
+  } else if (rollsUp) {
     result.push(...rollUpOpenStep(openStep));
+    result.push(...viewRows.slice(stepEnd));
   } else {
     result.push(...flushOpenStepAsBundles(openStep));
   }

@@ -14,6 +14,7 @@ import { buildTimelineRowTitle } from "../src/timeline-row-title.js";
 import {
   buildTimelineWorkSummaryLabel,
   buildTimelineViewRows,
+  endsInRollUpStep,
   type ThreadTimelineViewRow,
   type TimelineBundleSummaryRow,
   type TimelineStepSummaryRow,
@@ -58,6 +59,30 @@ function assistantRow({
     text,
     attachments: null,
     turnRequest: null,
+  };
+}
+
+function userRow({
+  id,
+  request,
+  ...overrides
+}: WorkRowOverrides & {
+  id: string;
+  request: "pending" | "accepted";
+}): TimelineConversationRow {
+  return {
+    ...baseRow(id, overrides),
+    kind: "conversation",
+    messageSeq: overrides.sourceSeqEnd ?? 1,
+    role: "user",
+    text: "also check the tests",
+    attachments: null,
+    initiator: "user",
+    senderThreadId: null,
+    systemMessageKind: "unlabeled",
+    systemMessageSubject: null,
+    turnRequest: { isGrouped: false, kind: "steer", status: request },
+    mentions: [],
   };
 }
 
@@ -920,6 +945,67 @@ describe("rolling up the open step of a running turn", () => {
     expect(expectBundleSummaryRow(rows[2]).children.map((c) => c.id)).toEqual([
       "only",
     ]);
+  });
+
+  it("keeps the line whole while a steer waits for the agent, and closes it once the agent takes it", () => {
+    const steer = userRow({ id: "steer", request: "pending" });
+    const waiting = buildTimelineViewRows([...ROWS, steer], {
+      rollUpOpenStep: true,
+    });
+    expect(waiting.map((row) => row.kind)).toEqual([
+      "conversation",
+      "bundle-summary",
+      "conversation",
+    ]);
+    const rollUp = expectBundleSummaryRow(waiting[1]);
+    expect(rollUp.rollUp).toBe(true);
+    expect(rollUp.children).toHaveLength(4);
+    expect(titleOf(rollUp)).toEqual(["Changing the port"]);
+    expect(waiting[2]?.id).toBe("steer");
+
+    const taken = buildTimelineViewRows(
+      [
+        ...ROWS.slice(0, 4),
+        userRow({ id: "steer", request: "accepted", sourceSeqStart: 6 }),
+        toolRow({ id: "after", sourceSeqStart: 7, status: "pending" }),
+      ],
+      { rollUpOpenStep: true },
+    );
+    expect(taken.map((row) => row.kind)).toEqual([
+      "conversation",
+      "step-summary",
+      "conversation",
+      "bundle-summary",
+    ]);
+  });
+
+  it("reads the idle label between calls when given one, and the running call otherwise", () => {
+    const titleWithIdle = (rows: typeof ROWS) =>
+      buildTimelineRowTitle(
+        buildTimelineViewRows(rows, { rollUpOpenStep: true })[1]!,
+        {
+          summaryStyle: "bundle",
+          workStyle: "default",
+          isActiveLatestBundle: true,
+          rollUpIdleLabel: "Thinking…",
+        },
+      ).segments.map((segment) => [segment.text, segment.shimmer]);
+    expect(titleWithIdle(ROWS.slice(0, 4))).toEqual([["Thinking…", true]]);
+    expect(titleWithIdle(ROWS)[0]?.[0]).toBe("Changing the port");
+  });
+
+  it("tells whether the rows end in a rolled-up step", () => {
+    const steer = userRow({ id: "steer", request: "pending" });
+    expect(endsInRollUpStep(ROWS)).toBe(true);
+    expect(endsInRollUpStep([...ROWS, steer])).toBe(true);
+    expect(endsInRollUpStep(ROWS.slice(0, 1))).toBe(false);
+    expect(endsInRollUpStep([ROWS[0]!, steer])).toBe(false);
+    expect(
+      endsInRollUpStep([
+        ...ROWS,
+        assistantRow({ id: "done", sourceSeqStart: 9 }),
+      ]),
+    ).toBe(false);
   });
 
   it("does nothing without the option, and nothing to a closed scope", () => {
