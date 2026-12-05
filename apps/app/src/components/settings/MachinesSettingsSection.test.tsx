@@ -78,7 +78,18 @@ function host(overrides: Partial<Host> & Pick<Host, "id" | "name">): Host {
   });
 }
 
-const primaryHost = host({ id: "host_primary", name: "MacBook Pro" });
+const primaryHost = host({
+  id: "host_primary",
+  name: "MacBook Pro",
+  kind: "laptop",
+  os: {
+    family: "macos",
+    id: null,
+    idLike: [],
+    name: "macOS",
+    version: "26.6",
+  },
+});
 const offlineHost = host({
   id: "host_remote",
   name: "dev-vm",
@@ -275,7 +286,9 @@ describe("MachinesSettingsSection", () => {
 
     const persistentName = await screen.findByText(primaryHost.name);
     expect(
-      persistentName.parentElement?.querySelector('[data-icon="Laptop"]'),
+      persistentName.parentElement?.querySelector(
+        '[data-icon="machine:laptop:apple"]',
+      ),
     ).not.toBeNull();
     expect(screen.queryByText(sandboxHost.name)).toBeNull();
 
@@ -284,7 +297,7 @@ describe("MachinesSettingsSection", () => {
     const sandboxName = screen.getByText(sandboxHost.name);
     expect(sandboxName.parentElement?.querySelector("svg")).not.toBeNull();
     expect(
-      sandboxName.parentElement?.querySelector('[data-icon="Laptop"]'),
+      sandboxName.parentElement?.querySelector('[data-icon^="machine:"]'),
     ).toBeNull();
     expect(screen.queryByText(modalMachineProvider.displayName)).toBeNull();
     await openHostMenu(sandboxHost.name);
@@ -334,7 +347,7 @@ describe("MachinesSettingsSection", () => {
     expect(
       screen
         .getByRole("link", { name: "Open MacBook Pro" })
-        .querySelector('[data-icon="Laptop"]'),
+        .querySelector('[data-icon="machine:laptop:apple"]'),
     ).not.toBeNull();
   });
 

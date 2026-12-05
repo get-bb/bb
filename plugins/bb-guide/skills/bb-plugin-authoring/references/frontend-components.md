@@ -439,6 +439,14 @@ bundle.
 built-in `Zap`; throwing and recursive artwork is contained. Mounted icons update
 when plugins load, reload or unload.
 
+Machines have composite icon names, `machine:<kind>[:<os mark>]`, such as
+`machine:laptop:apple` or `machine:server:ubuntu`: the machine's kind with its
+operating system's brand mark cut into the corner. Pass one to
+`experimental_Icon` like any other name. `experimental_machineIconName(host)`
+builds it from a host's `kind` and `os` (as `useSdk().hosts` returns them);
+`PluginSidebarThread.host.experimental_icon` and
+`experimental_useEnvironment().environment.host.icon` carry it already.
+
 `experimental_ProviderIcon` requires `providerKind` (`agent`, `machine`, or
 `environment`) and the existing provider record as `provider`, plus optional `fallback` (default `Code`), `className`, `aria-label`,
 and `aria-hidden`. It reads `id`, `logoUrl`, `icon` (agent `{ glyph }` or machine/environment

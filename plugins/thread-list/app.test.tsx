@@ -82,7 +82,11 @@ const THREADS = [
     createdAt: 6,
     updatedAt: 6,
     latestAttentionAt: 6,
-    host: { id: "host_laptop", name: "Laptop" },
+    host: {
+      id: "host_laptop",
+      name: "Laptop",
+      experimental_icon: "machine:unknown",
+    },
     environment: {
       id: "env_web",
       name: null,

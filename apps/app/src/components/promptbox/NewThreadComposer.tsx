@@ -865,6 +865,10 @@ export function NewThreadComposer({
       ? null
       : new Map(hosts.map((host) => [host.id, host.name]));
   }, [availableHosts]);
+  const machineByHostId = useMemo(
+    () => new Map(availableHosts.map((host) => [host.id, host])),
+    [availableHosts],
+  );
   const projectThreads = useMemo(() => {
     const navigation = sidebarNavigationQuery.data;
     if (!navigation) return undefined;
@@ -875,8 +879,13 @@ export function NewThreadComposer({
   const reuseThreadOptionsLoading =
     projectThreads === undefined && !sidebarNavigationSettled;
   const threadDerivedReuseOptions = useMemo(
-    () => buildReuseThreadOptions(projectThreads ?? [], worktreeHostNameById),
-    [projectThreads, worktreeHostNameById],
+    () =>
+      buildReuseThreadOptions(
+        projectThreads ?? [],
+        worktreeHostNameById,
+        machineByHostId,
+      ),
+    [projectThreads, worktreeHostNameById, machineByHostId],
   );
 
   const { providers: registeredEnvironmentProviders } =
@@ -1002,6 +1011,7 @@ export function NewThreadComposer({
           selectedReuseEnvironmentRow.environmentProviderId ?? null,
         hostName:
           worktreeHostNameById?.get(selectedReuseEnvironmentRow.hostId) ?? null,
+        host: machineByHostId.get(selectedReuseEnvironmentRow.hostId) ?? null,
         threads: [],
       },
     ];
@@ -1009,6 +1019,7 @@ export function NewThreadComposer({
     selectedReuseEnvironmentRow,
     threadDerivedReuseOptions,
     worktreeHostNameById,
+    machineByHostId,
   ]);
   const { value: storedMachineId, setValue: setStoredMachineId } =
     usePromptBoxMachinePreference(projectId);

@@ -1992,6 +1992,8 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "experimental_getApplicationLinkApprovals",
           "experimental_revokeApplicationLinkApproval",
           "experimental_Icon",
+          "experimental_machineIconName",
+          "ExperimentalMachineIconInput",
           "experimental_ProviderIcon",
           "ExperimentalProviderIconProps",
           "ExperimentalIconProps",

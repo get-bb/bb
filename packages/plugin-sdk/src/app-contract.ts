@@ -1589,7 +1589,15 @@ export interface PluginSidebarThread {
    * the known-hosts list. Useful where a thread has no branch to show — a
    * personal-project thread has a machine but no worktree.
    */
-  host: { id: string; name: string } | null;
+  host: {
+    id: string;
+    name: string;
+    /**
+     * The machine's icon: its kind (laptop, desktop, server or cloud) with
+     * its operating system's mark. Pass it to `experimental_Icon`.
+     */
+    experimental_icon: string;
+  } | null;
 
   createdAt: number;
   updatedAt: number;
@@ -2164,6 +2172,12 @@ export interface ExperimentalEnvironmentHost {
     icon: string;
     logoUrl: string | null;
   } | null;
+  /**
+   * The machine's icon for `experimental_Icon`: its kind with its operating
+   * system's mark, the icon bb shows beside the machine everywhere. A removed
+   * machine bb no longer knows gets a plain computer.
+   */
+  icon: string;
 }
 
 /**
@@ -4518,10 +4532,24 @@ export interface PluginAppCommands {
 }
 
 /**
+ * What `experimental_machineIconName` needs from a machine: the `kind` and
+ * `os` fields of a host from `useSdk().hosts`.
+ */
+export interface ExperimentalMachineIconInput {
+  kind: "laptop" | "desktop" | "server" | "cloud" | null;
+  os: {
+    family: "macos" | "windows" | "linux" | "other";
+    id: string | null;
+    idLike: readonly string[];
+  } | null;
+}
+
+/**
  * Supply an inline React mark for a provider. Agent, machine, and environment
  * icon renderers select the mark by provider kind and id.
- * Only surfaces using the provider icon renderer consult this slot. Persistent
- * machine labels use a laptop glyph directly.
+ * Only surfaces using the provider icon renderer consult this slot. Machines the
+ * user enrolled show their kind and operating system instead; see
+ * `experimental_machineIconName`.
  *
  * Provider logo assets use a currentColor mask. Inline components can also
  * render multiple colors and inherit the app's theme and sizing classes.
@@ -7254,6 +7282,14 @@ export interface PluginSdkApp {
   experimental_threadDisplayTitle(
     thread: ExperimentalThreadDisplayTitleInput,
   ): string;
+  /**
+   * The icon bb shows beside a machine, as a name for `experimental_Icon`:
+   * the machine's kind (laptop, desktop, server or cloud) with its operating
+   * system's mark cut into the corner, or a plain computer when its kind and
+   * OS are not known. Pass a host from `useSdk().hosts`. A pure function,
+   * not a hook. Experimental: see docs/api_to_audit.md.
+   */
+  experimental_machineIconName(machine: ExperimentalMachineIconInput): string;
   /**
    * Every `experimental_threadRowMetadata` contribution for one thread row (see
    * {@link ExperimentalThreadRowMetadataRegistration}), the items bb's sidebar

@@ -1,3 +1,4 @@
+import type { MachineIconInput } from "@bb/domain/machine-icon";
 import {
   findLocalPathProjectSourceForHost,
   type ProjectSource,
@@ -113,6 +114,7 @@ export function resolveNewThreadHostEnvironmentProvider({
 export function buildReuseThreadOptions(
   threads: readonly ThreadListEntry[],
   hostNameById: ReadonlyMap<string, string> | null = null,
+  machineByHostId: ReadonlyMap<string, MachineIconInput> | null = null,
 ): ReuseThreadOption[] {
   const threadsByEnvironmentId = new Map<string, ThreadListEntry[]>();
   const branchByEnvironmentId = new Map<string, string | null>();
@@ -156,6 +158,10 @@ export function buildReuseThreadOptions(
       hostName:
         hostNameById !== null && hostId !== null
           ? (hostNameById.get(hostId) ?? null)
+          : null,
+      host:
+        machineByHostId !== null && hostId !== null
+          ? (machineByHostId.get(hostId) ?? null)
           : null,
       threads: bucket.map((thread) => ({
         id: thread.id,

@@ -28,17 +28,17 @@ describe("buildSidebarData", () => {
       makeSidebarThread({
         id: "t1",
         projectId: "proj_a",
-        host: { id: "h1", name: "Mac" },
+        host: { id: "h1", name: "Mac", experimental_icon: "machine:unknown" },
       }),
       makeSidebarThread({
         id: "t2",
         projectId: "proj_me",
-        host: { id: "h2", name: "Box" },
+        host: { id: "h2", name: "Box", experimental_icon: "machine:unknown" },
       }),
       makeSidebarThread({
         id: "t3",
         projectId: "proj_a",
-        host: { id: "h1", name: "Mac" },
+        host: { id: "h1", name: "Mac", experimental_icon: "machine:unknown" },
       }),
       makeSidebarThread({ id: "t4", projectId: "proj_gone" }),
     ];
@@ -65,8 +65,8 @@ describe("buildSidebarData", () => {
     });
     expect(data.personalProject?.id).toBe("proj_me");
     expect([...data.hostsById.entries()]).toEqual([
-      ["h1", { id: "h1", name: "Mac" }],
-      ["h2", { id: "h2", name: "Box" }],
+      ["h1", { id: "h1", name: "Mac", experimental_icon: "machine:unknown" }],
+      ["h2", { id: "h2", name: "Box", experimental_icon: "machine:unknown" }],
     ]);
   });
 

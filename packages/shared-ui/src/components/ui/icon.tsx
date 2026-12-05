@@ -54,7 +54,9 @@ import UnavailableIcon from "@hugeicons/core-free-icons/UnavailableIcon";
 import WorkflowCircle03Icon from "@hugeicons/core-free-icons/WorkflowCircle03Icon";
 import ZapIcon from "@hugeicons/core-free-icons/ZapIcon";
 import { useSyncExternalStore } from "react";
+import { parseMachineIconName } from "@bb/domain/machine-icon";
 import { cn } from "../../lib/utils";
+import { MachineKindIcon } from "./machine-icon";
 import {
   EXTENDED_ICON_NAMES,
   getAppIcon,
@@ -274,7 +276,24 @@ class IconErrorBoundary extends Component<
   }
 }
 
-export function Icon({ name, fallback = "Zap", ...props }: IconProps) {
+export function Icon(props: IconProps) {
+  const machine = parseMachineIconName(props.name);
+  if (machine !== null) {
+    return (
+      <MachineKindIcon
+        kind={machine.kind}
+        mark={machine.mark}
+        className={props.className}
+        style={props.style}
+        aria-hidden={props["aria-hidden"]}
+        aria-label={props["aria-label"]}
+      />
+    );
+  }
+  return <NamedIcon {...props} />;
+}
+
+function NamedIcon({ name, fallback = "Zap", ...props }: IconProps) {
   const ancestors = useContext(IconAncestors);
   const custom = useSyncExternalStore(
     subscribeAppIcons,

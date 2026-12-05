@@ -380,7 +380,11 @@ describe("getThreadSidebarExpansion", () => {
         personalProjectId: PERSONAL_PROJECT_ID,
         thread: thread({
           projectId: "proj_app",
-          host: { id: "host_a", name: "host_a" },
+          host: {
+            id: "host_a",
+            name: "host_a",
+            experimental_icon: "machine:unknown",
+          },
         }),
       }),
     ).toEqual({ machineKey: "host_a" });

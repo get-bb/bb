@@ -9,13 +9,21 @@ import { focusWithKeyboard } from "@/test/keyboard-focus";
 afterEach(cleanup);
 
 describe("ThreadEnvironmentSummary", () => {
-  it("shows the laptop icon and host name for a persistent machine", () => {
+  it("shows the machine's kind and OS icon and host name for a persistent machine", () => {
     const { container } = render(
       <TooltipProvider delayDuration={0}>
         <ThreadEnvironmentSummary
           environmentLabel="Mac Studio"
           environmentHost={{
             machineProviderId: null,
+            kind: "desktop",
+            os: {
+              family: "macos",
+              id: null,
+              idLike: [],
+              name: "macOS",
+              version: "26.6",
+            },
             name: "Mac Studio",
             type: "persistent",
           }}
@@ -24,7 +32,9 @@ describe("ThreadEnvironmentSummary", () => {
     );
 
     expect(screen.getByText("Mac Studio")).toBeTruthy();
-    expect(container.querySelector('[data-icon="Laptop"]')).not.toBeNull();
+    expect(
+      container.querySelector('[data-icon="machine:desktop:apple"]'),
+    ).not.toBeNull();
   });
 
   it("shows the provider icon and host name for an ephemeral machine", () => {
@@ -34,6 +44,8 @@ describe("ThreadEnvironmentSummary", () => {
           environmentLabel="Modal sandbox ugxe6e"
           environmentHost={{
             machineProviderId: "modal-sandbox",
+            kind: null,
+            os: null,
             name: "Modal sandbox ugxe6e",
             type: "ephemeral",
           }}
@@ -49,7 +61,7 @@ describe("ThreadEnvironmentSummary", () => {
 
     expect(screen.getByText("Modal sandbox ugxe6e")).toBeTruthy();
     expect(container.querySelector('[data-icon="Cloud"]')).not.toBeNull();
-    expect(container.querySelector('[data-icon="Laptop"]')).toBeNull();
+    expect(container.querySelector('[data-icon^="machine:"]')).toBeNull();
   });
 
   it("uses a host-free environment label in compact prompt boxes", () => {

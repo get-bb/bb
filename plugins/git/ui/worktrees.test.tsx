@@ -171,6 +171,7 @@ function environments(): Record<string, ExperimentalEnvironmentState> {
               local: false,
               named: true,
               machineProvider: null,
+              icon: "machine:unknown",
             },
           },
         },

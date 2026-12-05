@@ -21,6 +21,7 @@ export * from "./git-checkout.js";
 export * from "./host-list-limits.js";
 export * from "./host.js";
 export * from "./machine-kind.js";
+export * from "./machine-icon.js";
 export * from "./item-presentation.js";
 export * from "./json-value.js";
 export * from "./legacy-image-generation.js";

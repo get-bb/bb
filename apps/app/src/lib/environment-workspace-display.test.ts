@@ -126,6 +126,7 @@ function getSummaryDisplay({
   return getEnvironmentWorkspaceSummaryDisplay({
     display,
     providerLookup,
+    machine: null,
     hasMultipleMachines,
     hostName,
     hostType,
@@ -328,6 +329,7 @@ describe("getEnvironmentWorkspaceInfoDisplay", () => {
   it("shows the environment label and machine for a provider that runs on one", () => {
     expect(
       getEnvironmentWorkspaceInfoDisplay({
+        machine: null,
         display: makeDisplay({
           modeLabel: "Design system polish",
           compactModeLabel: "Design system polish",
@@ -347,6 +349,7 @@ describe("getEnvironmentWorkspaceInfoDisplay", () => {
   it("shows an unregistered provider as not installed in the info tab", () => {
     expect(
       getEnvironmentWorkspaceInfoDisplay({
+        machine: null,
         display: makeDisplay({ compactModeLabel: "retired-cloud" }),
         providerLookup: findEnvironmentDisplayProvider([], "retired-cloud"),
         hostName: "Michael-M4",
@@ -361,6 +364,7 @@ describe("getEnvironmentWorkspaceInfoDisplay", () => {
   it("uses locality for a named environment without a provider", () => {
     expect(
       getEnvironmentWorkspaceInfoDisplay({
+        machine: null,
         display: makeDisplay({
           modeLabel: "Design system polish",
           compactModeLabel: "Design system polish",
