@@ -25,8 +25,8 @@ cannot check it (protocol page 3, "A route a page may read").
 
 A test for any feature: would Notes still work, unchanged, if this were removed? If yes, it is
 not platform. By that test threads, kinds, the inbox of agents' questions, the runner hub, and
-model and git logins are all an app's: Agents' in the example below, Do Code's in bb box, which
-ships Do Code as an app like any other.
+model and git logins are all owned by the Agents app, in bb box as in the example below.
+bb box ships Agents as an app like any other.
 
 ## An example workspace with six apps
 

@@ -3,9 +3,9 @@
 A workspace for a team and its agents, run by one command on your own computer. It comes with
 two apps:
 
-- **Do Code**, a coding agent that lives on the server. Its threads are shared by everyone in the
+- **Agents**, a coding agent that lives on the server. Its threads are shared by everyone in the
   workspace, and each reply is seen as it is written.
-- **Machines**, the computers Do Code's threads run commands on. The server's own computer is
+- **Machines**, the computers Agents' threads run commands on. The server's own computer is
   one of them from the start: the owner's threads run commands there, as the user who started
   bb box, in that user's home. A member pairs a computer of their own from Machines' page.
   Started with `BB_MACHINES_SERVER_COMPUTER=0`, the server's computer is not one of them (see
@@ -30,7 +30,7 @@ Open the setup link to make the first account, the owner's; it is printed at eve
 then. To invite someone, open Settings and create an invitation link under Members. It works
 once. Ctrl-C stops bb box and every app it started.
 
-With no model, Do Code's echo model answers `You said: ...`. Sign in to a real one in Do Code's
+With no model, Agents' echo model answers `You said: ...`. Sign in to a real one in Agents'
 settings (Models), or start bb box with `OPENROUTER_API_KEY` set.
 
 ## The data folder
@@ -133,7 +133,7 @@ approval. `BB_BOX_MCP_REFRESH_GRACE_SECONDS` changes the half minute; 0 ends it 
 Where agents' commands should not run on the computer bb box runs on (a server that also runs
 something else), start bb box with `BB_MACHINES_SERVER_COMPUTER=0`. Machines then makes no
 computer of it and starts no program here; everyone, the owner included, pairs a computer of
-their own from Machines' page, and until they have one Do Code's threads answer in words and say
+their own from Machines' page, and until they have one Agents' threads answer in words and say
 so. On a bb box that already had this computer, it stays listed, turned off: nothing runs there,
 and what was left running there is stopped as bb box starts. Started again without the setting
 (or with `1`), it is the same computer as before. Any other value is refused, and Machines does

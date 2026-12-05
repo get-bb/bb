@@ -1,11 +1,11 @@
 /**
- * Pictures of the shell, for a person to look at beside Do Code's: not a test. It starts the
- * platform from source with Do Code (on the echo model), hello, and the `drawn` fixture (an app
+ * Pictures of the shell, for a person to look at beside Agents': not a test. It starts the
+ * platform from source with Agents (on the echo model), hello, and the `drawn` fixture (an app
  * with an icon of its own), and writes /tmp/bbn-shell-<n>-<what>.png in Chromium.
  *
  *   BB_BOX_TEST_PORT=20400 node test/screenshots.ts [folder]
  *
- * Run `pnpm build` first: the platform serves the built shell, and Do Code its built page.
+ * Run `pnpm build` first: the platform serves the built shell, and Agents its built page.
  */
 import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContextOptions, Page } from "playwright-core";
@@ -31,13 +31,13 @@ const phone = {
 };
 
 const platform = await startPlatform({
-  apps: appsDir(app("do-code"), helloApp, fixture("apps", "drawn")),
+  apps: appsDir(app("agents"), helloApp, fixture("apps", "drawn")),
   env: { OPENROUTER_API_KEY: "", HOME: tempDir("home") },
 });
 let browser: Browser | undefined;
 try {
   await platform.waitFor(/\[hello\] ready/);
-  await platform.waitFor(/\[do-code\] ready/, 60_000);
+  await platform.waitFor(/\[agents\] ready/, 60_000);
   browser = await launch("chromium");
   const shot = (page: Page, name: string) =>
     page.screenshot({ path: `${out}/bbn-shell-${name}.png` });
@@ -70,8 +70,8 @@ try {
   await shot(ada, "1-setup");
   await signUp(ada, "Ada Lovelace", "ada@example.com");
 
-  // A thread in Do Code, so that the app shows something.
-  await rail(ada, "Do Code").click();
+  // A thread in Agents, so that the app shows something.
+  await rail(ada, "Agents").click();
   await frame(ada)
     .getByText("What should we work on?")
     .waitFor({ timeout: 30_000 });
@@ -142,7 +142,7 @@ try {
     await page.context().close();
   }
 
-  await rail(ada, "Do Code").click();
+  await rail(ada, "Agents").click();
   await ada.getByRole("button", { name: "Ada Lovelace (owner)" }).click();
   await ada.getByRole("menuitem", { name: "Sign out" }).waitFor();
   await ada.waitForTimeout(400);

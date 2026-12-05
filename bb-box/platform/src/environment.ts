@@ -69,7 +69,7 @@ export const envProblem = (value: unknown): string | undefined => {
     !Array.isArray(value) ||
     !value.every((name) => typeof name === "string" && namePattern.test(name))
   ) {
-    return `"backend.env" must be a list of variable names, or prefixes ending in "*" ("DOCODE_*").`;
+    return `"backend.env" must be a list of variable names, or prefixes ending in "*" ("AGENTS_*").`;
   }
   for (const pattern of value as string[]) {
     if (reachesPlatform(pattern)) {
@@ -83,7 +83,7 @@ export const envProblem = (value: unknown): string | undefined => {
   return undefined;
 };
 
-/** The prefix of the variables meant for one app: `BB_DO_CODE_` for `do-code`. */
+/** The prefix of the variables meant for one app: `BB_AGENTS_` for `agents`. */
 export const appPrefix = (appId: string) =>
   `BB_${appId.toUpperCase().replaceAll("-", "_")}_`;
 

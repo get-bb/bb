@@ -1,5 +1,5 @@
 /**
- * The client fixture's API: a backend that calls the servant's (as Do Code calls Machines), for
+ * The client fixture's API: a backend that calls the servant's (as Agents calls Machines), for
  * backend-calls.test.ts. The tests call it with a frame token, and it calls on.
  */
 import { defineApi, mutation, query, s } from "@bb-box/app-kit";

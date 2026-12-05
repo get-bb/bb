@@ -1,7 +1,7 @@
 /**
  * Tokens that act as a person (docs/protocol/2-calls.md, "A token that acts as a person"): a
  * backend asks for one for a member it serves (`POST /bb/token`, live/front.ts), with a label of
- * its own (Do Code gives the thread), and hands it to an agent. With it, the agent calls on the
+ * its own (Agents gives the thread), and hands it to an agent. With it, the agent calls on the
  * platform's public address as that member, through the app that asked: the API and raw routes
  * only, within the app's reach (callers.ts).
  *
@@ -20,7 +20,7 @@ import { Keys } from "./keys.ts";
 import { Members } from "./members.ts";
 import { Settings } from "./settings.ts";
 
-/** A label: what the app says the token is for (Do Code: the thread), up to 200 characters. */
+/** A label: what the app says the token is for (Agents: the thread), up to 200 characters. */
 export const labelProblem = (label: unknown) =>
   typeof label !== "string" ||
   label.length === 0 ||

@@ -1,7 +1,7 @@
 /**
  * Computers, Machines' first page: the member's own computers (what each is, rename, share,
  * read-only, update, remove), those shared with them and whose they are, and how to connect one
- * (the install line, or a code typed by hand). Moved from Do Code's Settings, Computers, as it
+ * (the install line, or a code typed by hand). Moved from Agents' Settings, Computers, as it
  * was, onto Machines' own operations.
  *
  * The list is read again when Machines says one of the member's computers changed (its topic

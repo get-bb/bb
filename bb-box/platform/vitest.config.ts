@@ -11,6 +11,6 @@ export default defineConfig({
     // Platforms take ports in eight blocks (test/platform.ts): more files at once than that
     // only wait for each other's ports. One block is left over for a file that holds two for a
     // moment (open.test.ts and open-limits.test.ts start a second platform).
-    maxWorkers: process.env.BBX_DOCODE_APP_PORT ? 4 : 7,
+    maxWorkers: process.env.BBX_AGENTS_APP_PORT ? 4 : 7,
   },
 });

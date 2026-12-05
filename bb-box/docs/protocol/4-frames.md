@@ -143,14 +143,14 @@ frame is in place, nothing the old one says or loads counts.
     "email": "ada@example.com",
     "role": "owner"
   },
-  "app": { "id": "do-code", "name": "Do Code" },
+  "app": { "id": "agents", "name": "Agents" },
   "home": "ws_...",
   "workspaces": [
     {
       "id": "ws_...",
       "name": "Ada's workspace",
       "apis": {
-        "app.bb.docode": {
+        "app.bb.agents": {
           "operations": ["threads.state", "threads.send"],
           "topics": ["thread", "member"]
         }

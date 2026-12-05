@@ -159,16 +159,16 @@ test("a backend has a secret of its app's own, kept apart from its data, which n
 
 test("an app's own variables are BB_<APP>_..., never the platform's BB_BOX_...", () => {
   const source = {
-    BB_DO_CODE_MODEL: "m",
-    BB_DO_CODEX: "no",
+    BB_AGENTS_MODEL: "m",
+    BB_AGENTSX: "no",
     BB_BOX_DATA: "/data",
     BB_APP_TOKEN: "outer",
   };
-  expect(backendEnvironment(source, "do-code", [], {})).toMatchObject({
-    BB_DO_CODE_MODEL: "m",
+  expect(backendEnvironment(source, "agents", [], {})).toMatchObject({
+    BB_AGENTS_MODEL: "m",
   });
   expect(
-    backendEnvironment(source, "do-code", [], {})["BB_DO_CODEX"],
+    backendEnvironment(source, "agents", [], {})["BB_AGENTSX"],
   ).toBeUndefined();
   expect(
     backendEnvironment(source, "box", [], {})["BB_BOX_DATA"],
@@ -194,7 +194,7 @@ test("the platform's own variables are never given, however a manifest names the
     );
   }
   expect(
-    envProblem(["BB_BE*", "DOCODE_*", "BB_OTHER_SETTING"]),
+    envProblem(["BB_BE*", "AGENTS_*", "BB_OTHER_SETTING"]),
   ).toBeUndefined();
   // And were one named anyway, it is not given.
   const env = backendEnvironment(
@@ -212,9 +212,9 @@ test("one app's own variables are never another installed app's", () => {
     BB_NOTES_IDLE_MS: "1",
     BB_NOTES_UI_THEME: "dark",
     BB_DO_MODEL: "a",
-    BB_DO_CODE_MODEL: "b",
+    BB_AGENTS_MODEL: "b",
   };
-  const installed = ["notes", "notes-ui", "do", "do-code"];
+  const installed = ["notes", "notes-ui", "do", "agents"];
   const given = (id: string) =>
     Object.keys(backendEnvironment(source, id, [], {}, installed)).filter(
       (name) => name.startsWith("BB_"),
@@ -222,7 +222,7 @@ test("one app's own variables are never another installed app's", () => {
   expect(given("notes")).toEqual(["BB_NOTES_IDLE_MS"]);
   expect(given("notes-ui")).toEqual(["BB_NOTES_UI_THEME"]);
   expect(given("do")).toEqual(["BB_DO_MODEL"]);
-  expect(given("do-code")).toEqual(["BB_DO_CODE_MODEL"]);
+  expect(given("agents")).toEqual(["BB_AGENTS_MODEL"]);
 });
 
 test("an app may not have an id whose variables would be the platform's", async () => {

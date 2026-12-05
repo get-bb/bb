@@ -5,7 +5,7 @@
  *
  * With `BB_BOX_PACKAGE_DIR` set (by `pnpm check:package`), the platform is the packed package
  * installed in that folder, started with its one command, `npx <name>`. Given no apps, or
- * exactly the bundled one (Do Code), it runs the package's own; any other apps folder is passed
+ * exactly the bundled one (Agents), it runs the package's own; any other apps folder is passed
  * as `BB_BOX_APPS`, as a person would.
  */
 import { type ChildProcess, spawn } from "node:child_process";
@@ -34,11 +34,11 @@ export const packageDir = process.env["BB_BOX_PACKAGE_DIR"] || undefined;
 export const packageName: string = JSON.parse(
   readFileSync(new URL("../../package/package.json", import.meta.url), "utf8"),
 ).name;
-const bundledApps = ["do-code"].map((name) =>
+const bundledApps = ["agents"].map((name) =>
   realpathSync(fileURLToPath(new URL(`../../apps/${name}`, import.meta.url))),
 );
 /**
- * Whether this apps folder holds only apps the package bundles (Do Code): a test of those runs
+ * Whether this apps folder holds only apps the package bundles (Agents): a test of those runs
  * against the package's own apps.
  */
 const isBundled = (apps: string) => {
@@ -60,7 +60,7 @@ export const portBase = Number(process.env["BB_BOX_TEST_PORT"] ?? 20900);
 const blockSize = 6;
 /**
  * The block kept for a test that stops a platform and starts it again on its port, and that
- * cannot take any block (Do Code's restart test). A test that starts a platform on it holds it
+ * cannot take any block (Agents' restart test). A test that starts a platform on it holds it
  * until the test is over (`holdPort`), waiting its turn. A test that can take any block asks for
  * one to be held (`hold`), and does not wait on this one.
  */
@@ -288,7 +288,7 @@ export interface StartOptions {
   readonly hold?: boolean;
   /**
    * Give it the block after its own too: for a platform that runs more than five backends at
-   * once (Do Code, Machines and four apps a test installs, or a version tried beside the live
+   * once (Agents, Machines and four apps a test installs, or a version tried beside the live
    * one), which would otherwise take the ports of the next block's platform.
    */
   readonly wide?: boolean;

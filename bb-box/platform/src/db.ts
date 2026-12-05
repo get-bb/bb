@@ -126,7 +126,7 @@ export const schema = `
     primary key (app, n)
   );
   -- Tokens that act as a person (tokens.ts): which app asked, for which member, with which label
-  -- (Do Code: the thread), until when (ms since 1970); ended_at once revoked or its app removed.
+  -- (Agents: the thread), until when (ms since 1970); ended_at once revoked or its app removed.
   -- A row past its time is deleted at the next token's making.
   create table if not exists agent_tokens (
     jti text primary key,

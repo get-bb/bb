@@ -1,5 +1,5 @@
 // Machines' page in a browser (Chromium), as a person sees it: how it is laid out, and its words.
-// The page's behaviour with Do Code is the frame suite's (do-code/apps/web/test/frame); this is
+// The page's behaviour with Agents is the frame suite's (agents/apps/web/test/frame); this is
 // what Machines' page looks like on its own. Run `pnpm build` first: the platform serves the
 // built shell, and Machines its built page.
 import type { Browser, FrameLocator, Page } from "playwright-core";

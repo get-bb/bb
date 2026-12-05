@@ -1,5 +1,5 @@
 /**
- * The servant fixture's API: an app other backends call (as Machines is for Do Code), for the
+ * The servant fixture's API: an app other backends call (as Machines is for Agents), for the
  * tests of one backend calling another (backend-calls.test.ts). `use` is held by apps calling
  * as themselves too; `people` and `admin` are not.
  */

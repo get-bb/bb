@@ -1,6 +1,6 @@
 /**
  * A backend that asks the platform for tokens that act as its caller (POST /bb/token) and ends
- * them by label (POST /bb/token/revoke), as Do Code does for a thread; and says who it was told is
+ * them by label (POST /bb/token/revoke), as Agents does for a thread; and says who it was told is
  * calling (tokens.test.ts), and what it may use (apis.test.ts). The everywhere fixture runs this same file from its own folder: the
  * catalog is the api.json of the folder the backend runs in.
  */

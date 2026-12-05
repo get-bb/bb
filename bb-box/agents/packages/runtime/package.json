@@ -1,0 +1,25 @@
+{
+  "name": "@bb-box/agents-runtime",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@earendil-works/chord": "catalog:backend",
+    "@earendil-works/pi-durable": "catalog:backend",
+    "undici": "7.29.0"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:backend",
+    "typescript": "catalog:backend",
+    "vitest": "catalog:backend"
+  }
+}

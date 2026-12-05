@@ -7,6 +7,6 @@
     "node_modules/",
     "dist/",
     "apps/*/api.json",
-    "do-code/apps/web/src/routeTree.gen.ts"
+    "agents/apps/web/src/routeTree.gen.ts"
   ]
 }
