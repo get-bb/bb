@@ -20,6 +20,7 @@ import { AuthRoutes } from "./http/auth.ts";
 import { AppFiles, ShellPage } from "./http/files.ts";
 import { Guard } from "./http/guard.ts";
 import { McpRoutes } from "./http/mcp.ts";
+import { OAuthRoutes } from "./http/oauth.ts";
 import { ShellRoutes } from "./http/shell.ts";
 import { Installs } from "./installs.ts";
 import { Keys } from "./keys.ts";
@@ -27,6 +28,7 @@ import { GitDoor } from "./git.ts";
 import { FrontDoor } from "./live/front.ts";
 import { Hub } from "./live/hub.ts";
 import { Members } from "./members.ts";
+import { OAuth } from "./oauth.ts";
 import { PersonalTokens } from "./personal-tokens.ts";
 import { Settings } from "./settings.ts";
 import { AgentTokens } from "./tokens.ts";
@@ -37,7 +39,9 @@ export const Services = Layer.mergeAll(Calls.layer, GitDoor.layer).pipe(
   Layer.provideMerge(FrontDoor.layer),
   Layer.provideMerge(Layer.mergeAll(Backends.layer, Hub.layer)),
   Layer.provideMerge(Callers.layer),
-  Layer.provideMerge(Layer.mergeAll(AgentTokens.layer, PersonalTokens.layer)),
+  Layer.provideMerge(
+    Layer.mergeAll(AgentTokens.layer, PersonalTokens.layer, OAuth.layer),
+  ),
   Layer.provideMerge(Members.layer),
   Layer.provideMerge(Access.layer),
   Layer.provideMerge(Auth.layer),
@@ -69,6 +73,7 @@ const Routes = Layer.mergeAll(
   ShellRoutes,
   ApiRoutes,
   McpRoutes,
+  OAuthRoutes,
   AppFiles,
   ShellPage,
   Guard,

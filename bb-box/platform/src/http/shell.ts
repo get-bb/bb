@@ -72,6 +72,7 @@ import {
 import { Keys } from "../keys.ts";
 import { FrontDoor } from "../live/front.ts";
 import { type Member, Members } from "../members.ts";
+import { askEnded, mcpResource, OAuth } from "../oauth.ts";
 import { PersonalTokens } from "../personal-tokens.ts";
 import { originFor, Settings } from "../settings.ts";
 import {
@@ -95,6 +96,7 @@ export const ShellRoutes = HttpRouter.use((router) =>
     const settings = yield* Settings;
     const front = yield* FrontDoor;
     const personal = yield* PersonalTokens;
+    const oauth = yield* OAuth;
     const shell = shellRoute(settings);
 
     /** The signed-in member, and the refreshed session cookie to send back if there is one. */
@@ -531,6 +533,62 @@ export const ShellRoutes = HttpRouter.use((router) =>
         yield* ownOrigin(request);
         const { id } = yield* HttpRouter.params;
         yield* personal.end(member, id ?? "");
+        return {};
+      }),
+    );
+
+    // An MCP client asking for a grant (oauth.ts): the question on the page `/approve/<id>`, and
+    // the person's answer. A question that was refused (a client this server cannot send the
+    // person back to) is said to anyone, signed in or not: it names nothing of theirs.
+    yield* router.add(
+      "GET",
+      "/shell/approvals/:id",
+      shell((request) =>
+        answer(
+          Effect.gen(function* () {
+            yield* ownOrigin(request);
+            const { id } = yield* HttpRouter.params;
+            const asked = oauth.ask(id ?? "");
+            if (asked === undefined) return yield* notFound(askEnded);
+            if ("refused" in asked) return yield* invalidInput(asked.refused);
+            const { setCookies } = yield* signedIn(request);
+            return withCookies(
+              HttpServerResponse.jsonUnsafe(asked),
+              setCookies,
+            );
+          }),
+        ),
+      ),
+    );
+
+    yield* route("POST", "/shell/approvals/:id", (member, request) =>
+      Effect.gen(function* () {
+        yield* ownOrigin(request);
+        const { id } = yield* HttpRouter.params;
+        const body = yield* readJson(request);
+        const approve = isObject(body) ? body["approve"] : undefined;
+        if (typeof approve !== "boolean")
+          return yield* invalidInput(
+            "approve must be true or false: the person's answer.",
+          );
+        return yield* oauth.answer(id ?? "", member, approve);
+      }),
+    );
+
+    // The MCP clients a person approved (oauth.ts), every member's; as tokens, refused from
+    // another origin even when only reading.
+    yield* route("GET", "/shell/clients", (member, request) =>
+      Effect.gen(function* () {
+        yield* ownOrigin(request);
+        return { clients: oauth.grants(member), mcp: mcpResource(settings) };
+      }),
+    );
+
+    yield* route("DELETE", "/shell/clients/:id", (member, request) =>
+      Effect.gen(function* () {
+        yield* ownOrigin(request);
+        const { id } = yield* HttpRouter.params;
+        yield* oauth.end(member, id ?? "");
         return {};
       }),
     );

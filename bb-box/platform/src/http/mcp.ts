@@ -5,7 +5,10 @@
  *                answered as `application/json`; no session and no stream
  *
  * It takes a token that acts as a person, as the HTTP API does, and only that: the workspace,
- * the member and the app whose `uses` is its reach are the token's. Its three tools (mcp.ts) are
+ * the member and the app whose `uses` is its reach are the token's. An MCP client outside the box
+ * signs in by OAuth (oauth.ts, http/oauth.ts): a request with no token, or one that is not taken,
+ * is `401` with `WWW-Authenticate` naming where to find how (RFC 9728), and the access token it
+ * is given is taken here and nowhere else. Its three tools (mcp.ts) are
  * made from the same functions as `GET /api/w/<ws>/apis`, the catalog route and a call
  * (discovery.ts, calls.ts), so they reach exactly what the token reaches over HTTP.
  *
@@ -36,6 +39,7 @@ import {
   tools,
 } from "../mcp.ts";
 import { Members } from "../members.ts";
+import { accessPrefix, challenge, refreshPrefix } from "../oauth.ts";
 import { validate } from "../schema.ts";
 import { Settings } from "../settings.ts";
 import { header, isObject, readJsonBytes, refusal, sizeOf } from "./common.ts";
@@ -83,19 +87,11 @@ const cors = {
   "access-control-allow-headers":
     "authorization, content-type, mcp-protocol-version",
   "access-control-allow-methods": "POST, OPTIONS",
+  // A client in a browser reads where to sign in from the refusal.
+  "access-control-expose-headers": "www-authenticate",
   "access-control-max-age": "600",
   "cache-control": "no-store",
 };
-
-/**
- * Refused before any message is read: `401` with `WWW-Authenticate: Bearer`. Sign-in for clients
- * outside the box (step 4) will add where to sign in to this header.
- */
-const unauthorized = (error: Refused) =>
-  HttpServerResponse.setHeaders(refusal(error), {
-    ...cors,
-    "www-authenticate": "Bearer",
-  });
 
 /** A JSON-RPC answer, with the status a protocol error is sent with. */
 const rpc = (body: Record<string, unknown>, status = 200) =>
@@ -122,11 +118,30 @@ export const McpRoutes = HttpRouter.use((router) =>
     const members = yield* Members;
     const settings = yield* Settings;
 
+    /**
+     * Refused before any message is read: `401` with `WWW-Authenticate: Bearer` and where to
+     * find how to sign in (RFC 9728); for a token that was sent, why it was not taken.
+     */
+    const unauthorized = (error: Refused, tokenSent: boolean) =>
+      HttpServerResponse.setHeaders(refusal(error), {
+        ...cors,
+        "www-authenticate": challenge(
+          settings,
+          tokenSent ? error.message : undefined,
+        ),
+      });
+
     /** Check 1, for a token that acts as a person and nothing else. */
     const callerFor = (
       request: HttpServerRequest.HttpServerRequest,
     ): TokenCaller | Refused => {
       const token = bearer(header(request, "authorization"));
+      if (token?.startsWith(accessPrefix)) return callers.fromGrant(token);
+      if (token?.startsWith(refreshPrefix)) {
+        return unauthenticated(
+          "This is a refresh token: turn it in at the token endpoint for an access token, and send that.",
+        );
+      }
       if (token !== undefined && backends.appForToken(token) !== undefined) {
         return unauthenticated(
           "A backend's own token is not taken here: send a token that acts as a person, which the backend asks for (POST /bb/token).",
@@ -286,7 +301,12 @@ export const McpRoutes = HttpRouter.use((router) =>
           );
         }
         const caller = callerFor(request);
-        if (caller instanceof Refused) return unauthorized(caller);
+        if (caller instanceof Refused) {
+          return unauthorized(
+            caller,
+            header(request, "authorization") !== undefined,
+          );
+        }
         const read = yield* Effect.result(
           readJsonBytes(request, maxMessageBytes),
         );

@@ -16,7 +16,9 @@
  *   neither, of a GitHub OAuth app whose callback is `<public address>/shell/auth/callback/github`
  * - for tests only: `BB_BOX_FRAME_TOKEN_SECONDS`, how long a frame token lives (default 300), and
  *   `BB_BOX_AGENT_TOKEN_SECONDS`, how long a token that acts as a person lives (default 3600), and
- *   `BB_BOX_PERSONAL_TOKEN_SECONDS`, how long a person's own token lives, whatever life was picked
+ *   `BB_BOX_PERSONAL_TOKEN_SECONDS`, how long a person's own token lives, whatever life was picked,
+ *   `BB_BOX_MCP_ACCESS_SECONDS`, how long an access token an MCP client is given lives (default
+ *   3600), and `BB_BOX_MCP_CODE_SECONDS`, how long the code it is sent back with does (default 60)
  */
 import { Context, Layer } from "effect";
 import { homedir } from "node:os";
@@ -52,6 +54,18 @@ export interface SettingsShape {
    * in tests; otherwise undefined.
    */
   readonly personalTokenSeconds: number | undefined;
+  /**
+   * How long an access token an MCP client is given lives (oauth.ts): an hour, shorter only in
+   * tests.
+   */
+  readonly mcpAccessSeconds: number;
+  /** How long the code an MCP client is sent back with lives: a minute, shorter only in tests. */
+  readonly mcpCodeSeconds: number;
+  /**
+   * Where a client's metadata document is fetched from instead of its own address (oauth.ts,
+   * client-metadata.ts): set only by the tests' entry point, never from the environment.
+   */
+  readonly clientMetadataStandIn?: string | undefined;
   /** How many open-route requests and WebSockets one remote address may hold open at once. */
   readonly openPerAddress: number;
   /**
@@ -146,6 +160,24 @@ export const readSettings = (
       `BB_BOX_PERSONAL_TOKEN_SECONDS must be a whole number of seconds.`,
     );
   }
+  const mcpAccessText = env["BB_BOX_MCP_ACCESS_SECONDS"];
+  if (
+    mcpAccessText &&
+    !(Number.isInteger(Number(mcpAccessText)) && Number(mcpAccessText) > 0)
+  ) {
+    throw new Error(
+      `BB_BOX_MCP_ACCESS_SECONDS must be a whole number of seconds.`,
+    );
+  }
+  const mcpCodeText = env["BB_BOX_MCP_CODE_SECONDS"];
+  if (
+    mcpCodeText &&
+    !(Number.isInteger(Number(mcpCodeText)) && Number(mcpCodeText) > 0)
+  ) {
+    throw new Error(
+      `BB_BOX_MCP_CODE_SECONDS must be a whole number of seconds.`,
+    );
+  }
   const largeText = env["BB_BOX_LARGE_BODY_SECONDS"];
   if (
     largeText &&
@@ -212,6 +244,8 @@ export const readSettings = (
     frameTokenSeconds: Number(env["BB_BOX_FRAME_TOKEN_SECONDS"] || 300),
     agentTokenSeconds: Number(agentText || 3600),
     personalTokenSeconds: personalText ? Number(personalText) : undefined,
+    mcpAccessSeconds: Number(mcpAccessText || 3600),
+    mcpCodeSeconds: Number(mcpCodeText || 60),
     openPerAddress,
     largeBodyMs: Number(largeText || 600) * 1000,
     openAnswerMs: 60_000,
