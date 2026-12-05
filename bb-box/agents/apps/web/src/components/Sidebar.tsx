@@ -3407,6 +3407,9 @@ export default function Sidebar() {
       items.push({ kind: "marker", marker: "active-placeholder" });
       items.push(...activeRows);
     }
+    // agents: in lines, a snoozed thread is out of the list until it wakes, into its day again,
+    // and the settled are in Archived at the foot (ArchivedShelf): no sections of their own.
+    if (agentsLines) return items;
     if (snoozedThreads.length > 0) {
       items.push({ kind: "marker", marker: "snoozed-header" });
       items.push(...rowsOf(visibleSnoozedThreads, "snoozed"));
@@ -4822,7 +4825,9 @@ export default function Sidebar() {
                       }
                       return items;
                     })()}
-                    {settledShelfExpanded && hiddenSettledCount > 0 ? (
+                    {!agentsLines &&
+                    settledShelfExpanded &&
+                    hiddenSettledCount > 0 ? (
                       <li className="list-none">
                         <button
                           type="button"
@@ -4860,7 +4865,7 @@ export default function Sidebar() {
           ) : null}
         </div>
       </div>
-      <SidebarChromeFooter />
+      <SidebarChromeFooter settled={agentsLines ? settledThreads : undefined} />
     </>
   );
 }

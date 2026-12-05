@@ -2527,6 +2527,119 @@ export function joinSuite(engine: Engine, lane?: Lane) {
       },
     );
 
+    chat(
+      "Archived at the foot lists the settled with the archived; a snoozed thread is out of the list, and no Settled or Snoozed section is drawn",
+      async () => {
+        const made: Record<"archived" | "settled" | "snoozed", string> = {
+          archived: "",
+          settled: "",
+          snoozed: "",
+        };
+        for (const kind of ["archived", "settled", "snoozed"] as const) {
+          const created = await asAda("threads.create", {
+            text: `A thread to put away, ${kind}.`,
+            requestId: `r-away-${kind}-${engine}`,
+          });
+          expect(created.status).toBe(200);
+          const threadId = created.body.id as string;
+          await expect
+            .poll(
+              async () =>
+                (
+                  (await asAda("threads.state", { threadId })).body as {
+                    busy: boolean;
+                  }
+                ).busy,
+              { timeout: 60_000 },
+            )
+            .toBe(false);
+          await asAda("threads.update", {
+            threadId,
+            title: `Put away ${kind} ${engine}`,
+          });
+          made[kind] = threadId;
+        }
+        expect(
+          (await asAda("threads.archive", { threadId: made.archived })).status,
+        ).toBe(200);
+        expect(
+          (
+            await asAda("threads.settle", {
+              threadId: made.settled,
+              settled: true,
+            })
+          ).status,
+        ).toBe(200);
+        expect(
+          (
+            await asAda("threads.snooze", {
+              threadId: made.snoozed,
+              until: Date.now() + 3_600_000,
+            })
+          ).status,
+        ).toBe(200);
+
+        await beforeLeaving(ada);
+        await ada.page.goto(`${platform.url}/a/agents/`);
+        const rows = app(ada).locator("[data-thread-item]");
+        await rows.first().waitFor({ timeout: 30_000 });
+        // None of the three is a row of the list, and the list has no sections for them.
+        for (const kind of ["archived", "settled", "snoozed"] as const)
+          await expect
+            .poll(() => rows.filter({ hasText: `Put away ${kind}` }).count())
+            .toBe(0);
+        expect(
+          await app(ada)
+            .locator(
+              "[data-testid=sidebar-settled-header], [data-testid=sidebar-snoozed-header]",
+            )
+            .count(),
+        ).toBe(0);
+        // Archived counts the archived and the settled, and lists both, the settled said so.
+        const shelf = app(ada).getByRole("button", { name: /^Archived/ });
+        await shelf.waitFor();
+        if ((await shelf.getAttribute("aria-expanded")) !== "true")
+          await shelf.click();
+        const settledRow = app(ada).locator(
+          `[data-settled-thread="${made.settled}"]`,
+        );
+        await settledRow.waitFor({ timeout: 30_000 });
+        expect(await settledRow.innerText()).toContain("Settled");
+        await app(ada)
+          .locator(`[data-archived-thread="${made.archived}"]`)
+          .waitFor();
+        expect(await shelf.innerText()).toContain("2");
+        expect(
+          await app(ada)
+            .locator("[data-sidebar-archived]")
+            .getByText(`Put away snoozed ${engine}`)
+            .count(),
+        ).toBe(0);
+        await shot(ada, "/tmp/bbx-c3-archived-settled.png");
+        // Opened from Archived, a settled thread is the thread.
+        await settledRow.click();
+        await expect
+          .poll(() => new URL(ada.page.url()).pathname)
+          .toBe(`/a/agents/${made.settled}`);
+        await shelf.click();
+        await expect
+          .poll(() => shelf.getAttribute("aria-expanded"))
+          .toBe("false");
+
+        // Put back as they were, for the cases after this one.
+        await asAda("threads.unarchive", { threadId: made.archived });
+        await asAda("threads.settle", {
+          threadId: made.settled,
+          settled: false,
+        });
+        await asAda("threads.snooze", { threadId: made.snoozed, until: null });
+        await rows
+          .filter({ hasText: `Put away snoozed ${engine}` })
+          .waitFor({ timeout: 30_000 });
+        await quiet(ada);
+      },
+    );
+
     extended(
       "every page of Settings opens without an error, and says which are not served yet",
       async () => {

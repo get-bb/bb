@@ -31,6 +31,7 @@ import {
 import { machinesApp } from "../../machines/test/helpers.ts";
 import { agentsApp } from "./backend.ts";
 import { Client, echoEnv, requestId } from "./helpers.ts";
+import { before, replies, restyle } from "./restyle-data.ts";
 
 const folder =
   process.argv.slice(2).find((arg) => !arg.startsWith("--")) ??
@@ -44,110 +45,6 @@ type Page = Awaited<ReturnType<Browser["newPage"]>>;
 
 const wide = { viewport: { width: 1440, height: 900 } };
 const schemes = ["light", "dark"] as const;
-
-/** The open thread of the mockup: Ada asks, the agent works, she answers it. */
-const restyle = {
-  title: "Restyle the shell like BB",
-  ask: "Make the shell look like BB: the rail, a flat sidebar, a 48px header. Keep Astryx.",
-  follow: "Yes, and keep the dark mode as BB has it.",
-};
-const themeCode = [
-  "export const bbTheme = defineTheme({",
-  '  name: "bb",',
-  "  extends: neutralTheme,",
-  '  tokens: { "--color-background-body": bb.canvas },',
-  "});",
-].join("\n");
-
-/** The echo model's written-out replies, by the message they answer. */
-const replies = {
-  [restyle.ask]: {
-    tools: [
-      {
-        name: "bash",
-        args: { command: "grep -rn 'bbx-sheet' packages/ui/src" },
-      },
-      { name: "read", args: { path: "packages/ui/src/styles.css" } },
-      {
-        name: "edit",
-        args: {
-          path: "packages/ui/src/bbTheme.ts",
-          edits: [{ oldText: "neutral", newText: "bb" }],
-        },
-      },
-    ],
-    text: [
-      "The look lives in one place, `@bb-box/ui`, so the shell and every app follow it. Most of BB is tokens: its canvas, ink and the grays mixed between them map one for one onto Astryx's roles.",
-      "",
-      "## Plan",
-      "",
-      "1. Define a bb theme over Astryx's neutral one, with BB's values.",
-      "2. Drop the floating sheet: the view sits on the canvas, edge to edge.",
-      "3. Give the sidebar, header and rows BB's sizes in the shared pieces.",
-      "",
-      "```typescript",
-      themeCode,
-      "```",
-    ].join("\n"),
-  },
-  [restyle.follow]: {
-    // Waited for (a timeout), not moved to the background: the turn is at work while it runs.
-    tools: [{ name: "bash", args: { command: "pnpm check", timeout: 600 } }],
-    text: "Checked.",
-  },
-  "Why is the upload limit 25 MB?": {
-    text: "It is a message's file's limit: `uploads.place` refuses a larger file, in words.",
-  },
-};
-
-/** A thread that changed before today: whose, how many days ago, and how it ends. */
-type Seed = {
-  readonly title: string;
-  readonly by: "ada" | "grace";
-  readonly daysAgo: number;
-  /** What it was asked: by default its title. */
-  readonly text?: string;
-  readonly archived?: boolean;
-  /** Not yet read by Ada. */
-  readonly unread?: boolean;
-};
-const before: readonly Seed[] = [
-  { title: "Release notes for 0.9", by: "ada", daysAgo: 1 },
-  { title: "Bump Astryx to 0.7.17", by: "ada", daysAgo: 1 },
-  { title: "Why is the build slow on CI", by: "grace", daysAgo: 1 },
-  { title: "Sign in with GitHub", by: "ada", daysAgo: 1 },
-  { title: "Pair the Raspberry Pi", by: "grace", daysAgo: 1 },
-  { title: "Draft the apps API docs", by: "ada", daysAgo: 3 },
-  { title: "MCP clients sign in with OAuth", by: "ada", daysAgo: 3 },
-  {
-    title: "Move the store to SQLite",
-    by: "ada",
-    daysAgo: 4,
-    text: "/fail The model's provider stopped answering.",
-    unread: true,
-  },
-  {
-    title: "A setting to leave out the server",
-    by: "grace",
-    daysAgo: 4,
-    unread: true,
-  },
-  { title: "Clean up old worktrees", by: "ada", daysAgo: 5 },
-  { title: "Try pi 1.8.0", by: "grace", daysAgo: 5 },
-  { title: "Check the setup link", by: "ada", daysAgo: 6 },
-  { title: "Reconnect keeps the name", by: "grace", daysAgo: 6 },
-  { title: "Docs for push to publish", by: "ada", daysAgo: 7 },
-  { title: "Tidy the setup copy", by: "ada", daysAgo: 8 },
-  { title: "Members can leave", by: "grace", daysAgo: 9 },
-  { title: "Echo model for tests", by: "ada", daysAgo: 10, archived: true },
-  { title: "Try the Astra look", by: "ada", daysAgo: 11, archived: true },
-  { title: "Old setup wizard", by: "grace", daysAgo: 14, archived: true },
-  { title: "Spike: a tray app", by: "ada", daysAgo: 18, archived: true },
-  { title: "Rename the server", by: "ada", daysAgo: 20, archived: true },
-  { title: "Fix the pairing race", by: "grace", daysAgo: 23, archived: true },
-  { title: "Retry a stuck upload", by: "ada", daysAgo: 25, archived: true },
-  { title: "A log of who signed in", by: "ada", daysAgo: 28, archived: true },
-];
 
 // The server's computer works in this home: its package's "check" runs until the pictures are
 // taken (the agent waits for it), so that thread is at work in them.
@@ -238,6 +135,16 @@ try {
       await first.ada.ok("threads.markRead", { threadId: thread.id });
     if (seed.archived === true)
       await client.ok("threads.archive", { threadId: thread.id });
+    if (seed.settled === true)
+      await first.ada.ok("threads.settle", {
+        threadId: thread.id,
+        settled: true,
+      });
+    if (seed.snoozed === true)
+      await first.ada.ok("threads.snooze", {
+        threadId: thread.id,
+        until: Date.now() + 2 * 24 * 60 * 60 * 1000,
+      });
   }
   await platform.stop();
   const agentsData = join(dataDir, "apps", "agents");
@@ -277,8 +184,8 @@ try {
       "UPDATE agents_threads SET created_at = ?, updated_at = ?, archived_at = CASE WHEN archived_at IS NULL THEN NULL ELSE ? END, facts = ? WHERE id = ?",
     ).run(at - 60_000, at, at, row.facts === null ? null : shifted, id);
     db.prepare(
-      "UPDATE agents_thread_users SET visited_at = CASE WHEN visited_at IS NULL THEN NULL ELSE ? END, inbox_at = CASE WHEN inbox_at IS NULL THEN NULL ELSE ? END, created_at = ?, updated_at = ? WHERE thread_id = ?",
-    ).run(at + 1000, at - 60_000, at - 60_000, at, id);
+      "UPDATE agents_thread_users SET visited_at = CASE WHEN visited_at IS NULL THEN NULL ELSE ? END, inbox_at = CASE WHEN inbox_at IS NULL THEN NULL ELSE ? END, settled_at = CASE WHEN settled_at IS NULL THEN NULL ELSE ? END, snoozed_at = CASE WHEN snoozed_at IS NULL THEN NULL ELSE ? END, created_at = ?, updated_at = ? WHERE thread_id = ?",
+    ).run(at + 1000, at - 60_000, at + 2000, at + 2000, at - 60_000, at, id);
   }
   db.close();
   platform = await start();

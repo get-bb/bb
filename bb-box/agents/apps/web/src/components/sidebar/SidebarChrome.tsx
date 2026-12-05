@@ -10,6 +10,10 @@ import { observeResize } from "~/lib/observeResize";
 import { frame, inFrame } from "../../frame";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useArchivedThreads } from "../../lib/archivedThreadsState";
+import {
+  resolveSettledThreadTimestamp,
+  type SettledThreadTimestampInput,
+} from "../../model/state/threadSort";
 // agents: the brand is the text "Agents", so AgentsMark is not imported here.
 import { AGENTS_APP_NAME } from "../../agents";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
@@ -154,12 +158,24 @@ const shortDate = (at: string): string => {
     : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 };
 
+/** A settled thread, as Archived lists it. */
+export type SettledShelfThread = SettledThreadTimestampInput & {
+  readonly id: string;
+  readonly title: string;
+};
+
 /**
  * agents: Archived, pinned under the threads that scroll (@bb-box/ui's Shelf): its name, its
  * count and a chevron. Opened, it unfolds upward with the latest archived threads and their
- * dates, then All archived threads, which is Settings' Archive.
+ * dates, then All archived threads, which is Settings' Archive. The settled are put away here
+ * too, counted with the archived and said to be settled at their end: each stays settled as it
+ * was (it comes back to the list when something new happens in it), only where it shows moved.
  */
-export function ArchivedShelf() {
+export function ArchivedShelf({
+  settled = [],
+}: {
+  readonly settled?: readonly SettledShelfThread[] | undefined;
+}) {
   const navigate = useNavigate();
   const { isMobile, setOpenMobile } = useAppSidebar();
   const [open, setOpen] = useLocalStorage(
@@ -168,11 +184,23 @@ export function ArchivedShelf() {
     Schema.Boolean,
   );
   const { threads } = useArchivedThreads();
-  const archived = threads.toSorted(
+  const rows = [
+    ...threads.map((thread) => ({
+      id: thread.id,
+      title: thread.title,
+      at: thread.archivedAt ?? thread.createdAt,
+      settled: false,
+    })),
+    ...settled.map((thread) => ({
+      id: thread.id,
+      title: thread.title,
+      at: resolveSettledThreadTimestamp(thread) ?? "",
+      settled: true,
+    })),
+  ].toSorted(
     (left, right) =>
-      (right.archivedAt ?? right.createdAt).localeCompare(
-        left.archivedAt ?? left.createdAt,
-      ) || right.id.localeCompare(left.id),
+      Date.parse(right.at || "0") - Date.parse(left.at || "0") ||
+      right.id.localeCompare(left.id),
   );
   const go = (to: () => Promise<void>) => {
     if (isMobile) setOpenMobile(false);
@@ -181,17 +209,18 @@ export function ArchivedShelf() {
   return (
     <Shelf
       label="Archived"
-      count={archived.length}
+      count={rows.length}
       open={open}
       onOpenChange={setOpen}
       data-sidebar-archived=""
     >
-      {archived.slice(0, ARCHIVED_SHELF_ROWS).map((thread) => (
+      {rows.slice(0, ARCHIVED_SHELF_ROWS).map((thread) => (
         <SidebarLink
           key={thread.id}
           label={thread.title}
-          meta={shortDate(thread.archivedAt ?? thread.createdAt)}
-          data-archived-thread={thread.id}
+          meta={thread.settled ? "Settled" : shortDate(thread.at)}
+          data-archived-thread={thread.settled ? undefined : thread.id}
+          data-settled-thread={thread.settled ? thread.id : undefined}
           onClick={() =>
             go(() =>
               navigate({ to: "/$threadId", params: { threadId: thread.id } }),
@@ -201,7 +230,7 @@ export function ArchivedShelf() {
       ))}
       <SidebarLink
         label="All archived threads"
-        meta={archived.length}
+        meta={threads.length}
         quiet
         onClick={() => go(() => navigate({ to: "/settings/archived" }))}
       />
@@ -215,9 +244,12 @@ export function ArchivedShelf() {
  */
 export const SidebarChromeFooter = memo(function SidebarChromeFooter({
   archived = true,
+  settled,
 }: {
   /** Whether Archived is pinned over the foot: on the threads' sidebar, not Settings'. */
   readonly archived?: boolean;
+  /** The settled threads Archived lists with the archived (the one-line list's). */
+  readonly settled?: readonly SettledShelfThread[] | undefined;
 }) {
   return (
     <div className="contents" data-sidebar-footer="">
@@ -226,7 +258,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
       </div>
       {archived ? (
         <div className="bbx-sidebar-pinned">
-          <ArchivedShelf />
+          <ArchivedShelf settled={settled ?? []} />
         </div>
       ) : null}
       <AgentsWorkspaceFoot />

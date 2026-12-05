@@ -1,9 +1,10 @@
 // agents: the sidebar's list, as BB draws its own (docs/restyle.md): every thread is one 28px
 // line, its title and its state's glyph at its end, and the threads that are not put away are
 // grouped by when they last changed (Today, Yesterday, Earlier), the pinned ones first, under a
-// small label each. Every group is drawn alike: none is a heading over the others. The snoozed
-// and the settled stay as sections of their own under those. Cards, a thread on two lines, are
-// the other way a person may list them (Agents' settings, Threads).
+// small label each. Every group is drawn alike: none is a heading over the others. A snoozed
+// thread is left out until it wakes, then is in its day again; the settled are in Archived at
+// the foot, with the archived (SidebarChrome.tsx). Cards, a thread on two lines, are the other
+// way a person may list them (Agents' settings, Threads), with Snoozed and Settled sections.
 import type {
   SidebarListItem,
   SidebarSection,
