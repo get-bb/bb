@@ -10,6 +10,7 @@ the rules the platform checks, calling other apps, and deploying.
 
 ```
 app.json                    the manifest: the app's id and name, how its backend starts, where its page is
+icon.svg                    the app's icon in the workspace rail, Home and search
 api.json                    the API: its name, permissions, operations (input, output, errors), topics
 server.js                   the backend: the data (SQLite in BB_DATA_DIR), the rules, one handler per operation
 public/index.html           the page, shown in a sandboxed frame inside the shell
