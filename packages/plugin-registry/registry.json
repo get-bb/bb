@@ -1,5 +1,5 @@
 {
-  "$comment": "Source manifest for the BB plugin component registry (plugin design §5.5). `uiItems` lists the shadcn-shaped components under packages/shared-ui/src/components/ui that are published as registry:ui items; every file in their transitive import closure becomes its own item automatically (scripts/build-registry.mjs), so this list is the only thing to edit when adding a component. Non-registry shared-ui components (e.g. pill) are excluded until deliberately listed. `pluginFlavors` replaces a shared-ui file with a plugin-side version: the app's icon module carries the full glyph map, while a plugin's icon draws from the host's icon registry through the SDK.",
+  "$comment": "Source manifest for the BB plugin component registry (plugin design §5.5). `uiItems` lists the shadcn-shaped components under packages/shared-ui/src/components/ui that are published as registry:ui items; every file in their transitive import closure becomes its own item automatically (scripts/build-registry.mjs), so this list is the only thing to edit when adding a component. Non-registry shared-ui components (e.g. pill) are excluded until deliberately listed. `pluginFlavors` replaces a shared-ui file with a plugin-side version: the app's icon module carries the full glyph map, while a plugin's icon draws from the host's icon registry through the SDK. `dependencyRanges` pins an npm dependency to a version range (written as `name@range` in the item's dependencies) where the component only works with that major, so `npx shadcn add` does not install an older one.",
   "uiItems": [
     "accordion",
     "action-menu-items",
@@ -102,6 +102,9 @@
     "video-thumbnail",
     "workflow-progress"
   ],
+  "dependencyRanges": {
+    "recharts": "^3"
+  },
   "pluginFlavors": {
     "components/ui/icon.tsx": "flavors/components/ui/icon.tsx",
     "components/ui/voice-input-textarea.tsx": "flavors/components/ui/voice-input-textarea.tsx"

@@ -51,7 +51,7 @@
     "react-day-picker": "^10.0.2",
     "react-hook-form": "^7.92.0",
     "react-resizable-panels": "^2.1.9",
-    "recharts": "^2.15.4",
+    "recharts": "^3.11.3",
     "tailwind-merge": "^3.7.3",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
