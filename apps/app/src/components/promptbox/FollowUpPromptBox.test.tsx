@@ -1583,6 +1583,46 @@ describe("FollowUpPromptBox", () => {
     },
   );
 
+  it.each([false, true])(
+    "keeps a multiline desktop draft expanded after focus leaves (compact viewport: %s)",
+    (isCompactViewport) => {
+      mocks.isCompactViewport = isCompactViewport;
+      const props = createFollowUpPromptBoxProps({ kind: "ready" });
+      if (!props.composer) throw new Error("Expected a follow-up composer");
+      const { draft } = props.composer;
+      vi.useFakeTimers();
+      try {
+        render(
+          <>
+            <FollowUpPromptBox {...props} />
+            <button type="button">Outside composer</button>
+          </>,
+        );
+        const input = screen.getByRole("textbox", { name: "Follow-up prompt" });
+        const outside = screen.getByRole("button", {
+          name: "Outside composer",
+        });
+        const promptBox = screen.getByTestId("prompt-box");
+        const text = Array.from(
+          { length: 12 },
+          (_, i) => `Draft line ${i + 1}`,
+        ).join("\n");
+
+        act(() => input.focus());
+        act(() => draft.setDraft({ ...draft.getCurrent(), text }));
+        expect(promptBox.dataset.compactWhen).toBeUndefined();
+
+        act(() => outside.focus());
+        act(() => vi.advanceTimersToNextFrame());
+        expect(document.activeElement).toBe(outside);
+        expect(draft.getCurrent().text).toBe(text);
+        expect(promptBox.dataset.compactWhen).toBeUndefined();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("exposes focus state so narrow prompt containers can expand", async () => {
     render(
       <>
