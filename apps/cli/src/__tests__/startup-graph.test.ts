@@ -212,7 +212,8 @@ describe("bb startup module graph", () => {
       const chunks = loaded(run, chunkDirUrl);
       expect(chunks).not.toHaveLength(0);
       for (const url of chunks) {
-        expect(url).toMatch(/\/index-chunks\/chunk-[A-Z0-9]+\.js$/);
+        // `main-*` is the CLI body the entry loads after clearing NO_COLOR.
+        expect(url).toMatch(/\/index-chunks\/(?:chunk|main)-[A-Z0-9]+\.js$/);
       }
     }, 30_000);
 
