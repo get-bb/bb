@@ -691,6 +691,19 @@ async function handlePrompt(message) {
     return;
   }
 
+  if (process.env.FAKE_ACP_PROMPT_UPDATE !== undefined) {
+    notifyUpdate(JSON.parse(process.env.FAKE_ACP_PROMPT_UPDATE));
+  }
+  if (process.env.FAKE_ACP_PROMPT_ERROR_JSON !== undefined) {
+    activePromptId = null;
+    send({
+      jsonrpc: "2.0",
+      id: message.id,
+      error: JSON.parse(process.env.FAKE_ACP_PROMPT_ERROR_JSON),
+    });
+    return;
+  }
+
   if (process.env.FAKE_ACP_PROMPT_ERROR === "1") {
     activePromptId = null;
     send({

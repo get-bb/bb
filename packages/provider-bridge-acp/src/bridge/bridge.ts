@@ -11,6 +11,7 @@ import type {
   ExtensionKind,
   JsonValue,
   PromptInput,
+  ProviderErrorInfo,
   ReasoningLevel,
   SessionOptionSelections,
   ThreadSessionOption,
@@ -451,12 +452,17 @@ function emitForSession(
   );
 }
 
-function emitSessionError(session: AcpThreadSession, message: string): void {
+function emitSessionError(
+  session: AcpThreadSession,
+  message: string,
+  errorInfo?: ProviderErrorInfo,
+): void {
   for (const controller of session.pendingToolCalls) controller.abort();
   if (session.activePromptKind !== null) {
     emitForSession(session, "error", {
       threadId: session.bbThreadId,
       message,
+      ...(errorInfo === undefined ? {} : { errorInfo }),
     });
   }
   sendNotification(BRIDGE_NOTIFICATION_METHODS.error, {
@@ -3540,12 +3546,23 @@ function runTurn(
         if (!session.stopping) {
           const message =
             error instanceof Error ? error.message : String(error);
+          const errorInfo: ProviderErrorInfo | undefined =
+            error instanceof AcpAgentResponseError &&
+            isJsonObject(error.data) &&
+            error.data["cognition.ai/category"] === "rate-limit"
+              ? {
+                  category: "rate-limit",
+                  providerCode: null,
+                  httpStatusCode: null,
+                }
+              : undefined;
           if (!session.connection.exited) {
-            emitSessionError(session, message);
+            emitSessionError(session, message, errorInfo);
           } else if (session.activePromptKind === "turn") {
             emitForSession(session, "error", {
               threadId: session.bbThreadId,
               message,
+              ...(errorInfo === undefined ? {} : { errorInfo }),
             });
           }
         }

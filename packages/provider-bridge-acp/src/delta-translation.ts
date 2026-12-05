@@ -1,5 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
-import { providerRawEventSchema, threadUsageCostSchema } from "@bb/domain";
+import {
+  providerErrorInfoSchema,
+  providerRateLimitStateSchema,
+  providerRawEventSchema,
+  threadUsageCostSchema,
+} from "@bb/domain";
 import type { ProviderRawEvent, ThreadUsageCost } from "@bb/domain";
 import {
   COMPACTION_PRESENTATION,
@@ -961,6 +966,15 @@ export function createAcpDeltaTranslator(
         ];
       }
 
+      case "cognition.ai/rate_limits": {
+        const parsed = providerRateLimitStateSchema.safeParse(
+          isJsonObject(update) ? update["rateLimits"] : undefined,
+        );
+        return parsed.success
+          ? [{ kind: "provider.rateLimits", rateLimits: parsed.data }]
+          : [];
+      }
+
       case "usage_update": {
         const parsed = acpUsageUpdateSchema.safeParse(update);
         if (!parsed.success) {
@@ -1081,12 +1095,17 @@ export function createAcpDeltaTranslator(
     if (errorEnvelope.success) {
       const closed = flushOpenTurnWork(context, "failed");
       clearThreadCalls(context);
+      const params = errorEnvelope.data.params;
+      const errorInfo = providerErrorInfoSchema.safeParse(
+        params?.["errorInfo"],
+      );
       return [
         ...closed,
         {
           kind: "provider.error",
           message: "Provider error",
-          detail: errorEnvelope.data.params?.message ?? "unknown error",
+          detail: params?.message ?? "unknown error",
+          ...(errorInfo.success ? { errorInfo: errorInfo.data } : {}),
           settlesTurn: true,
         },
       ];

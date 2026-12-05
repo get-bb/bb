@@ -5536,6 +5536,76 @@ describe("acp bridge", () => {
     expect(threadEventsOfType("provider/warning")).not.toHaveLength(0);
   });
 
+  it("forwards a Cognition rate-limit update before the prompt fails", async () => {
+    const rateLimits = {
+      providerId: "devin",
+      status: "blocked",
+      kind: "subscription-window",
+      windows: [
+        {
+          providerKey: "trial",
+          label: "Trial",
+          status: "blocked",
+          resetsAtMs: 2_000_000_000_000,
+        },
+      ],
+      reachedReason: null,
+      overageStatus: null,
+      overageReason: null,
+    };
+    const { providerThreadId } = await startThread({
+      envVars: {
+        FAKE_ACP_PROMPT_UPDATE: JSON.stringify({
+          sessionUpdate: "cognition.ai/rate_limits",
+          rateLimits,
+        }),
+        FAKE_ACP_PROMPT_ERROR: "1",
+      },
+    });
+    await waitForResponse(
+      sendTurnRequest("turn/start", providerThreadId, {
+        input: [{ type: "text", text: "hello", mentions: [] }],
+      }),
+    );
+    expect(await waitForTurnCompleted()).toMatchObject({ status: "failed" });
+    expect(
+      threadEvents()
+        .filter((event) =>
+          ["provider/rateLimits/updated", "provider/error"].includes(
+            String(event.type),
+          ),
+        )
+        .map((event) => [event.type, event.rateLimits ?? null]),
+    ).toEqual([
+      ["provider/rateLimits/updated", rateLimits],
+      ["provider/error", null],
+    ]);
+  });
+
+  it("classifies a Cognition rate-limit prompt error without matching prose", async () => {
+    const { providerThreadId } = await startThread({
+      envVars: {
+        FAKE_ACP_PROMPT_ERROR_JSON: JSON.stringify({
+          code: -32603,
+          message: "Trial capacity unavailable",
+          data: { "cognition.ai/category": "rate-limit" },
+        }),
+      },
+    });
+    await waitForResponse(
+      sendTurnRequest("turn/start", providerThreadId, {
+        input: [{ type: "text", text: "hello", mentions: [] }],
+      }),
+    );
+    expect(await waitForTurnCompleted()).toMatchObject({ status: "failed" });
+    expect(threadEventsOfType("provider/error")).toEqual([
+      expect.objectContaining({
+        detail: expect.stringContaining("Trial capacity unavailable"),
+        errorInfo: expect.objectContaining({ category: "rate-limit" }),
+      }),
+    ]);
+  });
+
   it("reports unexpected agent exits as a single provider error", async () => {
     const { bbThreadId, providerThreadId } = await startThread();
     const turnId = sendTurnRequest("turn/start", providerThreadId, {

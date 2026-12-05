@@ -32,6 +32,7 @@ const NORMALIZED_ACP_UPDATE_KINDS = new Set<string>([
   "tool_call_update",
   "plan",
   "usage_update",
+  "cognition.ai/rate_limits",
   "session_info_update",
   "compaction_update",
 ]);
