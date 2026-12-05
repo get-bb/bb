@@ -1,5 +1,13 @@
 import { execFile, spawn } from "node:child_process";
-import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -18,9 +26,10 @@ it("checks generated icons during generation and rejects stale assets", async ()
     });
     const generator = join(fixture, "scripts/generate-pwa-icons.mjs");
     await cp(join(appDir, "scripts/generate-pwa-icons.mjs"), generator);
+    await mkdir(join(fixture, "node_modules"));
     await symlink(
-      join(appDir, "node_modules"),
-      join(fixture, "node_modules"),
+      await realpath(join(appDir, "node_modules", "sharp")),
+      join(fixture, "node_modules", "sharp"),
       process.platform === "win32" ? "junction" : "dir",
     );
     const preload = join(fixture, "pause-write.mjs");

@@ -32,8 +32,6 @@ it("keys the Windows dependency disk on every root workspace manifest", () => {
     ([, pattern]) => globSync(pattern, { cwd: repoRoot }),
   );
 
-  // pnpm 11+ puts the pinned package manager in a first YAML document of its own;
-  // the workspace's importers are in the last one.
   const lock = parseAllDocuments(
     readFileSync(join(repoRoot, "pnpm-lock.yaml"), "utf8"),
   ).at(-1);
