@@ -23,6 +23,8 @@ import {
   ResourceDetailStack,
 } from "@bb/shared-ui/resource-list";
 import { PluginIcon } from "@/components/plugin/PluginIcon";
+import { PluginNameTagSlot } from "@/components/plugin/management/PluginNameTag";
+import { splitPluginDisplayName } from "@bb/domain/plugin-display-name";
 import { applyPluginSettingsView } from "@/hooks/cache-owners/plugin-cache-owner";
 import {
   updatePluginSettings,
@@ -611,6 +613,7 @@ function PluginSettingsContent({
   const hasAvailableSettings =
     plugin.hasSettings ||
     settingsSections.some((section) => section.pluginId === plugin.id);
+  const title = splitPluginDisplayName(plugin.name ?? plugin.id);
   return (
     <div className="mx-auto w-full max-w-3xl">
       <PluginSettingsDetailsLink
@@ -627,8 +630,9 @@ function PluginSettingsContent({
             />
           </div>
           <div className="min-w-0">
-            <h1 className="truncate text-lg font-semibold text-foreground">
-              {plugin.name ?? plugin.id}
+            <h1 className="flex min-w-0 items-center gap-2 text-lg font-semibold text-foreground">
+              <span className="min-w-0 truncate">{title.name}</span>
+              {title.tag ? <PluginNameTagSlot tag={title.tag} /> : null}
             </h1>
             {plugin.description ? (
               <ExpandableText className="text-xs text-subtle-foreground">
