@@ -202,6 +202,12 @@ shell changes. A frame does not go by its own `prefers-color-scheme`, which can 
 shell's once the shell has a choice of its own. app-kit: `bb.theme` and `bb.onTheme(listener)`;
 @bb-box/ui's provider takes it (docs/app-page.md).
 
+Before `init`, before its script has even run, a page has only the system's choice to go by, and
+today that is the shell's too: bb box's pages draw their first paint with it (`<meta
+name="color-scheme" content="light dark">` and the theme's attribute on `<html>`, so the colors
+are bb box's from the first byte), and `init` then confirms it. A choice a page keeps with its
+own backend (Agents' Appearance) is known only once that is read, after `init`.
+
 ### Opening another app
 
 A frame can move within its own app (`navigate`), and ask the shell to show an app at an
@@ -213,6 +219,13 @@ with no `refusal` once done; with `NotFound` for an app the workspace does not r
 no frontend), and with `InvalidInput` for an address the shell would not keep (the rule for
 `navigate`'s, below). A link from one app to another (a thread's card to Machines' page, say) is
 this. app-kit: `bb.open(appId, path)`, which rejects with the refusal as a `BbError`.
+
+Going from one app to another (by `open`, the rail, Back), the shell keeps the frame of the app
+shown before beneath the new one until the new one's page has loaded, at most 3 seconds, so
+that the sheet does not go blank between them: that frame cannot be seen once the new page
+paints, cannot be used (`inert`), and is answered nothing (no token, no `navigate`, no
+`open`) from the moment it starts to leave. A frame loaded again for another version of its
+own app is not kept so (below, "its own app has another live version").
 
 The shell asks for a frame's first token as it loads the frame, and gives it in `init` (a new one
 if that one has less than a minute left). If the platform cannot give one (it is down or

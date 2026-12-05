@@ -2,6 +2,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeZlib from "node:zlib";
 
+import { preloadInter } from "@bb-box/ui/vite";
 import react from "@vitejs/plugin-react";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import compression from "compression";
@@ -171,6 +172,9 @@ export default defineConfig(({ command }) => {
       }),
       tanstackRouter({ autoCodeSplitting: true }),
       react({ compiler: true }),
+      // agents: Inter asked for as the page's HTML is read, so its first text is not drawn again
+      // when the face arrives (bb-box/packages/ui/src/vite.ts).
+      preloadInter(),
       tailwindPlugins(bundledDev),
       warmBundledDevPlugin(),
     ],

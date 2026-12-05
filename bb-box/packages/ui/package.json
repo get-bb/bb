@@ -9,7 +9,8 @@
       "default": "./src/theme/built/bb.js"
     },
     "./theme.css": "./src/theme/built/bb.css",
-    "./pieces.css": "./src/pieces.css"
+    "./pieces.css": "./src/pieces.css",
+    "./vite": "./src/vite.ts"
   },
   "scripts": {
     "build:theme": "astryx theme build src/theme/bbTheme.ts --out src/theme/built/bb.css",

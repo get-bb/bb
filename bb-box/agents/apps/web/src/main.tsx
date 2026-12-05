@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 import "@fontsource-variable/inter";
 import "./index.css";
 
+import { holdBootCurtain } from "./bootCurtain";
 import { connectFrame } from "./frame";
 import { frameHistory, loadFirstPlace } from "./frameHistory";
 import { keepWhatThePageKeeps } from "./kept";
@@ -25,6 +26,7 @@ const router = getRouter(frameHistory(session));
 // a lasting failure would reload for ever. It surfaces through the route's error boundary,
 // whose Reload is the person's to press.
 export const startup = loadFirstPlace(router).then(() => {
+  holdBootCurtain();
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
       <AppRoot router={router} />
