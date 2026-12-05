@@ -461,7 +461,8 @@ async function attemptAutomaticQueuedMessage(
     return;
   if (getQueuedThreadMessage(deps.db, row.id) === null) return;
   const thread = getThread(deps.db, row.threadId);
-  if (!thread || thread.deletedAt !== null) return;
+  if (!thread || thread.archivedAt !== null || thread.deletedAt !== null)
+    return;
   try {
     await sendQueuedMessage(deps, {
       claimPolicy: {
