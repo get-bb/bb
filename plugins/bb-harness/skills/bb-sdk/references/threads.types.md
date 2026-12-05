@@ -356,7 +356,7 @@
   file: {
     lineNumber: number | null;
     path: string;
-    source: "thread-storage" | "workspace";
+    source: "host" | "thread-storage" | "workspace";
   } | null;
   split?: "down" | "left" | "replace" | "right" | "top";
   threadId: string;

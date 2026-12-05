@@ -13,6 +13,7 @@ export function NewTabPage({
   currentThreadId,
   environmentId,
   hostId,
+  hostPathHostId,
   initialQuery,
   onAutoFocusHandled,
   onOpenBrowser,
@@ -42,6 +43,7 @@ export function NewTabPage({
         projectId={projectId}
         environmentId={environmentId}
         hostId={hostId}
+        hostPathHostId={hostPathHostId}
         currentThreadId={currentThreadId}
         autoFocus={autoFocus}
         actions={actions}
