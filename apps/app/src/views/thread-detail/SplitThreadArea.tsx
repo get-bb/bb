@@ -1238,6 +1238,7 @@ function StandalonePaneContent({
       pluginId={content.pluginId}
       panelPath={content.panelPath}
       subPath={content.subPath}
+      search={content.search}
     />
   );
   const paneActions = onRequestClose ? (
@@ -1470,6 +1471,7 @@ function NonThreadPaneContent({
             pluginId={content.pluginId}
             panelPath={content.panelPath}
             subPath={content.subPath}
+            search={content.search}
           />
         )}
       </div>
