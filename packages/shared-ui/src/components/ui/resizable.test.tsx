@@ -54,4 +54,19 @@ describe("ResizablePanelGroup", () => {
     expect(handle.getAttribute("aria-orientation")).toBe("horizontal");
     expect(handle.className).toContain("aria-[orientation=horizontal]:h-px");
   });
+
+  it("clips panel content instead of scrolling it unless the panel asks to scroll", () => {
+    render(
+      <ResizablePanelGroup orientation="horizontal">
+        <ResizablePanel defaultSize="30">Clipped</ResizablePanel>
+        <ResizableHandle />
+        <ResizablePanel defaultSize="70" style={{ overflow: "auto" }}>
+          Scrolling
+        </ResizablePanel>
+      </ResizablePanelGroup>,
+    );
+
+    expect(screen.getByText("Clipped").style.overflow).toBe("hidden");
+    expect(screen.getByText("Scrolling").style.overflow).toBe("auto");
+  });
 });

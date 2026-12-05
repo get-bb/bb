@@ -13,7 +13,15 @@ const ResizablePanelGroup = ({
   />
 );
 
-const ResizablePanel = ResizablePrimitive.Panel;
+const ResizablePanel = ({
+  style,
+  ...props
+}: React.ComponentProps<typeof ResizablePrimitive.Panel>) => (
+  <ResizablePrimitive.Panel
+    style={{ overflow: "hidden", ...style }}
+    {...props}
+  />
+);
 
 const ResizableHandle = ({
   withHandle,
