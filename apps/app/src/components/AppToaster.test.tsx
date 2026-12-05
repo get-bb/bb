@@ -107,6 +107,8 @@ describe("AppToaster", () => {
     const toaster = await renderToaster(false);
     expect(toaster?.getAttribute("data-x-position")).toBe("right");
     expect(toaster?.getAttribute("data-y-position")).toBe("bottom");
+    expect(toaster?.style.getPropertyValue("--offset-bottom")).toBe("32px");
+    expect(toaster?.style.getPropertyValue("--offset-right")).toBe("32px");
   });
 
   it.each([

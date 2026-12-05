@@ -71,6 +71,33 @@ describe("toast history", () => {
     await waitFor(() => expect(screen.getByText("Deploying")).toBeDefined());
     await act(async () => resolve("v2"));
     await waitFor(() => expect(screen.getByText("Deployed v2")).toBeDefined());
+
+    let reject: (reason: Error) => void = () => {};
+    act(() => {
+      toast.promise(
+        new Promise<string>((_, fail) => {
+          reject = fail;
+        }),
+        {
+          id: "rollout",
+          loading: "Rolling out",
+          error: (reason: unknown) => ({
+            message: "Rollout failed",
+            description: reason instanceof Error ? reason.message : "unknown",
+          }),
+        },
+      );
+    });
+    await waitFor(() => expect(screen.getByText("Rolling out")).toBeDefined());
+    await act(async () => reject(new Error("quota exceeded")));
+    await waitFor(() =>
+      expect(screen.getByText("Rollout failed")).toBeDefined(),
+    );
+    expect(getNotifications()[0]).toMatchObject({
+      tone: "error",
+      title: "Rollout failed",
+      description: "quota exceeded",
+    });
     act(() => {
       toast.dismiss();
     });

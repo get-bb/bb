@@ -1,0 +1,356 @@
+diff --git a/dist/index.js b/dist/index.js
+index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..293c31a9fb6bffa97fcaf1104a76ba592f5adcda 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -500,7 +500,7 @@ function getDefaultSwipeDirections(position) {
+ const Toast = (props)=>{
+     var _toast_classNames, _toast_classNames1, _toast_classNames2, _toast_classNames3, _toast_classNames4, _toast_classNames5, _toast_classNames6, _toast_classNames7, _toast_classNames8;
+     const { invert: ToasterInvert, toast, unstyled, interacting, setHeights, visibleToasts, heights, index, toasts, expanded, removeToast, defaultRichColors, closeButton: closeButtonFromToaster, style, cancelButtonStyle, actionButtonStyle, className = '', descriptionClassName = '', duration: durationFromToaster, position, gap, expandByDefault, classNames, icons, closeButtonAriaLabel = 'Close toast' } = props;
+-    const [swipeDirection, setSwipeDirection] = React__default.default.useState(null);
++    const swipeDirectionRef = React__default.default.useRef(null);
+     const [swipeOutDirection, setSwipeOutDirection] = React__default.default.useState(null);
+     const [mounted, setMounted] = React__default.default.useState(false);
+     const [removed, setRemoved] = React__default.default.useState(false);
+@@ -540,6 +540,32 @@ const Toast = (props)=>{
+     const offset = React__default.default.useRef(0);
+     const lastCloseTimerStartTimeRef = React__default.default.useRef(0);
+     const pointerStartRef = React__default.default.useRef(null);
++    // bb patch: a drag that starts on a toast button/link must not click it on release.
++    const suppressedClickRef = React__default.default.useRef(null);
++    const suppressedClickTimerRef = React__default.default.useRef(null);
++    // bb patch: every way a gesture can end (up, cancel, capture loss, drag end) resets all swipe state.
++    const resetSwipe = ()=>{
++        var _toastRef_current, _toastRef_current1;
++        pointerStartRef.current = null;
++        swipeDirectionRef.current = null;
++        dragStartTime.current = null;
++        setSwiping(false);
++        setIsSwiped(false);
++        setSwipeOut(false);
++        setSwipeOutDirection(null);
++        (_toastRef_current = toastRef.current) == null ? void 0 : _toastRef_current.style.setProperty('--swipe-amount-x', '0px');
++        (_toastRef_current1 = toastRef.current) == null ? void 0 : _toastRef_current1.style.setProperty('--swipe-amount-y', '0px');
++    };
++    const suppressButtonClick = ()=>{
++        const pointerStart = pointerStartRef.current;
++        if (!(pointerStart == null ? void 0 : pointerStart.dragged) || !pointerStart.button) return;
++        suppressedClickRef.current = pointerStart.button;
++        if (suppressedClickTimerRef.current !== null) window.clearTimeout(suppressedClickTimerRef.current);
++        suppressedClickTimerRef.current = window.setTimeout(()=>{
++            suppressedClickRef.current = null;
++            suppressedClickTimerRef.current = null;
++        }, 0);
++    };
+     const [y, x] = position.split('-');
+     const toastsHeightBefore = React__default.default.useMemo(()=>{
+         return heights.reduce((prev, curr, reducerIndex)=>{
+@@ -743,32 +769,48 @@ const Toast = (props)=>{
+             ...style,
+             ...toast.style
+         },
+-        onDragEnd: ()=>{
+-            setSwiping(false);
+-            setSwipeDirection(null);
+-            pointerStartRef.current = null;
++        onClickCapture: (event)=>{
++            const suppressedButton = suppressedClickRef.current;
++            if (!suppressedButton || !(event.target instanceof Node) || !suppressedButton.contains(event.target)) return;
++            suppressedClickRef.current = null;
++            if (suppressedClickTimerRef.current !== null) {
++                window.clearTimeout(suppressedClickTimerRef.current);
++                suppressedClickTimerRef.current = null;
++            }
++            event.preventDefault();
++            event.stopPropagation();
+         },
++        onDragEnd: resetSwipe,
+         onPointerDown: (event)=>{
+             if (event.button === 2) return; // Return early on right click
+             if (disabled || !dismissible) return;
++            // bb patch: mouse/pen presses on buttons and links stay plain clicks; touch can still swipe from them.
++            const interactiveTarget = event.target instanceof Element ? event.target.closest('button, a[href]') : null;
++            if (interactiveTarget && event.pointerType !== 'touch') return;
++            resetSwipe();
+             dragStartTime.current = new Date();
+             setOffsetBeforeRemove(offset.current);
+             // Ensure we maintain correct pointer capture even when going outside of the toast (e.g. when swiping)
+-            event.target.setPointerCapture(event.pointerId);
+-            if (event.target.tagName === 'BUTTON') return;
++            (interactiveTarget || event.currentTarget).setPointerCapture(event.pointerId);
+             setSwiping(true);
+             pointerStartRef.current = {
++                button: interactiveTarget,
++                dragged: false,
++                pointerId: event.pointerId,
+                 x: event.clientX,
+                 y: event.clientY
+             };
+         },
+-        onPointerUp: ()=>{
++        onPointerUp: (event)=>{
+             var _toastRef_current, _toastRef_current1, _dragStartTime_current;
+             if (swipeOut || !dismissible) return;
+-            pointerStartRef.current = null;
++            const pointerStart = pointerStartRef.current;
++            if (!pointerStart || pointerStart.pointerId !== event.pointerId) return;
++            suppressButtonClick();
+             const swipeAmountX = Number(((_toastRef_current = toastRef.current) == null ? void 0 : _toastRef_current.style.getPropertyValue('--swipe-amount-x').replace('px', '')) || 0);
+             const swipeAmountY = Number(((_toastRef_current1 = toastRef.current) == null ? void 0 : _toastRef_current1.style.getPropertyValue('--swipe-amount-y').replace('px', '')) || 0);
+             const timeTaken = new Date().getTime() - ((_dragStartTime_current = dragStartTime.current) == null ? void 0 : _dragStartTime_current.getTime());
++            const swipeDirection = swipeDirectionRef.current;
+             const swipeAmount = swipeDirection === 'x' ? swipeAmountX : swipeAmountY;
+             const velocity = Math.abs(swipeAmount) / timeTaken;
+             // Movement towards a direction that isn't allowed is dampened, not blocked, so a fast
+@@ -782,30 +824,41 @@ const Toast = (props)=>{
+                 } else {
+                     setSwipeOutDirection(swipeAmountY > 0 ? 'down' : 'up');
+                 }
++                pointerStartRef.current = null;
++                swipeDirectionRef.current = null;
++                dragStartTime.current = null;
+                 deleteToast();
+                 setSwipeOut(true);
+                 return;
+-            } else {
+-                var _toastRef_current2, _toastRef_current3;
+-                (_toastRef_current2 = toastRef.current) == null ? void 0 : _toastRef_current2.style.setProperty('--swipe-amount-x', `0px`);
+-                (_toastRef_current3 = toastRef.current) == null ? void 0 : _toastRef_current3.style.setProperty('--swipe-amount-y', `0px`);
+             }
+-            setIsSwiped(false);
+-            setSwiping(false);
+-            setSwipeDirection(null);
++            resetSwipe();
++        },
++        onPointerCancel: (event)=>{
++            const pointerStart = pointerStartRef.current;
++            if (pointerStart && pointerStart.pointerId === event.pointerId) resetSwipe();
++        },
++        onLostPointerCapture: (event)=>{
++            const pointerStart = pointerStartRef.current;
++            if (pointerStart && pointerStart.pointerId === event.pointerId) resetSwipe();
+         },
+         onPointerMove: (event)=>{
+             var _window_getSelection, // Apply transform using both x and y values
+             _toastRef_current, _toastRef_current1;
+-            if (!pointerStartRef.current || !dismissible) return;
++            const pointerStart = pointerStartRef.current;
++            if (!pointerStart || pointerStart.pointerId !== event.pointerId || !dismissible) return;
+             const isHighlighted = ((_window_getSelection = window.getSelection()) == null ? void 0 : _window_getSelection.toString().length) > 0;
+             if (isHighlighted) return;
+-            const yDelta = event.clientY - pointerStartRef.current.y;
+-            const xDelta = event.clientX - pointerStartRef.current.x;
++            const yDelta = event.clientY - pointerStart.y;
++            const xDelta = event.clientX - pointerStart.x;
++            if (pointerStart.button && Math.max(Math.abs(xDelta), Math.abs(yDelta)) > 4) {
++                pointerStart.dragged = true;
++                event.preventDefault();
++            }
+             // Determine swipe direction if not already locked
+-            if (!swipeDirection && (Math.abs(xDelta) > 1 || Math.abs(yDelta) > 1)) {
+-                setSwipeDirection(Math.abs(xDelta) > Math.abs(yDelta) ? 'x' : 'y');
++            if (swipeDirectionRef.current === null && (Math.abs(xDelta) > 1 || Math.abs(yDelta) > 1)) {
++                swipeDirectionRef.current = Math.abs(xDelta) > Math.abs(yDelta) ? 'x' : 'y';
+             }
++            const swipeDirection = swipeDirectionRef.current;
+             let swipeAmount = {
+                 x: 0,
+                 y: 0
+@@ -1202,13 +1255,18 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+                     setExpanded(false);
+                 }
+             },
+-            onDragEnd: ()=>setExpanded(false),
++            onDragEnd: ()=>{
++                setExpanded(false);
++                setInteracting(false);
++            },
+             onPointerDown: (event)=>{
+                 const isNotDismissible = event.target instanceof HTMLElement && event.target.dataset.dismissible === 'false';
+                 if (isNotDismissible) return;
+                 setInteracting(true);
+             },
+-            onPointerUp: ()=>setInteracting(false)
++            onPointerUp: ()=>setInteracting(false),
++            onPointerCancel: ()=>setInteracting(false),
++            onLostPointerCapture: ()=>setInteracting(false)
+         }, filteredToasts.filter((toast)=>!toast.position && index === 0 || toast.position === position).map((toast, index)=>{
+             var _toastOptions_duration, _toastOptions_closeButton;
+             return /*#__PURE__*/ React__default.default.createElement(Toast, {
+diff --git a/dist/index.mjs b/dist/index.mjs
+index c124f821a68f7070647a5a04441d0caa53689662..b2186f95bfc192d534a7820333035526ae907f9e 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -493,7 +493,7 @@ function getDefaultSwipeDirections(position) {
+ const Toast = (props)=>{
+     var _toast_classNames, _toast_classNames1, _toast_classNames2, _toast_classNames3, _toast_classNames4, _toast_classNames5, _toast_classNames6, _toast_classNames7, _toast_classNames8;
+     const { invert: ToasterInvert, toast, unstyled, interacting, setHeights, visibleToasts, heights, index, toasts, expanded, removeToast, defaultRichColors, closeButton: closeButtonFromToaster, style, cancelButtonStyle, actionButtonStyle, className = '', descriptionClassName = '', duration: durationFromToaster, position, gap, expandByDefault, classNames, icons, closeButtonAriaLabel = 'Close toast' } = props;
+-    const [swipeDirection, setSwipeDirection] = React.useState(null);
++    const swipeDirectionRef = React.useRef(null);
+     const [swipeOutDirection, setSwipeOutDirection] = React.useState(null);
+     const [mounted, setMounted] = React.useState(false);
+     const [removed, setRemoved] = React.useState(false);
+@@ -533,6 +533,32 @@ const Toast = (props)=>{
+     const offset = React.useRef(0);
+     const lastCloseTimerStartTimeRef = React.useRef(0);
+     const pointerStartRef = React.useRef(null);
++    // bb patch: a drag that starts on a toast button/link must not click it on release.
++    const suppressedClickRef = React.useRef(null);
++    const suppressedClickTimerRef = React.useRef(null);
++    // bb patch: every way a gesture can end (up, cancel, capture loss, drag end) resets all swipe state.
++    const resetSwipe = ()=>{
++        var _toastRef_current, _toastRef_current1;
++        pointerStartRef.current = null;
++        swipeDirectionRef.current = null;
++        dragStartTime.current = null;
++        setSwiping(false);
++        setIsSwiped(false);
++        setSwipeOut(false);
++        setSwipeOutDirection(null);
++        (_toastRef_current = toastRef.current) == null ? void 0 : _toastRef_current.style.setProperty('--swipe-amount-x', '0px');
++        (_toastRef_current1 = toastRef.current) == null ? void 0 : _toastRef_current1.style.setProperty('--swipe-amount-y', '0px');
++    };
++    const suppressButtonClick = ()=>{
++        const pointerStart = pointerStartRef.current;
++        if (!(pointerStart == null ? void 0 : pointerStart.dragged) || !pointerStart.button) return;
++        suppressedClickRef.current = pointerStart.button;
++        if (suppressedClickTimerRef.current !== null) window.clearTimeout(suppressedClickTimerRef.current);
++        suppressedClickTimerRef.current = window.setTimeout(()=>{
++            suppressedClickRef.current = null;
++            suppressedClickTimerRef.current = null;
++        }, 0);
++    };
+     const [y, x] = position.split('-');
+     const toastsHeightBefore = React.useMemo(()=>{
+         return heights.reduce((prev, curr, reducerIndex)=>{
+@@ -736,32 +762,48 @@ const Toast = (props)=>{
+             ...style,
+             ...toast.style
+         },
+-        onDragEnd: ()=>{
+-            setSwiping(false);
+-            setSwipeDirection(null);
+-            pointerStartRef.current = null;
++        onClickCapture: (event)=>{
++            const suppressedButton = suppressedClickRef.current;
++            if (!suppressedButton || !(event.target instanceof Node) || !suppressedButton.contains(event.target)) return;
++            suppressedClickRef.current = null;
++            if (suppressedClickTimerRef.current !== null) {
++                window.clearTimeout(suppressedClickTimerRef.current);
++                suppressedClickTimerRef.current = null;
++            }
++            event.preventDefault();
++            event.stopPropagation();
+         },
++        onDragEnd: resetSwipe,
+         onPointerDown: (event)=>{
+             if (event.button === 2) return; // Return early on right click
+             if (disabled || !dismissible) return;
++            // bb patch: mouse/pen presses on buttons and links stay plain clicks; touch can still swipe from them.
++            const interactiveTarget = event.target instanceof Element ? event.target.closest('button, a[href]') : null;
++            if (interactiveTarget && event.pointerType !== 'touch') return;
++            resetSwipe();
+             dragStartTime.current = new Date();
+             setOffsetBeforeRemove(offset.current);
+             // Ensure we maintain correct pointer capture even when going outside of the toast (e.g. when swiping)
+-            event.target.setPointerCapture(event.pointerId);
+-            if (event.target.tagName === 'BUTTON') return;
++            (interactiveTarget || event.currentTarget).setPointerCapture(event.pointerId);
+             setSwiping(true);
+             pointerStartRef.current = {
++                button: interactiveTarget,
++                dragged: false,
++                pointerId: event.pointerId,
+                 x: event.clientX,
+                 y: event.clientY
+             };
+         },
+-        onPointerUp: ()=>{
++        onPointerUp: (event)=>{
+             var _toastRef_current, _toastRef_current1, _dragStartTime_current;
+             if (swipeOut || !dismissible) return;
+-            pointerStartRef.current = null;
++            const pointerStart = pointerStartRef.current;
++            if (!pointerStart || pointerStart.pointerId !== event.pointerId) return;
++            suppressButtonClick();
+             const swipeAmountX = Number(((_toastRef_current = toastRef.current) == null ? void 0 : _toastRef_current.style.getPropertyValue('--swipe-amount-x').replace('px', '')) || 0);
+             const swipeAmountY = Number(((_toastRef_current1 = toastRef.current) == null ? void 0 : _toastRef_current1.style.getPropertyValue('--swipe-amount-y').replace('px', '')) || 0);
+             const timeTaken = new Date().getTime() - ((_dragStartTime_current = dragStartTime.current) == null ? void 0 : _dragStartTime_current.getTime());
++            const swipeDirection = swipeDirectionRef.current;
+             const swipeAmount = swipeDirection === 'x' ? swipeAmountX : swipeAmountY;
+             const velocity = Math.abs(swipeAmount) / timeTaken;
+             // Movement towards a direction that isn't allowed is dampened, not blocked, so a fast
+@@ -775,30 +817,41 @@ const Toast = (props)=>{
+                 } else {
+                     setSwipeOutDirection(swipeAmountY > 0 ? 'down' : 'up');
+                 }
++                pointerStartRef.current = null;
++                swipeDirectionRef.current = null;
++                dragStartTime.current = null;
+                 deleteToast();
+                 setSwipeOut(true);
+                 return;
+-            } else {
+-                var _toastRef_current2, _toastRef_current3;
+-                (_toastRef_current2 = toastRef.current) == null ? void 0 : _toastRef_current2.style.setProperty('--swipe-amount-x', `0px`);
+-                (_toastRef_current3 = toastRef.current) == null ? void 0 : _toastRef_current3.style.setProperty('--swipe-amount-y', `0px`);
+             }
+-            setIsSwiped(false);
+-            setSwiping(false);
+-            setSwipeDirection(null);
++            resetSwipe();
++        },
++        onPointerCancel: (event)=>{
++            const pointerStart = pointerStartRef.current;
++            if (pointerStart && pointerStart.pointerId === event.pointerId) resetSwipe();
++        },
++        onLostPointerCapture: (event)=>{
++            const pointerStart = pointerStartRef.current;
++            if (pointerStart && pointerStart.pointerId === event.pointerId) resetSwipe();
+         },
+         onPointerMove: (event)=>{
+             var _window_getSelection, // Apply transform using both x and y values
+             _toastRef_current, _toastRef_current1;
+-            if (!pointerStartRef.current || !dismissible) return;
++            const pointerStart = pointerStartRef.current;
++            if (!pointerStart || pointerStart.pointerId !== event.pointerId || !dismissible) return;
+             const isHighlighted = ((_window_getSelection = window.getSelection()) == null ? void 0 : _window_getSelection.toString().length) > 0;
+             if (isHighlighted) return;
+-            const yDelta = event.clientY - pointerStartRef.current.y;
+-            const xDelta = event.clientX - pointerStartRef.current.x;
++            const yDelta = event.clientY - pointerStart.y;
++            const xDelta = event.clientX - pointerStart.x;
++            if (pointerStart.button && Math.max(Math.abs(xDelta), Math.abs(yDelta)) > 4) {
++                pointerStart.dragged = true;
++                event.preventDefault();
++            }
+             // Determine swipe direction if not already locked
+-            if (!swipeDirection && (Math.abs(xDelta) > 1 || Math.abs(yDelta) > 1)) {
+-                setSwipeDirection(Math.abs(xDelta) > Math.abs(yDelta) ? 'x' : 'y');
++            if (swipeDirectionRef.current === null && (Math.abs(xDelta) > 1 || Math.abs(yDelta) > 1)) {
++                swipeDirectionRef.current = Math.abs(xDelta) > Math.abs(yDelta) ? 'x' : 'y';
+             }
++            const swipeDirection = swipeDirectionRef.current;
+             let swipeAmount = {
+                 x: 0,
+                 y: 0
+@@ -1195,13 +1248,18 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+                     setExpanded(false);
+                 }
+             },
+-            onDragEnd: ()=>setExpanded(false),
++            onDragEnd: ()=>{
++                setExpanded(false);
++                setInteracting(false);
++            },
+             onPointerDown: (event)=>{
+                 const isNotDismissible = event.target instanceof HTMLElement && event.target.dataset.dismissible === 'false';
+                 if (isNotDismissible) return;
+                 setInteracting(true);
+             },
+-            onPointerUp: ()=>setInteracting(false)
++            onPointerUp: ()=>setInteracting(false),
++            onPointerCancel: ()=>setInteracting(false),
++            onLostPointerCapture: ()=>setInteracting(false)
+         }, filteredToasts.filter((toast)=>!toast.position && index === 0 || toast.position === position).map((toast, index)=>{
+             var _toastOptions_duration, _toastOptions_closeButton;
+             return /*#__PURE__*/ React.createElement(Toast, {

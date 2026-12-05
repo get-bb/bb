@@ -48,9 +48,9 @@ patchedDependencies:
   react-native-webview@14.0.1:
     hash: pa42giipqjf4cfw4ds4qiivfwm
     path: patches/react-native-webview@14.0.1.patch
-  sonner@1.7.4:
-    hash: ywi4zh4oqnjpviiknloue4elvi
-    path: patches/sonner@1.7.4.patch
+  sonner@2.0.8:
+    hash: tt4jr73edb4hq36zyoa3edc6ti
+    path: patches/sonner@2.0.8.patch
 
 importers:
 
@@ -358,8 +358,8 @@ importers:
         specifier: 1.3.1
         version: 1.3.1
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       sugar-high:
         specifier: ^2.7.0
         version: 2.7.0
@@ -3280,8 +3280,8 @@ importers:
         specifier: ^2.15.4
         version: 2.15.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -3735,8 +3735,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -4067,8 +4067,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -4252,8 +4252,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared-ui
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -4532,8 +4532,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -4592,8 +4592,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -4876,8 +4876,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -4940,8 +4940,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -4998,8 +4998,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -5062,8 +5062,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -5266,8 +5266,8 @@ importers:
         specifier: ^7.18.7
         version: 7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -5452,8 +5452,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -6167,8 +6167,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -6219,8 +6219,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -6393,8 +6393,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -6463,8 +6463,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -6518,8 +6518,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -6564,8 +6564,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -6749,8 +6749,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -6840,8 +6840,8 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
       sonner:
-        specifier: ^1.7.4
-        version: 1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^2.0.8
+        version: 2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -17609,11 +17609,15 @@ packages:
       react-native-svg: ^15.12.1
       react-native-worklets: '>=0.6.1'
 
-  sonner@1.7.4:
-    resolution: {integrity: sha512-DIS8z4PfJRbIyfVFDVnK9rO3eYDtse4Omcm6bt0oEr5/jtLgysmjuBl1frJ9E/EQZrFmKx2A8m/s5s9CRXIzhw==}
+  sonner@2.0.8:
+    resolution: {integrity: sha512-UM/ByIoFra8yzV75n1o0Puu0bw5U/9UNnDacrJNspekBewIfsQ3D6ez1nvlWpt7aTsO6rujQtifBpycwIivqlg==}
     peerDependencies:
+      '@types/react': ^18.0.0 || ^19.0.0
       react: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
       react-dom: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   source-map-js@1.3.0:
     resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
@@ -30972,10 +30976,12 @@ snapshots:
       react-native-svg: 15.16.0(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
       react-native-worklets: 0.13.0(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(react-native@0.88.1(@babel/core@7.29.13)(@react-native/metro-config@0.88.1(@babel/core@7.29.13))(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)
 
-  sonner@1.7.4(patch_hash=ywi4zh4oqnjpviiknloue4elvi)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  sonner@2.0.8(patch_hash=tt4jr73edb4hq36zyoa3edc6ti)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
+    optionalDependencies:
+      '@types/react': 19.3.3
 
   source-map-js@1.3.0: {}
 

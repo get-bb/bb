@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { isValidElement, type ReactNode } from "react";
 import type {
   Action,
   ExternalToast,
@@ -16,9 +16,11 @@ import {
 
 type SonnerToast = typeof sonnerToastFunction;
 type ToastTitle = Parameters<SonnerToast>[0];
+type PromiseExtendedResult = ExternalToast & { message: ReactNode };
+type PromiseResultValue = ReactNode | PromiseExtendedResult;
 type PromiseResult<Data> =
-  | ReactNode
-  | ((data: Data) => ReactNode | Promise<ReactNode>);
+  | PromiseResultValue
+  | ((data: Data) => PromiseResultValue | Promise<PromiseResultValue>);
 type PromiseOptions<Data> = Omit<ExternalToast, "description"> & {
   loading?: ReactNode;
   success?: PromiseResult<Data>;
@@ -29,6 +31,18 @@ type PromiseOptions<Data> = Omit<ExternalToast, "description"> & {
 
 function resolveNode(value: ReactNode | (() => ReactNode)): ReactNode {
   return typeof value === "function" ? value() : value;
+}
+
+function isExtendedResult(
+  value: PromiseResultValue,
+): value is PromiseExtendedResult {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !isValidElement(value) &&
+    "message" in value
+  );
 }
 
 function isAction(value: ReactNode | Action): value is Action {
@@ -136,9 +150,13 @@ export function createPluginToast(): SonnerToast {
       result: PromiseResult<Value>,
       value: Value,
     ) => {
-      const title = typeof result === "function" ? await result(value) : result;
+      const resolved =
+        typeof result === "function" ? await result(value) : result;
+      const { message: title, ...extra } = isExtendedResult(resolved)
+        ? resolved
+        : { message: resolved };
       if (title === undefined) appToast.dismiss(options.id);
-      else toneMethod(tone)(title, options);
+      else toneMethod(tone)(title, { ...options, ...extra, id: options.id });
     };
     const settlePending = async () => {
       try {

@@ -664,7 +664,7 @@
     "@radix-ui/react-slot": "^1.2.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "sonner": "^1.7.4",
+    "sonner": "^2.0.8",
     "vaul": "^1.1.2"
   },
   "devDependencies": {
@@ -715,7 +715,7 @@
     "react-hook-form": "^7.92.0",
     "react-resizable-panels": "^2.1.9",
     "recharts": "^2.15.4",
-    "sonner": "^1.7.4",
+    "sonner": "^2.0.8",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vaul": "^1.1.2",
