@@ -18,7 +18,8 @@ runs:
       id: identity
       shell: node {0}
       env:
-        DEPENDENCY_INPUTS: ${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', '**/package.json', '.npmrc', '.pnpmfile.cjs', 'patches/**', '.github/actions/windows-dependency-cache/**', '.github/actions/setup-workspace/install-dependencies.sh') }}
+        # Hash complete root-workspace manifests, including example plugins.
+        DEPENDENCY_INPUTS: ${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'packages/*/package.json', 'apps/*/package.json', 'tests/*/package.json', 'plugins/*/package.json', 'examples/plugins/*/package.json', '.npmrc', '.pnpmfile.cjs', 'patches/**', '.github/actions/windows-dependency-cache/**', '.github/actions/setup-workspace/install-dependencies.sh') }}
       run: |
         const { createHash } = require('node:crypto');
         const { appendFileSync, readFileSync } = require('node:fs');

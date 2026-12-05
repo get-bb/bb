@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
+  globSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -17,6 +18,29 @@ import { isMap, isSeq, parseDocument } from "yaml";
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(testDir, "..", "..", "..");
+
+it("keys the Windows dependency disk on every root workspace manifest", () => {
+  const action = parseDocument(
+    readFileSync(
+      resolve(repoRoot, ".github/actions/windows-dependency-cache/action.yml"),
+      "utf8",
+    ),
+  );
+  const inputs = action.getIn(["runs", "steps", 0, "env", "DEPENDENCY_INPUTS"]);
+  if (typeof inputs !== "string") throw new Error("Missing disk inputs");
+  const manifests = [...inputs.matchAll(/'([^']*package\.json)'/g)].flatMap(
+    ([, pattern]) => globSync(pattern, { cwd: repoRoot }),
+  );
+
+  const lock = parseDocument(
+    readFileSync(join(repoRoot, "pnpm-lock.yaml"), "utf8"),
+  );
+  const importers = lock.get("importers");
+  if (!isMap(importers)) throw new Error("Missing pnpm lockfile importers");
+  expect(manifests.sort()).toEqual(
+    importers.items.map(({ key }) => join(String(key), "package.json")).sort(),
+  );
+});
 
 it("limits concurrent Turbo test tasks to the CI runner CPU count", () => {
   const workflow = readFileSync(
