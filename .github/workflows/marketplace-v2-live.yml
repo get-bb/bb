@@ -27,7 +27,7 @@ jobs:
         uses: ./.github/actions/setup-workspace
         with:
           node-version: 22.x
-          pnpm-version: 10.34.9
+          pnpm-version: 12.26.0
           cache-prefix: marketplace-v2-live
 
       - name: Parse marketplace v2

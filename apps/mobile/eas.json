@@ -5,7 +5,7 @@
   },
   "build": {
     "development": {
-      "pnpm": "10.34.9",
+      "pnpm": "12.26.0",
       "developmentClient": true,
       "distribution": "internal",
       "ios": {
@@ -19,7 +19,7 @@
       }
     },
     "preview": {
-      "pnpm": "10.34.9",
+      "pnpm": "12.26.0",
       "distribution": "internal",
       "android": {
         "buildType": "apk",
@@ -28,7 +28,7 @@
       }
     },
     "production": {
-      "pnpm": "10.34.9",
+      "pnpm": "12.26.0",
       "autoIncrement": true
     }
   },
