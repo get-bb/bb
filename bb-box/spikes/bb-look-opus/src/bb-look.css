@@ -1,0 +1,792 @@
+/* The mockups' page: Astryx's reset and component styles in their layers, then the BB theme's
+   tokens (bbTheme.ts, set by <Theme>), then these rules, unlayered. These rules are the part a
+   theme cannot carry: the shell's layout (rail, sidebar, header, column) and a few pieces of
+   BB's chrome. In the real restyle they are @bb-box/ui's styles.css (README.md, "The plan"). */
+@layer reset, astryx-base, astryx-theme;
+
+@import "@fontsource-variable/inter";
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+@import "@astryxdesign/theme-neutral/theme.css";
+
+html,
+body,
+#root {
+  height: 100%;
+}
+html {
+  background: var(--color-background-body);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-body);
+  font-size: 16px;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+.bbl-icon {
+  flex-shrink: 0;
+}
+
+/* The workspace: the rail, then the app's own sidebar and view, edge to edge. No gap round the
+   view and no floating sheet: BB's chrome is flat, its parts told apart by a step of gray. */
+.bbl-shell {
+  display: flex;
+  height: 100%;
+}
+.bbl-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  width: 48px;
+  box-sizing: border-box;
+  padding: 12px 0;
+  background: var(--bb-rail);
+}
+.bbl-rail-apps {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.bbl-rail-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  background: var(--color-text-primary);
+  color: var(--color-background-surface);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.bbl-rail-entry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--bb-muted-foreground);
+  cursor: pointer;
+}
+.bbl-rail-entry:hover {
+  background: var(--color-overlay-hover);
+}
+.bbl-rail-entry[aria-current="page"] {
+  background: var(--bb-state-active);
+  color: var(--color-text-primary);
+}
+
+/* An app's sidebar, or Settings': BB's, a step of ink into the canvas. */
+.bbl-sidebar {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 272px;
+  box-sizing: border-box;
+  border-right: 1px solid var(--bb-border-seam);
+  background: var(--bb-sidebar);
+}
+.bbl-sidebar-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 0 8px;
+}
+.bbl-sidebar-top > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.bbl-sidebar-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  padding: 4px 8px 8px;
+}
+.bbl-sidebar-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+}
+.bbl-sidebar-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 24px;
+  margin-top: 12px;
+  padding: 0 8px;
+  color: color-mix(in oklab, var(--color-text-secondary) 75%, transparent);
+  font-size: 12px;
+}
+.bbl-sidebar-label:first-child {
+  margin-top: 0;
+}
+/* A row: 28px, 13px, the open one filled. */
+.bbl-row-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  line-height: 18px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.bbl-row-link > .bbl-row-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bbl-row-link:hover {
+  background: var(--color-overlay-hover);
+}
+.bbl-row-link[aria-current="page"] {
+  background: var(--bb-sidebar-accent);
+}
+.bbl-row-link .bbl-icon {
+  color: var(--bb-muted-foreground);
+}
+.bbl-row-meta {
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.bbl-row-search {
+  color: var(--color-text-secondary);
+}
+
+/* The view beside it: the canvas, under a 48px header with a faint seam. */
+.bbl-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  background: var(--color-background-surface);
+}
+.bbl-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid
+    color-mix(in oklab, var(--bb-border-seam) 60%, transparent);
+  background: var(--bb-scrim);
+}
+/* A view with no title (a new thread) has no seam under its header, as BB's home. */
+.bbl-header[data-bare] {
+  border-bottom-color: transparent;
+  background: transparent;
+}
+.bbl-header-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bbl-header-title[data-strong] {
+  font-weight: 600;
+}
+.bbl-header-end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.bbl-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* A page of settings: one 728px column, sections of cards. */
+.bbl-column {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  max-width: 728px;
+  margin: 0 auto;
+  padding: 24px 24px 64px;
+}
+.bbl-column[data-wide] {
+  max-width: 928px;
+}
+.bbl-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bbl-section-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+}
+.bbl-section-titles {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.bbl-section-title {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+.bbl-section-description {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+.bbl-card {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-background-surface);
+}
+.bbl-card > * + * {
+  border-top: 1px solid var(--color-border);
+}
+.bbl-card[data-muted] {
+  border-color: var(--color-border);
+  background: color-mix(in oklab, var(--bb-muted) 40%, transparent);
+}
+.bbl-setting {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 12px 16px;
+}
+.bbl-setting[data-top] {
+  align-items: flex-start;
+}
+.bbl-setting-start {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--bb-muted-foreground);
+}
+.bbl-setting-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.bbl-setting-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.bbl-setting-title[data-strong] {
+  font-weight: 500;
+}
+.bbl-setting-description {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+.bbl-setting-end {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+.bbl-setting-under {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+/* A row's facts, in BB's meta line: a dot, then words a gap apart. */
+.bbl-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: color-mix(in oklab, var(--color-text-secondary) 75%, transparent);
+  font-size: 12px;
+  line-height: 16px;
+}
+.bbl-meta-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bbl-meta-dot::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-success);
+}
+.bbl-meta-dot[data-tone="off"]::before {
+  background: var(--color-border-emphasized);
+}
+.bbl-meta [data-tone="warning"] {
+  color: var(--color-text-warning);
+}
+.bbl-info {
+  display: flex;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.bbl-info .bbl-icon {
+  margin-top: 2px;
+  color: var(--bb-muted-foreground);
+}
+.bbl-info-title {
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.bbl-info-text {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 19.5px;
+}
+.bbl-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bbl-copy > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.bbl-copy input {
+  font-family: var(--font-family-code);
+  font-size: 12px;
+}
+.bbl-person {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Apps: a grid of cards, as BB's installed plugins. */
+.bbl-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bbl-toolbar > :first-child {
+  flex: 1;
+}
+.bbl-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.bbl-app-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-background-surface);
+}
+.bbl-app-card[data-removed] {
+  border-style: dashed;
+}
+.bbl-app-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.bbl-app-head > :nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.bbl-app-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  color: var(--bb-muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+}
+.bbl-app-text {
+  flex: 1;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+.bbl-app-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.bbl-app-foot > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Agents: a thread, as BB draws one. */
+.bbl-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 760px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 16px 24px 24px;
+  font-size: 13px;
+  line-height: 21px;
+}
+.bbl-turn-user {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.bbl-bubble {
+  max-width: 80%;
+  box-sizing: border-box;
+  padding: 10px 16px;
+  border: 1px solid var(--bb-border-seam);
+  border-radius: 12px;
+  background: var(--bb-message);
+  white-space: pre-wrap;
+}
+.bbl-turn-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+.bbl-turn-agent {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bbl-turn-agent p {
+  margin: 0;
+}
+.bbl-turn-agent h2 {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.bbl-turn-agent ol {
+  margin: 0;
+  padding-left: 20px;
+  list-style: decimal;
+}
+.bbl-turn-agent p code {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--bb-muted) 70%, transparent);
+  font-family: var(--font-family-code);
+  font-size: 12px;
+}
+.bbl-tool {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+.bbl-tool .bbl-icon {
+  color: var(--bb-muted-foreground);
+}
+.bbl-tool-target {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bbl-tool-add {
+  color: var(--color-text-success);
+}
+.bbl-tool-del {
+  color: var(--color-text-error);
+}
+.bbl-working {
+  color: var(--color-text-secondary);
+}
+/* The composer: a 12px-cornered box on the canvas, its controls in a row at its foot. */
+.bbl-composer-dock {
+  flex-shrink: 0;
+  padding: 8px 24px 12px;
+}
+.bbl-composer-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 728px;
+  margin: 0 auto;
+}
+.bbl-composer-wrap {
+  width: 100%;
+}
+.bbl-composer {
+  display: flex;
+  flex-direction: column;
+  min-height: 140px;
+  box-sizing: border-box;
+  padding: 12px 8px 8px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-background-surface);
+  box-shadow: var(--shadow-low);
+}
+.bbl-composer[data-home] {
+  min-height: 120px;
+}
+.bbl-composer-input {
+  flex: 1;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 22px;
+}
+.bbl-composer-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -8px;
+}
+.bbl-composer-foot > .bbl-grow {
+  flex: 1;
+}
+.bbl-composer-under {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+}
+.bbl-composer-under > .bbl-grow {
+  flex: 1;
+}
+.bbl-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.bbl-picker:hover {
+  background: var(--color-overlay-hover);
+}
+.bbl-picker .bbl-icon {
+  color: var(--bb-muted-foreground);
+}
+.bbl-send {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  opacity: 0.45;
+}
+.bbl-home {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: 728px;
+  margin: 0 auto;
+  padding: 40px 24px 0;
+  box-sizing: border-box;
+}
+.bbl-home-recent {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 28px;
+}
+
+/* Before the workspace: BB's pairing card, and its first-run page for setup. */
+.bbl-card-page {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+}
+.bbl-signin {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 384px;
+  box-sizing: border-box;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-background-surface);
+}
+.bbl-signin-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bbl-signin-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.bbl-signin-text {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 19px;
+}
+.bbl-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bbl-or {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.bbl-or::before,
+.bbl-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--color-border);
+}
+.bbl-setup {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.bbl-setup-top {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 16px;
+}
+.bbl-wordmark {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.bbl-setup-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 36px 16px;
+}
+.bbl-setup-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.bbl-setup-head h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.bbl-setup-head p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+.bbl-setup-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 520px;
+  padding: 20px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+.bbl-setup-actions {
+  display: flex;
+  justify-content: center;
+}
+
+/* The index of screens, for a person running the spike. */
+.bbl-index {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+.bbl-index ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+}
+.bbl-index a {
+  color: inherit;
+}

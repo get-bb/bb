@@ -4,6 +4,8 @@ packages:
   - packages/*
   - apps/*
   - package
+  # A spike with a page of its own: the mockups of bb box in BB's look.
+  - spikes/bb-look-opus
   # Do Code's backend, carried from its own repository (do-code/README.md).
   - do-code/packages/*
   - do-code/apps/*
