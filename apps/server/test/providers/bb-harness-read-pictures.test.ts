@@ -293,8 +293,10 @@ describe("bb harness reads a picture on a machine", () => {
 
       const { pictures, said } = seen(threadId);
       expect(pictures).toEqual([]);
+      const shownPath =
+        mode === "direct" ? path : JSON.stringify(path).slice(1, -1);
       expect(said).toContain(
-        `${path} on bee is a picture (image/png, 64x48, ${bytes.length} bytes). Echo (text only) cannot see pictures, so it is not shown.`,
+        `${shownPath} on bee is a picture (image/png, 64x48, ${bytes.length} bytes). Echo (text only) cannot see pictures, so it is not shown.`,
       );
       expect(
         machine.inputs.find((input) => input.method === "read")?.input,
