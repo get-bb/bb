@@ -72,7 +72,7 @@
     "@bb/shared-ui": "workspace:*",
     "@hugeicons/core-free-icons": "~4.3.4",
     "@hugeicons/react": "^1.1.10",
-    "@radix-ui/react-context-menu": "^2.4.1",
+    "@radix-ui/react-context-menu": "^2.4.2",
     "@tiptap/core": "^2.27.3",
     "@tiptap/extension-image": "^2.27.3",
     "@tiptap/extension-link": "^2.27.3",
