@@ -294,7 +294,7 @@ describe("a thread that runs in no environment", () => {
     expect(callsAbout(rendered, "env-paused")).toEqual([]);
   });
 
-  it("draws nothing and reads nothing when it made no worktree", async () => {
+  it("draws nothing and reads nothing when it has no worktree", async () => {
     const rendered = renderServerThreadTab([]);
     await settle();
     expect(rendered.container.textContent).toBe("");
@@ -305,7 +305,7 @@ describe("a thread that runs in no environment", () => {
     ["shown for a worktree that is a git workspace", ["env-new"], "true"],
     ["shown for several worktrees", ["env-old", "env-paused"], "true"],
     ["shown for a worktree on a paused machine", ["env-paused"], "true"],
-    ["hidden when it made no worktree", [], "false"],
+    ["hidden when it has no worktree", [], "false"],
   ])("has the Diff tab %s", async (_label, workEnvironmentIds, visible) => {
     const rendered = renderSlot(
       { component: VisibilityProbe },

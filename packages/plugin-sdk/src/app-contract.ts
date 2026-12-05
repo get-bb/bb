@@ -2082,11 +2082,12 @@ export interface ExperimentalThreadInfoProps {
  * while the thread is in `error` because setting up its environment failed,
  * and null otherwise; the thread's next status change clears it.
  *
- * `workEnvironmentIds` names the environments the thread made for its work
- * and still holds, apart from the one it runs in (`environmentId`): ready
- * ones first, then the newest first. A thread whose agent runs on the bb
- * server runs in no environment and works in these; read each with
- * `experimental_useEnvironment`. Empty when the thread made none.
+ * `workEnvironmentIds` names the environments the thread works in apart
+ * from the one it runs in (`environmentId`), because it made them or because
+ * they were attached to it: ready ones first, then the newest first. Several
+ * threads can name the same one. A thread whose agent runs on the bb server
+ * runs in no environment and works in these; read each with
+ * `experimental_useEnvironment`. Empty when the thread has none.
  */
 export type ExperimentalThread = ThreadWithRuntime & {
   workEnvironmentIds: readonly string[];
