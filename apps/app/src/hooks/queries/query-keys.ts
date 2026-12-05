@@ -73,8 +73,6 @@ const SYSTEM_PROVIDER_STATES_QUERY_KEY = "systemProviderStates";
 const HOST_PROVIDER_STATE_QUERY_KEY = "hostProviderState";
 const HOST_PATH_EXISTENCE_QUERY_KEY = "hostPathExistence";
 const PROJECT_SKILLS_QUERY_KEY = "projectSkills";
-export const SKILL_CONTENT_QUERY_KEY = "skillContent";
-export const SKILL_FILES_QUERY_KEY = "skillFiles";
 const PLUGIN_LIST_QUERY_KEY = "plugin-list";
 const PLUGIN_SAFE_MODE_QUERY_KEY = "plugin-safe-mode";
 const PLUGIN_SETTINGS_VIEW_QUERY_KEY = "plugin-settings-view";
@@ -1163,18 +1161,6 @@ export function hostPathExistenceQueryKeyPrefix(): HostPathExistenceQueryKeyPref
 
 export function projectSkillsQueryKey(projectId: string) {
   return [PROJECT_SKILLS_QUERY_KEY, projectId] as const;
-}
-
-export function skillContentQueryKey(
-  projectId: string,
-  skillId: string,
-  path: string,
-) {
-  return [SKILL_CONTENT_QUERY_KEY, projectId, skillId, path] as const;
-}
-
-export function skillFilesQueryKey(projectId: string, skillId: string) {
-  return [SKILL_FILES_QUERY_KEY, projectId, skillId] as const;
 }
 
 export function pluginListQueryKey(enabled: boolean) {
