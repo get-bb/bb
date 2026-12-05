@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SystemAiServicesResponse } from "@bb/server-contract";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
+import { writeCachedAiServicesView } from "@/lib/ai-services-cache";
 import {
   AiServicesSettingsSection,
   automaticServiceFor,
@@ -93,8 +94,17 @@ function stubFetch(
   return requests;
 }
 
+async function findEnabledButton(name: string): Promise<HTMLButtonElement> {
+  const button = await screen.findByRole<HTMLButtonElement>("button", {
+    name,
+  });
+  await vi.waitFor(() => expect(button.disabled).toBe(false));
+  return button;
+}
+
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -155,9 +165,7 @@ describe("AiServicesSettingsSection", () => {
     const { wrapper } = createQueryClientTestHarness();
     render(<AiServicesSettingsSection />, { wrapper });
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Test thread titles" }),
-    );
+    fireEvent.click(await findEnabledButton("Test thread titles"));
     expect(
       await screen.findByText(
         /Test: “Add a dark mode toggle” from bb cloud in 412 ms\./u,
@@ -176,9 +184,7 @@ describe("AiServicesSettingsSection", () => {
     const { wrapper } = createQueryClientTestHarness();
     render(<AiServicesSettingsSection />, { wrapper });
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Test commit messages" }),
-    );
+    fireEvent.click(await findEnabledButton("Test commit messages"));
     expect(
       await screen.findByText(
         /Test failed: Codex: Run `codex login` to sign in/u,
@@ -196,14 +202,63 @@ describe("AiServicesSettingsSection", () => {
     const { wrapper } = createQueryClientTestHarness();
     render(<AiServicesSettingsSection />, { wrapper });
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Test thread titles" }),
-    );
+    fireEvent.click(await findEnabledButton("Test thread titles"));
     expect(
       await screen.findByText(/Test failed: .*The sample prompt is empty/u),
     ).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Test thread titles" }).textContent,
     ).toBe("Test");
+  });
+
+  it("shows last visit's rows while the view reloads, then enables them in place", async () => {
+    writeCachedAiServicesView(VIEW);
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        await released;
+        return Response.json(VIEW);
+      }),
+    );
+    const { wrapper } = createQueryClientTestHarness();
+    render(<AiServicesSettingsSection />, { wrapper });
+
+    const titles = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Thread titles",
+    });
+    const test = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Test thread titles",
+    });
+    expect(titles.textContent).toContain("Automatic");
+    expect(screen.getByText(/Using bb cloud\./u)).toBeTruthy();
+    expect(titles.disabled).toBe(true);
+    expect(test.disabled).toBe(true);
+
+    release();
+    await vi.waitFor(() => expect(titles.disabled).toBe(false));
+    expect(test.disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Thread titles" })).toBe(titles);
+  });
+
+  it("reserves each row's Test button while the first load is pending", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => undefined)),
+    );
+    const { wrapper } = createQueryClientTestHarness();
+    render(<AiServicesSettingsSection />, { wrapper });
+
+    for (const name of ["Test thread titles", "Test commit messages"]) {
+      expect(
+        screen.getByRole<HTMLButtonElement>("button", { name }).disabled,
+      ).toBe(true);
+    }
+    expect(
+      screen.queryByRole("button", { name: "Test voice input" }),
+    ).toBeNull();
   });
 });

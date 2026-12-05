@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -20,7 +21,10 @@ import { MemoryRouter } from "react-router-dom";
 import { defaultExperiments, type Host } from "@bb/domain";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sdk } from "@/lib/sdk";
-import { serverMoveStatusQueryKey } from "@/hooks/queries/query-keys";
+import {
+  hostsQueryKey,
+  serverMoveStatusQueryKey,
+} from "@/hooks/queries/query-keys";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { MachinesSettingsSection } from "./MachinesSettingsSection";
@@ -299,6 +303,63 @@ describe("MachinesSettingsSection", () => {
       screen.getByRole("button", { name: "Show fewer machines" }),
     );
     expect(screen.queryByText(sandboxHost.name)).toBeNull();
+  });
+
+  it("shows one loading line and nothing else until the machine list has arrived", async () => {
+    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
+    let resolveHosts: (hosts: Host[]) => void = () => undefined;
+    vi.mocked(sdk.hosts.list).mockReturnValue(
+      new Promise<Host[]>((resolve) => {
+        resolveHosts = resolve;
+      }),
+    );
+    stubSidebarBootstrapFetch();
+
+    renderSection();
+
+    await screen.findByText("Loading machines…");
+    expect(screen.queryByText("How machines connect")).toBeNull();
+    expect(document.querySelector("[data-machine-row]")).toBeNull();
+
+    resolveHosts([primaryHost]);
+    await screen.findByText(primaryHost.name);
+    expect(screen.queryByText("Loading machines…")).toBeNull();
+    expect(screen.getByText("How machines connect")).toBeDefined();
+  });
+
+  it("keeps known machine rows and their actions when a background refresh fails", async () => {
+    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
+    vi.mocked(sdk.hosts.list).mockResolvedValue([primaryHost]);
+    stubSidebarBootstrapFetch();
+    const { queryClient } = renderSectionWithClient();
+    await screen.findByText(primaryHost.name);
+
+    vi.mocked(sdk.hosts.list).mockRejectedValue(new Error("503"));
+    await act(async () => {
+      await queryClient
+        .refetchQueries({ queryKey: hostsQueryKey(true) })
+        .catch(() => undefined);
+    });
+
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "Couldn't refresh machines. Showing the last known list.",
+    );
+    expect(screen.getByText(primaryHost.name)).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: `${primaryHost.name} actions` }),
+    ).toBeDefined();
+    expect(screen.queryByText("Couldn't load machines.")).toBeNull();
+  });
+
+  it("shows the error alone when the first load fails", async () => {
+    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
+    vi.mocked(sdk.hosts.list).mockRejectedValue(new Error("503"));
+    stubSidebarBootstrapFetch();
+    renderSection();
+
+    expect(await screen.findByText("Couldn't load machines.")).toBeDefined();
+    expect(document.querySelector("[data-machine-row]")).toBeNull();
   });
 
   it("offers no reveal when every machine is already listed", async () => {

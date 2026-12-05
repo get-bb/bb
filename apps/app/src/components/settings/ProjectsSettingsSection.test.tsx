@@ -288,6 +288,33 @@ describe("ProjectsSettingsSection", () => {
     ).toBe("/settings/projects/proj_bb");
   });
 
+  it("shows known project rows while machines load, holding only each row's machine summary", async () => {
+    let resolveHosts: (hosts: Host[]) => void = () => undefined;
+    vi.mocked(sdk.hosts.list).mockReturnValue(
+      new Promise<Host[]>((resolve) => {
+        resolveHosts = resolve;
+      }),
+    );
+    stubSidebarBootstrapFetch(projects);
+
+    const { container } = renderSection();
+
+    const bb = await screen.findByText("bb");
+    expect(screen.queryByText("Loading…")).toBeNull();
+    expect(screen.queryByText("Not set up on any machine")).toBeNull();
+    expect(screen.queryByText("needs setup")).toBeNull();
+    expect(
+      container.querySelectorAll("[data-project-machine-summary-pending]"),
+    ).toHaveLength(projects.length);
+
+    resolveHosts([primaryHost, remoteHost]);
+    expect(await screen.findByText("2 of 2 machines")).toBeDefined();
+    expect(screen.getByText("bb")).toBe(bb);
+    expect(
+      container.querySelector("[data-project-machine-summary-pending]"),
+    ).toBeNull();
+  });
+
   it("marks a project offline when every configured machine is disconnected", async () => {
     stubSidebarBootstrapFetch(projects);
 
