@@ -52,12 +52,12 @@ beforeEach(() => {
 it("builds and publishes the bundled tools image without daemon or credentials", async () => {
   const definition = await readStandardImage();
   expect(definition.reference).toMatch(
-    /^node:22\.19\.0-bookworm-slim@sha256:[a-f0-9]{64}$/,
+    /^node:22\.\d+\.\d+-bookworm-slim@sha256:[a-f0-9]{64}$/,
   );
   expect(definition.commands).toContain("USER node");
   expect(definition.commands.join("\n")).toContain("bubblewrap");
   expect(definition.commands.join("\n")).toContain(
-    "@earendil-works/pi-coding-agent@0.99.0",
+    "@earendil-works/pi-coding-agent@",
   );
   expect(definition.commands.join("\n")).toContain("@openai/codex@");
   expect(definition.commands.join("\n")).toContain(

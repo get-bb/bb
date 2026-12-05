@@ -166,6 +166,7 @@ import {
   resolveThreadWorkspaceOpenPath,
 } from "./threadWorkspaceOpenPath";
 import { useThreadFileLinkOpener } from "@/hooks/useLocalFileLinkOpener";
+import { resolveThreadLocalFilePath } from "@/lib/thread-local-file-links";
 import {
   MarkdownLocalFileContextMenuContext,
   MarkdownLocalFileOpenTargetsContext,
@@ -682,13 +683,6 @@ function ThreadDetailViewInternal(
     [panel],
   );
 
-  const handleSelectFileSearchResult = useCallback(
-    (selection: FileSearchSelection) => {
-      selectFileSearchResult(selection);
-      openCompactDrawer();
-    },
-    [openCompactDrawer, selectFileSearchResult],
-  );
   const handleActivateFileTab = useCallback(
     (tabId: string) => {
       activateTab(tabId);
@@ -979,6 +973,32 @@ function ThreadDetailViewInternal(
     openFilePreview: openLiveFilePreview,
     threadId,
   });
+  const handleSelectFileSearchResult = useCallback(
+    (selection: FileSearchSelection) => {
+      selectFileSearchResult(
+        selection.source === "host"
+          ? resolveThreadLocalFilePath({
+              path: selection.path,
+              threadStorage:
+                threadStorageRootPath === null
+                  ? null
+                  : { rootPath: threadStorageRootPath },
+              workspace:
+                workspacePreviewRootPath === null
+                  ? null
+                  : { rootPath: workspacePreviewRootPath },
+            })
+          : selection,
+      );
+      openCompactDrawer();
+    },
+    [
+      openCompactDrawer,
+      selectFileSearchResult,
+      threadStorageRootPath,
+      workspacePreviewRootPath,
+    ],
+  );
   const handleOpenTimelineLink = useCallback<ThreadTimelineLinkHandler>(
     ({ href }) => openBrowserUrl(href),
     [openBrowserUrl],
@@ -1419,6 +1439,7 @@ function ThreadDetailViewInternal(
             }
             projectId={projectId ?? undefined}
             environmentId={thread.environmentId ?? null}
+            hostPathHostId={environment?.hostId ?? null}
             currentThreadId={thread.id}
             onAutoFocusHandled={handleNewTabAutoFocusHandled}
             onSelect={handleSelectFileSearchResult}

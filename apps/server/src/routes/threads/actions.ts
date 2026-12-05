@@ -25,11 +25,13 @@ import {
   publicApiRoutes,
   typedRoutes,
   type ThreadListResponse,
+  type ThreadOpenFile,
   type PublicApiSchema,
 } from "@bb/server-contract";
 import type { Hono } from "hono";
 import {
   getRelativeHostPathSegments,
+  normalizeHostPath,
   type ThreadQueuedMessage,
 } from "@bb/domain";
 import type { AppDeps } from "../../types.js";
@@ -572,15 +574,11 @@ export function registerThreadActionRoutes(
 
   post(routes.open, (context, payload) => {
     const publicThread = requirePublicThread(deps.db, context.req.param("id"));
-    if (
-      payload.file !== null &&
-      getRelativeHostPathSegments(payload.file.path) === null
-    ) {
-      throw new ApiError(400, "invalid_path", "Invalid file path");
-    }
+    const file =
+      payload.file === null ? null : normalizeThreadOpenFile(payload.file);
     const delivered = deps.hub.notifyThreadOpen(
       { projectId: publicThread.projectId, threadId: publicThread.id },
-      { split: payload.split ?? "replace", file: payload.file },
+      { split: payload.split ?? "replace", file },
     );
     return context.json({ delivered });
   });
@@ -754,4 +752,18 @@ export function registerThreadActionRoutes(
     }
     return context.json(toThreadResponseFromThread(deps, { thread }));
   });
+}
+
+function normalizeThreadOpenFile(file: ThreadOpenFile): ThreadOpenFile {
+  if (file.source === "host") {
+    const path = normalizeHostPath(file.path);
+    if (path === null) {
+      throw new ApiError(400, "invalid_path", "Invalid file path");
+    }
+    return { ...file, path };
+  }
+  if (getRelativeHostPathSegments(file.path) === null) {
+    throw new ApiError(400, "invalid_path", "Invalid file path");
+  }
+  return file;
 }
