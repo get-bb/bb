@@ -283,7 +283,7 @@ async function reserveFreePorts(count) {
   }
 }
 
-async function readPortCollisionDetails(processRef, logPaths) {
+async function readStartupOutput(processRef, logPaths) {
   const sections = [formatProcessOutput(processRef.output)];
   for (const logPath of logPaths) {
     try {
@@ -295,8 +295,7 @@ async function readPortCollisionDetails(processRef, logPaths) {
       if (error.code !== "ENOENT") throw error;
     }
   }
-  const details = sections.filter(Boolean).join("\n\n");
-  return PORT_COLLISION_PATTERN.test(details) ? details : null;
+  return sections.filter(Boolean).join("\n\n");
 }
 
 async function readLogTails(logPaths) {
@@ -351,21 +350,29 @@ async function waitForHttp({
 }) {
   const deadline = Date.now() + HTTP_WAIT_TIMEOUT_MS;
   while (Date.now() <= deadline) {
-    const portCollisionDetails = await readPortCollisionDetails(
+    const startupOutput = await readStartupOutput(
       processRef,
       portCollisionLogPaths,
     );
-    if (portCollisionDetails !== null) {
+    if (PORT_COLLISION_PATTERN.test(startupOutput)) {
       throw new PortCollisionError(
-        `${label} encountered a selected-port collision\n${portCollisionDetails}`,
+        `${label} encountered a selected-port collision\n${startupOutput}`,
       );
     }
     if (
       processRef.childProcess.exitCode !== null ||
       processRef.childProcess.signalCode !== null
     ) {
+      // The response body in the daemon's stderr can contain sensitive detail.
+      const enrollmentStatus =
+        /^Error: Failed to enroll daemon host: ([1-5]\d{2})\b/mu.exec(
+          startupOutput,
+        )?.[1];
+      const reason = enrollmentStatus
+        ? ` (enrollment HTTP ${enrollmentStatus})`
+        : "";
       throw new Error(
-        `${label} exited before ${url} became healthy\n${formatProcessOutput(processRef.output)}`,
+        `${label} exited before ${url} became healthy${reason}\n${formatProcessOutput(processRef.output)}`,
       );
     }
     try {
