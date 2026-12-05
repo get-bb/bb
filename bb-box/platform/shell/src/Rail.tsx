@@ -87,7 +87,7 @@ function HomeMark({ me, go }: RailProps) {
         go("/");
       }}
     >
-      {[...me.workspace.name][0]?.toUpperCase() ?? "B"}
+      bb
     </RailMark>
   );
 }

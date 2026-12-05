@@ -10,6 +10,9 @@ import type {
 import type { WorkspaceItem } from "@bb-box/app-kit";
 import {
   AppCard,
+  ThreadStatusGlyph,
+  threadIndicatorLabels,
+  type ThreadIndicator,
   CardGrid,
   View,
   ViewHeader,
@@ -24,9 +27,22 @@ import { appAddress } from "./AppFrame.tsx";
 import { AppGlyph } from "./Rail.tsx";
 import { SearchIcon, ForwardIcon } from "./icons.tsx";
 
-type Item = WorkspaceItem & { app: AppInfo };
-type Directory = { rows: Item[]; unavailable: string[]; loaded: boolean };
-const empty: Directory = { rows: [], unavailable: [], loaded: false };
+type Item = Omit<WorkspaceItem, "status"> & {
+  app: AppInfo;
+  status: ThreadIndicator | undefined;
+};
+type Directory = {
+  summaries: ReadonlyMap<string, string>;
+  rows: Item[];
+  unavailable: string[];
+  loaded: boolean;
+};
+const empty: Directory = {
+  summaries: new Map(),
+  rows: [],
+  unavailable: [],
+  loaded: false,
+};
 /** No workspace-wide cache: each opening asks as this session. A missing provider does not
  * hide the others. Ignore paths that could not have come in the app's navigate message. */
 export function useDirectory(
@@ -44,17 +60,24 @@ export function useDirectory(
     if (!pending) setDirectory({ ...empty, loaded: true });
     const read = async (app: AppInfo) => {
       try {
-        const { items } = await api.items(app.id, stop.signal);
+        const { items, summary } = await api.items(app.id, stop.signal);
         const rows = items.flatMap((row) => {
           const path = appAddress(row?.path);
           return path &&
             typeof row.label === "string" &&
             Number.isFinite(row.updatedAt) &&
             (row.detail === undefined || typeof row.detail === "string")
-            ? [{ ...row, app, path }]
+            ? [{ ...row, status: itemStatus(row.status), app, path }]
             : [];
         });
-        return { rows, unavailable: [] };
+        return {
+          rows,
+          summary:
+            typeof summary === "string"
+              ? summary.trim().replace(/\s+/g, " ")
+              : undefined,
+          unavailable: [],
+        };
       } catch (error) {
         if (
           !stop.signal.aborted &&
@@ -64,6 +87,7 @@ export function useDirectory(
           onSignedOut();
         return {
           rows: [],
+          summary: undefined,
           unavailable:
             error instanceof CallFailed && error.status === 403
               ? []
@@ -77,6 +101,9 @@ export function useDirectory(
         const loaded = --pending === 0;
         setDirectory((before) => ({
           loaded,
+          summaries: page.summary
+            ? new Map(before.summaries).set(provider.id, page.summary)
+            : before.summaries,
           rows: [...before.rows, ...page.rows].sort(
             (a, b) => b.updatedAt - a.updatedAt,
           ),
@@ -176,13 +203,7 @@ export function Home({
                 description={
                   app.description ?? "Open this app in the workspace."
                 }
-                foot={
-                  app.hasItems &&
-                  directory.loaded &&
-                  !directory.unavailable.includes(app.name)
-                    ? `${directory.rows.filter((r) => r.app.id === app.id).length} items`
-                    : "Installed"
-                }
+                foot={directory.summaries.get(app.id)}
               />
             ))}
           </CardGrid>
@@ -208,7 +229,7 @@ export function Home({
                     description={[row.app.name, row.detail, age(row.updatedAt)]
                       .filter(Boolean)
                       .join(", ")}
-                    end={<ForwardIcon />}
+                    end={<ItemEnd status={row.status} />}
                   />
                 </a>
               );
@@ -239,6 +260,7 @@ type Hit = SearchableItem<{
   path: string;
   meta: string;
   group: string;
+  status?: ThreadIndicator | undefined;
 }>;
 export function WorkspaceSearch({
   apps,
@@ -252,13 +274,19 @@ export function WorkspaceSearch({
       ...apps.map((app) => ({
         id: app.id,
         label: app.name,
-        auxiliaryData: { app, path: "/", meta: "App", group: "Apps" },
+        auxiliaryData: {
+          app,
+          path: "/",
+          meta: directory.summaries.get(app.id) ?? "App",
+          group: "Apps",
+        },
       })),
       ...directory.rows.map((row) => ({
         id: JSON.stringify([row.app.id, row.path, row.label]),
         label: row.label,
         auxiliaryData: {
           group: row.app.name,
+          status: row.status,
           app: row.app,
           path: row.path,
           meta: [row.app.name, row.detail].filter(Boolean).join(", "),
@@ -307,6 +335,7 @@ export function WorkspaceSearch({
           <AppGlyph app={hit.auxiliaryData!.app} />
           <span className="hit-label">{mark(hit.label, words)}</span>
           <span className="hit-meta">{hit.auxiliaryData!.meta}</span>
+          <ItemEnd status={hit.auxiliaryData!.status} />
         </span>
       )}
     />
@@ -323,4 +352,17 @@ function mark(label: string, words: string) {
       {label.slice(at + words.length)}
     </>
   );
+}
+
+// A provider owns its catalog: never index the glyph map with an unchecked wire value.
+function itemStatus(
+  value: WorkspaceItem["status"],
+): ThreadIndicator | undefined {
+  return value === "none" ||
+    (typeof value === "string" && Object.hasOwn(threadIndicatorLabels, value))
+    ? value
+    : undefined;
+}
+function ItemEnd({ status }: { status: ThreadIndicator | undefined }) {
+  return status ? <ThreadStatusGlyph indicator={status} /> : <ForwardIcon />;
 }

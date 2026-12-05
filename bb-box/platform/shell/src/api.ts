@@ -310,7 +310,10 @@ export const api = {
       signal,
     ),
   items: (id: string, signal: AbortSignal) =>
-    call<{ items: import("@bb-box/app-kit").WorkspaceItem[] }>(
+    call<{
+      items: import("@bb-box/app-kit").WorkspaceItem[];
+      summary?: string;
+    }>(
       "POST",
       `/shell/items/${encodeURIComponent(id)}`,
       undefined,

@@ -46,6 +46,7 @@ import type { Member } from "@bb-box/agents-server";
 import { createNodeDeployment } from "@bb-box/agents-server/node";
 import { injectHtmlRenderBootstrap } from "@bb-box/agents-shared/htmlRender";
 import type { ThreadSummary } from "@bb-box/agents-protocol";
+import { threadItems } from "./items.ts";
 import { servedNames } from "./api.ts";
 import { machinesApi } from "../../machines/src/api.ts";
 import { machinesAppPlugin } from "./machines.ts";
@@ -231,16 +232,10 @@ handlers["items.list"] = async (_, caller) => {
         .catch(declared),
     ),
   );
-  return {
-    items: pages.flatMap((page) =>
-      (page as { threads: ThreadSummary[] }).threads.map((thread) => ({
-        label: thread.title,
-        detail: thread.ownerName ?? "",
-        path: `/${thread.id}`,
-        updatedAt: thread.updatedAt,
-      })),
-    ),
-  };
+  return threadItems(
+    pages.flatMap((page) => (page as { threads: ThreadSummary[] }).threads),
+    caller.id,
+  );
 };
 
 /**

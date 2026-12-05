@@ -27,6 +27,9 @@
       "output": {
         "type": "object",
         "properties": {
+          "summary": {
+            "type": "string"
+          },
           "items": {
             "type": "array",
             "items": {
@@ -37,6 +40,23 @@
                 },
                 "detail": {
                   "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "none",
+                    "unread-error",
+                    "waiting-for-input",
+                    "working-draft",
+                    "plan-mode",
+                    "runtime",
+                    "workflow",
+                    "queued-failed",
+                    "unread-success",
+                    "background-agent",
+                    "background-command",
+                    "queued-waiting",
+                    "draft"
+                  ]
                 },
                 "path": {
                   "type": "string"

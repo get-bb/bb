@@ -1,5 +1,8 @@
-/** A disposable workspace for the shell pictures. Only real, member-scoped APIs write its data. */
-import { readFileSync } from "node:fs";
+/** A disposable workspace for the shell pictures. People, content and statuses come from real member-scoped APIs; only fixture dates are backdated. */
+import { readFileSync, writeFileSync } from "node:fs";
+import { startDaemon } from "../../apps/machines/test/helpers.ts";
+import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   appsDir,
@@ -16,10 +19,13 @@ import { randomUUID } from "node:crypto";
 export function startDemo() {
   const app = (id: string) =>
     fileURLToPath(new URL(`../../apps/${id}`, import.meta.url));
+  const stall = join(tempDir("restyle-echo"), "hold");
+  writeFileSync(stall, "");
   return startPlatform({
     apps: appsDir(app("agents"), app("machines"), helloApp),
     env: {
       OPENROUTER_API_KEY: "",
+      AGENTS_ECHO_STALL_WHILE: stall,
       AGENTS_ECHO_TOKENS_PER_SECOND: "6000",
       BB_BOX_GITHUB_CLIENT_ID: "restyle-demo",
       BB_BOX_GITHUB_CLIENT_SECRET: "demo-only",
@@ -94,7 +100,7 @@ export async function seedDemo(platform: Running) {
   );
   const token = await ada.frameToken("machines");
   const enroll = async (name: string) => {
-    ok(
+    return ok(
       await frameCall(
         platform.url,
         token,
@@ -103,8 +109,9 @@ export async function seedDemo(platform: Running) {
       ),
     );
   };
-  await enroll("ada-mac-mini");
-  await enroll("build-worker");
+  const laptop = await enroll("ada-mac-mini");
+  startDaemon(laptop.server, laptop.token);
+  const ids: string[] = [];
   let last = "";
   for (const [i, title] of [
     "Draft the API docs",
@@ -116,7 +123,7 @@ export async function seedDemo(platform: Running) {
     "Restyle the shell like BB",
   ].entries()) {
     if (i === 5) await enroll("grace-desktop");
-    const author = i % 2 ? teammate : agents;
+    const author = i % 2 && i !== 5 ? teammate : agents;
     const text =
       i === 6
         ? "/tool box_list_apis {}"
@@ -138,11 +145,70 @@ export async function seedDemo(platform: Running) {
     if (i === 0) await author("threads.archive", { threadId: made.id });
     if (i === 2)
       await author("threads.pin", { threadId: made.id, pinned: true });
-    if (i === 5) await agents("threads.markUnread", { threadId: made.id });
+    if (i >= 4) {
+      await author("threads.send", {
+        threadId: made.id,
+        requestId: randomUUID(),
+        text:
+          i === 5
+            ? '/tool ask_user {"question":"Which checkout should I test first?","options":["macOS","Linux"]}'
+            : "Run the checks and show the diff.\n/stall",
+      });
+      const until = Date.now() + 30000;
+      while (true) {
+        const state = await author("threads.state", { threadId: made.id });
+        if (
+          i === 5
+            ? state.requests.length > 0
+            : state.busy && state.messages.at(-1)?.role === "assistant"
+        )
+          break;
+        if (Date.now() > until)
+          throw new Error(
+            "Expected a working turn or pending question: " + title,
+          );
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
+    ids.push(made.id);
     last = made.id;
+  }
+  // No public API accepts a forged change time. Backdate only these disposable directory
+  // rows, after the live turns reached the states above; do not fake a provider response.
+  const now = Date.now();
+  const ago = (minutes: number) => now - minutes * 60_000;
+  const threads = new DatabaseSync(
+    join(platform.dataDir, "apps/agents/app.sqlite"),
+  );
+  try {
+    const update = threads.prepare(
+      "UPDATE agents_threads SET created_at=?, updated_at=? WHERE id=?",
+    );
+    ids.forEach((id, i) =>
+      update.run(
+        ago(12 * 1440),
+        ago([10 * 1440, 6 * 1440, 4 * 1440, 3 * 1440, 1440, 6, 2][i]!),
+        id,
+      ),
+    );
+  } finally {
+    threads.close();
+  }
+  const machines = new DatabaseSync(
+    join(platform.dataDir, "apps/machines/machines.sqlite"),
+  );
+  try {
+    machines
+      .prepare(
+        "UPDATE machine SET created_at=?, changed_at=CASE WHEN name='grace-desktop' THEN ? ELSE ? END",
+      )
+      .run(ago(12 * 1440), ago(120), ago(8 * 1440));
+  } finally {
+    machines.close();
   }
   return {
     ada,
+    seededAt: now,
     approval,
     join: ok(await ada.call("POST", "/shell/invitations")).path,
     thread: last,

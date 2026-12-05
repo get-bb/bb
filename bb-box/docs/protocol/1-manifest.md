@@ -92,7 +92,14 @@ An app with a frontend may set `"itemQuery": "items.list"` in its manifest, nami
 **public query in its own catalog**. It takes `{}` and answers `{ items: [...] }`. Each row
 has a plain-text `label`, optional plain-text `detail`, a `path` within this app (the same
 rule as a frame's navigate on page 4), and `updatedAt` in milliseconds since 1970.
-List only items visible to the caller. Home filters these rows for search and orders the
+A row may also have a `status`: one of the BB `ThreadIndicator` names
+(`none`, `unread-error`, `waiting-for-input`, `working-draft`, `plan-mode`, `runtime`,
+`workflow`, `queued-failed`, `unread-success`, `background-agent`, `background-command`,
+`queued-waiting`, `draft`). Home draws the corresponding status glyph; rows without a
+status get a navigation arrow. The answer may include a plain-text, single-line
+`summary` beside `items`, e.g. `"2 of 3 online"`. Without one the app card has no footer.
+
+List only items visible to the caller, and derive the summary only from what they may see. Home filters these rows for search and orders the
 same rows by newest change for Recent. An app without the query remains findable by name.
 
 Only the shell's origin can POST to `/shell/items/<app-id>` with the session cookie. It
