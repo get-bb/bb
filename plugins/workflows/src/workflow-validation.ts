@@ -95,7 +95,9 @@ export async function validateWorkflowSource(
         null
       ) {
         throw new Error(
-          `Unsupported reasoning level for literal workflow selection ${tupleDescription(selection)}`,
+          model.reasoningDiscovery === "unknown"
+            ? `Could not verify reasoning level ${JSON.stringify(selection.reasoningLevel)} for literal workflow selection ${selection.provider}/${selection.model}`
+            : `Unsupported reasoning level for literal workflow selection ${tupleDescription(selection)}`,
         );
       }
     }
