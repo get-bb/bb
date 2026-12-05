@@ -27,6 +27,17 @@ interface PanelTabPluginAction {
   layout?: "padded" | "flush";
 }
 
+export const NO_WORKSPACE_TAGS: ReadonlyMap<string, string> = new Map();
+
+function joinStatus(
+  parts: readonly (string | null | undefined)[],
+): string | null {
+  const present = parts.filter(
+    (part): part is string => part !== null && part !== undefined,
+  );
+  return present.length === 0 ? null : present.join(" · ");
+}
+
 function fileName(path: string): string {
   return path.split(/[\\/]/u).at(-1) ?? path;
 }
@@ -35,10 +46,12 @@ export function usePanelTabPresenter({
   tabs,
   terminalsById,
   pluginActions,
+  workspaceTags,
 }: {
   tabs: readonly SecondaryFileFixedPanelTab[];
   terminalsById: ReadonlyMap<string, TerminalSession>;
   pluginActions: readonly PanelTabPluginAction[];
+  workspaceTags: ReadonlyMap<string, string>;
 }): (tab: SecondaryFileFixedPanelTab) => PanelTabPresentation {
   const hasDetailTabs = tabs.some((tab) => tab.kind === "plugin-detail");
   const plugins = usePluginList({ enabled: hasDetailTabs }).data?.plugins;
@@ -65,10 +78,14 @@ export function usePanelTabPresenter({
         }
         case "terminal": {
           const session = terminalsById.get(tab.terminalId);
+          const workspaceTag =
+            session === undefined || session.environmentId === null
+              ? undefined
+              : workspaceTags.get(session.environmentId);
           return {
             contentFillsRegion: false,
             isPinned: false,
-            label: session?.title ?? "Terminal",
+            label: workspaceTag ?? session?.title ?? "Terminal",
             leadingVisual: (
               <Icon
                 name="Terminal"
@@ -93,7 +110,12 @@ export function usePanelTabPresenter({
             leadingVisual: <RightPanelFileTabIcon path={tab.path} />,
             statusLabel:
               tab.kind === "workspace-file-preview"
-                ? getEnvironmentFilePreviewSourceRef(tab.source)
+                ? joinStatus([
+                    tab.environmentId === null
+                      ? null
+                      : workspaceTags.get(tab.environmentId),
+                    getEnvironmentFilePreviewSourceRef(tab.source),
+                  ])
                 : null,
           };
         case "attachment-file-preview":
@@ -162,6 +184,6 @@ export function usePanelTabPresenter({
         }
       }
     },
-    [entries, pluginActions, plugins, terminalsById],
+    [entries, pluginActions, plugins, terminalsById, workspaceTags],
   );
 }

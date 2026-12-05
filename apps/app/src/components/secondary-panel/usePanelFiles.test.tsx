@@ -37,7 +37,12 @@ const OWN_STORAGE: ExperimentalLiveFileTarget = {
 const SURFACES: readonly SurfaceCase[] = [
   {
     name: "thread view",
-    scope: { threadId: "thr_1", environmentId: "env_1", hostId: "host_1" },
+    scope: {
+      threadId: "thr_1",
+      environmentId: "env_1",
+      hostId: "host_1",
+      worktrees: [],
+    },
     accepts: {
       ownWorkspace: true,
       ownHost: true,
@@ -47,7 +52,12 @@ const SURFACES: readonly SurfaceCase[] = [
   },
   {
     name: "New thread screen without a thread",
-    scope: { threadId: null, environmentId: "env_1", hostId: "host_1" },
+    scope: {
+      threadId: null,
+      environmentId: "env_1",
+      hostId: "host_1",
+      worktrees: [],
+    },
     accepts: {
       ownWorkspace: true,
       ownHost: true,
@@ -57,11 +67,46 @@ const SURFACES: readonly SurfaceCase[] = [
   },
   {
     name: "New thread screen with a machine terminal",
-    scope: { threadId: null, environmentId: null, hostId: null },
+    scope: {
+      threadId: null,
+      environmentId: null,
+      hostId: null,
+      worktrees: [],
+    },
     accepts: {
       ownWorkspace: false,
       ownHost: true,
       ownStorage: false,
+      otherWorkspace: false,
+    },
+  },
+  {
+    name: "view of a thread that runs in no environment and made a worktree",
+    scope: {
+      threadId: "thr_1",
+      environmentId: null,
+      hostId: null,
+      worktrees: [{ id: "env_1", hostId: "host_1" }],
+    },
+    accepts: {
+      ownWorkspace: true,
+      ownHost: true,
+      ownStorage: true,
+      otherWorkspace: false,
+    },
+  },
+  {
+    name: "view of a thread that runs in no environment and made no worktree",
+    scope: {
+      threadId: "thr_1",
+      environmentId: null,
+      hostId: null,
+      worktrees: [],
+    },
+    accepts: {
+      ownWorkspace: false,
+      ownHost: false,
+      ownStorage: true,
       otherWorkspace: false,
     },
   },
@@ -130,7 +175,11 @@ describe.each(SURFACES)("panel files on the $name", (surface) => {
       const viewer = { pluginId: "pages", openerId: "page" };
 
       expect(
-        panelFiles.openFilePreview({ target: OWN_HOST, location: null, viewer }),
+        panelFiles.openFilePreview({
+          target: OWN_HOST,
+          location: null,
+          viewer,
+        }),
       ).toBe(true);
       expect(openTab).toHaveBeenCalledWith(expect.anything(), { viewer });
     },

@@ -79,6 +79,7 @@ interface UseThreadFileTabsParams {
   panelStateId: string | null | undefined;
   syncThreadId: string | null | undefined;
   environmentId: string | null | undefined;
+  workEnvironmentIds?: readonly string[];
   fileOwnerThreadId?: string | null;
   onCloseLastTab?: () => void;
   preserveWorkspaceTabsAcrossContexts?: boolean;
@@ -265,13 +266,20 @@ function createTabForOpenRequest({
   }
 }
 
+export interface FileSearchWorktree {
+  id: string;
+  hostId: string;
+}
+
 function openRequestForFileSearchSelection(
   selection: FileSearchSelection,
+  worktree: FileSearchWorktree | null,
 ): OpenSecondaryPanelTabRequest {
   switch (selection.source) {
     case "workspace":
       return {
         kind: "workspace-file-preview",
+        ...(worktree === null ? {} : { environmentId: worktree.id }),
         tab: {
           lineRange: null,
           path: selection.path,
@@ -287,6 +295,7 @@ function openRequestForFileSearchSelection(
     case "host":
       return {
         kind: "host-file-preview",
+        ...(worktree === null ? {} : { hostId: worktree.hostId }),
         tab: { lineRange: null, path: selection.path },
       };
   }
@@ -304,10 +313,13 @@ function applyPrunedSecondaryTabs(
   });
 }
 
+const NO_WORK_ENVIRONMENT_IDS: readonly string[] = [];
+
 export function useThreadFileTabs({
   panelStateId,
   syncThreadId,
   environmentId,
+  workEnvironmentIds: givenWorkEnvironmentIds = NO_WORK_ENVIRONMENT_IDS,
   fileOwnerThreadId,
   onCloseLastTab,
   preserveWorkspaceTabsAcrossContexts = false,
@@ -337,6 +349,11 @@ export function useThreadFileTabs({
   const resolvedEnvironmentId = isPanelStateResolved
     ? environmentId
     : undefined;
+  const workEnvironmentKey = givenWorkEnvironmentIds.join("\n");
+  const workEnvironmentIds = useMemo<readonly string[]>(
+    () => (workEnvironmentKey === "" ? [] : workEnvironmentKey.split("\n")),
+    [workEnvironmentKey],
+  );
   const storageInventory = useMemo<StorageFileInventory | null>(
     () =>
       storageFiles === undefined
@@ -432,6 +449,7 @@ export function useThreadFileTabs({
         removeWorkspaceTabsForOtherEnvironments(
           state.secondary.tabs,
           resolvedEnvironmentId,
+          workEnvironmentIds,
         ),
       ),
     );
@@ -439,6 +457,7 @@ export function useThreadFileTabs({
     preserveWorkspaceTabsAcrossContexts,
     resolvedEnvironmentId,
     updateFixedPanelTabsState,
+    workEnvironmentIds,
   ]);
 
   useEffect(() => {
@@ -674,9 +693,9 @@ export function useThreadFileTabs({
   );
 
   const selectFileSearchResult = useCallback(
-    (selection: FileSearchSelection) => {
+    (selection: FileSearchSelection, worktree: FileSearchWorktree | null) => {
       openResolvedTab(
-        openRequestForFileSearchSelection(selection),
+        openRequestForFileSearchSelection(selection, worktree),
         "replace-new-tab",
       );
     },
@@ -721,6 +740,7 @@ export function useThreadFileTabs({
     includeWorkspaceTabsOutsideEnvironment: preserveWorkspaceTabsAcrossContexts,
     tabs: fixedPanelTabsState.secondary.tabs,
     resolvedEnvironmentId,
+    workEnvironmentIds,
   });
   const browserTabs = useMemo(
     () => fixedPanelTabsState.secondary.tabs.filter(isBrowserTab),
@@ -729,7 +749,9 @@ export function useThreadFileTabs({
   const activeWorkspaceFileTab =
     activeTab?.kind === "workspace-file-preview" &&
     (preserveWorkspaceTabsAcrossContexts ||
-      activeTab.environmentId === resolvedEnvironmentId)
+      activeTab.environmentId === resolvedEnvironmentId ||
+      (activeTab.environmentId !== null &&
+        workEnvironmentIds.includes(activeTab.environmentId)))
       ? activeTab
       : null;
   const activeStorageFileTab =

@@ -84,9 +84,15 @@ import {
   useEnvironmentTerminals,
   useTerminals,
 } from "@/hooks/queries/thread-terminal-queries";
-import { usePanelTabPresenter } from "@/components/secondary-panel/usePanelTabPresenter";
+import {
+  NO_WORKSPACE_TAGS,
+  usePanelTabPresenter,
+} from "@/components/secondary-panel/usePanelTabPresenter";
 import { usePanelBrowser } from "@/components/secondary-panel/usePanelBrowser";
-import { usePanelFiles } from "@/components/secondary-panel/usePanelFiles";
+import {
+  NO_PANEL_FILE_WORKTREES,
+  usePanelFiles,
+} from "@/components/secondary-panel/usePanelFiles";
 import { usePanelTerminals } from "@/components/secondary-panel/usePanelTerminals";
 import { useEnvironment } from "@/hooks/queries/environment-queries";
 import { useHostProviderCliStatus } from "@/hooks/queries/system-queries";
@@ -892,6 +898,7 @@ function RootComposeSurface({
     tabs: syncedOrderedSecondaryFileTabs,
     terminalsById,
     pluginActions: rootPanelNewThreadPanelActions,
+    workspaceTags: NO_WORKSPACE_TAGS,
   });
   useEffect(() => {
     if (!terminalsListLoaded) {
@@ -924,6 +931,7 @@ function RootComposeSurface({
       threadId: rootPanelThreadId,
       environmentId: rootPanelEnvironmentId,
       hostId: rootPanelEnvironment?.hostId ?? null,
+      worktrees: NO_PANEL_FILE_WORKTREES,
     },
   });
   const openLiveFilePreview = panelFiles.openFilePreview;
@@ -1099,7 +1107,7 @@ function RootComposeSurface({
   );
   const handleSelectFileSearchResult = useCallback(
     (selection: FileSearchSelection) => {
-      selectFileSearchResult(selection);
+      selectFileSearchResult(selection, null);
       openCompactDrawer();
     },
     [openCompactDrawer, selectFileSearchResult],
