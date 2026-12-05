@@ -14,7 +14,12 @@ import {
   type RerootServerOwnedPathsResult,
   type SwapServerHostRolesResult,
 } from "@bb/db";
-import { appSettingsSchema, CORE_PLUGIN_DIRECTORIES } from "@bb/domain";
+import {
+  appSettingsSchema,
+  CORE_PLUGIN_DIRECTORIES,
+  normalizeHostPath,
+  rerootHostPath,
+} from "@bb/domain";
 import {
   readLastServerMoveFile,
   readServerImportFile,
@@ -120,21 +125,6 @@ async function readDirectoryOrEmpty(path: string): Promise<Dirent[]> {
   }
 }
 
-function rerootPath(
-  value: string,
-  fromRoot: string,
-  toRoot: string,
-): string | null {
-  const underFromRoot = value === fromRoot || value.startsWith(`${fromRoot}/`);
-  const alreadyUnderToRoot =
-    toRoot.startsWith(`${fromRoot}/`) &&
-    (value === toRoot || value.startsWith(`${toRoot}/`));
-  if (!underFromRoot || alreadyUnderToRoot) {
-    return null;
-  }
-  return `${toRoot}${value.slice(fromRoot.length)}`;
-}
-
 async function rerootRegistrationFile(
   path: string,
   fromRoot: string,
@@ -162,7 +152,7 @@ async function rerootRegistrationFile(
     if (typeof value !== "string") {
       continue;
     }
-    const rerooted = rerootPath(value, fromRoot, toRoot);
+    const rerooted = rerootHostPath({ path: value, fromRoot, toRoot });
     if (rerooted !== null) {
       registration[key] = rerooted;
       changed = true;
@@ -277,7 +267,9 @@ async function rewriteOldServerAddresses(args: {
 export async function applyServerImportFixups(
   args: ApplyServerImportFixupsArgs,
 ): Promise<ServerImportFixupResult> {
-  const fromRoot = resolve(args.marker.sourceDataDir);
+  const fromRoot =
+    normalizeHostPath(args.marker.sourceDataDir) ??
+    resolve(args.marker.sourceDataDir);
   const toRoot = resolve(args.dataDir);
   const rerooted = rerootServerOwnedPluginPaths(args.db, { fromRoot, toRoot });
   const registrationFiles =

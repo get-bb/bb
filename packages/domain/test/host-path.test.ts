@@ -12,6 +12,7 @@ import {
   isWindowsUncHostPath,
   joinHostPath,
   normalizeHostPath,
+  rerootHostPath,
 } from "../src/host-path.js";
 
 describe("host-path", () => {
@@ -128,6 +129,17 @@ describe("host-path", () => {
     expect(
       joinHostPath({ rootPath: "relative", relativePath: "a" }),
     ).toBeNull();
+  });
+
+  it("does not treat a POSIX filename backslash as a Windows separator", () => {
+    const fromRoot = "/source/bb";
+    const path = "/source/bb/plugins/a\\b";
+    expect(
+      rerootHostPath({ path, fromRoot, toRoot: "D:\\target\\bb" }),
+    ).toBeNull();
+    expect(rerootHostPath({ path, fromRoot, toRoot: "/target/bb" })).toBe(
+      "/target/bb/plugins/a\\b",
+    );
   });
 
   it("splits directory and base names", () => {

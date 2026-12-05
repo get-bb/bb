@@ -1,4 +1,5 @@
-import { and, eq, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { isWindowsHostPath } from "@bb/domain";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { DbConnection, DbTransaction } from "../connection.js";
 import {
@@ -39,29 +40,15 @@ export interface PathInstalledPluginSource {
 
 const MANUAL_MACHINE_PROVIDER_ID = "manual";
 
-function isUnderRoot(column: SQLiteColumn, root: string): SQL {
-  const prefix = `${root}/`;
-  return or(
-    eq(column, root),
-    sql`substr(${column}, 1, length(${prefix})) = ${prefix}`,
-  )!;
-}
-
 function rerootedValue(column: SQLiteColumn, args: RerootServerOwnedPathsArgs) {
-  return sql`${args.toRoot} || substr(${column}, length(${args.fromRoot}) + 1)`;
-}
-
-function rerootCondition(
-  column: SQLiteColumn,
-  args: RerootServerOwnedPathsArgs,
-): SQL {
-  const toRootNestedInFromRoot = args.toRoot.startsWith(`${args.fromRoot}/`);
-  return toRootNestedInFromRoot
-    ? and(
-        isUnderRoot(column, args.fromRoot),
-        sql`not (${isUnderRoot(column, args.toRoot)})`,
-      )!
-    : isUnderRoot(column, args.fromRoot);
+  const value = sql`bb_host_path_reroot(${column}, ${args.fromRoot}, ${args.toRoot})`;
+  if (isWindowsHostPath(args.fromRoot)) {
+    return value;
+  }
+  const prefix = args.fromRoot.endsWith("/")
+    ? args.fromRoot
+    : `${args.fromRoot}/`;
+  return sql`case when ${column} = ${args.fromRoot} or instr(${column}, ${prefix}) = 1 then ${value} end`;
 }
 
 function rerootPluginColumns(
@@ -71,17 +58,12 @@ function rerootPluginColumns(
   let changes = transaction
     .update(installedPlugins)
     .set({ rootDir: rerootedValue(installedPlugins.rootDir, args) })
-    .where(rerootCondition(installedPlugins.rootDir, args))
+    .where(isNotNull(rerootedValue(installedPlugins.rootDir, args)))
     .run().changes;
   changes += transaction
     .update(installedPlugins)
     .set({ sourcePath: rerootedValue(installedPlugins.sourcePath, args) })
-    .where(
-      and(
-        isNotNull(installedPlugins.sourcePath),
-        rerootCondition(installedPlugins.sourcePath, args),
-      ),
-    )
+    .where(isNotNull(rerootedValue(installedPlugins.sourcePath, args)))
     .run().changes;
   return changes;
 }
@@ -93,19 +75,14 @@ function rerootArtifactColumns(
   let changes = transaction
     .update(pluginArtifacts)
     .set({ path: rerootedValue(pluginArtifacts.path, args) })
-    .where(rerootCondition(pluginArtifacts.path, args))
+    .where(isNotNull(rerootedValue(pluginArtifacts.path, args)))
     .run().changes;
   changes += transaction
     .update(pluginArtifacts)
     .set({
       gitCheckoutRoot: rerootedValue(pluginArtifacts.gitCheckoutRoot, args),
     })
-    .where(
-      and(
-        isNotNull(pluginArtifacts.gitCheckoutRoot),
-        rerootCondition(pluginArtifacts.gitCheckoutRoot, args),
-      ),
-    )
+    .where(isNotNull(rerootedValue(pluginArtifacts.gitCheckoutRoot, args)))
     .run().changes;
   return changes;
 }
@@ -116,33 +93,27 @@ function rerootSnapshotColumns(
 ): number {
   let changes = transaction
     .update(pluginStateSnapshots)
-    .set({ snapshotPath: rerootedValue(pluginStateSnapshots.snapshotPath, args) })
-    .where(rerootCondition(pluginStateSnapshots.snapshotPath, args))
+    .set({
+      snapshotPath: rerootedValue(pluginStateSnapshots.snapshotPath, args),
+    })
+    .where(isNotNull(rerootedValue(pluginStateSnapshots.snapshotPath, args)))
     .run().changes;
   changes += transaction
     .update(pluginStateSnapshots)
     .set({ statePath: rerootedValue(pluginStateSnapshots.statePath, args) })
-    .where(rerootCondition(pluginStateSnapshots.statePath, args))
+    .where(isNotNull(rerootedValue(pluginStateSnapshots.statePath, args)))
     .run().changes;
   changes += transaction
     .update(pluginStateSnapshots)
-    .set({ databasePath: rerootedValue(pluginStateSnapshots.databasePath, args) })
-    .where(
-      and(
-        isNotNull(pluginStateSnapshots.databasePath),
-        rerootCondition(pluginStateSnapshots.databasePath, args),
-      ),
-    )
+    .set({
+      databasePath: rerootedValue(pluginStateSnapshots.databasePath, args),
+    })
+    .where(isNotNull(rerootedValue(pluginStateSnapshots.databasePath, args)))
     .run().changes;
   changes += transaction
     .update(pluginStateSnapshots)
     .set({ secretsPath: rerootedValue(pluginStateSnapshots.secretsPath, args) })
-    .where(
-      and(
-        isNotNull(pluginStateSnapshots.secretsPath),
-        rerootCondition(pluginStateSnapshots.secretsPath, args),
-      ),
-    )
+    .where(isNotNull(rerootedValue(pluginStateSnapshots.secretsPath, args)))
     .run().changes;
   changes += transaction
     .update(pluginStateSnapshots)
@@ -153,10 +124,7 @@ function rerootSnapshotColumns(
       ),
     })
     .where(
-      and(
-        isNotNull(pluginStateSnapshots.registrationPath),
-        rerootCondition(pluginStateSnapshots.registrationPath, args),
-      ),
+      isNotNull(rerootedValue(pluginStateSnapshots.registrationPath, args)),
     )
     .run().changes;
   return changes;
@@ -172,7 +140,7 @@ function rerootMarketplaceColumns(
     .where(
       and(
         eq(pluginMarketplaces.sourceKind, "path"),
-        rerootCondition(pluginMarketplaces.manifestUrl, args),
+        isNotNull(rerootedValue(pluginMarketplaces.manifestUrl, args)),
       ),
     )
     .run().changes;
