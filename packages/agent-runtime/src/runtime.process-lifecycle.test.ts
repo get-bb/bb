@@ -392,7 +392,9 @@ describe("createAgentRuntime process lifecycle", () => {
     const stalledBridge = join(tmpDir, "stalled-provider.cjs");
     writeFileSync(
       stalledBridge,
-      `require("readline").createInterface({input:process.stdin}).once("line",line=>{process.stderr.write("stalled-initialize-received\\n");setTimeout(()=>console.log(JSON.stringify({jsonrpc:"2.0",id:JSON.parse(line).id,result:{protocolVersion:2,capabilities:{grammarVersions:[3,3]}}})),3000)});`,
+      `require("readline").createInterface({ input: process.stdin }).once("line", () => {
+        process.stderr.write("stalled-initialize-received\\n");
+      });`,
     );
     let starts = 0;
     let markInitializing: () => void = () => {};
@@ -421,27 +423,10 @@ describe("createAgentRuntime process lifecycle", () => {
     });
     const exited = vi.fn();
     replacementProcess.child.once("exit", exited);
-    const fullShutdown = manager.shutdown();
-    const operations = Promise.all([
-      retirement,
-      replacementStart,
-      fullShutdown,
-    ]);
-    let completionTimer: ReturnType<typeof setTimeout> | undefined;
-    const completedPromptly = await Promise.race([
-      operations.then(() => true),
-      new Promise<false>((resolve) => {
-        completionTimer = setTimeout(() => resolve(false), 1_000);
-        completionTimer.unref();
-      }),
-    ]);
-    if (completionTimer !== undefined) clearTimeout(completionTimer);
-    await expect(operations).resolves.toEqual([
-      undefined,
-      undefined,
-      undefined,
-    ]);
-    expect(completedPromptly).toBe(true);
+    expect(replacementProcess.pending.size).toBe(1);
+    await expect(
+      Promise.all([retirement, replacementStart, manager.shutdown()]),
+    ).resolves.toEqual([undefined, undefined, undefined]);
     expect(exited).toHaveBeenCalledOnce();
     await manager.ensureProvider(MANAGER_PROVIDER);
     expect(manager.listRunningProviders()).toEqual([]);
