@@ -41,7 +41,6 @@ import {
   waitForQueuedCommand,
   waitForQueuedCommandAfter,
 } from "../helpers/commands.js";
-import { textInput } from "../helpers/prompt-input.js";
 import {
   seedEnvironment,
   seedEvent,
@@ -562,6 +561,8 @@ describe("retrying a failed turn", () => {
         status: "starting",
       });
       requestThreadProvision(harness.deps, {
+        originPluginId: null,
+        author: { initiator: "user", senderThreadId: null },
         environmentIntent: { type: "reuse", environmentId: environment.id },
         execution: {
           model: "gpt-5",
@@ -614,7 +615,7 @@ describe("retrying a failed turn", () => {
                 request: {
                   turnRequestId: request.turnRequestId ?? null,
                   sendAt: request.sendAt ?? null,
-                  reason: request.reason ?? null,
+                  reason: request.reason ?? "Retrying Codex startup",
                 },
               }),
           },
