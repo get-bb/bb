@@ -19,9 +19,23 @@ const mermaidRender = vi.hoisted(() =>
     bindFunctions: undefined,
   })),
 );
+const mermaidInitialize = vi.hoisted(() =>
+  vi.fn((_config: Record<string, unknown>) => undefined),
+);
+const mermaidDetectors = vi.hoisted(() => ({ registered: false }));
+mermaidInitialize.mockImplementation(() => {
+  mermaidDetectors.registered = true;
+});
 vi.mock("./markdown-mermaid-loader.js", () => ({
   loadMermaid: async () => ({
-    initialize: () => undefined,
+    detectType: (source: string) => {
+      const keyword = source.trim().split(/\s/u)[0];
+      if (!mermaidDetectors.registered || !keyword) {
+        throw new Error("No diagram type detected");
+      }
+      return keyword === "flowchart" ? "flowchart-v2" : keyword;
+    },
+    initialize: mermaidInitialize,
     render: mermaidRender,
   }),
 }));
@@ -83,6 +97,8 @@ beforeEach(() => {
   vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
   observers.length = 0;
   mermaidRender.mockClear();
+  mermaidInitialize.mockClear();
+  mermaidDetectors.registered = false;
   clearMermaidRenderCache();
 });
 
@@ -408,6 +424,36 @@ describe("MarkdownMermaidDiagram render gating", () => {
     );
     await flushRenders();
     expect(mermaidRender).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("MarkdownMermaidDiagram Mermaid config", () => {
+  async function renderedConfig(source: string) {
+    const view = render(
+      <MarkdownMermaidDiagram preferredTheme="dark" source={source} />,
+    );
+    act(() => {
+      enterViewport(diagramContainer(view.container));
+    });
+    await flushRenders();
+    expect(mermaidRender).toHaveBeenCalledTimes(1);
+    return mermaidInitialize.mock.calls.at(-1)?.[0];
+  }
+
+  it("keeps Mermaid 11's flowchart label wrapping and node widths on the dagre layout", async () => {
+    const config = await renderedConfig("flowchart LR\n  A --> B");
+
+    expect(config).toMatchObject({
+      flowchart: { minNodeWidth: 0, wrappingWidth: 200 },
+      layout: "dagre",
+      look: "classic",
+    });
+  });
+
+  it("lays out mindmaps radially with cose-bilkent instead of dagre", async () => {
+    const config = await renderedConfig("mindmap\n  root((bb))\n    A\n    B");
+
+    expect(config).toMatchObject({ layout: "cose-bilkent", look: "classic" });
   });
 });
 
