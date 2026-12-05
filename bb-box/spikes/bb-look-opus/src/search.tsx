@@ -23,13 +23,14 @@ import {
 } from "react";
 import { apps, computers, notes, threadGroups, type AppKey } from "./data.ts";
 import { Icons } from "./icons.tsx";
+import { ThreadStatusSlot, type Indicator } from "./status.tsx";
 
 interface Found {
   readonly group: string;
   readonly app: AppKey;
   readonly meta: string;
   readonly href: string;
-  readonly working?: boolean | undefined;
+  readonly status?: Indicator | undefined;
 }
 
 type Hit = SearchableItem<Found>;
@@ -63,7 +64,7 @@ const threadHits: Hit[] = threadGroups.flatMap((group) =>
       app: "agents" as const,
       meta: `${thread.who}, ${thread.when}`,
       href: "#/agents/thread",
-      working: thread.working,
+      status: thread.status,
     },
   })),
 );
@@ -212,10 +213,11 @@ export function WorkspaceSearch({
             <span className="bbl-hit-label">
               <Marked label={hit.label} query={query.trim()} />
             </span>
-            {hit.auxiliaryData?.working === true && (
-              <span className="bbl-working">Working</span>
-            )}
+
             <span className="bbl-hit-meta">{hit.auxiliaryData?.meta}</span>
+            {hit.auxiliaryData?.status !== undefined && (
+              <ThreadStatusSlot indicator={hit.auxiliaryData.status} />
+            )}
           </span>
         )}
       />

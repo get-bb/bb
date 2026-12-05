@@ -82,11 +82,7 @@ function AgentsSidebar({
               label={thread.title}
               href="#/agents/thread"
               current={thread.title === open}
-              meta={
-                thread.working === true ? (
-                  <span className="bbl-working">Working</span>
-                ) : undefined
-              }
+              status={thread.status}
             />
           ))}
         </Fragment>

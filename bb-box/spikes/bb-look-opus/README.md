@@ -187,6 +187,9 @@ BB's: the first-run guide.
   divider row of its name, its count and a chevron. Opened, it unfolds upward from the foot (the
   latest archived threads with their dates, then All archived threads), the threads above giving
   way, and past half the sidebar it scrolls on its own. Then the workspace's row.
+- **A thread's status is BB's glyph at the end of its row**, not a word. Each state is
+  drawn as BB draws it in production (table below), and the mock's thread list shows them all,
+  as do Home's Recent and the search's thread rows.
 - **The workspace's row** (the Astra set's `.side-foot`) sits at the foot of every sidebar: the
   workspace's mark and name, the app it is in, and a gear. It is the way to the settings of where
   you are: in Agents it opens Agents' settings (lit while they are open), in Settings it is lit.
@@ -209,6 +212,52 @@ BB's: the first-run guide.
   wrote each turn (threads are shared), the computer and the project under the composer, and
   Shared in the header.
 - **Sign-in is BB's pairing card, setup is BB's first-run page.**
+
+### Thread status glyphs, from BB
+
+`src/status.tsx` draws BB's own glyphs. Each piece comes from BB's code:
+
+- **Which glyph a state gets:** BB's `ThreadStatusGlyph`
+  (`apps/app/src/components/thread/ThreadStatusGlyph.tsx`).
+- **Where it sits:** BB's `ThreadTrailingIndicator` slot in `ThreadRow`
+  (`plugins/thread-list/app/rows/ThreadRow.tsx`). That is a 28px box flush with the row's end,
+  the 16px glyph centred in it.
+- **Sizes and tones:** `packages/shared-ui/src/components/ui/sidebar-row-classes.ts`.
+- **The states, their labels and their order:** `packages/plugin-sdk/src/internal/thread-status.ts`.
+  When a thread is in more than one state, the earlier one in the table wins.
+- **The icons:** the Hugeicons that BB's `Icon` (`packages/shared-ui/src/components/ui/icon.tsx`)
+  maps each name to, at its 1.5 stroke.
+- **The shine:** BB's own `shine-sweep.png` mask, copied in.
+
+"Muted" below is BB's `--muted-foreground`.
+
+| State (BB's indicator)                         | Glyph (BB icon name, Hugeicon)     | Colour          | Motion           | In the mock                                                          |
+| ---------------------------------------------- | ---------------------------------- | --------------- | ---------------- | -------------------------------------------------------------------- |
+| Unread, failed (`unread-error`)                | `CircleX`, CancelCircleIcon        | `--destructive` | none             | Speed up the search index                                            |
+| Needs input, a question (`waiting-for-input`)  | `CircleQuestion`, HelpCircleIcon   | muted at 75%    | none             | Fix the flaky checkout test                                          |
+| Working with an unsent draft (`working-draft`) | `Edit`, Edit02Icon                 | muted at 50%    | shine            | Draft the apps API docs                                              |
+| Plan mode (`plan-mode`)                        | `ListTodo`, CheckListIcon          | muted at 50%    | shine            | Release notes for 0.9                                                |
+| Working (`runtime`)                            | `Loading`, Loading03Icon           | muted at 50%    | spins, 1s a turn | Restyle the shell like BB, Invite links that expire                  |
+| Workflow running (`workflow`)                  | `Workflow`, WorkflowCircle03Icon   | muted at 50%    | shine            | Pair the Raspberry Pi                                                |
+| Queued message failed (`queued-failed`)        | `CircleX`, CancelCircleIcon        | `--destructive` | none             | Move the store to SQLite                                             |
+| Unread, finished (`unread-success`)            | a 5px dot                          | muted at 60%    | none             | Machines: show the last time seen; A setting to leave out the server |
+| Background agent (`background-agent`)          | `UserRoundPlus`, UserAdd01Icon     | muted at 50%    | shine            | MCP clients sign in with OAuth                                       |
+| Background command (`background-command`)      | `Terminal`, ComputerTerminal01Icon | muted at 50%    | shine            | Bump Astryx to 0.7.17                                                |
+| Message waiting to send (`queued-waiting`)     | `Clock`, Clock01Icon               | muted at 75%    | none             | Why is the build slow on CI                                          |
+| Unsent draft (`draft`)                         | `Edit`, Edit02Icon                 | muted           | none             | Explain the upload limits                                            |
+
+Not in the mock:
+
+- **Plugin row statuses** (`PluginThreadRowStatusIndicator`): a plugin's own icon, pulsing in
+  green while it runs. No bb box app has one yet.
+- **The split-pane mini map:** it replaces the glyph while a thread is open in a split, and bb
+  box has no splits.
+- **The archived glyph** (`Archive`): BB draws it outside the sidebar.
+
+When reduced motion is on, the spin and the shine stop, as in BB.
+
+Close-ups of the sidebar:
+[light](shots/detail-agents-status-light.png), [dark](shots/detail-agents-status-dark.png).
 
 ## The plan
 

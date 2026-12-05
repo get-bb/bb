@@ -3,6 +3,8 @@
  * search and Agents' sidebar read the same lists, so they agree with each other.
  */
 
+import type { Indicator } from "./status.tsx";
+
 export type AppKey = "agents" | "machines" | "notes";
 
 export const apps: readonly {
@@ -17,7 +19,7 @@ export const apps: readonly {
     name: "Agents",
     href: "#/agents/thread",
     text: "Coding agents on the server, with threads everyone shares.",
-    status: "1 working, 6 threads today",
+    status: "2 working, 1 needs you",
   },
   {
     key: "machines",
@@ -39,7 +41,8 @@ export interface Thread {
   readonly title: string;
   readonly who: string;
   readonly when: string;
-  readonly working?: boolean;
+  /** BB's indicator for the row: see status.tsx. */
+  readonly status?: Indicator;
 }
 
 /** Agents' threads, newest first, by when they last changed. */
@@ -50,40 +53,101 @@ export const threadGroups: readonly {
   {
     label: "Today",
     threads: [
-      { title: "Restyle the shell like BB", who: "Ada", when: "2 min ago" },
+      {
+        title: "Restyle the shell like BB",
+        who: "Ada",
+        when: "2 min ago",
+        status: "runtime",
+      },
       {
         title: "Fix the flaky checkout test",
         who: "Grace",
         when: "6 min ago",
-        working: true,
+        status: "waiting-for-input",
       },
       {
         title: "Machines: show the last time seen",
         who: "Ada",
         when: "1 h ago",
+        status: "unread-success",
       },
-      { title: "Speed up the search index", who: "Linus", when: "2 h ago" },
-      { title: "Invite links that expire", who: "Grace", when: "3 h ago" },
-      { title: "Explain the upload limits", who: "Linus", when: "5 h ago" },
+      {
+        title: "Speed up the search index",
+        who: "Linus",
+        when: "2 h ago",
+        status: "unread-error",
+      },
+      {
+        title: "Invite links that expire",
+        who: "Grace",
+        when: "3 h ago",
+        status: "runtime",
+      },
+      {
+        title: "Explain the upload limits",
+        who: "Linus",
+        when: "5 h ago",
+        status: "draft",
+      },
     ],
   },
   {
     label: "Yesterday",
     threads: [
-      { title: "Release notes for 0.9", who: "Ada", when: "Yesterday" },
-      { title: "Bump Astryx to 0.7.17", who: "Grace", when: "Yesterday" },
-      { title: "Why is the build slow on CI", who: "Linus", when: "Yesterday" },
+      {
+        title: "Release notes for 0.9",
+        who: "Ada",
+        when: "Yesterday",
+        status: "plan-mode",
+      },
+      {
+        title: "Bump Astryx to 0.7.17",
+        who: "Grace",
+        when: "Yesterday",
+        status: "background-command",
+      },
+      {
+        title: "Why is the build slow on CI",
+        who: "Linus",
+        when: "Yesterday",
+        status: "queued-waiting",
+      },
       { title: "Sign in with GitHub", who: "Ada", when: "Yesterday" },
-      { title: "Pair the Raspberry Pi", who: "Grace", when: "Yesterday" },
+      {
+        title: "Pair the Raspberry Pi",
+        who: "Grace",
+        when: "Yesterday",
+        status: "workflow",
+      },
     ],
   },
   {
     label: "Earlier",
     threads: [
-      { title: "Draft the apps API docs", who: "Ada", when: "Mon" },
-      { title: "MCP clients sign in with OAuth", who: "Linus", when: "Mon" },
-      { title: "Move the store to SQLite", who: "Grace", when: "Sun" },
-      { title: "A setting to leave out the server", who: "Ada", when: "Sat" },
+      {
+        title: "Draft the apps API docs",
+        who: "Ada",
+        when: "Mon",
+        status: "working-draft",
+      },
+      {
+        title: "MCP clients sign in with OAuth",
+        who: "Linus",
+        when: "Mon",
+        status: "background-agent",
+      },
+      {
+        title: "Move the store to SQLite",
+        who: "Grace",
+        when: "Sun",
+        status: "queued-failed",
+      },
+      {
+        title: "A setting to leave out the server",
+        who: "Ada",
+        when: "Sat",
+        status: "unread-success",
+      },
       { title: "Clean up old worktrees", who: "Linus", when: "Fri" },
       { title: "Try pi 1.8.0", who: "Grace", when: "Fri" },
       { title: "Check the setup link", who: "Ada", when: "Thu" },

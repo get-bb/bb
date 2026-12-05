@@ -9,6 +9,7 @@ import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { useState, type ReactNode } from "react";
 import { Icons } from "./icons.tsx";
 import { WorkspaceSearch } from "./search.tsx";
+import { ThreadStatusSlot, type Indicator } from "./status.tsx";
 
 export type AppId = "home" | "agents" | "machines" | "settings";
 
@@ -196,6 +197,7 @@ export function SidebarRow({
   href,
   current = false,
   meta,
+  status,
   search = false,
 }: {
   readonly icon?: ReactNode;
@@ -203,6 +205,8 @@ export function SidebarRow({
   readonly href?: string;
   readonly current?: boolean;
   readonly meta?: ReactNode;
+  /** A thread's status, drawn as BB draws it at the row's end. */
+  readonly status?: Indicator | undefined;
   readonly search?: boolean;
 }) {
   return (
@@ -217,6 +221,7 @@ export function SidebarRow({
       {icon}
       <span className="bbl-row-text">{label}</span>
       {meta !== undefined && <span className="bbl-row-meta">{meta}</span>}
+      {status !== undefined && <ThreadStatusSlot indicator={status} />}
     </a>
   );
 }

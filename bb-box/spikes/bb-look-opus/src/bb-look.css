@@ -1086,3 +1086,80 @@ body {
   font-size: 12px;
   font-weight: 600;
 }
+
+/* A thread's status at the end of its row, as BB's ThreadTrailingIndicator: a 28px box flush
+   with the row's end, the 16px glyph centered in it, in the row's glyph tone. */
+.bbl-status-slot {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -8px;
+  color: var(--color-text-secondary);
+}
+.bbl-hit .bbl-status-slot,
+.bbl-setting .bbl-status-slot {
+  margin-right: -6px;
+}
+.bbl-status {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+.bbl-status svg {
+  width: 16px;
+  height: 16px;
+}
+/* BB's tones: working at muted-foreground 50%, waiting at 75%, failed destructive, a draft at
+   muted-foreground. */
+.bbl-status[data-tone="working"] {
+  color: color-mix(in oklab, var(--bb-muted-foreground) 50%, transparent);
+}
+.bbl-status[data-tone="waiting"] {
+  color: color-mix(in oklab, var(--bb-muted-foreground) 75%, transparent);
+}
+.bbl-status[data-tone="error"] {
+  color: var(--color-error);
+}
+.bbl-status[data-tone="idle"] {
+  color: var(--bb-muted-foreground);
+}
+/* BB's motion: the loading ring turns once a second; the activity glyphs carry its shine sweep,
+   an animated mask (shine-sweep.png, BB's own file). */
+.bbl-status[data-motion="spin"] {
+  animation: bbl-spin 1s linear infinite;
+}
+.bbl-status[data-motion="shine"] {
+  -webkit-mask-image: url("./shine-sweep.png");
+  mask-image: url("./shine-sweep.png");
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  will-change: transform;
+}
+@keyframes bbl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bbl-status[data-motion="spin"] {
+    animation: none;
+  }
+  .bbl-status[data-motion="shine"] {
+    -webkit-mask-image: none;
+    mask-image: none;
+    will-change: auto;
+  }
+}
+/* An unread thread that finished: BB's 5px dot, muted-foreground at 60%. */
+.bbl-status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--bb-muted-foreground) 60%, transparent);
+}

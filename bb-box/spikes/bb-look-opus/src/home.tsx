@@ -6,6 +6,7 @@
 import { apps } from "./data.ts";
 import { Icons } from "./icons.tsx";
 import { appIcon, SearchField } from "./search.tsx";
+import { ThreadStatusSlot } from "./status.tsx";
 import {
   CardBox,
   Main,
@@ -21,13 +22,14 @@ const recent = [
     title: "Restyle the shell like BB",
     line: "Agents, Ada, 2 min ago",
     href: "#/agents/thread",
+    status: "runtime" as const,
   },
   {
     app: "agents" as const,
     title: "Fix the flaky checkout test",
     line: "Agents, Grace, 6 min ago",
     href: "#/agents/thread",
-    working: true,
+    status: "waiting-for-input" as const,
   },
   {
     app: "notes" as const,
@@ -102,8 +104,8 @@ export function HomePage({
                       strong
                       description={item.line}
                       end={
-                        item.working === true ? (
-                          <span className="bbl-working">Working</span>
+                        "status" in item ? (
+                          <ThreadStatusSlot indicator={item.status} />
                         ) : (
                           <Icons.forward />
                         )
