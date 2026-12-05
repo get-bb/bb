@@ -3755,7 +3755,14 @@ server hands it to dispatch hooks as `experimental_submission`. The New thread
 screen submits the same `NewThreadRequest` type (`RootComposeView`), so core
 and plugins share one declared request. Conductor's `NewChatPage` forwards it
 to `spawn`; community embedders that rebuild the request field by field drop
-it and turn "Save draft" into an ordinary send.
+it and turn "Save draft" into an ordinary send. Since SDK 0.6.234 the request
+also carries `whereHint: { hostId }` when the user picked something other
+than "Agent decides" in the where-to-work control, which the composer shows in
+the environment picker's place for a provider that runs in the bb server
+(`placement: "server"`). `threads.spawn` accepts the field; the server tells
+the agent once, with the first message, and provisions nothing. An embedder
+that rebuilds the request drops the hint silently, and the thread starts as if
+the agent had been left to decide.
 
 **Core callers.** The New thread screen (`RootComposeView`) renders the same
 `apps/app/src/components/promptbox/NewThreadComposer.tsx`;

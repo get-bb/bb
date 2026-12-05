@@ -13,6 +13,7 @@ The whole shape of its arguments.
     serviceTier?: "client-preference" | "explicit";
   };
   input: ({
+    caption?: string;
     mentions: {
       end: number;
       resource: {
@@ -100,6 +101,7 @@ The whole shape of its arguments.
     serviceTier?: "client-preference" | "explicit";
   };
   input: ({
+    caption?: string;
     mentions: {
       end: number;
       resource: {

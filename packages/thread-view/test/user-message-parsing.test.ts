@@ -90,6 +90,11 @@ function acceptedClientRequest(
   };
 }
 
+function decodeThreadEventRowArgs(row: ClientTurnRequestedEventRow) {
+  const { event, meta } = decodeThreadEventRow(row);
+  return { decoded: event, meta };
+}
+
 describe("user message parsing", () => {
   it("retains original file names and byte sizes for compact history after reload", () => {
     const input = [
@@ -141,7 +146,49 @@ describe("user message parsing", () => {
       localImagePaths: [],
       localFilePaths: ["/tmp/visible.md"],
       localFileDetails: [],
+      contextCaptions: [],
     });
+  });
+
+  it("keeps the caption of an agent-only part and carries it onto the message row", () => {
+    const input = [
+      { type: "text" as const, text: "fix the build", mentions: [] },
+      {
+        type: "text" as const,
+        text: '\n\n[The person suggests working in project "bb".]',
+        mentions: [],
+        caption: "Hint: bb on bee",
+        visibility: "agent-only" as const,
+      },
+    ];
+    expect(parsePromptInput(input)).toMatchObject({
+      text: "fix the build",
+      contextCaptions: ["Hint: bb on bee"],
+    });
+
+    const factory = createTimelineEventFactory({ threadId: "thread-1" });
+    const { event, meta } = decodeThreadEventRow(
+      factory.clientTurnRequested({
+        initiator: "user",
+        target: { kind: "new-turn" },
+        text: "fix the build",
+        input,
+      }),
+    );
+    const [message] = parseUsersFromClientRequest({
+      decoded: event,
+      meta,
+      options: standardProjectionOptions,
+    });
+    expect(message).toMatchObject({
+      text: "fix the build",
+      contextCaptions: ["Hint: bb on bee"],
+    });
+    const [plain] = parseUsersFromClientRequest({
+      ...decodeThreadEventRowArgs(userMessageRequest()),
+      options: standardProjectionOptions,
+    });
+    expect(plain).not.toHaveProperty("contextCaptions");
   });
 
   it("hides prompt input rows that only contain agent-only parts", () => {

@@ -7,6 +7,7 @@ The whole shape of its arguments.
 ```ts
 {
   agentContextSeed?: ({
+    caption?: string;
     mentions: {
       end: number;
       resource: {
@@ -115,6 +116,7 @@ The whole shape of its arguments.
     type: "provider";
   };
   input?: ({
+    caption?: string;
     mentions: {
       end: number;
       resource: {
@@ -199,6 +201,7 @@ The whole shape of its arguments.
 ```ts
 {
   agentContextSeed?: ({
+    caption?: string;
     mentions: {
       end: number;
       resource: {
@@ -307,6 +310,7 @@ The whole shape of its arguments.
     type: "provider";
   };
   input?: ({
+    caption?: string;
     mentions: {
       end: number;
       resource: {

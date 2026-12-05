@@ -355,7 +355,11 @@ Host components:
   (`sessionOptions` only when the user changed an agent option the provider
   declares), plus `sendAt` for a scheduled send and `pluginSubmission` when a
   plugin row such as Drafts' "Save draft" submitted with `experimental_data`;
-  keep both, or those rows turn into ordinary sends. Hand it to
+  keep both, or those rows turn into ordinary sends. For a provider that runs
+  in the bb server (bb harness) the composer shows a where-to-work control in
+  the environment picker's place, and the request carries
+  `whereHint: { hostId }` (SDK 0.6.234) when the user picked something other
+  than "Agent decides"; keep it too, or the agent is never told. Hand it to
   `useSdk().threads.spawn` from the frontend (or forward it verbatim to your
   backend rpc and `bb.sdk.threads.spawn` when the create needs server-side
   work), adding `sectionId` / `parentThreadId` / `title` / `visibility`

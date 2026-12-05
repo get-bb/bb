@@ -9,12 +9,14 @@ import {
   PromptInput,
   PromptMode,
   PermissionEscalation,
+  ProviderPromptInput,
   ResolvedThreadExecutionOptions,
   RuntimeThreadExecutionOptions,
   Thread,
   ClientTurnRequestId,
   EnvironmentStatus,
   promptInputHasCommandMention,
+  toProviderPromptInput,
 } from "@bb/domain";
 import {
   type HostDaemonCommand,
@@ -329,6 +331,26 @@ export async function buildExecutionOptions(
   return plan.resolvedExecution;
 }
 
+/**
+ * The input as a daemon command carries it: what the provider is given, which
+ * leaves out a caption. That is bb's label for the person and stays here.
+ */
+function providerInputFields(args: {
+  input: PromptInput[];
+  inputGroups?: PromptInput[][];
+}): { input: ProviderPromptInput[]; inputGroups?: ProviderPromptInput[][] } {
+  return {
+    input: args.input.map(toProviderPromptInput),
+    ...(args.inputGroups !== undefined
+      ? {
+          inputGroups: args.inputGroups.map((group) =>
+            group.map(toProviderPromptInput),
+          ),
+        }
+      : {}),
+  };
+}
+
 export async function buildThreadStartCommand(
   deps: LoggedWorkSessionDeps,
   args: ThreadStartCommandArgs,
@@ -351,10 +373,7 @@ export async function buildThreadStartCommand(
     providerId: args.providerId,
     bridgeLaunch,
     requestId: args.requestId,
-    input: args.input,
-    ...(args.inputGroups !== undefined
-      ? { inputGroups: args.inputGroups }
-      : {}),
+    ...providerInputFields(args),
     options: toRuntimeExecutionOptions({
       deps,
       execution: args.execution,
@@ -391,10 +410,7 @@ function buildPreparedTurnSubmitCommandPayload(
     environmentId: args.environmentId,
     threadId: args.threadId,
     bridgeLaunch,
-    input: args.input,
-    ...(args.inputGroups !== undefined
-      ? { inputGroups: args.inputGroups }
-      : {}),
+    ...providerInputFields(args),
     options: toRuntimeExecutionOptions({
       deps: args.deps,
       execution: args.execution,

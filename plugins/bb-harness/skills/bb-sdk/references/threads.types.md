@@ -96,6 +96,7 @@
   };
   expectedRequestSequence?: number;
   input: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";
@@ -169,6 +170,7 @@
 ```ts
 {
   agentContextSeed?: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";
@@ -209,6 +211,7 @@
     type: "provider";
   };
   input?: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";
@@ -456,6 +459,7 @@
     serviceTier?: "client-preference" | "explicit";
   };
   input: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";
@@ -536,6 +540,7 @@
 {
   expectedUpdatedAt: number;
   input?: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";
@@ -610,6 +615,7 @@
     serviceTier?: "client-preference" | "explicit";
   };
   input: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";

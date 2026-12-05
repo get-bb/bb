@@ -8,6 +8,7 @@ The whole shape of its arguments.
 {
   expectedUpdatedAt: number;
   input?: ({
+    caption?: string;
     mentions: {
       end: number;
       resource: {
@@ -91,6 +92,7 @@ The whole shape of its arguments.
 {
   expectedUpdatedAt: number;
   input?: ({
+    caption?: string;
     mentions: {
       end: number;
       resource: {

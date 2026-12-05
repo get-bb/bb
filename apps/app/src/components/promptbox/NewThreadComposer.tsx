@@ -13,6 +13,14 @@ import {
   resolveServerPlacedSignInPrompt,
   SERVER_PLACED_THREAD_ENVIRONMENT,
 } from "./server-placed-provider";
+import {
+  buildWhereHintProjectOptions,
+  buildWhereHintRecents,
+  resolveWhereHint,
+  whereHintChoiceForPick,
+  type WhereHintChoice,
+  type WhereHintPick,
+} from "./where-hint";
 import { Button } from "@bb/shared-ui/button";
 import { recordTelemetryEvent } from "@/components/onboarding/onboarding-telemetry";
 import { operationFailureReason } from "@/components/onboarding/onboarding-model";
@@ -122,7 +130,10 @@ import {
   usePromptMentionTriggers,
   type PromptMentionSource,
 } from "@/hooks/usePromptMentions";
-import { usePromptBoxMachinePreference } from "@/hooks/thread-creation-options/persisted-selection-fields";
+import {
+  usePromptBoxMachinePreference,
+  usePromptBoxWhereHintPreference,
+} from "@/hooks/thread-creation-options/persisted-selection-fields";
 import type { ProviderRouting } from "@/hooks/thread-creation-options/selection-state";
 import { useThreadCreationOptions } from "@/hooks/useThreadCreationOptions";
 import { useComposerTextEffects } from "@/lib/composer-text-effects";
@@ -1793,6 +1804,66 @@ export function NewThreadComposer({
     [changeProject],
   );
 
+  const storedWhereHintChoice = usePromptBoxWhereHintPreference();
+  const [localWhereHintChoice, setLocalWhereHintChoice] =
+    useState<WhereHintChoice | null>(null);
+  const whereHintChoice =
+    selectionScope === "new-thread"
+      ? storedWhereHintChoice.value
+      : localWhereHintChoice;
+  const setWhereHintChoice =
+    selectionScope === "new-thread"
+      ? storedWhereHintChoice.setValue
+      : setLocalWhereHintChoice;
+  const whereHintProjectOptions = useMemo(
+    () =>
+      buildWhereHintProjectOptions({
+        hosts: availableHosts,
+        projects: projects ?? [],
+      }),
+    [availableHosts, projects],
+  );
+  const whereHintRecents = useMemo(
+    () =>
+      buildWhereHintRecents({
+        hosts: availableHosts,
+        projects: sidebarNavigationQuery.data?.projects ?? [],
+      }),
+    [availableHosts, sidebarNavigationQuery.data],
+  );
+  const whereHintProjectName = isProjectless
+    ? null
+    : (currentProject?.name ?? null);
+  const whereHint = useMemo(
+    () =>
+      serverPlacedProvider === null
+        ? null
+        : resolveWhereHint({
+            choice: whereHintChoice,
+            hosts: availableHosts,
+            projectName: whereHintProjectName,
+          }),
+    [
+      availableHosts,
+      serverPlacedProvider,
+      whereHintChoice,
+      whereHintProjectName,
+    ],
+  );
+  const handleWhereHintPick = useCallback(
+    (pick: WhereHintPick) => {
+      const choice = whereHintChoiceForPick(pick, whereHintProjectOptions);
+      if (pick.kind !== "pair" && pick.kind !== "project") {
+        setWhereHintChoice(choice);
+        return;
+      }
+      void changeProject(pick.projectId).then((outcome) => {
+        if (outcome !== "refused") setWhereHintChoice(choice);
+      });
+    },
+    [changeProject, setWhereHintChoice, whereHintProjectOptions],
+  );
+
   const reuseEnvironmentId =
     parsedEnvironment?.type === "reuse"
       ? parsedEnvironment.environmentId
@@ -1974,6 +2045,9 @@ export function NewThreadComposer({
           sources,
         ),
         environment: submissionEnvironment,
+        ...(whereHint === null
+          ? {}
+          : { whereHint: { hostId: whereHint.hostId } }),
         input,
         ...(sendAt === undefined ? {} : { sendAt }),
         ...(pluginSubmission === undefined ? {} : { pluginSubmission }),
@@ -2008,6 +2082,7 @@ export function NewThreadComposer({
       supportsServiceTier,
       setIsSubmitting,
       setAttachmentError,
+      whereHint,
     ],
   );
 
@@ -2229,6 +2304,20 @@ export function NewThreadComposer({
                 ? { onRequestMachineSetup: options.onRequestMachineSetup }
                 : {}),
             },
+            ...(serverPlacedProvider === null
+              ? {}
+              : {
+                  whereHint: {
+                    value: whereHint,
+                    currentProjectId: isProjectless ? null : projectId,
+                    recents: whereHintRecents,
+                    projects: whereHintProjectOptions,
+                    machines: availableHosts,
+                    projectLocked: locks.project === true,
+                    disabled: isSubmitting,
+                    onPick: handleWhereHintPick,
+                  },
+                }),
             worktree: {
               options: reuseThreadOptions,
               value: reuseEnvironmentId,
@@ -2437,6 +2526,11 @@ export function NewThreadComposer({
       machineServerAccessReason,
       serverPlacedProvider,
       serverPlacedSignInPrompt,
+      whereHint,
+      whereHintRecents,
+      whereHintProjectOptions,
+      availableHosts,
+      handleWhereHintPick,
       setupRequiredProvider,
       environmentSetupRequiredReason,
       navigate,

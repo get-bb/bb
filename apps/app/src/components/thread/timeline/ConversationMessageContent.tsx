@@ -91,6 +91,7 @@ interface ConversationMessageContentBaseProps {
 
 interface ConversationMessageContentUserProps extends ConversationMessageContentBaseProps {
   role: "user";
+  contextCaptions?: TimelineUserConversationRow["contextCaptions"];
   mobileActionDisplay?: "inline" | "overflow";
   initiator: TimelineUserConversationRow["initiator"];
   mentions: readonly PromptTextMention[];
@@ -131,10 +132,13 @@ type ConversationMessageContentProps =
   | ConversationMessageContentUserProps
   | ConversationMessageContentAssistantProps;
 
+const NO_CONTEXT_CAPTIONS: readonly string[] = [];
+
 interface UserConversationMessageProps {
   actionMetadata?: ReactNode;
   attachmentItems: ConversationAttachmentItems;
   actions: MessageActions;
+  contextCaptions: readonly string[];
   initiator: TimelineUserConversationRow["initiator"];
   mentions: readonly PromptTextMention[];
   mobileActionDisplay: "inline" | "overflow";
@@ -308,6 +312,7 @@ function UserConversationMessage({
   actionMetadata,
   attachmentItems,
   actions,
+  contextCaptions,
   initiator,
   mentions,
   mobileActionDisplay,
@@ -428,6 +433,18 @@ function UserConversationMessage({
               projectId={projectId}
             />
           </div>
+          {contextCaptions.length === 0 ? null : (
+            <div
+              data-message-context-captions=""
+              className="mt-1 flex max-w-full flex-col items-end gap-0.5 pr-1 text-xs text-muted-foreground"
+            >
+              {contextCaptions.map((caption) => (
+                <span key={caption} className="max-w-full truncate">
+                  {caption}
+                </span>
+              ))}
+            </div>
+          )}
           <MessageActionBar
             timestamp={timestamp}
             alignment="end"
@@ -567,6 +584,7 @@ export function ConversationMessageContent(
         actionMetadata={props.actionMetadata}
         attachmentItems={attachmentItems}
         actions={props.actions ?? NO_MESSAGE_ACTIONS}
+        contextCaptions={props.contextCaptions ?? NO_CONTEXT_CAPTIONS}
         initiator={props.initiator}
         mentions={props.mentions}
         mobileActionDisplay={props.mobileActionDisplay ?? "overflow"}

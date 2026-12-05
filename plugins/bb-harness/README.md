@@ -20,6 +20,18 @@ file, `harness.sqlite` in the plugin's data directory on the server, holds every
 thread's conversation, and a turn cut off by a server restart carries on from
 it.
 
+Since no environment is picked for the thread, the New thread composer shows a
+"where to work" control where the environment picker would be. It says "Agent
+decides" until you pick a recent project and machine pair, a project (with the
+machine it is checked out on by default) or a machine. Picking a project files
+the thread under it. What you pick is a hint and nothing more: the agent is told
+once, with the first message, in one sentence that names the project, its
+checkout on that machine and its git remote when bb knows them, and the message
+shows "Hint: bb on bee" under it. Nothing is started, cloned or reserved, and
+the thread still has no environment. bb remembers the choice for the next new
+thread. From the CLI it is `bb thread spawn --where-machine <id-or-name>` or
+`--where-project`; from the SDK, `whereHint: { hostId }` on `threads.spawn`.
+
 ## Web search
 
 `web_search({ query })` runs in the server and needs no machine. It tries, in
