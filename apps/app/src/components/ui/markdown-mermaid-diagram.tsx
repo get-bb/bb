@@ -8,7 +8,7 @@ import {
   type ComponentPropsWithoutRef,
   type Ref,
 } from "react";
-import type { MermaidConfig } from "mermaid";
+import type { Mermaid, MermaidConfig } from "mermaid";
 import {
   Dialog,
   DialogContent,
@@ -250,11 +250,42 @@ function resolveMermaidThemePalette(): MermaidThemePalette {
   return palette;
 }
 
+function mermaidLayoutForDiagramType(diagramType: string | null): string {
+  return diagramType === "mindmap" ? "cose-bilkent" : "dagre";
+}
+
+function detectMermaidDiagramType(
+  mermaid: Mermaid,
+  source: string,
+): string | null {
+  try {
+    return mermaid.detectType(source);
+  } catch {
+    return null;
+  }
+}
+
+function initializeMermaidForSource(
+  mermaid: Mermaid,
+  preferredTheme: Theme,
+  source: string,
+) {
+  const config = buildMermaidConfig(preferredTheme);
+  mermaid.initialize(config);
+  const layout = mermaidLayoutForDiagramType(
+    detectMermaidDiagramType(mermaid, source),
+  );
+  if (layout !== config.layout) {
+    mermaid.initialize({ ...config, layout });
+  }
+}
+
 function buildMermaidConfig(preferredTheme: Theme): MermaidConfig {
   return {
     darkMode: preferredTheme === "dark",
+    flowchart: { minNodeWidth: 0, wrappingWidth: 200 },
     fontFamily: "Inter, sans-serif",
-    layout: "dagre",
+    layout: mermaidLayoutForDiagramType(null),
     look: "classic",
     securityLevel: "strict",
     startOnLoad: false,
@@ -505,7 +536,11 @@ export function MarkdownMermaidDiagram({
           if (!lifecycle.isCurrentRender) {
             return null;
           }
-          mermaid.initialize(buildMermaidConfig(preparedRender.preferredTheme));
+          initializeMermaidForSource(
+            mermaid,
+            preparedRender.preferredTheme,
+            preparedRender.source,
+          );
           return mermaid.render(
             `${renderId}-${++renderAttemptRef.current}`,
             preparedRender.source,
