@@ -39,6 +39,7 @@ import {
 } from "@bb/shared-ui/settings-section";
 import { appToast } from "@/components/ui/app-toast";
 import { MachineRenameDialog } from "@/components/settings/MachineRenameDialog";
+import { MachineTypeSettings } from "@/components/settings/MachineTypeSettings";
 import {
   useRenameHost,
   useResumeHost,
@@ -417,6 +418,10 @@ export function MachineSettingsView() {
           onReconnect={() => setReconnectOpen(true)}
           onMoveServerHere={() => setMoveServerOpen(true)}
         />
+
+        {host.type === "persistent" ? (
+          <MachineTypeSettings host={host} />
+        ) : null}
 
         <SettingsSection
           title="Permission limit"

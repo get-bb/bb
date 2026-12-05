@@ -8,6 +8,8 @@ export const machineKindSchema = z.enum([
 ]);
 export type MachineKind = z.infer<typeof machineKindSchema>;
 
+export const MACHINE_KINDS: readonly MachineKind[] = machineKindSchema.options;
+
 export const hostOsFamilySchema = z.enum([
   "macos",
   "windows",
@@ -85,4 +87,27 @@ export function resolveDetectedMachineKind(host: {
     return "cloud";
   }
   return host.detectedKind;
+}
+
+export function defaultNotifyWhenOffline(kind: MachineKind | null): boolean {
+  return kind !== "laptop";
+}
+
+export function resolveHostMachineSettings(host: {
+  machineProviderId: string | null;
+  detectedKind: MachineKind | null;
+  kindOverride: MachineKind | null;
+  notifyWhenOffline: boolean | null;
+}): {
+  kind: MachineKind | null;
+  detectedKind: MachineKind | null;
+  warnWhenOffline: boolean;
+} {
+  const detectedKind = resolveDetectedMachineKind(host);
+  const kind = host.kindOverride ?? detectedKind;
+  return {
+    kind,
+    detectedKind,
+    warnWhenOffline: host.notifyWhenOffline ?? defaultNotifyWhenOffline(kind),
+  };
 }

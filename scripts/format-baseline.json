@@ -31,7 +31,6 @@
   "apps/app/src/hooks/queries/project-source-folders-query.ts",
   "apps/app/src/hooks/queries/thread-timeline-resubscribe.test.tsx",
   "apps/app/src/hooks/system-cache-effects.test.ts",
-  "apps/app/src/hooks/useMachineAttention.ts",
   "apps/app/src/hooks/usePluginFrontendBoot.test.tsx",
   "apps/app/src/hooks/useSustainedFlag.ts",
   "apps/app/src/lib/command-palette/palette-thread-search-window.test.ts",

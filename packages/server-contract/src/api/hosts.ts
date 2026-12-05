@@ -3,6 +3,7 @@ import { operationResponseSchema } from "./operation.js";
 import {
   hostTypeSchema,
   jsonValueSchema,
+  machineKindSchema,
   permissionModeSchema,
 } from "@bb/domain";
 import {
@@ -116,9 +117,18 @@ export type CreateHostJoinCodeResponse = z.infer<
 
 export const updateHostRequestSchema = z
   .object({
-    name: z.string().trim().min(1).max(100),
+    name: z.string().trim().min(1).max(100).optional(),
+    kindOverride: machineKindSchema.nullable().optional(),
+    notifyWhenOffline: z.boolean().nullable().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (request) =>
+      request.name !== undefined ||
+      request.kindOverride !== undefined ||
+      request.notifyWhenOffline !== undefined,
+    { message: "Give name, kindOverride or notifyWhenOffline" },
+  );
 export type UpdateHostRequest = z.infer<typeof updateHostRequestSchema>;
 
 export const updateHostPermissionCeilingRequestSchema = z

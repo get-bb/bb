@@ -88,6 +88,10 @@ const reservedHost: Awaited<ReturnType<typeof sdk.hosts.experimental_create>> =
     kind: null,
     os: null,
     model: null,
+    detectedKind: null,
+    kindOverride: null,
+    notifyWhenOffline: null,
+    warnWhenOffline: true,
     lifecycle: {
       phase: "creating",
       suspendedAt: null,

@@ -39,10 +39,12 @@ export interface UpdateHostInput {
   destroyedAt?: number | null;
   lastRejectedProtocolVersion?: number | null;
   machineKind?: MachineKind | null;
+  machineKindOverride?: MachineKind | null;
   machineModel?: string | null;
   maxPermissionMode?: PermissionMode;
   name?: string;
   machineProviderId?: string | null;
+  notifyWhenOffline?: boolean | null;
   os?: HostOs | null;
   phase?:
     | "creating"
@@ -308,6 +310,12 @@ export function updateHost(
       ...(input.os !== undefined ? { os: input.os } : {}),
       ...(input.machineModel !== undefined
         ? { machineModel: input.machineModel }
+        : {}),
+      ...(input.machineKindOverride !== undefined
+        ? { machineKindOverride: input.machineKindOverride }
+        : {}),
+      ...(input.notifyWhenOffline !== undefined
+        ? { notifyWhenOffline: input.notifyWhenOffline }
         : {}),
       ...(input.machineOperationId !== undefined
         ? { machineOperationId: input.machineOperationId }

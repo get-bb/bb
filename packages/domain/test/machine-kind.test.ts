@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyMachineKind,
   resolveDetectedMachineKind,
+  resolveHostMachineSettings,
   type HostMachineFacts,
 } from "../src/machine-kind.js";
 
@@ -111,5 +112,63 @@ describe("resolveDetectedMachineKind", () => {
         detectedKind: null,
       }),
     ).toBeNull();
+  });
+});
+
+describe("resolveHostMachineSettings", () => {
+  const detected = {
+    machineProviderId: null,
+    detectedKind: "laptop" as const,
+    kindOverride: null,
+    notifyWhenOffline: null,
+  };
+
+  it("uses the detected kind and stays quiet about offline laptops by default", () => {
+    expect(resolveHostMachineSettings(detected)).toEqual({
+      kind: "laptop",
+      detectedKind: "laptop",
+      warnWhenOffline: false,
+    });
+  });
+
+  it("warns about every other kind, and unknown machines, by default", () => {
+    for (const kind of ["desktop", "server", "cloud", null] as const) {
+      expect(
+        resolveHostMachineSettings({ ...detected, detectedKind: kind })
+          .warnWhenOffline,
+      ).toBe(true);
+    }
+  });
+
+  it("lets the kind override set both the kind and its default", () => {
+    expect(
+      resolveHostMachineSettings({ ...detected, kindOverride: "server" }),
+    ).toEqual({
+      kind: "server",
+      detectedKind: "laptop",
+      warnWhenOffline: true,
+    });
+  });
+
+  it("lets an explicit setting win over the default", () => {
+    expect(
+      resolveHostMachineSettings({ ...detected, notifyWhenOffline: true })
+        .warnWhenOffline,
+    ).toBe(true);
+    expect(
+      resolveHostMachineSettings({
+        ...detected,
+        detectedKind: "server",
+        notifyWhenOffline: false,
+      }).warnWhenOffline,
+    ).toBe(false);
+  });
+
+  it("reports provider-created machines as cloud unless overridden", () => {
+    const sandbox = { ...detected, machineProviderId: "modal-sandbox" };
+    expect(resolveHostMachineSettings(sandbox).kind).toBe("cloud");
+    expect(
+      resolveHostMachineSettings({ ...sandbox, kindOverride: "desktop" }).kind,
+    ).toBe("desktop");
   });
 });

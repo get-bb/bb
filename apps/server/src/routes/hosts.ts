@@ -247,6 +247,8 @@ export function registerHostRoutes(
     requireMutableHost(deps, hostId);
     const updated = updateHost(deps.db, deps.hub, hostId, {
       name: payload.name,
+      machineKindOverride: payload.kindOverride,
+      notifyWhenOffline: payload.notifyWhenOffline,
     });
     if (!updated) {
       throw new ApiError(404, "host_not_found", "Host not found");

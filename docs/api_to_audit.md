@@ -6879,3 +6879,26 @@ Before stabilization, decide whether the string name is the right contract
 or plugins want a component with `kind` and `mark` props, whether the set
 of marks is public (adding one changes names plugins may have stored), and
 whether `experimental_hosts` entries should carry the icon too.
+
+## Machine type and offline warning (`Host` fields, `hosts.update`)
+
+`Host` carries what a machine's daemon detected, `os` (family, os-release
+`id`/`idLike`, name, version) and `model`, and its type: `detectedKind`
+(laptop, desktop, server or cloud; cloud for any machine a provider created),
+the user's `kindOverride`, and `kind`, the type in effect. `notifyWhenOffline`
+is the user's offline-warning choice (null follows the default) and
+`warnWhenOffline` the value in effect, which the server fills: off for laptops,
+on otherwise. `hosts.update({ hostId, kindOverride?, notifyWhenOffline? })`
+sets either (null clears it); `name` is now optional, and at least one field is
+required. `bb machine set --kind --warn-when-offline` is the CLI.
+
+Docs: `bb guide machines` (`packages/templates/src/templates/bb-guide-machines.md`).
+
+Core callers: Settings → Machines → a machine, the sidebar's machine warning
+and Settings → Machines' warning banner (`machineAttentionIssue`), and every
+machine icon.
+
+Before stabilization, decide whether the classification rules (chassis, battery,
+graphical session) belong to the server or should be a provider hook, whether
+`os` should name the marketing version (macOS "Tahoe"), and whether other
+attention kinds (cleanup failure) should be muted per machine too.

@@ -108,6 +108,7 @@ It lists primary and selected-only models. Use `--selected-model <model-id>` to 
 - `bb machine show`
 - `bb machine reconnect`
 - `bb machine rename`
+- `bb machine set`
 - `bb machine remove`
 - `bb machine suspend`
 - `bb machine resume`
