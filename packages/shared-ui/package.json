@@ -623,6 +623,11 @@
       "source": "./src/lib/plugin-browse.ts",
       "types": "./src/lib/plugin-browse.ts",
       "default": "./src/lib/plugin-browse.ts"
+    },
+    "./archive-icon": {
+      "source": "./src/components/ui/archive-icon.ts",
+      "types": "./src/components/ui/archive-icon.ts",
+      "default": "./src/components/ui/archive-icon.ts"
     }
   },
   "scripts": {
