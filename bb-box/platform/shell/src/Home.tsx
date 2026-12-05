@@ -3,6 +3,7 @@ import {
   CommandPaletteInput,
 } from "@astryxdesign/core/CommandPalette";
 import { Kbd } from "@astryxdesign/core/Kbd";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
 import type {
   SearchableItem,
   SearchSource,
@@ -43,6 +44,8 @@ const empty: Directory = {
   unavailable: [],
   loaded: false,
 };
+/** Recent's length: the rows it shows, and the rows it holds the place of while they load. */
+const recentRows = 4;
 /** No workspace-wide cache: each opening asks as this session. A missing provider does not
  * hide the others. Ignore paths that could not have come in the app's navigate message. */
 export function useDirectory(
@@ -50,14 +53,22 @@ export function useDirectory(
   active: "home" | "search" | undefined,
   onSignedOut: () => void,
 ) {
-  const [directory, setDirectory] = useState<Directory>(empty);
+  // Which list of apps and which use the directory was read for: one read for another (the apps
+  // changed, or Home was opened again) is not shown, even for the render before it is cleared,
+  // so a list being read never says it is empty.
+  const [read, setDirectory] = useState<
+    Directory & { for?: { apps: AppInfo[]; active: typeof active } }
+  >(empty);
+  const directory =
+    read.for?.apps === apps && read.for.active === active ? read : empty;
   useEffect(() => {
+    const reading = { apps, active };
     setDirectory(empty);
     if (!active) return;
     const stop = new AbortController();
     const providers = apps.filter((a) => a.hasItems);
     let pending = providers.length;
-    if (!pending) setDirectory({ ...empty, loaded: true });
+    if (!pending) setDirectory({ ...empty, loaded: true, for: reading });
     const read = async (app: AppInfo) => {
       try {
         const { items, summary } = await api.items(app.id, stop.signal);
@@ -100,6 +111,7 @@ export function useDirectory(
         if (stop.signal.aborted) return;
         const loaded = --pending === 0;
         setDirectory((before) => ({
+          for: reading,
           loaded,
           summaries: page.summary
             ? new Map(before.summaries).set(provider.id, page.summary)
@@ -155,13 +167,14 @@ export function Home({
           </span>
           <div>
             <h1 className="home-title">{me.workspace.name}</h1>
+            {/* Said once both are known, so that the line is not drawn again as the people come. */}
             <p className="bbx-section-description">
-              {[
-                people && `${people} ${people === 1 ? "person" : "people"}`,
-                `${apps.length} ${apps.length === 1 ? "app" : "apps"}`,
-              ]
-                .filter(Boolean)
-                .join(", ")}
+              {people === undefined
+                ? "\u00a0"
+                : [
+                    `${people} ${people === 1 ? "person" : "people"}`,
+                    `${apps.length} ${apps.length === 1 ? "app" : "apps"}`,
+                  ].join(", ")}
             </p>
           </div>
         </header>
@@ -203,45 +216,64 @@ export function Home({
                 description={
                   app.description ?? "Open this app in the workspace."
                 }
-                foot={directory.summaries.get(app.id)}
+                // An app that sums up what it holds has its line kept while it is read, so the
+                // cards, and Recent under them, do not move when it comes.
+                foot={
+                  directory.summaries.get(app.id) ??
+                  (app.hasItems && !directory.loaded ? (
+                    <Skeleton width={96} height={10} radius={1} />
+                  ) : undefined)
+                }
               />
             ))}
           </CardGrid>
         </Section>
         <Section title="Recent">
           <Card>
-            {directory.rows.slice(0, 4).map((row, i) => {
-              const href = `/a/${row.app.id}${row.path}`;
-              return (
-                <a
-                  className="recent"
-                  key={i}
-                  href={href}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    go(href);
-                  }}
-                >
+            {/* The rows come together, once every app has answered: not one app's, then
+                another's sorted in among them. Until then, their places. */}
+            {!directory.loaded &&
+              Array.from({ length: recentRows }, (_, i) => (
+                <div className="recent" key={i} aria-hidden>
                   <Row
                     strong
-                    start={<AppGlyph app={row.app} />}
-                    title={row.label}
-                    description={[row.app.name, row.detail, age(row.updatedAt)]
-                      .filter(Boolean)
-                      .join(", ")}
-                    end={<ItemEnd status={row.status} />}
+                    start={<Skeleton width={16} height={16} radius={1} />}
+                    title={<Skeleton width={180} height={10} radius={1} />}
+                    description={<Skeleton width={120} height={8} radius={1} />}
                   />
-                </a>
-              );
-            })}
-            {!directory.rows.length && (
-              <Row
-                title={
-                  directory.loaded
-                    ? "No recent items."
-                    : "Loading recent items…"
-                }
-              />
+                </div>
+              ))}
+            {directory.loaded &&
+              directory.rows.slice(0, recentRows).map((row, i) => {
+                const href = `/a/${row.app.id}${row.path}`;
+                return (
+                  <a
+                    className="recent"
+                    key={i}
+                    href={href}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      go(href);
+                    }}
+                  >
+                    <Row
+                      strong
+                      start={<AppGlyph app={row.app} />}
+                      title={row.label}
+                      description={[
+                        row.app.name,
+                        row.detail,
+                        age(row.updatedAt),
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
+                      end={<ItemEnd status={row.status} />}
+                    />
+                  </a>
+                );
+              })}
+            {directory.loaded && !directory.rows.length && (
+              <Row title="No recent items." />
             )}
           </Card>
         </Section>

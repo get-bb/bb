@@ -431,10 +431,20 @@
       })();
     </script>
     <script>
-      // agents: which view the loading skeleton draws. The frame's own address is its files'
-      // (/apps/<app-id>/), not the app's place, which the shell says only once the app has
-      // loaded: the skeleton is the landing's, at the threads list's default width.
-      document.documentElement.dataset.bootView = "landing";
+      // agents: which view the loading skeleton draws, from the frame's own address: the shell
+      // loads the frame at /apps/agents/<the app's path> (its query and fragment come later, in
+      // init), so a deep link to a thread draws a thread, not the new thread's page.
+      (() => {
+        const place = location.pathname
+          .replace(/^\/apps\/[^/]+\/?/, "")
+          .replace(/\/$/, "");
+        document.documentElement.dataset.bootView =
+          place === "" || place === "new" || place.startsWith("draft/")
+            ? "landing"
+            : place === "settings" || place.startsWith("settings/")
+              ? "page"
+              : "thread";
+      })();
     </script>
     <style>
       html,
@@ -445,69 +455,79 @@
         margin: 0;
       }
 
-      body {
-        background: #ffffff;
-        color: #262626;
-        font-family:
-          -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      /* agents: bb box's canvas and sidebar (@bb-box/ui's theme, BB's grays), light and dark,
+         from the first byte: the same colors the app draws once it has mounted. */
+      html {
+        --boot-main: oklch(1 0 0);
+        --boot-side: oklch(0.9851 0 0);
+        --boot-line: oklch(0.9355 0 0);
+        --boot-ink: oklch(0.205 0 0);
       }
-
-      html.dark body {
-        background: #0a0a0a;
-        color: #f5f5f5;
+      html.dark {
+        --boot-main: oklch(0.195 0 0);
+        --boot-side: oklch(0.2214 0 0);
+        --boot-line: oklch(0.2626 0 0);
+        --boot-ink: oklch(0.97 0 0);
       }
-
-      /* agents: the page's shape, drawn in plain HTML until React mounts: the threads list and
-         the main view (AppSidebarLayout), with bones where their content will be; the rail
-         beside them is the shell's. The second inline script picks the view (data-boot-view) and the sidebar's
-         width (--boot-sidebar-width). */
-      #boot-shell {
-        --boot-main: #ffffff;
-        --boot-wash: #f1f1f1;
-        --boot-ink: #262626;
-        position: relative;
-        overflow: hidden;
-        display: flex;
-        min-height: 100%;
-        align-items: center;
-        justify-content: center;
-        background: var(--boot-main);
-        color: var(--boot-ink);
-      }
-
-      html.dark #boot-shell {
-        --boot-main: #242424;
-        --boot-wash: #1b1b1b;
-        --boot-ink: #f5f5f5;
-      }
-
-      html[data-theme-selected="true"] #boot-shell {
+      html[data-theme-selected="true"] {
         --boot-main: var(--boot-background);
-        --boot-wash: color-mix(
+        --boot-side: color-mix(
           in oklch,
-          var(--boot-background) 93%,
+          var(--boot-background) 97%,
+          var(--boot-foreground)
+        );
+        --boot-line: color-mix(
+          in oklch,
+          var(--boot-background) 88%,
           var(--boot-foreground)
         );
         --boot-ink: var(--boot-foreground);
       }
 
-      #boot-skeleton {
-        position: absolute;
-        inset: 0;
+      body {
+        background: var(--boot-main);
+        color: var(--boot-ink);
+        font-family:
+          "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI",
+          system-ui, sans-serif;
+      }
+
+      /* agents: the page as it will be once the app has drawn it (AppSidebarLayout, BB's flat
+         look): the threads list in the sidebar with its foot, and the view with its 48px header,
+         with bones where their content will be; the rail beside them is the shell's. The
+         script above picks the view (data-boot-view). Once the app is mounted this stays over it
+         (main.tsx, bootCurtain.ts) until the list, and a thread's messages, are in. */
+      #boot-shell {
+        position: relative;
         display: flex;
-        background: var(--boot-wash);
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--boot-main);
+        color: var(--boot-ink);
+      }
+      #boot-shell[data-curtain] {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+      }
+
+      #boot-skeleton {
+        display: flex;
+        flex: 1;
+        min-width: 0;
       }
 
       #boot-skeleton .bone {
         flex-shrink: 0;
-        border-radius: 6px;
-        background: color-mix(in srgb, var(--boot-ink) 8%, transparent);
+        border-radius: 4px;
+        background: color-mix(in oklch, var(--boot-ink) 8%, transparent);
         animation: boot-pulse 1.6s ease-in-out infinite;
       }
 
       @keyframes boot-pulse {
         50% {
-          opacity: 0.45;
+          opacity: 0.5;
         }
       }
 
@@ -522,7 +542,6 @@
       }
 
       #boot-main {
-        position: relative;
         display: flex;
         flex: 1;
         min-width: 0;
@@ -532,11 +551,14 @@
 
       #boot-topbar {
         display: flex;
-        height: 52px;
+        height: 48px;
         flex-shrink: 0;
+        box-sizing: border-box;
         align-items: center;
         gap: 12px;
-        padding: 0 16px;
+        padding: 0 20px;
+        border-bottom: 1px solid
+          color-mix(in oklch, var(--boot-line) 60%, transparent);
       }
 
       #boot-content {
@@ -545,7 +567,7 @@
         min-height: 0;
         flex-direction: column;
         align-items: center;
-        padding: 0 16px 16px;
+        padding: 0 16px 12px;
       }
 
       .boot-column {
@@ -553,21 +575,22 @@
         width: 100%;
         max-width: 736px;
         flex-direction: column;
+        box-sizing: border-box;
       }
 
       #boot-messages {
         flex: 1;
         gap: 12px;
-        padding-top: 40px;
+        padding-top: 14px;
         overflow: hidden;
       }
 
       #boot-messages .boot-ask {
         align-self: flex-end;
-        width: 46%;
+        width: 52%;
         height: 40px;
-        margin-bottom: 20px;
-        border-radius: 14px;
+        margin: 0 0 30px;
+        border-radius: 12px;
       }
 
       #boot-landing-title {
@@ -575,21 +598,24 @@
         align-self: center;
         width: 300px;
         max-width: 70%;
-        height: 26px;
+        height: 28px;
         margin-bottom: 24px;
       }
 
       .boot-composer {
         display: flex;
-        height: 100px;
+        height: 104px;
         flex-direction: column;
         justify-content: space-between;
-        padding: 16px;
-        border: 1px solid color-mix(in srgb, var(--boot-ink) 10%, transparent);
-        border-radius: 16px;
-        box-sizing: border-box;
+        padding: 14px;
+        border: 1px solid var(--boot-line);
+        border-radius: 12px;
         background: var(--boot-main);
-        box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+      }
+
+      .boot-chin {
+        height: 30px;
+        align-items: center;
       }
 
       .boot-row {
@@ -598,19 +624,28 @@
         gap: 10px;
       }
 
-      /* The new-thread landing: a heading and the composer, a little above the middle. */
-      html[data-boot-view="landing"] #boot-messages {
+      /* The new thread's page: its heading and the composer, a little above the middle. */
+      html[data-boot-view="landing"] #boot-messages,
+      html[data-boot-view="landing"] .boot-chin {
         display: none;
       }
       html[data-boot-view="landing"] #boot-content {
         justify-content: center;
         padding-bottom: 22vh;
       }
+      html[data-boot-view="landing"] #boot-topbar {
+        border-bottom-color: transparent;
+      }
       html[data-boot-view="landing"] #boot-topbar .boot-title {
         visibility: hidden;
       }
       html[data-boot-view="landing"] #boot-landing-title {
         display: block;
+      }
+
+      /* A settings page: the sidebar and the header, nothing guessed of the page. */
+      html[data-boot-view="page"] #boot-content {
+        visibility: hidden;
       }
 
       /* The pages drawn with no app shell (sign-in, first run, pairing): just their background. */
@@ -624,33 +659,49 @@
           width: var(--boot-sidebar-width, 272px);
           flex-shrink: 0;
           flex-direction: column;
-          padding: 9px 8px 8px;
           box-sizing: border-box;
+          border-right: 1px solid var(--boot-line);
+          background: var(--boot-side);
           overflow: hidden;
         }
 
         #boot-sidebar-head {
           display: flex;
-          height: 52px;
+          height: 48px;
           flex-shrink: 0;
           align-items: center;
           justify-content: space-between;
-          padding: 0 10px;
+          padding: 0 16px;
+        }
+
+        #boot-threads {
+          display: flex;
+          flex: 1;
+          min-height: 0;
+          flex-direction: column;
+          padding: 0 16px;
+          overflow: hidden;
+        }
+
+        .boot-label {
+          margin: 16px 0 8px;
         }
 
         .boot-thread {
           display: flex;
-          flex-direction: column;
-          gap: 7px;
-          padding: 10px;
+          height: 28px;
+          flex-shrink: 0;
+          align-items: center;
+          margin-bottom: 3px;
         }
 
-        #boot-main {
-          margin: 8px 8px 8px 0;
-          border: 1px solid color-mix(in srgb, var(--boot-ink) 9%, transparent);
-          border-radius: 12px;
-          box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
-          overflow: hidden;
+        .boot-foot {
+          display: flex;
+          flex-shrink: 0;
+          align-items: center;
+          justify-content: space-between;
+          padding: 0 16px;
+          border-top: 1px solid var(--boot-line);
         }
 
         #boot-topbar .boot-toggle {
@@ -660,9 +711,12 @@
 
       #boot-error {
         display: grid;
+        flex: 1;
+        align-content: center;
         justify-items: center;
         gap: 16px;
         max-width: 600px;
+        margin: 0 auto;
         padding: 24px;
         text-align: center;
       }
@@ -688,50 +742,76 @@
   <body>
     <div id="root">
       <div id="boot-shell">
-        <!-- agents: the app's shape until it mounts (see the styles above). -->
+        <!-- agents: the app's shape until it shows (see the styles above). -->
         <div id="boot-skeleton" role="status" aria-label="Loading Agents">
           <div id="boot-sidebar" aria-hidden="true">
             <div id="boot-sidebar-head">
               <div class="boot-row">
-                <div
-                  class="bone"
-                  style="width: 16px; height: 16px; border-radius: 50%"
-                ></div>
-                <div class="bone" style="width: 84px; height: 12px"></div>
+                <div class="bone" style="width: 16px; height: 16px"></div>
+                <div class="bone" style="width: 76px; height: 10px"></div>
               </div>
-              <div class="bone" style="width: 16px; height: 16px"></div>
+              <div class="boot-row">
+                <div class="bone" style="width: 14px; height: 14px"></div>
+                <div class="bone" style="width: 14px; height: 14px"></div>
+              </div>
             </div>
-            <div class="boot-thread" style="opacity: 1">
-              <div class="bone" style="width: 72%; height: 11px"></div>
-              <div class="bone" style="width: 40%; height: 9px"></div>
+            <div id="boot-threads">
+              <div
+                class="bone boot-label"
+                style="width: 44px; height: 8px; margin-top: 4px"
+              ></div>
+              <div class="boot-thread">
+                <div class="bone" style="width: 64%; height: 10px"></div>
+              </div>
+              <div
+                class="bone boot-label"
+                style="width: 36px; height: 8px"
+              ></div>
+              <div class="boot-thread">
+                <div class="bone" style="width: 58%; height: 10px"></div>
+              </div>
+              <div class="boot-thread">
+                <div class="bone" style="width: 72%; height: 10px"></div>
+              </div>
+              <div class="boot-thread">
+                <div class="bone" style="width: 50%; height: 10px"></div>
+              </div>
+              <div class="boot-thread">
+                <div class="bone" style="width: 66%; height: 10px"></div>
+              </div>
+              <div class="boot-thread">
+                <div class="bone" style="width: 54%; height: 10px"></div>
+              </div>
+              <div class="boot-thread">
+                <div class="bone" style="width: 70%; height: 10px"></div>
+              </div>
+              <div
+                class="bone boot-label"
+                style="width: 52px; height: 8px"
+              ></div>
+              <div class="boot-thread">
+                <div class="bone" style="width: 46%; height: 10px"></div>
+              </div>
+              <div class="boot-thread">
+                <div class="bone" style="width: 62%; height: 10px"></div>
+              </div>
+              <div class="boot-thread">
+                <div class="bone" style="width: 56%; height: 10px"></div>
+              </div>
+              <div class="boot-thread">
+                <div class="bone" style="width: 68%; height: 10px"></div>
+              </div>
             </div>
-            <div class="boot-thread" style="opacity: 1">
-              <div class="bone" style="width: 58%; height: 11px"></div>
-              <div class="bone" style="width: 46%; height: 9px"></div>
+            <div class="boot-foot" style="height: 41px">
+              <div class="bone" style="width: 64px; height: 10px"></div>
+              <div class="bone" style="width: 10px; height: 10px"></div>
             </div>
-            <div class="boot-thread" style="opacity: 0.9">
-              <div class="bone" style="width: 80%; height: 11px"></div>
-              <div class="bone" style="width: 34%; height: 9px"></div>
-            </div>
-            <div class="boot-thread" style="opacity: 0.8">
-              <div class="bone" style="width: 50%; height: 11px"></div>
-              <div class="bone" style="width: 42%; height: 9px"></div>
-            </div>
-            <div class="boot-thread" style="opacity: 0.65">
-              <div class="bone" style="width: 66%; height: 11px"></div>
-              <div class="bone" style="width: 30%; height: 9px"></div>
-            </div>
-            <div class="boot-thread" style="opacity: 0.5">
-              <div class="bone" style="width: 44%; height: 11px"></div>
-              <div class="bone" style="width: 38%; height: 9px"></div>
-            </div>
-            <div class="boot-thread" style="opacity: 0.35">
-              <div class="bone" style="width: 62%; height: 11px"></div>
-              <div class="bone" style="width: 28%; height: 9px"></div>
-            </div>
-            <div class="boot-thread" style="opacity: 0.2">
-              <div class="bone" style="width: 54%; height: 11px"></div>
-              <div class="bone" style="width: 36%; height: 9px"></div>
+            <div class="boot-foot" style="height: 44px">
+              <div class="boot-row">
+                <div class="bone" style="width: 16px; height: 16px"></div>
+                <div class="bone" style="width: 92px; height: 10px"></div>
+              </div>
+              <div class="bone" style="width: 14px; height: 14px"></div>
             </div>
           </div>
           <div id="boot-main" aria-hidden="true">
@@ -742,34 +822,38 @@
               ></div>
               <div
                 class="bone boot-title"
-                style="width: 180px; height: 12px"
+                style="width: 160px; height: 10px"
               ></div>
             </div>
             <div id="boot-content">
               <div id="boot-messages" class="boot-column">
                 <div class="bone boot-ask"></div>
-                <div class="bone" style="width: 92%; height: 11px"></div>
-                <div class="bone" style="width: 86%; height: 11px"></div>
+                <div class="bone" style="width: 92%; height: 10px"></div>
+                <div class="bone" style="width: 86%; height: 10px"></div>
                 <div
                   class="bone"
-                  style="width: 64%; height: 11px; margin-bottom: 20px"
+                  style="width: 64%; height: 10px; margin-bottom: 20px"
                 ></div>
-                <div class="bone" style="width: 88%; height: 11px"></div>
-                <div class="bone" style="width: 48%; height: 11px"></div>
+                <div class="bone" style="width: 88%; height: 10px"></div>
+                <div class="bone" style="width: 48%; height: 10px"></div>
               </div>
               <div class="bone" id="boot-landing-title"></div>
               <div class="boot-column boot-composer">
-                <div class="bone" style="width: 28%; height: 12px"></div>
+                <div class="bone" style="width: 24%; height: 10px"></div>
                 <div class="boot-row" style="justify-content: space-between">
                   <div class="boot-row">
-                    <div class="bone" style="width: 16px; height: 16px"></div>
-                    <div class="bone" style="width: 64px; height: 12px"></div>
+                    <div class="bone" style="width: 14px; height: 14px"></div>
+                    <div class="bone" style="width: 56px; height: 10px"></div>
                   </div>
                   <div
                     class="bone"
-                    style="width: 30px; height: 30px; border-radius: 8px"
+                    style="width: 28px; height: 28px; border-radius: 6px"
                   ></div>
                 </div>
+              </div>
+              <div class="boot-column boot-row boot-chin">
+                <div class="bone" style="width: 72px; height: 10px"></div>
+                <div class="bone" style="width: 140px; height: 10px"></div>
               </div>
             </div>
           </div>

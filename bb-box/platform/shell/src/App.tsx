@@ -118,11 +118,60 @@ export const appInPath = (address: string) => {
 /** Where the shell is: its path, query and fragment (a bare `?` or `#` included). */
 const here = () => location.href.slice(location.origin.length);
 
+/** An app's frame in the sheet: which app, and where in it. */
+interface ShownFrame {
+  readonly key: string;
+  readonly app: AppInfo;
+  readonly path: string;
+}
+/** The frame shown, whether its page has loaded, and the one kept beneath it meanwhile. */
+interface FrameStack {
+  readonly current?: ShownFrame | undefined;
+  readonly loaded: boolean;
+  readonly leaving?: ShownFrame | undefined;
+}
+/** How long, at most, the app shown before is kept beneath the next one while it loads. */
+const leavingMs = 3000;
+
 /** bb box's own settings, at their own address. */
 const settingsPath = "/settings/sign-in";
 
+/** The apps as first read, with the list's version, or undefined if they could not be read. */
+type AppsPage = { apps: AppInfo[]; version: string };
+
+/** How long the first drawing waits, at most, for the apps' icons. */
+const iconsMs = 500;
+
+/**
+ * The page once its apps' icons are loaded (or after `iconsMs`): the rail and Home's cards are
+ * first drawn with them, not filled in a moment later.
+ */
+const withIcons = async (page: AppsPage) => {
+  const icons = page.apps.flatMap((app) =>
+    app.icon === undefined
+      ? []
+      : [
+          new Promise<void>((done) => {
+            const image = new Image();
+            image.onload = image.onerror = () => done();
+            image.src = app.icon!;
+          }),
+        ],
+  );
+  await Promise.race([
+    Promise.all(icons),
+    new Promise((done) => setTimeout(done, iconsMs)),
+  ]);
+  return page;
+};
+
 export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
+  /**
+   * The apps, read with the session (not after it): the workspace is first drawn with its rail,
+   * its cards and its app's frame in place, not empty and then filled in.
+   */
+  const [firstApps, setFirstApps] = useState<AppsPage | undefined>(undefined);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [githubNotice] = useState(takeGitHubNotice);
   /** An MCP client's question this page was opened to answer, if it was. */
@@ -130,7 +179,9 @@ export function App() {
 
   const load = useCallback(async () => {
     try {
+      const apps = api.apps().then(withIcons, () => undefined);
       const signedIn = await api.me();
+      setFirstApps(await apps);
       // Signed in, and back from GitHub with something to say: Settings says it.
       if (githubNotice !== undefined && location.pathname === "/")
         history.replaceState(null, "", settingsPath);
@@ -171,6 +222,7 @@ export function App() {
   return (
     <Workspace
       me={me}
+      firstApps={firstApps}
       githubNotice={githubNotice}
       onSignedOut={() => setMe(null)}
     />
@@ -430,16 +482,21 @@ function SignedOut({
 
 function Workspace({
   me,
+  firstApps,
   githubNotice,
   onSignedOut,
 }: {
   me: Me;
+  /** The apps as read with the session, if they could be. */
+  firstApps: AppsPage | undefined;
   githubNotice: string | undefined;
   onSignedOut: () => void;
 }) {
-  const [apps, setApps] = useState<AppInfo[]>([]);
+  const [apps, setApps] = useState<AppInfo[]>(firstApps?.apps ?? []);
   /** The list's version as last read: it changes each time an app is installed, replaced or removed. */
-  const [appsVersion, setAppsVersion] = useState<string | undefined>(undefined);
+  const [appsVersion, setAppsVersion] = useState<string | undefined>(
+    firstApps?.version,
+  );
   const [location_, setLocation] = useState(here);
   const [search, setSearch] = useState(false);
   const openSearch = useCallback(() => setSearch(true), []);
@@ -473,8 +530,9 @@ function Workspace({
     // the first waits until the list is another than the one drawn.
     const stop = new AbortController();
     void (async () => {
-      let version: string | undefined;
-      let first = true;
+      // The list read with the session is the one drawn: the next read waits for a change.
+      let version: string | undefined = firstApps?.version;
+      let first = firstApps === undefined;
       while (!stop.signal.aborted) {
         try {
           // Held only while the tab is shown (held.ts): a tab in the background holds no
@@ -544,6 +602,55 @@ function Workspace({
     shown === undefined
       ? undefined
       : apps.find((candidate) => candidate.id === shown.id);
+
+  // The app's frame, and the frame of the app shown before it while the new one loads: kept
+  // beneath it, so that the sheet does not go blank between two apps (the new frame is clear
+  // until its page paints over it), and dropped once the new page has loaded, or after a few
+  // seconds (docs/protocol/4-frames.md, "Opening another app"). Another live version is other
+  // files and another backend: its frame is loaded again, where it was, and the old version's
+  // page is not kept, so that it does not go on calling the new backend
+  // (docs/installing-apps.md, "What open pages see").
+  const frame =
+    app === undefined || shown === undefined
+      ? undefined
+      : { key: `${app.id}:${app.version}`, app, path: shown.path };
+  const [stack, setStack] = useState<FrameStack>({ loaded: false });
+  if (frame?.key !== stack.current?.key) {
+    setStack({
+      current: frame,
+      loaded: false,
+      // The one shown so far if its page had loaded, or else the one it was itself kept over;
+      // none when going back to that one, to another version of the same app, or away from apps.
+      leaving:
+        frame === undefined
+          ? undefined
+          : [stack.loaded ? stack.current : stack.leaving].find(
+              (before) =>
+                before !== undefined && before.app.id !== frame.app.id,
+            ),
+    });
+  }
+  const leavingKey = stack.leaving?.key;
+  useEffect(() => {
+    if (leavingKey === undefined) return;
+    const drop = setTimeout(
+      () =>
+        setStack((now) =>
+          now.leaving?.key === leavingKey
+            ? { current: now.current, loaded: now.loaded }
+            : now,
+        ),
+      leavingMs,
+    );
+    return () => clearTimeout(drop);
+  }, [leavingKey]);
+  const frameLoaded = useCallback(
+    (key: string) =>
+      setStack((now) =>
+        now.current?.key === key ? { current: now.current, loaded: true } : now,
+      ),
+    [],
+  );
   const rail = {
     me,
     apps,
@@ -594,19 +701,27 @@ function Workspace({
             </Sheet>
           )
         ) : (
-          <AppFrame
-            // Another live version is other files and another backend: its frame is loaded
-            // again, where it was (docs/installing-apps.md, "What open pages see").
-            key={`${app.id}:${app.version}`}
-            app={app}
-            appsVersion={appsVersion}
-            me={me}
-            path={shown.path}
-            onNavigate={navigate}
-            onSearch={openSearch}
-            onOpen={openApp}
-            onSignedOut={onSignedOut}
-          />
+          <>
+            {[stack.leaving, frame].map(
+              (each) =>
+                each !== undefined && (
+                  <AppFrame
+                    key={each.key}
+                    app={each.app}
+                    appsVersion={appsVersion}
+                    me={me}
+                    path={each.path}
+                    leaving={each !== frame}
+                    holding={each === frame && stack.leaving !== undefined}
+                    onLoaded={() => frameLoaded(each.key)}
+                    onNavigate={navigate}
+                    onSearch={openSearch}
+                    onOpen={openApp}
+                    onSignedOut={onSignedOut}
+                  />
+                ),
+            )}
+          </>
         )}
       </main>
       <WorkspaceSearch
@@ -954,6 +1069,11 @@ function MembersSection({
       .catch(() => undefined);
     return () => void (current = false);
   }, [version, link]);
+
+  // Drawn once the list has been read (or could not be): the people's card is not drawn empty
+  // and then filled, which would push Invite down under it.
+  if (version === undefined && unfollowed === undefined && error === undefined)
+    return null;
 
   return (
     <>

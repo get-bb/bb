@@ -96,11 +96,24 @@ export function AppFrame({
   appsVersion,
   me,
   path,
+  leaving = false,
+  holding = false,
+  onLoaded,
   onNavigate,
   onOpen,
   onSearch,
   onSignedOut,
 }: {
+  /**
+   * The frame of the app shown before, kept beneath the next app's until that one's page has
+   * loaded, so that the sheet does not go blank between them: it is not seen once the next page
+   * paints over it, cannot be used, and nothing it says or asks counts.
+   */
+  leaving?: boolean;
+  /** A leaving frame is beneath this one: it, not "Opening", is what shows until this one paints. */
+  holding?: boolean;
+  /** Told when this frame's page has loaded. */
+  onLoaded?: () => void;
   onSearch: () => void;
   app: AppInfo;
   /** The version of the workspace's list of apps: when it changes, the frame is told `apis`. */
@@ -129,6 +142,10 @@ export function AppFrame({
   const retired = useRef<HTMLIFrameElement | null>(null);
   const signedOut = useRef(onSignedOut);
   signedOut.current = onSignedOut;
+  const isLeaving = useRef(leaving);
+  isLeaving.current = leaving;
+  const loaded = useRef(onLoaded);
+  loaded.current = onLoaded;
   const open = useRef(onOpen);
   open.current = onOpen;
   const theme = useShellTheme();
@@ -257,6 +274,9 @@ export function AppFrame({
         return;
       if (message.type === "signed-out-seen") {
         seen.current?.();
+      } else if (isLeaving.current) {
+        // A frame on its way out is not answered and moves nothing.
+        return;
       } else if (message.type === "search" && to === port.current) {
         onSearch();
       } else if (message.type === "token") {
@@ -314,6 +334,7 @@ export function AppFrame({
     const onMessage = async (event: MessageEvent) => {
       const current = frame.current;
       if (current === null || current === retired.current) return;
+      if (isLeaving.current) return;
       if (event.source !== current.contentWindow) return;
       const message = event.data;
       if (typeof message !== "object" || message === null || message.bb !== 1)
@@ -379,18 +400,36 @@ export function AppFrame({
 
   // Back and forward within the app: tell the frame.
   useEffect(() => {
-    if (path === lastPath.current) return;
+    if (path === lastPath.current || isLeaving.current) return;
     lastPath.current = path;
     port.current?.postMessage({ bb: 1, type: "navigate", path });
   }, [path]);
 
   const shown = build.n;
+  // One element whether or not it is leaving, so that React keeps the frame (and its page) as
+  // it is when it starts to leave.
   return (
     <>
+      {/* Beneath the frame: a frame is clear until its page draws, so this shows until then,
+          and is covered by the page's own first paint (its background, or its own picture of
+          the page loading), not drawn over it. */}
+      {!leaving && !waiting && !holding && loadedBuild !== build.n && (
+        <div className="frame-state" data-quiet="">
+          <Spinner size="sm" aria-hidden="true" />
+          <Text type="body" color="secondary">
+            Opening {app.name}
+          </Text>
+        </div>
+      )}
       <iframe
         key={build.n}
         ref={frame}
-        className="app-frame"
+        // A leaving frame is not "the app's frame" to anything that looks for it: only the
+        // frame shown is `.app-frame`.
+        className={leaving ? "app-frame-leaving" : "app-frame"}
+        aria-hidden={leaving || undefined}
+        tabIndex={leaving ? -1 : undefined}
+        inert={leaving}
         title={app.name}
         sandbox={frameSandbox(window.isSecureContext)}
         allow={allowAttribute}
@@ -398,27 +437,22 @@ export function AppFrame({
         // from `init`.
         src={`/apps/${app.id}${build.path.replace(/[?#].*$/, "")}`}
         onLoad={(event) => {
-          if (event.currentTarget === retired.current) return;
+          if (event.currentTarget === retired.current || isLeaving.current)
+            return;
           setLoadedBuild(shown);
+          loaded.current?.();
           loads.current++;
           if (loads.current > 1) rebuild();
         }}
       />
-      {waiting ? (
+      {waiting && !leaving && (
         <div className="frame-state" role="status">
           <Spinner size="sm" aria-hidden="true" />
           <Text type="body" color="secondary">
             Cannot reach the workspace. Trying again.
           </Text>
         </div>
-      ) : loadedBuild !== build.n ? (
-        <div className="frame-state" data-quiet="">
-          <Spinner size="sm" aria-hidden="true" />
-          <Text type="body" color="secondary">
-            Opening {app.name}
-          </Text>
-        </div>
-      ) : null}
+      )}
     </>
   );
 }

@@ -93,11 +93,14 @@ export function Computers({
   machines,
   me,
   members,
+  membersRead = true,
   pair,
 }: {
   readonly machines: Client<MachinesApi>;
   readonly me: Me;
   readonly members: ReadonlyArray<Me>;
+  /** Whether the members have been read (or could not be): who a computer is shared with. */
+  readonly membersRead?: boolean;
   /** Opens the pairing page for a code typed here. */
   readonly pair: (code: string) => void;
 }) {
@@ -182,6 +185,14 @@ export function Computers({
     setRowError(undefined);
     setSharingId(machine.id);
   };
+
+  // The page's sections are drawn once their first answers are in (the computers, the line to
+  // connect one, and the members their sharing names), together: not drawn and then filled in,
+  // which moved "Connect a computer" down as the list came.
+  const answered = (read: { data?: unknown; error?: unknown }) =>
+    read.data !== undefined || read.error !== undefined;
+  if (!answered(list) || !answered(install) || !membersRead)
+    return <Page title="Machines">{null}</Page>;
 
   return (
     <Page title="Machines">
