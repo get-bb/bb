@@ -67,6 +67,7 @@ import {
   acpPlanUpdateSchema,
   acpToolCallUpdateEventSchema,
   acpUsageUpdateSchema,
+  acpUserMessageChunkUpdateSchema,
   extractAcpContentText,
   type AcpSessionUpdate,
   type AcpStopReason,
@@ -230,6 +231,8 @@ export function createAcpDeltaTranslator(
 
   let lastUsageCost: ThreadUsageCost | undefined;
   let lastAgentTitle: string | undefined;
+  let pendingUserMessage = "";
+  let pendingUserMessageId: string | undefined;
 
   const openAgentCompactions = new Set<string>();
   const finishedAgentCompactions = new Set<string>();
@@ -513,6 +516,16 @@ export function createAcpDeltaTranslator(
     ];
   }
 
+  function flushUserMessage(): ThreadDelta[] {
+    if (pendingUserMessage.length === 0) {
+      return [];
+    }
+    const text = pendingUserMessage;
+    pendingUserMessage = "";
+    pendingUserMessageId = undefined;
+    return [{ kind: "input.provider", text }];
+  }
+
   function closeThoughtStream(): ThreadDelta {
     return {
       kind: "item.textClose",
@@ -656,6 +669,7 @@ export function createAcpDeltaTranslator(
     status: ThreadEventItemStatus,
   ): ThreadDelta[] {
     return [
+      ...flushUserMessage(),
       closeThoughtStream(),
       closeAssistantStream(),
       ...drainOpenToolCalls(context, status),
@@ -708,13 +722,18 @@ export function createAcpDeltaTranslator(
     const deltas: ThreadDelta[] = [];
     if (!openAgentCompactions.has(compactionKey)) {
       openAgentCompactions.add(compactionKey);
-      deltas.push(closeThoughtStream(), closeAssistantStream(), {
-        kind: "item.open",
-        key: agentCompactionKey(compactionId),
-        item: { type: "compaction" },
-        presentation: COMPACTION_PRESENTATION,
-        noTurnFallback: noTurnFallbackFor(rawEvent),
-      });
+      deltas.push(
+        ...flushUserMessage(),
+        closeThoughtStream(),
+        closeAssistantStream(),
+        {
+          kind: "item.open",
+          key: agentCompactionKey(compactionId),
+          item: { type: "compaction" },
+          presentation: COMPACTION_PRESENTATION,
+          noTurnFallback: noTurnFallbackFor(rawEvent),
+        },
+      );
     }
     const failure = agentCompactionFailure(status, error || undefined);
     if (status !== "completed" && failure === undefined) {
@@ -748,6 +767,35 @@ export function createAcpDeltaTranslator(
     const rawEvent = updateEnvelope(context, update);
 
     switch (update.sessionUpdate) {
+      case "user_message_chunk": {
+        const parsed = acpUserMessageChunkUpdateSchema.safeParse(update);
+        const text = parsed.success
+          ? extractAcpContentText(parsed.data.content)
+          : undefined;
+        if (text === undefined) {
+          return suppressedUnhandled(rawEvent);
+        }
+        const messageId =
+          isJsonObject(update) && typeof update["messageId"] === "string"
+            ? update["messageId"]
+            : undefined;
+        const deltas: ThreadDelta[] = [];
+        if (
+          pendingUserMessage.length > 0 &&
+          messageId !== undefined &&
+          pendingUserMessageId !== undefined &&
+          messageId !== pendingUserMessageId
+        ) {
+          deltas.push(...flushUserMessage());
+        }
+        if (pendingUserMessage.length === 0 && text.length > 0) {
+          deltas.push(closeThoughtStream(), closeAssistantStream());
+          pendingUserMessageId = messageId;
+        }
+        pendingUserMessage += text;
+        return deltas;
+      }
+
       case "agent_message_chunk": {
         const parsed = acpAgentMessageChunkUpdateSchema.safeParse(update);
         const text = parsed.success
@@ -757,6 +805,7 @@ export function createAcpDeltaTranslator(
           return suppressedUnhandled(rawEvent);
         }
         return [
+          ...flushUserMessage(),
           closeThoughtStream(),
           {
             kind: "item.textDelta",
@@ -777,6 +826,7 @@ export function createAcpDeltaTranslator(
           return suppressedUnhandled(rawEvent);
         }
         return [
+          ...flushUserMessage(),
           {
             kind: "item.textDelta",
             key: { channel: THOUGHT_STREAM_KEY },
@@ -793,7 +843,11 @@ export function createAcpDeltaTranslator(
           return suppressedUnhandled(rawEvent);
         }
         const event = withDialectIdentity(parsed.data);
-        const flush = [closeThoughtStream(), closeAssistantStream()];
+        const flush = [
+          ...flushUserMessage(),
+          closeThoughtStream(),
+          closeAssistantStream(),
+        ];
         const announcedKey = callKey(context, event.toolCallId);
         const bound = bindAnnouncedCall(context, event);
         if (bound !== undefined) {
@@ -950,6 +1004,7 @@ export function createAcpDeltaTranslator(
           }),
         );
         return [
+          ...flushUserMessage(),
           {
             kind: "item.close",
             key: { channel: PLAN_STEPS_CHANNEL },
