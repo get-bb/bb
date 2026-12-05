@@ -274,6 +274,67 @@ describe("RunTranslator", () => {
     ]);
   });
 
+  it("shows a compaction the run waits for while it runs, and any compaction once its summary is in place", () => {
+    const waited = translator();
+    waited.sync(view([], { run: { taskId: 10 } }));
+    const compacting = {
+      run: { taskId: 10 },
+      compactions: [{ taskId: 11, blocking: true }],
+    };
+    expect(summary(waited.sync(view([], compacting)))).toEqual(["item.open"]);
+    expect(waited.sync(view([], compacting))).toEqual([]);
+    const placed: TranscriptEntry = { id: 12, kind: "pi.compaction" };
+    expect(
+      summary(waited.sync(view([placed], { run: { taskId: 10 } }))),
+    ).toEqual(["item.close completed", "context.compacted"]);
+    expect(waited.sync(view([placed], { run: { taskId: 10 } }))).toEqual([]);
+
+    const behind = translator();
+    behind.sync(view([], { run: { taskId: 10 } }));
+    expect(
+      behind.sync(
+        view([], {
+          run: { taskId: 10 },
+          compactions: [{ taskId: 11, blocking: false }],
+        }),
+      ),
+    ).toEqual([]);
+    expect(
+      summary(
+        behind.finish(
+          view([assistant(12, 10, "Done", "stop"), { ...placed, id: 13 }]),
+          { status: "completed" },
+        ),
+      ),
+    ).toEqual([
+      "item.open message:10:0",
+      'item.textDelta message:10:0 "Done"',
+      'item.textClose message:10:0 "Done"',
+      "context.compacted",
+      "usage",
+      "contextWindow",
+      "turn.boundary completed",
+    ]);
+
+    const failed = translator();
+    failed.sync(view([], compacting));
+    expect(
+      summary(
+        failed.finish(view([], { run: { taskId: 10 } }), {
+          status: "failed",
+          message: "Compaction failed: overloaded",
+        }),
+      ),
+    ).toEqual(["item.close failed", "provider.error", "turn.boundary failed"]);
+
+    const earlier = translator();
+    expect(
+      summary(
+        earlier.sync(view([{ ...placed, id: 8 }], { run: { taskId: 10 } })),
+      ),
+    ).toEqual(["input.accepted", "turn.open"]);
+  });
+
   it("settles what a stopped run left open", () => {
     const run = translator();
     run.sync(

@@ -71,7 +71,7 @@ function turnParams(text: string, clientRequestId: string) {
   return {
     threadId: THREAD,
     providerThreadId: "",
-    input: [{ type: "text", text }],
+    input: [{ type: "text", text, mentions: [] }],
     clientRequestId,
     options: OPTIONS,
   } as never;

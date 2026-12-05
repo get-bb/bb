@@ -15,6 +15,7 @@ import {
   type Provider,
 } from "@earendil-works/pi-ai/models";
 import type { ModelRef } from "@earendil-works/pi-durable";
+import { askingLongestCache, type PayloadHook } from "./cache-lifetimes.js";
 import {
   ECHO_CONTEXT_WINDOW,
   ECHO_MODEL_ID,
@@ -191,21 +192,21 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
   }
 
   type StreamName = "stream" | "streamSimple";
+  interface StreamOptions {
+    signal?: AbortSignal;
+    onPayload?: PayloadHook;
+  }
   type InnerStream = (
     model: Model<Api>,
     context: never,
-    options?: { signal?: AbortSignal },
+    options?: StreamOptions,
   ) => AsyncIterable<AssistantMessageEvent> & {
     result(): Promise<AssistantMessage>;
   };
 
   function guarded(name: StreamName) {
     const make = inner[name].bind(inner) as unknown as InnerStream;
-    return (
-      model: Model<Api>,
-      context: never,
-      options?: { signal?: AbortSignal },
-    ) => {
+    return (model: Model<Api>, context: never, options?: StreamOptions) => {
       if (model.provider === ECHO_PROVIDER) {
         return make(model, context, options);
       }
@@ -222,7 +223,10 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
             fail(problem);
             return;
           }
-          const made = make(model, context, options);
+          const made = make(model, context, {
+            ...options,
+            onPayload: askingLongestCache(options?.onPayload),
+          });
           for await (const event of made) {
             if (event.type === "error") {
               const error = withAdvice(model, event.error);
@@ -358,7 +362,10 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
 
     contextWindowOf(ref) {
       if (ref.provider === ECHO_PROVIDER) {
-        return ECHO_CONTEXT_WINDOW;
+        return (
+          inner.getModel(ref.provider, ref.modelId)?.contextWindow ??
+          ECHO_CONTEXT_WINDOW
+        );
       }
       sync();
       return inner.getModel(ref.provider, ref.modelId)?.contextWindow ?? null;
