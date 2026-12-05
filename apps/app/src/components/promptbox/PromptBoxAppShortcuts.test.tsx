@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerComposerPlugin } from "@/test/fixtures/composer-plugin";
 import { ComposerTestProviders } from "@/test/fixtures/composer-test-providers";
 import { defaultAppSettings, type AppShortcut } from "@bb/domain";
+import { resetKeyboardLayoutMapCache } from "@/lib/app-keybindings";
 import {
   AppCommandProvider,
   useAppCommandHandler,
@@ -106,6 +107,7 @@ function pressInEditor(
 }
 
 afterEach(() => {
+  resetKeyboardLayoutMapCache();
   cleanup();
   vi.restoreAllMocks();
   testState.calls.length = 0;
@@ -213,5 +215,135 @@ describe("prompt editor app shortcuts", () => {
 
     expect(testState.calls).toEqual([]);
     expect(event.defaultPrevented).toBe(false);
+  });
+
+  it("matches macOS Russian Cmd+Option+S in the composer instead of letting Undo run", async () => {
+    const platformSpy = vi
+      .spyOn(window.navigator, "platform", "get")
+      .mockReturnValue("MacIntel");
+    const originalKeyboard = Object.getOwnPropertyDescriptor(
+      navigator,
+      "keyboard",
+    );
+    try {
+      testState.sidebarShortcut = {
+        key: "s",
+        mod: true,
+        meta: false,
+        control: false,
+        alt: true,
+        shift: false,
+      };
+      const editor = renderComposer();
+
+      const withoutLayoutMap = pressInEditor(editor, {
+        code: "KeyS",
+        key: "z",
+        metaKey: true,
+        altKey: true,
+      });
+
+      expect(testState.calls).toEqual(["sidebar.toggle"]);
+      expect(withoutLayoutMap.defaultPrevented).toBe(true);
+
+      testState.calls.length = 0;
+      Object.defineProperty(navigator, "keyboard", {
+        value: {
+          getLayoutMap: async () => new Map([["KeyS", "s"]]),
+        },
+        configurable: true,
+      });
+      cleanup();
+      const editorWithMap = renderComposer();
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      const withFallbackMap = pressInEditor(editorWithMap, {
+        code: "KeyS",
+        key: "z",
+        metaKey: true,
+        altKey: true,
+      });
+
+      expect(testState.calls).toEqual(["sidebar.toggle"]);
+      expect(withFallbackMap.defaultPrevented).toBe(true);
+
+      testState.calls.length = 0;
+      Object.defineProperty(navigator, "keyboard", {
+        value: {
+          getLayoutMap: async () => new Map([["KeyV", "k"]]),
+        },
+        configurable: true,
+      });
+      testState.sidebarShortcut = {
+        key: "k",
+        mod: true,
+        meta: false,
+        control: false,
+        alt: true,
+        shift: false,
+      };
+      cleanup();
+      const dvorakEditor = renderComposer();
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      const dvorakEvent = pressInEditor(dvorakEditor, {
+        code: "KeyV",
+        key: "\u02da",
+        metaKey: true,
+        altKey: true,
+      });
+
+      expect(testState.calls).toEqual(["sidebar.toggle"]);
+      expect(dvorakEvent.defaultPrevented).toBe(true);
+
+      testState.calls.length = 0;
+      let activeMap = new Map([["KeyQ", "q"]]);
+      Object.defineProperty(navigator, "keyboard", {
+        value: {
+          getLayoutMap: async () => activeMap,
+        },
+        configurable: true,
+      });
+      testState.sidebarShortcut = {
+        key: "a",
+        mod: true,
+        meta: false,
+        control: false,
+        alt: true,
+        shift: false,
+      };
+      cleanup();
+      const azertyEditor = renderComposer();
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      activeMap = new Map([["KeyQ", "a"]]);
+      window.dispatchEvent(new Event("focus"));
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      const azertyEvent = pressInEditor(azertyEditor, {
+        code: "KeyQ",
+        key: "\u00e6",
+        metaKey: true,
+        altKey: true,
+      });
+
+      expect(testState.calls).toEqual(["sidebar.toggle"]);
+      expect(azertyEvent.defaultPrevented).toBe(true);
+    } finally {
+      platformSpy.mockRestore();
+      if (originalKeyboard) {
+        Object.defineProperty(navigator, "keyboard", originalKeyboard);
+      } else {
+        Reflect.deleteProperty(navigator, "keyboard");
+      }
+    }
   });
 });

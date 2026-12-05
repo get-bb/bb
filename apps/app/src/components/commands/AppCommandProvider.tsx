@@ -27,12 +27,16 @@ import { usePluginCommandBindings } from "@/hooks/usePluginCommandBindings";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { getBbDesktopInfo } from "@/lib/bb-desktop";
 import {
+  appShortcutKeyOptions,
   browserPlatform,
+  getCachedKeyboardLayoutMap,
   isAppCommandWhenSatisfied,
   isEditableKeyboardTarget,
   isTypeaheadKeyboardTarget,
   matchesAppCommandContext,
   presentAppShortcut,
+  refreshKeyboardLayoutMap,
+  subscribeKeyboardLayoutMap,
   type AppShortcutPresentation,
 } from "@/lib/app-keybindings";
 
@@ -381,6 +385,7 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
         return null;
       }
       const isMac = isMacKeyboardPlatform(browserPlatform());
+      const shortcutOptions = appShortcutKeyOptions();
       for (let index = keybindings.length - 1; index >= 0; index -= 1) {
         const candidate = keybindings[index];
         if (
@@ -390,7 +395,7 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
             isDesktop,
             platform: browserPlatform(),
           }) &&
-          matchesAppShortcut(event, candidate.shortcut, isMac)
+          matchesAppShortcut(event, candidate.shortcut, isMac, shortcutOptions)
         ) {
           return candidate.command;
         }
@@ -410,6 +415,7 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
       const bindings = keybindingsRef.current;
       let context: AppCommandContext | null = null;
       const isMac = isMacKeyboardPlatform(browserPlatform());
+      const shortcutOptions = appShortcutKeyOptions();
       for (let index = bindings.length - 1; index >= 0; index -= 1) {
         const binding = bindings[index];
         if (!binding) continue;
@@ -421,7 +427,10 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
         ) {
           continue;
         }
-        if (!matchesAppShortcut(event, binding.shortcut, isMac)) continue;
+        if (
+          !matchesAppShortcut(event, binding.shortcut, isMac, shortcutOptions)
+        )
+          continue;
         if (context === null) context = currentContext(event.target);
         if (
           !matchesAppCommandContext(binding, context, focusedPluginPageId())
@@ -438,9 +447,30 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
     [currentContext, dispatch, focusedPluginPageId, isDesktop],
   );
 
+  useEffect(() => subscribeKeyboardLayoutMap(), []);
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      handleKeyboardEvent(event);
+      const handled = handleKeyboardEvent(event);
+      if (
+        !handled &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        event.code &&
+        event.key.length === 1 &&
+        /^[a-z0-9]$/iu.test(event.key)
+      ) {
+        const layoutMap = getCachedKeyboardLayoutMap();
+        const expected = layoutMap?.get(event.code);
+        if (
+          layoutMap === undefined ||
+          (expected !== undefined &&
+            expected.toLowerCase() !== event.key.toLowerCase())
+        ) {
+          void refreshKeyboardLayoutMap();
+        }
+      }
     };
     const handlePaneNavigation = (event: KeyboardEvent) => {
       if (
