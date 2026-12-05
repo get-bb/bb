@@ -1046,7 +1046,6 @@ describe("third-party marketplaces", () => {
       rootDir: "/managed/notes",
       version: "1.2.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
     expect(await catalog.search("notes")).toMatchObject([
       {
@@ -1210,7 +1209,6 @@ describe("third-party marketplaces", () => {
       rootDir: "/plugins/notes",
       version: "1.0.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
 
     const removed = await catalog.removeMarketplace("acme-plugins");
@@ -1229,7 +1227,6 @@ describe("third-party marketplaces", () => {
       sourceGitResolvedTag: "notes/v1.0.0",
       gitResolvedCommit: "a".repeat(40),
       enabled: true,
-      removedAt: null,
     });
   });
 

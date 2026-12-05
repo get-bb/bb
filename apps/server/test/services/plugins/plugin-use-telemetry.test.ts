@@ -27,7 +27,6 @@ function arrange(enabled = true) {
       rootDir: `/plugins/${id}`,
       version: "1.0.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
   install("workflows", {
     kind: "catalog",

@@ -3,6 +3,7 @@ import { createConnection, migrate } from "../src/index.js";
 import {
   dropPluginFailureLabelColumns,
   dropAccessCredentialsTable,
+  rewindPluginSourceInstalls,
   dropPluginMarketplaceEnabledColumn,
   rewindMachineTeardownRecoveryColumns,
   dropEnvironmentHoldColumns,
@@ -31,6 +32,7 @@ function databaseBeforeHandoff(
   dropServerAccessRouteTables(db);
   dropPluginFailureLabelColumns(db);
   rewindMachineTeardownRecoveryColumns(db);
+  rewindPluginSourceInstalls(db);
   dropAccessCredentialsTable(db);
   dropPluginMarketplaceEnabledColumn(db);
   dropQueuedMessageRecheckAtColumn(db);

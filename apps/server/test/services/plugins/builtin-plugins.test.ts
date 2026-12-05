@@ -14,11 +14,12 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  getInstalledPluginRegistration,
+  getInstalledPlugin,
   getPluginSettingsValues,
   listPluginSchedules,
   setPluginSettingsValues,
   upsertPluginSchedule,
+  upsertPluginSourceInstall,
   type DbConnection,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
@@ -63,6 +64,29 @@ function loadCount(): number {
 
 function packagedLoadCount(): number {
   return (globals.__packagedBuiltinLoads as number | undefined) ?? 0;
+}
+
+async function writeTeamNotesPlugin(workDir: string): Promise<string> {
+  const teamRoot = join(workDir, "bb-plugin-team-notes");
+  await mkdir(teamRoot, { recursive: true });
+  await writeFile(
+    join(teamRoot, "package.json"),
+    JSON.stringify({
+      name: "bb-plugin-team-notes",
+      version: "0.1.0",
+      bb: {
+        name: "Team notes",
+        description: "Installed by another source.",
+        branding: { icon: "Zap" },
+        server: "./server.ts",
+      },
+    }),
+  );
+  await writeFile(
+    join(teamRoot, "server.ts"),
+    "export default function plugin() {}",
+  );
+  return teamRoot;
 }
 
 async function writePackagedBuiltinSource(
@@ -295,6 +319,7 @@ describe("builtin plugin reconciliation", () => {
         isOrphanedBuiltin: false,
         sourceDisplay: "builtin · builtin-fixture",
         sourceNotice: null,
+        offeredBy: { sourceId: "bb", sourceName: "bb", installedBy: "source" },
         updateState: {},
         icon: "EditFile",
         enabled: true,
@@ -302,14 +327,12 @@ describe("builtin plugin reconciliation", () => {
       },
     ]);
     expect(loadCount()).toBe(1);
-    expect(getInstalledPluginRegistration(db, "builtin-fixture")).toMatchObject(
-      {
-        provenance: "builtin",
-        sourceKind: "builtin",
-        sourceBuiltinName: "fixture",
-        normalizationVersion: 1,
-      },
-    );
+    expect(getInstalledPlugin(db, "builtin-fixture")).toMatchObject({
+      provenance: "builtin",
+      sourceKind: "builtin",
+      sourceBuiltinName: "fixture",
+      normalizationVersion: 1,
+    });
   });
 
   it("removes a builtin and its data once bb no longer bundles it", async () => {
@@ -333,9 +356,7 @@ describe("builtin plugin reconciliation", () => {
     await service.start();
 
     expect(service.list()).toEqual([]);
-    expect(
-      getInstalledPluginRegistration(db, "builtin-fixture"),
-    ).toBeUndefined();
+    expect(getInstalledPlugin(db, "builtin-fixture")).toBeUndefined();
     expect(getPluginSettingsValues(db, "builtin-fixture")).toEqual({});
     expect(listPluginSchedules(db, "builtin-fixture")).toEqual([]);
     await expect(stat(secretsDir)).rejects.toThrow();
@@ -373,16 +394,12 @@ describe("builtin plugin reconciliation", () => {
     try {
       service = createService({ db, dataDir, includeBuiltin: false });
       await expect(service.start()).rejects.toThrow("secret removal failed");
-      expect(
-        getInstalledPluginRegistration(db, "builtin-fixture"),
-      ).toBeDefined();
+      expect(getInstalledPlugin(db, "builtin-fixture")).toBeDefined();
       expect(await readFile(join(secretsDir, "token"), "utf8")).toBe("secret");
 
       service = createService({ db, dataDir, includeBuiltin: false });
       await service.start();
-      expect(
-        getInstalledPluginRegistration(db, "builtin-fixture"),
-      ).toBeUndefined();
+      expect(getInstalledPlugin(db, "builtin-fixture")).toBeUndefined();
       await expect(stat(secretsDir)).rejects.toThrow();
     } finally {
       vi.mocked(rm).mockImplementation(actual.rm);
@@ -393,64 +410,56 @@ describe("builtin plugin reconciliation", () => {
     const sha = "0123456789abcdef0123456789abcdef01234567";
     const legacyRoot = join(workDir, "missing-legacy-root");
     const legacyRows = [
-      ["legacy-path", `path:${fixtureRoot}`, 1, 101],
-      ["legacy-builtin", "builtin:fixture", 0, 102],
-      ["legacy-npm", "npm:bb-plugin-legacy@1.2.3", 1, 103],
-      ["legacy-git", `git:github.com/acme/bb-plugin-legacy@${sha}`, 0, 104],
+      ["legacy-path", `path:${fixtureRoot}`, 1],
+      ["legacy-builtin", "builtin:fixture", 0],
+      ["legacy-npm", "npm:bb-plugin-legacy@1.2.3", 1],
+      ["legacy-git", `git:github.com/acme/bb-plugin-legacy@${sha}`, 0],
     ] as const;
     const insert = db.$client.prepare(
       `INSERT INTO plugins
-       (id, source, root_dir, version, enabled, removed_at, installed_at, updated_at)
-       VALUES (?, ?, ?, '0.1.0', ?, ?, 10, 20)`,
+       (id, source, root_dir, version, enabled, installed_at, updated_at)
+       VALUES (?, ?, ?, '0.1.0', ?, 10, 20)`,
     );
-    for (const [id, source, enabled, removedAt] of legacyRows) {
-      insert.run(id, source, legacyRoot, enabled, removedAt);
+    for (const [id, source, enabled] of legacyRows) {
+      insert.run(id, source, legacyRoot, enabled);
     }
 
     service = createService({ db, dataDir: join(workDir, "data") });
     await service.start();
 
-    expect(getInstalledPluginRegistration(db, "legacy-path")).toMatchObject({
+    expect(getInstalledPlugin(db, "legacy-path")).toMatchObject({
       enabled: true,
-      removedAt: 101,
       provenance: "direct",
       sourceKind: "path",
       sourcePath: fixtureRoot,
       normalizationVersion: 1,
     });
-    expect(getInstalledPluginRegistration(db, "legacy-builtin")).toMatchObject({
+    expect(getInstalledPlugin(db, "legacy-builtin")).toMatchObject({
       enabled: false,
-      removedAt: 102,
       provenance: "builtin",
       sourceKind: "builtin",
       sourceBuiltinName: "fixture",
     });
-    expect(getInstalledPluginRegistration(db, "legacy-npm")).toMatchObject({
+    expect(getInstalledPlugin(db, "legacy-npm")).toMatchObject({
       enabled: true,
-      removedAt: 103,
       sourceKind: "npm",
       sourceNpmPackage: "bb-plugin-legacy",
       sourceNpmRequestedSpec: "1.2.3",
       npmResolvedVersion: "1.2.3",
     });
-    expect(getInstalledPluginRegistration(db, "legacy-git")).toMatchObject({
+    expect(getInstalledPlugin(db, "legacy-git")).toMatchObject({
       enabled: false,
-      removedAt: 104,
       sourceKind: "git",
       sourceGitUrl: "https://github.com/acme/bb-plugin-legacy",
       sourceGitRequestedRef: sha,
       gitResolvedCommit: sha,
     });
 
-    const once = legacyRows.map(([id]) =>
-      getInstalledPluginRegistration(db, id),
-    );
+    const once = legacyRows.map(([id]) => getInstalledPlugin(db, id));
     await service.stop();
     service = createService({ db, dataDir: join(workDir, "data") });
     await service.start();
-    expect(
-      legacyRows.map(([id]) => getInstalledPluginRegistration(db, id)),
-    ).toEqual(once);
+    expect(legacyRows.map(([id]) => getInstalledPlugin(db, id))).toEqual(once);
   });
 
   it("keeps an offline legacy git ref unclassified", async () => {
@@ -470,9 +479,7 @@ describe("builtin plugin reconciliation", () => {
     service = createService({ db, dataDir: join(workDir, "data") });
     await service.start();
 
-    expect(
-      getInstalledPluginRegistration(db, "legacy-offline-tag"),
-    ).toMatchObject({
+    expect(getInstalledPlugin(db, "legacy-offline-tag")).toMatchObject({
       normalizationVersion: 1,
       sourceGitRequestedRef: "v1.0.0",
       sourceGitRefKind: null,
@@ -648,7 +655,55 @@ describe("builtin plugin reconciliation", () => {
     ]);
   });
 
-  it("keeps a builtin tombstoned after remove and restart", async () => {
+  it("leaves plugins another source installed alone when only bb's built-ins reconcile", async () => {
+    const teamRoot = await writeTeamNotesPlugin(workDir);
+    service = createService({ db, dataDir: join(workDir, "data") });
+    await service.start();
+    await service.installPath(teamRoot);
+    upsertPluginSourceInstall(db, {
+      pluginId: "team-notes",
+      sourceId: "team",
+      sourceName: "Team",
+      installedBy: "source",
+      updatedAt: 1,
+    });
+    await service.stop();
+
+    service = createService({ db, dataDir: join(workDir, "data") });
+    await service.start();
+
+    expect(service.list()).toMatchObject([
+      { id: "builtin-fixture", offeredBy: { sourceId: "bb" } },
+      {
+        id: "team-notes",
+        status: "running",
+        offeredBy: { sourceId: "team", installedBy: "source" },
+      },
+    ]);
+  });
+
+  it("forgets the source that installed a plugin once the user reinstalls it from their own source", async () => {
+    const teamRoot = await writeTeamNotesPlugin(workDir);
+    service = createService({ db, dataDir: join(workDir, "data") });
+    await service.start();
+    await service.installPath(teamRoot);
+    upsertPluginSourceInstall(db, {
+      pluginId: "team-notes",
+      sourceId: "team",
+      sourceName: "Team",
+      installedBy: "source",
+      updatedAt: 1,
+    });
+
+    await service.installPath(teamRoot);
+
+    expect(service.list()).toMatchObject([
+      { id: "builtin-fixture" },
+      { id: "team-notes", status: "running", offeredBy: null },
+    ]);
+  });
+
+  it("keeps a removed builtin removed across restarts until the user installs it again", async () => {
     service = createService({ db, dataDir: join(workDir, "data") });
     await service.start();
 
@@ -661,6 +716,22 @@ describe("builtin plugin reconciliation", () => {
 
     expect(service.list()).toEqual([]);
     expect(loadCount()).toBe(1);
+
+    await service.install("builtin:fixture", { kind: "root" });
+    await service.stop();
+    service = createService({
+      db,
+      dataDir: join(workDir, "data"),
+      defaultEnabled: false,
+    });
+    await service.start();
+    expect(service.list()).toMatchObject([
+      {
+        id: "builtin-fixture",
+        enabled: true,
+        offeredBy: { sourceId: "bb", installedBy: "user" },
+      },
+    ]);
   });
 
   it("refreshes the builtin row when the bundled package version changes", async () => {

@@ -63,7 +63,7 @@ Returns: `TOutput extends null | undefined ? TOutput : TOutput extends object & 
 }
 ```
 
-Returns: `{ id: string; source: string; rootDir: string; version: string; provenance: "builtin" | "direct" | "catalog"; isOrphanedBuiltin: boolean; publisherLabel: string | null; sourceDisplay: string; sourceNotice: string | null; updateState: { outcome?: "current" | "unavailable" | "update-available" | "pin…`
+Returns: `{ id: string; source: string; rootDir: string; version: string; provenance: "builtin" | "direct" | "catalog"; isOrphanedBuiltin: boolean; offeredBy: { sourceId: string; sourceName: string; installedBy: "source" | "user"; } | null; publisherLabel: string | null; sourceDisplay: string; sourceNotice: …`
 
 ## plugins.catalog.installPlan
 
@@ -156,7 +156,7 @@ Returns: `{ id: string; outcome: "current" | "unavailable" | "update-available" 
 }
 ```
 
-Returns: `{ id: string; source: string; rootDir: string; version: string; provenance: "builtin" | "direct" | "catalog"; isOrphanedBuiltin: boolean; publisherLabel: string | null; sourceDisplay: string; sourceNotice: string | null; updateState: { outcome?: "current" | "unavailable" | "update-available" | "pin…`
+Returns: `{ id: string; source: string; rootDir: string; version: string; provenance: "builtin" | "direct" | "catalog"; isOrphanedBuiltin: boolean; offeredBy: { sourceId: string; sourceName: string; installedBy: "source" | "user"; } | null; publisherLabel: string | null; sourceDisplay: string; sourceNotice: …`
 
 ## plugins.enable
 
@@ -168,7 +168,7 @@ Returns: `{ id: string; source: string; rootDir: string; version: string; proven
 }
 ```
 
-Returns: `{ id: string; source: string; rootDir: string; version: string; provenance: "builtin" | "direct" | "catalog"; isOrphanedBuiltin: boolean; publisherLabel: string | null; sourceDisplay: string; sourceNotice: string | null; updateState: { outcome?: "current" | "unavailable" | "update-available" | "pin…`
+Returns: `{ id: string; source: string; rootDir: string; version: string; provenance: "builtin" | "direct" | "catalog"; isOrphanedBuiltin: boolean; offeredBy: { sourceId: string; sourceName: string; installedBy: "source" | "user"; } | null; publisherLabel: string | null; sourceDisplay: string; sourceNotice: …`
 
 ## plugins.experimental_discoverRpc
 
@@ -291,7 +291,7 @@ Returns: `{ requested: string; resolved: string; engines: { bb?: string | undefi
 }
 ```
 
-Returns: `{ id: string; source: string; rootDir: string; version: string; provenance: "builtin" | "direct" | "catalog"; isOrphanedBuiltin: boolean; publisherLabel: string | null; sourceDisplay: string; sourceNotice: string | null; updateState: { outcome?: "current" | "unavailable" | "update-available" | "pin…`
+Returns: `{ id: string; source: string; rootDir: string; version: string; provenance: "builtin" | "direct" | "catalog"; isOrphanedBuiltin: boolean; offeredBy: { sourceId: string; sourceName: string; installedBy: "source" | "user"; } | null; publisherLabel: string | null; sourceDisplay: string; sourceNotice: …`
 
 ## plugins.installJobs.cancel
 
@@ -337,7 +337,7 @@ Returns: `({ state: "queued"; id: string; target: { kind: "catalog"; entryId: st
 }
 ```
 
-Returns: `{ plugins: { id: string; source: string; rootDir: string; version: string; provenance: "builtin" | "direct" | "catalog"; isOrphanedBuiltin: boolean; publisherLabel: string | null; sourceDisplay: string; sourceNotice: string | null; updateState: { outcome?: "current" | "unavailable" | "update-availa…`
+Returns: `{ plugins: { id: string; source: string; rootDir: string; version: string; provenance: "builtin" | "direct" | "catalog"; isOrphanedBuiltin: boolean; offeredBy: { sourceId: string; sourceName: string; installedBy: "source" | "user"; } | null; publisherLabel: string | null; sourceDisplay: string; sou…`
 
 ## plugins.listUpdateResults
 
@@ -421,7 +421,7 @@ Returns: `{ name: string; displayName: string; description: string | null; offic
 }
 ```
 
-Returns: `{ ok: true; plugins: { id: string; source: string; rootDir: string; version: string; provenance: "builtin" | "direct" | "catalog"; isOrphanedBuiltin: boolean; publisherLabel: string | null; sourceDisplay: string; sourceNotice: string | null; updateState: { outcome?: "current" | "unavailable" | "upd…`
+Returns: `{ ok: true; plugins: { id: string; source: string; rootDir: string; version: string; provenance: "builtin" | "direct" | "catalog"; isOrphanedBuiltin: boolean; offeredBy: { sourceId: string; sourceName: string; installedBy: "source" | "user"; } | null; publisherLabel: string | null; sourceDisplay: s…`
 
 ## plugins.remove
 

@@ -850,6 +850,11 @@ function printPlugin(plugin: PluginEntry): void {
   const detail = plugin.statusDetail ? `  (${plugin.statusDetail})` : "";
   console.log(`${plugin.id}@${plugin.version}  ${state}${detail}`);
   console.log(`  source: ${plugin.source}`);
+  if (plugin.offeredBy !== null) {
+    console.log(
+      `  offered by: ${plugin.offeredBy.sourceName} (${plugin.offeredBy.installedBy === "source" ? "installed automatically" : "installed by you"})`,
+    );
+  }
   if (plugin.sourceNotice !== null) {
     console.log(`  note: ${plugin.sourceNotice}`);
   }

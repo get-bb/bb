@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   createPluginArtifact,
   createPluginStateSnapshot,
-  getInstalledPluginRegistration,
+  getInstalledPlugin,
   listPluginArtifacts,
   upsertInstalledPlugin,
   type DbConnection,
@@ -73,7 +73,6 @@ function installGitRow(
     rootDir: args.rootDir,
     version: "1.0.0",
     enabled: true,
-    enabledFollowsDefault: false,
   });
 }
 
@@ -282,7 +281,6 @@ describe("plugin cache pruning", () => {
           rootDir,
           version: "1.0.0",
           enabled: true,
-          enabledFollowsDefault: false,
         });
         protectedRoots.push(rootDir);
       }
@@ -418,7 +416,7 @@ describe("git plugin cache lifecycle", () => {
   });
 
   function activeRoot(): string {
-    const registration = getInstalledPluginRegistration(db, "cached");
+    const registration = getInstalledPlugin(db, "cached");
     const artifact = listPluginArtifacts(db, "cached").find(
       (candidate) => candidate.id === registration?.activeArtifactId,
     );

@@ -10,6 +10,7 @@ import {
 } from "../src/index.js";
 import {
   dropPluginEnabledFollowsDefaultColumn,
+  rewindPluginSourceInstalls,
   dropIdleLifecycleIndexes,
   rewindThreadPruningWork,
   dropMarketplaceSourceGitSubdirectoryColumn,
@@ -105,6 +106,7 @@ describe.each(["project", "thread", "preference"] as const)(
           db.$client.exec("DROP TABLE ui_preference_defaults");
           dropIdleLifecycleIndexes(db);
           rewindThreadPruningWork(db);
+          rewindPluginSourceInstalls(db);
           dropPluginEnabledFollowsDefaultColumn(db);
           dropQueuedMessageEditHeldUntilColumn(db);
           dropMarketplaceSourceGitSubdirectoryColumn(db);

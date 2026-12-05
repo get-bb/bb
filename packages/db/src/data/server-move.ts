@@ -248,7 +248,6 @@ export function listPathInstalledPluginSources(
     .where(
       and(
         eq(installedPlugins.sourceKind, "path"),
-        isNull(installedPlugins.removedAt),
         isNotNull(installedPlugins.sourcePath),
       ),
     )

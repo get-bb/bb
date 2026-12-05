@@ -24,7 +24,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   deleteInstalledPlugin,
   getInstalledPlugin,
-  getInstalledPluginRegistration,
   listPluginArtifacts,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
@@ -525,9 +524,7 @@ describe("plugin install flows", () => {
         source,
         status: "running",
       });
-      expect(
-        getInstalledPluginRegistration(db, "default-branch"),
-      ).toMatchObject({
+      expect(getInstalledPlugin(db, "default-branch")).toMatchObject({
         sourceKind: "git",
         sourceGitUrl: repoDir,
         sourceGitRequestedRef: "HEAD",
@@ -564,7 +561,7 @@ describe("plugin install flows", () => {
         catalogMarketplaceName: "bb-community",
         status: "running",
       });
-      expect(getInstalledPluginRegistration(db, "catalog-git")).toMatchObject({
+      expect(getInstalledPlugin(db, "catalog-git")).toMatchObject({
         provenance: "catalog",
         catalogEntryId: "catalog-git-entry",
         catalogMarketplaceName: "bb-community",
@@ -627,7 +624,7 @@ describe("plugin install flows", () => {
           "u",
         ),
       );
-      expect(getInstalledPluginRegistration(db, "sdk-listed")).toBeUndefined();
+      expect(getInstalledPlugin(db, "sdk-listed")).toBeUndefined();
     });
 
     test("refuses a listed npm registry that is not a public https host", async ({
@@ -652,7 +649,7 @@ describe("plugin install flows", () => {
           }),
         ).rejects.toThrow(/marketplace/);
       }
-      expect(getInstalledPluginRegistration(db, "registry")).toBeUndefined();
+      expect(getInstalledPlugin(db, "registry")).toBeUndefined();
     });
 
     test("guards a listed npm registry while it resolves an install plan", async ({
@@ -712,7 +709,7 @@ describe("plugin install flows", () => {
         gitArtifactCacheDir(dataDir, localGitCachePath(repoDir), commit),
       );
       await stat(join(entry.rootDir, "package.json"));
-      expect(getInstalledPluginRegistration(db, "gitty")).toMatchObject({
+      expect(getInstalledPlugin(db, "gitty")).toMatchObject({
         provenance: "direct",
         sourceKind: "git",
         sourceGitUrl: repoDir,
@@ -747,7 +744,7 @@ describe("plugin install flows", () => {
 
       expect(entry).toMatchObject({ id: "ranger", status: "running" });
       expect(entry.sourceDisplay).toContain("tracks compatible");
-      expect(getInstalledPluginRegistration(db, "ranger")).toMatchObject({
+      expect(getInstalledPlugin(db, "ranger")).toMatchObject({
         sourceKind: "git",
         sourceGitUrl: repoDir,
         sourceGitRange: "^1.0.0",
@@ -780,17 +777,17 @@ describe("plugin install flows", () => {
       await expect(
         service.install(`git:${repoDir}@1.x`, { kind: "root" }),
       ).rejects.toThrow(/both a semver range and a branch/);
-      expect(getInstalledPluginRegistration(db, "ambiguous")).toBeUndefined();
+      expect(getInstalledPlugin(db, "ambiguous")).toBeUndefined();
 
       await service.install(`git:${repoDir}@semver:1.x`, { kind: "root" });
-      expect(getInstalledPluginRegistration(db, "ambiguous")).toMatchObject({
+      expect(getInstalledPlugin(db, "ambiguous")).toMatchObject({
         sourceGitRange: "1.x",
         sourceGitResolvedTag: "v1.0.0",
       });
       expect(await service.remove("ambiguous")).toBe(true);
 
       await service.install(`git:${repoDir}@ref:1.x`, { kind: "root" });
-      expect(getInstalledPluginRegistration(db, "ambiguous")).toMatchObject({
+      expect(getInstalledPlugin(db, "ambiguous")).toMatchObject({
         sourceGitRange: null,
         sourceGitRequestedRef: "1.x",
         sourceGitRefKind: "branch",
@@ -820,7 +817,7 @@ describe("plugin install flows", () => {
       await service.install(`git:${repoDir}@semver:prefixed/:^1.0.0`, {
         kind: "root",
       });
-      expect(getInstalledPluginRegistration(db, "prefixed")).toMatchObject({
+      expect(getInstalledPlugin(db, "prefixed")).toMatchObject({
         sourceGitRange: "^1.0.0",
         sourceGitTagPrefix: "prefixed/",
         sourceGitResolvedTag: "prefixed/v1.4.2",
@@ -854,14 +851,12 @@ describe("plugin install flows", () => {
         provenance: "catalog",
         status: "running",
       });
-      expect(getInstalledPluginRegistration(db, "catalog-range")).toMatchObject(
-        {
-          catalogEntryId: "catalog-range",
-          sourceGitRange: "^1.0.0",
-          sourceGitResolvedTag: "v1.3.0",
-          gitResolvedCommit: commit,
-        },
-      );
+      expect(getInstalledPlugin(db, "catalog-range")).toMatchObject({
+        catalogEntryId: "catalog-range",
+        sourceGitRange: "^1.0.0",
+        sourceGitResolvedTag: "v1.3.0",
+        gitResolvedCommit: commit,
+      });
     });
 
     test("refuses a git plugin that shadows a builtin after materialization", async ({
@@ -877,7 +872,7 @@ describe("plugin install flows", () => {
       await expect(
         service.install(`git:${repoDir}@main`, { kind: "root" }),
       ).rejects.toThrowError(/reserved by the bundled plugin.*builtin:connect/);
-      expect(getInstalledPluginRegistration(db, "connect")).toBeUndefined();
+      expect(getInstalledPlugin(db, "connect")).toBeUndefined();
     });
 
     test.for([40, 7])(
@@ -924,10 +919,7 @@ describe("plugin install flows", () => {
         .run("different-plugin", original.id);
 
       const reinstalled = await service.install(source, { kind: "root" });
-      const activeId = getInstalledPluginRegistration(
-        db,
-        "owner",
-      )?.activeArtifactId;
+      const activeId = getInstalledPlugin(db, "owner")?.activeArtifactId;
       expect(activeId).not.toBe(original.id);
       expect(reinstalled.status).toBe("running");
       expect(listPluginArtifacts(db, "owner")).toMatchObject([
@@ -1012,10 +1004,7 @@ describe("plugin install flows", () => {
         version: "0.1.0",
         status: "running",
       });
-      const registrationBefore = getInstalledPluginRegistration(
-        db,
-        "managed-frontend",
-      );
+      const registrationBefore = getInstalledPlugin(db, "managed-frontend");
       const artifactsBefore = listPluginArtifacts(db, "managed-frontend");
       expect(artifactsBefore).toHaveLength(1);
 
@@ -1029,7 +1018,7 @@ describe("plugin install flows", () => {
       await expect(service.install(source, { kind: "root" })).rejects.toThrow(
         "bb plugin update managed-frontend",
       );
-      expect(getInstalledPluginRegistration(db, "managed-frontend")).toEqual(
+      expect(getInstalledPlugin(db, "managed-frontend")).toEqual(
         registrationBefore,
       );
       expect(listPluginArtifacts(db, "managed-frontend")).toEqual(
@@ -1194,9 +1183,7 @@ describe("plugin install flows", () => {
         service.install(source, { kind: "root" }),
       ).rejects.toThrowError(/install refused.*requires bb >=0\.9\.0/u);
       expect(fixture.counters.materializationCount).toBe(clonesBefore);
-      expect(
-        getInstalledPluginRegistration(db, "cached-engine"),
-      ).toBeUndefined();
+      expect(getInstalledPlugin(db, "cached-engine")).toBeUndefined();
     });
 
     test.runIf(hasNpm)(
@@ -1429,7 +1416,7 @@ describe("plugin install flows", () => {
         );
         expect(entry.status).toBe("running");
         expect(existsSync(join(entry.rootDir, ".git"))).toBe(false);
-        expect(getInstalledPluginRegistration(db, "shallow")).toMatchObject({
+        expect(getInstalledPlugin(db, "shallow")).toMatchObject({
           gitResolvedCommit: commit,
         });
       });
@@ -1462,7 +1449,7 @@ describe("plugin install flows", () => {
         );
         expect(entry.status).toBe("running");
         expect(entry.version).toBe("0.1.0");
-        expect(getInstalledPluginRegistration(db, "fallback")).toMatchObject({
+        expect(getInstalledPlugin(db, "fallback")).toMatchObject({
           gitResolvedCommit: sha,
         });
       });
@@ -1523,17 +1510,15 @@ describe("plugin install flows", () => {
       );
       expect(alpha.rootDir).toBe(join(checkout, "plugins", "alpha"));
       expect(beta.rootDir).toBe(join(checkout, "plugins", "beta"));
-      expect(
-        getInstalledPluginRegistration(db, "collection-alpha"),
-      ).toMatchObject({
+      expect(getInstalledPlugin(db, "collection-alpha")).toMatchObject({
         sourceKind: "git",
         sourceGitUrl: repoDir,
         sourceGitSubdirectory: "plugins/alpha",
         gitResolvedCommit: commit,
       });
-      expect(
-        getInstalledPluginRegistration(db, "collection-beta"),
-      ).toMatchObject({ sourceGitSubdirectory: "plugins/beta" });
+      expect(getInstalledPlugin(db, "collection-beta")).toMatchObject({
+        sourceGitSubdirectory: "plugins/beta",
+      });
       expect(
         await readFile(join(alpha.rootDir, "dist", "server.js"), "utf8"),
       ).toBe(alphaBundle);
@@ -1611,9 +1596,7 @@ describe("plugin install flows", () => {
       });
 
       expect(beta.status).toBe("running");
-      expect(
-        getInstalledPluginRegistration(db, "collection-beta"),
-      ).toMatchObject({
+      expect(getInstalledPlugin(db, "collection-beta")).toMatchObject({
         sourceGitSubdirectory: "plugins/beta",
         gitResolvedCommit: commit,
       });
@@ -2128,9 +2111,7 @@ describe("plugin install flows", () => {
 
       const betaRoot = await realpath(join(repoDir, "plugins", "beta"));
       expect(entry.rootDir).toBe(betaRoot);
-      expect(
-        getInstalledPluginRegistration(db, "collection-beta"),
-      ).toMatchObject({
+      expect(getInstalledPlugin(db, "collection-beta")).toMatchObject({
         sourceKind: "path",
         sourcePath: betaRoot,
       });
@@ -2221,7 +2202,9 @@ describe("plugin install flows", () => {
           pluginId: "artifact-format",
           pluginVersion: "0.1.0",
         }),
-      ).toMatch(/unknown artifactFormatVersion 3.*supported values are 1 and 2/);
+      ).toMatch(
+        /unknown artifactFormatVersion 3.*supported values are 1 and 2/,
+      );
     });
   });
 
@@ -2364,7 +2347,7 @@ describe("plugin install flows", () => {
           await expect(
             stat(join(prefix, "package-lock.json")),
           ).rejects.toThrow();
-          expect(getInstalledPluginRegistration(db, "npmhero")).toMatchObject({
+          expect(getInstalledPlugin(db, "npmhero")).toMatchObject({
             provenance: "direct",
             sourceKind: "npm",
             sourceNpmPackage: name,
@@ -2381,7 +2364,7 @@ describe("plugin install flows", () => {
             error: expect.stringContaining("pinned by its source intent"),
           });
           expect(tarballRequests).toBe(1);
-          expect(getInstalledPluginRegistration(db, "npmhero")).toMatchObject({
+          expect(getInstalledPlugin(db, "npmhero")).toMatchObject({
             source,
             sourceNpmRequestedSpec: version,
             sourceNpmSpecKind: "exact",
@@ -2427,7 +2410,7 @@ describe("plugin install flows", () => {
     await expect(
       service.install("npm:bb-plugin-connect@1.2.3", { kind: "root" }),
     ).rejects.toThrowError(/reserved by the bundled plugin.*builtin:connect/);
-    expect(getInstalledPluginRegistration(db, "connect")).toBeUndefined();
+    expect(getInstalledPlugin(db, "connect")).toBeUndefined();
   });
 
   test("refuses a path plugin whose manifest id shadows a builtin", async ({
@@ -2440,7 +2423,7 @@ describe("plugin install flows", () => {
     await expect(service.installPath(rootDir)).rejects.toThrowError(
       /reserved by the bundled plugin.*builtin:connect/,
     );
-    expect(getInstalledPluginRegistration(db, "connect")).toBeUndefined();
+    expect(getInstalledPlugin(db, "connect")).toBeUndefined();
   });
 
   test("refuses a path plugin whose id uses the reserved bb-- prefix", async ({
@@ -2453,7 +2436,7 @@ describe("plugin install flows", () => {
     await expect(service.installPath(rootDir)).rejects.toThrowError(
       /ids starting with "bb--" are reserved/,
     );
-    expect(getInstalledPluginRegistration(db, "bb--notes")).toBeUndefined();
+    expect(getInstalledPlugin(db, "bb--notes")).toBeUndefined();
   });
 
   test("refuses an npm package whose derived id uses the reserved bb-- prefix before install", async ({
@@ -2478,7 +2461,7 @@ describe("plugin install flows", () => {
       await expect(service.installPath(rootDir)).rejects.toThrowError(
         /reserves for its own folders under plugins\//,
       );
-      expect(getInstalledPluginRegistration(db, id)).toBeUndefined();
+      expect(getInstalledPlugin(db, id)).toBeUndefined();
       await expect(
         stat(join(dataDir, "plugins", id, "logs")),
       ).rejects.toMatchObject({ code: "ENOENT" });

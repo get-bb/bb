@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { DbConnection, DbQueryConnection } from "../connection.js";
 import { installedPlugins, pluginArtifacts } from "../schema.js";
 
@@ -86,8 +86,6 @@ export interface InstalledPluginRow {
   rootDir: string;
   version: string;
   enabled: boolean;
-  enabledFollowsDefault: boolean;
-  removedAt: number | null;
   installedAt: number;
   updatedAt: number;
 }
@@ -103,7 +101,6 @@ export interface UpsertInstalledPluginInput {
   rootDir: string;
   version: string;
   enabled: boolean;
-  enabledFollowsDefault: boolean;
 }
 
 export interface LegacyInstalledPluginRegistration {
@@ -129,7 +126,7 @@ type NormalizeLegacyPluginSourceIntent =
 
 export type NormalizeLegacyInstalledPluginInput = Omit<
   UpsertInstalledPluginInput,
-  "exactResolution" | "sourceIntent" | "enabledFollowsDefault"
+  "exactResolution" | "sourceIntent"
 > & {
   sourceIntent: NormalizeLegacyPluginSourceIntent;
   exactResolution: LegacyPluginExactResolution;
@@ -238,7 +235,6 @@ export function listInstalledPlugins(db: DbConnection): InstalledPluginRow[] {
       pluginArtifacts,
       eq(installedPlugins.activeArtifactId, pluginArtifacts.id),
     )
-    .where(isNull(installedPlugins.removedAt))
     .all()
     .map(({ plugin, artifactPath }) => ({
       ...plugin,
@@ -260,7 +256,7 @@ export function getInstalledPlugin(
       pluginArtifacts,
       eq(installedPlugins.activeArtifactId, pluginArtifacts.id),
     )
-    .where(and(eq(installedPlugins.id, id), isNull(installedPlugins.removedAt)))
+    .where(eq(installedPlugins.id, id))
     .get();
   if (result === undefined) return undefined;
   return {
@@ -270,13 +266,6 @@ export function getInstalledPlugin(
         ? result.artifactPath
         : result.plugin.rootDir,
   };
-}
-
-export function getInstalledPluginRegistration(
-  db: DbConnection,
-  id: string,
-): InstalledPluginRow | undefined {
-  return db.select().from(installedPlugins).where(eq(installedPlugins.id, id)).get();
 }
 
 export function listUnnormalizedPluginRegistrations(
@@ -325,9 +314,7 @@ export function upsertInstalledPlugin(
       rootDir: plugin.rootDir,
       version: plugin.version,
       enabled: plugin.enabled,
-      enabledFollowsDefault: plugin.enabledFollowsDefault,
       ...normalized,
-      removedAt: null,
       installedAt: now,
       updatedAt: now,
     })
@@ -338,9 +325,7 @@ export function upsertInstalledPlugin(
         rootDir: plugin.rootDir,
         version: plugin.version,
         enabled: plugin.enabled,
-        enabledFollowsDefault: plugin.enabledFollowsDefault,
         ...normalized,
-        removedAt: null,
         updatedAt: now,
       },
     })
@@ -361,7 +346,6 @@ export function listInstalledPluginsFromMarketplace(
       and(
         eq(installedPlugins.provenance, "catalog"),
         eq(installedPlugins.catalogMarketplaceName, marketplaceName),
-        isNull(installedPlugins.removedAt),
       ),
     )
     .all();
@@ -379,7 +363,7 @@ export function setInstalledPluginDirectProvenance(
       catalogMarketplaceName: null,
       updatedAt: Date.now(),
     })
-    .where(and(eq(installedPlugins.id, id), isNull(installedPlugins.removedAt)))
+    .where(eq(installedPlugins.id, id))
     .run();
   return result.changes > 0;
 }
@@ -391,7 +375,7 @@ export function setInstalledPluginEnabled(
 ): boolean {
   const result = db
     .update(installedPlugins)
-    .set({ enabled, enabledFollowsDefault: false, updatedAt: Date.now() })
+    .set({ enabled, updatedAt: Date.now() })
     .where(eq(installedPlugins.id, id))
     .run();
   return result.changes > 0;
@@ -411,7 +395,7 @@ export function setInstalledPluginUpdateState(
       updateStatusDetail: state.statusDetail,
       updatedAt: Date.now(),
     })
-    .where(and(eq(installedPlugins.id, id), isNull(installedPlugins.removedAt)))
+    .where(eq(installedPlugins.id, id))
     .run();
   return result.changes > 0;
 }
@@ -435,7 +419,7 @@ export function setInstalledPluginLastFailure(
       lastFailureLabel: failure.label,
       updatedAt: failure.at,
     })
-    .where(and(eq(installedPlugins.id, id), isNull(installedPlugins.removedAt)))
+    .where(eq(installedPlugins.id, id))
     .run();
   return result.changes > 0;
 }
@@ -458,7 +442,6 @@ export function setInstalledPluginSourceClassification(
       and(
         eq(installedPlugins.id, id),
         eq(installedPlugins.sourceKind, classification.kind),
-        isNull(installedPlugins.removedAt),
       ),
     )
     .run();
@@ -468,38 +451,6 @@ export function setInstalledPluginSourceClassification(
 export function deleteInstalledPlugin(db: DbConnection, id: string): boolean {
   const result = db
     .delete(installedPlugins)
-    .where(eq(installedPlugins.id, id))
-    .run();
-  return result.changes > 0;
-}
-
-export function restoreRemovedInstalledPlugin(
-  db: DbConnection,
-  id: string,
-): boolean {
-  const result = db
-    .update(installedPlugins)
-    .set({
-      enabled: true,
-      enabledFollowsDefault: false,
-      removedAt: null,
-      updatedAt: Date.now(),
-    })
-    .where(
-      and(eq(installedPlugins.id, id), isNotNull(installedPlugins.removedAt)),
-    )
-    .run();
-  return result.changes > 0;
-}
-
-export function markInstalledPluginRemoved(
-  db: DbConnection,
-  id: string,
-): boolean {
-  const now = Date.now();
-  const result = db
-    .update(installedPlugins)
-    .set({ enabled: false, removedAt: now, updatedAt: now })
     .where(eq(installedPlugins.id, id))
     .run();
   return result.changes > 0;

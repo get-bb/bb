@@ -19,6 +19,7 @@ const GUIDE: InstalledPlugin = {
   provenance: "builtin",
   publisherLabel: "BB Official",
   isOrphanedBuiltin: false,
+  offeredBy: null,
   sourceDisplay: "Included with BB",
   sourceNotice: null,
   updateState: {},

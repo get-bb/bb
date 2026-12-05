@@ -2,9 +2,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  deleteInstalledPlugin,
   getPluginMarketplace,
   listPluginMarketplaceIcons,
-  markInstalledPluginRemoved,
   upsertPluginMarketplace,
   upsertInstalledPlugin,
   type DbConnection,
@@ -178,7 +178,6 @@ describe("plugin catalog service", () => {
       rootDir: `/bundled/${args.name}`,
       version: "0.0.1",
       enabled: true,
-      enabledFollowsDefault: false,
     });
   }
 
@@ -278,7 +277,7 @@ describe("plugin catalog service", () => {
     registerInstalledOfficial({ pluginId: "simple-notes", name: "docs" });
     expect((await catalog.search("docs"))[0]?.installed).toBe(true);
 
-    markInstalledPluginRemoved(db, "simple-notes");
+    deleteInstalledPlugin(db, "simple-notes");
     expect((await catalog.search("docs"))[0]?.installed).toBe(false);
   });
 
@@ -1335,7 +1334,6 @@ describe("plugin catalog service", () => {
         rootDir: "/managed/thread-hover-cards",
         version: "0.1.0",
         enabled: true,
-        enabledFollowsDefault: false,
       });
       expect((await catalog.search("thread-hover-cards"))[0]?.installed).toBe(
         true,
@@ -1402,7 +1400,6 @@ describe("plugin catalog service", () => {
           rootDir: "/Users/me/git/thread-hover-cards",
           version: "0.1.0",
           enabled: true,
-          enabledFollowsDefault: false,
         });
         expect((await catalog.search("thread-hover-cards"))[0]).toMatchObject({
           installed,

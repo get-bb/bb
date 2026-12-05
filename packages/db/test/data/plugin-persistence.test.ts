@@ -3,7 +3,6 @@ import {
   createPluginArtifact,
   deletePluginArtifact,
   deleteInstalledPlugin,
-  getInstalledPluginRegistration,
   getInstalledPlugin,
   listPluginArtifacts,
   listPluginArtifactsAtOrUnderPath,
@@ -58,7 +57,6 @@ describe("normalized plugin persistence", () => {
       rootDir: "/plugins/linear",
       version: "1.2.3",
       enabled: true,
-      enabledFollowsDefault: false,
     };
     upsertInstalledPlugin(db, linearPlugin);
     createPluginArtifact(db, {
@@ -79,7 +77,7 @@ describe("normalized plugin persistence", () => {
       "/cache/artifact-1.tgz",
     );
 
-    expect(getInstalledPluginRegistration(db, "linear")).toMatchObject({
+    expect(getInstalledPlugin(db, "linear")).toMatchObject({
       provenance: "catalog",
       catalogEntryId: "linear",
       catalogMarketplaceName: "bb-community",
@@ -91,7 +89,7 @@ describe("normalized plugin persistence", () => {
     });
     expect(listPluginArtifacts(db, "linear")).toHaveLength(1);
     expect(deletePluginArtifact(db, "artifact-1")).toBe(true);
-    expect(getInstalledPluginRegistration(db, "linear")?.activeArtifactId).toBe(
+    expect(getInstalledPlugin(db, "linear")?.activeArtifactId).toBe(
       null,
     );
   });
@@ -128,7 +126,6 @@ describe("normalized plugin persistence", () => {
       rootDir: "/cache/repo/abcdef1234567",
       version: "1.4.2",
       enabled: true,
-      enabledFollowsDefault: false,
     };
     upsertInstalledPlugin(db, {
       ...common,
@@ -243,7 +240,6 @@ describe("normalized plugin persistence", () => {
       rootDir: "/cache/repo/abcdef1234567",
       version: "1.0.0",
       enabled: true,
-      enabledFollowsDefault: false,
     };
     upsertInstalledPlugin(db, retainedPlugin);
     createPluginArtifact(db, {

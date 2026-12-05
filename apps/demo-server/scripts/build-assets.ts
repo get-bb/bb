@@ -68,6 +68,7 @@ for (const id of ["navigation", "thread-list"]) {
     version: pkg.version,
     provenance: "builtin",
     isOrphanedBuiltin: false,
+    offeredBy: { sourceId: "bb", sourceName: "bb", installedBy: "source" },
     publisherLabel: "BB Official",
     sourceDisplay: "Built-in demo frontend",
     sourceNotice: null,

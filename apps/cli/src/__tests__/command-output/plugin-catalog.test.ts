@@ -81,6 +81,7 @@ const installedPlugin = {
   provenance: "catalog",
   isOrphanedBuiltin: false,
   catalogEntryId: "linear",
+  offeredBy: null,
   publisherLabel: "BB Community",
   sourceDisplay: "builtin · linear",
   sourceNotice: null,

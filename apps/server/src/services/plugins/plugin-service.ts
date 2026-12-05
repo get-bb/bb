@@ -69,14 +69,12 @@ import {
 } from "@bb/server-contract";
 import {
   claimPluginScheduledRun,
-  deleteAllPluginKvValues,
   deleteAllPluginSettings,
   deleteInstalledPlugin,
   deletePluginSchedules,
   forgetPluginProviders,
   getDisabledPluginProviderCatalog,
   getInstalledPlugin,
-  getInstalledPluginRegistration,
   getPluginSafeMode,
   getThread,
   getLatestThreadSequence,
@@ -88,13 +86,14 @@ import {
   listPluginMarketplaces,
   listPluginSchedules,
   listThreadPluginMetadataRows,
-  markInstalledPluginRemoved,
+  getPluginSourceInstall,
+  listPluginSourceInstalls,
+  type PluginSourceInstallRow,
+  recordUserPluginEnabledChoice,
+  recordUserPluginRemoval,
   recordPluginScheduleResult,
-  restoreRemovedInstalledPlugin,
   setDisabledPluginProviderCatalog,
-  getPluginSettingsValues,
   setInstalledPluginEnabled,
-  setPluginSettingsValues,
   setPluginSafeMode,
   type InstalledPluginRow,
   type PluginMarketplaceRow,
@@ -189,6 +188,8 @@ import {
   raceTimeout,
   settledWithin,
 } from "./plugin-time-box.js";
+import { builtinPluginOfferSource } from "./builtin-plugin-source.js";
+import { createPluginListReconciler } from "./plugin-list-reconciler.js";
 import {
   createPluginUpdates,
   parsePersistedUpdateEntry,
@@ -651,6 +652,18 @@ function normalizeMentionSearchItems(
   });
 }
 
+function installedPluginOfferedBy(
+  record: PluginSourceInstallRow | undefined,
+): InstalledPlugin["offeredBy"] {
+  return record === undefined
+    ? null
+    : {
+        sourceId: record.sourceId,
+        sourceName: record.sourceName,
+        installedBy: record.installedBy,
+      };
+}
+
 export function createPluginService(deps: PluginServiceDeps): PluginService {
   const logger = deps.logger;
   const installHandlerTimeoutMs = deps.installHandlerTimeoutMs ?? 30_000;
@@ -794,7 +807,6 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     pathSourceNotice,
     preservePathPluginsInside,
     provenanceForRow,
-    reconcileBundled,
     registerInstalled,
     registrationMatchesForActivation,
     refuseBuiltinShadow,
@@ -1118,6 +1130,12 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     const scheduleRows = listPluginSchedules(deps.db);
     const rows = listInstalledPlugins(deps.db);
     const catalogData = installedCatalogData(rows);
+    const offeredBy = new Map(
+      listPluginSourceInstalls(deps.db).map((record) => [
+        record.pluginId,
+        record,
+      ]),
+    );
     return rows
       .sort((a, b) => a.id.localeCompare(b.id))
       .map((row) => {
@@ -1144,6 +1162,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           ...(row.catalogMarketplaceName === null
             ? {}
             : { catalogMarketplaceName: row.catalogMarketplaceName }),
+          offeredBy: installedPluginOfferedBy(offeredBy.get(row.id)),
           publisherLabel: pluginPublisherLabel({
             sourceKind: row.sourceKind,
             provenance: row.provenance,
@@ -1396,53 +1415,59 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     }
   }
 
-  async function handOverRetiredBuiltins(): Promise<void> {
-    for (const retired of retiredBundledPlugins) {
-      const row = getInstalledPlugin(deps.db, retired.pluginId);
-      if (row === undefined || !isOrphanedBuiltinRow(row)) continue;
-      if (row.enabled) {
-        const stored = getPluginSettingsValues(deps.db, row.id);
-        const carried = Object.fromEntries(
-          retired.carriedSettings.flatMap((key) =>
-            Object.hasOwn(stored, key) ? [[key, stored[key]]] : [],
-          ),
-        );
-        if (Object.keys(carried).length > 0) {
-          setPluginSettingsValues(deps.db, retired.successorPluginId, carried);
-        }
-        const successor = getInstalledPluginRegistration(
-          deps.db,
-          retired.successorPluginId,
-        );
-        if (
-          successor?.removedAt !== null &&
-          successor?.removedAt !== undefined
-        ) {
-          restoreRemovedInstalledPlugin(deps.db, successor.id);
-        } else if (successor !== undefined && !successor.enabled) {
-          setInstalledPluginEnabled(deps.db, successor.id, true);
-        }
-      }
-      await deleteRemovedPluginData(row, new Set());
-      deleteAllPluginKvValues(deps.db, row.id);
-      deleteInstalledPlugin(deps.db, row.id);
-      logger.info(
-        row.enabled
-          ? `plugin ${row.id} retired; its settings moved to ${retired.successorPluginId}, which is now enabled`
-          : `plugin ${row.id} retired because bb no longer bundles ${row.source}`,
-      );
-    }
+  async function forgetLoadedPlugin(id: string): Promise<void> {
+    await withLifecycleLock(id, () => disposeOne(id));
+    statuses.delete(id);
+    handlerStats.delete(id);
+    registrationProblems.delete(id);
+    appBundles.delete(id);
+    brandingAssets.delete(id);
+    identities.delete(id);
   }
 
-  async function removeUnbundledBuiltins(): Promise<void> {
-    for (const row of listInstalledPlugins(deps.db)) {
-      if (!isOrphanedBuiltinRow(row)) continue;
-      await deleteRemovedPluginData(row, pluginProviderIds(row));
-      deleteInstalledPlugin(deps.db, row.id);
-      logger.info(
-        `plugin ${row.id} removed because bb no longer bundles ${row.source}; its settings, secrets, stored files, and schedules were deleted`,
-      );
+  async function removeInstalled(row: InstalledPluginRow): Promise<void> {
+    const providerIds = pluginProviderIds(row);
+    await forgetLoadedPlugin(row.id);
+    await deleteRemovedPluginData(row, providerIds);
+    deleteInstalledPlugin(deps.db, row.id);
+    const managedDir =
+      row.activeArtifactId === null && row.sourceKind === "git"
+        ? row.rootDir
+        : row.activeArtifactId === null &&
+            row.sourceKind === "npm" &&
+            row.sourceNpmPackage !== null &&
+            row.sourceNpmRequestedSpec !== null
+          ? npmInstallPrefix(
+              deps.dataDir,
+              row.sourceNpmPackage,
+              row.sourceNpmRequestedSpec || "latest",
+            )
+          : undefined;
+    if (managedDir !== undefined) {
+      await rm(managedDir, { recursive: true, force: true });
     }
+    await removeUnusedPluginArtifacts({
+      db: deps.db,
+      dataDir: deps.dataDir,
+      pluginId: row.id,
+      warn: (message) => logger.warn(message),
+    });
+  }
+
+  const pluginListReconciler = createPluginListReconciler({
+    deps,
+    emptyPluginUpdateState,
+    removeInstalled,
+    deleteRetiredPluginData: (row) => deleteRemovedPluginData(row, new Set()),
+  });
+
+  async function reconcileBuiltinPlugins(): Promise<void> {
+    await pluginListReconciler.reconcileBeforeLoad([
+      await builtinPluginOfferSource({
+        bundledPlugins,
+        retiredPlugins: retiredBundledPlugins,
+      }),
+    ]);
   }
 
   return {
@@ -1657,9 +1682,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           }
           await recoverIncompletePluginRollbacks();
         });
-        await handOverRetiredBuiltins();
-        await reconcileBundled();
-        await removeUnbundledBuiltins();
+        await reconcileBuiltinPlugins();
         await loadAll();
       } finally {
         loadPassActive = false;
@@ -1885,50 +1908,20 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     async remove(id) {
       return withPluginOperationLock(REGISTRATION_MUTATION_KEY, async () => {
         const row = getInstalledPlugin(deps.db, id);
-        const providerIds = row ? pluginProviderIds(row) : new Set<string>();
-        await withLifecycleLock(id, () => disposeOne(id));
-        statuses.delete(id);
-        handlerStats.delete(id);
-        registrationProblems.delete(id);
-        appBundles.delete(id);
-        brandingAssets.delete(id);
-        identities.delete(id);
-        const removed = row
-          ? row.sourceKind === "builtin"
-            ? markInstalledPluginRemoved(deps.db, id)
-            : deleteInstalledPlugin(deps.db, id)
-          : false;
-        if (removed && row) {
-          await deleteRemovedPluginData(row, providerIds);
-          logger.info(
-            `plugin ${id} removed from ${row.source}; its settings, secrets, stored files, and schedules were deleted`,
-          );
-          const managedDir =
-            row.activeArtifactId === null && row.sourceKind === "git"
-              ? row.rootDir
-              : row.activeArtifactId === null &&
-                  row.sourceKind === "npm" &&
-                  row.sourceNpmPackage !== null &&
-                  row.sourceNpmRequestedSpec !== null
-                ? npmInstallPrefix(
-                    deps.dataDir,
-                    row.sourceNpmPackage,
-                    row.sourceNpmRequestedSpec || "latest",
-                  )
-                : undefined;
-          if (managedDir !== undefined) {
-            await rm(managedDir, { recursive: true, force: true });
-          }
-          await removeUnusedPluginArtifacts({
-            db: deps.db,
-            dataDir: deps.dataDir,
-            pluginId: id,
-            warn: (message) => logger.warn(message),
-          });
+        if (row === undefined) {
+          await forgetLoadedPlugin(id);
+          await syncCliSkill();
+          notifyPluginsChanged();
+          return false;
         }
+        await removeInstalled(row);
+        recordUserPluginRemoval(deps.db, id, Date.now());
+        logger.info(
+          `plugin ${id} removed from ${row.source}; its settings, secrets, stored files, and schedules were deleted`,
+        );
         await syncCliSkill();
         notifyPluginsChanged();
-        return removed;
+        return true;
       });
     },
 
@@ -1984,6 +1977,9 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         const applied = await applyEnabled(id, enabled);
         if (applied === null) return undefined;
         if (!enabled) forgetPluginRecommendation(deps.db, id);
+        if (getPluginSourceInstall(deps.db, id) !== undefined) {
+          recordUserPluginEnabledChoice(deps.db, id, enabled, Date.now());
+        }
         await syncCliSkill();
         notifyPluginsChanged();
         const plugin = list().find((p) => p.id === id);

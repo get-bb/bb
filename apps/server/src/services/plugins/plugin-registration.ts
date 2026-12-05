@@ -13,11 +13,13 @@ import {
 } from "../threads/workspace-paths.js";
 import {
   getInstalledPlugin,
-  getInstalledPluginRegistration,
+  clearUserPluginChoices,
+  deletePluginSourceInstall,
   listUnnormalizedPluginRegistrations,
   normalizeInstalledPluginRegistration,
   setInstalledPluginSourceClassification,
   upsertInstalledPlugin,
+  upsertPluginSourceInstall,
   type InstalledPluginRow,
   type LegacyPluginExactResolution,
   type NormalizeLegacyInstalledPluginInput,
@@ -32,6 +34,11 @@ import {
   type BundledPluginRegistration,
 } from "./builtin-registry.js";
 import { BUNDLED_MARKETPLACE_NAME } from "../plugin-catalog/marketplace-manifest.js";
+import {
+  BUILTIN_PLUGIN_SOURCE_ID,
+  BUILTIN_PLUGIN_SOURCE_NAME,
+} from "./builtin-plugin-source.js";
+import { bundledReleaseProvenance } from "./plugin-list-plan.js";
 import {
   CURATED_PLUGIN_MARKETPLACE_NAME,
   type InstalledPlugin,
@@ -258,8 +265,7 @@ export function createPluginRegistration(context: PluginRegistrationContext) {
       current.activeArtifactId === expected.activeArtifactId &&
       current.rootDir === expected.rootDir &&
       current.version === expected.version &&
-      current.enabled === expected.enabled &&
-      current.enabledFollowsDefault === expected.enabledFollowsDefault
+      current.enabled === expected.enabled
     );
   }
 
@@ -411,8 +417,17 @@ export function createPluginRegistration(context: PluginRegistrationContext) {
           rootDir: args.rootDir,
           version: manifest.version,
           enabled: movedFrom?.enabled ?? true,
-          enabledFollowsDefault: false,
         });
+        clearUserPluginChoices(deps.db, manifest.id);
+        if (args.offeredBy === null) {
+          deletePluginSourceInstall(deps.db, manifest.id);
+        } else {
+          upsertPluginSourceInstall(deps.db, {
+            pluginId: manifest.id,
+            ...args.offeredBy,
+            updatedAt: Date.now(),
+          });
+        }
         const row = getInstalledPlugin(deps.db, manifest.id);
         if (row) {
           await loadOne(row);
@@ -480,6 +495,7 @@ export function createPluginRegistration(context: PluginRegistrationContext) {
             "plugin subdirectory",
           );
     const installed = await registerInstalled({
+      offeredBy: null,
       rootDir,
       source: `path:${rootDir}`,
       provenance: { kind: "direct" },
@@ -716,7 +732,6 @@ export function createPluginRegistration(context: PluginRegistrationContext) {
       rootDir: row.rootDir,
       version: row.version,
       enabled: row.enabled,
-      enabledFollowsDefault: row.enabledFollowsDefault,
     });
   }
 
@@ -724,30 +739,6 @@ export function createPluginRegistration(context: PluginRegistrationContext) {
     name: string,
   ): BundledPluginRegistration | undefined {
     return bundledPlugins.find((plugin) => plugin.name === name);
-  }
-
-  function bundledPluginProvenance(
-    plugin: BundledPluginRegistration,
-    existing?: InstalledPluginRow,
-  ): PluginProvenance {
-    if (
-      existing?.provenance === "catalog" &&
-      (catalogMarketplaceOf(existing) === CURATED_PLUGIN_MARKETPLACE_NAME ||
-        catalogMarketplaceOf(existing) === BUNDLED_MARKETPLACE_NAME)
-    ) {
-      return {
-        kind: "catalog",
-        marketplace: BUNDLED_MARKETPLACE_NAME,
-        entryId: plugin.name,
-      };
-    }
-    return plugin.autoInstall
-      ? { kind: "builtin" }
-      : {
-          kind: "catalog",
-          marketplace: BUNDLED_MARKETPLACE_NAME,
-          entryId: plugin.name,
-        };
   }
 
   async function installBuiltinSource(
@@ -758,84 +749,23 @@ export function createPluginRegistration(context: PluginRegistrationContext) {
       throw new Error(`unknown builtin plugin "${parsed.name}"`);
     }
     return registerInstalled({
+      offeredBy: {
+        sourceId: BUILTIN_PLUGIN_SOURCE_ID,
+        sourceName: BUILTIN_PLUGIN_SOURCE_NAME,
+        installedBy: "user",
+      },
       rootDir: bundled.rootDir,
       source: builtinPluginSource(parsed.name),
-      provenance: bundledPluginProvenance(bundled),
+      provenance: bundledReleaseProvenance(
+        bundled.name,
+        bundled.autoInstall ? "automatic" : "manual",
+        undefined,
+      ),
       sourceIntent: { kind: "builtin", name: parsed.name },
       exactResolution: { kind: "builtin" },
       refuseEngineMismatch: false,
       validated: false,
     });
-  }
-
-  async function reconcileBundled(): Promise<void> {
-    for (const bundled of bundledPlugins) {
-      const source = builtinPluginSource(bundled.name);
-      let manifest: PluginManifest;
-      try {
-        manifest = await readPluginManifest(bundled.rootDir);
-      } catch (error) {
-        logger.warn(
-          `bundled plugin ${bundled.name} is unavailable: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-        continue;
-      }
-      const existing = getInstalledPluginRegistration(deps.db, manifest.id);
-      const provenance = bundledPluginProvenance(bundled, existing);
-      if (existing?.removedAt !== null && existing?.removedAt !== undefined) {
-        continue;
-      }
-      if (!bundled.autoInstall && existing === undefined) {
-        continue;
-      }
-      const enabledFollowsDefault =
-        existing === undefined || existing.enabledFollowsDefault;
-      const enabled = enabledFollowsDefault
-        ? bundled.defaultEnabled
-        : existing.enabled;
-      const sameBundledSource =
-        existing?.sourceKind === "builtin" &&
-        existing.sourceBuiltinName === bundled.name;
-      if (
-        existing !== undefined &&
-        !sameBundledSource &&
-        !rowMatchesInstallSource(existing, provenance, {
-          kind: "builtin",
-          name: bundled.name,
-        })
-      ) {
-        logger.warn(
-          `bundled plugin ${bundled.name} resolved to id "${manifest.id}", but that id is already installed from ${existing.source}; skipping bundled reconciliation`,
-        );
-        continue;
-      }
-      if (
-        existing === undefined ||
-        !rowMatchesInstallSource(existing, provenance, {
-          kind: "builtin",
-          name: bundled.name,
-        }) ||
-        existing.version !== manifest.version ||
-        existing.rootDir !== bundled.rootDir ||
-        existing.enabled !== enabled
-      ) {
-        upsertInstalledPlugin(deps.db, {
-          id: manifest.id,
-          source,
-          provenance,
-          sourceIntent: { kind: "builtin", name: bundled.name },
-          exactResolution: { kind: "builtin" },
-          updateState: emptyPluginUpdateState(),
-          activeArtifactId: null,
-          rootDir: bundled.rootDir,
-          version: manifest.version,
-          enabled,
-          enabledFollowsDefault,
-        });
-      }
-    }
   }
 
   async function backfillNormalizedPluginRegistrations(): Promise<void> {
@@ -912,7 +842,6 @@ export function createPluginRegistration(context: PluginRegistrationContext) {
     pathSourceNotice,
     preservePathPluginsInside,
     provenanceForRow,
-    reconcileBundled,
     registerInstalled,
     registrationMatchesForActivation,
     refuseBuiltinShadow,

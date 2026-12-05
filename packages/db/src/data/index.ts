@@ -25,6 +25,7 @@ export * from "./plugin-schedules.js";
 export * from "./plugin-state-snapshots.js";
 export * from "./plugin-storage.js";
 export * from "./plugins.js";
+export * from "./plugin-source-installs.js";
 export * from "./project-attachment-backfill.js";
 export * from "./project-attachments.js";
 export * from "./project-execution-defaults.js";

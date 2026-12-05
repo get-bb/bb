@@ -84,7 +84,6 @@ describe.skipIf(process.platform === "win32")(
         rootDir: blockedRoot,
         version: "0.1.0",
         enabled: true,
-        enabledFollowsDefault: false,
       });
     });
 

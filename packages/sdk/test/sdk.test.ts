@@ -1980,6 +1980,7 @@ describe("@bb/sdk", () => {
       provenance: "catalog" as const,
       isOrphanedBuiltin: false,
       catalogEntryId: "notes",
+      offeredBy: null,
       publisherLabel: "BB Community",
       sourceDisplay: "npm · @bb/notes · tracks compatible",
       sourceNotice: null,
