@@ -115,7 +115,7 @@ Slot props contracts (versioned, additive-only):
   `experimental_search: new URLSearchParams({ q, source }).toString()` beside
   `subPath`. Use `replace: true` for live filter edits; omit `replace` to push
   a selection users can return from with Back. Omit the search to clear it.
-  The main panel body receives its own pane's search with a leading `?` (or
+  The main panel body and its page-title hook receive their pane's search with a leading `?` (or
   `undefined` with no query); read it with `new URLSearchParams(experimental_search)`.
   The query is never part of `subPath`. Header, sidebar and tab slots do not
   receive it.

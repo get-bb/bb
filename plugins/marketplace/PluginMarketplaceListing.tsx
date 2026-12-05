@@ -270,7 +270,7 @@ export function PluginMarketplaceOverview({
         {entry.overview === undefined ? null : (
           <>
             <hr className="border-t border-border" />
-            <h2 className="text-sm font-medium text-foreground">Overview</h2>
+            <h2 className="text-lg font-semibold text-foreground">Overview</h2>
             <PluginOverviewMarkdown markdown={entry.overview} />
           </>
         )}

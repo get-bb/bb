@@ -1,11 +1,16 @@
-import { UrlLink } from "@get-bb/plugin-sdk/app";
+import { marketplaceQueryClient } from "./query-client";
 import { useState, useRef } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
   useBbNavigate,
+  useSdk,
+  UrlLink,
   type PluginNavPanelProps,
 } from "@get-bb/plugin-sdk/app";
-import { ResourceListState } from "@bb/shared-ui/resource-list";
+import {
+  ResourceListState,
+  TOOLS_PAGE_BAND_CLASSES,
+} from "@bb/shared-ui/resource-list";
 import { BrowsePluginsTab } from "./BrowsePluginsTab";
 import { PluginAuthorPage } from "./PluginAuthorPage";
 import {
@@ -32,7 +37,7 @@ import { useInstallJobMonitor } from "./install-jobs";
 import { PluginRemovalDialog, usePluginRemoval } from "./usePluginRemoval";
 
 export function MarketplacePanel(props: PluginNavPanelProps) {
-  const [client] = useState(() => new QueryClient());
+  const client = marketplaceQueryClient(useSdk());
   return (
     <QueryClientProvider client={client}>
       <PanelLocation.Provider value={props}>
@@ -79,6 +84,7 @@ function MarketplacePage({
   };
   const manage = (id: string) => navigate.experimental_toPluginManagement(id);
   let page;
+  let banner;
   if (route.kind === "browse")
     page = (
       <BrowsePluginsTab
@@ -114,25 +120,32 @@ function MarketplacePage({
       );
     else {
       const selected = listing ? selectedListingEntry(entry, listing) : entry;
+      banner = (
+        <CatalogPluginDetailBanner entry={selected} onOpenPlugin={manage} />
+      );
       page = (
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <CatalogPluginDetailBanner entry={selected} onOpenPlugin={manage} />
-          <div className="pt-3 md:pt-4">
-            <CatalogPluginDetail
-              key={subPath + ":" + selected.marketplace}
-              entry={selected}
-              {...actions}
-              catalogEntries={entries}
-              onManage={manage}
-            />
-          </div>
-        </div>
+        <CatalogPluginDetail
+          key={subPath + ":" + selected.marketplace}
+          entry={selected}
+          {...actions}
+          catalogEntries={entries}
+          onManage={manage}
+        />
       );
     }
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {page}
+      {banner}
+      {route.kind === "browse" || route.kind === "author" ? (
+        <div className="min-h-0 flex-1 pt-3 md:pt-4">{page}</div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className={TOOLS_PAGE_BAND_CLASSES + " pb-4 pt-3 md:pt-4"}>
+            {page}
+          </div>
+        </div>
+      )}
       <UrlLink href="/plugins?view=installed&add=source" hidden>
         <span ref={sourceLink}>Install from source</span>
       </UrlLink>

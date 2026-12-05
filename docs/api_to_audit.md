@@ -19,8 +19,8 @@ a "Docs:" line has no owning doc, so it keeps the essential contract itself.
 `BbNavigate.toPluginPanel(path, { subPath, experimental_search, replace })`
 takes a serialized URLSearchParams string with or without its leading `?`.
 Navigation pushes by default, replaces on request and clears the query when
-omitted. The main panel body's `PluginNavPanelProps.experimental_search` reads
-that pane's search, with its leading `?` or undefined when absent. Panel
+omitted. The panel body and its page-title hook receive
+`PluginNavPanelProps.experimental_search` for that pane, with its leading `?` or undefined when absent. Panel
 identity and the percent-encoded `subPath` are independent of the query.
 Marketplace uses this for Browse filters and choosing a listing by source.
 

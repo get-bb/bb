@@ -4,12 +4,14 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createBrowserBbSdk } from "@bb/sdk/browser";
 import type { SystemRealtimeEvent } from "@bb/sdk";
+import { useMarketplacePageTitle } from "./page-title";
 import { MarketplacePanel } from "./MarketplacePanel";
 import type { PluginCatalogSearchEntry } from "./data";
 import { makeInstalledPlugin } from "./test/plugin-fixture";
@@ -33,9 +35,10 @@ const sdk = {
     return () => subscriptions.delete(callback);
   },
 };
+let scopedSdk = sdk;
 vi.mock("@get-bb/plugin-sdk/app", () => ({
   UrlLink: "a",
-  useSdk: () => sdk,
+  useSdk: () => scopedSdk,
   useBbNavigate: () => navigate,
 }));
 
@@ -68,6 +71,7 @@ const entry: PluginCatalogSearchEntry = {
 
 afterEach(() => {
   cleanup();
+  scopedSdk = { ...sdk };
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.clearAllMocks();
@@ -95,6 +99,14 @@ describe("Marketplace panel", () => {
               }),
       ),
     );
+    const title = renderHook(
+      ({ search }) =>
+        useMarketplacePageTitle({
+          subPath: "entry/test",
+          experimental_search: search,
+        }),
+      { initialProps: { search: "?listing=example" } },
+    );
     const view = render(
       <MarketplacePanel
         subPath="entry/test"
@@ -102,6 +114,9 @@ describe("Marketplace panel", () => {
       />,
     );
     await screen.findByRole("heading", { name: "Example" });
+    await waitFor(() =>
+      expect(title.result.current?.windowTitle).toBe("Example · Marketplace"),
+    );
     fireEvent.click(
       screen.getByRole("button", { name: "View installed plugin" }),
     );
@@ -110,6 +125,11 @@ describe("Marketplace panel", () => {
     );
     view.rerender(<MarketplacePanel subPath="entry/test" />);
     await screen.findByRole("heading", { name: "Installed" });
+    title.rerender({ search: "" });
+    expect(title.result.current?.breadcrumbs?.at(-1)?.label).toBe("Installed");
+    expect(
+      screen.queryByRole("button", { name: /installed installed/i }),
+    ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Manage" }));
     expect(navigate.experimental_toPluginManagement).toHaveBeenCalledTimes(2);
   });

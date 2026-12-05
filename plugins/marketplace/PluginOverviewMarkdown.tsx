@@ -66,8 +66,8 @@ function OverviewHeading({
     <Tag
       className={
         minor
-          ? "mb-1 mt-4 text-xs font-medium text-foreground first:mt-0"
-          : "mb-1 mt-6 text-sm font-medium text-foreground first:mt-0"
+          ? "mb-2 mt-4 text-sm font-semibold text-foreground first:mt-0"
+          : "mb-2 mt-6 text-base font-semibold text-foreground first:mt-0"
       }
     >
       {children}

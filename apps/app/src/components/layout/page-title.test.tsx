@@ -38,6 +38,7 @@ const body = (
 );
 function useTitle({
   subPath,
+  experimental_search,
 }: PluginNavPanelProps): ExperimentalPageTitle | null {
   return useMemo(
     () =>
@@ -45,12 +46,15 @@ function useTitle({
         ? null
         : {
             breadcrumbs: [
-              { label: "Installed", to: "/plugins/demo/main" },
+              {
+                label: "Installed",
+                to: "/plugins/demo/main" + (experimental_search ?? ""),
+              },
               { label: subPath },
             ],
             windowTitle: subPath,
           },
-    [subPath],
+    [subPath, experimental_search],
   );
 }
 
@@ -103,6 +107,7 @@ for (const surface of ["core", "plugin"] as const) {
                 pluginId="demo"
                 panelPath="main"
                 subPath={subPath}
+                search={"?pane=" + paneId}
                 focused={focused}
               >
                 {body}
@@ -111,6 +116,7 @@ for (const surface of ["core", "plugin"] as const) {
               <PageTitleHookHost
                 usePageTitle={useTitle}
                 subPath={subPath}
+                search={"?pane=" + paneId}
                 focused={focused}
               >
                 {body}
@@ -158,7 +164,10 @@ for (const surface of ["core", "plugin"] as const) {
       const right = within(screen.getByRole("region", { name: "right" }));
       expect(
         left.getByRole("link", { name: "Installed" }).getAttribute("href"),
-      ).toBe("/plugins/demo/main");
+      ).toBe("/plugins/demo/main?pane=left");
+      expect(
+        right.getByRole("link", { name: "Installed" }).getAttribute("href"),
+      ).toBe("/plugins/demo/main?pane=right");
       expect(left.getByText("Weekly review")).toBeTruthy();
       expect(left.queryByText("Monthly report")).toBeNull();
       expect(right.getByText("Monthly report")).toBeTruthy();

@@ -172,7 +172,7 @@ export interface PluginNavPanelProps {
    * panel-internal history.
    */
   subPath: string;
-  /** Main panel body only: this pane's URL search, including the leading `?`, if present. */
+  /** For the main panel body and its page-title hook: this pane's URL search, including the leading `?`, if present. */
   experimental_search?: string;
 }
 

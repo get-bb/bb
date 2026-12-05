@@ -319,8 +319,9 @@ export function PluginDetail({
         marketplacePath === undefined ? undefined : (
           <Link
             to={marketplacePath}
-            className="text-xs underline underline-offset-2"
+            className="inline-flex items-center gap-1.5 rounded-sm text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
+            <Icon name="Puzzle" className="size-3.5" aria-hidden />
             View in marketplace
           </Link>
         )

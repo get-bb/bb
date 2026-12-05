@@ -63,15 +63,19 @@ export async function searchPluginCatalog(
 export function usePluginCatalogSearch(
   query: string,
   { enabled }: { enabled: boolean },
+  queryClient?: QueryClient,
 ) {
   const { plugins } = useSdk();
-  return useQuery({
-    queryKey: pluginCatalogSearchQueryKey(query),
-    queryFn: ({ signal }) => searchPluginCatalog(plugins, query, signal),
-    enabled,
-    staleTime: 30 * 60_000,
-    refetchOnWindowFocus: false,
-  });
+  return useQuery(
+    {
+      queryKey: pluginCatalogSearchQueryKey(query),
+      queryFn: ({ signal }) => searchPluginCatalog(plugins, query, signal),
+      enabled,
+      staleTime: 30 * 60_000,
+      refetchOnWindowFocus: false,
+    },
+    queryClient,
+  );
 }
 export function useCatalogInstallPlan(
   args: { entryId: string; marketplace?: string } | null,

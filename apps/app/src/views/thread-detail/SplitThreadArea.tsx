@@ -1261,6 +1261,7 @@ function StandalonePaneContent({
       pluginId={content.pluginId}
       panelPath={content.panelPath}
       subPath={content.subPath}
+      search={content.search}
     >
       <PluginPagePanelHost
         flushPageInsets
@@ -1483,6 +1484,7 @@ function NonThreadPaneContent({
       pluginId={content.pluginId}
       panelPath={content.panelPath}
       subPath={content.subPath}
+      search={content.search}
       focused={isFocused}
     >
       <PluginPagePanelHost

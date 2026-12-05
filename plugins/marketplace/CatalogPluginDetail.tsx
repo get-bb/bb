@@ -1,3 +1,4 @@
+import { Icon } from "@bb/shared-ui/icon";
 import { Button } from "@bb/shared-ui/button";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -134,7 +135,6 @@ interface DetailProps {
   entry: PluginCatalogSearchEntry;
   onInstall: (entry: PluginCatalogSearchEntry) => void;
   onManage?: (id: string) => void;
-  onUninstall?: (entry: PluginCatalogSearchEntry) => void;
   catalogEntries: readonly PluginCatalogSearchEntry[];
   onOpenPlugin: (pluginId: string) => void;
 }
@@ -152,7 +152,6 @@ export function CatalogPluginDetail(props: DetailProps) {
 export function CatalogPluginDetailView({
   entry,
   onInstall,
-  onUninstall,
   onManage,
   catalogEntries,
   onOpenPlugin,
@@ -181,45 +180,44 @@ export function CatalogPluginDetailView({
         entryTitle.tag ? <PluginNameTag tag={entryTitle.tag} /> : undefined
       }
       metadataLeading={<PluginCardAuthorAvatar entry={entry} />}
-      metadata={<PluginMarketplaceByline entry={entry} />}
-      actions={
-        <>
-          {entry.installed ? (
-            <>
-              <PluginCatalogInstallControl
-                displayName={entry.displayName}
-                installed
-                included={entry.source.startsWith("builtin:")}
-                count={count}
-                onUninstall={onUninstall && (() => onUninstall(entry))}
-              />
-              {onManage && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => onManage(entry.pluginId)}
-                >
-                  Manage
-                </Button>
-              )}
-            </>
-          ) : (
-            <PluginCatalogInstallControl
-              displayName={entry.displayName}
-              installed={false}
-              showLabel
-              disabled={installBlocker !== null}
-              unavailableReason={installBlocker}
-              count={count}
-              onInstall={() =>
-                onInstall(selectedListingEntry(entry, selectedMarketplace))
-              }
-              installJob={installJob}
-              onCancelInstall={cancelInstall}
-            />
+      metadata={
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <PluginMarketplaceByline entry={entry} />
+          {entry.installed && (
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              <Icon name="Check" className="size-3" aria-hidden />
+              Installed
+            </span>
           )}
-        </>
+        </div>
+      }
+      actions={
+        entry.installed ? (
+          onManage && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => onManage(entry.pluginId)}
+            >
+              Manage
+            </Button>
+          )
+        ) : (
+          <PluginCatalogInstallControl
+            displayName={entry.displayName}
+            installed={false}
+            showLabel
+            disabled={installBlocker !== null}
+            unavailableReason={installBlocker}
+            count={count}
+            onInstall={() =>
+              onInstall(selectedListingEntry(entry, selectedMarketplace))
+            }
+            installJob={installJob}
+            onCancelInstall={cancelInstall}
+          />
+        )
       }
       overflowMenu={
         overflowItems.length === 0 ? undefined : (
