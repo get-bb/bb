@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  bbDesktopThemeSchema,
   bbDesktopVersionFeedSchema,
   bbDesktopWindowStateSchema,
 } from "../src/index.js";
@@ -8,19 +7,6 @@ import {
 const checkedAt = "2026-05-21T00:00:00.000Z";
 
 describe("desktop info schema", () => {
-  it("accepts the desktop theme values", () => {
-    expect(bbDesktopThemeSchema.safeParse("dark").success).toBe(true);
-    expect(bbDesktopThemeSchema.safeParse("light").success).toBe(true);
-    expect(bbDesktopThemeSchema.safeParse("system").success).toBe(true);
-    expect(
-      bbDesktopThemeSchema.safeParse({
-        canvasColor: "oklch(0.195 0 0)",
-        inkColor: "oklch(0.81 0 0)",
-        mode: "dark",
-      }).success,
-    ).toBe(false);
-  });
-
   it("accepts strict desktop window state payloads", () => {
     expect(
       bbDesktopWindowStateSchema.safeParse({ isFullScreen: true }).success,

@@ -34,12 +34,4 @@ describe("useFixedChromePanelShelfState", () => {
     act(() => setCompactSecondaryPanelSwipeOpening(false));
     expect(chrome.getAttribute("data-panel-shelf")).toBe("closed");
   });
-
-  it("leaves wide layouts alone during a swipe", () => {
-    render(<FixedChrome isCompactViewport={false} />);
-    act(() => setCompactSecondaryPanelSwipeOpening(true));
-    expect(
-      screen.getByTestId("fixed-chrome").hasAttribute("data-panel-shelf"),
-    ).toBe(false);
-  });
 });

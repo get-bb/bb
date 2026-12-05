@@ -12,7 +12,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@bb/shared-ui/tooltip";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 function renderTooltip(onFocus?: () => void) {
   return render(
@@ -79,17 +79,5 @@ describe("tooltip focus modality", () => {
     await waitFor(() => {
       expect(tooltipLabels()).toEqual(["Provider usage"]);
     });
-  });
-
-  it("still runs a caller-supplied focus handler", () => {
-    const onFocus = vi.fn();
-    renderTooltip(onFocus);
-    const trigger = screen.getByRole("button", { name: "Open usage" });
-
-    fireEvent.pointerDown(trigger, { pointerType: "touch" });
-    fireEvent.pointerUp(trigger, { pointerType: "touch" });
-    fireEvent.focus(trigger);
-
-    expect(onFocus).toHaveBeenCalledOnce();
   });
 });

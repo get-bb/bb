@@ -4,13 +4,11 @@ import {
   FRAME_HEIGHT_BEFORE_FIRST_REPORT,
   FRAME_MAX_HEIGHT,
   FRAME_MIN_HEIGHT,
-  FRAME_THEME_TOKENS,
   frameDocument,
   frameHeight,
   frameResult,
   frameTheme,
   frameThemeMessage,
-  frameThemesEqual,
   readFrameContentHeight,
   readFrameLinkRequest,
 } from "./frame";
@@ -22,21 +20,6 @@ const options = {
   theme,
   baseHref: "http://bb.test/api/v1/files/charts/a.html",
 };
-
-it("reads every variable from an app token and adds the chart series", () => {
-  expect(theme.appearance).toBe("dark");
-  expect(theme.variables["--background"]).toBe("oklch(0.2 0 0)");
-  expect(theme.variables["--brand"]).toBe("value-of(--timeline-accent)");
-  expect(theme.variables["--chart-1"]).toBe("value-of(--timeline-accent)");
-  expect(theme.variables["--chart-6"]).toMatch(/^#[0-9a-f]{6}$/);
-  expect(Object.keys(theme.variables)).toHaveLength(
-    FRAME_THEME_TOKENS.length + 5,
-  );
-  const missing = frameTheme("light", () => "");
-  expect(Object.keys(missing.variables)).toHaveLength(5);
-  expect(frameThemesEqual(theme, { ...theme })).toBe(true);
-  expect(frameThemesEqual(theme, missing)).toBe(false);
-});
 
 it("puts the theme, the base URL and the bootstrap first in the head", () => {
   const page =

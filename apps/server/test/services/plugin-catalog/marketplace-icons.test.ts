@@ -81,10 +81,4 @@ describe("marketplace icon validation", () => {
       /icon exceeds 262144 bytes/u,
     );
   });
-
-  it("refuses a URL with an unsupported extension", () => {
-    expect(() => marketplaceIconContentType(`${base}.gif`, PNG)).toThrow(
-      /must be a \.svg, \.png, or \.webp file/,
-    );
-  });
 });

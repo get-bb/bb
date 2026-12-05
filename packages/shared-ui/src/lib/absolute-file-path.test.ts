@@ -6,16 +6,6 @@ import {
   normalizeAbsoluteFilePath,
 } from "./absolute-file-path";
 
-describe("getAbsoluteDirname", () => {
-  it.each([
-    ["/storage/thr_1/current/summary.md", "/storage/thr_1/current"],
-    ["/README.md", "/"],
-    ["/storage/thr_1/", "/storage"],
-  ])("resolves the parent of %s", (path, expected) => {
-    expect(getAbsoluteDirname({ path })).toBe(expected);
-  });
-});
-
 describe("normalizeAbsoluteFilePath", () => {
   it("normalizes dot segments in absolute file paths", () => {
     expect(

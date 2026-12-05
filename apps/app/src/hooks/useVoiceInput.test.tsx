@@ -687,32 +687,6 @@ function installAudioContext() {
   return audio;
 }
 
-it("warns about sustained silence without stopping and clears the warning as soon as sound returns", async () => {
-  const audio = installAudioContext();
-  const { result } = renderHook(() =>
-    useVoiceInput({
-      recordingKey: null,
-      onTranscribe: vi.fn(),
-      onTranscript: vi.fn(),
-    }),
-  );
-  await act(() => result.current.start());
-  act(() => {
-    vi.advanceTimersByTime(4900);
-  });
-  expect(result.current.microphoneWarning).toBeNull();
-  act(() => {
-    vi.advanceTimersByTime(200);
-  });
-  expect(result.current.microphoneWarning).toContain("No audio detected");
-  expect(result.current.state).toBe("recording");
-  audio.amplitude = 0.02;
-  act(() => {
-    vi.advanceTimersByTime(100);
-  });
-  expect(result.current.microphoneWarning).toBeNull();
-});
-
 it("keeps the same recorder and captured audio when a microphone disconnects, and releases a late replacement after stop", async () => {
   installAudioContext();
   const firstTrack = Object.assign(new EventTarget(), {

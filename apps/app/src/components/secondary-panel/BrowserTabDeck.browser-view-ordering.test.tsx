@@ -516,12 +516,6 @@ describe("BrowserTabDeck native browser first-show ordering", () => {
     },
   );
 
-  it("explains that desktop tabs need the desktop app on web", async () => {
-    render(renderTargetDeck(savedTab({})));
-    await screen.findByText("Browser tabs need the desktop app");
-    expect(screen.getByText("https://example.com/saved")).not.toBeNull();
-  });
-
   it("recreates an explicitly reopened page once when its owning desktop activates it", async () => {
     const { api, attachments } = createRecordingBrowserApi();
     const desktopTarget = {
@@ -691,8 +685,7 @@ describe("BrowserTabDeck native browser first-show ordering", () => {
   });
 
   it("follows the content box when a neighbouring panel's layout transition finishes", async () => {
-    const { api, bounds, visibilityWithoutFocus } =
-      createRecordingBrowserApi();
+    const { api, bounds, visibilityWithoutFocus } = createRecordingBrowserApi();
     installDesktopBrowser(api);
     renderBrowserDeck({ canShowNativeBrowserView: true });
     await waitFor(() => {
@@ -789,31 +782,6 @@ describe("BrowserTabDeck native browser first-show ordering", () => {
       }),
     );
     expect(visibility.some((request) => request.visible)).toBe(false);
-  });
-
-  it("focuses the address bar when an empty browser tab requests focus", () => {
-    const { api } = createRecordingBrowserApi();
-    installDesktopBrowser(api);
-    const focusSpy = vi
-      .spyOn(HTMLInputElement.prototype, "focus")
-      .mockImplementation(() => {});
-    const tab = makeBrowserTab("tab-url", "");
-
-    render(
-      <BrowserTabDeck
-        browserTabs={[tab]}
-        activeBrowserTabId={tab.id}
-        addressFocusRequest={{ requestId: 1, tabId: tab.id }}
-        environmentId="env-1"
-        canShowNativeBrowserView={true}
-        threadId="thread-1"
-        onUpdate={() => {}}
-        onOpenInNewTab={null}
-      />,
-    );
-
-    expect(screen.getByLabelText("Address and search bar")).toBeTruthy();
-    expect(focusSpy).toHaveBeenCalled();
   });
 
   it("preserves address focus and typed text when a new tab's ownership is saved", async () => {

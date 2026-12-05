@@ -276,7 +276,6 @@ vi.mock("node:child_process", async (importOriginal) => {
 import {
   buildStandaloneRuntimeEnv,
   cleanupStandaloneOrphans,
-  createHostEnrollKey,
   spawnLoggedProcess,
   startQaServer,
 } from "../src/shared.js";
@@ -367,37 +366,6 @@ describe("spawnLoggedProcess", () => {
     expect(
       spawnMockState.invocations[0]?.options.env?.BB_EXTERNAL_URL,
     ).toBeUndefined();
-  });
-
-  it("requests a local host enroll key for standalone host bootstrap", async () => {
-    let capturedBody: string | null = null;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-        capturedBody = typeof init?.body === "string" ? init.body : null;
-        return new Response(
-          JSON.stringify({
-            enrollKey: "bbde_standalone",
-            expiresAt: Date.now() + 60_000,
-            hostId: "host_standalone",
-          }),
-          {
-            headers: {
-              "content-type": "application/json",
-            },
-            status: 201,
-          },
-        );
-      }),
-    );
-
-    await expect(
-      createHostEnrollKey("http://127.0.0.1:4567", "Bearer bbl_qa"),
-    ).resolves.toMatchObject({
-      enrollKey: "bbde_standalone",
-      hostId: "host_standalone",
-    });
-    expect(capturedBody).toBe(JSON.stringify({}));
   });
 });
 

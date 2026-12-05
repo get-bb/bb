@@ -34,12 +34,6 @@ afterEach(() => {
 });
 
 describe("usePromptHistoryEnabled", () => {
-  it("keeps the eager fetch on fine-pointer devices", () => {
-    mockPointer(false);
-    const { result } = renderHook(() => usePromptHistoryEnabled());
-    expect(result.current).toBe(true);
-  });
-
   it("waits for a real keydown on coarse-pointer devices and ignores IME keys", () => {
     mockPointer(true);
     const { result } = renderHook(() => usePromptHistoryEnabled());

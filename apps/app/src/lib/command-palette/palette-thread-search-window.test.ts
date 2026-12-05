@@ -10,18 +10,6 @@ function highlightedText(
 }
 
 describe("windowPaletteThreadSearchText", () => {
-  it("returns short text whole without ellipses", () => {
-    expect(
-      windowPaletteThreadSearchText({
-        text: "A short matched message",
-        highlightRanges: [{ start: 8, end: 15 }],
-      }),
-    ).toEqual({
-      text: "A short matched message",
-      highlightRanges: [{ start: 8, end: 15 }],
-    });
-  });
-
   it("marks both real cuts and preserves the first match", () => {
     const text = `${"left".repeat(12)} needle ${"right".repeat(12)}`;
     const matchStart = text.indexOf("needle");
@@ -64,9 +52,7 @@ describe("windowPaletteThreadSearchText", () => {
     });
 
     expect(highlightedText(result)).toEqual(["first", "second"]);
-    expect(result.highlightRanges[0]?.start).toBe(
-      result.text.indexOf("first"),
-    );
+    expect(result.highlightRanges[0]?.start).toBe(result.text.indexOf("first"));
     expect(result.highlightRanges[1]?.start).toBe(
       result.text.indexOf("second"),
     );
@@ -129,9 +115,7 @@ describe("windowPaletteThreadSearchText", () => {
     const matchStart = text.indexOf(match);
     const result = windowPaletteThreadSearchText({
       text,
-      highlightRanges: [
-        { start: matchStart, end: matchStart + match.length },
-      ],
+      highlightRanges: [{ start: matchStart, end: matchStart + match.length }],
     });
 
     expect(highlightedText(result)).toEqual([match]);

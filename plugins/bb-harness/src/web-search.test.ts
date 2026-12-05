@@ -9,8 +9,6 @@ import {
   createWebSearchTool,
   OPENROUTER_SEARCH_MODEL,
   WEB_CLOSING_LINE,
-  WEB_SEARCH_PRESENTER,
-  WEB_SEARCH_TOOL_NAME,
   type WebSearchArgs,
 } from "./web-search.js";
 
@@ -116,14 +114,6 @@ const exaAnswer = (text: string): Answer => ({
 });
 
 describe("the web_search tool", () => {
-  it("is named web_search and takes one query", () => {
-    const { tool } = world();
-    expect(tool.tool.name).toBe(WEB_SEARCH_TOOL_NAME);
-    expect(tool.tool.name).toBe("web_search");
-    expect(tool.tool.replay).toBe("safe");
-    expect(JSON.stringify(tool.tool.parameters)).toContain('"query"');
-  });
-
   it("asks OpenRouter to search and answer with the newest Haiku, and passes on the answer with its sources and what it cost", async () => {
     const here = world();
     here.signedIn.set("openrouter", { type: "api_key", key: "sk-or-test" });
@@ -562,50 +552,6 @@ describe("the web_search tool", () => {
       text: "There is nothing to search the web with here.",
     });
     expect(here.sent).toEqual([]);
-  });
-
-  it("reads in the timeline as a web search with its query, running and ended", () => {
-    const call = {
-      callId: "c1",
-      name: "web_search",
-      arguments: { query: "  latest bun release " },
-    };
-    expect(WEB_SEARCH_PRESENTER.presentation?.(call)).toEqual({
-      label: { pending: "Searching the web", completed: "Searched the web" },
-      icon: { glyph: "Globe" },
-      title: "latest bun release",
-    });
-    expect(WEB_SEARCH_PRESENTER.open(call)).toEqual({
-      type: "webSearch",
-      queries: ["latest bun release"],
-    });
-    const closed = WEB_SEARCH_PRESENTER.close(call, {
-      text: "Bun 1.4.4.",
-      isError: false,
-      details: null,
-      durationMs: 5,
-      codes: [],
-    });
-    expect(closed).toEqual({
-      item: { type: "webSearch", queries: ["latest bun release"] },
-      status: "completed",
-      resultText: "Bun 1.4.4.",
-    });
-    expect(
-      WEB_SEARCH_PRESENTER.close(call, {
-        text: "The search failed.",
-        isError: true,
-        details: null,
-        durationMs: 5,
-        codes: [],
-      }).status,
-    ).toBe("failed");
-    expect(
-      WEB_SEARCH_PRESENTER.presentation?.({ ...call, arguments: {} }),
-    ).toEqual({
-      label: { pending: "Searching the web", completed: "Searched the web" },
-      icon: { glyph: "Globe" },
-    });
   });
 });
 

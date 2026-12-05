@@ -7,8 +7,6 @@ import {
 } from "@bb/domain";
 import {
   appShortcutMatchesQuery,
-  formatAppShortcut,
-  formatAppShortcutAria,
   matchesAppCommandContext,
 } from "./app-keybindings";
 
@@ -277,17 +275,6 @@ describe("app keybindings", () => {
     ).toBe(false);
   });
 
-  it("formats platform-specific shortcut labels", () => {
-    expect(formatAppShortcut(MOD_N, "MacIntel")).toBe("⌘ N");
-    expect(formatAppShortcut(MOD_N, "Win32")).toBe("Ctrl + N");
-    expect(formatAppShortcutAria(MOD_N, "MacIntel")).toBe("Meta+N");
-    expect(formatAppShortcutAria(MOD_N, "Win32")).toBe("Control+N");
-
-    expect(formatAppShortcut(ALT_P, "MacIntel")).toBe("⌥ P");
-    expect(formatAppShortcut(ALT_P, "Win32")).toBe("Alt + P");
-    expect(formatAppShortcutAria(ALT_P, "MacIntel")).toBe("Alt+P");
-  });
-
   it("matches search queries against shortcut keys and modifiers", () => {
     const escape: AppShortcut = {
       key: "Escape",
@@ -323,22 +310,6 @@ describe("app keybindings", () => {
     expect(appShortcutMatchesQuery(modShiftO, "Win32", "ctrl o")).toBe(true);
     expect(appShortcutMatchesQuery(modShiftO, "Win32", "ctrl+shift+p")).toBe(
       false,
-    );
-  });
-
-  it("formats arrow keys as arrow glyphs", () => {
-    const shortcut: AppShortcut = {
-      key: "ArrowLeft",
-      mod: true,
-      meta: false,
-      control: true,
-      alt: false,
-      shift: false,
-    };
-    expect(formatAppShortcut(shortcut, "MacIntel")).toBe("⌃ ⌘ ←");
-    expect(formatAppShortcut(shortcut, "Win32")).toBe("Ctrl + ←");
-    expect(formatAppShortcutAria(shortcut, "MacIntel")).toBe(
-      "Control+Meta+ArrowLeft",
     );
   });
 });

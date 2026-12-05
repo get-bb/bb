@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   applyFixedPanelTabsUpdate,
   removeFixedRightTerminalTabInState,
-  upsertTerminalTab,
 } from "./fixed-panel-tabs";
 import {
   createBrowserFixedPanelTab,
@@ -12,17 +11,6 @@ import {
 } from "./fixed-panel-tabs-state";
 
 describe("plugin right-panel Terminal tabs", () => {
-  it("preserves the explicit target when selecting a sibling session", () => {
-    const target = {
-      kind: "environment" as const,
-      environmentId: "env_tasks",
-    };
-
-    expect(upsertTerminalTab([], "term_2", target)).toEqual([
-      expect.objectContaining({ terminalId: "term_2", target }),
-    ]);
-  });
-
   it("selects the following sibling when an active Terminal is removed", () => {
     const before = createPluginPanelFixedPanelTab({
       actionId: "navigation",

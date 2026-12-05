@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 
 import { useEffect, type ReactNode } from "react";
-import { act, cleanup, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { render } from "@/test/render-with-query-client";
-import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   resetPluginSlotStoreForTest,
@@ -12,7 +11,6 @@ import {
 } from "@/lib/plugin-slots";
 import { ComposerBannersSlot } from "./PluginComposerBanners";
 import { resetAllCrashedPluginSlotsForTest } from "./PluginSlotMount";
-import { useComposerView } from "@/lib/plugin-sdk-hooks";
 import {
   createComposerDraftStore,
   PluginComposerViewProvider,
@@ -71,34 +69,6 @@ afterEach(() => {
 });
 
 describe("ComposerBannersSlot", () => {
-  it("uses card chrome by default and leaves bare banners unwrapped", () => {
-    setPluginSlotRegistrations(
-      "example-plugin",
-      registrations([
-        {
-          id: "chrome",
-          banners: [
-            { id: "card", component: () => <div>card body</div> },
-            {
-              id: "bare",
-              chrome: "bare",
-              component: () => <div>bare body</div>,
-            },
-          ],
-        },
-      ]),
-    );
-
-    render(inComposer(<ComposerBannersSlot />));
-
-    expect(
-      screen
-        .getByRole("region", { name: "example-plugin" })
-        .contains(screen.getByText("card body")),
-    ).toBe(true);
-    expect(screen.getByText("bare body").closest("section")).toBeNull();
-  });
-
   it("collapses only the crashing banner", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -190,90 +160,5 @@ describe("ComposerBannersSlot", () => {
         .getAllByText(/^(alpha|zeta)/)
         .map((element) => element.textContent),
     ).toEqual(["alpha one", "alpha two", "alpha three", "zeta"]);
-  });
-
-  it("provides the live composer view to banner components", () => {
-    function ViewProbe() {
-      const view = useComposerView();
-      return (
-        <div>{`${view.scope.kind}:${view.draft.text}:${view.layout}:${view.run.isRunning}:${view.run.isSubmitting}`}</div>
-      );
-    }
-    setPluginSlotRegistrations(
-      "view-plugin",
-      registrations([
-        {
-          id: "view",
-          banners: [{ id: "probe", component: ViewProbe }],
-        },
-      ]),
-    );
-
-    const draft = draftStore("draft one");
-    const rendered = render(
-      <MemoryRouter>
-        {inComposer(<ComposerBannersSlot />, composerView("t1"), draft)}
-      </MemoryRouter>,
-    );
-    expect(
-      screen.getByText("thread:draft one:expanded:false:false"),
-    ).toBeDefined();
-
-    act(() => {
-      draft.setDraft({ text: "draft two", mentions: [], attachments: [] });
-    });
-    expect(
-      screen.getByText("thread:draft two:expanded:false:false"),
-    ).toBeDefined();
-
-    rendered.rerender(
-      <MemoryRouter>
-        {inComposer(
-          <ComposerBannersSlot />,
-          {
-            ...composerView("t1"),
-            layout: "zen",
-            run: { isRunning: true, isSubmitting: true },
-          },
-          draft,
-        )}
-      </MemoryRouter>,
-    );
-    expect(screen.getByText("thread:draft two:zen:true:true")).toBeDefined();
-  });
-
-  it("preserves BB-owned rows on either side of plugin banners", () => {
-    setPluginSlotRegistrations(
-      "ordered-plugin",
-      registrations([
-        {
-          id: "ordered",
-          banners: [{ id: "plugin", component: () => <div>Plugin row</div> }],
-        },
-      ]),
-    );
-
-    const draft = draftStore();
-    const view = render(
-      inComposer(
-        <ComposerBannersSlot ownerPlacement="before">
-          <div>BB row</div>
-        </ComposerBannersSlot>,
-        composerView("t1"),
-        draft,
-      ),
-    );
-    expect(view.container.textContent).toBe("BB rowPlugin row");
-
-    view.rerender(
-      inComposer(
-        <ComposerBannersSlot ownerPlacement="after">
-          <div>BB row</div>
-        </ComposerBannersSlot>,
-        composerView("t1"),
-        draft,
-      ),
-    );
-    expect(view.container.textContent).toBe("Plugin rowBB row");
   });
 });

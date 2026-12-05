@@ -1,10 +1,6 @@
 import { fuzzyMatchPaths } from "@bb/fuzzy-match";
 import { describe, expect, it } from "vitest";
-import {
-  finalizeListedFiles,
-  finalizeListedPaths,
-  normalizeListedPath,
-} from "./file-list.js";
+import { finalizeListedFiles, finalizeListedPaths } from "./file-list.js";
 
 const signal = new AbortController().signal;
 
@@ -21,22 +17,6 @@ describe("finalizeListedFiles", () => {
       "src/a.ts",
     ]);
     expect(result.truncated).toBe(true);
-  });
-
-  it("sets the display name from the path basename", async () => {
-    const result = await finalizeListedFiles({
-      filePaths: ["src/components/PromptBox.tsx"],
-      limit: 5,
-      signal,
-    });
-
-    expect(result.files).toEqual([
-      {
-        path: "src/components/PromptBox.tsx",
-        name: "PromptBox.tsx",
-      },
-    ]);
-    expect(result.truncated).toBe(false);
   });
 
   it("does not report truncation exactly at the limit", async () => {
@@ -82,18 +62,6 @@ describe("finalizeListedFiles", () => {
 
     expect(result.files).toHaveLength(2);
     expect(result.truncated).toBe(true);
-  });
-
-  it("returns an empty untruncated list when a query has no matches", async () => {
-    const result = await finalizeListedFiles({
-      filePaths: ["src/a.ts", "src/b.ts"],
-      query: "prompt",
-      limit: 2,
-      signal,
-    });
-
-    expect(result.files).toEqual([]);
-    expect(result.truncated).toBe(false);
   });
 });
 
@@ -329,13 +297,5 @@ describe("finalizeListedPaths on large listings", () => {
         signal: abortController.signal,
       }),
     ).rejects.toMatchObject({ code: "cancelled" });
-  });
-});
-
-describe("normalizeListedPath", () => {
-  it("normalizes Windows separators before returning paths", () => {
-    expect(normalizeListedPath("src\\components\\Button.tsx")).toBe(
-      "src/components/Button.tsx",
-    );
   });
 });

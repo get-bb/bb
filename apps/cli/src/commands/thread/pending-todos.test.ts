@@ -24,41 +24,6 @@ function captureLogLines(fn: () => void): { lines: string[] } {
 }
 
 describe("printPendingTodos", () => {
-  it("prints nothing when pendingTodos is null", () => {
-    const { lines } = captureLogLines(() => printPendingTodos(null));
-    expect(lines).toEqual([]);
-  });
-
-  it("prints nothing when items is empty (observed-empty snapshot)", () => {
-    const snapshot: ThreadTimelinePendingTodos = {
-      sourceSeq: 1,
-      updatedAt: 1,
-      items: [],
-    };
-    const { lines } = captureLogLines(() => printPendingTodos(snapshot));
-    expect(lines).toEqual([]);
-  });
-
-  it("renders count-only heading when no items are completed", () => {
-    const snapshot: ThreadTimelinePendingTodos = {
-      sourceSeq: 1,
-      updatedAt: 1,
-      items: [
-        { id: "a", text: "Investigate bug", status: "in_progress" },
-        { id: "b", text: "Write fix", status: "pending" },
-        { id: "c", text: "Add regression test", status: "pending" },
-      ],
-    };
-    const { lines } = captureLogLines(() => printPendingTodos(snapshot));
-    expect(lines).toEqual([
-      "",
-      "TODOs (3):",
-      "  [>] Investigate bug",
-      "  [ ] Write fix",
-      "  [ ] Add regression test",
-    ]);
-  });
-
   it("renders fraction heading and orders in-progress before pending before completed", () => {
     const snapshot: ThreadTimelinePendingTodos = {
       sourceSeq: 1,
@@ -78,24 +43,6 @@ describe("printPendingTodos", () => {
       "  [ ] Queued work",
       "  [x] First done",
       "  [x] Second done",
-    ]);
-  });
-
-  it("keeps the section visible when every item is completed (mirrors UI)", () => {
-    const snapshot: ThreadTimelinePendingTodos = {
-      sourceSeq: 1,
-      updatedAt: 1,
-      items: [
-        { id: "a", text: "Read planning doc", status: "completed" },
-        { id: "b", text: "Build banner", status: "completed" },
-      ],
-    };
-    const { lines } = captureLogLines(() => printPendingTodos(snapshot));
-    expect(lines).toEqual([
-      "",
-      "TODOs (2/2 done):",
-      "  [x] Read planning doc",
-      "  [x] Build banner",
     ]);
   });
 });

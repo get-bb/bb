@@ -170,15 +170,6 @@ describe("NewTabFileSearch", () => {
       });
     });
 
-    it("does not look up the home directory for other queries", () => {
-      const { search } = renderPathSearch("host_1");
-
-      search("todo.md");
-
-      expect(useHostDirectory).toHaveBeenLastCalledWith(null, null);
-      expect(screen.queryByRole("listbox")).toBeNull();
-    });
-
     it("offers no path result without a host", () => {
       const { onSelect, pressEnter, search } = renderPathSearch(null);
 

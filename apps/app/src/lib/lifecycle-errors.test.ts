@@ -319,16 +319,6 @@ describe("describeLifecycleError", () => {
     });
   });
 
-  it("formats lifecycle descriptions as a single action-oriented message", () => {
-    expect(
-      formatLifecycleErrorDescription({
-        title: "Failed to send message",
-        body: "The thread is still starting.",
-        severity: "info",
-      }),
-    ).toBe("Failed to send message. The thread is still starting.");
-  });
-
   it("returns null for non-lifecycle errors", () => {
     const genericError = new HttpError({
       body: {

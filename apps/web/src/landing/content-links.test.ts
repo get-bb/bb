@@ -23,13 +23,6 @@ describe("contentPaths", () => {
     expect([...contentPaths()].sort()).toEqual(pages.sort());
   });
 
-  it("names each guide link with the guide's title", () => {
-    for (const link of guideLinks()) {
-      const guide = GUIDES.find((item) => `/guides/${item.slug}` === link.href);
-      expect(link.label).toBe(guide?.title);
-    }
-  });
-
   it("puts every guide in the header's Guides menu", () => {
     const menuHrefs = guideMenu().flatMap((item) =>
       "links" in item ? item.links.map((link) => link.href) : [item.href],

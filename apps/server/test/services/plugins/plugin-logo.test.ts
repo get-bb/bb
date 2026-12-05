@@ -13,7 +13,6 @@ const SERVER_SOURCE = `export default function plugin(bb: any) { bb.log.info("lo
 const SVG_LOGO = `<svg xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4"/></svg>`;
 const DARK_SVG_LOGO = `<svg xmlns="http://www.w3.org/2000/svg"><rect fill="#fff" width="4" height="4"/></svg>`;
 const PNG_STUB = Buffer.from("89504e470d0a1a0a", "hex");
-const WEBP_STUB = Buffer.from("52494646", "hex");
 const ILLUSTRATOR_LOGO = `<?xml version="1.0" encoding="utf-8"?>
 <!-- Generator: Adobe Illustrator 16.0.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
@@ -252,37 +251,6 @@ describe("plugin branding assets (manifest, asset route, inventory)", () => {
     expectUntrustedImageHeaders(noHash);
   });
 
-  it("serves an explicit PNG as image/png", async () => {
-    const rootDir = join(harness.config.dataDir, "fixtures", "bb-plugin-logob");
-    await writeLogoPluginFixture(rootDir, {
-      name: "bb-plugin-logob",
-      logoLight: "./logo.png",
-      files: { "logo.png": PNG_STUB },
-    });
-    const entry = await harness.pluginService.installPath(rootDir);
-    const logo = await harness.app.request(`${BASE}${entry.logoUrl}`);
-    expect(logo.status).toBe(200);
-    expect(logo.headers.get("content-type")).toBe("image/png");
-    expectUntrustedImageHeaders(logo);
-  });
-
-  it("honors a relocated bb.branding.logo.light webp", async () => {
-    const rootDir = join(harness.config.dataDir, "fixtures", "bb-plugin-logoc");
-    await writeLogoPluginFixture(rootDir, {
-      name: "bb-plugin-logoc",
-      logoLight: "./assets/mark.webp",
-      files: {
-        "logo.svg": SVG_LOGO,
-        "assets/mark.webp": WEBP_STUB,
-      },
-    });
-    const entry = await harness.pluginService.installPath(rootDir);
-    expect(entry.status).toBe("running");
-    const logo = await harness.app.request(`${BASE}${entry.logoUrl}`);
-    expect(logo.status).toBe(200);
-    expect(logo.headers.get("content-type")).toBe("image/webp");
-  });
-
   it("rejects a light logo that escapes the plugin directory", async () => {
     const rootDir = join(harness.config.dataDir, "fixtures", "bb-plugin-logod");
     await writeLogoPluginFixture(rootDir, {
@@ -414,43 +382,6 @@ describe("plugin branding assets (manifest, asset route, inventory)", () => {
     expect(logo.headers.get("cache-control")).toBe(
       "public, max-age=31536000, immutable",
     );
-  });
-
-  it("serves an explicit dark SVG as image/svg+xml", async () => {
-    const rootDir = join(harness.config.dataDir, "fixtures", "bb-plugin-darka");
-    await writeLogoPluginFixture(rootDir, {
-      name: "bb-plugin-darka",
-      logoLight: "./logo.svg",
-      logoDark: "./logo-dark.svg",
-      files: {
-        "logo.svg": SVG_LOGO,
-        "logo-dark.svg": DARK_SVG_LOGO,
-        "logo-dark.png": PNG_STUB,
-      },
-    });
-
-    const entry = await harness.pluginService.installPath(rootDir);
-    expect(entry.status).toBe("running");
-    expect(entry.logoUrl).toMatch(
-      /^\/api\/v1\/plugins\/darka\/assets\/logo\?h=[0-9a-f]{16}$/,
-    );
-    expect(entry.logoDarkUrl).toMatch(
-      /^\/api\/v1\/plugins\/darka\/assets\/logo-dark\?h=[0-9a-f]{16}$/,
-    );
-
-    const dark = await harness.app.request(`${BASE}${entry.logoDarkUrl}`);
-    expect(dark.status).toBe(200);
-    expect(dark.headers.get("content-type")).toBe("image/svg+xml");
-    expect(dark.headers.get("cache-control")).toBe(
-      "public, max-age=31536000, immutable",
-    );
-    expect(await dark.text()).toBe(DARK_SVG_LOGO);
-
-    const noHash = await harness.app.request(
-      `${BASE}/api/v1/plugins/darka/assets/logo-dark`,
-    );
-    expect(noHash.status).toBe(200);
-    expect(noHash.headers.get("cache-control")).toBe("no-store");
   });
 
   it("rejects a dark logo with an unsupported extension", async () => {

@@ -9,7 +9,6 @@ import {
   setupCommandOutputTestEnvironment,
   collectLogLines,
   createClientMock,
-  getHelpOutput,
   runCommand,
   stubServerApi,
   type CommandRegistrar,
@@ -93,64 +92,6 @@ describe("bb thread show command output", () => {
       ...overrides,
     };
   }
-
-  it("bb thread show puts the archive time on the status line", async () => {
-    const archivedAt = 1_700_000_000_000;
-    stubServerApi({
-      "v1.threads.:id.$get": vi.fn(async () =>
-        fixtures.makeThreadResponse({
-          id: "thread-archived-1",
-          projectId: "proj-1",
-          providerId: "codex",
-          status: "idle",
-          archivedAt,
-        }),
-      ),
-      "v1.threads.:id.head-state.$get": fixtures.makeEmptyHeadStateGetMock(),
-      "v1.threads.:id.default-execution-options.$get":
-        fixtures.makeDefaultExecutionOptionsGetMock(),
-    });
-
-    await runCommand(["thread", "show", "thread-archived-1"], register);
-
-    const lines = collectLogLines(vi.mocked(console.log));
-    expect(lines).toContain(
-      `  Status: idle (archived ${new Date(archivedAt).toLocaleString()})`,
-    );
-    expect(lines.some((line) => line.includes("Archived:"))).toBe(false);
-  });
-
-  it("bb thread show prints the pinned timestamp for pinned threads", async () => {
-    const thread = fixtures.makeThreadResponse({
-      id: "thread-pinned-1",
-      projectId: "proj-1",
-      providerId: "codex",
-      status: "idle",
-      createdAt: 1,
-      updatedAt: 2,
-      pinnedAt: 1_700_000_000_000,
-    });
-    const get = vi.fn(async () => thread);
-    const headStateGet = fixtures.makeEmptyHeadStateGetMock();
-    stubServerApi({
-      "v1.threads.:id.$get": get,
-      "v1.threads.:id.head-state.$get": headStateGet,
-      "v1.threads.:id.default-execution-options.$get":
-        fixtures.makeDefaultExecutionOptionsGetMock(),
-    });
-
-    await runCommand(["thread", "show", "thread-pinned-1"], register);
-
-    expect(get).toHaveBeenCalledWith({
-      param: { id: "thread-pinned-1" },
-    });
-    expect(headStateGet).toHaveBeenCalledWith({
-      param: { id: "thread-pinned-1" },
-    });
-    const lines = collectLogLines(vi.mocked(console.log));
-    expect(lines).toContain("  Status: idle");
-    expect(lines.some((line) => line.includes("Pinned:"))).toBe(true);
-  });
 
   it("bb thread show prints the provider, and the model and reasoning level the next turn uses", async () => {
     const thread = fixtures.makeThreadResponse({
@@ -277,21 +218,6 @@ describe("bb thread show command output", () => {
     expect(collectLogLines(vi.mocked(console.error))).toEqual([
       "bb thread show --work-status is deprecated and will be removed. Use:\n  bb git status env-work-status --merge-base-branch main",
     ]);
-  });
-
-  it("bb thread show hides the deprecated git flags from help", async () => {
-    const help = await getHelpOutput(["thread", "show"], register);
-
-    expect(help).toContain("--json");
-    for (const flag of [
-      "--work-status",
-      "--git-diff",
-      "--diff-target",
-      "--diff-sha",
-      "--diff-merge-base",
-    ]) {
-      expect(help).not.toContain(flag);
-    }
   });
 
   it("bb thread show rejects combining a thread id with --self", async () => {

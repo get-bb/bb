@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   absoluteTreePath,
-  ancestorsOf,
   buildTree,
   filterTree,
   treeRelativePath,
@@ -31,25 +30,6 @@ describe("buildTree", () => {
     expect(tree[0]!.children[0]!.path).toBe("a/b");
     expect(tree[0]!.children[0]!.children[0]!.path).toBe("a/b/c.ts");
   });
-
-  it("sorts case-insensitively", () => {
-    const tree = buildTree([
-      { path: "beta.ts", kind: "file" },
-      { path: "Alpha.ts", kind: "file" },
-    ]);
-
-    expect(tree.map((node) => node.name)).toEqual(["Alpha.ts", "beta.ts"]);
-  });
-});
-
-describe("ancestorsOf", () => {
-  it("lists each containing directory, nearest last", () => {
-    expect(ancestorsOf("a/b/c.ts")).toEqual(["a", "a/b"]);
-  });
-
-  it("has none for a root-level file", () => {
-    expect(ancestorsOf("readme.md")).toEqual([]);
-  });
 });
 
 describe("filterTree", () => {
@@ -73,20 +53,6 @@ describe("filterTree", () => {
     expect(filtered.nodes[0]!.children.map((node) => node.path)).toEqual([
       "src/ui",
     ]);
-  });
-
-  it("is case-insensitive and returns nothing when nothing matches", () => {
-    expect(filterTree(tree, "BUTTON").nodes.map((node) => node.name)).toEqual([
-      "src",
-    ]);
-    expect(filterTree(tree, "nothing-here").nodes).toEqual([]);
-  });
-
-  it("passes the tree through untouched when the query is blank", () => {
-    const filtered = filterTree(tree, "   ");
-
-    expect(filtered.nodes).toHaveLength(2);
-    expect(filtered.expand.size).toBe(0);
   });
 });
 

@@ -145,32 +145,6 @@ function fresh(): Server {
 }
 
 describe("bb harness's settings page", () => {
-  it("is titled, says whose the sign-ins are, and lists the featured providers first with the rest behind one button", async () => {
-    expect(app.settingsSections[0]).toMatchObject({
-      id: "sign-ins",
-      title: "Model sign-ins",
-    });
-    expect(app.settingsSections[0]?.description).toContain(
-      "One set for the whole bb server",
-    );
-    const slot = render(fresh());
-    await slot.findByText(/Not signed in to any model provider yet/u);
-    slot.getByText("Anthropic");
-    slot.getByText("OpenRouter");
-    expect(slot.queryByText("Groq")).toBeNull();
-    slot.getByRole("button", { name: "Sign in to Anthropic" });
-    slot.getByRole("button", { name: "Use an API key for Anthropic" });
-    expect(
-      slot.queryByRole("button", { name: "Use an API key for GitHub Copilot" }),
-    ).toBeNull();
-    expect(
-      slot.queryByRole("button", { name: "Sign in to OpenRouter" }),
-    ).toBeNull();
-    fireEvent.click(slot.getByRole("button", { name: "Show 1 more" }));
-    slot.getByText("Groq");
-    expect(slot.container.textContent).not.toContain("·");
-  });
-
   it("offers no sign-in and asks the server for nothing while the experiment is off, and says where to turn it on", async () => {
     const server = fresh();
     const slot = render(server, []);

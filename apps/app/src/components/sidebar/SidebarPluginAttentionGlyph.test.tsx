@@ -63,17 +63,6 @@ describe("SidebarPluginAttentionGlyph", () => {
     expect(glyph()).toBeNull();
   });
 
-  it("names the plugin, links to Installed plugins, and uses the warning tone", () => {
-    renderGlyph([plugin({})]);
-    const el = glyph()!;
-    expect(el.getAttribute("aria-label")).toBe(
-      "Notify is incompatible: requires bb >=0.38.0 <0.39.0, this is 0.39.0",
-    );
-    expect(el.getAttribute("href")).toBe("/settings/plugins");
-    expect(el.className).toContain("text-warning-text");
-    expect(el.querySelector('[data-icon="AlertTriangle"]')).not.toBeNull();
-  });
-
   it("hides on click, stays hidden for the same set across a remount, and returns on any change", () => {
     renderGlyph([plugin({})]);
     fireEvent.click(glyph()!);

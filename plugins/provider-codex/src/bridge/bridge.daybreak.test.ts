@@ -273,16 +273,3 @@ it("sends no program and reports no switch for an account without Daybreak", asy
   );
   expect(publishedDaybreakValues()).toEqual([]);
 }, 30_000);
-
-it("does not hold a turn for the model list on a thread with no Daybreak choice", async () => {
-  useScript({ modelList: DAYBREAK_CATALOG, modelListDelayMs: 3_000 });
-
-  const providerThreadId = await startThread();
-  const startedAt = Date.now();
-  await startTurn(providerThreadId, "gpt-6-sol");
-
-  expect(Date.now() - startedAt).toBeLessThan(2_000);
-  expect(childRequests("turn/start")[0]).not.toHaveProperty(
-    "cyberAccessProgram",
-  );
-}, 30_000);

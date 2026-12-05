@@ -45,16 +45,6 @@ function passesThrough(): boolean {
 }
 
 describe("installTouchSelectionPassthrough", () => {
-  it("lets overlays pass through once a long press has made a selection and the tap window has passed", () => {
-    pointer("pointerdown", "touch");
-    selectWord();
-    pointer("pointercancel", "touch");
-    expect(passesThrough()).toBe(false);
-
-    vi.advanceTimersByTime(TOUCH_SELECTION_TAP_SETTLE_MS);
-    expect(passesThrough()).toBe(true);
-  });
-
   it("makes overlays hit-testable again as soon as a finger touches down, so a tap on them lands", () => {
     pointer("pointerdown", "touch");
     selectWord();

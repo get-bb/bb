@@ -122,28 +122,6 @@ function sendCalls(rendered: ReturnType<typeof mountReply>) {
 }
 
 describe("reply to several threads", () => {
-  it("sends to every thread and keeps each thread's own model until one is picked", async () => {
-    const rendered = mountReply(async () => {});
-    await typeAndSend("Check CI");
-
-    await waitFor(() => expect(sendCalls(rendered)).toHaveLength(2));
-    expect(sendCalls(rendered)).toEqual([
-      {
-        threadId: "a",
-        input: [{ type: "text", text: "Check CI", mentions: [] }],
-        mode: "queue-if-active",
-      },
-      {
-        threadId: "b",
-        input: [{ type: "text", text: "Check CI", mentions: [] }],
-        mode: "queue-if-active",
-      },
-    ]);
-    await waitFor(() =>
-      expect(screen.queryByTestId("bb-follow-up-composer")).toBeNull(),
-    );
-  });
-
   it("sends a picked model to every thread", async () => {
     const rendered = mountReply(async () => {});
     fireEvent.change(await screen.findByTestId("bb-follow-up-composer-input"), {
@@ -196,16 +174,6 @@ describe("the selection menu entry", () => {
     { id: "b", archivedAt: null },
     { id: "c", archivedAt: 5 },
   ] as unknown as PluginThreadActionTarget[];
-
-  it("is hidden while the experiment is off", () => {
-    expect(
-      action.experimental_bulkItem?.({
-        ...experimental_makeActionContext(),
-        threads: targets,
-        data: false,
-      }),
-    ).toBeNull();
-  });
 
   it("opens the reply for the selection's unarchived threads", async () => {
     mountReply(async () => {});

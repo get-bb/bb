@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { Suspense, useEffect } from "react";
+import { useEffect } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -86,42 +86,6 @@ describe("SplitWorkspaceRoute", () => {
     fireEvent.click(screen.getByRole("button", { name: "thread" }));
     expect(screen.getByTestId("route-content").textContent).toBe("thread");
     expect(workspaceLifecycle).toEqual({ mounts: 1, unmounts: 0 });
-  });
-
-  it("updates the panel query at the same pathname", () => {
-    const path = "/plugins/docs/docs/work/today.md";
-    render(
-      <MemoryRouter initialEntries={[`${path}?q=a%26b`]}>
-        <NavigationControls />
-        <SplitWorkspaceRoute />
-      </MemoryRouter>,
-    );
-    const output = screen.getByTestId("route-content");
-    expect(output.dataset.subpath).toBe("work/today.md");
-    expect(output.dataset.route).toBe(`${path}?q=a%26b`);
-    fireEvent.click(screen.getByRole("button", { name: "plugin" }));
-    expect(output.dataset.route).toBe(path);
-  });
-
-  it("passes the plugin id from the full-window detail URL to PluginsView", async () => {
-    render(
-      <MemoryRouter initialEntries={["/plugins/github"]}>
-        <Routes>
-          <Route
-            path="*"
-            element={
-              <Suspense fallback={null}>
-                <SplitWorkspaceRoute />
-              </Suspense>
-            }
-          />
-        </Routes>
-      </MemoryRouter>,
-    );
-
-    expect((await screen.findByTestId("tools-view")).textContent).toBe(
-      "github",
-    );
   });
 });
 

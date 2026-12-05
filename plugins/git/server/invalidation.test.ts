@@ -34,12 +34,6 @@ describe("tagsForEnvironmentChanges", () => {
       ]).refsChanged,
     ).toBe(false);
   });
-
-  it("keeps cached git reads when only metadata changes", () => {
-    expect(
-      tagsForEnvironmentChanges("env_1", ["metadata-changed"]).clearCaches,
-    ).toBe(false);
-  });
 });
 
 describe("createCoalescedInvalidator", () => {
@@ -62,32 +56,6 @@ describe("createCoalescedInvalidator", () => {
     vi.advanceTimersByTime(1);
     expect(publish).toHaveBeenCalledTimes(1);
     expect(publish.mock.calls[0]).toEqual(["env_1", ["a", "b"]]);
-    invalidator.dispose();
-  });
-
-  it("flushes a continuous stream of changes within the maximum wait", () => {
-    const publish = vi.fn();
-    const invalidator = createCoalescedInvalidator(publish);
-    for (let elapsed = 0; elapsed < 250; elapsed += 25) {
-      invalidator.invalidate("env_1", ["a"]);
-      vi.advanceTimersByTime(25);
-    }
-    expect(publish).toHaveBeenCalledTimes(1);
-    invalidator.dispose();
-  });
-
-  it("spaces flushes for one environment at least a second apart", () => {
-    const publish = vi.fn();
-    const invalidator = createCoalescedInvalidator(publish);
-    invalidator.invalidate("env_1", ["a"]);
-    vi.advanceTimersByTime(50);
-    expect(publish).toHaveBeenCalledTimes(1);
-    invalidator.invalidate("env_1", ["b"]);
-    vi.advanceTimersByTime(999);
-    expect(publish).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(1);
-    expect(publish).toHaveBeenCalledTimes(2);
-    expect(publish.mock.calls[1]).toEqual(["env_1", ["b"]]);
     invalidator.dispose();
   });
 

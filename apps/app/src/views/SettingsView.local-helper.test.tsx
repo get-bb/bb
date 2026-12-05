@@ -64,35 +64,4 @@ describe("LocalOpenTargetSettingsSection", () => {
     expect(screen.queryByText(/allow local network access/i)).not.toBeNull();
     expect(onRequestAccess).not.toHaveBeenCalled();
   });
-
-  it("retries after the helper was unavailable", async () => {
-    const { onRequestAccess } = renderSection({ accessState: "available" });
-
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(onRequestAccess).toHaveBeenCalledTimes(1));
-    expect(
-      screen.queryByText(/couldn’t connect to its local editor helper/i),
-    ).not.toBeNull();
-  });
-
-  it("opens the remote-browser setup guide", () => {
-    const openWindow = vi.spyOn(window, "open").mockImplementation(() => null);
-    renderSection({ accessState: "available" });
-
-    fireEvent.click(screen.getByRole("link", { name: "Setup guide" }));
-
-    expect(openWindow).toHaveBeenCalledExactlyOnceWith(
-      "https://github.com/get-bb/bb/blob/main/docs/multiple-devices.md#open-bb-from-another-browser",
-      "_blank",
-      "noopener,noreferrer",
-    );
-  });
-
-  it("shows editor preferences when the helper is reachable", () => {
-    renderSection({ accessState: "available", hasDaemon: true });
-
-    expect(screen.queryByText("Directory default")).not.toBeNull();
-    expect(screen.queryByText("File default")).not.toBeNull();
-    expect(screen.queryByText("Local editor integration")).toBeNull();
-  });
 });

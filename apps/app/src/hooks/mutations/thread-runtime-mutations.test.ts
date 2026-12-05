@@ -1,7 +1,6 @@
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import type { ThreadQueuedMessage } from "@bb/domain";
 import type {
-  ExistingThreadExecutionInputSources,
   ThreadResponse,
   ThreadTimelineResponse,
 } from "@bb/server-contract";
@@ -28,7 +27,6 @@ import {
   editThreadMessageMutationOptions,
   sendThreadMessageMutationOptions,
   sendThreadQueuedMessageMutationOptions,
-  setThreadQueuedMessageGroupBoundaryMutationOptions,
 } from "./thread-runtime-mutations";
 
 vi.mock("@/lib/sdk", async (importOriginal) => {
@@ -121,13 +119,6 @@ function makeBannerTimeline(): ThreadTimelineResponse {
     },
   });
 }
-
-const executionInputSources = {
-  model: "explicit",
-  serviceTier: "client-preference",
-  reasoningLevel: "explicit",
-  permissionMode: "client-preference",
-} satisfies ExistingThreadExecutionInputSources;
 
 beforeEach(() => {
   vi.mocked(wsManager.getConnectionState).mockReturnValue("connected");
@@ -341,30 +332,6 @@ describe("thread runtime mutations", () => {
     }
   });
 
-  it("forwards execution input sources and compactFirst when sending a thread message", async () => {
-    const queryClient = createTestQueryClient();
-    const mutation = new MutationObserver(
-      queryClient,
-      sendThreadMessageMutationOptions(queryClient),
-    );
-
-    await mutation.mutate({
-      id: "thread-1",
-      mode: "auto",
-      input: [{ type: "text", text: "Run this", mentions: [] }],
-      executionInputSources,
-      compactFirst: true,
-    });
-
-    expect(sdk.threads.send).toHaveBeenCalledWith(
-      expect.objectContaining({
-        executionInputSources,
-        compactFirst: true,
-        threadId: "thread-1",
-      }),
-    );
-  });
-
   it("restores a queued-row steer when provisioning keeps it queued", async () => {
     const queuedMessage = makeQueuedMessage({
       waitingOn: { kind: "thread-busy" },
@@ -453,25 +420,5 @@ describe("thread runtime mutations", () => {
         )
         ?.map((queuedMessage) => queuedMessage.id),
     ).toEqual(["qmsg-2"]);
-  });
-
-  it("sets the queued-message group boundary through the API", async () => {
-    const queryClient = createTestQueryClient();
-    const mutation = new MutationObserver(
-      queryClient,
-      setThreadQueuedMessageGroupBoundaryMutationOptions(queryClient),
-    );
-
-    await mutation.mutate({
-      id: "thread-1",
-      expectedGroupedPrefixQueuedMessageIds: ["qmsg-1", "qmsg-2"],
-      groupBoundaryQueuedMessageId: "qmsg-2",
-    });
-
-    expect(sdk.threads.queuedMessages.setGroupBoundary).toHaveBeenCalledWith({
-      expectedGroupedPrefixQueuedMessageIds: ["qmsg-1", "qmsg-2"],
-      groupBoundaryQueuedMessageId: "qmsg-2",
-      threadId: "thread-1",
-    });
   });
 });

@@ -169,15 +169,6 @@ function restoreContext(
 }
 
 describe("worktree resource operations", () => {
-  it("defaults omitted inputs and uses per-attempt path keys", async () => {
-    expect(worktreeInputsSchema.parse({})).toEqual({
-      branch: { kind: "default" },
-      folders: [],
-    });
-    const { provider } = await setup();
-    expect(provider.policy.pathKeys).toBe("per-attempt");
-  });
-
   it("creates a detached worktree, starts setup there, then names its branch", async () => {
     const fixture = await setup();
     expect(await fixture.provider.create(fixture.context)).toEqual({

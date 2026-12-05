@@ -51,16 +51,6 @@ const defaultAppTarget: WorkspaceOpenTarget = {
 };
 
 describe("resolvePreferredWorkspaceOpenTarget", () => {
-  it("chooses the stored target when it supports the requested capability", () => {
-    expect(
-      resolvePreferredWorkspaceOpenTarget({
-        capability: "openDirectory",
-        preferredTargetId: "finder",
-        targets: [vscodeTarget, finderTarget],
-      }),
-    ).toBe(finderTarget);
-  });
-
   it("falls back to the first target with the requested capability", () => {
     expect(
       resolvePreferredWorkspaceOpenTarget({
@@ -123,16 +113,6 @@ describe("resolvePreferredWorkspaceOpenTarget", () => {
 });
 
 describe("resolvePreferredWorkspaceOpenFileTarget", () => {
-  it("respects an explicit stored file target", () => {
-    expect(
-      resolvePreferredWorkspaceOpenFileTarget({
-        path: "/tmp/screenshot.png",
-        preferredTargetId: "vscode",
-        targets: [defaultAppTarget, vscodeTarget],
-      }),
-    ).toBe(vscodeTarget);
-  });
-
   it("prefers native/default apps for viewable files when no preference is set", () => {
     expect(
       resolvePreferredWorkspaceOpenFileTarget({

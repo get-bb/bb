@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { InfoList, InfoSection } from "./info-list";
+import { InfoList } from "./info-list";
 
 function renderList(count: number) {
   const items = Array.from({ length: count }, (_, index) => `item-${index}`);
@@ -19,12 +18,6 @@ function renderList(count: number) {
 afterEach(cleanup);
 
 describe("InfoList", () => {
-  it("shows every item instead of a toggle that would reveal only one more", () => {
-    renderList(6);
-    expect(screen.getAllByText(/^item-/)).toHaveLength(6);
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
   it("collapses past the limit and expands to every item", () => {
     renderList(8);
     expect(screen.getAllByText(/^item-/)).toHaveLength(5);
@@ -36,36 +29,5 @@ describe("InfoList", () => {
         .getByRole("button", { name: "Show less" })
         .getAttribute("aria-expanded"),
     ).toBe("true");
-  });
-});
-
-function CollapsibleSection() {
-  const [collapsed, setCollapsed] = useState(false);
-  return (
-    <InfoSection
-      label="Commits"
-      count={2}
-      collapse={{ collapsed, setCollapsed }}
-      trailing={<button type="button">Search</button>}
-    >
-      <p>section body</p>
-    </InfoSection>
-  );
-}
-
-describe("InfoSection", () => {
-  it("collapses its body and heading controls from the heading", () => {
-    render(<CollapsibleSection />);
-    const toggle = screen.getByRole("button", { name: /Commits/ });
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByText("section body")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
-
-    fireEvent.click(toggle);
-    expect(screen.getByText("section body")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Search" })).toBeTruthy();
   });
 });

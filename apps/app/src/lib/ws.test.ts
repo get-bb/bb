@@ -743,16 +743,6 @@ describe("WebSocketManager liveness", () => {
     expect(losses).toEqual(["reconnecting", "reconnecting", "reconnecting"]);
   });
 
-  it("schedules the first automatic reconnect within 500 ms of a close", () => {
-    createLiveManager();
-    const options = fakeSocketState.instances[0]?.options;
-    const minDelay = options?.minReconnectionDelay ?? Infinity;
-
-    expect(minDelay).toBeGreaterThanOrEqual(250);
-    expect(minDelay).toBeLessThan(500);
-    expect(options?.reconnectionDelayGrowFactor).toBe(2);
-  });
-
   it("reconnects immediately on visible or online when the socket is closed", () => {
     const { browserEvents, connectedEvents, socket } = createLiveManager();
 

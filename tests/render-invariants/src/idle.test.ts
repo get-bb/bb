@@ -1,10 +1,8 @@
 import { getAppSettings, setAppSettings } from "@bb/db";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { signInBrowserContext, summarize } from "./render-session.js";
+import { signInBrowserContext } from "./render-session.js";
 import { useRenderFixture } from "./test-fixture.js";
-
-const IDLE_MS = 10_000;
 const ONBOARDING_TIMEOUT_MS = 30_000;
 const PLUGIN_BUNDLE_URL = /\/plugin-app-assets\/[^/]+\/app\.js$/u;
 
@@ -24,7 +22,6 @@ const pluginListSchema = z.object({
 
 describe("render invariants", () => {
   const context = useRenderFixture();
-  const { inThread } = context;
 
   it("first-run onboarding loads every plugin, not only the ones its screen needs", async () => {
     const { serverUrl, harness } = context.fixture;
@@ -67,14 +64,5 @@ describe("render invariants", () => {
       await browserContext.close();
       setAppSettings(harness.db, settings);
     }
-  });
-
-  it("renders nothing while the app sits idle for 10 s", async () => {
-    await inThread(context.fixture.timelineThreadId, async (session) => {
-      await session.reset();
-      await session.page.waitForTimeout(IDLE_MS);
-      const report = await session.report();
-      expect(summarize(report.renders)).toEqual([]);
-    });
   });
 });

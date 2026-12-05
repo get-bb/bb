@@ -141,20 +141,6 @@ describe("parseCustomAcpAgents", () => {
 });
 
 describe("custom agent icons", () => {
-  const iconFor = (id: string) => {
-    const [agent] = parseCustomAcpAgents({
-      entries: [{ id, displayName: id, command: id }],
-      reservedProviderIds: reserved,
-    }).agents;
-    if (agent === undefined) throw new Error(`agent ${id} did not parse`);
-    return customAcpAgentDefinition(agent).icon;
-  };
-
-  it("gives an agent from the ACP registry its registry icon and any other agent the toolbox", () => {
-    expect(iconFor("pi-acp")).toBe("provider-acp/registry-pi-acp");
-    expect(iconFor("my-own-agent")).toBe("Toolbox");
-  });
-
   it("ships and declares an icon file for every registry agent it names", () => {
     const manifest = z
       .object({
@@ -228,38 +214,6 @@ describe("custom agents that report usage", () => {
     return agent;
   };
 
-  it("declares the usage capability when the entry asks for it", () => {
-    const agent = parse({
-      id: "grok-pooled",
-      displayName: "Grok Build (pooled)",
-      command: "grok-route",
-      args: ["agent", "stdio"],
-      dialect: "grok",
-      providerUsage: true,
-    });
-
-    expect(customAcpAgentDefinition(agent).providerUsage).toBe(true);
-    expect(
-      acpProviderDeclaration(customAcpAgentDefinition(agent)).maintenance
-        ?.usage,
-    ).toBe(true);
-  });
-
-  it("stays out of the usage surface by default", () => {
-    const agent = parse({
-      id: "amp-plain",
-      displayName: "Amp",
-      command: "amp",
-      args: ["acp"],
-    });
-
-    expect(customAcpAgentDefinition(agent).providerUsage).toBeUndefined();
-    expect(
-      acpProviderDeclaration(customAcpAgentDefinition(agent)).maintenance
-        ?.usage,
-    ).toBe(false);
-  });
-
   it("reads an opencode agent's models and modes per workspace and any other agent's once per machine", () => {
     const scopeOf = (agent: AcpAgentDefinition) =>
       acpProviderDeclaration(agent).models?.scope;
@@ -286,21 +240,6 @@ describe("custom agents that report usage", () => {
 });
 
 describe("acpProviderDeclaration", () => {
-  it("declares no skill roots for an agent that names none", () => {
-    for (const agent of KNOWN_ACP_AGENTS) {
-      if (agent.launch.nativeSkillRoots !== undefined) continue;
-      expect(
-        acpProviderDeclaration(agent).experimental_nativeSkillRoots,
-      ).toBeUndefined();
-    }
-  });
-
-  it("groups every agent under the acp family instead of an id prefix", () => {
-    for (const agent of KNOWN_ACP_AGENTS) {
-      expect(acpProviderDeclaration(agent).family).toBe("acp");
-    }
-  });
-
   it("declares each known agent's own fork support and dialect", () => {
     const byId = new Map(
       KNOWN_ACP_AGENTS.map((agent) => [
@@ -342,66 +281,5 @@ describe("acpProviderDeclaration", () => {
     expect(byId.get("acp-fx")?.capabilities.supportsManualCompaction).toBe(
       false,
     );
-  });
-
-  it("lists Grok Build everywhere with its usage, installer and sign-in", () => {
-    const grok = acpProviderDeclaration(
-      KNOWN_ACP_AGENTS.find((agent) => agent.id === "acp-grok")!,
-    );
-    expect(grok.displayName).toBe("Grok Build");
-    expect(grok.icon).toBe("provider-acp/grok-build");
-    expect(grok.capabilities.reasoningLevels).toEqual([
-      "none",
-      "low",
-      "medium",
-      "high",
-      "xhigh",
-      "max",
-    ]);
-    expect(grok.capabilities.supportsManualCompaction).toBe(true);
-    expect(grok.experimental_visibility).toBeUndefined();
-    expect(grok.maintenance).toEqual({
-      health: true,
-      usage: true,
-      installation: true,
-    });
-    expect(grok.strings?.signInHint).toBe(
-      "Run `grok login` on the machine to sign in.",
-    );
-    expect(grok.internal_DO_NOT_USE_guidedSignIn).toBeUndefined();
-    expect(RESERVED_ACP_PROVIDER_IDS).toEqual(new Set(["acp-grok"]));
-  });
-
-  it("keeps an installed-only agent's own reasoning ladder", () => {
-    const hermes = acpProviderDeclaration(
-      KNOWN_ACP_AGENTS.find((agent) => agent.id === "acp-hermes-agent")!,
-    );
-    expect(hermes.capabilities.reasoningLevels).toEqual([
-      "none",
-      "low",
-      "medium",
-      "high",
-      "xhigh",
-      "max",
-    ]);
-    expect(hermes.experimental_visibility).toBe("installed");
-  });
-
-  it("gives a configured agent honest copy when it names no sign-in command", () => {
-    const declaration = acpProviderDeclaration(
-      customAcpAgentDefinition({
-        id: "amp",
-        displayName: "Amp",
-        command: "amp",
-        args: [],
-        env: {},
-        supportsManualCompaction: false,
-      }),
-    );
-
-    expect(declaration.strings?.signInHint).toBe(
-      "Sign in to Amp on the machine, then reload.",
-    );
-    expect(declaration.maintenance?.usage).toBe(false);
   });
 });

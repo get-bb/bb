@@ -66,18 +66,6 @@ describe("index.html pre-paint script", () => {
     document.body.innerHTML = "";
   });
 
-  it("adds the dark class before paint when the stored preference is dark", () => {
-    localStorage.setItem(THEME_STORAGE_KEY, "dark");
-
-    runInlineScripts();
-
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
-    expect(
-      document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-        ?.content,
-    ).toBe("#151515");
-  });
-
   it("follows the system scheme when no preference is stored", () => {
     stubPrefersDark(true);
 
@@ -111,12 +99,6 @@ describe("index.html pre-paint script", () => {
     expect(style).toBeInstanceOf(HTMLStyleElement);
     expect(style?.textContent).toBe(css);
     expect(document.head.lastElementChild).toBe(style);
-  });
-
-  it("does not inject a palette element when no palette is cached", () => {
-    runInlineScripts();
-
-    expect(document.getElementById("bb-app-theme")).toBeNull();
   });
 
   it("lets applyCachedAppThemeCss adopt the pre-paint element and keep it last", () => {

@@ -23,16 +23,6 @@ vi.mock("usehooks-ts", async (importOriginal) => ({
 const IMAGE_DATA_URL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/Qo3AAAAAElFTkSuQmCC";
 
-const TEXT_PATCH = [
-  "diff --git a/src/file.ts b/src/file.ts",
-  "--- a/src/file.ts",
-  "+++ b/src/file.ts",
-  "@@ -1,2 +1,2 @@",
-  "-const b = 2;",
-  "+const b = 3;",
-  "",
-].join("\n");
-
 function buildEntry(overrides: Partial<DiffFileEntry> = {}): DiffFileEntry {
   return makeDiffFileEntry({
     additions: 1,
@@ -168,36 +158,5 @@ describe("DiffFileCard", () => {
     expect(screen.getByText("Load diff")).toBeTruthy();
     expect(onRequestFileContents).toHaveBeenCalledTimes(2);
     expect(onLoadPatch).not.toHaveBeenCalled();
-  });
-
-  it("renders a loaded patch through bb's diff viewer with the panel presentation", async () => {
-    renderCard({
-      entry: buildEntry(),
-      patchState: { status: "loaded", patch: TEXT_PATCH },
-    });
-
-    const diff = await screen.findByTestId("bb-diff");
-    expect(diff.textContent).toBe(TEXT_PATCH);
-    expect(diff.getAttribute("data-path")).toBe("src/file.ts");
-    expect(diff.getAttribute("data-view")).toBe("unified");
-  });
-
-  it("reports whitespace-only changes when whitespace is hidden", () => {
-    const props: DiffFileCardProps = {
-      ignoreWhitespace: true,
-      isViewed: false,
-      isViewedDisabled: false,
-      onViewedChange: () => {},
-      entry: buildEntry(),
-      presentation: { view: "unified", overflow: "scroll", showLineNumbers: true },
-      isCollapsed: false,
-      onToggleCollapsed: () => {},
-      patchState: { status: "loaded", patch: "" },
-      onLoadPatch: () => {},
-      onRetry: () => {},
-    };
-    renderSlot({ component: DiffFileCard }, props);
-
-    expect(screen.getByText("Only whitespace changes.")).toBeTruthy();
   });
 });

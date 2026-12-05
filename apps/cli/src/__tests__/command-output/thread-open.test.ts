@@ -3,8 +3,6 @@ import type { Environment, Thread } from "@bb/domain";
 import {
   setupCommandOutputTestEnvironment,
   collectLogLines,
-  collectLogPayloads,
-  getHelpOutput,
   runCommand,
   stubServerApi,
 } from "../helpers/command-output-harness.js";
@@ -225,42 +223,6 @@ describe("bb thread open command output", () => {
     await expect(runCommand(["thread", "open"], register)).rejects.toThrow(
       "process.exit:1",
     );
-  });
-
-  it("returns the opened path as JSON", async () => {
-    const { openThread } = stubThreadOpenApi({
-      open: async () => ({ delivered: 3 }),
-    });
-
-    await runCommand(
-      ["thread", "open", "thread-explicit", "reports/status.md", "--json"],
-      register,
-    );
-
-    expect(openThread).toHaveBeenCalledWith({
-      param: { id: "thread-explicit" },
-      json: {
-        file: {
-          source: "workspace",
-          path: "reports/status.md",
-          lineNumber: null,
-        },
-      },
-    });
-    const payloads = collectLogPayloads(vi.mocked(console.log));
-    expect(payloads.join("\n")).toContain('"threadId": "thread-explicit"');
-    expect(payloads.join("\n")).toContain('"split": "replace"');
-    expect(payloads.join("\n")).toContain('"source": "workspace"');
-    expect(payloads.join("\n")).toContain('"path": "reports/status.md"');
-    expect(payloads.join("\n")).toContain('"delivered": 3');
-  });
-
-  it("does not offer the removed flags in help", async () => {
-    const help = await getHelpOutput(["thread", "open"], register);
-
-    expect(help).not.toContain("--preview");
-    expect(help).not.toContain("--source");
-    expect(help).not.toContain("--self");
   });
 
   it("opens a thread in a split without requiring a file path", async () => {

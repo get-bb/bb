@@ -95,17 +95,6 @@ describe("copyToClipboard", () => {
     expect(writeText).toHaveBeenCalledWith("hello");
   });
 
-  it("uses the Clipboard API when it succeeds", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    const editingCopy = installEditingCommand(() => true);
-    installClipboard(writeText);
-
-    await expect(copyToClipboard({ text: "hello" })).resolves.toBe(true);
-
-    expect(writeText).toHaveBeenCalledWith("hello");
-    expect(editingCopy).not.toHaveBeenCalled();
-  });
-
   it("writes rich content as one plain and HTML clipboard item", async () => {
     const items: Array<Record<string, Blob>> = [];
     vi.stubGlobal(

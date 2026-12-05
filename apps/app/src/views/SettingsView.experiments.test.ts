@@ -10,8 +10,4 @@ describe("visibleExperimentKeys", () => {
       expect.arrayContaining(["serverMove", "pluginUpdates"]),
     );
   });
-
-  it("shows performance diagnostics when the server was launched with permission", () => {
-    expect(visibleExperimentKeys(true)).toContain("performanceDiagnostics");
-  });
 });

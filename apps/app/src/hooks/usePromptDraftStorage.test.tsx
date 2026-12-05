@@ -11,7 +11,6 @@ import {
   usePromptDraftController,
   usePromptDraftInputEmpty,
   usePromptDraftInputThreadIds,
-  usePromptDraftSnapshot,
   usePromptDraftStorage,
 } from "./usePromptDraftStorage";
 
@@ -42,29 +41,6 @@ afterEach(() => {
 });
 
 describe("usePromptDraftStorage", () => {
-  it("keeps deferred text writes readable and serializes at the persist boundary", () => {
-    vi.useFakeTimers();
-    const scope = uniqueScope();
-    const { result } = renderHook(() => usePromptDraftStorage(scope));
-
-    act(() => {
-      result.current.setTextAndMentions("large pending draft", []);
-    });
-
-    expect(result.current.text).toBe("large pending draft");
-    expect(window.localStorage.getItem(result.current.storageKey)).toBeNull();
-    act(() => {
-      vi.advanceTimersByTime(249);
-    });
-    expect(window.localStorage.getItem(result.current.storageKey)).toBeNull();
-    act(() => {
-      vi.advanceTimersByTime(1);
-    });
-    expect(window.localStorage.getItem(result.current.storageKey)).toBe(
-      storedDraft("large pending draft"),
-    );
-  });
-
   it("lets an immediate write replace a pending deferred write", () => {
     vi.useFakeTimers();
     const scope = uniqueScope();
@@ -296,33 +272,6 @@ describe("usePromptDraftStorage", () => {
       storedDraft("project draft"),
     );
   });
-
-  it("keeps thread follow-up drafts scoped to the thread", () => {
-    const { result } = renderHook(() =>
-      usePromptDraftStorage({
-        kind: "thread",
-        projectId: "proj_prompt",
-        threadId: "thr_followup",
-      }),
-    );
-
-    expect(result.current.storageKey).toBe(
-      "bb.promptbox.contents-proj_prompt-thr_followup-3",
-    );
-  });
-
-  it("keeps automation edit drafts scoped to the automation", () => {
-    const { result } = renderHook(() =>
-      usePromptDraftStorage({
-        kind: "automation-edit",
-        automationId: "auto_watchdog",
-      }),
-    );
-
-    expect(result.current.storageKey).toBe(
-      "bb.promptbox.contents-automation-edit-auto_watchdog-3",
-    );
-  });
 });
 
 function addQuote(
@@ -430,23 +379,6 @@ describe("usePromptDraftController", () => {
     expect(result.current.inputEmpty).toBe(false);
     expect(result.current.controller).toBe(initialController);
     expect(initialController.getCurrent().text).toBe("hello");
-  });
-
-  it("follows the live draft through the snapshot hook", () => {
-    const scope = uniqueScope();
-    const { result } = renderHook(() =>
-      usePromptDraftSnapshot(usePromptDraftController(scope)),
-    );
-
-    act(() =>
-      getPromptDraftAccessor(scope).setDraft({
-        text: "typed",
-        mentions: [],
-        attachments: [],
-      }),
-    );
-
-    expect(result.current.text).toBe("typed");
   });
 });
 

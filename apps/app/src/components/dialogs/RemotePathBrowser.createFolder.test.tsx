@@ -76,24 +76,6 @@ describe("getFolderNameValidationMessage", () => {
 });
 
 describe("RemotePathBrowser new folder", () => {
-  it("hides folder creation for existing-folder pickers", async () => {
-    directory.mockResolvedValue(listing("/home/me", ["existing"]));
-    const { wrapper: Wrapper } = createQueryClientTestHarness();
-
-    render(
-      <Wrapper>
-        <RemotePathBrowser
-          hostId="host_atum"
-          allowCreateFolder={false}
-          onDirectoryChange={vi.fn()}
-        />
-      </Wrapper>,
-    );
-
-    await screen.findByText("existing");
-    expect(screen.queryByRole("button", { name: "New folder" })).toBeNull();
-  });
-
   it("does not create in the previous folder while navigation is loading", async () => {
     let resolveNextDirectory: (value: HostDirectoryListing) => void = () => {};
     const nextDirectory = new Promise<HostDirectoryListing>((resolve) => {

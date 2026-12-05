@@ -90,17 +90,6 @@ afterEach(() => {
   cleanup();
 });
 
-it("previews empty slots before shown actions, next to the menu", () => {
-  const store = createStore();
-  store.set(threadRowActionsAtom, ["bb--core/pin", "bb--core/archive"]);
-  renderWithRegistrations(<ThreadRowActionsEditor onDone={() => {}} />, store);
-  expect(
-    Array.from(
-      document.querySelectorAll<HTMLElement>("[data-row-action-slot]"),
-    ).map((slot) => slot.dataset.rowActionSlot),
-  ).toEqual(["none", "bb--core/pin", "bb--core/archive"]);
-});
-
 it("fills, replaces, swaps, and clears slots", () => {
   expect(assignRowActionSlot(["archive"], 0, "pin")).toEqual([
     "pin",

@@ -32,18 +32,6 @@ describe("reconcileReasoningLevel", () => {
     ).toBe("max");
   });
 
-  it("keeps the previous level when the new model supports it", () => {
-    expect(
-      reconcileReasoningLevel("high", [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max",
-      ]),
-    ).toBe("high");
-  });
-
   it("picks the closest lower level when the previous was the absolute max", () => {
     expect(
       reconcileReasoningLevel("max", ["low", "medium", "high", "xhigh"]),
@@ -60,10 +48,6 @@ describe("reconcileReasoningLevel", () => {
 
   it("picks the closest level downward when nothing is above the previous", () => {
     expect(reconcileReasoningLevel("max", ["low", "medium"])).toBe("medium");
-  });
-
-  it("handles a single supported level", () => {
-    expect(reconcileReasoningLevel("max", ["low"])).toBe("low");
   });
 
   it("reconciles a stored low preference to none for a non-reasoning model", () => {

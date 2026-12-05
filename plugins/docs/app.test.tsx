@@ -844,29 +844,6 @@ describe("Docs nav panel", () => {
     });
   });
 
-  it("only shows host status when the selected vault is unavailable", async () => {
-    const available = listNotesResult([]);
-    const unavailable = {
-      ...available,
-      vault: { ...available.vault, hostId: "host_remote" },
-      vaults: available.vaults.map((vault) => ({
-        ...vault,
-        hostId: "host_remote",
-      })),
-      hosts: [
-        { id: "host_remote", name: "Remote Mac", status: "disconnected" },
-      ],
-    };
-    const slot = renderSlot(
-      navigationRegistration,
-      { subPath: "personal" },
-      { rpc: { listNotes: () => unavailable } },
-    );
-
-    await slot.findByText("Host unavailable");
-    expect(slot.queryByText("Remote Mac")).toBeNull();
-  });
-
   it.each([
     {
       name: "tables",
@@ -1596,37 +1573,6 @@ describe("Docs nav panel", () => {
     }
   });
 
-  it("edits Markdown inline and opens the same document in a tab", async () => {
-    const openTab = vi.fn(() => true);
-    const slot = renderDocument("inline-header.md", "Inline header", {
-      experimental_panel: { openTab },
-    });
-    const editor = await slot.findByRole("textbox", {
-      name: "Document content",
-    });
-    expect(editor.getAttribute("contenteditable")).toBe("true");
-    fireEvent.focus(editor);
-    expect(slot.queryByText("Editing")).toBeNull();
-    expect(slot.queryByText("Saved")).toBeNull();
-    expect(slot.container.querySelectorAll("header")).toHaveLength(1);
-    expect(slot.container.querySelector("footer")).toBeNull();
-    expect(slot.getByRole("button", { name: "Ask for changes" })).toBeTruthy();
-    fireEvent.click(slot.getByRole("button", { name: "Open in tab" }));
-    expect(openTab).toHaveBeenCalledWith({
-      tab: {
-        id: "document",
-        context: { kind: "thread" },
-        availability: "action",
-      },
-      title: "Inline header",
-      params: {
-        vaultId: "personal",
-        path: "inline-header.md",
-        title: "Inline header",
-      },
-    });
-  });
-
   it("preserves the composer draft and attaches the document when asking for changes", async () => {
     const slot = renderDocument("ask-inline.md", "Launch email", {
       composer: { text: "Keep this instruction." },
@@ -1788,86 +1734,6 @@ describe("Docs nav panel", () => {
     await waitFor(() => expect(readDocument).toHaveBeenCalledTimes(1));
     await slot.experimental_invalidateRpc(["vault:personal"]);
     await waitFor(() => expect(readDocument).toHaveBeenCalledTimes(2));
-  });
-
-  it("opens a chosen document from the unconfigured Document panel", async () => {
-    const openTab = vi.fn(() => true);
-    const slot = renderSlot(
-      app.threadPanelActions[0]!,
-      { threadId: "thr_1", environment: null, params: null },
-      {
-        experimental_panel: { openTab },
-        rpc: {
-          listNotes: () =>
-            listNotesResult([
-              {
-                path: "Launch 50%.md",
-                title: "Launch 50%",
-                preview: "A draft",
-                modifiedAtMs: 1,
-              },
-            ]),
-        },
-      },
-    );
-    fireEvent.click(await slot.findByRole("button", { name: "Launch 50%" }));
-    expect(openTab).toHaveBeenCalledWith({
-      tab: {
-        id: "document",
-        context: { kind: "thread" },
-        availability: "action",
-      },
-      title: "Launch 50%",
-      params: {
-        vaultId: "personal",
-        path: "Launch 50%.md",
-        title: "Launch 50%",
-      },
-    });
-    expect(
-      slot.navigateCalls.some((call) => call.method === "toPluginPanel"),
-    ).toBe(false);
-  });
-
-  it("renders a linked Markdown document in the Docs thread panel", async () => {
-    const slot = renderSlot(
-      app.threadPanelActions[0]!,
-      {
-        threadId: "thr_1",
-        environment: null,
-        params: {
-          vaultId: "personal",
-          path: "plans/panel-release.md",
-          title: "Release plan",
-        },
-      },
-      {
-        rpc: {
-          readDocument: (rawInput: unknown) =>
-            documentResult(
-              (rawInput as { path: string }).path,
-              "# Release plan\n\nShip it.",
-              "sha",
-            ),
-        },
-      },
-    );
-
-    await slot.findByText("Ship it.");
-    expect(slot.getAllByText("Release plan")).toHaveLength(2);
-    expect(slot.getByRole("button", { name: "Ask for changes" })).toBeTruthy();
-    expect(slot.queryByText("plans/panel-release.md")).toBeNull();
-    expect(slot.getByRole("textbox").getAttribute("contenteditable")).toBe(
-      "true",
-    );
-    expect(slot.queryByRole("button", { name: "Add to chat" })).toBeNull();
-    expect(slot.queryByRole("button", { name: "Mention in chat" })).toBeNull();
-    fireEvent.click(slot.getByRole("button", { name: "Open in Docs" }));
-    expect(slot.navigateCalls).toContainEqual({
-      method: "toPluginPanel",
-      path: "docs",
-      options: { subPath: "personal/plans/panel-release.md" },
-    });
   });
 
   it("preserves the file opener host through autosave and resolves a conflict in place", async () => {

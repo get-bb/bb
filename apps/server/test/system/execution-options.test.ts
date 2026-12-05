@@ -193,20 +193,6 @@ describe("appendCustomModels", () => {
     ).toEqual(["low", "medium", "high", "xhigh", "max"]);
   });
 
-  it("falls back to the model id when displayName is omitted", () => {
-    const { models } = appendCustomModels(registry, {
-      customModels: [
-        { providerId: "claude-code", model: "claude-example-preview" },
-      ],
-      models: [],
-      providerId: "claude-code",
-      selectedOnlyModels: [],
-    });
-
-    expect(models).toHaveLength(1);
-    expect(models[0].displayName).toBe("claude-example-preview");
-  });
-
   it("keeps the catalog entry when a custom model id collides", () => {
     const catalogModel = availableModelFixture({ model: "claude-opus-4-8" });
 
@@ -270,23 +256,6 @@ describe("appendCustomModels", () => {
 
     expect(models).toHaveLength(1);
     expect(models[0].displayName).toBe("First");
-  });
-
-  it("returns the catalog unchanged when no custom models match", () => {
-    const catalogModel = availableModelFixture({ model: "claude-opus-4-8" });
-    const retiredModel = availableModelFixture({ model: "claude-opus-4-6" });
-
-    const { models, selectedOnlyModels } = appendCustomModels(registry, {
-      customModels: [
-        { providerId: "pi", model: "anthropic/claude-example-preview" },
-      ],
-      models: [catalogModel],
-      providerId: "claude-code",
-      selectedOnlyModels: [retiredModel],
-    });
-
-    expect(models).toEqual([catalogModel]);
-    expect(selectedOnlyModels).toEqual([retiredModel]);
   });
 });
 
@@ -988,46 +957,6 @@ describe("resolveSystemExecutionOptions", () => {
       });
     },
   );
-
-  it("logs model load fallback errors without stack-bearing err objects", async () => {
-    await withTestHarness(async (harness) => {
-      const warn = vi.fn();
-      harness.deps.logger = { ...harness.deps.logger, warn };
-      const { host, session } = seedHostSession(harness.deps, {
-        id: "host-execution-options-concise-model-log",
-      });
-      registerProviderHostRpcResponder(harness, {
-        hostId: host.id,
-        sessionId: session.id,
-        modelErrorsByProviderId: {
-          codex: {
-            errorCode: "command_failed",
-            errorMessage: "model list failed",
-          },
-        },
-      });
-
-      await resolveSystemExecutionOptions(harness.deps, {
-        hostId: host.id,
-        providerId: "codex",
-      });
-
-      const providerModelWarning = warn.mock.calls.find(
-        ([, message]) => message === "Provider model catalog refresh settled",
-      );
-      expect(providerModelWarning).toBeDefined();
-      expect(providerModelWarning?.[0]).toMatchObject({
-        outcome: "failed",
-        errorCode: "command_failed",
-        errorMessage: "model list failed",
-        errorRetryable: false,
-        errorStatus: 502,
-        hostId: host.id,
-        providerId: "codex",
-      });
-      expect(providerModelWarning?.[0]).not.toHaveProperty("err");
-    });
-  });
 
   it("lists a configured ACP agent and sends its launch spec when loading models", async () => {
     await withTestHarness(

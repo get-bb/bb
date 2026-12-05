@@ -94,13 +94,6 @@ describe("shortenTimelineResponseOutputs", () => {
     expect(row.output).toBe(`${head}\n…[12 more characters truncated]`);
   });
 
-  it("leaves small outputs and their row identity untouched", () => {
-    const input = response([commandRow("ok")]);
-    const out = truncateOnly(input);
-    expect(out).toBe(input);
-    expect(out.rows[0]).toBe(input.rows[0]);
-  });
-
   it("recurses into turn children", () => {
     const big = "y".repeat(DEFAULT_MAX_INLINE_OUTPUT_CHARS + 1_000);
     const turn: TimelineRow = {

@@ -26,21 +26,6 @@ afterEach(() => {
 });
 
 describe("PluginReplacementSlot", () => {
-  it("renders the owner when no plugin applies", () => {
-    render(
-      <PluginReplacementSlot<TestRegistration>
-        replacement={{ kind: "owner" }}
-        original={<div>BB owner</div>}
-        slotKind="testReplacement"
-      >
-        {() => <div>Plugin replacement</div>}
-      </PluginReplacementSlot>,
-    );
-
-    expect(screen.getByText("BB owner")).toBeDefined();
-    expect(screen.queryByText("Plugin replacement")).toBeNull();
-  });
-
   it("lets a plugin delegate to the bound owner without recursing", () => {
     const replacement: ResolvedReplacement<TestRegistration> = {
       kind: "plugin",

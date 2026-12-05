@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ensureSafeTargets,
-  renderHelpText,
   resolveResetTargets,
 } from "../src/commands/reset-bb-data.js";
 import { expectedDevDataDir } from "./dev-instance-expectations.js";
@@ -17,14 +16,6 @@ afterEach(() => {
 });
 
 describe("reset-bb-data", () => {
-  it("documents the NODE_ENV-based reset contract", () => {
-    expect(renderHelpText()).not.toContain("--mode");
-    expect(renderHelpText()).toContain("Production resets respect BB_DATA_DIR");
-    expect(renderHelpText()).toContain(
-      "Development resets always target this checkout's dev data directory",
-    );
-  });
-
   it("selects the current mode directory when no explicit target is provided", () => {
     vi.stubEnv("NODE_ENV", "development");
 

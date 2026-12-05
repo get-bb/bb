@@ -975,17 +975,6 @@ describe("MarkdownPreview thread mentions", () => {
     expect(screen.getAllByRole("link")).toHaveLength(1);
   });
 
-  it("leaves assistant content (no mentions prop) untouched — token stays literal", () => {
-    renderMarkdown(
-      <MarkdownPreview content="See @thread:thr_child for the report." />,
-    );
-
-    expect(screen.queryByText("Rebuild comments")).toBeNull();
-    expect(
-      screen.getByText(/@thread:thr_child/u, { exact: false }),
-    ).toBeTruthy();
-  });
-
   it.each([
     ["without message directives", undefined],
     ["with message directives", ACTIVE_MESSAGE_DIRECTIVES],

@@ -208,10 +208,6 @@ describe("checkAllowlist (pure)", () => {
     expect(problems.map((p) => p.trim()[0])).toEqual(["≠", "−"]);
   });
 
-  it("treats a missing allowlist block as empty", () => {
-    expect(checkAllowlist(scan, undefined)).toHaveLength(2);
-  });
-
   it("rejects an entry that omits the reason, the owner, or when it dies", () => {
     const problems = checkAllowlist(
       { files: { "packages/core/a.ts": 1 } },
@@ -314,15 +310,5 @@ describe("ratchet CLI (against the real repo baseline)", () => {
     const r = run();
     expect(r.code, r.out).toBe(0);
     expect(r.out).toMatch(/ratchet OK/);
-  }, 30_000);
-
-  it("--write refuses to raise the total without the override", () => {
-    // The live tree already matches the baseline, so we cannot force an
-    // increase without editing tracked files. Instead assert the guard exists
-    // by checking the message path via --base against a synthetic higher ref is
-    // out of scope here; the pure fixture tests above cover counting. This
-    // asserts the OK path only.
-    const result = run();
-    expect(result.code, result.out).toBe(0);
   }, 30_000);
 });

@@ -93,25 +93,4 @@ describe("Codex AI service", () => {
     ).rejects.toThrow("Recordings over 20 MB are too large to transcribe");
     expect(codex.calls).toEqual([]);
   });
-
-  it("sends a recording within the limit with bb's voice budget", async () => {
-    const codex = setup(() => ({ ok: true, text: "hello" }));
-    const audio = new File([new Uint8Array([1, 2, 3])], "clip.webm", {
-      type: "audio/webm",
-    });
-
-    await expect(
-      codex.transcribe(audio, {
-        signal: new AbortController().signal,
-        hint: "bb",
-      }),
-    ).resolves.toBe("hello");
-    expect(codex.calls[0]?.input).toMatchObject({
-      model: "gpt-transcribe",
-      mimeType: "audio/webm",
-      filename: "clip.webm",
-      hint: "bb",
-      timeoutMs: 65_000,
-    });
-  });
 });

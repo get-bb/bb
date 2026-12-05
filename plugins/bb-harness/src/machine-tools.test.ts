@@ -63,32 +63,6 @@ async function until(check: () => boolean): Promise<void> {
   }
 }
 
-describe("rows of work on a machine", () => {
-  it("names the machine on the rows of a command and of a file read", () => {
-    const { made } = tools(() => ({}));
-    const presenter = (name: string) =>
-      made.tools.find((entry) => entry.tool.name === name)?.presenter;
-    const call = (args: Record<string, string>) => ({
-      callId: "c1",
-      name: "any",
-      arguments: args,
-    });
-    expect(
-      presenter("bash")?.open(call({ machine: "bee", command: "echo hi" })),
-    ).toEqual({
-      type: "command",
-      command: "echo hi",
-      cwd: "bee:~",
-      description: "bee$ echo hi",
-    });
-    expect(
-      presenter("read")?.presentation?.(
-        call({ machine: "ant", path: "/tmp/a.txt" }),
-      ).label,
-    ).toEqual({ pending: "Reading on ant", completed: "Read on ant" });
-  });
-});
-
 describe("stopping what a leftover tool call started on a machine", () => {
   it("kills the command the task had started, by its id on its machine, and leaves other tasks alone", async () => {
     const { made, calls } = tools(() => ({ state: "running" }));

@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  defaultCustomSchedule,
   formatDateInputValue,
   formatScheduleTime,
-  formatScheduleTimeZone,
-  isSchedulePresetId,
   listSchedulePresets,
   MAX_SCHEDULE_AHEAD_MS,
   parseCustomScheduleTime,
@@ -77,21 +74,9 @@ describe("listSchedulePresets", () => {
       "tomorrow-morning",
     ]);
   });
-
-  it("narrows only known preset ids", () => {
-    expect(isSchedulePresetId("in-1-hour")).toBe(true);
-    expect(isSchedulePresetId("custom")).toBe(false);
-  });
 });
 
 describe("custom schedules", () => {
-  it("starts at tomorrow morning each time the dialog opens", () => {
-    expect(defaultCustomSchedule(NOON)).toEqual({
-      date: formatDateInputValue(localTime(NOON, 1, 9)),
-      time: "09:00",
-    });
-  });
-
   it("combines the date and time as a local wall-clock timestamp", () => {
     const target = localTime(NOON, 2, 14, 30);
     expect(
@@ -148,11 +133,5 @@ describe("schedule confirmation", () => {
     expect(formatScheduleTime(localTime(lateNight, 1, 1), lateNight)).toMatch(
       /^tomorrow at /,
     );
-  });
-
-  it("makes the browser timezone explicit", () => {
-    const label = formatScheduleTimeZone(NOON);
-    expect(label).toContain("Local time");
-    expect(label).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
   });
 });

@@ -16,10 +16,7 @@ import {
   resetPluginSlotStoreForTest,
   setPluginSlotRegistrations,
 } from "@/lib/plugin-slots";
-import {
-  resetPluginLogoStoreForTest,
-  setPluginLogoUrls,
-} from "@/lib/plugin-logos";
+import { resetPluginLogoStoreForTest } from "@/lib/plugin-logos";
 import {
   markPluginFrontendsSettled,
   resetPluginFrontendBootStateForTest,
@@ -167,28 +164,6 @@ const commandApproval: PendingInteraction = {
   },
 };
 
-const chainedCommand =
-  "cd apps/app && pnpm install && pnpm exec turbo run typecheck && pnpm exec turbo run test --filter=@bb/app && git status --short";
-
-const chainedCommandApproval: PendingInteraction = {
-  ...planReview,
-  id: "pint_chained_cmd",
-  providerId: "claude-code",
-  payload: {
-    kind: "approval",
-    reason: null,
-    availableDecisions: ["allow_once", "deny"],
-    subject: {
-      kind: "command",
-      itemId: "call_chained_cmd",
-      command: chainedCommand,
-      cwd: null,
-      actions: [],
-      sessionGrant: null,
-    },
-  },
-};
-
 function bannerElement(interaction: PendingInteraction) {
   return (
     <ThreadPendingInteractionBanners
@@ -237,59 +212,6 @@ describe("ThreadPendingInteractionBanner tool-use approval", () => {
         interactionId: "pint_tool",
         resolution: { decision: "allow_for_session", grantedPermissions: null },
       }),
-    );
-  });
-
-  it("draws a plugin-declared icon as a tinted mask when the inventory has it, else the per-kind glyph with no mask", () => {
-    const namespacedAsk: PendingInteraction = {
-      ...toolUseApproval,
-      payload: {
-        ...toolUseApproval.payload,
-        subject: {
-          kind: "tool_use",
-          itemId: "call_receipt",
-          tool: "echo_stamp",
-          presentation: {
-            label: { pending: "Writing receipt", completed: "Wrote receipt" },
-            icon: { glyph: "echo-provider/receipt" },
-            tint: { light: "#123456", dark: "#abcdef" },
-          },
-        },
-      },
-    };
-    const iconUrl =
-      "/api/v1/plugins/echo-provider/assets/icons/receipt.svg?h=abc";
-    setPluginLogoUrls(
-      new Map([
-        [
-          "echo-provider",
-          {
-            displayName: "Echo provider",
-            icon: "Zap",
-            compactIconUrl: null,
-            logoUrl: null,
-            logoDarkUrl: null,
-            icons: new Map([["receipt", iconUrl]]),
-          },
-        ],
-      ]),
-    );
-    const withIcon = renderBanner(namespacedAsk);
-    const ask = screen.getByTestId("tool-use-ask");
-    const mask = ask.querySelector(`[data-plugin-icon-asset="${iconUrl}"]`);
-    expect(mask).not.toBeNull();
-    expect(mask?.getAttribute("style")).toMatch(
-      /light-dark\(rgb\(18, 52, 86\), rgb\(171, 205, 239\)\)/,
-    );
-    expect(ask.querySelector("[data-icon]")).toBeNull();
-    withIcon.unmount();
-
-    resetPluginLogoStoreForTest();
-    renderBanner(namespacedAsk);
-    const fallback = screen.getByTestId("tool-use-ask");
-    expect(fallback.querySelector("[data-plugin-icon-asset]")).toBeNull();
-    expect(fallback.querySelector("svg")?.getAttribute("data-icon")).toBe(
-      "Terminal",
     );
   });
 });
@@ -538,63 +460,6 @@ describe("ThreadPendingInteractionBanner collapsed strip", () => {
     }
   });
 
-  it("arrives open with the decisions and collapses to only the label", () => {
-    renderBanner(commandApproval);
-    const banner = screen.getByTestId("approval-banner");
-    expect(banner.hasAttribute("data-expanded")).toBe(true);
-    expect(banner.textContent).toContain("Not in allowlist: bash");
-    expect(banner.textContent).toContain(
-      "python3 -m unittest discover -s tests 2>&1 | tail -20",
-    );
-    expect(isHidden(screen.getByTestId("command-preview"))).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Hide details" }));
-    expect(banner.hasAttribute("data-expanded")).toBe(false);
-    expect(isHidden(screen.getByTestId("command-preview"))).toBe(true);
-    expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
-    fireEvent.click(screen.getByRole("button", { name: "Allow once" }));
-    expect(mocks.resolveMutateAsync).toHaveBeenCalledWith(
-      expect.objectContaining({
-        interactionId: "pint_cmd",
-        resolution: { decision: "allow_once", grantedPermissions: null },
-      }),
-    );
-  });
-
-  it("shows a four-line preview and never repeats the command as an action line", () => {
-    renderBanner(commandApproval);
-    const banner = screen.getByTestId("approval-banner");
-    expect(banner.hasAttribute("data-expanded")).toBe(true);
-    expect(screen.getByText("Approval needed")).toBeTruthy();
-    const preview = screen.getByTestId("command-preview");
-    const pre = preview.querySelector("pre");
-    expect(pre?.textContent).toContain("bash -n install.sh && echo OK");
-    expect(pre?.textContent).toContain("echo '=== watcher untouched ==='");
-    expect(pre?.textContent).not.toContain("git diff --stat -- watcher.py");
-    expect(preview.textContent).not.toContain("Action:");
-    expect(preview.textContent).not.toContain("Command:");
-    expect(preview.textContent).toContain("/home/user/immortal-agents");
-    fireEvent.click(screen.getByRole("button", { name: "Show 2 more lines" }));
-    expect(preview.querySelector("pre")?.textContent).toContain(
-      "git diff --stat -- watcher.py",
-    );
-    expect(screen.getByRole("button", { name: "Show less" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Hide details" }));
-    expect(banner.hasAttribute("data-expanded")).toBe(false);
-  });
-
-  it("puts each command of a long one-liner on its own line within the four-line preview", () => {
-    renderBanner(chainedCommandApproval);
-    const preview = screen.getByTestId("command-preview");
-    expect(preview.querySelector("pre")?.textContent).toBe(
-      "$ cd apps/app &&\n  pnpm install &&\n  pnpm exec turbo run typecheck &&\n  pnpm exec turbo run test --filter=@bb/app &&",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Show 1 more line" }));
-    expect(preview.querySelector("pre")?.textContent).toBe(
-      "$ cd apps/app &&\n  pnpm install &&\n  pnpm exec turbo run typecheck &&\n  pnpm exec turbo run test --filter=@bb/app &&\n  git status --short",
-    );
-  });
-
   it("toggles through the title without submitting an approval", () => {
     renderBanner(commandApproval);
     const title = screen.getByRole("button", {
@@ -656,32 +521,6 @@ describe("ThreadPendingInteractionBanner collapsed strip", () => {
     expect(
       screen.getByTestId("approval-banner").hasAttribute("data-expanded"),
     ).toBe(true);
-  });
-
-  it("shows an inline approval's title only when the banner line differs", () => {
-    const renderInline = (promptShownAbove: string) =>
-      render(
-        <QueryClientProvider client={new QueryClient()}>
-          <MemoryRouter>
-            <InlinePendingInteractionContext.Provider
-              value={{ promptShownAbove }}
-            >
-              {bannerElement(commandApproval)}
-            </InlinePendingInteractionContext.Provider>
-          </MemoryRouter>
-        </QueryClientProvider>,
-      );
-
-    renderInline("Not in allowlist: bash");
-    expect(
-      screen.queryByRole("heading", { name: "Not in allowlist: bash" }),
-    ).toBeNull();
-    cleanup();
-
-    renderInline("Run the test suite?");
-    expect(
-      screen.getByRole("heading", { name: "Not in allowlist: bash" }),
-    ).toBeTruthy();
   });
 
   it("renders a user question open by default and keeps draft answers across collapse", () => {

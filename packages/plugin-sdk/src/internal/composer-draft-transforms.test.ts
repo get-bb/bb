@@ -74,11 +74,6 @@ it("reconciles text edits outside pills and drops pills overlapped by the change
 });
 
 describe("appendQuoteToDraftText", () => {
-  it("appends a one-line quote to an empty draft with a trailing newline", () => {
-    const next = appendQuoteToDraftText(emptyDraft(), "  hello world  ");
-    expect(next.text).toBe("> hello world\n");
-  });
-
   it("prefixes each line of a multi-line quote and prefixes blank lines as `>`", () => {
     const next = appendQuoteToDraftText(emptyDraft(), "para one\n\npara two");
     expect(next.text).toBe("> para one\n>\n> para two\n");

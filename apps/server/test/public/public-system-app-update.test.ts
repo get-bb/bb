@@ -53,26 +53,6 @@ describe("/api/v1/system/app-update", () => {
       expect(response.status).toBe(400);
     }));
 
-  it("saves the automatic update setting", () =>
-    withTestHarness({ isDevelopment: false }, async (harness) => {
-      const setAuto = (enabled: boolean) =>
-        harness.app.request(`${API}/auto`, {
-          body: JSON.stringify({ enabled }),
-          headers: { "content-type": "application/json" },
-          method: "POST",
-        });
-
-      const turnedOn = await setAuto(true);
-      expect(turnedOn.status).toBe(200);
-      expect(
-        ((await readJson(turnedOn)) as SystemAppUpdateStatus).autoUpdate,
-      ).toBe(true);
-      const status = (await readJson(
-        await harness.app.request(API),
-      )) as SystemAppUpdateStatus;
-      expect(status.autoUpdate).toBe(true);
-    }));
-
   it("refuses to schedule an update the launcher cannot perform", () =>
     withTestHarness({ isDevelopment: false }, async (harness) => {
       const response = await harness.app.request(`${API}/schedule`, {

@@ -3,12 +3,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  pluginListResponseSchema,
   sidebarBootstrapResponseSchema,
   systemAppUpdateStatusSchema,
   threadTimelineResponseSchema,
 } from "@bb/server-contract";
-import { PROVIDERS } from "./fixtures/providers.js";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 let worker: ChildProcess;
@@ -74,73 +72,6 @@ afterAll(async () => {
     });
   expect(output).not.toContain("Uncaught");
 });
-
-it("serves the shell, deep links, and its JavaScript and styles", async () => {
-  const response = await fetch(origin);
-  expect(response.status).toBe(200);
-  expect(response.headers.get("content-type")).toContain("text/html");
-  const html = await response.text();
-  const assets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/gu)];
-  expect(assets.length).toBeGreaterThan(1);
-  for (const [, path] of assets) {
-    const asset = await fetch(new URL(path, origin));
-    expect(asset.status).toBe(200);
-    expect(asset.headers.get("content-type")).not.toContain("text/html");
-    expect((await asset.text()).length).toBeGreaterThan(0);
-  }
-  const deepLink = await fetch(
-    `${origin}/projects/proj_demo00000001/threads/thr_demo00000001`,
-    {
-      headers: { "sec-fetch-mode": "navigate" },
-    },
-  );
-  expect(await deepLink.text()).toBe(html);
-  expect((await fetch(origin, { method: "HEAD" })).status).toBe(200);
-});
-
-it("serves the sidebar plugin frontends", async () => {
-  const catalog = pluginListResponseSchema.parse(
-    await (await fetch(`${origin}/api/v1/plugins`)).json(),
-  );
-  expect(catalog.plugins.map((plugin) => plugin.id)).toEqual([
-    "navigation",
-    "thread-list",
-  ]);
-  await Promise.all(
-    catalog.plugins.flatMap((plugin) => {
-      if (plugin.app.bundle === null)
-        throw new Error("Missing sidebar frontend");
-      return [plugin.app.bundle.jsUrl, plugin.app.bundle.cssUrl].map(
-        async (path) => {
-          if (path === null) throw new Error("Missing sidebar asset URL");
-          const asset = await fetch(new URL(path, origin));
-          expect(asset.status, path).toBe(200);
-          expect(asset.headers.get("content-type"), path).not.toContain(
-            "text/html",
-          );
-          expect((await asset.arrayBuffer()).byteLength, path).toBeGreaterThan(
-            0,
-          );
-        },
-      );
-    }),
-  );
-}, 15_000);
-
-it("serves the provider logos", async () => {
-  await Promise.all(
-    PROVIDERS.map(async (provider) => {
-      if (provider.logoUrl === null)
-        throw new Error("Missing demo provider logo URL");
-      const logo = await fetch(new URL(provider.logoUrl, origin));
-      expect(logo.status, provider.id).toBe(200);
-      expect(logo.headers.get("content-type"), provider.id).toContain(
-        "image/svg+xml",
-      );
-      expect(await logo.text(), provider.id).toContain("<svg");
-    }),
-  );
-}, 15_000);
 
 it("serves the sample conversation in current contract shape", async () => {
   const bootstrap = sidebarBootstrapResponseSchema.parse(

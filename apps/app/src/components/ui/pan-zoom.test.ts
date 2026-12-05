@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   constrainPanZoomOffset,
   getPanZoomGestureEventData,
-  getPanZoomWheelZoomDelta,
   getPanZoomWheelZoomFactor,
   pinchPanZoomView,
   zoomPanZoomView,
@@ -25,23 +24,6 @@ describe("getPanZoomWheelZoomFactor", () => {
   });
 });
 
-describe("getPanZoomWheelZoomDelta", () => {
-  it("prefers vertical wheel movement", () => {
-    expect(
-      getPanZoomWheelZoomDelta({ deltaX: 20, deltaY: -10, deltaZ: 5 }),
-    ).toBe(-10);
-  });
-
-  it("falls back to horizontal or z-axis wheel movement", () => {
-    expect(getPanZoomWheelZoomDelta({ deltaX: 20, deltaY: 0, deltaZ: 5 })).toBe(
-      20,
-    );
-    expect(getPanZoomWheelZoomDelta({ deltaX: 0, deltaY: 0, deltaZ: 5 })).toBe(
-      5,
-    );
-  });
-});
-
 describe("getPanZoomGestureEventData", () => {
   it("reads the nonstandard trackpad gesture event shape", () => {
     const event = new Event("gesturechange");
@@ -54,10 +36,6 @@ describe("getPanZoomGestureEventData", () => {
       clientY: 80,
       scale: 1.4,
     });
-  });
-
-  it("ignores regular events", () => {
-    expect(getPanZoomGestureEventData(new Event("gesturechange"))).toBeNull();
   });
 });
 

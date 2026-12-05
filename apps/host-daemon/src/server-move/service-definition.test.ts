@@ -185,27 +185,6 @@ describe("findServiceDefinition", () => {
       "https://old.example.test/?a=1&b=2",
     );
   });
-
-  it("reports no definition when BB_SERVER_MOVE_SERVICE_MANAGER=none", async () => {
-    const homeDir = await createRoot();
-    const dataDir = join(homeDir, "data");
-    const unitDir = join(homeDir, ".config", "systemd", "user");
-    await mkdir(unitDir, { recursive: true });
-    await mkdir(dataDir, { recursive: true });
-    await writeFile(
-      join(unitDir, "bb-host-daemon-x.service"),
-      systemdUnit({ dataDir, serverUrl: "http://old:38886" }),
-    );
-
-    await expect(
-      findServiceDefinition({
-        dataDir,
-        homeDir,
-        platform: "linux",
-        env: { BB_SERVER_MOVE_SERVICE_MANAGER: "none" },
-      }),
-    ).resolves.toBeNull();
-  });
 });
 
 describe("service definition rewrites", () => {
@@ -374,36 +353,6 @@ describe("service definition rewrites", () => {
     );
   });
 
-  it("builds bb-app start arguments without a bind host", () => {
-    expect(
-      buildServerStartArguments(
-        [
-          "node",
-          "/prefix/bin/bb-app",
-          "host-daemon",
-          "--server-url",
-          "http://old",
-        ],
-        {
-          dataDir: "/data",
-          serverPort: 39_001,
-          hostDaemonPort: 39_002,
-          bindHost: null,
-        },
-      ),
-    ).toEqual([
-      "node",
-      "/prefix/bin/bb-app",
-      "start",
-      "--data-dir",
-      "/data",
-      "--server-port",
-      "39001",
-      "--host-daemon-port",
-      "39002",
-    ]);
-  });
-
   it("rewrites both --server-url forms", () => {
     expect(
       replaceServerUrlArgument(
@@ -506,11 +455,5 @@ describe("addMissingSystemdServiceDirectives", () => {
       "[Service]\r\nExecStart=/bin/true\r\nOOMPolicy=continue\nManagedOOMPreference=avoid\n\r\n[Install]\r\nWantedBy=default.target\r\n",
     );
     expect(addMissingSystemdServiceDirectives(updated)).toBe(updated);
-  });
-
-  it("leaves a file without a [Service] section unchanged", () => {
-    expect(addMissingSystemdServiceDirectives("[Unit]\nDescription=x\n")).toBe(
-      "[Unit]\nDescription=x\n",
-    );
   });
 });

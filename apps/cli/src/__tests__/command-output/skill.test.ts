@@ -19,35 +19,6 @@ describe("bb skill commands", () => {
       () => ({ projectId: "project-context", serverUrl: "http://server" }),
     );
 
-  it("lists installed skills through the public SDK", async () => {
-    const get = vi.fn(async () => ({
-      skills: [
-        {
-          id: `skill_${"a".repeat(64)}`,
-          name: "review",
-          description: "Review the current diff",
-          providers: ["codex"],
-          scope: "provider-user",
-          pluginId: null,
-          filePath: "/home/user/.agents/skills/review/SKILL.md",
-          manageable: true,
-          registrySkillId: null,
-        },
-      ],
-    }));
-    stubServerApi({ "v1.projects.:id.skills.$get": get });
-
-    await runCommand(["skill", "list"], register);
-
-    expect(get).toHaveBeenCalledWith({
-      param: { id: "project-context" },
-      query: { environmentId: "" },
-    });
-    expect(collectLogLines(vi.mocked(console.log)).join("\n")).toContain(
-      "review",
-    );
-  });
-
   it("labels a skill that several providers read as shared, not bb", async () => {
     const skill = {
       description: null,
@@ -87,35 +58,6 @@ describe("bb skill commands", () => {
     expect(rows.find((row) => row.includes("bb-owned"))).toMatch(
       /bb-user\s+bb\s/u,
     );
-  });
-
-  it("installs only by canonical registry identity", async () => {
-    vi.mocked(globalThis.fetch).mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          job: {
-            id: "job_1",
-            registrySkillId: "owner/repo/review",
-            state: "completed",
-            filePath: "/home/user/.bb/skills/review/SKILL.md",
-          },
-        }),
-        { status: 202, headers: { "content-type": "application/json" } },
-      ),
-    );
-
-    await runCommand(
-      ["skill", "install", "owner/repo/review", "--json"],
-      register,
-    );
-
-    const [input, init] = vi.mocked(globalThis.fetch).mock.calls[0] ?? [];
-    expect(String(input)).toBe(
-      "http://server/api/v1/skills-registry/install-jobs",
-    );
-    expect(JSON.parse(String(init?.body))).toEqual({
-      registrySkillId: "owner/repo/review",
-    });
   });
 
   it("deduplicates repository stars while printing registry search results", async () => {

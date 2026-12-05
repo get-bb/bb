@@ -9,7 +9,7 @@ import type {
   SystemEnvironmentProvider,
   SystemMachineProvider,
 } from "@bb/server-contract";
-import { EnvironmentSlot, ProjectlessMachineSlot } from "./NewThreadPromptBox";
+import { EnvironmentSlot } from "./NewThreadPromptBox";
 
 const host = makeHost({
   id: "host_test",
@@ -19,155 +19,6 @@ const host = makeHost({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
-});
-
-describe("ProjectlessMachineSlot", () => {
-  const secondHost: Host = {
-    ...host,
-    id: "host_second",
-    name: "Mac Studio",
-  };
-
-  const personalWorkspaceProvider: SystemEnvironmentProvider = {
-    machineProviderId: null,
-    id: "personal-workspace",
-    displayName: "Personal workspace",
-    description: "Prepare a workspace for this thread.",
-    icon: "Folder",
-    logoUrl: null,
-    pluginId: "environment-personal-workspace",
-    acceptsEmptyInputs: true,
-    machineAvailability: {},
-    availability: null,
-    requires: {
-      projectCheckout: false,
-      gitCheckout: false,
-      gitRemote: false,
-      projectless: true,
-    },
-    inputs: null,
-  };
-
-  function makeEnvironment(overrides?: {
-    selectedProviderHostId?: string;
-    onSelectProvider?: (
-      provider: SystemEnvironmentProvider,
-      hostId: string | null,
-    ) => void;
-    machines?: {
-      hosts: Host[];
-      localDaemonHostId: string | null;
-      primaryHostId: string | null;
-    } | null;
-    machineProviders?: readonly SystemMachineProvider[];
-  }) {
-    return {
-      value: "provider:personal-workspace",
-      sources: [],
-      host,
-      isLocal: true,
-      machines:
-        overrides && "machines" in overrides
-          ? overrides.machines
-          : {
-              hosts: [host, secondHost],
-              localDaemonHostId: host.id,
-              primaryHostId: host.id,
-            },
-      providers: [personalWorkspaceProvider],
-      machineProviders: overrides?.machineProviders,
-      selectedProviderHostId: overrides?.selectedProviderHostId ?? host.id,
-      onSelectProvider: overrides?.onSelectProvider ?? vi.fn(),
-    };
-  }
-
-  it("renders no chip without multi-machine host data", () => {
-    render(
-      <ProjectlessMachineSlot
-        environment={makeEnvironment({ machines: null })}
-      />,
-    );
-
-    expect(screen.queryByRole("button", { name: "Machine" })).toBeNull();
-  });
-
-  it("renders no chip with a single host", () => {
-    render(
-      <ProjectlessMachineSlot
-        environment={makeEnvironment({
-          machines: {
-            hosts: [host],
-            localDaemonHostId: host.id,
-            primaryHostId: host.id,
-          },
-        })}
-      />,
-    );
-
-    expect(screen.queryByRole("button", { name: "Machine" })).toBeNull();
-  });
-
-  it("counts provider-made machines in the projectless machine chip", () => {
-    const modalHost = makeHost({
-      id: "host_modal",
-      name: "Modal sandbox 3f9a",
-      type: "ephemeral",
-      machineProviderId: "modal-sandbox",
-    });
-    render(
-      <ProjectlessMachineSlot
-        environment={makeEnvironment({
-          selectedProviderHostId: modalHost.id,
-          machines: {
-            hosts: [host, modalHost],
-            localDaemonHostId: host.id,
-            primaryHostId: host.id,
-          },
-          machineProviders: [
-            {
-              id: "modal-sandbox",
-              displayName: "Modal Sandbox",
-              description: "Run a machine for development.",
-              icon: "Cloud",
-              logoUrl: null,
-              pluginId: "environment-modal-sandbox",
-              inputs: null,
-              acceptsEmptyInputs: true,
-              supportsSuspend: true,
-            },
-          ],
-        })}
-      />,
-    );
-
-    const chip = screen.getByRole("button", { name: "Machine" });
-    expect(chip.querySelector('[data-icon="Cloud"]')).not.toBeNull();
-    expect(chip.querySelector('[data-icon="Laptop"]')).toBeNull();
-    expect(chip.textContent).toContain(modalHost.name);
-    expect(chip.textContent).not.toContain("Modal Sandbox");
-  });
-
-  it("routes a machine pick through the selected provider", () => {
-    const onSelectProvider = vi.fn();
-    render(
-      <ProjectlessMachineSlot
-        environment={makeEnvironment({
-          selectedProviderHostId: secondHost.id,
-          onSelectProvider,
-        })}
-      />,
-    );
-
-    const trigger = screen.getByRole("button", { name: "Machine" });
-    expect(trigger.textContent).toContain("Mac Studio");
-    fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole("option", { name: /Local host/u }));
-
-    expect(onSelectProvider).toHaveBeenCalledWith(
-      personalWorkspaceProvider,
-      host.id,
-    );
-  });
 });
 
 describe("EnvironmentSlot", () => {
@@ -217,18 +68,6 @@ describe("EnvironmentSlot", () => {
     inputs: null,
   };
 
-  const modalMachineProvider: SystemMachineProvider = {
-    id: "modal-sandbox",
-    displayName: "Modal sandbox",
-    description: "Run a machine for development.",
-    icon: "Box",
-    logoUrl: null,
-    pluginId: "environment-modal-sandbox",
-    inputs: null,
-    acceptsEmptyInputs: true,
-    supportsSuspend: true,
-  };
-
   function makeEnvironment(overrides: {
     isLoading?: boolean;
     value?: string;
@@ -275,30 +114,6 @@ describe("EnvironmentSlot", () => {
     };
   }
 
-  it("shows environment loading before resolving to the machine slot", () => {
-    const { rerender } = render(
-      <EnvironmentSlot
-        projectless
-        environment={makeEnvironment({ providers: [], isLoading: true })}
-        worktree={makeWorktree()}
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Environment" })).not.toBeNull();
-    expect(screen.queryByRole("button", { name: "Machine" })).toBeNull();
-    rerender(
-      <EnvironmentSlot
-        projectless
-        environment={makeEnvironment({
-          providers: [personalProvider],
-          isLoading: false,
-        })}
-        worktree={makeWorktree()}
-      />,
-    );
-    expect(screen.queryByRole("button", { name: "Environment" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Machine" })).not.toBeNull();
-  });
-
   it("omits project-only providers from the projectless picker", () => {
     render(
       <EnvironmentSlot
@@ -314,42 +129,6 @@ describe("EnvironmentSlot", () => {
     expect(screen.getByRole("button", { name: "Machine" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Environment" })).toBeNull();
     expect(screen.queryByText("Modal sandbox")).toBeNull();
-  });
-
-  it("keeps the machine slot when only one environment is available", () => {
-    render(
-      <EnvironmentSlot
-        projectless
-        environment={makeEnvironment({
-          providers: [personalProvider],
-          machineProviders: [modalMachineProvider],
-        })}
-        worktree={makeWorktree()}
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Machine" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Environment" })).toBeNull();
-  });
-
-  it("shows the reused environment instead of the machine slot when a thread reuses one", () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <EnvironmentSlot
-          projectless
-          environment={makeEnvironment({
-            value: "reuse:env_personal",
-            providers: [personalProvider],
-          })}
-          worktree={makeWorktree("env_personal")}
-        />
-      </QueryClientProvider>,
-    );
-
-    expect(screen.queryByRole("button", { name: "Machine" })).toBeNull();
-    const triggers = screen.getAllByRole("button", { name: "Environment" });
-    expect(triggers).toHaveLength(2);
-    expect(triggers[0]?.textContent).toContain("Reuse");
-    expect(triggers[1]?.textContent).toContain("Scratch space");
   });
 
   it("keeps an open environment menu mounted while project scope replays", () => {

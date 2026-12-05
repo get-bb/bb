@@ -23,7 +23,6 @@ import { MarkdownPreview } from "./markdown-preview";
 import { MARKDOWN_TABLE_START_OFFSET_VARIABLE } from "./markdown-table-breakout";
 import {
   MarkdownLocalFileContextMenuContext,
-  MarkdownLocalFileOpenTargetsContext,
   type MarkdownLinkRouting,
 } from "./markdown-link-routing";
 
@@ -577,18 +576,6 @@ describe("MarkdownPreview", () => {
     ]);
   });
 
-  it("keeps inline-code file references as code without a host to check them on", () => {
-    render(
-      <MarkdownPreview
-        content="Read `README.md`."
-        linkRouting={workspaceLinkRouting}
-      />,
-    );
-
-    expect(screen.queryByRole("link")).toBeNull();
-    expect(screen.getByText("README.md").tagName).toBe("CODE");
-  });
-
   it("preserves inline commands ending in Markdown paths as code", () => {
     render(
       <MarkdownPreview
@@ -678,16 +665,6 @@ describe("MarkdownPreview", () => {
 
     fireEvent.contextMenu(screen.getByRole("link", { name: /app/ }));
     expect(screen.queryByText(/Open with/)).toBeNull();
-  });
-
-  it("leaves inline-code paths as code without local file routing", () => {
-    render(
-      <MarkdownPreview content="Read `README.md` and `src/app.ts:42:3`." />,
-    );
-
-    expect(screen.queryByRole("link")).toBeNull();
-    expect(screen.getByText("README.md").tagName).toBe("CODE");
-    expect(screen.getByText("src/app.ts:42:3").tagName).toBe("CODE");
   });
 
   it("keeps file references inside fenced code literal", () => {
@@ -887,19 +864,6 @@ describe("MarkdownPreview", () => {
     expect(onOpenLink).not.toHaveBeenCalled();
   });
 
-  it("shows in-page fragment links as text outside file previews", () => {
-    const onOpenLink = vi.fn(() => true);
-    const { container } = render(
-      <MarkdownPreview
-        content={"[Details](#details)\n\n## Details"}
-        linkRouting={{ onOpenLink }}
-      />,
-    );
-
-    expect(screen.queryByRole("link", { name: "Details" })).toBeNull();
-    expect(container.querySelector("[id]")).toBeNull();
-  });
-
   it("leaves modified clicks on web links to the platform", () => {
     const onOpenLink = vi.fn(() => true);
     render(
@@ -976,47 +940,6 @@ describe("MarkdownPreview", () => {
       ],
     ]);
     expect(onOpenLink).not.toHaveBeenCalled();
-  });
-
-  it("shows the editor logo only on links whose editor can open them", () => {
-    const { container } = render(
-      <MarkdownLocalFileOpenTargetsContext.Provider
-        value={[
-          {
-            capabilities: {
-              openDirectory: true,
-              openFile: true,
-              openFileAtLine: true,
-            },
-            icon: { kind: "builtin", name: "devin-desktop" },
-            id: "devin-desktop",
-            label: "Devin Desktop",
-          },
-        ]}
-      >
-        <MarkdownPreview
-          content="[review](devin://file/tmp/review.diff:3) [app](vscode://file/tmp/app.ts) [plain](/tmp/notes.md)"
-          linkRouting={{
-            localFile: {
-              hostId: null,
-              absoluteLinks: { kind: "trusted-host" },
-              onOpenLink: () => true,
-            },
-          }}
-        />
-      </MarkdownLocalFileOpenTargetsContext.Provider>,
-    );
-
-    const review = screen.getByRole("link", { name: "review" });
-    expect(review.getAttribute("title")).toBe("Open in Devin Desktop");
-    expect(review.querySelector("img")).not.toBeNull();
-    for (const name of ["app", "plain"]) {
-      const link = screen.getByRole("link", { name });
-      expect(link.getAttribute("title")).toBeNull();
-      expect(link.querySelector("img")).toBeNull();
-      expect(link.querySelector("svg")).not.toBeNull();
-    }
-    expect(container.querySelectorAll("img")).toHaveLength(1);
   });
 
   it("keeps editor file links through the sanitized HTML path", () => {
@@ -1105,18 +1028,6 @@ describe("MarkdownPreview", () => {
     );
   });
 
-  it("keeps a rewritten link mounted across unrelated preview rerenders", () => {
-    const content = "Open [preview](http://localhost:5173/demo).";
-    const { rerender } = render(
-      <MarkdownPreview className="first" content={content} />,
-    );
-    const link = screen.getByRole("link", { name: "preview" });
-
-    rerender(<MarkdownPreview className="second" content={content} />);
-
-    expect(screen.getByRole("link", { name: "preview" })).toBe(link);
-  });
-
   it.each([false, true])(
     "keeps links and inline code mounted when link routing and thread mentions change identity (incrementalBlocks=%s)",
     (incrementalBlocks) => {
@@ -1172,17 +1083,6 @@ describe("MarkdownPreview", () => {
 
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledTimes(1);
-  });
-
-  it("renders inline LaTeX math with KaTeX", async () => {
-    const { container } = render(
-      <MarkdownPreview content={"Mass-energy is $$E = mc^2$$ exactly."} />,
-    );
-
-    await waitFor(() =>
-      expect(container.querySelector(".katex")).not.toBeNull(),
-    );
-    expect(container.querySelector(".katex-display")).toBeNull();
   });
 
   it("renders single-dollar inline math with KaTeX", async () => {

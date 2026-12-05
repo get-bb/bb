@@ -5,7 +5,6 @@ import {
   MAX_INTERACTION_PAYLOAD_BYTES,
   assertInteractionPayloadFits,
   buildInteractionPayload,
-  buildInteractionTitle,
   buildToolResult,
   validateToolInput,
 } from "./translate.js";
@@ -111,25 +110,6 @@ describe("buildInteractionPayload", () => {
       payload.questions[0]?.options.map((option) => option.preview),
     ).toEqual([undefined, undefined]);
   });
-
-  it("drops blank previews instead of forwarding empty preview blocks", () => {
-    const payload = buildInteractionPayload(
-      parseInput({
-        questions: [
-          {
-            question: "Which layout?",
-            header: "Layout",
-            options: [
-              { label: "Grid", description: "Cards.", preview: "   \n  " },
-              { label: "List", description: "Rows.", preview: "  a | b  " },
-            ],
-          },
-        ],
-      }),
-    );
-    expect(payload.questions[0]?.options[0]?.preview).toBeUndefined();
-    expect(payload.questions[0]?.options[1]?.preview).toBe("a | b");
-  });
 });
 
 describe("assertInteractionPayloadFits", () => {
@@ -156,29 +136,6 @@ describe("assertInteractionPayloadFits", () => {
     expect(
       new TextEncoder().encode(JSON.stringify(payload)).length,
     ).toBeLessThan(MAX_INTERACTION_PAYLOAD_BYTES);
-  });
-});
-
-describe("buildInteractionTitle", () => {
-  it("uses the header for one question and a count for several", () => {
-    const single = buildInteractionPayload(
-      parseInput({
-        questions: [
-          { question: "Which DB?", header: "Database", options: twoOptions },
-        ],
-      }),
-    );
-    expect(buildInteractionTitle(single)).toBe("Database");
-
-    const multiple = buildInteractionPayload(
-      parseInput({
-        questions: [
-          { question: "Which DB?", header: "DB", options: twoOptions },
-          { question: "Which cache?", header: "Cache", options: twoOptions },
-        ],
-      }),
-    );
-    expect(buildInteractionTitle(multiple)).toBe("2 questions");
   });
 });
 

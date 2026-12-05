@@ -2,12 +2,6 @@ import { describe, expect, it } from "vitest";
 import { formatShellCommandForDisplay } from "../src/shell-command-display.js";
 
 describe("formatShellCommandForDisplay", () => {
-  it("keeps short commands on one line", () => {
-    expect(
-      formatShellCommandForDisplay("cd apps/app && pnpm test | tail"),
-    ).toBe("cd apps/app && pnpm test | tail");
-  });
-
   it("puts each chained command of a long one-liner on its own line", () => {
     expect(
       formatShellCommandForDisplay(

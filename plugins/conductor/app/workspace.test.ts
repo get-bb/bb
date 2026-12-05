@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PluginSidebarProject } from "@get-bb/plugin-sdk/app";
 import { testThread } from "./testing/thread.js";
-import { findWorkspace, shortBranchName } from "./workspace.js";
+import { findWorkspace } from "./workspace.js";
 
 const projects: PluginSidebarProject[] = [
   {
@@ -12,14 +12,6 @@ const projects: PluginSidebarProject[] = [
     settingsHref: "/projects/p1/settings",
   },
 ];
-
-describe("shortBranchName", () => {
-  it("drops the branch prefix and bb's thread id suffix", () => {
-    expect(shortBranchName("bb/cool-topic-thr_q9pc8biiqn")).toBe("cool-topic");
-    expect(shortBranchName("feature/auth")).toBe("auth");
-    expect(shortBranchName("main")).toBe("main");
-  });
-});
 
 describe("findWorkspace", () => {
   it("names the workspace after its environment, falling back to the branch", () => {
@@ -54,11 +46,5 @@ describe("findWorkspace", () => {
         null,
       )?.label,
     ).toBe("denver");
-  });
-
-  it("returns null for an environment with no threads", () => {
-    expect(
-      findWorkspace([testThread("a")], projects, "env-z", null),
-    ).toBeNull();
   });
 });

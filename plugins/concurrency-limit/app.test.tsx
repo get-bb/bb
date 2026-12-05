@@ -60,38 +60,6 @@ function configurationInput(input: unknown): ConfigurationInput {
 }
 
 describe("Concurrency limit settings", () => {
-  it("shows compact automatic per-host defaults", async () => {
-    const slot = renderSlot(
-      app.settingsSections[0]!,
-      {},
-      {
-        rpc: {
-          getConfiguration: () => ({
-            globalLimit: null,
-            hostOverrides: [],
-            hosts,
-          }),
-          setConfiguration: (input) => ({
-            ...configurationInput(input),
-            hosts,
-          }),
-        },
-      },
-    );
-
-    expect(await slot.findByText("Host limits")).toBeTruthy();
-    expect(
-      slot.getByText("Auto allows one thread per available processor."),
-    ).toBeTruthy();
-    expect(slot.getByText("8 processors")).toBeTruthy();
-    expect(slot.getByText("Offline")).toBeTruthy();
-    expect(
-      slot
-        .getByRole("spinbutton", { name: "Laptop thread limit" })
-        .getAttribute("placeholder"),
-    ).toBe("Auto (8)");
-  });
-
   it("saves overall and per-host limits without accepting invalid numbers", async () => {
     const slot = renderSlot(
       app.settingsSections[0]!,

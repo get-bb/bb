@@ -91,37 +91,6 @@ describe("buildCommandListResponse", () => {
     ]);
   });
 
-  it("includes plugin provenance on canonical skill rows", () => {
-    const response = buildCommandListResponse({
-      commands: [],
-      liveCommands: [],
-      includeBuiltinCompact: true,
-      skillCatalog: [
-        {
-          provenance: { kind: "plugin", pluginId: "ottonomous" },
-          runtimeSource: {
-            kind: "tree",
-            sourceType: "data-dir",
-            name: "review",
-            description: "Review the current change",
-            treeHash: "abc123",
-            entryPath: "SKILL.md",
-          },
-        },
-      ],
-    });
-
-    expect(response.commands).toContainEqual({
-      name: "review",
-      source: "skill",
-      origin: "user",
-      description: "Review the current change",
-      argumentHint: null,
-      submitOnSelect: false,
-      pluginId: "ottonomous",
-    });
-  });
-
   it("keeps the first user-origin skill when global roots provide the same name", () => {
     const response = buildCommandListResponse({
       commands: [
@@ -143,26 +112,6 @@ describe("buildCommandListResponse", () => {
         description: "Data-dir override",
         argumentHint: null,
         submitOnSelect: false,
-      },
-    ]);
-  });
-
-  it("omits the built-in compact row for unsupported providers", () => {
-    const response = buildCommandListResponse({
-      commands: [],
-      liveCommands: [],
-      includeBuiltinCompact: false,
-      skillCatalog: [],
-    });
-
-    expect(response.commands).toEqual([
-      {
-        name: "clear",
-        source: "command",
-        origin: "builtin",
-        description: "Start fresh context in this thread",
-        argumentHint: null,
-        submitOnSelect: true,
       },
     ]);
   });

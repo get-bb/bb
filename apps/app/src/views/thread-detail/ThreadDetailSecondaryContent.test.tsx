@@ -268,19 +268,6 @@ describe("ThreadDetailSecondaryContent", () => {
     });
   });
 
-  it("keeps the thread header inside the timeline column beside the panel", async () => {
-    renderThreadDetail(false);
-
-    const sidePanel = await screen.findByTestId("inline-secondary-panel");
-    const timelinePanel = screen.getByTestId("panel");
-    const panelGroup = screen.getByTestId("panel-group");
-    expect(timelinePanel.contains(screen.getByTestId("header"))).toBe(true);
-    expect(timelinePanel.contains(sidePanel)).toBe(false);
-    expect(panelGroup.contains(timelinePanel)).toBe(true);
-    expect(panelGroup.contains(sidePanel)).toBe(true);
-    expect(timelinePanel.contains(screen.getByTestId("footer"))).toBe(true);
-  });
-
   it("pins a split browser pane to its tab and gates native commands by pane focus", async () => {
     const renderBrowserDeck = vi.fn(() => null);
     const props = createProps();

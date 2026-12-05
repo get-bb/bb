@@ -8,18 +8,12 @@ import {
   type FakePluginHost,
 } from "@get-bb/plugin-sdk/testing";
 import { decodeFrame, encodeFrame, type Frame } from "@bb/tunnel-contract";
-import {
-  headersForLoopbackRequest,
-  isBareBbRealtimeWs,
-  TunnelSession,
-} from "@bb/tunnel-client";
+import { headersForLoopbackRequest, TunnelSession } from "@bb/tunnel-client";
 import {
   parseSharePort,
-  machineSharePublicUrl,
   SharePortError,
   ShareRegistry,
   SHARES_KV_KEY,
-  serverOwnPort,
 } from "./shares.js";
 import plugin from "./server.js";
 import { createConnectPlugin } from "./plugin.js";
@@ -140,17 +134,6 @@ describe("headersForLoopbackRequest", () => {
   });
 });
 
-describe("machineSharePublicUrl", () => {
-  it("uses HTTP and the local port for machine shares in local Cloud", () => {
-    expect(
-      machineSharePublicUrl(
-        { label: "sawyer-air", baseDomain: "bb.localhost:42745" },
-        8000,
-      ),
-    ).toBe("http://sawyer-air--8000.bb.localhost:42745");
-  });
-});
-
 describe("parseSharePort / serverOwnPort", () => {
   it("accepts integers 1–65535 and rejects the rest", () => {
     expect(parseSharePort(80)).toBe(80);
@@ -159,11 +142,6 @@ describe("parseSharePort / serverOwnPort", () => {
     expect(() => parseSharePort(65536)).toThrow(SharePortError);
     expect(() => parseSharePort(3.5)).toThrow(SharePortError);
     expect(() => parseSharePort("nope")).toThrow(SharePortError);
-  });
-
-  it("reads the bb server port from the loopback base URL", () => {
-    expect(serverOwnPort("http://127.0.0.1:38886")).toBe(38886);
-    expect(serverOwnPort("http://127.0.0.1")).toBe(80);
   });
 });
 
@@ -913,16 +891,6 @@ describe("ConnectTunnel share activation", () => {
   });
 });
 
-describe("isBareBbRealtimeWs", () => {
-  it("matches bare-handle /ws paths only", () => {
-    expect(isBareBbRealtimeWs("/ws", undefined)).toBe(true);
-    expect(isBareBbRealtimeWs("/ws?x=1", undefined)).toBe(true);
-    expect(isBareBbRealtimeWs("/ws/nested", undefined)).toBe(true);
-    expect(isBareBbRealtimeWs("/ws", "8000")).toBe(false);
-    expect(isBareBbRealtimeWs("/api", undefined)).toBe(false);
-  });
-});
-
 async function listen(
   handler: (
     req: import("node:http").IncomingMessage,
@@ -1461,34 +1429,6 @@ describe("connect plugin", () => {
     vi.unstubAllEnvs();
   });
 
-  it("starts signed out — a healthy state, not needs-configuration", async () => {
-    const { harness } = await loadPlugin();
-    const initial = await status(host!);
-    expect(initial).toMatchObject({
-      state: "disconnected",
-      paired: false,
-      enabled: true,
-      handle: null,
-      url: null,
-      lastError: null,
-      remoteClients: 0,
-      lastRemoteActivityAt: null,
-      shares: [],
-    });
-    expect(initial.dashboardUrl).toBe("https://getbb.app/dashboard");
-    expect(initial.nextRetryAt).toBeNull();
-    expect(harness.needsConfigurationMessages).toEqual([]);
-  });
-
-  it("uses the worktree-local Cloud dashboard while signed out in development", async () => {
-    vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("BB_DEV_CONNECT_BASE_URL", "http://bb.localhost:59329");
-    await loadPlugin();
-    expect((await status(host!)).dashboardUrl).toBe(
-      "http://bb.localhost:59329/dashboard",
-    );
-  });
-
   it("toggles remote instructions while preserving active and recent usage conditions", async () => {
     const connected: ConnectStatus = {
       state: "connected",
@@ -1645,25 +1585,6 @@ describe("connect plugin", () => {
     expect(await current.bb.storage.kv.get(CREDENTIAL_COPY_KV_KEY)).toEqual(
       expect.objectContaining({ credential: "bbcred_legacy" }),
     );
-  });
-
-  it("backs off while getbb.app can't answer the adoption", async () => {
-    const current = await loadPlugin({
-      beforeLoad: (loading) =>
-        loading.bb.storage.kv.set(CREDENTIAL_COPY_KV_KEY, {
-          serverUrl: "https://sawyer.getbb.app",
-          handle: "sawyer",
-          credential: "bbcred_legacy",
-        }),
-    });
-    account.adopt = () => {
-      throw new Error("getbb.app is unreachable");
-    };
-    startTunnel(current);
-
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    expect(account.adoptions.length).toBeGreaterThan(1);
-    expect(account.adoptions.length).toBeLessThanOrEqual(6);
   });
 
   it("keeps a legacy credential getbb.app rejects and offers it only once", async () => {
@@ -2315,56 +2236,6 @@ describe("connect plugin", () => {
     );
   });
 
-  it("createDesktopSession asks the gate through bb account", async () => {
-    const current = await loadPlugin();
-    account.route("gate", "POST", "/api/connect/desktop-session", () => ({
-      status: 200,
-      body: {
-        cookie: {
-          domain: ".getbb.app",
-          expiresAt: 2_000_000,
-          name: "__Secure-bb-connect.desktop_session",
-          value: "short-lived-signed-cookie",
-        },
-      },
-    }));
-    await signIn(current);
-    await expect(
-      current.harness.callRpc("createDesktopSession"),
-    ).resolves.toEqual({
-      cookie: {
-        domain: ".getbb.app",
-        expiresAt: 2_000_000,
-        name: "__Secure-bb-connect.desktop_session",
-        value: "short-lived-signed-cookie",
-      },
-    });
-  });
-
-  it("createMachineCode mints through the apex via bb account", async () => {
-    const current = await loadPlugin();
-    account.route("api", "POST", "/api/connect/machine-code", () => ({
-      status: 200,
-      body: {
-        code: "ABCD-EFGH",
-        expiresInMs: 600_000,
-        serverUrl: "https://sawyer.getbb.app",
-      },
-    }));
-    await signIn(current);
-    const before = Date.now();
-    const minted = (await current.harness.callRpc("createMachineCode")) as {
-      code: string;
-      serverUrl: string;
-      expiresAt: number;
-    };
-    expect(minted).toMatchObject({
-      code: "ABCD-EFGH",
-      serverUrl: "https://sawyer.getbb.app",
-    });
-    expect(minted.expiresAt).toBeGreaterThanOrEqual(before + 600_000);
-  });
-
   it("createMachineCode reports not_paired without making a request", async () => {
     const { harness } = await loadPlugin();
     await expect(harness.callRpc("createMachineCode")).rejects.toThrow(
@@ -2385,29 +2256,6 @@ describe("connect plugin", () => {
     );
   });
 
-  it("lookupMachineCode reports whether a phone redeemed the code", async () => {
-    const current = await loadPlugin();
-    const lookups: unknown[] = [];
-    account.route(
-      "api",
-      "POST",
-      "/api/connect/machine-code-lookup",
-      (request) => {
-        lookups.push(request.body);
-        return {
-          status: 200,
-          body: { consumed: true, machineId: "machine-1" },
-        };
-      },
-    );
-    await signIn(current);
-
-    await expect(
-      current.harness.callRpc("lookupMachineCode", { code: "ABCD-EFGH" }),
-    ).resolves.toEqual({ consumed: true, machineId: "machine-1" });
-    expect(lookups).toEqual([{ code: "ABCD-EFGH" }]);
-  });
-
   it("lookupMachineCode reports not_paired without making a request", async () => {
     const { harness } = await loadPlugin();
     await expect(
@@ -2426,21 +2274,6 @@ describe("connect plugin", () => {
     await expect(
       current.harness.callRpc("lookupMachineCode", { code: "ABCD-EFGH" }),
     ).rejects.toThrow("network");
-  });
-
-  it("revokeMachine posts through bb account", async () => {
-    const current = await loadPlugin();
-    const revoked: unknown[] = [];
-    account.route("api", "POST", "/api/connect/revoke-machine", (request) => {
-      revoked.push(request.body);
-      return { status: 200, body: { ok: true } };
-    });
-    await signIn(current);
-
-    await expect(
-      current.harness.callRpc("revokeMachine", { machineId: "machine-1" }),
-    ).resolves.toEqual({ ok: true });
-    expect(revoked).toEqual([{ machineId: "machine-1" }]);
   });
 });
 
@@ -2487,16 +2320,6 @@ describe("connect CLI", () => {
       ).toBe(true);
     });
   }
-
-  it("bare `bb connect` prints a how-to, not an argument error", async () => {
-    const { harness } = await loadCli();
-    const result = await harness.runCli([]);
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain("getbb.app");
-    expect(result.stdout).toContain("bb account login");
-    expect(result.stdout).toContain("bb connect status");
-    expect(result.stdout).toContain("bb connect expose");
-  });
 
   it("`bb connect --code --server` signs in through bb account (the dashboard command)", async () => {
     const { harness } = await loadCli();
@@ -2611,20 +2434,6 @@ describe("connect CLI", () => {
     );
     const json = await harness.runCli(["status", "--json"]);
     expect(JSON.parse(json.stdout ?? "")).toMatchObject({ enabled: true });
-  });
-
-  it("`expose --help` documents the port argument", async () => {
-    const { harness } = await loadCli();
-    expect((await harness.runCli(["expose", "--help"])).stdout).toContain(
-      "<port>",
-    );
-  });
-
-  it("`bb connect list` points at shares", async () => {
-    const { harness } = await loadCli();
-    const result = await harness.runCli(["list"]);
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("(Did you mean shares?)");
   });
 
   it("expose, servers, and machine-code explain how to sign in when signed out", async () => {

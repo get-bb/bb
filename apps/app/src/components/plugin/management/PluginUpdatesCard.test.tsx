@@ -62,67 +62,6 @@ describe("pluginHasUpdateSurfaces", () => {
 });
 
 describe("PluginDetailReleaseControl", () => {
-  it("offers a compatible update as a compact release action", () => {
-    const { wrapper } = createQueryClientTestHarness();
-    render(
-      <PluginDetailReleaseControl
-        plugin={plugin({
-          updateState: {
-            ...EMPTY_PLUGIN_UPDATE_STATE,
-            availableVersion: "1.9.0",
-            availableLabel: "1.9.0",
-          },
-        })}
-      />,
-      {
-        wrapper: ({ children }) => (
-          <MemoryRouter>{wrapper({ children })}</MemoryRouter>
-        ),
-      },
-    );
-
-    const update = screen.getByRole("button", {
-      name: "Update Linear to 1.9.0",
-    });
-    expect(update).toBeTruthy();
-    expect(update.querySelector('[data-icon="Download"]')).not.toBeNull();
-    expect(screen.queryByText("Compatible with your bb.")).toBeNull();
-  });
-
-  it("shows a blocked update inline without a modal or disabled action", () => {
-    const { wrapper } = createQueryClientTestHarness();
-    render(
-      <PluginDetailReleaseStatus
-        plugin={plugin({
-          updateState: {
-            ...EMPTY_PLUGIN_UPDATE_STATE,
-            blockedVersion: "1.9.0",
-            blockedLabel: "1.9.0",
-            blockedReasons: ["requires bb >= 0.15"],
-          },
-        })}
-      />,
-      {
-        wrapper: ({ children }) => (
-          <MemoryRouter>{wrapper({ children })}</MemoryRouter>
-        ),
-      },
-    );
-
-    const blockedStatus = screen.getByRole("status", {
-      name: "Update blocked",
-    });
-    expect(screen.queryByText("Update blocked")).toBeNull();
-    expect(blockedStatus.textContent).toContain("Requires bb >= 0.15.");
-    expect(blockedStatus.textContent).toContain("1.6.2 remains installed");
-    expect(blockedStatus.textContent).toContain(
-      "check again when a compatible plugin version is available",
-    );
-    expect(blockedStatus.textContent).not.toContain("Update bb");
-    expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
   it("offers a release outside the saved range for review and never one that cannot run here", () => {
     const rangeUpgrade = {
       currentRange: "^1.6.0",

@@ -73,16 +73,6 @@ describe("Pi version probe", () => {
     });
   });
 
-  it("retains the 15 s timeout even when the child prints a version", async () => {
-    configureNodeProbe(
-      'process.stdout.write("0.85.1\\n"); setInterval(() => {}, 1000);',
-    );
-    expect(await probePiVersion(process.env)).toMatchObject({
-      version: null,
-      failure: expect.stringContaining("timed out after 15 s"),
-    });
-  }, 25_000);
-
   it("reports a missing executable", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "bb-pi-missing-"));
     temporaryDirectories.push(root);

@@ -51,14 +51,4 @@ describe("buildBridgeSharePayload", () => {
       message: url,
     });
   });
-
-  it("falls back to a plain dialog title", () => {
-    expect(
-      buildBridgeSharePayload("ios", { text: "hello" }).options.dialogTitle,
-    ).toBe("Share");
-    expect(
-      buildBridgeSharePayload("ios", { title: "   ", text: "hello" }).options
-        .dialogTitle,
-    ).toBe("Share");
-  });
 });

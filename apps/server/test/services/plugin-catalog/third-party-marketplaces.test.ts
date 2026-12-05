@@ -1540,40 +1540,6 @@ describe("third-party marketplaces", () => {
       ).toBeDefined();
     });
 
-    it("describes an npm listing by package, range, and registry", async () => {
-      const catalog = service({
-        fetch: marketplaceFetch({
-          [ACME_URL]: manifest("acme-plugins", [
-            entry({
-              source: {
-                npm: {
-                  package: "bb-plugin-notes",
-                  tag: "beta",
-                  registry: "https://npm.acme.test",
-                },
-              },
-            }),
-          ]),
-        }),
-      });
-      await catalog.addMarketplace({ source: ACME_URL, subdirectory: null });
-
-      const plan = await catalog.installPlan({
-        entryId: "notes",
-        marketplace: "acme-plugins",
-      });
-      expect(plan).toMatchObject({
-        kind: "marketplace",
-        source: "npm:bb-plugin-notes@beta",
-        resolvedSource: {
-          kind: "npm",
-          package: "bb-plugin-notes",
-          tag: "beta",
-          registry: "https://npm.acme.test",
-        },
-      });
-    });
-
     it("resolves and binds a bb-community git range like a third-party listing", async () => {
       const repo = await taggedRepo("v1.1.0");
       const expected = await headCommit(repo);

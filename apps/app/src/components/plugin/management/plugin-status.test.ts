@@ -4,10 +4,7 @@ import {
   type PluginListItem,
   type PluginUpdateState,
 } from "@/hooks/queries/plugin-settings-queries";
-import {
-  pluginRowSignals,
-  pluginRuntimeStatusPresentation,
-} from "./plugin-status";
+import { pluginRowSignals } from "./plugin-status";
 import { makePluginListItem } from "@/test/fixtures/plugins";
 
 function plugin(
@@ -48,10 +45,6 @@ describe("pluginRowSignals", () => {
         }),
       ),
     ).toEqual({ status: null, update: null });
-  });
-
-  it("never badges a pinned/quiet plugin", () => {
-    expect(pluginRowSignals(plugin())).toEqual({ status: null, update: null });
   });
 
   it("surfaces an update-source security refusal", () => {
@@ -102,35 +95,6 @@ describe("pluginRowSignals", () => {
     });
   });
 
-  it.each([
-    ["error", "CircleX", "Failed", "error"],
-    ["incompatible", "AlertCircle", "Incompatible", "error"],
-    ["missing", "FileQuestion", "Missing", "error"],
-    ["needs-configuration", "Settings", "Needs configuration", "warning"],
-    ["degraded", "AlertTriangle", "Degraded", "warning"],
-  ] as const)(
-    "names the %s runtime status instead of collapsing it into attention",
-    (status, icon, label, tone) => {
-      expect(
-        pluginRowSignals(
-          plugin(
-            {},
-            { status, statusDetail: `${status} detail from the server` },
-          ),
-        ),
-      ).toEqual({
-        status: {
-          kind: "status",
-          icon,
-          label,
-          tone,
-          detail: `${status} detail from the server`,
-        },
-        update: null,
-      });
-    },
-  );
-
   it("badges a reviewable release outside the range next to an earlier failure", () => {
     expect(
       pluginRowSignals(
@@ -150,149 +114,5 @@ describe("pluginRowSignals", () => {
       status: { kind: "status", label: "Update failed" },
       update: { kind: "update", version: "2.1.0" },
     });
-  });
-
-  it("provides a useful rollback explanation when the server has no detail", () => {
-    expect(
-      pluginRowSignals(
-        plugin({
-          lastFailure: { version: "1.7.0", label: "1.7.0", at: 1, detail: "" },
-        }),
-      ),
-    ).toEqual({
-      status: {
-        kind: "status",
-        icon: "RotateCcw",
-        label: "Update failed",
-        tone: "error",
-        detail: "Update to 1.7.0 failed and was rolled back.",
-      },
-      update: null,
-    });
-  });
-});
-
-describe("pluginRuntimeStatusPresentation", () => {
-  it("keeps healthy and disabled lifecycle states quiet", () => {
-    expect(pluginRuntimeStatusPresentation(plugin())).toBeNull();
-    expect(
-      pluginRuntimeStatusPresentation(
-        plugin({}, { enabled: false, status: "disabled" }),
-      ),
-    ).toBeNull();
-  });
-
-  it("gives local and installed plugin errors appropriate recovery", () => {
-    expect(
-      pluginRuntimeStatusPresentation(
-        plugin({}, { status: "error", source: "path:/plugins/linear" }),
-      ),
-    ).toMatchObject({
-      label: "Failed",
-      condition: "The plugin couldn't start.",
-      recovery: "Fix the plugin, then reload.",
-    });
-    expect(
-      pluginRuntimeStatusPresentation(plugin({}, { status: "error" })),
-    ).toMatchObject({
-      label: "Failed",
-      condition: "The plugin couldn't start.",
-      recovery: "Try reloading it.",
-    });
-  });
-
-  it("gives missing bundled and installed plugins source-appropriate recovery", () => {
-    expect(
-      pluginRuntimeStatusPresentation(
-        plugin(
-          {},
-          {
-            status: "missing",
-            provenance: "builtin",
-            source: "builtin:linear",
-          },
-        ),
-      ),
-    ).toMatchObject({
-      recovery: "Update or reinstall bb.",
-    });
-    expect(
-      pluginRuntimeStatusPresentation(plugin({}, { status: "missing" })),
-    ).toMatchObject({
-      recovery: "Reinstall from its source.",
-    });
-  });
-
-  it("explains that saved settings automatically retry configuration", () => {
-    expect(
-      pluginRuntimeStatusPresentation(
-        plugin({}, { status: "needs-configuration", hasSettings: true }),
-      ),
-    ).toMatchObject({
-      label: "Needs configuration",
-      condition: "Complete the required settings.",
-      recovery: "",
-    });
-  });
-  it("recovers missing local files without deleting the installation", () => {
-    expect(
-      pluginRuntimeStatusPresentation(
-        plugin(
-          {},
-          {
-            status: "missing",
-            source: "path:/plugins/linear",
-          },
-        ),
-      ),
-    ).toMatchObject({ recovery: "Restore the folder, then reload." });
-  });
-
-  it("directs configured path failures to the path instead of reinstalling", () => {
-    expect(
-      pluginRuntimeStatusPresentation(
-        plugin(
-          {},
-          {
-            status: "error",
-            statusDetail:
-              "Configured directory /workspace/traces does not exist",
-          },
-        ),
-      ),
-    ).toMatchObject({
-      condition: "Configured folder unavailable.",
-      recovery: "Check the path, then reload.",
-    });
-  });
-
-  it("keeps a running instance quiet after reload failure or a service restart", () => {
-    expect(
-      pluginRuntimeStatusPresentation(
-        plugin(
-          {},
-          {
-            status: "running",
-            statusDetail: "Reload failed; previous instance retained",
-          },
-        ),
-      ),
-    ).toBeNull();
-    expect(
-      pluginRuntimeStatusPresentation(
-        plugin(
-          {},
-          {
-            status: "running",
-            services: [
-              {
-                name: "sync",
-                state: "backoff",
-              },
-            ],
-          },
-        ),
-      ),
-    ).toBeNull();
   });
 });

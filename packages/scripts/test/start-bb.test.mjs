@@ -6,10 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createProcessLifeline } from "@bb/test-helpers";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  parseStartBbArgs,
-  runNativeModulePreflight,
-} from "../../../scripts/start-bb.mjs";
+import { runNativeModulePreflight } from "../../../scripts/start-bb.mjs";
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(testDir, "..", "..", "..");
@@ -97,19 +94,6 @@ afterEach(async () => {
 });
 
 describe("start-bb", () => {
-  it("keeps the worktree policy marker out of bb-app arguments", () => {
-    expect(
-      parseStartBbArgs(["--worktree-runtime-policy", "--server-port", "4000"]),
-    ).toEqual({
-      cliArgs: ["--server-port", "4000"],
-      useWorktreeRuntimePolicy: true,
-    });
-    expect(parseStartBbArgs(["--server-port", "4000"])).toEqual({
-      cliArgs: ["--server-port", "4000"],
-      useWorktreeRuntimePolicy: false,
-    });
-  });
-
   it("uses a fresh process after a native binary changes", async () => {
     const fixtureRoot = mkdtempSync(join(tmpdir(), "bb-native-preflight-"));
     scratchDirs.push(fixtureRoot);

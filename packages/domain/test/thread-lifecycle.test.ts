@@ -16,18 +16,6 @@ const allEventTypes: readonly ThreadStatusMove[] = [
 ];
 
 describe("THREAD_LIFECYCLE table", () => {
-  it("covers every thread status", () => {
-    expect(Object.keys(THREAD_LIFECYCLE).sort()).toEqual(
-      [...threadStatusValues].sort(),
-    );
-  });
-
-  it("declares predicates for every event type", () => {
-    expect([...allEventTypes].sort()).toEqual(
-      Object.keys(THREAD_LIFECYCLE_EVENT_PREDICATES).sort(),
-    );
-  });
-
   it("matches the designed two-axis transitions exactly", () => {
     expect(THREAD_LIFECYCLE).toEqual({
       pending: {

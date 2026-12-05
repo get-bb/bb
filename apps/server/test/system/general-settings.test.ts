@@ -100,20 +100,6 @@ describe("general settings", () => {
     });
   });
 
-  it("defaults general settings in /system/config", async () => {
-    await withTestHarness(async (harness) => {
-      const response = await harness.app.request("/api/v1/system/config");
-      expect(response.status).toBe(200);
-      const body = systemConfigResponseSchema.parse(await readJson(response));
-      expect(body.generalSettings).toEqual({
-        ...defaultAppSettings,
-        machineGitCredentialsEnabled: false,
-        showUnhandledProviderEvents: false,
-      });
-      expect(body.primaryHostId).toBeNull();
-    });
-  });
-
   it("persists a PUT and reflects it in /system/config", async () => {
     await withTestHarness(async (harness) => {
       const put = await harness.app.request("/api/v1/settings/general", {

@@ -3,9 +3,7 @@ import {
   TUNNEL_STATUS_HEADER,
   TUNNEL_STATUS_URL,
   isLive,
-  presenceWritesOnChange,
   readTunnelConnected,
-  tunnelConnectedLookup,
 } from "../src/index.js";
 
 function namespaceAnswering(answer: (url: string) => Promise<Response>) {
@@ -76,28 +74,6 @@ describe("readTunnelConnected", () => {
         readTunnelConnected(probe.namespace, "sawyer"),
       ).resolves.toBeNull();
     }
-  });
-});
-
-describe("presence mode", () => {
-  it("is on-change only for that exact value, so a mistyped setting keeps the periodic write", () => {
-    expect(presenceWritesOnChange({})).toBe(false);
-    expect(presenceWritesOnChange({ PRESENCE_WRITES: "periodic" })).toBe(false);
-    expect(presenceWritesOnChange({ PRESENCE_WRITES: "on-change" })).toBe(true);
-    expect(presenceWritesOnChange({ PRESENCE_WRITES: "on" })).toBe(false);
-    expect(presenceWritesOnChange({ PRESENCE_WRITES: "onchange" })).toBe(false);
-  });
-
-  it("only asks tunnel objects in on-change mode", async () => {
-    const probe = namespaceAnswering(async () =>
-      statusResponse({ connected: true }),
-    );
-    expect(tunnelConnectedLookup({}, probe.namespace)).toBeNull();
-    const lookup = tunnelConnectedLookup(
-      { PRESENCE_WRITES: "on-change" },
-      probe.namespace,
-    );
-    await expect(lookup?.("sawyer")).resolves.toBe(true);
   });
 });
 

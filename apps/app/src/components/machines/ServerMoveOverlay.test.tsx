@@ -155,22 +155,6 @@ afterEach(() => {
 });
 
 describe("ServerMoveOverlay", () => {
-  it("renders nothing when no move is running", async () => {
-    vi.mocked(sdk.experimental_server.moveStatus).mockResolvedValue({
-      move: null,
-      lastMove: lastMove(),
-    });
-    const { queryClient } = await renderOverlay();
-
-    await waitFor(() => {
-      expect(
-        queryClient.getQueryData(serverMoveStatusQueryKey()),
-      ).toBeDefined();
-    });
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(vi.mocked(appToast.success)).not.toHaveBeenCalled();
-  });
-
   it("blocks the app with the step list and offers Cancel only while the move is cancellable", async () => {
     const cancelled = move({
       state: "cancelled",

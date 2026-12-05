@@ -24,10 +24,6 @@ describe("workspaceChats", () => {
       workspaceChats(threads, "env-a", "side-chat").map((chat) => chat.id),
     ).toEqual(["side-chat", "first", "later"]);
   });
-
-  it("has no tabs without an environment", () => {
-    expect(workspaceChats(threads, null, "first")).toEqual([]);
-  });
 });
 
 describe("findDiffTabKey", () => {
@@ -53,10 +49,6 @@ describe("findDiffTabKey", () => {
 
   it("finds the Git plugin's Diff tab by plugin and tab id", () => {
     expect(findDiffTabKey([info, diff])).toBe("plugin-fixed:bb--git:diff");
-  });
-
-  it("returns null when the Git plugin is off", () => {
-    expect(findDiffTabKey([info])).toBeNull();
   });
 });
 

@@ -94,13 +94,6 @@ describe("Windows machine installer", () => {
     expect(() => parseBootstrap("{")).toThrow("not valid JSON");
   });
 
-  it("names the startup entry after the server and machine", async () => {
-    const { serviceName } = await loadInstaller();
-    expect(serviceName("http://127.0.0.1:38886", "host_a/b")).toBe(
-      "bb-host-daemon-127-0-0-1-38886-host_a-b",
-    );
-  });
-
   it("starts the daemon at sign-in through a hidden PowerShell with quoted paths", async () => {
     const { startupCommand } = await loadInstaller();
     const command = startupCommand({

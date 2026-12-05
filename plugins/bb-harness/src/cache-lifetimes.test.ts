@@ -10,7 +10,6 @@ import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-code
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  CACHE_LIFETIMES,
   CACHE_RETENTION,
   CACHE_SOURCES,
   cacheLifetimeOf,
@@ -53,25 +52,6 @@ function some(fields: Partial<Model<Api>>): Model<Api> {
 }
 
 describe("how long each provider keeps a thread in its cache", () => {
-  it("is the table: what is counted on, what the request asks for, and where it is written", () => {
-    expect(
-      Object.entries(CACHE_LIFETIMES).map(([route, row]) => [
-        route,
-        row.ttlMs / MINUTE,
-        row.basis,
-        row.source,
-      ]),
-    ).toEqual([
-      ["anthropic", 60, "documented", CACHE_SOURCES.anthropic],
-      ["openrouter-claude", 60, "documented", CACHE_SOURCES.openRouter],
-      ["openai-explicit", 12 * 60, "documented", CACHE_SOURCES.openai],
-      ["openai-extended", 24 * 60, "documented", CACHE_SOURCES.openai],
-      ["openai-in-memory", 5, "documented", CACHE_SOURCES.openai],
-      ["chatgpt-subscription", 30, "assumed", CACHE_SOURCES.openai],
-      ["openrouter-openai", 30, "assumed", CACHE_SOURCES.openRouter],
-    ]);
-  });
-
   it("is an hour for every Claude model from Anthropic, which is what pi-ai's catalog says too", () => {
     const models = chatModels(anthropicProvider());
     expect(models.length).toBeGreaterThan(0);

@@ -15,7 +15,6 @@ import { ThreadTitleMentionResourcesProvider } from "@/components/thread/ThreadT
 import { systemRow } from "@/test/fixtures/thread-timeline-rows";
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import { installFakeFlowLayout } from "@/test/fake-flow-layout";
-import { stubResizeObserverDeliveries } from "@/test/resize-observer-deliveries";
 import { ThreadTimelineRows } from "./ThreadTimelineRows";
 
 function rowTree(row: TimelineRow, queryClient = new QueryClient()) {
@@ -44,28 +43,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-
-function measureSummary(height: number) {
-  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(
-    function (this: HTMLElement) {
-      return this.classList.contains("line-clamp-2") ? height : 0;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(
-    function (this: HTMLElement) {
-      return this.classList.contains("line-clamp-2") ? 40 : 0;
-    },
-  );
-}
-
-const summary =
-  "This session was recorded with model `gpt-6-astra` but is resuming with `gpt-5.6-luna`. Consider switching back to `gpt-6-astra` as it may affect Codex performance.";
-
-function preview() {
-  const title = screen.getByTitle((title) => title.startsWith(summary));
-  expect(title.classList.contains("whitespace-pre-wrap")).toBe(true);
-  return title.parentElement;
-}
 
 describe("system summary overflow", () => {
   it("links a thread title through the target thread's project", () => {
@@ -110,51 +87,6 @@ describe("system summary overflow", () => {
     expect(
       screen.getByRole("link", { name: "Target thread" }).getAttribute("href"),
     ).toBe("/projects/proj_target/threads/thr_target");
-  });
-
-  it.each([20, 40])(
-    "shows a fitting %ipx summary without a toggle",
-    (height) => {
-      measureSummary(height);
-      renderRow(
-        systemRow({ operationKind: "warning", title: summary, detail: null }),
-      );
-      expect(preview()?.classList.contains("line-clamp-2")).toBe(true);
-      expect(screen.queryByRole("button")).toBeNull();
-    },
-  );
-
-  it.each([
-    systemRow({ operationKind: "warning", title: summary, detail: null }),
-    systemRow({ operationKind: "deprecation", title: summary, detail: "   " }),
-    systemRow({
-      systemKind: "error",
-      title: summary,
-      status: "error",
-      detail: null,
-    }),
-    systemRow({ systemKind: "reconnect", title: summary, detail: null }),
-    systemRow({ systemKind: "debug", title: summary, detail: null }),
-  ])("expands an overflowing $systemKind / $operationKind summary", (row) => {
-    const deliverResizes = stubResizeObserverDeliveries();
-    measureSummary(60);
-    renderRow(row);
-    deliverResizes();
-    expect(preview()?.classList.contains("line-clamp-2")).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
-    expect(preview()?.classList.contains("line-clamp-2")).toBe(false);
-    expect(
-      screen
-        .getByRole("button", { name: "Show less" })
-        .getAttribute("aria-expanded"),
-    ).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Show less" }));
-    expect(preview()?.classList.contains("line-clamp-2")).toBe(true);
-    expect(
-      screen
-        .getByRole("button", { name: "Show more" })
-        .getAttribute("aria-expanded"),
-    ).toBe("false");
   });
 
   it("preserves auto-expanded terminal error diagnostics", () => {

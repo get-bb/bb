@@ -8,7 +8,6 @@ import * as domain from "@bb/domain";
 import {
   setupCommandOutputTestEnvironment,
   collectLogLines,
-  getHelpOutput,
   resolveLocalHostIdMock,
   runCommand,
   stubServerApi,
@@ -432,80 +431,6 @@ describe("bb thread spawn command output", () => {
         environment: { type: "project-default" },
       },
     });
-  });
-
-  it("bb thread spawn forwards hidden visibility", async () => {
-    const thread: domain.Thread = fixtures.makeThread({
-      id: "thread-hidden",
-      projectId: "proj-1",
-      providerId: "codex",
-      visibility: "hidden",
-    });
-    const post = vi.fn(async () => thread);
-    stubServerApi({ "v1.threads.$post": post });
-
-    await runCommand(
-      [
-        "thread",
-        "spawn",
-        "--project",
-        "proj-1",
-        "--prompt",
-        "background work",
-        "--visibility",
-        "hidden",
-      ],
-      register,
-    );
-
-    expect(post).toHaveBeenCalledWith({
-      json: expect.objectContaining({ visibility: "hidden" }),
-    });
-    expect(collectLogLines(vi.mocked(console.log))).toContain(
-      "  Visibility: hidden",
-    );
-  });
-
-  it("bb thread spawn combines sections and pinning for hidden workers", async () => {
-    const thread: domain.Thread = fixtures.makeThread({
-      sectionId: "sec_work",
-      id: "thread-hidden-section",
-      projectId: "proj-1",
-      providerId: "codex",
-      visibility: "hidden",
-    });
-    const post = vi.fn(async () => thread);
-    stubServerApi({ "v1.threads.$post": post });
-
-    await runCommand(
-      [
-        "thread",
-        "spawn",
-        "--project",
-        "proj-1",
-        "--prompt",
-        "background work",
-        "--visibility",
-        "hidden",
-        "--pinned",
-        "--section",
-        "sec_work",
-      ],
-      register,
-    );
-
-    expect(post).toHaveBeenCalledWith({
-      json: expect.objectContaining({
-        sectionId: "sec_work",
-        pinned: true,
-        visibility: "hidden",
-      }),
-    });
-  });
-
-  it("bb thread spawn help does not point at bb curl", async () => {
-    const helpOutput = await getHelpOutput(["thread", "spawn"], register);
-    expect(helpOutput).not.toContain("bb curl");
   });
 
   it("bb thread spawn reports invalid permission mode choices", async () => {

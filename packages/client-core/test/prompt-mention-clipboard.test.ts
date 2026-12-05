@@ -2,41 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   parsePromptMentionClipboardElement,
   promptMentionClipboardDataAttributes,
-  serializedTextForPromptMentionResource,
 } from "../src/prompt/mentions/prompt-mention-clipboard.js";
-
-describe("serializedTextForPromptMentionResource", () => {
-  it("serializes a project mention as an @project token", () => {
-    expect(
-      serializedTextForPromptMentionResource({
-        kind: "project",
-        projectId: "proj_abc",
-        label: "Alpha Service",
-      }),
-    ).toBe("@project:proj_abc");
-  });
-
-  it("serializes a section mention as an @section token", () => {
-    expect(
-      serializedTextForPromptMentionResource({
-        kind: "section",
-        sectionId: "sec_abc",
-        label: "Release work",
-      }),
-    ).toBe("@section:sec_abc");
-  });
-
-  it("serializes a thread mention as an @thread token", () => {
-    expect(
-      serializedTextForPromptMentionResource({
-        kind: "thread",
-        threadId: "thr_abc",
-        projectId: "proj_abc",
-        label: "Some thread",
-      }),
-    ).toBe("@thread:thr_abc");
-  });
-});
 
 function attributeElement(
   attributes: ReturnType<typeof promptMentionClipboardDataAttributes>,

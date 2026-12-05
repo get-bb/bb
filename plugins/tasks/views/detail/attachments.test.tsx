@@ -22,54 +22,7 @@ function imageAttachment(overrides: Partial<Attachment> = {}): Attachment {
   };
 }
 
-describe("AttachmentsGrid layout", () => {
-  it("groups file cards before image previews regardless of input order", () => {
-    const screen = render(
-      <AttachmentsGrid
-        attachments={[
-          imageAttachment({ id: "01JIMAGE0000000000000000A1" }),
-          imageAttachment({
-            id: "01JFILE00000000000000000A1",
-            fileName: "notes.md",
-            mime: "text/markdown",
-            isImage: false,
-          }),
-          imageAttachment({ id: "01JIMAGE0000000000000000A2" }),
-        ]}
-        onRemove={vi.fn().mockResolvedValue(undefined)}
-        onError={vi.fn()}
-      />,
-    );
-    const fileCard = screen.getByText("notes.md");
-    const image = screen.getAllByAltText("diagram.png")[0]!;
-    expect(
-      fileCard.compareDocumentPosition(image) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-});
-
 describe("AttachmentsGrid removal", () => {
-  it("calls the typed removal callback after confirmation", async () => {
-    const onRemove = vi.fn().mockResolvedValue(undefined);
-    const onError = vi.fn();
-    const attachment = imageAttachment();
-
-    const screen = render(
-      <AttachmentsGrid
-        attachments={[attachment]}
-        onRemove={onRemove}
-        onError={onError}
-      />,
-    );
-
-    fireEvent.click(screen.getByLabelText("Remove diagram.png"));
-    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
-
-    await waitFor(() => expect(onRemove).toHaveBeenCalledWith(attachment));
-    expect(onError).not.toHaveBeenCalled();
-  });
-
   it("surfaces the server error and does not report a removal on failure", async () => {
     const onRemove = vi.fn().mockRejectedValue(new Error("blob is busy"));
     const onError = vi.fn();

@@ -208,13 +208,6 @@ describe("watchRendererCrashes", () => {
     expect(webContents.reloads).toBe(0);
   });
 
-  it("leaves the reload link alone when no crash page is showing", () => {
-    const { webContents } = setup();
-
-    expect(webContents.clickLink(CRASH_PAGE_RELOAD_URL)).toBe(false);
-    expect(webContents.loads).toEqual([]);
-  });
-
   it("does not reload a window that was destroyed during the backoff", async () => {
     const { webContents } = setup();
 

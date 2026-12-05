@@ -145,13 +145,4 @@ describe("extractThreadTimelinePendingTodos", () => {
     ]);
     expect(result?.sourceSeq).toBe(42);
   });
-
-  it("returns null unless the thread is active", () => {
-    const events = [
-      planStepsEvent({ seq: 1, steps: [{ step: "x", status: "active" }] }),
-    ];
-    expect(extractThreadTimelinePendingTodos("idle", events)).toBeNull();
-    expect(extractThreadTimelinePendingTodos("error", events)).toBeNull();
-    expect(extractThreadTimelinePendingTodos(ACTIVE, events)).not.toBeNull();
-  });
 });

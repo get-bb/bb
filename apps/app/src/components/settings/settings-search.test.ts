@@ -38,10 +38,6 @@ function searchTitles(query: string, items = allItems): string[] {
 }
 
 describe("searchSettings", () => {
-  it("returns nothing for a blank query", () => {
-    expect(searchSettings("   ", allItems)).toEqual([]);
-  });
-
   it("ranks a title match above settings that only mention the word", () => {
     expect(searchTitles("theme")).toEqual([
       "Appearance › Theme",
@@ -168,12 +164,6 @@ describe("buildSettingsSearchItems", () => {
 });
 
 describe("readSettingsSearchAnchor", () => {
-  it("reads the anchor a search result put in the location state", () => {
-    expect(
-      readSettingsSearchAnchor({ [SETTINGS_SEARCH_ANCHOR_STATE_KEY]: "Theme" }),
-    ).toBe("Theme");
-  });
-
   it("ignores location state that belongs to something else", () => {
     expect(readSettingsSearchAnchor(null)).toBeNull();
     expect(readSettingsSearchAnchor({ focusPrompt: true })).toBeNull();

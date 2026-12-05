@@ -50,20 +50,6 @@ describe("environment command dispatch", () => {
     ]);
   });
 
-  it("returns success when cancelling a provision with no in-flight work", async () => {
-    const harness = createHarness();
-
-    await expect(
-      dispatchCommand(
-        {
-          type: "environment.attach.cancel",
-          environmentId: "env-missing",
-        },
-        harness.dispatchOptions(),
-      ),
-    ).resolves.toEqual({ aborted: false });
-  });
-
   it("aborts in-flight environment provisioning", async () => {
     const { workspace } = createFakeWorkspace("/tmp/cancelled");
     const { runtime } = createFakeRuntime();

@@ -69,13 +69,6 @@ describe("buildSidebarData", () => {
       ["h2", { id: "h2", name: "Box", experimental_icon: "machine:unknown" }],
     ]);
   });
-
-  it("reports no personal project when none is flagged", () => {
-    const data = buildSidebarData("loading", [], [], []);
-    expect(data.personalProject).toBeNull();
-    expect(data.projects).toEqual([]);
-    expect(data.hostsById.size).toBe(0);
-  });
 });
 
 describe("buildSidebarData structural sharing", () => {

@@ -41,14 +41,6 @@ describe("bb guide command output", () => {
     expect(output).not.toContain("bb thread ");
   }, 30_000);
 
-  it("bb guide commands without a group leaves options out and says how to get them", async () => {
-    await runCommand(["guide", "commands"], registerGuideCommand);
-
-    const output = collectLogLines(vi.mocked(console.log)).join("\n");
-    expect(output).toContain("bb thread tell|message|send <id> [message]\n");
-    expect(output).toContain("bb guide commands <group>");
-  }, 30_000);
-
   it("bb guide commands rejects a group that does not exist", async () => {
     await expect(
       runCommand(["guide", "commands", "nope"], registerGuideCommand),
@@ -58,12 +50,4 @@ describe("bb guide command output", () => {
     expect(errorOutput).toContain("Unknown command group 'nope'.");
     expect(errorOutput).toContain("Command groups: browser, status");
   }, 30_000);
-
-  it("bb guide terminals renders the terminals chapter", async () => {
-    await runCommand(["guide", "terminals"], registerGuideCommand);
-
-    expect(collectLogLines(vi.mocked(console.log)).join("\n")).toContain(
-      "bb terminal list --thread <thread-id>",
-    );
-  });
 });

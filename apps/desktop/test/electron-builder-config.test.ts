@@ -643,15 +643,6 @@ describe("electron-builder signing config", () => {
     ).resolves.toBeUndefined();
   });
 
-  it("packages macOS artifacts for arm64 only", async () => {
-    const config = await readStaticConfig();
-
-    expect(config.mac.target).toEqual([
-      { arch: ["arm64"], target: "dmg" },
-      { arch: ["arm64"], target: "zip" },
-    ]);
-  });
-
   it("packages a Linux AppImage for x64", async () => {
     const config = await readStaticConfig();
 

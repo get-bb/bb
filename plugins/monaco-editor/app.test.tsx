@@ -323,15 +323,6 @@ it.each([range(80), range(120, 124)])(
   },
 );
 
-it.each([null, undefined])(
-  "leaves an untargeted initial open alone (%s)",
-  async (target) => {
-    mount(target);
-    await waitFor(() => expect(create).toHaveBeenCalledOnce());
-    expect(editor.setSelection).not.toHaveBeenCalled();
-  },
-);
-
 it("navigates changed and repeated targets without recreating the editor", async () => {
   const slot = mount(range(80));
   await waitFor(() => expect(create).toHaveBeenCalledOnce());

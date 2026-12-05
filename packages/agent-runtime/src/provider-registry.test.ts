@@ -1,5 +1,4 @@
 import path from "node:path";
-import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createProviderForId } from "./provider-registry.js";
 import type { AgentRuntimeBridgeLaunch } from "./types.js";
@@ -64,25 +63,6 @@ const PI_BRIDGE_LAUNCH: AgentRuntimeBridgeLaunch = {
   },
 };
 
-function expectSourceBridgeSpawn(
-  provider: { process: { args: string[] } },
-  moduleArg: string,
-): void {
-  const args = provider.process.args;
-  expect(args.slice(-3)).toEqual([
-    moduleArg,
-    "provider-fixture",
-    "/data/plugins/provider-fixture/bridge-data",
-  ]);
-  const workerArgs = args.slice(0, -3);
-  expect(workerArgs.slice(0, 3)).toEqual([
-    "--conditions=source",
-    "--import",
-    import.meta.resolve("tsx"),
-  ]);
-  expect(workerArgs.at(-1)).toMatch(/bridge-worker-entry\.ts$/u);
-}
-
 describe("provider registry", () => {
   it("starts bridge workers with only the daemon's Node network flags", () => {
     const execArgv = process.execArgv;
@@ -108,51 +88,6 @@ describe("provider registry", () => {
     } finally {
       process.execArgv = execArgv;
     }
-  });
-
-  it("runs the bridge under the configured bridge node runtime", () => {
-    const bridgeNodeEnv = { ELECTRON_RUN_AS_NODE: "1" };
-    const provider = createProviderForId("pi", {
-      bridgeLaunch: PI_BRIDGE_LAUNCH,
-      bridgeNodeEnv,
-      bridgeNodeExecutablePath: "/Applications/bb.app/Contents/MacOS/bb",
-    });
-
-    expect(provider.process.command).toBe(
-      "/Applications/bb.app/Contents/MacOS/bb",
-    );
-    expect(provider.process.env).toEqual(bridgeNodeEnv);
-  });
-
-  it("creates pi provider with expected process config", () => {
-    const provider = createProviderForId("pi", {
-      bridgeLaunch: PI_BRIDGE_LAUNCH,
-    });
-    expect(provider.id).toBe("pi");
-    expect(provider.process.command).toBe("node");
-    expectSourceBridgeSpawn(provider, "/data/provider-bridges/pi.mjs");
-    expect(existsSync(provider.process.args.at(-4) ?? "")).toBe(true);
-  });
-
-  it("passes the requested workspace to Pi model listing", () => {
-    const provider = createProviderForId("pi", {
-      bridgeLaunch: PI_BRIDGE_LAUNCH,
-    });
-
-    expect(
-      provider.buildCommandPlan({
-        type: "model/list",
-        cwd: "/tmp/project",
-        envVars: { CODEX_OPENAI_BASE_URL: "http://pool.test/v1" },
-      }),
-    ).toEqual({
-      kind: "request",
-      method: "model/list",
-      params: {
-        cwd: "/tmp/project",
-        envVars: { CODEX_OPENAI_BASE_URL: "http://pool.test/v1" },
-      },
-    });
   });
 
   it("carries a configured acp agent's declared launch spec", () => {

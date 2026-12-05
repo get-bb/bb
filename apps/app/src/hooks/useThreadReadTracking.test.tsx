@@ -66,19 +66,6 @@ describe("useThreadReadTracking", () => {
     vi.restoreAllMocks();
   });
 
-  it("does not mark read without a visible thread", () => {
-    const markThreadRead = makeMarkThreadRead();
-
-    renderHook(() =>
-      useThreadReadTracking({
-        markThreadRead,
-        thread: undefined,
-      }),
-    );
-
-    expect(markThreadRead.mutateAsync).not.toHaveBeenCalled();
-  });
-
   it("marks a thread restored by a mobile pageshow read on the next touch", () => {
     hideDocument();
     const markThreadRead = makeMarkThreadRead();

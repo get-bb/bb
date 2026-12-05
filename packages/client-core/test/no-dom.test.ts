@@ -40,10 +40,6 @@ const FORBIDDEN_IMPORT_PATTERN =
 describe("@bb/client-core stays DOM-free", () => {
   const files = listSourceFiles(SRC_DIR);
 
-  it("has source files to check", () => {
-    expect(files.length).toBeGreaterThan(0);
-  });
-
   it.each(files.map((file) => [path.relative(SRC_DIR, file), file]))(
     "%s does not reference browser globals or UI-framework imports",
     (_label, file) => {

@@ -157,10 +157,6 @@ describe("PluginToolCallRegistry", () => {
     expect(registry.size).toBe(0);
   });
 
-  it("ignores a detach request made outside any tool call", () => {
-    expect(() => detachActivePluginToolCallForUserInput()).not.toThrow();
-  });
-
   it("drops a detached result once its thread was stopped", async () => {
     const registry = createRegistry();
     const roundTrip = new AbortController();

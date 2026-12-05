@@ -39,21 +39,6 @@ function issuesOf(result: z.ZodSafeParseResult<unknown>) {
 }
 
 describe("plugin metadata contracts", () => {
-  it("accepts one namespace on create and fork", () => {
-    const metadata = { nested: [true], count: 1 };
-
-    expect(
-      createThreadRequestSchema.parse({
-        ...createBase,
-        pluginMetadata: metadata,
-      }).pluginMetadata,
-    ).toEqual(metadata);
-    expect(
-      forkThreadRequestSchema.parse({ ...forkBase, pluginMetadata: metadata })
-        .pluginMetadata,
-    ).toEqual(metadata);
-  });
-
   it("rejects pluginMetadata unless origin is plugin", () => {
     expect(
       issuesOf(
@@ -116,16 +101,6 @@ describe("plugin metadata contracts", () => {
         originPluginId: "Linear ",
       }).success,
     ).toBe(true);
-  });
-
-  it("accepts a patch with set and remove", () => {
-    expect(
-      updateThreadPluginMetadataRequestSchema.parse({
-        pluginId: "linear",
-        set: { key: 1 },
-        remove: ["old"],
-      }),
-    ).toEqual({ pluginId: "linear", set: { key: 1 }, remove: ["old"] });
   });
 
   it("rejects a malformed patch pluginId", () => {

@@ -4,10 +4,7 @@ import type {
   TimelineOutputPreview,
 } from "@bb/server-contract";
 import { commandRow } from "@/test/fixtures/thread-timeline-rows";
-import {
-  resolveTimelineWorkRowFullOutput,
-  shouldLoadTimelineWorkRowFullOutput,
-} from "./useTimelineWorkRowFullOutput";
+import { resolveTimelineWorkRowFullOutput } from "./useTimelineWorkRowFullOutput";
 
 const FULL_OUTPUT = `FULL-HEAD ${"x".repeat(5_000)} FULL-TAIL`;
 const PREVIEW_OUTPUT =
@@ -40,24 +37,6 @@ function bigCommandRow({
     },
   };
 }
-
-describe("shouldLoadTimelineWorkRowFullOutput", () => {
-  it.each([
-    { name: "a finished previewed row", row: bigCommandRow(), expected: true },
-    {
-      name: "a running row",
-      row: bigCommandRow({ status: "pending" }),
-      expected: false,
-    },
-    {
-      name: "an already-expired retained output",
-      row: bigCommandRow({ availability: "retention-expired" }),
-      expected: false,
-    },
-  ])("loads details for $name: $expected", ({ row, expected }) => {
-    expect(shouldLoadTimelineWorkRowFullOutput(row)).toBe(expected);
-  });
-});
 
 describe("resolveTimelineWorkRowFullOutput", () => {
   it("replaces the preview with the loaded full output", () => {

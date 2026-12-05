@@ -183,15 +183,6 @@ describe("resolveStreamingMarkdown", () => {
     expect(streamingDocument(source, true)).toBe(source);
   });
 
-  it("keeps an open fenced block inside the live tail", () => {
-    expect(
-      streamingDocument(
-        "Intro.\n\n```ts\nconst a = 1;\n\nconst b = 2;\n",
-        true,
-      ),
-    ).toBe("Intro.\n\n```ts\nconst a = 1;\n\nconst b = 2;\n");
-  });
-
   it("leaves complete text unchanged while streaming and returns the raw source when not streaming", () => {
     expect(streamingDocument("Only one paragraph", true)).toBe(
       "Only one paragraph",

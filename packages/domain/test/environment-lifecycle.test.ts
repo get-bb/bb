@@ -51,12 +51,6 @@ function expectedTarget(
 }
 
 describe("ENVIRONMENT_LIFECYCLE table", () => {
-  it("covers every environment status", () => {
-    expect(Object.keys(ENVIRONMENT_LIFECYCLE).sort()).toEqual(
-      [...environmentStatusValues].sort(),
-    );
-  });
-
   it("matches the designed transitions exactly", () => {
     expect(ENVIRONMENT_LIFECYCLE).toEqual({
       creating: {

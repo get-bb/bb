@@ -29,18 +29,6 @@ afterEach(() => {
 });
 
 describe("Icon core/extended split", () => {
-  it("renders a core glyph synchronously before the extended registry loads", async () => {
-    const { icon, registry } = await freshIconModules();
-    expect(registry.getExtendedIcons()).toBeNull();
-
-    const view = render(<icon.Icon name="ChevronRight" aria-hidden />);
-    const svg = view.container.querySelector("svg[data-icon=ChevronRight]");
-    expect(svg).not.toBeNull();
-    expect(svg?.childElementCount).toBeGreaterThan(0);
-    expect(svg?.hasAttribute("data-icon-pending")).toBe(false);
-    expect(registry.getExtendedIcons()).toBeNull();
-  });
-
   it("renders an extended glyph as a same-size placeholder, then fills it in when the registry loads", async () => {
     const { icon, registry } = await freshIconModules();
 

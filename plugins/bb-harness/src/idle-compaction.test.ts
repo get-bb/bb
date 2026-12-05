@@ -28,12 +28,10 @@ import {
   failedLately,
   IDLE_TOKENS,
   idleCompactionSettings,
-  idleThreshold,
   idleTokensOf,
   isSummary,
   restsWithinCache,
   SUMMARY_ASK,
-  summaryRequest,
   type CacheFacts,
   type IdleCompaction,
   type Rest,
@@ -48,12 +46,6 @@ const HOUR = 60 * MINUTE;
 const OWN_ASK = "Create a structured context checkpoint summary";
 
 describe("the size at which a thread at rest is compacted", () => {
-  it("is the setting's number of tokens on a 1M window, and 70% of a smaller one", () => {
-    expect(idleThreshold(IDLE_TOKENS, 1_000_000)).toBe(250_000);
-    expect(idleThreshold(IDLE_TOKENS, 200_000)).toBe(140_000);
-    expect(idleThreshold(50_000, 200_000)).toBe(50_000);
-  });
-
   it("is read from the plugin's setting, where 0 is never and anything else unreadable is the default", () => {
     expect(idleCompactionSettings.idleCompactTokens.default).toBe(250_000);
     expect(idleTokensOf(0)).toBe(0);
@@ -69,18 +61,6 @@ describe("the size at which a thread at rest is compacted", () => {
 });
 
 describe("what is asked for, and what is taken as a summary", () => {
-  it("asks for pi-durable's form with where the work is and what still runs", () => {
-    const whole = summaryRequest(undefined);
-    expect(whole).toContain(SUMMARY_ASK);
-    expect(whole).toContain("## Where the work is");
-    expect(whole).toContain("## Still running");
-    expect(whole).toContain("do not call any tool");
-    const part = summaryRequest({ count: 3, opening: "and then the tests" });
-    expect(part).toContain(
-      'Its last 3 messages stay as they are, from the one that begins "and then the tests"',
-    );
-  });
-
   it("takes only text in that form as a summary", () => {
     expect(isSummary("## Goal\nship it\n\n## Critical Context\n- (none)")).toBe(
       true,

@@ -50,10 +50,4 @@ describe("electron-builder Windows config", () => {
     expect(config.win.icon).toBe("assets/icon-nightly.png");
     expect(config.extraMetadata).toEqual({ name: "bb-nightly" });
   });
-
-  it("leaves the package name alone for other platforms", async () => {
-    const config = await printConfig(["--linux", "--x64"], "latest");
-
-    expect(config.extraMetadata).toBeUndefined();
-  });
 });

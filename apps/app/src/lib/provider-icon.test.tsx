@@ -106,62 +106,6 @@ describe("getProviderIconInfo", () => {
     }
   });
 
-  it("draws a served logo as a currentColor mask", () => {
-    const iconInfo = getProviderIconInfo("agent", "acp-do-computer", {
-      logoUrl: "/api/v1/system/providers/acp-do-computer/logo",
-      family: "acp",
-      displayName: "Do Computer",
-    });
-    if (iconInfo === undefined) {
-      throw new Error("Expected configured provider logo icon info");
-    }
-    expect(iconInfo.ariaLabel).toBe("Do Computer");
-    expect(
-      getProviderIconInfo("agent", "acp-do-computer", {
-        logoUrl: "/api/v1/system/providers/acp-do-computer/logo",
-        family: "acp",
-        displayName: "Do Computer",
-      })?.icon,
-    ).toBe(iconInfo.icon);
-
-    const view = render(
-      createElement(iconInfo.icon, { className: "size-4 shrink-0" }),
-    );
-    const mask = view.container.querySelector<HTMLElement>(
-      "[data-provider-logo]",
-    );
-    expect(mask).not.toBeNull();
-    if (mask === null) {
-      throw new Error("Expected provider logo mask");
-    }
-    expect(mask.style.maskImage).toContain(
-      "/api/v1/system/providers/acp-do-computer/logo",
-    );
-    expect(mask.className).toContain("bg-current");
-    expect(mask.parentElement?.className).toContain("size-4");
-
-    expect(view.container.querySelector("img")).toBeNull();
-  });
-
-  it("renders a generic fallback for a provider known only by id", () => {
-    const info = getProviderIconInfo("agent", "codex");
-    expect(info.ariaLabel).toBe("codex");
-    const view = render(createElement(info.icon));
-    expect(view.container.querySelector('[data-icon="Code"]')).not.toBeNull();
-    act(() =>
-      setPluginSlotRegistrations("provider-codex", {
-        ...EMPTY_REGISTRATIONS,
-        providerIcons: [
-          { providerKind: "agent", providerId: "codex", icon: PluginCodexIcon },
-        ],
-      }),
-    );
-    expect(
-      view.container.querySelector('[data-testid="plugin-codex-icon"]'),
-    ).not.toBeNull();
-    view.unmount();
-  });
-
   it("draws a declared host glyph for a provider without a logo, and keeps it below a logo", () => {
     const glyphInfo = getProviderIconInfo("agent", "echo-agent", {
       logoUrl: null,

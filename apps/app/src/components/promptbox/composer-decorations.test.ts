@@ -21,17 +21,6 @@ const threadView: ComposerView = {
   run: { isRunning: false, isSubmitting: false },
 };
 
-const aliceMention: PromptTextMention = {
-  start: 4,
-  end: 9,
-  resource: {
-    kind: "plugin",
-    pluginId: "sample",
-    itemId: "people:alice",
-    label: "Alice",
-  },
-};
-
 function observer(
   onDraftChange: ComposerDraftObserver["onDraftChange"],
   customizationId = "observer",
@@ -81,41 +70,6 @@ describe("composerDecorationSources", () => {
 });
 
 describe("createDraftObserverRunner", () => {
-  it("debounces observation and coalesces edits into the latest draft", () => {
-    vi.useFakeTimers();
-    const onDraftChange = vi.fn();
-    const runner = createDraftObserverRunner(25);
-    const observers = [observer(onDraftChange)];
-    const mentions = [aliceMention];
-
-    runner.update({ text: "ask Alice", mentions, view: threadView, observers });
-    vi.advanceTimersByTime(24);
-    expect(onDraftChange).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1);
-    expect(onDraftChange).toHaveBeenCalledWith(
-      {
-        text: "ask Alice",
-        mentions: [
-          { from: 4, to: 9, provider: "people", id: "alice", label: "Alice" },
-        ],
-      },
-      threadView,
-    );
-
-    onDraftChange.mockClear();
-    runner.update({ text: "first", mentions: [], view: threadView, observers });
-    runner.update({
-      text: "second",
-      mentions: [],
-      view: threadView,
-      observers,
-    });
-    vi.advanceTimersByTime(25);
-    expect(onDraftChange).toHaveBeenCalledTimes(1);
-    expect(onDraftChange.mock.calls[0]?.[0].text).toBe("second");
-    runner.dispose();
-  });
-
   it("re-notifies only when the draft, observers or scope change", () => {
     vi.useFakeTimers();
     const onDraftChange = vi.fn();

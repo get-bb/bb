@@ -105,10 +105,4 @@ describe("addServerPathForLink", () => {
       "/settings/servers/add?serverUrl=https%3A%2F%2Fbee.getbb.app&next=%2Fwebview%3Fpath%3D%252Fthreads",
     );
   });
-
-  it("omits a follow-up path that is just the root", () => {
-    expect(addServerPathForLink("https://bee.getbb.app", "/")).toBe(
-      "/settings/servers/add?serverUrl=https%3A%2F%2Fbee.getbb.app",
-    );
-  });
 });

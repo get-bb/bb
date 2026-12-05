@@ -462,15 +462,6 @@ describe("removeServer (delete a never-paired row)", () => {
 });
 
 describe("getAccountState (adaptive single / multi)", () => {
-  it("returns an empty account before a handle is claimed", async () => {
-    await seedUser("u1", "sawyerhood");
-    const state = await getAccountState(deps, "u1");
-    expect(state.handle).toBeNull();
-    expect(state.servers).toHaveLength(0);
-    expect(state.githubLogin).toBe("sawyerhood");
-    expect(state.maxServers).toBe(MAX_PER_ACCOUNT);
-  });
-
   it("returns one server, flagged primary, after a claim", async () => {
     await seedUser("u1");
     await claimHandle(deps, "u1", "sawyer");

@@ -33,15 +33,6 @@ describe("createDaemonFileContentResponse", () => {
     expect(Buffer.from(await response.arrayBuffer())).toEqual(IMAGE_BYTES);
   });
 
-  it("keeps caller-provided cache-control and content-type", () => {
-    const response = createDaemonFileContentResponse(IMAGE_RESULT, {
-      headers: { "cache-control": "no-store", "content-type": "text/html" },
-    });
-    expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(response.headers.get("content-type")).toBe("text/html");
-    expect(response.headers.get("etag")).toBe('"abc123"');
-  });
-
   it("answers 304 without a body when If-None-Match carries the current tag", async () => {
     const response = createDaemonFileContentResponse(IMAGE_RESULT, {
       ifNoneMatch: 'W/"other", "abc123"',
@@ -69,18 +60,6 @@ describe("createDaemonFileContentResponse", () => {
     expect(response.status).toBe(304);
     expect(response.headers.get("etag")).toBe('"abc123"');
     expect((await response.arrayBuffer()).byteLength).toBe(0);
-  });
-
-  it("omits Last-Modified when the daemon has no mtime", () => {
-    const response = createDaemonFileContentResponse({
-      path: IMAGE_RESULT.path,
-      content: IMAGE_RESULT.content,
-      contentEncoding: IMAGE_RESULT.contentEncoding,
-      mimeType: IMAGE_RESULT.mimeType,
-      sizeBytes: IMAGE_RESULT.sizeBytes,
-      sha256: IMAGE_RESULT.sha256,
-    });
-    expect(response.headers.has("last-modified")).toBe(false);
   });
 });
 

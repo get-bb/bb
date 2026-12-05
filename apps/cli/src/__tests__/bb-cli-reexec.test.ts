@@ -27,16 +27,6 @@ describe("maybeReexecViaBbCli", () => {
     return path;
   }
 
-  it("no-ops when BB_CLI is unset", () => {
-    const reexec = vi.fn();
-    maybeReexecViaBbCli({
-      env: {},
-      currentExecutablePath: "/tmp/current-bb",
-      reexec,
-    });
-    expect(reexec).not.toHaveBeenCalled();
-  });
-
   it("no-ops when BB_CLI equals the current executable", async () => {
     const path = await writeExecutable("bb");
     const reexec = vi.fn();

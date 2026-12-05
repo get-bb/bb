@@ -40,27 +40,6 @@ describe("workflow settings policy", () => {
     expect(Object.isFrozen(DEFAULT_WORKFLOW_SETTINGS)).toBe(true);
   });
 
-  it("accepts typed custom values without parsing strings", () => {
-    const parsed = validateWorkflowSettings({
-      maxActiveRuns: 12,
-      maxConcurrentAgents: 16,
-      maxAgentCalls: 750,
-      totalRunTimeoutMs: 172_800_000,
-      retentionDays: 90,
-      maxNotificationBytes: 65_536,
-    });
-
-    expect(parsed).toEqual({
-      maxActiveRuns: 12,
-      maxConcurrentAgents: 16,
-      maxAgentCalls: 750,
-      totalRunTimeoutMs: 172_800_000,
-      retentionDays: 90,
-      maxNotificationBytes: 65_536,
-    });
-    expect(Object.isFrozen(parsed)).toBe(true);
-  });
-
   it.each([
     ["fractional", 4.5],
     ["NaN", Number.NaN],

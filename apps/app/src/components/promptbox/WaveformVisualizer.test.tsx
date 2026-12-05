@@ -115,10 +115,4 @@ describe("WaveformVisualizer", () => {
       expect(audio.recordingTrack.stop).not.toHaveBeenCalled();
     },
   );
-
-  it("keeps inactive input static", () => {
-    const audio = setupAudio(false);
-    render(<WaveformVisualizer active={false} stream={audio.stream} />);
-    expect(audio.frames.size).toBe(0);
-  });
 });

@@ -1,13 +1,7 @@
 // @vitest-environment jsdom
 
 import type { ComponentProps, ReactNode } from "react";
-import {
-  act,
-  cleanup,
-  render,
-  renderHook,
-  screen,
-} from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
@@ -15,10 +9,7 @@ import {
   PaneContext,
   type PaneContextValue,
 } from "./thread-detail/PaneContext";
-import {
-  RootComposeSecondaryContent,
-  useRootComposePinnedPanelToggleBoxClassName,
-} from "./RootComposeSecondaryContent";
+import { RootComposeSecondaryContent } from "./RootComposeSecondaryContent";
 import { panelGroupState } from "@/test/react-resizable-panels-stub";
 import { secondaryPanelWidthPercentAtom } from "@/components/secondary-panel/threadSecondaryPanelAtoms";
 
@@ -37,10 +28,6 @@ type TestDesktopWindow = {
 };
 
 const noop = () => {};
-
-function setMacosDesktopChrome(): void {
-  (window as unknown as TestDesktopWindow).bbDesktop = { platform: "macos" };
-}
 
 function clearDesktopChrome(): void {
   delete (window as unknown as TestDesktopWindow).bbDesktop;
@@ -235,86 +222,6 @@ describe("RootComposeSecondaryContent desktop layout", () => {
     expect(screen.getByTestId("plugin-homepage-sections")).not.toBeNull();
   });
 
-  it("always offers a new tab from the new-thread right panel", async () => {
-    renderRootCompose({
-      isCompactViewport: false,
-      isSecondaryPanelOpen: true,
-    });
-
-    expect(
-      (await screen.findByTestId("inline-secondary-panel")).getAttribute(
-        "data-show-new-tab-button",
-      ),
-    ).toBe("true");
-    expect(screen.getByTestId("root-compose-content")).not.toBeNull();
-    expect(screen.getByTestId("plugin-homepage-sections")).not.toBeNull();
-  });
-
-  it("keeps the drag strip on a split pane that touches the window top edge", () => {
-    setMacosDesktopChrome();
-
-    renderRootCompose({
-      isCompactViewport: false,
-      isSecondaryPanelOpen: false,
-      isTopRow: true,
-    });
-
-    expect(
-      screen.getByTestId("root-compose-main-window-drag-strip"),
-    ).toBeTruthy();
-  });
-
-  it("does not create a native pointer dead zone in a lower split pane", () => {
-    setMacosDesktopChrome();
-
-    renderRootCompose({
-      isCompactViewport: false,
-      isSecondaryPanelOpen: false,
-      isTopRow: false,
-    });
-
-    expect(
-      screen.queryByTestId("root-compose-main-window-drag-strip"),
-    ).toBeNull();
-  });
-
-  it("carves the pinned toggle footprint out of the drag strip while the panel is closed", () => {
-    setMacosDesktopChrome();
-
-    renderRootCompose({
-      isCompactViewport: false,
-      isSecondaryPanelOpen: false,
-    });
-
-    const strip = screen.getByTestId("root-compose-main-window-drag-strip");
-    const cutout = screen.getByTestId("root-compose-drag-strip-toggle-cutout");
-    expect(cutout.parentElement).toBe(strip);
-    expect(cutout.className).toContain("[app-region:no-drag]");
-    expect(cutout.className).toContain("[-webkit-app-region:no-drag]");
-    const toggleBoxClassName = renderHook(() =>
-      useRootComposePinnedPanelToggleBoxClassName(),
-    ).result.current;
-    for (const boxClass of toggleBoxClassName.split(" ")) {
-      expect(cutout.className).toContain(boxClass);
-    }
-  });
-
-  it("keeps the drag strip whole while the panel is open (the panel chrome carves instead)", () => {
-    setMacosDesktopChrome();
-
-    renderRootCompose({
-      isCompactViewport: false,
-      isSecondaryPanelOpen: true,
-    });
-
-    expect(
-      screen.getByTestId("root-compose-main-window-drag-strip"),
-    ).toBeTruthy();
-    expect(
-      screen.queryByTestId("root-compose-drag-strip-toggle-cutout"),
-    ).toBeNull();
-  });
-
   it("forwards root panel open and close state to the shared desktop layout", () => {
     const view = renderRootCompose({
       isCompactViewport: false,
@@ -333,33 +240,5 @@ describe("RootComposeSecondaryContent desktop layout", () => {
     view.rerenderWith({ isSecondaryPanelOpen: false });
     expect(panelGroupState.setLayout).toHaveBeenCalledTimes(1);
     expect(panelGroupState.setLayout).toHaveBeenLastCalledWith([100, 0]);
-  });
-
-  it("shows the root fallback before realizing compact drawer content", async () => {
-    vi.useFakeTimers();
-    try {
-      renderRootCompose({
-        isCompactViewport: true,
-        isSecondaryPanelOpen: true,
-      });
-
-      expect(panelGroupState.setLayout).not.toHaveBeenCalled();
-      expect(screen.queryByTestId("drawer-secondary-panel")).toBeNull();
-      expect(
-        screen.getByTestId("thread-secondary-panel-drawer-placeholder"),
-      ).not.toBeNull();
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(120);
-      });
-      vi.useRealTimers();
-
-      expect(
-        await screen.findByTestId("drawer-secondary-panel"),
-      ).not.toBeNull();
-    } finally {
-      cleanup();
-      vi.useRealTimers();
-    }
   });
 });

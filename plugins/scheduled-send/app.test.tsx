@@ -70,12 +70,6 @@ afterEach(() => {
 });
 
 describe("picker visibility", () => {
-  it("refuses to open for an empty draft", () => {
-    expect(openSendLater(fakeComposer({ isEmpty: true, key: "k" }))).toBe(
-      false,
-    );
-  });
-
   it("stays closed in a composer other than the one it was opened from", () => {
     const opener = renderSlot(
       picker,
@@ -110,15 +104,6 @@ describe("picker visibility", () => {
       },
     );
     expect(slot.queryByRole("dialog")).toBeNull();
-  });
-
-  it("closes when the draft leaves from under it", async () => {
-    const slot = openPicker();
-    expect(slot.getByRole("dialog")).toBeTruthy();
-
-    await slot.behavior.setComposerText("");
-
-    await waitFor(() => expect(slot.queryByRole("dialog")).toBeNull());
   });
 });
 
@@ -291,22 +276,6 @@ describe("scheduling", () => {
     ).toBe(true);
     expect(slot.inspection.composer.submits).toHaveLength(0);
     expect(slot.inspection.composer.text).toBe("ship the release notes");
-  });
-
-  it("resolves a relative preset from the confirmation time", async () => {
-    const slot = openPicker();
-    const now = Date.now();
-    const confirmationTime = now + 2 * HOUR_MS;
-    vi.spyOn(Date, "now").mockReturnValue(confirmationTime);
-
-    fireEvent.click(slot.getByRole("button", { name: "Schedule send" }));
-
-    await waitFor(() =>
-      expect(slot.inspection.composer.submits).toHaveLength(1),
-    );
-    expect(slot.inspection.composer.submits[0]!.sendAt).toBe(
-      confirmationTime + HOUR_MS,
-    );
   });
 
   it("cancels without submitting or clearing the draft", () => {

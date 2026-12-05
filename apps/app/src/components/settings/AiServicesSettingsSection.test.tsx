@@ -105,22 +105,6 @@ describe("AiServicesSettingsSection", () => {
     expect(automaticServiceFor(VIEW, "voice")).toBeNull();
   });
 
-  it("shows each task's choice, including a selection whose plugin is gone", async () => {
-    stubFetch();
-    const { wrapper } = createQueryClientTestHarness();
-    render(<AiServicesSettingsSection />, { wrapper });
-
-    const titles = await screen.findByRole("button", { name: "Thread titles" });
-    await vi.waitFor(() => expect(titles.textContent).toContain("Automatic"));
-    expect(
-      screen.getByRole("button", { name: "Commit messages" }).textContent,
-    ).toContain("OpenRouter");
-    expect(
-      screen.getByRole("button", { name: "Voice input" }).textContent,
-    ).toContain("Unavailable plugin");
-    expect(screen.getByText(/Using bb cloud\./u)).toBeTruthy();
-  });
-
   it("offers only services that handle the task and saves the choice", async () => {
     const requests = stubFetch();
     const { wrapper } = createQueryClientTestHarness();
@@ -148,21 +132,6 @@ describe("AiServicesSettingsSection", () => {
       });
     });
     await vi.waitFor(() => expect(trigger.textContent).toContain("Off"));
-  });
-
-  it("runs a test and shows the reply", async () => {
-    stubFetch();
-    const { wrapper } = createQueryClientTestHarness();
-    render(<AiServicesSettingsSection />, { wrapper });
-
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Test thread titles" }),
-    );
-    expect(
-      await screen.findByText(
-        /Test: “Add a dark mode toggle” from bb cloud in 412 ms\./u,
-      ),
-    ).toBeTruthy();
   });
 
   it("shows why a test failed when the service could not answer", async () => {

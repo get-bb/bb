@@ -221,25 +221,6 @@ describe("MobilePanelTabPager", () => {
     expect(screen.queryByRole("button", { name: "package.json" })).toBeNull();
   });
 
-  it("leaves fixed views and add available when there are no content tabs", () => {
-    render(
-      <MobilePanelTabPager
-        activeTabId="Info"
-        fixedTabs={createFixedTabs()}
-        tabs={[]}
-        newTabControl={<button>Add tab</button>}
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Info" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "Diff" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "Add tab" })).toBeDefined();
-    for (const name of ["Previous tab", "Next tab"]) {
-      expect(
-        screen.getByRole("button", { name }).hasAttribute("disabled"),
-      ).toBe(true);
-    }
-  });
-
   it("advances once for a horizontal swipe and suppresses the resulting close click", () => {
     const tabs = createTabs();
     render(

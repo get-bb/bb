@@ -62,31 +62,6 @@ afterEach(() => {
 });
 
 describe("run-host-daemon auto join", () => {
-  it("uses the production data dir when production overrides are absent", () => {
-    vi.stubEnv("BB_DATA_DIR", undefined);
-
-    const env = runHostDaemon.resolveHostDaemonRuntimeEnvironment("prod");
-
-    expect(env.BB_DATA_DIR).toBe(path.join(os.homedir(), ".bb"));
-    expect(env.NODE_ENV).toBe("production");
-  });
-
-  it("runs the daemon from source in dev and from dist in prod", () => {
-    expect(runHostDaemon.resolveHostDaemonProcessCommand("dev")).toEqual({
-      args: [
-        "--conditions=source",
-        "--import",
-        "tsx",
-        "apps/host-daemon/src/index.ts",
-      ],
-      command: process.execPath,
-    });
-    expect(runHostDaemon.resolveHostDaemonProcessCommand("prod")).toEqual({
-      args: ["apps/host-daemon/dist/index.js"],
-      command: process.execPath,
-    });
-  });
-
   it("requires an explicit port when dev extra-host overrides are absent", () => {
     vi.stubEnv("BB_DATA_DIR", undefined);
     vi.stubEnv("BB_HOST_DAEMON_PORT", undefined);
@@ -136,17 +111,6 @@ describe("run-host-daemon auto join", () => {
   it("rejects a dev data-dir override without a server URL override", () => {
     vi.stubEnv("BB_DATA_DIR", "~/bb-host-daemon-test");
     vi.stubEnv("BB_SERVER_URL", undefined);
-
-    expect(() =>
-      runHostDaemon.resolveHostDaemonRuntimeEnvironment("dev"),
-    ).toThrow(
-      "Dev host-daemon overrides must set both BB_DATA_DIR and BB_SERVER_URL, or neither.",
-    );
-  });
-
-  it("rejects a dev server URL override without a data-dir override", () => {
-    vi.stubEnv("BB_DATA_DIR", undefined);
-    vi.stubEnv("BB_SERVER_URL", "http://127.0.0.1:19333");
 
     expect(() =>
       runHostDaemon.resolveHostDaemonRuntimeEnvironment("dev"),

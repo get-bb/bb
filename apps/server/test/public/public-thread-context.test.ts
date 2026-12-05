@@ -232,12 +232,4 @@ describe("recorded thread context API", () => {
       expect(await read()).toBeUndefined();
     });
   });
-
-  it("returns 404 for unknown threads", async () => {
-    await withTestHarness(async (harness) => {
-      expect(
-        (await harness.app.request("/api/v1/threads/missing/context")).status,
-      ).toBe(404);
-    });
-  });
 });

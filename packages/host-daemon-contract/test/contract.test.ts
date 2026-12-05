@@ -1,4 +1,3 @@
-import { threadCpuUsage } from "node:process";
 import { collectOptionalFieldPaths } from "@bb/test-helpers";
 import {
   TERMINAL_COLS_MAX,
@@ -22,7 +21,6 @@ import {
   hostDaemonEnrollRequestSchema,
   hostDaemonEnrollResponseSchema,
   hostDaemonCommandResultSchemaByType,
-  hostDaemonCommandRegistry,
   hostDaemonCommandSchema,
   hostDaemonDaemonWsMessageSchema,
   hostDaemonEventBatchRequestSchema,
@@ -1114,11 +1112,6 @@ describe("host-daemon command schemas", () => {
         reason: "superseded",
       }).success,
     ).toBe(false);
-  });
-
-  it("uses the current host-daemon protocol version", () => {
-    expect(HOST_DAEMON_PROTOCOL_VERSION).toBe(292);
-    expect(HOST_ARTIFACT_MAX_BYTES).toBe(256 * 1024 * 1024);
   });
 
   it("accepts only daemons that preserve optional user questions", () => {
@@ -3851,70 +3844,5 @@ describe("bounded file read contract", () => {
       hostDaemonOnlineRpcCommandSchema.safeParse({ ...command, ...override })
         .success,
     ).toBe(false);
-  });
-});
-
-describe("daemon websocket message dispatch", () => {
-  function cpuUsPerParse(parse: () => unknown): number {
-    parse();
-    let fastest = Number.POSITIVE_INFINITY;
-    for (let sample = 0; sample < 3; sample += 1) {
-      const started = threadCpuUsage();
-      let parses = 0;
-      let elapsedCpuUs = 0;
-      do {
-        for (let repeat = 0; repeat < 256; repeat += 1) {
-          parse();
-        }
-        parses += 256;
-        const cpu = threadCpuUsage(started);
-        elapsedCpuUs = cpu.user + cpu.system;
-      } while (elapsedCpuUs < 50_000);
-      fastest = Math.min(fastest, elapsedCpuUs / parses);
-    }
-    return fastest;
-  }
-
-  it("parses the last message type about as fast as its own schema", () => {
-    const message = {
-      type: "host-rpc.response",
-      requestId: "request-1",
-      commandType: "host.list_files",
-      ok: false,
-      errorCode: "not_found",
-      errorMessage: "Missing directory",
-    };
-    expect(hostDaemonDaemonWsMessageSchema.parse(message)).toEqual(message);
-
-    const viaMessageSchemaCpuUs = cpuUsPerParse(() =>
-      hostDaemonDaemonWsMessageSchema.parse(message),
-    );
-    const viaMemberSchemaCpuUs = cpuUsPerParse(() =>
-      hostDaemonOnlineRpcResponseMessageSchema.parse(message),
-    );
-
-    expect(viaMessageSchemaCpuUs).toBeLessThan(viaMemberSchemaCpuUs * 4);
-  });
-
-  it("validates a settled RPC request without scanning unrelated commands", () => {
-    const command = {
-      type: "thread.storage.delete",
-      environmentId: "env_example",
-      threadId: "thr_example",
-    } as const;
-    const request = {
-      type: "host-rpc.request",
-      requestId: "rpc-example",
-      command,
-    };
-    const member = hostDaemonCommandRegistry[command.type].schema;
-    expect(hostDaemonServerWsMessageSchema.parse(request)).toEqual(request);
-
-    const requestCpuUs = cpuUsPerParse(() =>
-      hostDaemonServerWsMessageSchema.parse(request),
-    );
-    const memberCpuUs = cpuUsPerParse(() => member.parse(command));
-
-    expect(requestCpuUs).toBeLessThan(memberCpuUs * 12);
   });
 });

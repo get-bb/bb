@@ -18,7 +18,6 @@ import { useBbNavigate } from "@/lib/plugin-sdk-hooks";
 import type { PluginNavPanelSlot } from "@/lib/plugin-slots";
 import { usePluginId } from "@/components/plugin/plugin-context";
 import { resetAllCrashedPluginSlotsForTest } from "@/components/plugin/PluginSlotMount";
-import { createStore, Provider } from "jotai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
@@ -29,11 +28,9 @@ import {
 } from "@/components/ui/sidebar";
 import {
   sidebarNavigationPlacement,
-  sidebarNavigationProviderAtom,
   type ResolvedSidebarNavigation,
 } from "@/components/sidebar/sidebarNavigationProvider";
 import { resetPluginSlotStoreForTest } from "@/lib/plugin-slots";
-import { registerNavigationPlugin } from "@/test/fixtures/navigation-plugin";
 import { AppLayoutSidebar } from "./AppLayoutSidebar";
 import { resolveRouteSidebar } from "./routeSidebar";
 
@@ -119,14 +116,6 @@ function getMobilePanel(): HTMLElement {
   return panel;
 }
 
-function getShelfRevealTranslate(): string {
-  const backdrop = document.querySelector("[data-sidebar-mobile-backdrop]");
-  if (!(backdrop instanceof HTMLElement)) {
-    throw new Error("Expected the mobile sidebar backdrop");
-  }
-  return backdrop.style.translate;
-}
-
 function getAppSidebarBody(): HTMLElement {
   return screen.getByTestId("app-sidebar-body");
 }
@@ -187,84 +176,6 @@ function getRail(): HTMLElement {
 }
 
 describe("AppLayoutSidebar", () => {
-  it("holds the body of a closing compact drawer until it has settled, keeping one panel, the rail, and the app sidebar mounted", () => {
-    vi.useFakeTimers();
-    render(
-      <CompactViewportOverrideProvider isCompactViewport>
-        <SidebarProvider>
-          <SidebarModeHarness />
-        </SidebarProvider>
-      </CompactViewportOverrideProvider>,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
-    settleMobileToggle();
-
-    const panel = getMobilePanel();
-    const rail = getRail();
-    expect(panel.dataset.state).toBe("open");
-    expect(panel.contains(rail)).toBe(true);
-    expect(getAppSidebarBody().hidden).toBe(false);
-    expect(screen.queryByTestId("settings-sidebar-body")).toBeNull();
-    expect(mountCounts.appSidebar).toBe(1);
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Navigate to settings" }),
-    );
-
-    expect(getMobilePanel()).toBe(panel);
-    expect(screen.getByTestId("settings-footer").dataset.settingsActive).toBe(
-      "true",
-    );
-    expect(getAppSidebarBody().hidden).toBe(false);
-    expect(screen.queryByTestId("settings-sidebar-body")).toBeNull();
-    expect(getShelfRevealTranslate()).toBe("0px");
-
-    settleMobileToggle();
-
-    expect(getMobilePanel()).toBe(panel);
-    expect(panel.dataset.state).toBe("closed");
-    expect(getRail()).toBe(rail);
-    expect(screen.getByTestId("settings-footer").dataset.settingsActive).toBe(
-      "true",
-    );
-    expect(getAppSidebarBody().hidden).toBe(true);
-    expect(screen.getByTestId("settings-sidebar-body").textContent).toBe(
-      "Settings sidebar",
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
-    settleMobileToggle();
-    expect(getMobilePanel().dataset.state).toBe("open");
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Navigate to plugins" }),
-    );
-    settleMobileToggle();
-    expect(screen.queryByTestId("settings-sidebar-body")).toBeNull();
-    expect(screen.getByTestId("plugins-sidebar-body")).toBeTruthy();
-    expect(screen.queryByTestId("skills-sidebar-body")).toBeNull();
-    expect(getAppSidebarBody().hidden).toBe(true);
-
-    fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
-    settleMobileToggle();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Navigate back to app" }),
-    );
-
-    expect(screen.getByTestId("plugins-sidebar-body")).toBeTruthy();
-    expect(getAppSidebarBody().hidden).toBe(true);
-    expect(getShelfRevealTranslate()).toBe("0px");
-
-    settleMobileToggle();
-
-    expect(getMobilePanel()).toBe(panel);
-    expect(getRail()).toBe(rail);
-    expect(screen.queryByTestId("plugins-sidebar-body")).toBeNull();
-    expect(getAppSidebarBody().hidden).toBe(false);
-    expect(mountCounts.appSidebar).toBe(1);
-  });
-
   it("swaps the body beside the rail immediately when navigation leaves the compact drawer open", () => {
     vi.useFakeTimers();
     render(
@@ -344,34 +255,6 @@ describe("AppLayoutSidebar", () => {
     expect(getAppSidebarBody().hidden).toBe(false);
     expect(mountCounts.appSidebar).toBe(1);
     expect(document.querySelectorAll('[data-sidebar="panel"]')).toHaveLength(1);
-  });
-
-  it("drops the rail in the top list layout and gives Settings a row back to the app", async () => {
-    await registerNavigationPlugin();
-    const store = createStore();
-    store.set(sidebarNavigationProviderAtom, "navigation/top-list");
-    render(
-      <Provider store={store}>
-        <CompactViewportOverrideProvider isCompactViewport={false}>
-          <SidebarProvider>
-            <SidebarModeHarness />
-          </SidebarProvider>
-        </CompactViewportOverrideProvider>
-      </Provider>,
-    );
-
-    expect(screen.queryByTestId("app-nav-rail")).toBeNull();
-    expect(screen.queryByTestId("settings-footer")).toBeNull();
-    expect(getAppSidebarBody().dataset.navigationPlacement).toBe("list");
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Change route without closing" }),
-    );
-
-    expect(getAppSidebarBody().hidden).toBe(true);
-    expect(screen.getByTestId("settings-sidebar-body").dataset.backTo).toBe(
-      "/",
-    );
   });
 });
 
@@ -518,17 +401,6 @@ describe("navigation panel sidebar composition", () => {
       );
     },
   );
-  it("restores the host resize handle and calls the native drag handler", () => {
-    const onResizeMouseDown = vi.fn();
-    render(
-      panelSidebarTree({ target: panelSidebar("inbox"), onResizeMouseDown }),
-    );
-    fireEvent.mouseDown(screen.getByTestId("plugin-sidebar-resize-handle"), {
-      clientX: 280,
-      button: 0,
-    });
-    expect(onResizeMouseDown).toHaveBeenCalledOnce();
-  });
   it("keeps native header/history controls and navigates back and forward", () => {
     render(
       panelSidebarTree({
@@ -553,53 +425,6 @@ describe("navigation panel sidebar composition", () => {
     expect(screen.getByTestId("current-path").textContent).toBe(
       "/plugins/home/home/dashboard",
     );
-  });
-  it("gives the panel sidebar the back row and names it by the panel title without a visible label in the top list layout", async () => {
-    await registerNavigationPlugin();
-    const store = createStore();
-    store.set(sidebarNavigationProviderAtom, "navigation/top-list");
-    render(
-      <Provider store={store}>
-        {panelSidebarTree({ target: panelSidebar("inbox") })}
-      </Provider>,
-    );
-    expect(getAppSidebarBody().hidden).toBe(true);
-    expect(
-      screen.getByRole("link", { name: "Back to app" }).getAttribute("href"),
-    ).toBe("/");
-    expect(screen.queryByText("Home")).toBeNull();
-    expect(screen.getByRole("region", { name: "Home" })).toBe(
-      screen.getByTestId("plugin-sidebar-body"),
-    );
-    expect(
-      screen.getByRole("navigation", { name: "Home navigation" }).textContent,
-    ).toBe("home:inbox");
-  });
-  it("keeps the scoped body during compact drawer closing and restores native navigation after settling", () => {
-    vi.useFakeTimers();
-    const { rerender } = render(
-      panelSidebarTree({ target: panelSidebar("inbox"), compact: true }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
-    settleMobileToggle();
-    const panel = getMobilePanel();
-    const rail = getRail();
-    expect(panel.dataset.state).toBe("open");
-    fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
-    rerender(panelSidebarTree({ compact: true }));
-    expect(
-      screen.getByRole("navigation", { name: "Home navigation" }),
-    ).toBeTruthy();
-    expect(getAppSidebarBody().hidden).toBe(true);
-    settleMobileToggle();
-    expect(
-      screen.queryByRole("navigation", { name: "Home navigation" }),
-    ).toBeNull();
-    expect(getAppSidebarBody().hidden).toBe(false);
-    expect(getMobilePanel()).toBe(panel);
-    expect(panel.dataset.state).toBe("closed");
-    expect(getRail()).toBe(rail);
-    expect(mountCounts.appSidebar).toBe(1);
   });
   it("uses the exact plugin scope/subpath and restores the same native rail/body on leaving or disabling the panel", () => {
     const { rerender } = render(

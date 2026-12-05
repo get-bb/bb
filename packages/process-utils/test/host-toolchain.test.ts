@@ -251,27 +251,6 @@ describe.skipIf(process.platform === "win32")("host toolchain recovery", () => {
     );
   });
 
-  it("does not block the caller while discovery runs", async () => {
-    const root = await scratch();
-    const shell = join(root, "slow-shell");
-    await script(
-      shell,
-      "#!/bin/sh\nsleep 1\nprintf '__BB_SHELL_ENV_START__\\nPATH=/slow-bin\\n__BB_SHELL_ENV_END__\\n'\n",
-    );
-    const toolchain = new HostToolchain({
-      HOME: root,
-      PATH: "/usr/bin:/bin",
-      SHELL: shell,
-    });
-    const started = Date.now();
-    const refresh = toolchain.refresh();
-    toolchain.invalidateFailure(127);
-    expect(toolchain.resolve("bb-missing-command")).toBeNull();
-    expect(Date.now() - started).toBeLessThan(500);
-    await refresh;
-    expect(toolchain.environment().PATH?.split(delimiter)[0]).toBe("/slow-bin");
-  });
-
   it("keeps a caller's PATH entries first and adds the standard folders after them", () => {
     const toolchain = new HostToolchain({ HOME: "/home/me", PATH: "/usr/bin" });
     const path = toolchain

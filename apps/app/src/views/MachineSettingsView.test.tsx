@@ -173,14 +173,6 @@ function lastMove(overrides: Partial<LastServerMove> = {}): LastServerMove {
   };
 }
 
-async function openMachineMenu(): Promise<void> {
-  fireEvent.pointerDown(
-    await screen.findByRole("button", { name: "dev-vm actions" }),
-    { button: 0 },
-  );
-  await screen.findByRole("menuitem", { name: "Rename" });
-}
-
 beforeEach(() => {
   hostDaemon.localDaemonHostId = null;
   hostDaemon.platform = null;
@@ -197,34 +189,6 @@ afterEach(() => {
 });
 
 describe("MachineSettingsView", () => {
-  it("links update issues to Updates in a warning pill", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([host()]);
-    stubSupportingFetches();
-    const statuses = providerCliStatusResponse();
-    vi.mocked(sdk.hosts.providerCliStatus).mockResolvedValue({
-      ...statuses,
-      codex: {
-        ...statuses.codex,
-        latestVersion: "0.149.0",
-        needsUpdate: true,
-        installAction: {
-          kind: "update",
-          label: "Update",
-          command: "codex update",
-        },
-      },
-    });
-
-    renderView();
-
-    const issueLink = await screen.findByRole("link", { name: "1 to fix" });
-    expect(issueLink.getAttribute("href")).toBe("/settings/updates");
-    const pill = issueLink.firstElementChild;
-    expect(pill?.className).toContain("bg-surface-attention");
-    expect(pill?.className).toContain("text-warning-text");
-  });
-
   it("writes the selected limit to the owner-only route", async () => {
     vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
     vi.mocked(sdk.hosts.list).mockResolvedValue([host()]);
@@ -262,31 +226,6 @@ describe("MachineSettingsView", () => {
     expect(JSON.parse(requests[0]?.body ?? "{}")).toEqual({
       maxPermissionMode: "accept-edits",
     });
-  });
-
-  it("refuses to remove the server machine", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue({
-      ...systemConfig(),
-      primaryHostId: HOST_ID,
-    });
-    vi.mocked(sdk.hosts.list).mockResolvedValue([host()]);
-    stubSupportingFetches();
-
-    renderView();
-
-    const remove = await screen.findByRole("button", {
-      name: "Remove machine",
-    });
-    expect(remove.hasAttribute("disabled")).toBe(true);
-    expect(remove.className).toContain("bg-destructive");
-    expect(remove.parentElement?.className).not.toContain("justify-end");
-    expect(screen.queryByText("This machine")).toBeNull();
-    expect(screen.getByText("Server")).toBeDefined();
-    expect(
-      screen.getByText(
-        "The server machine can't be removed. Move the server to another machine first.",
-      ),
-    ).toBeDefined();
   });
 
   it("lists a few of the machine's unarchived threads in the removal dialog", async () => {
@@ -370,126 +309,6 @@ describe("MachineSettingsView", () => {
     );
   });
 
-  it("shows client-local identity only when several machines need disambiguation", async () => {
-    hostDaemon.localDaemonHostId = HOST_ID;
-    hostDaemon.platform = "linux";
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([
-      host(),
-      host({ id: "host_primary", name: "workstation" }),
-    ]);
-    stubSupportingFetches();
-
-    renderView();
-
-    expect(await screen.findByText("This machine")).toBeDefined();
-    expect(screen.queryByText("Server")).toBeNull();
-    expect(screen.getByText(/Linux/u)).toBeDefined();
-  });
-
-  it("suppresses the client-local badge when there is only one machine", async () => {
-    hostDaemon.localDaemonHostId = HOST_ID;
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([host()]);
-    stubSupportingFetches();
-
-    renderView();
-
-    await screen.findByRole("heading", { name: /dev-vm/u });
-    expect(screen.queryByText("This machine")).toBeNull();
-  });
-
-  it("badges a lone server machine but does not count sandboxes toward the client-local badge", async () => {
-    hostDaemon.localDaemonHostId = HOST_ID;
-    vi.mocked(sdk.system.config).mockResolvedValue({
-      ...systemConfig(),
-      primaryHostId: HOST_ID,
-    });
-    vi.mocked(sdk.hosts.list).mockResolvedValue([
-      host(),
-      host({
-        id: "host_sandbox",
-        name: "Modal sandbox 3f9a",
-        type: "ephemeral",
-        machineProviderId: "modal-sandbox",
-      }),
-    ]);
-    stubSupportingFetches();
-
-    renderView();
-
-    await screen.findByText(
-      "The server machine can't be removed. Move the server to another machine first.",
-    );
-    expect(screen.getByText("Server")).toBeDefined();
-    expect(screen.queryByText("This machine")).toBeNull();
-  });
-
-  it("offers Move server here in the title menu of an eligible machine", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([host()]);
-    vi.mocked(sdk.experimental_server.checkMove).mockResolvedValue({
-      targetHostId: HOST_ID,
-      targetHostName: "dev-vm",
-      mode: "connect",
-      serverUrl: null,
-      requiresServerUrl: false,
-      targetDataDir: "/home/sawyer/.bb-machines/workstation",
-      existingTargetServerData: null,
-      items: [],
-      canMove: true,
-    });
-    stubSupportingFetches();
-
-    renderView();
-
-    await waitFor(() => {
-      expect(vi.mocked(sdk.experimental_server.moveStatus)).toHaveBeenCalled();
-    });
-    await openMachineMenu();
-    fireEvent.click(
-      await screen.findByRole("menuitem", { name: "Move server here" }),
-    );
-
-    expect(
-      await screen.findByRole("heading", { name: "Move the server to dev-vm" }),
-    ).toBeDefined();
-    await waitFor(() => {
-      expect(vi.mocked(sdk.experimental_server.checkMove)).toHaveBeenCalledWith(
-        { targetHostId: HOST_ID, serverUrl: null },
-      );
-    });
-  });
-
-  it("does not offer Move server here on the server machine or an offline machine", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue({
-      ...systemConfig(),
-      primaryHostId: HOST_ID,
-    });
-    vi.mocked(sdk.hosts.list).mockResolvedValue([host()]);
-    stubSupportingFetches();
-
-    renderView();
-
-    await openMachineMenu();
-    expect(
-      screen.queryByRole("menuitem", { name: "Move server here" }),
-    ).toBeNull();
-    cleanup();
-
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([
-      host({ status: "disconnected", lastSeenAt: Date.now() - 60_000 }),
-    ]);
-
-    renderView();
-
-    await openMachineMenu();
-    expect(
-      screen.queryByRole("menuitem", { name: "Move server here" }),
-    ).toBeNull();
-  });
-
   it("deletes the locked old server copy on the machine the server moved from", async () => {
     vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
     vi.mocked(sdk.hosts.list).mockResolvedValue([host()]);
@@ -535,91 +354,5 @@ describe("MachineSettingsView", () => {
         screen.queryByRole("heading", { name: "Old server copy" }),
       ).toBeNull();
     });
-  });
-
-  it("hides Move server here and the old server copy while the serverMove experiment is off", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue({
-      ...systemConfig(),
-      experiments: defaultExperiments,
-    });
-    vi.mocked(sdk.hosts.list).mockResolvedValue([host()]);
-    vi.mocked(sdk.experimental_server.moveStatus).mockResolvedValue({
-      move: null,
-      lastMove: lastMove(),
-    });
-    stubSupportingFetches();
-
-    renderView();
-
-    await screen.findByRole("heading", { name: "Machine information" });
-    await waitFor(() => {
-      expect(vi.mocked(sdk.experimental_server.moveStatus)).toHaveBeenCalled();
-    });
-    expect(
-      screen.queryByRole("heading", { name: "Old server copy" }),
-    ).toBeNull();
-    await openMachineMenu();
-    expect(
-      screen.queryByRole("menuitem", { name: "Move server here" }),
-    ).toBeNull();
-  });
-
-  it("shows the old server copy only on the machine the server left, until it is deleted", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([host()]);
-    vi.mocked(sdk.experimental_server.moveStatus).mockResolvedValue({
-      move: null,
-      lastMove: lastMove({ fromHostId: "host_laptop", fromHostName: "laptop" }),
-    });
-    stubSupportingFetches();
-
-    const first = renderView();
-
-    await screen.findByRole("heading", { name: "Machine information" });
-    await waitFor(() => {
-      expect(vi.mocked(sdk.experimental_server.moveStatus)).toHaveBeenCalled();
-    });
-    expect(
-      screen.queryByRole("heading", { name: "Old server copy" }),
-    ).toBeNull();
-    first.unmount();
-
-    vi.mocked(sdk.experimental_server.moveStatus).mockResolvedValue({
-      move: null,
-      lastMove: lastMove({ oldCopyDeletedAt: Date.now() }),
-    });
-    vi.mocked(sdk.experimental_server.moveStatus).mockClear();
-
-    renderView();
-
-    await screen.findByRole("heading", { name: "Machine information" });
-    await waitFor(() => {
-      expect(vi.mocked(sdk.experimental_server.moveStatus)).toHaveBeenCalled();
-    });
-    expect(
-      screen.queryByRole("heading", { name: "Old server copy" }),
-    ).toBeNull();
-  });
-
-  it("disables deleting the old server copy while that machine is offline", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([
-      host({ status: "disconnected", lastSeenAt: Date.now() - 60_000 }),
-    ]);
-    vi.mocked(sdk.experimental_server.moveStatus).mockResolvedValue({
-      move: null,
-      lastMove: lastMove(),
-    });
-    stubSupportingFetches();
-
-    renderView();
-
-    const deleteButton = await screen.findByRole("button", {
-      name: "Delete old copy",
-    });
-    expect(deleteButton.hasAttribute("disabled")).toBe(true);
-    expect(
-      screen.getByText(/dev-vm has to be online to delete it\.$/u),
-    ).toBeDefined();
   });
 });

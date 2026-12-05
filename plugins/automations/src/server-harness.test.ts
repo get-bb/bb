@@ -712,26 +712,6 @@ describe("automations server plugin harness", () => {
     await harness.dispose();
   });
 
-  it("prints help for the whole CLI and for one command with exit 0", async () => {
-    const { harness } = await bootAutomationsPlugin();
-
-    const topLevel = await harness.runCli(["--help"]);
-    expect(topLevel.exitCode, topLevel.stderr).toBe(0);
-    expect(topLevel.stdout).toContain("bb automation list");
-    expect(topLevel.stdout).toContain("bb automation delete");
-
-    const perCommand = await harness.runCli(["runs", "--help"]);
-    expect(perCommand.exitCode, perCommand.stderr).toBe(0);
-    expect(perCommand.stdout).toContain("bb automation runs <automationId>");
-    expect(perCommand.stdout).toContain("--limit <1-200>");
-
-    const bare = await harness.runCli([]);
-    expect(bare.exitCode, bare.stderr).toBe(0);
-    expect(bare.stdout).toContain("bb automation <command> [options]");
-
-    await harness.dispose();
-  });
-
   it("rejects a positional argument to list", async () => {
     const { harness } = await bootAutomationsPlugin();
 

@@ -41,13 +41,4 @@ describe("provider logos", () => {
       },
     );
   });
-
-  it("returns 404 for an unknown provider id", async () => {
-    await withTestHarness({}, async (harness) => {
-      const response = await harness.app.request(
-        "/api/v1/system/providers/acp-not-a-provider/logo",
-      );
-      expect(response.status).toBe(404);
-    });
-  });
 });

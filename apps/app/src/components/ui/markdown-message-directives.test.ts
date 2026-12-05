@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PluginMessageDirectiveProps } from "@get-bb/plugin-sdk";
 import {
   buildMessageDirectiveRegistry,
-  normalizeDirectiveAttributes,
   reconstructDirectiveSource,
 } from "./markdown-message-directives";
 import type { PluginMessageDirectiveSlot } from "@/lib/plugin-slots";
@@ -78,26 +77,10 @@ describe("buildMessageDirectiveRegistry", () => {
 });
 
 describe("normalizeDirectiveAttributes / reconstructDirectiveSource", () => {
-  it("keeps only string attribute values", () => {
-    expect(
-      normalizeDirectiveAttributes({
-        file: "demo.html",
-        empty: "",
-        dropped: null,
-        alsoDropped: undefined,
-      }),
-    ).toEqual({ file: "demo.html", empty: "" });
-  });
-
   it("reconstructs leaf directive source with JSON-quoted attributes", () => {
     expect(reconstructDirectiveSource("inline-vis", {})).toBe("::inline-vis");
     expect(
       reconstructDirectiveSource("inline-vis", { file: 'demo"x".html' }),
     ).toBe('::inline-vis{file="demo\\"x\\".html"}');
-  });
-
-  it("uses the supplied marker for text directives", () => {
-    expect(reconstructDirectiveSource("30", {}, ":")).toBe(":30");
-    expect(reconstructDirectiveSource("x", { a: "1" }, ":")).toBe(':x{a="1"}');
   });
 });

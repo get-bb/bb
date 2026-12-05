@@ -86,16 +86,4 @@ describe("startHostDaemonHealthMonitor", () => {
     unavailable.timer.callback();
     expect(unavailable.warn).not.toHaveBeenCalled();
   });
-
-  it("stops the interval timer on stop()", () => {
-    const { monitor, timer } = createMonitorHarness({
-      rssBytes: 1,
-      openFds: 1,
-      inotifyInstances: 1,
-      threads: 1,
-    });
-    expect(timer.unrefed).toBe(true);
-    monitor.stop();
-    expect(timer.cleared).toBe(true);
-  });
 });

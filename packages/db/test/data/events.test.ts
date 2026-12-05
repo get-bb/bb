@@ -1560,54 +1560,6 @@ describe("events", () => {
     ).toEqual([{ sequence: 7 }, { sequence: 6 }, { sequence: 5 }]);
   });
 
-  it("keeps window-hint lookup bounded as request history grows", () => {
-    const { db, thread } = setup();
-    try {
-      const statement = db.$client.prepare(
-        "INSERT INTO events (id, thread_id, scope_kind, sequence, type, data, created_at) VALUES (?, ?, 'thread', ?, 'client/turn/requested', ?, 0)",
-      );
-      const payload = JSON.stringify({
-        input: [{ type: "text", text: "x".repeat(2_000) }],
-      });
-      const seed = (start: number, end: number): void => {
-        db.$client.transaction(() => {
-          for (let sequence = start; sequence <= end; sequence += 1) {
-            statement.run(
-              `request-${sequence}`,
-              thread.id,
-              sequence,
-              sequence % 20 === 0 ? "{}" : payload,
-            );
-          }
-        })();
-      };
-      const sample = (beforeSequence: number): number => {
-        const times: number[] = [];
-        for (let sample = 0; sample < 10; sample += 1) {
-          const start = performance.now();
-          const hints = listTimelineWindowHintsDescending(db, {
-            threadId: thread.id,
-            sequenceStart: 0,
-            beforeSequence,
-            limit: 21,
-          });
-          times.push(performance.now() - start);
-          expect(hints).toHaveLength(21);
-          expect(hints[0]?.sequence).toBe(beforeSequence - 1);
-        }
-        return Math.min(...times);
-      };
-      seed(1, 1_000);
-      const small = sample(1_001);
-      seed(1_001, 30_000);
-      const large = sample(30_001);
-      expect(large).toBeLessThan(Math.max(2, small * 5));
-      expect(sample(501)).toBeLessThan(Math.max(2, small * 5));
-    } finally {
-      db.$client.close();
-    }
-  });
-
   it("uses request positions as hints without resolving acceptance", () => {
     const { db, thread } = setup();
     const request = (

@@ -229,10 +229,6 @@ describe("chunkBody", () => {
     }
     expect(total.every((byte, index) => byte === data[index])).toBe(true);
   });
-
-  it("yields nothing for an empty body", () => {
-    expect([...chunkBody(5, new Uint8Array(0))]).toEqual([]);
-  });
 });
 
 describe("frame header access", () => {

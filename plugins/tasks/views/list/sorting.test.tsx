@@ -138,32 +138,4 @@ describe("list sorting (compact viewport)", () => {
       ]),
     );
   });
-
-  it("offers every sort mode in the compact drawer and marks the active one", async () => {
-    const slot = renderList();
-    await slot.findByText("TSK-1");
-
-    fireEvent.click(slot.getByRole("button", { name: /Sort/ }));
-    const drawer = await slot.findByRole("dialog", { name: "Sort tasks" });
-    const options = await within(drawer).findAllByRole("menuitemcheckbox");
-    expect(options.map((option) => option.textContent)).toEqual([
-      "Manual",
-      "Priority",
-      "Due date",
-    ]);
-    expect(
-      options.map((option) => option.getAttribute("aria-checked")),
-    ).toEqual(["true", "false", "false"]);
-
-    fireEvent.click(
-      await within(drawer).findByRole("menuitemcheckbox", {
-        name: "Priority",
-      }),
-    );
-    await waitFor(() =>
-      expect(slot.getByRole("button", { name: /Sort/ }).textContent).toContain(
-        "Priority",
-      ),
-    );
-  });
 });

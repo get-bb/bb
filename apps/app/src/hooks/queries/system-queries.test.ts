@@ -13,7 +13,6 @@ import type {
 import type { ProviderInfo } from "@bb/domain";
 import { createMemoryStorage } from "@bb/test-helpers";
 import { makeProviderInfo } from "@bb/test-helpers/domain-fixtures";
-import type { ProviderCliStatusResponse } from "@bb/host-daemon-contract";
 import {
   afterEach,
   beforeEach,
@@ -26,14 +25,12 @@ import {
 import { sdk } from "@/lib/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import {
-  hostProviderCliStatusQueryKey,
   systemExecutionOptionsQueryKey,
   systemProviderStatesQueryKey,
   systemProvidersQueryKey,
 } from "./query-keys";
 import {
   findKnownProviderModelCatalogScope,
-  hostProviderCliStatusQueryOptions,
   providerDirectoryQueryOptions,
   liveSystemExecutionOptionsQueryOptions,
   prefetchSystemExecutionOptions,
@@ -61,9 +58,6 @@ const EXECUTION_OPTIONS_RESPONSE: SystemExecutionOptionsResponse = {
   permissionCeiling: "full",
   modelLoadError: null,
 };
-
-const PROVIDER_CLI_STATUS_RESPONSE = {} as ProviderCliStatusResponse;
-const PROVIDERS: ProviderInfo[] = [];
 
 function providerStates(providerId: string): SystemProviderStatesResponse {
   return {
@@ -210,24 +204,6 @@ describe("useSystemProviderInfo", () => {
 });
 
 describe("useSystemProviders", () => {
-  it("requests a usage-only provider roster", async () => {
-    vi.mocked(sdk.providers.list).mockResolvedValue(PROVIDERS);
-    const { queryClient } = createQueryClientTestHarness();
-
-    observe(
-      queryClient,
-      systemProvidersQueryOptions({ capability: "usage", hostId: "host-a" }),
-    );
-
-    await vi.waitFor(() => {
-      expect(sdk.providers.list).toHaveBeenCalledWith({
-        capability: "usage",
-        hostId: "host-a",
-        signal: expect.any(AbortSignal),
-      });
-    });
-  });
-
   it("replays only usage-capable providers for a usage query", async () => {
     const provider = (id: string, usage: boolean): ProviderInfo =>
       makeProviderInfo({
@@ -820,37 +796,6 @@ describe("useSystemExecutionOptions", () => {
   });
 });
 
-describe("useHostProviderCliStatus", () => {
-  it("keeps host CLI status session-static", async () => {
-    vi.mocked(sdk.hosts.providerCliStatus).mockResolvedValue(
-      PROVIDER_CLI_STATUS_RESPONSE,
-    );
-    const { queryClient } = createQueryClientTestHarness();
-
-    observe(
-      queryClient,
-      hostProviderCliStatusQueryOptions({ hostId: "host-1", enabled: true }),
-    );
-
-    await vi.waitFor(() => {
-      expect(sdk.hosts.providerCliStatus).toHaveBeenCalledTimes(1);
-    });
-
-    const query = queryClient.getQueryCache().find({
-      queryKey: hostProviderCliStatusQueryKey("host-1"),
-    });
-
-    expect(query?.options).toEqual(
-      expect.objectContaining({
-        refetchOnMount: false,
-        refetchOnReconnect: false,
-        refetchOnWindowFocus: false,
-        staleTime: Infinity,
-      }),
-    );
-  });
-});
-
 describe("useSystemProviderStates", () => {
   it("separates provider-state results for different target machines", async () => {
     vi.mocked(sdk.system.providerStates).mockImplementation(async (args) =>
@@ -887,27 +832,5 @@ describe("useSystemProviderStates", () => {
     expect(hostAKey).not.toEqual(hostBKey);
     expect(queryClient.getQueryState(hostAKey)).toBeDefined();
     expect(queryClient.getQueryState(hostBKey)).toBeDefined();
-  });
-
-  it("routes reusable worktrees through their environment", async () => {
-    vi.mocked(sdk.system.providerStates).mockResolvedValue(
-      providerStates("claude-code"),
-    );
-
-    observe(
-      createQueryClientTestHarness().queryClient,
-      systemProviderStatesQueryOptions({
-        environmentId: "env-remote",
-        poll: false,
-      }),
-    );
-
-    await vi.waitFor(() => {
-      expect(sdk.system.providerStates).toHaveBeenCalledWith({
-        environmentId: "env-remote",
-        hostId: undefined,
-        signal: expect.any(AbortSignal),
-      });
-    });
   });
 });

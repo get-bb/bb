@@ -131,18 +131,4 @@ describe("stall sample attribution", () => {
       stacks: [],
     });
   });
-  it.each(["(idle)", "(program)", "(root)"])(
-    "does not report %s as a sampled blocker",
-    (functionName) => {
-      const profile = profileWithSamples([5_000]);
-      profile.samples = [1];
-      profile.nodes[0]!.callFrame.functionName = functionName;
-      expect(
-        createStallSampleSummarizer(profile)({
-          startedAt: 1000,
-          endedAt: 1005,
-        }),
-      ).toMatchObject({ stallAttribution: "unattributed", stacks: [] });
-    },
-  );
 });

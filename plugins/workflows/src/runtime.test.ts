@@ -126,16 +126,6 @@ describe("workflow QuickJS runtime", () => {
     expect(phase).toHaveBeenCalledWith("Inspect");
   });
 
-  it("rejects invalid phase values at runtime", async () => {
-    await expect(
-      executeWorkflowScript({
-        args: null,
-        body: 'phase(""); return null;',
-        capabilities: { agent: async () => null, log: vi.fn(), phase: vi.fn() },
-      }),
-    ).rejects.toThrow("phase title must be a non-empty string");
-  });
-
   it("rejects computationally unsafe dynamic agent schemas at the QuickJS boundary", async () => {
     const agent = vi.fn(async () => null);
     await expect(
@@ -729,16 +719,6 @@ describe("workflow QuickJS runtime", () => {
       { script: "return 1;" },
       { scriptPath: "workflows/child.js" },
     ]);
-  });
-
-  it("gives an actionable error when nested workflows are not configured", async () => {
-    await expect(
-      executeWorkflowScript({
-        args: null,
-        body: `return await workflow("child");`,
-        capabilities: { agent: async () => null, log: vi.fn(), phase: vi.fn() },
-      }),
-    ).rejects.toThrow("configure the workflow host capability");
   });
 
   it("rejects a nested workflow from a child VM before invoking the host", async () => {

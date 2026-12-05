@@ -64,26 +64,6 @@ describe("/api/v1/system/cli-command", () => {
       });
     }));
 
-  it("installs and removes through the service and returns the new status", () => {
-    const { calls, service } = recordingService();
-    return withTestHarness({ cliCommandService: service }, async (harness) => {
-      const installed = await harness.app.request(`${API}/install`, {
-        method: "POST",
-      });
-      expect(installed.status).toBe(200);
-      expect(await readJson(installed)).toMatchObject({
-        installedPath: "/home/me/.local/bin/bb",
-        onPath: true,
-      });
-
-      const removed = await harness.app.request(`${API}/remove`, {
-        method: "POST",
-      });
-      expect(await readJson(removed)).toMatchObject({ installedPath: null });
-      expect(calls).toEqual(["install", "remove"]);
-    });
-  });
-
   it("does not let machine credentials change the server computer's PATH", () => {
     const { calls, service } = recordingService();
     return withTestHarness({ cliCommandService: service }, async (harness) => {

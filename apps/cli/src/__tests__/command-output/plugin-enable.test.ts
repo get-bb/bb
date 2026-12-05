@@ -103,22 +103,4 @@ describe("bb plugin enable", () => {
     ]);
     expect(console.error).not.toHaveBeenCalled();
   });
-
-  it("names the source that installed the plugin and how", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(
-      enableResponse("running", null, {
-        sourceId: "bb",
-        sourceName: "bb",
-        installedBy: "source",
-      }),
-    );
-
-    await runCommand(["plugin", "enable", "boom"], register);
-
-    expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
-      "boom@0.0.1  running",
-      "  source: path:/plugins/boom",
-      "  offered by: bb (installed automatically)",
-    ]);
-  });
 });

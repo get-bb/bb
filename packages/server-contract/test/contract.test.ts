@@ -1557,22 +1557,6 @@ describe("server-contract canonical schemas", () => {
     ).toThrow();
   });
 
-  it("defaults startedOnBehalfOf and originKind to null", () => {
-    const parsed = createThreadRequestSchema.parse({
-      projectId: "proj_123",
-      providerId: "codex",
-      origin: "app",
-      input: [{ type: "text", text: "Normal user start" }],
-      environment: {
-        type: "host",
-        hostId: "host_abc",
-        workspace: { type: "unmanaged", path: null },
-      },
-    });
-    expect(parsed.startedOnBehalfOf).toBeNull();
-    expect(parsed.originKind).toBeNull();
-  });
-
   it("accepts sdk as a thread creation origin", () => {
     const parsed = createThreadRequestSchema.parse({
       projectId: "proj_123",

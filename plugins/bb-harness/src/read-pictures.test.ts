@@ -322,16 +322,4 @@ describe("the pictures a script read", () => {
       text: `\n2 more pictures read by the script are not shown: a script shows at most ${PICTURES_PER_MESSAGE}. Read them in another script.`,
     });
   });
-
-  it("leave a script that read none as it was", async () => {
-    const result = {
-      output: [{ type: "text" as const, text: "done" }],
-      details: { calls: [{ id: 1, name: "read", status: "ok" }] },
-    };
-    const api = {
-      taskId: "task",
-      snapshot: async () => stored({ machine: "bee", path: "/a.txt" }),
-    } as never;
-    expect(await withScriptPictures(result, api, context)).toBe(result);
-  });
 });

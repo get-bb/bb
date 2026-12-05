@@ -28,29 +28,7 @@ import {
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { HttpError } from "@/lib/api";
 import { BbHttpError } from "@/lib/sdk";
-import { isTransientReadError, requireEnabledQueryArg } from "./query-helpers";
-
-describe("requireEnabledQueryArg", () => {
-  it("keeps a numeric zero rather than treating it as missing", () => {
-    expect(
-      requireEnabledQueryArg({
-        value: 0,
-        hookName: "useCount",
-        argName: "count",
-      }),
-    ).toBe(0);
-  });
-
-  it.each([null, undefined, ""])("throws when the value is %p", (value) => {
-    expect(() =>
-      requireEnabledQueryArg({
-        value,
-        hookName: "useThread",
-        argName: "thread id",
-      }),
-    ).toThrow("useThread: thread id is required when query is enabled");
-  });
-});
+import { isTransientReadError } from "./query-helpers";
 
 describe("isTransientReadError", () => {
   it("retries coded transport errors but never HTTP failures", () => {

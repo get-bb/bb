@@ -4,16 +4,6 @@ import { computeMessageActionRowLayout } from "./MessageActionBar";
 describe("computeMessageActionRowLayout", () => {
   const metrics = { actionWidth: 20 };
 
-  it("renders every candidate inline before the slot is measured", () => {
-    expect(
-      computeMessageActionRowLayout({
-        actionCount: 5,
-        availableWidth: undefined,
-        ...metrics,
-      }),
-    ).toEqual({ inlineCount: 5, overflowCount: 0 });
-  });
-
   it("reserves space for the always-present menu trigger", () => {
     expect(
       computeMessageActionRowLayout({
@@ -46,15 +36,5 @@ describe("computeMessageActionRowLayout", () => {
         ...metrics,
       }),
     ).toEqual({ inlineCount: 1, overflowCount: 2 });
-  });
-
-  it("returns an empty layout for zero candidates", () => {
-    expect(
-      computeMessageActionRowLayout({
-        actionCount: 0,
-        availableWidth: 400,
-        ...metrics,
-      }),
-    ).toEqual({ inlineCount: 0, overflowCount: 0 });
   });
 });

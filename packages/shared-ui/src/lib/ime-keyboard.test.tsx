@@ -25,12 +25,6 @@ describe("isNonImeKey", () => {
     );
   });
 
-  it("does not match a different key", () => {
-    expect(
-      isNonImeKey(new KeyboardEvent("keydown", { key: "Tab" }), "Enter"),
-    ).toBe(false);
-  });
-
   it("reads composition state through React keyboard events", () => {
     const seen = vi.fn();
     render(

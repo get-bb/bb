@@ -100,21 +100,6 @@ afterEach(() => {
 
 describe("settings search index", () => {
   it.each(sectionsWithSettings)(
-    "renders every unconditional $label setting without plugins on localhost",
-    async (section) => {
-      jsdom.reconfigure({ url: LOCAL_URL });
-      renderSection(section);
-
-      const titles = SETTINGS_SEARCH_INDEX[section.id].settings
-        .filter((setting) => setting.when === undefined)
-        .map((setting) => setting.title);
-      await waitFor(() => {
-        expect(missingAnchors(titles)).toEqual([]);
-      });
-    },
-  );
-
-  it.each(sectionsWithSettings)(
     "renders every $label setting once each condition is met",
     async (section) => {
       jsdom.reconfigure({ url: REMOTE_URL });

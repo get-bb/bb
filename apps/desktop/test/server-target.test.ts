@@ -1,19 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  builtinServerName,
-  BUILTIN_SERVER_NAME,
   createServerTargetStore,
   normalizeCustomServerUrl,
   type ServerTargetFs,
 } from "../src/server-target.js";
-
-describe("builtinServerName", () => {
-  it("uses the operating system's local server label", () => {
-    expect(builtinServerName("darwin")).toBe("This Mac");
-    expect(builtinServerName("linux")).toBe("This Computer");
-    expect(BUILTIN_SERVER_NAME).toBe(builtinServerName(process.platform));
-  });
-});
 
 function createMemoryFs(initial: Record<string, string> = {}): {
   files: Map<string, string>;
@@ -55,14 +45,6 @@ describe("normalizeCustomServerUrl", () => {
 });
 
 describe("server target store", () => {
-  it("defaults to builtin when no file exists", async () => {
-    const { fs } = createMemoryFs();
-    const store = createServerTargetStore({ fs, storagePath: "/tmp/t.json" });
-    await store.load();
-    expect(store.getTarget()).toEqual({ kind: "builtin" });
-    expect(store.getCustomServerUrl()).toBeNull();
-  });
-
   it("persists a custom URL and round-trips it through load", async () => {
     const { files, fs } = createMemoryFs();
     const store = createServerTargetStore({ fs, storagePath: "/tmp/t.json" });

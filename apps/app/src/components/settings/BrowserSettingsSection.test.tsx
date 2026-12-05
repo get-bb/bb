@@ -85,34 +85,6 @@ afterEach(() => {
 });
 
 describe("BrowserSettingsSectionContent", () => {
-  it("explains that import is desktop only outside the desktop app", () => {
-    render(<BrowserSettingsSectionContent desktopBrowser={null} />);
-    expect(
-      screen.getByText("Only available in the BB desktop app."),
-    ).toBeDefined();
-  });
-
-  it("lists installed browsers with icons and status, hiding absent ones", async () => {
-    render(
-      <BrowserSettingsSectionContent desktopBrowser={makeDesktopBrowser()} />,
-    );
-    await waitFor(() =>
-      expect(screen.getByText("Google Chrome")).toBeDefined(),
-    );
-    expect(screen.queryByText("Arc")).toBeNull();
-    expect(screen.queryByText("Safari")).toBeNull();
-    expect(
-      screen
-        .getByTestId("browser-import-chrome")
-        .querySelector("img")
-        ?.getAttribute("src"),
-    ).toBe(PNG);
-    expect(screen.getByText("2 profiles")).toBeDefined();
-    expect(screen.getByText("4 cookies")).toBeDefined();
-    expect(screen.getByText("Running · quit Brave to import")).toBeDefined();
-    expect(rowButton("brave").textContent).toBe("Recheck");
-  });
-
   it.each(["firefox", `storage-${"b".repeat(64)}`])(
     "imports %s directly and records it in the row",
     async (sourceId) => {

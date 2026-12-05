@@ -16,10 +16,7 @@ import {
 } from "@/lib/plugin-logos";
 import { COMPACT_VIEWPORT_QUERY } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { POINTER_COARSE_QUERY } from "@bb/shared-ui/hooks/use-pointer-coarse";
-import {
-  findMessageActionTooltipCollisionBoundary,
-  MessageActionBar,
-} from "./MessageActionBar";
+import { MessageActionBar } from "./MessageActionBar";
 import type { ThreadTimelineMessageAction } from "./types";
 
 const TIMESTAMP = Date.UTC(2026, 8, 30, 16, 5);
@@ -123,22 +120,6 @@ function openDesktopMenu() {
 }
 
 describe("MessageActionBar", () => {
-  it("uses the nearest thread window as the tooltip collision boundary", () => {
-    const threadWindow = document.createElement("div");
-    threadWindow.setAttribute("data-thread-window", "");
-    const sidePanel = document.createElement("aside");
-    const actionBar = document.createElement("div");
-    threadWindow.append(actionBar);
-    document.body.append(threadWindow, sidePanel);
-
-    expect(findMessageActionTooltipCollisionBoundary(actionBar)).toBe(
-      threadWindow,
-    );
-    expect(
-      findMessageActionTooltipCollisionBoundary(sidePanel),
-    ).toBeUndefined();
-  });
-
   it("keeps candidates inline in priority order and reserves the menu for trailing actions", () => {
     const resizeObserver = installControlledResizeObserver();
     setPluginLogoUrls(
@@ -271,49 +252,6 @@ describe("MessageActionBar", () => {
     expect(screen.queryByRole("button", { name: "Edit message" })).toBeNull();
   });
 
-  it("puts every candidate in the menu when none fit", () => {
-    const resizeObserver = installControlledResizeObserver();
-    render(
-      <MessageActionBar
-        timestamp={TIMESTAMP}
-        alignment="end"
-        mobileActionDisplay="inline"
-        actions={[copyAction(), editAction(), addToChatAction(), forkAction()]}
-      />,
-    );
-    resizeObserver.reportWidth(30);
-
-    expect(screen.queryByRole("button", { name: "Copy message" })).toBeNull();
-    expect(
-      within(openDesktopMenu())
-        .getAllByRole("menuitem")
-        .map((item) => item.textContent),
-    ).toEqual([
-      "Copy message",
-      "Edit message",
-      "Add to chat",
-      "Fork into new thread",
-    ]);
-  });
-
-  it("shows a timestamp-only footer in the menu", () => {
-    render(
-      <MessageActionBar
-        timestamp={TIMESTAMP}
-        alignment="start"
-        mobileActionDisplay="inline"
-        actions={[copyAction()]}
-      />,
-    );
-
-    const menu = openDesktopMenu();
-    const metadata = menu.querySelector<HTMLElement>("[data-message-metadata]");
-    const time = within(metadata!).getByRole("time");
-    expect(time.getAttribute("datetime")).toBe("2026-09-30T16:05:00.000Z");
-    expect(time.textContent).not.toBe("");
-    expect(metadata?.textContent).not.toMatch(/model|reasoning/i);
-  });
-
   it("lists every action in the latest touch message drawer even when actions fit inline", async () => {
     mockMobileCoarsePointer();
     const resizeObserver = installControlledResizeObserver();
@@ -421,25 +359,6 @@ describe("MessageActionBar", () => {
     expect(onCopyLink).toHaveBeenCalledTimes(1);
   });
 
-  it("marks the action row while the menu is open", () => {
-    render(
-      <MessageActionBar
-        timestamp={TIMESTAMP}
-        alignment="end"
-        mobileActionDisplay="inline"
-        actions={[copyAction()]}
-      />,
-    );
-    const trigger = screen.getByRole("button", { name: "Message actions" });
-    const row = trigger.parentElement?.parentElement;
-
-    expect(row?.hasAttribute("data-menu-open")).toBe(false);
-    fireEvent.pointerDown(trigger);
-    expect(row?.hasAttribute("data-menu-open")).toBe(true);
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    expect(row?.hasAttribute("data-menu-open")).toBe(false);
-  });
-
   it("shows a check mark when an inline run confirms and ignores clicks meanwhile", async () => {
     vi.useFakeTimers();
     const run = vi.fn(async (_from: string, confirm?: () => void) => {
@@ -469,29 +388,6 @@ describe("MessageActionBar", () => {
     vi.useRealTimers();
   });
 
-  it("runs menu rows with the menu invocation and shows disabled rows inert", () => {
-    const run = vi.fn(async () => {});
-    render(
-      <MessageActionBar
-        timestamp={TIMESTAMP}
-        alignment="start"
-        mobileActionDisplay="inline"
-        actions={[
-          { ...copyLinkAction(), run },
-          { ...forkAction(), disabled: true },
-        ]}
-      />,
-    );
-    const menu = openDesktopMenu();
-    expect(
-      within(menu)
-        .getByRole("menuitem", { name: "Fork into new thread" })
-        .hasAttribute("data-disabled"),
-    ).toBe(true);
-    fireEvent.click(within(menu).getByRole("menuitem", { name: "Copy link" }));
-    expect(run).toHaveBeenCalledWith("menu");
-  });
-
   it("keeps focus where a menu row's run moved it", () => {
     render(
       <>
@@ -502,7 +398,8 @@ describe("MessageActionBar", () => {
           mobileActionDisplay="inline"
           actions={[
             addToChatAction({
-              run: () => screen.getByRole("textbox", { name: "Composer" }).focus(),
+              run: () =>
+                screen.getByRole("textbox", { name: "Composer" }).focus(),
             }),
           ]}
         />

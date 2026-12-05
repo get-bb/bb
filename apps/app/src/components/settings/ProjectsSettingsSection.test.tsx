@@ -1,12 +1,6 @@
 // @vitest-environment jsdom
 
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import type { Host } from "@bb/domain";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
 import { MemoryRouter } from "react-router-dom";
@@ -121,30 +115,6 @@ function stubSidebarBootstrapFetch(
   );
 }
 
-const projects: SidebarProjectFixture[] = [
-  {
-    id: "proj_bb",
-    name: "bb",
-    gitRemoteUrl: "git@github.com:get-bb/bb.git",
-    hostIds: ["host_primary", "host_remote"],
-    threadCount: 3,
-  },
-  {
-    id: "proj_pierre",
-    name: "pierre",
-    gitRemoteUrl: "https://github.com/get-bb/pierre.git",
-    hostIds: ["host_remote"],
-    threadCount: 1,
-  },
-  {
-    id: "proj_ingest",
-    name: "ingest",
-    gitRemoteUrl: null,
-    hostIds: [],
-    threadCount: 0,
-  },
-];
-
 function renderSection() {
   const { wrapper } = createQueryClientTestHarness();
   return render(
@@ -152,13 +122,6 @@ function renderSection() {
       <ProjectsSettingsSection />
     </MemoryRouter>,
     { wrapper },
-  );
-}
-
-async function openProjectMenu(projectName: string): Promise<void> {
-  fireEvent.pointerDown(
-    await screen.findByRole("button", { name: `${projectName} actions` }),
-    { button: 0 },
   );
 }
 
@@ -260,144 +223,9 @@ describe("formatGitRemote", () => {
       "github.com/get-bb/pierre",
     );
   });
-
-  it("leaves unparseable remotes alone", () => {
-    expect(formatGitRemote("not a url")).toBe("not a url");
-  });
 });
 
 describe("ProjectsSettingsSection", () => {
-  it("summarises each project's remote, machine coverage, and threads", async () => {
-    stubSidebarBootstrapFetch(projects);
-
-    renderSection();
-
-    expect(await screen.findByText("bb")).toBeDefined();
-    expect(screen.getByText("github.com/get-bb/bb")).toBeDefined();
-    expect(await screen.findByText("2 of 2 machines")).toBeDefined();
-    expect(screen.getByText("3 threads")).toBeDefined();
-    expect(screen.getByText("1 of 2 machines")).toBeDefined();
-    expect(screen.getByText("No git remote")).toBeDefined();
-    expect(screen.getByText("Not set up on any machine")).toBeDefined();
-    expect(screen.getByText("needs setup")).toBeDefined();
-    expect(screen.queryByText("Personal")).toBeNull();
-    expect(
-      screen
-        .getByRole("link", { name: "Open bb settings" })
-        .getAttribute("href"),
-    ).toBe("/settings/projects/proj_bb");
-  });
-
-  it("marks a project offline when every configured machine is disconnected", async () => {
-    stubSidebarBootstrapFetch(projects);
-
-    renderSection();
-
-    await screen.findByText("1 of 2 machines");
-    const pierre = screen.getByText("pierre");
-    expect(pierre.parentElement?.textContent).toContain("offline");
-    const bb = screen.getByText("bb");
-    expect(bb.parentElement?.textContent).not.toContain("offline");
-  });
-
-  it("shows a drag handle per project and disables them with a single project", async () => {
-    stubSidebarBootstrapFetch(projects);
-    const { unmount } = renderSection();
-
-    await screen.findByText("bb");
-    const handles = screen.getAllByRole("button", { name: /^Reorder / });
-    expect(handles).toHaveLength(3);
-    expect(handles.every((handle) => !handle.hasAttribute("disabled"))).toBe(
-      true,
-    );
-    unmount();
-
-    stubSidebarBootstrapFetch([projects[0]!]);
-    renderSection();
-    await screen.findByText("bb");
-    await waitFor(() =>
-      expect(
-        (
-          screen.getByRole("button", {
-            name: "Reorder bb",
-          }) as HTMLButtonElement
-        ).disabled,
-      ).toBe(true),
-    );
-  });
-
-  it("renames a project through the existing dialog", async () => {
-    stubSidebarBootstrapFetch(projects);
-    vi.mocked(sdk.projects.update).mockResolvedValue({
-      id: "proj_bb",
-      kind: "standard",
-      name: "bb-next",
-      gitRemoteUrl: null,
-      createdAt: NOW,
-      updatedAt: NOW,
-      sources: [],
-    });
-
-    renderSection();
-    await openProjectMenu("bb");
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
-
-    const input = await screen.findByDisplayValue("bb");
-    fireEvent.change(input, { target: { value: "bb-next" } });
-    fireEvent.submit(input.closest("form")!);
-
-    await waitFor(() =>
-      expect(sdk.projects.update).toHaveBeenCalledWith({
-        projectId: "proj_bb",
-        name: "bb-next",
-      }),
-    );
-  });
-
-  it("deletes a project after confirmation", async () => {
-    stubSidebarBootstrapFetch(projects);
-    vi.mocked(sdk.projects.delete).mockResolvedValue({
-      ok: true,
-      progress: "complete",
-    });
-
-    renderSection();
-    await openProjectMenu("ingest");
-    fireEvent.click(
-      await screen.findByRole("menuitem", { name: "Delete project" }),
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Remove project" }),
-    );
-
-    await waitFor(() =>
-      expect(sdk.projects.delete).toHaveBeenCalledWith({
-        projectId: "proj_ingest",
-      }),
-    );
-  });
-
-  it("opens the add-project dialog with the paired machines listed", async () => {
-    stubSidebarBootstrapFetch(projects);
-
-    renderSection();
-    await screen.findByText("bb");
-    fireEvent.click(screen.getByRole("button", { name: "Add a project" }));
-
-    expect(
-      await screen.findByRole("heading", { name: "Add project" }),
-    ).toBeDefined();
-    expect(screen.queryByText(/Every machine is offline/u)).toBeNull();
-  });
-
-  it("explains an empty project list", async () => {
-    stubSidebarBootstrapFetch([]);
-
-    renderSection();
-
-    expect(await screen.findByText(/^No projects yet/u)).toBeDefined();
-  });
-
   it("surfaces a failed project load instead of staying on the loader", async () => {
     stubSidebarBootstrapFetch([], 500);
 

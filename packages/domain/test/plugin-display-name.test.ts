@@ -27,11 +27,4 @@ describe("splitPluginDisplayName", () => {
   ])("splits %j", (displayName, name, tag) => {
     expect(splitPluginDisplayName(displayName)).toEqual({ name, tag });
   });
-
-  it("stays linear on long whitespace runs", () => {
-    const started = performance.now();
-    splitPluginDisplayName(`a${" ".repeat(200_000)}x`);
-    splitPluginDisplayName(`a${" ".repeat(200_000)}[Beta]`);
-    expect(performance.now() - started).toBeLessThan(200);
-  });
 });

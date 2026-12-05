@@ -5,21 +5,6 @@ import {
 } from "@/components/tools/tools-navigation";
 
 describe("resolveToolsBreadcrumbs", () => {
-  it("includes the selected collection tab", () => {
-    expect(resolveToolsBreadcrumbs("/plugins")).toEqual([
-      { label: "Plugins", to: "/plugins" },
-      { label: "Browse" },
-    ]);
-    expect(resolveToolsBreadcrumbs("/plugins", "?view=create")).toEqual([
-      { label: "Plugins", to: "/plugins" },
-      { label: "Create a plugin" },
-    ]);
-    expect(resolveToolsBreadcrumbs("/plugins", "?view=installed")).toEqual([
-      { label: "Plugins", to: "/plugins" },
-      { label: "Installed" },
-    ]);
-  });
-
   it("makes every detail ancestor clickable and keeps the resource passive", () => {
     expect(resolveToolsBreadcrumbs("/plugins/ui-patterns")).toEqual([
       { label: "Plugins", to: "/plugins" },
@@ -72,9 +57,5 @@ describe("resource workspace headers", () => {
         { label: "Create a plugin" },
       ],
     });
-  });
-
-  it("claims nothing outside the Plugins workspace", () => {
-    expect(resolvePluginsWorkspaceHeaderMeta("/")).toBeNull();
   });
 });

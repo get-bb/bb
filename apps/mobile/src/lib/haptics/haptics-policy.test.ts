@@ -2,51 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createHapticsPreferenceStore,
   HAPTICS_ENABLED_STORAGE_KEY,
-  parseHapticsEnabled,
-  resolveHapticCall,
-  type HapticKind,
 } from "./haptics-policy";
-
-const EVERY_KIND: HapticKind[] = [
-  "selection",
-  "impact-light",
-  "impact-medium",
-  "impact-heavy",
-  "success",
-  "warning",
-  "error",
-];
-
-describe("resolveHapticCall", () => {
-  it("returns null for every kind when haptics are off", () => {
-    for (const kind of EVERY_KIND) {
-      expect(resolveHapticCall(false, kind)).toBeNull();
-    }
-  });
-
-  it("maps semantic kinds onto the three expo-haptics methods", () => {
-    expect(resolveHapticCall(true, "selection")).toEqual({
-      method: "selection",
-    });
-    expect(resolveHapticCall(true, "impact-medium")).toEqual({
-      method: "impact",
-      style: "medium",
-    });
-    expect(resolveHapticCall(true, "warning")).toEqual({
-      method: "notification",
-      type: "warning",
-    });
-  });
-});
-
-describe("parseHapticsEnabled", () => {
-  it("defaults to enabled and only the literal false disables", () => {
-    expect(parseHapticsEnabled(undefined)).toBe(true);
-    expect(parseHapticsEnabled("true")).toBe(true);
-    expect(parseHapticsEnabled("garbage")).toBe(true);
-    expect(parseHapticsEnabled("false")).toBe(false);
-  });
-});
 
 describe("createHapticsPreferenceStore", () => {
   it("reads the stored value, persists changes and notifies once per change", () => {

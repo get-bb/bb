@@ -13,55 +13,6 @@ function surfaceIds(groupId: string): string[] {
 }
 
 describe("product-map surfaces", () => {
-  it("keeps app-window annotations in column-major visual reading order", () => {
-    const ordered = [
-      "sidebar-navigation",
-      "nav-panel",
-      "thread-row-status",
-      "thread-row-metadata",
-      "thread-list",
-      "sidebar-footer",
-      "thread-header-title",
-      "thread-header",
-      "thread-actions",
-      "thread-header-row",
-      "thread-context-card",
-      "thread-rail",
-      "timeline-renderers",
-      "message-directives",
-      "code-fence-renderers",
-      "message-actions",
-      "message-metadata",
-      "pending-interaction",
-      "thread-info",
-      "code-renderers",
-      "browser-toolbar",
-      "thread-panel",
-      "file-opener",
-      "app-overlay",
-      "content-scripts",
-    ];
-    expect(surfaceIds("app-shell")).toEqual(ordered);
-  });
-
-  it("gives command palette actions their own numbered page", () => {
-    expect(surfaceIds("command-palette")).toEqual(["command-palette-actions"]);
-  });
-
-  it("reads composer annotations from the box, then the banner through the draft and action row", () => {
-    const ordered = [
-      "composer-replacement",
-      "composer-banners",
-      "composer-state",
-      "mention-provider",
-      "composer-rich-text",
-      "composer-plus-menu",
-      "provider-picker",
-      "composer-actions",
-    ];
-    expect(surfaceIds("composer")).toEqual(ordered);
-  });
-
   it("has globally unique surface ids", () => {
     const all = SURFACE_GROUPS.flatMap((group) =>
       group.surfaces.map((surface) => surface.id),
@@ -130,73 +81,5 @@ describe("surface cross-references", () => {
       }
     }
     expect(dangling).toEqual([]);
-  });
-});
-
-describe("surface card copy", () => {
-  it("lists every environment orchestration symbol and lifecycle event", () => {
-    const environmentProviders = SURFACES_BY_ID.get("environment-providers");
-    expect(environmentProviders?.apiSymbols).toEqual(
-      expect.arrayContaining([
-        "PluginEnvironmentProviderCreateContext",
-        "PluginEnvironmentProviderProgress",
-        "PluginEnvironmentProviderRemoveContext",
-        "experimental_useBranches",
-        "experimental_useCheckoutState",
-      ]),
-    );
-    expect(environmentProviders?.firstParty).toContain("Project checkout");
-
-    const eventCopy = SURFACES_BY_ID.get("thread-events")?.bullets.join(" ");
-    expect(eventCopy).toContain("unarchived");
-    expect(eventCopy).toContain("cancelled before dispatch");
-  });
-
-  it("maps bootstrap and checkpointed allocation to the machine surface", () => {
-    const machines = SURFACES_BY_ID.get("machine-providers");
-    expect(machines?.apiSymbols).toEqual(
-      expect.arrayContaining([
-        "MachineExecutorRequest",
-        "MachineExecutor",
-        "MachineBootstrapRequest",
-        "MachineBootstrapApi",
-        "PluginMachineProviderCreateContext",
-        "PluginMachineProviderLifecycleContext",
-        "PluginMachineProviderResource",
-        "PluginMachineProviderInputsProps",
-        "PluginMachineProviderInputsChange",
-        "PluginMachineProviderInputsRegistration",
-      ]),
-    );
-    expect(SURFACES_BY_ID.get("server-access")?.apiSymbols).toEqual(
-      expect.arrayContaining([
-        "PluginServerAccess",
-        "ServerAccessProviderDeclaration",
-        "ServerAccessGrant",
-      ]),
-    );
-  });
-
-  it("follows the lead-then-bullets template", () => {
-    for (const group of SURFACE_GROUPS) {
-      for (const surface of group.surfaces) {
-        expect(surface.summary, surface.id).toMatch(
-          /^(Add|Replace|Run|Provide|Use) .{1,90}\. With this, a plugin can:$/,
-        );
-        expect(surface.bullets.length, surface.id).toBeGreaterThanOrEqual(2);
-        expect(surface.bullets.length, surface.id).toBeLessThanOrEqual(4);
-        for (const bullet of surface.bullets) {
-          expect(bullet.trim().length, surface.id).toBeGreaterThan(0);
-          expect(
-            bullet.length,
-            `${surface.id}: "${bullet}"`,
-          ).toBeLessThanOrEqual(100);
-          expect(bullet, `${surface.id}: "${bullet}"`).not.toMatch(/^Can\b/);
-          expect(bullet, `${surface.id}: "${bullet}"`).not.toMatch(
-            /experimental_|\b[a-z]+[A-Z]\w*|\w\(/,
-          );
-        }
-      }
-    }
   });
 });

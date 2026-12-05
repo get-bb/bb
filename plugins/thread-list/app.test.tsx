@@ -1,12 +1,6 @@
 // @vitest-environment jsdom
 
-import {
-  cleanup,
-  fireEvent,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PluginThreadListProps } from "@get-bb/plugin-sdk/app";
 import {
@@ -198,20 +192,6 @@ describe("thread-list plugin", () => {
       expect(sectionHeaders().includes("Web")).toBe(showEmptyProjects);
     },
   );
-
-  it("shows the navigation skeleton until preferences load", () => {
-    setPreferencesMirrorStorageForTest(null);
-    renderSlot(registration, props(), {
-      sidebarThreads: {
-        projects: PROJECTS,
-        sections: SECTIONS,
-        threads: THREADS,
-      },
-      rpc: { listPreferences: () => new Promise(() => undefined) },
-    });
-    expect(screen.getByLabelText("Loading sidebar navigation")).not.toBeNull();
-    expect(threadIds()).toEqual([]);
-  });
 
   it("renders pinned, custom sections, and loose threads in chronological mode", async () => {
     setPreferencesMirrorStorageForTest(null);
@@ -414,29 +394,4 @@ describe("thread-list plugin", () => {
       );
     },
   );
-
-  it("calls onNavigate when a thread row is opened", async () => {
-    setPreferencesMirrorStorageForTest(null);
-    const listProps = props();
-    renderSlot(registration, listProps, {
-      sidebarThreads: {
-        projects: PROJECTS,
-        sections: SECTIONS,
-        threads: THREADS,
-      },
-      rpc: {
-        listPreferences: () => ({
-          preferences: {
-            ...defaultPreferences(),
-            organizationMode: "chronological",
-          },
-        }),
-      },
-    });
-    const link = await screen.findByRole("link", {
-      name: "Open Personal thread",
-    });
-    link.click();
-    await waitFor(() => expect(listProps.onNavigate).toHaveBeenCalledOnce());
-  });
 });

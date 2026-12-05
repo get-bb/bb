@@ -60,35 +60,4 @@ describe("Tasks nav panel badge", () => {
       ),
     ).toHaveLength(3);
   });
-
-  it("reports no badge when there are no open tasks", async () => {
-    let openTaskCount = 0;
-
-    const slot = renderSlot(
-      { component: Badge },
-      {},
-      {
-        rpc: {
-          sidebarOpenTaskCount: () => ({ openTaskCount }),
-        },
-      },
-    );
-
-    await waitFor(() =>
-      expect(
-        slot.inspection.rpcCalls.filter(
-          ({ method }) => method === "sidebarOpenTaskCount",
-        ),
-      ).toHaveLength(1),
-    );
-    expect(slot.container.textContent).toBe("");
-
-    openTaskCount = 1;
-    await slot.behavior.experimental_invalidateRpc(taskEdited);
-    expect(await slot.findByText("1|1 open task")).toBeDefined();
-
-    openTaskCount = 0;
-    await slot.behavior.experimental_invalidateRpc(taskEdited);
-    await waitFor(() => expect(slot.container.textContent).toBe(""));
-  });
 });

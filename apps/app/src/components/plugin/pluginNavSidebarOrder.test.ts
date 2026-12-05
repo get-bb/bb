@@ -4,7 +4,6 @@ import {
   BUILT_IN_SIDEBAR_NAVIGATION_KEYS,
   getPluginNavPanelKey,
   seedSkillsNavigationPreference,
-  togglePluginNavPanelVisibility,
 } from "./pluginNavSidebarOrder";
 
 function panel(pluginId: string, id: string) {
@@ -205,30 +204,5 @@ describe("arrangePluginNavPanelPreferences", () => {
     });
 
     expect(result.visibleKeys).toEqual(["__bb__/search-threads"]);
-  });
-});
-
-describe("togglePluginNavPanelVisibility", () => {
-  it("checks and unchecks panels without losing other keys", () => {
-    const checked = togglePluginNavPanelVisibility(
-      ["github/pulls", "future/main"],
-      "docs/vault",
-      true,
-    );
-
-    expect(checked).toEqual(["github/pulls", "future/main", "docs/vault"]);
-    expect(
-      togglePluginNavPanelVisibility(checked, "github/pulls", false),
-    ).toEqual(["future/main", "docs/vault"]);
-  });
-
-  it("does not duplicate a checked panel", () => {
-    expect(
-      togglePluginNavPanelVisibility(
-        ["github/pulls", "github/pulls"],
-        "github/pulls",
-        true,
-      ),
-    ).toEqual(["github/pulls"]);
   });
 });

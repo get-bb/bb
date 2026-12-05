@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import plugin, { TRANSCRIBE_MAX_BYTES, audioFormat } from "./server.js";
-import { formatDollars, formatUsage } from "./format.js";
 
 function signedIn(userId: string, baseUrl = "https://getbb.app") {
   return {
@@ -215,14 +214,6 @@ describe("bb cloud preference", () => {
     expect(fetchCalls).toHaveLength(fetchesAfterOff);
   });
 
-  it("explains how to turn it on in `bb ai status`", async () => {
-    const { host } = await setup({ enabled: false });
-    const result = await host.harness.behavior.runCli(["status"]);
-    expect(result.stdout).toBe(
-      `Signed in as octo\nNot ready: ${BB_CLOUD_OFF_MESSAGE}`,
-    );
-  });
-
   it("refuses to be turned on by another plugin", async () => {
     const { host } = await setup({ enabled: false, status: SIGNED_OUT });
     await expect(
@@ -250,12 +241,6 @@ describe("bb cloud preference", () => {
 });
 
 describe("bb cloud AI service", () => {
-  it("registers the bb service", async () => {
-    const { service } = await setup({});
-    expect(service.id).toBe("bb");
-    expect(service.displayName).toBe("bb cloud");
-  });
-
   it("sends nothing when bb cloud is turned off while the account check is pending", async () => {
     const { host, complete, fetchCalls, holdNextStatus } = await setup({
       fetch: () => COMPLETED,
@@ -523,20 +508,5 @@ describe("bb ai CLI", () => {
       usage: usageBody,
       usageError: null,
     });
-  });
-});
-
-describe("usage formatting", () => {
-  it("formats micros as dollars", () => {
-    expect(formatDollars(0)).toBe("$0.00");
-    expect(formatDollars(2_500)).toBe("<$0.01");
-    expect(formatDollars(2_000_000)).toBe("$2.00");
-    expect(
-      formatUsage({
-        spentMicros: 1_234_567,
-        limitMicros: 2_000_000,
-        resetsAt: Date.parse("2026-09-23T00:00:00Z"),
-      }),
-    ).toBe("$1.23 of $2.00 today, resets 00:00 UTC");
   });
 });

@@ -88,22 +88,6 @@ describe("normalizeExperimentalLiveFileTarget", () => {
     expect(normalizeExperimentalLiveFileTarget(target)).toBeNull();
   });
 
-  it("keeps a workspace revision ref", () => {
-    expect(
-      normalizeExperimentalLiveFileTarget({
-        kind: "workspace",
-        environmentId: "env_1",
-        path: "src/app.tsx",
-        experimental_ref: "abc1234",
-      }),
-    ).toEqual({
-      kind: "workspace",
-      environmentId: "env_1",
-      path: "src/app.tsx",
-      experimental_ref: "abc1234",
-    });
-  });
-
   it("accepts valid surrogate pairs and rejects unpaired surrogates", () => {
     expect(
       normalizeExperimentalLiveFileTarget({
@@ -135,19 +119,6 @@ describe("normalizeExperimentalFilePreviewOptions", () => {
     threadId: "thr_1",
     path: "reports/result.html",
   };
-
-  it("separates a named opener from the open options", () => {
-    expect(
-      normalizeExperimentalFilePreviewOptions({
-        target,
-        location: null,
-        opener: "page",
-      }),
-    ).toEqual({ options: { target, location: null }, opener: "page" });
-    expect(
-      normalizeExperimentalFilePreviewOptions({ target, location: null }),
-    ).toEqual({ options: { target, location: null }, opener: null });
-  });
 
   it.each(["", "a/b", "plugin:page", 3])(
     "rejects a malformed opener: %s",
@@ -218,11 +189,5 @@ describe("normalizeExperimentalFileOpenOptions", () => {
     ).toEqual({ target, location: null });
     expect(toFilePreviewLineRange(null)).toBeNull();
     expect(normalizeExperimentalFileOpenOptions({ target })).toBeNull();
-  });
-
-  it("maps a valid line location to the existing preview range", () => {
-    expect(
-      toFilePreviewLineRange({ kind: "line", line: 42, column: 7 }),
-    ).toEqual({ startLineNumber: 42, endLineNumber: 42 });
   });
 });

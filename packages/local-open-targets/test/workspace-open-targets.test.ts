@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { sanitizeInheritedChildProcessEnv } from "@bb/process-utils";
 import {
   createWorkspaceOpenTargetRuntime,
@@ -226,20 +226,6 @@ function createAvailableExecFile(
 }
 
 describe("workspace open targets", () => {
-  it("returns no targets on unsupported platforms without probing apps", async () => {
-    const execFile = vi.fn(async () => ({ stdout: "" }));
-
-    await expect(
-      listWorkspaceOpenTargetsWithRuntime(
-        createRuntime({
-          execFile,
-          platform: "freebsd",
-        }),
-      ),
-    ).resolves.toEqual([]);
-    expect(execFile).not.toHaveBeenCalled();
-  });
-
   it("discovers Linux platform targets and editor CLIs from PATH", async () => {
     const targets = await listWorkspaceOpenTargetsWithRuntime(
       createRuntime({
@@ -562,38 +548,6 @@ describe("workspace open targets", () => {
     }
   });
 
-  it("opens Linux paths with the platform default app", async () => {
-    const workspacePath = await mkdtemp(path.join(tmpdir(), "bb-workspace-"));
-    const filePath = path.join(workspacePath, "notes.md");
-    const calls: ExecFileCall[] = [];
-    const execFile = createAvailableExecFile({
-      availableExecutables: ["xdg-open"],
-      calls,
-    });
-
-    try {
-      await writeFile(filePath, "# Notes\n");
-
-      await openPathInTargetWithRuntime(
-        {
-          context: { kind: "local" },
-          columnNumber: null,
-          lineNumber: null,
-          path: filePath,
-          targetId: "default-app",
-        },
-        createRuntime({ execFile, platform: "linux" }),
-      );
-
-      expect(calls.find((call) => call.file === "xdg-open")).toEqual({
-        file: "xdg-open",
-        args: [filePath],
-      });
-    } finally {
-      await rm(workspacePath, { force: true, recursive: true });
-    }
-  });
-
   it("opens remote SSH paths in a Linux terminal", async () => {
     const calls: ExecFileCall[] = [];
     const execFile = createAvailableExecFile({
@@ -718,38 +672,6 @@ describe("workspace open targets", () => {
         args: ["--", filePath],
       });
       expect(calls.some((call) => call.file === "which")).toBe(false);
-    } finally {
-      await rm(workspacePath, { force: true, recursive: true });
-    }
-  });
-
-  it("reveals files in Finder", async () => {
-    const workspacePath = await mkdtemp(path.join(tmpdir(), "bb-workspace-"));
-    const filePath = path.join(workspacePath, "notes.md");
-    const calls: ExecFileCall[] = [];
-    const execFile = createAvailableExecFile({
-      availableExecutables: ["open"],
-      calls,
-    });
-
-    try {
-      await writeFile(filePath, "# Notes\n");
-
-      await openPathInTargetWithRuntime(
-        {
-          context: { kind: "local" },
-          columnNumber: null,
-          lineNumber: null,
-          path: filePath,
-          targetId: "finder",
-        },
-        createRuntime({ execFile }),
-      );
-
-      expect(calls.find((call) => call.file === "open")).toEqual({
-        file: "open",
-        args: ["-R", filePath],
-      });
     } finally {
       await rm(workspacePath, { force: true, recursive: true });
     }

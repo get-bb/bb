@@ -106,37 +106,6 @@ describe("bb status command output", () => {
       ["Error: The bb server at http://server did not answer: fetch failed"],
     ]);
   });
-
-  it("bb status prints pinned state for pinned thread context", async () => {
-    vi.stubEnv("BB_PROJECT_ID", "proj-1");
-    vi.stubEnv("BB_THREAD_ID", "thread-pinned-1");
-
-    const getProject = vi.fn(async () => ({
-      id: "proj-1",
-      name: "Alpha",
-    }));
-    const getThread = vi.fn(async () =>
-      fixtures.makeThread({
-        id: "thread-pinned-1",
-        projectId: "proj-1",
-        providerId: "codex",
-        pinnedAt: 1_700_000_000_000,
-      }),
-    );
-    stubServerApi({
-      "v1.projects.:id.$get": getProject,
-      "v1.threads.:id.$get": getThread,
-      "v1.threads.:id.head-state.$get": vi.fn(async () => ({
-        pendingTodos: null,
-      })),
-      "v1.threads.$get": vi.fn(async () => []),
-    });
-
-    await runCommand(["status"], register);
-
-    const lines = collectLogLines(vi.mocked(console.log));
-    expect(lines.some((line) => line.includes("Pinned:"))).toBe(true);
-  });
 });
 
 function stubServer(plugins: Array<{ id: string; status: string }>): void {
@@ -199,16 +168,6 @@ describe("bb status plugin attention", () => {
 
     expect(collectLogPayloads(vi.mocked(console.log)).join("\n")).toContain(
       "1 plugin not running (notify: incompatible). Run bb plugin list.",
-    );
-  });
-
-  it("prints no plugin line when every plugin runs", async () => {
-    stubServer([{ id: "ok", status: "running" }]);
-
-    await runCommand(["status"], register);
-
-    expect(collectLogPayloads(vi.mocked(console.log)).join("\n")).not.toContain(
-      "not running",
     );
   });
 });

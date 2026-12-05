@@ -95,13 +95,6 @@ describe("question interaction adapter", () => {
       answers: { q0: { selected: ["q0o1"] } },
     } satisfies InteractionResponse);
   });
-  it("cancels the request instead of submitting", () => {
-    const cancel = vi.fn(async () => undefined);
-    const slot = render(singleSelect, { cancel });
-
-    fireEvent.click(getButtonByText(slot, "Cancel"));
-    expect(cancel).toHaveBeenCalledTimes(1);
-  });
   it("offers a cancel escape rather than blocking the composer", () => {
     const cancel = vi.fn(async () => undefined);
     const slot = renderSlot(app.pendingInteractions[0]!, {

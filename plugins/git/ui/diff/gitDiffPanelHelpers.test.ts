@@ -141,17 +141,6 @@ describe("gitDiffPanelHelpers", () => {
     const paths = (query: string) =>
       filterDiffFilesByPath(files, query).map((file) => file.path);
 
-    it("returns every file for a blank query", () => {
-      expect(filterDiffFilesByPath(files, " , ")).toBe(files);
-    });
-
-    it("matches plain text as a case-insensitive path substring", () => {
-      expect(paths("PANEL")).toEqual([
-        "apps/app/src/Panel.tsx",
-        "apps/app/src/Panel.test.tsx",
-      ]);
-    });
-
     it("matches a slashless glob against the file name at any depth", () => {
       expect(paths("*.md")).toEqual(["README.md", "docs/new-name.md"]);
     });

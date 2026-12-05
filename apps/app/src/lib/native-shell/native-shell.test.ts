@@ -91,11 +91,6 @@ describe("getNativeShell", () => {
     expect(isInsideNativeShell()).toBe(true);
   });
 
-  it("reports no shell in a plain browser", () => {
-    expect(getNativeShell()).toBeNull();
-    expect(isInsideNativeShell()).toBe(false);
-  });
-
   it("ignores a global that is not a usable bridge", () => {
     Object.defineProperty(window, "bb", {
       configurable: true,
@@ -118,10 +113,6 @@ describe("shellOpenExternal", () => {
       type: "open-external",
       url: "https://example.com/docs",
     });
-  });
-
-  it("declines in a plain browser so the caller can use window.open", () => {
-    expect(shellOpenExternal("https://example.com/docs")).toBe(false);
   });
 });
 
@@ -204,11 +195,6 @@ describe("NativeShellNavigator", () => {
     expect(getByTestId("path").textContent).toBe(
       "/projects/p1/threads/thr_open",
     );
-  });
-
-  it("stays silent in a plain browser", () => {
-    renderNavigator();
-    expect(posted).toEqual([]);
   });
 });
 

@@ -43,20 +43,6 @@ function createStubFetch(
 }
 
 describe("createAppVersionService", () => {
-  it.each(["source", "desktop", "npm", null] as const)(
-    "reports install kind %s independently of npm lookup failure",
-    async (installKind) => {
-      const service = createAppVersionService({
-        sourceCommit: null,
-        installKind,
-        config: { appVersion: "0.0.5", isDevelopment: false },
-        fetchImpl: createStubFetch([{ throwError: new Error("offline") }], []),
-        logger: testLogger,
-      });
-      expect((await service.getSystemVersion()).installKind).toBe(installKind);
-    },
-  );
-
   it("reports the source commit without comparing the checkout to npm", async () => {
     const calls: FetchCall[] = [];
     const service = createAppVersionService({

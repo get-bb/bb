@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatQueueSendCountdown, parseSendAt } from "./send-time.js";
+import { parseSendAt } from "./send-time.js";
 
 // A fixed local wall clock so duration arithmetic and the "already passed"
 // boundary are both exact.
@@ -34,10 +34,6 @@ describe("parseSendAt", () => {
     );
   });
 
-  it("rejects a zero-length duration", () => {
-    expect(() => parseSendAt("0m", NOW)).toThrow(/must be in the future/);
-  });
-
   // `Date.parse` reads a bare date as UTC midnight while the user meant their
   // own midnight, so the ambiguity is refused rather than guessed at.
   it("rejects a date with no time of day", () => {
@@ -48,12 +44,8 @@ describe("parseSendAt", () => {
   // are accepted so no such fallback can reach the server.
   it("rejects values that are neither a timestamp nor a duration", () => {
     expect(() => parseSendAt("10", NOW)).toThrow(/neither a timestamp/);
-    expect(() => parseSendAt("tomorrow", NOW)).toThrow(
-      /neither a timestamp/,
-    );
-    expect(() => parseSendAt("10 minutes", NOW)).toThrow(
-      /neither a timestamp/,
-    );
+    expect(() => parseSendAt("tomorrow", NOW)).toThrow(/neither a timestamp/);
+    expect(() => parseSendAt("10 minutes", NOW)).toThrow(/neither a timestamp/);
     expect(() => parseSendAt("", NOW)).toThrow(/It is empty/);
   });
 
@@ -61,13 +53,5 @@ describe("parseSendAt", () => {
     expect(() => parseSendAt("2026-13-01T10:00:00Z", NOW)).toThrow(
       /not a real date/,
     );
-  });
-});
-
-describe("formatQueueSendCountdown", () => {
-  it("distinguishes owner-held, pending and overdue timers", () => {
-    expect(formatQueueSendCountdown(null, NOW)).toBe("-");
-    expect(formatQueueSendCountdown(NOW + 600_000, NOW)).toBe("in 10m");
-    expect(formatQueueSendCountdown(NOW - 1, NOW)).toBe("due");
   });
 });

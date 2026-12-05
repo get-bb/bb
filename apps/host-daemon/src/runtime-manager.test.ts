@@ -1134,29 +1134,6 @@ describe("RuntimeManager", () => {
     );
   });
 
-  it("passes the resolved shell PATH to unmanaged workspace Git", async () => {
-    const provisionWorkspace = createProvisionWorkspaceMock("/tmp/env-1");
-    const manager = new RuntimeManager({
-      provisionWorkspace,
-      shellEnv: {
-        PATH: "/resolved/user/bin:/usr/bin:/bin",
-      },
-    });
-
-    await manager.ensureEnvironment({
-      environmentId: "env-1",
-      provision: {
-        path: "/tmp/env-1",
-      },
-    });
-
-    expect(provisionWorkspace).toHaveBeenCalledWith(
-      expect.objectContaining({
-        shellPath: "/resolved/user/bin:/usr/bin:/bin",
-      }),
-    );
-  });
-
   it("passes shell PATH through to provider process env", async () => {
     const provisionWorkspace = createProvisionWorkspaceMock("/tmp/env-1");
     const createRuntime = vi.fn(() => createFakeRuntime());

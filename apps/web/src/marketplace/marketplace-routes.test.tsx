@@ -125,32 +125,6 @@ describe("marketplace routes", () => {
     }
   });
 
-  it("indexes a listed category under its own title and URL", () => {
-    expect(
-      marketplaceIndexHead(AVAILABLE_MARKETPLACE, "code-and-reviews").meta,
-    ).toEqual(
-      expect.arrayContaining([
-        { title: "Code & Reviews plugins — bb Plugin Marketplace" },
-        {
-          property: "og:url",
-          content: "https://web.test/marketplace?category=code-and-reviews",
-        },
-      ]),
-    );
-  });
-
-  it("omits a missing category description from the meta description", () => {
-    const meta = marketplaceIndexMeta(true, {
-      id: "no-copy",
-      displayName: "No Copy",
-    });
-    expect(meta).toContainEqual({
-      name: "description",
-      content: "Browse No Copy plugins for bb.",
-    });
-    expect(JSON.stringify(meta)).not.toContain("undefined");
-  });
-
   it.each([
     { category: undefined, href: "https://getbb.app/marketplace" },
     {

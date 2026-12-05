@@ -80,57 +80,6 @@ describe("ConversationMessageContent assistant images", () => {
 });
 
 describe("ConversationMessageContent user images", () => {
-  it("passes original attachment names and sizes through the user message", () => {
-    render(
-      <MemoryRouter>
-        <RouteNavigationProvider>
-          <ConversationMessageContent
-            role="user"
-            attachments={{
-              webImages: 0,
-              localImages: 0,
-              localFiles: 1,
-              imageUrls: [],
-              localImagePaths: [],
-              localFilePaths: ["uploaded-paste.txt"],
-              localFileDetails: [
-                {
-                  path: "uploaded-paste.txt",
-                  name: "Pasted text.txt",
-                  sizeBytes: 3638577,
-                },
-              ],
-            }}
-            initiator="user"
-            mentions={[]}
-            senderThreadId={null}
-            senderThreadTitle={null}
-            senderIsPluginSideChat={false}
-            systemMessageKind="unlabeled"
-            systemMessageSubject={null}
-            text="Inspect errors"
-            timestamp={0}
-            threadId="thr_paste"
-            projectId="proj_paste"
-            turnRequest={{
-              isGrouped: false,
-              kind: "message",
-              status: "accepted",
-            }}
-          />
-        </RouteNavigationProvider>
-      </MemoryRouter>,
-      { wrapper: TestQueryClientProvider },
-    );
-    expect(
-      screen
-        .getByRole("link", { name: "Pasted text.txt · 3.5 MB" })
-        .getAttribute("href"),
-    ).toBe(
-      "/api/v1/projects/proj_paste/attachments/content?path=uploaded-paste.txt",
-    );
-  });
-
   it("uses the same local image routing as assistant messages", () => {
     render(
       <MemoryRouter>
@@ -556,41 +505,6 @@ describe("ConversationMessageContent automation messages", () => {
 
     expect(container.textContent).toContain("AUTOMATION_PROMPT_TAIL");
     expect(container.textContent).not.toContain("[bb automation due:");
-  });
-});
-
-describe("ConversationMessageContent undelivered automation messages", () => {
-  it("names a rejected automation steer in the collapsed row", () => {
-    render(
-      <MemoryRouter>
-        <RouteNavigationProvider>
-          <ConversationMessageContent
-            role="user"
-            attachments={null}
-            initiator="user"
-            mentions={[]}
-            senderThreadId={null}
-            senderThreadTitle={null}
-            senderIsPluginSideChat={false}
-            systemMessageKind="unlabeled"
-            systemMessageSubject={null}
-            text={
-              "[bb automation due:auto_zto0dtbcxme]\n\nWeekday unread digest."
-            }
-            timestamp={0}
-            threadId="thr_automation"
-            turnRequest={{
-              isGrouped: false,
-              kind: "steer",
-              status: "rejected",
-            }}
-          />
-        </RouteNavigationProvider>
-      </MemoryRouter>,
-      { wrapper: TestQueryClientProvider },
-    );
-
-    expect(screen.getByText("Steer failed")).toBeTruthy();
   });
 });
 

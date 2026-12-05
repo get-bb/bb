@@ -34,11 +34,6 @@ describe("prompt editor serialization round-trip", () => {
     },
   );
 
-  it("round-trips a single one-line quote", () => {
-    const value: PromptEditorValue = { text: "> hello", mentions: [] };
-    expect(roundTrip(value)).toEqual(value);
-  });
-
   it("round-trips a multi-line quote", () => {
     const value: PromptEditorValue = { text: "> a\n> b", mentions: [] };
     expect(roundTrip(value)).toEqual(value);

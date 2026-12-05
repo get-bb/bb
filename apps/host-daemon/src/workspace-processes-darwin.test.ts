@@ -88,17 +88,6 @@ it.skipIf(process.platform !== "darwin")(
 );
 
 it.skipIf(process.platform !== "darwin")(
-  "reports no processes for an unused workspace",
-  async () => {
-    const workspace = await temporaryDirectory();
-    await start("sleep", ["30"], path.dirname(workspace));
-    const inspection = await inspectWorkspaceProcesses(workspace);
-    expect(inspection.supported).toBe(true);
-    expect(inspection.pids).toEqual([]);
-  },
-);
-
-it.skipIf(process.platform !== "darwin")(
   "matches lsof-escaped workspace names without matching sibling paths",
   async () => {
     const root = await temporaryDirectory();

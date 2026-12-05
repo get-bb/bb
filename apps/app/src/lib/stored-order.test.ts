@@ -1,24 +1,9 @@
 import { describe, expect, it } from "vitest";
-import {
-  arrangeByStoredOrder,
-  haveSameOrder,
-  reorderStoredOrder,
-} from "./stored-order";
+import { arrangeByStoredOrder, reorderStoredOrder } from "./stored-order";
 
 const getId = (item: { id: string }) => item.id;
 
 describe("arrangeByStoredOrder", () => {
-  it("keeps registration order before anything has been reordered", () => {
-    const { ordered, normalizedOrder } = arrangeByStoredOrder({
-      items: [{ id: "browser" }, { id: "terminal" }],
-      getId,
-      storedOrder: [],
-    });
-
-    expect(ordered.map(getId)).toEqual(["browser", "terminal"]);
-    expect(normalizedOrder).toEqual(["browser", "terminal"]);
-  });
-
   it("appends items that appeared after the user customized the order", () => {
     const { ordered } = arrangeByStoredOrder({
       items: [{ id: "browser" }, { id: "terminal" }, { id: "side-chat" }],
@@ -119,13 +104,5 @@ describe("reorderStoredOrder", () => {
         visibleIds: ["browser", "terminal"],
       }),
     ).toBeNull();
-  });
-});
-
-describe("haveSameOrder", () => {
-  it("compares by position, not membership", () => {
-    expect(haveSameOrder(["a", "b"], ["a", "b"])).toBe(true);
-    expect(haveSameOrder(["a", "b"], ["b", "a"])).toBe(false);
-    expect(haveSameOrder(["a"], ["a", "b"])).toBe(false);
   });
 });

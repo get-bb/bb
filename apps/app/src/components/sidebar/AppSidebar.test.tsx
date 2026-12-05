@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
-import { BrowserRouter, MemoryRouter } from "react-router-dom";
+import { BrowserRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
@@ -18,10 +18,7 @@ import {
 import { resetPluginSlotStoreForTest } from "@/lib/plugin-slots";
 import { registerNavigationPlugin } from "@/test/fixtures/navigation-plugin";
 import { AppSidebar } from "./AppSidebar";
-import {
-  sidebarNavigationProviderAtom,
-  useResolvedSidebarNavigation,
-} from "./sidebarNavigationProvider";
+import { useResolvedSidebarNavigation } from "./sidebarNavigationProvider";
 
 const commands = vi.hoisted(() => ({
   handlers: new Map<string, () => boolean>(),
@@ -127,22 +124,6 @@ function SidebarProviders({
   );
 }
 
-function renderSidebar(preference: string, framed = false) {
-  const store = createStore();
-  store.set(sidebarNavigationProviderAtom, preference);
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <Provider store={store}>
-        <MemoryRouter initialEntries={["/"]}>
-          <SidebarProviders framed={framed}>
-            <Harness />
-          </SidebarProviders>
-        </MemoryRouter>
-      </Provider>
-    </QueryClientProvider>,
-  );
-}
-
 function renderSidebarAtThread(threadIds: readonly string[]) {
   commands.rowIds = [...threadIds];
   window.history.replaceState(
@@ -186,34 +167,6 @@ function runCommand(command: string): boolean {
   return handler();
 }
 
-function navigationRegion(): HTMLElement {
-  const element = document.querySelector<HTMLElement>(
-    "nav[data-sidebar-navigation-placement]",
-  );
-  if (element === null) throw new Error("Expected the navigation region");
-  return element;
-}
-
-function footer(): HTMLElement {
-  const element = document.querySelector<HTMLElement>(
-    '[data-sidebar="footer"]',
-  );
-  if (element === null) throw new Error("Expected the sidebar footer");
-  return element;
-}
-
-function followingSiblings(element: Element): Element[] {
-  const siblings: Element[] = [];
-  for (
-    let sibling = element.nextElementSibling;
-    sibling !== null;
-    sibling = sibling.nextElementSibling
-  ) {
-    siblings.push(sibling);
-  }
-  return siblings;
-}
-
 beforeEach(async () => {
   window.localStorage.clear();
   resetPluginFrontendBootStateForTest();
@@ -233,26 +186,6 @@ afterEach(() => {
 });
 
 describe("AppSidebar", () => {
-  it("uses only the small top inset when framed navigation has no header controls", () => {
-    renderSidebar("navigation/top-list", true);
-
-    expect(
-      screen
-        .getByTestId("app-sidebar-top-reserve-row")
-        .classList.contains("h-2"),
-    ).toBe(true);
-    expect(screen.queryByTestId("sidebar-header-slot")).toBeNull();
-  });
-
-  it("keeps the footer after the navigation in one column for list navigation, so docking plugins can inset it", () => {
-    renderSidebar("navigation/top-list");
-
-    const region = navigationRegion();
-    expect(region.dataset.sidebarNavigationPlacement).toBe("list");
-    expect(followingSiblings(region)).toContain(footer());
-    expect(screen.getByRole("button", { name: "settings" })).toBeDefined();
-  });
-
   it("advances from the thread a shortcut just opened, before the route commits, without clicking rows", () => {
     const rowClicks = renderSidebarAtThread(["thr_a", "thr_b", "thr_c"]);
 

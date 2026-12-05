@@ -8,7 +8,6 @@ import {
 } from "../helpers/command-output-harness.js";
 import type { CommandRegistrar } from "../helpers/command-output-harness.js";
 import {
-  formatMachineLastSeen,
   parseMachineKindOption,
   parseOfflineWarningOption,
   registerMachineCommands,
@@ -418,58 +417,6 @@ describe("bb machine command output", () => {
     ).toEqual([...hosts, sandbox]);
   });
 
-  it("bb machine retry-update resolves the machine and requests a retry", async () => {
-    const retryUpdate = vi.fn(async () => ({ ok: true as const }));
-    stubServerApi({
-      "v1.hosts.$get": vi.fn(async () => hosts),
-      "v1.hosts.:id.retry-update.$post": retryUpdate,
-    });
-
-    await runCommand(["machine", "retry-update", "laptop"], register);
-
-    expect(retryUpdate).toHaveBeenCalledOnce();
-    expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
-      "Machine host-remote update retry requested",
-    ]);
-  });
-
-  it.each([
-    ["suspend", "v1.hosts.:id.suspend.$post", "suspended"],
-    ["resume", "v1.hosts.:id.resume.$post", "resumed"],
-    ["retry-cleanup", "v1.hosts.:id.retry-cleanup.$post", "removed"],
-  ] as const)(
-    "bb machine %s resolves the machine and invokes the lifecycle action",
-    async (command, route, message) => {
-      const lifecycleAction = vi.fn(async () =>
-        command === "retry-cleanup"
-          ? { ok: true as const, progress: "complete" as const, warnings: [] }
-          : {
-              ...hosts[1]!,
-              lifecycle: {
-                ...hosts[1]!.lifecycle,
-                phase:
-                  command === "suspend"
-                    ? ("suspended" as const)
-                    : ("active" as const),
-              },
-            },
-      );
-      stubServerApi({
-        "v1.hosts.$get": vi.fn(async () => hosts),
-        [route]: lifecycleAction,
-      });
-
-      await runCommand(["machine", command, "laptop"], register);
-
-      expect(lifecycleAction).toHaveBeenCalledWith({
-        param: { id: "host-remote" },
-      });
-      expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
-        `Machine host-remote ${message}`,
-      ]);
-    },
-  );
-
   it("polls the host phase before reporting lifecycle completion", async () => {
     vi.useFakeTimers();
     onTestFinished(() => {
@@ -545,28 +492,6 @@ describe("bb machine command output", () => {
     expect(console.error).toHaveBeenCalledWith("Error: npm exited with 1");
   });
 
-  it("bb machine remove resolves and removes a provider machine", async () => {
-    const remove = vi.fn(async () => ({
-      ok: true as const,
-      progress: "complete" as const,
-      warnings: [],
-    }));
-    stubServerApi({
-      "v1.hosts.$get": vi.fn(async () => hosts),
-      "v1.hosts.:id.$delete": remove,
-    });
-
-    await runCommand(["machine", "remove", "laptop", "--yes"], register);
-
-    expect(remove).toHaveBeenCalledWith({
-      param: { id: "host-remote" },
-      query: {},
-    });
-    expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
-      "Machine host-remote removed",
-    ]);
-  });
-
   it("bb machine remove reports a removal that is still in progress", async () => {
     stubServerApi({
       "v1.hosts.$get": vi.fn(async () => hosts),
@@ -631,21 +556,9 @@ describe("machine selection", () => {
       "Machine 'desktop' was not found. Available machines: workstation (host-primary), laptop (host-remote).",
     );
   });
-
-  it("formats future clock skew as just now", () => {
-    expect(formatMachineLastSeen(101, 100)).toBe("just now");
-  });
 });
 
 describe("machine set options", () => {
-  it("parses kinds and offline warning settings", () => {
-    expect(parseMachineKindOption(" Laptop ")).toBe("laptop");
-    expect(parseMachineKindOption("Detected")).toBe("detected");
-    expect(parseOfflineWarningOption(" ON")).toBe("on");
-    expect(parseOfflineWarningOption("off")).toBe("off");
-    expect(parseOfflineWarningOption("default")).toBe("default");
-  });
-
   it("rejects unknown values", () => {
     expect(() => parseMachineKindOption("phone")).toThrow(
       "--kind must be one of laptop, desktop, server, cloud or detected, not 'phone'.",

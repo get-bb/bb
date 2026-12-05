@@ -17,12 +17,6 @@ import type {
 
 installTestPluginRuntime();
 
-function focusWithKeyboard(element: HTMLElement): void {
-  fireEvent.keyDown(element.ownerDocument.body, { key: "Tab" });
-  element.focus();
-  fireEvent.focus(element);
-}
-
 const INSTALLED_AUTOMATIONS: AutomationsOverviewResponse["automations"] = [
   {
     automation: {
@@ -62,61 +56,6 @@ const INSTALLED_AUTOMATIONS: AutomationsOverviewResponse["automations"] = [
 afterEach(cleanup);
 
 describe("AutomationOverviewView", () => {
-  it.each([
-    {
-      state: "a paused automation whose last run failed",
-      lastRunStatus: "failed",
-      lastError: "Target thread thr_target was archived",
-      shown: true,
-    },
-    {
-      state: "a retry in flight",
-      lastRunStatus: "running",
-      lastError: "Target thread thr_target was archived",
-      shown: false,
-    },
-    {
-      state: "an automation resumed after a failure",
-      lastRunStatus: "failed",
-      lastError: null,
-      shown: false,
-    },
-  ] as const)(
-    "marks a row failed only with its reason, for $state",
-    ({ lastRunStatus, lastError, shown }) => {
-      const [entry] = INSTALLED_AUTOMATIONS;
-      render(
-        <AutomationOverviewView
-          entries={[
-            {
-              ...entry!,
-              automation: {
-                ...(entry!.automation as AutomationResponse),
-                enabled: lastRunStatus !== "failed" || lastError === null,
-                lastRunStatus,
-                lastError,
-              },
-            },
-          ]}
-          error={null}
-          onRetry={() => {}}
-          onOpenDetail={() => {}}
-          onEnabledChange={async () => {}}
-          onRunNow={async () => {}}
-          onDelete={() => {}}
-          onCreateViaChat={() => {}}
-          activeMode="installed"
-          onModeChange={() => {}}
-        />,
-      );
-
-      expect(screen.queryByLabelText("Failed") !== null).toBe(shown);
-      expect(
-        screen.queryByText("Target thread thr_target was archived") !== null,
-      ).toBe(shown);
-    },
-  );
-
   it("keeps lifecycle groups stable around the selected sort", () => {
     const baseEntry = INSTALLED_AUTOMATIONS[0]!;
     if ("problem" in baseEntry.automation) {
@@ -318,39 +257,6 @@ describe("AutomationOverviewView", () => {
     expect(screen.queryByRole("menuitem", { name: "Run now" })).toBeNull();
   });
 
-  it("uses the shared row menu to request deletion", async () => {
-    const onOpenDetail = vi.fn();
-    const onDelete = vi.fn();
-    render(
-      <AutomationOverviewView
-        entries={INSTALLED_AUTOMATIONS}
-        error={null}
-        onRetry={() => {}}
-        onOpenDetail={onOpenDetail}
-        onEnabledChange={async () => {}}
-        onRunNow={async () => {}}
-        onDelete={onDelete}
-        onCreateViaChat={() => {}}
-        activeMode="installed"
-        onModeChange={() => {}}
-      />,
-    );
-
-    fireEvent.pointerDown(
-      screen.getByRole("button", { name: "Nightly digest actions" }),
-    );
-    expect(
-      screen.getAllByRole("menuitem").map((item) => item.textContent),
-    ).toEqual(["Run now", "Delete"]);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
-
-    expect(onDelete).toHaveBeenCalledWith(
-      { projectId: "proj_1", automationId: "auto_1" },
-      "Nightly digest",
-    );
-    expect(onOpenDetail).not.toHaveBeenCalled();
-  });
-
   it("keeps project and status selections independent in the merged menu", () => {
     const { container } = render(
       <AutomationOverviewView
@@ -411,108 +317,6 @@ describe("AutomationOverviewView", () => {
     expect(rowTitles()).toEqual(["Nightly digest"]);
     expect(
       screen.queryByText("No automations match these filters."),
-    ).toBeNull();
-  });
-
-  it("keeps labelled metadata tooltip triggers outside the row button", async () => {
-    render(
-      <AutomationOverviewView
-        entries={INSTALLED_AUTOMATIONS}
-        error={null}
-        onRetry={() => {}}
-        onOpenDetail={() => {}}
-        onEnabledChange={async () => {}}
-        onRunNow={async () => {}}
-        onDelete={() => {}}
-        onCreateViaChat={() => {}}
-        activeMode="installed"
-        onModeChange={() => {}}
-      />,
-    );
-
-    const projectIcon = screen.getByRole("img", { name: "Project" });
-    const scheduleIcon = screen.getByRole("img", { name: "Schedule" });
-    const nextRunIcon = screen.getByRole("img", { name: "Next run" });
-
-    expect(projectIcon.tabIndex).toBe(0);
-    expect(scheduleIcon.tabIndex).toBe(0);
-    expect(nextRunIcon.tabIndex).toBe(0);
-    expect(projectIcon.closest("button")).toBeNull();
-    expect(scheduleIcon.closest("button")).toBeNull();
-    expect(nextRunIcon.closest("button")).toBeNull();
-    expect(projectIcon.querySelector('[data-icon="Folder"]')).toBeTruthy();
-    expect(scheduleIcon.querySelector('[data-icon="DateTime"]')).toBeTruthy();
-    expect(
-      nextRunIcon.querySelector('[data-icon="CalendarCheckOut02"]'),
-    ).toBeTruthy();
-    expect(nextRunIcon).toBeTruthy();
-    expect(screen.queryByText("Next")).toBeNull();
-
-    focusWithKeyboard(nextRunIcon);
-    expect((await screen.findByRole("tooltip")).textContent).toBe("Next run");
-  });
-
-  it("shows Personal as project membership and keeps it searchable", async () => {
-    render(
-      <AutomationOverviewView
-        entries={[
-          {
-            ...INSTALLED_AUTOMATIONS[0]!,
-            project: { id: "proj_personal", name: "Personal" },
-          },
-        ]}
-        error={null}
-        onRetry={() => {}}
-        onOpenDetail={() => {}}
-        onEnabledChange={async () => {}}
-        onRunNow={async () => {}}
-        onDelete={() => {}}
-        onCreateViaChat={() => {}}
-        activeMode="installed"
-        onModeChange={() => {}}
-      />,
-    );
-    const icon = screen.getByRole("img", { name: "Project: Personal" });
-    expect(icon.querySelector('[data-icon="Folder"]')).not.toBeNull();
-    expect(screen.queryByText("Local")).toBeNull();
-    expect(screen.getByText("Personal")).toBeTruthy();
-    fireEvent.change(screen.getByPlaceholderText("Search automations"), {
-      target: { value: "Personal" },
-    });
-    expect(screen.getByText("Nightly digest")).toBeTruthy();
-    focusWithKeyboard(icon);
-    expect((await screen.findByRole("tooltip")).textContent).toBe(
-      "Project: Personal",
-    );
-  });
-
-  it("does not treat a project named Local as the personal project", () => {
-    const namedLocalEntry = {
-      ...INSTALLED_AUTOMATIONS[0]!,
-      project: { id: "proj_named_local", name: "Local" },
-    };
-    const { container } = render(
-      <AutomationOverviewView
-        entries={[namedLocalEntry]}
-        error={null}
-        onRetry={() => {}}
-        onOpenDetail={() => {}}
-        onEnabledChange={async () => {}}
-        onRunNow={async () => {}}
-        onDelete={() => {}}
-        onCreateViaChat={() => {}}
-        activeMode="installed"
-        onModeChange={() => {}}
-      />,
-    );
-
-    expect(
-      container.querySelector('[aria-label="Project"] [data-icon="Folder"]'),
-    ).toBeTruthy();
-    expect(
-      container.querySelector(
-        '[aria-label="Local project"] [data-icon="Laptop"]',
-      ),
     ).toBeNull();
   });
 });

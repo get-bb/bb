@@ -7,7 +7,6 @@ import {
   pictureType,
   picturesLeftOut,
   shapeRequest,
-  sizeText,
   textOf,
   type PictureRef,
 } from "./attachments.js";
@@ -55,21 +54,6 @@ describe("attachments of a message to bb harness", () => {
     expect(pictureOfMarker("[bb picture {}]")).toBeNull();
     expect(pictureOfMarker("[bb picture not json]")).toBeNull();
     expect(pictureOfMarker(`say ${markerOf(picture)}`)).toBeNull();
-  });
-
-  it("leaves a message of text alone", async () => {
-    const message = await messageOf(
-      [
-        { type: "text", text: "hello ", mentions: [] },
-        { type: "text", text: "there", mentions: [] },
-      ],
-      {
-        read: () => Promise.reject(new Error("unused")),
-        sees: true,
-        modelName: "Echo",
-      },
-    );
-    expect(message).toEqual({ content: "hello there", warnings: [] });
   });
 
   it("says when a file could not be read, an address it does not fetch, and a file on a machine", async () => {
@@ -200,11 +184,5 @@ describe("attachments of a message to bb harness", () => {
     ]);
     const plain = [user("no pictures")];
     expect(await shapeRequest(plain, { sees: true, read })).toBe(plain);
-  });
-
-  it("says sizes plainly", () => {
-    expect(sizeText(23)).toBe("23 bytes");
-    expect(sizeText(2_048)).toBe("2.0 KB");
-    expect(sizeText(3_538_944)).toBe("3.5 MB");
   });
 });

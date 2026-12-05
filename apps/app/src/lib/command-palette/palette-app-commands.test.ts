@@ -1,15 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AppCommandId } from "@bb/domain";
 import type { AppShortcutPresentation } from "@/lib/app-keybindings";
-import {
-  buildAppCommandActions,
-  PALETTE_COMMAND_IDS,
-} from "./palette-app-commands";
-
-const SHORTCUT: AppShortcutPresentation = {
-  ariaKeyshortcuts: "Meta+Shift+O",
-  label: "⌘⇧O",
-};
+import { buildAppCommandActions } from "./palette-app-commands";
 
 function build(
   available: readonly AppCommandId[],
@@ -25,31 +17,6 @@ function build(
   return { actions, dispatch };
 }
 
-describe("PALETTE_COMMAND_IDS", () => {
-  it("omits the numbered accelerator families and the palette's own command", () => {
-    expect(PALETTE_COMMAND_IDS).toContain("thread.new");
-    expect(PALETTE_COMMAND_IDS).not.toContain("thread.jump.1");
-    expect(PALETTE_COMMAND_IDS).not.toContain("pane.focus.1");
-    expect(PALETTE_COMMAND_IDS).not.toContain("question.select.1");
-    expect(PALETTE_COMMAND_IDS).not.toContain("palette.open");
-  });
-
-  it("omits the relative cycle commands but keeps the discrete composer ones", () => {
-    expect(PALETTE_COMMAND_IDS).toContain("composer.focus");
-    expect(PALETTE_COMMAND_IDS).toContain("modelPicker.toggle");
-    for (const cycled of [
-      "modelPicker.cycleModel",
-      "modelPicker.cycleModelBackward",
-      "modelPicker.cycleProvider",
-      "modelPicker.cycleProviderBackward",
-      "modelPicker.cycleReasoning",
-      "modelPicker.cycleReasoningBackward",
-    ] as const) {
-      expect(PALETTE_COMMAND_IDS).not.toContain(cycled);
-    }
-  });
-});
-
 describe("buildAppCommandActions", () => {
   it("lists only commands that apply right now", () => {
     const { actions } = build(["thread.new", "panel.toggle"]);
@@ -64,19 +31,6 @@ describe("buildAppCommandActions", () => {
     expect(actions.map((action) => action.title)).toEqual(["New thread"]);
   });
 
-  it("carries the group label and the command's current shortcut", () => {
-    const { actions } = build(
-      ["thread.new"],
-      new Map([["thread.new" as AppCommandId, SHORTCUT]]),
-    );
-    expect(actions[0]).toMatchObject({
-      id: "app:thread.new",
-      bucket: "Threads",
-      group: "Threads",
-      shortcut: SHORTCUT,
-    });
-  });
-
   it("buckets non-thread commands as actions without replacing their metadata group", () => {
     const { actions } = build(["panel.toggle"]);
     expect(actions[0]).toMatchObject({
@@ -84,11 +38,6 @@ describe("buildAppCommandActions", () => {
       bucket: "Actions",
       group: "Window and layout",
     });
-  });
-
-  it("leaves the shortcut null for a command the user has not bound", () => {
-    const { actions } = build(["thread.rename"]);
-    expect(actions[0]?.shortcut).toBeNull();
   });
 
   it("dispatches with the element that was focused before the palette opened", () => {

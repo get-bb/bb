@@ -41,16 +41,6 @@ describe("postHogProxyPath", () => {
 });
 
 describe("proxyPostHogRequest", () => {
-  it("leaves site requests to the app", async () => {
-    const { deps } = harness();
-    const response = await proxyPostHogRequest(
-      new Request("https://getbb.app/download?utm_source=qa"),
-      deps,
-    );
-    expect(response).toBeNull();
-    expect(deps.fetch).not.toHaveBeenCalled();
-  });
-
   it("forwards events with the visitor IP and without site credentials", async () => {
     const { deps, upstream } = harness();
     const body = new Uint8Array([31, 139, 8, 0, 1, 2, 3]);

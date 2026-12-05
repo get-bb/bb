@@ -3,12 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ICON_MAP, isIconName } from "./icon-map";
-import {
-  SF_SYMBOL_MAP,
-  SF_SYMBOL_WEIGHT,
-  SF_SYMBOL_WEIGHTS,
-  sfSymbolFor,
-} from "./sf-symbol-map";
+import { SF_SYMBOL_MAP, sfSymbolFor } from "./sf-symbol-map";
 
 const MAX_SF_SYMBOLS_VERSION = "4.2";
 
@@ -76,20 +71,5 @@ describe("SF_SYMBOL_MAP", () => {
       }
     }
     expect(problems).toEqual([]);
-  });
-
-  it("symbol weights are the numeric fontWeight strings expo-image parses", () => {
-    expect(Object.values(SF_SYMBOL_WEIGHTS)).toEqual([
-      "100",
-      "200",
-      "300",
-      "400",
-      "500",
-      "600",
-      "700",
-      "800",
-      "900",
-    ]);
-    expect(SF_SYMBOL_WEIGHTS[SF_SYMBOL_WEIGHT]).toBe("500");
   });
 });

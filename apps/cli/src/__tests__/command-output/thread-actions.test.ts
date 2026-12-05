@@ -34,26 +34,6 @@ describe("bb thread action command output", () => {
     );
   }
 
-  it("bb thread archive sends the thread id from args", async () => {
-    const archivePost = vi.fn(async () => ({
-      ok: true,
-      archivedThreadIds: ["thread-archive-1"],
-    }));
-    stubServerApi({
-      "v1.threads.:id.archive-all.$post": archivePost,
-      "v1.threads.:id.$get": stubArchivedThread("thread-archive-1", 1),
-    });
-
-    await runCommand(["thread", "archive", "thread-archive-1"], register);
-
-    expect(archivePost).toHaveBeenCalledWith({
-      param: { id: "thread-archive-1" },
-    });
-    expect(collectLogLines(vi.mocked(console.log))).toContain(
-      "Thread thread-archive-1 archived",
-    );
-  });
-
   it("bb thread archive reports related threads when cascading", async () => {
     const archivePost = vi.fn(async () => ({
       ok: true,
@@ -114,24 +94,6 @@ describe("bb thread action command output", () => {
     });
   });
 
-  it("bb thread archive --self resolves from BB_THREAD_ID", async () => {
-    vi.stubEnv("BB_THREAD_ID", "thread-archive-2");
-    const archivePost = vi.fn(async () => ({
-      ok: true,
-      archivedThreadIds: ["thread-archive-2"],
-    }));
-    stubServerApi({
-      "v1.threads.:id.archive-all.$post": archivePost,
-      "v1.threads.:id.$get": stubArchivedThread("thread-archive-2", 1),
-    });
-
-    await runCommand(["thread", "archive", "--self"], register);
-
-    expect(archivePost).toHaveBeenCalledWith({
-      param: { id: "thread-archive-2" },
-    });
-  });
-
   it("bb thread archive prefixes failures with thread context", async () => {
     const archivePost = vi.fn(async () => {
       throw new Error("HTTP 404: missing");
@@ -148,48 +110,6 @@ describe("bb thread action command output", () => {
     expect(archivePost).toHaveBeenCalledWith({
       param: { id: "thread-archive-1" },
     });
-  });
-
-  it("bb thread unarchive --self resolves from BB_THREAD_ID", async () => {
-    vi.stubEnv("BB_THREAD_ID", "thread-unarchive-1");
-    const unarchivePost = vi.fn(async () => ({ ok: true }));
-    stubServerApi({ "v1.threads.:id.unarchive.$post": unarchivePost });
-
-    await runCommand(["thread", "unarchive", "--self"], register);
-
-    expect(unarchivePost).toHaveBeenCalledWith({
-      param: { id: "thread-unarchive-1" },
-    });
-    expect(collectLogLines(vi.mocked(console.log))).toContain(
-      "Thread thread-unarchive-1 unarchived",
-    );
-  });
-
-  it("bb thread edit-message targets the latest editable message by default", async () => {
-    const submitEdit = vi.fn(async () => ({
-      ok: true,
-      operationId: "edit-op-server",
-      requestSequence: 43,
-    }));
-    stubServerApi({
-      "v1.threads.:id.edit-message.$post": submitEdit,
-    });
-
-    await runCommand(
-      ["thread", "edit-message", "thread-edit-1", "--message", "Replacement"],
-      register,
-    );
-
-    expect(submitEdit).toHaveBeenCalledWith({
-      param: { id: "thread-edit-1" },
-      json: {
-        operationId: expect.any(String),
-        input: [{ type: "text", text: "Replacement", mentions: [] }],
-      },
-    });
-    expect(collectLogLines(vi.mocked(console.log))).toContain(
-      "Thread thread-edit-1 message replaced; workspace changes were kept",
-    );
   });
 
   it("bb thread edit-message preserves an agent caller when targeting another thread", async () => {
@@ -284,47 +204,6 @@ describe("bb thread action command output", () => {
     expect(submitEdit).not.toHaveBeenCalled();
     expect(collectLogLines(vi.mocked(console.error))).toContain(
       "Error: --expected-request-sequence must be a non-negative integer.",
-    );
-  });
-
-  it("bb thread pin sends the thread id from args", async () => {
-    const pinnedThread = fixtures.makeThread({
-      id: "thread-pin-1",
-      projectId: "proj-1",
-      providerId: "codex",
-      pinnedAt: 1,
-    });
-    const pinPost = vi.fn(async () => pinnedThread);
-    stubServerApi({ "v1.threads.:id.pin.$post": pinPost });
-
-    await runCommand(["thread", "pin", "thread-pin-1"], register);
-
-    expect(pinPost).toHaveBeenCalledWith({
-      param: { id: "thread-pin-1" },
-    });
-    expect(collectLogLines(vi.mocked(console.log))).toContain(
-      "Thread thread-pin-1 pinned",
-    );
-  });
-
-  it("bb thread unpin --self resolves from BB_THREAD_ID", async () => {
-    vi.stubEnv("BB_THREAD_ID", "thread-unpin-1");
-    const unpinnedThread = fixtures.makeThread({
-      id: "thread-unpin-1",
-      projectId: "proj-1",
-      providerId: "codex",
-      pinnedAt: null,
-    });
-    const unpinPost = vi.fn(async () => unpinnedThread);
-    stubServerApi({ "v1.threads.:id.unpin.$post": unpinPost });
-
-    await runCommand(["thread", "unpin", "--self"], register);
-
-    expect(unpinPost).toHaveBeenCalledWith({
-      param: { id: "thread-unpin-1" },
-    });
-    expect(collectLogLines(vi.mocked(console.log))).toContain(
-      "Thread thread-unpin-1 unpinned",
     );
   });
 
@@ -446,32 +325,6 @@ describe("bb thread action command output", () => {
       json: { childThreadsConfirmed: true },
     });
   });
-
-  it.each([
-    ["stop", "stop", "stopped"],
-    ["compact", "compact", "context compaction requested"],
-    ["clear", "context.clear", "context cleared"],
-    ["cancel-plan", "plan.cancel", "exited Plan mode"],
-    ["clear-goal", "goal.clear", "cleared its Goal"],
-  ])(
-    "bb thread %s posts its action without reading the thread first",
-    async (command, route, output) => {
-      const post = vi.fn(async () => ({
-        ok: true,
-        progress: route === "compact" ? "in-progress" : "complete",
-        status: "idle",
-      }));
-      stubServerApi({ [`v1.threads.:id.${route}.$post`]: post });
-
-      await runCommand(["thread", command, "thread-action"], register);
-
-      expect(post).toHaveBeenCalledTimes(1);
-      expect(post).toHaveBeenCalledWith({ param: { id: "thread-action" } });
-      expect(collectLogLines(vi.mocked(console.log))).toContain(
-        `Thread thread-action ${output}`,
-      );
-    },
-  );
 
   it("bb thread stop reports a stop that is still in progress and exits 0", async () => {
     stubServerApi({

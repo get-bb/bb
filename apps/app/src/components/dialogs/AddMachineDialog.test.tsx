@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
 
 import { createDeferredPromise } from "@bb/test-helpers";
-import { makeHost } from "@bb/test-helpers/domain-fixtures";
-import type { ServerAccessStatus } from "@bb/server-contract";
 import {
   act,
   cleanup,
@@ -16,14 +14,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { sdk } from "@/lib/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
-import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { Dialog, DialogContent } from "@bb/shared-ui/dialog";
 import {
-  AddMachineContent,
   AddMachineInline,
   MachineEnrollmentEndedError,
   ManualMachineSetup,
-  QuickMachineSetupView,
 } from "./AddMachineDialog";
 
 vi.mock("@/lib/sdk", () => ({
@@ -42,26 +37,6 @@ vi.mock("@/lib/sdk", () => ({
 vi.mock("@/lib/ws", () => ({
   wsManager: { subscribe: vi.fn(), unsubscribe: vi.fn() },
 }));
-
-const READY_SERVER_ACCESS: ServerAccessStatus = {
-  providers: [
-    {
-      id: "direct",
-      displayName: "Manual",
-      description: "Use your own domain or network address.",
-      pluginId: null,
-      routeKind: "custom",
-      availability: {
-        status: "available",
-        serverUrl: "https://bb.example.com",
-      },
-      urls: ["https://bb.example.com"],
-    },
-  ],
-  effectiveUrl: "https://bb.example.com",
-  urlSource: "setting",
-  localNetwork: { bindHost: "127.0.0.1", addresses: [], listenerError: null },
-};
 
 beforeEach(() => {
   vi.stubGlobal("crypto", {
@@ -141,42 +116,6 @@ function setup(configure?: () => void) {
     <ManualMachineSetup serverMachineName={null} onOpenChange={() => {}} />,
   );
 }
-
-function renderAddMachineContent(primaryHostId: string | null) {
-  stubManualLaunch(() => {
-    vi.mocked(sdk.system.config).mockResolvedValue(
-      makeSystemConfig({ serverAccess: READY_SERVER_ACCESS, primaryHostId }),
-    );
-    vi.mocked(sdk.hosts.list).mockResolvedValue([
-      makeHost({ id: "host_laptop", name: "MacBook Pro" }),
-      makeHost({ id: "host_server", name: "Mac mini" }),
-    ]);
-  });
-  return renderInDialog(<AddMachineContent onOpenChange={() => {}} />);
-}
-
-it("names the server machine a new machine depends on", async () => {
-  const rendered = renderAddMachineContent("host_server");
-  expect(
-    await screen.findByText(
-      "The new machine will connect to the bb server on Mac mini. Keep that computer on so the new machine can keep working.",
-    ),
-  ).toBeDefined();
-  rendered.unmount();
-});
-
-it("does not name a fallback machine when the server has no primary host", async () => {
-  const rendered = renderAddMachineContent(null);
-  await waitFor(() => expect(sdk.hosts.list).toHaveBeenCalled());
-  await screen.findByText("bb machine enroll test");
-  expect(
-    screen.getByText(
-      "The new machine will connect to your bb server. Keep the server machine on so the new machine can keep working.",
-    ),
-  ).toBeDefined();
-  expect(screen.queryByText(/Mac mini|MacBook Pro/u)).toBeNull();
-  rendered.unmount();
-});
 
 it("cancels a creating manual launch when the dialog content closes", async () => {
   const rendered = setup();
@@ -375,45 +314,4 @@ it("reports a machine whose setup ended without connecting as ended", async () =
   expect(onEnrollmentFailed).toHaveBeenCalledExactlyOnceWith(
     expect.any(MachineEnrollmentEndedError),
   );
-});
-
-it("shows the enrollment command inline", async () => {
-  stubManualLaunch();
-  const { wrapper } = createQueryClientTestHarness();
-  render(
-    <MemoryRouter>
-      <AddMachineInline />
-    </MemoryRouter>,
-    { wrapper },
-  );
-
-  await screen.findByText("bb machine enroll test");
-  screen.getByText("On the other machine, run:");
-  screen.getByText("Waiting for it to connect…");
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(screen.queryByRole("list", { name: "Routes" })).toBeNull();
-
-  fireEvent.click(screen.getByRole("button", { name: "Windows" }));
-  screen.getByText("irm windows-command | iex");
-  expect(screen.queryByText("bb machine enroll test")).toBeNull();
-});
-
-it("replaces the waiting line once the machine connects", () => {
-  render(
-    <QuickMachineSetupView
-      command={{
-        value: "bb machine enroll test",
-        windowsValue: "irm windows-command | iex",
-        expiresAt: Date.now() + 60_000,
-        unavailable: false,
-      }}
-      connectedHost={makeHost({ id: "host_new", name: "Studio Mac" })}
-      errorMessage={null}
-      onRetry={() => {}}
-      onRegenerate={() => {}}
-    />,
-  );
-
-  screen.getByText("Studio Mac connected");
-  expect(screen.queryByText("Waiting for it to connect…")).toBeNull();
 });

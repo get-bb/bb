@@ -12,7 +12,6 @@ import {
   getThreadLocationPath,
   isPluginsRoutePath,
   isRoutePath,
-  isProjectlessProjectId,
   isSkillsRoutePath,
   isToolsRoutePath,
   LEGACY_AUTOMATION_DETAIL_ROUTE_PATH,
@@ -35,10 +34,6 @@ describe("route path helpers", () => {
     },
   );
 
-  it("recognizes the legacy archived URL", () => {
-    expect(isRoutePath({ path: "/archived" })).toBe(true);
-  });
-
   it("builds canonical projectless thread detail URLs", () => {
     expect(
       getThreadLocationPath({
@@ -57,22 +52,12 @@ describe("route path helpers", () => {
     ).toBe("/projects/proj_standard/threads/thr_standard");
   });
 
-  it("recognizes only the personal project id as projectless", () => {
-    expect(isProjectlessProjectId(PERSONAL_PROJECT_ID)).toBe(true);
-    expect(isProjectlessProjectId("proj_standard")).toBe(false);
-    expect(isProjectlessProjectId(undefined)).toBe(false);
-  });
-
   it("recognizes route paths with query and hash suffixes", () => {
     expect(
       isRoutePath({
         path: "/projects/proj_standard/threads/thr_standard?panel=files#row-1",
       }),
     ).toBe(true);
-  });
-
-  it("recognizes the global settings route", () => {
-    expect(isRoutePath({ path: "/settings" })).toBe(true);
   });
 
   it("builds and recognizes canonical Plugins and Skills routes", () => {

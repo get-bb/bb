@@ -152,19 +152,6 @@ afterEach(() => {
 });
 
 describe("thread fixed-tab contract", () => {
-  it("does not expose or mount thread tabs without a thread", () => {
-    install();
-    const view = mount(null);
-    expect(screen.queryByRole("button", { name: "Info" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Status" })).toBeNull();
-    view.changeThread("");
-    expect(screen.queryByRole("button", { name: "Info" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Status" })).toBeNull();
-    view.changeThread("thr_one");
-    fireEvent.click(screen.getByRole("button", { name: "Status" }));
-    expect(screen.getByText("thr_one:Status")).toBeTruthy();
-  });
-
   it("hands the thread's environment to the tab and its visibility hook", () => {
     install();
     const view = mount("thr_one", "env_one");

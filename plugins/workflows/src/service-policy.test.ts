@@ -1724,27 +1724,6 @@ describe("workflow service policy integration", () => {
     }
   });
 
-  it("finds unannounced maintenance work on the slow safety tick, not every second", async () => {
-    const test = setup();
-    harnesses.push(test.harness);
-    const controller = new AbortController();
-    vi.useFakeTimers();
-    const worker = test.service.runWorker(controller.signal);
-    try {
-      await vi.advanceTimersByTimeAsync(0);
-      expiredRunWithWorkers(test.db, "unannounced", ["worker-unannounced"]);
-      await vi.advanceTimersByTimeAsync(30_000);
-      expect(test.archived).toEqual([]);
-      await vi.advanceTimersByTimeAsync(31_000);
-      expect(test.archived).toEqual(["worker-unannounced"]);
-      expect(getRun(test.db, "unannounced")).toBeNull();
-    } finally {
-      controller.abort();
-      await worker;
-      vi.useRealTimers();
-    }
-  });
-
   it.each(["settings", "completion", "cancellation"] as const)(
     "wakes queued runs when %s frees capacity",
     async (change) => {

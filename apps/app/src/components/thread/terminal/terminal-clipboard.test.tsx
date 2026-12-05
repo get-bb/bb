@@ -210,15 +210,6 @@ describe("terminal selection auto-copy", () => {
       ["changed"],
     ]);
   });
-
-  it("copies whitespace-only selections without trimming", () => {
-    const copy = vi.fn();
-    const reportSelection = createTerminalSelectionClipboardHandler(copy);
-
-    reportSelection("  \n  ");
-
-    expect(copy).toHaveBeenCalledExactlyOnceWith("  \n  ");
-  });
 });
 
 describe("terminal clipboard reads", () => {

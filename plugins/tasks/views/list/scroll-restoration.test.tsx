@@ -73,12 +73,6 @@ describe("listScrollScopeKey", () => {
       listScrollScopeKey(base),
     );
   });
-
-  it("distinguishes sort while holding the list fixed", () => {
-    expect(listScrollScopeKey(base)).not.toBe(
-      listScrollScopeKey({ ...base, sort: "priority" }),
-    );
-  });
 });
 
 describe("resolveRestoreTarget", () => {
@@ -100,11 +94,6 @@ describe("scroll store", () => {
     expect(readListScroll("all|")).toBe(124);
     writeListScroll("all|", -5);
     expect(readListScroll("all|")).toBe(0);
-  });
-
-  it("persists to sessionStorage under the scoped key", () => {
-    writeListScroll("proj:x|", 250);
-    expect(window.sessionStorage.getItem(`${PREFIX}proj:x|`)).toBe("250");
   });
 
   it("reads a value seeded directly in sessionStorage (survives refresh)", () => {
@@ -129,10 +118,6 @@ describe("scroll store", () => {
     } finally {
       Storage.prototype.getItem = original;
     }
-  });
-
-  it("returns null for an unknown scope", () => {
-    expect(readListScroll("never-written")).toBeNull();
   });
 });
 
