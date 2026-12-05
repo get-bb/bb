@@ -9,7 +9,7 @@
 @import "tailwindcss/preflight.css" layer(base);
 @import "@astryxdesign/core/reset.css";
 @import "@astryxdesign/core/astryx.css";
-@import "@astryxdesign/theme-neutral/theme.css";
+@import "@bb-box/ui/theme.css";
 @import "tailwindcss/utilities.css" layer(utilities);
 
 @custom-variant dark (&:is(.dark, .dark *));
@@ -894,34 +894,16 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(agents-m
    app and Astryx's components share one set of colours, and light and dark come from the
    tokens' light-dark() pairs and the page's color-scheme. A custom theme (below) sets the
    Astryx tokens themselves from its colour roles, and everything follows.
-   The page is in two layers, as Astryx's elevated app shell: the chrome (rail, sidebar) on the
-   theme's body wash, and the view in front on its surface. */
+   The page is in two layers: the chrome (rail, sidebar) a step of ink into the canvas, BB's
+   sidebar gray (the theme's --bb-sidebar), and the view in front on the canvas. */
 :root,
 [data-astryx-theme] {
   /* Astryx names fonts by role; Settings -> Appearance sets --font-sans and --font-mono. */
   --font-family-body: var(--font-sans);
   --font-family-heading: var(--font-sans);
   --font-family-code: var(--font-mono);
-  /* Dark has three grays, each a clear step from the next: the chrome (Astryx's body, #1b1b1b,
-     which a code block is set into as well), the panel in front of it, and what is raised over
-     the panel (a menu, a popover, the context card, the composer, a message's bubble). Astryx's
-     dark popover is the chrome's near-black, darker than the panel under it, and read as a hole
-     cut in it; its panel (#262626) was a step too near what floats over it. */
-  --color-background-surface: light-dark(#ffffff, #242424);
-  --color-background-popover: light-dark(#ffffff, #303030);
-  /* What is raised is lifted by its shadow, and outlined by one quiet hairline: Astryx's dark
-     shadows carry an inset ring (12% white) inside a border that is already there (10%), and
-     the two together were the brightest line on the screen. */
-  --shadow-low:
-    0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 22%)),
-    0 4px 8px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 30%));
-  --shadow-med:
-    0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 20%)),
-    0 4px 12px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 0%)),
-    0 8px 24px light-dark(oklch(0 0 0 / 0%), oklch(0 0 0 / 36%));
-  --shadow-high:
-    0 4px 6px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 30%)),
-    0 12px 24px light-dark(oklch(0 0 0 / 15%), oklch(0 0 0 / 50%));
+  /* The surfaces, shadows and grays are bb box's theme's (@bb-box/ui, BB's own): one canvas
+     for the view, its cards and its menus, depth a border and BB's flat 2px shadow. */
   /* The focus ring is neutral, as every action in the app is: ink at a little over half
      strength, which is plain on the page, the chrome and a raised card in both themes without
      being the heaviest line beside the thing it rings. */
@@ -938,7 +920,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(agents-m
   --ink: var(--color-text-primary);
   --radius: var(--radius-element);
   --background: var(--canvas);
-  --app-chrome-background: var(--color-background-body);
+  --app-chrome-background: var(--bb-sidebar, var(--color-background-body));
   --toolbar-background: var(--app-chrome-background);
   --toolbar-foreground: var(--foreground);
   --toolbar-border: var(--border);
@@ -968,11 +950,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(agents-m
   /* Fainter than text may be: for a chevron or a pin, glyphs that are not read. */
   --faint: light-dark(#8c8c8c, #787878);
   --icon-muted: var(--color-icon-secondary);
-  /* A message's bubble: a tint of the page in light, the raised step in dark (5% of ink over
-     the dark panel was under a 4% step, and the user's turn nearly disappeared). */
+  /* A message's bubble: a tint of the page, a little stronger in dark, where 5% of ink over the
+     dark canvas nearly disappeared. */
   --message-surface: light-dark(
     color-mix(in oklch, var(--ink) 5%, var(--canvas)),
-    var(--color-background-popover)
+    color-mix(in oklch, var(--ink) 9%, var(--canvas))
   );
   --message-foreground: var(--foreground);
   --message-action: var(--primary);
@@ -1012,11 +994,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(agents-m
   --sidebar-muted-foreground: var(--muted-foreground);
   --sidebar-control-surface: var(--color-overlay-hover);
   --sidebar-row-hover: var(--color-overlay-hover);
-  /* The open row in the sidebar (a thread, a settings page): the page's white in light, the
-     raised gray in dark, where the panel's own gray was too near the chrome to see. */
-  --sidebar-row-active: light-dark(
-    var(--color-background-surface),
-    var(--color-background-popover)
+  /* The open row in the sidebar (a thread, a settings page): BB's open row, a step of ink
+     over the sidebar (the theme's --bb-sidebar-accent). */
+  --sidebar-row-active: var(
+    --bb-sidebar-accent,
+    var(--color-background-surface)
   );
   --sidebar-row-selected: var(--sidebar-row-active);
   /* The open thread's row is a fill and nothing else, in both themes: the surface's own colour

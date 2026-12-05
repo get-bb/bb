@@ -1,5 +1,5 @@
 import { Theme } from "@astryxdesign/core/theme";
-import { neutralTheme } from "@astryxdesign/theme-neutral/built";
+import { bbTheme } from "@bb-box/ui/theme";
 import { RouterProvider } from "@tanstack/react-router";
 import { useEffect } from "react";
 
@@ -23,11 +23,12 @@ export function AppRoot({ router }: { readonly router: AppRouter }) {
       }),
     [],
   );
-  // Astryx's theme: its tokens and components, in the light or dark the app resolved (custom
-  // themes recolour the tokens in index.css).
+  // Astryx with bb box's theme (BB's look, @bb-box/ui), as the shell and every app's page have
+  // it: its tokens and components, in the light or dark the app resolved (custom themes
+  // recolour the tokens in index.css).
   const appearance = useRenderedAppearance();
   return (
-    <Theme theme={neutralTheme} mode={appearance}>
+    <Theme theme={bbTheme} mode={appearance}>
       <AppAtomRegistryProvider>
         <RouterProvider router={router} />
       </AppAtomRegistryProvider>

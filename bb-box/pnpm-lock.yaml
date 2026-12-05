@@ -218,6 +218,9 @@ importers:
       '@bb-box/app-kit':
         specifier: workspace:*
         version: link:../../../packages/app-kit
+      '@bb-box/ui':
+        specifier: workspace:*
+        version: link:../../../packages/ui
       '@dnd-kit/core':
         specifier: ^6.3.1
         version: 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
