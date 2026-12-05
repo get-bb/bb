@@ -11,15 +11,10 @@
  */
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { allowAttribute, frameSandbox } from "../../src/frame.ts";
 import { isPlainPath } from "../../src/plain.ts";
+import { shellTheme, useShellTheme } from "./appearance.ts";
 import {
   api,
   CallFailed,
@@ -65,21 +60,6 @@ export const appAddress = (text: unknown) => {
     return undefined;
   return url.href.slice(url.origin.length);
 };
-
-const darkQuery = "(prefers-color-scheme: dark)";
-/**
- * Light or dark, as the shell draws itself now (it follows the system): what a frame is told in
- * `init` and with `theme` each time it changes, so the app's page draws the same.
- */
-const useShellTheme = () =>
-  useSyncExternalStore(
-    (changed) => {
-      const query = matchMedia(darkQuery);
-      query.addEventListener("change", changed);
-      return () => query.removeEventListener("change", changed);
-    },
-    () => (matchMedia(darkQuery).matches ? "dark" : "light"),
-  );
 
 /** How long the shell waits for a frame to say it has seen `signed-out` before replacing it. */
 const signedOutWaitMs = 1000;
@@ -127,7 +107,14 @@ export function AppFrame({
   onSignedOut: () => void;
 }) {
   // Each build of the frame: where it starts, and a number that makes React make a new one.
-  const [build, setBuild] = useState(() => ({ n: 0, path }));
+  // And the theme its page is first drawn in: on the frame's address, for the page to read
+  // before its first paint (docs/protocol/4-frames.md, "Light and dark"); later changes are
+  // told with `theme`, not by loading the page again.
+  const [build, setBuild] = useState(() => ({
+    n: 0,
+    path,
+    theme: shellTheme(),
+  }));
   const frame = useRef<HTMLIFrameElement>(null);
   const port = useRef<MessagePort | undefined>(undefined);
   const lastPath = useRef(path);
@@ -183,7 +170,11 @@ export function AppFrame({
     loads.current = 0;
     lastPath.current = "/";
     onNavigate(`/a/${app.id}/`, true);
-    setBuild((current) => ({ n: current.n + 1, path: "/" }));
+    setBuild((current) => ({
+      n: current.n + 1,
+      path: "/",
+      theme: shellTheme(),
+    }));
   }, [app.id, onNavigate]);
 
   /**
@@ -248,7 +239,9 @@ export function AppFrame({
         retired.current = frame.current;
         loads.current = 0;
         setBuild((current) =>
-          current.n === n ? { n: n + 1, path: current.path } : current,
+          current.n === n
+            ? { n: n + 1, path: current.path, theme: shellTheme() }
+            : current,
         );
       }
     });
@@ -434,8 +427,8 @@ export function AppFrame({
         sandbox={frameSandbox(window.isSecureContext)}
         allow={allowAttribute}
         // The files are found by path; the app has its whole address (query and fragment too)
-        // from `init`.
-        src={`/apps/${app.id}${build.path.replace(/[?#].*$/, "")}`}
+        // from `init`. The query is the shell's: the theme to draw the first paint in.
+        src={`/apps/${app.id}${build.path.replace(/[?#].*$/, "")}?bb-theme=${build.theme}`}
         onLoad={(event) => {
           if (event.currentTarget === retired.current || isLeaving.current)
             return;

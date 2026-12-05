@@ -144,7 +144,9 @@ createRoot(document.getElementById("root")!).render(
 
 What to know:
 
-- **Light and dark** follow the shell, not the frame's own `prefers-color-scheme`: `useTheme()`
+- **Light and dark** follow the shell (the person's Appearance), not the frame's own
+  `prefers-color-scheme`; for the first paint, `index.html` reads the shell's theme from the
+  frame's address (Machines' does; page 4, "Light and dark"): `useTheme()`
   into `UiProvider`'s `mode`. Draw with the theme's tokens (`var(--color-text-primary)`, ...),
   which are light-dark() pairs, and BB's own for its chrome (`--bb-sidebar`, `--bb-border-seam`,
   `--bb-muted-foreground`, ...). No blue: BB is gray.

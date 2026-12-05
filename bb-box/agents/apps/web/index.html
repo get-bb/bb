@@ -18,9 +18,6 @@
         const LIGHT_BACKGROUND = "#ffffff";
         const DARK_BACKGROUND = "#0a0a0a";
         const CUSTOM_THEMES_STORAGE_KEY = "agents:themes:v1";
-        const THEME_FOLLOW_SYSTEM_STORAGE_KEY = "agents:theme-follow-system";
-        const THEME_APPEARANCE_MODE_STORAGE_KEY =
-          "agents:theme-appearance-mode";
         const THEME_HALVES_STORAGE_KEY = "agents:theme-halves:v1";
         const SPLASH_COLORS = {
           light: {
@@ -188,8 +185,6 @@
           typeof value === "string" &&
           value.trim().length > 0 &&
           value.trim().length <= 48;
-        const isThemePreferenceMode = (value) =>
-          value === "light" || value === "dark" || value === "system";
         const isThemeAppearance = (value) =>
           value === "light" || value === "dark";
         const isStoredCustomTheme = (value) => {
@@ -230,9 +225,15 @@
 
         try {
           const storedTheme = kept.getItem("agents:theme");
-          const prefersDark = window.matchMedia(
-            "(prefers-color-scheme: dark)",
-          ).matches;
+          // agents: light or dark is the shell's (bb box's Appearance), on the frame's address
+          // (src/shellTheme.ts); the system's only outside a frame.
+          const shellTheme = new URLSearchParams(
+            window.location?.search ?? "",
+          ).get("bb-theme");
+          const prefersDark =
+            shellTheme === "dark" ||
+            (shellTheme !== "light" &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
           const themeId = storedTheme ?? "";
           const builtInModes = BUILT_IN_THEME_MODES[themeId] ?? null;
           const customTheme = builtInModes ? null : findCustomTheme(themeId);
@@ -255,25 +256,9 @@
           const isThemed = isKnownTheme && themeModes !== null;
           const baseAppearance = customTheme ? customTheme.appearance : "light";
           const systemMode = prefersDark ? "dark" : "light";
-          const storedAppearanceMode = kept.getItem(
-            THEME_APPEARANCE_MODE_STORAGE_KEY,
-          );
-          const storedFollowSystem = kept.getItem(
-            THEME_FOLLOW_SYSTEM_STORAGE_KEY,
-          );
-          // Mirrors the runtime's getThemePreferenceMode fallback: a bare
-          // "light"/"dark" preference names its own mode.
-          const preferenceMode =
-            theme === "light" || theme === "dark" ? theme : baseAppearance;
-          const appearanceMode = isThemePreferenceMode(storedAppearanceMode)
-            ? storedAppearanceMode
-            : storedFollowSystem === "true"
-              ? "system"
-              : storedFollowSystem === "false"
-                ? preferenceMode
-                : theme === "system"
-                  ? "system"
-                  : preferenceMode;
+          // agents: the mode always follows the shell ("system" here is the shell's light or
+          // dark, above); Agents keeps no mode of its own (src/hooks/useTheme.ts).
+          const appearanceMode = "system";
           // A valid mix half for the wanted appearance takes over: it decides
           // light vs dark even when the base theme cannot render that mode.
           // Mirrors the runtime's halves-aware resolveThemeAppearance.
@@ -407,12 +392,16 @@
           }
           setThemeColor(chromeColor);
         } catch {
-          // Mirror the runtime's storage-failure fallback: follow the OS.
+          // Mirror the runtime's storage-failure fallback: follow the shell, or the OS.
           let prefersDark = true;
           try {
-            prefersDark = window.matchMedia(
-              "(prefers-color-scheme: dark)",
-            ).matches;
+            const shellTheme = new URLSearchParams(
+              window.location?.search ?? "",
+            ).get("bb-theme");
+            prefersDark =
+              shellTheme === "dark" ||
+              (shellTheme !== "light" &&
+                window.matchMedia("(prefers-color-scheme: dark)").matches);
           } catch {
             // Keep the dark default when even matchMedia is unavailable.
           }

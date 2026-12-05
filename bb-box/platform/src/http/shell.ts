@@ -3,7 +3,9 @@
  *
  *   GET    /shell/sign-up?setup=&invitation=   who may sign up now, and `github`: whether one may
  *                                               sign in (and up) with GitHub here
- *   GET    /shell/me                           { me, workspace }
+ *   GET    /shell/me                           { me, workspace, appearance }: appearance is
+ *                                               "light", "dark" or "system" (appearance.ts)
+ *   POST   /shell/appearance  { appearance }   { appearance }: keeps the person's choice
  *   GET    /shell/ways-in                      { password, github, githubOffered }: how one signs
  *                                               in; `github` is { login } or null
  *   DELETE /shell/ways-in/github               disconnects GitHub, unless it is the only way in
@@ -59,6 +61,8 @@ import {
 } from "effect/http";
 import { randomBytes } from "node:crypto";
 import { type App, Apps, usableServers } from "../apps.ts";
+import { appearanceOf, isAppearance, keepAppearance } from "../appearance.ts";
+import { Db } from "../db.ts";
 import { Calls } from "../calls.ts";
 import { boxAppId } from "../box/api.ts";
 import { Installs } from "../installs.ts";
@@ -100,6 +104,7 @@ export const ShellRoutes = HttpRouter.use((router) =>
     const front = yield* FrontDoor;
     const personal = yield* PersonalTokens;
     const oauth = yield* OAuth;
+    const db = yield* Db;
     const shell = shellRoute(settings);
 
     /** The signed-in member, and the refreshed session cookie to send back if there is one. */
@@ -184,7 +189,24 @@ export const ShellRoutes = HttpRouter.use((router) =>
     );
 
     yield* route("GET", "/shell/me", (member) =>
-      Effect.succeed({ me: view(member), workspace: members.workspace() }),
+      Effect.sync(() => ({
+        me: view(member),
+        workspace: members.workspace(),
+        appearance: appearanceOf(db, member.id),
+      })),
+    );
+
+    yield* route("POST", "/shell/appearance", (member, request) =>
+      Effect.gen(function* () {
+        const body = yield* readJson(request);
+        const appearance = isObject(body) ? body["appearance"] : undefined;
+        if (!isAppearance(appearance))
+          return yield* invalidInput(
+            'Send { "appearance": "light" }, "dark" or "system".',
+          );
+        keepAppearance(db, member.id, appearance);
+        return { appearance };
+      }),
     );
 
     // No operation, arguments or member supplied by the page. The normal router checks the

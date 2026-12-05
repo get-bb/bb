@@ -9,6 +9,9 @@
  * - The owner's case: an Agents thread opened by its address and reloaded goes from its
  *   picture of itself loading to the thread in one step, never through an empty sidebar or a
  *   thread without its messages, and never with the new thread's composer ("Ask anything").
+ * - Light or dark is the person's Appearance, the shell's: with Dark chosen and the system
+ *   light, the first frame painted of the shell, of Machines and of an Agents thread reloaded is
+ *   dark (docs/protocol/4-frames.md, "Light and dark").
  *
  * Chromium only: layout shifts are measured with its Layout Instability API, which the other
  * engines do not have, and the rest is the same code in every engine.
@@ -160,6 +163,52 @@ const recordAgents = () => {
   look();
 };
 
+/**
+ * In each document, from its first byte: its background as the first frame painted has it (a
+ * frame's callbacks run before it is painted), and Agents' picture of itself loading's, if it is
+ * there by then.
+ */
+const recordFirstPaint = () => {
+  const look = () => {
+    const root = document.documentElement;
+    if (root === null) return requestAnimationFrame(look);
+    (window as unknown as { firstPaint: unknown }).firstPaint = {
+      root: getComputedStyle(root).backgroundColor,
+      picture:
+        document.getElementById("boot-main") === null
+          ? null
+          : getComputedStyle(document.getElementById("boot-main")!)
+              .backgroundColor,
+    };
+  };
+  requestAnimationFrame(look);
+};
+/** A color as the screen has it (rgb), whatever notation it was written in. */
+const screenColor = (frame: Frame, color: string | null) =>
+  color === null
+    ? null
+    : frame.evaluate((color) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1;
+        const paint = canvas.getContext("2d")!;
+        paint.fillStyle = color;
+        paint.fillRect(0, 0, 1, 1);
+        return paint.getImageData(0, 0, 1, 1).data.slice(0, 3).join(",");
+      }, color);
+/** What the first frame painted of a document had, as the screen has it. */
+const firstPaintOf = async (frame: Frame) => {
+  const seen = (
+    await frame.waitForFunction(
+      () => (window as unknown as { firstPaint?: unknown }).firstPaint,
+    )
+  ).jsonValue() as Promise<{ root: string; picture: string | null }>;
+  const { root, picture } = await seen;
+  return {
+    root: await screenColor(frame, root),
+    picture: await screenColor(frame, picture),
+  };
+};
+
 describe("page loads", () => {
   for (const scheme of ["light", "dark"] as const) {
     test(`the first paint, before any script, is in bb box's colors (${scheme})`, async () => {
@@ -264,5 +313,63 @@ describe("page loads", () => {
       }
     }
     await page.context().close();
+  });
+
+  test("with Dark chosen and the system light, the first paint of the shell, Machines and an Agents thread reloaded is dark", async () => {
+    // Dark as it is settled: the system dark, nothing chosen.
+    const settledPage = await open("dark");
+    await settledPage.goto(`${platform.url}/a/machines/`);
+    const machines = await frameOf(settledPage, "machines");
+    await machines.getByText("Computers", { exact: true }).waitFor();
+    const shell = await background(settledPage.mainFrame(), "html");
+    const machinesPage = await background(machines, "html");
+    await settledPage.goto(`${platform.url}/a/agents/${thread}`);
+    const agents = await frameOf(settledPage, "agents");
+    await agents.locator("[data-message-id]").first().waitFor();
+    const main = await background(agents, '[data-slot="sidebar-inset"]');
+    await settledPage.context().close();
+    expect(shell).not.toBe("255,255,255");
+
+    const chosen = await ada.call("POST", "/shell/appearance", {
+      appearance: "dark",
+    });
+    expect(chosen.status).toBe(200);
+    try {
+      const page = await open("light", recordFirstPaint);
+      await page.goto(`${platform.url}/a/machines/`);
+      expect((await firstPaintOf(page.mainFrame())).root).toBe(shell);
+      const machinesFrame = await frameOf(page, "machines");
+      expect(new URL(machinesFrame.url()).searchParams.get("bb-theme")).toBe(
+        "dark",
+      );
+      expect((await firstPaintOf(machinesFrame)).root).toBe(machinesPage);
+
+      for (const load of [
+        () => page.goto(`${platform.url}/a/agents/${thread}`),
+        () => page.reload(),
+      ]) {
+        await load();
+        expect((await firstPaintOf(page.mainFrame())).root).toBe(shell);
+        const agentsFrame = await frameOf(page, "agents");
+        // From its first paint, Agents' picture of itself loading, dark.
+        expect((await firstPaintOf(agentsFrame)).picture).toBe(main);
+        await agentsFrame.locator("[data-message-id]").first().waitFor();
+        expect(
+          await background(agentsFrame, '[data-slot="sidebar-inset"]'),
+        ).toBe(main);
+      }
+      // Settings shows the choice.
+      await page.goto(`${platform.url}/settings/appearance`);
+      await expect
+        .poll(() =>
+          page
+            .getByRole("radio", { name: "Dark" })
+            .getAttribute("aria-checked"),
+        )
+        .toBe("true");
+      await page.context().close();
+    } finally {
+      await ada.call("POST", "/shell/appearance", { appearance: "system" });
+    }
   });
 });

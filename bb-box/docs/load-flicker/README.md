@@ -21,6 +21,20 @@ enough to be seen. The regression test is `apps/agents/test/load-flicker.test.ts
 | Settings, Members                            | [sheet](settings-light-before.png), [GIF](settings-light-before.gif)                               | [sheet](settings-light-after.png), [GIF](settings-light-after.gif)                               |
 | Machines, then Agents from the rail          | [sheet](rail-machines-to-agents-light-before.png), [GIF](rail-machines-to-agents-light-before.gif) | [sheet](rail-machines-to-agents-light-after.png), [GIF](rail-machines-to-agents-light-after.gif) |
 
+## Dark chosen, the system light
+
+Someone who wants bb box dark on a device that is light. Before "bb box: the shell owns
+Appearance" the only dark there was Agents' own Appearance (recorded with Agents' mode kept dark):
+the shell and Machines stayed light, and Agents drew itself light until it had read its kept
+choice, then dark. After it, Dark is chosen in bb box's Settings, Appearance, and every page is
+dark from its first paint (`--appearance dark --schemes light`).
+
+| Scene                                | Before                                                                                                   | After                                                                                                  |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| An Agents thread's address, reloaded | [sheet](dark-chosen-agents-thread-reload-before.png), [GIF](dark-chosen-agents-thread-reload-before.gif) | [sheet](dark-chosen-agents-thread-reload-after.png), [GIF](dark-chosen-agents-thread-reload-after.gif) |
+| Machines                             | [sheet](dark-chosen-machines-before.png), [GIF](dark-chosen-machines-before.gif)                         | [sheet](dark-chosen-machines-after.png), [GIF](dark-chosen-machines-after.gif)                         |
+| Home                                 | [sheet](dark-chosen-home-cold-before.png), [GIF](dark-chosen-home-cold-before.gif)                       | [sheet](dark-chosen-home-cold-after.png), [GIF](dark-chosen-home-cold-after.gif)                       |
+
 To record them again, with the preview running (`PREVIEW_PORT=21300 node
 --experimental-transform-types test/restyle-preview.ts` in `apps/agents`), in `platform`:
 
