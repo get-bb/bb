@@ -1347,7 +1347,7 @@ const storedEventRowFields = {
 export type StoredEventRow = Pick<
   typeof events.$inferSelect,
   keyof typeof storedEventRowFields
->;
+> & { diagnosticPayloadDeferred?: number };
 
 export type InlineOutputCharLimit = number | null;
 
@@ -1362,10 +1362,27 @@ function storedEventRowFieldsWithInlineOutputLimit(
       };
 }
 
-function storedEventRowSqlFields(maxInlineOutputChars: InlineOutputCharLimit) {
+function storedEventRowSqlFields(
+  maxInlineOutputChars: InlineOutputCharLimit,
+  deferDiagnosticPayloads = false,
+) {
+  const data = storedEventRowFieldsWithInlineOutputLimit(maxInlineOutputChars).data;
+  const defer = sql<number>`CASE
+    WHEN ${events.type} = 'provider/unhandled'
+      AND length(CAST(${events.data} AS BLOB)) > 4096
+    THEN CASE WHEN json_valid(${data}) THEN
+      NOT ${isProviderModelFallbackMessage}
+      AND COALESCE(json_extract(${data}, '$.rawEvent.method') <> 'item/completed', 1)
+      AND json_type(${data}, '$.rawEvent.params') IS NOT NULL
+    ELSE 0 END
+    ELSE 0
+  END`;
   return {
     createdAt: sql<number>`${events.createdAt}`,
-    data: sql<string>`${storedEventRowFieldsWithInlineOutputLimit(maxInlineOutputChars).data}`,
+    data: deferDiagnosticPayloads
+      ? sql<string>`CASE WHEN ${defer} THEN json_remove(${data}, '$.rawEvent.params') ELSE ${data} END`
+      : sql<string>`${data}`,
+    ...(deferDiagnosticPayloads ? { diagnosticPayloadDeferred: defer } : {}),
     id: sql<string>`${events.id}`,
     itemId: sql<string | null>`${events.itemId}`,
     itemKind: sql<StoredEventRow["itemKind"]>`${events.itemKind}`,
@@ -1381,11 +1398,15 @@ function storedEventRowSqlFields(maxInlineOutputChars: InlineOutputCharLimit) {
 
 function storedEventRowAliasedSqlFields(
   maxInlineOutputChars: InlineOutputCharLimit,
+  deferDiagnosticPayloads = false,
 ) {
-  const fields = storedEventRowSqlFields(maxInlineOutputChars);
+  const fields = storedEventRowSqlFields(maxInlineOutputChars, deferDiagnosticPayloads);
   return {
     createdAt: fields.createdAt.as("createdAt"),
     data: fields.data.as("data"),
+    ...(fields.diagnosticPayloadDeferred === undefined
+      ? {}
+      : { diagnosticPayloadDeferred: fields.diagnosticPayloadDeferred.as("diagnosticPayloadDeferred") }),
     id: fields.id.as("id"),
     itemId: fields.itemId.as("itemId"),
     itemKind: fields.itemKind.as("itemKind"),
@@ -1439,6 +1460,7 @@ export interface FindStoredEventRowArgs {
 }
 
 export interface ListStoredEventRowsByParentToolCallIdsArgs {
+  deferDiagnosticPayloads?: boolean;
   excludeDiagnosticEvents?: boolean;
   beforeSequence?: number;
   excludedTurnIds?: readonly string[];
@@ -1553,6 +1575,7 @@ export interface GetLatestStoredConversationOutlineSequenceArgs {
 }
 
 export interface ListStoredTimelineWindowEventRowsArgs {
+  deferDiagnosticPayloads?: boolean;
   excludeDiagnosticEvents?: boolean;
   beforeSequence?: number;
   excludedTypes?: readonly ThreadEventType[];
@@ -2197,7 +2220,7 @@ export function listStoredEventRowsByParentToolCallIds(
 
   return allStoredEventRowsInVariableBatches(db, parentToolCallIds, (batch) =>
     db
-      .select(storedEventRowAliasedSqlFields(args.maxInlineOutputChars))
+      .select(storedEventRowAliasedSqlFields(args.maxInlineOutputChars, args.deferDiagnosticPayloads))
       .from(
         sql`${events} INDEXED BY events_parent_tool_call_thread_parent_sequence_idx`,
       )
@@ -4188,10 +4211,10 @@ export function listStoredTimelineTurnEventRows(
   const excludedTypes = args.excludedTypes ?? [];
   const query = prepareCachedRawStatement<StoredEventRow>(
     db,
-    `events.timelineTurnRows:${args.maxInlineOutputChars}:${hasBeforeSequence}:${args.excludeDiagnosticEvents === true}:${excludedTypes.join(",")}`,
+    `events.timelineTurnRows:${args.maxInlineOutputChars}:${args.deferDiagnosticPayloads === true}:${hasBeforeSequence}:${args.excludeDiagnosticEvents === true}:${excludedTypes.join(",")}`,
     (connection) =>
       connection
-        .select(storedEventRowAliasedSqlFields(args.maxInlineOutputChars))
+        .select(storedEventRowAliasedSqlFields(args.maxInlineOutputChars, args.deferDiagnosticPayloads))
         .from(
           sql`${events} INDEXED BY events_thread_turn_type_item_sequence_idx`,
         )
@@ -4273,10 +4296,10 @@ export function listStoredTimelineThreadWindowEventRows(
   const excludedTypes = args.excludedTypes ?? [];
   return prepareCachedQueryVariant(
     db,
-    `events.timelineThreadWindow:${args.maxInlineOutputChars}:${hasBeforeSequence}:${args.excludeDiagnosticEvents === true}:${excludedTypes.join(",")}`,
+    `events.timelineThreadWindow:${args.maxInlineOutputChars}:${args.deferDiagnosticPayloads === true}:${hasBeforeSequence}:${args.excludeDiagnosticEvents === true}:${excludedTypes.join(",")}`,
     (connection) =>
       connection
-        .select(storedEventRowSqlFields(args.maxInlineOutputChars))
+        .select(storedEventRowSqlFields(args.maxInlineOutputChars, args.deferDiagnosticPayloads))
         .from(
           sql`${events} INDEXED BY events_thread_turn_type_item_sequence_idx`,
         )
