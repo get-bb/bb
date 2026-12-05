@@ -71,7 +71,6 @@ describe("branch option listing across ref changes", () => {
     await ageRefStore(repo);
     expect((await listNames(repo)).remote).toEqual([]);
 
-    // Fetch local main through a named remote to create its first tracking ref.
     await runGit(["remote", "add", "upstream", "."], { cwd: repo });
     await runGit(["fetch", "-q", "upstream"], { cwd: repo });
 
