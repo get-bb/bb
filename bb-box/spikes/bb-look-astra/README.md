@@ -75,6 +75,11 @@ settings, Machines' Computers page and the carried web app's Sidebar, ChatView
 and composer. The spike imports box UI and Astryx, **no BB React components**.
 The small BB mark is the published brand SVG.
 
+In Agents, **Threads** holds threads not filed in a named section. It is a
+peer of **bb box** and **Field notes**, not their heading. All three use the
+same row and collapse independently, following BB’s
+[TopLevelSidebarSection](../../../plugins/thread-list/app/list/TopLevelSidebarSection.tsx).
+
 | BB role               | Astryx mapping / Astra choice                                                                                                                                                                     |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Canvas, ink           | `--color-background-{body,surface,card,popover}` share BB's canvas. Canvas/ink OKLCH lightness: 1/.3211 light, .195/.81 dark, zero chroma. Ink drives primary text and icons.                     |

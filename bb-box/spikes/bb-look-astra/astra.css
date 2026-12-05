@@ -154,10 +154,8 @@ svg {
 .side-head a,
 .side-foot,
 .side-link,
-.project,
 .scope,
 .context,
-.side-label,
 .model,
 .row-meta,
 .change-strip,
@@ -177,9 +175,6 @@ svg {
 .side-content h3 {
   color: var(--subtle);
   padding: 6px 8px;
-}
-.side-label {
-  gap: 0;
 }
 .side-link {
   height: 28px;
@@ -205,10 +200,47 @@ svg {
   background: var(--selected);
   text-decoration: none;
 }
-.project {
-  font-size: 12px;
-  color: var(--subtle);
-  margin: 14px 8px 5px;
+.thread-list {
+  padding-block: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.section-head {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 4px 0 8px;
+  color: var(--color-text-secondary);
+}
+.section-toggle {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 4px;
+  height: 100%;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  font: 400 12px/20px var(--font-family-body);
+  text-align: left;
+  cursor: pointer;
+}
+.section-toggle:focus-visible {
+  outline: 2px solid currentColor;
+}
+.section-threads {
+  margin-top: 4px;
+}
+@media (hover: hover) {
+  .section-head:not(:hover):not(:focus-within)
+    .section-toggle[aria-expanded="true"]
+    svg,
+  .section-head:not(:hover):not(:focus-within) .section-action {
+    opacity: 0;
+  }
 }
 .side-foot {
   margin-top: auto;

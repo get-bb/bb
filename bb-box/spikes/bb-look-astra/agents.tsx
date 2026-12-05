@@ -1,42 +1,89 @@
-import { useState } from "react";
-import { I, IB, SideLink, go } from "./pieces";
-const threads = [
-  "Keep machine names after reconnect",
-  "Check the setup link",
-  "Tighten the install copy",
-  "Follow up on the pairing test",
-  "Review shared computers",
+import { useId, useState } from "react";
+import { I, IB, SideLink, go, type Glyph } from "./pieces";
+
+type SectionThread = { title: string; icon: Glyph; route?: "thread" };
+const sections: { label: string; threads: SectionThread[] }[] = [
+  {
+    label: "Threads",
+    threads: [
+      {
+        title: "Keep machine names after reconnect",
+        icon: "spark",
+        route: "thread",
+      },
+      { title: "Check the setup link", icon: "chat" },
+    ],
+  },
+  {
+    label: "bb box",
+    threads: [
+      { title: "Tighten the install copy", icon: "spark" },
+      { title: "Follow up on the pairing test", icon: "chat" },
+      { title: "Review shared computers", icon: "spark" },
+    ],
+  },
+  {
+    label: "Field notes",
+    threads: [
+      { title: "Summarize this week", icon: "chat" },
+      { title: "Draft release notes", icon: "chat" },
+    ],
+  },
 ];
+
+function ThreadSection({
+  label,
+  threads,
+  current,
+}: {
+  label: string;
+  threads: SectionThread[];
+  current: string;
+}) {
+  const [open, setOpen] = useState(true);
+  const id = useId();
+  return (
+    <section className="thread-section" aria-label={label}>
+      <div className="section-head">
+        <button
+          type="button"
+          className="section-toggle"
+          aria-expanded={open}
+          aria-controls={id}
+          aria-label={`${open ? "Collapse" : "Expand"} ${label} section`}
+          onClick={() => setOpen(!open)}
+        >
+          {label}
+          <I name={open ? "down" : "right"} size={12} />
+        </button>
+        <span className="section-action">
+          <IB
+            icon="plus"
+            label={`New thread in ${label}`}
+            onClick={() => go("new")}
+          />
+        </span>
+      </div>
+      <div className="section-threads" hidden={!open} id={id}>
+        {threads.map(({ title, icon, route }) => (
+          <SideLink
+            key={title}
+            icon={icon}
+            label={title}
+            to={route}
+            selected={route === current}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
 export function ThreadList({ current }: { current: string }) {
   return (
-    <div className="side-content">
-      <div className="side-label">
-        <h3>Threads</h3>
-        <I name="down" size={12} />
-        <span className="grow" />
-        <IB icon="plus" label="Start a new thread" onClick={() => go("new")} />
-      </div>
-      <div className="project">
-        <I name="folder" size={15} />
-        bb box
-        <I name="down" size={12} />
-      </div>
-      {threads.map((title, i) => (
-        <SideLink
-          key={title}
-          icon={i % 2 ? "chat" : "spark"}
-          label={title}
-          selected={!i && current === "thread"}
-          to={!i ? "thread" : undefined}
-        />
+    <div className="side-content thread-list">
+      {sections.map((section) => (
+        <ThreadSection key={section.label} {...section} current={current} />
       ))}
-      <div className="project">
-        <I name="folder" size={15} />
-        Field notes
-        <I name="down" size={12} />
-      </div>
-      <SideLink icon="chat" label="Summarize this week" />
-      <SideLink icon="chat" label="Draft release notes" />
     </div>
   );
 }
