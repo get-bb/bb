@@ -124,6 +124,118 @@ function harness(settlement = true) {
   };
 }
 
+it.each([
+  {
+    scenario: "continuation before settlement",
+    settlesFirst: false,
+    marker: true,
+    startsAgain: true,
+    compactionFailed: false,
+  },
+  {
+    scenario: "continuation after settlement",
+    settlesFirst: true,
+    marker: true,
+    startsAgain: true,
+    compactionFailed: false,
+  },
+  {
+    scenario: "unrelated prompt",
+    settlesFirst: true,
+    marker: false,
+    startsAgain: true,
+    compactionFailed: false,
+  },
+  {
+    scenario: "missing continuation",
+    settlesFirst: true,
+    marker: false,
+    startsAgain: false,
+    compactionFailed: false,
+  },
+  {
+    scenario: "failed compaction",
+    settlesFirst: true,
+    marker: true,
+    startsAgain: true,
+    compactionFailed: true,
+  },
+])(
+  "preserves the Pi abort outcome through $scenario",
+  async ({ settlesFirst, marker, startsAgain, compactionFailed }) => {
+    vi.useFakeTimers();
+    try {
+      const h = harness();
+      const dispatch = h.session.prompt("initial work");
+      await dispatch.consumed;
+      h.event({ type: "agent_start" });
+      h.end("initial", "aborted");
+      h.event({ type: "compaction_start", reason: "manual" });
+      h.event({
+        type: "compaction_end",
+        reason: "manual",
+        aborted: false,
+        willRetry: false,
+        ...(compactionFailed
+          ? { errorMessage: "summary unavailable" }
+          : { result: { summary: "preserved context", tokensBefore: 100 } }),
+      });
+      if (settlesFirst) h.settle("initial", { aborted: true });
+      await vi.advanceTimersByTimeAsync(0);
+      if (startsAgain) {
+        h.event({ type: "agent_start" });
+        h.event({
+          type: "message_start",
+          message: marker
+            ? {
+                role: "custom",
+                customType: "sol-pi-online-context-compact",
+                display: false,
+                content: "Resume the plan",
+              }
+            : { role: "user", content: "Next request" },
+        });
+        h.end("next", "stop");
+        h.settle("next", { aborted: false });
+      }
+      await vi.advanceTimersByTimeAsync(1_001);
+      const outcome = await dispatch.settled;
+      await h.control.deliveryChain;
+      const translator = createPiDeltaTranslator({
+        resolveModelContextWindow: () => null,
+      });
+      const deltas = h.events.flatMap((event) =>
+        translator.translate({
+          jsonrpc: "2.0",
+          method: "sdk/message",
+          params: { threadId: "compaction-recovery", message: event },
+        }),
+      );
+      const interruptionErrors = deltas.filter(
+        (delta) =>
+          delta.kind === "provider.error" &&
+          delta.detail?.includes("Pi run interrupted unexpectedly"),
+      );
+      if (marker && !compactionFailed) {
+        expect(interruptionErrors).toEqual([]);
+        expect(outcome).toEqual({ boundaryDelivered: true });
+      } else {
+        expect(interruptionErrors).toHaveLength(1);
+        expect(outcome?.error).toMatchObject({
+          message: expect.stringContaining("interrupted"),
+        });
+      }
+      if (startsAgain) {
+        expect(
+          deltas.filter((delta) => delta.kind === "turn.boundary").at(-1),
+        ).toMatchObject({ status: "completed" });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
 it("keeps B processing and checkpoints run-local when A delivery is delayed", async () => {
   const h = harness();
   const a = h.session.prompt("A");

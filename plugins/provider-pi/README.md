@@ -81,6 +81,10 @@ variables survive launchers, so pi works behind `cmd.exe` shims (npm, pnpm,
 the Pi installer), Bun's `pi.exe`, and wrappers that start pi as a child
 process, none of which forward extra stdio descriptors.
 
+SoL-Pi can interrupt a run to compact its context. After successful manual
+compaction, the bridge waits up to one second for SoL-Pi to mark the next run
+as a continuation. If the marker does not arrive, bb reports the interruption.
+
 ## Tests
 
 The bridge tests drive `src/bridge/fake-pi-rpc.mjs`, a scripted
