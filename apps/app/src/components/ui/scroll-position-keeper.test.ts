@@ -836,6 +836,25 @@ describe("ScrollPositionKeeper", () => {
     expect(timeline.topOf("row-3")).toBe(before + 10);
   });
 
+  it("runs a single capture and list notification per detached scroll event when layout is unchanged", () => {
+    const timeline = createTimeline(rowsOf(12));
+    timeline.userScrollTo(1_050);
+    const windows: Array<string | undefined> = [];
+    timeline.keeper.registerList({
+      itemAt: () => null,
+      onPositionChange: () => {
+        const position = timeline.keeper.getPosition();
+        windows.push(position.kind === "anchor" ? position.key : undefined);
+      },
+    });
+
+    timeline.userScrollTo(250);
+
+    expect(windows).toEqual(["row-2"]);
+    expect(timeline.layout.scrollTop).toBe(250);
+    expect(timeline.keeper.isAttached()).toBe(false);
+  });
+
   it("corrects a row above the reading row that grows while the lists re-render for a scroll", () => {
     const timeline = createTimeline(rowsOf(10));
     timeline.userScrollTo(450);
