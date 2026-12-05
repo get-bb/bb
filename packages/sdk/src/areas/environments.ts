@@ -82,7 +82,7 @@ export type EnvironmentPathsResult = WorkspaceSearchPathListResponse;
 export type EnvironmentUpdateResult = Environment;
 export interface EnvironmentListArgs {
   environmentProviderId?: string;
-  /** Only environments with this holder: `"user"` or `"plugin:<pluginId>"`. */
+  /** Only environments with this holder: `"user"`, `"plugin:<pluginId>"` or `"thread:<threadId>"`. */
   heldBy?: EnvironmentHolder;
   hostId?: string;
   instanceKey?: string;
@@ -103,19 +103,39 @@ interface EnvironmentCreateBaseArgs {
   projectId: string;
   /** Defaults to the project's default checkout machine. */
   hostId?: string;
-  /** Defaults to the Worktree provider (Personal workspace for the personal project). */
+  /**
+   * Instead of `hostId`: an existing machine, or a new one started from a
+   * machine provider for this environment. Experimental: see docs/api_to_audit.md.
+   */
+  machine?:
+    | { type: "existing"; hostId: string }
+    | { type: "new"; machineProviderId: string; inputs?: JsonValue | null };
+  /**
+   * Defaults to the Worktree provider (Personal workspace for the personal
+   * project). A provider id that starts its own machine is accepted too.
+   */
   provider?: { id: string; inputs?: JsonValue };
   name?: string;
+  /** Resolve once the environment is ready, and throw if it fails. Defaults to false. */
+  wait?: boolean;
+  signal?: AbortSignal;
 }
 /**
  * `hold: "user"` keeps the environment until the user deletes it and lets
  * threads join it. `hold: "plugin"` keeps it for plugin `pluginId`: threads
  * cannot join it, and it loses the hold when that plugin's provider hands it
  * to a new thread from `create`, or when that plugin is disabled or
- * uninstalled.
+ * uninstalled. `hold: "thread"` keeps it for thread `threadId`, the way a
+ * thread keeps the environment it runs in: bb removes it after that thread is
+ * archived or deleted, and a machine started for it belongs to that thread
+ * too. Experimental: see docs/api_to_audit.md.
  */
 export type EnvironmentCreateArgs = EnvironmentCreateBaseArgs &
-  ({ hold: "user" } | { hold: "plugin"; pluginId: string });
+  (
+    | { hold: "user" }
+    | { hold: "plugin"; pluginId: string }
+    | { hold: "thread"; threadId: string }
+  );
 export type EnvironmentCreateResult = Environment;
 export interface EnvironmentDeleteArgs {
   environmentId: string;
@@ -250,19 +270,47 @@ export function createEnvironmentsArea(
     },
     async experimental_create(input) {
       const body = await transport.readJson(
-        transport.api.v1.environments.$post({
-          json: {
-            projectId: input.projectId,
-            ...(input.hostId === undefined ? {} : { hostId: input.hostId }),
-            ...(input.provider === undefined
-              ? {}
-              : { provider: input.provider }),
-            ...(input.name === undefined ? {} : { name: input.name }),
-            heldBy: input.hold === "user" ? "user" : `plugin:${input.pluginId}`,
+        transport.api.v1.environments.$post(
+          {
+            json: {
+              projectId: input.projectId,
+              ...(input.hostId === undefined ? {} : { hostId: input.hostId }),
+              ...(input.machine === undefined
+                ? {}
+                : { machine: input.machine }),
+              ...(input.provider === undefined
+                ? {}
+                : { provider: input.provider }),
+              ...(input.name === undefined ? {} : { name: input.name }),
+              heldBy:
+                input.hold === "user"
+                  ? "user"
+                  : input.hold === "thread"
+                    ? `thread:${input.threadId}`
+                    : `plugin:${input.pluginId}`,
+            },
           },
-        }),
+          ...signalRequestArgs(input.signal),
+        ),
       );
-      return environmentSchema.parse(body);
+      let environment = environmentSchema.parse(body);
+      if (input.wait !== true) return environment;
+      for (;;) {
+        input.signal?.throwIfAborted();
+        if (environment.status === "ready") return environment;
+        if (
+          environment.status === "error" ||
+          environment.status === "destroyed"
+        )
+          throw new Error(
+            environment.statusMessage ?? "Environment creation failed",
+          );
+        await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+        environment = await this.get({
+          environmentId: environment.id,
+          signal: input.signal,
+        });
+      }
     },
     async experimental_cleanup(input) {
       return transport.readJson(

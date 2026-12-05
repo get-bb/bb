@@ -84,6 +84,7 @@ const reservedHost: Awaited<ReturnType<typeof sdk.hosts.experimental_create>> =
     type: "persistent",
     status: "disconnected",
     machineProviderId: "manual",
+    ownerThreadId: null,
     lifecycle: {
       phase: "creating",
       suspendedAt: null,

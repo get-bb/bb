@@ -17,6 +17,11 @@ import {
 } from "@earendil-works/pi-schema";
 import type { ExperimentalHostClient } from "@get-bb/plugin-sdk";
 import {
+  describeThreadEnvironments,
+  listThreadEnvironments,
+  type ThreadEnvironmentSource,
+} from "./thread-environments.js";
+import {
   SAVE_ATTACHMENT_TOOL,
   sizeText,
   type ConversationAttachments,
@@ -75,6 +80,8 @@ export interface MachineToolsArgs {
   waits?(): { unreachableAfterMs?: number; startWithinMs?: number };
   callerEnded?(callId: string): boolean;
   attachments?: ConversationAttachments;
+  threadOf?(conversationId: ConversationId): Promise<string | undefined>;
+  made?: ThreadEnvironmentSource;
 }
 
 export interface MachineTools {
@@ -520,7 +527,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
   const list = defineTool<typeof listParameters>({
     name: "machines",
     description:
-      "List the machines this agent can reach: name, id, whether each is online, and where its home directory is. Call it before the first use of bash, read, write or edit.",
+      "List the machines this agent can reach: name, id, whether each is online, where its home directory is, and whether this thread made it. Call it before the first use of bash, read, write or edit.",
     parameters: listParameters,
     replay: "safe",
     structuredOutputSchema: obj({
@@ -532,11 +539,13 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
           access: str(),
           platform: nullable(str()),
           homeDirectory: nullable(str()),
+          madeByThisThread: bool(),
         }),
       ),
     }),
-    execute: async (_input, _api, context) => {
+    execute: async (_input, api, context) => {
       const found = await machines.list();
+      const ownThreadId = await args.threadOf?.(api.conversationId);
       const described = await Promise.all(
         found.map(async (machine: Machine) => {
           const about = machine.online
@@ -559,6 +568,9 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
             access: describeAccess(machine),
             platform: about?.platform ?? null,
             homeDirectory: about?.homeDirectory ?? null,
+            madeByThisThread:
+              ownThreadId !== undefined &&
+              machine.ownerThreadId === ownThreadId,
           };
         }),
       );
@@ -569,12 +581,49 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
             : described
                 .map(
                   (machine) =>
-                    `${machine.name} (id ${machine.id}): ${machine.online ? "online" : "offline"}, ${machine.access}${machine.platform === null ? "" : `, ${machine.platform}`}${machine.homeDirectory === null ? "" : `, home ${machine.homeDirectory}`}`,
+                    `${machine.name} (id ${machine.id}): ${machine.online ? "online" : "offline"}, ${machine.access}${machine.platform === null ? "" : `, ${machine.platform}`}${machine.homeDirectory === null ? "" : `, home ${machine.homeDirectory}`}${machine.madeByThisThread ? ", made by this thread" : ""}`,
                 )
                 .join("\n"),
         ),
         structuredOutput: { machines: described },
         details: { machines: described },
+      };
+    },
+  });
+
+  const madeParameters = obj({});
+  const made = defineTool<typeof madeParameters>({
+    name: "thread_environments",
+    description:
+      "List what this thread made for itself: the machines it started, and the environments (working copies of projects, such as worktrees) it made on machines, each with its machine, path and state. Use it to find them again, for example after a long conversation.",
+    parameters: madeParameters,
+    replay: "safe",
+    structuredOutputSchema: obj({
+      machines: arr(obj({ id: str(), name: str(), state: str() })),
+      environments: arr(
+        obj({
+          id: str(),
+          name: nullable(str()),
+          provider: nullable(str()),
+          machine: str(),
+          machineId: str(),
+          path: nullable(str()),
+          status: str(),
+        }),
+      ),
+    }),
+    execute: async (_input, api) => {
+      const listed =
+        args.made === undefined
+          ? { machines: [], environments: [] }
+          : await listThreadEnvironments(
+              args.made,
+              await args.threadOf?.(api.conversationId),
+            );
+      return {
+        output: text(describeThreadEnvironments(listed)),
+        structuredOutput: listed,
+        details: listed,
       };
     },
   });
@@ -1039,6 +1088,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
 
   const tools: AgentTool[] = [
     { tool: list as ToolRegistration, presenter: DEFAULT_TOOL_PRESENTER },
+    { tool: made as ToolRegistration, presenter: DEFAULT_TOOL_PRESENTER },
     { tool: bash as ToolRegistration, presenter: commandPresenter },
     { tool: read as ToolRegistration, presenter: readPresenter },
     { tool: write as ToolRegistration, presenter: fileChangePresenter("add") },

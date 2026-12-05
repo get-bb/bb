@@ -813,6 +813,7 @@ describe("bb harness: signing in to model providers", () => {
       "read",
       "save_attachment",
       "skill",
+      "thread_environments",
       "wait",
       "write",
     ]);
@@ -867,6 +868,7 @@ describe("bb harness: signing in to model providers", () => {
       "read",
       "save_attachment",
       "skill",
+      "thread_environments",
       "wait",
       "write",
     ]);
@@ -882,6 +884,7 @@ describe("bb harness: signing in to model providers", () => {
       "read",
       "save_attachment",
       "skill",
+      "thread_environments",
       "wait",
       "write",
     ];

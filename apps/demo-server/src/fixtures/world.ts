@@ -172,6 +172,7 @@ export function hosts(now: number): Host[] {
       type: "persistent",
       status: "connected",
       machineProviderId: null,
+      ownerThreadId: null,
       lifecycle: {
         phase: "active",
         suspendedAt: null,

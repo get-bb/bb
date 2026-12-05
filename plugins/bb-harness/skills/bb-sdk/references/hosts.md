@@ -58,11 +58,12 @@ Returns: `{ directory: string; parent: string | null; entries: { kind: "file" | 
   inputs: unknown;
   key?: string;
   machineProviderId: string;
+  ownerThreadId?: string | null;
   wait?: boolean;
 }
 ```
 
-Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | null; message: string | null; p…`
+Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | n…`
 
 ## hosts.experimental_deleteOldServerCopy
 
@@ -159,7 +160,7 @@ Returns: `{ state: "running"; id: string; hostId: string; provider: string; acti
 }
 ```
 
-Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | null; message: string | null; p…`
+Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | n…`
 
 ## hosts.experimental_reconnect
 
@@ -183,7 +184,7 @@ Returns: `{ command: string; windowsCommand: string; expiresAt: number; hostId: 
 }
 ```
 
-Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | null; message: string | null; p…`
+Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | n…`
 
 ## hosts.experimental_retryCleanup
 
@@ -221,7 +222,7 @@ Returns: `{ state: "running"; id: string; hostId: string; provider: string; acti
 }
 ```
 
-Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | null; message: string | null; p…`
+Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | n…`
 
 ## hosts.get
 
@@ -234,7 +235,7 @@ Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: 
 }
 ```
 
-Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | null; message: string | null; p…`
+Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | n…`
 
 ## hosts.installProviderCli
 
@@ -257,11 +258,12 @@ Returns: `({ type: "started"; provider: string; command: string; } | { type: "ou
 ```ts
 {
   includeCreating?: boolean;
+  ownerThreadId?: string;
   type?: "ephemeral" | "persistent";
 }
 ```
 
-Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | null; message: string | null; p…`
+Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | n…`
 
 ## hosts.pathsExist
 
@@ -325,7 +327,7 @@ Returns: `{ ok: true; progress: "complete" | "in-progress"; }`
 }
 ```
 
-Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | null; message: string | null; p…`
+Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | n…`
 
 ## Types named above
 
@@ -385,6 +387,7 @@ Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: 
 ```ts
 {
   includeCreating?: boolean;
+  ownerThreadId?: string;
   type?: "ephemeral" | "persistent";
 }
 ```
@@ -485,6 +488,7 @@ Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: 
   inputs: unknown;
   key?: string;
   machineProviderId: string;
+  ownerThreadId?: string | null;
   wait?: boolean;
 }
 ```

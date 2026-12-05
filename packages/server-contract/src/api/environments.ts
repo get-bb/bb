@@ -41,6 +41,16 @@ export const createEnvironmentRequestSchema = z
   .object({
     projectId: z.string().min(1),
     hostId: z.string().min(1).optional(),
+    machine: z
+      .discriminatedUnion("type", [
+        z.object({ type: z.literal("existing"), hostId: z.string().min(1) }),
+        z.object({
+          type: z.literal("new"),
+          machineProviderId: z.string().min(1),
+          inputs: jsonValueSchema.nullable().optional(),
+        }),
+      ])
+      .optional(),
     provider: z
       .object({
         id: z.string().min(1),

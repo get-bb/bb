@@ -26,6 +26,7 @@ const desktop: Host = {
   type: "persistent",
   status: "connected",
   machineProviderId: "manual",
+  ownerThreadId: null,
   lifecycle: {
     phase: "active",
     suspendedAt: null,

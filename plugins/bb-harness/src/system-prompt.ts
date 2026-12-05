@@ -36,6 +36,9 @@ const SCRIPTS = `Scripts
 const CHILD_THREADS = `Threads under this one
 To hand a piece of work to another agent, start a thread under this one from a script: \`tools.bb\` with the method \`threads.spawn\` and \`parentThreadId\` set to this thread's own id. bb sends you a message in this thread when that thread finishes, fails or is stuck on a question, with what it said, whether you are working or idle by then. So do not wait for it and do not poll it: go on with other work, or end your turn.`;
 
+const MAKING = `Machines and environments of your own
+A script can start a machine with \`hosts.experimental_create\`, and make a working copy of a project on a machine, such as a worktree, with \`environments.experimental_create\`: run commands at its \`path\`. What you make belongs to this thread: bb removes it after the thread is archived or deleted, and \`thread_environments\` lists it. Remove what you no longer need with \`hosts.delete\` or \`environments.delete\`. The owner, \`hold\` and \`projectId\` default to this thread; to keep one after it, pass \`ownerThreadId: null\` or \`hold: "user"\`.`;
+
 const SKILLS = `Skills
 A skill is a set of instructions for one kind of task: read it before doing that task. \`skill\` with no arguments lists the skills and where the files of each are; with \`name\` it returns one's text, and with \`name\` and \`file\` another of its files. Files marked "${INSTRUCTIONS_ONLY}" are on no machine you can reach: use the text, and do not try to run them. A project's own skills live in .bb/skills of its checkout: pass \`machine\` and \`directory\` to see them.`;
 
@@ -60,6 +63,7 @@ export function systemPromptFor(
     MACHINES,
     mode === "direct" ? null : SCRIPTS,
     mode === "direct" ? null : CHILD_THREADS,
+    mode === "direct" ? null : MAKING,
     SKILLS,
     additions.pluginTools === true ? PLUGIN_TOOLS : null,
     HOW,

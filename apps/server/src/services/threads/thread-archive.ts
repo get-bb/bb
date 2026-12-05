@@ -30,6 +30,7 @@ import {
   archiveUndoGraceKeepsTurnRunning,
 } from "./archive-undo-grace.js";
 import { archiveThreadAndReleaseChildren } from "./thread-ownership.js";
+import { releaseEndedThreadOwnedResources } from "./thread-environment-providers.js";
 import { resolveThreadHostCommandEnvironment } from "./thread-command-environment.js";
 
 interface ArchiveThreadEnvironment {
@@ -95,6 +96,7 @@ function archiveThreadWithLifecycleEffects(
       deps.logger.warn({ error }, "Machine retirement failed"),
     );
   }
+  releaseEndedThreadOwnedResources(deps, archivedThread.id);
   emitPluginThreadArchived(archivedThread);
 
   return archivedThread;

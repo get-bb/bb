@@ -50,8 +50,15 @@ Agreed as later work, in rough order of value.
 - **Attaching an environment to a thread.** A server thread has no diff, terminal or files
   view, and no commit, push or pull request tied to it. The environment calls are reachable
   through the `bb` tool, but nothing binds an environment to the thread.
-- **Machines beyond listing.** Starting a sandbox, asking for a machine, previewing a port.
-  A large piece of work of its own.
+- **Machines and environments of its own.** A script can start a machine
+  (`hosts.experimental_create`) and make an environment of a project on a machine
+  (`environments.experimental_create`, also on a new machine in the same call). The `bb` tool
+  makes the calling thread their owner, bb removes them after the thread is archived or
+  deleted as it does for a thread's own environment, and the `thread_environments`
+  tool lists what the thread made: its machines, and its environments with their machine and
+  path (`bb-harness-thread-made.test.ts`, with stand-in providers). Not done: a
+  first run against a real machine provider, binding one of these environments to the thread
+  (the item above), showing them in the app, asking for a machine, previewing a port.
 - **Timers and schedules.** None, and a timer waking a thread after a restart is unproven.
 - **A to-do list** the person can see.
 - **Approvals.** Full access only. `bash`, `write` and `edit` are refused on a machine capped
@@ -76,7 +83,7 @@ Agreed as later work, in rough order of value.
   work; there is no tool that blocks until a child reports.
 - **Mobile and desktop apps, macOS and Windows.** Only the web app on Linux has been looked at.
 - **The last piece of a command's live output.** It can arrive only with the result: the row's final output is always whole, but the live deltas before it may stop one piece short.
-- **Windows machines.** The tests that run a shell command on a machine use POSIX commands and are skipped on Windows (`command-store.test.ts`, and the command tests of `bb-harness-machines`, `bb-harness-code-mode` and `bb-harness-code-mode-restart`), so `bash` on a Windows machine is unproven. The sign-in files are not owner-only there: Windows has no file mode to set.
+- **Windows machines.** The tests that run a shell command on a machine use POSIX commands and are skipped on Windows (`command-store.test.ts`, and the command tests of `bb-harness-machines`, `bb-harness-code-mode`, `bb-harness-code-mode-restart`, `bb-harness-thread-environments` and `bb-harness-thread-made`), so `bash` on a Windows machine is unproven. The sign-in files are not owner-only there: Windows has no file mode to set.
 - **Deleting a conversation.** pi-durable cannot, so a deleted thread's rows stay in the
   harness file.
 

@@ -165,6 +165,21 @@ export function connectMachine(
         }
         return { ok: true, result: { disposed: true } } as never;
       }
+      if (command.type === "environment.hook.run") {
+        return { ok: true, result: {} } as never;
+      }
+      if (command.type === "environment.attach") {
+        return {
+          ok: true,
+          result: {
+            path: command.path,
+            branchName: null,
+            defaultBranch: "main",
+            isGitRepo: true,
+            isWorktree: true,
+          },
+        } as never;
+      }
       if (command.type !== "plugin.host.call") {
         throw new Error(`Unexpected RPC ${command.type}`);
       }

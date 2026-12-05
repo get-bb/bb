@@ -46,6 +46,7 @@ import {
   acknowledgeInterruptedEnvironmentHookOperation,
   releaseFinishedEnvironmentPreparationOwners,
   environmentHasLiveThreads,
+  environmentHoldIsLive,
   getEnvironment,
   getEnvironmentHookOperation,
   forgetFinishedEnvironmentHookOperations,
@@ -1366,7 +1367,11 @@ async function sweepProviderEnvironmentInSlot(
   }
   const cancelled = row.ownerThreadId !== null && row.teardownStatus !== null;
   if (!cancelled && row.ownerThreadId !== null) return;
-  if (!machineRemoving && row.heldBy !== null && row.teardownStatus === null) {
+  if (
+    !machineRemoving &&
+    environmentHoldIsLive(deps.db, row) &&
+    row.teardownStatus === null
+  ) {
     if (row.retireAt !== null)
       writeEnvironment(deps, environmentId, { retireAt: null });
     return;
@@ -1729,7 +1734,7 @@ export function refreshProviderRetirement(
   const grace = provider.provider.policy.retireGraceMs;
   const retireAt =
     grace === null ||
-    row.heldBy !== null ||
+    environmentHoldIsLive(deps.db, row) ||
     environmentHasLiveThreads(deps.db, environmentId)
       ? null
       : (row.retireAt ?? Date.now() + grace);
@@ -2871,11 +2876,12 @@ export async function advanceEnvironmentProvisioning(
                   record,
                 )
               : row.ownerThreadId === null
-                ? resolveHeldEnvironmentOperationContext(
+                ? await resolveHeldEnvironmentOperationContext(
                     deps,
                     row,
                     record,
                     startingThreadOf(deps, row.id),
+                    signal,
                   )
                 : null);
         } catch (error) {

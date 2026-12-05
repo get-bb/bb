@@ -5765,8 +5765,44 @@ re-enroll an existing machine.
 
 Docs: `backend-machines.md`, `backend-sdk.md`.
 
+`experimental_create({ machineProviderId, inputs, ownerThreadId })` makes the
+machine for a thread: core records the thread on the machine (`Host.ownerThreadId`),
+marks it ephemeral when its provider is, and gives it the lifetime of a machine
+the picker starts for a thread. It stays while that thread is neither archived
+nor deleted (or still has a turn running), a machine still being created is
+cancelled when the thread is archived or deleted, and a created one is removed
+through its provider at once then. Unarchiving does not bring it back.
+`ownerThreadId: null` or absent keeps the machine until it is deleted. It
+refuses a thread that does not exist or is archived or deleted.
+`hosts.list({ ownerThreadId })` returns only the machines made for that thread.
+
+`environments.experimental_create({ ..., hold: "thread", threadId })` makes an
+environment the thread holds (`heldBy: "thread:<threadId>"`) without binding the
+thread to it. The hold counts exactly as a thread's own environment does: while
+the thread is neither archived nor deleted the environment does not retire;
+after that it gets its provider's `retireGraceMs` and is removed, and an
+unarchive inside the grace keeps it. An environment still being created is
+cancelled at archive. Other threads may join it. The same call takes
+`machine: { type: "new", machineProviderId, inputs }` instead of `hostId`, or a
+composition id as `provider.id`, and then starts the machine first, owned by the
+same thread (or standing, with `hold: "user"`), and clones the project there
+when the provider needs its checkout. `wait: true` resolves when the
+environment is ready. `environments.list({ heldBy: "thread:<threadId>" })`
+lists what a thread holds.
+
+Core callers: the bundled bb harness plugin passes the calling thread as
+`ownerThreadId` and as the `thread` holder when a script names neither, fills
+`projectId` with the thread's project, and lists what the thread made (its
+machines and its environments) with its `thread_environments` tool. The
+bundled Modal sandbox plugin counts an owner thread's running turn as use of
+its machine before pausing it.
+
 Before stabilizing, verify creation cancellation through host removal,
 same-host restoration, serialized removal, plugin callers and UI/CLI parity.
+For thread ownership: settle whether machine credentials may create one for
+their own thread, whether a thread-held environment should be restorable like
+a thread's own after removal, and whether `environments.experimental_create`
+with a new machine should report the machine's launch log.
 The enrollment command requires expiry/removal, credential authorization and
 transcript-redaction coverage.
 

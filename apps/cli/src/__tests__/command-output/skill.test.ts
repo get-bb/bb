@@ -430,6 +430,7 @@ describe("bb skill commands", () => {
       type: "persistent",
       status: "connected",
       machineProviderId: null,
+      ownerThreadId: null,
       lifecycle: {
         phase: "active",
         suspendedAt: null,

@@ -38,6 +38,9 @@ describe("bb harness's system prompt", () => {
     for (const mode of ["code-only", "both"] as const) {
       const prompt = systemPromptFor(mode);
       expect(prompt).toContain("`codemode`");
+      expect(prompt).toContain("Machines and environments of your own");
+      expect(prompt).toContain("`hosts.experimental_create`");
+      expect(prompt).toContain("`environments.experimental_create`");
       expect(prompt).toContain("`tools.bb` calls bb itself");
       expect(prompt).toContain("A script survives a restart of the server");
       expect(prompt).toContain(
@@ -79,8 +82,8 @@ describe("bb harness's system prompt", () => {
 
   it("is short", () => {
     expect(systemPromptFor("direct").length).toBeLessThan(1_750);
-    expect(systemPromptFor("code-only").length).toBeLessThan(4_150);
-    expect(systemPromptFor("both").length).toBeLessThan(4_150);
+    expect(systemPromptFor("code-only").length).toBeLessThan(4_700);
+    expect(systemPromptFor("both").length).toBeLessThan(4_700);
   });
 
   it("adds a paragraph on plugin tools only for a thread that has some, and what bb sends as instructions after its own text", () => {

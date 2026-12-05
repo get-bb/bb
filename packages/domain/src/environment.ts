@@ -5,8 +5,29 @@ import { z } from "zod";
 export const environmentHolderSchema = z.union([
   z.literal("user"),
   z.templateLiteral(["plugin:", pluginIdSchema]),
+  z.templateLiteral(["thread:", z.string().min(1)]),
 ]);
 export type EnvironmentHolder = z.infer<typeof environmentHolderSchema>;
+
+export function threadEnvironmentHolder(threadId: string): EnvironmentHolder {
+  return `thread:${threadId}`;
+}
+
+export function environmentHolderThreadId(
+  holder: EnvironmentHolder | null,
+): string | null {
+  return holder !== null && holder.startsWith("thread:")
+    ? holder.slice("thread:".length)
+    : null;
+}
+
+export function environmentHolderPluginId(
+  holder: EnvironmentHolder | null,
+): string | null {
+  return holder !== null && holder.startsWith("plugin:")
+    ? holder.slice("plugin:".length)
+    : null;
+}
 
 export const environmentMachineSelectionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("existing"), hostId: z.string().min(1) }),

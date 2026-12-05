@@ -103,6 +103,15 @@ function supplied(
   ) {
     extra.senderThreadId = ownThreadId;
   }
+  if (
+    method.name === "hosts.experimental_create" &&
+    ownThreadId !== undefined &&
+    isRecord(first) &&
+    first.ownerThreadId === undefined
+  ) {
+    extra.ownerThreadId = ownThreadId;
+  }
+
   if (Object.keys(extra).length === 0) {
     return args;
   }
@@ -110,6 +119,41 @@ function supplied(
     return method.params[0]?.schema.kind === "string" ? args : [extra];
   }
   return isRecord(first) ? [{ ...first, ...extra }, ...args.slice(1)] : args;
+}
+
+const ENVIRONMENT_CREATE = "environments.experimental_create";
+
+async function ownedByThread(
+  method: SdkMethod,
+  args: unknown[],
+  ownThreadId: string | undefined,
+  projectOf: (threadId: string) => Promise<string | undefined>,
+): Promise<unknown[]> {
+  const first = args[0];
+  if (
+    method.name !== ENVIRONMENT_CREATE ||
+    ownThreadId === undefined ||
+    !isRecord(first)
+  ) {
+    return args;
+  }
+  const filled: Record<string, unknown> = { ...first };
+  if (filled.hold === undefined) {
+    filled.hold = "thread";
+  }
+  if (filled.hold === "thread" && filled.threadId === undefined) {
+    filled.threadId = ownThreadId;
+  }
+  if (filled.projectId === undefined) {
+    const projectId = await projectOf(ownThreadId);
+    if (projectId !== undefined) {
+      filled.projectId = projectId;
+    }
+  }
+  if (filled.wait === undefined) {
+    filled.wait = true;
+  }
+  return [filled, ...args.slice(1)];
 }
 
 function errorText(error: unknown): string {
@@ -165,7 +209,29 @@ export function createBbTool(args: BbToolArgs): AgentTool {
           `${method.name} cannot be called from a script. ${method.blocked.reason}`,
         );
       }
-      const given = positional(method, input.args);
+      const given = await ownedByThread(
+        method,
+        positional(method, input.args),
+        ownThreadId,
+        async (threadId) => {
+          const found = toJson(
+            await resolve(
+              sdk,
+              "threads.get",
+            )?.({
+              threadId,
+              signal: context.abortSignal,
+            }),
+          );
+          const projectId =
+            isRecord(found) && isRecord(found.thread)
+              ? found.thread.projectId
+              : isRecord(found)
+                ? found.projectId
+                : undefined;
+          return typeof projectId === "string" ? projectId : undefined;
+        },
+      );
       const problems = validateSdkCall(catalog, method, given);
       if (problems.length > 0) {
         return failed(

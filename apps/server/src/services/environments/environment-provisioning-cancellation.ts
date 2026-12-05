@@ -59,6 +59,7 @@ export function discardPendingCreateForThreadStopInTransaction(
     environment === null ||
     !environment.createPending ||
     environment.heldBy === "user" ||
+    environment.heldBy?.startsWith("thread:") ||
     environment.teardownStatus !== null ||
     hasOtherLiveThreadDependingOnEnvironmentProvision(deps, args)
   )

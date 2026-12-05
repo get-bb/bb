@@ -79,6 +79,7 @@ export const createMachineRequestSchema = z
     machineProviderId: z.string().min(1),
     inputs: jsonValueSchema.nullable(),
     key: z.string().min(1).optional(),
+    ownerThreadId: z.string().min(1).optional(),
   })
   .strict();
 export type CreateMachineRequest = z.infer<typeof createMachineRequestSchema>;
@@ -212,6 +213,7 @@ export type HostProviderCliInstallJobListResponse = z.infer<
 
 export const hostListQuerySchema = z.object({
   includeCreating: z.enum(["true", "false"]).optional(),
+  ownerThreadId: z.string().min(1).optional(),
   type: hostTypeSchema.optional(),
 });
 export type HostListQuery = z.input<typeof hostListQuerySchema>;

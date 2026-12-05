@@ -1219,6 +1219,13 @@
       "when": 1796163942393,
       "tag": "0173_access_credentials",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "6",
+      "when": 1796418755125,
+      "tag": "0174_host_owner_thread",
+      "breakpoints": true
     }
   ]
 }

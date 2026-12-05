@@ -462,7 +462,8 @@ function reuseEnvironmentPlacement(
 }
 
 function refusePluginHeldEnvironment(environment: EnvironmentRow): void {
-  if (environment.heldBy === null || environment.heldBy === "user") return;
+  if (environment.heldBy === null || !environment.heldBy.startsWith("plugin:"))
+    return;
   throw new ApiError(
     409,
     "environment_held",

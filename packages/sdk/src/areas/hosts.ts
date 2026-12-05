@@ -109,8 +109,7 @@ export interface HostProviderCliInstallJobArgs {
   signal?: AbortSignal;
 }
 
-export interface HostProviderCliInstallJobWaitArgs
-  extends HostProviderCliInstallJobArgs {
+export interface HostProviderCliInstallJobWaitArgs extends HostProviderCliInstallJobArgs {
   onJob?: (job: HostProviderCliInstallJob) => void;
 }
 
@@ -124,11 +123,22 @@ export interface HostProviderCliInstallJobsArea {
 
 export interface HostListArgs {
   includeCreating?: boolean;
+  /** Only machines this thread made for itself. Experimental: see docs/api_to_audit.md. */
+  ownerThreadId?: string;
   type?: HostType;
   signal?: AbortSignal;
 }
 
-export interface MachineCreateArgs extends CreateMachineRequest {
+export interface MachineCreateArgs extends Omit<
+  CreateMachineRequest,
+  "ownerThreadId"
+> {
+  /**
+   * The thread this machine is made for. bb removes the machine when that
+   * thread is archived or deleted. `null` or absent: the machine stays until
+   * it is deleted. Experimental: see docs/api_to_audit.md.
+   */
+  ownerThreadId?: string | null;
   wait?: boolean;
   signal?: AbortSignal;
 }
@@ -265,6 +275,10 @@ export function createHostsArea(args: CreateSdkAreaArgs): HostsArea {
               machineProviderId: input.machineProviderId,
               inputs: input.inputs,
               ...(input.key === undefined ? {} : { key: input.key }),
+              ...(input.ownerThreadId === undefined ||
+              input.ownerThreadId === null
+                ? {}
+                : { ownerThreadId: input.ownerThreadId }),
             },
           },
           ...signalRequestArgs(input.signal),
@@ -319,9 +333,8 @@ export function createHostsArea(args: CreateSdkAreaArgs): HostsArea {
       );
     },
     async experimental_deleteOldServerCopy(input) {
-      const jobs = transport.api.v1.hosts[":id"]["old-server-copy"][
-        "delete-jobs"
-      ];
+      const jobs =
+        transport.api.v1.hosts[":id"]["old-server-copy"]["delete-jobs"];
       const read = async (jobId: string): Promise<OldServerCopyDeleteJob> =>
         oldServerCopyDeleteJobResponseSchema.parse(
           await transport.readJson(
@@ -329,9 +342,7 @@ export function createHostsArea(args: CreateSdkAreaArgs): HostsArea {
           ),
         ).job;
       const started = oldServerCopyDeleteJobResponseSchema.parse(
-        await transport.readJson(
-          jobs.$post({ param: { id: input.hostId } }),
-        ),
+        await transport.readJson(jobs.$post({ param: { id: input.hostId } })),
       ).job;
       const job = await waitForJob({
         job: started,
@@ -341,7 +352,9 @@ export function createHostsArea(args: CreateSdkAreaArgs): HostsArea {
       });
       if (job.state === "completed") return { deleted: job.deleted };
       throw new Error(
-        job.state === "failed" ? job.error : "Deleting the old copy did not finish",
+        job.state === "failed"
+          ? job.error
+          : "Deleting the old copy did not finish",
       );
     },
     async directory(input) {
@@ -413,6 +426,9 @@ export function createHostsArea(args: CreateSdkAreaArgs): HostsArea {
                 : {
                     includeCreating: input.includeCreating ? "true" : "false",
                   }),
+              ...(input?.ownerThreadId === undefined
+                ? {}
+                : { ownerThreadId: input.ownerThreadId }),
               ...(input?.type === undefined ? {} : { type: input.type }),
             },
           },

@@ -25,6 +25,7 @@ import {
   dropProjectFolderSchema,
   dropThreadSearchOrderIndex,
   rewindThreadFailureKindColumn,
+  rewindHostOwnerThreadColumn,
   rewindThreadPurgeStartedColumn,
   dropQueuedMessageSourcesAndCompactFirstColumns,
   dropThreadRunStateTables,
@@ -122,6 +123,7 @@ describe.each(["project", "thread", "preference"] as const)(
           dropEnvironmentHoldColumns(db);
           dropThreadSearchOrderIndex(db);
           rewindThreadFailureKindColumn(db);
+          rewindHostOwnerThreadColumn(db);
           rewindThreadPurgeStartedColumn(db);
           dropQueuedMessageSourcesAndCompactFirstColumns(db);
           db.$client

@@ -84,6 +84,18 @@ export default function plugin(bb: BbPluginApi): void {
     client: hostClient,
     machines,
     stops,
+    threadOf: (conversationId) => threadOf(conversationId),
+    made: {
+      machines: (threadId) =>
+        bb.sdk.hosts.list({ ownerThreadId: threadId, includeCreating: true }),
+      environments: (threadId) =>
+        bb.sdk.environments.list({
+          heldBy: `thread:${threadId}`,
+          limit: 100,
+        }),
+      machineName: async (hostId) =>
+        (await bb.sdk.hosts.get({ hostId }).catch(() => null))?.name ?? hostId,
+    },
     log: (message, detail) => {
       log(message, detail);
     },
