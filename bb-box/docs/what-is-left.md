@@ -66,8 +66,15 @@ settle first.
 **Access**
 
 - Roles are owner and member. No admins, no grants per app, no groups.
-- Email and password only: no other sign-in providers, no password reset, no
-  verified email.
+- Email and password, and GitHub when its OAuth app is set: no other sign-in
+  providers, no password reset, no verified email. GitHub's verified email is
+  used only to make an account; who a person is, there, is their GitHub user id.
+- A person who signed up with GitHub has no password and cannot set one, so
+  GitHub stays their only way in. GitHub works only from the public address
+  (`BB_BOX_URL`), the one its OAuth app sends people back to; a name in
+  `BB_BOX_HOSTS` gets a sentence pointing there.
+- Organisations and teams on GitHub decide nothing: an account still needs the
+  setup link or an invitation.
 - A workspace's owner cannot see a member's private threads.
 
 **Isolation**

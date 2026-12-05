@@ -35,6 +35,7 @@ exit code 1. The same code, built, is in the npm package
 | A proxy in front | `BB_BOX_TRUST_PROXY=1`: every request comes through a proxy on this machine that puts the caller's address last in `X-Forwarded-For` (`tailscale serve`, Caddy, nginx with `$proxy_add_x_forwarded_for`) | `0`: the connection's address counts             |
 | Apps             | `BB_BOX_APPS`, a folder of app folders                                                                                                                                                                   | `bb-box/apps/`; in the package, its bundled apps |
 | A build's time   | `BB_BOX_BUILD_SECONDS`: how long the build of an app's version may take in all (protocol page 1, "Building on the box")                                                                                  | `600`                                            |
+| GitHub sign-in   | `BB_BOX_GITHUB_CLIENT_ID` and `BB_BOX_GITHUB_CLIENT_SECRET`, both or neither: a GitHub OAuth app's (below, "Signing in with GitHub")                                                                     | off                                              |
 
 - The public address is the `iss` of every token, and its scheme decides whether the session
   cookie is `Secure`. Backends always reach the platform at `http://127.0.0.1:<port>`.
@@ -55,7 +56,8 @@ exit code 1. The same code, built, is in the npm package
   remembered; every body in within 30
   seconds (an ndjson publish: a line every 30 seconds; an open route over 1 MB: a byte every 30
   seconds, 10 minutes in all); input checked in at most 500,000 steps; 10
-  sign-in attempts a minute per address and email.
+  sign-in attempts a minute per address and email, and 10 starts of a sign-in with GitHub a
+  minute per address.
 - Nothing a request contains may stop the platform: the front door's handlers, and every
   callback they leave, run inside one boundary (`shield` in `src/live/front.ts`) that logs and
   ends that request.
@@ -74,6 +76,41 @@ exit code 1. The same code, built, is in the npm package
   seconds past its time, the platform kills the group itself), and one that dies takes it along
   before the backend is started again.
 
+## Signing in with GitHub
+
+With `BB_BOX_GITHUB_CLIENT_ID` and `BB_BOX_GITHUB_CLIENT_SECRET` set (one alone is refused at
+start), the sign-in card has "Continue with GitHub", and the start prints the callback address
+to give GitHub: `<BB_BOX_URL>/shell/auth/callback/github`.
+
+- **Who gets in** is decided by `admit` in `src/gate.ts`, as for a password: with the setup link
+  the first person becomes the owner, with an invitation a member (the invitation is spent), and
+  with neither a GitHub account nobody here has is refused with the sentence a sign-up without
+  an invitation gets, leaving no account and no session. A returning person is signed in.
+- **The trip.** The card posts to `/shell/auth/sign-in/github` with the link's header
+  (`bb-setup` or `bb-invitation`), from the public address only. Better Auth makes the trip's
+  state: a random name, sent to GitHub and back, and a row in `platform.sqlite` (ten minutes)
+  holding the code verifier and what the platform added to it, the setup token's or the
+  invitation's hash (`addOAuthServerContext` in `src/auth.ts`), with a signed cookie naming it
+  in the browser. GitHub's return, `GET /shell/auth/callback/github`, must bring the name and
+  the cookie; the row is spent then. A return nobody started, one from another browser, or one
+  used twice ends on the shell with "This sign-in with GitHub was not started here, or was
+  already used. Start again." No token is in any address, and the browser cannot change what
+  the state holds.
+- **Who a person is** is their GitHub user id. An account is never joined to a GitHub account
+  because the emails match (emails are not verified here): when GitHub's email is already an
+  account's, the person is told to sign in with the password and connect GitHub in Settings.
+  The email an account is made with is GitHub's primary one if verified, else another verified
+  one; with none verified, no account is made (and the link is not spent), though such a GitHub
+  account can be connected to an account and then signs in to it.
+- **Settings** has a Sign-in section: connect GitHub (`POST /shell/auth/link/github`, the same
+  trip, for the signed-in person), and disconnect it (`DELETE /shell/ways-in/github`) while a
+  password is left. A GitHub account connected to one person cannot be connected to another.
+- **Every return ends on the shell**: signed in, or at `/?github=<code>` (`/settings?github=` for
+  a connection), whose sentence (`src/refusals.ts`) the page shows and takes out of the address.
+- GitHub's tokens are kept by Better Auth, encrypted, and not used after sign-in. Removing a
+  member deletes their GitHub connection with the account, so they cannot come back that way
+  without a new invitation.
+
 ## Addresses
 
 | Address                                                                 | What                                                                                            |
@@ -82,6 +119,7 @@ exit code 1. The same code, built, is in the npm package
 | `/apps/<app-id>/<path>`                                                 | An app's frontend files, sandboxed (page 4)                                                     |
 | `/icons/<app-id>`                                                       | An app's icon, served as its files are (page 1)                                                 |
 | `/shell/...`                                                            | The shell's own calls, with the session cookie, from the shell's origin only                    |
+| `/shell/auth/...`                                                       | Sign-up, sign-in and sign-out (`src/http/auth.ts` lists each), GitHub's among them when set     |
 | `/shell/tokens`, `/shell/tokens/<id>`                                   | A person's own tokens: list, make, end; never with a token (page 2)                             |
 | `/api/w/<workspace>/<api>/<operation>`                                  | The router (page 2), with a frame token, a token that acts as a person or a backend's           |
 | `/api/w/<workspace>/app.bb.box/<operation>`                             | The platform's own API, answered in process (page 2, `src/box/`)                                |
@@ -105,8 +143,10 @@ exit code 1. The same code, built, is in the npm package
 - `src/main.ts` starts it; `src/server.ts` puts the layers together; `src/lock.ts` claims the
   data directory (`platform.lock`: one platform per directory; a lock whose process is gone is
   taken over).
-- `src/auth.ts` Better Auth, on a connection of its own; `src/gate.ts` who may make an account,
-  decided inside Better Auth's user creation; `src/members.ts` the workspace, members and
+- `src/auth.ts` Better Auth, on a connection of its own, with GitHub when it is set;
+  `src/gate.ts` who may make an account, decided inside Better Auth's user creation, for a
+  password and for GitHub alike; `src/refusals.ts` the sentences a sign-up or a sign-in with
+  GitHub is refused with, which the shell shows too; `src/members.ts` the workspace, members and
   invitations; `src/access.ts` the one place that ends everything a member has open.
 - `src/keys.ts`, `src/jwt.ts` the signing key and tokens.
 - `src/apps.ts`, `src/schema.ts` loading and checking apps (page 1); `src/backends.ts`,
@@ -151,3 +191,9 @@ Chromium 1255 and Firefox 1572 (`playwright-core install`), and WebKit build 231
 playwright-core 1.61.1. WebKit on Linux is Playwright's WebKit, not Safari. On an Ubuntu without
 WebKit's libraries, `test/webkit-libs.sh` fetches them into `~/.cache/bb-box-webkit-libs`
 without root.
+
+GitHub is stood in for by a local server (`test/github.ts`: its authorize page, the code's
+exchange, the user and their emails). A platform started with `github` (test/platform.ts) runs
+`test/fixtures/github.ts`, a test-only entry point that sends the platform's requests to
+github.com and api.github.com there; a browser test sends the browser's there with a route.
+The package has no setting that moves GitHub.

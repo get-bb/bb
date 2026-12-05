@@ -39,6 +39,10 @@ Open http://127.0.0.1:4500/setup/<token> to make the owner's account.
   without `BB_BOX_TRUST_PROXY`).
   Use https: on plain http on a name that is not loopback, browsers hold some things back, and
   the platform says so as it starts.
+- **Sign in with GitHub**: start it with `BB_BOX_GITHUB_CLIENT_ID` and
+  `BB_BOX_GITHUB_CLIENT_SECRET` of a GitHub OAuth app whose callback is
+  `<BB_BOX_URL>/shell/auth/callback/github` (one app per server: it has one callback). The
+  setup link and invitations still decide who gets in; the package's README has the steps.
 - **Do Code**: open Do Code, start a thread, send a message. Everyone sees a shared thread and
   the reply as it is written. With no model, an echo model answers `You said: ...`.
 - **A real model**: sign in to one in Do Code's settings (Models), or start it with
