@@ -1,4 +1,4 @@
-import { environments } from "@bb/db";
+import { environments, getHost, updateHost } from "@bb/db";
 import { threadEnvironmentHolder, type EnvironmentStatus } from "@bb/domain";
 import {
   hostDaemonServerWsMessageSchema,
@@ -9,9 +9,13 @@ import {
   threadResponseSchema,
 } from "@bb/server-contract";
 import { eq } from "drizzle-orm";
-import { describe, expect, it, vi } from "vitest";
+import { makeWorkspaceStatus } from "bb-plugin-bb--git/testing";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setPluginMachineProviderBridge } from "../../src/services/plugins/plugin-machine-provider-registry.js";
 import { onDaemonSocketMessage } from "../../src/ws/daemon-protocol.js";
+import { installGitPluginWithHost } from "../helpers/git-plugin.js";
 import { readJson } from "../helpers/json.js";
+import { installMachineProvider } from "../helpers/machine-provider.js";
 import { createMockHubSocket } from "../helpers/mock-hub-socket.js";
 import {
   seedEnvironment,
@@ -19,12 +23,12 @@ import {
   seedProjectWithSource,
   seedThread,
 } from "../helpers/seed.js";
-import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
+import {
+  startTestServer,
+  withTestHarness,
+  type TestAppHarness,
+} from "../helpers/test-app.js";
 
-/**
- * A thread whose agent runs on the bb server: it runs in no environment, and
- * the worktrees it makes are held by it.
- */
 function seedServerThread(harness: TestAppHarness, hostId: string) {
   const { host, session } = seedHostSession(harness.deps, { id: hostId });
   const { project } = seedProjectWithSource(harness.deps, { hostId: host.id });
@@ -83,7 +87,109 @@ function changedMessages(socket: { messages: string[] }): unknown[] {
     .filter((message) => message.type === "changed");
 }
 
+afterEach(() => {
+  setPluginMachineProviderBridge(undefined);
+});
+
 describe("a thread's work environments", () => {
+  it("runs no git read on a paused machine, and does not resume it, when a client asks for the status of worktrees on it", async () => {
+    const server = await startTestServer();
+    try {
+      const { host, session, project, thread } = seedServerThread(
+        server,
+        "host-work-envs-paused",
+      );
+      const held = {
+        hostId: host.id,
+        projectId: project.id,
+        threadId: thread.id,
+      };
+      const readWhileRunning = makeHeldEnvironment(server, {
+        ...held,
+        path: "/tmp/work-env-running",
+        createdAt: 1_000,
+      });
+      const ready = makeHeldEnvironment(server, {
+        ...held,
+        path: "/tmp/work-env-ready",
+        createdAt: 2_000,
+      });
+      const starting = makeHeldEnvironment(server, {
+        ...held,
+        path: "/tmp/work-env-starting",
+        createdAt: 3_000,
+        status: "provisioning",
+      });
+      const responder = await installGitPluginWithHost(server, {
+        hostId: host.id,
+        sessionId: session.id,
+        reads: {
+          status: makeWorkspaceStatus(),
+          diff: {
+            diff: "",
+            files: "",
+            mergeBaseRef: null,
+            shortstat: "",
+            truncated: false,
+          },
+        },
+        handleOther: ({ command }) => {
+          throw new Error(`unexpected host command ${command.type}`);
+        },
+      });
+      const readStatus = async (keys: string[]) => {
+        const response = await server.app.request(
+          "/api/v1/plugins/bb--git/rpc/status",
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ keys }),
+          },
+        );
+        expect(response.status).toBe(200);
+        const body = (await readJson(response)) as {
+          result: Record<string, { outcome: string }>;
+        };
+        return Object.fromEntries(
+          Object.entries(body.result).map(([key, row]) => [key, row.outcome]),
+        );
+      };
+
+      await expect(readStatus([readWhileRunning.id])).resolves.toEqual({
+        [readWhileRunning.id]: "available",
+      });
+      const gitReadsOnMachine = () =>
+        responder.requests.filter(
+          (request) => request.command.type === "plugin.host.call",
+        ).length;
+      const readsWhileRunning = gitReadsOnMachine();
+      expect(readsWhileRunning).toBeGreaterThan(0);
+
+      const resume = vi.fn(async () => ({ resource: { id: "restored" } }));
+      installMachineProvider({
+        resume,
+        suspend: async () => ({ resource: { id: "saved" } }),
+      });
+      updateHost(server.db, server.hub, host.id, {
+        machineProviderId: "test-machine",
+        phase: "suspended",
+        resource: { id: "saved" },
+        suspendedAt: 1,
+      });
+
+      await expect(readStatus([ready.id, starting.id])).resolves.toEqual({
+        [ready.id]: "failed",
+        [starting.id]: "failed",
+      });
+      expect(gitReadsOnMachine()).toBe(readsWhileRunning);
+      expect(resume).not.toHaveBeenCalled();
+      expect(getHost(server.db, host.id)?.phase).toBe("suspended");
+      responder.unregister();
+    } finally {
+      await server.close();
+    }
+  });
+
   it("lists the environments a thread made, the newest ready one first, on the thread and on the thread list", async () => {
     await withTestHarness(async (harness) => {
       const { host, project, thread } = seedServerThread(
