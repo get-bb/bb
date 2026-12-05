@@ -26,6 +26,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
 import { ThreadTimelineNavigationProvider } from "@/components/thread/timeline/ThreadTimelineNavigationContext";
 import { pluginSdkAppImplementation } from "./plugin-sdk-app-impl";
+import { resetNativeShellForTests } from "./native-shell/native-shell";
+import {
+  getPublicNativeShell,
+  useNativeShellSafeArea,
+} from "./native-shell/native-shell-api";
 import { AppNavigationHostProvider } from "./app-navigation-host";
 import { RouteNavigationProvider } from "@/components/ui/app-route-anchor";
 import { ThreadTitleMentionResourcesProvider } from "@/components/thread/ThreadTitleMentions";
@@ -558,4 +563,20 @@ describe("application approval management", () => {
       expect(store.list()).toEqual([]);
     },
   );
+});
+
+describe("plugin SDK native shell", () => {
+  it("serves core's own native shell reader and safe-area hook", () => {
+    expect(pluginSdkAppImplementation.experimental_getNativeShell).toBe(
+      getPublicNativeShell,
+    );
+    expect(pluginSdkAppImplementation.experimental_useNativeShellSafeArea).toBe(
+      useNativeShellSafeArea,
+    );
+  });
+
+  it("reports no shell in a browser or bb Desktop", () => {
+    resetNativeShellForTests();
+    expect(pluginSdkAppImplementation.experimental_getNativeShell()).toBeNull();
+  });
 });
