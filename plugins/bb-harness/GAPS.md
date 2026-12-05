@@ -39,7 +39,12 @@ Agreed as later work, in rough order of value.
 - **Compaction at rest.** Only the threshold is ported (400,000 tokens on a window of 1M or
   more, `src/compact-at.ts`). Do Code also summarises a large thread about ten minutes after it
   goes quiet, while the provider's cache is still warm. Compaction on request is missing too.
-- **Web search.** No tool for it.
+- **Web search: what is left.** `web_search` is built (`src/web-search.ts`). Not built: reading
+  one page the agent names (a fetch tool); searching with an API key sign-in to OpenAI or
+  Anthropic (only their subscriptions, as in Do Code; it would take a route per provider for its
+  API's own search tool and a test of each); showing a search's cost in bb (pi-durable counts it
+  in the conversation's ledger and its tokens reach bb's thread usage, but bb's usage has no
+  cost). The Claude route sends a fixed Claude Code version that will need raising by hand.
 - **A tool for plugins' CLI commands** (`bb <name> ...`). The `bb` tool reaches SDK methods
   only, and a plugin's CLI runs through `POST /plugins/:id/cli`, which is not one. Memory and
   MCP connectors exist in bb only as plugin CLIs, so they wait on this. Read from the 27 bundled
@@ -96,6 +101,9 @@ Agreed as later work, in rough order of value.
 
 ## Open decisions
 
+- Whether Exa's free search is the last resort by default, as built: it sends the query to a
+  third party with no account.
+- Whether a search may use an API key sign-in to OpenAI or Anthropic (see web search above).
 - Whether a script's SDK calls, and the threads an agent starts, are attributed to the thread
   and not to the plugin (a generic caller-thread header, about 30 core lines).
 - The default tool mode: scripts only, as built, or scripts and direct calls.

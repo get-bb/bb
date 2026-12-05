@@ -1,6 +1,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { OAuthCredential } from "@earendil-works/pi-ai";
+import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
+import { createProvider } from "@earendil-works/pi-ai/models";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -116,5 +119,57 @@ describe("the models bb harness offers", () => {
     expect(
       models.contextWindowOf({ provider: "anthropic", modelId: "gone" }),
     ).toBeNull();
+  });
+
+  it("gives web search a sign-in through the path the model requests take, renewed when it has run out, and none of a kind the provider does not take", async () => {
+    const renewed: OAuthCredential = {
+      type: "oauth",
+      access: "fresh-access",
+      refresh: "fresh-refresh",
+      expires: Date.now() + 3_600_000,
+    };
+    const refreshed: string[] = [];
+    const subscription = createProvider({
+      id: "anthropic",
+      name: "Anthropic",
+      baseUrl: "http://127.0.0.1:9/never",
+      auth: {
+        oauth: {
+          name: "Claude subscription",
+          isSubscription: true,
+          login: async () => {
+            throw new Error("no login here");
+          },
+          refresh: async (credential) => {
+            refreshed.push(credential.refresh);
+            return renewed;
+          },
+          toAuth: async (credential) => ({ apiKey: credential.access }),
+        },
+      },
+      models: [],
+      api: anthropicMessagesApi(),
+    });
+    const models = createAgentModels({
+      echo: createEchoModels().models,
+      offerEcho: () => false,
+      providers: () => [subscription, openaiCodexProvider()],
+      store,
+    });
+    expect(await models.credentialFor("anthropic")).toBeUndefined();
+    expect(await models.credentialFor("nowhere")).toBeUndefined();
+    await store.put("anthropic", {
+      type: "oauth",
+      access: "old-access",
+      refresh: "old-refresh",
+      expires: Date.now() - 1_000,
+    });
+    expect(await models.credentialFor("anthropic")).toEqual(renewed);
+    expect(refreshed).toEqual(["old-refresh"]);
+    expect(await store.read("anthropic")).toEqual(renewed);
+    expect(await models.credentialFor("anthropic")).toEqual(renewed);
+    expect(refreshed).toEqual(["old-refresh"]);
+    await store.put("openai-codex", { type: "api_key", key: "sk-test" });
+    expect(await models.credentialFor("openai-codex")).toBeUndefined();
   });
 });

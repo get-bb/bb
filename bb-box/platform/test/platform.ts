@@ -271,6 +271,11 @@ export interface StartOptions {
     readonly clientId: string;
     readonly clientSecret: string;
   };
+  /**
+   * Where MCP clients' documents are published instead of their https addresses (the test-only
+   * entry point fixtures/oauth.ts): `<url>/<host><path>`.
+   */
+  readonly clientMetadata?: string;
   readonly dataDir?: string;
   readonly apps?: string;
   readonly env?: Record<string, string>;
@@ -404,6 +409,9 @@ export async function startPlatform(
             BB_BOX_GITHUB_CLIENT_ID: options.github.clientId,
             BB_BOX_GITHUB_CLIENT_SECRET: options.github.clientSecret,
           }),
+      ...(options.clientMetadata === undefined
+        ? {}
+        : { BB_BOX_TEST_CLIENT_METADATA: options.clientMetadata }),
       ...options.env,
     };
     // npx and the shell it starts the command with do not pass a signal on: the package's
@@ -417,7 +425,9 @@ export async function startPlatform(
                 ? fixture("deadlines.ts")
                 : options.github
                   ? fixture("github.ts")
-                  : main,
+                  : options.clientMetadata
+                    ? fixture("oauth.ts")
+                    : main,
               "--port",
               String(port),
             ],

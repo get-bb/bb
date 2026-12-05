@@ -815,6 +815,7 @@ describe("bb harness: signing in to model providers", () => {
       "skill",
       "thread_environments",
       "wait",
+      "web_search",
       "write",
     ]);
     for (const name of ["bash", "read", "write", "edit"]) {
@@ -870,6 +871,7 @@ describe("bb harness: signing in to model providers", () => {
       "skill",
       "thread_environments",
       "wait",
+      "web_search",
       "write",
     ]);
     const modes = {
@@ -886,6 +888,7 @@ describe("bb harness: signing in to model providers", () => {
       "skill",
       "thread_environments",
       "wait",
+      "web_search",
       "write",
     ];
     expect(modes["code-only"].tools).toEqual(["codemode"]);

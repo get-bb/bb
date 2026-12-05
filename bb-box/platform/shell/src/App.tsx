@@ -1,7 +1,6 @@
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
@@ -26,7 +25,6 @@ import {
   useState,
   type FormEvent,
   type InputHTMLAttributes,
-  type ReactNode,
 } from "react";
 import {
   api,
@@ -43,6 +41,9 @@ import {
 import { refusalOf } from "../../src/refusals.ts";
 import { AppFrame, tellFramesSignedOut } from "./AppFrame.tsx";
 import { AppsSection } from "./Apps.tsx";
+import { ApprovePage, approveInPath } from "./Approve.tsx";
+import { CardPage } from "./Card.tsx";
+import { ClientsSection } from "./Clients.tsx";
 import { whileShown } from "./held.ts";
 import { GithubIcon } from "./icons.tsx";
 import { TokensSection } from "./Tokens.tsx";
@@ -108,6 +109,8 @@ export function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [githubNotice] = useState(takeGitHubNotice);
+  /** An MCP client's question this page was opened to answer, if it was. */
+  const [approving] = useState(approveInPath);
 
   const load = useCallback(async () => {
     try {
@@ -133,6 +136,20 @@ export function App() {
 
   if (failure !== undefined) return <PageError message={failure} />;
   if (me === undefined) return null;
+  if (approving !== undefined)
+    return (
+      <ApprovePage
+        id={approving}
+        me={me}
+        signIn={
+          <SignedOut
+            onSignedIn={signedIn}
+            githubNotice={githubNotice}
+            back={`/approve/${approving}`}
+          />
+        }
+      />
+    );
   if (me === null)
     return <SignedOut onSignedIn={signedIn} githubNotice={githubNotice} />;
   return (
@@ -141,19 +158,6 @@ export function App() {
       githubNotice={githubNotice}
       onSignedOut={() => setMe(null)}
     />
-  );
-}
-
-/** A page before the workspace: one small card on the body wash, as Do Code's sign-in. */
-function CardPage({ children }: { children: ReactNode }) {
-  return (
-    <main className="card-page">
-      <div className="card-page-inner">
-        <Card width="100%" maxWidth={400} padding={6} elevation="low">
-          {children}
-        </Card>
-      </div>
-    </main>
   );
 }
 
@@ -168,10 +172,16 @@ function PageError({ message }: { message: string }) {
 function SignedOut({
   onSignedIn,
   githubNotice,
+  back,
 }: {
   onSignedIn: () => Promise<void>;
   /** Why the trip to GitHub this page came back from did not sign the person in. */
   githubNotice: string | undefined;
+  /**
+   * The page that asks about an MCP client, when sign-in is on the way there: a trip to GitHub
+   * comes back to it.
+   */
+  back?: string;
 }) {
   const [link] = useState(linkInPath);
   const [notice] = useState(signedOutNotice);
@@ -231,7 +241,7 @@ function SignedOut({
     setError(undefined);
     setLeaving(true);
     try {
-      const { url } = await api.github("sign-in", link);
+      const { url } = await api.github("sign-in", link, back);
       location.assign(url);
     } catch (failure) {
       setError(messageOf(failure));
@@ -282,6 +292,18 @@ function SignedOut({
       <Heading level={1} justify="center">
         {title}
       </Heading>
+      {back !== undefined && state.signUp === "closed" && (
+        <Text
+          as="p"
+          type="body"
+          color="secondary"
+          display="block"
+          justify="center"
+          className="lead"
+        >
+          An MCP client asks to connect. Sign in to answer it.
+        </Text>
+      )}
       {state.signUp === "setup" && (
         <Text
           as="p"
@@ -546,7 +568,7 @@ function Workspace({
 
 /**
  * bb box's own settings: one page of sections, each a component of its own with its heading.
- * Members and Tokens for everyone; Apps for the owner only.
+ * Members, Tokens and MCP clients for everyone; Apps for the owner only.
  */
 function SettingsPage({
   me,
@@ -574,6 +596,7 @@ function SettingsPage({
       )}
       <SignInSection notice={githubNotice} onSignedOut={onSignedOut} />
       <TokensSection me={me} onSignedOut={onSignedOut} />
+      <ClientsSection me={me} onSignedOut={onSignedOut} />
     </Page>
   );
 }

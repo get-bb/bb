@@ -8,7 +8,9 @@
  * and, when a GitHub OAuth app is set (settings.ts), these three:
  *
  *   POST /shell/auth/sign-in/github     headers `bb-setup` or `bb-invitation`, as a sign-up's;
- *                                       answers { url }: GitHub's page to send the browser to
+ *                                       answers { url }: GitHub's page to send the browser to.
+ *                                       Body { back }, optional: the page that asks about an
+ *                                       MCP client (`/approve/<id>`) to come back to
  *   POST /shell/auth/link/github        signed in: the same, to connect GitHub to the account
  *   GET  /shell/auth/callback/github    where GitHub sends the browser back
  *
@@ -17,8 +19,9 @@
  * the browser sent and cannot be told who the client is by `X-Forwarded-For`. The body of a
  * GitHub start is made here too: a browser cannot add to it (an id token, data to carry).
  *
- * A return from GitHub always ends on a redirect to the shell: signed in, or with `?github=<code>`
- * (refusals.ts) for the shell to say why not, whatever Better Auth answered.
+ * A return from GitHub always ends on a redirect to the shell (to `/`, Settings, or the page that
+ * asks about an MCP client it started from): signed in, or with `?github=<code>` (refusals.ts)
+ * for the shell to say why not, whatever Better Auth answered.
  */
 import { Effect } from "effect";
 import {
@@ -82,6 +85,9 @@ const fromBetterAuth: Record<string, RefusalCode> = {
   no_callback_url: "not_started_here",
   access_denied: "cancelled",
 };
+/** The shell's page that asks a person about an MCP client (oauth.ts): `/approve/<id>`. */
+const approvePage = /^\/approve\/[A-Za-z0-9_-]{43}$/;
+
 const codeFor = (error: string): RefusalCode =>
   isRefusalCode(error) ? error : (fromBetterAuth[error] ?? "failed");
 
@@ -231,7 +237,19 @@ export const AuthRoutes = HttpRouter.use((router) =>
           clientIpHeader,
           clientAddress(request, settings.trustProxy),
         );
-        const back = `${settings.publicUrl}${kind === "link" ? "/settings" : "/"}`;
+        // A sign-in started on the page that asks about an MCP client goes back to that page.
+        const sent = yield* Effect.result(readBody(request));
+        const asked =
+          kind === "sign-in" && sent._tag === "Success"
+            ? json(sent.success)["back"]
+            : undefined;
+        const back = `${settings.publicUrl}${
+          kind === "link"
+            ? "/settings"
+            : typeof asked === "string" && approvePage.test(asked)
+              ? asked
+              : "/"
+        }`;
         const response = yield* Effect.promise(() =>
           auth.handler(
             new Request(
@@ -294,8 +312,9 @@ export const AuthRoutes = HttpRouter.use((router) =>
         return `${settings.publicUrl}/?github=failed`;
       }
       const page =
-        url.origin === settings.publicUrl && url.pathname === "/settings"
-          ? "/settings"
+        url.origin === settings.publicUrl &&
+        (url.pathname === "/settings" || approvePage.test(url.pathname))
+          ? url.pathname
           : "/";
       const error = url.searchParams.get("error");
       return error === null

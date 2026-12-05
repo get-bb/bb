@@ -29,6 +29,7 @@ interface TestSeam {
   startWithinMs?: number;
   opening?: () => void;
   opened?: (harness: { fail(error: unknown): void }) => void;
+  fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
 export function testSeam(): TestSeam {

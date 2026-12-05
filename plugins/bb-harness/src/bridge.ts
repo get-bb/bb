@@ -111,7 +111,10 @@ function promptText(input: TurnStartParams["input"]): string {
 function toRunView(view: ConversationView): RunView {
   const live = (view.docs["pi.live"] ?? {}) as RunView["live"];
   const usage = view.docs["pi.usage"] as
-    | { models?: RunView["usageByModel"] }
+    | {
+        models?: RunView["usageByModel"];
+        tools?: RunView["usageByModel"];
+      }
     | undefined;
   const inbox = view.docs["pi.inbox"] as
     | { items?: RunView["waiting"] }
@@ -119,7 +122,15 @@ function toRunView(view: ConversationView): RunView {
   return {
     entries: view.entries as unknown as RunView["entries"],
     live,
-    usageByModel: usage?.models ?? {},
+    usageByModel: {
+      ...usage?.models,
+      ...Object.fromEntries(
+        Object.entries(usage?.tools ?? {}).map(([tool, spent]) => [
+          `tool:${tool}`,
+          spent,
+        ]),
+      ),
+    },
     waiting: inbox?.items ?? [],
   };
 }

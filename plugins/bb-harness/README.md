@@ -20,6 +20,19 @@ file, `harness.sqlite` in the plugin's data directory on the server, holds every
 thread's conversation, and a turn cut off by a server restart carries on from
 it.
 
+## Web search
+
+`web_search({ query })` runs in the server and needs no machine. It tries, in
+order, and uses the first that answers (each within 60 seconds): a ChatGPT
+subscription sign-in (the Codex endpoint's own search, with `gpt-6-luna`), a
+Claude subscription sign-in (Anthropic's search tool, with `claude-haiku-5-5`),
+an OpenRouter sign-in (OpenRouter's `web` plugin, with
+`anthropic/claude-haiku-5.5`), then Exa's free search, which needs no account
+and sends the query to Exa. When all fail it says what each said. A
+subscription's token is renewed first if it has run out, the way a model
+request renews it. What a search spent is returned with its result, so it is
+counted in the thread's usage.
+
 ## Signing in
 
 Settings → Plugins → bb harness → Model sign-ins. Sign in to a model provider
