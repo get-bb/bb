@@ -98,9 +98,8 @@ function ArchiveHarness({ threadId }: { threadId: string }) {
       const previous = queryClient.getQueryData<SeedThread>(
         threadQueryKey(threadId),
       );
-      queryClient.setQueryData<SeedThread>(
-        threadQueryKey(threadId),
-        (thread) => (thread ? { ...thread, archivedAt: ARCHIVED_AT } : thread),
+      queryClient.setQueryData<SeedThread>(threadQueryKey(threadId), (thread) =>
+        thread ? { ...thread, archivedAt: ARCHIVED_AT } : thread,
       );
       return { previous };
     },

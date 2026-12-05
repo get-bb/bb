@@ -34,13 +34,15 @@ describe("tab-scoped selection storage", () => {
   it("keeps session persistence when local storage writes fail", () => {
     const storage = selectionStorage();
     const original = Storage.prototype.setItem;
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(
-      function (this: Storage, key, value) {
-        if (this === window.localStorage)
-          throw new DOMException("Full", "QuotaExceededError");
-        original.call(this, key, value);
-      },
-    );
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key,
+      value,
+    ) {
+      if (this === window.localStorage)
+        throw new DOMException("Full", "QuotaExceededError");
+      original.call(this, key, value);
+    });
     expect(() => storage.setItem("selection", "mine")).not.toThrow();
     expect(selectionStorage().getItem("selection", "fallback")).toBe("mine");
   });

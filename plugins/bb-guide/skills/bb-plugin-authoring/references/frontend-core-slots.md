@@ -213,7 +213,7 @@ Slot props contracts (versioned, additive-only):
   thread action tabs.
   Experimental: see `docs/api_to_audit.md`.
 - `experimental_environmentProviderInputs` → `{ projectId, target, value,
-onChange }` — the control the New Thread environment picker renders beside
+  onChange }` — the control the New Thread environment picker renders beside
   one of this plugin's environment providers while it is selected, for the
   provider's declared `inputs` (backend-events.md). Registration:
   `{ environmentProviderId, component }`. `projectId` is null in projectless
@@ -260,7 +260,7 @@ onChange }` — the control the New Thread environment picker renders beside
   `app.experimental_sidebarFooter.register({ kind: "action", ... })` so actions
   and disclosures share one surface.
 - `experimental_sidebarNavigation` → `{ isCompactViewport, placement,
-experimental_Original }` — draws the sidebar navigation. Registration:
+  experimental_Original }` — draws the sidebar navigation. Registration:
   `{ id, title, description?, placement?, component, headerComponent? }`,
   where `placement` is `"rail"` or `"list"` (the default). The optional
   `headerComponent` receives `{ width, controlSize, isCompactViewport }` and
@@ -292,7 +292,7 @@ experimental_Original }` — draws the sidebar navigation. Registration:
   extension selects and "Open with" never lists; it shows only files the
   plugin opens with `opener`. `source` is
   `{ kind: "workspace" | "host" | "thread-storage", threadId, environmentId,
-projectId, experimental_hostId? }` (nullable fields). The optional host ID
+  projectId, experimental_hostId? }` (nullable fields). The optional host ID
   selects a project-backed workspace host and persists in opener-tab parameters.
   The `path` follows the source (workspace:
   worktree-relative; host: absolute; thread-storage: storage-relative).

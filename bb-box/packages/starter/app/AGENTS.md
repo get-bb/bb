@@ -47,7 +47,7 @@ Each app on a box has its own id and its own API name. Change these together:
    The platform has already checked who is calling, that they hold the permission, and that the
    input fits its schema. `caller` has `id`, `name`, `email` and `role` (`owner` or `member`).
    What is left is the app's own rules: to refuse, `throw new AppError("Name", "A sentence for
-the person.")` with a name the operation declares (`NotYours`, `Gone`).
+   the person.")` with a name the operation declares (`NotYours`, `Gone`).
 3. If it changes something others see, publish it on the topic (`tell` in `server.js`), and say
    in `api.json` what the event holds.
 4. Call it from the page: `await notes.call("name", input)`. A refusal rejects with an error

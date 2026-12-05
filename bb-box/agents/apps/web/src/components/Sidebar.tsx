@@ -3963,9 +3963,8 @@ export default function Sidebar() {
               return { outcome, threadRef };
             }),
           );
-          const snoozedThreadRefs = outcomes.flatMap(
-            ({ outcome, threadRef }) =>
-              outcome.status === "success" ? [threadRef] : [],
+          const snoozedThreadRefs = outcomes.flatMap(({ outcome, threadRef }) =>
+            outcome.status === "success" ? [threadRef] : [],
           );
           const failures = outcomes.flatMap(({ outcome }) =>
             outcome.status === "failure" ? [outcome.error] : [],

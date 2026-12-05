@@ -194,7 +194,7 @@ deltas and owns every timeline invariant:
   (codex), or by a bridge-chosen `key.channel` (`assistant`, `thinking-2`)
   plus `key.parentRef` for anonymous streams (claude, pi, acp).
   `item.textDelta { key, channel: agentMessage | reasoningText |
-reasoningSummary | plan, text }` synthesizes the channel's `item/started`
+  reasoningSummary | plan, text }` synthesizes the channel's `item/started`
   on first sight and accumulates; `item.textClose { key, channel, text? }`
   settles with the provider-final `text` or, absent that, the accumulated
   stream (a whitespace-only stream completes nothing), and releases the
@@ -316,8 +316,8 @@ The current grammar (`grammarVersions: [3, 3]`) includes:
   option the provider later changes itself is not forced back.
 - **`provider/recovery`** is a bridge → runtime _notification_ beside
   `session/replaced`, not a delta: `{ threadId?, kind: sessionArchived |
-authRequired | restartRecommended | staleTurn | rateLimited, message,
-retryable }`. The runtime acts on the kind and never matches error text.
+  authRequired | restartRecommended | staleTurn | rateLimited, message,
+  retryable }`. The runtime acts on the kind and never matches error text.
   See "Recovery hints" below for the actions and the carrier.
 
 The assembler builds every core kind: `fileRead`, `search`,
@@ -485,7 +485,7 @@ it:
    so follow-up input can steer into that turn; a prompt the provider never
    took must not open a turn, and stopping after it was taken must settle the
    turn even if no output arrived. Settlement rides `turn.boundary
-{ status }`; a boundary with `claimIfIdle: true` owns a turn only when
+   { status }`; a boundary with `claimIfIdle: true` owns a turn only when
    accepted input is pending, so a provider-terminal fallback signal on an
    idle thread settles nothing. A prompt the provider handles without doing
    work (claude `/clear`) still produces a `turn.open` + `turn.boundary`
@@ -610,7 +610,7 @@ content.
    it, and for no other item, so the flag is the capability; there is no
    handshake field. The bridge answers once the provider accepted the stop
    and settles the item through its normal notification (`taskStatus:
-"stopped"`); the request does not settle it. Omit the flag when the
+   "stopped"`); the request does not settle it. Omit the flag when the
    provider has no per-task stop, and core hides the Stop control.
 
 ## Ordering guarantees

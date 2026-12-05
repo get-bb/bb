@@ -475,9 +475,11 @@ export async function acquireLock(
       };
     } catch (error) {
       await unlink(claim).catch(() => {});
-      if (
-        !(error instanceof Error && "code" in error && error.code === "EEXIST")
-      )
+      if (!(
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "EEXIST"
+      ))
         throw error;
     }
     let stale = false;

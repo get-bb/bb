@@ -534,8 +534,9 @@ describe("raw routes", () => {
 
   test("a call straight to the backend without BB-Caller is refused", async () => {
     const port = Number(
-      (platform.output().match(/\[hello\] ready on 127\.0\.0\.1:(\d+)/) ??
-        [])[1],
+      (
+        platform.output().match(/\[hello\] ready on 127\.0\.0\.1:(\d+)/) ?? []
+      )[1],
     );
     const direct = await raw(port, "GET", "/bb/raw/echo/ticks", {
       host: `127.0.0.1:${port}`,

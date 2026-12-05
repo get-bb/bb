@@ -682,7 +682,7 @@ Decided as it was built:
   taken out, blank lines left out, and a line longer than 2,000 characters
   cut. The platform's own output has each line too, as `[<id> build] ...`.
 - **To a push,** as `remote:` lines as it prints them, framed by `Building
-Jot version 3.` and `Jot version 3 is built.`, before the sentence a push
+  Jot version 3.` and `Jot version 3 is built.`, before the sentence a push
   ended with before. While a build prints nothing, git's own keepalive
   (`receive.keepAlive`, set to 5 seconds) goes out on the push's answer, and
   no deadline of the platform's applies to that answer: tested through a

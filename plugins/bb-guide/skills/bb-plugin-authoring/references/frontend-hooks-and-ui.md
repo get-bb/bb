@@ -43,7 +43,7 @@ Hooks:
   package name does not share the original's state. `renderSlot` returns its
   `pluginId` option, `test-plugin` by default.
 - `experimental_useQuestionFormHost()` → `{ density, promptShownAbove,
-shortcuts, actionShortcuts, registerChoiceHandler, registerActionHandler }`
+  shortcuts, actionShortcuts, registerChoiceHandler, registerActionHandler }`
   in a `pendingInteraction` component. In a parent's Active child threads
   card: `"compact"` and the question the card shows; elsewhere `"default"`
   and null. Then answer shortcuts by
@@ -51,9 +51,9 @@ shortcuts, actionShortcuts, registerChoiceHandler, registerActionHandler }`
   fire in text fields inside `data-question-form`), and handlers for both.
   bb's own and the registry's `question-form` use it.
 - `useBbNavigate()` → `{ toThread(id, options?), toProject(id), toPluginPanel(path, { subPath?, replace?, experimental_search? }?),
-toCompose({ initialPrompt?, focusPrompt?, split? }?), openUrl(url), experimental_openFilePreview(options),
-experimental_openFileExternally(options), experimental_openTerminal({ terminalId }), experimental_toSettings(target?),
-experimental_toPluginManagement(pluginId), experimental_threadHref(id, options?), experimental_settingsHref(target?) }`; see [frontend-navigation.md](frontend-navigation.md).
+  toCompose({ initialPrompt?, focusPrompt?, split? }?), openUrl(url), experimental_openFilePreview(options),
+  experimental_openFileExternally(options), experimental_openTerminal({ terminalId }), experimental_toSettings(target?),
+  experimental_toPluginManagement(pluginId), experimental_threadHref(id, options?), experimental_settingsHref(target?) }`; see [frontend-navigation.md](frontend-navigation.md).
   `toCompose` opens the root compose screen; pass `initialPrompt` (a string or `ComposerInsertPart[]`, as `insert()` takes)
   to seed an empty draft (`experimental_replacePrompt: true` replaces one with text), `focusPrompt: true` to focus it, and `split: true` to open it beside the caller.
   Open side-panel tabs with the [panel controller](#panel-controller).
@@ -126,7 +126,7 @@ experimental_toPluginManagement(pluginId), experimental_threadHref(id, options?)
     shows its usual error toast. The queued-message and sent-message editors
     reject.
   - `setSelection({ projectId?, environment?, providerId?, model?,
-reasoningLevel?, serviceTier?, permissionMode? })` sets the pickers as if
+    reasoningLevel?, serviceTier?, permissionMode? })` sets the pickers as if
     picked by hand and resolves with the settled selection; omitted fields keep
     their current values. It rejects in a
     queued-message editor. `onSubmitted(listener)` observes successful local
@@ -196,7 +196,7 @@ composer.insert("Please summarize this.", { at: "end", block: true });
 Composer customizations:
 
 - Register with `app.composer.customize({ id, scopes?, actions?, experimental_popups?, plusMenu?,
-sendMenu?, banners?, richText? })`. Omitted `scopes` means all thread,
+  sendMenu?, banners?, richText? })`. Omitted `scopes` means all thread,
   queued-message, new-thread and threads composers.
 - `actions` and `banners` are plugin React components. `useComposer()` inside
   them is bound to the composer that mounted the component. Actions render
@@ -256,9 +256,9 @@ and follow-up composers.
   responsive-overlay, drawer, hooks) into `components/ui/` etc., and writes a `components.json`
   whose `@bb` registry is pinned to the release tag matching the running
   BB. Import via the `@/*` alias: `import { Button } from
-"@/components/ui/button"` (tsconfig maps it; `bb plugin build` reads it).
+  "@/components/ui/button"` (tsconfig maps it; `bb plugin build` reads it).
 - Add more with stock shadcn tooling: `npx shadcn add @bb/select
-@bb/table` — the BB registry carries the full stock set (~46 items:
+  @bb/table` — the BB registry carries the full stock set (~46 items:
   accordion, alert-dialog, calendar, chart, command, form, sheet, table,
   …), generated from the BB app's own component source, so vendored code is
   version-matched to your BB by construction. Edit the copies freely; they

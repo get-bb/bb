@@ -97,8 +97,10 @@ export class RuntimeThreadIdentityRegistry {
       return undefined;
     }
 
-    for (const [bbThreadId, mappedProviderThreadId] of this
-      .threadToProviderThread) {
+    for (const [
+      bbThreadId,
+      mappedProviderThreadId,
+    ] of this.threadToProviderThread) {
       if (
         mappedProviderThreadId === args.providerThreadId &&
         args.providerState.threadIds.has(bbThreadId)
@@ -129,8 +131,10 @@ export class RuntimeThreadIdentityRegistry {
 
     const lookupId = args.sourceThreadId || args.eventThreadId;
     if (lookupId) {
-      for (const [bbThreadId, providerThreadId] of this
-        .threadToProviderThread) {
+      for (const [
+        bbThreadId,
+        providerThreadId,
+      ] of this.threadToProviderThread) {
         if (
           providerThreadId === lookupId &&
           args.providerState.threadIds.has(bbThreadId)

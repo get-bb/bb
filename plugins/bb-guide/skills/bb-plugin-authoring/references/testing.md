@@ -286,7 +286,7 @@ arbitration. Use a live loop for those host boundaries.
   handler stats, and the CLI command; `bb plugin logs <id> -f` follows
   `bb.log` output and the plugin's failures, with stacks. Use `--json` only when live help lists that option.
 - Exercise wire surfaces directly: `curl -X POST -H "content-type:
-application/json" -d '{}' <server>/api/v1/plugins/<id>/rpc/<method>`,
+  application/json" -d '{}' <server>/api/v1/plugins/<id>/rpc/<method>`,
   `bb <command> …` for the CLI, `bb plugin run <id> …` as the explicit form.
 - Keep pure logic in plain functions/modules so it is unit-testable without
   a bb server; the factory file should mostly wire registrations.

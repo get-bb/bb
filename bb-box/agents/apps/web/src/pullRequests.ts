@@ -57,9 +57,8 @@ export const pullRequestTrackedAt = (pr: PullRequestFact): string =>
   iso(pr.trackedAt ?? pr.updatedAt);
 
 /** Who tracked it: a person linked it, or the agent's tools did. */
-export const pullRequestTrackedBy = (
-  pr: PullRequestFact,
-): "manual" | "agent" => (pr.trackedBy === "user" ? "manual" : "agent");
+export const pullRequestTrackedBy = (pr: PullRequestFact): "manual" | "agent" =>
+  pr.trackedBy === "user" ? "manual" : "agent";
 
 const reads = new WeakMap<PullRequestFact, PullRequestRead | null>();
 

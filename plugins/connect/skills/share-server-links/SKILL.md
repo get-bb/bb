@@ -16,7 +16,7 @@ host, and the command resolves the thread's host automatically.
    localhost URL and mention `bb connect on`. Don't turn it on or sign in
    yourself unless the user asks.
 2. From the thread that started the HTTP server, run `bb connect expose
-<port>`. It prints that host's share URL. Use `--host <name-or-id>` only
+   <port>`. It prints that host's share URL. Use `--host <name-or-id>` only
    when you intentionally need another enrolled host; outside a thread,
    sharing defaults to the machine running the bb server.
 3. Give the returned URL to the user as a markdown link. It works for viewers
