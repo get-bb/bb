@@ -424,6 +424,55 @@ describe("provider retry policy", () => {
 });
 
 describe("provider retry plugin", () => {
+  it("queues one Codex startup retry against the original request", async () => {
+    const host = createHost([]);
+    await plugin(host.bb);
+    try {
+      const timeout = failure({
+        errorInfo: {
+          category: "unknown",
+          providerCode: "codex_thread_start_timeout",
+          httpStatusCode: null,
+        },
+        turnId: null,
+        inputAccepted: false,
+        rateLimits: null,
+      });
+      const before = Date.now();
+      for (const event of [
+        { ...timeout, inputAccepted: true },
+        { ...timeout, turnId: "already-started" },
+        timeout,
+        { ...timeout, attemptNumber: 2 },
+      ]) {
+        expect(
+          (await host.harness.behavior.emitThreadEvent("turn.failed", event))
+            .errors,
+        ).toEqual([]);
+      }
+
+      expect(host.retries).toEqual([
+        {
+          threadId: THREAD_ID,
+          turnRequestId: REQUEST_ID,
+          sendAt: expect.any(Number),
+          reason: "Retrying Codex startup",
+        },
+      ]);
+      expect(host.retries[0]?.sendAt).toBeGreaterThanOrEqual(before + 5_000);
+      expect(host.retries[0]?.sendAt).toBeLessThan(Date.now() + 10_000);
+      expect(
+        await host.harness.behavior.callRpc("decision.get", {
+          threadId: THREAD_ID,
+        }),
+      ).toMatchObject({
+        decision: { kind: "decline", reason: "attempts-exhausted" },
+      });
+    } finally {
+      await host.harness.dispose();
+    }
+  });
+
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW_MS);
