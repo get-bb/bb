@@ -1435,6 +1435,18 @@ export function joinSuite(engine: Engine, lane?: Lane) {
       async () => {
         await app(bea).getByTestId("sidebar-new-thread").click();
         await app(bea).getByText("What should we work on?").waitFor();
+        // She has no computer to work on: where a new thread works says so, and offers Machines.
+        const where = app(bea).locator("[data-where-hint]").first();
+        await expect
+          .poll(() => where.innerText(), { timeout: 30_000 })
+          .toContain("No computer");
+        await where.click();
+        const connect = app(bea).locator("[data-where-connect]");
+        await connect.waitFor({ timeout: 30_000 });
+        expect(await connect.innerText()).toContain("Connect a computer");
+        expect(await app(bea).locator("[data-where-none]").count()).toBe(0);
+        await bea.page.keyboard.press("Escape");
+        await connect.waitFor({ state: "hidden", timeout: 30_000 });
         stall.on();
         await send(
           bea,

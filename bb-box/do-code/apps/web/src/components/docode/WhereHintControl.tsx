@@ -2,7 +2,9 @@
 // under the message box that says a project and a computer, or "Agent decides". It offers the
 // person's computers (`machines.list`, read again when Machines says one changed) and the
 // projects their threads worked on lately. A computer picked puts the thread on it with its
-// first message; a project is a hint for the model (doCodeWhere.ts).
+// first message; a project is a hint for the model (doCodeWhere.ts). A person with no computer
+// to work on (none paired or shared, or only the server's own where it is turned off) is told
+// so, "No computer", and offered Machines' page to connect one.
 import { CheckIcon, LaptopIcon, MapPinIcon, SparklesIcon } from "~/lib/icons";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
@@ -36,6 +38,7 @@ import { useComputersSeen } from "../../state/computers";
 import { useThreadShells } from "../../state/entities";
 import { useApiQuery } from "./api";
 import { computerNote, type Machine } from "./MachinesModel";
+import { openComputers } from "./openComputers";
 import { usePeopleOwnThreads } from "./people/hooks";
 import { usePeople } from "./people/store";
 import { RepositoryTile } from "./RepositoryTile";
@@ -109,11 +112,19 @@ export function WhereHintChin() {
 function WhereHintControl() {
   const size = useMediaQuery("max-sm") ? "xs" : "sm";
   const kept = useWhereHint();
-  const machines = useWhereMachines();
+  const listed = useWhereMachines();
+  // One where nothing runs (the server's own, turned off) is not offered.
+  const machines = useMemo(
+    () => listed?.filter((machine) => machine.off === undefined),
+    [listed],
+  );
   const computers = useMemo<ReadonlyArray<WhereComputer> | undefined>(
     () => machines?.map((machine) => ({ id: machine.id, name: machine.name })),
     [machines],
   );
+  // Known to have none: nothing to decide, and where to get one.
+  const none = computers !== undefined && computers.length === 0;
+  const pair = openComputers();
   // Under each computer, whose it is where it is not hers, and whether it is offline (as
   // Machines' page and the thread's card say).
   const people = usePeople();
@@ -145,7 +156,8 @@ function WhereHintControl() {
   );
   const now = Date.now();
   const choose = (next: WhereHint | null) => writeWhereHint(next);
-  const label = where === null ? "Agent decides" : whereLabel(where);
+  const label =
+    where !== null ? whereLabel(where) : none ? "No computer" : "Agent decides";
   const [menuOpen, setMenuOpen] = useState(false);
   return (
     <ChoiceMenu
@@ -174,7 +186,7 @@ function WhereHintControl() {
             />
           ) : null}
           {where === null ? (
-            <span data-composer-control-label>Agent decides</span>
+            <span data-composer-control-label>{label}</span>
           ) : (
             <>
               {where.repository !== undefined ? (
@@ -304,21 +316,37 @@ function WhereHintControl() {
               },
             ]
           : []),
-        {
-          kind: "actions",
-          id: "none",
-          actions: [
-            {
+        none
+          ? {
+              kind: "actions",
               id: "none",
-              attributes: { "data-where-none": "" },
-              onClick: () => choose(null),
-              icon: SparklesIcon,
-              label: "Agent decides",
-              description: "It picks the computer",
-              ...(where === null ? { endContent: <Chosen /> } : {}),
+              actions: [
+                {
+                  id: "pair",
+                  attributes: { "data-where-connect": "" },
+                  onClick: pair ?? (() => {}),
+                  isDisabled: pair === null,
+                  icon: LaptopIcon,
+                  label: "Connect a computer",
+                  description: "In Machines. Until then nothing runs",
+                },
+              ],
+            }
+          : {
+              kind: "actions",
+              id: "none",
+              actions: [
+                {
+                  id: "none",
+                  attributes: { "data-where-none": "" },
+                  onClick: () => choose(null),
+                  icon: SparklesIcon,
+                  label: "Agent decides",
+                  description: "It picks the computer",
+                  ...(where === null ? { endContent: <Chosen /> } : {}),
+                },
+              ],
             },
-          ],
-        },
       ]}
     />
   );

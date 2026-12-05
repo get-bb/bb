@@ -66,7 +66,8 @@ export type DirectConnector = ConnectorBase & {
    * For a connector whose machines belong to people and are held elsewhere (the Machines app):
    * the ones a thread `member` started may use, each with the member it belongs to, and none
    * where they have none. The first is where `member` works by default: the thread is given it,
-   * and works there until it settles on another, though it has someone's things on it.
+   * and works there until it settles on another, though it has someone's things on it. One that
+   * is `off` is never given: it is listed last, for a thread that settled there to say why.
    */
   startersMachines?(member: string): Promise<
     {
@@ -78,6 +79,8 @@ export type DirectConnector = ConnectorBase & {
       readOnly: boolean;
       /** Whether its program is connected: a command is not tried where it is not. */
       online: boolean;
+      /** Why nothing runs there whatever its program does (`HeldComputer.off`). */
+      off?: string;
     }[]
   >;
   /**
@@ -101,6 +104,12 @@ export type HeldComputer = {
   sharing: string;
   readOnly: boolean;
   online: boolean;
+  /**
+   * Why nothing runs there whatever its program does, in words that start with its name, where
+   * the app that holds it says so: bb box's own computer on a server set to run no commands
+   * there. A command is not tried, and these words say why.
+   */
+  off?: string;
   platform: string | null;
   arch: string | null;
   hostname: string | null;

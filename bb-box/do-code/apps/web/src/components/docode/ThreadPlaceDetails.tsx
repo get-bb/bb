@@ -15,9 +15,9 @@ import {
 import type { ReactNode } from "react";
 
 import { parseDoCodePlace } from "../../doCodePlace";
-import { frame, inFrame } from "../../frame";
 import { thisPage } from "../../page";
 import { useApiQuery } from "./api";
+import { openComputers } from "./openComputers";
 import {
   threadCardIsEmpty,
   threadComputerOf,
@@ -87,25 +87,6 @@ function Fact(props: {
       </span>
     </div>
   );
-}
-
-/**
- * Opens where a person's computers are looked after: Machines' own page, in the shell. Null
- * where the workspace has no Machines, or outside the shell's frame.
- */
-function openComputers(): (() => void) | null {
-  if (!inFrame()) return null;
-  const session = frame();
-  const home = session.workspaces.find(
-    (workspace) => workspace.id === session.home,
-  );
-  if (home?.apis["app.bb.machines"] === undefined) return null;
-  return () =>
-    void session
-      .open("machines", "/")
-      .catch((failure: unknown) =>
-        console.warn("do-code: Machines did not open", failure),
-      );
 }
 
 /** A quiet link under a row's words. */

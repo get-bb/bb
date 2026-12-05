@@ -69,6 +69,11 @@ export type Machine = {
   shared: boolean;
   /** A machine reached through its daemon: whether the daemon is connected right now. */
   online?: boolean;
+  /**
+   * A computer held by another app, where that app says nothing runs there whatever its daemon
+   * does, and why, in words that start with its name (`HeldComputer.off`). No thread is given it.
+   */
+  off?: string;
   /** What it said of itself when it connected. */
   report?: MachineReport;
   /**

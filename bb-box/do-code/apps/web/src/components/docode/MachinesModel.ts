@@ -40,6 +40,11 @@ export interface Machine {
   readonly shared: boolean;
   /** A machine reached through its daemon: whether the daemon is connected now. */
   readonly online?: boolean;
+  /**
+   * Set where nothing runs there whatever its daemon does: bb box's own computer, on a server set
+   * to run no commands there. The backend's words, which start with its name.
+   */
+  readonly off?: string;
   readonly report?: MachineReport;
   /**
    * How its daemon stands against the one the server hands out: `current`, `updating` (it is
@@ -112,11 +117,13 @@ export function threadComputerOf(input: {
   }
   const whose = whoseComputer(current, me, members);
   const can =
-    current.online === false
-      ? `${OFFLINE}.`
-      : current.readOnly
-        ? "Read-only: reads files, runs nothing."
-        : "Runs commands and changes files.";
+    current.off !== undefined
+      ? `${TURNED_OFF}.`
+      : current.online === false
+        ? `${OFFLINE}.`
+        : current.readOnly
+          ? "Read-only: reads files, runs nothing."
+          : "Runs commands and changes files.";
   return { name: current.name, detail: `${whose}. ${can}` };
 }
 
@@ -124,6 +131,9 @@ type Members = ReadonlyArray<{ readonly id: string; readonly name: string }>;
 
 /** An offline computer, in words: its program is not connected, so no command runs there. */
 const OFFLINE = "Offline: nothing runs there until its program is running";
+/** The server's own computer, on a server set to run no commands there. */
+const TURNED_OFF =
+  "Turned off on this server: nothing runs there. Connect a computer of your own in Machines";
 
 /** Whose a computer is, as the person reads it: hers, the server's, or a teammate's. */
 export function whoseComputer(
