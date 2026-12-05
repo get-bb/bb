@@ -3,20 +3,39 @@
 An app's page is a web page the shell shows in a frame beside its rail (protocol page 4). It
 looks like the shell, light or dark as the shell is, when it is drawn with:
 
-- **`@bb-box/ui`**: `UiProvider` (Astryx with the neutral theme, Inter, the shell's tokens and
-  base styles) and the pieces the shell's and Machines' pages are made of:
-  - a page: `Sheet`, `Page` (its title and a line under it), `Section`;
-  - a group of rows: `Group`, `Row` (a setting with what can be done on the right), `ListRow`
-    (one thing of a list, with marks, lines, actions and a menu), `UnderRow` (a line that
-    belongs to the row above), `EmptyRow` (what a group says while it is empty);
-  - `Mark` (a quiet state beside a name), `CopyLine` (a command or a link, with Copy),
+- **`@bb-box/ui`**: `UiProvider` (Astryx with bb box's theme, BB's look: its colors light and
+  dark, Inter at 13px, its radii, shadows, code colors and controls; [restyle.md](restyle.md))
+  and the pieces for the layout a theme cannot carry, from the approved design:
+  - a page: `Sheet` (the canvas, flat), `Page` (a 48px header with its title and actions, then a
+    728px column with a line under the title), `Section` (BB's 13px section head, with an
+    action at its end); for a view of one's own, `View`, `ViewHeader` and `Column`;
+  - cards of rows: `Card` (bordered; `muted` tints it), `Group` (a card under a small label),
+    `Row` (a setting: a mark before it, a line on it, what can be done on the right, and what
+    belongs under it), `ListRow` (one thing of a list, with marks, lines, actions and a menu),
+    `UnderRow` (a line that belongs to the row above), `EmptyRow` (what a group says while it is
+    empty), `Note` (BB's tinted note), `MetaLine` and `MetaDot` (a row's facts, a dot for on or
+    off);
+  - an app's sidebar: `SidebarLayout`, `Sidebar` (a row at its top, sections that scroll, a part
+    pinned under them, a foot), `SidebarSection` and `SidebarLabel`, `SidebarLink` (a 28px row,
+    the open one filled, with a thread's status at its end), `Shelf` (a pinned shelf that
+    unfolds upward, as Archived), `WorkspaceFoot` (the workspace's row, to the app's settings);
+  - a thread's status as BB draws it: `ThreadStatusGlyph`, `ThreadStatusSlot`,
+    `threadIndicator` (the one state a row shows, by BB's order) and `threadIndicatorLabels`;
+  - `CardGrid` and `AppCard` (an app's card); the rail's parts, `Rail`, `RailGroup`,
+    `RailMark` and `RailEntry`, for the shell;
+  - `Mark` (BB's quiet tag beside a name), `CopyLine` (a command or a link, with Copy),
     `Refusal` (what was refused, where it happened);
   - `ConfirmDialog` (the question before something is undone) and `TaskDialog` (a dialog with
     a task in it: fields, and buttons at the foot).
 
-  `Page`, `ListRow` and `TaskDialog` put `data-*` attributes on their element, for a page's
-  tests. Everything else is Astryx's own component, imported from `@astryxdesign/core/<Name>`
-  (its docs: `node_modules/@astryxdesign/core/docs.mjs`).
+  Most pieces put `data-*` attributes on their element, for a page's tests. Everything else
+  is Astryx's own component, imported from `@astryxdesign/core/<Name>` (its docs:
+  `node_modules/@astryxdesign/core/docs.mjs`), drawn by the theme as BB draws it: `Button`
+  (`secondary` is BB's outline), `IconButton`, `MoreMenu`, `TextInput`, `Switch`, `Badge`,
+  `Avatar`, `Tooltip`, `CodeBlock`. `pnpm gallery` in `packages/ui` shows every piece at once.
+  A page that draws with Astryx but not with `UiProvider` (Agents') takes the theme alone:
+  `bbTheme` from `@bb-box/ui/theme` into Astryx's `Theme`, and `@bb-box/ui/theme.css` (and
+  `@bb-box/ui/pieces.css` for the pieces).
 
 - **`@bb-box/app-kit/react`**: `SessionProvider` and the hooks `useSession`, `useTheme`,
   `useConnection`, `useBackend`, `useCall`, `useLive` and `useMembers`, over
@@ -127,10 +146,12 @@ What to know:
 
 - **Light and dark** follow the shell, not the frame's own `prefers-color-scheme`: `useTheme()`
   into `UiProvider`'s `mode`. Draw with the theme's tokens (`var(--color-text-primary)`, ...),
-  which are light-dark() pairs, and no blue: the neutral theme's tints.
-- **A sheet**: the shell shows an app's frame edge to edge beside the rail. `Sheet` draws the
-  surface the shell's own pages have, in the same gap; an app that draws its own chrome (Do
-  Code: a sidebar beside a sheet) leaves it out.
+  which are light-dark() pairs, and BB's own for its chrome (`--bb-sidebar`, `--bb-border-seam`,
+  `--bb-muted-foreground`, ...). No blue: BB is gray.
+- **A sheet**: the shell shows an app's frame edge to edge beside the rail. `Sheet` is the
+  canvas under a page, flat, as BB's: no gap, no border, no shadow. An app with things to list
+  beside its page draws a `SidebarLayout` (a `Sidebar`, then a `View`); one with none (Machines)
+  draws its `Page` alone.
 - **Reading**: `useCall(client, operation, input)` gives `{ data, error, loading, reload }`.
   `useLive(client, topic, key, read, apply)` subscribes, then reads, applies each event, and
   reads again when events were missed. A change is a plain `await client.call(...)` in a

@@ -48,7 +48,7 @@ jobs:
           - name: platform tests
             build: true
             browser: true
-            run: pnpm --filter @bb-box/platform --filter @bb-box/app-kit --filter @bb-box/starter test
+            run: pnpm --filter @bb-box/platform --filter @bb-box/app-kit --filter @bb-box/starter --filter @bb-box/ui test
           - name: Machines tests
             build: true
             browser: true

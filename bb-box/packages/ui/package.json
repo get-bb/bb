@@ -3,10 +3,20 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./theme": {
+      "types": "./src/theme/built/bb.d.ts",
+      "default": "./src/theme/built/bb.js"
+    },
+    "./theme.css": "./src/theme/built/bb.css",
+    "./pieces.css": "./src/pieces.css"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "build:theme": "astryx theme build src/theme/bbTheme.ts --out src/theme/built/bb.css",
+    "check:theme": "astryx theme build src/theme/bbTheme.ts --out src/theme/built/bb.css --check",
+    "gallery": "vite",
+    "typecheck": "tsc -p tsconfig.json && pnpm check:theme",
+    "test": "vitest run"
   },
   "dependencies": {
     "@fontsource-variable/inter": "catalog:",
@@ -14,15 +24,20 @@
     "@hugeicons/react": "catalog:"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "catalog:",
     "@astryxdesign/core": "catalog:",
     "@astryxdesign/theme-neutral": "catalog:",
     "@stylexjs/stylex": "catalog:",
+    "@types/node": "^24",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "playwright-core": "1.65.1",
     "react": "catalog:",
     "react-dom": "catalog:",
     "typescript": "7.0.2",
-    "vite": "8.4.0"
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
   },
   "peerDependencies": {
     "@astryxdesign/core": "catalog:",

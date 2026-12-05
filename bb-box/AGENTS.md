@@ -15,7 +15,8 @@ change the page in the same commit and say why in the commit message.
   list when a root-wide check would otherwise fail on this folder.
 - **Build only what the brief asks for.** The first pass was `docs/slice-1.md`; its "left out"
   table is still a list of things not to build unless a later brief takes one up. The brief
-  now is `docs/installing-apps.md`. A stand-in is a stand-in: do not grow it.
+  now is `docs/restyle.md` (bb box in the look of BB); the one before it was
+  `docs/installing-apps.md`. A stand-in is a stand-in: do not grow it.
 - **Written fresh.** bb box and agent-server are references to read, not code to carry over. Copy
   a piece only when this slice needs it and copying is plainly simpler than writing it.
 - **TypeScript on Node 24.** Effect inside the platform, and inside each app split out of Agents

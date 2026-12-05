@@ -1,8 +1,8 @@
-/* The shell's own rules. bb box's look (Astryx, the neutral theme, Inter, the tokens, the sheet
+/* The shell's own rules. bb box's look (Astryx, bb box's theme, Inter, the tokens, the sheet
    and the page's pieces) is @bb-box/ui's, which every app's page shares. */
 :root {
-  /* The rail's width: a button and the gap each side, as Agents' rail. */
-  --rail-width: calc(2rem + 2 * var(--shell-gap) + 0.25rem);
+  /* The rail's width, as BB's. */
+  --rail-width: 48px;
 }
 
 /* Every icon's lines at one width in screen pixels, whatever its size, as in Agents. */
@@ -62,10 +62,10 @@ body {
   margin: 1rem 0 0;
 }
 
-/* The workspace: the rail at the far left, a step darker than the window's own background, as
-   Agents' own rail is beside its sidebar; beside it an app's frame, edge to edge, so that an app
-   drawn as Agents is (a sidebar on the window's background, its view on a sheet in front) looks
-   as it does on its own; or a page of the shell's (Members) on a sheet of its own. */
+/* The workspace: the rail at the far left, a step darker than an app's sidebar, as BB's
+   (@bb-box/ui's theme names the step, --bb-rail); beside it an app's frame, edge to edge, or a
+   page of the shell's (Settings) on a sheet of its own. BB's chrome is flat: no gap, and no
+   sheet floating in front. */
 .shell {
   display: flex;
   height: 100%;
@@ -79,16 +79,15 @@ body {
   width: var(--rail-width);
   height: 100%;
   box-sizing: border-box;
-  /* The first button is centred on a 52px title bar inside the sheet's edge, as Agents'. */
-  padding: calc(var(--shell-gap) + 1px + 10px) 0 calc(var(--shell-gap) + 0.5rem);
+  padding: 0.5rem 0;
   overflow-y: auto;
   scrollbar-width: none;
-  background: color-mix(in oklab, var(--color-background-body), black 3.5%);
+  background: var(--bb-rail);
 }
-@media (prefers-color-scheme: dark) {
-  .rail {
-    background: color-mix(in oklab, var(--color-background-body), black 14%);
-  }
+/* The open entry is filled, as BB's, not outlined as a secondary button is. */
+.rail [data-rail-entry][aria-current="page"] {
+  background: var(--bb-state-active);
+  box-shadow: none;
 }
 .rail-apps,
 .rail-foot {
