@@ -369,11 +369,11 @@ exports[`threadBesideOf > marks what is beside the thread as the projection did 
 exports[`unlistedThreadShellOf > draws a thread saved in plan mode with a propâ€¦ as the projection did 1`] = `
 {
   "activeOrderKey": null,
+  "agentsRepository": "r",
   "archivedAt": "2026-11-10T00:00:40.000Z",
   "autoSettleDisabledAt": null,
   "branch": "b",
   "createdAt": "2026-11-10T00:00:00.000Z",
-  "agentsRepository": "r",
   "hasPendingApprovals": false,
   "hasPendingUserInput": false,
   "id": "thr_1",
@@ -425,11 +425,11 @@ exports[`unlistedThreadShellOf > draws a thread saved in plan mode with a propâ€
 exports[`unlistedThreadShellOf > draws a thread waiting on requests as the projection did 1`] = `
 {
   "activeOrderKey": null,
+  "agentsRepository": null,
   "archivedAt": null,
   "autoSettleDisabledAt": null,
   "branch": null,
   "createdAt": "2026-11-10T00:00:00.000Z",
-  "agentsRepository": null,
   "hasPendingApprovals": false,
   "hasPendingUserInput": true,
   "id": "thr_1",
@@ -481,11 +481,11 @@ exports[`unlistedThreadShellOf > draws a thread waiting on requests as the proje
 exports[`unlistedThreadShellOf > draws a thread waiting on requests as the projection did 2`] = `
 {
   "activeOrderKey": null,
+  "agentsRepository": null,
   "archivedAt": null,
   "autoSettleDisabledAt": null,
   "branch": null,
   "createdAt": "2026-11-10T00:00:00.000Z",
-  "agentsRepository": null,
   "hasPendingApprovals": false,
   "hasPendingUserInput": true,
   "id": "thr_1",
@@ -537,11 +537,11 @@ exports[`unlistedThreadShellOf > draws a thread waiting on requests as the proje
 exports[`unlistedThreadShellOf > draws a thread waiting on requests as the projection did 3`] = `
 {
   "activeOrderKey": null,
+  "agentsRepository": null,
   "archivedAt": null,
   "autoSettleDisabledAt": null,
   "branch": null,
   "createdAt": "2026-11-10T00:00:00.000Z",
-  "agentsRepository": null,
   "hasPendingApprovals": true,
   "hasPendingUserInput": false,
   "id": "thr_1",
@@ -593,11 +593,11 @@ exports[`unlistedThreadShellOf > draws a thread waiting on requests as the proje
 exports[`unlistedThreadShellOf > draws a thread waiting on requests as the projection did 4`] = `
 {
   "activeOrderKey": null,
+  "agentsRepository": null,
   "archivedAt": null,
   "autoSettleDisabledAt": null,
   "branch": null,
   "createdAt": "2026-11-10T00:00:00.000Z",
-  "agentsRepository": null,
   "hasPendingApprovals": true,
   "hasPendingUserInput": false,
   "id": "thr_1",
@@ -649,11 +649,11 @@ exports[`unlistedThreadShellOf > draws a thread waiting on requests as the proje
 exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 1`] = `
 {
   "activeOrderKey": null,
+  "agentsRepository": null,
   "archivedAt": null,
   "autoSettleDisabledAt": null,
   "branch": null,
   "createdAt": "2026-11-10T00:00:00.000Z",
-  "agentsRepository": null,
   "hasPendingApprovals": false,
   "hasPendingUserInput": false,
   "id": "thr_1",
@@ -690,11 +690,11 @@ exports[`unlistedThreadShellOf > draws the moments of a thread as the projection
 exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 2`] = `
 {
   "activeOrderKey": null,
+  "agentsRepository": null,
   "archivedAt": null,
   "autoSettleDisabledAt": null,
   "branch": null,
   "createdAt": "2026-11-10T00:00:00.000Z",
-  "agentsRepository": null,
   "hasPendingApprovals": false,
   "hasPendingUserInput": false,
   "id": "thr_1",
@@ -746,11 +746,11 @@ exports[`unlistedThreadShellOf > draws the moments of a thread as the projection
 exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 3`] = `
 {
   "activeOrderKey": null,
+  "agentsRepository": null,
   "archivedAt": null,
   "autoSettleDisabledAt": null,
   "branch": null,
   "createdAt": "2026-11-10T00:00:00.000Z",
-  "agentsRepository": null,
   "hasPendingApprovals": false,
   "hasPendingUserInput": false,
   "id": "thr_1",
@@ -802,11 +802,11 @@ exports[`unlistedThreadShellOf > draws the moments of a thread as the projection
 exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 4`] = `
 {
   "activeOrderKey": null,
+  "agentsRepository": null,
   "archivedAt": null,
   "autoSettleDisabledAt": null,
   "branch": null,
   "createdAt": "2026-11-10T00:00:00.000Z",
-  "agentsRepository": null,
   "hasPendingApprovals": false,
   "hasPendingUserInput": false,
   "id": "thr_1",
@@ -858,11 +858,11 @@ exports[`unlistedThreadShellOf > draws the moments of a thread as the projection
 exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 5`] = `
 {
   "activeOrderKey": null,
+  "agentsRepository": null,
   "archivedAt": null,
   "autoSettleDisabledAt": null,
   "branch": null,
   "createdAt": "2026-11-10T00:00:00.000Z",
-  "agentsRepository": null,
   "hasPendingApprovals": false,
   "hasPendingUserInput": false,
   "id": "thr_1",
@@ -914,11 +914,11 @@ exports[`unlistedThreadShellOf > draws the moments of a thread as the projection
 exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 6`] = `
 {
   "activeOrderKey": null,
+  "agentsRepository": null,
   "archivedAt": null,
   "autoSettleDisabledAt": null,
   "branch": null,
   "createdAt": "2026-11-10T00:00:00.000Z",
-  "agentsRepository": null,
   "hasPendingApprovals": false,
   "hasPendingUserInput": false,
   "id": "thr_1",
@@ -970,11 +970,11 @@ exports[`unlistedThreadShellOf > draws the moments of a thread as the projection
 exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 7`] = `
 {
   "activeOrderKey": null,
+  "agentsRepository": null,
   "archivedAt": null,
   "autoSettleDisabledAt": null,
   "branch": null,
   "createdAt": "2026-11-10T00:00:00.000Z",
-  "agentsRepository": null,
   "hasPendingApprovals": false,
   "hasPendingUserInput": false,
   "id": "thr_1",
@@ -1026,11 +1026,11 @@ exports[`unlistedThreadShellOf > draws the moments of a thread as the projection
 exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 8`] = `
 {
   "activeOrderKey": null,
+  "agentsRepository": null,
   "archivedAt": null,
   "autoSettleDisabledAt": null,
   "branch": null,
   "createdAt": "2026-11-10T00:00:00.000Z",
-  "agentsRepository": null,
   "hasPendingApprovals": false,
   "hasPendingUserInput": false,
   "id": "thr_1",
@@ -1082,11 +1082,11 @@ exports[`unlistedThreadShellOf > draws the moments of a thread as the projection
 exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 9`] = `
 {
   "activeOrderKey": null,
+  "agentsRepository": null,
   "archivedAt": null,
   "autoSettleDisabledAt": null,
   "branch": null,
   "createdAt": "2026-11-10T00:00:00.000Z",
-  "agentsRepository": null,
   "hasPendingApprovals": false,
   "hasPendingUserInput": false,
   "id": "thr_1",
@@ -1138,11 +1138,11 @@ exports[`unlistedThreadShellOf > draws the moments of a thread as the projection
 exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 10`] = `
 {
   "activeOrderKey": null,
+  "agentsRepository": null,
   "archivedAt": null,
   "autoSettleDisabledAt": null,
   "branch": null,
   "createdAt": "2026-11-10T00:00:00.000Z",
-  "agentsRepository": null,
   "hasPendingApprovals": false,
   "hasPendingUserInput": false,
   "id": "thr_1",
@@ -1194,11 +1194,11 @@ exports[`unlistedThreadShellOf > draws the moments of a thread as the projection
 exports[`unlistedThreadShellOf > draws the moments of a thread as the projection did 11`] = `
 {
   "activeOrderKey": null,
+  "agentsRepository": null,
   "archivedAt": null,
   "autoSettleDisabledAt": null,
   "branch": null,
   "createdAt": "2026-11-10T00:00:00.000Z",
-  "agentsRepository": null,
   "hasPendingApprovals": false,
   "hasPendingUserInput": false,
   "id": "thr_1",

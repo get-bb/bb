@@ -3225,6 +3225,10 @@ in /tmp",
 exports[`createMessageItems > makes the projection's message rows: pictures, files, a sender and where 1`] = `
 [
   {
+    "agentsWhere": {
+      "machine": "bee",
+      "path": "/home/x",
+    },
     "attachments": [
       {
         "id": "img0-5-thr_1u1",
@@ -3251,10 +3255,6 @@ exports[`createMessageItems > makes the projection's message rows: pictures, fil
     "completedAt": "2026-11-10T00:00:01.000Z",
     "createdBy": "user",
     "creationSource": "web",
-    "agentsWhere": {
-      "machine": "bee",
-      "path": "/home/x",
-    },
     "id": "u1",
     "inputIntent": "turn_start",
     "messageId": "u1",
@@ -3303,6 +3303,10 @@ exports[`createMessageItems > makes the projection's message rows: pictures, fil
 [
   {
     "item": {
+      "agentsWhere": {
+        "machine": "bee",
+        "path": "/home/x",
+      },
       "attachments": [
         {
           "id": "img0-5-thr_1u1",
@@ -3329,10 +3333,6 @@ exports[`createMessageItems > makes the projection's message rows: pictures, fil
       "completedAt": "2026-11-10T00:00:01.000Z",
       "createdBy": "user",
       "creationSource": "web",
-      "agentsWhere": {
-        "machine": "bee",
-        "path": "/home/x",
-      },
       "id": "u1",
       "inputIntent": "turn_start",
       "messageId": "u1",
