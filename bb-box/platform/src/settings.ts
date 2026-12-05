@@ -12,6 +12,8 @@
  * - open routes' limit per remote address: `BB_BOX_OPEN_PER_ADDRESS`, how many requests and
  *   WebSockets one address may hold open at once, from 1 to 256 (default 50)
  * - how long an app's build may take, in all: `BB_BOX_BUILD_SECONDS`, default 600 (ten minutes)
+ * - sign-in with GitHub: `BB_BOX_GITHUB_CLIENT_ID` and `BB_BOX_GITHUB_CLIENT_SECRET`, both or
+ *   neither, of a GitHub OAuth app whose callback is `<public address>/shell/auth/callback/github`
  * - for tests only: `BB_BOX_FRAME_TOKEN_SECONDS`, how long a frame token lives (default 300), and
  *   `BB_BOX_AGENT_TOKEN_SECONDS`, how long a token that acts as a person lives (default 3600), and
  *   `BB_BOX_PERSONAL_TOKEN_SECONDS`, how long a person's own token lives, whatever life was picked
@@ -73,6 +75,13 @@ export interface SettingsShape {
    * command of it together: ten minutes unless `BB_BOX_BUILD_SECONDS` says otherwise.
    */
   readonly buildMs: number;
+  /** The GitHub OAuth app people sign in with, when both of its settings are given. */
+  readonly github: GitHubApp | undefined;
+}
+
+export interface GitHubApp {
+  readonly clientId: string;
+  readonly clientSecret: string;
 }
 
 /** `openPerAddress` unless `BB_BOX_OPEN_PER_ADDRESS` says otherwise. */
@@ -173,6 +182,13 @@ export const readSettings = (
       `BB_BOX_OPEN_PER_ADDRESS must be a whole number from 1 to ${maxOpenTotal}, not "${perAddressText}".`,
     );
   }
+  const clientId = env["BB_BOX_GITHUB_CLIENT_ID"] ?? "";
+  const clientSecret = env["BB_BOX_GITHUB_CLIENT_SECRET"] ?? "";
+  if ((clientId === "") !== (clientSecret === "")) {
+    throw new Error(
+      `Sign-in with GitHub needs both BB_BOX_GITHUB_CLIENT_ID and BB_BOX_GITHUB_CLIENT_SECRET, from the same GitHub OAuth app; only ${clientId === "" ? "the secret" : "the client id"} is set.`,
+    );
+  }
   const loopbackUrl = `http://127.0.0.1:${port}`;
   const publicUrl = parseUrl(env["BB_BOX_URL"] || loopbackUrl);
   return {
@@ -203,6 +219,7 @@ export const readSettings = (
     publishIdleMs: 30_000,
     goLiveMs: 30_000,
     buildMs: Number(buildText || 600) * 1000,
+    github: clientId === "" ? undefined : { clientId, clientSecret },
   };
 };
 

@@ -470,6 +470,8 @@ process.exit(3);
       ANTHROPIC_API_KEY: "sk-ant-not-for-builds",
       DOCODE_SECRET: "docode-not-for-builds",
       BB_EVERYWHERE_SECRET: "an-app-variable",
+      BB_BOX_GITHUB_CLIENT_ID: "Iv1.not-for-builds",
+      BB_BOX_GITHUB_CLIENT_SECRET: "github-secret-not-for-builds",
       NODE_ENV: "production",
       npm_config_omit: "dev",
       npm_config_production: "true",
@@ -503,6 +505,8 @@ console.log("NODE " + process.execPath);
       "sk-ant-not-for-builds",
       "docode-not-for-builds",
       "an-app-variable",
+      "Iv1.not-for-builds",
+      "github-secret-not-for-builds",
     ])
       expect(JSON.stringify(env)).not.toContain(value);
     expect(names.filter((name) => name.startsWith("BB_"))).toEqual([]);

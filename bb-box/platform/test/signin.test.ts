@@ -38,11 +38,13 @@ describe("sign-up", () => {
     const ada = new Person(platform.url);
     expect((await ada.call("GET", "/shell/sign-up")).body).toEqual({
       signUp: "needs-setup",
+      github: false,
     });
     expect(
       (await ada.call("GET", `/shell/sign-up?setup=${setup}`)).body,
     ).toEqual({
       signUp: "setup",
+      github: false,
     });
     expect((await ada.signUp("Ada", "ada@example.com")).status).toBe(403);
     expect(
@@ -73,6 +75,7 @@ describe("sign-up", () => {
       (await eve.call("GET", `/shell/sign-up?setup=${setup}`)).body,
     ).toEqual({
       signUp: "closed",
+      github: false,
     });
     expect((await eve.signUp("Eve", "eve@example.com", { setup })).status).toBe(
       403,
@@ -84,6 +87,7 @@ describe("sign-up", () => {
     const eve = new Person(platform.url);
     expect((await eve.call("GET", "/shell/sign-up")).body).toEqual({
       signUp: "closed",
+      github: false,
     });
     const refused = await eve.signUp("Eve", "eve@example.com");
     expect(refused.status).toBe(403);
@@ -172,6 +176,7 @@ describe("invitations and members", () => {
     expect(state.body).toEqual({
       signUp: "invitation",
       workspace: "Ada's workspace",
+      github: false,
     });
     const results = await Promise.all(
       ["cy", "di", "ed"].map((name) =>
@@ -190,7 +195,7 @@ describe("invitations and members", () => {
       "GET",
       `/shell/sign-up?invitation=${invitation.token}`,
     );
-    expect(again.body).toEqual({ signUp: "closed" });
+    expect(again.body).toEqual({ signUp: "closed", github: false });
   });
 
   test("removing a member ends all of their sessions and deletes the account", async () => {
