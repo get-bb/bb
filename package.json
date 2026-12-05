@@ -101,7 +101,8 @@
       "terser@^5": "^5.51.4",
       "glob@^14": "^14.0.7",
       "glob@^13": "^13.0.7",
-      "minimatch@^11": "^11.0.10"
+      "minimatch@^11": "^11.0.10",
+      "rehype-katex>katex": "^0.19.1"
     },
     "patchedDependencies": {
       "sonner@1.7.4": "patches/sonner@1.7.4.patch",
