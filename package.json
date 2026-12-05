@@ -55,8 +55,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
-    "@vitest/coverage-v8": "4.1.12",
-    "@vitest/utils": "4.1.12",
+    "@vitest/coverage-v8": "5.1.2",
+    "@vitest/utils": "5.1.2",
     "cross-env": "^10.1.0",
     "dotenv-cli": "^11.1.0",
     "esbuild": "^0.28.2",
@@ -69,7 +69,7 @@
     "tsx": "^4.23.15",
     "turbo": "^2.11.13",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@9.15.9",
   "pnpm": {

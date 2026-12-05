@@ -113,7 +113,7 @@ function describeBridge(
       const surface = surfaces[kind];
       if (surface === undefined) continue;
       describe(kind, () => {
-        it.sequential.each(CASES)(
+        it.each(CASES)(
           "$id: $what",
           async (scenario) => {
             const driver = surface[scenario.id];

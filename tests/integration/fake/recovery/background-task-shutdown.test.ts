@@ -27,7 +27,7 @@ function backgroundTaskStates(harness: IntegrationHarness, threadId: string) {
   });
 }
 
-describe.sequential("fake provider background task shutdown integration", () => {
+describe("fake provider background task shutdown integration", () => {
   it(
     "records an idle thread's open background task as stopped when the daemon shuts down",
     () =>

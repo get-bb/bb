@@ -38,7 +38,7 @@ async function visibleProvisioningStatuses(
   );
 }
 
-describe.sequential("fake provider smoke reuse integration", () => {
+describe("fake provider smoke reuse integration", () => {
   it("moves a thread to error and records failure events when environment provisioning fails", () =>
     withHarness(async (harness) => {
       const project = await createProjectFixture(

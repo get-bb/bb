@@ -32,7 +32,7 @@ import {
   TURN_TIMEOUT_MS,
 } from "./shared.js";
 
-describe.sequential("fake provider smoke lifecycle integration", () => {
+describe("fake provider smoke lifecycle integration", () => {
   it("creates a project and unmanaged thread, then provisions the workspace", () =>
     withHarness(async (harness) => {
       const project = await createProjectFixture(harness, "Unmanaged Smoke");

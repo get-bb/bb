@@ -22,7 +22,7 @@ import {
   STOP_DELAY_TEXT,
 } from "./shared.js";
 
-describe.sequential("fake provider active crash recovery integration", () => {
+describe("fake provider active crash recovery integration", () => {
   it(
     "marks in-flight work failed on daemon crash and allows retry after restart",
     async () => {

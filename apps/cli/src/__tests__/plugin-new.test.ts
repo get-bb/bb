@@ -41,7 +41,7 @@ describe("resolveNewPluginTarget", () => {
   });
 });
 
-describe.sequential("bb plugin new dependency install", () => {
+describe("bb plugin new dependency install", () => {
   const originalCwd = process.cwd();
   let workDir: string;
   let logged: string[];

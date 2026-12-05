@@ -15,7 +15,7 @@ import {
   TURN_TIMEOUT_MS,
 } from "./shared.js";
 
-describe.sequential("fake provider managed graceful recovery integration", () => {
+describe("fake provider managed graceful recovery integration", () => {
   it(
     "restarts cleanly with a managed-worktree environment and continues the thread",
     () =>

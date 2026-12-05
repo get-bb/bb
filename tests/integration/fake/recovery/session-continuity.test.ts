@@ -16,7 +16,7 @@ import {
   TURN_TIMEOUT_MS,
 } from "./shared.js";
 
-describe.sequential("fake provider session continuity integration", () => {
+describe("fake provider session continuity integration", () => {
   it(
     "preserves event sequencing and completes new work across restart",
     () =>

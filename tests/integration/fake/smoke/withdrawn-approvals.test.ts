@@ -26,7 +26,7 @@ function collectWorkRows(rows: readonly TimelineRow[]): TimelineRow[] {
   ]);
 }
 
-describe.sequential("fake provider withdrawn approvals", () => {
+describe("fake provider withdrawn approvals", () => {
   it("closes an approval the provider withdraws and dispatches the next message", () =>
     withHarness(async (harness) => {
       const project = await createProjectFixture(

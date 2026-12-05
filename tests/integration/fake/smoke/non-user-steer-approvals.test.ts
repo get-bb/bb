@@ -18,7 +18,7 @@ import {
   TURN_TIMEOUT_MS,
 } from "./shared.js";
 
-describe.sequential("fake provider non-user steer approvals", () => {
+describe("fake provider non-user steer approvals", () => {
   it("keeps a user turn's approvals after another thread's tell joins it", () =>
     withHarness(async (harness) => {
       const project = await createProjectFixture(

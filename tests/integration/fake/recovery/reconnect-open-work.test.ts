@@ -55,7 +55,7 @@ function backgroundTaskStates(harness: IntegrationHarness, threadId: string) {
   });
 }
 
-describe.sequential("fake provider reconnect open-work integration", () => {
+describe("fake provider reconnect open-work integration", () => {
   it(
     "ends the provider's wait on a question the server closed while the same daemon was away, so later messages run",
     () =>
