@@ -145,6 +145,137 @@ describe("markdown round-trip", () => {
   });
 });
 
+describe("markdown save and reopen", () => {
+  function withEditor<T>(markdown: string, run: (editor: Editor) => T): T {
+    const editor = new Editor({
+      extensions: createEditorExtensions(),
+      content: markdown,
+    });
+    try {
+      return run(editor);
+    } finally {
+      editor.destroy();
+    }
+  }
+
+  function save(editor: Editor): string {
+    return editor.storage.markdown.getMarkdown() as string;
+  }
+
+  function reopen(markdown: string) {
+    return withEditor(markdown, (editor) => editor.getJSON());
+  }
+
+  function textEnd(editor: Editor, text: string): number {
+    let position = -1;
+    editor.state.doc.descendants((node, pos) => {
+      if (position < 0 && node.isText && node.text === text)
+        position = pos + text.length;
+    });
+    return position;
+  }
+
+  it("keeps a lone tilde and a plain URL as written", () => {
+    const markdown = "- all ~1,300 records\n\nVisit https://example.com/docs";
+
+    expect(roundTrip(markdown)).toBe(markdown);
+  });
+
+  it("keeps a typed URL plain", () => {
+    const markdown = withEditor("Visit", (editor) => {
+      editor
+        .chain()
+        .setTextSelection(textEnd(editor, "Visit"))
+        .insertContent(" https://example.com/docs")
+        .run();
+      return save(editor);
+    });
+
+    expect(markdown).toBe("Visit https://example.com/docs");
+    expect(reopen(markdown)).toMatchObject({
+      content: [
+        {
+          content: [
+            { text: "Visit " },
+            {
+              text: "https://example.com/docs",
+              marks: [{ type: "link" }],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("saves consecutive hard breaks without backslash lines", () => {
+    const markdown = withEditor("Thanks.", (editor) => {
+      editor
+        .chain()
+        .setTextSelection(textEnd(editor, "Thanks."))
+        .setHardBreak()
+        .setHardBreak()
+        .insertContent("Goodbye.")
+        .run();
+      return save(editor);
+    });
+
+    expect(markdown).toBe("Thanks.<br><br>Goodbye.");
+    expect(reopen(markdown)).toEqual({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Thanks." },
+            { type: "hardBreak" },
+            { type: "hardBreak" },
+            { type: "text", text: "Goodbye." },
+          ],
+        },
+      ],
+    });
+  });
+
+  it.each([
+    ["paragraph", "Text", "<br>"],
+    ["list item", "- Text", "- <br>"],
+    ["blockquote", "> Text", "> <br>"],
+  ])("keeps a %s that holds only a hard break", (_name, source, expected) => {
+    const markdown = withEditor(source, (editor) => {
+      const end = textEnd(editor, "Text");
+      editor.commands.setTextSelection({ from: end - 4, to: end });
+      editor.commands.setHardBreak();
+      return save(editor);
+    });
+
+    expect(markdown).toBe(expected);
+    let breaks = 0;
+    withEditor(markdown, (editor) =>
+      editor.state.doc.descendants((node) => {
+        if (node.type.name === "hardBreak") breaks++;
+        return !node.isText;
+      }),
+    );
+    expect(breaks).toBe(1);
+  });
+
+  it("escapes literal entity text so it reopens unchanged", () => {
+    const markdown = withEditor("Note", (editor) => {
+      editor
+        .chain()
+        .setTextSelection(textEnd(editor, "Note"))
+        .insertContent({ type: "text", text: " &copy; sign" })
+        .run();
+      return save(editor);
+    });
+
+    expect(markdown).toBe("Note &amp;copy; sign");
+    expect(withEditor(markdown, (editor) => editor.getText())).toBe(
+      "Note &copy; sign",
+    );
+  });
+});
+
 describe("links", () => {
   it.each([
     "[run](javascript:alert(1))",

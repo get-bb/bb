@@ -115,4 +115,25 @@ describe("raw HTML", () => {
       editor.destroy();
     }
   });
+
+  it("renders a standalone br tag as a hard break while keeping attributed br as raw HTML", () => {
+    const editor = createEditor(
+      'Before.\n\n<br>\n\n- <br>\n\n> <br>\n\n<br class="spacer">\n\nAfter.',
+    );
+    try {
+      expect(
+        [...editor.view.dom.querySelectorAll("pre[data-html-block]")].map(
+          (node) => node.textContent,
+        ),
+      ).toEqual(['<br class="spacer">']);
+      expect(
+        editor.view.dom.querySelector("span[data-html-source]"),
+      ).toBeNull();
+      expect(
+        editor.view.dom.querySelectorAll("br").length,
+      ).toBeGreaterThanOrEqual(3);
+    } finally {
+      editor.destroy();
+    }
+  });
 });

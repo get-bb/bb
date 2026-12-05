@@ -58,8 +58,6 @@ import {
   Node,
   mergeAttributes,
 } from "@tiptap/core";
-import StarterKit from "@tiptap/starter-kit";
-import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
 import TaskItem from "@tiptap/extension-task-item";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -67,7 +65,12 @@ import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
 import TableRow from "@tiptap/extension-table-row";
 import { Markdown } from "tiptap-markdown";
-import { MarkdownTable, TightTaskList } from "./editor-extensions.js";
+import {
+  MarkdownLink,
+  MarkdownStarterKit,
+  MarkdownTable,
+  TightTaskList,
+} from "./editor-extensions.js";
 import {
   loadMarkdownBlocks,
   saveMarkdownBlocks,
@@ -541,9 +544,9 @@ function TiptapEditor(props: {
     editor = new Editor({
       element: rootRef.current,
       extensions: [
-        StarterKit,
+        MarkdownStarterKit,
         createProposalDiff({ getBaseDocument: () => baselineRef.current }),
-        Link.configure({
+        MarkdownLink.configure({
           openOnClick: false,
           autolink: true,
           isAllowedUri: (href, { defaultValidate }) =>
