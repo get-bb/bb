@@ -264,14 +264,6 @@ and follow-up composers.
   version-matched to your BB by construction. Edit the copies freely; they
   never change out from under you. Re-running `shadcn add` is the manual
   update path.
-- `@bb/resizable` uses react-resizable-panels 4 and `@bb/chart` uses
-  recharts 3; the registry pins those majors. Re-vendoring `@bb/resizable`
-  over a copy built on react-resizable-panels 2: `ResizablePanelGroup` takes
-  `orientation` instead of `direction`, and a number size (`defaultSize`,
-  `minSize`, `maxSize`) now means pixels, so write percentages as strings
-  (`defaultSize="30%"`, or `"30"`). `autoSaveId` is gone; save layouts
-  with the library's `useDefaultLayout` hook. Panels clip their content by
-  default; pass `style={{ overflow: "auto" }}` to make one scroll.
 - The registry's `icon` is a thin wrapper over `experimental_Icon`: vendored
   components draw bb's glyphs, including icons other plugins register, from
   the host at runtime instead of bundling an icon set. Draw your own icons
