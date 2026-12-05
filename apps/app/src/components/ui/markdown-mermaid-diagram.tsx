@@ -254,6 +254,8 @@ function buildMermaidConfig(preferredTheme: Theme): MermaidConfig {
   return {
     darkMode: preferredTheme === "dark",
     fontFamily: "Inter, sans-serif",
+    layout: "dagre",
+    look: "classic",
     securityLevel: "strict",
     startOnLoad: false,
     suppressErrorRendering: true,

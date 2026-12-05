@@ -1,0 +1,39 @@
+diff --git a/dist/chunks/mermaid.core/chunk-ND7LMLKX.mjs b/dist/chunks/mermaid.core/chunk-ND7LMLKX.mjs
+index 248950aa2fc02d8c79903b7cfce15d1043d30da0..73c4541c6ef090a4d634c02fb53b0a747bec7684 100644
+--- a/dist/chunks/mermaid.core/chunk-ND7LMLKX.mjs
++++ b/dist/chunks/mermaid.core/chunk-ND7LMLKX.mjs
+@@ -685,7 +685,7 @@ async function addHtmlSpan(element, node, width, classes, addBackground = false,
+     div.attr("class", "labelBkg");
+   }
+   const bbox = await fastdom_default2.measure(() => div.node().getBoundingClientRect());
+-  if (bbox.width === width) {
++  if (bbox.width >= width - 1) {
+     div.style("display", "table");
+     div.style("white-space", "break-spaces");
+     div.style("width", width + "px");
+diff --git a/dist/chunks/mermaid.esm/chunk-WJPS3GCF.mjs b/dist/chunks/mermaid.esm/chunk-WJPS3GCF.mjs
+index b9d07862ea1c32ed7e78f54cd5440d919e579866..0476bc4c8304a7fefa1594e53a783887adaecede 100644
+--- a/dist/chunks/mermaid.esm/chunk-WJPS3GCF.mjs
++++ b/dist/chunks/mermaid.esm/chunk-WJPS3GCF.mjs
+@@ -1892,7 +1892,7 @@ async function addHtmlSpan(element, node, width, classes, addBackground = false,
+     div.attr("class", "labelBkg");
+   }
+   const bbox = await fastdom_default2.measure(() => div.node().getBoundingClientRect());
+-  if (bbox.width === width) {
++  if (bbox.width >= width - 1) {
+     div.style("display", "table");
+     div.style("white-space", "break-spaces");
+     div.style("width", width + "px");
+diff --git a/dist/mermaid.js b/dist/mermaid.js
+index e1fe9a868ff75327be75a10eae7c244df877bc42..533aab2af7ab50d1892b1d29af0f3ce244bbb474 100644
+--- a/dist/mermaid.js
++++ b/dist/mermaid.js
+@@ -38103,7 +38103,7 @@ Please report this to https://github.com/markedjs/marked.`, e3) {
+       div.attr("class", "labelBkg");
+     }
+     const bbox = await fastdom_default2.measure(() => div.node().getBoundingClientRect());
+-    if (bbox.width === width3) {
++    if (bbox.width >= width3 - 1) {
+       div.style("display", "table");
+       div.style("white-space", "break-spaces");
+       div.style("width", width3 + "px");
