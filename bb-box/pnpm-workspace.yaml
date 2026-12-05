@@ -146,3 +146,14 @@ patchedDependencies:
   # Exports the dependency-light subpaths the web diff parser imports, and keeps
   # measured wrapped-row heights above an edit (fileEditorVirtualization.test.ts).
   "@pierre/diffs@1.5.2": agents/patches/@pierre%2Fdiffs@1.5.2.patch
+
+# minimumReleaseAge keeps its default (1 day): pnpm will not resolve a version younger than that
+# when it adds or updates a dependency. Installs from the committed lockfile are trusted, so a
+# dependency merged on the day it was published does not block `pnpm install`.
+# To take a same-day release on purpose (an urgent fix), exempt that exact version, e.g.
+#   minimumReleaseAgeExclude:
+#     - some-package@1.2.3
+trustLockfile: true
+# Do not link agent skills that dependencies ship into agent directories such as .claude/skills.
+skills:
+  dirs: []
