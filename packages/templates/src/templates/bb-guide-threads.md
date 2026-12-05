@@ -72,6 +72,11 @@ Spawning:
     --visibility <visibility>      visible or hidden; a child inherits its parent by default
     --parent-notifications <value> auto (default), stuck, or off; which outcomes wake the parent
     --send-at <when>               Dispatch the first message at an ISO 8601 timestamp or a duration from now (30s, 10m, 2h, 7d)
+    --where-machine <id-or-name>   For a provider that runs in the bb server (such as bb harness):
+                                   suggest this machine, and the thread's project on it, as
+                                   where to work
+    --where-project                For a provider that runs in the bb server: suggest the
+                                   thread's project as where to work, on no machine in particular
     --file <path>                  CLI-local absolute path, file: URL, or uploaded file path
     --image <path>                 CLI-local absolute path, file: URL, or uploaded image path
     --origin-kind <kind>           Create a fork thread
@@ -126,6 +131,18 @@ Spawning:
   project's source when the primary host has none. A child of a live thread
   in the same project gets a worktree on its parent's machine; a child of an
   unmanaged non-Git folder reuses its parent's environment.
+  A provider that runs in the bb server (bb harness) takes no environment:
+  its thread is filed under --project and nothing is provisioned, so
+  --environment, --new-environment, --environment-provider and --machine are
+  refused for it. --where-machine and --where-project say where you would have
+  it work instead. The agent is told once, with the first message, as one
+  sentence naming the project, its checkout on that machine and its git remote
+  when bb knows them; the message shows "Hint: <project> on <machine>" under
+  it in the app. It is a hint, not an instruction: nothing is started, cloned
+  or reserved, and with neither flag the agent decides. Both flags are refused
+  for a provider that works in an environment. The same hint is `whereHint: {
+  hostId }` on `threads.spawn` in the SDK (`hostId: null` for the project
+  alone), and the "Agent decides" control in the app's New thread composer.
   Before selecting a provider, run `bb environment providers --project <id>
   --machine <id-or-name>` to see whether it is available, needs setup, or is
   unavailable and why. The first-party providers are Project checkout,

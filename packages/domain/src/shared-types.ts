@@ -210,13 +210,14 @@ export const promptTextMentionSchema = z.object({
 });
 export type PromptTextMention = z.infer<typeof promptTextMentionSchema>;
 
-export const promptInputSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("text"),
-    text: z.string(),
-    mentions: z.array(promptTextMentionSchema).default([]),
-    ...promptInputVisibilityFields,
-  }),
+const promptTextInputSchema = z.object({
+  type: z.literal("text"),
+  text: z.string(),
+  mentions: z.array(promptTextMentionSchema).default([]),
+  ...promptInputVisibilityFields,
+});
+
+const promptAttachmentInputSchemas = [
   z.object({
     type: z.literal("image"),
     url: z.string().url(),
@@ -239,8 +240,47 @@ export const promptInputSchema = z.discriminatedUnion("type", [
     mimeType: z.string().optional(),
     ...promptInputVisibilityFields,
   }),
+] as const;
+
+/**
+ * A prompt input as a provider is given it, which is what the host daemon's
+ * wire carries. It has no caption: that is bb's own label for the person, and
+ * no provider has a use for it.
+ */
+export const providerPromptInputSchema = z.discriminatedUnion("type", [
+  promptTextInputSchema,
+  ...promptAttachmentInputSchemas,
+]);
+export type ProviderPromptInput = z.infer<typeof providerPromptInputSchema>;
+
+/** A prompt input as bb takes, stores and shows it. */
+export const promptInputSchema = z.discriminatedUnion("type", [
+  promptTextInputSchema
+    .extend({
+      /**
+       * For an agent-only item: a short line the person sees under their
+       * message in place of the text, such as "Hint: bb on bee".
+       */
+      caption: z.string().min(1).optional(),
+    })
+    .refine(
+      (item) => item.caption === undefined || item.visibility === "agent-only",
+      {
+        path: ["caption"],
+        message:
+          "caption is only for an agent-only item: the person already sees the text of any other",
+      },
+    ),
+  ...promptAttachmentInputSchemas,
 ]);
 export type PromptInput = z.infer<typeof promptInputSchema>;
+
+/** Drops what is bb's own and no provider's: the caption. */
+export function toProviderPromptInput(input: PromptInput): ProviderPromptInput {
+  if (input.type !== "text" || input.caption === undefined) return input;
+  const { caption: _caption, ...providerInput } = input;
+  return providerInput;
+}
 
 export function flattenPromptInputGroups(
   inputGroups: readonly PromptInput[][],

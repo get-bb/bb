@@ -129,6 +129,11 @@ export const timelineUserConversationRowSchema =
     systemMessageSubject: systemMessageSubjectSchema.nullable(),
     turnRequest: timelineConversationTurnRequestSchema,
     mentions: z.array(promptTextMentionSchema),
+    /**
+     * Captions of the agent-only context sent with this message, such as
+     * "Hint: bb on bee". Absent when the message carried none.
+     */
+    contextCaptions: z.array(z.string()).min(1).optional(),
   });
 export type TimelineUserConversationRow = z.infer<
   typeof timelineUserConversationRowSchema

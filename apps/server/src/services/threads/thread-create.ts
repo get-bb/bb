@@ -64,6 +64,7 @@ import {
 } from "./thread-create-request.js";
 import { resolveDispatchAuthor } from "./dispatch-author.js";
 import { isServerPlacedProvider } from "./server-placed-thread.js";
+import { buildWhereHintInput } from "./where-hint.js";
 import { startThreadTitleGeneration } from "./thread-metadata-inference.js";
 import { getActiveTurnId } from "./thread-events.js";
 import {
@@ -462,11 +463,16 @@ interface CreateServerPlacedThreadArgs {
   hierarchyParentThreadId: string | undefined;
   parentThread: Thread | null;
   pluginMetadata: ThreadCreateServiceRequest["pluginMetadata"];
+  project: Pick<Project, "id" | "kind" | "name" | "gitRemoteUrl">;
   providerId: string;
   requestInput: ThreadCreateServiceRequestInput;
   requestRest: Omit<
     ThreadCreateServiceRequestInput,
-    "originKind" | "parentThreadId" | "pluginMetadata" | "sourceThreadId"
+    | "originKind"
+    | "parentThreadId"
+    | "pluginMetadata"
+    | "sourceThreadId"
+    | "whereHint"
   >;
 }
 
@@ -503,13 +509,23 @@ async function createServerPlacedThread(
     input: requestInput.input,
     providerId: args.providerId,
   });
-  const input = await resolvePromptAttachmentReferences({
+  const whereHintInput =
+    requestInput.whereHint === undefined
+      ? null
+      : buildWhereHintInput(deps, {
+          project: args.project,
+          whereHint: requestInput.whereHint,
+        });
+  // The thread is named after what the person wrote, not after the hint.
+  const messageInput = await resolvePromptAttachmentReferences({
     db: deps.db,
     dataDir: deps.config.dataDir,
     input: requestInput.input,
     projectId: requestInput.projectId,
     hostId: null,
   });
+  const input =
+    whereHintInput === null ? messageInput : [...messageInput, whereHintInput];
   const request: ThreadCreateServiceRequest = {
     ...args.requestRest,
     ...(args.hierarchyParentThreadId
@@ -523,7 +539,7 @@ async function createServerPlacedThread(
     providerId: args.providerId,
     titleFallback: deriveTitleFallback(
       await readTitleInput(deps, {
-        input,
+        input: messageInput,
         projectId: requestInput.projectId,
       }),
     ),
@@ -575,7 +591,7 @@ async function createServerPlacedThread(
   rememberProjectExecutionDefaultsForCreate(deps, { execution, request });
   if (!request.title)
     startThreadTitleGeneration(deps, {
-      input: request.input,
+      input: messageInput,
       projectId: request.projectId,
       threadId: thread.id,
     });
@@ -869,8 +885,19 @@ export async function createThreadFromRequest(
     parentThreadId: _requestedParentThreadId,
     pluginMetadata: _requestedPluginMetadata,
     sourceThreadId: _requestedSourceThreadId,
+    whereHint: requestedWhereHint,
     ...requestRest
   } = requestInput;
+  if (
+    requestedWhereHint !== undefined &&
+    !isServerPlacedProvider(deps, providerId)
+  ) {
+    throw new ApiError(
+      400,
+      "invalid_request",
+      `whereHint is only for a provider that runs in the bb server; "${providerId}" works in the environment the request names`,
+    );
+  }
   if (isServerPlacedProvider(deps, providerId)) {
     const chosenModel = inheritedDefaultModel ?? requestedModel ?? null;
     const offered =
@@ -886,6 +913,7 @@ export async function createThreadFromRequest(
       hierarchyParentThreadId,
       parentThread,
       pluginMetadata,
+      project,
       providerId,
       requestInput,
       requestRest,

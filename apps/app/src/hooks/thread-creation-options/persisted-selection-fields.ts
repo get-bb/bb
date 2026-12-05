@@ -11,6 +11,11 @@ import {
 } from "@bb/domain";
 import { createTabScopedStorage } from "@/lib/browser-storage";
 import { getProjectScopedStorageKey } from "@/lib/project-scoped-storage";
+import {
+  parseStoredWhereHintChoice,
+  serializeWhereHintChoice,
+  type WhereHintChoice,
+} from "@/components/promptbox/where-hint";
 
 const MODEL_STORAGE_KEY = "bb.promptbox.model";
 const SERVICE_TIER_STORAGE_KEY = "bb.promptbox.service-tier";
@@ -19,6 +24,7 @@ const PERMISSION_MODE_STORAGE_KEY = "bb.promptbox.permission-mode";
 const ENVIRONMENT_STORAGE_KEY = "bb.promptbox.environment";
 const MACHINE_STORAGE_KEY = "bb.promptbox.machine";
 const PROVIDER_STORAGE_KEY = "bb.promptbox.provider";
+const WHERE_HINT_STORAGE_KEY = "bb.promptbox.where-hint";
 const SESSION_OPTIONS_STORAGE_KEY = "bb.promptbox.session-options";
 const PROVIDER_SELECTION_STORAGE_VERSION = "1";
 
@@ -238,6 +244,28 @@ export function usePromptBoxMachinePreference(
   const [value, setAtomValue] = useAtom(machineSelectionAtomFamily(projectId));
   const setValue = useCallback(
     (nextValue: string) => setAtomValue(nextValue),
+    [setAtomValue],
+  );
+  return { value, setValue };
+}
+
+const whereHintAtom = atomWithStorage<WhereHintChoice | null>(
+  WHERE_HINT_STORAGE_KEY,
+  null,
+  createTabScopedStorage<WhereHintChoice | null>({
+    parse: (storedValue) => parseStoredWhereHintChoice(storedValue),
+    serialize: serializeWhereHintChoice,
+  }),
+  { getOnInit: true },
+);
+
+export function usePromptBoxWhereHintPreference(): {
+  value: WhereHintChoice | null;
+  setValue: (value: WhereHintChoice | null) => void;
+} {
+  const [value, setAtomValue] = useAtom(whereHintAtom);
+  const setValue = useCallback(
+    (nextValue: WhereHintChoice | null) => setAtomValue(nextValue),
     [setAtomValue],
   );
   return { value, setValue };

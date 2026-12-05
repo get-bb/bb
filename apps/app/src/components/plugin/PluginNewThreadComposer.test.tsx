@@ -132,6 +132,7 @@ const mocks = vi.hoisted(() => ({
   permissionCeiling: undefined as "accept-edits" | "auto" | "full" | undefined,
   modelSessionOptions: undefined as ThreadSessionOption[] | undefined,
   openCreateDialogThen: vi.fn(),
+  serverPlacedProviderOffered: false,
 }));
 
 beforeEach(() => {
@@ -387,6 +388,22 @@ vi.mock("@/hooks/queries/system-queries", () => ({
                 },
                 composerActions: [],
               },
+              ...(mocks.serverPlacedProviderOffered
+                ? [
+                    {
+                      id: "bb-harness",
+                      pluginId: "bb--harness",
+                      displayName: "bb harness",
+                      placement: "server" as const,
+                      logoUrl: null,
+                      capabilities: {
+                        supportsServiceTier: false,
+                        permissionModes: ["full"],
+                      },
+                      composerActions: [],
+                    },
+                  ]
+                : []),
             ],
             models: [
               {
@@ -3745,5 +3762,351 @@ describe("NewThreadComposer setSelection", () => {
     expect(
       window.localStorage.getItem("bb.promptbox.permission-mode"),
     ).toBeNull();
+  });
+});
+
+describe("NewThreadComposer where hint", () => {
+  beforeEach(() => {
+    resetFixedPanelTabsStateForTest();
+    mocks.promptBoxProps.length = 0;
+    mocks.promptHistoryQueryOptions.length = 0;
+    mocks.copyAttachments.mockReset();
+    mocks.uploadAttachment.mockReset();
+    mocks.projectThreads = [];
+    mocks.sidebarNavigationSettled = true;
+    mocks.sidebarNavigationReplayed = false;
+    mocks.extraProjects = [];
+    mocks.plugins = [];
+    mocks.serverAccessReady = true;
+    mocks.machineProviders = [];
+    mocks.modelsLoading = false;
+    mocks.permissionCeiling = undefined;
+    mocks.serverPlacedProviderOffered = true;
+    mocks.environmentProviders = [
+      CHECKOUT_PROVIDER,
+      MANAGED_WORKTREE_SUGAR_PROVIDER,
+      PERSONAL_WORKSPACE_PROVIDER,
+    ];
+    resetPluginSlotStoreForTest();
+    registerWorktreeInputsControl();
+    registerCheckoutInputsControl();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    getPromptDraftAccessor({ kind: "new-thread" }).setDraft({
+      text: "",
+      mentions: [],
+      attachments: [],
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    mocks.serverPlacedProviderOffered = false;
+    vi.restoreAllMocks();
+  });
+
+  const WHERE_HINT_STORAGE_KEY = "bb.promptbox.where-hint";
+
+  function NewThread({
+    initialProjectId,
+    submitted,
+  }: {
+    initialProjectId: string;
+    submitted: NewThreadRequest[];
+  }) {
+    const [projectId, setProjectId] = useState(initialProjectId);
+    return (
+      <NewThreadComposer
+        projectId={projectId}
+        onProjectChange={setProjectId}
+        draftStorage={{ kind: "new-thread" }}
+        selectionScope="new-thread"
+        onSubmit={(request) => {
+          submitted.push(request);
+        }}
+      >
+        {(composer) =>
+          composer.renderPromptBox({ mentionMenuPlacement: "bottom" })
+        }
+      </NewThreadComposer>
+    );
+  }
+
+  function renderNewThread(initialProjectId: string) {
+    const submitted: NewThreadRequest[] = [];
+    const view = render(
+      <Provider>
+        <MemoryRouter>
+          <NewThread
+            initialProjectId={initialProjectId}
+            submitted={submitted}
+          />
+        </MemoryRouter>
+      </Provider>,
+    );
+    return { submitted, view };
+  }
+
+  async function selectProvider(providerId: string): Promise<void> {
+    await act(async () => {
+      latestPromptBoxProps().execution.provider.onChange(providerId);
+    });
+    await waitFor(() => {
+      expect(latestPromptBoxProps().execution.provider.selectedId).toBe(
+        providerId,
+      );
+    });
+  }
+
+  function whereHintConfig(): Record<string, any> {
+    const config = latestPromptBoxProps().modeConfig.whereHint;
+    expect(config).toBeDefined();
+    return config as Record<string, any>;
+  }
+
+  async function pickWhere(pick: Record<string, unknown>): Promise<void> {
+    await act(async () => {
+      whereHintConfig().onPick(pick);
+    });
+  }
+
+  async function typeAndSubmit(text: string): Promise<void> {
+    act(() => typeInPromptBox(text));
+    await waitFor(() => {
+      expect(latestPromptBoxProps().disabledReason).toBeUndefined();
+    });
+    await submit();
+  }
+
+  it("offers the control in place of the environment picker only for a provider that runs in the bb server", async () => {
+    renderNewThread("proj_1");
+
+    await waitFor(() => {
+      expect(latestPromptBoxProps().execution.provider.selectedId).toBe(
+        "codex",
+      );
+    });
+    expect(latestPromptBoxProps().modeConfig.whereHint).toBeUndefined();
+    expect(latestPromptBoxProps().modeConfig.environment.hidden).toBe(false);
+
+    await selectProvider("bb-harness");
+    expect(whereHintConfig().value).toBeNull();
+    expect(whereHintConfig().currentProjectId).toBe("proj_1");
+    expect(
+      whereHintConfig().machines.map((host: { id: string }) => host.id),
+    ).toEqual(["host_1", "host_2"]);
+    expect(whereHintConfig().projects).toEqual([
+      {
+        projectId: "proj_1",
+        name: "Project One",
+        defaultSource: { hostId: "host_1", hostName: "Machine", path: "/repo" },
+      },
+      {
+        projectId: "proj_2",
+        name: "Project Two",
+        defaultSource: { hostId: "host_1", hostName: "Machine", path: "/repo" },
+      },
+    ]);
+    expect(latestPromptBoxProps().modeConfig.environment.hidden).toBe(true);
+
+    await selectProvider("claude-code");
+    expect(latestPromptBoxProps().modeConfig.whereHint).toBeUndefined();
+    expect(latestPromptBoxProps().modeConfig.environment.hidden).toBe(false);
+  });
+
+  it("sends no hint while the agent decides, whatever project the thread is filed under", async () => {
+    const { submitted } = renderNewThread("proj_1");
+    await selectProvider("bb-harness");
+
+    await typeAndSubmit("look around");
+
+    expect(submitted).toHaveLength(1);
+    expect(submitted[0]).toMatchObject({
+      projectId: "proj_1",
+      providerId: "bb-harness",
+      environment: { type: "project-default" },
+    });
+    expect(submitted[0]).not.toHaveProperty("whereHint");
+  });
+
+  it("files the thread under the picked project, asks for no environment and sends the machine as the hint", async () => {
+    mocks.projectThreads = [
+      makeThreadListEntry({
+        id: "thr_recent",
+        projectId: "proj_1",
+        environmentId: "env_recent",
+        environmentHostId: "host_2",
+        latestAttentionAt: 50,
+      }),
+    ];
+    const { submitted } = renderNewThread("proj_2");
+    await selectProvider("bb-harness");
+    expect(whereHintConfig().recents).toEqual([
+      {
+        projectId: "proj_1",
+        projectName: "Project One",
+        hostId: "host_2",
+        hostName: "Other machine",
+        usedAt: 50,
+      },
+    ]);
+
+    await pickWhere({ kind: "pair", projectId: "proj_1", hostId: "host_2" });
+
+    await waitFor(() => {
+      expect(latestPromptBoxProps().project.value).toBe("proj_1");
+      expect(whereHintConfig().value).toEqual({
+        hostId: "host_2",
+        hostName: "Other machine",
+        projectName: "Project One",
+      });
+    });
+
+    expect(latestPromptBoxProps().execution.provider.selectedId).toBe(
+      "bb-harness",
+    );
+    await typeAndSubmit("fix the build");
+
+    expect(submitted).toHaveLength(1);
+    expect(submitted[0]).toMatchObject({
+      projectId: "proj_1",
+      providerId: "bb-harness",
+      environment: { type: "project-default" },
+      whereHint: { hostId: "host_2" },
+      input: [{ type: "text", text: "fix the build", mentions: [] }],
+    });
+  });
+
+  it("picks a project with the machine it is checked out at by default", async () => {
+    renderNewThread("proj_2");
+    await selectProvider("bb-harness");
+
+    await pickWhere({ kind: "project", projectId: "proj_1" });
+
+    await waitFor(() => {
+      expect(latestPromptBoxProps().project.value).toBe("proj_1");
+      expect(whereHintConfig().value).toEqual({
+        hostId: "host_1",
+        hostName: "Machine",
+        projectName: "Project One",
+      });
+    });
+  });
+
+  it("sends a machine alone for a thread filed under no project", async () => {
+    const submitted: NewThreadRequest[] = [];
+    renderComposer(
+      { ...STORED_REQUEST, providerId: "bb-harness" },
+      (request) => {
+        submitted.push(request);
+      },
+      "where-hint-projectless",
+    );
+    await waitFor(() => {
+      expect(latestPromptBoxProps().disabled).toBe(false);
+    });
+    await act(async () => {
+      await latestPromptBoxProps().project.onChange(null);
+    });
+    await pickWhere({ kind: "machine", hostId: "host_2" });
+    await waitFor(() => {
+      expect(whereHintConfig().currentProjectId).toBeNull();
+      expect(whereHintConfig().value).toEqual({
+        hostId: "host_2",
+        hostName: "Other machine",
+        projectName: null,
+      });
+      expect(latestPromptBoxProps().disabled).toBe(false);
+    });
+    await submit();
+
+    expect(submitted[0]).toMatchObject({
+      projectId: PERSONAL_PROJECT_ID,
+      providerId: "bb-harness",
+      environment: { type: "project-default" },
+      whereHint: { hostId: "host_2" },
+    });
+  });
+
+  it("remembers the choice for the next new thread, and forgets it when the agent decides again", async () => {
+    const first = renderNewThread("proj_1");
+    await selectProvider("bb-harness");
+    await pickWhere({ kind: "machine", hostId: "host_2" });
+    await waitFor(() => {
+      expect(whereHintConfig().value?.hostId).toBe("host_2");
+    });
+    expect(window.localStorage.getItem(WHERE_HINT_STORAGE_KEY)).toBe(
+      JSON.stringify({ hostId: "host_2" }),
+    );
+    first.view.unmount();
+    mocks.promptBoxProps.length = 0;
+
+    const second = renderNewThread("proj_1");
+    await waitFor(() => {
+      expect(latestPromptBoxProps().execution.provider.selectedId).toBe(
+        "bb-harness",
+      );
+      expect(whereHintConfig().value).toEqual({
+        hostId: "host_2",
+        hostName: "Other machine",
+        projectName: "Project One",
+      });
+    });
+    await typeAndSubmit("carry on");
+    expect(second.submitted[0]).toMatchObject({
+      whereHint: { hostId: "host_2" },
+    });
+
+    await pickWhere({ kind: "agent-decides" });
+    await waitFor(() => {
+      expect(whereHintConfig().value).toBeNull();
+    });
+    second.view.unmount();
+    mocks.promptBoxProps.length = 0;
+
+    renderNewThread("proj_1");
+    await waitFor(() => {
+      expect(whereHintConfig().value).toBeNull();
+    });
+  });
+
+  it("keeps a plugin composer's choice to that composer", async () => {
+    window.localStorage.setItem(
+      WHERE_HINT_STORAGE_KEY,
+      JSON.stringify({ hostId: "host_1" }),
+    );
+    const submitted: NewThreadRequest[] = [];
+    render(
+      <MemoryRouter>
+        <PluginNewThreadComposer
+          draftKey="where-hint-local"
+          defaultProjectId="proj_1"
+          defaultProviderId="bb-harness"
+          initialPrompt="hello"
+          onSubmit={(request) => {
+            submitted.push(request);
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(latestPromptBoxProps().disabled).toBe(false);
+      expect(whereHintConfig().value).toBeNull();
+    });
+    await pickWhere({ kind: "machine", hostId: "host_2" });
+    await waitFor(() => {
+      expect(whereHintConfig().value?.hostId).toBe("host_2");
+    });
+    await submit();
+
+    expect(submitted[0]).toMatchObject({
+      providerId: "bb-harness",
+      environment: { type: "project-default" },
+      whereHint: { hostId: "host_2" },
+    });
+    expect(window.localStorage.getItem(WHERE_HINT_STORAGE_KEY)).toBe(
+      JSON.stringify({ hostId: "host_1" }),
+    );
   });
 });

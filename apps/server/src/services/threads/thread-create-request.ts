@@ -47,11 +47,16 @@ export interface ThreadCreateServiceRequestInput {
   startedOnBehalfOf: StartedOnBehalfOf | null;
   title?: string;
   visibility?: ThreadVisibility;
+  /**
+   * Where the person would have a server-placed thread work. It is turned into
+   * an agent-only item of the first message and goes no further.
+   */
+  whereHint?: CreateThreadRequest["whereHint"];
 }
 
 export interface ThreadCreateServiceRequest extends Omit<
   ThreadCreateServiceRequestInput,
-  "environment" | "pluginMetadata" | "providerId"
+  "environment" | "pluginMetadata" | "providerId" | "whereHint"
 > {
   environment: EnvironmentArgs | ProviderEnvironmentArgs | null;
   pluginMetadata: { pluginId: string; metadata: JsonObject } | null;

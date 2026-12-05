@@ -130,6 +130,20 @@ export type ExistingThreadExecutionInputSources = z.infer<
   typeof existingThreadExecutionInputSourcesSchema
 >;
 
+/**
+ * Where the person would have a thread of a server-placed provider work: the
+ * thread's own project (when it is filed under one) and, optionally, a
+ * machine. A hint and nothing more: the agent is told it once, with the first
+ * message, and nothing is provisioned, cloned or reserved for it.
+ */
+export const threadWhereHintSchema = z
+  .object({
+    /** The machine to suggest; `null` suggests the project alone. */
+    hostId: z.string().min(1).nullable(),
+  })
+  .strict();
+export type ThreadWhereHint = z.infer<typeof threadWhereHintSchema>;
+
 export const createThreadRequestSchema = z
   .object({
     projectId: z.string().min(1),
@@ -148,6 +162,11 @@ export const createThreadRequestSchema = z
     permissionMode: permissionModeInputSchema.optional(),
     executionInputSources: createExecutionInputSourcesSchema.optional(),
     environment: createThreadEnvironmentArgsSchema,
+    /**
+     * Only for a provider that runs in the bb server (one that takes no
+     * environment). Absent ⇒ the agent decides where to work.
+     */
+    whereHint: threadWhereHintSchema.optional(),
     parentThreadId: z.string().min(1).optional(),
     senderThreadId: z.string().min(1).optional(),
     /**

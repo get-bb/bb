@@ -10,7 +10,10 @@ import {
   type JsonValue,
   type GitBranchSelection,
 } from "@bb/domain";
-import type { CreateThreadEnvironmentArgs } from "@bb/server-contract";
+import type {
+  CreateThreadEnvironmentArgs,
+  ThreadWhereHint,
+} from "@bb/server-contract";
 import { action, CliUsageError } from "../../action.js";
 import { createCliBbSdk } from "../../client.js";
 import { missingProjectHint } from "../../context-hints.js";
@@ -81,6 +84,8 @@ interface ThreadSpawnCommandOptions {
   visibility?: string;
   parentNotifications?: string;
   sendAt?: string;
+  whereMachine?: string;
+  whereProject?: boolean;
 }
 
 export function looksLikePath(value: string): boolean {
@@ -195,6 +200,36 @@ export function buildSpawnEnvironment(args: {
     type: "reuse",
     environmentId: environmentValue,
   };
+}
+
+/**
+ * The where hint of a thread whose provider runs in the bb server: a machine
+ * to suggest (with the project the thread is filed under), or the project
+ * alone. The server refuses it for a provider that works in an environment.
+ */
+async function resolveSpawnWhereHint(args: {
+  serverUrl: string;
+  whereMachine: string | undefined;
+  whereProject: boolean | undefined;
+}): Promise<ThreadWhereHint | undefined> {
+  const target = args.whereMachine?.trim();
+  if (args.whereMachine !== undefined && !target) {
+    throw new Error("--where-machine needs a machine ID or name.");
+  }
+  if (target && args.whereProject) {
+    throw new Error(
+      "Cannot combine --where-machine with --where-project; --where-machine already suggests the thread's project.",
+    );
+  }
+  if (target) {
+    return {
+      hostId: await resolveMachineHostId({
+        serverUrl: args.serverUrl,
+        target,
+      }),
+    };
+  }
+  return args.whereProject ? { hostId: null } : undefined;
 }
 
 function parseJsonFlag(
@@ -413,6 +448,14 @@ export function registerSpawnCommand(
       "JSON value for an --environment-provider that declares inputs (`bb environment providers --json` shows the schema)",
     )
     .option("--send-at <when>", SEND_AT_HELP)
+    .option(
+      "--where-machine <id-or-name>",
+      "For a provider that runs in the bb server (such as bb harness): suggest this machine, and the thread's project on it, as where to work. A hint the agent is told once; nothing is provisioned",
+    )
+    .option(
+      "--where-project",
+      "For a provider that runs in the bb server: suggest the thread's project as where to work, on no machine in particular",
+    )
     .option("--origin-kind <kind>", "Thread origin: fork")
     .option("--source-thread <id>", "Source thread for a fork")
     .option(
@@ -585,6 +628,11 @@ export function registerSpawnCommand(
         const sendAt =
           opts.sendAt === undefined ? undefined : parseSendAt(opts.sendAt);
         const providerId = opts.provider?.trim();
+        const whereHint = await resolveSpawnWhereHint({
+          serverUrl: getUrl(),
+          whereMachine: opts.whereMachine,
+          whereProject: opts.whereProject,
+        });
 
         let thread: Thread;
         try {
@@ -614,6 +662,7 @@ export function registerSpawnCommand(
             ...(permissionMode ? { permissionMode } : {}),
             ...(visibility ? { visibility } : {}),
             environment,
+            ...(whereHint ? { whereHint } : {}),
             startedOnBehalfOf: null,
             originKind: opts.originKind ?? null,
             ...(parentThreadId ? { parentThreadId } : {}),

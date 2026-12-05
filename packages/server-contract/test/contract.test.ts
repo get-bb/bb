@@ -113,14 +113,23 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
   },
   {
     reason:
-      "A prompt input declares visibility only to hide itself from the person: the single value agent-only marks an input the transcript does not show. Absence is the ordinary visible input, so the field is never written for the common case.",
+      "A prompt input declares visibility only to hide itself from the person: the single value agent-only marks an input the transcript does not show. Absence is the ordinary visible input, so the field is never written for the common case. An agent-only text input carries a caption only when the person should see a short line under their message in its place, such as a where hint; absence means the hidden input shows as nothing, and a caption on a visible input is refused. A timeline user row lists those captions only when its message carried one.",
     fields: [
+      "createQueuedMessageRequestSchema.input.caption",
       "createQueuedMessageRequestSchema.input.visibility",
+      "createThreadRequestSchema.input.caption",
       "createThreadRequestSchema.input.visibility",
+      "forkThreadRequestSchema.agentContextSeed.caption",
       "forkThreadRequestSchema.agentContextSeed.visibility",
+      "forkThreadRequestSchema.input.caption",
       "forkThreadRequestSchema.input.visibility",
+      "sendMessageRequestSchema.input.caption",
       "sendMessageRequestSchema.input.visibility",
+      "sendQueuedMessageResponseSchema.queuedMessage.content.caption",
       "sendQueuedMessageResponseSchema.queuedMessage.content.visibility",
+      "threadTimelineResponseSchema.pendingSteers.contextCaptions",
+      "threadTimelineResponseSchema.rows.contextCaptions",
+      "threadTimelineResponseSchema.timelinePage.olderRowUpdates.contextCaptions",
     ],
   },
   {
@@ -391,8 +400,9 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
   },
   {
     reason:
-      "Thread creation may omit root-thread presentation and execution fields so the server can resolve project/provider defaults.",
+      "Thread creation may omit root-thread presentation and execution fields so the server can resolve project/provider defaults. whereHint is present only when the person suggested where the thread of a provider that runs in the bb server should work; omission means the agent decides, and the field is refused for a provider that works in an environment.",
     fields: [
+      "createThreadRequestSchema.whereHint",
       "createThreadRequestSchema.sectionId",
       "createThreadRequestSchema.pinned",
       "createThreadRequestSchema.model",

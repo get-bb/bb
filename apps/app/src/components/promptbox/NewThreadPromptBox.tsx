@@ -51,6 +51,10 @@ import {
   type EnvironmentPickerUIProps,
 } from "@/components/pickers/EnvironmentPicker";
 import { MachinePickerUI } from "@/components/pickers/MachinePicker";
+import {
+  WhereHintPicker,
+  type WhereHintPickerProps,
+} from "@/components/pickers/WhereHintPicker";
 import { parseEnvironmentValue } from "@/components/pickers/environment-picker-value";
 import { PermissionModePicker } from "@/components/pickers/PermissionModePicker";
 import {
@@ -111,8 +115,14 @@ export interface NewThreadProjectConfig {
   showChevronWhenDisabled?: boolean;
 }
 
+export type NewThreadWhereHintConfig = Omit<
+  WhereHintPickerProps,
+  "className" | "machineProviders"
+>;
+
 export interface NewThreadModeConfig {
   environment: NewThreadEnvironmentConfig;
+  whereHint?: NewThreadWhereHintConfig;
   worktree: NewThreadWorktreeConfig;
   permission: ExecutionPermissionConfig;
   sessionOptionsControl?: ReactNode;
@@ -343,6 +353,13 @@ const DefaultNewThreadComposer = memo(function DefaultNewThreadComposer({
               className="shrink-0"
             />
           ) : null}
+          {modeConfig.whereHint === undefined ? null : (
+            <WhereHintPicker
+              {...modeConfig.whereHint}
+              machineProviders={modeConfig.environment.machineProviders}
+              className="shrink-0"
+            />
+          )}
           {modeConfig.environment.hidden === true ? null : (
             <EnvironmentSlot
               projectless={project?.value === null}

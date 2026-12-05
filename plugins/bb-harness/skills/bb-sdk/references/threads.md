@@ -169,6 +169,7 @@ Returns: `{ ok: true; progress: "complete" | "in-progress"; }`
   };
   expectedRequestSequence?: number;
   input: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";
@@ -335,6 +336,7 @@ Returns: `{ id: string; projectId: string; environmentId: string | null; provide
 ```ts
 {
   agentContextSeed?: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";
@@ -375,6 +377,7 @@ Returns: `{ id: string; projectId: string; environmentId: string | null; provide
     type: "provider";
   };
   input?: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";
@@ -667,6 +670,7 @@ Returns: `{ active: { total: number; totalCapped: boolean; results: { thread: { 
     serviceTier?: "client-preference" | "explicit";
   };
   input: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";
@@ -740,6 +744,7 @@ Returns: `{ ok: true; delivery: "sent"; messageSequence: number | null; } | { ok
     serviceTier?: "client-preference" | "explicit";
   };
   input: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";
@@ -794,6 +799,9 @@ Returns: `{ ok: true; delivery: "sent"; messageSequence: number | null; } | { ok
   } | null;
   title?: string;
   visibility?: "hidden" | "visible";
+  whereHint?: {
+    hostId: string | null;
+  };
 } | {
   environment: {
     environmentId: string;
@@ -848,6 +856,9 @@ Returns: `{ ok: true; delivery: "sent"; messageSequence: number | null; } | { ok
   } | null;
   title?: string;
   visibility?: "hidden" | "visible";
+  whereHint?: {
+    hostId: string | null;
+  };
 }
 ```
 

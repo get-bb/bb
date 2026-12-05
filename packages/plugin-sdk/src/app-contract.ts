@@ -39,6 +39,7 @@ import type {
 import type {
   CreateExecutionInputSources,
   CreateThreadEnvironmentArgs,
+  ThreadWhereHint,
 } from "@bb/server-contract";
 import type {
   BbSdkAreas,
@@ -5927,6 +5928,14 @@ export interface NewThreadRequest {
    */
   executionInputSources: CreateExecutionInputSources;
   environment: CreateThreadEnvironmentArgs;
+  /**
+   * Where the user would have the thread work, picked in the composer of a
+   * provider that runs in the bb server (it takes no environment). Present
+   * only when they picked something other than "Agent decides". Forward it to
+   * `threads.spawn` unchanged: the agent is told it once, with the first
+   * message, and nothing is provisioned for it.
+   */
+  whereHint?: ThreadWhereHint;
   input: PromptInput[];
   /**
    * Epoch ms the first turn should dispatch at. Present only when the

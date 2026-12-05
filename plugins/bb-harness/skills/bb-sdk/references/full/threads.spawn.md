@@ -56,6 +56,7 @@ The whole shape of its arguments.
     serviceTier?: "client-preference" | "explicit";
   };
   input: ({
+    caption?: string;
     mentions: {
       end: number;
       resource: {
@@ -151,6 +152,9 @@ The whole shape of its arguments.
   } | null;
   title?: string;
   visibility?: "hidden" | "visible";
+  whereHint?: {
+    hostId: string | null;
+  };
 } | {
   environment: {
     environmentId: string;
@@ -232,6 +236,9 @@ The whole shape of its arguments.
   } | null;
   title?: string;
   visibility?: "hidden" | "visible";
+  whereHint?: {
+    hostId: string | null;
+  };
 }
 ```
 

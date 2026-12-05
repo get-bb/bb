@@ -17,6 +17,7 @@ Generated from the SDK's types by `scripts/generate-sdk-catalog.mjs`; do not edi
     serviceTier?: "client-preference" | "explicit";
   };
   input: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";
@@ -157,6 +158,7 @@ Returns: `{ id: string; origin: "plugin" | "app" | "cli" | "sdk" | null; originP
 {
   expectedUpdatedAt: number;
   input?: ({
+    caption?: string;
     mentions: { end, resource, start }[];
     text: string;
     type: "text";

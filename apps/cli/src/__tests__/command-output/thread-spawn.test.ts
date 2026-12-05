@@ -1192,6 +1192,92 @@ describe("bb thread spawn command output", () => {
     });
   });
 
+  describe("the where hint of a provider that runs in the bb server", () => {
+    function stubSpawn() {
+      const post = vi.fn(async ({ json }: { json: unknown }) => {
+        createThreadRequestSchema.parse(json);
+        return fixtures.makeThread({
+          id: "thread-where-hint",
+          projectId: "proj-1",
+          providerId: "bb-harness",
+        });
+      });
+      stubServerApi({
+        "v1.hosts.$get": vi.fn(async () => [
+          {
+            id: "host-remote",
+            name: "builder",
+            status: "disconnected",
+            lastSeenAt: 1,
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ]),
+        "v1.threads.$post": post,
+      });
+      return post;
+    }
+
+    const spawn = (...flags: string[]) =>
+      runCommand(
+        [
+          "thread",
+          "spawn",
+          "--project",
+          "proj-1",
+          "--provider",
+          "bb-harness",
+          "--prompt",
+          "hello",
+          ...flags,
+        ],
+        register,
+      );
+
+    it("names the machine as a hint and asks for no environment on it", async () => {
+      const post = stubSpawn();
+
+      await spawn("--where-machine", "builder");
+
+      // A hint, so an offline machine is as good a suggestion as any, and the
+      // machine this CLI runs on is never asked for.
+      expect(resolveLocalHostIdMock).not.toHaveBeenCalled();
+      expect(post).toHaveBeenCalledWith({
+        json: expect.objectContaining({
+          environment: { type: "project-default" },
+          whereHint: { hostId: "host-remote" },
+        }),
+      });
+    });
+
+    it("suggests the project alone with --where-project, and nothing with neither", async () => {
+      const post = stubSpawn();
+
+      await spawn("--where-project");
+      await spawn();
+
+      expect(post.mock.calls[0]?.[0].json).toMatchObject({
+        whereHint: { hostId: null },
+      });
+      expect(post.mock.calls[1]?.[0].json).not.toHaveProperty("whereHint");
+    });
+
+    it("refuses both flags together and an unknown machine before creating anything", async () => {
+      const post = stubSpawn();
+
+      await expect(
+        spawn("--where-machine", "builder", "--where-project"),
+      ).rejects.toThrow("process.exit:1");
+      expect(console.error).toHaveBeenCalledWith(
+        "Error: Cannot combine --where-machine with --where-project; --where-machine already suggests the thread's project.",
+      );
+      await expect(spawn("--where-machine", "nowhere")).rejects.toThrow(
+        "process.exit:1",
+      );
+      expect(post).not.toHaveBeenCalled();
+    });
+  });
+
   it("bb thread spawn rejects selecting a machine for a reused environment", async () => {
     const post = vi.fn();
     stubServerApi({ "v1.threads.$post": post });

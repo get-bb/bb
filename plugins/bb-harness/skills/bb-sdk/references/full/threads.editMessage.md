@@ -14,6 +14,7 @@ The whole shape of its arguments.
   };
   expectedRequestSequence?: number;
   input: ({
+    caption?: string;
     mentions: {
       end: number;
       resource: {
@@ -104,6 +105,7 @@ The whole shape of its arguments.
   };
   expectedRequestSequence?: number;
   input: ({
+    caption?: string;
     mentions: {
       end: number;
       resource: {

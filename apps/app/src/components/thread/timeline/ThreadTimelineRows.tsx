@@ -934,6 +934,7 @@ const ConversationRowContent = memo(function ConversationRowContent({
         <MessageMetadata placement="above" {...metadata} />
         <ConversationMessageContent
           attachments={row.attachments}
+          contextCaptions={row.contextCaptions}
           initiator={row.initiator}
           mentions={row.mentions}
           mobileActionDisplay={mobileActionDisplay}
