@@ -1,6 +1,11 @@
 // Hugeicons (free, stroke-rounded), the set both BB and bb box draw with, at BB's stroke width.
 import {
   AddCircleIcon,
+  Archive03Icon,
+  ArrowLeft02Icon,
+  Home01Icon,
+  Note01Icon,
+  UnfoldMoreIcon,
   ArrowDown01Icon,
   ArrowLeft01Icon,
   ArrowRight01Icon,
@@ -51,6 +56,11 @@ const icon = (glyph: IconSvgElement, defaultSize = 16) =>
 export const Icons = {
   agents: icon(BubbleChatIcon),
   apps: icon(DashboardSquare01Icon),
+  archive: icon(Archive03Icon),
+  backTo: icon(ArrowLeft02Icon),
+  home: icon(Home01Icon),
+  notes: icon(Note01Icon),
+  unfold: icon(UnfoldMoreIcon, 14),
   back: icon(ArrowLeft01Icon),
   chevronDown: icon(ArrowDown01Icon, 12),
   copy: icon(Copy01Icon, 14),

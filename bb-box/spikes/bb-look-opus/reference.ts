@@ -12,13 +12,15 @@ const base = (process.argv[2] ?? "http://127.0.0.1:41998").replace(/\/$/, "");
 const pages: Array<{
   mock: string;
   path: string;
-  how?: "setup" | "signed-out";
+  how?: "setup" | "signed-out" | "search";
 }> = [
+  { mock: "home-search", path: "/", how: "search" },
   {
     mock: "agents-thread",
     path: "/projects/proj_demo00000001/threads/thr_demo00000001",
   },
   { mock: "agents-new", path: "/" },
+  { mock: "agents-settings", path: "/settings/providers" },
   { mock: "machines", path: "/settings/machines" },
   { mock: "settings-members", path: "/settings" },
   { mock: "settings-apps", path: "/settings/plugins" },
@@ -62,6 +64,13 @@ try {
       const tab = await context.newPage();
       await tab.goto(base + page.path, { waitUntil: "networkidle" });
       await tab.waitForTimeout(3000);
+      if (page.how === "search") {
+        // BB's palette, Ctrl K, with words typed that find a thread.
+        await tab.keyboard.press("Control+k");
+        await tab.waitForTimeout(800);
+        await tab.keyboard.type("fix");
+        await tab.waitForTimeout(1200);
+      }
       const file = `shots/bb-${page.mock}-${mode}.png`;
       await tab.screenshot({ path: new URL(file, import.meta.url).pathname });
       console.log(file);

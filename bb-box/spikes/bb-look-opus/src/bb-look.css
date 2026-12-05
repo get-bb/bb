@@ -54,6 +54,9 @@ body {
   gap: 6px;
 }
 .bbl-rail-mark {
+  box-sizing: border-box;
+  outline-offset: 2px;
+  text-decoration: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -66,6 +69,12 @@ body {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: -0.02em;
+}
+/* Home: the mark, ringed while Home is open. */
+.bbl-rail-mark[aria-current="page"] {
+  box-shadow:
+    0 0 0 2px var(--bb-rail),
+    0 0 0 3.5px var(--color-text-primary);
 }
 .bbl-rail-entry {
   display: flex;
@@ -119,11 +128,74 @@ body {
   overflow-y: auto;
   padding: 4px 8px 8px;
 }
-.bbl-sidebar-foot {
+.bbl-sidebar-body > * {
+  flex-shrink: 0;
+}
+/* Pinned under the rows that scroll: Archived. */
+.bbl-sidebar-pinned {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--bb-border-seam);
+}
+/* The workspace's row at the very foot: its mark, its name, the app it is in, and the way to
+   that app's own settings. */
+.bbl-workspace-foot {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 8px;
+  gap: 8px;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border-top: 1px solid var(--bb-border-seam);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  text-decoration: none;
+}
+.bbl-workspace-foot:hover {
+  background: var(--color-overlay-hover);
+}
+.bbl-workspace-foot[aria-current="page"] {
+  background: var(--bb-sidebar-accent);
+  color: var(--color-text-primary);
+}
+.bbl-workspace-foot .bbl-icon {
+  color: var(--bb-muted-foreground);
+}
+.bbl-workspace-mark {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--bb-muted);
+  color: var(--color-text-primary);
+  font-size: 10px;
+  font-weight: 600;
+}
+.bbl-workspace-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bbl-pill {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-background-muted);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
 }
 .bbl-sidebar-label {
   display: flex;
@@ -789,4 +861,156 @@ body {
 }
 .bbl-index a {
   color: inherit;
+}
+
+/* Home: the workspace's name, its search, its apps, what changed lately. */
+.bbl-home-page {
+  gap: 32px;
+  padding-top: 56px;
+}
+.bbl-home-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.bbl-home-mark {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 18px;
+  font-weight: 600;
+}
+.bbl-home-title {
+  margin: 0 0 2px;
+  color: var(--color-text-primary);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 30px;
+  letter-spacing: -0.01em;
+}
+/* The search field: a 44px box as BB's composer, which opens the search. */
+.bbl-search-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 10px 0 14px;
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: 12px;
+  background: var(--color-background-surface);
+  box-shadow: var(--bb-shadow-composer, 0 1px 2px oklch(0 0 0 / 0.04));
+  color: var(--bb-muted-foreground);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: text;
+}
+.bbl-search-field:hover {
+  border-color: var(--color-text-secondary);
+}
+.bbl-search-placeholder {
+  flex: 1;
+}
+.bbl-quiet-link {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  text-decoration: none;
+}
+.bbl-quiet-link:hover {
+  color: var(--color-text-primary);
+}
+.bbl-app-link {
+  color: inherit;
+  text-decoration: none;
+}
+.bbl-app-link:hover {
+  border-color: var(--color-border-emphasized);
+  background: var(--color-overlay-hover);
+}
+.bbl-app-link .bbl-app-foot {
+  min-height: 24px;
+}
+.bbl-recent {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+.bbl-recent:hover {
+  background: var(--color-overlay-hover);
+}
+.bbl-recent:first-child {
+  border-radius: 8px 8px 0 0;
+}
+.bbl-recent:last-child {
+  border-radius: 0 0 8px 8px;
+}
+.bbl-recent .bbl-setting {
+  min-height: 52px;
+  padding: 10px 16px;
+}
+.bbl-recent .bbl-icon {
+  color: var(--bb-muted-foreground);
+}
+
+/* The search's field: no ring, as BB's palette; the caret and the open palette say where focus is. */
+.astryx-command-palette-input input:focus-visible {
+  outline: none;
+}
+/* The search's results: the app's icon, the name with what was typed marked, a line after. */
+.bbl-hit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+}
+.bbl-hit-icon {
+  display: flex;
+  color: var(--bb-muted-foreground);
+}
+.bbl-hit-label {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bbl-hit-meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bbl-mark {
+  border-radius: 2px;
+  background: var(--color-warning-muted, oklch(0.93 0.06 90));
+  color: inherit;
+}
+
+/* Agents' settings: a select at a row's end, an agent's mark at its start. */
+.bbl-choice {
+  width: 200px;
+}
+.bbl-agent-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  color: var(--color-text-primary);
+  font-size: 12px;
+  font-weight: 600;
 }

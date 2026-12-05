@@ -8,12 +8,18 @@ in the theme, what in `@bb-box/ui`, and how would the real restyle split into pi
 This is a design round: mockups to choose a direction by. Nothing in the platform or the apps is
 changed. Do Code is called Agents here, as it is being renamed.
 
+**Second round.** The owner chose this direction and asked for three things, all in the mockups
+now: in Agents' sidebar, Archived pinned to the bottom with the sections scrolling above it; under
+it, the workspace's row from the Astra set (`.side-foot` in `spikes/bb-look-astra`), as the way to
+an app's own settings, with Agents' settings page mocked; and a home page for bb box, with a
+search over the apps and what they hold (Ctrl K), the apps to open, and what changed lately.
+
 **Answer.** Yes, and closely. BB is a gray, flat app: one canvas, ink, and grays mixed between
 them, Inter at 13px, 6px controls and 8px cards. Each of those maps onto an Astryx token one for
 one, so one theme (`src/bbTheme.ts`, `defineTheme` over the neutral theme) carries all of BB's
-colors light and dark, its type, radii and shadows, and its code colors. Eight small component
+colors light and dark, its type, radii and shadows, and its code colors. Nine small component
 overrides in the same theme close the rest of the gap on controls (BB's outline button, its quiet
-tag, flat cards, field labels, code blocks). What a theme cannot carry is layout: BB has no gap
+tag, flat cards, field labels, text inputs, code blocks, the switch). What a theme cannot carry is layout: BB has no gap
 and no floating sheet, a 48px rail, a flat sidebar a step of gray into the canvas, a 48px header
 with a faint seam, one 728px column of bordered cards. Those are about 400 lines of CSS over plain
 markup and Astryx components (`src/bb-look.css`, `src/shell.tsx`), which in the real restyle are
@@ -49,7 +55,27 @@ serves. `shots/now-*.png` are bb box as it is today, for comparison.
 ## The screens
 
 Each mockup beside the BB page it follows, light then dark. Pick a screen in `pnpm dev` to see it
-live.
+live; the rail, the rows and the search lead between them.
+
+### Home
+
+New in the second round. BB has no page for a workspace: its nearest is its home, a new thread
+(`/`), so that is beside it.
+
+| Mockup                                    | BB                                          |
+| ----------------------------------------- | ------------------------------------------- |
+| ![Home, light](shots/mock-home-light.png) | ![BB, light](shots/bb-agents-new-light.png) |
+| ![Home, dark](shots/mock-home-dark.png)   | ![BB, dark](shots/bb-agents-new-dark.png)   |
+
+### Home: the search open
+
+"mac" typed: an app, a thread in Agents, a computer in Machines and a note, each group named by
+the app it came from. BB's: its palette, Ctrl K, with "fix" typed.
+
+| Mockup                                                        | BB                                           |
+| ------------------------------------------------------------- | -------------------------------------------- |
+| ![Home, search open, light](shots/mock-home-search-light.png) | ![BB, light](shots/bb-home-search-light.png) |
+| ![Home, search open, dark](shots/mock-home-search-dark.png)   | ![BB, dark](shots/bb-home-search-dark.png)   |
 
 ### Agents: a thread
 
@@ -59,6 +85,16 @@ BB's: a thread (`/projects/<id>/threads/<id>`).
 | -------------------------------------------------------------- | ---------------------------------------------- |
 | ![Agents: a thread, light](shots/mock-agents-thread-light.png) | ![BB, light](shots/bb-agents-thread-light.png) |
 | ![Agents: a thread, dark](shots/mock-agents-thread-dark.png)   | ![BB, dark](shots/bb-agents-thread-dark.png)   |
+
+### Agents: its settings
+
+New in the second round: what the workspace's row at the foot of Agents' sidebar opens. BB's:
+Settings, Providers (`/settings/providers`).
+
+| Mockup                                                               | BB                                               |
+| -------------------------------------------------------------------- | ------------------------------------------------ |
+| ![Agents: its settings, light](shots/mock-agents-settings-light.png) | ![BB, light](shots/bb-agents-settings-light.png) |
+| ![Agents: its settings, dark](shots/mock-agents-settings-dark.png)   | ![BB, dark](shots/bb-agents-settings-dark.png)   |
 
 ### Agents: a new thread
 
@@ -124,13 +160,33 @@ BB's: the first-run guide.
 
 - **The shell's rail is BB's rail.** 48px, a step darker than the sidebar, 24px entries with the
   open one filled. BB's rail holds its own pages; bb box's holds its apps, then Settings and the
-  person at the foot. At its top is the workspace's mark where BB has its sidebar toggle: an
-  app's sidebar is inside the app's frame, and the shell cannot fold it without a protocol
-  message it does not have.
+  person at the foot. At its top is the workspace's mark, and the mark is Home (ringed while Home
+  is open), where BB has its sidebar toggle and then a Home entry. That settles the first round's
+  question about the top of the rail.
+- **Home is where bb box opens, and where the mark leads.** No sidebar, as Machines: the
+  workspace's name and a line on it, the search field, the apps as cards (each with a live line:
+  "1 working, 6 threads today", "2 of 3 online"), and Recent, a few things that changed across the
+  apps. Nothing else, so it stays a page to pass through. Manage apps leads to Settings, Apps.
+- **Search is the workspace's, Ctrl K (Cmd K on a Mac) from anywhere**, or the field on Home. It
+  is Astryx's `CommandPalette` over one source: the installed apps first, then what each app lets
+  it find, a few of each, grouped by app ("Threads in Agents", "Computers in Machines", "Notes"),
+  with the words typed marked as BB marks them. Empty, it shows the apps and the latest threads.
+  The one change it needs from the theme is no ring on its field (`bb-look.css`), as BB's.
+- **Agents' sidebar:** the threads by when they changed (Today, Yesterday, Earlier), which scroll;
+  under them, pinned, Archived with its count; then the workspace's row.
+- **The workspace's row** (the Astra set's `.side-foot`) sits at the foot of every sidebar: the
+  workspace's mark and name, the app it is in, and a gear. It is the way to the settings of where
+  you are: in Agents it opens Agents' settings (lit while they are open), in Settings it is lit.
+- **An app's own settings live in the app.** Agents' settings take its sidebar, as BB's Settings
+  take BB's (Back to threads, then its pages): the agents and their sign-ins, with the default
+  marked; the defaults a new thread starts with (model, reasoning, edits, where it runs); how
+  threads behave (collapse finished turns, release idle agents, archive quiet threads); the
+  editor. Workspace-wide settings (members, apps, sign-in, tokens, MCP clients) stay in Settings
+  on the rail, which no longer lists the apps.
 - **No floating sheet.** Today an app's view is a rounded, shadowed sheet inside an 8px gap. BB's
   view sits on the canvas, edge to edge, told from the sidebar by a seam.
-- **Settings is BB's Settings:** a sidebar of pages (Members, Apps, Sign-in, Tokens, MCP clients,
-  then each app's), a header, one column of sections. Today it is one long page.
+- **Settings is BB's Settings:** a sidebar of pages (Members, Apps, Sign-in, Tokens, MCP clients),
+  a header, one column of sections. Today it is one long page.
 - **Apps is BB's Installed plugins:** a grid of cards with a search and Upload an app, removed apps
   in a section of their own. It is the owner's apps page, in Settings.
 - **Machines is BB's Machines page** with the sidebar closed: an app with nothing to list beside
@@ -203,7 +259,8 @@ than BB's:
 - `Sheet` becomes flat (no gap, border, corners or shadow); `Page` gains the 48px header and the
   728px column; `Section`, `Group`, `Row` and `ListRow` keep their APIs and take BB's section
   heads and bordered cards;
-- new: `Sidebar` with `SidebarRow` and `SidebarLabel` (28px rows, the open one filled), `ViewHeader`,
+- new: `Sidebar` with `SidebarRow` and `SidebarLabel` (28px rows, the open one filled; rows that
+  scroll, a pinned part under them, a foot), `WorkspaceFoot` (the workspace's row), `ViewHeader`,
   `Note` (BB's tinted note), `MetaLine` (a status dot and facts), `CardGrid` and `AppCard`.
   Astryx's `SideNav` was not used: its rows, sections and collapse are a different design from
   BB's flat list, and theming it into BB's would fight it;
@@ -211,24 +268,36 @@ than BB's:
   prose runs full width and only the user's turn is a bubble; Agents keeps its own thread view
   (below).
 
-The rail stays the shell's own (`platform/shell/src/Rail.tsx`), restyled.
+The rail stays the shell's own (`platform/shell/src/Rail.tsx`), restyled. Home and the search are
+the shell's too; the search is Astryx's `CommandPalette` and `Kbd` as they are.
 
 ### What changes per app
 
-- **The shell** (`platform/shell`): the rail; no sheet round an app's frame; Settings split into
-  pages with a sidebar, at `/settings/<page>`; sign-in, join, approve and setup on the new card
-  page and first-run page. The theme reaches every frame through `UiProvider`, as now.
+- **The shell** (`platform/shell`): the rail, its mark leading Home; no sheet round an app's
+  frame; Settings split into pages with a sidebar, at `/settings/<page>`, the workspace's pages
+  only; sign-in, join, approve and setup on the new card page and first-run page. New: Home at
+  `/` and the search, with Ctrl K caught by the shell and by each app's frame (a frame has the
+  keys when it has focus, so it passes them up: one message in the protocol). The theme reaches
+  every frame through `UiProvider`, as now.
+- **The platform**: for the search, a way for an app to answer it. The smallest: the app's
+  manifest names a search route of its API, which the shell calls with the words and the person's
+  session and which returns rows (a label, a line, a link into the app); an app without one is
+  found by its name only. The same rows, newest first, fill Home's Recent. The apps list on Home
+  is the installed apps the platform already knows, with a status line each app may answer.
 - **Agents** (`do-code/apps/web`, Tailwind beside Astryx): its token bridge
   (`apps/web/src/index.css`) already speaks BB's names (`--canvas`, `--ink`, `--sidebar`,
   `--border-seam`) and derives them from Astryx's tokens, so with the bb theme most of its colors
   follow by themselves. Then its own choices that differ from BB's: the view as a raised panel in
   front of the chrome (flatten it), the open row as a white chip (BB's `--sidebar-accent` fill), a
   message bubble's surface, the composer's raised hairline and shadow, the header, the 712px
-  column, the "What should we work on?" heading on a new thread (BB has none). Its settings pages
-  move to the new `@bb-box/ui` pieces. Its appearance and contrast tests
+  column, the "What should we work on?" heading on a new thread (BB has none). Its sidebar takes
+  Archived as a pinned row and the workspace's row at its foot; its settings become a page of its
+  own behind that row, on the new `@bb-box/ui` pieces; it answers the search with its threads. Its appearance and contrast tests
   (`appearanceContrast.test.ts`) will need their expectations moved to the new values.
 - **Machines** (`apps/machines`): built from `@bb-box/ui`'s pieces already, so it mostly follows;
-  then its rows take `MetaLine` and `Note`, and Add a computer moves to the section's head.
+  then its rows take `MetaLine` and `Note`, and Add a computer moves to the section's head. It
+  answers the search with its computers. With no sidebar it has no workspace row; settings of its
+  own, if it gets any, would sit behind a gear in its header.
 - **Hello**: nothing beyond `@bb-box/ui`.
 
 ### Pieces of work
@@ -243,13 +312,28 @@ compared with BB's, light and dark, and `pnpm check`.
 3. **The shell.** The rail; Settings as pages with a sidebar (a routing change as well as a look);
    the pages before the workspace.
 4. **Machines** onto the new pieces.
-5. **Agents**, the largest: its bridge and flat view first, then the sidebar, the thread view, the
-   composer, its settings pages, each a piece that can land alone.
+5. **Agents**, the largest: its bridge and flat view first, then the sidebar (with Archived and
+   the workspace's row), the thread view, the composer, its settings page, each a piece that can
+   land alone.
+6. **Home and search.** The platform's search route for apps and the protocol message for Ctrl K
+   from a frame; the shell's Home and palette; then Agents and Machines answering it.
 
 ### For the owner to decide
 
-- What sits at the top of the rail: the workspace's mark (these mockups), or BB's sidebar toggle,
-  which needs a message from the shell to an app's frame that the protocol does not have.
-- Settings as pages with a sidebar, as BB (these mockups), or one long page, as now.
+From the first round, still open, with what the second round did to each:
+
+- What sits at the top of the rail. Home settles it here: the workspace's mark, and it leads Home.
+  BB's sidebar toggle would still need a message from the shell to an app's frame.
+- Settings as pages with a sidebar, as BB (these mockups), or one long page, as now. Unchanged;
+  with each app's settings moved into the app, Settings holds the workspace's pages only, five,
+  so one long page would be shorter than today's.
 - Whether an app with nothing to list (Machines) draws a sidebar anyway, so every app reads the
-  same, or none (these mockups, as BB with its sidebar closed).
+  same, or none (these mockups, as BB with its sidebar closed). Unchanged, but it weighs more now:
+  without a sidebar an app has no workspace row, so the way to its settings differs (a gear in its
+  header).
+
+New:
+
+- What an app gives the search: by name only, or rows of its own through a search route (these
+  mockups, for Agents, Machines and Notes); and whether Home's Recent comes from the same rows.
+- Whether bb box opens on Home (these mockups) or on the app last open.

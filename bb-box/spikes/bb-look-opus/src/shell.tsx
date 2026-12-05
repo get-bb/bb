@@ -8,65 +8,88 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import type { ReactNode } from "react";
 import { Icons } from "./icons.tsx";
+import { WorkspaceSearch } from "./search.tsx";
 
-export type AppId = "agents" | "machines" | "settings";
+export type AppId = "home" | "agents" | "machines" | "settings";
+
+/** The workspace, as every screen names it. */
+export const workspaceName = "Ada's workspace";
 
 /**
- * The rail, at the far left as BB's: the workspace's mark, one entry per app, then Settings and
- * the person at the foot. BB's rail carries its own pages (Home, Plugins, Automations); bb box's
- * carries its apps.
+ * The rail, at the far left as BB's: the workspace's mark, which is Home (the apps, search,
+ * what happened lately), one entry per app, then Settings and the person at the foot. BB's rail
+ * carries its own pages (Home, Plugins, Automations); bb box's carries its apps.
  */
 export function Rail({ open }: { readonly open: AppId }) {
-  const entry = (id: AppId, label: string, icon: ReactNode) => (
+  const entry = (id: AppId, label: string, href: string, icon: ReactNode) => (
     <Tooltip content={label} placement="end">
-      <button
-        type="button"
+      <a
+        href={href}
         className="bbl-rail-entry"
         aria-label={label}
         aria-current={open === id ? "page" : undefined}
       >
         {icon}
-      </button>
+      </a>
     </Tooltip>
   );
   return (
     <nav className="bbl-rail" aria-label="Apps">
-      <span className="bbl-rail-mark" aria-hidden>
-        bb
-      </span>
+      <Tooltip content="Home, and search with Ctrl K" placement="end">
+        <a
+          href="#/home"
+          className="bbl-rail-mark"
+          aria-label="Home"
+          aria-current={open === "home" ? "page" : undefined}
+        >
+          bb
+        </a>
+      </Tooltip>
       <div className="bbl-rail-apps">
-        {entry("agents", "Agents", <Icons.agents />)}
-        {entry("machines", "Machines", <Icons.machines />)}
+        {entry("agents", "Agents", "#/agents/thread", <Icons.agents />)}
+        {entry("machines", "Machines", "#/machines", <Icons.machines />)}
       </div>
-      {entry("settings", "Settings", <Icons.settings />)}
+      {entry("settings", "Settings", "#/settings/members", <Icons.settings />)}
       <Avatar name="Ada Lovelace" size={24} tooltip="Ada Lovelace" />
     </nav>
   );
 }
 
-/** The whole window: the rail, then what the open app or Settings draws beside it. */
+/**
+ * The whole window: the rail, then what Home, the open app or Settings draws beside it, with the
+ * workspace's search over all of it (Ctrl K). `search`: open it at once.
+ */
 export function Workspace({
   open,
+  search,
   children,
 }: {
   readonly open: AppId;
+  readonly search?: boolean | undefined;
   readonly children: ReactNode;
 }) {
   return (
-    <div className="bbl-shell">
-      <Rail open={open} />
-      {children}
-    </div>
+    <WorkspaceSearch isOpenAtFirst={search}>
+      <div className="bbl-shell">
+        <Rail open={open} />
+        {children}
+      </div>
+    </WorkspaceSearch>
   );
 }
 
-/** A sidebar: a row at its top (New thread, Search), its rows, and a row at its foot. */
+/**
+ * A sidebar: a row at its top (New thread, Search), its rows, which scroll, then what is pinned
+ * under them (Archived), then the workspace's row at its foot.
+ */
 export function Sidebar({
   top,
+  pinned,
   foot,
   children,
 }: {
   readonly top: ReactNode;
+  readonly pinned?: ReactNode;
   readonly foot?: ReactNode;
   readonly children: ReactNode;
 }) {
@@ -74,8 +97,42 @@ export function Sidebar({
     <aside className="bbl-sidebar">
       <div className="bbl-sidebar-top">{top}</div>
       <div className="bbl-sidebar-body">{children}</div>
-      {foot !== undefined && <div className="bbl-sidebar-foot">{foot}</div>}
+      {pinned !== undefined && (
+        <div className="bbl-sidebar-pinned">{pinned}</div>
+      )}
+      {foot}
     </aside>
+  );
+}
+
+/**
+ * The workspace's row at the foot of a sidebar (after the Astra set's): its mark and name, and
+ * the app it is in. In an app it opens the app's own settings (Agents': models, defaults);
+ * the workspace's own (members, apps, tokens) stay in Settings on the rail.
+ */
+export function WorkspaceFoot({
+  app,
+  href,
+  current = false,
+}: {
+  readonly app: string;
+  readonly href: string;
+  readonly current?: boolean;
+}) {
+  return (
+    <a
+      href={href}
+      className="bbl-workspace-foot"
+      aria-current={current ? "page" : undefined}
+      aria-label={`${app} settings, in ${workspaceName}`}
+    >
+      <span className="bbl-workspace-mark" aria-hidden>
+        A
+      </span>
+      <span className="bbl-workspace-name">{workspaceName}</span>
+      <span className="bbl-pill">{app}</span>
+      <Icons.settings size={14} />
+    </a>
   );
 }
 
@@ -99,22 +156,26 @@ export function SidebarLabel({
 export function SidebarRow({
   icon,
   label,
+  href,
   current = false,
   meta,
   search = false,
 }: {
   readonly icon?: ReactNode;
   readonly label: string;
+  readonly href?: string;
   readonly current?: boolean;
   readonly meta?: ReactNode;
   readonly search?: boolean;
 }) {
   return (
     <a
-      href="#"
+      href={href ?? "#"}
       className={search ? "bbl-row-link bbl-row-search" : "bbl-row-link"}
       aria-current={current ? "page" : undefined}
-      onClick={(event) => event.preventDefault()}
+      onClick={
+        href === undefined ? (event) => event.preventDefault() : undefined
+      }
     >
       {icon}
       <span className="bbl-row-text">{label}</span>

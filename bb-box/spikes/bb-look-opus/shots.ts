@@ -8,14 +8,19 @@ import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
 const screens = [
+  "home",
+  "home/search",
   "agents/thread",
   "agents/new",
+  "agents/settings",
   "machines",
   "settings/members",
   "settings/apps",
   "sign-in",
   "setup",
 ];
+/** What a shot types once its page is up: the words in the search. */
+const typing: Record<string, string> = { "home/search": "mac" };
 const only = process.argv.slice(2);
 
 const root = new URL(".", import.meta.url).pathname;
@@ -31,16 +36,23 @@ try {
       viewport: { width: 1440, height: 900 },
       colorScheme: mode,
     });
-    const page = await context.newPage();
     for (const screen of screens) {
       if (only.length > 0 && !only.includes(screen)) continue;
+      // A page of its own for each, so nothing one leaves open (the search) carries over.
+      const page = await context.newPage();
       await page.goto(`${address}?mode=${mode}#/${screen}`);
       await page.waitForLoadState("networkidle");
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(300);
+      const typed = typing[screen];
+      if (typed !== undefined) {
+        await page.keyboard.type(typed);
+        await page.waitForTimeout(400);
+      }
       const file = `shots/mock-${screen.replace("/", "-")}-${mode}.png`;
       await page.screenshot({ path: new URL(file, import.meta.url).pathname });
       console.log(file);
+      await page.close();
     }
     await context.close();
   }

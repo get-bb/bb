@@ -5,17 +5,21 @@
 import { Theme } from "@astryxdesign/core/theme";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState, type ReactNode } from "react";
-import { AgentsHome, AgentsThread } from "./agents.tsx";
+import { AgentsHome, AgentsSettings, AgentsThread } from "./agents.tsx";
 import { bbTheme } from "./bbTheme.ts";
 import { SetupPage, SignInPage } from "./entry.tsx";
+import { HomePage, HomeSearch } from "./home.tsx";
 import { MachinesPage } from "./machines.tsx";
 import { AppsPage, MembersPage } from "./settings.tsx";
 import "./bb-look.css";
 
 export const screens: Record<string, { title: string; page: () => ReactNode }> =
   {
+    home: { title: "Home", page: () => <HomePage /> },
+    "home/search": { title: "Home: search, open", page: HomeSearch },
     "agents/thread": { title: "Agents: a thread", page: AgentsThread },
     "agents/new": { title: "Agents: a new thread", page: AgentsHome },
+    "agents/settings": { title: "Agents: its settings", page: AgentsSettings },
     machines: { title: "Machines", page: MachinesPage },
     "settings/members": { title: "Settings: members", page: MembersPage },
     "settings/apps": { title: "Settings: apps", page: AppsPage },

@@ -16,9 +16,9 @@ import {
   Section,
   Setting,
   Sidebar,
-  SidebarLabel,
   SidebarRow,
   Workspace,
+  WorkspaceFoot,
 } from "./shell.tsx";
 
 type Page = "members" | "apps";
@@ -26,6 +26,7 @@ type Page = "members" | "apps";
 function SettingsSidebar({ open }: { readonly open: Page }) {
   return (
     <Sidebar
+      foot={<WorkspaceFoot app="Settings" href="#/settings/members" current />}
       top={
         <>
           <SidebarRow icon={<Icons.search />} label="Search" search />
@@ -36,19 +37,18 @@ function SettingsSidebar({ open }: { readonly open: Page }) {
       <SidebarRow
         icon={<Icons.members />}
         label="Members"
+        href="#/settings/members"
         current={open === "members"}
       />
       <SidebarRow
         icon={<Icons.apps />}
         label="Apps"
+        href="#/settings/apps"
         current={open === "apps"}
       />
       <SidebarRow icon={<Icons.github />} label="Sign-in" />
       <SidebarRow icon={<Icons.key />} label="Tokens" />
       <SidebarRow icon={<Icons.mcp />} label="MCP clients" />
-      <SidebarLabel>Apps</SidebarLabel>
-      <SidebarRow icon={<Icons.agents />} label="Agents" />
-      <SidebarRow icon={<Icons.machines />} label="Machines" />
     </Sidebar>
   );
 }
@@ -177,7 +177,7 @@ const apps = [
   },
   {
     name: "Notes",
-    icon: "N",
+    icon: <Icons.notes />,
     text: "Shared notes for the team and its agents, with an API for each note.",
     version: "Version 7, uploaded by Ada",
     mark: undefined,

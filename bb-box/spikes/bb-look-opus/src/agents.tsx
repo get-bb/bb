@@ -7,50 +7,73 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import type { ReactNode } from "react";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@astryxdesign/core/SegmentedControl";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Switch } from "@astryxdesign/core/Switch";
+import { Fragment, type ReactNode } from "react";
+import { archivedCount, threadGroups } from "./data.ts";
 import { Icons } from "./icons.tsx";
 import {
   BackForward,
+  CardBox,
   Main,
+  Section,
+  Setting,
   Sidebar,
   SidebarLabel,
   SidebarRow,
   Workspace,
+  WorkspaceFoot,
 } from "./shell.tsx";
 
-const threads = [
-  { title: "Restyle the shell like BB", who: "Ada" },
-  { title: "Fix the flaky checkout test", who: "Grace" },
-  { title: "Machines: show the last time seen", who: "Ada" },
-  { title: "Speed up the search index", who: "Linus" },
-  { title: "Invite links that expire", who: "Grace" },
-];
-
-function AgentsSidebar({ open }: { readonly open: number | undefined }) {
+/**
+ * Agents' sidebar: everyone's threads by when they changed, which scroll; Archived pinned under
+ * them; then the workspace's row, the way to Agents' own settings.
+ */
+function AgentsSidebar({ open }: { readonly open: string | undefined }) {
   return (
     <Sidebar
       top={
         <>
-          <SidebarRow icon={<Icons.newThread />} label="New thread" />
+          <SidebarRow
+            icon={<Icons.newThread />}
+            label="New thread"
+            href="#/agents/new"
+          />
           <BackForward />
         </>
       }
-    >
-      <SidebarLabel>Shared threads</SidebarLabel>
-      {threads.map((thread, index) => (
+      pinned={
         <SidebarRow
-          key={thread.title}
-          label={thread.title}
-          current={index === open}
-          meta={
-            index === 1 ? (
-              <span className="bbl-working">Working</span>
-            ) : undefined
-          }
+          icon={<Icons.archive />}
+          label="Archived"
+          meta={archivedCount}
         />
+      }
+      foot={<WorkspaceFoot app="Agents" href="#/agents/settings" />}
+    >
+      {threadGroups.map((group) => (
+        <Fragment key={group.label}>
+          <SidebarLabel>{group.label}</SidebarLabel>
+          {group.threads.map((thread) => (
+            <SidebarRow
+              key={thread.title}
+              label={thread.title}
+              href="#/agents/thread"
+              current={thread.title === open}
+              meta={
+                thread.working === true ? (
+                  <span className="bbl-working">Working</span>
+                ) : undefined
+              }
+            />
+          ))}
+        </Fragment>
       ))}
-      <SidebarLabel>Archived</SidebarLabel>
-      <SidebarRow label="Echo model for tests" />
     </Sidebar>
   );
 }
@@ -144,7 +167,7 @@ const themeCode = `export const bbTheme = defineTheme({
 export function AgentsThread() {
   return (
     <Workspace open="agents">
-      <AgentsSidebar open={0} />
+      <AgentsSidebar open="Restyle the shell like BB" />
       <Main
         title="Restyle the shell like BB"
         titleEnd={
@@ -283,6 +306,261 @@ export function AgentsHome() {
         <div className="bbl-scroll">
           <div className="bbl-home">
             <Composer placeholder="Ask anything." home />
+          </div>
+        </div>
+      </Main>
+    </Workspace>
+  );
+}
+
+/** A select at the end of a settings row, as BB's: bordered, 200px. */
+function Choice({
+  label,
+  value,
+  options,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly options: readonly string[];
+}) {
+  return (
+    <div className="bbl-choice">
+      <Selector
+        label={label}
+        isLabelHidden
+        size="sm"
+        value={value}
+        options={[...options]}
+        onChange={() => {}}
+      />
+    </div>
+  );
+}
+
+function On({
+  label,
+  value = true,
+}: {
+  readonly label: string;
+  readonly value?: boolean;
+}) {
+  return (
+    <Switch label={label} isLabelHidden value={value} onChange={() => {}} />
+  );
+}
+
+const signIns = [
+  {
+    name: "Claude Code",
+    mark: "C",
+    line: "Signed in as ada@example.com, with Claude Max",
+    signedIn: true,
+    isDefault: true,
+  },
+  {
+    name: "Codex",
+    mark: "O",
+    line: "Signed in with an API key Ada added",
+    signedIn: true,
+    isDefault: false,
+  },
+  {
+    name: "Pi",
+    mark: "π",
+    line: "Not signed in. Threads cannot use it yet.",
+    signedIn: false,
+    isDefault: false,
+  },
+];
+
+/**
+ * Agents' own settings, opened from the workspace's row at the foot of its sidebar: the agents
+ * and their sign-ins, what a new thread starts with, how threads behave, the editor. Its sidebar
+ * goes back to the threads, as BB's Settings goes back to the app.
+ */
+export function AgentsSettings() {
+  return (
+    <Workspace open="agents">
+      <Sidebar
+        top={
+          <SidebarRow
+            icon={<Icons.backTo />}
+            label="Back to threads"
+            href="#/agents/thread"
+          />
+        }
+        foot={<WorkspaceFoot app="Agents" href="#/agents/settings" current />}
+      >
+        <SidebarRow
+          icon={<Icons.key />}
+          label="Models and sign-ins"
+          href="#/agents/settings"
+          current
+        />
+        <SidebarRow icon={<Icons.settings />} label="Defaults" />
+        <SidebarRow icon={<Icons.agents />} label="Threads" />
+        <SidebarRow icon={<Icons.file />} label="Editor" />
+      </Sidebar>
+      <Main title="Agents settings" strong>
+        <div className="bbl-scroll">
+          <div className="bbl-column">
+            <Section
+              title="Agents and sign-ins"
+              description="The agents threads can run, and the accounts they run under. Ada and Grace can change these."
+              end={
+                <Button label="Add an agent" icon={<Icons.add />} size="sm" />
+              }
+            >
+              <CardBox>
+                {signIns.map((agent) => (
+                  <Setting
+                    key={agent.name}
+                    start={<span className="bbl-agent-mark">{agent.mark}</span>}
+                    title={
+                      <>
+                        <span>{agent.name}</span>
+                        {agent.isDefault && (
+                          <Badge variant="neutral" label="Default" />
+                        )}
+                      </>
+                    }
+                    strong
+                    description={agent.line}
+                    end={
+                      agent.signedIn ? (
+                        <MoreMenu
+                          size="sm"
+                          label={`More actions for ${agent.name}`}
+                          items={[
+                            { label: "Make it the default", onClick: () => {} },
+                            { label: "Sign out", onClick: () => {} },
+                          ]}
+                        />
+                      ) : (
+                        <Button label="Sign in" size="sm" />
+                      )
+                    }
+                  />
+                ))}
+              </CardBox>
+            </Section>
+            <Section
+              title="Defaults"
+              description="What a new thread starts with. Each thread can change them from its composer."
+            >
+              <CardBox>
+                <Setting
+                  title="Model"
+                  description="Among the models of the agents signed in."
+                  end={
+                    <Choice
+                      label="Model"
+                      value="Claude Opus 4.5"
+                      options={[
+                        "Claude Opus 4.5",
+                        "Claude Sonnet 4.5",
+                        "GPT-5.2",
+                        "GPT-5.2 Codex",
+                      ]}
+                    />
+                  }
+                />
+                <Setting
+                  title="Reasoning"
+                  description="More thinks longer before it answers, and costs more."
+                  end={
+                    <SegmentedControl
+                      label="Reasoning"
+                      size="sm"
+                      value="high"
+                      onChange={() => {}}
+                    >
+                      <SegmentedControlItem value="low" label="Low" />
+                      <SegmentedControlItem value="medium" label="Medium" />
+                      <SegmentedControlItem value="high" label="High" />
+                    </SegmentedControl>
+                  }
+                />
+                <Setting
+                  title="Edits"
+                  description="Whether the agent asks before it changes files and runs commands."
+                  end={
+                    <Choice
+                      label="Edits"
+                      value="Accept edits"
+                      options={["Ask first", "Accept edits", "Full access"]}
+                    />
+                  }
+                />
+                <Setting
+                  title="Where threads run"
+                  description="A computer from Machines, and the folder to start in."
+                  end={
+                    <Choice
+                      label="Where threads run"
+                      value="On server"
+                      options={["On server", "ada-macbook"]}
+                    />
+                  }
+                />
+              </CardBox>
+            </Section>
+            <Section title="Threads">
+              <CardBox>
+                <Setting
+                  title="Collapse finished turns"
+                  description="Fold a finished turn's work into one row and keep its answer in view."
+                  end={<On label="Collapse finished turns" />}
+                />
+                <Setting
+                  title="Release idle agents"
+                  description="Stop an agent that has been quiet this long, to free the server's memory. Its thread picks up on the next message."
+                  end={
+                    <Choice
+                      label="Release idle agents"
+                      value="30 minutes"
+                      options={["10 minutes", "30 minutes", "2 hours", "Never"]}
+                    />
+                  }
+                />
+                <Setting
+                  title="Archive quiet threads"
+                  description="Move a thread to Archived when nobody has written in it for a while."
+                  end={
+                    <Choice
+                      label="Archive quiet threads"
+                      value="After 30 days"
+                      options={["After 7 days", "After 30 days", "Never"]}
+                    />
+                  }
+                />
+              </CardBox>
+            </Section>
+            <Section title="Editor">
+              <CardBox>
+                <Setting
+                  title="Show changes"
+                  end={
+                    <SegmentedControl
+                      label="Show changes"
+                      size="sm"
+                      value="unified"
+                      onChange={() => {}}
+                    >
+                      <SegmentedControlItem value="unified" label="Unified" />
+                      <SegmentedControlItem
+                        value="split"
+                        label="Side by side"
+                      />
+                    </SegmentedControl>
+                  }
+                />
+                <Setting
+                  title="Wrap long lines"
+                  end={<On label="Wrap long lines" value={false} />}
+                />
+              </CardBox>
+            </Section>
           </div>
         </div>
       </Main>
