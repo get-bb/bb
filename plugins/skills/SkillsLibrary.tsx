@@ -35,7 +35,6 @@ import {
   buildRegistrySkillReferencePrompt,
   fetchRegistrySkillDetail,
   fetchRegistrySkillEntries,
-  fetchRegistrySkillEntry,
   fetchRegistryRepositoryStars,
   fetchRegistrySkills,
   REGISTRY_PAGE_SIZE,
@@ -53,6 +52,7 @@ import {
   useSkillFiles,
 } from "./skills-queries";
 import { CreateSkillButton } from "./create-skill";
+import { registryEntryOptions } from "./detail-queries";
 
 const EMPTY_SKILLS: readonly SkillSummary[] = [];
 
@@ -382,11 +382,8 @@ export function SkillsLibrary({ page }: { page: SkillsPage }) {
     );
   }, [registrySkills, routeRegistrySkillId]);
   const registryEntryQuery = useQuery({
-    queryKey: ["skills-registry-entry", routeRegistrySkillId ?? "none"],
-    queryFn: ({ signal }) =>
-      fetchRegistrySkillEntry(registry, routeRegistrySkillId!, signal),
+    ...registryEntryOptions(sdk, routeRegistrySkillId),
     enabled: routeRegistrySkillId !== undefined && registrySkillOnPage === null,
-    staleTime: 5 * 60_000,
   });
   const selectedRegistrySkill =
     registrySkillOnPage ?? registryEntryQuery.data ?? null;
@@ -435,10 +432,14 @@ export function SkillsLibrary({ page }: { page: SkillsPage }) {
         });
         return;
       }
+      queryClient.setQueryData(
+        registryEntryOptions(sdk, skill.id).queryKey,
+        skill,
+      );
       if (!isRegistryBrowseRoute) setRegistryPage(0);
       navigate.toPluginPanel(PANEL_PATH, { subPath: `registry/${skill.id}` });
     },
-    [findLocalRegistrySkill, isRegistryBrowseRoute, navigate],
+    [findLocalRegistrySkill, isRegistryBrowseRoute, navigate, queryClient, sdk],
   );
   const handleRegistryQueryChange = useCallback((nextQuery: string) => {
     setRegistrySearch(nextQuery);

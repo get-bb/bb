@@ -108,14 +108,71 @@ it("edits via a seeded compose draft and returns to My skills after a confirmed 
   });
 });
 
-it("keeps an encoded registry detail linked to its Browse ancestor", () => {
+const useTitle = panel.experimental_usePageTitle!;
+function TitleProbe({ subPath }: { subPath: string }) {
+  const title = useTitle({ subPath });
+  const ancestor = title?.breadcrumbs?.[0];
+  return (
+    <>
+      <a href={ancestor?.to}>{ancestor?.label}</a>
+      <span>{title?.breadcrumbs?.at(-1)?.label}</span>
+      <output>{title?.windowTitle}</output>
+    </>
+  );
+}
+
+it("uses the local skill name rather than its opaque ID", async () => {
+  renderSlot(
+    { component: TitleProbe },
+    { subPath: "skill/" + skill.id },
+    { sdk: { skills: { list: async () => ({ skills: [skill] }) } } },
+  );
+  expect(screen.queryByText(skill.id)).toBeNull();
+  expect(await screen.findByText("triage")).toBeTruthy();
+  expect(screen.getByText("triage · Skills")).toBeTruthy();
   expect(
-    panel.experimental_usePageTitle?.({ subPath: "registry/a%2Fb%2Fc" }),
-  ).toEqual({
-    breadcrumbs: [
-      { label: "Browse", to: "/plugins/bb--skills/library" },
-      { label: "c" },
-    ],
-    windowTitle: "c · Skills",
-  });
+    screen.getByRole("link", { name: "My skills" }).getAttribute("href"),
+  ).toBe("/plugins/bb--skills/library/my-skills");
+});
+
+it("uses the registry entry name, not the last segment of its encoded ID", async () => {
+  const entry = {
+    id: "a/b/c",
+    source: "a/b",
+    skillId: "c",
+    name: "Registry display name",
+    installs: 0,
+    stars: null,
+    installUrl: null,
+    url: "https://skills.sh/a/b/c",
+    summary: null,
+    topic: null,
+  };
+  const get = vi.fn(async () => entry);
+  renderSlot(
+    { component: TitleProbe },
+    { subPath: "registry/a%2Fb%2Fc" },
+    { sdk: { skills: { registry: { get } } } },
+  );
+  expect(await screen.findByText(entry.name)).toBeTruthy();
+  expect(screen.getByText(entry.name + " · Skills")).toBeTruthy();
+  expect(get).toHaveBeenCalledWith(
+    expect.objectContaining({ registrySkillId: entry.id }),
+  );
+  expect(
+    screen.getByRole("link", { name: "Browse" }).getAttribute("href"),
+  ).toBe("/plugins/bb--skills/library");
+});
+
+it("does not fetch detail metadata to title a collection", () => {
+  const list = vi.fn(async () => ({ skills: [skill] }));
+  const get = vi.fn();
+  renderSlot(
+    { component: TitleProbe },
+    { subPath: "my-skills" },
+    { sdk: { skills: { list, registry: { get } } } },
+  );
+  expect(screen.getByText("My skills · Skills")).toBeTruthy();
+  expect(list).not.toHaveBeenCalled();
+  expect(get).not.toHaveBeenCalled();
 });

@@ -2,8 +2,7 @@ import { toast } from "sonner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DeleteSkillRequest, SkillSummary } from "@bb/server-contract";
 import { useSdk } from "@get-bb/plugin-sdk/app";
-const projectSkillsQueryKey = (projectId: string) =>
-  ["projectSkills", projectId] as const;
+import { projectSkillsQueryKey, projectSkillsOptions } from "./detail-queries";
 const skillFilesQueryKey = (projectId: string, skillId: string) =>
   ["skillFiles", projectId, skillId] as const;
 const skillContentQueryKey = (
@@ -15,9 +14,7 @@ const skillContentQueryKey = (
 export function useProjectSkills(projectId: string) {
   const sdk = useSdk();
   return useQuery({
-    queryKey: projectSkillsQueryKey(projectId),
-    queryFn: ({ signal }) =>
-      sdk.skills.list({ projectId, environmentId: null, signal }),
+    ...projectSkillsOptions(sdk, projectId),
     enabled: projectId.length > 0,
     staleTime: 0,
     refetchOnMount: "always",
