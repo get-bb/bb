@@ -112,6 +112,7 @@ export const pageToShellMessageSchema = z.discriminatedUnion("type", [
   z
     .object({ type: z.literal("open-native"), screen: nativeScreenSchema })
     .strict(),
+  z.object({ type: z.literal("back-gesture"), enabled: z.boolean() }).strict(),
   z
     .object({
       type: z.literal("switch-server"),

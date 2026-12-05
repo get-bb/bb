@@ -102,6 +102,10 @@
       "type": "registry:ui"
     },
     {
+      "name": "create-window-counter",
+      "type": "registry:hook"
+    },
+    {
       "name": "delayed-loading",
       "type": "registry:ui"
     },
@@ -475,6 +479,10 @@
     },
     {
       "name": "use-media-query",
+      "type": "registry:hook"
+    },
+    {
+      "name": "use-navigation-gesture-blocker",
       "type": "registry:hook"
     },
     {

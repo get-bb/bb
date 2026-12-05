@@ -105,6 +105,26 @@ handles remain visible. This applies to Android native text fields too and is
 separate from the web app's CSS selection highlight.
 The Expo prebuild applies it to both framework and AppCompat theme attributes.
 
+On iOS, a left-edge swipe goes back through WebKit's own back-forward
+gesture, with its snapshot preview of the previous screen. The page decides
+when the swipe is live: with a bridge-7 handshake (`backGesture: true`, iOS
+only), it posts `back-gesture` after every navigation and whenever its arming
+changes. It arms when a different screen is directly behind in its route
+history and no sidebar, drawer, sheet, dialog, popover, menu, select or
+lightbox is open. The shell turns on `allowsBackForwardNavigationGestures`
+after the page's first `back-gesture` message. Before that message the swipe
+stays off, so an older page that never sends it behaves as before. WebKit
+records the snapshots for its preview only while that flag is on, so the shell
+leaves the flag on and passes the page's arming to
+`backForwardNavigationGesturesEnabled`. Each main-frame load start disarms the
+swipe until the page reports again. The `react-native-webview`
+patch adds that prop. It disables or re-enables the WKWebView's
+`UIScreenEdgePanGestureRecognizer`s without removing them, and restores only
+the recognizers it disabled. On Android the prop is a no-op: hardware back
+still calls `goBack()`, and predictive back stays off. Recheck the prop when
+upgrading WebView, since it relies on WebKit installing its back-forward
+swipes as screen-edge pan recognizers on the WKWebView.
+
 The `react-native-webview` patch zeroes the Android IME inset before WebView
 receives it. `WebViewKeyboardFrame` already resizes the native container for
 the keyboard; forwarding that inset lets newer WebViews shrink the visual
