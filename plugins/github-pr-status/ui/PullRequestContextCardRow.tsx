@@ -1,7 +1,6 @@
 import {
   experimental_copyToClipboard as copyToClipboard,
   experimental_ThreadContextCardRow as ThreadContextCardRow,
-  useBbNavigate,
   useSettings,
   type ExperimentalThreadContextCardProps,
 } from "@get-bb/plugin-sdk/app";
@@ -34,7 +33,8 @@ import {
   MERGE_ACTIONS,
   PullRequestSummaryLabel,
 } from "./PullRequestContextSegment";
-import { useEnvironmentPullRequest, usePullRequestActions } from "./queries";
+import { useOpenPullRequest } from "./PullRequestListParts";
+import { usePullRequestActions, useThreadPullRequests } from "./queries";
 
 export interface PullRequestRowHandlers {
   isPending: boolean;
@@ -45,14 +45,17 @@ export interface PullRequestRowHandlers {
   onMerge(method: PullRequestMergeMethod): void;
 }
 
-function PullRequestRowMenu({
+export function PullRequestRowMenu({
   pullRequest,
   handlers,
+  offersMerge = true,
 }: {
   pullRequest: PullRequest;
   handlers: PullRequestRowHandlers;
+  offersMerge?: boolean;
 }) {
   const canMerge =
+    offersMerge &&
     pullRequest.state === "open" &&
     pullRequest.mergeability.state === "mergeable";
   const canChangeStatus =
@@ -173,6 +176,22 @@ export function PullRequestContextCardRowView({
   );
 }
 
+export function usePullRequestRowHandlers(
+  environmentId: string,
+  pullRequest: PullRequest,
+): PullRequestRowHandlers {
+  const onOpen = useOpenPullRequest(pullRequest.url);
+  const actions = usePullRequestActions(environmentId);
+  return {
+    isPending: actions.isPending,
+    onOpen,
+    onCopyLink: () => void copyToClipboard({ text: pullRequest.url }),
+    onMarkReady: () => void actions.markReady(),
+    onMarkDraft: () => void actions.markDraft(),
+    onMerge: (method) => void actions.merge(method),
+  };
+}
+
 function PullRequestRow({
   environmentId,
   pullRequest,
@@ -180,35 +199,26 @@ function PullRequestRow({
   environmentId: string;
   pullRequest: PullRequest;
 }) {
-  const navigate = useBbNavigate();
-  const actions = usePullRequestActions(environmentId);
   return (
     <PullRequestContextCardRowView
       pullRequest={pullRequest}
-      handlers={{
-        isPending: actions.isPending,
-        onOpen: () => {
-          if (!navigate.openUrl(pullRequest.url)) {
-            window.open(pullRequest.url, "_blank", "noopener,noreferrer");
-          }
-        },
-        onCopyLink: () => void copyToClipboard({ text: pullRequest.url }),
-        onMarkReady: () => void actions.markReady(),
-        onMarkDraft: () => void actions.markDraft(),
-        onMerge: (method) => void actions.merge(method),
-      }}
+      handlers={usePullRequestRowHandlers(environmentId, pullRequest)}
     />
   );
 }
 
 export function PullRequestContextCardRow({
+  threadId,
   environment,
 }: ExperimentalThreadContextCardProps) {
-  const show = useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
-  const environmentId = show ? (environment?.id ?? null) : null;
-  const { pullRequest } = useEnvironmentPullRequest(environmentId);
-  if (environmentId === null || pullRequest === null) return null;
-  return (
-    <PullRequestRow environmentId={environmentId} pullRequest={pullRequest} />
-  );
+  const enabled = useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
+  const entries = useThreadPullRequests({ threadId, environment }, { enabled });
+  if (entries.length > 1) return null;
+  return entries.map(({ environmentId, pullRequest }) => (
+    <PullRequestRow
+      key={environmentId}
+      environmentId={environmentId}
+      pullRequest={pullRequest}
+    />
+  ));
 }
