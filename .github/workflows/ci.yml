@@ -742,6 +742,12 @@ jobs:
           fi
           bash .github/actions/setup-workspace/install-dependencies.sh "${filters[@]}"
 
+      - name: Restore native prebuilds
+        if: ${{ startsWith(matrix.shard, 'app-') }}
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./.github/actions/cache-native-prebuilds
+
       - name: Setup Bun
         if: ${{ startsWith(matrix.shard, 'packages-') || startsWith(matrix.shard, 'plugins-') }}
         timeout-minutes: 4
