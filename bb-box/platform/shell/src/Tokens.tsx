@@ -39,7 +39,7 @@ const messageOf = (failure: unknown) =>
   failure instanceof Error ? failure.message : "Something went wrong.";
 
 /** A date, kept on one line where a row's line wraps. */
-const day = (at: number) =>
+export const day = (at: number) =>
   new Date(at)
     .toLocaleDateString(undefined, {
       year: "numeric",
@@ -49,7 +49,7 @@ const day = (at: number) =>
     .replaceAll(" ", "\u00a0");
 
 /** When a token was last used, coarsely: the platform keeps it to within an hour. */
-const lastUsed = (at: number | null) => {
+export const lastUsed = (at: number | null) => {
   if (at === null) return "never used";
   const start = new Date();
   start.setHours(0, 0, 0, 0);
@@ -122,8 +122,8 @@ export function TokensSection({
       title="Tokens"
       description={
         isOwner
-          ? "A token acts as its person from outside this box: git, an MCP client, a script. You see everyone's."
-          : "A token acts as you from outside this box: git, an MCP client, a script."
+          ? "A token acts as its person from outside this box: git, a script, an MCP client that cannot sign in. You see everyone's."
+          : "A token acts as you from outside this box: git, a script, an MCP client that cannot sign in."
       }
     >
       {error !== undefined && (
@@ -283,7 +283,7 @@ function NewToken({
               value={`git -c http.extraHeader="${header}" push "${box}/git/my-app.git" HEAD:main`}
             />
           </Way>
-          <Way title="An MCP client: the address, and the header to send">
+          <Way title="An MCP client that cannot sign in by itself: the address, and the header to send">
             <CopyLine label="MCP address" value={`${box}/mcp`} />
             <CopyLine label="MCP header" value={header} />
           </Way>

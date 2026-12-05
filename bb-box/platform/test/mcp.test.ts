@@ -519,7 +519,9 @@ describe("the MCP server", () => {
 
     const none = await post(undefined);
     expect(none.status).toBe(401);
-    expect(none.headers.get("www-authenticate")).toBe("Bearer");
+    // Where an MCP client finds how to sign in (mcp-oauth.test.ts has the rest).
+    const metadata = `resource_metadata="${platform.url}/.well-known/oauth-protected-resource/mcp"`;
+    expect(none.headers.get("www-authenticate")).toBe(`Bearer ${metadata}`);
     expect(none.body.error.name).toBe("Unauthenticated");
     await expect(sdkClient(platform, "not-a-token")).rejects.toThrow(
       /Unauthenticated/,
@@ -574,7 +576,9 @@ describe("the MCP server", () => {
     );
     const ended = await post(token);
     expect(ended.status).toBe(401);
-    expect(ended.headers.get("www-authenticate")).toBe("Bearer");
+    expect(ended.headers.get("www-authenticate")).toBe(
+      `Bearer ${metadata}, error="invalid_token", error_description="This token has ended: it was revoked, its hour is up, or the app or the member it was for is gone."`,
+    );
     expect(ended.body.error.message).toBe(
       "This token has ended: it was revoked, its hour is up, or the app or the member it was for is gone.",
     );

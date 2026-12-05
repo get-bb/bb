@@ -104,6 +104,35 @@ export interface PersonalToken {
   expiresAt: number;
 }
 
+/** Where an MCP client sends the person back to: a site, a program on their computer, an app. */
+export interface Redirect {
+  uri: string;
+  kind: "https" | "loopback" | "app";
+  /** The host of a site or a loopback address; the scheme (`cursor:`) of an app. */
+  host: string;
+}
+/** Who an MCP client says it is: its name is its own word for it; its document's host is not. */
+export interface ClientSaid {
+  name?: string;
+  /** For a client known by a document at an https address: that address's host. */
+  documentHost?: string;
+}
+/** An MCP client asking for a grant, as the page that asks the person shows it. */
+export interface Ask {
+  client: ClientSaid;
+  redirect: Redirect;
+  expiresAt: number;
+}
+/** An MCP client a person approved, as Settings lists it. */
+export interface ApprovedClient {
+  id: string;
+  client: ClientSaid;
+  redirect: Redirect;
+  member: { id: string; name: string };
+  approvedAt: number;
+  lastUsedAt: number | null;
+}
+
 /** A setup link (`/setup/<token>`) or an invitation link (`/join/<token>`). */
 export interface Link {
   kind: "setup" | "invitation";
@@ -238,11 +267,11 @@ export const api = {
    * Starts a trip to GitHub, to sign in (or up, with the link the page was opened with) or to
    * connect GitHub to the account signed in: GitHub's page, to send the browser to.
    */
-  github: (kind: "sign-in" | "link", link?: Link) =>
+  github: (kind: "sign-in" | "link", link?: Link, back?: string) =>
     call<{ url: string }>(
       "POST",
       `/shell/auth/${kind}/github`,
-      undefined,
+      back === undefined ? undefined : { back },
       link ? { [`bb-${link.kind}`]: link.token } : {},
     ),
   waysIn: () => call<WaysIn>("GET", "/shell/ways-in"),
@@ -310,6 +339,21 @@ export const api = {
     }),
   endToken: (id: string) =>
     call("DELETE", `/shell/tokens/${encodeURIComponent(id)}`),
+  /** An MCP client's request for a grant, waiting on the page `/approve/<id>`. */
+  ask: (id: string) =>
+    call<Ask>("GET", `/shell/approvals/${encodeURIComponent(id)}`),
+  /** The person's answer: where to send the browser back to the client. */
+  answerAsk: (id: string, approve: boolean) =>
+    call<{ url: string }>(
+      "POST",
+      `/shell/approvals/${encodeURIComponent(id)}`,
+      { approve },
+    ),
+  /** The MCP clients approved: the owner's list has every member's. And the MCP address. */
+  clients: () =>
+    call<{ clients: ApprovedClient[]; mcp: string }>("GET", "/shell/clients"),
+  endClient: (id: string) =>
+    call("DELETE", `/shell/clients/${encodeURIComponent(id)}`),
   /** Given up on after ten seconds, as a platform that cannot be reached is. */
   frameToken: (app: string) =>
     call<FrameToken>(
