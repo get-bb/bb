@@ -8,7 +8,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { pruneUnreferencedChunks } from "../../../scripts/build-utils.mjs";
+import {
+  copyDirectory,
+  pruneUnreferencedChunks,
+} from "../../../scripts/build-utils.mjs";
 
 describe("pruneUnreferencedChunks", () => {
   const tempDirs = [];
@@ -103,5 +106,35 @@ describe("pruneUnreferencedChunks", () => {
       /references no chunk/,
     );
     expect(readdirSync(chunkDir)).toEqual(["chunk-A.mjs"]);
+  });
+});
+
+describe("copyDirectory", () => {
+  const tempDirs = [];
+
+  afterEach(() => {
+    for (const dir of tempDirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("applies the optional filter callback when copying files", async () => {
+    const root = mkdtempSync(join(tmpdir(), "bb-copy-dir-"));
+    tempDirs.push(root);
+    const from = join(root, "from");
+    const to = join(root, "to");
+    mkdirSync(join(from, "meta"), { recursive: true });
+    writeFileSync(join(from, "0000_init.sql"), "SELECT 1;");
+    writeFileSync(join(from, "meta", "_journal.json"), "{}");
+    writeFileSync(join(from, "meta", "0000_snapshot.json"), "{}");
+
+    await copyDirectory({
+      from,
+      to,
+      filter: (source) => !source.endsWith("_snapshot.json"),
+    });
+
+    expect(readdirSync(to).sort()).toEqual(["0000_init.sql", "meta"]);
+    expect(readdirSync(join(to, "meta"))).toEqual(["_journal.json"]);
   });
 });
