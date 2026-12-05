@@ -1,0 +1,1 @@
+CREATE INDEX `environments_held_by_idx` ON `environments` (`held_by`) WHERE "environments"."held_by" IS NOT NULL;

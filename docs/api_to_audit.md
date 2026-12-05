@@ -5826,6 +5826,17 @@ when the provider needs its checkout. `wait: true` resolves when the
 environment is ready. `environments.list({ heldBy: "thread:<threadId>" })`
 lists what a thread holds.
 
+The thread itself carries the same ids: `workEnvironmentIds` on the thread
+response and on each thread list entry names the environments the thread holds
+that are not destroyed, ready ones first and the newest first within each, and
+is empty for a thread that holds none. `environmentId` stays the one the
+thread runs in. A change to the list reaches the thread's subscribers as the
+`environment-changed` thread change. `terminals.create` takes
+`{ kind: "thread", threadId, environmentId }` to open the thread's terminal in
+one of them (`bb terminal create --thread <id> --environment <id>`); without
+`environmentId` a thread that runs in none gets its only work environment, and
+one that holds several is refused until it names one.
+
 Core callers: the bundled bb harness plugin passes the calling thread as
 `ownerThreadId` and as the `thread` holder when a script names neither, fills
 `projectId` with the thread's project, and lists what the thread made (its

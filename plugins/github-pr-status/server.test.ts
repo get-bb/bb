@@ -2,6 +2,7 @@ import { experimental_BbHttpError, type BbPluginApi } from "@get-bb/plugin-sdk";
 import {
   createFakePluginHost,
   makeHostResponse,
+  makeThreadResponse,
   type ExperimentalFakeHostRpcCall,
 } from "@get-bb/plugin-sdk/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -381,6 +382,40 @@ describe("GitHub PR Status server", () => {
         ],
       },
     ]);
+  });
+
+  it("looks for a pull request in a watched environment a thread made when that thread goes idle, and in none it is not watching", async () => {
+    const fake = await setup({
+      environments: {
+        "env-1": environment(),
+        "env-2": environment({ id: "env-2", path: "/work/env-2" }),
+      },
+      subscribe: () => () => {},
+      callHost: (call) =>
+        call.method === "views"
+          ? viewResults(call, () => ({ outcome: "none" }))
+          : { ok: true },
+    });
+    const viewReads = () =>
+      fake.harness.experimental_hostRpcCalls
+        .filter((call) => call.method === "views")
+        .flatMap((call) =>
+          (call.input as { reads: ViewRead[] }).reads.map((read) => read.path),
+        );
+    fake.harness.experimental_watchRpc("pullRequests", { key: "env-1" });
+    await fake.harness.callRpc("pullRequests", { keys: ["env-1"] });
+    expect(viewReads()).toEqual(["/work/env-1"]);
+
+    await fake.harness.emitThreadEvent("thread.idle", {
+      thread: makeThreadResponse({
+        environmentId: null,
+        workEnvironmentIds: ["env-2", "env-1"],
+      }),
+      lastAssistantText: null,
+    });
+    await vi.waitFor(() =>
+      expect(viewReads()).toEqual(["/work/env-1", "/work/env-1"]),
+    );
   });
 
   it("refuses actions without calling a machine that isn't available", async () => {

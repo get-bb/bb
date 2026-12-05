@@ -59,9 +59,16 @@ Agreed as later work, in rough order of value.
   that with this agent, and the command is not told which thread called it.
 - **Secrets.** `bb secret request` needs the calling thread to have a host and a working
   directory. No design yet for a thread with neither.
-- **Attaching an environment to a thread.** A server thread has no diff, terminal or files
-  view, and no commit, push or pull request tied to it. The environment calls are reachable
-  through the `bb` tool, but nothing binds an environment to the thread.
+- **Attaching an environment to a thread.** bb lists the environments a thread holds on the
+  thread itself (`workEnvironmentIds`, ready ones first, then the newest), tells the thread's
+  subscribers when that list changes, and opens a thread's terminal in one of them
+  (`bb terminal create --thread <id> --environment <environment-id>`; a thread that made
+  several must name one). The git and pull request plugins refresh them when a turn ends
+  (`apps/server/test/app/thread-work-environments.test.ts`). The thread still runs in none:
+  `environmentId` stays null. Not done: the app shows none of it yet, so a server thread
+  still has no diff, files or terminal view; an environment the thread did not make, such as
+  the project's own checkout it ran commands in, is not listed; one pull request per
+  environment, no stacks.
 - **Machines and environments of its own.** A script can start a machine
   (`hosts.experimental_create`) and make an environment of a project on a machine
   (`environments.experimental_create`, also on a new machine in the same call). The `bb` tool
@@ -69,8 +76,7 @@ Agreed as later work, in rough order of value.
   deleted as it does for a thread's own environment, and the `thread_environments`
   tool lists what the thread made: its machines, and its environments with their machine and
   path (`bb-harness-thread-made.test.ts`, with stand-in providers). Not done: a
-  first run against a real machine provider, binding one of these environments to the thread
-  (the item above), showing them in the app, asking for a machine, previewing a port.
+  first run against a real machine provider, asking for a machine, previewing a port.
 - **Timers and schedules.** None of its own. bb's automations plugin has them, reached through
   its CLI (the item above) and perhaps its RPC through `plugins.callRpc`; neither is tried, and
   a timer waking a thread after a restart is unproven.

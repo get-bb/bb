@@ -61,6 +61,7 @@ import {
   NotificationHub as NotificationHubImpl,
 } from "../../src/ws/hub.js";
 import { WatchInterestCoordinator } from "../../src/ws/watch-interests.js";
+import { notifyThreadsOfWorkEnvironmentChanges } from "../../src/services/threads/thread-work-environment-changes.js";
 import { HostSharedPortCoordinator } from "../../src/ws/host-shared-ports.js";
 import {
   PluginToolCallRegistry,
@@ -204,6 +205,7 @@ export async function createTestAppHarness(
   });
   const hub = new NotificationHubImpl();
   const watchInterests = new WatchInterestCoordinator({ db, hub });
+  notifyThreadsOfWorkEnvironmentChanges({ db, hub });
   const sharedPorts = new HostSharedPortCoordinator({ db, hub });
   const providerRegistry = createProviderRegistryService({
     deferRegistrationsSettled: deferProviderRegistrations,

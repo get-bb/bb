@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or, placeholder, sql } from "drizzle-orm";
 import type {
   EnvironmentHolder,
   EnvironmentProviderSelection,
@@ -6,10 +6,11 @@ import type {
   JsonValue,
 } from "@bb/domain";
 import { areHostPathsEqual, environmentHolderPluginId, environmentHolderThreadId, threadEnvironmentHolder } from "@bb/domain";
-import type {
-  DbConnection,
-  DbQueryConnection,
-  DbTransaction,
+import {
+  prepareCachedQuery,
+  type DbConnection,
+  type DbQueryConnection,
+  type DbTransaction,
 } from "../connection.js";
 import type { DbNotifier } from "../notifier.js";
 import { environments, threads } from "../schema.js";
@@ -327,6 +328,53 @@ export function environmentHoldIsLive(db: EnvironmentReadConnection, row: Pick<E
 
 export function listEnvironmentsHeldByThread(db: EnvironmentReadConnection, threadId: string) {
   return db.select().from(environments).where(and(eq(environments.heldBy, threadEnvironmentHolder(threadId)), ne(environments.status, "destroyed"))).all();
+}
+
+const prepareListHeldEnvironments = (db: DbQueryConnection) =>
+  db
+    .select({
+      id: environments.id,
+      heldBy: environments.heldBy,
+      status: environments.status,
+      createdAt: environments.createdAt,
+    })
+    .from(environments)
+    .where(
+      and(
+        sql`${environments.heldBy} IN (SELECT value FROM json_each(${placeholder("holders")}))`,
+        ne(environments.status, "destroyed"),
+      ),
+    )
+    .prepare();
+
+/**
+ * For each thread, the environments it holds that are not destroyed: ready
+ * ones before the rest, the newest first within each. A thread that holds none
+ * is absent. One indexed read, whatever the number of threads.
+ */
+export function listWorkEnvironmentIdsByThreadIds(
+  db: DbQueryConnection,
+  args: { threadIds: readonly string[] },
+): Map<string, string[]> {
+  if (args.threadIds.length === 0) return new Map();
+  const rows = prepareCachedQuery(db, prepareListHeldEnvironments).all({
+    holders: JSON.stringify(args.threadIds.map(threadEnvironmentHolder)),
+  });
+  rows.sort(
+    (left, right) =>
+      Number(right.status === "ready") - Number(left.status === "ready") ||
+      right.createdAt - left.createdAt ||
+      (left.id < right.id ? 1 : -1),
+  );
+  const result = new Map<string, string[]>();
+  for (const row of rows) {
+    const threadId = environmentHolderThreadId(row.heldBy);
+    if (threadId === null) continue;
+    const ids = result.get(threadId);
+    if (ids) ids.push(row.id);
+    else result.set(threadId, [row.id]);
+  }
+  return result;
 }
 
 export function environmentHasLiveThreads(db: EnvironmentWriteConnection, environmentId: string): boolean {

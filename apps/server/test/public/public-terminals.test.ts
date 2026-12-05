@@ -2,6 +2,7 @@ import { replaceMachineEnvironment } from "../../src/services/machines/environme
 import * as gitCredentials from "../../src/services/machines/git-credentials.js";
 import {
   createTerminalSession,
+  environments,
   getAppSettings,
   getTerminalSession,
   listTerminalSessions,
@@ -9,7 +10,9 @@ import {
   updateTerminalSession,
   updateTerminalSessions,
 } from "@bb/db";
+import { threadEnvironmentHolder } from "@bb/domain";
 import type { EnvironmentStatus, TerminalSessionCloseReason } from "@bb/domain";
+import { eq } from "drizzle-orm";
 import {
   hostDaemonOnlineRpcResponseMessageSchema,
   hostDaemonServerWsMessageSchema,
@@ -899,6 +902,123 @@ describe("public terminal routes", () => {
         reason: "never_attached",
         environmentStatus: null,
       },
+    });
+  });
+
+  it("opens a server thread's terminal in its one worktree unasked, and with several only in the one named", async () => {
+    const fixture = await createTerminalRouteFixture();
+    harnesses.push(fixture.harness);
+    const { harness } = fixture;
+    const serverThread = seedThread(harness.deps, {
+      environmentId: null,
+      projectId: fixture.environment.projectId,
+      status: "idle",
+    });
+    const make = (path: string, createdAt: number) => {
+      const environment = seedEnvironment(harness.deps, {
+        hostId: fixture.host.id,
+        path,
+        projectId: fixture.environment.projectId,
+        status: "ready",
+      });
+      harness.db
+        .update(environments)
+        .set({ heldBy: threadEnvironmentHolder(serverThread.id), createdAt })
+        .where(eq(environments.id, environment.id))
+        .run();
+      return environment;
+    };
+    const older = make("/tmp/terminal-work-older", 1_000);
+
+    const open = async (
+      target: Record<string, string>,
+      messageIndex: number,
+    ) => {
+      const responsePromise = harness.app.request("/api/v1/terminals", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cols: 100, rows: 30, target }),
+      });
+      const openMessage = await waitForDaemonMessage(
+        fixture.socket,
+        messageIndex,
+      );
+      if (openMessage.type !== "terminal.open") {
+        throw new Error(`Expected terminal.open, received ${openMessage.type}`);
+      }
+      acknowledgeTerminalOpen(fixture, openMessage);
+      const response = await responsePromise;
+      expect(response.status).toBe(201);
+      return {
+        openMessage,
+        session: terminalSessionSchema.parse(await readJson(response)),
+      };
+    };
+
+    const onlyOne = await open(
+      { kind: "thread", threadId: serverThread.id },
+      0,
+    );
+    expect(onlyOne.openMessage).toMatchObject({
+      threadId: serverThread.id,
+      target: { kind: "workspace", environmentId: older.id },
+    });
+    expect(onlyOne.session).toMatchObject({
+      threadId: serverThread.id,
+      environmentId: older.id,
+    });
+
+    const newer = make("/tmp/terminal-work-newer", 2_000);
+    const unnamed = await harness.app.request("/api/v1/terminals", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        cols: 100,
+        rows: 30,
+        target: { kind: "thread", threadId: serverThread.id },
+      }),
+    });
+    expect(unnamed.status).toBe(400);
+    const unnamedError = apiErrorSchema.parse(await readJson(unnamed));
+    expect(unnamedError.code).toBe("invalid_request");
+    expect(unnamedError.message).toContain(newer.id);
+    expect(unnamedError.message).toContain(older.id);
+
+    const chosen = await open(
+      { kind: "thread", threadId: serverThread.id, environmentId: newer.id },
+      1,
+    );
+    expect(chosen.openMessage).toMatchObject({
+      threadId: serverThread.id,
+      target: { kind: "workspace", environmentId: newer.id },
+    });
+
+    const listResponse = await harness.app.request(
+      `/api/v1/terminals?threadId=${serverThread.id}`,
+    );
+    expect(
+      terminalListResponseSchema
+        .parse(await readJson(listResponse))
+        .sessions.map((session) => session.environmentId)
+        .sort(),
+    ).toEqual([newer.id, older.id].sort());
+
+    const refused = await harness.app.request("/api/v1/terminals", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        cols: 100,
+        rows: 30,
+        target: {
+          kind: "thread",
+          threadId: serverThread.id,
+          environmentId: fixture.environment.id,
+        },
+      }),
+    });
+    expect(refused.status).toBe(400);
+    expect(apiErrorSchema.parse(await readJson(refused))).toMatchObject({
+      code: "invalid_request",
     });
   });
 

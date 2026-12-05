@@ -11,6 +11,7 @@ import {
 } from "@bb/domain";
 import type {
   ThreadHeadStateResponse,
+  ThreadResponse,
   ThreadTimelineResponse,
   TimelineRow,
   TimelineRowBase,
@@ -148,6 +149,29 @@ export function makeThread(overrides: MakeThreadArgs): Thread {
     latestAttentionAt: Date.now(),
     createdAt: Date.now(),
     updatedAt: Date.now(),
+    ...overrides,
+  };
+}
+
+interface MakeThreadResponseArgs extends Partial<ThreadResponse> {
+  id: string;
+  projectId: string;
+  providerId: string;
+}
+
+export function makeThreadResponse(
+  overrides: MakeThreadResponseArgs,
+): ThreadResponse {
+  const thread = makeThread(overrides);
+  return {
+    ...thread,
+    runtime: { displayStatus: thread.status, failure: null },
+    activeBackgroundAgentCount: 0,
+    canRestoreEnvironment: false,
+    canEditMessages: true,
+    canSpawnChild: true,
+    queuedMessageCount: 0,
+    workEnvironmentIds: [],
     ...overrides,
   };
 }

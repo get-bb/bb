@@ -688,6 +688,9 @@ export const environments = sqliteTable(
     uniqueIndex("environments_owner_thread_idx")
       .on(table.ownerThreadId)
       .where(sql`${table.ownerThreadId} IS NOT NULL`),
+    index("environments_held_by_idx")
+      .on(table.heldBy)
+      .where(sql`${table.heldBy} IS NOT NULL`),
     index("environments_claim_idx").on(table.hostId, table.claimPath),
     index("environments_project_idx").on(table.projectId),
     index("environments_status_idx").on(table.status),

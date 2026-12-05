@@ -51,6 +51,7 @@ function makeThread(
     environmentName: null,
     environmentBranchName: null,
     environmentWorkspaceDisplayKind: "other",
+    workEnvironmentIds: [],
     runtime: { displayStatus: "idle", failure: null },
     queuedWork: "none",
     ...overrides,

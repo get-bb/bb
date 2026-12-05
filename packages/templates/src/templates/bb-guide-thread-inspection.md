@@ -73,6 +73,12 @@ Inspecting:
     --self                                 Target current thread
 
   Shows pull request status for the attached environment branch when available.
+  A thread that runs in no environment, such as one whose agent runs on the bb
+  server, lists each environment it made as `Work environment:` with that
+  environment's pull request (`workEnvironmentIds` and `workEnvironments` in
+  `--json`), ready ones first, then newest first. Pass any of them to
+  `bb git status`, `bb git diff` and
+  `bb terminal create --thread <id> --environment <environment-id>`.
   `Provider:` is the thread's agent provider. `Model:` and `Reasoning level:`
   are what the thread's next turn uses: the sticky choice from `bb thread
   update --model`, else the last turn's, else the project default. `--json`

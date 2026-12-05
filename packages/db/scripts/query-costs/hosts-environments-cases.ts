@@ -33,6 +33,7 @@ import {
   getStartingLiveEnvironmentThread,
   listEnvironments,
   listEnvironmentsHeldByThread,
+  listWorkEnvironmentIdsByThreadIds,
   listEnvironmentThreads,
   listHostEnvironmentRemovalStates,
   listLiveThreadHosts,
@@ -490,6 +491,11 @@ const ENVIRONMENT_CASES: readonly Case[] = [
   {
     name: `${ENVIRONMENTS}#listEnvironmentsHeldByThread`,
     run: (db, fixture) => listEnvironmentsHeldByThread(db, fixture.threadId),
+  },
+  {
+    name: `${ENVIRONMENTS}#listWorkEnvironmentIdsByThreadIds`,
+    run: (db, fixture) =>
+      listWorkEnvironmentIdsByThreadIds(db, { threadIds: [fixture.threadId] }),
   },
   {
     name: `${ENVIRONMENTS}#environmentHasLiveThreads`,

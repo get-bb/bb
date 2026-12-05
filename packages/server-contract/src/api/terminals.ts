@@ -76,6 +76,13 @@ export const terminalCreateTargetSchema = z.discriminatedUnion("kind", [
     .object({
       kind: z.literal("thread"),
       threadId: z.string().min(1),
+      /**
+       * Which of the thread's environments the terminal opens in: the one it
+       * runs in or one of its work environments. Absent means the one it runs
+       * in, or, for a thread that runs in none, its only work environment; a
+       * thread with several is refused until one is named.
+       */
+      environmentId: z.string().min(1).optional(),
     })
     .strict(),
   z
