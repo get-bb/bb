@@ -46,6 +46,7 @@ import {
   type ProjectResponse,
   type ProjectWithThreadsResponse,
   type PublicApiSchema,
+  type SidebarBootstrapResponse,
 } from "@bb/server-contract";
 import type { Hono } from "hono";
 import type { AppDeps } from "../types.js";
@@ -119,6 +120,11 @@ import {
   resolveProjectSkillWorkspace,
   resolveProjectWorkspaceTarget,
 } from "../services/projects/project-workspace.js";
+import {
+  acceptsGzipEncoding,
+  createSidebarBootstrapCache,
+  sidebarETagMatches,
+} from "./sidebar-bootstrap-cache.js";
 
 type ProjectResponseProjectFields = Omit<ProjectResponse, "sources">;
 
@@ -237,6 +243,7 @@ function buildProjectsWithThreadsResponse(
 function buildProjectsWithThreadsResponseFromRows(
   deps: AppDeps,
   projectRows: ProjectResponseProjectFields[],
+  now?: number,
 ): ProjectWithThreadsResponse[] {
   const projects = buildProjectResponsesFromRows(deps, projectRows);
   const projectIds = projects.map((project) => project.id);
@@ -245,6 +252,7 @@ function buildProjectsWithThreadsResponseFromRows(
     { archived: false, projectIds },
   );
   const threadResponses = toThreadListEntryResponses(deps, {
+    now,
     threads: threadRows,
   });
   const threadsByProjectId = new Map<
@@ -271,7 +279,10 @@ function buildProjectsWithThreadsResponseFromRows(
   }));
 }
 
-function buildSidebarBootstrapResponse(deps: AppDeps) {
+function buildSidebarBootstrapResponse(
+  deps: AppDeps,
+  now: number,
+): SidebarBootstrapResponse {
   const personalProject = getPersonalProject(deps.db);
   if (!personalProject) {
     throw new ApiError(
@@ -283,6 +294,7 @@ function buildSidebarBootstrapResponse(deps: AppDeps) {
   const personalProjectResponse = buildProjectsWithThreadsResponseFromRows(
     deps,
     [personalProject],
+    now,
   )[0];
   if (!personalProjectResponse) {
     throw new ApiError(
@@ -296,6 +308,7 @@ function buildSidebarBootstrapResponse(deps: AppDeps) {
     projects: buildProjectsWithThreadsResponseFromRows(
       deps,
       listPublicProjects(deps.db),
+      now,
     ),
     personalProject: personalProjectResponse,
   };
@@ -445,9 +458,26 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
     );
   });
 
-  get(routes.sidebarBootstrap, (context) =>
-    context.json(buildSidebarBootstrapResponse(deps)),
+  const readSidebarBootstrap = createSidebarBootstrapCache(deps, (now) =>
+    buildSidebarBootstrapResponse(deps, now),
   );
+  get(routes.sidebarBootstrap, (context) => {
+    const { json, etag, getGzip } = readSidebarBootstrap();
+    const headers = new Headers({
+      ETag: etag,
+      "Cache-Control": "private, no-cache",
+      Vary: "Accept-Encoding",
+    });
+    if (sidebarETagMatches(context.req.header("If-None-Match"), etag)) {
+      return new Response(null, { status: 304, headers });
+    }
+    headers.set("Content-Type", "application/json; charset=UTF-8");
+    if (acceptsGzipEncoding(context.req.header("Accept-Encoding"))) {
+      headers.set("Content-Encoding", "gzip");
+      return new Response(getGzip(), { status: 200, headers });
+    }
+    return new Response(json, { status: 200, headers });
+  });
 
   post(routes.create, async (context, payload) => {
     const { source } = payload;
