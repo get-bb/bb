@@ -515,6 +515,12 @@ function FollowUpPromptBoxWithComposer({
 
         const collapse = () => {
           cancelPendingFocusExpansion();
+          if (
+            !isPointerCoarse &&
+            composer.draft.getCurrent().text.trim().includes("\n")
+          ) {
+            return;
+          }
           setInteractionExpanded(false);
         };
         const focusSettledOnDocument =
@@ -571,6 +577,7 @@ function FollowUpPromptBoxWithComposer({
     [
       cancelPendingFocusExpansion,
       cancelPendingFocusLoss,
+      composer.draft,
       isCompactViewport,
       isPointerCoarse,
       setInteractionExpanded,
