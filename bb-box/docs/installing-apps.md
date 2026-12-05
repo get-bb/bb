@@ -736,9 +736,11 @@ installed; the network to the registry the builds use (another is set in
   the owner may clone.
 - **Previews:** a branch other than `main` runs beside the live version with
   its own data.
-- **Sign-in for outside MCP clients,** which mints the same token as step 2's.
-  (Personal tokens made in Settings moved to step 2, piece 12, and are
-  built.) Next for a person's token: a reach the person chooses.
+- **Sign-in for outside MCP clients:** built. OAuth on `/mcp` only, approved
+  on a page of the shell, ended in Settings, MCP clients ([protocol
+  2](protocol/2-calls.md), "Signing in an MCP client"). A grant acts as the
+  person, as a personal token does. (Personal tokens made in Settings moved to
+  step 2, piece 12, and are built.) Next for both: a reach the person chooses.
 - **One-time upload links,** for an agent with a shell and no token in it.
 - **Topics for agents:** following a topic from a tool.
 
