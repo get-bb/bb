@@ -71,6 +71,7 @@ describe("bb harness: a message sent while it works, across a server restart and
   }, 60_000);
 
   afterEach(async () => {
+    vi.useRealTimers();
     setSeam({});
     await harness.cleanup();
     expect(harness.db.select().from(hosts).all()).toEqual([]);
@@ -103,6 +104,11 @@ describe("bb harness: a message sent while it works, across a server restart and
   async function restart(kind: RestartKind): Promise<void> {
     setSeam({ crashOnClose: kind === "a crash" });
     await harness.shutdown();
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      shouldAdvanceTime: true,
+      now: Date.now() + 10_000,
+    });
     setSeam({});
     const first = harness;
     harness = await createTestAppHarness({
