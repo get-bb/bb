@@ -10,8 +10,7 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
-import { Header } from "tar/header";
-import type { EntryTypeName } from "tar/types";
+import { Header, type types } from "tar";
 import { makeTempDir } from "@bb/test-helpers";
 import { describe, expect, it } from "vitest";
 import {
@@ -131,13 +130,13 @@ function sha256(body: Buffer): string {
 interface CraftedEntry {
   path: string;
   body?: Buffer;
-  type?: EntryTypeName;
+  type?: types.EntryTypeName;
   linkpath?: string;
   size?: number;
 }
 
 function craftArchive(entries: CraftedEntry[]): Buffer {
-  const chunks: Buffer[] = [];
+  const chunks: Uint8Array[] = [];
   for (const entry of entries) {
     const body = entry.body ?? Buffer.alloc(0);
     const header = new Header({
@@ -511,6 +510,29 @@ describe("extracting crafted archives", () => {
     ]);
     await expectArchiveError(futureManifest.result, ["unsupported_version"]);
   });
+
+  it.each([
+    ["a record without a length", "path=files/bb.db\n"],
+    ["a size that is not a decimal number", "12 size=abc\n"],
+  ])(
+    "rejects a PAX extended header with %s as corrupt",
+    async (_label, record) => {
+      const { result, destinationDir } = await extractCrafted([
+        {
+          path: "PaxHeader/manifest.json",
+          type: "ExtendedHeader",
+          body: Buffer.from(record),
+        },
+        {
+          path: "manifest.json",
+          body: craftedManifest([{ path: "bb.db", body }]),
+        },
+        { path: "files/bb.db", body },
+      ]);
+      await expectArchiveError(result, ["corrupt"]);
+      expect(await readdir(destinationDir)).toEqual([]);
+    },
+  );
 
   it("reports an archive from a bb that didn't record the serverMove experiment as an unsupported version", async () => {
     const olderManifest = Buffer.from(

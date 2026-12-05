@@ -19,7 +19,7 @@
   "dependencies": {
     "@bb/config": "workspace:*",
     "@bb/domain": "workspace:*",
-    "tar": "7.5.22",
+    "tar": "8.1.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
