@@ -7,7 +7,7 @@ import {
   migrate,
 } from "../src/index.js";
 import {
-  dropEnvironmentHeldByIndex,
+  dropThreadEnvironmentLinksTable,
   rewindPluginSourceInstalls,
 } from "./helpers/rewind.js";
 
@@ -21,7 +21,7 @@ it("records bundled installs, including rows written before source columns exist
       .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
       .run(PLUGIN_SOURCE_INSTALLS_MIGRATION_TIMESTAMP);
     rewindPluginSourceInstalls(db);
-    dropEnvironmentHeldByIndex(db);
+    dropThreadEnvironmentLinksTable(db);
     const insert = db.$client.prepare(
       `INSERT INTO plugins
        (id, source, root_dir, version, enabled, enabled_follows_default, removed_at,

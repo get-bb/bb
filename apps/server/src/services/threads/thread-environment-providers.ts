@@ -1,8 +1,12 @@
 import {
+  environmentHasLiveThreadLink,
   getThread,
   listEnvironmentsHeldByThread,
+  listEnvironmentsLinkedToThread,
   listHostsOwnedByThread,
+  type EnvironmentRow,
 } from "@bb/db";
+import { threadEnvironmentHolder } from "@bb/domain";
 import {
   cancelProviderEnvironmentCreation,
   refreshProviderRetirement,
@@ -91,6 +95,19 @@ export function cancelAbandonedProviderCreations(
   releaseEndedThreadOwnedResources(deps, threadId);
 }
 
+function listThreadWorkEnvironments(
+  db: ThreadProvisioningDeps["db"],
+  threadId: string,
+): EnvironmentRow[] {
+  const byId = new Map<string, EnvironmentRow>();
+  for (const environment of [
+    ...listEnvironmentsHeldByThread(db, threadId),
+    ...listEnvironmentsLinkedToThread(db, threadId),
+  ])
+    byId.set(environment.id, environment);
+  return [...byId.values()];
+}
+
 export function releaseEndedThreadOwnedResources(
   deps: ThreadProvisioningDeps,
   threadId: string,
@@ -102,8 +119,16 @@ export function releaseEndedThreadOwnedResources(
     thread.deletedAt === null
   )
     return;
-  for (const environment of listEnvironmentsHeldByThread(deps.db, threadId)) {
-    if (environment.status === "creating")
+  const holder = threadEnvironmentHolder(threadId);
+  for (const environment of listThreadWorkEnvironments(deps.db, threadId)) {
+    if (
+      environment.status === "creating" &&
+      environment.heldBy === holder &&
+      !environmentHasLiveThreadLink(deps.db, {
+        environmentId: environment.id,
+        exceptThreadId: threadId,
+      })
+    )
       requestEnvironmentRemoval(deps, environment.id);
     void sweepProviderEnvironment(deps, environment.id).catch((error) =>
       deps.logger.warn(
@@ -130,6 +155,6 @@ export function refreshThreadOwnedRetirement(
   deps: Pick<ThreadProvisioningDeps, "db" | "hub">,
   threadId: string,
 ): void {
-  for (const environment of listEnvironmentsHeldByThread(deps.db, threadId))
+  for (const environment of listThreadWorkEnvironments(deps.db, threadId))
     refreshProviderRetirement(deps, environment.id);
 }

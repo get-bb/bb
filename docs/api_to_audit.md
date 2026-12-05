@@ -1780,6 +1780,43 @@ Docs: `backend-sdk.md`.
    about 15 community plugins (amrtawfik160/bb-plugin-firstmate,
    cristoslc/bb-plugin-focus-board, gpambrozio/bb-plugins among them).
 
+## `bb.sdk.threads.experimental_environments`
+
+A thread can work in more environments than the one it runs in, and one
+environment can be worked in by many threads. `list({ threadId })`
+(`GET /threads/:id/environments`) returns
+`{ environments: { environmentId, origin: "made" | "attached", linkedAt }[] }`
+in the order of `workEnvironmentIds`. `attach({ threadId, environmentId })`
+(`POST /threads/:id/environments`) links an environment the thread did not
+make, such as a worktree another thread runs in or the project's checkout;
+the environment may belong to another project, as one the thread makes may.
+It is refused with a 409 for a destroyed environment, one being removed, one
+still being prepared for a thread (stopping that thread discards it), one a
+plugin holds, the environment the thread runs in, and for an archived thread.
+`detach({ threadId, environmentId })`
+(`DELETE /threads/:id/environments/:environmentId`) removes the link and
+nothing else. Attach and detach are idempotent and resolve to the thread's
+links.
+
+Links are what automatic cleanup counts: an environment bb manages is kept
+while any thread that is neither archived nor deleted (or is still running a
+turn) links it, on top of the threads that run in it and a user or plugin
+hold. Archiving one of several linking threads changes nothing; archiving or
+detaching the last one starts the provider's grace period, and an unarchive or
+attach inside it keeps the environment. An ephemeral machine is kept the same
+way while a thread links an environment on it. `environments.delete` still
+removes a linked environment that no thread runs in.
+
+Questions for the audit: whether the area should be
+`threads.environments` once stable; whether `attach` should be limited to
+the thread's project (creation is not, so attach is not either); and whether
+`detach` of the last link should offer to remove the environment at once
+rather than after the grace period.
+
+Core callers: `bb thread env list|attach|detach`; the thread response's
+`workEnvironmentIds`; `terminals.create` with a thread target, which accepts
+any linked environment.
+
 ## `bb.sdk.threads.experimental_backgroundTasks`
 
 `list({ threadId })` (`GET /threads/:id/background-tasks`) returns
@@ -5826,16 +5863,22 @@ when the provider needs its checkout. `wait: true` resolves when the
 environment is ready. `environments.list({ heldBy: "thread:<threadId>" })`
 lists what a thread holds.
 
-The thread itself carries the same ids: `workEnvironmentIds` on the thread
-response and on each thread list entry names the environments the thread holds
-that are not destroyed, ready ones first and the newest first within each, and
-is empty for a thread that holds none. `environmentId` stays the one the
-thread runs in. A change to the list reaches the thread's subscribers as the
-`environment-changed` thread change. `terminals.create` takes
+A thread that makes an environment is also linked to it (a row of
+`thread_environment_links` with origin `made`), and
+`threads.experimental_environments` links others (see its own section).
+`workEnvironmentIds` on the thread response and on each thread list entry
+names the environments the thread links that are not destroyed, leaving out
+the one it runs in, ready ones first and the newest first within each, and is
+empty for a thread that links none. `environmentId` stays the one the thread
+runs in. A change to the list, or to the state of an environment in it,
+reaches the subscribers of every thread that links it as the
+`environment-changed` thread change. `heldBy` still says who made the
+environment; the links say which threads show it and keep it from automatic
+cleanup. `terminals.create` takes
 `{ kind: "thread", threadId, environmentId }` to open the thread's terminal in
 one of them (`bb terminal create --thread <id> --environment <id>`); without
 `environmentId` a thread that runs in none gets its only work environment, and
-one that holds several is refused until it names one.
+one that links several is refused until it names one.
 
 Core callers: the bundled bb harness plugin passes the calling thread as
 `ownerThreadId` and as the `thread` holder when a script names neither, fills

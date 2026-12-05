@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b80be761-15f3-4766-ae41-6dd604c904bc",
+  "id": "92823cd0-f01e-441d-b95f-7283acaa2b7e",
   "prevId": "2f756767-25a0-473d-b298-f7b5f2da68d5",
   "tables": {
     "access_credentials": {
@@ -1007,14 +1007,6 @@
           ],
           "isUnique": true,
           "where": "\"environments\".\"owner_thread_id\" IS NOT NULL"
-        },
-        "environments_held_by_idx": {
-          "name": "environments_held_by_idx",
-          "columns": [
-            "held_by"
-          ],
-          "isUnique": false,
-          "where": "\"environments\".\"held_by\" IS NOT NULL"
         },
         "environments_claim_idx": {
           "name": "environments_claim_idx",
@@ -4786,6 +4778,87 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "thread_environment_links": {
+      "name": "thread_environment_links",
+      "columns": {
+        "thread_id": {
+          "name": "thread_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "environment_id": {
+          "name": "environment_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "thread_environment_links_environment_idx": {
+          "name": "thread_environment_links_environment_idx",
+          "columns": [
+            "environment_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "thread_environment_links_thread_id_threads_id_fk": {
+          "name": "thread_environment_links_thread_id_threads_id_fk",
+          "tableFrom": "thread_environment_links",
+          "tableTo": "threads",
+          "columnsFrom": [
+            "thread_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "thread_environment_links_environment_id_environments_id_fk": {
+          "name": "thread_environment_links_environment_id_environments_id_fk",
+          "tableFrom": "thread_environment_links",
+          "tableTo": "environments",
+          "columnsFrom": [
+            "environment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "thread_environment_links_thread_id_environment_id_pk": {
+          "columns": [
+            "thread_id",
+            "environment_id"
+          ],
+          "name": "thread_environment_links_thread_id_environment_id_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

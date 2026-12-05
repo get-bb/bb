@@ -752,7 +752,7 @@ export class TerminalSessionLifecycle {
         throw new ApiError(
           400,
           "invalid_request",
-          `Environment ${target.environmentId} is neither the environment of thread ${thread.id} nor one it made`,
+          `Environment ${target.environmentId} is neither the environment of thread ${thread.id} nor one it works in`,
         );
       }
       return { kind: "environment", environmentId: target.environmentId };
@@ -761,7 +761,7 @@ export class TerminalSessionLifecycle {
       throw new ApiError(
         400,
         "invalid_request",
-        `Thread ${thread.id} made several environments (${workEnvironmentIds.join(", ")}): name the one to open the terminal in`,
+        `Thread ${thread.id} works in several environments (${workEnvironmentIds.join(", ")}): name the one to open the terminal in`,
       );
     }
     const environmentId = thread.environmentId ?? workEnvironmentIds[0];

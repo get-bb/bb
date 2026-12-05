@@ -1,10 +1,16 @@
-import { environments, getHost, updateHost } from "@bb/db";
+import {
+  environments,
+  getHost,
+  linkThreadEnvironment,
+  updateHost,
+} from "@bb/db";
 import { threadEnvironmentHolder, type EnvironmentStatus } from "@bb/domain";
 import {
   hostDaemonServerWsMessageSchema,
   type HostDaemonServerWsMessage,
 } from "@bb/host-daemon-contract";
 import {
+  threadEnvironmentLinksResponseSchema,
   threadListResponseSchema,
   threadResponseSchema,
 } from "@bb/server-contract";
@@ -64,7 +70,35 @@ function makeHeldEnvironment(
     })
     .where(eq(environments.id, environment.id))
     .run();
+  linkThreadEnvironment(harness.db, {
+    threadId: args.threadId,
+    environmentId: environment.id,
+    origin: "made",
+  });
   return environment;
+}
+
+async function links(
+  harness: TestAppHarness,
+  threadId: string,
+  request?: { method: "POST" | "DELETE"; environmentId: string },
+) {
+  const response = await harness.app.request(
+    `/api/v1/threads/${threadId}/environments${request?.method === "DELETE" ? `/${request.environmentId}` : ""}`,
+    request === undefined
+      ? undefined
+      : request.method === "DELETE"
+        ? { method: "DELETE" }
+        : {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ environmentId: request.environmentId }),
+          },
+  );
+  if (response.status !== 200) return response.status;
+  return threadEnvironmentLinksResponseSchema
+    .parse(await readJson(response))
+    .environments.map((link) => [link.environmentId, link.origin]);
 }
 
 async function readThread(harness: TestAppHarness, threadId: string) {
@@ -402,6 +436,192 @@ describe("a thread's work environments", () => {
       expect((await readThread(harness, thread.id)).workEnvironmentIds).toEqual(
         [other.id],
       );
+    });
+  });
+
+  it("attaches an environment another thread runs in, lists it for both kinds of link, and detaches it without touching the environment", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, project, thread } = seedServerThread(
+        harness,
+        "host-work-envs-attach",
+      );
+      const made = makeHeldEnvironment(harness, {
+        hostId: host.id,
+        projectId: project.id,
+        threadId: thread.id,
+        path: "/tmp/work-env-attach-made",
+        createdAt: 1_000,
+      });
+      const shared = seedEnvironment(harness.deps, {
+        hostId: host.id,
+        projectId: project.id,
+        path: "/tmp/work-env-attach-shared",
+      });
+      const runner = seedThread(harness.deps, {
+        projectId: project.id,
+        environmentId: shared.id,
+      });
+      const client = createMockHubSocket();
+      harness.hub.subscribe(client, {
+        kind: "thread-detail",
+        threadId: thread.id,
+      });
+      const told = () =>
+        changedMessages(client).filter((message) =>
+          (message as { changes: string[] }).changes.includes(
+            "environment-changed",
+          ),
+        ).length;
+
+      expect(await links(harness, thread.id)).toEqual([[made.id, "made"]]);
+      const attach = { method: "POST" as const, environmentId: shared.id };
+      expect(await links(harness, thread.id, attach)).toEqual([
+        [shared.id, "attached"],
+        [made.id, "made"],
+      ]);
+      expect(told()).toBe(1);
+      expect(await links(harness, thread.id, attach)).toEqual([
+        [shared.id, "attached"],
+        [made.id, "made"],
+      ]);
+      expect(told()).toBe(1);
+      expect((await readThread(harness, thread.id)).workEnvironmentIds).toEqual(
+        [shared.id, made.id],
+      );
+      const running = await readThread(harness, runner.id);
+      expect(running.environmentId).toBe(shared.id);
+      expect(running.workEnvironmentIds).toEqual([]);
+
+      const detach = { method: "DELETE" as const, environmentId: shared.id };
+      expect(await links(harness, thread.id, detach)).toEqual([
+        [made.id, "made"],
+      ]);
+      expect(told()).toBe(2);
+      expect(await links(harness, thread.id, detach)).toEqual([
+        [made.id, "made"],
+      ]);
+      expect(told()).toBe(2);
+      expect(
+        harness.db
+          .select()
+          .from(environments)
+          .where(eq(environments.id, shared.id))
+          .get()?.status,
+      ).toBe("ready");
+      expect((await readThread(harness, runner.id)).environmentId).toBe(
+        shared.id,
+      );
+    });
+  });
+
+  it("attaches an environment of another project, and refuses a destroyed one, one a plugin holds, one still being prepared, the one the thread runs in, and anything to an archived thread", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, project, thread } = seedServerThread(
+        harness,
+        "host-work-envs-attach-refused",
+      );
+      const elsewhere = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+        path: "/tmp/work-env-other-project",
+      }).project;
+      const seed = (path: string, projectId = project.id) =>
+        seedEnvironment(harness.deps, { hostId: host.id, projectId, path });
+      const foreign = seed("/tmp/work-env-foreign", elsewhere.id);
+      const destroyed = seed("/tmp/work-env-attach-destroyed");
+      const pluginHeld = seed("/tmp/work-env-attach-plugin");
+      const preparing = seed("/tmp/work-env-attach-preparing");
+      const own = seed("/tmp/work-env-attach-own");
+      const fine = seed("/tmp/work-env-attach-fine");
+      const set = (id: string, change: Partial<typeof own>) =>
+        harness.db
+          .update(environments)
+          .set(change)
+          .where(eq(environments.id, id))
+          .run();
+      set(destroyed.id, { status: "destroyed" });
+      set(pluginHeld.id, { heldBy: "plugin:environment-git-worktree" });
+      const runner = seedThread(harness.deps, {
+        projectId: project.id,
+        environmentId: own.id,
+      });
+      set(preparing.id, { ownerThreadId: runner.id });
+      const attach = (threadId: string, environmentId: string) =>
+        links(harness, threadId, { method: "POST", environmentId });
+
+      expect(await attach(thread.id, "env_missing")).toBe(404);
+      expect(await attach(thread.id, preparing.id)).toBe(409);
+      expect(await attach(thread.id, destroyed.id)).toBe(409);
+      expect(await attach(thread.id, pluginHeld.id)).toBe(409);
+      expect(await attach(runner.id, own.id)).toBe(409);
+      expect(await links(harness, thread.id)).toEqual([]);
+      expect(await attach(thread.id, foreign.id)).toEqual([
+        [foreign.id, "attached"],
+      ]);
+
+      const archived = await harness.app.request(
+        `/api/v1/threads/${thread.id}/archive-all`,
+        { method: "POST" },
+      );
+      expect(archived.status).toBe(200);
+      expect(await attach(thread.id, fine.id)).toBe(409);
+    });
+  });
+
+  it("tells every thread that links an environment when it changes state, and none when only its metadata changes", async () => {
+    await withTestHarness(async (harness) => {
+      const { host, project, thread } = seedServerThread(
+        harness,
+        "host-work-envs-notify-all",
+      );
+      const second = seedThread(harness.deps, {
+        projectId: project.id,
+        environmentId: null,
+      });
+      const unlinked = seedThread(harness.deps, {
+        projectId: project.id,
+        environmentId: null,
+      });
+      const environment = makeHeldEnvironment(harness, {
+        hostId: host.id,
+        projectId: project.id,
+        threadId: thread.id,
+        path: "/tmp/work-env-notify-all",
+        createdAt: 1_000,
+        status: "provisioning",
+      });
+      const watch = (threadId: string) => {
+        const client = createMockHubSocket();
+        harness.hub.subscribe(client, { kind: "thread-detail", threadId });
+        return () =>
+          changedMessages(client).filter((message) =>
+            (message as { changes: string[] }).changes.includes(
+              "environment-changed",
+            ),
+          ).length;
+      };
+      const told = [thread.id, second.id, unlinked.id].map(watch);
+      const counts = () => told.map((count) => count());
+
+      expect(
+        await links(harness, second.id, {
+          method: "POST",
+          environmentId: environment.id,
+        }),
+      ).toEqual([[environment.id, "attached"]]);
+      expect(counts()).toEqual([0, 1, 0]);
+
+      harness.hub.notifyEnvironment(environment.id, ["metadata-changed"]);
+      expect(counts()).toEqual([1, 2, 0]);
+      harness.hub.notifyEnvironment(environment.id, ["metadata-changed"]);
+      expect(counts()).toEqual([1, 2, 0]);
+
+      harness.db
+        .update(environments)
+        .set({ status: "ready" })
+        .where(eq(environments.id, environment.id))
+        .run();
+      harness.hub.notifyEnvironment(environment.id, ["status-changed"]);
+      expect(counts()).toEqual([2, 3, 0]);
     });
   });
 });

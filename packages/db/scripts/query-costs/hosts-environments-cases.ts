@@ -19,7 +19,6 @@ import {
   claimEnvironmentPath,
   createEnvironment,
   environmentHasLiveThreads,
-  environmentHoldIsLive,
   environmentHasOtherStartingOrActiveThread,
   findEnvironmentPathClaim,
   findForeignManagedEnvironmentAtHostPath,
@@ -33,7 +32,6 @@ import {
   getStartingLiveEnvironmentThread,
   listEnvironments,
   listEnvironmentsHeldByThread,
-  listWorkEnvironmentIdsByThreadIds,
   listEnvironmentThreads,
   listHostEnvironmentRemovalStates,
   listLiveThreadHosts,
@@ -56,6 +54,15 @@ import {
   updatePreparingEnvironment,
   type EnvironmentRow,
 } from "../../src/data/environments.js";
+import {
+  environmentHasLiveThreadLink,
+  linkThreadEnvironment,
+  listEnvironmentsLinkedToThread,
+  listThreadEnvironmentLinks,
+  listThreadIdsLinkedToEnvironment,
+  listWorkEnvironmentIdsByThreadIds,
+  unlinkThreadEnvironment,
+} from "../../src/data/thread-environment-links.js";
 import {
   getHost,
   getLatestHostAttemptForLaunchKey,
@@ -190,6 +197,8 @@ const SERVER_MOVE = "packages/db/src/data/server-move.ts";
 const SESSIONS = "packages/db/src/data/sessions.ts";
 const GRANTS = "packages/db/src/data/host-server-access-grants.ts";
 const TERMINALS = "packages/db/src/data/terminal-sessions.ts";
+const THREAD_ENVIRONMENT_LINKS =
+  "packages/db/src/data/thread-environment-links.ts";
 const EXITED_TERMINAL_RETENTION_MS = 7 * 24 * 60 * 60_000;
 const TERMINAL_PRUNE_BATCH = 1_000;
 
@@ -243,6 +252,25 @@ function insertPluginHeldEnvironment(
     providerOwnsPath: true,
     statusMessage: null,
   });
+}
+
+function linkFixtureThread(
+  db: DbConnection,
+  fixture: HistoryFixture,
+  seed: HostsEnvironmentsSeed,
+): void {
+  for (const threadId of [fixture.threadId, ...fixture.neighborThreadIds]) {
+    for (const environmentId of [
+      seed.readyEnvironmentId,
+      seed.sharedEnvironmentId,
+    ]) {
+      linkThreadEnvironment(db, {
+        threadId,
+        environmentId,
+        origin: "attached",
+      });
+    }
+  }
 }
 
 function middleRequestSequence(fixture: HistoryFixture): number {
@@ -484,23 +512,63 @@ const ENVIRONMENT_CASES: readonly Case[] = [
       }),
   },
   {
-    name: `${ENVIRONMENTS}#environmentHoldIsLive`,
-    run: (db, fixture) =>
-      environmentHoldIsLive(db, { heldBy: `thread:${fixture.threadId}` }),
-  },
-  {
     name: `${ENVIRONMENTS}#listEnvironmentsHeldByThread`,
     run: (db, fixture) => listEnvironmentsHeldByThread(db, fixture.threadId),
   },
   {
-    name: `${ENVIRONMENTS}#listWorkEnvironmentIdsByThreadIds`,
+    name: `${THREAD_ENVIRONMENT_LINKS}#linkThreadEnvironment`,
+    run: (db, fixture, seed) =>
+      linkThreadEnvironment(db, {
+        threadId: fixture.threadId,
+        environmentId: seed.readyEnvironmentId,
+        origin: "attached",
+      }),
+  },
+  {
+    name: `${THREAD_ENVIRONMENT_LINKS}#unlinkThreadEnvironment`,
+    prepare: linkFixtureThread,
+    run: (db, fixture, seed) =>
+      unlinkThreadEnvironment(db, {
+        threadId: fixture.threadId,
+        environmentId: seed.readyEnvironmentId,
+      }),
+  },
+  {
+    name: `${THREAD_ENVIRONMENT_LINKS}#listThreadEnvironmentLinks`,
+    prepare: linkFixtureThread,
+    run: (db, fixture) => listThreadEnvironmentLinks(db, fixture.threadId),
+  },
+  {
+    name: `${THREAD_ENVIRONMENT_LINKS}#listWorkEnvironmentIdsByThreadIds`,
+    prepare: linkFixtureThread,
     run: (db, fixture) =>
       listWorkEnvironmentIdsByThreadIds(db, {
         threadIds: [
           fixture.threadId,
+          ...fixture.neighborThreadIds,
           ...Array.from({ length: 99 }, (_, index) => `thr_page_${index}`),
-        ],
+        ].slice(0, 100),
       }),
+  },
+  {
+    name: `${THREAD_ENVIRONMENT_LINKS}#listThreadIdsLinkedToEnvironment`,
+    prepare: linkFixtureThread,
+    run: (db, _fixture, seed) =>
+      listThreadIdsLinkedToEnvironment(db, seed.sharedEnvironmentId),
+  },
+  {
+    name: `${THREAD_ENVIRONMENT_LINKS}#environmentHasLiveThreadLink`,
+    prepare: linkFixtureThread,
+    run: (db, fixture, seed) =>
+      environmentHasLiveThreadLink(db, {
+        environmentId: seed.sharedEnvironmentId,
+        exceptThreadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${THREAD_ENVIRONMENT_LINKS}#listEnvironmentsLinkedToThread`,
+    prepare: linkFixtureThread,
+    run: (db, fixture) => listEnvironmentsLinkedToThread(db, fixture.threadId),
   },
   {
     name: `${ENVIRONMENTS}#environmentHasLiveThreads`,

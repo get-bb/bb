@@ -33,6 +33,7 @@ import type {
   ThreadArchiveAllResponse,
   ThreadBackgroundTasksResponse,
   ThreadChildSummaryResponse,
+  ThreadEnvironmentLinksResponse,
   ThreadImportResponse,
   ThreadConversationOutlineResponse,
   ThreadCountGroupBy,
@@ -251,6 +252,7 @@ export type ThreadQueueListResult = ThreadQueuedMessageListResponse;
 export type ThreadTabsResult = ThreadTabsResponse;
 export type ThreadBackgroundTaskListResult = ThreadBackgroundTasksResponse;
 export type ThreadBackgroundTaskStopResult = OperationResponse;
+export type ThreadEnvironmentLinksResult = ThreadEnvironmentLinksResponse;
 export type ThreadTabsUpdateResult = ThreadTabsResponse;
 export type ThreadStorageFilesResult = ThreadStorageFileListResponse;
 export type ThreadStorageLocationResult = ThreadStorageLocationResponse;
@@ -499,6 +501,11 @@ export interface ThreadBackgroundTaskTargetArgs {
   threadId: string;
 }
 
+export interface ThreadEnvironmentTargetArgs {
+  environmentId: string;
+  threadId: string;
+}
+
 export interface ThreadInteractionTargetArgs {
   interactionId: string;
   threadId: string;
@@ -644,6 +651,41 @@ export interface ThreadBackgroundTasksArea {
   ): Promise<ThreadBackgroundTaskStopResult>;
 }
 
+/**
+ * The environments a thread works in besides the one it runs in: the ones it
+ * made and the ones attached to it. Many threads can link one environment. A
+ * linked environment is listed in the thread's `workEnvironmentIds`, and
+ * automatic cleanup leaves it alone while any thread that links it is neither
+ * archived nor deleted.
+ */
+export interface ThreadEnvironmentsArea {
+  /**
+   * The thread's links, ready environments first and the newest first within
+   * each, with `origin` `"made"` or `"attached"`. Destroyed environments and
+   * the environment the thread runs in are left out.
+   */
+  list(args: ThreadStatusArgs): Promise<ThreadEnvironmentLinksResult>;
+  /**
+   * Link an environment the thread did not make, such as a worktree another
+   * thread runs in. Refused for a destroyed environment, one being removed
+   * or still being prepared, one a plugin holds, the one the thread runs in,
+   * and for an archived thread. Attaching twice changes nothing. Resolves to
+   * the thread's links.
+   */
+  attach(
+    args: ThreadEnvironmentTargetArgs,
+  ): Promise<ThreadEnvironmentLinksResult>;
+  /**
+   * Remove the thread's link and nothing else: the environment stays, and is
+   * cleaned up by the usual rules once nothing keeps it. Detaching an
+   * environment the thread does not link changes nothing. Resolves to the
+   * thread's links.
+   */
+  detach(
+    args: ThreadEnvironmentTargetArgs,
+  ): Promise<ThreadEnvironmentLinksResult>;
+}
+
 export interface ThreadTabsArea {
   get(args: ThreadStatusArgs): Promise<ThreadTabsResult>;
   update(args: ThreadTabsUpdateArgs): Promise<ThreadTabsUpdateResult>;
@@ -667,6 +709,8 @@ export interface ThreadsArea {
   archiveAll(args: ThreadActionArgs): Promise<ThreadArchiveAllResult>;
   /** Experimental: see docs/api_to_audit.md. */
   experimental_backgroundTasks: ThreadBackgroundTasksArea;
+  /** Experimental: see docs/api_to_audit.md. */
+  experimental_environments: ThreadEnvironmentsArea;
   childSummary(args: ThreadStatusArgs): Promise<ThreadChildSummaryResult>;
   compact(args: ThreadActionArgs): Promise<ThreadCompactResult>;
   cancelPlan(args: ThreadActionArgs): Promise<ThreadBannerActionResult>;
@@ -1367,6 +1411,31 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
       );
     },
   };
+  const environments: ThreadEnvironmentsArea = {
+    async list(input) {
+      return transport.readJson(
+        transport.api.v1.threads[":id"].environments.$get(
+          { param: { id: input.threadId } },
+          ...signalRequestArgs(input.signal),
+        ),
+      );
+    },
+    async attach(input) {
+      return transport.readJson(
+        transport.api.v1.threads[":id"].environments.$post({
+          param: { id: input.threadId },
+          json: { environmentId: input.environmentId },
+        }),
+      );
+    },
+    async detach(input) {
+      return transport.readJson(
+        transport.api.v1.threads[":id"].environments[":environmentId"].$delete({
+          param: { id: input.threadId, environmentId: input.environmentId },
+        }),
+      );
+    },
+  };
   const tabs: ThreadTabsArea = {
     async get(input) {
       const body = await transport.readJson(
@@ -1767,6 +1836,7 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
     },
     tabs,
     experimental_backgroundTasks: backgroundTasks,
+    experimental_environments: environments,
     async context(input) {
       return transport.readJson(
         transport.api.v1.threads[":id"].context.$get(

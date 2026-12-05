@@ -21,10 +21,10 @@ export interface TerminalThreadScope {
 
 /**
  * A new terminal for a thread. `environmentId` picks which of the thread's
- * environments it opens in: the one the thread runs in, or one it made.
+ * environments it opens in: the one the thread runs in, or one it links.
  * Without it the terminal opens in the one the thread runs in, or, for a
- * thread that runs in none, in the one it made; a thread that made several is
- * refused until one is named.
+ * thread that runs in none, in the one it links; a thread that links several
+ * is refused until one is named.
  */
 export interface TerminalThreadCreateScope {
   cwd?: never;

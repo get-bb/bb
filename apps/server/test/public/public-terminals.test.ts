@@ -5,6 +5,7 @@ import {
   environments,
   getAppSettings,
   getTerminalSession,
+  linkThreadEnvironment,
   listTerminalSessions,
   setAppSettings,
   updateTerminalSession,
@@ -926,6 +927,11 @@ describe("public terminal routes", () => {
         .set({ heldBy: threadEnvironmentHolder(serverThread.id), createdAt })
         .where(eq(environments.id, environment.id))
         .run();
+      linkThreadEnvironment(harness.db, {
+        threadId: serverThread.id,
+        environmentId: environment.id,
+        origin: "made",
+      });
       return environment;
     };
     const older = make("/tmp/terminal-work-older", 1_000);

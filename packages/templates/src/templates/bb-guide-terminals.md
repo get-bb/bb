@@ -34,8 +34,8 @@ server machine, and --cwd is valid only with --machine or --host.
 
 A thread's terminal opens in the environment the thread runs in. A thread that
 runs in none, such as one whose agent runs on the bb server, gets it in the
-environment it made (`workEnvironmentIds` in `bb thread show <thread-id>
---json`). When it made several, create is refused until --environment beside
+environment it made or attached (`workEnvironmentIds` in `bb thread show
+<thread-id> --json`). With several, create is refused until --environment beside
 --thread names the one to open the terminal in; --environment beside --thread
 is for create only.
 

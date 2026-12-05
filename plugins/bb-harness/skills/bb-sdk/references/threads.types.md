@@ -131,6 +131,15 @@
 }
 ```
 
+### ThreadEnvironmentTargetArgs
+
+```ts
+{
+  environmentId: string;
+  threadId: string;
+}
+```
+
 ### ThreadEventWaitArgs
 
 ```ts

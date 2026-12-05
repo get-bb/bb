@@ -59,16 +59,21 @@ Agreed as later work, in rough order of value.
   that with this agent, and the command is not told which thread called it.
 - **Secrets.** `bb secret request` needs the calling thread to have a host and a working
   directory. No design yet for a thread with neither.
-- **Attaching an environment to a thread.** bb lists the environments a thread holds on the
-  thread itself (`workEnvironmentIds`, ready ones first, then the newest), tells the thread's
-  subscribers when that list changes, and opens a thread's terminal in one of them
-  (`bb terminal create --thread <id> --environment <environment-id>`; a thread that made
+- **Attaching an environment to a thread.** A thread is linked to each environment it makes,
+  and `threads.experimental_environments.attach` (`bb thread env attach`) links one it did
+  not make, such as a worktree another thread runs in or the project's own checkout. Many
+  threads can link one environment, and bb cleans it up only when none of them is left
+  (`apps/server/test/providers/bb-harness-thread-made.test.ts`, M8). bb lists the linked
+  environments on the thread itself (`workEnvironmentIds`, ready ones first, then the newest),
+  tells the subscribers of every linking thread when one changes, and opens a thread's
+  terminal in one of them
+  (`bb terminal create --thread <id> --environment <environment-id>`; a thread that links
   several must name one). The git and pull request plugins refresh them when a turn ends
   (`apps/server/test/app/thread-work-environments.test.ts`). The thread still runs in none:
   `environmentId` stays null. Not done: the app shows none of it yet, so a server thread
-  still has no diff, files or terminal view; an environment the thread did not make, such as
-  the project's own checkout it ran commands in, is not listed; one pull request per
-  environment, no stacks.
+  still has no diff, files or terminal view; nothing attaches an environment by itself, so
+  the project's own checkout a thread ran commands in is listed only once it is attached; one
+  pull request per environment, no stacks.
 - **Machines and environments of its own.** A script can start a machine
   (`hosts.experimental_create`) and make an environment of a project on a machine
   (`environments.experimental_create`, also on a new machine in the same call). The `bb` tool

@@ -422,6 +422,11 @@ import {
   updateThreadTabsRequestSchema,
 } from "./api/thread-tabs.js";
 import {
+  attachThreadEnvironmentRequestSchema,
+  type AttachThreadEnvironmentRequest,
+  type ThreadEnvironmentLinksResponse,
+} from "./api/thread-environments.js";
+import {
   serverMoveCheckRequestSchema,
   serverMoveStartRequestSchema,
   type DeleteOldServerCopyResponse,
@@ -474,6 +479,9 @@ type PathThreadInteractionId = {
 };
 type PathThreadBackgroundTaskId = {
   param: { id: string; itemId: string };
+};
+type PathThreadEnvironmentId = {
+  param: { id: string; environmentId: string };
 };
 
 export const publicApiRoutes = {
@@ -1819,6 +1827,26 @@ export const publicApiRoutes = {
         threadPaneActionRequestSchema,
       ),
       response: jsonResponse<ThreadPaneActionResponse>(),
+    }),
+    environments: defineRoute({
+      path: "/threads/:id/environments",
+      method: "get",
+      request: noRequest<PathId>(),
+      response: jsonResponse<ThreadEnvironmentLinksResponse>(),
+    }),
+    attachEnvironment: defineRoute({
+      path: "/threads/:id/environments",
+      method: "post",
+      request: jsonRequest<PathId, AttachThreadEnvironmentRequest>(
+        attachThreadEnvironmentRequestSchema,
+      ),
+      response: jsonResponse<ThreadEnvironmentLinksResponse>(),
+    }),
+    detachEnvironment: defineRoute({
+      path: "/threads/:id/environments/:environmentId",
+      method: "delete",
+      request: noRequest<PathThreadEnvironmentId>(),
+      response: jsonResponse<ThreadEnvironmentLinksResponse>(),
     }),
     tabs: defineRoute({
       path: "/threads/:id/tabs",

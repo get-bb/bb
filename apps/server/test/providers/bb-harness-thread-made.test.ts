@@ -787,6 +787,195 @@ describe("a bb harness thread that makes its own environments", () => {
     60_000,
   );
 
+  describe("M8: an environment that several threads link", () => {
+    const attach = (threadId: string, environmentId: string) =>
+      api(harness, "POST", `/threads/${threadId}/environments`, {
+        environmentId,
+      });
+    async function detach(
+      threadId: string,
+      environmentId: string,
+    ): Promise<void> {
+      const response = await harness.app.request(
+        `/api/v1/threads/${threadId}/environments/${environmentId}`,
+        { method: "DELETE" },
+      );
+      expect(response.status).toBe(200);
+    }
+    const workEnvironmentIds = async (threadId: string) =>
+      (
+        await api<{ workEnvironmentIds: string[] }>(
+          harness,
+          "GET",
+          `/threads/${threadId}`,
+        )
+      ).workEnvironmentIds;
+    const retireAt = (environmentId: string) =>
+      getEnvironment(harness.db, environmentId)?.retireAt ?? null;
+    const retiring = (environmentId: string) =>
+      waitFor("a retire time", async () => {
+        await sweep();
+        return retireAt(environmentId) === null ? null : true;
+      });
+    const removed = (environmentId: string) =>
+      waitFor("the environment to be removed", async () => {
+        await sweep();
+        return getEnvironment(harness.db, environmentId)?.status === "destroyed"
+          ? true
+          : null;
+      });
+
+    async function madeByScript(): Promise<{
+      threadId: string;
+      environmentId: string;
+    }> {
+      const threadId = await run(
+        scriptLine(
+          `const env = ${worktreeCall()}; return { environmentId: env.id };`,
+        ),
+      );
+      return { threadId, ...returned<{ environmentId: string }>(threadId) };
+    }
+
+    function runIn(name: string): { threadId: string; environmentId: string } {
+      const path = join(scratch, "worktrees", name);
+      git(repo, "worktree", "add", "-q", "-b", `made/${name}`, path);
+      const environment = seedEnvironment(harness.deps, {
+        hostId: devbox.hostId,
+        projectId,
+        path,
+        status: "ready",
+        environmentProviderId: "test-worktree",
+        environmentProviderPluginId: PLUGIN,
+        environmentProviderInstanceKey: name,
+        environmentProviderSelection: {
+          machine: { type: "existing", hostId: devbox.hostId },
+          inputs: null,
+        },
+        providerOwnsPath: true,
+      });
+      const thread = seedThread(harness.deps, {
+        projectId,
+        environmentId: environment.id,
+      });
+      return { threadId: thread.id, environmentId: environment.id };
+    }
+
+    it("stays when one of two threads that link it is archived, gets the grace when the last one is, is kept by an unarchive inside the grace, and is removed after it", async () => {
+      const made = await madeByScript();
+      const second = seedThread(harness.deps, { projectId }).id;
+      await attach(second, made.environmentId);
+      expect(await workEnvironmentIds(second)).toEqual([made.environmentId]);
+
+      await archive(made.threadId);
+      await sweep();
+      await sweep();
+      expect(getEnvironment(harness.db, made.environmentId)).toMatchObject({
+        status: "ready",
+        retireAt: null,
+      });
+      expect(removedEnvironments).toEqual([]);
+
+      const archivedAt = Date.now();
+      await archive(second);
+      await retiring(made.environmentId);
+      expect(retireAt(made.environmentId)).toBeGreaterThanOrEqual(
+        archivedAt + GRACE_MS,
+      );
+
+      await unarchive(second);
+      expect(retireAt(made.environmentId)).toBeNull();
+      await sweep();
+      expect(removedEnvironments).toEqual([]);
+
+      await archive(second);
+      await retiring(made.environmentId);
+      graceOver(made.environmentId);
+      await removed(made.environmentId);
+      expect(removedEnvironments).toEqual([made.environmentId]);
+    }, 120_000);
+
+    it("a thread on the server attaches the environment another thread runs in, keeps it after that thread is archived, and lets it go by detaching", async () => {
+      const running = runIn("shared");
+      const serverThread = await run("hello");
+      await attach(serverThread, running.environmentId);
+      expect(await workEnvironmentIds(serverThread)).toEqual([
+        running.environmentId,
+      ]);
+      expect(await workEnvironmentIds(running.threadId)).toEqual([]);
+
+      await archive(running.threadId);
+      await sweep();
+      await sweep();
+      expect(getEnvironment(harness.db, running.environmentId)).toMatchObject({
+        status: "ready",
+        retireAt: null,
+      });
+
+      await detach(serverThread, running.environmentId);
+      expect(await workEnvironmentIds(serverThread)).toEqual([]);
+      expect(retireAt(running.environmentId)).not.toBeNull();
+      expect(removedEnvironments).toEqual([]);
+      graceOver(running.environmentId);
+      await removed(running.environmentId);
+      expect(removedEnvironments).toEqual([running.environmentId]);
+    }, 120_000);
+
+    it("an environment made to be kept is not removed when every thread that linked it has detached or been archived", async () => {
+      const threadId = await run(
+        scriptLine(
+          `const env = ${worktreeCall(`, hold: "user"`)}; return { environmentId: env.id };`,
+        ),
+      );
+      const { environmentId } = returned<{ environmentId: string }>(threadId);
+      const second = seedThread(harness.deps, { projectId }).id;
+      expect(await workEnvironmentIds(threadId)).toEqual([]);
+      await attach(threadId, environmentId);
+      await attach(second, environmentId);
+
+      await detach(threadId, environmentId);
+      await archive(second);
+      await sweep();
+      await sweep();
+      expect(getEnvironment(harness.db, environmentId)).toMatchObject({
+        status: "ready",
+        retireAt: null,
+      });
+      expect(removedEnvironments).toEqual([]);
+    }, 120_000);
+
+    it("a machine started for one thread stays while another thread links the environment on it, and goes when that thread is archived too", async () => {
+      const threadId = await run(
+        scriptLine(
+          `const env = await tools.bb({ method: "environments.experimental_create", args: { projectId: ${JSON.stringify(projectId)}, provider: { id: "test-sandbox-clone" } } }); return { environmentId: env.id, machineId: env.hostId };`,
+        ),
+      );
+      const made = returned<{ environmentId: string; machineId: string }>(
+        threadId,
+      );
+      const second = seedThread(harness.deps, { projectId }).id;
+      await attach(second, made.environmentId);
+
+      await archive(threadId);
+      await sweep();
+      await sweep();
+      expect(getHost(harness.db, made.machineId)?.phase).toBe("active");
+      expect(getEnvironment(harness.db, made.environmentId)?.status).toBe(
+        "ready",
+      );
+      expect(removedMachines).toEqual([]);
+
+      await archive(second);
+      await waitFor("the machine to be removed", async () => {
+        await sweep();
+        return getHost(harness.db, made.machineId)?.phase === "destroyed"
+          ? true
+          : null;
+      });
+      expect(removedMachines).toEqual([made.machineId]);
+    }, 120_000);
+  });
+
   it("M7: an environment cannot be held by a thread that is archived or does not exist", async () => {
     const threadId = await run("hello");
     await archive(threadId);
