@@ -30,6 +30,8 @@ import {
 } from "@/lib/plugin-slots";
 import {
   getPluginPanelRoutePath,
+  getInstalledPluginsRoutePath,
+  getSkillsRoutePath,
   getThreadLocationPath,
 } from "@/lib/route-paths";
 import { splitLayoutAtom } from "@/lib/split-layout/atoms";
@@ -140,7 +142,9 @@ function Harness({ splitEnabled = false }: { splitEnabled?: boolean }) {
       >
         <SidebarNavigationProviderMount resolved={resolved} />
       </SidebarNavigationRegion>
-      <output data-testid="pathname">{location.pathname}</output>
+      <output data-testid="pathname">
+        {location.pathname + location.search}
+      </output>
     </SidebarNavigationModelProvider>
   );
 }
@@ -188,6 +192,21 @@ beforeEach(async () => {
   resetPluginFrontendBootStateForTest();
   markPluginFrontendsSettled();
   registerDocsPanel();
+  setPluginSlotRegistrations(
+    "bb--skills",
+    collectPluginAppRegistrations({
+      __bbPluginApp: true,
+      setup(app) {
+        app.slots.navPanel({
+          id: "library",
+          title: "Skills",
+          icon: "Zap",
+          path: "library",
+          component: () => null,
+        });
+      },
+    }),
+  );
   await registerNavigationPlugin();
 });
 
@@ -205,10 +224,10 @@ describe("sidebar navigation providers", () => {
     "%s destination activation",
     (layout) => {
       it.each([
-        ["Plugins", "/plugins", { metaKey: true }],
-        ["Plugins", "/plugins", { ctrlKey: true }],
-        ["Skills", "/skills", { metaKey: true }],
-        ["Skills", "/skills", { ctrlKey: true }],
+        ["Plugins", getInstalledPluginsRoutePath(), { metaKey: true }],
+        ["Plugins", getInstalledPluginsRoutePath(), { ctrlKey: true }],
+        ["Skills", getSkillsRoutePath(), { metaKey: true }],
+        ["Skills", getSkillsRoutePath(), { ctrlKey: true }],
       ])("opens %s (%s) in a browser tab with %j", (label, path, modifier) => {
         const open = vi.spyOn(window, "open").mockReturnValue(null);
         renderHost(layout);
@@ -243,8 +262,8 @@ describe("sidebar navigation providers", () => {
       });
 
       it.each([
-        ["Plugins", "/plugins"],
-        ["Skills", "/skills"],
+        ["Plugins", getInstalledPluginsRoutePath()],
+        ["Skills", getSkillsRoutePath()],
       ])("opens %s in place without a modifier", (label, path) => {
         const open = vi.spyOn(window, "open").mockReturnValue(null);
         renderHost(layout);
@@ -258,9 +277,9 @@ describe("sidebar navigation providers", () => {
   );
 
   it.each([
-    ["Plugins", "/plugins", true],
-    ["Skills", "/skills", true],
-    ["Plugins", "/plugins", false],
+    ["Plugins", getInstalledPluginsRoutePath(), true],
+    ["Skills", getSkillsRoutePath(), true],
+    ["Plugins", getInstalledPluginsRoutePath(), false],
     [
       "Docs",
       getPluginPanelRoutePath({ pluginId: "garden", path: "docs" }),
@@ -433,7 +452,7 @@ describe("sidebar navigation providers", () => {
       fireEvent.click(screen.getByRole("button", { name: label }));
       const path =
         label === "Plugins"
-          ? "/plugins"
+          ? getInstalledPluginsRoutePath()
           : getPluginPanelRoutePath({ pluginId: "garden", path: "docs" });
       if (result === "tab") {
         expect(open).toHaveBeenCalledExactlyOnceWith(

@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { useLatestRef } from "@/hooks/useLatestRef";
+import { useLatestRef } from "@bb/shared-ui/hooks/use-latest-ref";
 import {
   browserNavigationEdgeGuardPx,
   findTouchById,

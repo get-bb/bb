@@ -1,3 +1,4 @@
+import { isWindowsHostPath } from "@bb/domain";
 import { parseApplicationUrl } from "@bb/domain/application-url";
 import { openApplicationUrl } from "@/lib/application-url";
 import { useRecheckedLocalImageSrc } from "./markdown-local-image-recheck";
@@ -444,6 +445,7 @@ function areMarkdownLocalImageRoutingsEqual({
   if (previous === next) return true;
   if (previous === undefined || next === undefined) return false;
   return (
+    previous.imagesOnly === next.imagesOnly &&
     previous.resolveSrc === next.resolveSrc &&
     areMarkdownAbsoluteLocalFileLinkRoutingsEqual({
       next: next.absolutePaths,
@@ -563,14 +565,22 @@ function buildLocalAwareUrlTransform({
 
     if (
       (key === "src" || (key === "poster" && node.tagName === "video")) &&
-      localImageRouting !== undefined
+      localImageRouting !== undefined &&
+      (!localImageRouting.imagesOnly || node.tagName === "img")
     ) {
       const localImage = resolveMarkdownLocalFileTarget(
         value,
         localImageRouting.absolutePaths,
         localImageRouting.relativePaths,
       );
-      if (localImage !== null) {
+      if (
+        localImage !== null &&
+        !(
+          localImageRouting.absolutePaths.kind === "contained" &&
+          localImage.link.path.includes("\\") &&
+          !isWindowsHostPath(localImage.link.path)
+        )
+      ) {
         const src = localImageRouting.resolveSrc(
           localImage.link,
           localImage.sourceKind,

@@ -19,6 +19,11 @@
       "types": "./src/components/ui/avatar.tsx",
       "default": "./src/components/ui/avatar.tsx"
     },
+    "./bb-mark": {
+      "source": "./src/components/ui/bb-mark.tsx",
+      "types": "./src/components/ui/bb-mark.tsx",
+      "default": "./src/components/ui/bb-mark.tsx"
+    },
     "./badge": {
       "source": "./src/components/ui/badge.tsx",
       "types": "./src/components/ui/badge.tsx",
@@ -603,6 +608,21 @@
       "source": "./src/components/ui/settings-choice-dropdown.tsx",
       "types": "./src/components/ui/settings-choice-dropdown.tsx",
       "default": "./src/components/ui/settings-choice-dropdown.tsx"
+    },
+    "./plugin-browse-controls": {
+      "source": "./src/components/ui/plugin-browse-controls.tsx",
+      "types": "./src/components/ui/plugin-browse-controls.tsx",
+      "default": "./src/components/ui/plugin-browse-controls.tsx"
+    },
+    "./hooks/use-latest-ref": {
+      "source": "./src/hooks/useLatestRef.ts",
+      "types": "./src/hooks/useLatestRef.ts",
+      "default": "./src/hooks/useLatestRef.ts"
+    },
+    "./lib/plugin-browse": {
+      "source": "./src/lib/plugin-browse.ts",
+      "types": "./src/lib/plugin-browse.ts",
+      "default": "./src/lib/plugin-browse.ts"
     }
   },
   "scripts": {

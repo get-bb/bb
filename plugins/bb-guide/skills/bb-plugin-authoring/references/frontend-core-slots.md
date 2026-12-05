@@ -101,7 +101,7 @@ Slot props contracts (versioned, additive-only):
   directly or use the vendored responsive overlay primitives. A crash hides
   only that overlay. Use a content script instead for DOM enhancement that does
   not need React context. Experimental: see `docs/api_to_audit.md`.
-- `navPanel` → `{ subPath: string }` — owns the whole route at
+- `navPanel` → `{ subPath: string, experimental_search?: string }` — owns the whole route at
   `/plugins/<pluginId>/<path>/*` and gets its own navigation rail destination. `subPath`
   is the route remainder after the panel root (`""` at the root) as it appears
   in the URL, with each segment still percent-encoded, so deep links like
@@ -111,6 +111,14 @@ Slot props contracts (versioned, additive-only):
   `useBbNavigate().toPluginPanel(path, { subPath, replace? })`, passing
   unencoded segments (bb encodes them) — browser back/forward then walks
   panel-internal history (prefer this over hash routing).
+  To make filters or a listing selection shareable, pass
+  `experimental_search: new URLSearchParams({ q, source }).toString()` beside
+  `subPath`. Use `replace: true` for live filter edits; omit `replace` to push
+  a selection users can return from with Back. Omit the search to clear it.
+  The main panel body and its page-title hook receive their pane's search with a leading `?` (or
+  `undefined` with no query); read it with `new URLSearchParams(experimental_search)`.
+  The query is never part of `subPath`. Header, sidebar and tab slots do not
+  receive it.
   Registration:
   `{ id, title, icon, path, component, experimental_useBadge?, experimental_usePageTitle?, headerContent?, experimental_sidebar?, experimental_headerTitle?, experimental_hideFromNavigation? }`.
   The host renders your compact plugin icon + `title` into the shared app

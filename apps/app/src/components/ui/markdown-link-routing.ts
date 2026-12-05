@@ -54,6 +54,7 @@ export interface MarkdownLocalFileLinkRouting {
 }
 
 export interface MarkdownLocalImageRouting {
+  imagesOnly?: true;
   absolutePaths: MarkdownAbsoluteLocalFileLinkRouting;
   relativePaths?: MarkdownRelativeLocalFileLinkRouting;
   resolveSrc: (

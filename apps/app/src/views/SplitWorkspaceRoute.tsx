@@ -39,12 +39,12 @@ export default function SplitWorkspaceRoute() {
     if (isThreadView && projectId && threadId) {
       return { kind: "thread", projectId, threadId };
     }
-    const content = paneContentForPathname(location.pathname);
+    const content = paneContentForPathname(location.pathname, location.search);
     if (content?.kind === "plugin-detail" || content?.kind === "plugin-panel") {
       return content;
     }
     return null;
-  }, [isThreadView, location.pathname, projectId, threadId]);
+  }, [isThreadView, location.pathname, location.search, projectId, threadId]);
 
   const layout = useAtomValue(splitLayoutAtom);
 

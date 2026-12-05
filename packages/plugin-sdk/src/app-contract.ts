@@ -172,6 +172,8 @@ export interface PluginNavPanelProps {
    * panel-internal history.
    */
   subPath: string;
+  /** For the main panel body and its page-title hook: this pane's URL search, including the leading `?`, if present. */
+  experimental_search?: string;
 }
 
 /**
@@ -6141,11 +6143,18 @@ export interface MarkdownProps {
   content: string;
   className?: string;
   /** Resolve local destinations from this document; omission keeps message routing. */
-  experimental_document?: {
-    threadId: string;
-    rootPath: string;
-    target: Exclude<ExperimentalLiveFileTarget, { kind: "host" }>;
-  };
+  experimental_document?:
+    | {
+        threadId: string;
+        rootPath: string;
+        target: Exclude<ExperimentalLiveFileTarget, { kind: "host" }>;
+      }
+    | {
+        /** Route only images within rootPath, without a local-file link opener. */
+        threadId: null;
+        rootPath: string;
+        target: Extract<ExperimentalLiveFileTarget, { kind: "host" }>;
+      };
   /**
    * The chat message this Markdown shows. With it, the code-fence renderers
    * and message directives plugins register render here as they do in the
@@ -6420,7 +6429,12 @@ export interface BbNavigate {
    */
   toPluginPanel(
     path: string,
-    options?: { subPath?: string; replace?: boolean },
+    options?: {
+      subPath?: string;
+      replace?: boolean;
+      /** Serialized URLSearchParams, with or without a leading `?`. Omit to clear. */
+      experimental_search?: string;
+    },
   ): void;
   /**
    * Navigate to the root compose surface (the new-thread screen). Pass
@@ -6490,6 +6504,12 @@ export interface BbNavigate {
    * returns to them. Experimental: see docs/api_to_audit.md.
    */
   experimental_toSettings(target?: ExperimentalSettingsTarget): void;
+  /**
+   * Open an installed plugin's management page, like selecting it in the
+   * installed list. Pass its installed id, not a marketplace listing key.
+   * Experimental: see docs/api_to_audit.md.
+   */
+  experimental_toPluginManagement(pluginId: string): void;
   /**
    * The app-relative href of the location `toThread(threadId, options)`
    * opens: the thread, or its message at `messageSeq`. When bb

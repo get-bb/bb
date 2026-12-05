@@ -85,7 +85,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Add a navigation rail destination that opens a full page your plugin renders. With this, a plugin can:",
         bullets: [
           "Build dashboards, boards or inboxes with a custom sidebar on their own routes",
-          "Give the page a shareable URL, its own title-bar title or breadcrumb, and a focused window title",
+          "Share filtered views by URL and give each pane a title, breadcrumbs and a focused window title",
           "Add fixed tabs beside Browser and Terminal, and open terminals it started in any folder",
           "Show a live count or dot on its navigation entry, or keep the page out of navigation and the palette",
         ],
@@ -93,6 +93,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "PluginNavPanelRegistration",
           "PluginNavPanelRegistration.experimental_sidebar",
           "PluginNavPanelProps",
+          "PluginNavPanelProps.experimental_search",
           "ExperimentalBadge",
           "ExperimentalBadgeTone",
           "ExperimentalFixedTabTargetContract",
@@ -113,7 +114,15 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "BbNavigate.toPluginPanel",
           "BbNavigate.experimental_openTerminal",
         ],
-        firstParty: ["Automations", "Docs", "GitHub", "Tasks", "Theme Preview"],
+        firstParty: [
+          "Automations",
+          "Docs",
+          "GitHub",
+          "Marketplace",
+          "Skills",
+          "Tasks",
+          "Theme Preview",
+        ],
       },
       {
         id: "thread-row-status",
@@ -1121,6 +1130,19 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Workflows",
         ],
       },
+      {
+        id: "plugin-management",
+        title: "Installed plugin management",
+        summary:
+          "Use bb's management page for an installed plugin. With this, a plugin can:",
+        bullets: [
+          "Open the selected installation from a catalog entry or command",
+          "Let people inspect its status and manage it with the same controls as the installed list",
+        ],
+        apiSymbols: ["BbNavigate.experimental_toPluginManagement"],
+        firstParty: ["Marketplace"],
+        experimental: true,
+      },
     ],
   },
   {
@@ -1964,7 +1986,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Use bb's own chat, prompt box, and pickers inside plugin pages. With this, a plugin can:",
         bullets: [
           "Embed a thread, a prompt box for new or existing threads, or a voice textarea",
-          "Render Markdown, code, diffs, and file links, copy text, save files, and toast errors as bb does",
+          "Render Markdown with images from a skill folder, or show code, diffs, and file links",
           "Open app links with device approval, remember allowed apps, and revoke approvals in Settings",
           "Add or override app icons while matching bb's styling",
         ],
@@ -1981,6 +2003,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "ThreadChat",
           "Markdown",
           "MarkdownProps.experimental_document",
+          "ExperimentalLiveFileTarget.hostId",
           "MarkdownProps.experimental_message",
           "experimental_NewThreadComposer",
           "NewThreadRequest.pluginSubmission",

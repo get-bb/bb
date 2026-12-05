@@ -78,6 +78,7 @@ type UsePageTitle = NonNullable<
 
 interface PageTitleHookHostProps {
   subPath: string;
+  search?: string;
   focused: boolean;
   children: ReactNode;
 }
@@ -85,10 +86,11 @@ interface PageTitleHookHostProps {
 function createPageTitleHookHost(usePageTitle: UsePageTitle) {
   return function PageTitleHookComponent({
     subPath,
+    search,
     focused,
     children,
   }: PageTitleHookHostProps) {
-    const value = usePageTitle({ subPath });
+    const value = usePageTitle({ subPath, experimental_search: search });
     return (
       <PageTitleProvider value={value} focused={focused}>
         {children}
@@ -100,11 +102,13 @@ function createPageTitleHookHost(usePageTitle: UsePageTitle) {
 export function PageTitleHookHost({
   usePageTitle,
   subPath,
+  search,
   focused = true,
   children,
 }: {
   usePageTitle: UsePageTitle;
   subPath: string;
+  search?: string;
   focused?: boolean;
   children: ReactNode;
 }) {
@@ -120,7 +124,7 @@ export function PageTitleHookHost({
   }
   const { Component } = host;
   return (
-    <Component subPath={subPath} focused={focused}>
+    <Component subPath={subPath} search={search} focused={focused}>
       {children}
     </Component>
   );

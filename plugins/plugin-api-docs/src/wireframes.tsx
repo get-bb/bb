@@ -2506,8 +2506,16 @@ export function ExtensionsPluginPageWireframe({
 
         <div className="mx-auto w-full max-w-[560px] space-y-4 px-4 pb-5 pt-4">
           <div className="flex items-center gap-2.5">
-            <PluginGlyph className="size-4" />
-            <span className="text-sm font-semibold text-foreground">Hello</span>
+            <Mark
+              id="plugin-management"
+              label="The installed plugin's management page"
+              className="flex items-center gap-2.5"
+            >
+              <PluginGlyph className="size-4" />
+              <span className="text-sm font-semibold text-foreground">
+                Hello
+              </span>
+            </Mark>
             <span className="rounded border border-border px-1.5 py-0.5 text-xs">
               BB Official
             </span>

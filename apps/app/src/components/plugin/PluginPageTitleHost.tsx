@@ -11,12 +11,14 @@ export function PluginPageTitleHost({
   pluginId,
   panelPath,
   subPath,
+  search,
   children,
   focused = true,
 }: {
   pluginId: string;
   panelPath: string;
   subPath: string;
+  search?: string;
   children: ReactNode;
   focused?: boolean;
 }) {
@@ -46,6 +48,7 @@ export function PluginPageTitleHost({
       <PageTitleHookHost
         usePageTitle={panel.experimental_usePageTitle}
         subPath={subPath}
+        search={search}
         focused={focused}
       >
         {children}

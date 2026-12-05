@@ -15,6 +15,7 @@ export function buildMarkdownFileRouting({
   path,
   rootPath,
   threadId,
+  imagesOnly,
   resolveRelativeSrc,
   openLink,
   openOutsideRoot,
@@ -23,6 +24,7 @@ export function buildMarkdownFileRouting({
   path: string;
   rootPath: string | null;
   threadId: string | null;
+  imagesOnly?: true;
   resolveRelativeSrc: (
     rootRelativePath: string,
     absolutePath: string,
@@ -45,6 +47,7 @@ export function buildMarkdownFileRouting({
   return {
     headingAnchors: true,
     localImage: {
+      imagesOnly,
       absolutePaths:
         threadId === null
           ? { kind: "contained", rootPath: root }

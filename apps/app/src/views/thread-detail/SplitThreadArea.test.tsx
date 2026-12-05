@@ -2058,6 +2058,62 @@ describe("SplitThreadArea", () => {
     ).toBeTruthy();
   });
 
+  it("renders each panel's own query and restores it when focused", async () => {
+    setPluginSlotRegistrations(
+      "test-plugin",
+      makePluginRegistrationSet({
+        navPanels: ["browse", "listing"].map((path) => ({
+          id: path,
+          path,
+          title: path,
+          icon: "FileText",
+          component: ({ experimental_search }) => (
+            <button>
+              {path}
+              {experimental_search}
+            </button>
+          ),
+        })),
+      }),
+    );
+    const browse = {
+      kind: "plugin-panel",
+      pluginId: "test-plugin",
+      panelPath: "browse",
+      subPath: "",
+      search: "?q=one",
+    } as const;
+    const listing = { ...browse, panelPath: "listing", search: "?source=two" };
+    renderSplitArea({
+      path: "/plugins/test-plugin/listing?source=two",
+      layout: {
+        root: {
+          type: "split",
+          dir: "row",
+          sizes: [0.5, 0.5],
+          children: [
+            { type: "pane", paneId: "pane-1", content: browse },
+            { type: "pane", paneId: "pane-2", content: listing },
+          ],
+        },
+        focusedPaneId: "pane-2",
+      },
+      routeContent: listing,
+    });
+    expect(
+      await screen.findByRole("button", { name: "listing?source=two" }),
+    ).toBeTruthy();
+    act(() => screen.getByRole("button", { name: "browse?q=one" }).focus());
+    await waitFor(() =>
+      expect(screen.getByTestId("location").textContent).toBe(
+        "/plugins/test-plugin/browse?q=one",
+      ),
+    );
+    expect(
+      screen.getByRole("button", { name: "listing?source=two" }),
+    ).toBeTruthy();
+  });
+
   it("preserves plugin-owned right panels with and without a plugin split", async () => {
     setPluginSlotRegistrations(
       "test-plugin",
