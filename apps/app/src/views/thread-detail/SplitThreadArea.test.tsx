@@ -9,7 +9,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { createStore, Provider as JotaiProvider } from "jotai";
+import { createStore, Provider as JotaiProvider, useStore } from "jotai";
 import {
   useContext,
   useEffect,
@@ -32,6 +32,7 @@ import {
   maximizedPaneIdAtom,
   splitLayoutAtom,
 } from "@/lib/split-layout/atoms";
+import { openThread } from "@/lib/split-layout/openThread";
 import { wsManager } from "@/lib/ws";
 import {
   listPanes,
@@ -64,7 +65,10 @@ import {
   usePaneSecondaryPanelRegistration,
   type PaneContextValue,
 } from "./PaneContext";
-import { RouteNavigationProvider } from "@/components/ui/app-route-anchor";
+import {
+  RouteNavigationProvider,
+  useImmediateRouteNavigate,
+} from "@/components/ui/app-route-anchor";
 import {
   getPluginPageSecondaryPanelWidthPercentAtom,
   secondaryPanelWidthPercentAtom,
@@ -834,6 +838,25 @@ function registerDocsPanel() {
   );
 }
 
+function OpenSplitButton() {
+  const store = useStore();
+  const navigate = useImmediateRouteNavigate();
+  return (
+    <button
+      onClick={() =>
+        openThread({
+          navigate,
+          projectId: PERSONAL_PROJECT_ID,
+          threadId: "thr-c",
+          split: { zone: "right", store, isCompact: false },
+        })
+      }
+    >
+      Open thr-c
+    </button>
+  );
+}
+
 function ExternalNav({ to }: { to: string }) {
   const navigate = useNavigate();
   return (
@@ -901,6 +924,7 @@ function renderSplitArea(options: {
   path: string;
   layout?: SplitLayout;
   externalTo?: string;
+  children?: ReactNode;
   routeContent?: PaneContent;
   routeAwareContent?: boolean;
   leavableWorkspace?: boolean;
@@ -929,6 +953,7 @@ function renderSplitArea(options: {
               ) : (
                 <SplitThreadArea routeContent={options.routeContent} />
               )}
+              {options.children}
               <LocationProbe />
               <RouteCommitProbe />
               {options.externalTo !== undefined ? (
@@ -1295,6 +1320,7 @@ describe("SplitThreadArea", () => {
 
   it("carries maximization through focus, CLI-style open, and pane move", async () => {
     const store = renderSplitArea({
+      children: <OpenSplitButton />,
       path: threadPath("thr-a"),
       layout: twoPaneLayout("pane-1"),
       maximizedPaneId: "pane-1",
@@ -1309,15 +1335,19 @@ describe("SplitThreadArea", () => {
       );
     });
 
-    const opened = applyThreadOpenToLayout(
-      store.get(splitLayoutAtom),
-      { projectId: PERSONAL_PROJECT_ID, threadId: "thr-c" },
-      "right",
-    );
-    store.set(splitLayoutAtom, opened);
-    await waitFor(() => expect(store.get(maximizedPaneIdAtom)).toBe("pane-3"));
+    fireEvent.click(screen.getByRole("button", { name: "Open thr-c" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("location").textContent).toBe(
+        threadPath("thr-c"),
+      );
+      expect(store.get(maximizedPaneIdAtom)).toBe("pane-3");
+    });
+    const opened = store.get(splitLayoutAtom);
+    if (!opened) throw new Error("Expected an open split layout");
 
-    store.set(splitLayoutAtom, movePane(opened, "pane-3", "pane-1", "left"));
+    act(() => {
+      store.set(splitLayoutAtom, movePane(opened, "pane-3", "pane-1", "left"));
+    });
     await waitFor(() => expect(store.get(maximizedPaneIdAtom)).toBe("pane-3"));
     expect(document.querySelectorAll("[data-split-pane-id]")).toHaveLength(3);
   });
