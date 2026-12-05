@@ -222,6 +222,7 @@ export function rewindQueuedMessageRecheckAtMigration(db: DbConnection): void {
     .run(QUEUED_MESSAGE_RECHECK_AT_MIGRATION_TIMESTAMP);
   rewindThreadFailureKindColumn(db);
   rewindHostOwnerThreadColumn(db);
+  dropThreadEnvironmentLinksTable(db);
   rewindThreadPurgeStartedColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
   dropThreadSearchOrderIndex(db);
@@ -261,7 +262,12 @@ export function dropForkHistoryCopyIndex(db: DbConnection): void {
   db.$client.exec("DROP INDEX IF EXISTS threads_fork_history_copy_idx");
 }
 
+export function dropThreadEnvironmentLinksTable(db: DbConnection): void {
+  db.$client.exec("DROP TABLE IF EXISTS thread_environment_links");
+}
+
 export function dropEnvironmentHoldColumns(db: DbConnection): void {
+  dropThreadEnvironmentLinksTable(db);
   const columns = db.$client
     .prepare<[], { name: string }>("PRAGMA table_info(environments)")
     .all();

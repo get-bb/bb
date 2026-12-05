@@ -47,6 +47,7 @@ import type {
   TerminalSessionCloseReason,
   TerminalSessionStatus,
   ThreadDynamicContextFileStatus,
+  ThreadEnvironmentLinkOrigin,
   ThreadSearchSourceKind,
   ThreadEventItemType,
   ThreadEventScopeKind,
@@ -890,6 +891,24 @@ export const threadPurges = sqliteTable(
     startedAt: integer("started_at"),
   },
   (table) => [index("thread_purges_requested_idx").on(table.requestedAt)],
+);
+
+export const threadEnvironmentLinks = sqliteTable(
+  "thread_environment_links",
+  {
+    threadId: text("thread_id")
+      .notNull()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    environmentId: text("environment_id")
+      .notNull()
+      .references(() => environments.id, { onDelete: "cascade" }),
+    origin: text("origin").$type<ThreadEnvironmentLinkOrigin>().notNull(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.threadId, table.environmentId] }),
+    index("thread_environment_links_environment_idx").on(table.environmentId),
+  ],
 );
 
 export const threadTabs = sqliteTable("thread_tabs", {

@@ -131,6 +131,15 @@
 }
 ```
 
+### ThreadEnvironmentTargetArgs
+
+```ts
+{
+  environmentId: string;
+  threadId: string;
+}
+```
+
 ### ThreadEventWaitArgs
 
 ```ts
@@ -746,7 +755,7 @@
   } | {
     id: string;
     kind: "terminal";
-    target?: { kind, threadId } | { environmentId, kind } | { cwd, hostId, kind };
+    target?: { environmentId?, kind, threadId } | { environmentId, kind } | { cwd, hostId, kind };
     terminalId: string;
   })[];
   threadId: string;

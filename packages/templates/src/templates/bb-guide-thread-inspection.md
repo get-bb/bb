@@ -69,10 +69,34 @@ Inspecting:
   bb thread options [id]                   List the session options the agent reports, with current values (--self, --json)
     --set <option=value>                   Choose a value, applied on the thread's next turn (repeatable)
     --clear <option>                       Drop a choice that has not been applied yet (repeatable)
+  bb thread env list [id]                  List the environments a thread made or attached
+  bb thread env attach <environment-id> [id]
+                                           Attach an environment the thread did not make
+  bb thread env detach <environment-id> [id]
+                                           Remove the link; the environment is left alone
+    --self                                 Target current thread
+    --json                                 Print the thread's links as JSON
+
+  A thread's work environments are the ones it links besides the one it runs
+  in: those it made (`made`) and those attached to it (`attached`), such as a
+  worktree another thread runs in. Several threads can link the same one. bb
+  cleans up an environment it manages only when no thread that is neither
+  archived nor deleted runs in it or links it, after the provider's grace
+  period; one made to be kept (held by the user) is never cleaned up this way.
+  Attach is refused for a destroyed environment, one being removed or still
+  being prepared, one a plugin holds, the environment the thread runs in, and
+  for an archived thread.
+
   bb thread show [id]                      Show thread details and pull request status
     --self                                 Target current thread
 
   Shows pull request status for the attached environment branch when available.
+  A thread that runs in no environment, such as one whose agent runs on the bb
+  server, lists each environment it made or attached as `Work environment:`
+  with that environment's pull request (`workEnvironmentIds` and
+  `workEnvironments` in `--json`), ready ones first, then newest first. Pass
+  any of them to `bb git status`, `bb git diff` and
+  `bb terminal create --thread <id> --environment <environment-id>`.
   `Provider:` is the thread's agent provider. `Model:` and `Reasoning level:`
   are what the thread's next turn uses: the sticky choice from `bb thread
   update --model`, else the last turn's, else the project default. `--json`

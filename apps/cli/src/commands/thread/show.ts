@@ -5,7 +5,6 @@ import {
   resolveEnvironmentMergeBaseBranch,
   type Environment,
   type ResolvedThreadExecutionOptions,
-  type Thread,
   type ThreadEventRow,
   type ThreadTimelinePendingTodos,
 } from "@bb/domain";
@@ -29,6 +28,7 @@ import {
 import { GITHUB_PR_STATUS_PLUGIN_ID } from "bb-plugin-bb--github-pr-status/read-contract";
 import { z } from "zod";
 import {
+  type ThreadResponse,
   type ThreadTimelineResponse,
   type TimelineConversationRow,
   THREAD_EVENT_LIST_PAGE_SIZE,
@@ -74,7 +74,7 @@ interface ThreadOutputCommandOptions {
 }
 
 interface ThreadStatusPayload {
-  thread: Thread;
+  thread: ThreadResponse;
   executionOptions: ResolvedThreadExecutionOptions | null;
 }
 
@@ -82,8 +82,14 @@ type ThreadShowEnvironmentJsonPayload = Environment & {
   pullRequest: ThreadShowPullRequestPayload;
 };
 
+interface ThreadShowWorkEnvironment {
+  id: string;
+  pullRequest: ThreadShowPullRequestPayload;
+}
+
 interface ThreadShowJsonPayload extends ThreadStatusPayload {
   environment: ThreadShowEnvironmentJsonPayload | null;
+  workEnvironments: ThreadShowWorkEnvironment[];
   pendingTodos: ThreadTimelinePendingTodos | null;
   workStatus?: WorkspaceStatus | null;
   gitDiff?: ThreadGitDiffResponse | null;
@@ -382,21 +388,35 @@ export function registerShowCommand(
         const pullRequestRead = thread.environmentId
           ? fetchPullRequest({ environmentId: thread.environmentId, sdk })
           : Promise.resolve(null);
+        const workEnvironmentsRead = Promise.all(
+          thread.workEnvironmentIds.map(
+            async (id): Promise<ThreadShowWorkEnvironment> => ({
+              id,
+              pullRequest: await fetchPullRequest({ environmentId: id, sdk }),
+            }),
+          ),
+        );
         const pendingTodosRead = fetchThreadPendingTodos({ sdk, threadId });
 
         if (opts.json) {
-          const [environment, fetchedPullRequest, pendingTodos] =
-            await Promise.all([
-              getEnvironment(),
-              pullRequestRead,
-              pendingTodosRead,
-            ]);
+          const [
+            environment,
+            fetchedPullRequest,
+            workEnvironments,
+            pendingTodos,
+          ] = await Promise.all([
+            getEnvironment(),
+            pullRequestRead,
+            workEnvironmentsRead,
+            pendingTodosRead,
+          ]);
           const jsonPayload: ThreadShowJsonPayload = {
             ...statusPayload,
             environment: threadShowEnvironmentJson(
               environment,
               fetchedPullRequest,
             ),
+            workEnvironments,
             pendingTodos,
           };
           if (fetchedWorkStatus !== undefined) {
@@ -413,20 +433,30 @@ export function registerShowCommand(
           return;
         }
 
-        const [environmentInfo, fetchedPullRequest, pendingTodos] =
-          await Promise.all([
-            getEnvironment().then(
-              (environment) =>
-                environment === null
-                  ? null
-                  : fetchEnvironmentInfo({ environment, sdk }),
-              () => null,
-            ),
-            pullRequestRead,
-            pendingTodosRead,
-          ]);
+        const [
+          environmentInfo,
+          fetchedPullRequest,
+          workEnvironments,
+          pendingTodos,
+        ] = await Promise.all([
+          getEnvironment().then(
+            (environment) =>
+              environment === null
+                ? null
+                : fetchEnvironmentInfo({ environment, sdk }),
+            () => null,
+          ),
+          pullRequestRead,
+          workEnvironmentsRead,
+          pendingTodosRead,
+        ]);
 
-        printThreadStatus(statusPayload, environmentInfo, fetchedPullRequest);
+        printThreadStatus(
+          statusPayload,
+          environmentInfo,
+          fetchedPullRequest,
+          workEnvironments,
+        );
 
         printPendingTodos(pendingTodos);
 
@@ -639,6 +669,7 @@ function printThreadStatus(
   payload: ThreadStatusPayload,
   environmentInfo: ThreadEnvironmentInfo | null,
   pullRequest: FetchedPullRequest | null,
+  workEnvironments: readonly ThreadShowWorkEnvironment[],
 ): void {
   const { thread, executionOptions } = payload;
   console.log(`Thread: ${thread.id}`);
@@ -669,6 +700,10 @@ function printThreadStatus(
   } else if (thread.environmentId) {
     console.log(`  Environment: ${thread.environmentId}`);
     printEnvironmentPullRequest(pullRequest);
+  }
+  for (const workEnvironment of workEnvironments) {
+    console.log(`  Work environment: ${workEnvironment.id}`);
+    printEnvironmentPullRequest(workEnvironment.pullRequest);
   }
   console.log(`  Created: ${new Date(thread.createdAt).toLocaleString()}`);
   console.log(`  Updated: ${new Date(thread.updatedAt).toLocaleString()}`);

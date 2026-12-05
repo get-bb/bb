@@ -163,6 +163,19 @@ export const threadQueuedWorkValues = ["none", "waiting", "failed"] as const;
 export const threadQueuedWorkSchema = z.enum(threadQueuedWorkValues);
 export type ThreadQueuedWork = z.infer<typeof threadQueuedWorkSchema>;
 
+/**
+ * The environments a thread works in apart from the one it runs in
+ * (`environmentId`): the ids of the environments the thread links, because it
+ * made them or because they were attached to it, that are not destroyed. Many
+ * threads can link one environment. Ready environments come before those
+ * still being prepared, the newest first within each. Empty when the thread
+ * links none.
+ *
+ * A thread that runs in no environment, as a server-hosted agent does, does
+ * its work in these.
+ */
+export const threadWorkEnvironmentIdsSchema = z.array(z.string());
+
 export const threadListEntrySchema = threadWithRuntimeSchema.extend({
   statusChangedAt: z.number(),
   activity: threadActivityStateSchema,
@@ -178,5 +191,6 @@ export const threadListEntrySchema = threadWithRuntimeSchema.extend({
   environmentProviderId: z.string().nullable(),
   environmentIsWorktree: z.boolean().nullable(),
   environmentWorkspaceDisplayKind: environmentWorkspaceDisplayKindSchema,
+  workEnvironmentIds: threadWorkEnvironmentIdsSchema,
 });
 export type ThreadListEntry = z.infer<typeof threadListEntrySchema>;

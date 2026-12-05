@@ -9,6 +9,11 @@ export const environmentHolderSchema = z.union([
 ]);
 export type EnvironmentHolder = z.infer<typeof environmentHolderSchema>;
 
+export const threadEnvironmentLinkOriginSchema = z.enum(["made", "attached"]);
+export type ThreadEnvironmentLinkOrigin = z.infer<
+  typeof threadEnvironmentLinkOriginSchema
+>;
+
 export function threadEnvironmentHolder(threadId: string): EnvironmentHolder {
   return `thread:${threadId}`;
 }

@@ -7,6 +7,7 @@ import {
   getTerminalSession,
   countTerminalSessions,
   listTerminalSessions,
+  listWorkEnvironmentIdsByThreadIds,
   updateTerminalSession,
   updateTerminalSessions,
   type TerminalSessionMutation,
@@ -700,7 +701,7 @@ export class TerminalSessionLifecycle {
     const existingSessionCount = this.countExistingSessionsForTarget(target);
     const launchTarget =
       target.kind === "thread"
-        ? this.resolveThreadTerminalCreateTarget(target.threadId)
+        ? this.resolveThreadTerminalCreateTarget(target)
         : target;
     return this.createTerminalForTarget({
       payload: args.payload,
@@ -736,15 +737,40 @@ export class TerminalSessionLifecycle {
   }
 
   private resolveThreadTerminalCreateTarget(
-    threadId: string,
+    target: Extract<TerminalCreateTarget, { kind: "thread" }>,
   ): TerminalLaunchTarget {
-    const thread = requirePublicThread(this.options.db, threadId);
-    if (!thread.environmentId) {
+    const thread = requirePublicThread(this.options.db, target.threadId);
+    const workEnvironmentIds =
+      listWorkEnvironmentIdsByThreadIds(this.options.db, {
+        threadIds: [thread.id],
+      }).get(thread.id) ?? [];
+    if (target.environmentId !== undefined) {
+      if (
+        target.environmentId !== thread.environmentId &&
+        !workEnvironmentIds.includes(target.environmentId)
+      ) {
+        throw new ApiError(
+          400,
+          "invalid_request",
+          `Environment ${target.environmentId} is neither the environment of thread ${thread.id} nor one it works in`,
+        );
+      }
+      return { kind: "environment", environmentId: target.environmentId };
+    }
+    if (thread.environmentId === null && workEnvironmentIds.length > 1) {
+      throw new ApiError(
+        400,
+        "invalid_request",
+        `Thread ${thread.id} works in several environments (${workEnvironmentIds.join(", ")}): name the one to open the terminal in`,
+      );
+    }
+    const environmentId = thread.environmentId ?? workEnvironmentIds[0];
+    if (!environmentId) {
       throwThreadEnvironmentUnavailable(
         threadEnvironmentUnavailableDetails("never_attached", null),
       );
     }
-    return { kind: "environment", environmentId: thread.environmentId };
+    return { kind: "environment", environmentId };
   }
 
   private async createTerminalForTarget(

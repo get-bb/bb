@@ -631,11 +631,20 @@ export default function githubPrStatusPlugin(bb: BbPluginApi): void {
   }
   for (const event of ["thread.idle", "thread.failed"] as const) {
     bb.events.on(event, async ({ thread }) => {
-      const environmentId = thread.environmentId;
-      if (environmentId === null || !store.isWatched(environmentId)) return;
-      if (!store.hasPullRequest(environmentId))
-        store.refresh(environmentId, true);
-      else if (await turnRanGh(thread.id)) store.recheck(environmentId);
+      const watched = [
+        ...(thread.environmentId === null ? [] : [thread.environmentId]),
+        ...thread.workEnvironmentIds,
+      ].filter((environmentId) => store.isWatched(environmentId));
+      if (watched.length === 0) return;
+      let ranGh: boolean | undefined;
+      for (const environmentId of watched) {
+        if (!store.hasPullRequest(environmentId)) {
+          store.refresh(environmentId, true);
+          continue;
+        }
+        ranGh ??= await turnRanGh(thread.id);
+        if (ranGh) store.recheck(environmentId);
+      }
     });
   }
 

@@ -93,7 +93,7 @@ Returns: `{ revision: number; tabs: ({ id: string; kind: "thread-info"; } | { id
   } | {
     id: string;
     kind: "terminal";
-    target?: { kind, threadId } | { environmentId, kind } | { cwd, hostId, kind };
+    target?: { environmentId?, kind, threadId } | { environmentId, kind } | { cwd, hostId, kind };
     terminalId: string;
   })[];
   threadId: string;

@@ -7,6 +7,7 @@ import { registerThreadBaseRoutes } from "./base.js";
 import { registerThreadDataRoutes } from "./data.js";
 import { registerThreadTransferRoutes } from "./transfer.js";
 import { registerThreadInteractionRoutes } from "./interactions.js";
+import { registerThreadEnvironmentRoutes } from "./environments.js";
 import { registerThreadTabRoutes } from "./tabs.js";
 
 export function registerThreadRoutes(
@@ -20,5 +21,6 @@ export function registerThreadRoutes(
   registerThreadDataRoutes(app, deps);
   registerThreadTransferRoutes(app, deps);
   registerThreadInteractionRoutes(app, deps);
+  registerThreadEnvironmentRoutes(app, deps);
   registerThreadTabRoutes(app, deps);
 }

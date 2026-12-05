@@ -130,6 +130,7 @@ export function makeThreadResponse(
     canEditMessages: true,
     canSpawnChild: true,
     queuedMessageCount: 0,
+    workEnvironmentIds: [],
     ...overrides,
   };
 }

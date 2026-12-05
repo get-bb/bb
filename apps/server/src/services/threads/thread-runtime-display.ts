@@ -5,6 +5,7 @@ import {
   listActiveBackgroundTaskCountsByThreadIds,
   listLatestClosedSessionsForHosts,
   listLatestThreadStateEventRowsByThreadIds,
+  listWorkEnvironmentIdsByThreadIds,
   type DbConnection,
   type HostDaemonSessionRow,
   type StoredEventRow,
@@ -94,6 +95,7 @@ interface ToThreadListEntryResponseFromLatestSessionArgs {
   now?: number;
   queuedWork: ThreadQueuedWork;
   thread: ThreadWithPendingInteractionState;
+  workEnvironmentIds: string[];
 }
 
 type ThreadWithStatusChangedAt = Thread &
@@ -365,6 +367,10 @@ export function toThreadResponseFromThread(
       listQueuedThreadMessageCountsByThreadIds(deps.db, {
         threadIds: [args.thread.id],
       })[0]?.queuedMessageCount ?? 0,
+    workEnvironmentIds:
+      listWorkEnvironmentIdsByThreadIds(deps.db, {
+        threadIds: [args.thread.id],
+      }).get(args.thread.id) ?? [],
   };
 }
 
@@ -563,10 +569,15 @@ export function toThreadListEntryResponses(
     deps,
     args.threads,
   );
+  const workEnvironmentIdsByThreadId = listWorkEnvironmentIdsByThreadIds(
+    deps.db,
+    { threadIds: args.threads.map((thread) => thread.id) },
+  );
   return args.threads.map((thread) => {
     const entry = toThreadListEntryResponseFromLatestSession({
       activity: activityByThreadId.get(thread.id) ?? EMPTY_THREAD_ACTIVITY,
       queuedWork: queuedWorkByThreadId.get(thread.id) ?? "none",
+      workEnvironmentIds: workEnvironmentIdsByThreadId.get(thread.id) ?? [],
       hostConnected:
         thread.environmentHostId !== null &&
         connectedActiveHostIds.has(thread.environmentHostId),
@@ -610,6 +621,7 @@ function toThreadListEntryResponseFromLatestSession(
       isWorktree: args.thread.environmentIsWorktree,
     }),
     hasPendingInteraction: args.thread.hasPendingInteraction,
+    workEnvironmentIds: args.workEnvironmentIds,
     runtime: resolveThreadRuntimeStateFromLatestSession({
       environmentHostId: args.thread.environmentHostId,
       failure: args.thread.failureKind,

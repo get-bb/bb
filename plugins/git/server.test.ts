@@ -186,7 +186,15 @@ describe("Git plugin server", () => {
     const subscriptions = new Set<
       Parameters<BbPluginApi["sdk"]["subscribe"]>[0]
     >();
-    const state = { branch: "before-edit", threadReads: 0 };
+    const state = {
+      branch: "before-edit",
+      threadReads: 0,
+      thread: {
+        id: "thread-1",
+        environmentId: "env-1" as string | null,
+        workEnvironmentIds: [] as string[],
+      },
+    };
     const fake = createFakePluginHost({
       pluginId: "bb--git",
       sdk: {
@@ -197,7 +205,7 @@ describe("Git plugin server", () => {
         threads: {
           get: async () => {
             state.threadReads += 1;
-            return { id: "thread-1", environmentId: "env-1" };
+            return state.thread;
           },
         },
         subscribe: (args: Parameters<BbPluginApi["sdk"]["subscribe"]>[0]) => {
@@ -230,6 +238,23 @@ describe("Git plugin server", () => {
 
   it("refreshes status when a turn ends even if the watcher missed the edit", async () => {
     const { fake, state, readBranch, endTurn } = turnEndHarness();
+    fake.harness.experimental_watchRpc("status", { key: "env-1" });
+
+    expect(await readBranch()).toBe("before-edit");
+    state.branch = "after-edit";
+    expect(await readBranch()).toBe("before-edit");
+
+    await endTurn("thread-1");
+    expect(await readBranch()).toBe("after-edit");
+  });
+
+  it("refreshes the status of an environment a thread made when a turn of a thread that runs in none ends", async () => {
+    const { fake, state, readBranch, endTurn } = turnEndHarness();
+    state.thread = {
+      id: "thread-1",
+      environmentId: null,
+      workEnvironmentIds: ["env-1"],
+    };
     fake.harness.experimental_watchRpc("status", { key: "env-1" });
 
     expect(await readBranch()).toBe("before-edit");

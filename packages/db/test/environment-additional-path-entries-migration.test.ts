@@ -11,6 +11,7 @@ import {
   dropAccessCredentialsTable,
   rewindPluginSourceInstalls,
   rewindThreadFailureKindColumn,
+  dropThreadEnvironmentLinksTable,
   rewindHostOwnerThreadColumn,
 } from "./helpers/rewind.js";
 
@@ -42,6 +43,7 @@ it("turns each recorded additional path into an entry that replaces nothing, in 
     rewindThreadFailureKindColumn(db);
     rewindPluginSourceInstalls(db);
     rewindHostOwnerThreadColumn(db);
+    dropThreadEnvironmentLinksTable(db);
     dropAccessCredentialsTable(db);
     db.$client
       .prepare("UPDATE environments SET additional_paths = ? WHERE id = ?")

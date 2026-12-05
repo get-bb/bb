@@ -180,6 +180,50 @@ describe("bb terminal command output", () => {
     });
   });
 
+  it("opens a thread's terminal in the environment it names, and refuses a machine beside it", async () => {
+    const create = vi.fn(async () =>
+      makeTerminalSession({ environmentId: "env-made" }),
+    );
+    stubServerApi({ "v1.terminals.$post": create });
+
+    await runCommand(
+      ["terminal", "create", "--thread", "thr-1", "--environment", "env-made"],
+      register,
+    );
+
+    expect(create).toHaveBeenCalledWith({
+      json: {
+        cols: 200,
+        rows: 50,
+        title: undefined,
+        start: { mode: "shell" },
+        target: {
+          kind: "thread",
+          threadId: "thr-1",
+          environmentId: "env-made",
+        },
+      },
+    });
+
+    create.mockClear();
+    await expect(
+      runCommand(
+        [
+          "terminal",
+          "create",
+          "--thread",
+          "thr-1",
+          "--environment",
+          "env-made",
+          "--host",
+          "host-1",
+        ],
+        register,
+      ),
+    ).rejects.toThrow("process.exit:1");
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it.each([
     [[], "Provide exactly one terminal scope"],
     [

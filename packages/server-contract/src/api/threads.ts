@@ -36,6 +36,7 @@ import {
   threadParentNotificationsSchema,
   threadVisibilitySchema,
   threadWithRuntimeSchema,
+  threadWorkEnvironmentIdsSchema,
 } from "@bb/domain";
 import type { CallerExecutionInputSource } from "@bb/domain";
 import { THREAD_EVENT_LIST_PAGE_SIZE } from "../common.js";
@@ -603,6 +604,7 @@ export const threadResponseSchema = threadWithRuntimeSchema.extend({
   // `GET /threads/:id/queued-messages` supplies the reasons once a surface
   // actually renders them.
   queuedMessageCount: z.number().int().nonnegative(),
+  workEnvironmentIds: threadWorkEnvironmentIdsSchema,
 });
 export type ThreadResponse = z.infer<typeof threadResponseSchema>;
 

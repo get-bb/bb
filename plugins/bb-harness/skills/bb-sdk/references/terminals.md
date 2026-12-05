@@ -26,7 +26,7 @@ Returns: `{ id: string; threadId: string | null; environmentId: string | null; h
   cols: number;
   id?: string;
   rows: number;
-  scope: TerminalThreadScope | TerminalEnvironmentScope | TerminalHostPathCreateScope;
+  scope: TerminalThreadCreateScope | TerminalEnvironmentScope | TerminalHostPathCreateScope;
   start?: {
     mode: "shell";
   } | {
@@ -73,8 +73,8 @@ Returns: `{ id: string; threadId: string | null; environmentId: string | null; h
 
 ```ts
 {
-  scope: TerminalThreadScope |
-    TerminalEnvironmentScope |
+  scope: TerminalEnvironmentScope |
+    TerminalThreadScope |
     TerminalHostPathListScope;
 }
 ```
@@ -153,7 +153,7 @@ Returns: `{ id: string; threadId: string | null; environmentId: string | null; h
   cols: number;
   id?: string;
   rows: number;
-  scope: TerminalThreadScope | TerminalEnvironmentScope | TerminalHostPathCreateScope;
+  scope: TerminalThreadCreateScope | TerminalEnvironmentScope | TerminalHostPathCreateScope;
   start?: {
     mode: "shell";
   } | {
@@ -217,8 +217,8 @@ Returns: `{ id: string; threadId: string | null; environmentId: string | null; h
 
 ```ts
 {
-  scope: TerminalThreadScope |
-    TerminalEnvironmentScope |
+  scope: TerminalEnvironmentScope |
+    TerminalThreadScope |
     TerminalHostPathListScope;
 }
 ```
@@ -258,6 +258,16 @@ Returns: `{ id: string; threadId: string | null; environmentId: string | null; h
 ```ts
 {
   terminalId: string;
+}
+```
+
+### TerminalThreadCreateScope
+
+```ts
+{
+  environmentId?: string;
+  kind: "thread";
+  threadId: string;
 }
 ```
 
