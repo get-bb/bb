@@ -337,6 +337,20 @@ await SidebarVisibilityCustomize.preload();
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  setPluginSlotRegistrations(
+    "bb--skills",
+    registrationSet({
+      navPanels: [
+        {
+          id: "library",
+          title: "Skills",
+          icon: "Zap",
+          path: "library",
+          component: () => null,
+        },
+      ],
+    }),
+  );
   resetPluginFrontendBootStateForTest();
   markPluginFrontendsSettled();
   window.localStorage.clear();
@@ -645,11 +659,18 @@ describe("Rail", () => {
     expect(pathname()).toBe("/");
   });
 
+  it("only offers Skills when its plugin panel exists", () => {
+    renderRail(THREAD_PATH);
+    fireEvent.click(railButton("Skills"));
+    expect(pathname()).toBe("/plugins/bb--skills/library");
+    act(() => setPluginSlotRegistrations("bb--skills", registrationSet({})));
+    expect(railLabels()).not.toContain("Skills");
+  });
+
   it("dismisses the drawer for a plugin panel but not for destinations that swap the list beside the rail", () => {
     renderRail(THREAD_PATH);
 
     fireEvent.click(railButton("Plugins"));
-    fireEvent.click(railButton("Skills"));
     fireEvent.click(railButton("Settings"));
     fireEvent.click(railButton("Home"));
     expect(pathname()).toBe(THREAD_PATH);

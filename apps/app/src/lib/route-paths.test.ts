@@ -76,17 +76,17 @@ describe("route path helpers", () => {
   });
 
   it("builds and recognizes canonical Plugins and Skills routes", () => {
-    expect(getSkillsRoutePath()).toBe("/skills");
+    expect(getSkillsRoutePath()).toBe("/plugins/bb--skills/library");
     expect(
       getSkillDetailRoutePath({
         skillId: "skill_abc123",
       }),
-    ).toBe("/skills/library/skill_abc123");
+    ).toBe("/plugins/bb--skills/library/skill/skill_abc123");
     expect(
       getRegistrySkillDetailRoutePath({
         registrySkillId: "moss-skills/moss-notes",
       }),
-    ).toBe("/skills/registry/moss-skills%2Fmoss-notes");
+    ).toBe("/plugins/bb--skills/library/registry/moss-skills%2Fmoss-notes");
     expect(getPluginsRoutePath()).toBe("/plugins");
     expect(getPluginDetailRoutePath({ pluginId: "github" })).toBe(
       "/plugins/github",

@@ -1,6 +1,6 @@
 import { useLocation, useMatch } from "react-router-dom";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
-import { isSkillsRoutePath, isToolsRoutePath } from "@/lib/route-paths";
+import { isToolsRoutePath } from "@/lib/route-paths";
 
 interface RouteState {
   projectId: string | undefined;
@@ -8,7 +8,6 @@ interface RouteState {
   isThreadView: boolean;
   isArchivedView: boolean;
   isToolsView: boolean;
-  isSkillsView: boolean;
   isRootView: boolean;
   isProjectlessView: boolean;
 }
@@ -52,7 +51,6 @@ export function useRouteState(): RouteState {
     isArchivedView:
       Boolean(projectArchivedMatch) || Boolean(projectlessArchivedMatch),
     isToolsView: isToolsPath || location.pathname === "/automations",
-    isSkillsView: isSkillsRoutePath(location.pathname),
     isRootView,
     isProjectlessView:
       isRootView ||

@@ -58,6 +58,13 @@ import {
   SETTINGS_ROUTE_PATH,
   SETTINGS_SECTION_ROUTE_PATH,
   SKILL_DETAIL_ROUTE_PATH,
+  LEGACY_SHORT_SKILL_DETAIL_ROUTE_PATH,
+  getSkillsRoutePath,
+  getSkillsLibraryRoutePath,
+  getRegistrySkillsRoutePath,
+  getSkillDetailRoutePath,
+  getRegistrySkillDetailRoutePath,
+  getMarketplaceRoutePath,
   SKILLS_ROUTE_PATH,
   TOOLS_PLUGIN_BROWSE_ROUTE_PATH,
   TOOLS_PLUGIN_DETAIL_ROUTE_PATH,
@@ -95,11 +102,6 @@ const PluginsView = lazy(() =>
     default: m.PluginsView,
   })),
 );
-const SkillsView = lazy(() =>
-  import("./views/ToolsView").then((m) => ({
-    default: m.SkillsView,
-  })),
-);
 const ProjectDetailSettingsView = lazy(() =>
   import("./views/ProjectDetailSettingsView").then((m) => ({
     default: m.ProjectDetailSettingsView,
@@ -121,6 +123,47 @@ function NavigatePreservingLocation({ pathname }: { pathname: string }) {
   return (
     <Navigate
       to={{ pathname, search: location.search, hash: location.hash }}
+      replace
+    />
+  );
+}
+
+function SkillsPanelRedirect() {
+  const { skillId, registrySkillId } = useParams();
+  const { pathname, search, hash } = useLocation();
+  const params = new URLSearchParams(search);
+  const library = params.get("view") === "library";
+  if (library) params.delete("view");
+  const target =
+    registrySkillId !== undefined
+      ? getRegistrySkillDetailRoutePath({ registrySkillId })
+      : skillId !== undefined
+        ? getSkillDetailRoutePath({ skillId })
+        : matchPath(REGISTRY_SKILLS_ROUTE_PATH, pathname)
+          ? getRegistrySkillsRoutePath()
+          : library
+            ? getSkillsLibraryRoutePath()
+            : getSkillsRoutePath();
+  return (
+    <Navigate
+      to={{ pathname: target, search: params.toString(), hash }}
+      replace
+    />
+  );
+}
+
+function PluginsCollectionRoute() {
+  const { search, hash } = useLocation();
+  const params = new URLSearchParams(search);
+  if (params.get("view") === "installed") return <PluginsView />;
+  const author = params.get("author");
+  params.delete("author");
+  const target = author
+    ? `${getMarketplaceRoutePath()}/author/${encodeURIComponent(author)}`
+    : getMarketplaceRoutePath();
+  return (
+    <Navigate
+      to={{ pathname: target, search: params.toString(), hash }}
       replace
     />
   );
@@ -426,14 +469,27 @@ export function AppRoutes() {
             path={LEGACY_TOOLS_SPLAT_ROUTE_PATH}
             element={<LegacyToolsPathRedirect />}
           />
-          <Route path={SKILLS_ROUTE_PATH} element={<SkillsView />} />
-          <Route path={SKILL_DETAIL_ROUTE_PATH} element={<SkillsView />} />
-          <Route path={REGISTRY_SKILLS_ROUTE_PATH} element={<SkillsView />} />
+          <Route path={SKILLS_ROUTE_PATH} element={<SkillsPanelRedirect />} />
+          <Route
+            path={SKILL_DETAIL_ROUTE_PATH}
+            element={<SkillsPanelRedirect />}
+          />
+          <Route
+            path={REGISTRY_SKILLS_ROUTE_PATH}
+            element={<SkillsPanelRedirect />}
+          />
           <Route
             path={REGISTRY_SKILL_DETAIL_ROUTE_PATH}
-            element={<SkillsView />}
+            element={<SkillsPanelRedirect />}
           />
-          <Route path={PLUGINS_ROUTE_PATH} element={<PluginsRoute />} />
+          <Route
+            path={LEGACY_SHORT_SKILL_DETAIL_ROUTE_PATH}
+            element={<SkillsPanelRedirect />}
+          />
+          <Route
+            path={PLUGINS_ROUTE_PATH}
+            element={<PluginsCollectionRoute />}
+          />
           <Route path={PLUGIN_DETAIL_ROUTE_PATH} element={<PluginsRoute />} />
           <Route
             path="*"

@@ -177,6 +177,20 @@ await SidebarVisibilityCustomize.preload();
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  setPluginSlotRegistrations(
+    "bb--skills",
+    registrationSet({
+      navPanels: [
+        {
+          id: "library",
+          title: "Skills",
+          icon: "Zap",
+          path: "library",
+          component: () => null,
+        },
+      ],
+    }),
+  );
   resetPluginFrontendBootStateForTest();
   markPluginFrontendsSettled();
   window.localStorage.clear();

@@ -4,7 +4,7 @@ import { atomWithStorage } from "jotai/utils";
 import { Link } from "react-router-dom";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { getToolsOwnedCollectionRoutePath } from "@/components/tools/tools-navigation";
+import { SETTINGS_PLUGINS_ROUTE_PATH } from "@/lib/route-paths";
 import { SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar.js";
 import { usePluginList } from "@/hooks/queries/plugin-settings-queries";
 import {
@@ -63,7 +63,7 @@ export function SidebarPluginAttentionGlyph({
         className={cn(className, "text-warning-text hover:text-warning-text")}
       >
         <Link
-          to={getToolsOwnedCollectionRoutePath("plugins")}
+          to={SETTINGS_PLUGINS_ROUTE_PATH}
           onClick={() => {
             setAcknowledgedKey(key);
             onNavigate?.();

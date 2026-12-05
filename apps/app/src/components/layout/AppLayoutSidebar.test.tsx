@@ -96,15 +96,9 @@ vi.mock("@/components/settings/LazySettingsSidebar", () => ({
 }));
 
 vi.mock("@/components/tools/ResourceSidebar", () => ({
-  ResourceSidebar: ({
-    workspace,
-    backTo,
-  }: {
-    workspace: "plugins" | "skills";
-    backTo: string | null;
-  }) => (
-    <div data-testid={`${workspace}-sidebar-body`} data-back-to={backTo ?? ""}>
-      {workspace === "plugins" ? "Plugins sidebar" : "Skills sidebar"}
+  ResourceSidebar: ({ backTo }: { backTo: string | null }) => (
+    <div data-testid="plugins-sidebar-body" data-back-to={backTo ?? ""}>
+      Plugins sidebar
     </div>
   ),
 }));
@@ -340,7 +334,7 @@ describe("AppLayoutSidebar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Navigate to skills" }));
     expect(screen.queryByTestId("plugins-sidebar-body")).toBeNull();
-    expect(screen.getByTestId("skills-sidebar-body")).toBeTruthy();
+    expect(screen.queryByTestId("skills-sidebar-body")).toBeNull();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Navigate back to app" }),
