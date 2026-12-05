@@ -3,8 +3,10 @@ import { and, desc, eq, inArray, isNull, ne, placeholder } from "drizzle-orm";
 import {
   resolveEnvironmentHostLifecycle,
   type HostChangeKind,
+  type HostOs,
   type HostType,
   type JsonValue,
+  type MachineKind,
   type PermissionMode,
 } from "@bb/domain";
 import type {
@@ -36,9 +38,12 @@ export interface UpdateHostInput {
   pendingLog?: string;
   destroyedAt?: number | null;
   lastRejectedProtocolVersion?: number | null;
+  machineKind?: MachineKind | null;
+  machineModel?: string | null;
   maxPermissionMode?: PermissionMode;
   name?: string;
   machineProviderId?: string | null;
+  os?: HostOs | null;
   phase?:
     | "creating"
     | "active"
@@ -296,6 +301,13 @@ export function updateHost(
         : {}),
       ...(input.machineProviderId !== undefined
         ? { machineProviderId: input.machineProviderId }
+        : {}),
+      ...(input.machineKind !== undefined
+        ? { machineKind: input.machineKind }
+        : {}),
+      ...(input.os !== undefined ? { os: input.os } : {}),
+      ...(input.machineModel !== undefined
+        ? { machineModel: input.machineModel }
         : {}),
       ...(input.machineOperationId !== undefined
         ? { machineOperationId: input.machineOperationId }

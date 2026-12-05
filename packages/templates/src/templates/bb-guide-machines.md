@@ -27,7 +27,8 @@ from the target, such as a private Tailscale Serve URL. A configured URL alone
 does not prove reachability.
 
   bb machine list                         List persistent machines with role, ID, type,
-                                          connection status, and relative last-seen time
+                                          kind, OS, connection status, and relative
+                                          last-seen time
     --all                                 Include disposable provider sandboxes
     --json                                Print the raw host list
   bb machine providers                    List installed machine providers
@@ -53,6 +54,14 @@ does not prove reachability.
   bb machine provider-cli status <machine>
   bb machine provider-cli install <machine> <provider-id>
     --action <install|update>
+
+Each machine reports what it is when its daemon connects: `kind` is `laptop`,
+`desktop`, `server` or `cloud` (any machine a provider created, and any VM or
+container), `os` names the operating system and Linux distribution
+(`family`, os-release `id` and `idLike`, `name`, `version`), and `model` is
+the hardware model, such as `MacBook Air`. They stay set while the machine is
+offline, and are null for a machine that has not connected since bb learned to
+read them.
 
 `bb machine show` includes `threadStorageRootPath` from the latest daemon
 session without waking the machine (null before the first session).

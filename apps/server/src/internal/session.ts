@@ -19,6 +19,7 @@ import {
   type HostDaemonInternalSchema,
   type ServerMovedErrorDetails,
 } from "@bb/host-daemon-contract";
+import { classifyMachineKind } from "@bb/domain";
 import type { Hono } from "hono";
 import { z } from "zod";
 import type { AppDeps } from "../types.js";
@@ -249,6 +250,13 @@ export function registerInternalSessionRoutes(
     });
     updateHost(deps.db, deps.hub, daemon.hostId, {
       lastRejectedProtocolVersion: null,
+      ...(payload.machine === null
+        ? {}
+        : {
+            machineKind: classifyMachineKind(payload.machine),
+            os: payload.machine.os,
+            machineModel: payload.machine.model,
+          }),
     });
     const session = openSession(deps.db, {
       hostId: daemon.hostId,

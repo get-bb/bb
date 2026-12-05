@@ -21,6 +21,9 @@ const hosts: Host[] = [
     status: "connected",
     machineProviderId: null,
     ownerThreadId: null,
+    kind: null,
+    os: null,
+    model: null,
     lifecycle: {
       phase: "active",
       suspendedAt: null,
@@ -42,6 +45,9 @@ const hosts: Host[] = [
     status: "disconnected",
     machineProviderId: "ssh",
     ownerThreadId: null,
+    kind: null,
+    os: null,
+    model: null,
     lifecycle: {
       phase: "active",
       suspendedAt: null,
@@ -282,6 +288,14 @@ describe("bb machine command output", () => {
         {
           ...hosts[1],
           status: "connected",
+          kind: "laptop",
+          os: {
+            family: "macos",
+            id: null,
+            idLike: [],
+            name: "macOS",
+            version: "26.6.2",
+          },
           lastSeenAt: 1_700_000_060_000,
           route: {
             providerId: "local-network",
@@ -299,7 +313,7 @@ describe("bb machine command output", () => {
 
     expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
       "",
-      "Name         Role    ID            Type        Status     Route          Provider       Last seen\n-----------  ------  ------------  ----------  ---------  -------------  -------------  ---------\nworkstation  server  host-primary  persistent  connected                 user-enrolled  2m ago\n-----------  ------  ------------  ----------  ---------  -------------  -------------  ---------\nlaptop               host-remote   persistent  connected  Local network  ssh            1m ago",
+      "Name         Role    ID            Type        Kind    OS            Status     Route          Provider       Last seen\n-----------  ------  ------------  ----------  ------  ------------  ---------  -------------  -------------  ---------\nworkstation  server  host-primary  persistent                        connected                 user-enrolled  2m ago\n-----------  ------  ------------  ----------  ------  ------------  ---------  -------------  -------------  ---------\nlaptop               host-remote   persistent  laptop  macOS 26.6.2  connected  Local network  ssh            1m ago",
       "",
     ]);
   });

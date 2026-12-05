@@ -1117,7 +1117,7 @@ describe("host-daemon command schemas", () => {
   });
 
   it("uses the current host-daemon protocol version", () => {
-    expect(HOST_DAEMON_PROTOCOL_VERSION).toBe(291);
+    expect(HOST_DAEMON_PROTOCOL_VERSION).toBe(292);
     expect(HOST_ARTIFACT_MAX_BYTES).toBe(256 * 1024 * 1024);
   });
 
@@ -1168,7 +1168,8 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(288)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(289)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(290)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(291)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(291)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(292)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });
@@ -2878,6 +2879,45 @@ describe("host-daemon session schemas", () => {
         localApiPort: null,
         protocolVersion: HOST_DAEMON_PROTOCOL_VERSION,
         activeThreads: [],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("carries machine facts on session open, null when the daemon has none", () => {
+    const base = {
+      hostId: "host_123",
+      instanceId: "instance_1",
+      hostName: "asus",
+      hasMachineCredential: false,
+      platform: "linux",
+      dataDir: "/tmp/bb-data",
+      protocolVersion: HOST_DAEMON_PROTOCOL_VERSION,
+      activeThreads: [],
+      openThreadWork: [],
+    };
+    const machine = {
+      os: {
+        family: "linux",
+        id: "omarchy",
+        idLike: ["arch"],
+        name: "Omarchy",
+        version: "4.6.0",
+      },
+      model: "ROG Zephyrus G14",
+      chassisType: 10,
+      internalBattery: true,
+      virtualization: null,
+      graphicalSession: true,
+      serverEdition: null,
+    };
+    expect(hostDaemonSessionOpenRequestSchema.parse(base).machine).toBeNull();
+    expect(
+      hostDaemonSessionOpenRequestSchema.parse({ ...base, machine }).machine,
+    ).toEqual(machine);
+    expect(
+      hostDaemonSessionOpenRequestSchema.safeParse({
+        ...base,
+        machine: { ...machine, battery: true },
       }).success,
     ).toBe(false);
   });

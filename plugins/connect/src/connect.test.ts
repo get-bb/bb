@@ -2011,6 +2011,9 @@ describe("connect plugin", () => {
         status: "disconnected",
         machineProviderId: "modal",
         ownerThreadId: null,
+        kind: null,
+        os: null,
+        model: null,
         lifecycle: {
           phase: "destroyed",
           suspendedAt: null,

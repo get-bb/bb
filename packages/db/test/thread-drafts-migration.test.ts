@@ -28,6 +28,7 @@ import {
   dropThreadSearchOrderIndex,
   rewindThreadFailureKindColumn,
   rewindHostOwnerThreadColumn,
+  rewindHostMachineKindColumns,
   rewindThreadPurgeStartedColumn,
   dropQueuedMessageSourcesAndCompactFirstColumns,
   dropThreadRunStateTables,
@@ -152,6 +153,7 @@ it.each([false, true])(
       dropThreadSearchOrderIndex(db);
       rewindThreadFailureKindColumn(db);
       rewindHostOwnerThreadColumn(db);
+      rewindHostMachineKindColumns(db);
       rewindThreadPurgeStartedColumn(db);
       dropQueuedMessageSourcesAndCompactFirstColumns(db);
       migrate(db);

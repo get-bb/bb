@@ -174,6 +174,15 @@ export function hosts(now: number): Host[] {
       status: "connected",
       machineProviderId: null,
       ownerThreadId: null,
+      kind: "desktop",
+      os: {
+        family: "macos",
+        id: null,
+        idLike: [],
+        name: "macOS",
+        version: "26.6",
+      },
+      model: "Mac Studio",
       lifecycle: {
         phase: "active",
         suspendedAt: null,

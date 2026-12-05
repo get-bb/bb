@@ -41,6 +41,9 @@ function host(status: Host["status"]): Host {
     status,
     machineProviderId: null,
     ownerThreadId: null,
+    kind: null,
+    os: null,
+    model: null,
     lifecycle: {
       phase: "active",
       suspendedAt: null,

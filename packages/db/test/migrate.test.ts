@@ -22,6 +22,7 @@ import {
   dropThreadSearchOrderIndex,
   rewindThreadFailureKindColumn,
   rewindHostOwnerThreadColumn,
+  rewindHostMachineKindColumns,
   rewindThreadPurgeStartedColumn,
   dropQueuedMessageSourcesAndCompactFirstColumns,
   dropThreadRunStateTables,
@@ -793,6 +794,7 @@ function rewindEnvironmentProvisioningMigration(db: DbConnection): void {
   dropThreadSearchOrderIndex(db);
   rewindThreadFailureKindColumn(db);
   rewindHostOwnerThreadColumn(db);
+  rewindHostMachineKindColumns(db);
   rewindThreadPurgeStartedColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
   db.$client.exec("DROP TRIGGER IF EXISTS threads_lifecycle_owner_insert");
@@ -858,6 +860,7 @@ function dropQueuedMessageAttemptColumns(db: DbConnection): void {
   dropThreadSearchOrderIndex(db);
   rewindThreadFailureKindColumn(db);
   rewindHostOwnerThreadColumn(db);
+  rewindHostMachineKindColumns(db);
   rewindThreadPurgeStartedColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
   const columns = db.$client
@@ -955,6 +958,7 @@ function rewindMachineProvidersMigration(db: DbConnection): void {
   dropThreadSearchOrderIndex(db);
   rewindThreadFailureKindColumn(db);
   rewindHostOwnerThreadColumn(db);
+  rewindHostMachineKindColumns(db);
   rewindThreadPurgeStartedColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
   db.$client.exec("DROP TABLE IF EXISTS ui_preference_defaults");
@@ -2774,6 +2778,7 @@ describe("migrate", () => {
       dropThreadSearchOrderIndex(db);
       rewindThreadFailureKindColumn(db);
       rewindHostOwnerThreadColumn(db);
+      rewindHostMachineKindColumns(db);
       rewindThreadPurgeStartedColumn(db);
       dropQueuedMessageSourcesAndCompactFirstColumns(db);
       restoreDiffViewedFilesTable(db);
@@ -3625,6 +3630,7 @@ describe("migrate", () => {
       dropThreadSearchOrderIndex(db);
       rewindThreadFailureKindColumn(db);
       rewindHostOwnerThreadColumn(db);
+      rewindHostMachineKindColumns(db);
       rewindThreadPurgeStartedColumn(db);
       dropQueuedMessageSourcesAndCompactFirstColumns(db);
       db.$client.prepare("DROP INDEX projects_deleted_idx").run();
@@ -4057,6 +4063,7 @@ describe("migrate", () => {
       dropThreadSearchOrderIndex(db);
       rewindThreadFailureKindColumn(db);
       rewindHostOwnerThreadColumn(db);
+      rewindHostMachineKindColumns(db);
       rewindThreadPurgeStartedColumn(db);
       dropQueuedMessageSourcesAndCompactFirstColumns(db);
 

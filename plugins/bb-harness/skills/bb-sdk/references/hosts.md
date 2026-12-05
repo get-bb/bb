@@ -63,7 +63,7 @@ Returns: `{ directory: string; parent: string | null; entries: { kind: "file" | 
 }
 ```
 
-Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | n…`
+Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; kind: "laptop" | "desktop" | "server" | "cloud" | null; os: { family: "windows" | "linux" | "macos" | "other"; id: string | null; idLik…`
 
 ## hosts.experimental_deleteOldServerCopy
 
@@ -160,7 +160,7 @@ Returns: `{ state: "running"; id: string; hostId: string; provider: string; acti
 }
 ```
 
-Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | n…`
+Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; kind: "laptop" | "desktop" | "server" | "cloud" | null; os: { family: "windows" | "linux" | "macos" | "other"; id: string | null; idLik…`
 
 ## hosts.experimental_reconnect
 
@@ -184,7 +184,7 @@ Returns: `{ command: string; windowsCommand: string; expiresAt: number; hostId: 
 }
 ```
 
-Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | n…`
+Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; kind: "laptop" | "desktop" | "server" | "cloud" | null; os: { family: "windows" | "linux" | "macos" | "other"; id: string | null; idLik…`
 
 ## hosts.experimental_retryCleanup
 
@@ -222,7 +222,7 @@ Returns: `{ state: "running"; id: string; hostId: string; provider: string; acti
 }
 ```
 
-Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | n…`
+Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; kind: "laptop" | "desktop" | "server" | "cloud" | null; os: { family: "windows" | "linux" | "macos" | "other"; id: string | null; idLik…`
 
 ## hosts.get
 
@@ -235,7 +235,7 @@ Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: 
 }
 ```
 
-Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | n…`
+Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; kind: "laptop" | "desktop" | "server" | "cloud" | null; os: { family: "windows" | "linux" | "macos" | "other"; id: string | null; idLik…`
 
 ## hosts.installProviderCli
 
@@ -263,7 +263,7 @@ Returns: `({ type: "started"; provider: string; command: string; } | { type: "ou
 }
 ```
 
-Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | n…`
+Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; kind: "laptop" | "desktop" | "server" | "cloud" | null; os: { family: "windows" | "linux" | "macos" | "other"; id: string | null; idLik…`
 
 ## hosts.pathsExist
 
@@ -327,7 +327,7 @@ Returns: `{ ok: true; progress: "complete" | "in-progress"; }`
 }
 ```
 
-Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; lifecycle: { phase: "creating" | "destroyed" | "active" | "removing" | "suspending" | "suspended" | "resuming"; suspendedAt: number | n…`
+Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: "connected" | "disconnected"; machineProviderId: string | null; ownerThreadId: string | null; kind: "laptop" | "desktop" | "server" | "cloud" | null; os: { family: "windows" | "linux" | "macos" | "other"; id: string | null; idLik…`
 
 ## Types named above
 

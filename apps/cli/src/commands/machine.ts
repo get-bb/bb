@@ -680,6 +680,13 @@ export function registerMachineCommands(
     );
 }
 
+export function formatMachineOs(os: Host["os"]): string {
+  if (os === null) return "";
+  return [os.name ?? os.id ?? os.family, os.version]
+    .filter((part) => part !== null)
+    .join(" ");
+}
+
 function printMachineTable(hosts: Host[], serverHostId: string | null): void {
   const now = Date.now();
   const rows = hosts.map((host) => [
@@ -687,6 +694,8 @@ function printMachineTable(hosts: Host[], serverHostId: string | null): void {
     host.id === serverHostId ? "server" : "",
     host.id,
     host.type,
+    host.kind ?? "",
+    formatMachineOs(host.os),
     host.status,
     host.route?.displayName ?? "",
     host.machineProviderId ?? "user-enrolled",
@@ -699,12 +708,14 @@ function printMachineTable(hosts: Host[], serverHostId: string | null): void {
         "Role",
         "ID",
         "Type",
+        "Kind",
+        "OS",
         "Status",
         "Route",
         "Provider",
         "Last seen",
       ],
-      colWidths: columnWidths(rows, [4, 4, 2, 4, 6, 5, 8, 9]),
+      colWidths: columnWidths(rows, [4, 4, 2, 4, 4, 2, 6, 5, 8, 9]),
       trimTrailingWhitespace: true,
     },
     rows,

@@ -34,6 +34,7 @@ function anchorRoutes(serverUrl: string, headers: Record<string, string> = {}) {
     target: () => routes.active(),
     guardedDownloadTarget: () => routes.guardedDownloadTarget(),
     hasMachineCredential: () => routes.connectGate() !== null,
+    machineFacts: async () => null,
   };
 }
 
