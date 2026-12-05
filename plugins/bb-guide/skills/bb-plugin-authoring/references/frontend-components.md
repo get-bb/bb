@@ -195,10 +195,24 @@ onClick?, action? }`. `icon` is any name `experimental_Icon` accepts and
 
 - `Markdown` — bb's chat-message markdown renderer (same typography,
   spacing, and code styling as timeline messages). Props:
-  `{ content, className? }`. Use it wherever plugin UI quotes or previews
-  message content (e.g. a reply header) so it reads like the rest of the
-  chat instead of a differently-styled bundled renderer. Renderer options
-  beyond content/className stay host-internal.
+  `{ content, className?, experimental_document?, experimental_message? }`.
+  Without a document, links use the surrounding message context. To preview
+  an installed skill, pass the skill directory and the selected file's absolute
+  path. Only images within that directory resolve to host files; local links
+  do not gain a file opener. Workspace and thread-storage documents use a
+  non-null thread id and keep their file links.
+
+  ```tsx
+  <Markdown
+    content={content}
+    experimental_document={{
+      threadId: null,
+      rootPath: skillDirectory,
+      target: { kind: "host", hostId, path: selectedAbsolutePath },
+    }}
+  />
+  ```
+
 - `UrlLink` — a real anchor whose ordinary HTTP(S) activation
   follows the current client's in-app/external-browser preference. It keeps
   internal BB routes in SPA history, preserves modifier clicks, copying,

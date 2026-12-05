@@ -7,7 +7,6 @@ import {
   experimental_isHostPathWithin as isHostPathWithin,
   defineRpcContract,
   type BbPluginApi,
-  type MarkdownProps,
 } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { inlineLocalAssets, type ReadLocalAsset } from "./assets.js";
@@ -98,7 +97,7 @@ const previewTargetSchema = z.discriminatedUnion("kind", [
     .strict(),
 ]);
 
-type PreviewTarget = z.infer<typeof previewTargetSchema>;
+export type PreviewTarget = z.infer<typeof previewTargetSchema>;
 
 interface PreviewRoot {
   rootPath: string;
@@ -206,7 +205,7 @@ export default async function plugin(bb: BbPluginApi) {
     async preparePreview({ threadId, file, source, embedAssets }) {
       let rootPath: string;
       let hostId: string;
-      let target: NonNullable<MarkdownProps["experimental_document"]>["target"];
+      let target: PreviewTarget;
 
       if (source === "thread-storage") {
         ({ rootPath, hostId } = await threadStorageRoot(threadId));

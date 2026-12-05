@@ -21,7 +21,6 @@ import {
   type PluginFileOpenerProps,
   type PluginFileOpenerSource,
   type PluginMessageDirectiveProps,
-  type MarkdownProps,
 } from "@get-bb/plugin-sdk/app";
 import {
   FRAME_HEIGHT_BEFORE_FIRST_REPORT,
@@ -34,16 +33,12 @@ import {
   readFrameContentHeight,
   readFrameLinkRequest,
 } from "./frame";
-import type { inlineVisRpcContract } from "./server.js";
+import type { inlineVisRpcContract, PreviewTarget } from "./server.js";
 import { appFontCss, useFrameTheme } from "./theme";
 
 type PreviewSource = "workspace" | "thread-storage";
 
 const EMBED_ASSETS_EXPERIMENT = "inlineVisEmbedAssets";
-
-type PreviewTarget = NonNullable<
-  MarkdownProps["experimental_document"]
->["target"];
 
 type LoadState =
   | { status: "missing-file" }
