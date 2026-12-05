@@ -19,11 +19,16 @@ async function makeDirectoriesOwnerWritable(directory: string): Promise<void> {
 }
 
 export async function removeTree(target: string): Promise<void> {
+  const options = {
+    recursive: true,
+    force: true,
+    maxRetries: process.platform === "win32" ? 5 : 0,
+  };
   try {
-    await fs.rm(target, { recursive: true, force: true });
+    await fs.rm(target, options);
   } catch (error) {
     if (!isPermissionError(error)) throw error;
     await makeDirectoriesOwnerWritable(target);
-    await fs.rm(target, { recursive: true, force: true });
+    await fs.rm(target, options);
   }
 }
