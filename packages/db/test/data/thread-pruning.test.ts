@@ -372,7 +372,12 @@ describe("thread pruning", () => {
       expect(
         getNextThreadPruningPolicy(
           f.db,
-          new Set(["rate-limits", "usage", "turn-diffs"]),
+          new Set([
+            "rate-limits",
+            "usage",
+            "turn-diffs",
+            "provider-env-values",
+          ]),
         ),
       ).toBe("resolved-items");
       cycle(f, "resolved-items");
@@ -1480,6 +1485,7 @@ describe("thread pruning", () => {
         "rate-limits",
         "usage",
         "resolved-items",
+        "provider-env-values",
       ]);
       insertUnqueuedDiffs(1, 3);
       expect(f.db.select().from(threadPruningWork).all()).toEqual([]);

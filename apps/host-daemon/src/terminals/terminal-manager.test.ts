@@ -513,6 +513,7 @@ describe("TerminalManager", () => {
         value: "terminal-private-token",
         source: { core: "machine-git" },
         reason: "Git",
+        recordValue: false,
       },
     ]);
     await streamTerminalOutput(harness.manager, "term-1");

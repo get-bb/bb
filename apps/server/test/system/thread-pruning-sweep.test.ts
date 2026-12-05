@@ -458,7 +458,7 @@ describe("thread pruning sweep", () => {
           .from(threadPruningCursors)
           .where(eq(threadPruningCursors.scope, ""))
           .all(),
-      ).toHaveLength(4);
+      ).toHaveLength(5);
       const before = getNextThreadPruningPolicy(harness.db, new Set());
       expect(before).not.toBeNull();
       if (before === null) throw new Error("Missing next policy");

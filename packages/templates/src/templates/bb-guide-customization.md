@@ -93,7 +93,8 @@ General. Machine-related keys (`machineServerUrl`, `serverAccessOrder`,
 in `bb guide machines`; prefer `bb server access` for the route keys.
 
 - `showDiagnosticEvents` (default false) shows provider environment resolution
-  and unhandled provider events in the timeline. Warnings, errors, and model
+  (variable names and sources; values only where a plugin records them) and
+  unhandled provider events in the timeline. Warnings, errors, and model
   fallback stay visible either way.
 - `steerActiveThreadOnEnter` (default true for a new install; an earlier
   install with saved settings or work keeps false): when on, Enter steers a

@@ -129,7 +129,6 @@
   "packages/shared-ui/src/components/ui/sortable-motion.ts",
   "packages/test-helpers/test/collect-optional-field-paths.test.ts",
   "packages/text-utils/src/terminal-output.ts",
-  "packages/thread-view/test/parse-operation-message.test.ts",
   "plugins/account-pool/tsconfig.json",
   "plugins/automations/panel.tsx",
   "plugins/bb-guide/skills/bb-plugin-authoring/references/frontend-collapsible-stack-card.md",

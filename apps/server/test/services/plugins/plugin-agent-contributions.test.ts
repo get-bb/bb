@@ -329,7 +329,7 @@ describe("plugin agent contributions reach thread runtime config", () => {
     ).toContain("late-skill");
   });
 
-  it("resolves provider environment per command and keeps the first plugin on conflicts", async () => {
+  it("resolves provider environment per command, keeps the first plugin on conflicts and carries recordValue", async () => {
     const firstRoot = await writePlugin(pluginsDir, {
       name: "bb-plugin-env-first",
       serverSource: `
@@ -363,6 +363,7 @@ describe("plugin agent contributions reach thread runtime config", () => {
               name: "PLUGIN_PROXY_URL",
               value: { serverPath: "/plugins/env-second/proxy" },
               reason: "Use the server auth proxy",
+              recordValue: true,
             },
           ]);
         }
@@ -411,18 +412,21 @@ describe("plugin agent contributions reach thread runtime config", () => {
         value: `${thread.id}:${project.id}:${host.id}`,
         reason: "Expose resolution context",
         source: { plugin: "env-first" },
+        recordValue: false,
       },
       {
         name: "SHARED_TOKEN",
         value: "first",
         reason: "First registration wins",
         source: { plugin: "env-first" },
+        recordValue: false,
       },
       {
         name: "PLUGIN_PROXY_URL",
         value: { serverPath: "/plugins/env-second/proxy" },
         reason: "Use the server auth proxy",
         source: { plugin: "env-second" },
+        recordValue: true,
       },
     ]);
   });

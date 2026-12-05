@@ -57,6 +57,7 @@ describe("project clone sources", () => {
           value: "clone-secret",
           source: { core: "machine-git" },
           reason: "Server gh login",
+          recordValue: false,
         },
       ]);
     try {

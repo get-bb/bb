@@ -240,12 +240,14 @@ it.each(["setup", "teardown"] as const)(
           value: secret,
           source: { core: "machine-environment" as const },
           reason: "test",
+          recordValue: false,
         },
         {
           name: "HOOK_PLAIN",
           value: "configured",
           source: { core: "machine-environment" as const },
           reason: "test",
+          recordValue: false,
         },
       ],
       resumeOnly: false,
@@ -296,6 +298,7 @@ it.each(["setup", "teardown"] as const)(
             value: "HEADER\nPRIVATE_BODY\nFOOTER",
             source: { core: "machine-environment" as const },
             reason: "test",
+            recordValue: false,
           },
         ],
         resumeOnly: false,
@@ -334,6 +337,7 @@ it("applies hook NODE_ENV and PATH contributions after sanitizing inherited stat
     value,
     source: { core: "machine-environment" as const },
     reason: "test",
+    recordValue: false,
   }));
   await dispatchOnlineRpcCommand(
     {

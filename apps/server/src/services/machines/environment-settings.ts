@@ -27,6 +27,7 @@ export async function resolveUserMachineEnvironment(
         core:
           projectId === null ? "machine-environment" : "project-environment",
       },
+      recordValue: false,
     })),
   );
 }

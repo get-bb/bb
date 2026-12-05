@@ -1985,6 +1985,12 @@ export interface ExperimentalPluginProviderEnvEntry {
   name: string;
   value: string | { serverPath: string };
   reason: string;
+  /**
+   * Record the value in `provider.env-resolved` timeline events. Values are
+   * left out by default; set this only for values that are not secret, such
+   * as URLs and paths, and never for a value that embeds a credential.
+   */
+  recordValue?: boolean;
 }
 
 export interface ExperimentalPluginProviderEnvHealthContext {

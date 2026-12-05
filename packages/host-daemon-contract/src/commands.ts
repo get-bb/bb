@@ -203,6 +203,7 @@ export const hostDaemonContributedEnvEntrySchema = z
         .strict(),
     ]),
     reason: z.string(),
+    recordValue: z.boolean(),
   })
   .strict();
 export type HostDaemonContributedEnvEntry = z.infer<

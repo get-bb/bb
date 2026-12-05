@@ -36,7 +36,6 @@ describe("diagnostic timeline visibility", () => {
               {
                 name: "PLUGIN_TOKEN",
                 source: { plugin: "auth" },
-                value: { masked: true },
               },
             ],
           },
@@ -109,8 +108,8 @@ it("excludes hidden diagnostics from rows and budgets while advancing the histor
         entries: [
           {
             name: "LARGE",
-            source: "shell",
-            value: "x".repeat(5 * 1024 * 1024),
+            source: { plugin: "large" },
+            reason: "x".repeat(5 * 1024 * 1024),
           },
         ],
       },

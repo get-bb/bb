@@ -905,7 +905,8 @@ Registers one resolver per provider per plugin that returns up to 32
 environment entries for each session and turn, and for model catalog listing
 with a `null` thread and project. Each entry is a literal or a
 server-relative path the host expands. Conflicts resolve in plugin load
-order, and the values override the shell environment.
+order, and the values override the shell environment. `provider.env-resolved`
+events leave values out unless an entry sets `recordValue: true`.
 
 Docs: `providers.md`.
 
@@ -922,6 +923,9 @@ Docs: `providers.md`.
    stable machine-readable purpose beside it.
 6. Decide whether the context and entry types should stabilize with the method
    or remain experimental for a longer compatibility window.
+7. Confirm `recordValue` should stay a per-entry opt-in that defaults to
+   leaving the value out, and whether a `serverPath` value's server URL
+   belongs in the recorded value.
 
 ## Compatibility windows
 
