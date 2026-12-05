@@ -2,7 +2,6 @@
   "no-arbitrary-text-size": {
     "apps/app/src/components/secondary-panel/BrowserTabContent.tsx": 1,
     "apps/app/src/components/thread/timeline/ThreadTimelineRows.tsx": 1,
-    "apps/app/src/components/tools/SkillsBrowse.tsx": 1,
     "packages/shared-ui/src/components/ui/calendar.tsx": 2,
     "packages/shared-ui/src/components/ui/form.tsx": 2,
     "plugins/github/app.tsx": 2,
