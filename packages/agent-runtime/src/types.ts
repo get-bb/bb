@@ -406,6 +406,8 @@ export interface AgentRuntime {
 
   getProviderSession(threadId: string): AgentRuntimeProviderSession | null;
 
+  getEarliestIdleProviderSessionSinceMs(): number | null;
+
   reapIdleProviderSessions(
     args: ReapIdleProviderSessionsArgs,
   ): Promise<ReapIdleProviderSessionsResult>;
