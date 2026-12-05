@@ -18,7 +18,7 @@ RUN apt-get update \
 
 # Package manager and coding agents. Versions match the supported BB providers.
 RUN npm install -g \
-        pnpm@10.34.9 \
+        pnpm@12.26.0 \
         @earendil-works/pi-coding-agent@1.8.0 \
         @openai/codex@0.174.0 \
         @anthropic-ai/claude-code@2.1.337 \

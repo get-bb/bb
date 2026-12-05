@@ -9,7 +9,7 @@ on:
 
 env:
   PRIMARY_NODE_VERSION: "22.x"
-  PNPM_VERSION: "10.34.9"
+  PNPM_VERSION: "12.26.0"
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'latest' }}
@@ -119,10 +119,12 @@ jobs:
         uses: ./.github/actions/windows-dependency-cache
         with:
           seed: "true"
+      # pnpm 11+'s npm package links its native binary (and the Windows shims) from its own
+      # install script, so these pnpm installs keep scripts on.
       - name: Install pinned pnpm on the dependency disk
         if: steps.dependencies.outputs.active == 'true'
         run: |
-          npm install --global --prefix 'P:\pnpm-cli' "pnpm@$env:PNPM_VERSION" --ignore-scripts
+          npm install --global --prefix 'P:\pnpm-cli' "pnpm@$env:PNPM_VERSION"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           'P:\pnpm-cli' >> $env:GITHUB_PATH
       - name: Populate dependency image
@@ -169,7 +171,7 @@ jobs:
 
       - name: Install pnpm when the dependency disk is unavailable
         if: steps.dependencies.outputs.active != 'true'
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }}
 
       - name: Restore workspace caches
         id: cache
@@ -242,7 +244,7 @@ jobs:
 
       - name: Install pnpm when the dependency disk is unavailable
         if: steps.dependencies.outputs.active != 'true'
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }}
 
       - name: Restore React Compiler cache
         timeout-minutes: 1
@@ -331,7 +333,7 @@ jobs:
 
       - name: Install pnpm when the dependency disk is unavailable
         if: steps.dependencies.outputs.active != 'true'
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }}
 
       - name: Restore React Compiler cache
         timeout-minutes: 1
@@ -408,7 +410,7 @@ jobs:
 
       - name: Install pnpm when the dependency disk is unavailable
         if: steps.dependencies.outputs.active != 'true'
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }}
 
       - name: Restore React Compiler cache
         if: ${{ contains(matrix.filter, '--filter=@bb/demo-server') }}
