@@ -3,6 +3,7 @@ import type { ExperimentalTabRegistration } from "@get-bb/plugin-sdk";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { DOMParser as ProseMirrorDOMParser } from "@tiptap/pm/model";
+import { Transaction } from "@tiptap/pm/state";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   loadPluginApp,
@@ -638,6 +639,41 @@ describe("Docs nav panel", () => {
         slot.getByRole("textbox", { name: "Document content" }),
       ),
     );
+  });
+
+  it("focuses an opened document without scrolling it to the end", async () => {
+    const scrollIntoView = vi.spyOn(Transaction.prototype, "scrollIntoView");
+    const slot = renderSlot(
+      docsRegistration,
+      { subPath: "personal/long.md" },
+      {
+        rpc: {
+          listNotes: () =>
+            listNotesResultForVault("personal", "long.md", "Long"),
+          readDocument: (rawInput: unknown) => {
+            const input = rawInput as { path: string };
+            return documentResult(
+              input.path,
+              "# Long\n\nFirst paragraph\n\nLast paragraph",
+              "sha",
+            );
+          },
+        },
+      },
+    );
+    const editor = await slot.findByRole("textbox", {
+      name: "Document content",
+    });
+    await slot.findByText("Last paragraph");
+    await waitFor(() => expect(document.activeElement).toBe(editor));
+    await act(
+      () =>
+        new Promise((resolve) => requestAnimationFrame(() => resolve(null))),
+    );
+
+    expect(getSelection()?.anchorNode?.textContent).toBe("Last paragraph");
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    scrollIntoView.mockRestore();
   });
 
   it("focuses the end of the document when the space below it is clicked", async () => {

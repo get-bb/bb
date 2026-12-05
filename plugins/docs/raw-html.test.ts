@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { Editor } from "@tiptap/core";
 import Link from "@tiptap/extension-link";
-import TaskItem from "@tiptap/extension-task-item";
-import TaskList from "@tiptap/extension-task-list";
+import { TaskItem, TaskList } from "@tiptap/extension-list";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "tiptap-markdown";
 import { describe, expect, it } from "vitest";
@@ -11,7 +10,12 @@ import { HtmlBlock, HtmlSource } from "./raw-html";
 function createEditor(content: string) {
   return new Editor({
     extensions: [
-      StarterKit,
+      StarterKit.configure({
+        link: false,
+        listKeymap: false,
+        trailingNode: false,
+        underline: false,
+      }),
       Link.configure({ openOnClick: false, autolink: true }),
       TaskList,
       TaskItem.configure({ nested: true }),

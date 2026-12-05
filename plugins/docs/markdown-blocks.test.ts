@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
 import { Editor } from "@tiptap/core";
 import Image from "@tiptap/extension-image";
-import TableCell from "@tiptap/extension-table-cell";
-import TableHeader from "@tiptap/extension-table-header";
-import TableRow from "@tiptap/extension-table-row";
-import TaskItem from "@tiptap/extension-task-item";
+import { TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
+import { TaskItem } from "@tiptap/extension-list";
 import { Markdown } from "tiptap-markdown";
 import {
   MarkdownLink,
@@ -92,6 +90,23 @@ function topLevelRange(editor: Editor, text: string) {
   });
   return range;
 }
+
+describe("editor extensions", () => {
+  it("keeps StarterKit to the marks and nodes the Markdown format supports", () => {
+    const { editor } = open("");
+    try {
+      const names = editor.extensionManager.extensions.map(
+        (extension) => extension.name,
+      );
+      expect(names.filter((name) => name === "link")).toHaveLength(1);
+      expect(names).not.toContain("underline");
+      expect(names).not.toContain("listKeymap");
+      expect(names).not.toContain("trailingNode");
+    } finally {
+      editor.destroy();
+    }
+  });
+});
 
 describe("markdown blocks", () => {
   it("saves an unedited document byte for byte", () => {
