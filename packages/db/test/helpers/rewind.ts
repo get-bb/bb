@@ -296,7 +296,13 @@ export function rewindHostMachineKindColumns(db: DbConnection): void {
   const columns = db.$client
     .prepare<[], { name: string }>("PRAGMA table_info(hosts)")
     .all();
-  for (const name of ["machine_kind", "os", "machine_model"])
+  for (const name of [
+    "machine_kind",
+    "os",
+    "machine_model",
+    "machine_kind_override",
+    "notify_when_offline",
+  ])
     if (columns.some((existing) => existing.name === name))
       db.$client.exec(`ALTER TABLE hosts DROP COLUMN ${name}`);
 }

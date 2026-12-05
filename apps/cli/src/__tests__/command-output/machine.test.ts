@@ -9,6 +9,8 @@ import {
 import type { CommandRegistrar } from "../helpers/command-output-harness.js";
 import {
   formatMachineLastSeen,
+  parseMachineKindOption,
+  parseOfflineWarningOption,
   registerMachineCommands,
   resolveMachineId,
 } from "../../commands/machine.js";
@@ -24,6 +26,10 @@ const hosts: Host[] = [
     kind: null,
     os: null,
     model: null,
+    detectedKind: null,
+    kindOverride: null,
+    notifyWhenOffline: null,
+    warnWhenOffline: true,
     lifecycle: {
       phase: "active",
       suspendedAt: null,
@@ -48,6 +54,10 @@ const hosts: Host[] = [
     kind: null,
     os: null,
     model: null,
+    detectedKind: null,
+    kindOverride: null,
+    notifyWhenOffline: null,
+    warnWhenOffline: true,
     lifecycle: {
       phase: "active",
       suspendedAt: null,
@@ -78,6 +88,63 @@ describe("bb machine command output", () => {
 
   const register: CommandRegistrar = (program) =>
     registerMachineCommands(program, () => "http://server");
+
+  it("sets a machine's type and offline warning", async () => {
+    const patch = vi.fn(async () => ({
+      ...hosts[1]!,
+      kind: "server" as const,
+      kindOverride: "server" as const,
+      notifyWhenOffline: false,
+      warnWhenOffline: false,
+    }));
+    stubServerApi({
+      "v1.hosts.$get": vi.fn(async () => hosts),
+      "v1.hosts.:id.$patch": patch,
+    });
+    await runCommand(
+      [
+        "machine",
+        "set",
+        "laptop",
+        "--kind",
+        "server",
+        "--warn-when-offline",
+        "off",
+      ],
+      register,
+    );
+    expect(patch).toHaveBeenCalledWith({
+      param: { id: "host-remote" },
+      json: { kindOverride: "server", notifyWhenOffline: false },
+    });
+    expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
+      "Machine host-remote: type server (set), warn when offline off (set)",
+    ]);
+  });
+
+  it("goes back to the detected type and default warning", async () => {
+    const patch = vi.fn(async () => hosts[1]!);
+    stubServerApi({
+      "v1.hosts.$get": vi.fn(async () => hosts),
+      "v1.hosts.:id.$patch": patch,
+    });
+    await runCommand(
+      [
+        "machine",
+        "set",
+        "laptop",
+        "--kind",
+        "detected",
+        "--warn-when-offline",
+        "default",
+      ],
+      register,
+    );
+    expect(patch).toHaveBeenCalledWith({
+      param: { id: "host-remote" },
+      json: { kindOverride: null, notifyWhenOffline: null },
+    });
+  });
 
   it("polls the creating host until it becomes active", async () => {
     vi.useFakeTimers();
@@ -567,5 +634,24 @@ describe("machine selection", () => {
 
   it("formats future clock skew as just now", () => {
     expect(formatMachineLastSeen(101, 100)).toBe("just now");
+  });
+});
+
+describe("machine set options", () => {
+  it("parses kinds and offline warning settings", () => {
+    expect(parseMachineKindOption(" Laptop ")).toBe("laptop");
+    expect(parseMachineKindOption("Detected")).toBe("detected");
+    expect(parseOfflineWarningOption(" ON")).toBe("on");
+    expect(parseOfflineWarningOption("off")).toBe("off");
+    expect(parseOfflineWarningOption("default")).toBe("default");
+  });
+
+  it("rejects unknown values", () => {
+    expect(() => parseMachineKindOption("phone")).toThrow(
+      "--kind must be one of laptop, desktop, server, cloud or detected, not 'phone'.",
+    );
+    expect(() => parseOfflineWarningOption("yes")).toThrow(
+      "--warn-when-offline must be on, off or default, not 'yes'.",
+    );
   });
 });

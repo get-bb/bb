@@ -184,6 +184,8 @@ export const hosts = sqliteTable(
     machineKind: text("machine_kind").$type<MachineKind>(),
     os: text("os", { mode: "json" }).$type<HostOs>(),
     machineModel: text("machine_model"),
+    machineKindOverride: text("machine_kind_override").$type<MachineKind>(),
+    notifyWhenOffline: integer("notify_when_offline", { mode: "boolean" }),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },

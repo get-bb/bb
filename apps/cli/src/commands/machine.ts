@@ -4,7 +4,13 @@ import {
   type MachineEnrollmentOptions,
 } from "./machine-enrollment.js";
 import { Command } from "commander";
-import { jsonValueSchema, type Host, type JsonValue } from "@bb/domain";
+import {
+  jsonValueSchema,
+  MACHINE_KINDS,
+  type Host,
+  type JsonValue,
+  type MachineKind,
+} from "@bb/domain";
 import { action, CliExitError } from "../action.js";
 import type { HostProviderCliInstallResult } from "@bb/sdk";
 import { createCliBbSdk } from "../client.js";
@@ -43,6 +49,49 @@ interface MachineMutationCommandOptions extends MachineListCommandOptions {
 
 interface MachineRemoveCommandOptions extends MachineMutationCommandOptions {
   force?: boolean;
+}
+
+interface MachineSetCommandOptions extends MachineListCommandOptions {
+  kind?: MachineKind | "detected";
+  warnWhenOffline?: "on" | "off" | "default";
+}
+
+export function parseMachineKindOption(
+  value: string,
+): MachineKind | "detected" {
+  const kind = value.trim().toLowerCase();
+  if (kind === "detected") return kind;
+  const match = MACHINE_KINDS.find((candidate) => candidate === kind);
+  if (match === undefined) {
+    throw new Error(
+      `--kind must be one of ${MACHINE_KINDS.join(", ")} or detected, not '${value}'.`,
+    );
+  }
+  return match;
+}
+
+export function parseOfflineWarningOption(
+  value: string,
+): "on" | "off" | "default" {
+  const setting = value.trim().toLowerCase();
+  switch (setting) {
+    case "on":
+    case "off":
+    case "default":
+      return setting;
+    default:
+      throw new Error(
+        `--warn-when-offline must be on, off or default, not '${value}'.`,
+      );
+  }
+}
+
+export function formatMachineSettings(host: Host): string {
+  const kind = host.kind ?? "unknown";
+  const kindSource = host.kindOverride === null ? "detected" : "set";
+  const warning = host.warnWhenOffline ? "on" : "off";
+  const warningSource = host.notifyWhenOffline === null ? "default" : "set";
+  return `Machine ${host.id}: type ${kind} (${kindSource}), warn when offline ${warning} (${warningSource})`;
 }
 
 interface MachineProviderInstallOptions extends MachineListCommandOptions {
@@ -472,6 +521,51 @@ export function registerMachineCommands(
           console.log(`Machine ${host.id} renamed to ${host.name}`);
         },
       ),
+    );
+
+  machine
+    .command("set <id-or-name>")
+    .description(
+      "Set a machine's type, or whether bb warns while it is offline",
+    )
+    .option(
+      "--kind <kind>",
+      "laptop, desktop, server or cloud; detected goes back to the type bb detected",
+      parseMachineKindOption,
+    )
+    .option(
+      "--warn-when-offline <setting>",
+      "on, off, or default (off for laptops, on for every other type)",
+      parseOfflineWarningOption,
+    )
+    .option("--json", "Print machine-readable JSON output")
+    .action(
+      action(async (target: string, opts: MachineSetCommandOptions) => {
+        if (opts.kind === undefined && opts.warnWhenOffline === undefined) {
+          throw new Error("Give --kind, --warn-when-offline, or both.");
+        }
+        const sdk = createCliBbSdk(getUrl());
+        const hostId = await resolveMachineHostId({
+          serverUrl: getUrl(),
+          target,
+        });
+        const host = await sdk.hosts.update({
+          hostId,
+          ...(opts.kind === undefined
+            ? {}
+            : { kindOverride: opts.kind === "detected" ? null : opts.kind }),
+          ...(opts.warnWhenOffline === undefined
+            ? {}
+            : {
+                notifyWhenOffline:
+                  opts.warnWhenOffline === "default"
+                    ? null
+                    : opts.warnWhenOffline === "on",
+              }),
+        });
+        if (outputJson(opts, host)) return;
+        console.log(formatMachineSettings(host));
+      }),
     );
 
   machine

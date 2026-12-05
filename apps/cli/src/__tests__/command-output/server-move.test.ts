@@ -30,6 +30,10 @@ const desktop: Host = {
   kind: null,
   os: null,
   model: null,
+  detectedKind: null,
+  kindOverride: null,
+  notifyWhenOffline: null,
+  warnWhenOffline: true,
   lifecycle: {
     phase: "active",
     suspendedAt: null,

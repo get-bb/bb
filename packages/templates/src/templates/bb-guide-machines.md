@@ -42,6 +42,11 @@ does not prove reachability.
     --bootstrap-env <NAME>                Alternative private bundle source
   bb machine show <id-or-name>            Show machine details
   bb machine rename <id-or-name> <name>   Rename a machine
+  bb machine set <id-or-name>             Set a machine's type or offline warning
+    --kind <kind>                         laptop, desktop, server or cloud; detected
+                                          goes back to the detected type
+    --warn-when-offline <on|off|default>  Whether the sidebar warns while it is offline
+    --json                                Print the updated machine as JSON
   bb machine retry-update <id-or-name>    Retry a pending daemon update now
   bb machine reconcile <id-or-name>       Reconcile compute with core’s recorded state
   bb machine suspend <id-or-name>         Suspend a provider-managed machine
@@ -62,6 +67,14 @@ container), `os` names the operating system and Linux distribution
 the hardware model, such as `MacBook Air`. They stay set while the machine is
 offline, and are null for a machine that has not connected since bb learned to
 read them.
+
+`bb machine set --kind` overrides the detected type: `kind` is the type in effect,
+`detectedKind` what bb detected, and `kindOverride` your choice (null follows
+detection). The sidebar warns while a machine is offline unless
+`warnWhenOffline` is false: by default it is off for laptops, which are often
+closed, and on for every other type. `--warn-when-offline on|off` sets
+`notifyWhenOffline` for that machine; `default` clears it. Settings → Machines →
+a machine has the same controls. A failed cleanup always warns.
 
 `bb machine show` includes `threadStorageRootPath` from the latest daemon
 session without waking the machine (null before the first session).

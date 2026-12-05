@@ -517,7 +517,11 @@ export function createHostsArea(args: CreateSdkAreaArgs): HostsArea {
       return transport.readJson(
         transport.api.v1.hosts[":id"].$patch({
           param: { id: input.hostId },
-          json: { name: input.name },
+          json: {
+            name: input.name,
+            kindOverride: input.kindOverride,
+            notifyWhenOffline: input.notifyWhenOffline,
+          },
         }),
       );
     },

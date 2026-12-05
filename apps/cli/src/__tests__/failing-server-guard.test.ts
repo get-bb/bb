@@ -95,6 +95,7 @@ const ARGUMENTS_BY_COMMAND: Record<string, readonly string[]> = {
     "Default",
   ],
   "environment update": [IDS.environment, "--name", "x"],
+  "machine set": [IDS.host, "--kind", "server"],
   "plugin install": ["path:/tmp/x", "--yes"],
   "plugin publish": ["x", "--check", "--offline"],
   "terminal close": [IDS.terminal, "--if-clean"],

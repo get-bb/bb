@@ -183,6 +183,10 @@ export function hosts(now: number): Host[] {
         version: "26.6",
       },
       model: "Mac Studio",
+      detectedKind: "desktop",
+      kindOverride: null,
+      notifyWhenOffline: null,
+      warnWhenOffline: true,
       lifecycle: {
         phase: "active",
         suspendedAt: null,
