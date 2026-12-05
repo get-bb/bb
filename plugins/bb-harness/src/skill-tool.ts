@@ -219,8 +219,13 @@ export function createSkillTool(args: SkillToolArgs): AgentTool {
           { path: `${skill.path}/${file}` },
           { hostId: machine.id, signal: inner, timeoutMs: CALL_TIMEOUT_MS },
         );
-        if (result.status !== "read") {
+        if (result.status === "failed") {
           throw new Error(result.error);
+        }
+        if (result.status === "picture") {
+          throw new Error(
+            `${file} is a picture (${result.mimeType}); look at it on ${machine.name} with the read tool`,
+          );
         }
         return result.truncated
           ? `${result.content}\n… (cut: the file is ${result.bytes} bytes; read the rest on ${machine.name} with the read tool)`

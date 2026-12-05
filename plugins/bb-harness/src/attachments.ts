@@ -310,6 +310,7 @@ export async function messageOf(
 }
 
 interface Found {
+  role: Message["role"];
   message: number;
   block: number;
   size: number;
@@ -328,6 +329,7 @@ function found(messages: readonly Message[]): Found[] {
     message.content.forEach((block, at) => {
       if (block.type === "image") {
         pictures.push({
+          role: message.role,
           message: index,
           block: at,
           size: block.data.length,
@@ -339,6 +341,7 @@ function found(messages: readonly Message[]): Found[] {
         const marker = pictureOfMarker(block.text);
         if (marker !== null) {
           pictures.push({
+            role: message.role,
             message: index,
             block: at,
             size: base64Length(marker.sizeBytes),
@@ -417,7 +420,7 @@ export async function shapeRequest(
     if (!args.sees) {
       put(picture, {
         type: "text",
-        text: `[${describe(picture, mimeType)} was attached here. The model in use cannot see pictures, so it is not shown.]`,
+        text: `[${describe(picture, mimeType)} was ${picture.role === "toolResult" ? "read" : "attached"} here. The model in use cannot see pictures, so it is not shown.]`,
       });
       continue;
     }

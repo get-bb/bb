@@ -16,6 +16,7 @@ import {
   createCodemodeExtension,
 } from "@earendil-works/pi-durable/codemode";
 import { obj, opt, str } from "@earendil-works/pi-schema";
+import { withScriptPictures } from "./read-pictures.js";
 
 export const CODE_MODES = ["code-only", "both", "direct"] as const;
 export type CodeMode = (typeof CODE_MODES)[number];
@@ -247,7 +248,13 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
         args.scripts.ended(api.callId);
         return "kind" in result && result.kind !== undefined
           ? result
-          : explainResult(result as ToolExecutionResult);
+          : explainResult(
+              await withScriptPictures(
+                result as ToolExecutionResult,
+                api,
+                context,
+              ),
+            );
       },
     };
     codemodeTool = limited;
