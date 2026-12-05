@@ -36,7 +36,7 @@
     "prepare:bundled": "bb-plugin-build prepare-bundled"
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "^0.93.0",
+    "@anthropic-ai/sdk": "^1.17.0",
     "@bb/plugin-build": "workspace:*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
