@@ -780,19 +780,21 @@ describe("MessagesTimeline messages", () => {
   });
 
   it("does not show markdown titles in user messages", async () => {
+    // A failed external load replaces the img with a fallback. Use an image served by the test server.
+    const image = new URL("/mark.svg", window.location.href).href;
     await using screen = await renderTimeline([
       message(
-        '[link](https://example.com "link tip") ![image](https://example.com/image.png "image tip")',
+        `[link](https://example.com "link tip") ![image](${image} "image tip")`,
       ),
     ]);
     expect(
       screen.container.querySelector('a[href="https://example.com"]'),
     ).not.toBeNull();
-    expect(
-      screen.container.querySelector(
-        'img[src="https://example.com/image.png"]',
-      ),
-    ).not.toBeNull();
+    const img = screen.container.querySelector<HTMLImageElement>(
+      `img[src="${image}"]`,
+    );
+    expect(img).not.toBeNull();
+    await img!.decode();
     expect(
       screen.container.querySelector('[title="link tip"], [title="image tip"]'),
     ).toBeNull();
