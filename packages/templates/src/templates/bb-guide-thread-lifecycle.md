@@ -93,7 +93,9 @@ Background tasks:
   Archiving an already-archived thread keeps its original archive time and
   prints when it was archived; `--json` reports `alreadyArchived` and
   `archivedAt`. The server logs each archive and unarchive with the thread IDs
-  and the caller (app, CLI with the calling BB_THREAD_ID, plugin, or API).
+  and the caller: app, plugin, API, the agent of a thread (CLI with a
+  BB_THREAD_ID and its matching BB_THREAD_TOKEN), or CLI (with any unverified
+  BB_THREAD_ID).
 
   Archive is not a hard stop: for 30 seconds a running turn and the thread's
   terminals keep going, and unarchiving within that window leaves everything in

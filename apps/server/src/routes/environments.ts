@@ -206,7 +206,10 @@ export function registerEnvironmentRoutes(
       {
         environmentId: environment.id,
         archivedThreadIds,
-        source: resolveRequestSource(context, plugins.resolveRpcCaller),
+        source: resolveRequestSource(context, {
+          resolvePluginCaller: plugins.resolveRpcCaller,
+          threadTokens: deps.threadTokens,
+        }),
       },
       "Environment threads archived",
     );

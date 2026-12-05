@@ -674,7 +674,10 @@ export function registerThreadActionRoutes(
         threadId: thread.id,
         alreadyArchivedAt: thread.archivedAt,
         archivedThreadIds,
-        source: resolveRequestSource(context, plugins.resolveRpcCaller),
+        source: resolveRequestSource(context, {
+          resolvePluginCaller: plugins.resolveRpcCaller,
+          threadTokens: deps.threadTokens,
+        }),
       },
       thread.archivedAt === null
         ? "Thread archived"
@@ -703,7 +706,10 @@ export function registerThreadActionRoutes(
       {
         threadId: thread.id,
         archivedAt: thread.archivedAt,
-        source: resolveRequestSource(context, plugins.resolveRpcCaller),
+        source: resolveRequestSource(context, {
+          resolvePluginCaller: plugins.resolveRpcCaller,
+          threadTokens: deps.threadTokens,
+        }),
       },
       "Thread unarchived",
     );

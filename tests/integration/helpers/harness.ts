@@ -41,6 +41,7 @@ import {
 import { createAiServiceRegistry } from "../../../apps/server/src/services/ai/ai-service-registry.js";
 import { PendingInteractionLifecycle } from "../../../apps/server/src/services/interactions/pending-interactions.js";
 import { createMachineAuthService } from "../../../apps/server/src/services/machine-auth.js";
+import { createThreadTokens } from "../../../apps/server/src/services/threads/thread-tokens.js";
 import {
   createProviderRegistryService,
   type ProviderRegistryService,
@@ -254,6 +255,10 @@ async function startIntegrationServer(
     logger: testLogger,
   });
   await machineAuth.ensureReady();
+  const threadTokens = await createThreadTokens({
+    dataDir: serverDataDir,
+    db,
+  });
   const lifecycleDedupers = createLifecycleDedupers();
   const bbAppManagedConfig = await createBbAppManagedConfigReloader({
     config,
@@ -275,6 +280,7 @@ async function startIntegrationServer(
     lifecycleDedupers,
     logger: testLogger,
     machineAuth,
+    threadTokens,
     providerRegistry,
     pluginHostArtifacts,
     aiServices,
@@ -315,6 +321,7 @@ async function startIntegrationServer(
         lifecycleDedupers,
         logger: testLogger,
         machineAuth,
+        threadTokens,
         pendingInteractions,
         pluginHostArtifacts,
         providerRegistry,
@@ -365,6 +372,7 @@ async function startIntegrationServer(
     lifecycleDedupers,
     logger: testLogger,
     machineAuth,
+    threadTokens,
     pendingInteractions,
     sharedPorts,
     skillTreeRegistry,
