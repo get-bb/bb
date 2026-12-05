@@ -113,7 +113,7 @@ export function SettingInheritance({
               />
               <span className="min-w-0 truncate">{environmentLabel}</span>
             </h4>
-            <ol role="list" className="text-sm">
+            <ol role="list" className="text-(length:--text-body-size)">
               {layers.map((layer) => (
                 <li
                   key={layer.key}

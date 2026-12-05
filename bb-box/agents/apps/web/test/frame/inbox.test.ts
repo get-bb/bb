@@ -295,7 +295,7 @@ for (const engine of engines) {
         .waitFor();
       await page.keyboard.press("Escape");
       await app()
-        .locator("[data-sidebar-footer] a[data-sidebar-settings]")
+        .locator("[data-sidebar-footer] [data-sidebar-settings]")
         .click();
       await expect
         .poll(() => new URL(page.url()).pathname)

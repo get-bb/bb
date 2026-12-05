@@ -1138,7 +1138,7 @@ export function ThemeEditorPanel({
       <div className="space-y-5">
         {groups.map((group) => (
           <section className="space-y-2" key={group.id}>
-            <h4 className="text-sm font-medium text-foreground">
+            <h4 className="text-(length:--text-body-size) font-medium text-foreground">
               {group.title}
             </h4>
             {renderRoleFields(group.families, "grid gap-1")}
@@ -1337,7 +1337,10 @@ export function ThemeEditorPanel({
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3 pl-3 pr-1.5">
             {renderNameField()}
             {error ? (
-              <p aria-live="polite" className="text-sm text-destructive">
+              <p
+                aria-live="polite"
+                className="text-(length:--text-body-size) text-destructive"
+              >
                 {error}
               </p>
             ) : null}

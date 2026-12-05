@@ -113,7 +113,10 @@ export function usageSentence(scope: ModelSignInScope): string {
 function DialogError({ children }: { readonly children: string | null }) {
   if (children === null || children === "") return null;
   return (
-    <p role="alert" className="text-sm text-destructive-foreground">
+    <p
+      role="alert"
+      className="text-(length:--text-body-size) text-destructive-foreground"
+    >
       {children}
     </p>
   );
@@ -395,7 +398,7 @@ export function ModelSignInFlowDialog({
         </>
       }
     >
-      <div className="grid gap-4 text-sm">
+      <div className="grid gap-4 text-(length:--text-body-size)">
         {step === null && busy ? (
           <p className="flex items-center gap-2 text-muted-foreground">
             <Spinner size="sm" /> Starting the sign-in

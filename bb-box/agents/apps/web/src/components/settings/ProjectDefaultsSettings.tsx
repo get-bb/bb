@@ -25,7 +25,7 @@ import {
 // The row's pickers in the shell of its selects (Astryx's small Selector): the same height,
 // hairline and weight, so one column of a settings page holds one kind of control.
 const PICKER_TRIGGER_CLASSNAME =
-  "max-w-none shrink-0 h-7 border border-(--color-border-emphasized) bg-(--color-background-surface) w-46 min-w-0 justify-between ps-2.5 pe-2 font-normal text-foreground sm:h-7 sm:text-sm";
+  "max-w-none shrink-0 h-7 border border-(--color-border-emphasized) bg-(--color-background-surface) w-46 min-w-0 justify-between ps-2.5 pe-2 font-normal text-foreground sm:h-7 sm:text-(length:--text-body-size)";
 
 export function ProjectDefaultsSettings() {
   const { environment } = useSettingsScope();
@@ -87,7 +87,7 @@ export function ProjectDefaultsSettings() {
             />
           </div>
         ) : (
-          <span className="text-sm text-muted-foreground">
+          <span className="text-(length:--text-body-size) text-muted-foreground">
             No providers available
           </span>
         )

@@ -359,7 +359,10 @@ function OutcomeLines({
 }) {
   const notable = results.filter((one) => one.outcome !== "removed");
   return (
-    <div className="px-3 py-2 text-sm sm:px-4" data-worktrees-outcome>
+    <div
+      className="px-3 py-2 text-(length:--text-body-size) sm:px-4"
+      data-worktrees-outcome
+    >
       <p className="text-foreground">{summarize(results)}</p>
       {notable.map((one) => (
         <p
@@ -550,7 +553,7 @@ function AmountInput({
   readonly onCommit: (value: number) => void;
 }) {
   return (
-    <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+    <span className="flex items-center gap-1.5 text-(length:--text-body-size) text-muted-foreground">
       <NumberInput
         size="sm"
         width={72}

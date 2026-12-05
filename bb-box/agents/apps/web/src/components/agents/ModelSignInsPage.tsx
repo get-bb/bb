@@ -533,7 +533,10 @@ function RenameAccountDialog({
         onChange={(value) => setLabel(value.slice(0, 60))}
       />
       {error ? (
-        <p role="alert" className="text-sm text-destructive-foreground">
+        <p
+          role="alert"
+          className="text-(length:--text-body-size) text-destructive-foreground"
+        >
           {error}
         </p>
       ) : null}
