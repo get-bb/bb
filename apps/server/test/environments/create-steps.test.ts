@@ -692,6 +692,7 @@ describe("review fixes", () => {
           command.type === "thread.start" && command.threadId === thread.id,
         5_000,
       );
+      // oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
       void host;
     });
   });

@@ -26,6 +26,7 @@ const corpusScopeKindCoversDomain: ThreadEventScopeKind extends z.infer<
     ? true
     : false
   : false = true;
+// oxlint-disable-next-line typescript/no-meaningless-void-operator -- keeps the compile-time coverage check referenced
 void corpusScopeKindCoversDomain;
 
 export const PROVIDER_CORPUS_DIR_ENV = "BB_PROVIDER_CORPUS_DIR";

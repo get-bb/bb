@@ -63,7 +63,7 @@
     "http-proxy-3": "^1.23.3",
     "oxfmt": "^0.64.0",
     "oxlint": "^1.96.0",
-    "oxlint-tsgolint": "7.0.2008",
+    "oxlint-tsgolint": "7.0.2009",
     "rimraf": "^6.1.4",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "tsx": "^4.23.15",

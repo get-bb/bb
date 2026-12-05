@@ -329,6 +329,7 @@ function runSeed(seed: number): string[] {
               current === index ? { ...row, height: shrunk } : row,
             );
             render();
+            // oxlint-disable-next-line typescript/no-meaningless-void-operator -- reading layout here forces a synchronous reflow
             void scrollElement.scrollHeight;
             rows = original;
             render();

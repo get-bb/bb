@@ -175,10 +175,12 @@ const permissionModeCoversUnion: SameUnion<
   PolicyKey extends `${infer Mode}/${string}` ? Mode : never,
   PermissionMode
 > = true;
+/* oxlint-disable typescript/no-meaningless-void-operator -- keeps the compile-time coverage check referenced */
 void policyKeyCoversPolicyUnion;
 void subjectKindCoversUnion;
 void enforcerCoversUnion;
 void permissionModeCoversUnion;
+/* oxlint-enable typescript/no-meaningless-void-operator */
 
 function policyFor(key: PolicyKey): RuntimePermissionPolicy {
   switch (key) {

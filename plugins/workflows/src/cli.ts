@@ -252,6 +252,7 @@ function runReferenceLogRecord(run: WorkflowRunRow, exportedAt: number) {
 
 function callLogRecord(call: WorkflowCallInspection, exportedAt: number) {
   const { optionsJson, resultJson, ...fields } = call;
+  // oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
   void optionsJson;
   return {
     type: "call",

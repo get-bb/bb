@@ -283,6 +283,7 @@ describe("ScrollPositionKeeper", () => {
       expect(timeline.layout.scrollTop).toBe(timeline.layout.maxScrollTop());
 
       timeline.resize("last", 975);
+      // oxlint-disable-next-line typescript/no-meaningless-void-operator -- reading layout here forces a synchronous reflow
       void timeline.scrollElement.scrollHeight;
       timeline.resize("last", 1200);
       timeline.layout.flushResizeObservers();

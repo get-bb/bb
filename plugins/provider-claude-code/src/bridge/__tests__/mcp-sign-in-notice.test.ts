@@ -105,6 +105,7 @@ beforeEach(() => {
     if (prompt !== undefined) {
       void (async () => {
         for await (const _item of prompt) {
+          // oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
           void _item;
         }
       })();
