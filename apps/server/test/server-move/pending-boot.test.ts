@@ -3,11 +3,13 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join, win32 } from "node:path";
+import { dirname, join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   createPluginArtifact,
+  createPluginStateSnapshot,
   getAppSettings,
+  getInstalledPlugin,
   getPluginArtifact,
   getHost,
   noopNotifier,
@@ -19,6 +21,7 @@ import {
   type DbConnection,
 } from "@bb/db";
 import { HOST_DAEMON_PROTOCOL_VERSION } from "@bb/host-daemon-contract";
+import type { Logger } from "@bb/logger";
 import {
   readLastServerMoveFile,
   readServerImportFile,
@@ -31,6 +34,9 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { initDb } from "../../src/db.js";
 import { createApp } from "../../src/server.js";
+import { createAiServiceRegistry } from "../../src/services/ai/ai-service-registry.js";
+import { createPluginService } from "../../src/services/plugins/plugin-service.js";
+import { createNoopTelemetryService } from "../../src/services/system/telemetry.js";
 import {
   applyServerImportAtBoot,
   applyServerImportFixups,
@@ -146,126 +152,162 @@ function rootDirOf(db: DbConnection, pluginId: string): string | undefined {
 }
 
 describe("imported server boot", () => {
-  it("loads a git plugin after importing Windows server data", () =>
-    withTestHarness(async ({ config, db, pluginService }) => {
+  it("rolls back a Windows git plugin to its copied checkout after import", async () => {
+    const dataDir = await makeDataDir();
+    const db = initDb(join(dataDir, "bb.db"));
+    const pluginService = createPluginService({
+      aiServices: createAiServiceRegistry(),
+      telemetry: createNoopTelemetryService(),
+      db,
+      hub: {
+        getDaemonSessionIdForHost: () => null,
+        notifyPluginChanged: () => {},
+        onWatchedTargets: () => () => {},
+        notifyPluginSignal: () => 0,
+        notifySystem: () => {},
+      },
+      logger: testLogger as unknown as Logger,
+      dataDir,
+      appVersion: "0.9.0",
+      bundledPlugins: [],
+      loadTimeoutMs: 2000,
+    });
+    try {
       const sourceDataDir = "D:\\source\\bb-data";
-      const commit = "a".repeat(40);
-      const checkoutParts = [
-        "plugins",
-        "cache",
-        "git",
-        "example.test",
-        "fixture",
-        commit,
-      ];
-      const oldCheckout = win32.join(sourceDataDir, ...checkoutParts);
-      const oldRoot = win32.join(oldCheckout, "extension");
-      const newCheckout = join(config.dataDir, ...checkoutParts);
-      const newRoot = join(newCheckout, "extension");
-      await mkdir(join(newRoot, "dist"), { recursive: true });
-      await writeFile(
-        join(newRoot, "package.json"),
-        JSON.stringify({
-          name: "bb-plugin-fixture",
-          version: "1.0.0",
-          type: "module",
-          bb: {
-            name: "Fixture",
-            description: "Server move test plugin.",
-            branding: { icon: "Zap" },
-            server: "./dist/server.js",
-          },
-        }),
-      );
-      await writeFile(
-        join(newRoot, "dist", "server.js"),
-        "export default function () {}",
-      );
       const url = "https://example.test/fixture.git";
-      createPluginArtifact(db, {
-        id: "fixture-artifact",
+      const copiedPaths: string[] = [];
+      async function importFile(relativePath: string, text: string) {
+        const path = join(dataDir, ...relativePath.split("/"));
+        await mkdir(dirname(path), { recursive: true });
+        await writeFile(path, text);
+        copiedPaths.push(relativePath);
+      }
+      async function importCheckout(commit: string, version: string) {
+        const checkout = `plugins/cache/git/example.test/fixture/${commit}`;
+        await importFile(
+          `${checkout}/Extension/package.json`,
+          JSON.stringify({
+            name: "bb-plugin-fixture",
+            version,
+            type: "module",
+            bb: {
+              name: "Fixture",
+              description: "Server move test plugin.",
+              branding: { icon: "Zap" },
+              server: "./dist/server.js",
+            },
+          }),
+        );
+        await importFile(
+          `${checkout}/Extension/dist/server.js`,
+          "export default function () {}",
+        );
+        const oldCheckout = win32.join(sourceDataDir, ...checkout.split("/"));
+        createPluginArtifact(db, {
+          id: `fixture-${version}`,
+          pluginId: "fixture",
+          sourceKind: "git",
+          npmResolvedVersion: null,
+          gitResolvedCommit: commit,
+          gitCheckoutRoot: oldCheckout,
+          path: win32.join(oldCheckout, "extension"),
+          integrity: null,
+          contentHash: null,
+          validationResult: "valid",
+          validatedAt: 1,
+        });
+        upsertInstalledPlugin(db, {
+          id: "fixture",
+          source: `git:${url}`,
+          provenance: { kind: "direct" },
+          sourceIntent: {
+            kind: "git",
+            url,
+            subdirectory: "extension",
+            selector: { kind: "ref", ref: "main", refKind: "branch" },
+          },
+          exactResolution: { kind: "git", commit },
+          updateState: {
+            lastCheckAt: null,
+            availableCompatibleVersion: null,
+            newestIncompatibleVersion: null,
+            statusDetail: null,
+          },
+          activeArtifactId: `fixture-${version}`,
+          rootDir: win32.join(oldCheckout, "extension"),
+          version,
+          enabled: true,
+        });
+        return join(dataDir, ...checkout.split("/"), "Extension");
+      }
+      const previousRoot = await importCheckout("a".repeat(40), "1.0.0");
+      const snapshot = "plugins/snapshots/fixture/1";
+      await importFile(
+        `${snapshot}/previous-registration.json`,
+        JSON.stringify(getInstalledPlugin(db, "fixture")),
+      );
+      await importFile(
+        `${snapshot}/host-state.json`,
+        JSON.stringify({ kv: [], settings: [], schedules: [] }),
+      );
+      const failedRoot = await importCheckout("b".repeat(40), "2.0.0");
+      const oldSnapshot = win32.join(sourceDataDir, ...snapshot.split("/"));
+      createPluginStateSnapshot(db, {
+        id: "fixture-snapshot",
         pluginId: "fixture",
-        sourceKind: "git",
-        npmResolvedVersion: null,
-        gitResolvedCommit: commit,
-        gitCheckoutRoot: oldCheckout,
-        path: oldRoot,
-        integrity: null,
-        contentHash: null,
-        validationResult: "valid",
-        validatedAt: 1,
+        fromArtifactId: "fixture-1.0.0",
+        toArtifactId: "fixture-2.0.0",
+        snapshotPath: oldSnapshot,
+        statePath: win32.join(oldSnapshot, "host-state.json"),
+        databasePath: null,
+        secretsPath: null,
+        registrationPath: win32.join(oldSnapshot, "previous-registration.json"),
+        status: "rollback-pending",
+        rollbackCandidateVersion: "2.0.0",
+        rollbackCandidateLabel: null,
+        rollbackSourceFingerprint: "fingerprint",
+        rollbackBbVersion: "0.0.0",
+        rollbackSdkVersion: "0.0.0",
+        rollbackDetail: "The update failed to load.",
+        createdAt: 1,
+        retainedUntil: 2,
+        updatedAt: 1,
       });
-      upsertInstalledPlugin(db, {
-        id: "fixture",
-        source: `git:${url}`,
-        provenance: { kind: "direct" },
-        sourceIntent: {
-          kind: "git",
-          url,
-          subdirectory: "extension",
-          selector: { kind: "ref", ref: "main", refKind: "branch" },
-        },
-        exactResolution: { kind: "git", commit },
-        updateState: {
-          lastCheckAt: null,
-          availableCompatibleVersion: null,
-          newestIncompatibleVersion: null,
-          statusDetail: null,
-        },
-        activeArtifactId: "fixture-artifact",
-        rootDir: oldRoot,
-        version: "1.0.0",
-        enabled: true,
-      });
-      const registrationDir = join(
-        config.dataDir,
-        "plugins",
-        "snapshots",
-        "fixture",
-        "1",
-      );
-      await mkdir(registrationDir, { recursive: true });
-      const registrationPath = join(
-        registrationDir,
-        "previous-registration.json",
-      );
-      const sourcePath = win32.join(sourceDataDir, "plugins", "local");
-      await writeFile(
-        registrationPath,
-        JSON.stringify({ rootDir: oldRoot, sourcePath }),
-      );
 
       await writeServerImportFile(
-        config.dataDir,
-        moveMarker({
-          sourceDataDir,
-          importedEntries: ["bb.db", "plugins/cache", "plugins/snapshots"],
-        }),
+        dataDir,
+        moveMarker({ sourceDataDir, importedEntries: copiedPaths }),
       );
       await applyServerImportAtBoot({
-        dataDir: config.dataDir,
+        dataDir: dataDir,
         db,
         logger: testLogger,
         now: 1,
       });
-      await pluginService.reload("fixture");
+      await pluginService.start();
 
       expect.soft(pluginService.list()).toContainEqual(
         expect.objectContaining({
           id: "fixture",
           status: "running",
-          rootDir: newRoot,
+          version: "1.0.0",
+          rootDir: previousRoot,
         }),
       );
-      expect.soft(getPluginArtifact(db, "fixture-artifact")).toMatchObject({
-        gitCheckoutRoot: newCheckout,
-        path: newRoot,
+      expect.soft(getPluginArtifact(db, "fixture-2.0.0")).toMatchObject({
+        gitCheckoutRoot: dirname(failedRoot),
+        path: failedRoot,
       });
-      expect(JSON.parse(await readFile(registrationPath, "utf8"))).toEqual({
-        rootDir: newRoot,
-        sourcePath: join(config.dataDir, "plugins", "local"),
+      expect(getInstalledPlugin(db, "fixture")).toMatchObject({
+        activeArtifactId: "fixture-1.0.0",
+        rootDir: previousRoot,
+        lastFailureVersion: "2.0.0",
       });
-    }));
+    } finally {
+      await pluginService.stop();
+      db.$client.close();
+    }
+  });
 
   it("applies fixups once to a real migrated database and keeps a move pending", async ({
     skip,

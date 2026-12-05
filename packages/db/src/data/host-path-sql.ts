@@ -3,7 +3,6 @@ import {
   isHostPathWithin,
   isWindowsHostPath,
   isWindowsUncHostPath,
-  rerootHostPath,
 } from "@bb/domain";
 import type Database from "better-sqlite3";
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
@@ -32,16 +31,6 @@ function hostPathContainsForSql(
 }
 
 export function registerHostPathSqlFunctions(sqlite: Database.Database): void {
-  sqlite.function(
-    "bb_host_path_reroot",
-    { deterministic: true },
-    (path, fromRoot, toRoot) =>
-      typeof path === "string" &&
-      typeof fromRoot === "string" &&
-      typeof toRoot === "string"
-        ? rerootHostPath({ path, fromRoot, toRoot })
-        : null,
-  );
   sqlite.function(
     "bb_host_path_key",
     { deterministic: true },

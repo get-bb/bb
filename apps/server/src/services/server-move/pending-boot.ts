@@ -17,8 +17,8 @@ import {
 import {
   appSettingsSchema,
   CORE_PLUGIN_DIRECTORIES,
+  createHostPathRerooter,
   normalizeHostPath,
-  rerootHostPath,
 } from "@bb/domain";
 import {
   readLastServerMoveFile,
@@ -127,8 +127,7 @@ async function readDirectoryOrEmpty(path: string): Promise<Dirent[]> {
 
 async function rerootRegistrationFile(
   path: string,
-  fromRoot: string,
-  toRoot: string,
+  reroot: (path: string) => string | null,
 ): Promise<boolean> {
   let raw: unknown;
   try {
@@ -152,8 +151,8 @@ async function rerootRegistrationFile(
     if (typeof value !== "string") {
       continue;
     }
-    const rerooted = rerootHostPath({ path: value, fromRoot, toRoot });
-    if (rerooted !== null) {
+    const rerooted = reroot(value);
+    if (rerooted !== null && rerooted !== value) {
       registration[key] = rerooted;
       changed = true;
     }
@@ -166,8 +165,7 @@ async function rerootRegistrationFile(
 
 async function rerootPreviousRegistrationFiles(args: {
   dataDir: string;
-  fromRoot: string;
-  toRoot: string;
+  reroot: (path: string) => string | null;
 }): Promise<number> {
   const snapshotsDir = join(args.dataDir, ...PLUGIN_SNAPSHOTS_RELATIVE_PATH);
   let changedFiles = 0;
@@ -182,8 +180,7 @@ async function rerootPreviousRegistrationFiles(args: {
       }
       const changed = await rerootRegistrationFile(
         join(pluginDir, snapshot.name, PREVIOUS_REGISTRATION_FILE_NAME),
-        args.fromRoot,
-        args.toRoot,
+        args.reroot,
       );
       if (changed) {
         changedFiles += 1;
@@ -270,16 +267,16 @@ export async function applyServerImportFixups(
   const fromRoot =
     normalizeHostPath(args.marker.sourceDataDir) ??
     resolve(args.marker.sourceDataDir);
-  const toRoot = resolve(args.dataDir);
-  const rerooted = rerootServerOwnedPluginPaths(args.db, { fromRoot, toRoot });
-  const registrationFiles =
-    fromRoot === toRoot
-      ? 0
-      : await rerootPreviousRegistrationFiles({
-          dataDir: args.dataDir,
-          fromRoot,
-          toRoot,
-        });
+  const reroot = createHostPathRerooter({
+    fromRoot,
+    toRoot: resolve(args.dataDir),
+    copiedPaths: args.marker.importedEntries,
+  });
+  const rerooted = rerootServerOwnedPluginPaths(args.db, { fromRoot, reroot });
+  const registrationFiles = await rerootPreviousRegistrationFiles({
+    dataDir: args.dataDir,
+    reroot,
+  });
   const directServerUrl = directMoveServerUrl(args.db, args.marker.serverUrl);
   if (directServerUrl === null) {
     return {

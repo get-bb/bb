@@ -242,28 +242,80 @@ export function getRelativeHostPath({
   return candidateSegments.slice(rootSegments.length).join("/");
 }
 
-export function rerootHostPath({
-  path,
-  fromRoot,
-  toRoot,
-}: {
-  path: string;
+export interface HostPathRerooterArgs {
   fromRoot: string;
   toRoot: string;
-}): string | null {
-  const relativePath = getRelativeHostPath({
-    rootPath: fromRoot,
-    candidatePath: path,
-  });
-  if (
-    relativePath === null ||
-    (relativePath.includes("\\") && isWindowsHostPath(toRoot)) ||
-    (isHostPathWithin({ rootPath: fromRoot, candidatePath: toRoot }) &&
-      isHostPathWithin({ rootPath: toRoot, candidatePath: path }))
-  ) {
-    return null;
+  copiedPaths: readonly string[];
+}
+
+function copiedPathSpellings(
+  copiedPaths: readonly string[],
+): Map<string, string | null> {
+  const spellings = new Map<string, string | null>();
+  for (const copiedPath of copiedPaths) {
+    for (
+      let end = copiedPath.length;
+      end > 0;
+      end = copiedPath.lastIndexOf("/", end - 1)
+    ) {
+      const spelling = copiedPath.slice(0, end);
+      const key = spelling.toLowerCase();
+      const known = spellings.get(key);
+      if (known === spelling) {
+        break;
+      }
+      spellings.set(key, known === undefined ? spelling : null);
+    }
   }
-  return joinHostPath({ rootPath: toRoot, relativePath });
+  return spellings;
+}
+
+function copiedSpelling(
+  spellings: ReadonlyMap<string, string | null>,
+  relativePath: string,
+): string {
+  for (
+    let end = relativePath.length;
+    end > 0;
+    end = relativePath.lastIndexOf("/", end - 1)
+  ) {
+    const spelling = spellings.get(relativePath.slice(0, end).toLowerCase());
+    if (spelling !== undefined) {
+      return spelling === null
+        ? relativePath
+        : `${spelling}${relativePath.slice(end)}`;
+    }
+  }
+  return relativePath;
+}
+
+export function createHostPathRerooter({
+  fromRoot,
+  toRoot,
+  copiedPaths,
+}: HostPathRerooterArgs): (path: string) => string | null {
+  const spellings = copiedPathSpellings(copiedPaths);
+  const nestedTarget =
+    !areHostPathsEqual(fromRoot, toRoot) &&
+    isHostPathWithin({ rootPath: fromRoot, candidatePath: toRoot });
+  return (path) => {
+    const relativePath = getRelativeHostPath({
+      rootPath: fromRoot,
+      candidatePath: path,
+    });
+    if (
+      relativePath === null ||
+      (relativePath.includes("\\") && isWindowsHostPath(toRoot)) ||
+      (nestedTarget &&
+        isHostPathWithin({ rootPath: toRoot, candidatePath: path }))
+    ) {
+      return null;
+    }
+    return joinHostPath({
+      rootPath: toRoot,
+      relativePath: copiedSpelling(spellings, relativePath),
+    });
+  };
 }
 
 export function getRelativeHostPathSegments(path: string): string[] | null {

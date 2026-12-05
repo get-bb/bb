@@ -1,6 +1,6 @@
 import { isWindowsHostPath } from "@bb/domain";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
-import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
+import { and, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { DbConnection, DbTransaction } from "../connection.js";
 import {
   hosts,
@@ -12,7 +12,7 @@ import {
 
 export interface RerootServerOwnedPathsArgs {
   fromRoot: string;
-  toRoot: string;
+  reroot: (path: string) => string | null;
 }
 
 export interface RerootServerOwnedPathsResult {
@@ -40,130 +40,84 @@ export interface PathInstalledPluginSource {
 
 const MANUAL_MACHINE_PROVIDER_ID = "manual";
 
-function rerootedValue(column: SQLiteColumn, args: RerootServerOwnedPathsArgs) {
-  const value = sql`bb_host_path_reroot(${column}, ${args.fromRoot}, ${args.toRoot})`;
-  if (isWindowsHostPath(args.fromRoot)) {
-    return value;
+interface PathColumn {
+  table: SQLiteTable;
+  key: SQLiteColumn;
+  column: SQLiteColumn;
+  where?: SQL;
+}
+
+function pathColumnCandidates(column: SQLiteColumn, fromRoot: string): SQL {
+  if (isWindowsHostPath(fromRoot)) {
+    return isNotNull(column);
   }
-  const prefix = args.fromRoot.endsWith("/")
-    ? args.fromRoot
-    : `${args.fromRoot}/`;
-  return sql`case when ${column} = ${args.fromRoot} or instr(${column}, ${prefix}) = 1 then ${value} end`;
+  const prefix = fromRoot.endsWith("/") ? fromRoot : `${fromRoot}/`;
+  return sql`(${column} = ${fromRoot} or instr(${column}, ${prefix}) = 1)`;
 }
 
-function rerootPluginColumns(
+function rerootPathColumns(
   transaction: DbTransaction,
-  args: RerootServerOwnedPathsArgs,
+  columns: readonly PathColumn[],
+  fromRoot: string,
+  reroot: (path: string) => string | null,
 ): number {
-  let changes = transaction
-    .update(installedPlugins)
-    .set({ rootDir: rerootedValue(installedPlugins.rootDir, args) })
-    .where(isNotNull(rerootedValue(installedPlugins.rootDir, args)))
-    .run().changes;
-  changes += transaction
-    .update(installedPlugins)
-    .set({ sourcePath: rerootedValue(installedPlugins.sourcePath, args) })
-    .where(isNotNull(rerootedValue(installedPlugins.sourcePath, args)))
-    .run().changes;
+  let changes = 0;
+  for (const { table, key, column, where } of columns) {
+    const rows = transaction
+      .select({ key, path: column })
+      .from(table)
+      .where(and(pathColumnCandidates(column, fromRoot), where))
+      .all();
+    for (const row of rows) {
+      const rerooted =
+        typeof row.path === "string" ? reroot(row.path) : null;
+      if (rerooted === null || rerooted === row.path) {
+        continue;
+      }
+      changes += transaction.run(
+        sql`update ${table} set ${sql.identifier(column.name)} = ${rerooted} where ${key} = ${row.key}`,
+      ).changes;
+    }
+  }
   return changes;
-}
-
-function rerootArtifactColumns(
-  transaction: DbTransaction,
-  args: RerootServerOwnedPathsArgs,
-): number {
-  let changes = transaction
-    .update(pluginArtifacts)
-    .set({ path: rerootedValue(pluginArtifacts.path, args) })
-    .where(isNotNull(rerootedValue(pluginArtifacts.path, args)))
-    .run().changes;
-  changes += transaction
-    .update(pluginArtifacts)
-    .set({
-      gitCheckoutRoot: rerootedValue(pluginArtifacts.gitCheckoutRoot, args),
-    })
-    .where(isNotNull(rerootedValue(pluginArtifacts.gitCheckoutRoot, args)))
-    .run().changes;
-  return changes;
-}
-
-function rerootSnapshotColumns(
-  transaction: DbTransaction,
-  args: RerootServerOwnedPathsArgs,
-): number {
-  let changes = transaction
-    .update(pluginStateSnapshots)
-    .set({
-      snapshotPath: rerootedValue(pluginStateSnapshots.snapshotPath, args),
-    })
-    .where(isNotNull(rerootedValue(pluginStateSnapshots.snapshotPath, args)))
-    .run().changes;
-  changes += transaction
-    .update(pluginStateSnapshots)
-    .set({ statePath: rerootedValue(pluginStateSnapshots.statePath, args) })
-    .where(isNotNull(rerootedValue(pluginStateSnapshots.statePath, args)))
-    .run().changes;
-  changes += transaction
-    .update(pluginStateSnapshots)
-    .set({
-      databasePath: rerootedValue(pluginStateSnapshots.databasePath, args),
-    })
-    .where(isNotNull(rerootedValue(pluginStateSnapshots.databasePath, args)))
-    .run().changes;
-  changes += transaction
-    .update(pluginStateSnapshots)
-    .set({ secretsPath: rerootedValue(pluginStateSnapshots.secretsPath, args) })
-    .where(isNotNull(rerootedValue(pluginStateSnapshots.secretsPath, args)))
-    .run().changes;
-  changes += transaction
-    .update(pluginStateSnapshots)
-    .set({
-      registrationPath: rerootedValue(
-        pluginStateSnapshots.registrationPath,
-        args,
-      ),
-    })
-    .where(
-      isNotNull(rerootedValue(pluginStateSnapshots.registrationPath, args)),
-    )
-    .run().changes;
-  return changes;
-}
-
-function rerootMarketplaceColumns(
-  transaction: DbTransaction,
-  args: RerootServerOwnedPathsArgs,
-): number {
-  return transaction
-    .update(pluginMarketplaces)
-    .set({ manifestUrl: rerootedValue(pluginMarketplaces.manifestUrl, args) })
-    .where(
-      and(
-        eq(pluginMarketplaces.sourceKind, "path"),
-        isNotNull(rerootedValue(pluginMarketplaces.manifestUrl, args)),
-      ),
-    )
-    .run().changes;
 }
 
 export function rerootServerOwnedPluginPaths(
   db: DbConnection,
   args: RerootServerOwnedPathsArgs,
 ): RerootServerOwnedPathsResult {
-  if (args.fromRoot === args.toRoot) {
+  const plugin = { table: installedPlugins, key: installedPlugins.id };
+  const artifact = { table: pluginArtifacts, key: pluginArtifacts.id };
+  const snapshot = { table: pluginStateSnapshots, key: pluginStateSnapshots.id };
+  return db.transaction((transaction) => {
+    const rerootColumns = (columns: readonly PathColumn[]) =>
+      rerootPathColumns(transaction, columns, args.fromRoot, args.reroot);
     return {
-      pluginArtifacts: 0,
-      pluginMarketplaces: 0,
-      pluginStateSnapshots: 0,
-      plugins: 0,
+      plugins: rerootColumns([
+        { ...plugin, column: installedPlugins.rootDir },
+        { ...plugin, column: installedPlugins.sourcePath },
+      ]),
+      pluginArtifacts: rerootColumns([
+        { ...artifact, column: pluginArtifacts.path },
+        { ...artifact, column: pluginArtifacts.gitCheckoutRoot },
+      ]),
+      pluginStateSnapshots: rerootColumns([
+        { ...snapshot, column: pluginStateSnapshots.snapshotPath },
+        { ...snapshot, column: pluginStateSnapshots.statePath },
+        { ...snapshot, column: pluginStateSnapshots.databasePath },
+        { ...snapshot, column: pluginStateSnapshots.secretsPath },
+        { ...snapshot, column: pluginStateSnapshots.registrationPath },
+      ]),
+      pluginMarketplaces: rerootColumns([
+        {
+          table: pluginMarketplaces,
+          key: pluginMarketplaces.name,
+          column: pluginMarketplaces.manifestUrl,
+          where: eq(pluginMarketplaces.sourceKind, "path"),
+        },
+      ]),
     };
-  }
-  return db.transaction((transaction) => ({
-    plugins: rerootPluginColumns(transaction, args),
-    pluginArtifacts: rerootArtifactColumns(transaction, args),
-    pluginStateSnapshots: rerootSnapshotColumns(transaction, args),
-    pluginMarketplaces: rerootMarketplaceColumns(transaction, args),
-  }));
+  });
 }
 
 export function swapServerHostRoles(
