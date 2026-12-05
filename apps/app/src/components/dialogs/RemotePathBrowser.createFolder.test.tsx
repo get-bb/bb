@@ -41,10 +41,22 @@ function listing(path: string, entries: string[]): HostDirectoryListing {
 }
 
 const ENTRY_TEST_ROW_HEIGHT_PX = 28;
+const ENTRY_TEST_VIEWPORT_HEIGHT_PX = 224;
 beforeEach(() => {
+  // The virtualizer measures rows by their offsetHeight and the scroll
+  // viewport by its clientHeight (the area inside borders and scrollbars).
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
     function (this: HTMLElement) {
-      return this.tagName === "LI" ? ENTRY_TEST_ROW_HEIGHT_PX : 224;
+      return this.tagName === "LI"
+        ? ENTRY_TEST_ROW_HEIGHT_PX
+        : ENTRY_TEST_VIEWPORT_HEIGHT_PX;
+    },
+  );
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(
+    function (this: Element) {
+      return this.tagName === "LI"
+        ? ENTRY_TEST_ROW_HEIGHT_PX
+        : ENTRY_TEST_VIEWPORT_HEIGHT_PX;
     },
   );
 });

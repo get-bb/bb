@@ -40,7 +40,7 @@
     "@bb/server-contract": "workspace:*",
     "@bb/shared-ui": "workspace:*",
     "@bb/thread-view": "workspace:*",
-    "@tanstack/react-virtual": "3.14.20",
+    "@tanstack/react-virtual": "3.14.32",
     "bb-environment-provider-host": "workspace:*",
     "mime-types": "^3.0.2",
     "picomatch": "^4.0.7",
