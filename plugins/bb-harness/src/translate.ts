@@ -1,4 +1,7 @@
-import type { ThreadDelta } from "@get-bb/plugin-sdk/provider-bridge";
+import {
+  experimental_COMPACTION_PRESENTATION as COMPACTION_PRESENTATION,
+  type ThreadDelta,
+} from "@get-bb/plugin-sdk/provider-bridge";
 import type { NestedCallsOfConversation } from "./nested-calls.js";
 
 type DeltaOf<Kind extends ThreadDelta["kind"]> = Extract<
@@ -115,6 +118,26 @@ export function withoutHarnessBlock(
 }
 
 export const STEER_ENTRY_KIND = "bb.steer";
+export const COMPACTION_ENTRY_KIND = "pi.compaction";
+
+export function compactionOpened(): ThreadDelta {
+  return {
+    kind: "item.open",
+    key: { channel: "compaction" },
+    item: { type: "compaction" },
+    presentation: COMPACTION_PRESENTATION,
+  };
+}
+
+export function compactionClosed(status: ItemStatus): ThreadDelta {
+  return {
+    kind: "item.close",
+    key: { channel: "compaction" },
+    status,
+    item: { type: "compaction" },
+    presentation: COMPACTION_PRESENTATION,
+  };
+}
 
 export interface SteerEntryData {
   requestId?: string;
@@ -168,6 +191,7 @@ export interface RunView {
   entries: readonly TranscriptEntry[];
   live: {
     run?: { taskId: number };
+    compactions?: readonly { taskId: number; blocking: boolean }[];
     generation?: { message?: TranscriptMessage };
     tools?: readonly LiveToolSlot[];
     nestedTools?: readonly LiveNestedSlot[];
@@ -323,6 +347,7 @@ export class RunTranslator {
   readonly #acceptedSteers = new Set<string>();
   #opened = false;
   #finished = false;
+  #compacting = false;
   #lastUsage: TranscriptUsage | null = null;
 
   constructor(args: RunTranslatorArgs) {
@@ -348,6 +373,13 @@ export class RunTranslator {
       }
       this.#seenEntries.add(entry.id);
       this.#entry(entry, view, out);
+    }
+    if (
+      !this.#compacting &&
+      view.live.compactions?.some((compaction) => compaction.blocking) === true
+    ) {
+      this.#compacting = true;
+      out.push(compactionOpened());
     }
     const partial = view.live.generation?.message;
     const generationTask = view.live.run?.taskId;
@@ -393,6 +425,14 @@ export class RunTranslator {
         }),
         status: outcome.status === "interrupted" ? "interrupted" : "failed",
       });
+    }
+    if (this.#compacting) {
+      this.#compacting = false;
+      out.push(
+        compactionClosed(
+          outcome.status === "interrupted" ? "interrupted" : "failed",
+        ),
+      );
     }
     for (const waiting of view.waiting ?? []) {
       this.#steer(steerRequestIdOf(waiting.entry), out);
@@ -459,6 +499,14 @@ export class RunTranslator {
 
   #entry(entry: TranscriptEntry, view: RunView, out: ThreadDelta[]): void {
     this.#steer(steerRequestIdOf(entry), out);
+    if (entry.kind === COMPACTION_ENTRY_KIND) {
+      if (this.#compacting) {
+        this.#compacting = false;
+        out.push(compactionClosed("completed"));
+      }
+      out.push({ kind: "context.compacted" });
+      return;
+    }
     const message = entry.model?.[0];
     if (message === undefined) {
       return;

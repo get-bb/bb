@@ -1,3 +1,4 @@
+import type { Context } from "@earendil-works/chord/context";
 import type { ImageContent, Message, TextContent } from "@earendil-works/pi-ai";
 import type { Models } from "@earendil-works/pi-ai/models";
 import {
@@ -5,6 +6,7 @@ import {
   GenerationTask,
   hook,
   type ConversationId,
+  type HookApi,
   type HookRegistration,
   type ModelRef,
   type UserInput,
@@ -77,6 +79,11 @@ export interface ConversationAttachments {
 
 export interface Attachments extends ConversationAttachments {
   hook: HookRegistration;
+  shape(
+    messages: readonly Message[],
+    api: Pick<HookApi, "conversationId" | "models" | "snapshot">,
+    context: Context,
+  ): Promise<readonly Message[]>;
   use(host: BridgeHost): void;
   messageFor(params: TurnStartParams, model: ModelRef): Promise<MessageOf>;
 }
@@ -501,6 +508,18 @@ export function createAttachments(args: AttachmentsArgs): Attachments {
     return readFor(threadId, request);
   }
 
+  const shape: Attachments["shape"] = async (messages, api, context) => {
+    if (found(messages).length === 0) {
+      return messages;
+    }
+    const agent = await api.snapshot(AgentDoc, api.conversationId, context);
+    return shapeRequest(messages, {
+      sees: seesPictures(api.models, agent?.model),
+      ...(args.limits === undefined ? {} : { limits: args.limits }),
+      read: async (path) => (await read(api.conversationId, { path })).bytes,
+    });
+  };
+
   return {
     read,
 
@@ -508,18 +527,11 @@ export function createAttachments(args: AttachmentsArgs): Attachments {
       host = next;
     },
 
+    shape,
+
     hook: hook(GenerationTask, {
       beforeRequest: async ({ messages }, api, context) => {
-        if (found(messages).length === 0) {
-          return undefined;
-        }
-        const agent = await api.snapshot(AgentDoc, api.conversationId, context);
-        const shaped = await shapeRequest(messages, {
-          sees: seesPictures(api.models, agent?.model),
-          ...(args.limits === undefined ? {} : { limits: args.limits }),
-          read: async (path) =>
-            (await read(api.conversationId, { path })).bytes,
-        });
+        const shaped = await shape(messages, api, context);
         return shaped === messages ? undefined : { messages: shaped };
       },
     }),

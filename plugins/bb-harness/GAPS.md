@@ -14,6 +14,7 @@ when it ships.
 | A first run against a real model provider (sign-in, a request, token renewal) | not done; every proof so far used a stand-in |
 | A real model reading a picture, searching the web, describing a script        | not done                                     |
 | A thread making a machine with a real machine provider                        | not done; proven with stand-in providers     |
+| A compaction at rest reading its thread from a real provider's cache          | not done; proven with the stand-in's cache   |
 
 ## Follow-ups
 
@@ -38,9 +39,24 @@ Agreed as later work, in rough order of value.
   can start a command, carry on, and be told when it ends. The machine side already keeps a
   command running without the server (`src/command-runner.ts`, `src/command-store.ts`), so this
   is mostly a tool and a wake.
-- **Compaction at rest.** Only the threshold is ported (400,000 tokens on a window of 1M or
-  more, `src/compact-at.ts`). Do Code also summarises a large thread about ten minutes after it
-  goes quiet, while the provider's cache is still warm. Compaction on request is missing too.
+- **Compaction: what is left.** Compaction at rest, from the cache near the window, and on
+  request are built (`src/idle-compaction.ts`, README "Compaction"). Not built:
+  - A compaction asked for that a server restart cuts off is stopped and its turn is reported
+    lost; it is not carried on. One at rest is carried on.
+  - Do Code also waits while someone has the thread open, and leaves a thread its owner put
+    away. bb harness waits on neither: it leaves an archived thread, and looks only at whether
+    the thread is at rest.
+  - bb's timeline shows one compaction notice a turn. A thread compacted at rest after a turn
+    that already showed one (its own threshold compaction) stores the second
+    `thread/compacted` and shows nothing new.
+  - The context size shown after a compaction is an estimate until the next answer. The
+    compaction a run waits for shows "Compacting context" while it runs; one at rest shows only
+    its end, and a failed one shows nothing (it is logged and kept on record).
+  - The record of each cached summary (what it read from the cache, what it cost, what the next
+    request read) is kept in the harness file, twenty a thread, and logged; nothing in bb
+    shows it.
+  - bb's offer to compact a thread whose cache has run out is not made for these threads: the
+    provider does not report how long its cache lasts (`promptCacheTtlMs`).
 - **Web search: what is left.** `web_search` is built (`src/web-search.ts`). Not built: reading
   one page the agent names (a fetch tool); searching with an API key sign-in to OpenAI or
   Anthropic (only their subscriptions, as in Do Code; it would take a route per provider for its
@@ -136,6 +152,11 @@ Agreed as later work, in rough order of value.
 
 - Whether Exa's free search is the last resort by default, as built: it sends the query to a
   third party with no account.
+- Compaction at rest is on by default at Do Code's 250,000 tokens, and while it is on every
+  request asks the provider for its long cache (an hour at Anthropic, where writing to it costs
+  more than to the five-minute one). Setting it to 0 turns both off. Whether on is the right
+  default.
+- Whether a thread someone has open should wait to be compacted at rest, as in Do Code.
 - Whether a search may use an API key sign-in to OpenAI or Anthropic (see web search above).
 - Whether a script's SDK calls, and the threads an agent starts, are attributed to the thread
   and not to the plugin (a generic caller-thread header, about 30 core lines).

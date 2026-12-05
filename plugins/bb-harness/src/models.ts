@@ -358,7 +358,10 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
 
     contextWindowOf(ref) {
       if (ref.provider === ECHO_PROVIDER) {
-        return ECHO_CONTEXT_WINDOW;
+        return (
+          inner.getModel(ref.provider, ref.modelId)?.contextWindow ??
+          ECHO_CONTEXT_WINDOW
+        );
       }
       sync();
       return inner.getModel(ref.provider, ref.modelId)?.contextWindow ?? null;

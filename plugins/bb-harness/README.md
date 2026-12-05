@@ -65,6 +65,59 @@ A script's row is titled with the `description` the model gives the
 80 characters shown). A script without one is titled from a leading `//`
 comment, else "Running script".
 
+## Compaction
+
+A long thread is summarized so that it keeps fitting its model's window and
+stops paying for everything it has ever read. The summary takes the place of
+the older messages; the newest stay as they are. There are three occasions:
+
+- Near the window. pi-durable compacts a thread as its requests come close to
+  the model's window, and on a window of 1M tokens or more already at 400,000
+  (`src/compact-at.ts`). A turn that has to wait for it shows "Compacting
+  context" meanwhile.
+- At rest. About ten minutes after a thread's last answer, if that answer's
+  request was at least as large as the plugin setting "Compact a resting
+  thread above this many tokens" (250,000 by default, and never more than 70%
+  of the model's window), the thread is summarized while the provider still
+  has it in its cache. The summary is asked for the way the thread's own
+  requests are made (the same messages, session and cache retention, with one
+  more message at the end), so everything before that message is read from the
+  cache instead of being paid for in full. The next message then starts from a
+  small context.
+- On request. `/compact` in the composer, `bb thread compact`,
+  `bb thread tell --compact-first`, and the SDK's `threads.compact` and
+  `compactFirst` all reach it through bb's own compaction: a turn of its own
+  that ends when the summary is in place, or says that there was nothing to
+  compact yet.
+
+At rest means: the thread is idle, has no message waiting to be sent, no
+question or approval open, and no background task running. A thread that is
+not at rest is looked at again every two minutes until its cache is about to
+run out, and then left to the next answer. An archived thread is left alone.
+The time a thread is to be looked at is kept in `harness.sqlite`, so a server
+restart in between changes nothing, and a compaction the restart cut off is
+carried on.
+
+It is done only where the model keeps a long cache: an hour for Claude from
+Anthropic or through OpenRouter, a day for GPT-5 and GPT-4.1 from OpenAI or
+through OpenRouter, and what any other model states if that is at least an
+hour. While the setting is above 0, every request of every thread asks for
+that long cache. With such a model and a cache still warm, the compaction near
+the window and the one on request are summarized from the cache the same way;
+otherwise pi-durable's own summarizer writes them.
+
+When the cached summary fails (the provider fails, or what comes back is not a
+summary), a thread at rest is left as it is and is not asked again for an
+hour; near the window and on request, pi-durable's summarizer takes over.
+
+A compaction shows in the timeline as bb's "Context compacted" notice, as with
+other providers. One at rest is attached to the thread's last turn: the thread
+is not shown as working and is not marked unread.
+
+Setting the number to 0 turns compaction at rest off, and with it the long
+cache and the summaries from the cache; pi-durable's own compaction near the
+window stays.
+
 ## What lives here
 
 - `server.ts`: the plugin's server entry. It reads the experiment, then
@@ -82,6 +135,8 @@ comment, else "Running script".
 - `src/system-prompt.ts`: what the agent is told, one text per tool mode.
 - `src/translate.ts`: pi-durable's conversation entries become bb's thread
   deltas.
+- `src/idle-compaction.ts`, `src/compact-at.ts`: compaction at rest and from
+  the cache, and the size at which a large window is compacted.
 - `src/plugin-tools.ts`, `src/attachments.ts`, `src/code-mode.ts`,
   `src/bb-tool.ts`, `src/skill-tool.ts`: other plugins' tools, pictures and
   files, scripts, the bb SDK tool and skills.
