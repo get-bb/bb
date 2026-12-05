@@ -34,7 +34,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  PNPM_VERSION: 10.34.9
+  PNPM_VERSION: 12.26.0
   NODE_VERSION: 22.x
   MAESTRO_VERSION: 2.8.0
   # sha256 of the cli-${MAESTRO_VERSION} maestro.zip release asset. Maestro

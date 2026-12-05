@@ -16,6 +16,7 @@ import {
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
+import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import { describe, expect, it } from "vitest";
 import {
@@ -135,13 +136,11 @@ const desktopPackageJsonSchema = z
   })
   .passthrough();
 
-const workspacePackageJsonSchema = z
+const pnpmWorkspaceSchema = z
   .object({
-    pnpm: z.object({
-      supportedArchitectures: z.object({
-        cpu: z.array(z.string().min(1)),
-        os: z.array(z.string().min(1)),
-      }),
+    supportedArchitectures: z.object({
+      cpu: z.array(z.string().min(1)),
+      os: z.array(z.string().min(1)),
     }),
   })
   .passthrough();
@@ -366,15 +365,13 @@ describe("electron-builder signing config", () => {
   });
 
   it("installs native plugin build packages for arm64 and x64", async () => {
-    const packageJsonText = await readFile(
-      resolve(desktopPackageRoot, "..", "..", "package.json"),
+    const workspaceText = await readFile(
+      resolve(desktopPackageRoot, "..", "..", "pnpm-workspace.yaml"),
       "utf8",
     );
-    const packageJson = workspacePackageJsonSchema.parse(
-      JSON.parse(packageJsonText),
-    );
+    const workspace = pnpmWorkspaceSchema.parse(parseYaml(workspaceText));
 
-    expect(packageJson.pnpm.supportedArchitectures).toEqual({
+    expect(workspace.supportedArchitectures).toEqual({
       cpu: ["arm64", "x64"],
       os: ["current"],
     });

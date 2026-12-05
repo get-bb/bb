@@ -27,7 +27,7 @@ on:
 
 env:
   NODE_VERSION: "22.x"
-  PNPM_VERSION: "10.34.9"
+  PNPM_VERSION: "12.26.0"
 
 permissions:
   contents: read
