@@ -130,6 +130,7 @@ it("keeps new thread footer controls separate at phone widths", async () => {
         }
       }
     }
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     expect(problems).toEqual([]);
   } finally {
     try {

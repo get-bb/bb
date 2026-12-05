@@ -385,9 +385,10 @@
 
     /*
      * Shorten the project name before the footer wraps. The context group
-     * keeps a 13rem minimum, so the agent controls move to their own line
-     * only when it cannot fit beside them. No footer control may shrink
-     * narrower than its icon and chevron.
+     * keeps an 11rem minimum, just over its buttons' minimums, so the agent
+     * controls move to their own line only when the context buttons cannot
+     * fit beside them. No footer button may shrink narrower than its icon
+     * and chevron.
      */
     [data-new-thread-footer] button {
       min-inline-size: 2.75rem !important;
