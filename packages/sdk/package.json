@@ -63,7 +63,7 @@
     "@bb/host-daemon-contract": "workspace:*",
     "@bb/server-contract": "workspace:*",
     "@bb/templates": "workspace:*",
-    "ws": "^8.22.1",
+    "ws": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

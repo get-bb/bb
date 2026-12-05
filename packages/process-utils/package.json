@@ -24,7 +24,7 @@
     "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "cross-spawn": "^7.0.6",
+    "cross-spawn": "^7.1.2",
     "execa": "9.6.1",
     "npm": "11.21.2",
     "which-command": "0.1.0"
