@@ -59,6 +59,7 @@ beforeEach(() => {
   answer = () => json(200, { ok: true });
   vi.stubGlobal("location", { href: "http://frame.test/" });
   vi.stubGlobal("window", {
+    addEventListener: vi.fn(),
     parent: {
       postMessage: (
         _message: unknown,

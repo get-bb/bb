@@ -247,6 +247,13 @@ describe("threads as Agents has them", () => {
     expect((await bea.subscribe(theirs.events, `thread/${id}`)).status).toBe(
       403,
     );
+    // Home uses the same readable directory, even though its caller is box, not Agents.
+    expect(
+      (await ada.person.call("POST", "/shell/items/agents")).body.items,
+    ).toContainEqual(expect.objectContaining({ path: `/${id}` }));
+    expect(
+      (await bea.person.call("POST", "/shell/items/agents")).body.items,
+    ).not.toContainEqual(expect.objectContaining({ path: `/${id}` }));
     // What is said in it now is Ada's alone.
     const mine = await ada.follow(id);
     await ada.ok("threads.send", {

@@ -269,16 +269,22 @@ for (const engine of engines) {
       await settled();
     });
 
-    test("opens its settings from the palette, and walks Back and Forward without a reload", async () => {
+    test("opens workspace search from the frame, and walks Back and Forward without a reload", async () => {
       const frameDocument = await appFrame().evaluate(
         () => performance.timeOrigin,
       );
-      // Agents' own settings are reached from its palette (and by their addresses).
+      // Ctrl K belongs to the workspace, including while this frame has focus.
       await app()
         .getByRole("navigation", { name: "Inbox" })
         .click({ position: { x: 5, y: 5 } });
       await page.keyboard.press("ControlOrMeta+k");
-      await app().getByText("Open settings", { exact: true }).click();
+      await page
+        .getByRole("combobox", { name: "Search apps, threads and computers" })
+        .waitFor();
+      await page.keyboard.press("Escape");
+      await app()
+        .locator("[data-sidebar-footer] a[data-sidebar-settings]")
+        .click();
       await expect
         .poll(() => new URL(page.url()).pathname)
         .toBe("/a/agents/settings/general");

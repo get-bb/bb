@@ -34,7 +34,7 @@ import {
 } from "./personal-tokens.ts";
 import { Settings } from "./settings.ts";
 
-/** A frame's caller: a member, signed in, in one app's frame. */
+/** A frame's caller: a member in signed-in browser UI: an app's frame or the shell's item query. */
 export interface FrameCaller {
   readonly via: "browser";
   readonly member: Member;
@@ -114,19 +114,19 @@ export const byToken = (caller: Caller): caller is TokenCaller =>
   caller.via === "agent" || caller.via === "personal";
 
 /**
- * What a person's own token reaches: every API, as the platform's own app would with
- * `"uses": ["*"]` (it has no `uses` of its own, and never calls).
+ * What a caller through box reaches: every API, as the platform's own app would with
+ * `"uses": ["*"]` (it has no manifest of its own).
  */
-const personalReach: App = { ...platformApp, uses: [everyApi] };
+const boxReach: App = { ...platformApp, uses: [everyApi] };
 
 /**
  * The app whose `uses` is the reach of a caller that came through `appId` (`mayUseApi`): `box`
- * is a person's own token (nothing else calls as `box`: it has no page and no backend).
+ * is a person's own token or Home reading an app's declared item query.
  */
 export const reachOf = (
   appId: string,
   byId: (id: string) => App | undefined,
-): App | undefined => (appId === boxAppId ? personalReach : byId(appId));
+): App | undefined => (appId === boxAppId ? boxReach : byId(appId));
 
 /** What may be used: an operation, a topic or a raw route. */
 export interface Usable {

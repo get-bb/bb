@@ -45,6 +45,7 @@ import { OpError } from "@bb-box/agents-plugin";
 import type { Member } from "@bb-box/agents-server";
 import { createNodeDeployment } from "@bb-box/agents-server/node";
 import { injectHtmlRenderBootstrap } from "@bb-box/agents-shared/htmlRender";
+import type { ThreadSummary } from "@bb-box/agents-protocol";
 import { servedNames } from "./api.ts";
 import { machinesApi } from "../../machines/src/api.ts";
 import { machinesAppPlugin } from "./machines.ts";
@@ -220,6 +221,27 @@ const handlers = Object.fromEntries(
         .catch(declared),
   ]),
 );
+
+// Use the same member-scoped thread directory as the app, not a platform-wide index.
+handlers["items.list"] = async (_, caller) => {
+  const pages = await Promise.all(
+    [false, true].map((archived) =>
+      deployment
+        .call(memberOf(caller), "threads.list", { scope: "all", archived })
+        .catch(declared),
+    ),
+  );
+  return {
+    items: pages.flatMap((page) =>
+      (page as { threads: ThreadSummary[] }).threads.map((thread) => ({
+        label: thread.title,
+        detail: thread.ownerName ?? "",
+        path: `/${thread.id}`,
+        updatedAt: thread.updatedAt,
+      })),
+    ),
+  };
+};
 
 /**
  * Each member the platform removed is taken out, followed from a cursor kept with the data ("0"

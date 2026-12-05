@@ -1,5 +1,6 @@
 {
   "name": "app.bb.machines",
+  "description": "The computers threads run commands on, the server’s own among them.",
   "permissions": {
     "use": {
       "title": "Use computers",
@@ -8,6 +9,50 @@
     }
   },
   "operations": {
+    "items.list": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "label",
+                "path",
+                "updatedAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "errors": []
+    },
     "list": {
       "kind": "query",
       "visibility": "public",

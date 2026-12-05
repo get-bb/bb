@@ -228,7 +228,7 @@ test("a data folder from before GitHub takes it at the next start: the column it
   expect((await back.signIn("ada@example.com")).status).toBe(200);
   account("ada-later");
   expect((await trip(back, "ada-later", "link")).location).toBe(
-    `${again.url}/settings`,
+    `${again.url}/settings/sign-in`,
   );
   expect((await back.call("GET", "/shell/ways-in")).body).toMatchObject({
     password: true,
@@ -461,7 +461,7 @@ describe("who a person is", () => {
     const eli = new Person(platform.url);
     await eli.signUp("Eli", "eli@example.com", { invitation });
     expect((await trip(eli, "unverified", "link")).location).toBe(
-      `${platform.url}/settings`,
+      `${platform.url}/settings/sign-in`,
     );
     const elsewhere = new Person(platform.url);
     expect((await trip(elsewhere, "unverified")).location).toBe(
@@ -489,7 +489,7 @@ describe("Settings", () => {
         .status,
     ).toBe(401);
     expect((await trip(ada, "ada-gh", "link")).location).toBe(
-      `${platform.url}/settings`,
+      `${platform.url}/settings/sign-in`,
     );
     expect((await ada.call("GET", "/shell/ways-in")).body).toMatchObject({
       password: true,
@@ -508,7 +508,7 @@ describe("Settings", () => {
     const bea = new Person(platform.url);
     await bea.signUp("Bea", "bea@example.com", { invitation });
     expect((await trip(bea, "ada-gh", "link")).location).toBe(
-      `${platform.url}/settings?github=github_taken`,
+      `${platform.url}/settings/sign-in?github=github_taken`,
     );
     expect((await bea.call("GET", "/shell/ways-in")).body.github).toBeNull();
 

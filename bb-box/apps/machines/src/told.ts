@@ -48,6 +48,11 @@ export const tell = (
   before: Promise<ReadonlySet<string>> = Promise.resolve(new Set()),
 ) =>
   void (async () => {
+    store.run(
+      "update machine set changed_at = ? where id = ?",
+      Date.now(),
+      machine,
+    );
     const now = await seers(store, store.machine(machine));
     const then = await before;
     const told = [

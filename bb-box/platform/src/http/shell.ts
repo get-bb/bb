@@ -59,6 +59,8 @@ import {
 } from "effect/http";
 import { randomBytes } from "node:crypto";
 import { type App, Apps, usableServers } from "../apps.ts";
+import { Calls } from "../calls.ts";
+import { boxAppId } from "../box/api.ts";
 import { Installs } from "../installs.ts";
 import { Auth } from "../auth.ts";
 import {
@@ -91,6 +93,7 @@ export const ShellRoutes = HttpRouter.use((router) =>
     const auth = yield* Auth;
     const members = yield* Members;
     const apps = yield* Apps;
+    const calls = yield* Calls;
     const installs = yield* Installs;
     const keys = yield* Keys;
     const settings = yield* Settings;
@@ -184,6 +187,30 @@ export const ShellRoutes = HttpRouter.use((router) =>
       Effect.succeed({ me: view(member), workspace: members.workspace() }),
     );
 
+    // No operation, arguments or member supplied by the page. The normal router checks the
+    // member's permission and signs the caller for this one public query.
+    yield* route("POST", "/shell/items/:id", (member, request, sessionId) =>
+      Effect.gen(function* () {
+        const { id } = yield* HttpRouter.params;
+        const app = apps.byId(id ?? "");
+        if (!app?.api || !app.itemQuery)
+          return yield* notFound("This app does not list workspace items.");
+        const result = yield* calls.call(
+          { via: "browser", appId: boxAppId, member, sessionId },
+          app.api.name,
+          app.itemQuery,
+          () =>
+            Effect.succeed({
+              value: {},
+              bytes: new TextEncoder().encode("{}"),
+            }),
+        );
+        yield* signedIn(request);
+        return HttpServerResponse.jsonUnsafe(result.body, {
+          status: result.status,
+        });
+      }),
+    );
     yield* route("GET", "/shell/ways-in", (member) =>
       Effect.sync(() => ({
         ...auth.waysIn(member.id),
@@ -298,6 +325,10 @@ export const ShellRoutes = HttpRouter.use((router) =>
               id: app.id,
               name: app.name,
               ...(app.icon === undefined ? {} : { icon: `/icons/${app.id}` }),
+              ...(app.api?.description
+                ? { description: app.api.description }
+                : {}),
+              ...(app.itemQuery === undefined ? {} : { hasItems: true }),
               version: app.version,
             })),
           version: apps.version(),

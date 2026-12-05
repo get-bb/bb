@@ -120,6 +120,21 @@ describe("Machines", () => {
       readOnly: false,
       home,
     });
+    // Home is browser UI as box, not Machines' own frame. Its only route lists the
+    // signed-in member's items and cannot be turned into a pairing or command call.
+    expect(
+      (await ada.call("POST", "/shell/items/machines")).body.items,
+    ).toContainEqual(expect.objectContaining({ label: server.name }));
+    expect(
+      (await bea.call("POST", "/shell/items/machines")).body.items,
+    ).not.toContainEqual(expect.objectContaining({ label: server.name }));
+    expect(
+      (
+        await ada.call("POST", "/shell/items/machines", {
+          operation: "pairing.confirm",
+        })
+      ).body.items,
+    ).toBeDefined();
     await exercise(viaAda, server);
 
     // A page lists computers, and is refused commands, files and jobs: they go through its app.

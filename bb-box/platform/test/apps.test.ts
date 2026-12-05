@@ -1,7 +1,7 @@
 /** Loading apps and the schema language (docs/protocol/1-manifest.md). */
 import { catalogOf } from "@bb-box/app-kit";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { helloApi } from "../../apps/hello/src/api.ts";
 import { loadApps } from "../src/apps.ts";
@@ -24,6 +24,7 @@ const oneApp = (files: Record<string, unknown>) => {
   const dir = join(tempDir("app"), "apps");
   mkdirSync(join(dir, "x"), { recursive: true });
   for (const [name, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, "x", name)), { recursive: true });
     writeFileSync(
       join(dir, "x", name),
       typeof content === "string" ? content : JSON.stringify(content),
@@ -68,6 +69,23 @@ describe("loading", () => {
       'bad-apps/bad-manifest/app.json: "id" must be lowercase letters, digits and "-".',
       'bad-apps/bad-schema/api.json: operations.send.input.properties.email has "format", which the schema language does not have.',
     ]);
+  });
+
+  test("Home names only a public query of this app", () => {
+    for (const op of [{}, { visibility: "private" }, { kind: "mutation" }]) {
+      const files = catalog(op);
+      const { apps, refused } = oneApp({
+        ...files,
+        "app.json": {
+          ...files["app.json"],
+          frontend: { dir: "public" },
+          itemQuery: "go",
+        },
+        "public/index.html": "App",
+      });
+      if (Object.keys(op).length === 0) expect(apps[0]?.itemQuery).toBe("go");
+      else expect(refused[0]).toContain("must name a public query");
+    }
   });
 
   test("more ways a catalog is refused", () => {

@@ -202,8 +202,8 @@ describe.runIf(engines.includes("chromium"))(
         .getByText("An MCP client asks to connect. Sign in to answer it.")
         .waitFor();
       expect(new URL(page.url()).pathname).toMatch(/^\/approve\//);
-      await page.getByPlaceholder("Email").fill("ada@example.com");
-      await page.getByPlaceholder("Password").fill("correct horse");
+      await page.getByLabel("Email").fill("ada@example.com");
+      await page.getByLabel("Password").fill("correct horse");
       await page.getByRole("button", { name: "Sign in" }).click();
       await page
         .getByRole("heading", { name: "Connect SDK client?" })
@@ -250,7 +250,7 @@ describe.runIf(engines.includes("chromium"))(
       expect(provider.saved!.refresh_token).not.toBe(before.refresh_token);
 
       // In Settings: its name, where it goes back, when approved, used today; ended there.
-      await page.goto(`${platform.url}/settings`);
+      await page.goto(`${platform.url}/settings/mcp-clients`);
       const section = page.getByRole("region", { name: "MCP clients" });
       const row = section.locator("[data-client-row]");
       await row.getByText("SDK client", { exact: true }).waitFor();
@@ -335,7 +335,7 @@ describe.runIf(engines.includes("chromium"))(
           .getByRole("button", { name: "Continue with GitHub" })
           .click();
         await setup.getByRole("link", { name: "Authorize" }).click();
-        await setup.getByRole("region", { name: "Members" }).waitFor();
+        await setup.getByRole("heading", { name: "Recent" }).waitFor();
 
         const back = await listenForCode();
         open.push(back.close);

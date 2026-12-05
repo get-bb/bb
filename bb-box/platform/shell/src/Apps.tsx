@@ -10,19 +10,23 @@
  * `/shell/apps`), so a change made elsewhere shows without a reload, and after each change made
  * here. Sentences from the platform are shown as they are.
  */
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { UploadIcon } from "./icons.tsx";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { List } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import {
+  AppCard,
+  CardGrid,
   ConfirmDialog,
   EmptyRow,
   Group,
   ListRow,
   Mark,
   Refusal,
-  Row,
   Section,
   TaskDialog,
   UnderRow,
@@ -43,7 +47,6 @@ import {
   type Me,
   type VersionInfo,
 } from "./api.ts";
-import { usePhone } from "./Rail.tsx";
 
 const messageOf = (failure: unknown) =>
   failure instanceof Error ? failure.message : "Something went wrong.";
@@ -139,7 +142,10 @@ export function AppsSection({
     { app: InstalledApp; along: string[] } | undefined
   >(undefined);
   const [deleting, setDeleting] = useState<InstalledApp | undefined>(undefined);
-  const phone = usePhone();
+
+  const [query, setQuery] = useState("");
+  const matches = (app: InstalledApp) =>
+    app.name.toLowerCase().includes(query.trim().toLowerCase());
 
   const signedOutOn = useCallback(
     (failure: unknown) => {
@@ -233,22 +239,6 @@ export function AppsSection({
     given: ReadonlyArray<Action | false>,
   ) => {
     const list = given.filter((action) => action !== false);
-    if (phone) {
-      return busy !== undefined &&
-        list.every((action) => action.waits !== false)
-        ? {}
-        : {
-            menu: list
-              .filter((action) => busy === undefined || action.waits === false)
-              .map((action) => ({
-                label: action.words,
-                onClick: action.onClick,
-                ...(action.destructive === true
-                  ? { variant: "destructive" as const }
-                  : {}),
-              })),
-          };
-    }
     return {
       end: (
         <>
@@ -282,119 +272,138 @@ export function AppsSection({
       {error !== undefined && (
         <Banner status="error" role="alert" title={error} collapsible={false} />
       )}
+      <Upload
+        query={query}
+        setQuery={setQuery}
+        onDone={refresh}
+        onFailure={signedOutOn}
+      />
       {apps !== undefined && installed.length === 0 && (
         <Group title="Installed">
           <EmptyRow>No apps are installed.</EmptyRow>
         </Group>
       )}
       {installed.length > 0 && (
-        <Group title="Installed" list>
-          {installed.map((app) => {
-            const live = app.versions.find((version) => version.n === app.live);
-            const busy = doing.get(app.id);
-            const refusal = said?.id === app.id && said.version === undefined;
-            return (
-              <ListRow
-                key={app.id}
-                data-app-row={app.id}
-                start={<AppIcon app={app} rail={rail} />}
-                name={app.name}
-                marks={
-                  <>
-                    {busy !== undefined && <Mark>{busy}</Mark>}
-                    {app.problem !== undefined && (
-                      <Mark tone="error">Not running</Mark>
-                    )}
-                    {app.usesEveryApi && <Mark>Uses every API</Mark>}
-                  </>
-                }
-                lines={[
-                  <Line>
-                    Version {app.live}, {cameFrom(live, day) ?? "installed"}
-                  </Line>,
-                  app.problem === undefined ? null : (
-                    <Refusal inline>{app.problem}</Refusal>
-                  ),
-                  refusal ? <Refusal inline>{said.text}</Refusal> : null,
-                ]}
-                {...actions(app, busy, [
-                  {
-                    words: "Versions",
-                    label: `Versions of ${app.name}`,
-                    waits: false,
-                    onClick: () => {
-                      setSaid(undefined);
-                      setVersionsOf(app.id);
-                    },
-                  },
-                  {
-                    words: "Remove",
-                    label: `Remove ${app.name}`,
-                    destructive: true,
-                    onClick: () => {
-                      setSaid(undefined);
-                      setRemoving({ app, along: app.dependents });
-                    },
-                  },
-                ])}
-              />
-            );
-          })}
-        </Group>
+        <div role="region" aria-label="Installed">
+          <CardGrid>
+            {installed.filter(matches).map((app) => {
+              const live = app.versions.find(
+                (version) => version.n === app.live,
+              );
+              const busy = doing.get(app.id);
+              const refusal = said?.id === app.id && said.version === undefined;
+              return (
+                <AppCard
+                  key={app.id}
+                  data-app-row={app.id}
+                  name={app.name}
+                  icon={<AppIcon app={app} rail={rail} />}
+                  headEnd={
+                    <MoreMenu
+                      size="sm"
+                      label={`More actions for ${app.name}`}
+                      items={[
+                        {
+                          label: "Versions",
+                          onClick: () => {
+                            setSaid(undefined);
+                            setVersionsOf(app.id);
+                          },
+                        },
+                        ...(busy
+                          ? []
+                          : [
+                              {
+                                label: "Remove",
+                                variant: "destructive" as const,
+                                onClick: () => {
+                                  setSaid(undefined);
+                                  setRemoving({ app, along: app.dependents });
+                                },
+                              },
+                            ]),
+                      ]}
+                    />
+                  }
+                  description={
+                    rail.find((entry) => entry.id === app.id)?.description ??
+                    "Installed in this workspace."
+                  }
+                  foot={
+                    <>
+                      <Line>
+                        Version {app.live}, {cameFrom(live, day) ?? "installed"}
+                      </Line>
+                      {app.usesEveryApi && <Mark>Uses every API</Mark>}
+                      {busy && <Mark>{busy}</Mark>}
+                      {app.problem && <Refusal inline>{app.problem}</Refusal>}
+                      {refusal && <Refusal inline>{said.text}</Refusal>}
+                    </>
+                  }
+                />
+              );
+            })}
+          </CardGrid>
+        </div>
       )}
 
-      <Upload onDone={refresh} onFailure={signedOutOn} />
-
       {removed.length > 0 && (
-        <Group title="Removed" list>
-          {removed.map((app) => {
-            const busy = doing.get(app.id);
-            const refusal = said?.id === app.id;
-            return (
-              <ListRow
-                key={app.id}
-                data-app-row={app.id}
-                start={<AppIcon app={app} rail={rail} />}
-                name={app.name}
-                marks={busy === undefined ? undefined : <Mark>{busy}</Mark>}
-                lines={[
-                  <Line>
-                    {[
-                      app.comesWithBbBox ? "Came with bb box." : null,
-                      app.dataKept === true ? "Its data is kept." : null,
-                      app.repository === true
-                        ? "Its repository is kept."
-                        : null,
-                    ]
-                      .filter((part) => part !== null)
-                      .join(" ")}
-                  </Line>,
-                  refusal ? <Refusal inline>{said.text}</Refusal> : null,
-                ]}
-                {...actions(app, busy, [
-                  (app.comesWithBbBox || app.repository === true) && {
-                    words: "Install",
-                    label: `Install ${app.name} again`,
-                    loading: busy === "Installing",
-                    onClick: () =>
-                      void change(app.id, "Installing", () =>
-                        api.installAgain(app.id),
-                      ),
-                  },
-                  (app.dataKept === true || app.repository === true) && {
-                    words: "Delete data",
-                    label: `Delete the data of ${app.name}`,
-                    destructive: true,
-                    onClick: () => {
-                      setSaid(undefined);
-                      setDeleting(app);
-                    },
-                  },
-                ])}
-              />
-            );
-          })}
-        </Group>
+        <Section
+          title="Removed"
+          description="Its data is kept until you delete it. Install it again to pick up where it was."
+        >
+          <CardGrid>
+            {removed.filter(matches).map((app) => {
+              const busy = doing.get(app.id);
+              const refusal = said?.id === app.id;
+              return (
+                <AppCard
+                  removed
+                  key={app.id}
+                  data-app-row={app.id}
+                  name={app.name}
+                  icon={<AppIcon app={app} rail={rail} />}
+                  description={
+                    <>
+                      {app.comesWithBbBox && "Came with bb box. "}
+                      {app.dataKept && "Its data is kept."}
+                      {app.repository && " Its repository is kept."}
+                    </>
+                  }
+                  foot={
+                    <>
+                      {busy && <Mark>{busy}</Mark>}
+                      {refusal && <Refusal inline>{said.text}</Refusal>}
+                      {
+                        actions(app, busy, [
+                          (app.comesWithBbBox || app.repository === true) && {
+                            words: "Install",
+                            label: `Install ${app.name} again`,
+                            loading: busy === "Installing",
+                            onClick: () =>
+                              void change(app.id, "Installing", () =>
+                                api.installAgain(app.id),
+                              ),
+                          },
+                          (app.dataKept === true ||
+                            app.repository === true) && {
+                            words: "Delete data",
+                            label: `Delete the data of ${app.name}`,
+                            destructive: true,
+                            onClick: () => {
+                              setSaid(undefined);
+                              setDeleting(app);
+                            },
+                          },
+                        ]).end
+                      }
+                    </>
+                  }
+                />
+              );
+            })}
+          </CardGrid>
+        </Section>
       )}
 
       {open !== undefined && (
@@ -668,9 +677,13 @@ function Versions({
  * the sentence that refused it with what was printed.
  */
 function Upload({
+  query,
+  setQuery,
   onDone,
   onFailure,
 }: {
+  query: string;
+  setQuery: (q: string) => void;
   onDone: () => Promise<unknown>;
   onFailure: (failure: unknown) => void;
 }) {
@@ -715,33 +728,37 @@ function Upload({
   };
 
   return (
-    <Group title="Install">
-      <Row
-        title="Upload an app"
-        description="A .tgz of an app's folder, as npm pack makes it. It is built here if its app.json says how, and goes live once it starts."
-        end={
-          <>
-            <input
-              ref={input}
-              type="file"
-              accept=".tgz,.gz,application/gzip"
-              aria-label="App archive"
-              hidden
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = "";
-                if (file !== undefined) void send(file);
-              }}
-            />
-            <Button
-              size="sm"
-              label="Choose a file"
-              isLoading={sending !== undefined}
-              onClick={() => input.current?.click()}
-            />
-          </>
-        }
-      />
+    <div className="app-upload">
+      <div className="app-toolbar">
+        <TextInput
+          label="Search apps"
+          isLabelHidden
+          placeholder="Search apps..."
+          size="sm"
+          value={query}
+          onChange={setQuery}
+        />
+        <input
+          ref={input}
+          type="file"
+          accept=".tgz,.gz,application/gzip"
+          aria-label="App archive"
+          hidden
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file !== undefined) void send(file);
+          }}
+        />
+        <Button
+          size="sm"
+          label="Upload an app"
+          icon={<UploadIcon />}
+          variant="primary"
+          isLoading={sending !== undefined}
+          onClick={() => input.current?.click()}
+        />
+      </div>
       {sending !== undefined && building === undefined && (
         <UnderRow>
           <Text as="p" type="body" color="secondary">
@@ -774,6 +791,6 @@ function Upload({
           )}
         </UnderRow>
       )}
-    </Group>
+    </div>
   );
 }

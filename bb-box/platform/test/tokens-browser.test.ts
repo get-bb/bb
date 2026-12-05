@@ -35,7 +35,7 @@ describe.runIf(engines.includes("chromium"))("Tokens in Settings", () => {
       await bea.call("POST", "/shell/tokens", { name: "Bea's script" })
     ).body;
     const page = await pageOf(ada, platform.url);
-    await page.goto(`${platform.url}/settings`);
+    await page.goto(`${platform.url}/settings/tokens`);
     const tokens = page.getByRole("region", { name: "Tokens" });
     // The owner sees Bea's, with whose it is.
     await tokens
@@ -120,7 +120,7 @@ describe.runIf(engines.includes("chromium"))("Tokens in Settings", () => {
     // A member sees her own, and no one else's.
     await ada.call("POST", "/shell/tokens", { name: "Ada's other" });
     const member = await pageOf(bea, platform.url);
-    await member.goto(`${platform.url}/settings`);
+    await member.goto(`${platform.url}/settings/tokens`);
     const hers = member.getByRole("region", { name: "Tokens" });
     await hers.locator(`[data-token-row="${beas.id}"]`).waitFor();
     expect(await hers.locator("[data-token-row]").count()).toBe(1);

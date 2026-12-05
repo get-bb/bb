@@ -1,23 +1,26 @@
-import { Card } from "@astryxdesign/core/Card";
 import type { ReactNode } from "react";
-
-/**
- * A page before the workspace, or beside it (sign-in, approving an MCP client): one small card on
- * the body wash, as Agents' sign-in.
- */
 export function CardPage({
   children,
-  width = 400,
+  width = 384,
+  setup = false,
 }: {
   children: ReactNode;
   width?: number;
+  setup?: boolean;
 }) {
+  if (setup)
+    return (
+      <main className="setup">
+        <header>bb box</header>
+        <div className="setup-body">{children}</div>
+      </main>
+    );
   return (
     <main className="card-page">
       <div className="card-page-inner">
-        <Card width="100%" maxWidth={width} padding={6} elevation="low">
+        <div className="entry-card" style={{ maxWidth: width }}>
           {children}
-        </Card>
+        </div>
       </div>
     </main>
   );

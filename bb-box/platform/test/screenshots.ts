@@ -63,9 +63,7 @@ try {
 
   const ada = await context(wide);
   await ada.goto(`${platform.url}/setup/${platform.setupToken}`);
-  await ada
-    .getByRole("heading", { name: "Create the owner account" })
-    .waitFor();
+  await ada.getByRole("heading", { name: "Set up this workspace" }).waitFor();
   await ada.waitForTimeout(300);
   await shot(ada, "1-setup");
   await signUp(ada, "Ada Lovelace", "ada@example.com");
@@ -111,7 +109,9 @@ try {
 
   const members = await context(wide, ada);
   await members.goto(`${platform.url}/settings`);
-  await members.getByRole("button", { name: "Remove Bea Hopper" }).waitFor();
+  await members
+    .getByRole("button", { name: "More actions for Bea Hopper" })
+    .waitFor();
   await members.waitForTimeout(300);
   await shot(members, "5-members");
   await members

@@ -129,6 +129,10 @@ frame is in place, nothing the old one says or loads counts.
 | shell | `theme`             | `theme` (`"light"` or `"dark"`)                          | When the shell changes between light and dark (below)                                                                                                            |
 | shell | `apis`              | `workspaces`, as in `init`                               | When the workspace's apps change (one installed, replaced or removed) and the frame's own app is still the same version (below)                                  |
 
+A frame forwards Ctrl K or Cmd K as `{ "bb": 1, "type": "search" }` over its port,
+after preventing the browser shortcut. The shell opens workspace search; the frame
+receives neither search terms nor results. app-kit's `connect()` handles the key.
+
 `init` carries:
 
 ```json

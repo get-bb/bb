@@ -45,5 +45,6 @@ export type {
   ServeOptions,
 } from "./backend.ts";
 export { addressKey, remoteAddress } from "./address.ts";
+export { workspaceItems, type WorkspaceItem } from "./items.ts";
 export { s } from "./schema.ts";
 export type { Infer, JsonSchema, Schema } from "./schema.ts";

@@ -72,6 +72,7 @@ beforeEach(() => {
   const far = () => Math.floor(Date.now() / 1000) + 3600;
   vi.stubGlobal("location", { href: "http://frame.test/" });
   vi.stubGlobal("window", {
+    addEventListener: vi.fn(),
     parent: {
       postMessage: (
         _message: unknown,

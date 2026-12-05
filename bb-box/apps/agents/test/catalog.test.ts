@@ -26,7 +26,7 @@ describe("Agents' catalog", () => {
 
   it("serves the operations it lists, privately, each with Agents' errors", () => {
     expect(Object.keys(onDisk.operations).sort()).toEqual(
-      SERVED.map(catalogOperationName).sort(),
+      ["items.list", ...SERVED.map(catalogOperationName)].sort(),
     );
     // A name with a "-" is not one a catalog takes: Agents' is written in camel case there.
     expect(onDisk.operations["modelAccess.completeSignIn"]).toMatchObject({
@@ -38,7 +38,9 @@ describe("Agents' catalog", () => {
       visibility: string;
       errors: string[];
     }>(onDisk.operations)) {
-      expect(op.visibility, name).toBe("private");
+      expect(op.visibility, name).toBe(
+        name === "items.list" ? "public" : "private",
+      );
       expect(op.errors, name).toEqual(
         expect.arrayContaining(["NotFound", "Denied", "Invalid"]),
       );

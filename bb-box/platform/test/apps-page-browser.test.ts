@@ -56,7 +56,7 @@ describe.runIf(engines.includes("chromium"))("Apps in Settings", () => {
       shortDeadlines: true,
     });
     const page = await pageOf(ada, platform.url);
-    await page.goto(`${platform.url}/settings`);
+    await page.goto(`${platform.url}/settings/apps`);
     // A mark on the shell's page: a reload would lose it.
     await page.evaluate(() => {
       (window as unknown as { mark: number }).mark = 1;
@@ -96,8 +96,9 @@ describe.runIf(engines.includes("chromium"))("Apps in Settings", () => {
 
     // The first made live again, from its versions.
     await row("notes")
-      .getByRole("button", { name: "Versions of Notes" })
+      .getByRole("button", { name: "More actions for Notes" })
       .click();
+    await page.getByRole("menuitem", { name: "Versions" }).click();
     const versions = page.locator('[data-app-versions="notes"]');
     const version = (n: number) =>
       versions.locator(`[data-version-row="${n}"]`);
@@ -131,8 +132,9 @@ describe.runIf(engines.includes("chromium"))("Apps in Settings", () => {
       .waitFor();
     // Listed among the versions, refused, with the same words.
     await row("notes")
-      .getByRole("button", { name: "Versions of Notes" })
+      .getByRole("button", { name: "More actions for Notes" })
       .click();
+    await page.getByRole("menuitem", { name: "Versions" }).click();
     await version(3).getByText("Refused", { exact: true }).waitFor();
     await version(3).getByText(sentence).waitFor();
     expect(
@@ -171,7 +173,10 @@ describe.runIf(engines.includes("chromium"))("Apps in Settings", () => {
     await row("wall").waitFor();
 
     // Removing notes names both; wall is removed elsewhere before the click: asked again.
-    await row("notes").getByRole("button", { name: "Remove Notes" }).click();
+    await row("notes")
+      .getByRole("button", { name: "More actions for Notes" })
+      .click();
+    await page.getByRole("menuitem", { name: "Remove" }).click();
     const dialog = page.getByRole("alertdialog");
     await dialog
       .getByText("Board and Wall depend on it and are removed with it.", {
@@ -223,7 +228,10 @@ describe.runIf(engines.includes("chromium"))("Apps in Settings", () => {
     expect(existsSync(join(platform.dataDir, "apps/board"))).toBe(true);
 
     // An app that came with bb box: removed, then installed again from the list.
-    await row("drawn").getByRole("button", { name: "Remove Drawn" }).click();
+    await row("drawn")
+      .getByRole("button", { name: "More actions for Drawn" })
+      .click();
+    await page.getByRole("menuitem", { name: "Remove" }).click();
     await dialog
       .getByText("It stops and leaves the rail. Its data is kept", {
         exact: false,
@@ -251,8 +259,8 @@ describe.runIf(engines.includes("chromium"))("Apps in Settings", () => {
 
     // A member: no Apps section, and the new route refuses her.
     const member = await pageOf(bea, platform.url);
-    await member.goto(`${platform.url}/settings`);
-    await member.getByRole("region", { name: "Members" }).waitFor();
+    await member.goto(`${platform.url}/settings/members`);
+    await member.getByRole("region", { name: "People" }).waitFor();
     expect(await member.getByRole("region", { name: "Apps" }).count()).toBe(0);
     expect(await member.getByText("Upload an app").count()).toBe(0);
     const refused = await bea.call("DELETE", "/shell/apps/board/data");
@@ -282,7 +290,7 @@ describe.runIf(engines.includes("chromium"))("Apps in Settings", () => {
     ).trim();
 
     const page = await pageOf(ada, platform.url);
-    await page.goto(`${platform.url}/settings`);
+    await page.goto(`${platform.url}/settings/apps`);
     const apps = page.getByRole("region", { name: "Apps" });
     const row = (id: string) => apps.locator(`[data-app-row="${id}"]`);
     const removed = apps.getByRole("region", { name: "Removed" });

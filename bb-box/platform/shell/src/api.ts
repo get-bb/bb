@@ -29,6 +29,8 @@ export interface WaysIn {
   githubOffered: boolean;
 }
 export interface AppInfo {
+  hasItems?: boolean;
+  description?: string;
   id: string;
   name: string;
   /** Where to fetch the app's icon, an SVG file of the app's, when it has one. */
@@ -303,6 +305,14 @@ export const api = {
     call<{ apps: AppInfo[]; version: string }>(
       "GET",
       `/shell/apps${after === undefined ? "" : `?after=${encodeURIComponent(after)}&wait=25`}`,
+      undefined,
+      undefined,
+      signal,
+    ),
+  items: (id: string, signal: AbortSignal) =>
+    call<{ items: import("@bb-box/app-kit").WorkspaceItem[] }>(
+      "POST",
+      `/shell/items/${encodeURIComponent(id)}`,
       undefined,
       undefined,
       signal,

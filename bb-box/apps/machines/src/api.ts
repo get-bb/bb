@@ -7,7 +7,14 @@
  * decides from the caller what it may touch. Commands, files and jobs refuse a page's call
  * (`via: browser`): a page reaches them through its own app.
  */
-import { defineApi, mutation, query, s, topic } from "@bb-box/app-kit";
+import {
+  workspaceItems,
+  defineApi,
+  mutation,
+  query,
+  s,
+  topic,
+} from "@bb-box/app-kit";
 
 /** A computer, as anyone who may see it is told. */
 const machine = s.object({
@@ -172,10 +179,17 @@ const FILE_INPUT_BYTES = 2 * 1024 * 1024;
 
 export const machinesApi = defineApi({
   name: "app.bb.machines",
+  description:
+    "The computers threads run commands on, the server’s own among them.",
   permissions: {
     use: { title: "Use computers", grantedTo: "member", apps: true },
   },
   operations: {
+    "items.list": query({
+      permission: "use",
+      input: s.object({}),
+      output: workspaceItems,
+    }),
     /**
      * `settle`: where the server's own computer is starting (its program started at most 20 s ago
      * and not yet connected) and the caller sees it, answered once it is online, or at the end of

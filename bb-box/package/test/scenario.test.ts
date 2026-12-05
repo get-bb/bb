@@ -100,7 +100,8 @@ for (const engine of engines) {
 
         await ada.page.goto(`${platform.url}/setup/${platform.setupToken}`);
         await signUp(ada.page, "Ada", "ada@example.com");
-        // A new workspace opens on its first app: Agents, first on the rail (Machines after it).
+        await shows(ada.page.getByRole("heading", { name: "Recent" }));
+        await rail(ada.page, "Agents").click();
         await shows(app(ada).getByText("What should we work on?"));
         // Where in the app is the app's own business (Agents moves on to a draft's address).
         expect(new URL(ada.page.url()).pathname.startsWith("/a/agents/")).toBe(
@@ -120,7 +121,7 @@ for (const engine of engines) {
           .getByRole("button", { name: "Bea (member)", exact: true })
           .waitFor();
 
-        // Bea lands on Agents as she joins; Ada goes back to it from Settings.
+        await rail(bea.page, "Agents").click();
         await shows(app(bea).getByText("No threads yet"));
         expect(new URL(bea.page.url()).pathname.startsWith("/a/agents/")).toBe(
           true,
@@ -157,7 +158,10 @@ for (const engine of engines) {
 
         // Ada removes Bea (asked first): Bea's page is signed out.
         await rail(ada.page, "Settings").click();
-        await ada.page.getByRole("button", { name: "Remove Bea" }).click();
+        await ada.page
+          .getByRole("button", { name: "More actions for Bea" })
+          .click();
+        await ada.page.getByRole("menuitem", { name: "Remove" }).click();
         await ada.page
           .getByRole("alertdialog", { name: "Remove Bea?" })
           .getByRole("button", { name: "Remove" })

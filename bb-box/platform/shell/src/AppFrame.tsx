@@ -98,8 +98,10 @@ export function AppFrame({
   path,
   onNavigate,
   onOpen,
+  onSearch,
   onSignedOut,
 }: {
+  onSearch: () => void;
   app: AppInfo;
   /** The version of the workspace's list of apps: when it changes, the frame is told `apis`. */
   appsVersion: string | undefined;
@@ -255,6 +257,8 @@ export function AppFrame({
         return;
       if (message.type === "signed-out-seen") {
         seen.current?.();
+      } else if (message.type === "search" && to === port.current) {
+        onSearch();
       } else if (message.type === "token") {
         // Always answered, so that a frame never waits for good: a token, signed-out (sent
         // above), or unavailable (the platform is down or restarting; ask again later).
@@ -349,7 +353,7 @@ export function AppFrame({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [app, me, onNavigate, rebuild, build, token, tokenWhile]);
+  }, [app, me, onNavigate, onSearch, rebuild, build, token, tokenWhile]);
 
   // The workspace's apps changed (one installed, replaced or removed): tell the frame what it
   // may use now. A frame not yet ready gets a list asked for from now on, in `init`.
