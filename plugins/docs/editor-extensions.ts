@@ -167,7 +167,7 @@ const textMarkdown: MarkdownNodeSpec = {
 
 const hardBreakMarkdown: MarkdownNodeSpec = {
   serialize(state) {
-    state.write("<br>");
+    state.text("<br>", false);
   },
 };
 
