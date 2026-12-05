@@ -24,7 +24,7 @@ runs:
         const { appendFileSync, readFileSync } = require('node:fs');
         const { release } = require('node:os');
         const inputs = [process.env.DEPENDENCY_INPUTS, process.version, process.arch,
-          release(), process.env.ImageVersion, process.env.GITHUB_WORKSPACE,
+          process.env.PNPM_VERSION, release(), process.env.ImageVersion, process.env.GITHUB_WORKSPACE,
           process.env.RUNNER_TEMP, JSON.parse(readFileSync('package.json')).packageManager];
         const digest = createHash('sha256').update(JSON.stringify(inputs)).digest('hex');
         appendFileSync(process.env.GITHUB_OUTPUT, `key=windows-dependencies-v1-${digest}\n`);

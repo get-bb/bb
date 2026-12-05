@@ -112,14 +112,18 @@ jobs:
         with:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           package-manager-cache: false
-      - name: Setup pnpm
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
       - name: Prepare missing dependency image
         id: dependencies
         timeout-minutes: 1
         uses: ./.github/actions/windows-dependency-cache
         with:
           seed: "true"
+      - name: Install pinned pnpm on the dependency disk
+        if: steps.dependencies.outputs.active == 'true'
+        run: |
+          npm install --global --prefix 'P:\pnpm-cli' "pnpm@$env:PNPM_VERSION" --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          'P:\pnpm-cli' >> $env:GITHUB_PATH
       - name: Populate dependency image
         if: steps.dependencies.outputs.active == 'true'
         timeout-minutes: 5
@@ -156,13 +160,15 @@ jobs:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           package-manager-cache: false
 
-      - name: Setup pnpm
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
-
       - name: Restore Windows dependency disk
+        id: dependencies
         timeout-minutes: 2
         continue-on-error: true
         uses: ./.github/actions/windows-dependency-cache
+
+      - name: Install pnpm when the dependency disk is unavailable
+        if: steps.dependencies.outputs.active != 'true'
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
 
       - name: Restore workspace caches
         id: cache
@@ -227,13 +233,15 @@ jobs:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           package-manager-cache: false
 
-      - name: Setup pnpm
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
-
       - name: Restore Windows dependency disk
+        id: dependencies
         timeout-minutes: 2
         continue-on-error: true
         uses: ./.github/actions/windows-dependency-cache
+
+      - name: Install pnpm when the dependency disk is unavailable
+        if: steps.dependencies.outputs.active != 'true'
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
 
       - name: Restore React Compiler cache
         timeout-minutes: 1
@@ -314,13 +322,15 @@ jobs:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           package-manager-cache: false
 
-      - name: Setup pnpm
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
-
       - name: Restore Windows dependency disk
+        id: dependencies
         timeout-minutes: 2
         continue-on-error: true
         uses: ./.github/actions/windows-dependency-cache
+
+      - name: Install pnpm when the dependency disk is unavailable
+        if: steps.dependencies.outputs.active != 'true'
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
 
       - name: Restore React Compiler cache
         timeout-minutes: 1
@@ -389,13 +399,15 @@ jobs:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           package-manager-cache: false
 
-      - name: Setup pnpm
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
-
       - name: Restore Windows dependency disk
+        id: dependencies
         timeout-minutes: 2
         continue-on-error: true
         uses: ./.github/actions/windows-dependency-cache
+
+      - name: Install pnpm when the dependency disk is unavailable
+        if: steps.dependencies.outputs.active != 'true'
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
 
       - name: Restore React Compiler cache
         if: ${{ contains(matrix.filter, '--filter=@bb/demo-server') }}
