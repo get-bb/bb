@@ -22,12 +22,22 @@ import { Store } from "./store.ts";
 import { stopTelling } from "./told.ts";
 import { Work } from "./work.ts";
 
+// A setting that is refused is said in one sentence, and Machines does not start.
+const settings = (() => {
+  try {
+    return readSettings();
+  } catch (error) {
+    console.error((error as Error).message);
+    return process.exit(1);
+  }
+})();
+
 const Machines = Operations.layer.pipe(
   Layer.provideMerge(ServerComputer.layer),
   Layer.provideMerge(Work.layer),
   Layer.provideMerge(Links.layer),
   Layer.provideMerge(Store.layer),
-  Layer.provideMerge(Settings.layer(readSettings())),
+  Layer.provideMerge(Settings.layer(settings)),
 );
 
 const program = Effect.gen(function* () {

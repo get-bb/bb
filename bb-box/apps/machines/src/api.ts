@@ -49,6 +49,13 @@ const machine = s.object({
    */
   jobsDir: s.oneOf(s.string(), s.null()),
   online: s.boolean(),
+  /**
+   * Why nothing runs there whatever its program does, in words that start with its name, for a
+   * page to show and an app to pass on; null where it is not so. Only the server's own computer,
+   * on a server started with `BB_MACHINES_SERVER_COMPUTER=0`: it is kept, offline, and every
+   * command, file, job and terminal there is refused (`Unavailable`) with these words.
+   */
+  off: s.oneOf(s.string(), s.null()),
   /** What its program said it can do when it last connected. */
   capabilities: s.object({ jobs: s.boolean(), terminals: s.boolean() }),
   createdAt: s.integer(),

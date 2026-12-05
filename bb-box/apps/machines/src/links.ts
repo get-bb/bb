@@ -234,14 +234,26 @@ export class Links extends Context.Service<Links, LinksShape>()(
         }),
       );
 
-      /** The machine a daemon's bearer token is, if it is one. */
-      const byToken = (token: string) =>
-        token.startsWith(TOKEN_PREFIX) && !token.startsWith(ENROLL_PREFIX)
-          ? store.get<{ id: string }>(
-              "select id from machine where token_hash = ?",
-              sha256(token),
-            )
-          : undefined;
+      /**
+       * The machine a daemon's bearer token is, if it is one. The server's own computer, where it
+       * is turned off (`BB_MACHINES_SERVER_COMPUTER=0`), is none: nothing connects as it.
+       */
+      const byToken = (token: string) => {
+        const found =
+          token.startsWith(TOKEN_PREFIX) && !token.startsWith(ENROLL_PREFIX)
+            ? store.get<{ id: string }>(
+                "select id from machine where token_hash = ?",
+                sha256(token),
+              )
+            : undefined;
+        if (
+          found !== undefined &&
+          !settings.serverComputer &&
+          found.id === store.meta("server")
+        )
+          return undefined;
+        return found;
+      };
 
       const enroll = (input: unknown) => {
         const said = (
@@ -258,6 +270,9 @@ export class Links extends Context.Service<Links, LinksShape>()(
             Date.now(),
           );
           if (found === undefined) return undefined;
+          // Nor does anything enroll as it then, with a token made while it was on.
+          if (!settings.serverComputer && found.id === store.meta("server"))
+            return undefined;
           store.run(
             "update machine set enroll_hash = null, enroll_expires = null, token_hash = ?, home = coalesce(?, home), read_only = max(read_only, ?) where id = ?",
             sha256(linkToken),

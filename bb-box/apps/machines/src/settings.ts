@@ -1,6 +1,8 @@
 /**
  * What Machines is told when the platform starts it (docs/protocol/2-calls.md, hop 2), and its
- * settings of its own, `BB_MACHINES_PAIR_PAGE` and `BB_MACHINES_SERVER_DAEMON`.
+ * settings of its own, `BB_MACHINES_SERVER_COMPUTER`, `BB_MACHINES_PAIR_PAGE` and
+ * `BB_MACHINES_SERVER_DAEMON`. The platform gives an app every variable of its environment named
+ * for it (`BB_MACHINES_...`), in the packaged install too.
  */
 import { Context, Layer } from "effect";
 import { existsSync } from "node:fs";
@@ -28,6 +30,12 @@ export interface SettingsShape {
    * unless `BB_MACHINES_SERVER_DAEMON` names another (a test's, which holds it back a while).
    */
   readonly serverDaemon: string;
+  /**
+   * Whether the computer bb box runs on is one of the machines: `BB_MACHINES_SERVER_COMPUTER`, 1
+   * (the default) or 0. At 0 nothing is enrolled for it and no daemon is started; a record made
+   * before is kept, and nothing runs there (`server-computer.ts`).
+   */
+  readonly serverComputer: boolean;
 }
 
 const env = (name: string) => {
@@ -48,6 +56,17 @@ const daemonBundle = () =>
         "daemon.cjs",
       );
 
+/** `BB_MACHINES_SERVER_COMPUTER`: anything but 1, 0 or unset is refused, never taken as on. */
+const serverComputer = () => {
+  const value = process.env["BB_MACHINES_SERVER_COMPUTER"] ?? "";
+  if (!["", "0", "1"].includes(value)) {
+    throw new Error(
+      `BB_MACHINES_SERVER_COMPUTER must be 1 (the computer bb box runs on is one of the machines, and its owner's threads run commands there) or 0 (it is not, and nothing runs there), not "${value}".`,
+    );
+  }
+  return value !== "0";
+};
+
 export const readSettings = (): SettingsShape => ({
   dataDir: env("BB_DATA_DIR"),
   app: env("BB_APP"),
@@ -56,6 +75,7 @@ export const readSettings = (): SettingsShape => ({
   pairPage: `${env("BB_PUBLIC_URL").replace(/\/+$/, "")}${process.env["BB_MACHINES_PAIR_PAGE"] || "/a/machines/pair"}`,
   daemonBundle: daemonBundle(),
   serverDaemon: process.env["BB_MACHINES_SERVER_DAEMON"] || daemonBundle(),
+  serverComputer: serverComputer(),
 });
 
 export class Settings extends Context.Service<Settings, SettingsShape>()(

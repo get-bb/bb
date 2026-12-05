@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./node": "./src/node-io.ts",
+    "./jobs": "./src/node-jobs.ts",
     "./daemon": "./src/daemon-core.ts",
     "./liveness": "./src/liveness.ts",
     "./link": "./src/link-core.ts",
