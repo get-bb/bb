@@ -260,3 +260,21 @@ describe("BbSourceCode cache key isolation", () => {
     secondView.unmount();
   });
 });
+
+describe("BbSourceCode line count", () => {
+  it.each([
+    ["no final newline", ""],
+    ["a final newline", "\n"],
+    ["a final CRLF", "\r\n"],
+  ])("renders one row per line for a file with %s", async (_name, ending) => {
+    const lines = makeLines("eof", 5);
+    renderWithWorkerPool(
+      <PluginSourceCode path="src/eof.ts" content={lines + ending} />,
+    );
+    await settleLazyModules();
+
+    const rendered = await screen.findByTestId("pierre-file");
+    expect(rendered.textContent?.split("\n")).toHaveLength(5);
+    expect(rendered.textContent).toBe(lines);
+  });
+});
