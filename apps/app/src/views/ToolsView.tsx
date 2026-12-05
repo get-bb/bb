@@ -14,7 +14,10 @@ import {
   takeLegacyPluginWorkspaceTabs,
 } from "@/components/plugin/plugin-workspace-state";
 import { PluginDetailTabContent } from "@/components/plugin/plugin-detail-navigation";
-import { usePanelTabPresenter } from "@/components/secondary-panel/usePanelTabPresenter";
+import {
+  NO_WORKSPACE_TAGS,
+  usePanelTabPresenter,
+} from "@/components/secondary-panel/usePanelTabPresenter";
 import { useThreadFileTabs } from "@/components/secondary-panel/useThreadFileTabs";
 import {
   useFixedPanelTabsState,
@@ -647,6 +650,7 @@ export function PluginsView({ detailKey }: { detailKey?: string } = {}) {
     tabs: detailTabs,
     terminalsById: NO_TERMINALS,
     pluginActions: [],
+    workspaceTags: NO_WORKSPACE_TAGS,
   });
   const panelTabs = useMemo<readonly SecondaryPanelRenderableTab[]>(
     () =>

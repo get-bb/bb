@@ -25,6 +25,7 @@ import {
   updateSecondaryPanelTabInState,
   reorderSecondaryPanelFileTabInState,
   replaceNewTabWithSecondaryPanelTabInState,
+  removeWorkspaceTabsForOtherEnvironments,
 } from "@bb/client-core";
 
 function makeWorkspaceTab(environmentId: string) {
@@ -186,6 +187,7 @@ describe("secondaryPanelTabState", () => {
       buildOrderedSecondaryPanelFileTabs({
         tabs: reloaded.secondary.tabs,
         resolvedEnvironmentId: undefined,
+        workEnvironmentIds: [],
       }),
     ).toEqual([]);
   });
@@ -349,6 +351,7 @@ describe("secondaryPanelTabState", () => {
         includeWorkspaceTabsOutsideEnvironment: true,
         resolvedEnvironmentId: "env-2",
         tabs: [firstTab, secondTab],
+        workEnvironmentIds: [],
       }).map((tab) => tab.id),
     ).toEqual([firstTab.id, secondTab.id]);
   });
@@ -369,8 +372,48 @@ describe("secondaryPanelTabState", () => {
       buildOrderedSecondaryPanelFileTabs({
         resolvedEnvironmentId: "env-1",
         tabs: state.secondary.tabs,
+        workEnvironmentIds: [],
       }),
     ).toEqual([attachmentTab]);
+  });
+
+  it("keeps the workspace tabs of a thread's worktrees when the thread runs in no environment, and drops those of any other", () => {
+    const workTab = createWorkspaceFilePreviewFixedPanelTab({
+      environmentId: "env-work",
+      projectId: null,
+      tab: {
+        lineRange: null,
+        path: "src/a.ts",
+        source: { kind: "working-tree" },
+        statusLabel: null,
+      },
+    });
+    const strayTab = createWorkspaceFilePreviewFixedPanelTab({
+      environmentId: "env-stray",
+      projectId: null,
+      tab: {
+        lineRange: null,
+        path: "src/b.ts",
+        source: { kind: "working-tree" },
+        statusLabel: null,
+      },
+    });
+
+    expect(
+      buildOrderedSecondaryPanelFileTabs({
+        resolvedEnvironmentId: null,
+        tabs: [workTab, strayTab],
+        workEnvironmentIds: ["env-work"],
+      }),
+    ).toEqual([workTab]);
+    expect(
+      removeWorkspaceTabsForOtherEnvironments([workTab, strayTab], null, [
+        "env-work",
+      ]),
+    ).toEqual([workTab]);
+    expect(
+      removeWorkspaceTabsForOtherEnvironments([workTab, strayTab], null, []),
+    ).toEqual([]);
   });
 
   it("replaces the transient new tab when selecting another tab", () => {

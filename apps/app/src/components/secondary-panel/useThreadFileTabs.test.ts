@@ -1400,10 +1400,13 @@ describe("useThreadFileTabs file opener diversion", () => {
       result.current.openTab({ kind: "new-tab" });
     });
     act(() =>
-      result.current.selectFileSearchResult({
-        source: "workspace",
-        path: "notes/todo.md",
-      }),
+      result.current.selectFileSearchResult(
+        {
+          source: "workspace",
+          path: "notes/todo.md",
+        },
+        null,
+      ),
     );
 
     const pluginTab = requirePluginPanelTab(result.current.activeTab);
@@ -1446,10 +1449,13 @@ describe("useThreadFileTabs file opener diversion", () => {
       result.current.openTab({ kind: "new-tab" });
     });
     act(() =>
-      result.current.selectFileSearchResult({
-        source: "thread-storage",
-        path: "artifacts/notes.md",
-      }),
+      result.current.selectFileSearchResult(
+        {
+          source: "thread-storage",
+          path: "artifacts/notes.md",
+        },
+        null,
+      ),
     );
 
     expect(result.current.activeTab).toMatchObject({
@@ -1468,6 +1474,50 @@ describe("useThreadFileTabs file opener diversion", () => {
     expect(
       result.current.orderedSecondaryFileTabs.map((tab) => tab.kind),
     ).toEqual(["plugin-panel"]);
+  });
+
+  it("opens a file search result in the worktree it was searched in when the thread runs in no environment", () => {
+    const { result } = renderThreadHook(() =>
+      useThreadFileTabsWithActiveTab({
+        panelStateId: "worktree-search",
+        syncThreadId: "worktree-search",
+        environmentId: null,
+        storageFiles: undefined,
+        terminalSessions: undefined,
+      }),
+    );
+    const worktree = { id: "env_work_b", hostId: "host_b" };
+
+    act(() => {
+      result.current.openTab({ kind: "new-tab" });
+    });
+    act(() =>
+      result.current.selectFileSearchResult(
+        { source: "workspace", path: "src/index.ts" },
+        worktree,
+      ),
+    );
+    expect(result.current.activeTab).toMatchObject({
+      kind: "workspace-file-preview",
+      environmentId: "env_work_b",
+      path: "src/index.ts",
+    });
+
+    act(() => {
+      result.current.openTab({ kind: "new-tab" });
+    });
+    act(() =>
+      result.current.selectFileSearchResult(
+        { source: "host", path: "/etc/hosts" },
+        worktree,
+      ),
+    );
+    expect(result.current.activeTab).toMatchObject({
+      kind: "host-file-preview",
+      environmentId: null,
+      hostId: "host_b",
+      path: "/etc/hosts",
+    });
   });
 
   it("falls back to the built-in preview when no opener is registered", () => {

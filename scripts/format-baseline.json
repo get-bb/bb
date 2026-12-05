@@ -19,7 +19,6 @@
   "apps/app/src/components/secondary-panel/NewTabActions.test.tsx",
   "apps/app/src/components/secondary-panel/NewTabPage.navigation.test.tsx",
   "apps/app/src/components/secondary-panel/secondaryPanelSizing.ts",
-  "apps/app/src/components/secondary-panel/usePanelFiles.test.tsx",
   "apps/app/src/components/thread/ThreadLifecycleFilter.tsx",
   "apps/app/src/components/thread/composer/useComposerAttachmentUploads.test.ts",
   "apps/app/src/components/thread/terminal/terminal-links.test.ts",

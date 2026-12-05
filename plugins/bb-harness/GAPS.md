@@ -78,11 +78,16 @@ Agreed as later work, in rough order of value.
   the worktrees up and lists them, each opening the Diff tab on itself, and the pull request
   segment adds their pull requests up ("2 PRs · 1 failing") and lists them, a stacked one
   under its base; the card and the Info tab show the same list under "Pull requests", and
-  the card's Changes row is the total. Not done: a terminal or file search from the app does
-  not cover them yet; the sidebar's pull request badge does not either; nothing attaches an
-  environment by itself, so the project's own checkout a thread ran commands in is listed
-  only once it is attached; one pull request per environment, and a stack is told from the
-  branches alone (GitHub's own stacks are not read).
+  the card's Changes row is the total. A new tab's file search and Start terminal use the
+  worktree picked at the top of the new tab when there are several (Start terminal says
+  which), a terminal tab opened from it is titled with the worktree's tag
+  (`machine:folder/branch`) and a file tab carries it after the file's name, and a file link
+  in the timeline opens in the worktree that holds its path. Not done: the sidebar's pull
+  request badge and the header's Commit button do not cover them; Open in editor is not
+  offered for their files; nothing attaches an environment by itself, so the project's own
+  checkout a thread ran commands in is listed only once it is attached; one pull request per
+  environment, and a stack is told from the branches alone (GitHub's own stacks are not
+  read).
 - **Machines and environments of its own.** A script can start a machine
   (`hosts.experimental_create`) and make an environment of a project on a machine
   (`environments.experimental_create`, also on a new machine in the same call). The `bb` tool
