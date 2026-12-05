@@ -7,6 +7,7 @@ export function flashSearchTarget(element: HTMLElement): void {
   window.clearTimeout(flashTimers.get(element));
   if (element.classList.contains(SEARCH_FLASH_CLASS)) {
     element.classList.remove(SEARCH_FLASH_CLASS);
+    // oxlint-disable-next-line typescript/no-meaningless-void-operator -- reading layout here forces a synchronous reflow
     void element.offsetWidth;
   }
   element.classList.add(SEARCH_FLASH_CLASS);

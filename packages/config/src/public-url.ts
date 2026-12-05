@@ -13,6 +13,7 @@ export function validateRequiredUrl(name: string, value: string): string {
   }
 
   try {
+    // oxlint-disable-next-line typescript/no-meaningless-void-operator -- constructing the URL validates it; it throws on invalid input
     void new URL(trimmedValue);
     return trimmedValue;
   } catch {

@@ -35,6 +35,7 @@ declare const ActionComponent: ComponentType<ExperimentalThreadActionTabProps>;
 if (false) {
   const environment: ExperimentalThreadTabProps["environment"] =
     tabActionContext.environment;
+  // oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
   void environment;
   slots.experimental_tab({
     id: "side",
@@ -44,6 +45,7 @@ if (false) {
     availability: "action",
     component: ActionComponent,
     run(context: ExperimentalThreadTabActionContext) {
+      // oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
       void context.environment?.id;
     },
   });

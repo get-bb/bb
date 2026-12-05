@@ -39,6 +39,7 @@ const reviewerValuesCoverUnion: [
     ? true
     : false
   : false = true;
+// oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
 void reviewerValuesCoverUnion;
 
 const ESCALATION_INPUTS = [...permissionEscalationValues, null] as const;

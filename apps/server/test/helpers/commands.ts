@@ -330,6 +330,7 @@ function nextTestRpcCursor(
   deps: Pick<TestAppHarness, "db">,
   hostId: string,
 ): number {
+  // oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
   void deps;
   const previousCursor = Math.max(testRpcCursorByHost.get(hostId) ?? 0);
   const nextCursor = previousCursor + 0.0001;
@@ -639,6 +640,7 @@ export async function reportQueuedCommandSuccess<
   });
   removePendingHostRpcRequest(queued.rpcRequest.requestId);
   await sleep(0);
+  // oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
   void args;
   return new Response(null, { status: 200 });
 }
@@ -692,6 +694,7 @@ export async function reportQueuedCommandError(
   });
   removePendingHostRpcRequest(queued.rpcRequest.requestId);
   await sleep(0);
+  // oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
   void auth;
   return new Response(null, { status: 200 });
 }
