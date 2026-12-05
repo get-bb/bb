@@ -43,7 +43,7 @@ export function cacheCleanupPlan(
   return deletions;
 }
 
-export function actionsApi() {
+export function actionsApi({ requestTimeoutMs = 10_000 } = {}) {
   const repository = process.env.GITHUB_REPOSITORY;
   const token = process.env.GITHUB_TOKEN;
   if (!repository || !token)
@@ -55,7 +55,7 @@ export function actionsApi() {
       try {
         response = await fetch(`${root}/${path}`, {
           method,
-          signal: AbortSignal.timeout(10_000),
+          signal: AbortSignal.timeout(requestTimeoutMs),
           headers: {
             accept: "application/vnd.github+json",
             authorization: `Bearer ${token}`,

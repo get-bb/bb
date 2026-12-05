@@ -55,12 +55,13 @@ it.concurrent.for([
       "../../../scripts/lib/actions-cache.mjs",
       import.meta.url,
     ).href;
+    const options = scenario === "timeout" ? { requestTimeoutMs: 500 } : {};
     const child = execute(
       process.execPath,
       [
         "--input-type=module",
         "--eval",
-        `import { actionsApi } from ${JSON.stringify(apiUrl)}; console.log(JSON.stringify(await actionsApi()("actions/runs", ${JSON.stringify(scenario === "delete" ? "DELETE" : "GET")})));`,
+        `import { actionsApi } from ${JSON.stringify(apiUrl)}; console.log(JSON.stringify(await actionsApi(${JSON.stringify(options)})("actions/runs", ${JSON.stringify(scenario === "delete" ? "DELETE" : "GET")})));`,
       ],
       {
         env: {
