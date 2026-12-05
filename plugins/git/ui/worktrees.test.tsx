@@ -14,7 +14,12 @@ import {
   makeEnvironment,
   makeThreadWithRuntime,
 } from "@bb/test-helpers/domain-fixtures";
-import { GIT_DIFF_TAB_ID, type GitStatusRow } from "../contract.js";
+import {
+  GIT_DIFF_TAB_ID,
+  type DiffFileEntry,
+  type GitDiffRepo,
+  type GitStatusRow,
+} from "../contract.js";
 import { gitRpcContract } from "../rpc-contract.js";
 import { makeWorkspaceStatus, makeWorkspaceWorkingTree } from "../testing.js";
 import { WorktreesContextCardSection } from "./context-card/WorktreesContextCardSection.js";
@@ -69,6 +74,26 @@ interface Fixture {
   name: string;
   unavailable?: string;
   status?: GitStatusRow;
+  repos?: readonly GitDiffRepo[];
+  uncommitted?: readonly DiffFileEntry[];
+}
+
+function repo(label: string, source: GitDiffRepo["source"]): GitDiffRepo {
+  return { label, rootPath: `/work/repos/${label}`, source, error: null };
+}
+
+function changed(path: string, additions: number, deletions: number) {
+  return {
+    path,
+    previousPath: null,
+    changeKind: "modified" as const,
+    additions,
+    deletions,
+    binary: false,
+    origin: "tracked" as const,
+    loadMode: "auto" as const,
+    revision: `rev-${path}`,
+  };
 }
 
 const FIXTURES: Readonly<Record<string, Fixture>> = {
@@ -86,6 +111,32 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
     machine: "bee",
     name: "bb/clean",
     status: { outcome: "available", workspace: makeWorkspaceStatus() },
+  },
+  "env-multi": {
+    machine: "bee",
+    name: "mono/feature",
+    status: { outcome: "available", workspace: dirty(2, 10, 1) },
+    repos: [
+      { ...repo("", "main"), rootPath: "/work/env-multi" },
+      repo("../shared", "folder"),
+    ],
+    uncommitted: [
+      changed("src/file-0.ts", 6, 1),
+      changed("src/file-1.ts", 4, 0),
+      changed("../shared/lib.ts", 5, 2),
+      changed("../shared/new.ts", 7, 0),
+    ],
+  },
+  "env-folder": {
+    machine: "bee",
+    name: "repos",
+    status: {
+      outcome: "not_applicable",
+      reason: "non_git_environment",
+      message: "Not a git repository.",
+    },
+    repos: [repo("api", "discovered"), repo("web", "discovered")],
+    uncommitted: [changed("api/a.ts", 3, 1), changed("web/b.ts", 4, 0)],
   },
   "env-paused": { machine: "xmimea", name: "bb/e2e", unavailable: "Paused" },
   "env-setup": {
@@ -150,16 +201,31 @@ function options(workEnvironmentIds: readonly string[]) {
           FIXTURES[key]?.status ?? { outcome: "failed", message: "unknown" },
         ]),
       ),
-    repos: () => ({ repos: [] }),
-    files: () => ({
+    repos: ({ environmentId }) => ({
+      repos: (FIXTURES[environmentId]?.repos ?? []).map(
+        ({ label, rootPath, source }) => ({ label, rootPath, source }),
+      ),
+    }),
+    files: ({ environmentId }) => ({
       outcome: "available",
-      files: [],
+      files: [...(FIXTURES[environmentId]?.uncommitted ?? [])],
       truncated: false,
       shortstat: "",
       mergeBaseRef: null,
       initialPatches: [],
-      repos: [],
+      repos: [...(FIXTURES[environmentId]?.repos ?? [])],
     }),
+    patches: ({ keys }) =>
+      Object.fromEntries(
+        keys.map((key) => [
+          key,
+          {
+            outcome: "not_applicable" as const,
+            reason: "non_git_environment" as const,
+            message: "No patch in this test.",
+          },
+        ]),
+      ),
     viewed: () => ({ files: [] }),
     branches: () => ({
       branches: [],
@@ -198,15 +264,6 @@ function rows(): string[] {
   );
 }
 
-function dots(): (string | null)[] {
-  return [...document.querySelectorAll("[data-worktree]")].map(
-    (row) =>
-      row
-        .querySelector("[data-worktree-dot]")
-        ?.getAttribute("data-worktree-dot") ?? null,
-  );
-}
-
 function renderCard(workEnvironmentIds: readonly string[]) {
   return renderSlot(
     { component: WorktreesContextCardSection },
@@ -242,7 +299,6 @@ describe("the Worktrees section of the thread context card", () => {
         "chinamax:bb/retrySetting up",
       ]),
     );
-    expect(dots()).toEqual(["Online", "Online", "Online", "Paused", null]);
     expect(screen.getByText("Worktrees")).toBeTruthy();
     expect(callsAbout(rendered, "env-paused")).toEqual([]);
     expect(callsAbout(rendered, "env-setup")).toEqual([]);
@@ -284,6 +340,61 @@ describe("the Worktrees section of the thread context card", () => {
   });
 });
 
+describe("a worktree whose environment holds several git repositories", () => {
+  it("adds the uncommitted changes of its other repositories to its own, and counts a folder of repositories by what is inside it", async () => {
+    const rendered = renderCard(["env-multi", "env-folder", "env-ui"]);
+
+    await waitFor(() =>
+      expect(rows()).toEqual([
+        "bee:mono/feature+22 -3",
+        "bee:repos+7 -1",
+        "bee:bb/auth-ui+48 -6",
+      ]),
+    );
+    expect(
+      callsAbout(rendered, "env-ui").filter((call) => call.method === "files"),
+    ).toEqual([]);
+  });
+
+  it("shows its files under a heading for each repository when it is picked in the Diff tab", async () => {
+    renderDiff(["env-ui", "env-multi", "env-folder"]);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
+        "bee:bb/auth-ui",
+      ),
+    );
+    await screen.findByTestId("git-diff-toolbar-selector-slot");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Worktree" }), {
+      key: "Enter",
+    });
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("menuitem").map((item) => item.textContent),
+      ).toEqual([
+        "bee:bb/auth-ui3 files +48 -6",
+        "bee:mono/feature4 files +22 -3",
+        "bee:repos2 files +7 -1",
+      ]),
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: /mono\/feature/ }));
+    const headers = () =>
+      [...document.querySelectorAll("[data-repo-header]")].map((header) =>
+        header.getAttribute("data-repo-header"),
+      );
+    await waitFor(() =>
+      expect(headers()).toEqual(["/work/env-multi", "/work/repos/../shared"]),
+    );
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "Worktree" }), {
+      key: "Enter",
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /repos/ }));
+    await waitFor(() =>
+      expect(headers()).toEqual(["/work/repos/api", "/work/repos/web"]),
+    );
+  });
+});
+
 describe("the Worktrees section of the Info tab", () => {
   it("groups worktrees by machine with the machine's state, and resumes a paused machine only when asked", async () => {
     const rendered = renderSlot(
@@ -303,12 +414,7 @@ describe("the Worktrees section of the Info tab", () => {
       [...document.querySelectorAll("[data-worktree-machine]")].map(
         (line) => line.textContent,
       ),
-    ).toEqual([
-      "beeOnline",
-      "chinamaxOnline",
-      "xmimeaPausedResume",
-      "macbookOffline",
-    ]);
+    ).toEqual(["bee", "chinamax", "xmimeaPausedResume", "macbookOffline"]);
     expect(screen.getByText("on 4 machines")).toBeTruthy();
     expect(rows()[0]).toBe("bb/auth-ui/work/env-ui3 files +48 -6");
     expect(rows()[3]).toBe("bb/e2e/work/env-pausedPaused");

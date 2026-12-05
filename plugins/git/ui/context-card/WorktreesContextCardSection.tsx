@@ -5,8 +5,8 @@ import {
   type ExperimentalThreadContextCardProps,
 } from "@get-bb/plugin-sdk/app";
 import {
-  StateDot,
   ThreadWorktrees,
+  WorktreeIcon,
   WorktreeLabel,
   WorktreeState,
   useOpenWorktreeDiff,
@@ -34,7 +34,7 @@ function Section({
         renderItem={(worktree) => (
           <li className="list-none" data-worktree={worktree.id}>
             <ThreadContextCardRow
-              leading={<StateDot state={worktree.unavailable} />}
+              leading={<WorktreeIcon worktree={worktree} />}
               label={<WorktreeLabel worktree={worktree} />}
               title={worktreeTitle(worktree)}
               trailing={

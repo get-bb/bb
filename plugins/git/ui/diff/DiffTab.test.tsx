@@ -318,9 +318,9 @@ describe("a thread that runs in no environment", () => {
     expect(callsAbout(rendered, "env-paused")).toEqual([]);
   });
 
-  it("has no Diff tab when its only worktree is not a git repository", async () => {
+  it("says so in the tab when its only worktree holds no git repository", async () => {
     renderSlot(
-      { component: VisibilityProbe },
+      { component: DiffTab },
       { threadId: "thr-1", environment: null },
       serverThreadOptions(["env-new"], {
         status: statusRows({
@@ -331,9 +331,9 @@ describe("a thread that runs in no environment", () => {
         repos: () => ({ repos: [] }),
       }),
     );
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toBe("false"),
-    );
+    expect(
+      await screen.findByText("No git repository in this worktree."),
+    ).toBeTruthy();
   });
 });
 

@@ -15,7 +15,7 @@ import {
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
-  StateDot,
+  WorktreeIcon,
   WorktreeLabel,
   WorktreeState,
   worktreeTitle,
@@ -66,7 +66,7 @@ export function WorktreeSelector({
           )}
         >
           <span className="flex min-w-0 items-center gap-2">
-            <StateDot state={value.unavailable} />
+            <WorktreeIcon worktree={value} />
             <WorktreeLabel worktree={value} />
           </span>
           <Icon
@@ -90,7 +90,7 @@ export function WorktreeSelector({
             title={worktreeTitle(worktree)}
             className="flex items-center gap-2"
           >
-            <StateDot state={worktree.unavailable} />
+            <WorktreeIcon worktree={worktree} />
             <span className="flex min-w-0 flex-1">
               <WorktreeLabel worktree={worktree} />
             </span>

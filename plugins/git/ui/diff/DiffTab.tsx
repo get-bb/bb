@@ -49,7 +49,6 @@ import { useResponsiveGitDiffPanelDisplay } from "./useResponsiveGitDiffPanelDis
 import {
   DiffToolbarLeadingProvider,
   DiffToolbarLeadingRow,
-  useDiffToolbarLeading,
   WorktreeSelector,
 } from "./WorktreeSelector.js";
 import {
@@ -151,7 +150,7 @@ function WorktreesDiff({
 
 function WorktreeDiff({ worktree }: { worktree: Worktree }) {
   if (worktree.unavailable === null) {
-    return <EnvironmentDiffTabGate environmentId={worktree.id} />;
+    return <EnvironmentDiffTabGate environmentId={worktree.id} worktree />;
   }
   const paused = worktree.unavailable === "Paused" && worktree.host !== null;
   return (
@@ -178,9 +177,14 @@ function WorktreeDiff({ worktree }: { worktree: Worktree }) {
   );
 }
 
-function EnvironmentDiffTabGate({ environmentId }: { environmentId: string }) {
+function EnvironmentDiffTabGate({
+  environmentId,
+  worktree = false,
+}: {
+  environmentId: string;
+  worktree?: boolean;
+}) {
   const status = useGitStatus(environmentId);
-  const leading = useDiffToolbarLeading();
   const notApplicable = status.result?.outcome === "not_applicable";
   const repoCount = useGitRepoCount(environmentId, notApplicable);
   const [gitDiffFilters, setGitDiffFilters] = useState(
@@ -216,7 +220,7 @@ function EnvironmentDiffTabGate({ environmentId }: { environmentId: string }) {
         </>
       );
     }
-    return leading === null ? null : (
+    return !worktree ? null : (
       <>
         <DiffToolbarLeadingRow />
         <EmptyStatePanel className="m-4 rounded-lg" role="status">

@@ -8,7 +8,6 @@ import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
   ResumeMachineButton,
-  StateDot,
   ThreadWorktrees,
   WorktreeState,
   machineStateOf,
@@ -62,9 +61,8 @@ function MachineLine({ group }: { group: MachineGroup }) {
         aria-hidden="true"
       />
       <span className="min-w-0 truncate font-medium">{group.name}</span>
-      <StateDot state={state} />
       <span className="min-w-0 flex-1 truncate text-muted-foreground">
-        {state ?? "Online"}
+        {state}
       </span>
       {state === "Paused" && group.hostId !== null ? (
         <ResumeMachineButton hostId={group.hostId} />

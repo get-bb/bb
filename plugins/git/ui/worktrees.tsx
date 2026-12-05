@@ -8,6 +8,7 @@ import {
 import {
   experimental_useAppPanel as useAppPanel,
   experimental_useEnvironment as useEnvironment,
+  experimental_useRpcQuery as useRpcQuery,
   experimental_useThread as useThread,
   useSdk,
   type ExperimentalEnvironmentState,
@@ -16,8 +17,9 @@ import { Button } from "@bb/shared-ui/button";
 import { DiffStatsTally } from "@bb/shared-ui/diff-stats-tally";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { GIT_DIFF_TAB_ID } from "../contract.js";
-import { useGitWorkspaces } from "./queries.js";
+import { GIT_DIFF_TAB_ID, locateGitDiffRepoPath } from "../contract.js";
+import { gitRpcContract } from "../rpc-contract.js";
+import { useGitRepos, useGitWorkspaces } from "./queries.js";
 import {
   formatChangeSummary,
   selectWorkspaceChangedFilesSection,
@@ -33,6 +35,12 @@ export interface Worktree {
   path: string | null;
   host: { id: string; name: string } | null;
   unavailable: string | null;
+  otherRepos: readonly RepoChanges[] | null;
+}
+
+export interface RepoChanges {
+  rootPath: string;
+  tally: ChangeTally;
 }
 
 export type WorktreeTallies = ReadonlyMap<string, ChangeTally>;
@@ -94,6 +102,7 @@ function toWorktree(
       path: null,
       host: null,
       unavailable: "Removed",
+      otherRepos: null,
     };
   }
   const { host, workspaceTag } = environment;
@@ -106,7 +115,62 @@ function toWorktree(
     path: environment.path,
     host: host === null ? null : { id: host.id, name: host.name },
     unavailable: environment.unavailableLabel,
+    otherRepos: null,
   };
+}
+
+const NO_CHANGES: ChangeTally = {
+  filesCount: 0,
+  insertions: 0,
+  deletions: 0,
+  lineStatsComplete: true,
+};
+
+export function addTallies(left: ChangeTally, right: ChangeTally): ChangeTally {
+  return {
+    filesCount: left.filesCount + right.filesCount,
+    insertions: left.insertions + right.insertions,
+    deletions: left.deletions + right.deletions,
+    lineStatsComplete: left.lineStatsComplete && right.lineStatsComplete,
+  };
+}
+
+const UNCOMMITTED = { type: "uncommitted" } as const;
+
+function useOtherRepoChanges(
+  environmentId: string | null,
+): readonly RepoChanges[] | null {
+  const repos = useGitRepos(environmentId);
+  const hasOtherRepos = repos?.some((repo) => repo.source !== "main") === true;
+  const files = useRpcQuery({
+    contract: gitRpcContract,
+    method: "files",
+    input: {
+      environmentId: environmentId ?? "",
+      target: UNCOMMITTED,
+      ignoreWhitespace: false,
+    },
+    enabled: environmentId !== null && hasOtherRepos,
+  }).data;
+  return useMemo(() => {
+    if (!hasOtherRepos || files?.outcome !== "available") return null;
+    const byRoot = new Map<string, ChangeTally>();
+    for (const entry of files.files) {
+      const located = locateGitDiffRepoPath(files.repos, entry.path);
+      if (located === null || located.repo.source === "main") continue;
+      const tally = byRoot.get(located.repo.rootPath) ?? {
+        ...NO_CHANGES,
+        lineStatsComplete: !files.truncated,
+      };
+      byRoot.set(located.repo.rootPath, {
+        ...tally,
+        filesCount: tally.filesCount + 1,
+        insertions: tally.insertions + entry.additions,
+        deletions: tally.deletions + entry.deletions,
+      });
+    }
+    return [...byRoot].map(([rootPath, tally]) => ({ rootPath, tally }));
+  }, [files, hasOtherRepos]);
 }
 
 export function sortWorktrees(
@@ -135,7 +199,15 @@ function CollectWorktrees({
 }: CollectProps) {
   const id = ids[index] ?? "";
   const state = useEnvironment(id);
-  const worktree = useMemo(() => toWorktree(id, state), [id, state]);
+  const read = useMemo(() => toWorktree(id, state), [id, state]);
+  const otherRepos = useOtherRepoChanges(
+    read !== null && read.unavailable === null ? id : null,
+  );
+  const worktree = useMemo(
+    () =>
+      read === null || otherRepos === null ? read : { ...read, otherRepos },
+    [otherRepos, read],
+  );
   const next = useMemo(
     () => (worktree === null ? collected : [...collected, worktree]),
     [collected, worktree],
@@ -182,6 +254,15 @@ export function ThreadWorktrees({
   );
 }
 
+export function sumRepoChanges(
+  repos: readonly RepoChanges[] | null,
+): ChangeTally {
+  return (repos ?? []).reduce(
+    (total, repo) => addTallies(total, repo.tally),
+    NO_CHANGES,
+  );
+}
+
 export function useWorktreeTallies(
   worktrees: readonly Worktree[],
 ): WorktreeTallies {
@@ -195,24 +276,24 @@ export function useWorktreeTallies(
   const workspaces = useGitWorkspaces(usableIds);
   return useMemo(() => {
     const tallies = new Map<string, ChangeTally>();
-    for (const id of usableIds) {
-      const workspace = workspaces.get(id);
-      if (workspace === undefined) continue;
-      const section = selectWorkspaceChangedFilesSection(workspace);
+    for (const worktree of worktrees) {
+      if (worktree.unavailable !== null) continue;
+      const workspace = workspaces.get(worktree.id);
+      if (workspace === undefined && worktree.otherRepos === null) continue;
+      const section =
+        workspace === undefined
+          ? null
+          : selectWorkspaceChangedFilesSection(workspace);
       tallies.set(
-        id,
-        section === null
-          ? {
-              filesCount: 0,
-              insertions: 0,
-              deletions: 0,
-              lineStatsComplete: true,
-            }
-          : toChangeTally(section.stats),
+        worktree.id,
+        addTallies(
+          section === null ? NO_CHANGES : toChangeTally(section.stats),
+          sumRepoChanges(worktree.otherRepos),
+        ),
       );
     }
     return tallies;
-  }, [usableIds, workspaces]);
+  }, [workspaces, worktrees]);
 }
 
 export function resolveShownWorktree(
@@ -274,46 +355,22 @@ export function machineStateOf(worktrees: readonly Worktree[]): string | null {
   return null;
 }
 
-export function StateDot({
-  state,
+export function WorktreeIcon({
+  worktree,
   className,
 }: {
-  state: string | null;
+  worktree: Worktree;
   className?: string;
 }) {
-  if (state === "Setting up") {
-    return (
-      <Icon
-        name="Spinner"
-        className={cn("size-3 shrink-0 animate-spin", className)}
-        aria-hidden="true"
-      />
-    );
-  }
-  if (state === "Removed" || state === "Machine removed") {
-    return (
-      <Icon
-        name="FolderMinus"
-        className={cn("size-3 shrink-0", className)}
-        aria-hidden="true"
-      />
-    );
-  }
   return (
-    <span
-      aria-hidden="true"
-      data-worktree-dot={state ?? "Online"}
+    <Icon
+      name="FolderGit"
       className={cn(
-        "mx-[3px] size-1.5 shrink-0 rounded-full",
-        state === null
-          ? "bg-success"
-          : state === "Offline"
-            ? "border border-current text-muted-foreground"
-            : state === "Failed"
-              ? "bg-destructive"
-              : "border border-current text-warning-text",
+        "size-3.5 shrink-0 text-muted-foreground",
+        worktree.unavailable !== null && "opacity-60",
         className,
       )}
+      aria-hidden="true"
     />
   );
 }
