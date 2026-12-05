@@ -26,7 +26,11 @@ export type RetryDecision =
   | {
       kind: "retry";
       sendAt: number;
-      reason: "Rate limited" | "Provider overloaded" | "Provider unavailable";
+      reason:
+        | "Rate limited"
+        | "Provider overloaded"
+        | "Provider unavailable"
+        | "Retrying Codex startup";
     };
 
 export interface RetryPolicyInput {
@@ -94,6 +98,24 @@ export function isRateLimitFailure(failure: PluginTurnFailedEvent): boolean {
 
 export function decideRetry(input: RetryPolicyInput): RetryDecision {
   const { failure } = input;
+  if (failure.errorInfo?.providerCode === "codex_thread_start_timeout") {
+    if (failure.inputAccepted || failure.turnId !== null) {
+      return { kind: "decline", reason: "not-retryable" };
+    }
+    if (failure.attemptNumber !== 1) {
+      return { kind: "decline", reason: "attempts-exhausted" };
+    }
+    return {
+      kind: "retry",
+      sendAt: backoffSendAtMs({
+        baseMs: OVERLOAD_RETRY_BASE_MS,
+        attemptNumber: 1,
+        now: input.now,
+        random: input.random,
+      }),
+      reason: "Retrying Codex startup",
+    };
+  }
   if (failure.attemptNumber >= MAX_RETRY_ATTEMPTS) {
     return { kind: "decline", reason: "attempts-exhausted" };
   }
