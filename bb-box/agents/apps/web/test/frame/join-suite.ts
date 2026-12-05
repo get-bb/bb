@@ -62,7 +62,8 @@ import { watchNotServed, watchRequests, watchStorage } from "./watch.ts";
 
 /**
  * The first port of this checkout's three engines, six apart (`enginePort`): 20270, 20276 and
- * 20282 (20290 to 20299 are inbox.test.ts's). The platform's apps take the ports above its own.
+ * 20282; with lanes, four blocks from 20270, the last one's apps up to 20293 (20294 to 20299 are
+ * inbox.test.ts's). The platform's apps take the ports above its own.
  */
 const basePort = Number(process.env["AGENTS_JOIN_PORT"] ?? 20270);
 const shots = process.env["BB_BOX_WEB_SHOTS"] === "1";
