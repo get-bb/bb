@@ -86,7 +86,7 @@ it.each([
 );
 
 it("the installed official runtime exports VERSION and types agent_settled", () => {
-  const event: AgentSessionEvent = { type: "agent_settled" };
+  const event: AgentSessionEvent = { type: "agent_settled", aborted: false };
   expect(event.type).toBe("agent_settled");
   const definition = BB_PI_EXTENSION_SOURCE.match(
     /function supportsAgentSettlement\(version\) \{[\s\S]*?\n\}/,
